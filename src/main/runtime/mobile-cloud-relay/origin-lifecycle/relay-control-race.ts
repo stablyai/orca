@@ -1,6 +1,6 @@
 import type { OpenedControl } from './relay-control-failover'
 
-// Client two-path connect race (docs: client-two-path, option C). Inert unless the director answered
+// Client two-path connect race. Inert unless the director answered
 // alternateCellUrls: without one, a fresh connect is today's single dial with no timer. Only fresh
 // connects race; resumes (rotation, same-cell recovery, failover) keep their single dial.
 

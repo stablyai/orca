@@ -103,17 +103,23 @@ export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegis
     ) => {
       const repo = assertRegisteredRepo(args, store)
       const projectRef: ProjectRef = { host: args.host, path: args.path }
+      const localGitOptions = localGitOptionArgs(store, repo)[0] ?? {}
       const result = await getWorkItemByProjectRef(
         repo.path,
         projectRef,
         args.iid,
         args.type,
         repoConnectionId(repo),
-        ...localGitOptionArgs(store, repo)
+        localGitOptions,
+        { stripSubfolder: true }
       )
       // Failed lookups must not add unreadable projects to recents.
       if (result) {
-        recordGitLabProjectRecent(store, args.host, args.path)
+        recordGitLabProjectRecent(
+          store,
+          result.projectRef?.host ?? args.host,
+          result.projectRef?.path ?? args.path
+        )
       }
       return result
     }

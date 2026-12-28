@@ -8,14 +8,15 @@ import {
   OPENCODE_MODEL_VERSION_REFUSAL,
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../../shared/agent-launch/choices/opencode-model-refusals'
+import { PARTIAL_WORKTREE_REMOVAL_WARNING } from '#shared/worktree/removal/removal'
 import { wslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 // Unanchored so caller-owned context around an Electron wrapper survives; strips bare class names from empty Error().
 const IPC_INVOKE_PREFIX =
-  /Error invoking remote method '[^']*':\s*(?:(?:[A-Za-z_$][\w$]*)?Error(?::\s*|\s*$))?/
+  /Error invoking remote method '[^']*':\s*(?:((?:[A-Za-z_$][\w$]*)?Error)(?::\s*|\s*$))?/
 const IPC_INVOKE_REJECTION = /^Error invoking remote method '[^']*': /
 const IPC_HANDLER_PREFIX =
-  /Error occurred in handler for '[^']*':\s*(?:(?:[A-Za-z_$][\w$]*)?Error(?::\s*|\s*$))?/
+  /Error occurred in handler for '[^']*':\s*(?:((?:[A-Za-z_$][\w$]*)?Error)(?::\s*|\s*$))?/
 // Remove unwrapped main-process class names so they cannot push actionable text off the toast’s first line (#19334).
 const ERROR_CLASS_PREFIX = /^(?:[A-Za-z_$][\w$]*)?Error:\s*/
 const FOLDER_MISSING_REFUSAL = /^Folder does not exist: (.+)\. Choose an existing folder\.$/s
@@ -26,6 +27,17 @@ const FOLDER_INACCESSIBLE_REFUSAL =
 /** True when the message starts with the wrapper ipcRenderer.invoke adds when a main handler throws. */
 export function isIpcInvokeRejection(message: string): boolean {
   return IPC_INVOKE_REJECTION.test(message)
+}
+
+export function localizeWorktreeRemovalWarning(error: string, t: Translate = translate): string {
+  if (!error.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)) {
+    return error
+  }
+  const warning = t(
+    'auto.components.sidebar.delete.worktree.toast.partialRemoval',
+    'Orca moved this checkout aside and may already have deleted some files.'
+  )
+  return warning + error.slice(PARTIAL_WORKTREE_REMOVAL_WARNING.length)
 }
 
 export function unwrapIpcErrorMessage(
@@ -143,6 +155,19 @@ export function compactIpcErrorMessage(message: string, t?: Translate): string |
 }
 export function readIpcErrorDetail(error: unknown): string | undefined {
   return error instanceof Error ? unwrapIpcErrorMessage(error.message) : undefined
+}
+
+export function readIpcErrorDetailOrName(error: unknown): string {
+  if (!(error instanceof Error) && typeof error !== 'string') {
+    return String(error)
+  }
+  const message = typeof error === 'string' ? error : error.message
+  return (
+    unwrapIpcErrorMessage(message) ??
+    IPC_HANDLER_PREFIX.exec(message)?.[1] ??
+    IPC_INVOKE_PREFIX.exec(message)?.[1] ??
+    (typeof error === 'string' ? error : error.name)
+  )
 }
 
 export function readIpcErrorMessage(error: unknown): string | undefined {

@@ -1,10 +1,10 @@
 import { stat } from 'node:fs/promises'
-import type { OrcaChatHistoryDiskUsage } from '../../../../shared/workspace-cleanup/orca-chat-history-disk-usage'
+import type { OrcaChatHistoryDiskUsage } from '#shared/workspace-cleanup/orca-chat-history-disk-usage'
 import {
   journalDatabasePath,
   journalDomainDatabasePath
 } from '../../../native-chat/agent-session-journal/database/journal-host-database'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 async function statFileBytes(filePath: string): Promise<number | null> {
   try {

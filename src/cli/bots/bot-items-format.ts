@@ -6,6 +6,8 @@ import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wa
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
+import { quotedBotItemQuestion } from '#shared/bots/items/bot-item-question-view'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { botItemEventAssignee } from '../../shared/bots/items/bot-item-schema'
 import {
   botItemCommentImages,
@@ -17,23 +19,11 @@ import {
   type BotItemStatus
 } from '../../shared/bots/items/bot-items'
 
-export type BotItemWriteView = {
-  item: BotItem
-  eventId: string | null
-  created?: boolean
-  unchanged?: boolean
-  advice?: { codes: string[]; tip: string }
-}
+type BotItemWriteView = RpcResultByMethod['bots.items.set']
 
-export type BotItemListView = {
-  botId: string
-  botName: string
-  items: BotItem[]
-  counts: Partial<Record<BotItemStatus, number>>
-  nextCursor?: string
-}
+type BotItemListView = RpcResultByMethod['bots.items.list']
 
-export type BotItemShowView = { item: BotItem; events: BotItemEvent[]; nextCursor?: string }
+type BotItemShowView = RpcResultByMethod['bots.items.show']
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
@@ -76,6 +66,9 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
   ]
   if (view.advice) {
     lines.push(view.advice.tip)
+  }
+  if (view.intro) {
+    lines.push(view.intro)
   }
   return lines.join('\n')
 }
@@ -246,6 +239,10 @@ export function formatBotItemShow(view: BotItemShowView, now = Date.now()): stri
     ...(until ? [`Snoozed ${snoozedWords(until)}.`] : []),
     ...(item.description ? [item.description] : []),
     ...(item.doneMeans ? [`Done means: ${item.doneMeans}`] : []),
+    ...(view.openAsk?.questions ?? []).map(
+      (question) =>
+        `Asks your owner (still open from ${view.openAsk?.eventId}): ${quotedBotItemQuestion(question) || 'see there'}`
+    ),
     ...(item.question ? [`Asks your owner: ${item.question.text}`] : []),
     ...(item.wait ? [`Waits on: ${item.wait.text}`] : []),
     ...(item.closeNote ? [`Closed: ${item.closeNote}`] : []),

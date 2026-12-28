@@ -1,6 +1,6 @@
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { pairingEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { AgentSessionAssociationObservation } from '../../../shared/agent-session/view/agent-session-status-snapshot-fold'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { AgentSessionAssociationObservation } from '#shared/agent-session/view/agent-session-status-snapshot-fold'
 import { getRuntimeEnvironmentTransportGeneration } from '../../runtime/environments/connections/runtime-environment-transport-generation'
 
 type Authority = { identity: string; revision: number; references: number }

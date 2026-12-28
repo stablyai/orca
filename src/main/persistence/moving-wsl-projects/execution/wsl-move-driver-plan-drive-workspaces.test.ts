@@ -2,12 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import {
   movedUnderOldGuid,
   NEW_GUID
 } from '../orchestration/wsl-move-orchestrator-new-host.test-support'
+import { withWslMoveLeftOnSource } from './wsl-move-driver-left-on-source'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import { prepareWslMove } from './wsl-move-driver-plan'
 
@@ -83,6 +84,73 @@ it('leaves a project here whose folder a copied distro lacks, and moves the othe
       refused: [{ kind: 'repo', id: 'newer', reason: 'folder-not-in-distro' }]
     }
   })
+})
+
+// Dropped here, its bridge project would go offline although no move takes it.
+it.each([
+  [['held'], { outcome: 'refused', code: 'wsl_move_nothing_new' }],
+  [['held', 'new'], { outcome: 'moved' }]
+])('says that the host already holds a project of %j', async (ids, expected) => {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'wsl-move-plan-held-'))
+  onTestFinished(() => rmSync(userDataPath, { recursive: true, force: true }))
+  const deps = {
+    userDataPath,
+    checkDistro: async () => 'present',
+    connectHost: async () => ({
+      environmentId: 'wsl:Ubuntu',
+      name: 'Ubuntu',
+      capabilities: [],
+      readHolding: async () => ({
+        repoIds: ['held'],
+        folderWorkspaceIds: [],
+        highestGeneration: 1,
+        repos: [{ id: 'held', path: '/home/dev/held' }]
+      })
+    }),
+    readCatalog: () => ({
+      repos: ids.map(repo),
+      folderWorkspaces: [],
+      projectGroups: [],
+      savedTabs: {}
+    }),
+    exportManifest: () => ({
+      manifest: {},
+      blockers: [],
+      inFlightAutomationRunIds: [],
+      workspaceIds: [],
+      workspaceKeys: [],
+      worktrees: [],
+      automationsToReenable: [],
+      mappedDriveLetters: []
+    }),
+    refreshTerminals: async () => true,
+    gateInputs: async () => ({
+      panes: [],
+      chats: [],
+      runningAutomationRunIds: [],
+      activeDispatchIds: []
+    })
+  }
+  const prepared = await prepareWslMove(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the plan reads only these.
+    deps as unknown as WslMoveDriverDeps,
+    { distro: 'Ubuntu' },
+    'move-1',
+    new Date(0)
+  )
+  const result =
+    'outcome' in prepared
+      ? prepared
+      : withWslMoveLeftOnSource(
+          {
+            outcome: 'moved',
+            migrationId: 'move-1',
+            phase: 'destination-committed',
+            reloadRequired: true
+          },
+          prepared
+        )
+  expect(result).toMatchObject({ ...expected, heldByHost: [{ kind: 'repo', id: 'held' }] })
 })
 
 it('still moves the Windows-drive workspaces of the other projects when it leaves one out', async () => {

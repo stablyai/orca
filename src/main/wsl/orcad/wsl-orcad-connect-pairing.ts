@@ -1,5 +1,5 @@
 /** The pairing a WSL connect verifies its server with, and whether a refusal may be repaired. */
-import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { WslOrcadConnectionDependencies } from './wsl-orcad-connection-types'
 import type { WslOrcadConnectDeployOptions } from './wsl-orcad-launch-contract'
 import { verifyWslOrcadIdentity, type WslOrcadPairingRecovery } from './wsl-orcad-pairing-identity'

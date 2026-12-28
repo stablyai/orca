@@ -163,7 +163,9 @@ afterEach(async () => {
 })
 
 it('asks the desktop to reconnect a WSL host that refused the dial, then runs the command once', async () => {
-  await expect(cli().call('repo.list')).resolves.toMatchObject({ result: { ran: 'repo.list' } })
+  await expect(cli().call<unknown>('repo.list')).resolves.toMatchObject({
+    result: { ran: 'repo.list' }
+  })
   expect(world.asked).toMatchObject([
     { method: RECONNECT, params: { environmentId: 'wsl:ubuntu' } }
   ])
@@ -182,7 +184,7 @@ it('never sends a command again once the host answered the handshake', async () 
       pairingStage
     })
     const error = await cli()
-      .call('repo.list')
+      .call<unknown>('repo.list')
       .catch((failure: unknown) => failure)
     expect(error).toMatchObject({ message: 'lost' })
     // Callers advise "it may still be running" on this class, so only a sent request may get it.
@@ -198,7 +200,7 @@ it('does not call a request lost when the connection dropped before it was writt
     data: { requestSent: false }
   })
   const error = await cli()
-    .call('repo.list')
+    .call<unknown>('repo.list')
     .catch((failure: unknown) => failure)
   expect(error).toMatchObject({ message: 'lost', data: { requestSent: false } })
   expect(error).not.toBeInstanceOf(RuntimeConnectionLostError)
@@ -213,7 +215,7 @@ it('never sends a command again when its large reply cannot be fetched', async (
     _meta: { runtimeId: 'wsl-runtime' }
   }
   const error = await cli()
-    .call('repo.list')
+    .call<unknown>('repo.list')
     .catch((failure: unknown) => failure)
   expect(error).toMatchObject(CONNECT_FAILED)
   // The command ran, so a failed part read must not report it as unsent.

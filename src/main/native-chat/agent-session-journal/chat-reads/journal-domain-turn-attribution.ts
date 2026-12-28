@@ -1,14 +1,14 @@
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalConnectorDelivery } from '../../../../shared/agent-session/journal/agent-journal-bot-message-fields'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { connectorReplyStampsOf } from '../../../../shared/agent-session/journal/journal-connector-reply-turn'
-import { journalTurnAnsweredMessages } from '../../../../shared/agent-session/journal/journal-turn-answered-messages'
-import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalConnectorDelivery } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { connectorReplyStampsOf } from '#shared/agent-session/journal/journal-connector-reply-turn'
+import { journalTurnAnsweredMessages } from '#shared/agent-session/journal/journal-turn-answered-messages'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import { journalCanonicalItemId, journalVisibleItem } from '../history/journal-sql-item-reads'
 import type { JournalSqlScope } from './journal-sql-scope'

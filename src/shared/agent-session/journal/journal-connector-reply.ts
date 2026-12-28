@@ -37,10 +37,11 @@ export type JournalConnectorReplyReader = {
   ): Promise<JournalConnectorReplyRow[]>
 }
 
-/** Slack, Discord, Telegram, Feishu/Lark and iMessage conversations are answered through the outbox; others keep their turn's end. */
+/** Slack, Discord, Teams, Telegram, Feishu/Lark and iMessage conversations are answered through the outbox; others keep their turn's end. */
 export const answersThroughOutbox = (source: string): boolean =>
   source === 'slack' ||
   source === 'discord' ||
+  source === 'teams' ||
   source === 'telegram' ||
   source === 'lark' ||
   source === 'imessage'

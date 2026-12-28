@@ -25,7 +25,7 @@ describe("bots.roster's paired computers", () => {
   it("scopes paired computers to the caller's root agent for chats, minted-handle workers, and terminal agents", async () => {
     const runtime = new OrcaRuntimeService(null)
     const db = new OrchestrationDb(':memory:')
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     const sharedAgent = makeTestBot({
       id: 'shared-agent',
       name: 'Shared Agent',

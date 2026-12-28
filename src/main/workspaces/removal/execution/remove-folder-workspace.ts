@@ -78,7 +78,7 @@ export async function removeFolderWorkspace(
       canReadFilesystem: async () => !(await blockedWslDistroForPath(repo.path))
     }))
   const ownerHost = parseExecutionHostId(removalHostId)
-  const gate = await runtime.acquireFileWatcherRemoval(
+  const gate = await runtime.parts.commands.acquireFileWatcherRemoval(
     repo.path,
     ownerHost?.kind === 'ssh' ? ownerHost.targetId : undefined
   )

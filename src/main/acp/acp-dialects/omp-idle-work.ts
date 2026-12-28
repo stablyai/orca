@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpIdleWorkChange } from '../timeline/acp-idle-work'
 

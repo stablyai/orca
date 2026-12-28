@@ -1,10 +1,7 @@
 /** What a pass needs to run one rewrite step and record it in the move's journal. */
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import {
-  wslMoveRewriteDrives,
-  type WslMoveCutover
-} from '../../../../shared/wsl-move/wsl-move-cutover'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { wslMoveRewriteDrives, type WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   listWslMoveCutovers,
   writeWslMoveCutover

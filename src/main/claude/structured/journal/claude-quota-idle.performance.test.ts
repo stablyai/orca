@@ -1,13 +1,13 @@
 import {
   latestNativeChatUsageLimitCut,
   nativeChatUsageLimitOfRow
-} from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { readJournalSqlUsageLimitCut } from '../../../native-chat/agent-session-journal/journal-sql-status-cuts'
 import { JournalSqlScope } from '../../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 import { JournalSqlStatusContext } from '../../../native-chat/agent-session-journal/status/journal-sql-status-context'
 import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   openStopJournal,
   target

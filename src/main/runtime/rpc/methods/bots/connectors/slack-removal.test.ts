@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotHostUpdates } from '../../../../../../shared/rpc-contract/bots-params'
+import type { Bot } from '#shared/bot-types'
+import type { BotHostUpdates } from '#shared/rpc-contract/bots-params'
 import type { RpcContext } from '../../../core'
 import { BOT_SLACK_METHODS } from './bots-slack'
 

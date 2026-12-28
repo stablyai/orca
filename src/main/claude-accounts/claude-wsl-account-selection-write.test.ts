@@ -219,7 +219,11 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
         accountNotApplied: () => {}
       }
     )
-    await vi.waitFor(() => expect(wsl.helper.mock.lastCall?.[0].helperArgs).toContain('b'), 10_000)
+    // Not the last call: account a's own check can still come in behind it.
+    await vi.waitFor(
+      () => expect(wsl.helper.mock.calls.map(([spec]) => spec.helperArgs.at(-1))).toContain('b'),
+      10_000
+    )
     wsl.running = []
     nextStep.resolve()
     await pushing

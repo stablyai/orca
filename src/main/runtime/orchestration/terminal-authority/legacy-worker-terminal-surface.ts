@@ -1,9 +1,9 @@
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type {
   RuntimeTerminalOrphanAdoptionRequest,
   RuntimeTerminalOrphanAdoptionResult
-} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import { resolveTerminalSessionWorktreeId } from '../../workspaces/catalog/runtime-worktree-path-identity'
@@ -12,9 +12,9 @@ import type {
   TerminalWorkspaceLaunchScope
 } from './structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import type { TerminalIdentitySource } from '../../terminal/identity/terminal-identity-source'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { LegacyWorkerTerminalRecoveryPlan } from './release/orchestration-legacy-worker-terminal-recovery'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 

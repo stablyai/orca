@@ -3,10 +3,11 @@
 import { botShareFlagSpot, type BotShareFlagSpot } from './bot-share-flag-spots'
 import { BOT_SHARE_MEMORY_INDEX, type BotShareReview } from './bot-share-received'
 import type { BotTextFlag } from './bot-text-scan'
+import type { CopyTranslate } from '../../i18n/english-translate'
 
 type ReviewBot = {
   skills: readonly { name: string }[]
-  tools: readonly { name: string }[]
+  tools: readonly { id: string; name: string; url: string }[]
   schedules: readonly { id: string; name: string; prompt: string }[]
   eventSuggestions: readonly { id: string; name: string; prompt: string }[]
   setupNote?: string
@@ -22,7 +23,10 @@ export type BotShareReviewSource = {
 export type BotShareReviewFile = { path: string; text: string; flags: BotTextFlag[] }
 
 /** Where each of the review's flags shows, as the sharer's Share bot places them. */
-export function reviewFlagSpots(review: BotShareReviewSource): BotShareFlagSpot[] {
+export function reviewFlagSpots(
+  review: BotShareReviewSource,
+  t: CopyTranslate
+): BotShareFlagSpot[] {
   const { bot } = review
   const source = {
     bot,
@@ -34,7 +38,7 @@ export function reviewFlagSpots(review: BotShareReviewSource): BotShareFlagSpot[
       skills: bot.skills.map(({ name }) => ({ name, homePath: `skills/${name}` }))
     }
   }
-  return review.flags.map((flag) => botShareFlagSpot(flag, source))
+  return review.flags.map((flag) => botShareFlagSpot(flag, source, t))
 }
 
 /** A bot.json text as a file: its flagged lines are the review's flags on that field. */
@@ -53,7 +57,7 @@ function manifestText(
 }
 
 /** The files a part page shows: `soul`, `skill:<name>`, `memory:<topic>`, `memory-index`,
- *  `schedule:<id>`, `event:<id>` or `note`. */
+ *  `schedule:<id>`, `event:<id>`, `tool:<name>` or `note`. */
 export function reviewPartFiles(review: BotShareReviewSource, part: string): BotShareReviewFile[] {
   const { bot, files } = review
   const [kind, ...rest] = part.split(':')
@@ -83,6 +87,11 @@ export function reviewPartFiles(review: BotShareReviewSource, part: string): Bot
         ? [manifestText(review, `eventSuggestions.${index}.prompt`, event.name, event.prompt)]
         : []
     }
+    case 'tool':
+      // Names can repeat in a package: show every address the name stands for.
+      return bot.tools.flatMap((tool, index) =>
+        tool.name === name ? [manifestText(review, `tools.${index}.url`, tool.id, tool.url)] : []
+      )
     case 'note':
       return bot.setupNote ? [manifestText(review, 'setupNote', 'note', bot.setupNote)] : []
     default:

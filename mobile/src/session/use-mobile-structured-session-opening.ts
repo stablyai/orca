@@ -26,6 +26,8 @@ export type OpenMobileNativeSessionOptions = {
   failedTabId?: string
   /** Returns true when a newer pane navigation request supersedes this open. */
   isCancelled?: () => boolean
+  /** The chat about to show here, which can differ from the one asked for. */
+  onOpened?: (chat: { id: string; sessionId: string }) => void
 }
 
 /** Starts the chat to open; a tab picked before it settles wins over it. `refusal`: why the host
@@ -149,6 +151,9 @@ export function useMobileStructuredSessionOpening(
             agent: result.tab.agent,
             title: result.tab.agent,
             isActive: false
+          }
+          if (tab.type === 'agent-session') {
+            options?.onOpened?.(tab)
           }
           switchSessionTab(tab, { activate: false })
         }

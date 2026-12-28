@@ -1,11 +1,11 @@
 // Track provider-reported work even when display admission rejects its records.
 
-import type { AgentChildWorkKind } from '../../../../shared/agent-status/child-work/agent-status-child-work'
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkKind } from '#shared/agent-status/child-work/agent-status-child-work'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   isAgentChildWorkKind,
   isLiveChildWork
-} from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
+} from '#shared/agent-status/child-work/agent-status-child-work-liveness'
 
 const MAX_CLOSED_HISTORY_PER_SESSION = 1_024
 const MAX_PREVIOUS_RUNS_PER_CHILD = 256

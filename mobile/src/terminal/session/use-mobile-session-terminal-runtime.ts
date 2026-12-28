@@ -102,8 +102,18 @@ export function useMobileSessionTerminalRuntime(
   const switchSessionTabRef = useRef<((tab: MobileSessionTab) => void) | null>(null)
   const pendingTerminalActivationAttemptRef = useRef<string | null>(null)
   const handleCreateBrowserRef = useRef<
-    ((rawUrl?: string, onBusy?: (ready: Promise<boolean>) => void) => Promise<boolean>) | null
+    | ((
+        rawUrl?: string,
+        onBusy?: (ready: Promise<boolean>) => void,
+        tappedLink?: boolean
+      ) => Promise<boolean>)
+    | null
   >(null)
+  // The page a tapped link is opening; while it is the one awaiting focus, its tab saves a way back.
+  const linkTabRef = useRef<{ pageId: string | null; onShow: ((tabId: string) => void) | null }>({
+    pageId: null,
+    onShow: null
+  })
   const terminalInventoryRecoveryScope = JSON.stringify([hostId, worktreeId])
   const { registerTerminalInventoryRecoveryAction, signalTerminalInventoryRecovery } =
     useMobileTerminalInventoryRecoveryBridge(terminalInventoryRecoveryScope)
@@ -231,6 +241,7 @@ export function useMobileSessionTerminalRuntime(
       switchSessionTabRef,
       pendingTerminalActivationAttemptRef,
       handleCreateBrowserRef,
+      linkTabRef,
       initialSessionAutoCreateRef,
       activeSessionTab
     },

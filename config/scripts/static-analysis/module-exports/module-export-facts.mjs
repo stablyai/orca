@@ -65,10 +65,10 @@ function importCallNames(text, start, end) {
 
 /**
  * What one file offers and reads: `exports` ({ name, local, start }), `uses` ([specifier, name], where
- * ANY_NAME reads everything) and `stars` (the specifiers of its `export *`).
+ * ANY_NAME reads everything), `stars` (the specifiers of its `export *`) and `comments` ({ start, end }).
  */
 export function readModuleExportFacts(file, text) {
-  const { module } = parseSync(file, text)
+  const { module, comments } = parseSync(file, text)
   const exports = []
   const uses = []
   const stars = []
@@ -114,5 +114,5 @@ export function readModuleExportFacts(file, text) {
       : null
     uses.push(...(names ?? [ANY_NAME]).map((name) => [match[2], name]))
   }
-  return { exports, uses, stars }
+  return { exports, uses, stars, comments: comments.map(({ start, end }) => ({ start, end })) }
 }

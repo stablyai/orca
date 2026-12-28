@@ -1,4 +1,4 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { DaemonEndpointIdentity } from '../daemon/protocol/daemon-hello-protocol'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import { connectedRelayClient } from './provider-relay-connected-client'

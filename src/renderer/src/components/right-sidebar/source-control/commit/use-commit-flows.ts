@@ -239,7 +239,7 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
   return {
     handleCommit,
     handleCompleteMerge,
-    ...commitMessageGeneration,
+    commitMessageGeneration,
     ...createPrIntentCommitMessage,
     runRemoteAction,
     runCompoundCommitAction,

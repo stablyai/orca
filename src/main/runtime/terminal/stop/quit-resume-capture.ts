@@ -3,7 +3,7 @@ import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
-import { launchStatement, type PtyLaunchFacts } from '../launch/launch-evidence'
+import { reportedLaunchStatement, type PtyLaunchFacts } from '../launch/launch-evidence'
 import type { AgentResumeRecords } from './agent-resume-records'
 import { quitResumeRecords, resumeStatusFromHookRow } from './hook-status-resume-records'
 
@@ -69,8 +69,13 @@ export class QuitResumeCapture {
       statuses,
       session,
       worktreeIdOf: (paneKey) => this.host.getTerminalWorktreeIdForPaneKey(paneKey),
-      launchConfigOf: (paneKey, agent) =>
-        launchStatement(this.host.getPtyRecordForPaneKey(paneKey, context), agent),
+      launchConfigOf: (paneKey, report, atRest) =>
+        reportedLaunchStatement(
+          this.host.getPtyRecordForPaneKey(paneKey, context),
+          report,
+          session.sleepingAgentSessionsByPaneKey?.[paneKey],
+          atRest
+        ),
       capturedAt: Date.now()
     })
   }

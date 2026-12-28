@@ -1,3 +1,4 @@
+import { MOBILE_BROWSER_FRAME_MIN_INTERVAL_MS } from '../screencast/browser-screencast-request-parameters'
 import type { BrowserPoint } from './browser-touch-geometry'
 
 const VELOCITY_WINDOW_MS = 100
@@ -8,7 +9,6 @@ const MAX_FLING_VELOCITY = 6
 const STOP_VELOCITY = 0.12
 // Native "normal" deceleration: velocity keeps 0.998 of itself per millisecond.
 const DECAY_TAU_MS = 500
-const FLING_TICK_MS = 24
 
 export type BrowserTouchSample = BrowserPoint & { now: number }
 
@@ -48,7 +48,7 @@ export function browserTouchReleaseVelocity(
   return { x: vx * cap, y: vy * cap }
 }
 
-/** Emits exponentially decaying screen deltas every 24ms until the glide slows to a stop; returns cancel. */
+/** Emits exponentially decaying screen deltas at the stream cadence until the glide stops. */
 export function startBrowserTouchFling(
   velocity: BrowserPoint,
   emit: (dx: number, dy: number) => void,
@@ -71,9 +71,9 @@ export function startBrowserTouchFling(
       onDone()
       return
     }
-    timer = setTimeout(tick, FLING_TICK_MS)
+    timer = setTimeout(tick, MOBILE_BROWSER_FRAME_MIN_INTERVAL_MS)
   }
-  timer = setTimeout(tick, FLING_TICK_MS)
+  timer = setTimeout(tick, MOBILE_BROWSER_FRAME_MIN_INTERVAL_MS)
   return () => {
     if (timer !== null) {
       clearTimeout(timer)

@@ -1,5 +1,5 @@
 import * as hooks from '../../agent-hooks/installation/managed-agent-hook-status-report'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { join } from 'node:path'
 import {
   existsSync,
@@ -22,7 +22,7 @@ import {
   writeOpenCodeOverlayManifest,
   type OpenCodeOverlayManifest
 } from './opencode-overlay-manifest'
-import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
+import { resolveOpenCodeConfigDirectory } from '#shared/agent-launch/plugins/opencode/opencode-config-directory'
 import {
   getOpenCodeLegacySharedConfigDir,
   OPENCODE2_LEGACY_HOOKS_DIR,
@@ -32,7 +32,7 @@ import {
   openCodeServerPluginPaths,
   openCodeTuiPluginDirName,
   writeOpenCodeTuiPlugin
-} from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
+} from '#shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { writeLegacyOpenCodePluginWithAclRetry } from './legacy-plugin-acl-retry'
 import {
   OPENCODE_OVERLAY_DIR,
@@ -41,7 +41,7 @@ import {
 } from './overlay-dir-names'
 import { OpenCodeDirGcLifecycle } from './overlay-dir-gc-lifecycle'
 
-import { writeCanonicalOpenCodePluginAtomically } from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
+import { writeCanonicalOpenCodePluginAtomically } from '#shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import { OPENCODE_MARKER } from '../../agent-hooks/installation/opencode-pi-plugin-hook-files'
 import { writeOpenCodePluginConfig } from './opencode-plugin-config-writer'
 

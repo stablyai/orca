@@ -1,4 +1,16 @@
+import { CodexResetCreditCoordinator } from '../../codex-accounts/reset-credits/codex-reset-credit-coordinator'
+import { buildCodexResetCreditExpectedScope } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
+import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
+import { AutomaticPaneMover } from '../../runtime/session-lifecycle/projection/automatic-pane-move'
+import { TerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit'
+import {
+  makePty,
+  makeRow,
+  movedToDone,
+  PANE_KEY
+} from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
 import { usageLimitFromBlockers } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
 import { standingRefusals } from './account-refusals'
 import {
   getObservedAccountUsage,
@@ -16,6 +28,15 @@ import * as resume from '../../codex/history/resume/codex-resume-account-eligibi
 import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
+
+vi.mock('../../rate-limits/providers/codex/codex-fetcher', () => ({
+  fetchCodexRateLimits: vi.fn(async () => null)
+}))
+vi.mock('../../rate-limits/providers/claude/claude-managed-account-usage', () => ({
+  fetchInactiveClaudeAccountUsage: async () => {
+    throw new Error('offline')
+  }
+}))
 
 const tracked = vi.hoisted((): { event: string; props: Record<string, unknown> }[] => [])
 vi.mock('../../telemetry/client', async (original) => ({
@@ -40,6 +61,22 @@ afterEach(async () => {
   installClaudeProfileRouter(undefined)
   tracked.length = 0
   vi.restoreAllMocks()
+})
+
+it('continues after a full reading taken after the refusal goes stale', async () => {
+  const key = 'v1:m:b:all'
+  const t = await start('codex', ['a', 'b'], 'a', { [key]: NOW + 5 * DAY })
+  t.updateSettings({ accountFallbackCooldowns: { codex: { [key]: NOW + 5 * HOUR } } })
+  t.readInactive('b', 100, NOW + 5 * DAY, NOW + 1)
+  t.setClock(NOW + 2 * DAY)
+  vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(
+    makeReading('codex', 'b', { weekly: [10, NOW + 5 * DAY], updatedAt: t.now() })
+  )
+  await t.stop(SESSION, t.now() + HOUR, t.now() - 1)
+  t.enable()
+  await t.sweep()
+  expect(t.moves).toEqual(['b'])
+  await eventually(() => expect(t.sends()).toBe(1))
 })
 
 const markOnB = (provider: Provider, weekly = provider === 'claude') =>
@@ -130,7 +167,8 @@ it.each([
   'reports once why a stopped %s chat found every account cooling down',
   async (provider, room) => {
     const t = await start(provider, ['a', 'b'], 'a', { 'v1:m:b:all': UNTIL })
-    t.readInactive('b', 8, UNTIL)
+    t.updateSettings({ accountFallbackCooldowns: { [provider]: { 'v1:m:b:all': NOW + 5 * HOUR } } })
+    t.readInactive('b', 8, UNTIL, NOW - 1)
     t.setClock(NOW + 3000)
     await t.stop(SESSION, UNTIL, NOW + 2000)
     t.enable()
@@ -139,7 +177,13 @@ it.each([
     const attempts = tracked.filter((e) => e.event === 'automatic_account_switch_attempt')
     const origin = { provider, surface: 'chat', runtime: 'local', onward: false, hop: 0 }
     const reason = 'all-cooling-down'
-    const skip = { outcome: 'skipped', reason, skip_reason: reason, cooldown_room: room }
+    const skip = {
+      outcome: 'skipped',
+      reason,
+      skip_reason: reason,
+      cooldown_room: room,
+      reread: 'no_help'
+    }
     expect(attempts.map((e) => e.props)).toEqual([{ ...origin, ...skip }])
   }
 )
@@ -349,30 +393,36 @@ it('picks the first account in saved order that an early reset freed', async () 
 })
 
 it.each([
-  ['no named mark', 0, 8],
-  ['a different date', UNTIL - 600_001, 8],
-  ['a full week', UNTIL, 100],
-  ['a matching week', UNTIL - 600_000, 8]
-] as const)('checks an unnamed mark with %s', async (_, date, used) => {
+  ['no named mark', [], UNTIL, 8],
+  ['eleven minutes between dates', [10080], UNTIL - 11 * 60_000, 8],
+  ['a full week', [10080], UNTIL, 100],
+  ['unchanged dates after a credit', [10080], UNTIL, 0],
+  ['rounded session and week', [299, 10079], UNTIL, 8]
+] as const)('checks an unnamed mark with %s', async (_, windows, date, used) => {
   const week = 'v1:m:a:x.w.10080'
-  const cooldowns = { a: UNTIL, ...(date && { [week]: date }) }
+  const named = Object.fromEntries(windows.map((m) => [`v1:m:a:x.w.${m}`, date]))
+  const cooldowns = { a: UNTIL, ...named }
   const t = await start('codex', ['b', 'a'], 'b', cooldowns)
-  t.readInactive('a', used, RENEWED_UNTIL)
+  if (windows.length === 2) {
+    t.readWindows('a', used, used)
+  } else {
+    t.readInactive('a', used, used === 0 ? UNTIL : RENEWED_UNTIL)
+  }
   const settings = t.settings()
   const next = earliestOtherCoolingDownAccountResetAt('codex', settings, NOW, t.rateLimits)
   const observations = t.rateLimits.cachedAccountUsage('codex', true)
   const pick = codexPicker(settings.codexManagedAccounts)
   const result = await pick({ observations, cooldowns, active: 'b' })
-  const blocked = date !== UNTIL - 600_000
-  const expected = used === 100 ? RENEWED_UNTIL : blocked ? UNTIL : undefined
+  const blocked = used === 100
+  const expected = blocked ? RENEWED_UNTIL : undefined
   expect([t.targetHold('a', undefined, NOW), next]).toEqual([expected, expected])
   expect(fbCd.activeCooldownKeys(settings, 'codex', t.rateLimits, NOW)).toEqual(
-    used === 100 ? ['a', week] : blocked ? ['a'] : []
+    blocked ? ['a', week] : []
   )
   expect(result).toMatchObject(
     blocked
-      ? { reason: 'all-cooling-down', cooldownRoom: used === 100 ? 'other' : 'unnamed_mark' }
-      : { candidate: { id: 'a' }, renewed: ['a', week] }
+      ? { reason: 'all-cooling-down', cooldownRoom: 'other' }
+      : { candidate: { id: 'a' }, renewed: Object.keys(cooldowns) }
   )
 })
 
@@ -387,22 +437,37 @@ describe('provider-dated marks after an early reset', () => {
   const claude = { ...fresh, provider: 'claude' as const }
   const live = { ...fresh.usageMetadata, source: 'live-session' as const }
   const full = reading(100)
-  type Case = [string, string, number, ProviderRateLimits, boolean?]
+  const paid: ProviderRateLimits = {
+    ...claude,
+    extraUsage: {
+      unit: 'currency',
+      currencyCode: 'USD',
+      enabled: true,
+      disabledReason: null,
+      balance: null,
+      spent: 1,
+      spendLimit: 100,
+      spentPercent: 10,
+      resetsAt: null
+    }
+  }
+  type Case = [string, string, number, ProviderRateLimits, number?]
   const kept: Case[] = [
-    ['an unnamed Claude mark', all, NOW + 5 * DAY, claude],
-    ['a reset only 10 minutes later', week, d2, reading(98, d2 + 10 * MIN)],
+    ['a Claude refusal as recent as the reading', all, NOW + 5 * DAY, claude, NOW + 5 * HOUR],
+    ['a later reset read before refusal', week, d2, reading(98, d2 + 10 * MIN), NOW + 5 * HOUR + 1],
     ['a Claude model without a meter', 'v1:m:a:c.ordinaryWeekly', d2, claude],
     ['a full Fable week', 'v1:m:a:c.fableWeekly', d2, { ...claude, fableWeekly: full.weekly }],
+    ['a Claude model without a meter beside paid usage', 'v1:m:a:c.ordinaryWeekly', d2, paid],
     ['a credit limit', 'v1:m:a:x.credits', d2, fresh],
     ['a failed reading', week, d2, { ...fresh, status: 'error', error: 'network' }],
     ['a live-session reading', week, d2, { ...fresh, usageMetadata: live }],
-    ['a guess newer than the reading', week, t4, { ...fresh, updatedAt: NOW - 2 * HOUR }, true]
+    ['a guess newer than the reading', week, t4, { ...fresh, updatedAt: NOW - 2 * HOUR }, t4]
   ]
-  it.each(kept)('keeps blocking for %s', (_, key, until, limits, guess) => {
+  it.each(kept)('keeps blocking for %s', (_, key, until, limits, stamp) => {
     const provider = limits.provider === 'claude' ? 'claude' : 'codex'
     const obs = indexAccountUsageObservations(limits, [])
     const accountCooldowns = { [provider]: { [key]: until } }
-    const fallback = guess && { accountFallbackCooldowns: accountCooldowns }
+    const fallback = stamp && { accountFallbackCooldowns: { [provider]: { [key]: stamp } } }
     const settings = { accountCooldowns, ...fallback }
     expect(fbCd.activeCooldownKeys(settings, provider, obs, NOW)).toEqual([key])
   })
@@ -471,7 +536,7 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
   } else {
     const stale = scenario === 'both refuse' || scenario === 'b signs out'
     const reset = scenario === 'new period' ? RENEWED_UNTIL : stale ? UNTIL : end
-    t.readInactive('a', used, reset, stale ? NOW : t.now())
+    t.readInactive('a', used, reset, scenario === 'both refuse' ? NOW : t.now())
   }
   await t.sweep()
   if (batch) {
@@ -480,7 +545,8 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
     await eventually(() => expect(t.sends()).toBe(2))
     return
   }
-  if (scenario === 'both refuse' || unnamed?.blocked) {
+  const stillHigh = scenario === 'new period' && used > 50
+  if (scenario === 'both refuse' || stillHigh || unnamed?.blocked) {
     expect(t.moves).toEqual(['b'])
     expect(t.sends()).toBe(1)
     if (unnamed) {
@@ -567,17 +633,148 @@ it.each([
             ? null
             : { usedPercent, windowMinutes, resetsAt: UNTIL, resetDescription: null }
         const obs = indexAccountUsageObservations(reading, [])
-        const excluded = standingRefusals(
-          [cut],
-          NOW,
-          provider,
-          { automaticAccountSwitching: true },
-          obs
-        )
-        expect(excluded.has('b'), JSON.stringify({ name, resetsAt, usedPercent })).toBe(
+        const excluded = (history: (typeof cut)[]) =>
+          standingRefusals(history, NOW, provider, { automaticAccountSwitching: true }, obs).has(
+            'b'
+          )
+        expect(excluded([cut]), JSON.stringify({ name, resetsAt, usedPercent })).toBe(
           !releases || usedPercent === undefined || usedPercent === 99
         )
+        expect(excluded([cut, { ...cut, turnEndedAt: NOW - 2 }])).toBe(true)
+        // An earlier refusal that had already ended does not use up the early return.
+        const ended = { id: 'b', turnEndedAt: NOW - DAY, resetsAt: NOW - HOUR }
+        expect(excluded([cut, ended])).toBe(excluded([cut]))
       }
     }
+  }
+)
+
+it.each(['codex', 'claude'] as const)(
+  'continues a %s terminal after selection evicts the reading that cleared a guess',
+  async (provider) => {
+    const key = 'v1:m:b:all'
+    const guessed = { [key]: NOW + 4 * HOUR }
+    const t = await start(provider, ['a', 'b'], 'a', guessed)
+    vi.spyOn(Date, 'now').mockImplementation(t.now)
+    t.updateSettings({ accountFallbackCooldowns: { [provider]: guessed } })
+    t.readInactive('b', 99, UNTIL)
+    const pane = {
+      agent: provider,
+      paneKey: PANE_KEY,
+      pty: makePty(),
+      session: { key: 'session_id' as const, id: 'session' }
+    }
+    const row = makeRow({ agentType: provider, receivedAt: NOW, stateStartedAt: NOW })
+    row.mainAgent!.stateStartedAt = NOW
+    let account = 'a'
+    t.adapter.terminal = {
+      agents: [provider],
+      resumes: true,
+      limit: () => ({}),
+      panes: async () => [pane],
+      paneForKey: () => pane,
+      paneAccount: () => account,
+      hostAccount: t.active,
+      paneStillMoves: () => true
+    }
+    const isSwitchingEnabled = () => true
+    const phaseOf = () => 'done' as const
+    const mover = new AutomaticPaneMover({
+      isSwitchingEnabled,
+      phaseOf,
+      continuesAfterUsageLimit: () => true,
+      restartRefusalBeforeStop: () => null,
+      restartAgentPaneInPlace: async (_, opts, current, beforeStop) =>
+        (await current()) && beforeStop(pane.pty)
+          ? { ok: true, ptyId: 'next', followupAccepted: Promise.resolve(!!opts.followupPrompt) }
+          : { ok: false, reason: 'busy' }
+    })
+    const stop = () => {
+      const trigger = new TerminalUsageLimit({
+        isSwitchingEnabled,
+        phaseOf,
+        now: t.now,
+        adapters: () => new Map([[provider, t.adapter]]),
+        paneMover: () => mover,
+        hostLaunchHome: async () => t.launchHome(),
+        readHookRow: () => row,
+        readCooldowns: () =>
+          fbCd.effectiveProviderCooldowns(t.settings(), provider, t.rateLimits, t.now())
+      })
+      trigger.observe(movedToDone({ at: row.stateStartedAt }))
+      return trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
+    }
+    t.refuse()
+    await stop()
+    expect(t.moves).toEqual(['refused'])
+    expect(t.marks()?.[key]).toBe(guessed[key])
+    expect(t.settings().accountFallbackCooldowns?.[provider]?.[key]).toBe(guessed[key])
+    t.refuse(false)
+    const outcome = await stop()
+    expect(t.active()).toBe('b')
+    expect(t.rateLimits.cachedAccountUsage(provider, true).size).toBe(0)
+    expect(outcome).toEqual({ outcome: 'moved', continued: true })
+    expect(t.marks()?.[key]).toBeUndefined()
+    expect(t.settings().accountFallbackCooldowns?.[provider]?.[key]).toBeUndefined()
+    expect(
+      t
+        .settings()
+        .automaticAccountSwitchHandledCuts?.[provider]?.some((id) => id.startsWith('renewed:'))
+    ).toBe(false)
+    account = 'b'
+    row.stateStartedAt = row.mainAgent!.stateStartedAt = t.now()
+    await stop()
+    expect(t.marks()?.[key]).toBe(t.now() + 5 * HOUR)
+  }
+)
+
+it.each([undefined, UNTIL])(
+  'keeps a refilled account free of an older stop (end %s)',
+  async (end) => {
+    const key = 'v1:m:a:all'
+    const t = await start('codex', ['a', 'b'], 'a', { [key]: end ?? NOW + 5 * HOUR })
+    t.updateSettings({ accountFallbackCooldowns: { codex: { [key]: NOW + 5 * HOUR } } })
+    vi.spyOn(Date, 'now').mockImplementation(t.now)
+    const [account] = t.settings().codexManagedAccounts
+    const target = { runtime: 'host' as const, wslDistro: null }
+    const codex = {
+      ...makeReading('codex', 'a', { weekly: [100, UNTIL], updatedAt: NOW }),
+      rateLimitResetCredits: { availableCount: 1 }
+    }
+    const state = { codexTarget: target, codex }
+    let ledger = { version: 1, attempts: [] }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the settled reset path runs, on fixture settings.
+    const coordinator = new CodexResetCreditCoordinator({
+      store: {
+        getSettings: t.settings,
+        updateSettings: t.updateSettings,
+        parts: {
+          codexResetCredits: {
+            getCodexResetCreditAttemptLedger: () => ledger,
+            replaceCodexResetCreditAttemptLedgerAndFlush: (next: typeof ledger) => (ledger = next)
+          }
+        }
+      },
+      serializeMutation: (run: () => unknown) => run(),
+      managedHomePaths: { assertHostOwnership: () => {} },
+      getSnapshot: async () => ({}),
+      toSummary: (value: unknown) => value,
+      rateLimits: {
+        getState: async () => state,
+        consumeCodexRateLimitResetCredit: async () => ({ outcome: 'reset', state })
+      }
+    } as unknown as ConstructorParameters<typeof CodexResetCreditCoordinator>[0])
+    const scope = buildCodexResetCreditExpectedScope({ target, account, limits: codex })!
+    await coordinator.consume('key', scope)
+    expect(t.marks()).toEqual({})
+    const old = {
+      id: 'old',
+      home: t.launchHome(),
+      launchedAccountId: 'a',
+      cut: { chain: 0, turnItemId: 'old', turnEndedAt: NOW, resetsAt: end }
+    }
+    const deps = { settings: t.settings, saveState: t.updateSettings }
+    await recordManagedSourceCooldowns('codex', [old], 0, t.now() + 1, [account], () => true, deps)
+    expect(t.marks()).toEqual({})
   }
 )

@@ -1,6 +1,16 @@
 import { scanInlineCodeSpans } from './markdown-block-code-spans'
 import { escapeFenceLikeLine } from './markdown-code-fence'
-import { HEADING_LINE, isBlockStart, isThematicBreak } from './markdown-list-parse'
+import {
+  endsTableBody,
+  HEADING_LINE,
+  HTML_BLOCK_OPEN,
+  isBlockStart,
+  isThematicBreak,
+  leadingIndentWidth,
+  markerContentColumn,
+  parseListLine,
+  type ParsedListItem
+} from './markdown-list-parse'
 import { isTableSeparator } from './markdown-table-rows'
 
 const QUOTE_PREFIX = /^(?: {0,3}>\s?)*/
@@ -29,18 +39,20 @@ export function createQuoteEscaper() {
   let inTable = false
   let nextIsTableSep = false
   return {
+    opensCode: () => indentedCodeAllowed,
     escape(
       line: string,
       pass: number,
       sweep: boolean,
       safeOpeners: Set<number> | undefined,
-      oldLineOffset: number
+      oldLineOffset: number,
+      continuesItem = false
     ): [string, number] {
       const qPrefix = line.match(QUOTE_PREFIX)![0]
       const afterQ = line.slice(qPrefix.length)
       if (
         pass === 0 &&
-        (qPrefix || indentedCodeAllowed) &&
+        (qPrefix || (indentedCodeAllowed && !continuesItem)) &&
         /^(?: {4}| {0,3}\t)/.test(afterQ) &&
         !/^[ \t]*$/.test(afterQ)
       ) {
@@ -59,7 +71,7 @@ export function createQuoteEscaper() {
       if (nextIsTableSep) {
         nextIsTableSep = false
         inTable = indentedCodeAllowed = true
-      } else if (inTable && line.includes('|') && !isBlockStart(line)) {
+      } else if (inTable && !endsTableBody(line)) {
         indentedCodeAllowed = true
       } else {
         inTable = false
@@ -74,6 +86,80 @@ export function createQuoteEscaper() {
       }
     }
   }
+}
+
+const startsBlock = (text: string, inParagraph = false) =>
+  isBlockStart(text, inParagraph) || HTML_BLOCK_OPEN.test(text)
+
+// A tag's block runs to the next blank line, so no list opens in it; a comment's block ends at `-->`.
+const opensTagBlock = (text: string) => /^<\/?[a-z]/i.test(text) && HTML_BLOCK_OPEN.test(text)
+
+// A quote kept as text may hold a list. Lists the lines whose indent, within 4 columns of the open item's text, is no code.
+export function quotedItemLines(markdown: string): Set<number> {
+  const itemLines = new Set<number>()
+  const columns: number[] = []
+  const innermost = () => columns.at(-1) ?? 0
+  const closeItems = (width: number) => {
+    while (innermost() > width) {
+      columns.pop()
+    }
+  }
+  const lines = markdown.split(/\r\n?|\n/)
+  let quote = createQuoteEscaper()
+  let afterBlank = false
+  let inParagraph = false
+  let inHtml = false
+  let belowHtml = false
+  for (const [index, line] of lines.entries()) {
+    const text = line.trimStart()
+    if (!text) {
+      quote = createQuoteEscaper()
+      afterBlank = true
+      inParagraph = false
+      inHtml = false
+      belowHtml = false
+      continue
+    }
+    const width = leadingIndentWidth(line)
+    const listOpen = columns.length > 0
+    const opensCode = width > 0 && (afterBlank || (width >= 4 && quote.opensCode()))
+    afterBlank = false
+    // Four columns past the item's text, a line only continues the paragraph above it.
+    const starts: boolean =
+      !(inParagraph && width >= innermost() + 4) &&
+      startsBlock(text, (inParagraph || belowHtml) && innermost() <= width)
+    inHtml &&= width >= innermost()
+    // A wrapped line may sit left of its item's text without ending it.
+    if (opensCode || starts || !inParagraph) {
+      closeItems(width)
+    }
+    if (opensCode && !(listOpen && width < innermost() + 4)) {
+      // The spelled-out indent makes its line a paragraph outside every item.
+      columns.length = 0
+      inParagraph = true
+      quote.track(`&#32;${line.slice(1)}`, lines[index + 1] || undefined)
+      continue
+    }
+    if (listOpen && width < innermost() + 4) {
+      itemLines.add(index)
+    }
+    const item: ParsedListItem | null =
+      starts && !inHtml && !isThematicBreak(text) && width < innermost() + 4
+        ? parseListLine(text)
+        : null
+    // An item that starts empty ends at the next blank line, and the editor ends an empty task at the next line.
+    const opensItem = item?.text.trim() || (item?.task != null && !lines[index + 1]?.trim())
+    const column = opensItem ? markerContentColumn(line) : null
+    const content = item?.text ?? text
+    inHtml ||= opensTagBlock(content)
+    belowHtml = HTML_BLOCK_OPEN.test(content)
+    if (column) {
+      columns.push(column)
+    }
+    inParagraph = !(item ? startsBlock(item.text) : starts || inHtml)
+    quote.track(line, lines[index + 1] || undefined)
+  }
+  return itemLines
 }
 
 const ESCAPE_ENTITY = /&amp;#(?:9|32|96|126);/g

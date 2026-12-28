@@ -1,9 +1,8 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import process from 'node:process'
 import { runProcessSync } from '@orca/process-host'
-import { resolvePullRequestDiffBase } from './git-pull-request-diff-base.mjs'
+import { findBaseRef, resolvePullRequestDiffBase } from './git-pull-request-diff-base.mjs'
 
 export function runGit(root, args, options = {}) {
   return execFileSync('git', args, {
@@ -18,24 +17,11 @@ function splitNullDelimited(output) {
 }
 
 function resolveBase(root, requestedBase) {
-  for (const candidate of [
-    requestedBase,
-    process.env.ORCA_CODE_QUALITY_BASE,
-    'origin/main',
-    'main'
-  ]) {
-    if (!candidate) {
-      continue
-    }
-    const result = spawnSync('git', ['rev-parse', '--verify', `${candidate}^{commit}`], {
-      cwd: root,
-      stdio: 'ignore'
-    })
-    if (result.status === 0) {
-      return candidate
-    }
+  const base = findBaseRef(root, requestedBase)
+  if (!base) {
+    throw new Error('Pass the pull request base SHA or make origin/main available locally.')
   }
-  throw new Error('Pass the pull request base SHA or make origin/main available locally.')
+  return base
 }
 
 /** The commit a change is judged against: a merge ref's first parent in CI, else the merge base. */
@@ -79,8 +65,7 @@ export function listChangedFiles(root, comparisonBase) {
 
 /**
  * Changed files with their text now (`source`) and at the base (`baseSource`), so a check can count something before and after.
- * `includePath` applies to each side. For a whole-tree count at the base, take the current sources,
- * drop every `file` and add every `basePath` with its `baseSource`.
+ * `includePath` applies to each side. For a whole-tree count at the base, use `sourcesAtBase`.
  */
 export function readChangedSources(root, comparisonBase, includePath) {
   const included = (file) => (file && includePath(file) ? file : null)
@@ -103,6 +88,21 @@ export function readChangedSources(root, comparisonBase, includePath) {
       baseSource: sources.get(basePath) ?? null
     }
   })
+}
+
+/** `sources` (path to text, all accepted by `includePath`) as they were at the change's base. */
+export function sourcesAtBase(root, sources, includePath) {
+  const base = new Map(sources)
+  const changes = readChangedSources(root, resolveComparisonBase(root), includePath)
+  for (const { file } of changes) {
+    base.delete(file)
+  }
+  for (const { basePath, baseSource } of changes) {
+    if (basePath) {
+      base.set(basePath, baseSource)
+    }
+  }
+  return base
 }
 
 function readBaseSourceBatch(root, comparisonBase, files) {

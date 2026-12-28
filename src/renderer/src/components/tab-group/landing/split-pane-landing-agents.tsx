@@ -84,8 +84,8 @@ export function LandingDefaultAgentItem({
       useAppStore.getState(),
       worktreeId
     )
-    // Why: same cancellation as the keyboard shortcut, plus the pane must still be waiting.
-    launchAgentTabShortcut(worktreeId, resolved, () => {
+    // Focus can move to another pane between pointer down and selection.
+    launchAgentTabShortcut(worktreeId, { ...resolved, groupId }, () => {
       const latest = useAppStore.getState()
       return (
         latest.activeWorktreeId === worktreeId &&

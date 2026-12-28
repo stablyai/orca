@@ -74,7 +74,7 @@ export function registerSessionHandlers(
   ): void => {
     const environmentId = runtimeEnvIdOf(hostId)
     if (environmentId) {
-      void runtime.remoteServerLayouts?.partitions.overlay.noteSavedSession(
+      void runtime.parts.layout.remoteServerLayouts.partitions.overlay.noteSavedSession(
         environmentId,
         windowKey,
         save.openFilesByWorktree !== undefined
@@ -82,7 +82,7 @@ export function registerSessionHandlers(
     }
   }
 
-  const fencer = createWindowSessionFencer(runtime.windowOwnership, store)
+  const fencer = createWindowSessionFencer(runtime.parts.window.windowOwnership, store)
   registerSessionReadAndFlushHandlers(store, runtime, fencer.noteHydrated, ipc, resolveSender)
 
   const reconnectFactsFor: ReconnectFactsFor = (session, partition) =>

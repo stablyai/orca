@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
+import { Windows949Decoder } from './windows-949'
 
 const NodeTextDecoder = TextDecoder
 
@@ -32,6 +33,19 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+it('keeps Windows-949 extension pairs across chunks alongside standard Korean text', () => {
+  const decoder = new Windows949Decoder()
+  expect(decoder.decode(Buffer.from('8141b0a12dc6', 'hex'), { stream: true })).toBe('갂가-')
+  expect(decoder.decode(Buffer.from('52a0fea141a2e6a2e7', 'hex'))).toBe('힣좤좥€®')
+})
+
+it('rejects an unassigned Windows-949 pair and a dangling lead at end of stream', () => {
+  expect(() => new Windows949Decoder().decode(Buffer.from('c653', 'hex'))).toThrow(TypeError)
+  const decoder = new Windows949Decoder()
+  decoder.decode(Buffer.from([0x81]), { stream: true })
+  expect(() => decoder.decode()).toThrow(TypeError)
 })
 
 it.each([

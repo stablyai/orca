@@ -47,7 +47,9 @@ export function ManagedDataAccountsSection({
   const name =
     provider === 'opencode'
       ? t('auto.lib.agent.catalog.e7a4ca5103', 'OpenCode')
-      : t('auto.lib.agent.catalog.fc80296033', 'Devin')
+      : provider === 'devin'
+        ? t('auto.lib.agent.catalog.fc80296033', 'Devin')
+        : t('auto.lib.agent.catalog.muse_label', 'Muse')
   const { query, match } = useAccountFilter(name)
   const [state, setState] = useState<ManagedDataAccountsState | null>(null)
   const [error, setError] = useState<string | null>(null)

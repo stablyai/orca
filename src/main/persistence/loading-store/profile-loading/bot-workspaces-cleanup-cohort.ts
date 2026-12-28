@@ -1,8 +1,8 @@
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import { normalizeWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { normalizeWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { isTelemetryOnlyProfile } from './new-profile-cohort-seeds'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Delete finished bot workspaces starts on for new profiles; profiles saved before without a choice keep it off. */
 export function keepBotWorkspacesCleanupOffForExistingProfiles(

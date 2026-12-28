@@ -16,7 +16,7 @@ import {
   type ObservedWebRequestEvent
 } from '../../sessions/requests/browser-session-web-request-observer'
 import { holdBrowserSessionWebRequest } from '../../sessions/requests/browser-session-web-request-owner'
-import { browserExtensionHostPatternsInSession } from '../permissions/browser-extension-session-permissions'
+import { browserExtensionHostPatternsForRequest } from '../permissions/browser-extension-session-permissions'
 import {
   emitBrowserExtensionEvent,
   getBrowserExtensionProfileIdForSession
@@ -54,17 +54,17 @@ function forward(
     browserExtensionRequestFrameFields(details)
   )
   const request = {
-    url: details.url,
+    url: chromeDetails.url,
     initiator: details.initiatorOrigin ?? null,
     tabId: chromeDetails.tabId,
     type: chromeDetails.type
   }
   emitBrowserExtensionEvent(
-    { session },
+    { session, perRequest: true },
     'webRequest',
     event,
     (extension) => {
-      const patterns = browserExtensionHostPatternsInSession(extension, session)
+      const patterns = browserExtensionHostPatternsForRequest(extension, session)
       return canExtensionAccessRequest(extension.id, request, (url) =>
         hasBrowserExtensionHostPermission(patterns, url)
       )

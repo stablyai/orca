@@ -84,12 +84,17 @@ export function createWslDriveUncRewriter(scope: WslDriveUncRewriteScope): WslDr
     }
     return paths.bare(value)
   }
-  const { inDistro } = paths
-  return inDistro
+  // Its id names no path, so it stays the same.
+  const isMovedFolderWorkspace = (id: string): boolean =>
+    parseWorkspaceKey(id)?.type === 'folder' && ownerInScope(id)
+  const { fromDistro } = paths
+  return fromDistro
     ? {
         identity,
         startFolder: (worktreeId, folder) =>
-          identity(worktreeId) === worktreeId ? folder : inDistro(folder)
+          isMovedFolderWorkspace(worktreeId) || identity(worktreeId) !== worktreeId
+            ? fromDistro(folder)
+            : folder
       }
     : { identity }
 }

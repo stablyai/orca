@@ -12,6 +12,7 @@ import { projectSessionTabsForClient } from './session-tabs-inventory'
 import { resolveSessionTabTarget } from './session-tab-target'
 import { finishRetiredChatClose } from './finish-retired-chat-close'
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const SESSION_TAB_CLOSE_METHODS = [
   defineLayoutWriteMethod({
@@ -20,7 +21,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CloseTab,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['session.tabs.close']> => {
       const tabTarget = await resolveSessionTabTarget(params, context, {
         allowTeammateWatched: true
       })
@@ -46,7 +47,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
           raw,
           context.clientKind,
           context.clientCapabilities,
-          context.runtime,
+          context.runtime.parts.browser,
           tabTarget.watched
         )
         assertProjectedSessionTabVisible(visible, params.tabId)
@@ -67,14 +68,15 @@ export const SESSION_TAB_CLOSE_METHODS = [
         async (span) => {
           // Preserve legacy runtime closes: user clicks and cleanup have identical wire shapes.
           if (!params.reason && requiresIntent) {
-            const result = await context.runtime.refuseUnattributedMobileSessionTabClose(
-              params.tabId,
-              { ...tabTarget, person: tabTarget.person }
-            )
+            const result =
+              await context.runtime.parts.tabClose.refuseUnattributedMobileSessionTabClose(
+                params.tabId,
+                { ...tabTarget, person: tabTarget.person }
+              )
             span.setAttribute('decision', `refused-${result.refusalReason ?? 'missing-intent'}`)
             return result
           }
-          const result = await context.runtime.closeMobileSessionTab(
+          const result = await context.runtime.parts.tabClose.closeMobileSessionTab(
             params.worktree,
             params.tabId,
             {
@@ -98,7 +100,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
           kind: 'client',
           attributes: {
             attribution: 'session-tab-close',
-            runtimeId: context.runtime.getRuntimeId(),
+            runtimeId: context.runtime.parts.host.getRuntimeId(),
             origin: context.clientKind ?? 'in-process',
             deviceId: context.pairedDeviceId ?? 'in-process',
             worktree: params.worktree,
@@ -135,7 +137,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
           raw,
           context.clientKind,
           context.clientCapabilities,
-          context.runtime
+          context.runtime.parts.browser
         )
         assertProjectedSessionTabVisible(visible, params.tabId)
         assertAgentSessionTabDestructiveMutationSupported(
@@ -148,7 +150,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
       return withSpan(
         'runtime.session-tabs.close-lifecycle',
         async (span) => {
-          const result = await context.runtime.closeMobileSessionTab(
+          const result = await context.runtime.parts.tabClose.closeMobileSessionTab(
             params.worktree,
             params.tabId,
             {
@@ -172,7 +174,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
           kind: 'client',
           attributes: {
             attribution: 'session-tab-lifecycle-close',
-            runtimeId: context.runtime.getRuntimeId(),
+            runtimeId: context.runtime.parts.host.getRuntimeId(),
             origin: context.clientKind ?? 'in-process',
             deviceId: context.pairedDeviceId ?? 'in-process',
             worktree: params.worktree,

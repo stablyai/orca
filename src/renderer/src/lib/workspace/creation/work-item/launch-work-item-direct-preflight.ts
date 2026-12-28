@@ -178,7 +178,7 @@ export async function resolveDirectProspectiveAgent(
     ? Promise.resolve(projectContext.agents)
     : agentOverride
       ? null
-      : ensureDetectedAgentsForRepo(store, repo)
+      : ensureDetectedAgentsForRepo(store, repo, { wakeWslDistro: true })
   const detectedAgentIds = ((await detectedAgentsPromise) ?? []).filter(isTuiAgent)
   const current = useAppStore.getState()
   const workspace = {

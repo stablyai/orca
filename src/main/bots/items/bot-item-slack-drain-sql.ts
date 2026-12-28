@@ -1,5 +1,5 @@
 // Worker-side SQLite reads and retirement updates for the durable Slack card drain.
-import type { ConnectorItemAskTerminalReason } from '../../../shared/connector-item-ask-contract'
+import type { ConnectorItemAskTerminalReason } from '#shared/connector-item-ask-contract'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { intentRecordOf } from './bot-item-slack-intents'
 import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'

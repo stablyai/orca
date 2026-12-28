@@ -15,6 +15,7 @@ import {
   type WorkerThreadChildProcess,
   type WorkerThreadChildProcessHost
 } from '../../../worker-thread-child-process/worker-thread-child-process'
+import type { WorkerThreadChildSpec } from '../../../worker-thread-child-process/worker-thread-child-process-protocol'
 import {
   killAbandonedWorkerChildTree,
   reportWhenAbandonedRootEnds
@@ -25,9 +26,14 @@ function isPlainPiped(spec: ProcessSpec): boolean {
   const piped =
     stdio === undefined ||
     stdio === 'pipe' ||
-    (Array.isArray(stdio) && stdio.length === 3 && stdio.every((entry) => entry === 'pipe'))
+    (Array.isArray(stdio) &&
+      stdio.length === 3 &&
+      stdio.every((entry, fd) => entry === 'pipe' || (fd === 2 && entry === 'overlapped')))
   return piped && !spec.detached && !spec.windowsVerbatimArguments && !spec.serialization
 }
+
+/** Limits the worker applies itself, so a launch blocking it is not counted against the child. */
+type WorkerRunLimits = Pick<WorkerThreadChildSpec, 'runTimeoutMs' | 'boundOutputAfterExit'>
 
 /** runProcess `launch` for Windows, where CreateProcessW blocks its calling thread (#27362): a plain piped spec starts on the process worker. */
 export function launchProcessSpecOnWindowsWorker(
@@ -36,7 +42,8 @@ export function launchProcessSpecOnWindowsWorker(
   onTerminated: () => void,
   /** The caller holds no mutation fence: worker loss ends its lifetime without proof. */
   lifetimeEndsOnLoss = false,
-  outputCapture: 'head' | 'tail' = 'head'
+  outputCapture: 'head' | 'tail' = 'head',
+  runLimits?: WorkerRunLimits
 ): LaunchedProcess | null {
   if (process.platform !== 'win32' || !canSpawnOnWorkerThread()) {
     return null
@@ -46,7 +53,9 @@ export function launchProcessSpecOnWindowsWorker(
     onWorkerLost,
     onTerminated,
     lifetimeEndsOnLoss,
-    outputCapture
+    outputCapture,
+    undefined,
+    runLimits
   )
 }
 
@@ -161,7 +170,8 @@ function launchProcessSpecOnWorker(
   onTerminated: () => void,
   lifetimeEndsOnLoss: boolean,
   outputCapture: 'head' | 'tail',
-  host?: WorkerThreadChildProcessHost
+  host?: WorkerThreadChildProcessHost,
+  runLimits?: WorkerRunLimits
 ): LaunchedProcess | null {
   if (!isPlainPiped(spec)) {
     return null
@@ -171,10 +181,12 @@ function launchProcessSpecOnWorker(
   const startedAt = performance.now()
   const child = spawnProcessOnWorkerThread(
     {
+      ...runLimits,
       program: spec.program,
       args,
       cwd: spec.cwd,
       ...(spec.env !== undefined ? { env: spec.env } : {}),
+      ...(spec.stdio?.[2] === 'overlapped' ? { overlappedStderr: true as const } : {}),
       ...(ownedPosixGroup ? { terminationBarrier: true as const } : {})
     },
     host
