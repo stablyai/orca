@@ -5,12 +5,14 @@
 // word, so this stops a plain shell, a process that merely inherited a pane's variables, and an agent in
 // another pane; it does not stop a process of the same user that lies about its id, which could equally
 // read a launch token.
+import { createHash } from 'node:crypto'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { OwnerMessageAuthor } from '../../../orchestration/db/owner-messages/owner-message-store'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
+import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { InvalidArgumentError, type RpcContext } from '../../core'
 import { handTypedAgentPane, type ReadProcessTable } from './hand-typed-agent-caller'
 
@@ -57,14 +59,55 @@ export function askingAgentOf(context: AgentContext): OwnerMessageAuthor | null 
   }
 }
 
-/** The agent behind a call, or null: as askingAgentOf proves it, else by its agent process (an agent typed
- *  by hand, or one whose launch an Orca restart left unprovable), known then by that process's mark. */
+/** A local agent Orca launched before a restart left its launch unprovable to the caller check: its token
+ *  still matches the launch main holds again for that same process, so it stays the agent it was when it
+ *  asked, known by the same launch hash. */
+function heldLaunchAgentOf(context: AgentContext): OwnerMessageAuthor | null {
+  const evidence = context.orchestrationCompatibilityEvidence
+  const launchToken = evidence?.launchToken?.trim() ?? ''
+  const terminalHandle = evidence?.terminalHandle?.trim() ?? ''
+  const paneKey = evidence?.paneKey?.trim() ?? ''
+  if (!launchToken || !terminalHandle || !paneKey || evidence?.host !== undefined) {
+    return null
+  }
+  const { runtime } = context
+  const { orchestration } = runtime.parts
+  const terminal = orchestration.getOrchestrationDispatchAuthority(terminalHandle)
+  if (
+    !terminal?.processIncarnation ||
+    !terminal.paneKey ||
+    terminal.hostScope.kind !== 'local' ||
+    !isEquivalentPaneKey(terminal.paneKey, paneKey)
+  ) {
+    return null
+  }
+  const launchTokenHash = createHash('sha256').update(launchToken).digest('hex')
+  const confirmed = orchestration.orchestrationCallerVerifier.confirmAgent(
+    terminal.paneKey,
+    { processIncarnation: terminal.processIncarnation, launchTokenHash },
+    (key) => runtime.getTerminalHandleForPaneKey(key)
+  )
+  return confirmed === terminalHandle
+    ? {
+        worktreeId: runtime.getTerminalWorktreeIdForPaneKey(terminal.paneKey),
+        paneKey: terminal.paneKey,
+        orcaSessionId: null,
+        processIncarnation: terminal.processIncarnation,
+        launchTokenHash,
+        askerHost: LOCAL_EXECUTION_HOST_ID
+      }
+    : null
+}
+
+/** The agent behind a call, or null: as askingAgentOf proves it, else by the launch main holds again after
+ *  a restart, else by its agent process (an agent typed by hand, or one whose launch is not held), known
+ *  then by that process's mark. */
 export async function verifiedAgentOf(
   context: AgentContext & Pick<RpcContext, 'caller'>,
   callerPid: number | undefined,
   readProcessTable?: ReadProcessTable
 ): Promise<OwnerMessageAuthor | null> {
-  const proved = askingAgentOf(context)
+  const proved = askingAgentOf(context) ?? heldLaunchAgentOf(context)
   if (proved) {
     return proved
   }

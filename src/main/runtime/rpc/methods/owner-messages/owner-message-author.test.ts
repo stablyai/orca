@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
 import type { RpcContext } from '../../core'
@@ -48,6 +49,8 @@ type Call = {
   caller?: RpcContext['caller']
   table?: () => Promise<readonly ProcessTableRow[]>
   authorityPaneKey?: string
+  /** The launch main holds again for pane A's process after a restart. */
+  heldLaunchToken?: string
 }
 
 // A call naming pane A's terminal, as every process that inherited its variables can.
@@ -58,12 +61,18 @@ function call(options: Call = {}): Promise<unknown> {
     paneKey: options.authorityPaneKey ?? PANE_A,
     hostScope: { kind: 'local', hostId: 'local' }
   }
+  const held = options.heldLaunchToken && sha256(options.heldLaunchToken)
   const runtime = {
     getTerminalWorktreeIdForPaneKey: () => 'wt_1',
+    getTerminalHandleForPaneKey: () => 'term_a',
     parts: {
       orchestration: {
         verifyOrchestrationCompatibilityCaller: () => null,
-        getOrchestrationDispatchAuthority: () => authority
+        getOrchestrationDispatchAuthority: () => authority,
+        orchestrationCallerVerifier: {
+          confirmAgent: (_pane: string, identity: { launchTokenHash: string }) =>
+            held && identity.launchTokenHash === held ? 'term_a' : null
+        }
       },
       ptyHost: {
         ptyController: {
@@ -87,6 +96,7 @@ function call(options: Call = {}): Promise<unknown> {
 }
 
 const REFUSED = 'Only an agent running in an Orca terminal'
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 
 describe.skipIf(process.platform === 'win32')(
   'an agent started by hand in an Orca terminal',
@@ -104,8 +114,22 @@ describe.skipIf(process.platform === 'win32')(
 
     it('is accepted when its launch survived an Orca restart that left its token unprovable', async () => {
       await expect(call({ pid: 220, launchToken: 'stale' })).resolves.toMatchObject({
-        paneKey: PANE_A
+        paneKey: PANE_A,
+        launchTokenHash: expect.stringMatching(/^agent-process:/)
       })
+    })
+
+    it('stays known by its launch after a restart while main holds that launch again', async () => {
+      // The hash it asked under, so it still lists, changes and reads what it asked before.
+      await expect(
+        call({ pid: 220, launchToken: 'launch_a', heldLaunchToken: 'launch_a' })
+      ).resolves.toMatchObject({
+        processIncarnation: 'pty_a:inc_1',
+        launchTokenHash: sha256('launch_a')
+      })
+      await expect(
+        call({ pid: 220, launchToken: 'launch_a', heldLaunchToken: 'launch_b' })
+      ).resolves.toMatchObject({ launchTokenHash: expect.stringMatching(/^agent-process:/) })
     })
 
     it('is known by its agent process, not by the terminal that outlives it', async () => {
