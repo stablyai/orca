@@ -96,7 +96,7 @@ describe('a worker whose unconfirmed stop is settled by its exit', () => {
         leafId,
         incarnationId
       })
-      runtime.registerPreAllocatedHandleForPty(ptyId, 'term_worker')
+      runtime.parts.records.registerPreAllocatedHandleForPty(ptyId, 'term_worker')
 
       await runtime.parts.exits.onPtyExit(ptyId, 0, incarnationId, { providerExitObserved: true })
 

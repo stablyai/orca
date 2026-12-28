@@ -25,6 +25,7 @@ import {
   automationOutcomeUnknownMessage,
   automationUpdateRefusal
 } from './automation-error'
+import { useRowsWithPausedBots } from './use-paused-automation-bots'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
 type AutomationCatalog = {
@@ -97,6 +98,7 @@ export function useAutomationCatalog(
     NO_INPUT,
     { refetchInterval: server ? SERVER_POLL_MS : false }
   )
+  const rows = useRowsWithPausedBots(hostId, client, catalog.data?.rows ?? NO_ROWS, executionHost)
   // What went wrong, kept untranslated so its line follows a language change and its kind is read from the failure.
   const [actionWarning, setActionWarningState] = useState<ActionWarning | null>(null)
   const [busy, setBusy] = useState(false)
@@ -226,7 +228,7 @@ export function useAutomationCatalog(
         ? null
         : actionWarning.failure
   return {
-    rows: catalog.data?.rows ?? NO_ROWS,
+    rows,
     setRows,
     capabilities: catalog.data?.capabilities ?? NO_CAPABILITIES,
     loaded: catalog.data !== undefined,
