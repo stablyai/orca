@@ -26,6 +26,7 @@ import {
   readBotWaits,
   readBotPairedServerAsk,
   readBotWebhooks,
+  readBotWorkIntros,
   readBotHostConnectorStatus,
   readConnectorNeedsSignIn,
   type BotHostConnectorStatus,
@@ -258,6 +259,10 @@ export function useBotWebhooks(hostId: ExecutionHostId | null): boolean | undefi
 export function useConnectorNeedsSignIn(hostId: ExecutionHostId): boolean {
   return useCatalogRead((): boolean => readConnectorNeedsSignIn(hostId))
 }
+
+/** Without loading the list, which the sidebar keeps loaded while bots are on. */
+export const useBotWorkIntros = (): ReturnType<typeof readBotWorkIntros> =>
+  useSyncExternalStore(subscribeToBotChanges, readBotWorkIntros)
 
 /** The host's link to Orca Cloud, from its last bots.list; undefined from an older host or without Orca Cloud. */
 export function useBotHostConnectorStatus(
