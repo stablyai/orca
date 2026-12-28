@@ -16,24 +16,18 @@ export type MobileDictationRoute =
   | { kind: 'device'; fallback: boolean }
   | { kind: 'phone-unavailable'; busy: boolean }
 
-export function isPhoneOnlyRoute(route: MobileDictationRoute | null): boolean {
-  return route?.kind === 'phone-unavailable' || (route?.kind === 'device' && !route.fallback)
-}
-
 // Automatic uses the phone when it is ready; This phone never sends audio to the computer; Computer is today's path.
 export async function chooseMobileDictationRoute(
-  speech: OnDeviceSpeech | null,
-  phoneOnly = false
+  speech: OnDeviceSpeech | null
 ): Promise<MobileDictationRoute> {
   if (speech === null) {
-    return phoneOnly ? { kind: 'phone-unavailable', busy: true } : { kind: 'host' }
+    return { kind: 'host' }
   }
   let status
   try {
     status = await speech.status()
   } catch {
-    // A failed read cannot revoke the last explicit "This phone" choice.
-    return phoneOnly ? { kind: 'phone-unavailable', busy: true } : { kind: 'host' }
+    return { kind: 'host' }
   }
   if (status.preference === 'computer') {
     return { kind: 'host' }

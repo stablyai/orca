@@ -1,7 +1,6 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { DictationTerm } from '../../../../src/shared/speech/dictation/dictation-dictionary'
 import type { MobileDictationMeter } from './mobile-dictation-meter'
-import type { MobileDictationRoute } from './mobile-dictation-device-engine'
 
 export type DictationStatus = 'idle' | 'starting' | 'recording' | 'processing' | 'error'
 
@@ -27,13 +26,6 @@ export type UseMobileDictationOptions = {
   onAudioLimitReached?: () => void
 }
 
-export type MobileDictationStart = {
-  readonly client: RpcClient | null
-  readonly pendingRoute: Promise<MobileDictationRoute> | null
-  readonly phoneOnly: boolean
-  readonly needsSetup: boolean
-}
-
 export type UseMobileDictationResult = {
   status: DictationStatus
   isStarting: boolean
@@ -46,7 +38,9 @@ export type UseMobileDictationResult = {
   failure: MobileDictationKeptFailure | null
   // Null until recording starts on an engine.
   engine: MobileDictationEngineShown | null
-  start: (request?: MobileDictationStart) => Promise<void>
+  // client: the starting session's client, when one hook serves several sessions.
+  // setupIfHost: ask for computer setup, before the mic opens, if the computer would transcribe.
+  start: (client?: RpcClient | null, setupIfHost?: boolean) => Promise<void>
   stop: () => Promise<void>
   retry: () => Promise<void>
   cancel: () => Promise<void>

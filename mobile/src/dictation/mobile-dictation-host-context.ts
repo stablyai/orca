@@ -1,8 +1,6 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
-import type {
-  MobileDictationStart,
-  UseMobileDictationResult
-} from './recording/mobile-dictation-session-state'
+import type { UseMobileDictationResult } from './recording/mobile-dictation-session-state'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileDictationAwayTarget } from './mobile-dictation-away-insert'
 import type { MobileDictationLiveText } from './use-mobile-dictation-announcements'
 import type { DictationTerm } from '../../../src/shared/speech/dictation/dictation-dictionary'
@@ -16,10 +14,13 @@ export type MobileDictationHostToast = {
 }
 
 // Who started the dictation and where its words go, fixed at the tap: leaving the screen never moves them.
-export type MobileDictationOwner = MobileDictationStart & {
+export type MobileDictationOwner = {
   // The starting screen instance, and the session it shows (a reopened screen of that session takes over its controls).
   readonly instance: object
   readonly sessionKey: string
+  readonly client: RpcClient | null
+  // The computer needs setup, and the phone had not yet said whether it transcribes.
+  readonly setupIfHost: boolean
   // The computer the dictation runs on; the host outlives a route that moves to another computer.
   readonly hostId: string
   readonly target: MobileDictationAwayTarget
