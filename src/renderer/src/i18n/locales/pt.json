@@ -3123,12 +3123,12 @@
       }
     },
     "editorFormatOnSave": {
-      "description": "Execute o formatador do projeto ao salvar manual ou automaticamente. Configure em Configurações → Projetos. Desativado por padrão.",
+      "description": "Executa o formatador do projeto ao salvar manual ou automaticamente. Configure em Configurações → Projetos. Desativado por padrão.",
       "keywords": "formatador formatar ao salvar prettier biome gofmt",
       "47b45a6179": "Formatar ao salvar"
     },
     "editorInsertFinalNewline": {
-      "description": "Termine arquivos de código não vazios com uma quebra de linha ao salvar. Desativado por padrão.",
+      "description": "Termina arquivos de código não vazios com uma quebra de linha ao salvar. Desativado por padrão.",
       "keywordNewline": "nova linha",
       "keywordEndOfFile": "fim do arquivo",
       "62aa3336d9": "Inserir nova linha final"
@@ -7553,7 +7553,7 @@
             "nodeDistMirror": "espelho",
             "nodeDistNodejs": "nodejs",
             "markdownDefaultViewDesc": "Clique com o botão direito no seletor de visualização de uma aba Markdown para mudar a visualização inicial.",
-            "markdownSourceKw": "origem",
+            "markdownSourceKw": "código-fonte",
             "markdownRichKw": "rico",
             "d9168badd2": "Atraso do Salvamento Automático",
             "34cda90656": "Cronômetro do Cache de Prompt",
@@ -9837,15 +9837,15 @@
           "5f02e6fb21": "Mostra os controles de notas de revisão markdown locais no modo de editor avançado.",
           "51161d1647": "Mostra a visão geral do minimapa ao editar um arquivo.",
           "6690b1ffb9": "Minimapa",
-          "5a1ea6eaa2": "Oculto",
-          "73a09aad63": "Exibido",
+          "5a1ea6eaa2": "Oculta",
+          "73a09aad63": "Exibida",
           "1b87897af9": "Mostra ou oculta a árvore de arquivos ao abrir visualizações de diff combinado.",
           "12cbc0d0d6": "Lado a lado",
           "05b6df93b3": "Em linha",
           "b492397d34": "Formato de apresentação preferido para exibir diffs do git por padrão.",
           "a5db1d3975": "ms",
           "fc5c5306ff": "ms.",
-          "8112cd6dcf": "Quanto tempo o Orca espera após sua última edição antes de salvar automaticamente. O primeiro lançamento usa por padrão",
+          "8112cd6dcf": "Quanto tempo o Orca espera após sua última edição antes de salvar automaticamente. Na primeira inicialização, o padrão é",
           "1bec6d8318": "Quanto tempo o Orca espera após sua última edição antes de salvar automaticamente.",
           "45c6e85c4d": "Editor",
           "4aa4d9fb73": "Quebra linhas longas nos editores de diff em vez de exigir rolagem horizontal.",
@@ -13380,11 +13380,11 @@
         "editorTypography": {
           "fontSizeUnit": "px",
           "lineHeightAuto": "Automático",
-          "ligaturesAutoEnabled": "Auto - ativado para \"{{value0}}\".",
-          "ligaturesAutoDisabled": "Auto - desativado para \"{{value0}}\".",
-          "ligaturesOff": "Desativado",
+          "ligaturesAutoEnabled": "Automático - ativadas para \"{{value0}}\".",
+          "ligaturesAutoDisabled": "Automático - desativadas para \"{{value0}}\".",
+          "ligaturesOff": "Desativadas",
           "ligaturesAuto": "Automático",
-          "ligaturesOn": "Ativado",
+          "ligaturesOn": "Ativadas",
           "fontSmoothingGrayscale": "Tons de cinza",
           "fontSmoothingNative": "Nativo",
           "typographyKw": "tipografia",
@@ -16830,7 +16830,7 @@
                 "89e327e054": "Insira um bloco de código cercado.",
                 "624b50cf25": "Bloco de Código",
                 "972ef9aeea": "Crie uma seção de texto recolhível.",
-                "f82c78a2ee": "Alternar Texto",
+                "f82c78a2ee": "Texto recolhível",
                 "9a7fe896dc": "Inicie um parágrafo normal.",
                 "58abdb9d41": "Parágrafo",
                 "d766f44867": "Crie uma lista de verificação.",
@@ -16846,20 +16846,20 @@
                 "45cf7ceb3f": "Título de seção médio.",
                 "c209a116b7": "Título 2",
                 "3294a2c0cc": "Crie uma seção recolhível com um resumo em título grande.",
-                "41482b15ce": "Alternar H1",
+                "41482b15ce": "H1 recolhível",
                 "570611864e": "Título de seção grande.",
                 "e66e7f04c6": "Título 1",
                 "5f9a0ed7c4": "Título 4",
                 "01a71dbbdd": "Título de seção aninhado.",
                 "8440fa4acf": "Título 5",
                 "b287b93c66": "Título de seção profundo.",
-                "7a2c1f9b04": "Alternar H2",
+                "7a2c1f9b04": "H2 recolhível",
                 "b3e5d8a1c6": "Crie uma seção recolhível com um resumo em título médio.",
-                "2f9d6b4e10": "Alternar H3",
+                "2f9d6b4e10": "H3 recolhível",
                 "8c1a3e7d52": "Crie uma seção recolhível com um resumo em título pequeno.",
-                "5e0b9c2a71": "Alternar H4",
+                "5e0b9c2a71": "H4 recolhível",
                 "d4f16a8b39": "Crie uma seção recolhível com um resumo em título aninhado.",
-                "21d8c463e5": "Alternar H5",
+                "21d8c463e5": "H5 recolhível",
                 "dc239b41ad": "Crie uma seção recolhível com um resumo em título profundo."
               }
             }
@@ -17133,9 +17133,9 @@
           "d1bbf9a835": "Seção recolhível"
         },
         "EditorContent": {
-          "56dba34e1a": "(editar no modo de origem)",
+          "56dba34e1a": "(editar no modo de código-fonte)",
           "e4b074749d": "Front Matter",
-          "9640d1d3db": "Pré-visualizando a versão modificada deste diff. Mude para o modo de origem para inspecionar as alterações.",
+          "9640d1d3db": "Pré-visualizando a versão modificada deste diff. Mude para o modo de código-fonte para inspecionar as alterações.",
           "78541e254e": "Arquivo binário alterado",
           "c88c73a0d3": "Carregando diff...",
           "b9de81ba52": "Arquivo binário — não é possível exibir",
@@ -17228,7 +17228,7 @@
           "20857938dd": "Linhas modificadas",
           "e5f0d2182e": "Caracteres",
           "877c25a02f": "Motivo",
-          "7944ed9fb8": "Não contado",
+          "7944ed9fb8": "Não contadas",
           "limitsSummary": "Limites: {{lines}} linhas por lado · {{characters}} caracteres no total"
         },
         "UntitledFileRenameDialog": {
@@ -17265,7 +17265,7 @@
           "ac3bb87913": "Editar",
           "0d193dc03c": "Pré-visualização",
           "aff15f94f5": "Editor Rico",
-          "4d6ccb7ba6": "Origem",
+          "4d6ccb7ba6": "Código-fonte",
           "bcaccaddf1": "Editor Rico"
         },
         "ExternalFileChangeCompareDialog": {
@@ -17302,7 +17302,7 @@
           "expand": "Expandir imagem"
         },
         "MarkdownTemplatePicker": {
-          "22cd94426f": "sem-titulo.md",
+          "22cd94426f": "untitled.md",
           "6e2e6c04ad": "Markdown Vazio",
           "df667919ca": "Nenhum modelo correspondente.",
           "22fd4890ad": "Buscar modelos...",
@@ -17348,7 +17348,7 @@
           "stepsFailedOfTotal_many": "{{failed}} / {{count}} etapas falharam"
         },
         "ExternalFileChangeBanner": {
-          "7c41e90d12": "Este arquivo foi alterado no disco enquanto você tinha edições não salvas. Salvar vai sobrescrever o conteúdo mais novo do disco.",
+          "7c41e90d12": "Este arquivo foi alterado no disco enquanto você tinha edições não salvas. Sobrescrever substitui o conteúdo mais novo do disco.",
           "3fa2b8d417": "Recarregar do Disco",
           "a95d02c644": "Manter Minhas Edições",
           "5c02de9b31": "Recarregado do disco",
@@ -17458,7 +17458,7 @@
         },
         "RichMarkdownErrorBoundary": {
           "aad0998127": "Tentar novamente",
-          "4a5de9f2f0": "Mude para o modo de origem, ou clique em tentar novamente para recarregar a visualização rica.",
+          "4a5de9f2f0": "Mude para o modo de código-fonte, ou clique em tentar novamente para recarregar a visualização rica.",
           "dfdf1cacd4": "O editor rico de markdown encontrou um erro inesperado e foi redefinido para manter o resto do Orca responsivo."
         },
         "export": {
@@ -28783,7 +28783,7 @@
       "rowMissing": "A linha selecionada do CSV não existe mais.",
       "columnLimit": "O CSV excede o limite de 4.096 colunas.",
       "recordLimit": "O registro CSV excede o limite de 1 MB.",
-      "tableEditBudget": "As edições na tabela devem ficar abaixo de 1 MiB. Use Origem para alterações maiores.",
+      "tableEditBudget": "As edições na tabela devem ficar abaixo de 1 MiB. Use Código-fonte para alterações maiores.",
       "editConflict": "O CSV foi alterado durante a edição desta célula. Cancele e tente novamente.",
       "saveFailed": "Não foi possível salvar o CSV. Suas edições continuam no rascunho.",
       "pasteConflict": "O CSV foi alterado antes de concluir a colagem. Tente novamente.",
