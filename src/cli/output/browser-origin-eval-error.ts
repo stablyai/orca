@@ -2,7 +2,7 @@ import {
   isBrowserOriginEvalCommand,
   originEvalOutcome,
   originEvalPublicError
-} from '../../shared/browser/automation/browser-eval-origin'
+} from '#shared/browser/automation/browser-eval-origin'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 export function reportBrowserOriginEvalError(

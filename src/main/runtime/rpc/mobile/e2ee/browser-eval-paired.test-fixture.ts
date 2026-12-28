@@ -3,14 +3,14 @@ import { once } from 'node:events'
 import nacl from 'tweetnacl'
 import { WebSocketServer } from 'ws'
 import { E2EEChannel } from './e2ee-channel'
-import { BROWSER_EXPECT_URL_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
-import { PAIRING_OFFER_VERSION } from '../../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import { encodePairingOffer } from '../../../../../shared/remote-runtime/pairing/pairing'
-import { RUNTIME_PROTOCOL_VERSION } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import { BROWSER_EXPECT_URL_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
+import { PAIRING_OFFER_VERSION } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import { RUNTIME_PROTOCOL_VERSION } from '#shared/remote-runtime/protocol/protocol-version'
 import {
   RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
   RUNTIME_RPC_REPLY_STAGED_CODE
-} from '../../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+} from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 
 type ReplyPhase = 'original' | 'read-refusal' | 'read-disconnect' | 'read-original'
 

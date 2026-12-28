@@ -1,5 +1,5 @@
 import type { RuntimeClient } from '../runtime/client'
-import { BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY } from '../../shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import {
   getOptionalStringFlagAllowingEmpty,
   getPresentStringFlag,

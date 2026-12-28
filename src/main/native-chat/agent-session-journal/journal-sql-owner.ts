@@ -1,24 +1,26 @@
-import { JournalSqlSessionCommits } from './journal-sql-session-commits'
+import { JournalSqlSessionCommits } from './writing/journal-sql-session-commits'
 import type { Worker } from 'node:worker_threads'
 import type {
   JournalSqlRequest,
   JournalSqlResponse,
   JournalSqlTiming
-} from './journal-sql-protocol'
-import { JournalSqlWriterStallReport } from './journal-sql-writer-stall-report'
-import { createJournalSqlWriteVolumeReport } from './journal-sql-write-volume-report'
-import type { JournalWriterCommand } from './journal-writer-command'
-import type { JournalWriterCommit } from './journal-writer-changes'
+} from './sql-writer/journal-sql-protocol'
+import { JournalSqlWriterStallReport } from './sql-writer/journal-sql-writer-stall-report'
+import { createJournalSqlWriteVolumeReport } from './sql-writer/journal-sql-write-volume-report'
+import type { JournalWriterCommand } from './writing/journal-writer-command'
+import type { JournalWriterCommit } from './writing/journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from './journal-writer-effects'
 import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journal-sql-maintenance'
-import type { JournalSqlStoredRecords } from './journal-sql-database-read'
-import { loadJournalRolloutConfig } from './journal-rollout-flag'
-import * as ownerHolds from './journal-sql-owner-holds'
-import * as ownerWorker from './journal-sql-owner-worker'
+import type { JournalSqlStoredRecords } from './chat-reads/journal-sql-database-read'
+import { loadJournalRolloutConfig } from './store/journal-rollout-flag'
+import { restoreJournalSqlFailure } from './journal-sql-failure'
+import { isSqliteReadOnly } from '../../sqlite/sqlite-read-failure'
+import { recordChatWriterReplacedReadOnly } from '../../telemetry/open-performance-summary'
+import * as ownerHolds from './sql-writer/journal-sql-owner-holds'
+import * as ownerWorker from './sql-writer/journal-sql-owner-worker'
 
-export { JOURNAL_SQL_WRITER_IDLE_STOP_MS } from './journal-sql-owner-holds'
 export type JournalSqlOwnerOptions = ownerHolds.JournalSqlOwnerOptions
-export { JournalIndeterminateWriteError } from './journal-sql-owner-worker'
+export { JournalIndeterminateWriteError } from './sql-writer/journal-sql-owner-worker'
 
 /** A lost acknowledgement never authorizes replay; close waits for the owned worker's observed exit. */
 export class JournalSqlOwner {
@@ -28,6 +30,7 @@ export class JournalSqlOwner {
   private deferredIndexesStarted = false
   private activeWorker: ownerWorker.JournalSqlWorkerHandle | undefined
   private workerReadySettled = false
+  private workerReadOnly = false
   private readonly initialOpened = Promise.withResolvers<boolean>()
   private hasOpened = false
   private readonly holds = new ownerHolds.JournalSqlOwnerHolds()
@@ -88,11 +91,7 @@ export class JournalSqlOwner {
           this.pending.size === 0 &&
           !this.recordInstallationRequired &&
           !this.holds.active,
-        currentWorker: () =>
-          this.activeWorker && {
-            worker: this.activeWorker.worker,
-            exited: this.activeWorker.exited.promise
-          },
+        currentWorker: () => this.activeWorker,
         sendClose: (worker) => this.sendToWorker(worker, { type: 'close' }),
         onCloseError: (worker, exited, error) => this.failAndTerminate(worker, exited, error)
       }
@@ -178,8 +177,9 @@ export class JournalSqlOwner {
 
   private spawnWorker(): ownerWorker.JournalSqlWorkerHandle {
     this.workerReadySettled = false
-    const tracked = (worker: Worker) =>
-      this.activeWorker?.worker === worker || this.idle.isStoppingWorker(worker)
+    this.workerReadOnly = false
+    this.holds.reset()
+    const tracked = (worker: Worker) => this.activeWorker?.worker === worker
     this.activeWorker = ownerWorker.spawnJournalSqlWorker({
       workerPath: this.workerPath,
       filename: this.filename,
@@ -190,20 +190,54 @@ export class JournalSqlOwner {
       initialized: this.hasOpened,
       onMessage: (worker, ready, response) =>
         tracked(worker) && this.receive(worker, ready, response),
-      onError: (worker, error) => tracked(worker) && this.fault(error),
+      onError: (worker, error) =>
+        tracked(worker) && !this.releaseFailedReopen(worker, error) && this.fault(error),
       onExit: (worker, code) => this.handleWorkerExit(worker, code)
     })
     return this.activeWorker
   }
 
+  private takeFailedReopenHandle(worker: Worker): ownerWorker.JournalSqlWorkerHandle | undefined {
+    if (
+      !this.hasOpened ||
+      this.workerReadySettled ||
+      this.closing ||
+      this.failure ||
+      this.activeWorker?.worker !== worker
+    ) {
+      return undefined
+    }
+    const handle = this.activeWorker
+    this.activeWorker = undefined
+    return handle
+  }
+
+  private releaseFailedReopen(worker: Worker, error: Error): boolean {
+    const handle = this.takeFailedReopenHandle(worker)
+    if (!handle) {
+      return false
+    }
+    this.idle.releaseFailedReopen(handle, error)
+    return true
+  }
+
   private handleWorkerExit(worker: Worker, code: number): void {
-    const wasIdleStop = this.idle.consumeStoppingWorker(worker)
+    const wasStopping = this.idle.consumeStoppingWorker(worker)
+    const failedReopen = this.takeFailedReopenHandle(worker)
+    if (failedReopen) {
+      failedReopen.ready.reject(ownerWorker.journalWriterExitedError(code))
+      this.writeVolume?.flush()
+      return
+    }
     const exitedHandle = this.activeWorker?.worker === worker ? this.activeWorker : undefined
     if (exitedHandle) {
       this.activeWorker = undefined
       this.workerReadySettled = false
     }
-    if (wasIdleStop && !this.closing && this.pending.size === 0 && code === 0) {
+    if (
+      wasStopping &&
+      (!exitedHandle || (!this.closing && this.pending.size === 0 && code === 0))
+    ) {
       this.writeVolume?.flush()
       return
     }
@@ -211,7 +245,7 @@ export class JournalSqlOwner {
     this.rollout.stop()
     this.writeVolume?.flush()
     if (!this.closing || this.pending.size > 0) {
-      const error = new Error(`journal SQL owner exited (${code})`)
+      const error = ownerWorker.journalWriterExitedError(code)
       exitedHandle?.ready.reject(error)
       this.fault(error)
     } else {
@@ -303,6 +337,7 @@ export class JournalSqlOwner {
       this.hasOpened = true
       if (this.activeWorker?.worker === worker) {
         this.workerReadySettled = true
+        this.workerReadOnly = response.readOnly
       }
       ready.resolve(response.readOnly)
       this.initialOpened.resolve(response.readOnly)
@@ -312,6 +347,15 @@ export class JournalSqlOwner {
       this.idle.schedule()
       return
     }
+    if (response.type === 'failed' && !this.workerReadySettled) {
+      const cause = restoreJournalSqlFailure(response.error)
+      if (
+        !ownerWorker.isPermanentJournalOpenFailure(cause) &&
+        this.releaseFailedReopen(worker, cause)
+      ) {
+        return
+      }
+    }
     ownerWorker.settleJournalSqlResponse(response, this.pending, {
       stalls: this.stalls,
       writeVolume: this.writeVolume,
@@ -320,6 +364,18 @@ export class JournalSqlOwner {
       onFail: (cause) => this.fault(cause),
       onIdle: () => this.idle.schedule()
     })
+    if (
+      response.type === 'failed' &&
+      !this.closing &&
+      !this.failure &&
+      this.activeWorker?.worker === worker &&
+      this.workerReadySettled &&
+      !this.workerReadOnly &&
+      isSqliteReadOnly(response.error) &&
+      this.idle.retire()
+    ) {
+      recordChatWriterReplacedReadOnly()
+    }
   }
 
   fault(error: Error): void {

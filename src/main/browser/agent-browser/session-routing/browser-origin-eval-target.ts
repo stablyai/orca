@@ -1,7 +1,7 @@
 import {
   isBrowserEvalOriginId,
   type BrowserEvalAtOriginParams
-} from '../../../../shared/browser/automation/browser-eval-origin'
+} from '#shared/browser/automation/browser-eval-origin'
 import { BrowserError } from '../../browser-error'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import type { ResolvedBrowserCommandTarget } from './agent-browser-command-target'

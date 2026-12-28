@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
-import type { DirCache } from './file-explorer-types'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerDirLoadTracker } from './file-explorer-dir-load-tracker'
 import {
   readFileExplorerDirectory,
@@ -53,7 +53,7 @@ export async function loadFileExplorerDir({
   dirCache: Record<string, DirCache>
   loadingDirPaths: ReadonlySet<string>
   dirLoadTracker: FileExplorerDirLoadTracker
-  staleDirs: Set<string>
+  staleDirs: Map<string, symbol>
   setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>>
   updateLoadingDirPaths: FileExplorerLoadingDirsUpdater
   setRootError: (error: string | null) => void

@@ -6,11 +6,11 @@ import type {
   RpcResponse,
   RpcStreamingMethod
 } from '../core'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   BROWSER_EVAL_ORIGIN_METHOD,
   originEvalPublicError
-} from '../../../../shared/browser/automation/browser-eval-origin'
+} from '#shared/browser/automation/browser-eval-origin'
 import { reportAgentShareFailure } from '../../../telemetry/agent-share-failure'
 import { errorResponse } from '../responses/rpc-response'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -74,7 +74,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
               error: {
                 ...rejected.error,
                 data: {
-                  ...(isRecord(rejected.error.data) ? rejected.error.data : {}),
+                  ...(isPlainRecord(rejected.error.data) ? rejected.error.data : {}),
                   mayHaveStarted: false
                 }
               }
@@ -215,13 +215,16 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       admitted.params.page.length > 0
         ? admitted.params.page
         : undefined
-    return runtime
-      .browserTabListOf(target, callerScope)
+    return runtime.parts.tabs.callerTabLists
+      .browserListOf(target, callerScope)
       .then(async (ownList) => {
         // Resolve copied tab aliases before the host-window fence so they cannot bypass client-page ownership checks.
         const resolvedPage =
           rawPage && !getRuntimeBrowserPageRegistry(runtime).getPage(rawPage)
-            ? await runtime.resolveBrowserPageReference?.(rawPage, target.worktree)
+            ? await runtime.parts.browser.browserRpcRouting.resolvePageReference(
+                rawPage,
+                target.worktree
+              )
             : rawPage
         // A list they share with the owner (a worker workspace's, his own): as his call runs.
         return ownList === undefined &&

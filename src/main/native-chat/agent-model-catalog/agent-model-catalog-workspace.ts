@@ -10,6 +10,7 @@ import type {
   AgentModelCatalogListing
 } from './agent-model-catalog-entry'
 import type { AgentModelCatalogStore } from './agent-model-catalog-store'
+import { dshCatalogFolder } from './agent-project-model-override'
 
 export type AgentModelCatalogRecord = Pick<
   AgentSessionRecord,
@@ -79,7 +80,7 @@ export async function catalogFolder(
     workspacePath === undefined && session
       ? await sessionWorkspacePath(deps, session)
       : workspacePath
-  return folder ?? undefined
+  return agent === 'dsh' && folder !== null ? dshCatalogFolder(folder) : (folder ?? undefined)
 }
 
 /** Learn account defaults only without workspace overrides; null resolution retires stale facts. */
@@ -93,10 +94,6 @@ export async function recordConfiguredDefault(
   current: () => boolean,
   source?: AgentModelCatalogListing | null
 ): Promise<void> {
-  // DSH's launch-time .env provenance cannot be recovered from the current filesystem.
-  if (record.provider === 'dsh') {
-    return
-  }
   const accountHome = record.accountHome
   if (!agentModelCatalogDefaultFollowsAccount(record.provider)) {
     if (!deps.workspaceMayOverrideDefaultModel) {

@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../mobile-session-groups'
 import {
   Fragment,
   memo,
@@ -39,7 +40,6 @@ import {
   type MobileSessionTabStop
 } from './MobileSessionTabStopConfirm'
 import { SidebarLabel, sidebarRowStylesSheet } from './MobileSessionSidebarRow'
-import type { MobileSessionController } from '../use-mobile-session-controller'
 
 const GROUP_ORDER: readonly MobileSessionTabGroup[] = ['needs-you', 'working', 'other']
 
@@ -58,8 +58,8 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   keepsRunningOnClose,
   onCurrentLayout
 }: {
-  activeSessionTabId: MobileSessionController['activeSessionTabId']
-  handleCloseSessionTab: MobileSessionController['handleCloseSessionTab']
+  activeSessionTabId: MobileSessionGroups['tabState']['activeSessionTabId']
+  handleCloseSessionTab: MobileSessionGroups['closeActions']['handleCloseSessionTab']
   tabs: readonly MobileSessionTabSummary[]
   now: number
   /** Rows keep their places while the sidebar is open over the session; a docked column stays live. */

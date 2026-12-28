@@ -127,17 +127,13 @@ export function isKeepaliveFrame(frame: unknown): frame is RuntimeRpcKeepaliveFr
   )
 }
 
-/** Same-machine IPC observation only; remote hosts own their own monotonic operation budget. */
-export type RuntimeRpcDispatchObservation = {
-  expiresAt: number
-  responseTimeoutMs: number
-  responseExpiresAt?: number
-}
-
 /** Select request params from the status of the socket that will send them. */
 export type RuntimeRequestSelection = {
   paramsForStatus: (status: unknown) => unknown
   onDispatch?: () => void
+  /** Set when an older replacement host would misread the request: a route that reads status on
+   *  another socket refuses it with this text, unsent. */
+  separateSocketRefusal?: string
 }
 
 /** Internal guard; false retries preparation when its inputs changed before the owned effect. */

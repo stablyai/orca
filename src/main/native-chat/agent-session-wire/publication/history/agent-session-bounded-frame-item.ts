@@ -4,13 +4,16 @@ import type {
   AgentJournalToolCallItem
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { boundJournalKeyComponent } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { isRecord } from '../../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
-import { BOT_CREATE_OFFER_DESTINATION_FRAME_KIND } from '../../../../../shared/bots/bot-proposal'
+import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
+import { isRasterImagePath } from '#shared/file-preview/file-preview-kind'
+import { BOT_SENT_FILES_FRAME_KIND } from '#shared/bots/connectors/bot-sent-files'
+import { BOT_CREATE_OFFER_DESTINATION_FRAME_KIND } from '../../../../../shared/bots/create/bot-proposal'
 import { CODEX_AUTO_REVIEW_COMPLETED_FRAME } from '../../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
 import { ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { isTaskListProviderFrame } from '../../../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { AGENT_ACCOUNT_SWITCH_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
+import { BOT_OFFLINE_SKILLS_FRAME_KIND } from '#shared/native-chat/transcript/notices/bot-offline-skills-notice'
 import { CLAUDE_MODEL_FALLBACK_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/claude-model-fallback'
 import { CLAUDE_SUCCESS_RESULT_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/claude-unchecked-actions-result'
 import { CODEX_MODEL_REROUTE_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/codex-model-reroute'
@@ -19,7 +22,7 @@ import {
   isWordlessProviderFrame
 } from '../../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import { unwrapBeginPatch } from '../../../../../shared/native-chat/tools/native-chat-begin-patch'
-import { EDIT_TOOL_NAMES } from '../../../../../shared/native-chat/tools/native-chat-diff'
+import { carriesFileEdit } from '../../../../../shared/native-chat/tools/native-chat-diff'
 import { utf8Head } from '../../../agent-session-journal/item-lifecycle/journal-payload-bounds'
 import {
   BOUNDED_FRAME_CONTENT_BUDGET_BYTES,
@@ -27,8 +30,12 @@ import {
   type HistoryItemForm,
   oversizedHistoryItem
 } from './agent-session-history-page-bounds'
-import { shortenedAgentJournalItem } from './agent-session-item-wire-form'
+import {
+  savedImagesForShortenedInput,
+  shortenedAgentJournalItem
+} from './agent-session-item-wire-form'
 import { jsonBytes } from './json-string-shortening'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 /** Reserve room for several rows per page. */
 export const BOUNDED_FRAME_ROW_BYTES = BOUNDED_FRAME_CONTENT_BUDGET_BYTES / 8
@@ -56,7 +63,9 @@ const SEMANTIC_PROVIDER_FRAMES = new Set([
   `codex:${CODEX_AUTO_REVIEW_COMPLETED_FRAME}`,
   `orca:${AGENT_ACCOUNT_SWITCH_FRAME_KIND}`,
   `orca:${AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND}`,
-  `orca:${BOT_CREATE_OFFER_DESTINATION_FRAME_KIND}`
+  `orca:${BOT_OFFLINE_SKILLS_FRAME_KIND}`,
+  `orca:${BOT_CREATE_OFFER_DESTINATION_FRAME_KIND}`,
+  `orca:${BOT_SENT_FILES_FRAME_KIND}`
 ])
 
 function exceedsUtf8Bytes(text: string, maxBytes: number): boolean {
@@ -76,6 +85,20 @@ function isPreservedInputKey(key: string): boolean {
 
 function compactInputValue(value: unknown, key: string, depth = 0): unknown {
   if (typeof value === 'string') {
+    if (depth === 1 && (key === 'target_file' || key === 'target_directory')) {
+      // Reserve half the row for other fields.
+      const oversized = exceedsUtf8Bytes(value, MAX_PRESERVED_EDIT_INPUT_BYTES)
+      if (key === 'target_directory') {
+        return oversized ? undefined : value
+      }
+      // Older phones read images by suffix. An empty target also blocks fallback to a different file.
+      return oversized ||
+        (exceedsUtf8Bytes(value, MOBILE_TOOL_INPUT_STRING_BYTES) &&
+          isRuntimePathAbsolute(value) &&
+          isRasterImagePath(value))
+        ? ''
+        : value
+    }
     return key && isPreservedInputKey(key) ? value : capInputString(value)
   }
   if (typeof value !== 'object' || value === null) {
@@ -105,13 +128,13 @@ function compactInputValue(value: unknown, key: string, depth = 0): unknown {
 
 function preservesToolInput(body: AgentJournalToolCallItem): boolean {
   if (
-    EDIT_TOOL_NAMES.has(body.name) ||
+    carriesFileEdit(body.name, body.input) ||
     body.name === 'Diff' ||
     TASK_LIST_TOOL_NAMES.has(body.name.trim().toLowerCase())
   ) {
     return true
   }
-  if (isRecord(body.input) && Array.isArray(body.input.changes)) {
+  if (isPlainRecord(body.input) && Array.isArray(body.input.changes)) {
     return true
   }
   return unwrapBeginPatch(body.input) !== null
@@ -128,7 +151,7 @@ function compactToolInput(body: AgentJournalToolCallItem): unknown {
     if (body.input.trimStart().startsWith('{')) {
       try {
         const parsed: unknown = JSON.parse(body.input)
-        if (isRecord(parsed)) {
+        if (isPlainRecord(parsed)) {
           if (Array.isArray(parsed.changes)) {
             return body.input
           }
@@ -195,7 +218,12 @@ function compactMobileItem(item: AgentJournalRenderItem): AgentJournalRenderItem
     }
     return {
       ...item,
-      body: { ...body, ...(output ? { output } : {}), input },
+      body: {
+        ...body,
+        ...(output ? { output } : {}),
+        input,
+        ...savedImagesForShortenedInput(body, input)
+      },
       shortened: true as const
     }
   }

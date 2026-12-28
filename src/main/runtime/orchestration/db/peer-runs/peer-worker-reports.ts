@@ -1,9 +1,9 @@
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
-import { BoundedMap } from '../../../../../shared/collections/bounded-map'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   PEER_WORKER_REPORT_PAGE_SIZE,
   type PeerWorkerReport
-} from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+} from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { RemoteServerPin } from '../remote-owned/remote-run-links'
 import { orchestrationReader } from '../reader-worker/orchestration-reader-client'
@@ -83,5 +83,7 @@ export function settleReadPeerWorkerReports(
   peer: string,
   reports: PeerWorkerReport[]
 ) {
-  db.markAsReadAndDelivered(() => confirmedWorkerReportIds(db, peer, reports), { kind: 'orca' })
+  db.inbox.markAsReadAndDelivered(() => confirmedWorkerReportIds(db, peer, reports), {
+    kind: 'orca'
+  })
 }

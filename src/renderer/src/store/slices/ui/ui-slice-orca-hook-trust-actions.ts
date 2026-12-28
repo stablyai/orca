@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import type { UiMutateOrcaHookTrustParams } from '../../../../../shared/rpc-contract/client-ui/client-ui-hook-trust-params'
 import type { PersistedTrustedOrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -10,9 +10,10 @@ import {
   syncPairedHostOrcaHookTrustMutation
 } from '../../../runtime/repo-hooks/remote-orca-hook-trust'
 import { sanitizeTrustedOrcaHooks } from './ui-slice-hydration-sanitizers'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 async function restoreLocalHookTrustFromHost(
-  set: UISliceSet,
+  set: AppStoreSet,
   fallback: PersistedTrustedOrcaHooks
 ): Promise<void> {
   try {
@@ -41,7 +42,7 @@ function showLocalSaveError(silent?: boolean): void {
 }
 
 function persistLocalHookTrustMutation(
-  set: UISliceSet,
+  set: AppStoreSet,
   mutation: UiMutateOrcaHookTrustParams,
   options?: { silent?: boolean; force?: boolean }
 ): Promise<PersistedTrustedOrcaHooks | null> | undefined {
@@ -161,8 +162,8 @@ function persistLocalHookTrustMutation(
 }
 
 export function createOrcaHookTrustActions(
-  set: UISliceSet,
-  get: UISliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   UISlice,
   | 'trustedOrcaHooks'

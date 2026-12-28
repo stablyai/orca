@@ -35,10 +35,7 @@ describe('guarded eval interrupted by a page dialog', () => {
         removeListener: events.removeListener
       })
       const bridge = new AgentBrowserBridge(mockBrowserManager(new Map([[PAGE, contents.id]])))
-      overrideBridgeWebContentsLookup(
-        bridge,
-        vi.fn(() => guest)
-      )
+      overrideBridgeWebContentsLookup(vi.fn(() => guest))
       using _profile = vi
         .spyOn(browserSessionRegistry, 'profileIdForSession')
         .mockReturnValue(PROFILE)

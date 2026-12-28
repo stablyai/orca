@@ -5,7 +5,10 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
-import { collectPtyIdsForTab } from '../terminals/retirement/terminal-tab-retirement'
+import {
+  collectPtyIdsForTab,
+  type TerminalTabRetirementState
+} from '../terminals/retirement/terminal-tab-retirement'
 import { toVisibleTabType } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isExecutionHostAliasForWorktree } from '@/lib/workspace/ownership/worktree-execution-host-alias'
 import {
@@ -31,7 +34,7 @@ export type RemovedHostTwinState = {
 }
 
 /** `foreign`: off this host, owner unresolved. `null`: no evidence either way. */
-type HostEvidence = ExecutionHostId | 'non-runtime' | 'foreign' | null
+export type HostEvidence = ExecutionHostId | 'non-runtime' | 'foreign' | null
 
 const survivorSummaries = new WeakMap<
   readonly ExecutionHostId[],
@@ -84,6 +87,20 @@ function ptyHostEvidence(ptyId: string): HostEvidence {
   const host = getPtyExecutionHost(ptyId)
   // Why: SSH and runtime PTY ids name their host, so an unprefixed one runs on a local/SSH host.
   return host ?? 'non-runtime'
+}
+
+/** Every PTY a terminal keeps, as evidence of its host: a restored tab can name one only in its layout or reconnect maps. */
+export function terminalPtyHostEvidence(
+  state: TerminalTabRetirementState,
+  tabId: string,
+  rowPtyId: string | null | undefined
+): HostEvidence[] {
+  const live = new Set([...(state.ptyIdsByTabId[tabId] ?? []), ...(rowPtyId ? [rowPtyId] : [])])
+  // Why: an unprefixed id only in a layout or reconnect map may be a host-native hint.
+  return collectPtyIdsForTab(state, tabId, rowPtyId).map((ptyId) => {
+    const evidence = ptyHostEvidence(ptyId)
+    return evidence === 'non-runtime' && !live.has(ptyId) ? null : evidence
+  })
 }
 
 /** Runtime files always record their environment, so an unmarked one is local/SSH. */
@@ -175,13 +192,7 @@ export function collectRemovedHostTwinState(
     )
     const ownsTerminal = (tabId: string, rowPtyId: string | null): boolean => {
       const stamped = stampedHostByEntityId.get(tabId)
-      // Why every source: a restored tab can name its host only in its layout or reconnect maps.
-      const live = new Set([...(state.ptyIdsByTabId[tabId] ?? []), ...(rowPtyId ? [rowPtyId] : [])])
-      // Why: an unprefixed id only in a layout or reconnect map may be a host-native hint.
-      const evidence = collectPtyIdsForTab(state, tabId, rowPtyId).map((ptyId) => {
-        const entry = ptyHostEvidence(ptyId)
-        return entry === 'non-runtime' && !live.has(ptyId) ? null : entry
-      })
+      const evidence = terminalPtyHostEvidence(state, tabId, rowPtyId)
       // Any off-host pane disproves exclusive attribution; PTY evidence outranks tab stamps.
       return stamped
         ? stamped === removedHostId &&

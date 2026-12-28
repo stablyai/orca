@@ -1,4 +1,4 @@
-import { isRecord } from '../../agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../validation/plain-record'
 
 export const BROWSER_EVAL_ORIGIN_METHOD = 'browser.evalAtOrigin'
 export const BROWSER_EVAL_ORIGIN_PATH = ['browser', 'eval-origin'] as const
@@ -67,7 +67,7 @@ const publicErrors = new Map([
 ])
 
 export function originEvalOutcome(data: unknown): boolean | undefined {
-  return isRecord(data) && typeof data.mayHaveStarted === 'boolean'
+  return isPlainRecord(data) && typeof data.mayHaveStarted === 'boolean'
     ? data.mayHaveStarted
     : undefined
 }

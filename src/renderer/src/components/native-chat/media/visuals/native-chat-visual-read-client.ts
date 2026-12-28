@@ -6,7 +6,6 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   AGENT_SESSION_VISUAL_READ_ERRORS,
-  type AgentSessionReadVisualImageResult,
   type AgentSessionReadVisualResult,
   type AgentSessionVisualReadError
 } from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-visual-params'
@@ -74,7 +73,7 @@ export function nativeChatVisualImageCall(
 ): NativeChatVisualImageCall {
   return async (params) => {
     try {
-      return await callRuntimeRpc<AgentSessionReadVisualImageResult>(
+      return await callRuntimeRpc(
         target,
         'agentSession.readVisualImage',
         { ...scope, ...params },
@@ -166,7 +165,7 @@ async function readOnce(
 ): Promise<NativeChatVisualReadOutcome> {
   const known = cache.get(key)?.revision
   try {
-    const result = await callRuntimeRpc<AgentSessionReadVisualResult>(
+    const result = await callRuntimeRpc(
       identity.target,
       'agentSession.readVisual',
       {
@@ -182,7 +181,7 @@ async function readOnce(
       cache.delete(key)
       return interpret(
         key,
-        await callRuntimeRpc<AgentSessionReadVisualResult>(
+        await callRuntimeRpc(
           identity.target,
           'agentSession.readVisual',
           { sessionId: identity.sessionId, file: identity.file },

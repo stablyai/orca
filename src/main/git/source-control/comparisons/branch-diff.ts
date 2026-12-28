@@ -1,5 +1,5 @@
-import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
-import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
+import { stableInFlightKey } from '#shared/concurrency/in-flight-promise-dedupe'
 import { gitDiffReadOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe } from '../git-read-cache-invalidation'
 import { buildBlobDiffResult } from '../diffs/diff-result'

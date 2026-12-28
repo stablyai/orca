@@ -1,5 +1,3 @@
-import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
-
 export const WSL_SESSION_BRIDGE_TIMEOUT_MS = 30_000
 
 const WSL_CODEX_SESSION_BRIDGE_BODY = [
@@ -144,23 +142,3 @@ export const WSL_CODEX_SESSION_BRIDGE_SCRIPT = [
   'managed_sessions_root="$2"',
   WSL_CODEX_SESSION_BRIDGE_BODY
 ].join('\n')
-
-/**
- * The launch-time bridge. With `indexPendingRoot`, every newly linked rollout
- * gets an empty marker there, and the script prints the pending marker names
- * (newest first) before a summary that counts them.
- */
-export function buildWslCodexSessionBridgeShellCommand(paths: {
-  managedSessionsRoot: string
-  systemSessionsRoot: string
-  indexPendingRoot?: string
-}): string {
-  return [
-    `source_sessions_root=${quotePosixShell(paths.systemSessionsRoot)}`,
-    `managed_sessions_root=${quotePosixShell(paths.managedSessionsRoot)}`,
-    ...(paths.indexPendingRoot
-      ? [`index_pending_root=${quotePosixShell(paths.indexPendingRoot)}`]
-      : []),
-    WSL_CODEX_SESSION_BRIDGE_BODY
-  ].join('\n')
-}

@@ -3,11 +3,11 @@
 import type {
   AutomationRun,
   AutomationRunStarter
-} from '../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import {
   AUTOMATION_OWNER_CONFLICT_CODES,
   AutomationOwnerConflictError
-} from '../../../shared/automations/ownership/automation-owner-conflict'
+} from '#shared/automations/ownership/automation-owner-conflict'
 
 type RefusableAutomationService = {
   runNow: (automationId: string, startedBy?: AutomationRunStarter) => Promise<AutomationRun>

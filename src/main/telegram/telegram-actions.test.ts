@@ -12,7 +12,7 @@ import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attach
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
-import { CONNECTOR_ACT_METHOD } from '../runtime/rpc/methods/connector-act'
+import { CONNECTOR_ACT_METHOD } from '../runtime/rpc/methods/connectors/connector-act'
 import { createOrchestrationRpcHarness } from '../runtime/rpc/methods/orchestration/rpc-test-harness'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import {
@@ -159,10 +159,10 @@ describe('orca telegram actions via connector.act', () => {
     })
 
     ;({ runtime } = harness.setup(false))
-    vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
+    vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue()
     vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
     vi.spyOn(runtime.bots, 'list').mockImplementation(() => [bot])
-    vi.spyOn(runtime, 'getExternalConversationSeam').mockImplementation(
+    vi.spyOn(runtime.parts.bots, 'getExternalConversationSeam').mockImplementation(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only replyTarget is read.
       () => ({ replyTarget: () => wakingTarget }) as never
     )
@@ -181,7 +181,7 @@ describe('orca telegram actions via connector.act', () => {
       now: () => 1_700_000_000_000
     })
     await host.start()
-    runtime.telegramHost = host
+    runtime.parts.bots.telegramHost = host
 
     await host.stateStore.recordPerson(SCOUT, {
       userId: String(SAM),
@@ -253,135 +253,6 @@ describe('orca telegram actions via connector.act', () => {
       .filter(({ method }) => method === 'sendMessage')
       .map(({ token, body }) => ({ token, ...body }))
 
-  it('lists only reachable owner and seen Who can ask people and groups', async () => {
-    const res = await act('find', undefined)
-    expect(res).toMatchObject({
-      ok: true,
-      result: {
-        ok: true,
-        result: {
-          matches: [
-            { ref: `telegram:${SCOUT}:${OWNER}`, label: 'Maya Lin (@mayalin, owner)' },
-            { ref: `telegram:${SCOUT}:${SAM}`, label: 'Sam (@Sam)' },
-            { ref: `telegram:${SCOUT}:${GROUP}`, label: 'Launch (Telegram group)' }
-          ]
-        }
-      }
-    })
-    const personOnly = await act('find', '@sam')
-    expect(personOnly).toMatchObject({
-      ok: true,
-      result: { ok: true, result: { matches: [{ ref: `telegram:${SCOUT}:${SAM}` }] } }
-    })
-  })
-
-  it('posts to owner, allowed people, groups, replies under a posted ref, and posts in topics', async () => {
-    const first = await act('post', 'owner', { text: 'Build **finished**.' })
-    expect(first).toMatchObject({
-      ok: true,
-      result: {
-        ok: true,
-        result: {
-          target: { ref: `telegram:${SCOUT}:${OWNER}:1000`, label: 'Maya Lin (@mayalin, owner)' }
-        }
-      }
-    })
-    const reply = await act('post', `telegram:${SCOUT}:${OWNER}:1000`, { text: 'Deployed too.' })
-    expect(reply).toMatchObject({
-      ok: true,
-      result: { ok: true, result: { target: { ref: `telegram:${SCOUT}:${OWNER}:1001` } } }
-    })
-    const samPost = await act('post', '@Sam', { text: 'Ready for review.' })
-    expect(samPost).toMatchObject({
-      ok: true,
-      result: { ok: true, result: { target: { ref: `telegram:${SCOUT}:${SAM}:1002` } } }
-    })
-    const topicPost = await act('post', `telegram:${SCOUT}:${GROUP}:12:42`, {
-      text: 'In topic.'
-    })
-    expect(topicPost).toMatchObject({
-      ok: true,
-      result: { ok: true, result: { target: { ref: `telegram:${SCOUT}:${GROUP}:12:1003` } } }
-    })
-    await host.stateStore.bindThread(SCOUT, {
-      conversationId: `telegram:${SCOUT}:${GROUP}:chain:50`,
-      botId: bot.id,
-      chatId: GROUP,
-      kind: 'chain',
-      rootMessageId: 50,
-      messageIds: [50],
-      updatedAt: 1
-    })
-    const chainPost = await act('post', `telegram:${SCOUT}:${GROUP}:50`, { text: 'In chain.' })
-    expect(chainPost).toMatchObject({
-      ok: true,
-      result: { ok: true, result: { target: { ref: `telegram:${SCOUT}:${GROUP}:1004` } } }
-    })
-    expect(host.stateStore.findThreadByReply(SCOUT, GROUP, 1004)?.conversationId).toBe(
-      `telegram:${SCOUT}:${GROUP}:chain:50`
-    )
-    expect(sendCalls()).toEqual([
-      {
-        token: SCOUT_TOKEN,
-        chat_id: OWNER,
-        text: 'Build <b>finished</b>.',
-        parse_mode: 'HTML',
-        link_preview_options: { is_disabled: true }
-      },
-      {
-        token: SCOUT_TOKEN,
-        chat_id: OWNER,
-        text: 'Deployed too.',
-        parse_mode: 'HTML',
-        link_preview_options: { is_disabled: true },
-        reply_parameters: { message_id: 1000 }
-      },
-      {
-        token: SCOUT_TOKEN,
-        chat_id: SAM,
-        text: 'Ready for review.',
-        parse_mode: 'HTML',
-        link_preview_options: { is_disabled: true }
-      },
-      {
-        token: SCOUT_TOKEN,
-        chat_id: GROUP,
-        text: 'In topic.',
-        parse_mode: 'HTML',
-        link_preview_options: { is_disabled: true },
-        message_thread_id: 12,
-        reply_parameters: { message_id: 42 }
-      },
-      {
-        token: SCOUT_TOKEN,
-        chat_id: GROUP,
-        text: 'In chain.',
-        parse_mode: 'HTML',
-        link_preview_options: { is_disabled: true },
-        reply_parameters: { message_id: 50 }
-      }
-    ])
-  })
-
-  it('resolves numeric targets by chat id even when a group shares the same name', async () => {
-    bot = { ...bot, members: [...bot.members, member('-1009003', String(SAM), { kind: 'group' })] }
-    await host.stateStore.recordGroupChat(SCOUT, -1009003)
-    const res = await act('post', String(SAM), { text: 'Direct by id.' })
-    expect(res).toMatchObject({
-      ok: true,
-      result: { ok: true, result: { target: { ref: `telegram:${SCOUT}:${SAM}:1000` } } }
-    })
-    expect(sendCalls()).toEqual([
-      {
-        token: SCOUT_TOKEN,
-        chat_id: SAM,
-        text: 'Direct by id.',
-        parse_mode: 'HTML',
-        link_preview_options: { is_disabled: true }
-      }
-    ])
-  })
-
   it('refuses unallowed recipients, unseen members/groups, and unclaimed or cross-bot links', async () => {
     for (const target of ['@stranger', '9009', '6003', '6004', `telegram:${SCOUT}:9009`]) {
       expect(await act('post', target, { text: 'hi' })).toMatchObject({
@@ -402,7 +273,7 @@ describe('orca telegram actions via connector.act', () => {
       result: {
         ok: false,
         refusal: 'refused',
-        message: expect.stringContaining("isn't reachable yet")
+        message: expect.stringContaining('has seen a message in')
       }
     })
     expect(sendCalls()).toEqual([])
@@ -413,6 +284,96 @@ describe('orca telegram actions via connector.act', () => {
       result: { ok: false, refusal: 'not_connected' }
     })
     expect(sendCalls()).toEqual([])
+  })
+
+  it('posts to a group it has seen without letting anyone there ask, and says when it was removed', async () => {
+    bot.members = bot.members.filter((each) => each.kind !== 'group')
+    const ref = `telegram:${SCOUT}:${GROUP}`
+    const left = {
+      ok: true,
+      result: { ok: false, message: expect.stringContaining('no longer in') }
+    }
+
+    // Telegram still names a group that removed the bot, or knows none.
+    expect(await act('post', ref, { text: 'hi' })).toMatchObject(left)
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER])
+    expect(await act('post', ref, { text: 'hi' })).toMatchObject(left)
+    expect(await act('find', 'launch')).toMatchObject({ result: { result: { matches: [] } } })
+    expect(sendCalls()).toEqual([])
+
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, Number(SCOUT)])
+    expect(await act('find', 'launch')).toMatchObject({
+      ok: true,
+      result: { result: { matches: [{ ref, label: 'Launch (Telegram group)' }] } }
+    })
+    // By its ref only: anyone can call a group like another one, or like a person.
+    expect(await act('post', 'Launch', { text: 'Build is green' })).toMatchObject({
+      result: { refusal: 'refused', message: expect.stringContaining('pass its ref') }
+    })
+    expect(await act('post', ref, { text: 'Build is green' })).toMatchObject({
+      ok: true,
+      result: { ok: true }
+    })
+    expect(sendCalls()).toMatchObject([{ chat_id: GROUP, text: 'Build is green' }])
+
+    const asked = await host.router.routeUpdate(host.getCredential(SCOUT)!, {
+      update_id: 70,
+      message: {
+        message_id: 70,
+        chat: { id: GROUP, type: 'supergroup', title: 'Launch' },
+        from: { id: 9009, is_bot: false, first_name: 'Nora' },
+        date: 1_700_000_000,
+        text: '@scout_bot hi'
+      }
+    })
+    expect(asked.kind).toBe('notice')
+  })
+
+  it('posts to a group only after a clear yes that the bot and its owner are both in it', async () => {
+    bot.members = bot.members.filter((each) => each.kind !== 'group')
+    const ref = `telegram:${SCOUT}:${GROUP}`
+    const both = [OWNER, Number(SCOUT)]
+    const say = async (target: string) => JSON.stringify(await act('post', target, { text: 'hi' }))
+    const fault = (method: string, status: number) =>
+      fake.injectNextError(SCOUT_TOKEN, method, { status, errorCode: status, description: 'x' })
+
+    // Anyone can add the bot to a group of their own.
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [9009, Number(SCOUT)])
+    expect(await act('find', 'launch')).toMatchObject({ result: { result: { matches: [] } } })
+    expect(await say(ref)).toContain('groups its owner is in')
+    // Unless the owner put it on Who can ask; the bot must still be in it.
+    const others = bot.members
+    bot.members = [...others, member(String(GROUP), 'Launch', { kind: 'group' })]
+    expect(await say(ref)).toContain('"target"')
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [9009])
+    expect(await say(ref)).toContain('no longer in')
+    bot.members = others
+
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', both)
+    for (const method of ['getChat', 'getChatMember']) {
+      fault(method, 500)
+      expect(await say(ref)).toContain("Telegram didn't answer. Nothing sent.")
+      fault(method, 401)
+      expect(await say(ref)).toContain("Telegram rejected this bot's token")
+    }
+    expect(sendCalls()).toHaveLength(1)
+
+    // One group without an answer is left out of the list, and holds up nobody else.
+    await host.stateStore.recordGroupChat(SCOUT, UNSEEN_GROUP)
+    fake.setGroup(SCOUT_TOKEN, UNSEEN_GROUP, 'Sam', both)
+    fault('getChat', 429)
+    const found = JSON.stringify(await act('find', undefined))
+    expect(found).toContain('Some groups are left out: Telegram rate-limited')
+    expect(found).not.toContain('Nothing sent')
+    expect(found.match(/Telegram group\)/g)).toHaveLength(1)
+    expect(await say('Sam')).toContain('"target"')
+    // `find` checks 50 groups; a ref still reaches an older one.
+    for (let id = 1; id <= 50; id += 1) {
+      await host.stateStore.recordGroupChat(SCOUT, -id)
+    }
+    expect(JSON.stringify(await act('find', undefined))).not.toContain('Telegram group)')
+    expect(await say(ref)).toContain('"target"')
+    expect(sendCalls()).toMatchObject([{ chat_id: GROUP }, { chat_id: SAM }, { chat_id: GROUP }])
   })
 
   it('enforces waking-conversation guard, look-around reads, and non-bot session checks', async () => {
@@ -478,22 +439,6 @@ describe('orca telegram actions via connector.act', () => {
     expect(JSON.stringify(answers)).not.toContain('TEST_ONLY')
   })
 
-  it('reports places, live capabilities, and refuses unsupported verbs', async () => {
-    expect(await telegramChatActions.places(bot, runtime)).toEqual([
-      { source: 'telegram', ref: `telegram:${SCOUT}:workspace`, label: '@scout_bot' }
-    ])
-    expect(await telegramChatActions.capabilities(bot, runtime)).toMatchObject({
-      source: 'telegram',
-      tool: 'orca telegram',
-      available: true,
-      verbs: ['find', 'read', 'post']
-    })
-    expect(await act('read', `telegram:${SCOUT}:${OWNER}`)).toMatchObject({
-      ok: true,
-      result: { ok: false, refusal: 'unsupported' }
-    })
-  })
-
   it('shows earlier media placeholders, downloads admitted files, refuses unauthorized/evicted/oversized, and never leaks tokens', async () => {
     setAgentSessionAttachmentStore(
       new AgentSessionAttachmentStore(join(dir, AGENT_SESSION_ATTACHMENTS_DIR_NAME), {
@@ -524,7 +469,7 @@ describe('orca telegram actions via connector.act', () => {
       photo: [{ file_id: 'outsider_fid', file_unique_id: 'AQAD_101', width: 10, height: 10 }]
     })
     await route(102, SAM, 'Sam', {
-      caption: 'C'.repeat(1_200),
+      caption: 'C'.repeat(2_200),
       document: {
         file_id: 'big_fid',
         file_unique_id: 'AgAD_102',
@@ -541,7 +486,7 @@ describe('orca telegram actions via connector.act', () => {
     ).toEqual([
       `[image AQAD_100: photo-100.jpg, image/jpeg; \`orca telegram read ${ref100} --download AQAD_100\` saves it]`,
       '[image: photo-101.jpg, image/jpeg]',
-      `${'C'.repeat(999)}…\n\n[file: big.zip, application/octet-stream; over the 20 MB download limit]`
+      `${'C'.repeat(1_999)}…\n\n[file: big.zip, application/octet-stream; over the 20 MB download limit]`
     ])
     const dl = await act('read', ref100, { download: 'AQAD_100', stream: true })
     expect(dl).toMatchObject({

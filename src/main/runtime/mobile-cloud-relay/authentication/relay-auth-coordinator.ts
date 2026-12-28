@@ -1,8 +1,9 @@
 import {
   RELAY_HOST_CLOSE_REASON,
   type RelayHostCloseReason
-} from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
-import * as RelayStatus from '../../../../shared/remote-runtime/relay/mobile-relay-status'
+} from '#shared/remote-runtime/relay/relay-host-close-reason'
+import * as RelayStatus from '#shared/remote-runtime/relay/mobile-relay-status'
+import { errorMessage } from '#shared/errors/error-message'
 import type { RelayAccessTokenRefresh } from '../session-lifecycle/relay-session-broker-contract'
 
 import { recordRelayHistory } from '../../../observability/relay-history'
@@ -14,12 +15,13 @@ import type { CoordinatedRelayBroker, RelayReadiness } from './relay-coordinated
 import * as relayIdentity from './relay-auth-identity'
 
 type RelayAuthCoordinatorOptions = {
-  readContext: () => Promise<relayIdentity.RelayAuthContext | null>
+  /** `rejectedAccessToken`: the server refused it, so it must not be answered again if avoidable. */
+  readContext: (rejectedAccessToken?: string) => Promise<relayIdentity.RelayAuthContext | null>
   hasDemand?: (context: relayIdentity.RelayAuthContext) => boolean
   openBroker: (input: {
     context: relayIdentity.RelayAuthContext
     isCurrent: () => boolean
-    refreshAccessToken: () => Promise<RelayAccessTokenRefresh>
+    refreshAccessToken: (rejectedAccessToken?: string) => Promise<RelayAccessTokenRefresh>
   }) => Promise<CoordinatedRelayBroker>
   onStatus: RelayStatus.MobileRelayStatusPublisher
   lingerMs?: number
@@ -197,7 +199,7 @@ export class RelayAuthCoordinator {
       }
       // A connect still in flight at a mint deadline must not report an earlier sign-out.
       this.unavailable = relayReadiness.relayUnavailableAfterEntitledRead(this.unavailable)
-      if (!(this.options.hasDemand?.(context) ?? true)) {
+      if (!this.hasDemand(context)) {
         this.retry.reset()
         if (this.ownership?.valid && this.ownership.identityKey !== nextIdentityKey) {
           this.linger.cancel()
@@ -242,7 +244,14 @@ export class RelayAuthCoordinator {
         broker = await this.options.openBroker({
           context,
           isCurrent,
-          refreshAccessToken: () => this.refreshAccessToken(ownership, nextIdentityKey)
+          // Ownership, not the epoch: a reconcile that keeps this broker must not refuse its renewal.
+          refreshAccessToken: (rejectedAccessToken) =>
+            relayIdentity.resolveRelayAccessTokenRefresh(
+              this.options.readContext,
+              nextIdentityKey,
+              isCurrent,
+              rejectedAccessToken
+            )
         })
       } finally {
         this.pendingOwnerships.delete(ownership)
@@ -255,6 +264,12 @@ export class RelayAuthCoordinator {
       this.ownership = ownership
       this.retry.reset()
       this.unavailable = { reason: 'control_not_active' }
+      // An invite that expired asleep mid-open leaves no later reconcile to notice demand ended.
+      if (!this.hasDemand(context)) {
+        this.scheduleLinger(context, ownership)
+        this.publish('standby')
+        return
+      }
       this.publish('registered')
     } catch (error) {
       if (!this.isEpochCurrent(epoch)) {
@@ -266,7 +281,7 @@ export class RelayAuthCoordinator {
       if (!fg && this.suspendGate.deferErrorIfSuspended(floorMs, retryIdentityKey)) {
         return
       }
-      const msg = error instanceof Error ? error.message : String(error)
+      const msg = errorMessage(error)
       console.warn('[relay] broker reconcile failed:', msg)
       this.unavailable = relayReadiness.relayUnavailableFor(error)
       this.publish('offline')
@@ -282,18 +297,6 @@ export class RelayAuthCoordinator {
     }
   }
 
-  private refreshAccessToken(
-    ownership: { valid: boolean },
-    key: string
-  ): Promise<RelayAccessTokenRefresh> {
-    const epoch = this.authEpoch
-    return relayIdentity.resolveRelayAccessTokenRefresh(
-      this.options.readContext,
-      key,
-      () => ownership.valid && this.isEpochCurrent(epoch)
-    )
-  }
-
   private invalidateOwnership(hostCloseReason?: RelayHostCloseReason): void {
     const ownership = this.ownership
     this.ownership = null
@@ -303,16 +306,16 @@ export class RelayAuthCoordinator {
     }
   }
 
+  private hasDemand(context: relayIdentity.RelayAuthContext): boolean {
+    return this.options.hasDemand?.(context) ?? true
+  }
+
   private scheduleLinger(
     context: relayIdentity.RelayAuthContext,
     ownership: BrokerOwnership
   ): void {
     this.linger.arm(this.options.lingerMs ?? 10 * 60_000, () => {
-      if (
-        this.ownership === ownership &&
-        ownership.valid &&
-        !(this.options.hasDemand?.(context) ?? true)
-      ) {
+      if (this.ownership === ownership && ownership.valid && !this.hasDemand(context)) {
         this.invalidateOwnership()
         this.publish('standby')
       }

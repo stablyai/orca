@@ -1,5 +1,5 @@
 import { PLUGIN_AUTHORING_KEYS } from '../plugins/plugin-handler-groups'
-import { isBrowserOriginEvalCommand } from '../../shared/browser/automation/browser-eval-origin'
+import { isBrowserOriginEvalCommand } from '#shared/browser/automation/browser-eval-origin'
 
 /** Commands that act only on this machine: dispatch ignores --environment / --pairing-code for them, and help does not offer them. */
 export function ignoresRemoteSelection(
@@ -31,6 +31,7 @@ export function ignoresRemoteSelection(
     // The bridge reaches the Orca its entry pins; an agent's inherited selection must not reroute it.
     (commandPath[0] === 'mcp' && commandPath[1] !== 'list') ||
     commandPath[0] === 'vm' ||
+    // Windows belong to this machine's Orca; the handler refuses explicit remote flags.
     commandPath[0] === 'window' ||
     commandPath[0] === 'agent-context' ||
     commandPath[0] === 'profile' ||

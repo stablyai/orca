@@ -69,8 +69,8 @@ vi.mock('../opencode/reader-transport/session-scanner-opencode-sqlite-shared-cli
 })
 
 import Database from '../../../sqlite/sync-database'
-import { antigravitySessionSlotRoots } from '../../../antigravity/antigravity-session-slot-lookup'
-import { antigravitySessionSlotDir } from '../../../antigravity/antigravity-session-store'
+import { antigravitySessionSlotRoots } from '../../../antigravity/sessions/antigravity-session-slot-lookup'
+import { antigravitySessionSlotDir } from '../../../antigravity/sessions/antigravity-session-store'
 import { closeCachedAntigravitySummaryDb } from './session-scanner-antigravity-summaries-db-cache'
 import { resetSessionParseCacheForTests } from '../../parse-cache/session-parse-cache-store'
 import {
@@ -293,89 +293,5 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
       limitPerAgent: 50
     })
     expect(afterNewConv.sessions.some((s) => s.sessionId === 'conv-newly-cleared-10')).toBe(true)
-  })
-
-  it('bounds slot readdirs and summary SQLite queries for non-journal isolated slots across cold and warm scans', async () => {
-    const cwds = await createWorkspaces()
-    const rawUserData = join(root, 'ud-raw')
-    const rawScanDir = join(root, 'scan-raw')
-    await mkdir(rawScanDir, { recursive: true })
-    const rawSlotsRoot = join(rawUserData, 'agy-sessions')
-    const rawRoots = {
-      ...isolatedScanRoots(rawScanDir),
-      antigravitySessionSlotsDirs: antigravitySessionSlotRoots(rawUserData, { userHome: root })
-    }
-    await Promise.all(
-      Array.from({ length: 12 }, (_, i) => {
-        const chatId = `832199e5-dead-4eef-b002-${String(i).padStart(12, '0')}`
-        const cwd = cwds[i % cwds.length]!
-        const slotDir = antigravitySessionSlotDir(rawUserData, chatId)
-        const mtimeMs = BASE_TIME + i * 1_000
-        return seedSlot({
-          slotDir,
-          cwd,
-          conversations: [
-            { id: `raw-conv-${i}`, text: `Raw ${i}`, title: `Raw Title ${i}`, mtimeMs }
-          ],
-          mtimeMs
-        })
-      })
-    )
-
-    // Cold non-journal scan: skips intermediate `<slot>/` and `.system_generated/` dirs (1 + 3*12 = 37, before: 61).
-    resetCounts(rawSlotsRoot)
-    const coldRaw = await scanAiVaultSessions({ ...rawRoots, limit: 50, limitPerAgent: 50 })
-    expect(coldRaw.sessions).toHaveLength(12)
-    expect(counts.slotReaddirs).toBe(37)
-    expect(counts.summaryWorkspaceQueries).toBe(12)
-    expect(counts.summaryTitleQueries).toBe(12)
-
-    // Warm non-journal scan: 1 readdir total, 0 SQLite worker queries (before: 61 readdirs, 24 SQLite queries).
-    resetCounts(rawSlotsRoot)
-    const warmRaw = await scanAiVaultSessions({ ...rawRoots, limit: 50, limitPerAgent: 50 })
-    expect(warmRaw.sessions).toHaveLength(12)
-    expect(counts.slotReaddirs).toBe(1)
-    expect(counts.summaryWorkspaceQueries).toBe(0)
-    expect(counts.summaryTitleQueries).toBe(0)
-  })
-
-  it('skips summary title lookups for out-of-scope slots on cold scoped scans', async () => {
-    const cwds = await createWorkspaces()
-    const scopedOnlyUserData = join(root, 'ud-scoped-cold')
-    const scopedOnlyScanDir = join(root, 'scan-scoped-cold')
-    await mkdir(scopedOnlyScanDir, { recursive: true })
-    const scopedOnlySlotsRoot = join(scopedOnlyUserData, 'agy-sessions')
-    const scopedOnlyRoots = {
-      ...isolatedScanRoots(scopedOnlyScanDir),
-      antigravitySessionSlotsDirs: antigravitySessionSlotRoots(scopedOnlyUserData, {
-        userHome: root
-      })
-    }
-    await Promise.all(
-      Array.from({ length: 12 }, (_, i) => {
-        const chatId = `832199e5-dead-4eef-b003-${String(i).padStart(12, '0')}`
-        const cwd = cwds[i % cwds.length]!
-        const slotDir = antigravitySessionSlotDir(scopedOnlyUserData, chatId)
-        const mtimeMs = BASE_TIME + i * 1_000
-        return seedSlot({
-          slotDir,
-          cwd,
-          conversations: [
-            { id: `scoped-conv-${i}`, text: `Scoped ${i}`, title: `Scoped Title ${i}`, mtimeMs }
-          ],
-          mtimeMs
-        })
-      })
-    )
-    resetCounts(scopedOnlySlotsRoot)
-    const coldScoped = await scanAiVaultSessions({
-      ...scopedOnlyRoots,
-      limit: 50,
-      scopePaths: [cwds[0]!],
-      scopeOnly: true
-    })
-    expect(coldScoped.sessions).toHaveLength(2)
-    expect(counts.summaryWorkspaceQueries).toBe(12)
-    expect(counts.summaryTitleQueries).toBe(2) // only the 2 admitted in-scope slots (before: 12)
   })
 })

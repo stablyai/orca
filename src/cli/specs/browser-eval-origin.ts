@@ -1,6 +1,6 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
-import { BROWSER_EVAL_ORIGIN_PATH } from '../../shared/browser/automation/browser-eval-origin'
+import { CLI_GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
+import { BROWSER_EVAL_ORIGIN_PATH } from '#shared/browser/automation/browser-eval-origin'
 
 export const BROWSER_EVAL_ORIGIN_SPEC: CommandSpec = {
   path: [...BROWSER_EVAL_ORIGIN_PATH],

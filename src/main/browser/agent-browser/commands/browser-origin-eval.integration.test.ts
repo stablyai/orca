@@ -15,11 +15,11 @@ import {
 } from '../testing/agent-browser-bridge-test-harness'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { mapDispatcherError } from '../../../runtime/rpc/responses/dispatcher-error-response'
-import { getRuntimeMetadataPath } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { getRuntimeMetadataPath } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import {
   BROWSER_EVAL_ORIGIN_METHOD,
   BROWSER_EVAL_ORIGIN_PATH
-} from '../../../../shared/browser/automation/browser-eval-origin'
+} from '#shared/browser/automation/browser-eval-origin'
 
 vi.mock('electron', () => ({
   app: { getPath: () => '/app', getAppPath: () => '/project', isPackaged: false },
@@ -91,10 +91,7 @@ async function runOriginEval(
     .spyOn(browserSessionRegistry, 'profileIdForSession')
     .mockImplementation((session) => profiles.get(session) ?? null)
   const bridge = new AgentBrowserBridge(mockBrowserManager(tabs))
-  overrideBridgeWebContentsLookup(
-    bridge,
-    vi.fn((id: number) => contents.get(id))
-  )
+  overrideBridgeWebContentsLookup(vi.fn((id: number) => contents.get(id)))
   let submissions = 0
   selected.debugger.sendCommand.mockImplementation(async (method) => {
     switch (method) {

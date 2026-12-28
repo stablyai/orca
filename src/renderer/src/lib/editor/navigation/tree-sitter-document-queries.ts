@@ -1,6 +1,7 @@
 import type { Node } from '@vscode/tree-sitter-wasm'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import {
+  isCommonJsExportName,
   isOverloadSignature,
   nodeToSite,
   withParsedTree,
@@ -9,6 +10,9 @@ import {
 import {
   classifyDocumentSymbolKind,
   isClassFieldDeclarator,
+  isContainerMemberDeclarator,
+  isCppLocalDeclarator,
+  isEnumMember,
   resolveDeclarationNode
 } from './tree-sitter-document-symbol-kinds'
 
@@ -28,7 +32,7 @@ export type DocumentSymbolKindName =
 export type DocumentSymbolItem = SymbolDefinitionSite & {
   name: string
   kind: DocumentSymbolKindName
-  /** From an `@outline_name` capture: listed in Go to Symbol, never a definition target. */
+  /** Listed in Go to Symbol, never a definition target by name alone: `@outline_name` captures and CommonJS exports. */
   outlineOnly: boolean
   /** Full enclosing declaration range (1-based). */
   rangeStartLine: number
@@ -65,13 +69,21 @@ export async function findAllDefinitionsInText(
     (tree, grammar) => {
       const seen = new Set<string>()
       const items: DocumentSymbolItem[] = []
-      // Class fields and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
+      // Container members, CommonJS exports, C++ file-scope variables and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
       const secondary: DocumentSymbolItem[] = []
-      for (const capture of grammar.query.captures(tree.rootNode)) {
+      // Enum members fill only what is left after fields.
+      const enumMembers: DocumentSymbolItem[] = []
+      // Not `captures()`: it is quadratic when many matches share a node, as in a large `module.exports = {...}`.
+      for (const capture of grammar.query
+        .matches(tree.rootNode)
+        .flatMap((match) => match.captures)) {
         if (capture.name !== 'name' && capture.name !== 'outline_name') {
           continue
         }
         const declNode = resolveDeclarationNode(capture.node)
+        if (isCppLocalDeclarator(capture.node, declNode)) {
+          continue
+        }
         // Ruby `attr_accessor :name` captures a `:name` symbol; list the attribute without the colon.
         const isRubySymbol = capture.node.type === 'simple_symbol'
         let name = isRubySymbol ? capture.node.text.slice(1) : capture.node.text
@@ -87,10 +99,18 @@ export async function findAllDefinitionsInText(
           continue
         }
         const isField = isClassFieldDeclarator(declNode)
-        const isSecondary = isField || declNode.type === 'variable_assignment'
+        const isCommonJsExport = isCommonJsExportName(capture.node)
+        const overflow = isEnumMember(declNode)
+          ? enumMembers
+          : isCommonJsExport ||
+              isContainerMemberDeclarator(declNode) ||
+              declNode.type === 'variable_assignment' ||
+              declNode.type === 'declaration'
+            ? secondary
+            : null
         if (
-          isSecondary
-            ? secondary.length >= MAX_DOCUMENT_SYMBOLS
+          overflow
+            ? overflow.length >= MAX_DOCUMENT_SYMBOLS
             : !shouldIncludeDocumentSymbol(declNode)
         ) {
           continue
@@ -107,15 +127,15 @@ export async function findAllDefinitionsInText(
         const item: DocumentSymbolItem = {
           name,
           kind: isField ? 'property' : classifyDocumentSymbolKind(declNode),
-          outlineOnly: capture.name === 'outline_name',
+          outlineOnly: capture.name === 'outline_name' || isCommonJsExport,
           ...site,
           rangeStartLine: declNode.startPosition.row + 1,
           rangeStartColumn: declNode.startPosition.column + 1,
           rangeEndLine: declNode.endPosition.row + 1,
           rangeEndColumn: declNode.endPosition.column + 1
         }
-        if (isSecondary) {
-          secondary.push(item)
+        if (overflow) {
+          overflow.push(item)
           continue
         }
         items.push(item)
@@ -123,9 +143,9 @@ export async function findAllDefinitionsInText(
           break
         }
       }
-      return [...items, ...secondary.slice(0, MAX_DOCUMENT_SYMBOLS - items.length)].sort(
-        (a, b) => a.line - b.line || a.column - b.column
-      )
+      return [...items, ...secondary, ...enumMembers]
+        .slice(0, MAX_DOCUMENT_SYMBOLS)
+        .sort((a, b) => a.line - b.line || a.column - b.column)
     },
     []
   )

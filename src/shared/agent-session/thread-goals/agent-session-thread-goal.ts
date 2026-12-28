@@ -95,11 +95,6 @@ export function agentSessionThreadGoalStartsTurns(item: GoalCandidate | undefine
   )
 }
 
-/** Goal statuses that still describe work in progress, so readers keep them in view. */
-export function isAgentSessionThreadGoalOpen(goal: AgentJournalThreadGoal | null): boolean {
-  return goal !== null && goal.status !== 'complete'
-}
-
 /** Paused/stalled/usage-limited goals can resume; completed or token-budget-spent goals can only clear or be replaced. */
 export function agentSessionThreadGoalStatusChange(
   status: AgentJournalThreadGoalStatus

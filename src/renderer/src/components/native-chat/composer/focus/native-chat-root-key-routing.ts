@@ -1,13 +1,12 @@
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { findNativeChatPasteField } from '@/components/native-chat/paste/native-chat-paste-request'
 import { pasteNativeChatPlainTextOnMacChord } from '@/components/native-chat/paste/native-chat-plain-text-paste-chord'
-import type { NativeChatComposerHandle } from '../native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import {
   shouldFocusNativeChatComposerFromEditingKey,
   shouldFocusNativeChatInputForPaste,
   shouldRedirectNativeChatTyping,
   type KeyboardRedirectEvent
-} from './native-chat-typing-redirect'
+} from '@/lib/text-input/focus/native-chat-typing-redirect'
 
 type NativeChatRootKeyEvent = KeyboardRedirectEvent & {
   preventDefault: () => void
@@ -33,15 +32,9 @@ export function routeNativeChatRootKeyToInput(
     composer?.focus()
     return
   }
-  // Resolve an editing card before the primary input so the native paste keeps its owner.
   const platform = getShortcutPlatform()
   if (shouldFocusNativeChatInputForPaste(event, platform)) {
-    const field = findNativeChatPasteField(event.target)
-    if (field) {
-      field.focus({ preventScroll: true })
-    } else {
-      ;(composer ?? questionAnswerInput)?.focus()
-    }
+    ;(composer ?? questionAnswerInput)?.focus()
     pasteNativeChatPlainTextOnMacChord(event)
     return
   }

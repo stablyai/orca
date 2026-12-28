@@ -1,13 +1,13 @@
 import { compileFunction } from 'node:vm'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
-import type { BrowserEvalResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import type { BrowserEvalResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import { BrowserError, guardedBrowserEvalUnsupported } from '../../browser-error'
 import { browserExpectedUrlMismatchError } from '../input/browser-expected-page-url'
 
@@ -125,7 +125,7 @@ export class GuardedBrowserEvaluation {
         throw new BrowserError('browser_eval_error', exception?.description ?? text)
       }
       const envelope = reply.result.value
-      if (!isRecord(envelope)) {
+      if (!isPlainRecord(envelope)) {
         throw new BrowserError(
           'browser_eval_error',
           'The browser returned an invalid evaluation result.'
@@ -160,7 +160,7 @@ export class GuardedBrowserEvaluation {
   }
 
   failure(error: unknown): BrowserError {
-    const data = error instanceof BrowserError && isRecord(error.data) ? error.data : {}
+    const data = error instanceof BrowserError && isPlainRecord(error.data) ? error.data : {}
     return new BrowserError(
       error instanceof BrowserError ? error.code : 'browser_eval_error',
       error instanceof Error ? error.message : 'Guarded browser evaluation failed.',

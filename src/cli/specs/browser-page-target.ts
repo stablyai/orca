@@ -1,5 +1,5 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { BROWSER_EVAL_ORIGIN_PATH } from '../../shared/browser/automation/browser-eval-origin'
+import { BROWSER_EVAL_ORIGIN_PATH } from '#shared/browser/automation/browser-eval-origin'
 
 // These open, list or configure pages, so there is no one page to target.
 const NOT_PAGE_TARGETED = new Set([
