@@ -5,7 +5,7 @@ on:
     branches: [nwparker/scratch-adhoc-release]
     paths: [lab/rel325/run.json]
 permissions: { contents: read, actions: read }
-env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', V2: '1', GH_TOKEN: '${{ github.token }}' }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', GH_TOKEN: '${{ github.token }}' }
 jobs:
   plan:
     runs-on: ubuntu-slim
@@ -21,7 +21,7 @@ jobs:
     name: ${{ matrix.job.arch }} ${{ matrix.job.part }} ${{ matrix.job.what }} ${{ matrix.job.n }}
     runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 120
-    env: { ARCH: '${{ matrix.job.arch }}', PART: '${{ matrix.job.part }}', WHAT: '${{ matrix.job.what }}', N: '${{ matrix.job.n }}', SOURCE: '${{ fromJSON(needs.plan.outputs.j).source }}', NEW: '${{ fromJSON(needs.plan.outputs.j).version }}', ADHOC_SERVERS: '${{ fromJSON(needs.plan.outputs.j).servers }}', OLD: "${{ matrix.job.part == 'shared' && matrix.job.what || matrix.job.old || '1.4.325' }}" }
+    env: { V2: '${{ fromJSON(needs.plan.outputs.j).v2 }}', ARCH: '${{ matrix.job.arch }}', PART: '${{ matrix.job.part }}', WHAT: '${{ matrix.job.what }}', N: '${{ matrix.job.n }}', SOURCE: '${{ fromJSON(needs.plan.outputs.j).source }}', NEW: '${{ fromJSON(needs.plan.outputs.j).version }}', ADHOC_SERVERS: '${{ fromJSON(needs.plan.outputs.j).servers }}', OLD: "${{ matrix.job.part == 'shared' && matrix.job.what || matrix.job.old || '1.4.325' }}" }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }

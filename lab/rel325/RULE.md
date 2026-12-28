@@ -33,3 +33,13 @@ S SHARED HOST  An older app (1.4.324, 1.4.325) that used the host before, and st
          NATURAL: both open 5 min; 10 reconnects of the old app; two 60 s network drops; 3 restarts of the old app; host held to 15 % of one core for 4 min while the old app reconnects; an agent turn running during reconnects.
          FORCED: the server had to take another port than the one the old app remembers, and both places that name the port are unreadable while the old app connects, then come back (the case named in #89309), with an agent turn running, watched for 8 minutes.
          After each: same server process? which runtime? shells alive of 4? agent turn finished? Bun marked as failed on the host? SAFE for an old version = the healthy server is never stopped in NATURAL in any run. FORCED only sizes the harm.
+
+# v1.4.326 (commit 27524a42ce8). Written before its Bun server files were published and before any run on it.
+WHY SHORT It reads only the retired names linux-server / linux-server-arm64, so its Bun Linux server can't be switched on for anyone, whatever this shows. #89469 is not in it, so U1 to U3 don't apply; C, D, E, F, G and S wait for the first release
+         with the -v2 names. The old names are set only in the test profile's cache.
+FILES    scratch-files.yml, both chips: checksum, version, chip, starts on Ubuntu 24.04, Debian 12 and AlmaLinux 8. All pass, or the file is reported as bad.
+NODE     drive.mjs mode node, both chips: published 1.4.324 with live terminals is updated to the published 1.4.326, server stays on Node. This is what users get. Every step passes = the update is safe for Linux hosts in what this covers.
+BUN      drive.mjs mode bun, both chips, server downloaded by the app from the release. Every step passes = the published file works in the app. No permission to switch it on.
+MEMORY   starts.mjs short, 1 runner per chip, one start each, not a rate: Node server of 1.4.326 no more than 20 MB above that of 1.4.324 = no sign of a regression. Bun at least 100 MB below both (part H).
+RERUN    A fault of the script or runner is named and that job is run once more; a product failure is never rerun away.
+NOT RUN  An update from 1.4.325: its packages for Linux are gone with its release. Mac and Windows: not here.
