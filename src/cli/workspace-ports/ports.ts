@@ -15,6 +15,7 @@ import {
   resolveCurrentWorktreeSelector
 } from '../workspace-selection/workspace-selector'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
+import { portsTargetWorktreePath } from './ports-target-path'
 
 type PortsTarget = { selector: string; worktreePath: string | null }
 
@@ -125,7 +126,7 @@ async function resolvePortsTarget(
     worktree: selector
   })
   // The reply type leaves `git` optional, but every host the CLI accepts sends it.
-  return { selector, worktreePath: shown.result.worktree.git!.path }
+  return { selector, worktreePath: portsTargetWorktreePath(shown.result.worktree) }
 }
 
 // Why: an older runtime has no host-scoped scan; its raw method_not_found reads as a CLI bug.
