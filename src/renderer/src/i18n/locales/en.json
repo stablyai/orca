@@ -1198,6 +1198,7 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "botSectionLabel": "Bots section name",
     "sidebarSections": {
       "title": "Sidebar sections",
       "hide": "Hide this section",

@@ -13,6 +13,7 @@ export const getSidebarSectionsEntry = createLocalizedCatalog((): SettingsSearch
     ['dashboard.sidebar.projects', 'Projects'],
     ['dashboard.sidebar.workspaces', 'Workspaces'],
     ['bots.section.title', 'Bots'],
+    ['settings.botSectionLabel', 'Bots section name'],
     ['threads.title', 'Threads'],
     ['auto.components.settings.appearance.search.648eeada79', 'hide'],
     ['auto.components.settings.appearance.search.ac79fe4a04', 'show']

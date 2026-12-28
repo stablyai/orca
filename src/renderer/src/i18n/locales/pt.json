@@ -2229,6 +2229,7 @@
     }
   },
   "settings": {
+    "botSectionLabel": "Nome da seção de bots",
     "pages": {
       "groups": {
         "agents": "Agentes",

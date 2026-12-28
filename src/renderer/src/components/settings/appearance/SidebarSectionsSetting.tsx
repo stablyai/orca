@@ -1,3 +1,5 @@
+import { useTranslate } from '@/i18n/use-translate'
+import { DebouncedSettingsTextInput } from '../form-controls/DebouncedSettingsTextInput'
 import { Badge } from '@/components/ui/badge'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -16,6 +18,8 @@ export function SidebarSectionsSetting({
   updateSettings: (updates: Partial<GlobalSettings>) => void
   forceVisible: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
+  const labelTitle = t('settings.botSectionLabel', 'Bots section name')
   const sectionsEntry = getSidebarSectionsEntry()
   const controls = useSidebarSectionControls(settings, updateSettings)
   return (
@@ -34,13 +38,26 @@ export function SidebarSectionsSetting({
               <span className="flex min-w-0 items-center gap-2.5">
                 <Icon className="size-4 shrink-0 text-muted-foreground" />
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  {label}
+                  <span className="min-w-0 wrap-anywhere">{label}</span>
                   {badge ? <Badge variant="warning">{badge}</Badge> : null}
                 </span>
               </span>
             }
           />
         ))}
+        <SettingsRow
+          label={labelTitle}
+          control={
+            <DebouncedSettingsTextInput
+              aria-label={labelTitle}
+              maxLength={1000}
+              className="w-44"
+              placeholder={t('bots.section.title', 'Bots')}
+              value={settings.botSectionLabel ?? ''}
+              commit={(value) => updateSettings({ botSectionLabel: value })}
+            />
+          }
+        />
       </SettingsGroupNestedRows>
     </SearchableSetting>
   )

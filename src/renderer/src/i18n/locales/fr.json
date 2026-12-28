@@ -700,6 +700,7 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "botSectionLabel": "Nom de la section des bots",
     "sidebarSections": {
       "title": "Sections de la barre latérale",
       "hide": "Masquer cette section",

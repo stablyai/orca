@@ -1292,6 +1292,7 @@
     "refreshingDetails": "Обновление сведений о проверке…"
   },
   "settings": {
+    "botSectionLabel": "Название раздела ботов",
     "pages": {
       "groups": {
         "agents": "Агенты",
