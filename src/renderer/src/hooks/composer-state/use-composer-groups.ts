@@ -111,6 +111,8 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState
   })
   const sparseCheckout = useSparseCheckout({
+    initial: options.initialChoices?.sparse,
+    enabled: composerTargetStore.preparingWorkspace,
     repoId: runtimeTargetSelection.repoId,
     executionHostId: runtimeTargetSelection.selectedRepoExecutionHostId,
     connectionId: runtimeTargetSelection.selectedRepo?.connectionId,
@@ -197,7 +199,6 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     branchStartPointActions
   })
   const workItemSourceActions = useWorkItemSourceActions({
-    composerTargetStore,
     runtimeTargetSelection,
     sourceContextState,
     workspaceIdentityState,
