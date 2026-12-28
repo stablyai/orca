@@ -120,7 +120,7 @@ export function useChecksPanelReviewState({
     runtimeEnvironmentId,
     settings
   } = workspace
-  const { panelContextKey } = panel
+  const { isPanelVisible, panelContextKey } = panel
   const { hardRefreshError, hostedReviewCreationSnapshot, prGenerationRecords } = creation
   const { gitStatusInvalidation, gitStatusSnapshot, remoteStatusInvalidation } = gitStatus
   const { fetchUpstreamStatus, updatePullRequestGenerationRecord } = appStoreActions
@@ -140,9 +140,9 @@ export function useChecksPanelReviewState({
     prRefreshStateNow,
     prCachedHasPR
   } = review
-  // Select timestamps only to avoid rerunning entry-refresh on unrelated cache mutations.
+  // Select timestamps only while visible to avoid entry-refresh or hidden commits on cache churn.
   const prFetchedAt = useAppStoreKey('prCache', (prCache) =>
-    prCacheKey ? prCache[prCacheKey]?.fetchedAt : undefined
+    isPanelVisible && prCacheKey ? prCache[prCacheKey]?.fetchedAt : undefined
   )
   // Only GitHub uses its refresh coordinator; linked reviews disambiguate the provider resolver's null-to-GitHub default.
   const {
@@ -154,13 +154,15 @@ export function useChecksPanelReviewState({
   } = resolveGitHubReviewDetailKeys(workspace, review, true)
   const prHeadSha = pr?.headSha
   const checksCacheKey = useAppStoreKey('checksCache', (checksCache) =>
-    resolveChecksCacheKey(checksCache, checksHeadCacheKey, checksLegacyCacheKey, prHeadSha)
+    isPanelVisible
+      ? resolveChecksCacheKey(checksCache, checksHeadCacheKey, checksLegacyCacheKey, prHeadSha)
+      : checksHeadCacheKey
   )
   const checksFetchedAt = useAppStoreKey('checksCache', (checksCache) =>
-    checksCacheKey ? checksCache[checksCacheKey]?.fetchedAt : undefined
+    isPanelVisible && checksCacheKey ? checksCache[checksCacheKey]?.fetchedAt : undefined
   )
   const commentsFetchedAt = useAppStoreKey('commentsCache', (commentsCache) =>
-    commentsCacheKey ? commentsCache[commentsCacheKey]?.fetchedAt : undefined
+    isPanelVisible && commentsCacheKey ? commentsCache[commentsCacheKey]?.fetchedAt : undefined
   )
 
   const hostedReviewCreationRequestKey =

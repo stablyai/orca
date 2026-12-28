@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 
 /**
- * Perf contract guarding pull request sidebar revisit reads and skeleton churn:
- * returning to a cached PR inside the 15s grace window must issue 0 extra PR card,
- * checks, or comments IPC reads and render 0 skeletons across N and 10N cycles.
+ * Perf contract: warm PR sidebar revisits inside 15s issue 0 extra IPC reads and 0 skeletons across
+ * N/10N cycles, hidden panels take 0 commits on matching cache updates, and delayed mutations reconcile.
  */
 
 import { act, useLayoutEffect } from 'react'
@@ -34,13 +33,7 @@ const REPO: Repo = {
 }
 const PR_REPO = { host: 'github.com', owner: 'acme', repo: 'app' }
 const ALWAYS_CONFIRM = async () => true
-
-const makeWorktree = (
-  id: string,
-  branch: string,
-  head = 'head-1',
-  overrides: Partial<Worktree> = {}
-): Worktree => ({
+const makeWt = (id: string, branch: string, head = 'head-1', ov?: Partial<Worktree>): Worktree => ({
   id,
   repoId: REPO.id,
   path: `${REPO.path}/${id}`,
@@ -59,10 +52,9 @@ const makeWorktree = (
   linkedIssue: null,
   linkedPR: null,
   linkedLinearIssue: null,
-  ...overrides
+  ...ov
 })
-
-const makePR = (number: number, overrides: Partial<PRInfo> = {}): PRInfo => ({
+const makePR = (number: number, ov?: Partial<PRInfo>): PRInfo => ({
   number,
   title: `PR #${number}`,
   state: 'open',
@@ -73,16 +65,14 @@ const makePR = (number: number, overrides: Partial<PRInfo> = {}): PRInfo => ({
   mergeStateStatus: 'CLEAN',
   headSha: `sha-${number}-v1`,
   prRepo: PR_REPO,
-  ...overrides
+  ...ov
 })
-
 const makeCheck = (name: string, runId = 1): PRCheckDetail => ({
   name,
   status: 'completed',
   conclusion: 'success',
   url: `https://github.com/acme/app/runs/${runId}`
 })
-
 const makeComment = (id: number, author: string, body: string): PRComment => ({
   id,
   author,
@@ -92,32 +82,24 @@ const makeComment = (id: number, author: string, body: string): PRComment => ({
   url: `https://github.com/acme/app/pull/42#issuecomment-${id}`,
   viewerDidAuthor: true
 })
-
 const CHECK_SAMPLE = [makeCheck('unit-tests', 1)]
 const COMMENT_SAMPLE = [
   makeComment(101, 'alex', 'Initial comment body'),
   makeComment(102, 'sam', 'Second comment body')
 ]
-
-type IpcCounts = {
-  prForBranch: number
-  enqueuePRRefresh: number
-  prChecks: number
-  prComments: number
-}
-
-const prKeyFor = (branch: string) =>
-  getGitHubPRCacheKey(REPO.path, REPO.id, branch, null, null, REPO.executionHostId, true)
-const repoKeyFor = (suffix: string) =>
-  getGitHubRepoCacheKey(REPO.path, REPO.id, suffix, null, null, REPO.executionHostId, true)
-
-const STATUS_PAYLOAD = {
+const COUNT_KEYS = ['prForBranch', 'enqueuePRRefresh', 'prChecks', 'prComments'] as const
+type Counts = Record<(typeof COUNT_KEYS)[number], number>
+const prKeyFor = (b: string) =>
+  getGitHubPRCacheKey(REPO.path, REPO.id, b, null, null, REPO.executionHostId, true)
+const repoKeyFor = (s: string) =>
+  getGitHubRepoCacheKey(REPO.path, REPO.id, s, null, null, REPO.executionHostId, true)
+const STATUS = {
   entries: [],
   branch: 'feature-42',
   head: 'head-1',
   upstreamStatus: { hasUpstream: true, ahead: 0, behind: 0 }
 }
-const ELIGIBILITY_PAYLOAD = {
+const ELIGIBILITY = {
   provider: 'github' as const,
   review: { number: 42, url: 'https://github.com/acme/app/pull/42' },
   canCreate: false,
@@ -126,182 +108,176 @@ const ELIGIBILITY_PAYLOAD = {
   reviewLookupOutcome: 'found' as const
 }
 
-function setupIpcHarness(options?: { checks?: PRCheckDetail[]; comments?: PRComment[] }) {
-  const counts: IpcCounts = { prForBranch: 0, enqueuePRRefresh: 0, prChecks: 0, prComments: 0 }
-  let heldChecks: PromiseWithResolvers<PRCheckDetail[]> | null = null
-  let heldComments: PromiseWithResolvers<PRComment[]> | null = null
+function setupIpcHarness(opts?: { checks?: PRCheckDetail[]; comments?: PRComment[] }) {
+  const counts: Counts = { prForBranch: 0, enqueuePRRefresh: 0, prChecks: 0, prComments: 0 }
+  let heldK: PromiseWithResolvers<PRCheckDetail[]> | null = null
+  let heldC: PromiseWithResolvers<PRComment[]> | null = null
+  const [ck, cm] = [opts?.checks ?? CHECK_SAMPLE, opts?.comments ?? COMMENT_SAMPLE]
+  const ok = async () => ({ ok: true as const })
   const ghApi = {
     prForBranch: vi.fn(async () => ((counts.prForBranch += 1), makePR(42))),
     enqueuePRRefresh: vi.fn(
       async () => ((counts.enqueuePRRefresh += 1), { kind: 'queued' as const })
     ),
-    prChecks: vi.fn(async () => {
-      counts.prChecks += 1
-      return heldChecks ? heldChecks.promise : (options?.checks ?? CHECK_SAMPLE)
-    }),
-    prComments: vi.fn(async () => {
-      counts.prComments += 1
-      return heldComments ? heldComments.promise : (options?.comments ?? COMMENT_SAMPLE)
-    }),
+    prChecks: vi.fn(async () => ((counts.prChecks += 1), heldK?.promise ?? ck)),
+    prComments: vi.fn(async () => ((counts.prComments += 1), heldC?.promise ?? cm)),
     onWorkItemMutated: vi.fn(() => () => {}),
-    updateIssueCommentBySlug: vi.fn(async () => ({ ok: true as const })),
-    deleteIssueCommentBySlug: vi.fn(async () => ({ ok: true as const }))
+    updateIssueCommentBySlug: vi.fn(ok),
+    deleteIssueCommentBySlug: vi.fn(ok)
+  }
+  const rpc: Record<string, unknown> = {
+    'git.status': STATUS,
+    'git.upstreamStatus': STATUS.upstreamStatus
   }
   vi.stubGlobal('api', {
     ...window.api,
     gh: { ...window.api?.gh, ...ghApi },
     git: {
       ...window.api?.git,
-      status: vi.fn(async () => STATUS_PAYLOAD),
-      getUpstreamStatus: vi.fn(async () => STATUS_PAYLOAD.upstreamStatus)
+      status: vi.fn(async () => STATUS),
+      getUpstreamStatus: vi.fn(async () => STATUS.upstreamStatus)
     },
     hostedReview: {
       ...window.api?.hostedReview,
-      getCreationEligibility: vi.fn(async () => ELIGIBILITY_PAYLOAD),
+      getCreationEligibility: vi.fn(async () => ELIGIBILITY),
       forBranch: vi.fn(async () => null)
     },
     runtime: {
       call: vi.fn(async ({ method }: { method: string }) => ({
         id: '1',
         ok: true,
-        result:
-          method === 'git.status'
-            ? STATUS_PAYLOAD
-            : method === 'git.upstreamStatus'
-              ? STATUS_PAYLOAD.upstreamStatus
-              : null
+        result: rpc[method] ?? null
       }))
     }
   })
   return {
     counts,
     ghApi,
-    holdChecks: () => (heldChecks = Promise.withResolvers<PRCheckDetail[]>()),
-    releaseChecks: () => (heldChecks = null),
-    holdComments: () => (heldComments = Promise.withResolvers<PRComment[]>()),
-    releaseComments: () => (heldComments = null)
+    holdChecks: () => (heldK = Promise.withResolvers<PRCheckDetail[]>()),
+    releaseChecks: () => (heldK = null),
+    holdComments: () => (heldC = Promise.withResolvers<PRComment[]>()),
+    releaseComments: () => (heldC = null)
   }
 }
 
-const seedStoreForPRs = (worktrees: Worktree[], prs: [string, PRInfo][]): void =>
+const seedPRs = (specs: [string, string, PRInfo, string?, Partial<Worktree>?][]) => {
+  const wts = specs.map(([id, br, , head, ov]) => makeWt(id, br, head, ov))
   useAppStore.setState({
     repos: [REPO],
-    worktreesByRepo: { [REPO.id]: worktrees },
+    worktreesByRepo: { [REPO.id]: wts },
     prCache: Object.fromEntries(
-      prs.map(([b, pr]) => [prKeyFor(b), { data: pr, fetchedAt: Date.now() }])
+      specs.map(([, b, d]) => [prKeyFor(b), { data: d, fetchedAt: Date.now() }])
     ),
     checksCache: {},
     commentsCache: {},
     hostedReviewCache: {},
     prRefreshStates: {}
   })
-
-function seedSinglePR(id: string, prOverrides?: Partial<PRInfo>, wtOverrides?: Partial<Worktree>) {
-  const wt = makeWorktree(id, 'feature-42', 'head-1', wtOverrides)
-  seedStoreForPRs([wt], [['feature-42', makePR(42, prOverrides)]])
-  return wt
+  return wts
 }
+const seedOne = (id: string, prOv?: Partial<PRInfo>, wtOv?: Partial<Worktree>) =>
+  seedPRs([[id, 'feature-42', makePR(42, prOv), 'head-1', wtOv]])[0]
+const ZERO_OBS = { checksSkel: 0, commentsSkel: 0, commits: 0, commentCommits: 0 }
+type Obs = typeof ZERO_OBS & { groups: ChecksPanelGroups | null }
+const makeObs = (): Obs => ({ ...ZERO_OBS, groups: null })
+const resetObs = (o: Obs) => Object.assign(o, ZERO_OBS)
+const skels = (o: Obs) => [o.checksSkel, o.commentsSkel]
 
-type Observation = {
-  checksSkeletons: number
-  commentsSkeletons: number
-  latestGroups: ChecksPanelGroups | null
-}
-const makeObs = (): Observation => ({
-  checksSkeletons: 0,
-  commentsSkeletons: 0,
-  latestGroups: null
-})
-
-function PanelProbe({ worktree, obs }: { worktree: Worktree; obs: Observation }): null {
+function PanelProbe(p: { wt: Worktree; obs: Obs; visible?: boolean }): null {
+  const visible = p.visible ?? true
   const groups = useChecksPanelGroups({
-    isPanelVisible: true,
-    activeWorktree: worktree,
-    activeWorktreeId: worktree.id
+    isPanelVisible: visible,
+    activeWorktree: p.wt,
+    activeWorktreeId: p.wt.id
   })
-  obs.latestGroups = groups
-  const { workspace, checksRead, commentsRead, review, activeRead } = groups
-  const canShow =
-    Boolean(workspace.activeWorktree && !review.isFolder && review.activeReview) &&
-    Boolean(workspace.repo && (review.prNumber || review.activeGitLabReview)) &&
-    Boolean(activeRead.stateRequestKey)
-  const coldChecks =
-    canShow &&
-    !checksRead.checksLoaded &&
-    !checksRead.gitLabPipelineCheck &&
-    !checksRead.checksError
-  const coldComments = canShow && !commentsRead.commentsLoaded && !commentsRead.commentsError
-  useLayoutEffect(() => {
-    obs.checksSkeletons += Number(coldChecks)
-    obs.commentsSkeletons += Number(coldComments)
-  }, [coldChecks, coldComments, obs])
+  p.obs.groups = groups
+  const { workspace: ws, checksRead: cr, commentsRead: cm, review: rv, activeRead: ar } = groups
+  const show = Boolean(
+    visible &&
+    ws.activeWorktree &&
+    !rv.isFolder &&
+    rv.activeReview &&
+    ws.repo &&
+    (rv.prNumber || rv.activeGitLabReview) &&
+    ar.stateRequestKey
+  )
+  const coldChecks = show && !cr.checksLoaded && !cr.gitLabPipelineCheck && !cr.checksError
+  const coldComments = show && !cm.commentsLoaded && !cm.commentsError
+  useLayoutEffect(() => void (p.obs.commits += 1))
+  useLayoutEffect(() => void (p.obs.commentCommits += 1), [cm.comments, p.obs])
+  useLayoutEffect(
+    () =>
+      void ((p.obs.checksSkel += Number(coldChecks)), (p.obs.commentsSkel += Number(coldComments))),
+    [coldChecks, coldComments, p.obs]
+  )
   return null
 }
 
 let container: HTMLDivElement
 let root: Root
-const initialStoreState = useAppStore.getState()
-
-const renderProbes = (entries: [string, Worktree | null][], obs: Observation) =>
-  act(() => {
+const initialStore = useAppStore.getState()
+const renderProbes = (entries: [string, Worktree | null, boolean?][], obs: Obs) =>
+  act(() =>
     root.render(
       <ConfirmationDialogContext.Provider value={ALWAYS_CONFIRM}>
-        {entries.map(([key, wt]) => (wt ? <PanelProbe key={key} worktree={wt} obs={obs} /> : null))}
+        {entries.map(([k, wt, vis]) =>
+          wt ? <PanelProbe key={k} wt={wt} obs={obs} visible={vis} /> : null
+        )}
       </ConfirmationDialogContext.Provider>
     )
-  })
-const renderProbe = (worktree: Worktree | null, obs: Observation) =>
-  renderProbes([['single', worktree]], obs)
+  )
+const renderProbe = (wt: Worktree | null, obs: Obs, vis = true) =>
+  renderProbes([['single', wt, vis]], obs)
 const tick = (ms = 10) => act(async () => vi.advanceTimersByTimeAsync(ms))
-const mountWarm = async (wt: Worktree): Promise<Observation> => {
-  const obs = makeObs()
-  renderProbe(wt, obs)
+const showProbe = async (wt: Worktree | null, obs: Obs, vis = true) => (
+  renderProbe(wt, obs, vis),
   await tick()
+)
+const mountWarm = async (wt: Worktree) => {
+  const obs = makeObs()
+  await showProbe(wt, obs)
   return obs
 }
-const leaveAndReturn = async (wt: Worktree, obs: Observation, awayMs = 50): Promise<void> => {
+const leaveAndReturn = async (wt: Worktree, obs: Obs, ms = 50, flush = false) => {
   renderProbe(null, obs)
-  await tick(awayMs)
+  await tick(ms)
   renderProbe(wt, obs)
+  if (flush) {
+    await tick()
+  }
 }
-const checkNames = (obs: Observation) => obs.latestGroups?.checksRead.checks.map((c) => c.name)
-const commentBodies = (obs: Observation) =>
-  obs.latestGroups?.commentsRead.comments.map((c) => c.body)
-const commentIds = (obs: Observation) => obs.latestGroups?.commentsRead.comments.map((c) => c.id)
-const expectDelta = (c: IpcCounts, b: IpcCounts, expected: [number, number, number, number]) =>
-  expect([
-    c.prForBranch - b.prForBranch,
-    c.enqueuePRRefresh - b.enqueuePRRefresh,
-    c.prChecks - b.prChecks,
-    c.prComments - b.prComments
-  ]).toEqual(expected)
-const startAct = <T,>(fn: () => Promise<T>): Promise<T> => {
+const checkNames = (o: Obs) => o.groups?.checksRead.checks.map((c) => c.name)
+const commentBodies = (o: Obs) => o.groups?.commentsRead.comments.map((c) => c.body)
+const commentIds = (o: Obs) => o.groups?.commentsRead.comments.map((c) => c.id)
+const loadingFlags = (o: Obs) => [
+  o.groups?.checksRead.checksLoading,
+  o.groups?.commentsRead.commentsLoading
+]
+const editC = (o: Obs, body: string) =>
+  o.groups!.commentActions.handleEditComment(COMMENT_SAMPLE[0], body)
+const delC = (o: Obs) => o.groups!.commentActions.handleDeleteComment(COMMENT_SAMPLE[1])
+const expectDelta = (c: Counts, b: Counts, exp: number[]) =>
+  expect(COUNT_KEYS.map((k) => c[k] - b[k])).toEqual(exp)
+const expectZero = (c: Counts, b: Counts) => expectDelta(c, b, [0, 0, 0, 0])
+const startAct = <T,>(fn: () => Promise<T>) => {
   let result!: Promise<T>
-  act(() => {
-    result = fn()
-  })
+  act(() => void (result = fn()))
   return result
 }
-const expectZeroDeltas = (c: IpcCounts, b: IpcCounts) => expectDelta(c, b, [0, 0, 0, 0])
 
-// Load the on-demand GitHub actions chunk up front; fake timers cannot advance a real import.
-beforeAll(async () => {
-  await import('@/store/github/github-async-actions')
-})
-
+beforeAll(() => import('@/store/github/github-async-actions').then(() => undefined))
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-12-16T12:00:00Z'))
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
-  useAppStore.setState(initialStoreState, true)
+  useAppStore.setState(initialStore, true)
 })
-
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
-  useAppStore.setState(initialStoreState, true)
+  useAppStore.setState(initialStore, true)
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -311,253 +287,233 @@ describe('pull request sidebar revisit panel policy', () => {
     'issues 0 extra PR card, checks, or comments reads and 0 skeletons across %d leave/return cycles inside 15s',
     async (cycles) => {
       const { counts } = setupIpcHarness()
-      const wtA = makeWorktree('wt-a', 'feature-42', 'head-a')
-      const wtB = makeWorktree('wt-b', 'feature-99', 'head-b')
-      seedStoreForPRs(
-        [wtA, wtB],
-        [
-          ['feature-42', makePR(42)],
-          ['feature-99', makePR(99)]
-        ]
-      )
+      const [wtA, wtB] = seedPRs([
+        ['wt-a', 'feature-42', makePR(42), 'head-a'],
+        ['wt-b', 'feature-99', makePR(99), 'head-b']
+      ])
       const obs = await mountWarm(wtA)
-      renderProbe(wtB, obs)
-      await tick()
+      await showProbe(wtB, obs)
       expect([counts.prChecks, counts.prComments]).toEqual([2, 2])
       const baseline = { ...counts }
-      obs.checksSkeletons = 0
-      obs.commentsSkeletons = 0
+      resetObs(obs)
       for (let i = 0; i < cycles; i += 1) {
         renderProbe(i % 2 === 0 ? null : wtB, obs)
         await tick(50)
         renderProbe(wtA, obs)
         await tick(50)
       }
-      expectZeroDeltas(counts, baseline)
-      expect([obs.checksSkeletons, obs.commentsSkeletons]).toEqual([0, 0])
+      expectZero(counts, baseline)
+      expect(skels(obs)).toEqual([0, 0])
       renderProbe(null, obs)
       expect(vi.getTimerCount()).toBe(0)
     }
   )
 
+  it.each([10, 100])(
+    'avoids hidden-panel commits across %d matching comments and checks publications and reconciles on warm resume',
+    async (updates) => {
+      const { counts } = setupIpcHarness()
+      const wt = seedOne('wt-hidden')
+      const obs = await mountWarm(wt)
+      await showProbe(wt, obs, false)
+      const baseline = { ...counts }
+      resetObs(obs)
+      const cKey = repoKeyFor(prCommentsCacheSuffix(42, PR_REPO))
+      const kKey = repoKeyFor(prChecksCacheSuffix(42, PR_REPO, 'sha-42-v1'))
+      for (let i = 1; i <= updates; i += 1) {
+        const fetchedAt = Date.now() + i
+        const nextC = { data: [makeComment(101, 'alex', `Updated ${i}`)], fetchedAt }
+        const nextK = { data: [makeCheck(`check-${i}`, i)], fetchedAt, headSha: 'sha-42-v1' }
+        act(() =>
+          useAppStore.setState((s) => ({
+            commentsCache: { ...s.commentsCache, [cKey]: nextC },
+            checksCache: { ...s.checksCache, [kKey]: nextK }
+          }))
+        )
+      }
+      expect([obs.commits, obs.commentCommits]).toEqual([0, 0])
+      await showProbe(wt, obs, true)
+      expectZero(counts, baseline)
+      expect([skels(obs), commentBodies(obs), checkNames(obs)]).toEqual([
+        [0, 0],
+        [`Updated ${updates}`],
+        [`check-${updates}`]
+      ])
+    }
+  )
+
   it('dedupes N overlapping mounts during a cold load to one read per source', async () => {
     const { counts, holdChecks, holdComments } = setupIpcHarness()
-    const [checksDeferred, commentsDeferred] = [holdChecks(), holdComments()]
-    const wt = seedSinglePR('wt-overlap')
+    const [checksDef, commentsDef] = [holdChecks(), holdComments()]
+    const wt = seedOne('wt-overlap')
     renderProbes(
-      Array.from({ length: 10 }, (_, n): [string, Worktree] => [`overlap-${n}`, wt]),
+      Array.from({ length: 10 }, (_, n): [string, Worktree] => [`o-${n}`, wt]),
       makeObs()
     )
     await tick()
     expect([counts.prChecks, counts.prComments]).toEqual([1, 1])
-    await act(async () => {
-      checksDeferred.resolve(CHECK_SAMPLE)
-      commentsDeferred.resolve(COMMENT_SAMPLE)
-    })
+    await act(async () => (checksDef.resolve(CHECK_SAMPLE), commentsDef.resolve(COMMENT_SAMPLE)))
     expect([counts.prChecks, counts.prComments]).toEqual([1, 1])
   })
 
   it('skips forced conflict PR reads inside 15s and refreshes once past 15s', async () => {
     const { counts } = setupIpcHarness()
-    const wt = seedSinglePR('wt-conflict', { mergeable: 'CONFLICTING' })
+    const wt = seedOne('wt-conflict', { mergeable: 'CONFLICTING' })
     const obs = await mountWarm(wt)
     expect(counts.prForBranch).toBe(0)
-
-    const baselineEnqueues = counts.enqueuePRRefresh
+    const baseEnqueues = counts.enqueuePRRefresh
     for (let i = 0; i < 10; i += 1) {
       await leaveAndReturn(wt, obs, 100)
       await tick(100)
     }
-    expect([counts.prForBranch, counts.enqueuePRRefresh - baselineEnqueues]).toEqual([0, 0])
-
-    await leaveAndReturn(wt, obs, 16_000)
-    await tick()
+    expect([counts.prForBranch, counts.enqueuePRRefresh - baseEnqueues]).toEqual([0, 0])
+    await leaveAndReturn(wt, obs, 16_000, true)
     expect(counts.prForBranch).toBe(1)
   })
 
   it('re-reads a cached UNKNOWN mergeability PR card on return once older than 2.5s without re-reading checks or comments', async () => {
     const { counts } = setupIpcHarness()
-    const wtUnknown = makeWorktree('wt-unknown', 'feature-unknown')
-    const wtResolved = makeWorktree('wt-resolved', 'feature-resolved')
-    seedStoreForPRs(
-      [wtUnknown, wtResolved],
+    const [wtUnknown, wtResolved] = seedPRs([
       [
-        ['feature-unknown', makePR(50, { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' })],
-        ['feature-resolved', makePR(51)]
-      ]
-    )
+        'wt-unknown',
+        'feature-unknown',
+        makePR(50, { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' })
+      ],
+      ['wt-resolved', 'feature-resolved', makePR(51)]
+    ])
     const obs = await mountWarm(wtUnknown)
-    renderProbe(wtResolved, obs)
-    await tick()
+    await showProbe(wtResolved, obs)
     renderProbe(null, obs)
     const baseline = { ...counts }
-
     await tick(1_000)
-    renderProbe(wtUnknown, obs)
-    await tick()
-    expectZeroDeltas(counts, baseline)
-
-    await leaveAndReturn(wtUnknown, obs, 2_000)
-    await tick()
+    await showProbe(wtUnknown, obs)
+    expectZero(counts, baseline)
+    await leaveAndReturn(wtUnknown, obs, 2_000, true)
     expectDelta(counts, baseline, [0, 1, 0, 0])
-
-    renderProbe(wtResolved, obs)
-    await tick()
+    await showProbe(wtResolved, obs)
     expectDelta(counts, baseline, [0, 1, 0, 0])
   })
 
-  const expectLoading = (obs: Observation) => [
-    obs.latestGroups?.checksRead.checksLoading,
-    obs.latestGroups?.commentsRead.commentsLoading
-  ]
   it('honors 15s revisit grace for empty checks at 11s, refreshes (+3) past 15s with loading flags on and skeletons off, and clears commentsLoading across head pushes', async () => {
     const { counts, holdChecks, releaseChecks, holdComments } = setupIpcHarness({
       checks: [],
       comments: []
     })
-    const wt = seedSinglePR('wt-empty')
+    const wt = seedOne('wt-empty')
     const obs = await mountWarm(wt)
     const baseline = { ...counts }
-    obs.checksSkeletons = 0
-    obs.commentsSkeletons = 0
-    // Inside 15s grace (11s): empty checks must not trigger an extra wake read (steady-state 10s TTL unchanged).
-    await leaveAndReturn(wt, obs, 11_000)
-    await tick()
-    expectZeroDeltas(counts, baseline)
-    expect([obs.checksSkeletons, obs.commentsSkeletons]).toEqual([0, 0])
-    // Past 15s grace (+5s = 16s): revalidates (+3) with loading indicators active and 0 skeletons.
+    resetObs(obs)
+    await leaveAndReturn(wt, obs, 11_000, true)
+    expectZero(counts, baseline)
+    expect(skels(obs)).toEqual([0, 0])
     const pendingChecks = holdChecks()
     let pendingComments = holdComments()
-    await leaveAndReturn(wt, obs, 5_000)
-    await tick()
-    expect([
-      ...expectLoading(obs),
-      obs.latestGroups?.aiActions.resolveCommentsWithAIDisabledReason,
-      obs.checksSkeletons,
-      obs.commentsSkeletons
-    ]).toEqual([true, true, 'Comments are still loading.', 0, 0])
-    await act(async () => (pendingChecks.resolve([]), pendingComments.resolve([])))
-    expect([...expectLoading(obs), obs.checksSkeletons, obs.commentsSkeletons]).toEqual([
-      false,
-      false,
+    await leaveAndReturn(wt, obs, 5_000, true)
+    const disabled = obs.groups?.aiActions.resolveCommentsWithAIDisabledReason
+    expect([...loadingFlags(obs), disabled, ...skels(obs)]).toEqual([
+      true,
+      true,
+      'Comments are still loading.',
       0,
       0
     ])
+    await act(async () => (pendingChecks.resolve([]), pendingComments.resolve([])))
+    expect([...loadingFlags(obs), ...skels(obs)]).toEqual([false, false, 0, 0])
     expectDelta(counts, baseline, [0, 1, 1, 1])
     const prKey = prKeyFor('feature-42')
-    const pushHeadSha = (headSha: string) =>
-      act(() =>
-        useAppStore.setState((s) => ({
-          prCache: {
-            ...s.prCache,
-            [prKey]: { data: makePR(42, { headSha }), fetchedAt: Date.now() }
-          }
-        }))
-      )
     releaseChecks()
     for (const [sha, trigger] of [
-      ['sha-42-v2', () => obs.latestGroups!.reviewData.fetchComments({ force: true })],
-      ['sha-42-v3', () => obs.latestGroups!.manualRefresh.handleRefresh()]
+      ['sha-42-v2', () => obs.groups!.reviewData.fetchComments({ force: true })],
+      ['sha-42-v3', () => obs.groups!.manualRefresh.handleRefresh()]
     ] as const) {
       pendingComments = holdComments()
       const read = startAct(trigger)
       await tick()
-      expect(obs.latestGroups?.commentsRead.commentsLoading).toBe(true)
-      pushHeadSha(sha)
+      expect(obs.groups?.commentsRead.commentsLoading).toBe(true)
+      const nextPR = { data: makePR(42, { headSha: sha }), fetchedAt: Date.now() }
+      act(() => useAppStore.setState((s) => ({ prCache: { ...s.prCache, [prKey]: nextPR } })))
       await tick()
-      await act(async () => {
-        pendingComments.resolve([])
-        await read
-      })
-      expect(obs.latestGroups?.commentsRead.commentsLoading).toBe(false)
+      await act(async () => (pendingComments.resolve([]), await read))
+      expect(obs.groups?.commentsRead.commentsLoading).toBe(false)
     }
   })
 
   it('joins an in-flight manual refresh across remount inside 15s and updates mounted checks and comments without a 3rd IPC', async () => {
     const { counts, holdChecks, holdComments } = setupIpcHarness()
-    const wt = seedSinglePR('wt-manual-remount')
+    const wt = seedOne('wt-manual-remount')
     const obs = await mountWarm(wt)
-    expect(checkNames(obs)).toEqual(['unit-tests'])
-    expect([counts.prChecks, counts.prComments]).toEqual([1, 1])
-
-    const pendingChecks = holdChecks()
-    const pendingComments = holdComments()
-    const manualRefreshPromise = startAct(() => obs.latestGroups!.manualRefresh.handleRefresh())
+    expect([checkNames(obs), counts.prChecks, counts.prComments]).toEqual([['unit-tests'], 1, 1])
+    const [pendingChecks, pendingComments] = [holdChecks(), holdComments()]
+    const manualRefresh = startAct(() => obs.groups!.manualRefresh.handleRefresh())
     await tick()
     expect([counts.prChecks, counts.prComments]).toEqual([2, 2])
-    obs.checksSkeletons = 0
-    obs.commentsSkeletons = 0
-    await leaveAndReturn(wt, obs)
-    await tick()
-    expect([
-      counts.prChecks,
-      counts.prComments,
-      obs.checksSkeletons,
-      obs.commentsSkeletons
-    ]).toEqual([2, 2, 0, 0])
+    resetObs(obs)
+    await leaveAndReturn(wt, obs, 50, true)
+    expect([counts.prChecks, counts.prComments, ...skels(obs)]).toEqual([2, 2, 0, 0])
     await act(async () => {
       pendingChecks.resolve([makeCheck('current', 99)])
       pendingComments.resolve([makeComment(201, 'alex', 'Refreshed comment body')])
-      await manualRefreshPromise
+      await manualRefresh
     })
     await tick()
-    expect([counts.prChecks, counts.prComments, ...expectLoading(obs)]).toEqual([
-      2,
-      2,
-      false,
-      false
-    ])
-    expect(checkNames(obs)).toEqual(['current'])
-    expect(commentBodies(obs)).toEqual(['Refreshed comment body'])
+    expect([counts.prChecks, counts.prComments, ...loadingFlags(obs)]).toEqual([2, 2, false, false])
+    expect([checkNames(obs), commentBodies(obs)]).toEqual([['current'], ['Refreshed comment body']])
   })
 
   it('gates GitHub entry, wake, comment, and conflict reads when returning with a non-GitHub linked review', async () => {
     const { counts } = setupIpcHarness()
-    const wtGitHub = seedSinglePR('wt-provider', { mergeable: 'CONFLICTING' })
-    const obs = await mountWarm(wtGitHub)
+    const obs = await mountWarm(seedOne('wt-provider', { mergeable: 'CONFLICTING' }))
     expect([counts.prChecks, counts.prComments]).toEqual([1, 1])
     const baseline = { ...counts }
-    const wtBitbucket = makeWorktree('wt-provider', 'feature-42', 'head-1', {
-      linkedBitbucketPR: 77
-    })
-    act(() => useAppStore.setState({ worktreesByRepo: { [REPO.id]: [wtBitbucket] } }))
-    await leaveAndReturn(wtBitbucket, obs, 16_000)
-    await tick()
-    expectZeroDeltas(counts, baseline)
+    const wtBb = makeWt('wt-provider', 'feature-42', 'head-1', { linkedBitbucketPR: 77 })
+    act(() => useAppStore.setState({ worktreesByRepo: { [REPO.id]: [wtBb] } }))
+    await leaveAndReturn(wtBb, obs, 16_000, true)
+    expectZero(counts, baseline)
+  })
+
+  it('updates mounted comments when a delayed edit or delete settles after remount with 1 total comments read', async () => {
+    const { counts, ghApi } = setupIpcHarness()
+    const wt = seedOne('wt-delayed-mut')
+    const obs = await mountWarm(wt)
+    const runDelayed = async (
+      mock: typeof ghApi.updateIssueCommentBySlug,
+      mutate: () => Promise<unknown>
+    ) => {
+      const pending = Promise.withResolvers<{ ok: true }>()
+      mock.mockImplementationOnce(() => pending.promise)
+      const done = startAct(mutate)
+      await leaveAndReturn(wt, obs, 50, true)
+      await act(async () => (pending.resolve({ ok: true }), await done))
+    }
+    await runDelayed(ghApi.updateIssueCommentBySlug, () => editC(obs, 'after'))
+    expect([counts.prComments, commentBodies(obs)]).toEqual([1, ['after', 'Second comment body']])
+    await runDelayed(ghApi.deleteIssueCommentBySlug, () => delC(obs))
+    expect([counts.prComments, commentIds(obs)]).toEqual([1, [101]])
   })
 
   it('fences comment edits and deletes against an in-flight comments read so stale data never reverts on return', async () => {
     const { holdComments, releaseComments } = setupIpcHarness()
-    const wt = seedSinglePR('wt-race')
+    const wt = seedOne('wt-race')
     const obs = await mountWarm(wt)
-
     const runRace = async (mutate: () => Promise<unknown>, check: () => void) => {
       const inflight = holdComments()
       const read = startAct(() =>
-        obs.latestGroups!.reviewData.fetchComments({ force: true, userRefresh: true })
+        obs.groups!.reviewData.fetchComments({ force: true, userRefresh: true })
       )
       await act(async () => void (await mutate()))
-      await act(async () => {
-        inflight.resolve(COMMENT_SAMPLE)
-        await read
-      })
+      await act(async () => (inflight.resolve(COMMENT_SAMPLE), await read))
       check()
       releaseComments()
       await leaveAndReturn(wt, obs)
       check()
     }
-
     await runRace(
-      () =>
-        obs.latestGroups!.commentActions.handleEditComment(
-          COMMENT_SAMPLE[0],
-          'Edited while read in flight'
-        ),
+      () => editC(obs, 'Edited while read in flight'),
       () =>
         expect(commentBodies(obs)).toEqual(['Edited while read in flight', 'Second comment body'])
     )
     await runRace(
-      () => obs.latestGroups!.commentActions.handleDeleteComment(COMMENT_SAMPLE[1]),
+      () => delC(obs),
       () => expect(commentIds(obs)).toEqual([101])
     )
     await tick()
@@ -565,16 +521,15 @@ describe('pull request sidebar revisit panel policy', () => {
 
   it('settles an in-flight forced comments read cleanly after >200 unrelated PR comment edits', async () => {
     const pendingRead = setupIpcHarness().holdComments()
-    seedSinglePR('wt-evict')
+    seedOne('wt-evict')
     const { patchCachedPRComments, readPRComments } = useAppStore.getState()
     const opts = { repoId: REPO.id, repoOwnerExecutionHostId: 'local', prRepo: PR_REPO }
-
     const patchRange = (from: number, to: number) => {
-      for (let prNum = from; prNum < to; prNum += 1) {
-        patchCachedPRComments(REPO.path, prNum, (entries) => entries, opts)
+      for (let n = from; n < to; n += 1) {
+        patchCachedPRComments(REPO.path, n, (e) => e, opts)
       }
     }
-    patchCachedPRComments(REPO.path, 42, (entries) => entries, opts)
+    patchCachedPRComments(REPO.path, 42, (e) => e, opts)
     patchRange(1000, 1199)
     const readPromise = readPRComments(REPO.path, 42, { ...opts, force: true })
     patchRange(1199, 1210)
@@ -585,19 +540,14 @@ describe('pull request sidebar revisit panel policy', () => {
 
   it('does not serve a legacy checksCache entry whose headSha does not match the current PR head', async () => {
     const { counts } = setupIpcHarness({ checks: [makeCheck('new-head-check', 2)] })
-    const wt = seedSinglePR('wt-legacy', { headSha: 'sha-42-v2' })
+    const wt = seedOne('wt-legacy', { headSha: 'sha-42-v2' })
     const legacyKey = repoKeyFor(prChecksCacheSuffix(42, PR_REPO))
-    useAppStore.setState({
-      checksCache: {
-        [legacyKey]: { data: CHECK_SAMPLE, fetchedAt: Date.now(), headSha: 'sha-42-v1' }
-      }
-    })
+    const legacy = { data: CHECK_SAMPLE, fetchedAt: Date.now(), headSha: 'sha-42-v1' }
+    useAppStore.setState({ checksCache: { [legacyKey]: legacy } })
     const obs = makeObs()
     renderProbe(wt, obs)
-    expect([
-      obs.latestGroups?.checksRead.checks,
-      obs.latestGroups?.checksRead.checksLoaded
-    ]).toEqual([[], false])
+    const cr = obs.groups?.checksRead
+    expect([cr?.checks, cr?.checksLoaded]).toEqual([[], false])
     await tick()
     expect([counts.prChecks, checkNames(obs)]).toEqual([1, ['new-head-check']])
   })
@@ -606,26 +556,20 @@ describe('pull request sidebar revisit panel policy', () => {
     'persists %d comment edits and a delete into commentsCache with 0 extra comments reads on return',
     async (edits) => {
       const { counts, ghApi } = setupIpcHarness()
-      const wt = seedSinglePR('wt-mut')
+      const wt = seedOne('wt-mut')
       const obs = await mountWarm(wt)
       expect(counts.prComments).toBe(1)
-
       for (let i = 1; i <= edits; i += 1) {
-        await act(() =>
-          obs.latestGroups!.commentActions.handleEditComment(COMMENT_SAMPLE[0], `Edit ${i}`)
-        )
+        await act(() => editC(obs, `Edit ${i}`))
       }
       await leaveAndReturn(wt, obs)
       expect(commentBodies(obs)).toEqual([`Edit ${edits}`, 'Second comment body'])
-
-      await act(() => obs.latestGroups!.commentActions.handleDeleteComment(COMMENT_SAMPLE[1]))
+      await act(() => delC(obs))
       await leaveAndReturn(wt, obs)
       expect(commentIds(obs)).toEqual([101])
       await tick()
-      expect([ghApi.updateIssueCommentBySlug.mock.calls.length, counts.prComments]).toEqual([
-        edits,
-        1
-      ])
+      const editCalls = ghApi.updateIssueCommentBySlug.mock.calls.length
+      expect([editCalls, counts.prComments]).toEqual([edits, 1])
     }
   )
 })

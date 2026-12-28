@@ -270,6 +270,7 @@ function useChecksCacheSeedAndSync(
   groups: ChecksPanelPollingGroups,
   requestIdentity: string
 ): void {
+  const { isPanelVisible } = groups.panel
   const { setChecks, setChecksLoading } = groups.checksRead
   const { setComments, setCommentsLoading } = groups.commentsRead
   const isGitLabReview = groups.review.activeGitLabReview !== null
@@ -294,23 +295,23 @@ function useChecksCacheSeedAndSync(
     }
   }
   const cachedChecksData = useAppStoreKey('checksCache', (checksCache) =>
-    !isGitLabReview && checksCacheKey ? checksCache[checksCacheKey]?.data : undefined
+    isPanelVisible && !isGitLabReview && checksCacheKey
+      ? checksCache[checksCacheKey]?.data
+      : undefined
   )
   const lastSyncedRef = useRef<{ key: string; data: PRCheckDetail[] | null | undefined }>({
     key: checksCacheKey,
     data: cachedChecksData
   })
   useEffect(() => {
+    if (!isPanelVisible || isGitLabReview || !checksCacheKey || cachedChecksData == null) {
+      return
+    }
     const prev = lastSyncedRef.current
     lastSyncedRef.current = { key: checksCacheKey, data: cachedChecksData }
-    if (
-      isGitLabReview ||
-      !checksCacheKey ||
-      cachedChecksData == null ||
-      (prev.key === checksCacheKey && prev.data === cachedChecksData)
-    ) {
+    if (prev.key === checksCacheKey && prev.data === cachedChecksData) {
       return
     }
     setChecks(cachedChecksData)
-  }, [isGitLabReview, checksCacheKey, cachedChecksData, setChecks])
+  }, [isPanelVisible, isGitLabReview, checksCacheKey, cachedChecksData, setChecks])
 }

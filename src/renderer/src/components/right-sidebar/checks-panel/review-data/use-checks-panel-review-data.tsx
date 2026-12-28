@@ -1,6 +1,7 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isFresh } from '@/store/github/cache/cache-policy'
 import { inflightCommentsRequests } from '@/store/github/requests/request-coordination'
 import type { CheckDetailsReadOptions } from '../refresh/use-checks-list-state'
@@ -10,6 +11,7 @@ import { loadGitLabJobLogDetails } from '@/runtime/repository-gitlab/gitlab-job-
 import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
@@ -197,12 +199,13 @@ export function useChecksPanelReviewData(groups: ReviewDataGroups) {
 }
 
 function useCommentsCacheSeedAndSync(
-  { commentsRead, review, eligibility }: ReviewDataGroups,
+  { panel, commentsRead, review, eligibility }: ReviewDataGroups,
   commentsReadIdentity: string
 ): void {
+  const { isPanelVisible } = panel
   const { setComments, setCommentsLoading } = commentsRead
   const { activeGitLabReview } = review
-  const { commentsCacheKey, commentsFetchedAt } = eligibility
+  const { commentsCacheKey } = eligibility
   const [readCommentsIdentity, setReadCommentsIdentity] = useState<string | null>(null)
   if (readCommentsIdentity !== commentsReadIdentity) {
     const initialMount = readCommentsIdentity === null
@@ -219,26 +222,31 @@ function useCommentsCacheSeedAndSync(
       }
     }
   }
-  const lastSyncedRef = useRef<{ key: string; fetchedAt: number | undefined }>({
+  const cachedCommentsData = useAppStoreKey('commentsCache', (commentsCache) =>
+    isPanelVisible && !activeGitLabReview && commentsCacheKey
+      ? commentsCache[commentsCacheKey]?.data
+      : undefined
+  )
+  const lastSyncedRef = useRef<{ key: string; data: PRComment[] | undefined }>({
     key: commentsCacheKey,
-    fetchedAt: commentsFetchedAt
+    data: cachedCommentsData
   })
   useEffect(() => {
-    const prev = lastSyncedRef.current
-    lastSyncedRef.current = { key: commentsCacheKey, fetchedAt: commentsFetchedAt }
     if (
+      !isPanelVisible ||
       activeGitLabReview ||
       !commentsCacheKey ||
-      commentsFetchedAt === undefined ||
-      (prev.key === commentsCacheKey && prev.fetchedAt === commentsFetchedAt)
+      cachedCommentsData === undefined
     ) {
       return
     }
-    const cached = useAppStore.getState().commentsCache[commentsCacheKey]?.data
-    if (cached !== undefined) {
-      setComments(cached)
+    const prev = lastSyncedRef.current
+    lastSyncedRef.current = { key: commentsCacheKey, data: cachedCommentsData }
+    if (prev.key === commentsCacheKey && prev.data === cachedCommentsData) {
+      return
     }
-  }, [activeGitLabReview, commentsCacheKey, commentsFetchedAt, setComments])
+    setComments(cachedCommentsData)
+  }, [isPanelVisible, activeGitLabReview, commentsCacheKey, cachedCommentsData, setComments])
 }
 
 function useGitHubPRCommentsEffects(
