@@ -39,7 +39,7 @@ export function readWorkspaceAgentModels(
       if (refusal) {
         throw new OrchestrationError(refusal.code, refusal.message, refusal.data)
       }
-      const catalog = await ctx.runtime.structuredAgentModelCatalog()
+      const catalog = await ctx.runtime.parts.chatHost.structuredAgentModelCatalog()
       return catalog
         ? catalog.read({ agent, workspacePath, waitForListing: true, progress: false })
         : { origin: 'unknown' }

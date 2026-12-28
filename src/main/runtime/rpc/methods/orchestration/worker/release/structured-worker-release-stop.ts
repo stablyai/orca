@@ -61,7 +61,7 @@ export async function stopStructuredWorkerForRelease(args: {
   const slept = await sleepChatWorkerForRelease({ ...args, admitClose })
   if (slept === 'slept') {
     // Sleep's receipt proves the stop; the chat stays, so only the binding and parked mail go.
-    releaseStructuredWorkerSession(structured.sessionId, runtime)
+    releaseStructuredWorkerSession(structured.sessionId, runtime.parts.mail)
     return settleStructuredRelease(args)
   }
   // Once Sleep has judged the admission, it is spent: a close now would skip the turn check.
@@ -154,7 +154,7 @@ function settleStructuredRelease(args: {
   if (settled.owner_dispatch_id !== dispatchId || settled.release_state !== 'released') {
     return receiptForUnchangedRelease(dispatchId, settled, 'closed_agent_terminal')
   }
-  runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+  runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   return {
     dispatchId,
     state: 'released',
@@ -196,7 +196,7 @@ export async function releaseFailedPreHandoverStructuredWorker(args: {
     archive: null,
     lastError
   })
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   if (!getStructuredAgentSessionHost()) {
     return retainUnproven(
       'The structured agent-session host is not installed; no session was closed.'
@@ -215,7 +215,7 @@ export async function releaseFailedPreHandoverStructuredWorker(args: {
       return retainUnproven(outcome.reason ?? 'The structured worker session could not be closed.')
     }
   }
-  releaseStructuredWorkerSession(sessionId, runtime)
+  releaseStructuredWorkerSession(sessionId, runtime.parts.mail)
   const requested = db.terminalReleases.requestWorkerTerminalRelease(dispatchId, {
     structuredSessionClosed: true
   })
@@ -224,7 +224,7 @@ export async function releaseFailedPreHandoverStructuredWorker(args: {
       await closeWorkerBoundTerminals(runtime, db, dispatchId)
     }
     if (requested.disposition === 'released') {
-      runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+      runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
     }
     return {
       dispatchId,
