@@ -36,10 +36,10 @@ export function useSendTaskToBot(model: ConnectionPresentationModel) {
   }, [visit])
   const openChat = useCallback(
     (host: TaskBotHost, bot: PhoneBot, sessionId: string) => {
+      setTarget(null)
       if (!visit || shown.current !== visit) {
         return
       }
-      setTarget(null)
       setProjectRowItem(null)
       const route = mobileSessionRouteTarget({
         hostId,
