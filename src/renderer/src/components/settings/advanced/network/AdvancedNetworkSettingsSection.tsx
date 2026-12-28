@@ -401,7 +401,7 @@ export function AdvancedNetworkSettingsSection({
             <div id={NODE_DIST_MIRROR_SETTINGS_TARGET_ID}>
               <NodeDistMirrorSettingField
                 value={settings.nodeDistMirrorUrl}
-                onCommit={(nodeDistMirrorUrl) => void updateSettings({ nodeDistMirrorUrl })}
+                onCommit={(nodeDistMirrorUrl) => updateSettings({ nodeDistMirrorUrl })}
               />
             </div>
           </div>

@@ -8,7 +8,7 @@ import { setNetworkProxySettingsSource } from '../../../browser/network/executio
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { getMainHttpClient, setMainHttpClient } from '../../../network/http-client'
 import { type Cleanups, listen } from '../../../network/node-env-proxy-fetch.test-fixture'
-import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy'
+import { PROXY_ENVIRONMENT_KEYS } from '#shared/network/network-proxy'
 import { requestCodexBackend } from './codex-app-server-spawn'
 
 function clearInheritedProxyEnv(): void {

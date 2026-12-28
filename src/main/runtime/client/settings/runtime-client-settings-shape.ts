@@ -12,7 +12,7 @@ import type { NotificationSettings } from '../../../../shared/notifications/noti
 import {
   normalizeProxyBypassRules,
   normalizeProxyUrl
-} from '../../../../shared/network/network-proxy'
+} from '#shared/network/network-proxy'
 import {
   applyHostChatNamingUpdate,
   projectHostChatNamingSettings

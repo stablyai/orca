@@ -1,9 +1,9 @@
 import { InvalidArgumentError, type RpcContext } from '../../core'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
-import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
+import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '#shared/settings/host-owned-settings'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import type { z } from 'zod'
-import type { SettingsUpdate } from '../../../../../shared/rpc-contract/client-ui/client-settings-params'
+import type { SettingsUpdate } from '#shared/rpc-contract/client-ui/client-settings-params'
 
 export const isPairedDesktopPerson = (ctx: RpcContext): boolean =>
   ctx.callerScope?.kind === 'runtime-paired' &&
