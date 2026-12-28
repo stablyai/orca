@@ -15,7 +15,7 @@ export function MobileHomeAppUpdateCard() {
     return null
   }
   const act = (action: 'open-update' | 'dismiss-update') => () =>
-    void computers.act({ action }).catch(() => undefined)
+    void computers.act({ action, version }).catch(() => undefined)
   return (
     <AppUpdateCard
       version={version}

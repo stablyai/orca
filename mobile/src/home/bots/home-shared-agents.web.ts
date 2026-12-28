@@ -15,6 +15,9 @@ import {
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type * as z from 'zod'
 
+const REOPEN_MIN_MS = 1_000
+const REOPEN_MAX_MS = 30_000
+
 // The phone keeps the keys to shared agents; a page asks through each computer's own bridge.
 async function ask(
   hostId: string,
@@ -38,6 +41,8 @@ function watch(
   }
   let bound: BridgeRpcClient | null = null
   let stop = (): void => {}
+  let again: ReturnType<typeof setTimeout> | undefined
+  let wait = REOPEN_MIN_MS
   const bind = (): void => {
     const client = computers.clientOf(hostId)
     if (client === bound) {
@@ -49,8 +54,17 @@ function watch(
       client?.subscribe(SHARED_AGENTS_WATCH_METHOD, {}, (data) => {
         const event = sharedAgentsWatchEventSchema.safeParse(data).data
         if (event) {
+          wait = REOPEN_MIN_MS
           onEvent(event)
+          return
         }
+        // Pairing it again ends the watch and keeps this client, so nothing else would open it.
+        clearTimeout(again)
+        again = setTimeout(() => {
+          bound = null
+          bind()
+        }, wait)
+        wait = Math.min(wait * 2, REOPEN_MAX_MS)
       }) ?? (() => {})
   }
   bind()
@@ -61,6 +75,7 @@ function watch(
   })
   return () => {
     stopClients()
+    clearTimeout(again)
     stop()
   }
 }
