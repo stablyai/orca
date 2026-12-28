@@ -1,3 +1,4 @@
+import { observeAgentHookCompletionForNotification } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { dispatchSwitchFailure } from '@/components/terminal-pane/notifications/dispatch-terminal-notification'
 import {
   registerLinearLinkedIssueRefresh,
@@ -23,7 +24,6 @@ import { subscribeRuntimeClientEvents } from '@/runtime/rpc/subscriptions/runtim
 import { hostsBrowserPagesFor } from '@/runtime/browser/client-hosting/browser-client-host-request-answer'
 import { toClientPaneKey } from '@/runtime/activity-marks/activity-mark-client-pane-key'
 import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
-import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getEnvironmentSshStateGeneration } from '@/store/slices/ssh/runtime-environment-ssh'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
@@ -73,10 +73,7 @@ const readSyncState = () =>
   pickRuntimeEnvironmentSyncState(useAppStore.getState(), readRuntimeStatuses())
 
 /** Panes here know a host terminal by its handle, not the host's PTY id; the pane key is what both sides share. */
-function clientPtyIdOf(
-  batch: Pick<TerminalSideEffectBatch, 'paneKey'>,
-  environmentId: string
-): string | null {
+function clientPtyIdOf(batch: { paneKey?: string }, environmentId: string): string | null {
   const pane = parsePaneKey(toClientPaneKey(batch.paneKey ?? ''))
   if (!pane) {
     return null
@@ -157,16 +154,17 @@ export function registerRuntimeClientIpcBridge(
       return
     }
     if (event.type === 'terminalAgentAttention' && event.switchFailure) {
-      const failure = event.switchFailure
+      const { worktreeId, switchFailure: failure } = event
       if (
-        failure.worktreeId === event.worktreeId &&
+        failure.worktreeId === worktreeId &&
         typeof failure.paneKey === 'string' &&
         typeof failure.reason === 'string' &&
         Number.isFinite(failure.stateStartedAt) &&
         clientPtyIdOf(failure, environmentId)
       ) {
         const paneKey = toClientPaneKey(failure.paneKey)
-        dispatchSwitchFailure({ ...failure, paneKey, ownerWindowClosed: undefined })
+        const payload = dispatchSwitchFailure({ ...failure, paneKey, ownerWindowClosed: undefined })
+        observeAgentHookCompletionForNotification({ paneKey, worktreeId, payload, seedOnly: true })
       }
       return
     }

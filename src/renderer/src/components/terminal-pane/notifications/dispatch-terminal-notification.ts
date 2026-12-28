@@ -1,7 +1,4 @@
-import {
-  failedTerminalTurn,
-  type TerminalSwitchFailure
-} from '#shared/remote-runtime/session-graph/runtime-client-events'
+import { failedTerminalTurn } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import {
   resolveTerminalNotificationOwner,
   type TerminalNotificationBinding
@@ -86,13 +83,15 @@ function hasFreshActiveHookStatus(
   return Boolean(isFreshNonDoneAgentStatus(snapshot) && !titleNamesDifferentKnownAgent)
 }
 
-export function dispatchSwitchFailure(failure: TerminalSwitchFailure): void {
+export function dispatchSwitchFailure(failure: Parameters<typeof failedTerminalTurn>[0]) {
+  const agentStatusSnapshot = failedTerminalTurn(failure)
   dispatchTerminalNotification(failure.worktreeId, {
     source: 'agent-task-complete',
     paneKey: failure.paneKey,
     ownerWindowClosed: failure.ownerWindowClosed,
-    agentStatusSnapshot: failedTerminalTurn(failure)
+    agentStatusSnapshot
   })
+  return agentStatusSnapshot
 }
 
 export type TerminalNotificationEvent = TerminalNotificationBinding & {

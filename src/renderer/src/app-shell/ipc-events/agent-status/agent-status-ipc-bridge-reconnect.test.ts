@@ -35,7 +35,10 @@ import {
   forgetAgentPaneAuthorityAliasesByTabIds,
   transferAgentPaneAuthorityAlias
 } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
-import { resetAgentHookCompletionNotificationCoordinators } from '../../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
+import {
+  observeAgentHookCompletionForNotification,
+  resetAgentHookCompletionNotificationCoordinators
+} from '../../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { registerAgentStatusIpcBridge } from './agent-status-ipc-bridge'
 
 const STALE = makePaneKey('tab-r', '11111111-1111-4111-8111-111111111111')
@@ -265,6 +268,35 @@ describe('agent-status-ipc-bridge missed panes', () => {
   afterEach(() => {
     vi.useRealTimers()
     useAppStore.setState(initial)
+  })
+
+  it('keeps a released failure quiet when a parked mirror later sees the command end', () => {
+    const env = setupBridge()
+    const paneKey = makePaneKey('parked', leaf(1))
+    const worktreeId = 'wt-m'
+    try {
+      setTabs(['parked'])
+      env.push(makeRow(paneKey, 'working'))
+      const payload = failedTerminalTurn({
+        paneKey,
+        worktreeId,
+        stateStartedAt: T,
+        turnEndedAt: T + 100,
+        receivedAt: T + 100,
+        reason: 'Limit'
+      })
+      observeAgentHookCompletionForNotification({ paneKey, worktreeId, payload, seedOnly: true })
+      vi.advanceTimersByTime(60_000)
+      env.push({ ...makeRow(paneKey, 'done', T + 60_000), turnCompletedAt: T + 100 })
+      vi.advanceTimersByTime(2000)
+      expect(dispatched).toEqual([])
+      env.push(makeRow(paneKey, 'working', T + 62_000))
+      env.push({ ...makeRow(paneKey, 'done', T + 63_000), turnCompletedAt: T + 63_000 })
+      vi.advanceTimersByTime(2000)
+      expect(dispatched.map((alert) => alert.paneKey)).toEqual([paneKey])
+    } finally {
+      env.done()
+    }
   })
 
   it('reconciles 101 unloaded panes together and after a minute with no read alerts', async () => {
