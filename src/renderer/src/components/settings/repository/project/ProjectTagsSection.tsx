@@ -38,17 +38,20 @@ export function ProjectTagsSection({
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [saving, setSaving] = useState(false)
+  // Why: a save can outlive its project here, so each project tracks its own pending save.
+  const [savingProjectIds, setSavingProjectIds] = useState<ReadonlySet<string>>(new Set())
   const [saveFailed, setSaveFailed] = useState(false)
   // Why: the project prop only reflects a save after the store re-renders, so later edits build on this confirmed list.
   const [confirmedTags, setConfirmedTags] = useState<string[] | null>(null)
-  const savingRef = useRef(false)
+  const savingProjectIdsRef = useRef<ReadonlySet<string>>(savingProjectIds)
   const confirmedTagsRef = useRef<string[] | null>(null)
   const projects = useAppStoreKey('projects')
   const storedTags = project ? projectTags(project) : []
   const storedTagsKey = JSON.stringify(storedTags)
   const projectId = project?.id ?? null
   const projectIdRef = useRef(projectId)
+  const storedTagsKeyRef = useRef(storedTagsKey)
+  const saving = projectId !== null && savingProjectIds.has(projectId)
   const catalogTags = useMemo(() => collectProjectTagCatalog(projects), [projects])
 
   useEffect(() => {
@@ -58,12 +61,11 @@ export function ProjectTagsSection({
     setSaveFailed(false)
   }, [projectId])
 
+  // Why: once the store moves it holds this save or a newer edit, so the confirmed list must not hide it.
   useEffect(() => {
-    const confirmed = confirmedTagsRef.current
-    if (confirmed && sameTags(confirmed, JSON.parse(storedTagsKey) as string[])) {
-      confirmedTagsRef.current = null
-      setConfirmedTags(null)
-    }
+    storedTagsKeyRef.current = storedTagsKey
+    confirmedTagsRef.current = null
+    setConfirmedTags(null)
   }, [storedTagsKey])
 
   if (!project || !updateProject) {
@@ -87,10 +89,21 @@ export function ProjectTagsSection({
 
   const currentTags = (): string[] => confirmedTagsRef.current ?? storedTags
 
+  const markSaving = (id: string, pending: boolean): void => {
+    const ids = new Set(savingProjectIdsRef.current)
+    if (pending) {
+      ids.add(id)
+    } else {
+      ids.delete(id)
+    }
+    savingProjectIdsRef.current = ids
+    setSavingProjectIds(ids)
+  }
+
   const save = async (next: string[]): Promise<boolean> => {
     const targetProjectId = project.id
-    savingRef.current = true
-    setSaving(true)
+    const storedKeyBeforeSave = storedTagsKeyRef.current
+    markSaving(targetProjectId, true)
     setSaveFailed(false)
     let saved = false
     try {
@@ -98,15 +111,16 @@ export function ProjectTagsSection({
     } catch {
       saved = false
     }
-    savingRef.current = false
-    setSaving(false)
+    markSaving(targetProjectId, false)
     // Why: the pane stays mounted when a repo moves to another project, so a late result must not touch that project's tags.
     if (projectIdRef.current !== targetProjectId) {
       return false
     }
     if (saved) {
-      confirmedTagsRef.current = next
-      setConfirmedTags(next)
+      if (storedTagsKeyRef.current === storedKeyBeforeSave) {
+        confirmedTagsRef.current = next
+        setConfirmedTags(next)
+      }
     } else {
       setSaveFailed(true)
     }
@@ -114,7 +128,7 @@ export function ProjectTagsSection({
   }
 
   const commit = async (raw: string): Promise<void> => {
-    if (savingRef.current) {
+    if (savingProjectIdsRef.current.has(project.id)) {
       return
     }
     const current = currentTags()
@@ -129,7 +143,7 @@ export function ProjectTagsSection({
   }
 
   const remove = async (tag: string): Promise<void> => {
-    if (savingRef.current) {
+    if (savingProjectIdsRef.current.has(project.id)) {
       return
     }
     await save(currentTags().filter((entry) => entry !== tag))

@@ -78,8 +78,12 @@ export function createProjectUpdateActions(
           get().clearLocalDetectedAgents()
           notifyInstalledAgentSkillsChanged()
         }
-        // Mirror portable project config (e.g. secretConnectors, secretDeclarations) to other paired non-SSH hosts.
-        if (updates.config) {
+        // Mirror portable project config (e.g. secretConnectors, secretDeclarations) and tags to other paired non-SSH hosts.
+        const portableUpdates = {
+          ...(updates.config ? { config: updates.config } : {}),
+          ...('tags' in updates ? { tags: updates.tags } : {})
+        }
+        if (Object.keys(portableUpdates).length > 0) {
           const primaryHostId = hostId ?? LOCAL_EXECUTION_HOST_ID
           const siblingHostIds = new Set(
             get()
@@ -95,16 +99,25 @@ export function createProjectUpdateActions(
           if (siblingHostIds.size > 0) {
             const siblingList = [...siblingHostIds]
             const mirrorResults = await Promise.allSettled(
-              siblingList.map((siblingHostId) => {
+              siblingList.map(async (siblingHostId) => {
                 const siblingTarget = getProjectSetupRuntimeTarget(siblingHostId)
-                return siblingTarget.kind === 'local'
-                  ? window.api.projects.update({ projectId, updates: { config: updates.config } })
-                  : callRuntimeRpc(
-                      siblingTarget,
-                      'project.update',
-                      { projectId, updates: { config: updates.config } },
-                      { timeoutMs: 10_000, background: true }
-                    )
+                const mirrored =
+                  siblingTarget.kind === 'local'
+                    ? await window.api.projects.update({ projectId, updates: portableUpdates })
+                    : (
+                        await callRuntimeRpc(
+                          siblingTarget,
+                          'project.update',
+                          { projectId, updates: portableUpdates },
+                          { timeoutMs: 10_000, background: true }
+                        )
+                      ).project
+                if (
+                  'tags' in updates &&
+                  (!mirrored || !projectReturnedRequestedTags(mirrored, updates.tags))
+                ) {
+                  throw new Error('host did not save the project tags')
+                }
               })
             )
             const failedLabels: string[] = []

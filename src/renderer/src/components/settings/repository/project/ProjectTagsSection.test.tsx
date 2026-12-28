@@ -98,6 +98,51 @@ describe('ProjectTagsSection', () => {
     expect(updateProject).toHaveBeenLastCalledWith('project-other', { tags: ['backend'] })
   })
 
+  it('leaves the next project editable while the previous project saves', () => {
+    const updateProject = vi.fn().mockImplementation(() => deferred<boolean>().promise)
+    const { rerender } = render(
+      <ProjectTagsSection project={project(['research'])} updateProject={updateProject} />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Remove research' }))
+    rerender(
+      <ProjectTagsSection
+        project={{ ...project(['backend']), id: 'project-other' }}
+        updateProject={updateProject}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Remove backend' }))
+    expect(updateProject).toHaveBeenLastCalledWith('project-other', { tags: [] })
+  })
+
+  it('shows newer stored tags that arrive while a save is pending', async () => {
+    const first = deferred<boolean>()
+    const updateProject = vi
+      .fn()
+      .mockImplementationOnce(() => first.promise)
+      .mockResolvedValue(true)
+    const { rerender } = render(
+      <ProjectTagsSection
+        project={project(['research', 'supervision'])}
+        updateProject={updateProject}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Remove research' }))
+    rerender(
+      <ProjectTagsSection
+        project={project(['supervision', 'urgent'])}
+        updateProject={updateProject}
+      />
+    )
+    first.resolve(true)
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('button', { name: 'Remove urgent' }) as HTMLButtonElement).disabled
+      ).toBe(false)
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Remove supervision' }))
+    expect(updateProject).toHaveBeenLastCalledWith('project-thesis', { tags: ['urgent'] })
+  })
+
   it('keeps the draft and shows an error when adding a tag fails', async () => {
     const updateProject = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
     render(<ProjectTagsSection project={project()} updateProject={updateProject} />)

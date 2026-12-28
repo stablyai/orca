@@ -33,7 +33,6 @@ import {
   getOptionalRepoKind,
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
-  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -101,7 +100,8 @@ async function getOptionalSetupHostId(
 export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
   'project list': async ({ client, json, flags }) => {
     const response = await client.call<{ projects: Project[] }>('project.list')
-    const tagFilter = getPresentNonBlankStringFlag(flags, 'tag')
+    // Raw value: normalizeProjectTag trims it and rejects control characters, as Settings does.
+    const tagFilter = getPresentStringFlag(flags, 'tag')
     const wanted = tagFilter === undefined ? undefined : normalizeProjectTag(tagFilter)
     if (wanted === null) {
       throw new RuntimeClientError('invalid_argument', '--tag requires a non-empty tag')

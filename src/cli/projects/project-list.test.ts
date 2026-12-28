@@ -101,6 +101,18 @@ describe('orca project list tags', () => {
     ).rejects.toBeInstanceOf(RuntimeClientError)
   })
 
+  it.each(['\tresearch', 'research\n', '   '])(
+    'rejects a --tag Settings would reject: %j',
+    async (tag) => {
+      await expect(
+        listJson(
+          [{ id: 'p1', displayName: 'Thesis', tags: ['research'] }],
+          new Map<string, string | boolean>([['tag', tag]])
+        )
+      ).rejects.toBeInstanceOf(RuntimeClientError)
+    }
+  )
+
   it('prints tags in human output only for tagged projects', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     await PROJECT_HANDLERS['project list']!({
