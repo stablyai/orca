@@ -4,6 +4,7 @@ import {
   verdictDisplayLabel,
   type ConnectionVerdict
 } from '../../../transport/connection/connection-health'
+import { sessionRetryAvailable } from '../../session-connection-verdict'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { ServerHostDesktopReach } from '../../../worktree/execution-hosts/server-host-health'
 import { translate, type Translate } from '../../../i18n/mobile-i18n'
@@ -79,12 +80,12 @@ export function mobileNativeChatHostOutage(
 
 export type MobileNativeChatHostOutageSession = Pick<
   MobileSessionGroups,
-  'connection' | 'nativeChat' | 'presentation'
+  'route' | 'connection' | 'nativeChat' | 'presentation'
 >
 
 /** What a lost link means for the message; the header over the chat names the outage. */
 export function useMobileSessionNativeChatHostOutage(
-  { connection, nativeChat, presentation }: MobileNativeChatHostOutageSession,
+  { route, connection, nativeChat, presentation }: MobileNativeChatHostOutageSession,
   hostName: string,
   t: Translate
 ): MobileNativeChatHostOutage | null {
@@ -92,16 +93,25 @@ export function useMobileSessionNativeChatHostOutage(
     return null
   }
   const { connectionVerdict: verdict, presentedConnState } = presentation
-  // A drop in its calm window may heal by itself, and a refused pairing brings nothing back.
+  // A first connect or a drop in its calm window may just succeed, and a refused pairing brings nothing back.
   if (
     verdict.kind === 'auth-failed' ||
-    (presentedConnState === 'connected' && !isConnectionOutage(verdict))
+    (!isConnectionOutage(verdict) &&
+      (presentedConnState === 'connected' || connection.lastConnectedAt === null))
   ) {
     return null
   }
   if (connection.pairedHostState !== 'connected') {
+    const { forceReconnectHost, pairedHostClient } = connection
+    // A page in the app shell doesn't own the connection and can only nudge it.
+    const onReconnect = forceReconnectHost
+      ? () => void forceReconnectHost(route.hostId)
+      : () => pairedHostClient?.notifyForeground('app-resume')
     return {
-      text: t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', { host: hostName })
+      text: hostName
+        ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', { host: hostName })
+        : t('chat.offlineQueue.waiting', 'Sends when the desktop is back'),
+      ...(sessionRetryAvailable(verdict, true) ? { onReconnect } : {})
     }
   }
   return mobileNativeChatHostOutage(

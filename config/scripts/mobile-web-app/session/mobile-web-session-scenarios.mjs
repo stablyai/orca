@@ -146,19 +146,27 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         pendingPath: null
       }
       // Said once, in the header; the composer says what it means for the message.
-      const once = async (reason) => {
+      const saidOnce = async (reason) => {
         await shown(reason).waitFor({ timeout: 2_000 })
         const said = await page.getByText(reason).locator('visible=true').count()
         if (said !== 1) {
           throw new Error(`"${reason}" is on the page ${said} times`)
         }
+        // The header's button holds it, so a screen reader that lands there hears it.
+        await page.getByRole('button', { name: reason }).waitFor({ timeout: 2_000 })
         await shown('Sends when Mock Mac is back').waitFor({ timeout: 2_000 })
+        const nudged = once(ctx.calls, 'notify.foreground')
+        await page.getByRole('button', { name: 'Reconnect', exact: true }).click()
+        const [{ reason: nudge }] = await nudged
+        if (nudge !== 'app-resume') {
+          throw new Error(`Reconnect asked the shell for "${nudge}"`)
+        }
       }
       await shown('why is my deploy failing?').waitFor()
 
       // Relay's word on the computer itself does not wait, on a page that saw no outage before.
       await post({ ...lost, reconnectAttempt: 1, relayHostReachability: 'host-offline' })
-      await once('Mock Mac is offline')
+      await saidOnce('Mock Mac is offline')
       await post({ reconnectAttempt: 0 })
       await shown('Mock Mac is offline').waitFor({ state: 'detached' })
       // Past the hold after an outage, in which the next drop would count as the same one.
@@ -175,7 +183,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         }
         await page.waitForTimeout(100)
       }
-      await once("Can't reach Relay")
+      await saidOnce("Can't reach Relay")
     }
   },
   {

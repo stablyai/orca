@@ -15,12 +15,12 @@ const styles = StyleSheet.create({
 
 export type MobileSessionConnectionBannerController = Pick<
   MobileSessionGroups,
-  'hostDetails' | 'nativeChat' | 'presentation'
+  'nativeChat' | 'presentation'
 >
 
 /** Overlaid below the session header, for what its status line doesn't say: a stalled read, or how old a stored chat is. */
 export const MobileSessionConnectionBanner = memo(function MobileSessionConnectionBanner({
-  controller: { hostDetails, nativeChat, presentation },
+  controller: { nativeChat, presentation },
   connectionIssue
 }: {
   controller: MobileSessionConnectionBannerController
@@ -28,19 +28,14 @@ export const MobileSessionConnectionBanner = memo(function MobileSessionConnecti
 }) {
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
-  const { connectionVerdict: verdict } = presentation
   const stalled = !connectionIssue && presentation.hostRequestStalled
-  // Another cause has its own words in the header, which "offline" would contradict.
-  const offline =
-    isConnectionOutage(verdict) && (verdict.relay === undefined || verdict.relay === 'host-offline')
   const savedAt = nativeChat.showNativeChat
     ? nativeChat.nativeChatController.nativeChatSession.savedAt
     : null
   const message = stalled
     ? t('common.waitingForHost', 'Waiting for host…')
-    : connectionIssue && offline && savedAt != null
-      ? t('chat.hostOutage.offlineAsOf', '{{host}} is offline · as of {{time}}', {
-          host: hostDetails.hostName,
+    : isConnectionOutage(presentation.connectionVerdict) && savedAt != null
+      ? t('components.hostOfflineBanner.asOf', 'As of {{time}}', {
           time: formatOfflineAsOfTime(savedAt, t, locale)
         })
       : null

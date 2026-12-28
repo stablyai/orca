@@ -1138,7 +1138,6 @@
       "draftNotAdded": "В новом чате поле ввода уже не пусто. Сообщение не добавлено."
     },
     "hostOutage": {
-      "offlineAsOf": "{{host}} не в сети · на {{time}}",
       "reconnecting": "{{hostName}} переподключается…",
       "stopped": "{{hostName}} остановлен. Запустите его на компьютере.",
       "server": "Сервер",
