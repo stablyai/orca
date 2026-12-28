@@ -1,5 +1,6 @@
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 import {
+  encodeLocalPathHashes,
   fileLinkFragmentIndex,
   isBareFileLinkLocation,
   parseFileLinkLocation,
@@ -133,7 +134,7 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
   if (/^file:/i.test(trimmed)) {
     let url: URL
     try {
-      url = new URL(trimmed)
+      url = new URL(encodeLocalPathHashes(trimmed))
     } catch {
       return { kind: 'none' }
     }

@@ -4,6 +4,7 @@ import type { OrchestrationAgentReference } from '../../../../../../shared/orche
 import { NativeChatFileReferencePill } from './NativeChatFileReferencePill'
 import { NativeChatSkillPill, skillLabel } from './NativeChatSkillPill'
 import { NativeChatImageReferencePill } from './NativeChatImageReferencePill'
+import { attachmentGaps } from './native-chat-attachment-removal'
 import { NativeChatBotMentionPill } from './NativeChatBotMentionPill'
 import { NativeChatPromptPillKeys } from './native-chat-prompt-pill-keys'
 import {
@@ -71,6 +72,7 @@ export const NativeChatImageReference = Node.create({
   atom: true,
   selectable: true,
   addNodeView: () => ReactNodeViewRenderer(NativeChatImageReferencePill),
+  addProseMirrorPlugins: () => [attachmentGaps],
   addAttributes: () => ({ attachmentId: { default: '' } }),
   renderText: ({ node }) => imageReferenceToken(node.attrs.attachmentId),
   renderHTML: ({ node }) => [
