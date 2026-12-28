@@ -34,7 +34,7 @@ chmod 755 "$LAB/b/term"; export PATH="$LAB/b:$PATH"
 start() { cp "$H/zz-lab.test.ts.txt" $W; grep -q bunBackgroundWork $BG || echo 'export const bunBackgroundWork = () => running.size' >> $BG; }
 run() { # NAME=.. PROFILE=.. run
   start; local s; s=$(wc -l < "$LAB/log2.txt")
-  env -u SSH_AUTH_SOCK ${KILLAFTER:+perl -e 'my $s=shift; my $p=fork; if(!$p){setpgrp; exec @ARGV} my $l=$ENV{LAB}."/log2.txt"; sleep $s; kill -9, $p; waitpid $p,0; exit 0' "$KILLAFTER"} node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts $W --maxWorkers=1 > "$LAB/vitest.txt" 2>&1 || { say "VITEST FAILED"; tail -40 "$LAB/vitest.txt" | tee -a "$R"; }
+  env -u SSH_AUTH_SOCK ${KILLAFTER:+perl -e 'my $s=shift; my $p=fork; if(!$p){setpgrp; exec @ARGV} my $l=$ENV{LAB}."/log2.txt"; for (1..150) { last if `bash -c server` =~ /\d/; sleep 2 } sleep $s; kill -9, $p; waitpid $p,0; exit 0' "$KILLAFTER"} node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts $W --maxWorkers=1 > "$LAB/vitest.txt" 2>&1 || { say "VITEST FAILED"; tail -40 "$LAB/vitest.txt" | tee -a "$R"; }
   tail -n +$((s+1)) "$LAB/log2.txt" | grep -v "host key store" | cut -c1-420 | tee -a "$R"; rm -f $W; git checkout -q -- $BG
 }
 v1() { export APPV=$V1 TPL=tpl1 REL=rel1; }; v2() { export APPV=$V2 TPL=tpl2 REL=rel2; }
@@ -98,7 +98,8 @@ hang)
   up h2
   NAME="13a Node with a terminal, Bun installed beside it" PROFILE=pQ POLICY=$ON CONNECTS=1 run; say "$(term create)"; NAME="13c Bun installed, not switched to yet" PROFILE=pQ POLICY=$ON CONNECTS=1 run; expect node "$V1"
   as touch "/Users/$LABUSER/lab-hang-start"
-  KILLAFTER=45 NAME="13 app killed during that hang" PROFILE=pQ POLICY=$ON CONNECTS=1 run; if [ -n "$(server)" ]; then say "a hanging Bun server was there when the app was killed"; else say "WRONG SERVER: no Bun server was starting when the app was killed"; fi; state
+  # Counted from when the hanging server is there: an Intel runner needs over 45 s just to reach that point.
+  KILLAFTER=15 NAME="13 app killed during that hang" PROFILE=pQ POLICY=$ON CONNECTS=1 run; if [ -n "$(server)" ]; then say "a hanging Bun server was there when the app was killed"; else say "WRONG SERVER: no Bun server was starting when the app was killed"; fi; state
   say "app killed, next launch at $(date +%T)"; NAME="13b next launch, connecting every 45 s as the app does" PROFILE=pQ POLICY=$ON CONNECTS=36 PAUSE=45000 UNTILSERVED=1 run; say "ended at $(date +%T)"; expect node "$V1"; say "$(term check)"; state; down ;;
 update)
   up u1
