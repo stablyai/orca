@@ -132,6 +132,8 @@ export type ConnectorTelegramPerson = {
   userId: string
   name: string
   username?: string
+  /** Another bot. */
+  app?: true
 }
 
 export type ConnectorTelegramPeopleResult = {

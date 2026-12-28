@@ -31,7 +31,9 @@ export function registerDesktopDaemonRetry(
         await start({
           ...ctx,
           lazy: deferred || ctx.manualRestart,
-          shouldInstall: () => ctx.shouldInstall() && !hasInProcessTerminalSessions()
+          // A manual restart ends local terminals itself, once the daemon has started.
+          shouldInstall: () =>
+            ctx.shouldInstall() && (ctx.manualRestart || !hasInProcessTerminalSessions())
         })
       } catch (error) {
         if (!ctx.signal.aborted) {

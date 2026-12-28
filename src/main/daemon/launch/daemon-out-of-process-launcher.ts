@@ -18,7 +18,9 @@ import * as generationLaunch from '../executable-host/linux/daemon-appimage-gene
 import { waitForAppImageCopyPreExtraction } from '../../cli/appimage/appimage-copy-pre-extraction'
 import { setRunningAppImageGenerationRoot } from '../../cli/appimage/appimage-running-generation'
 import * as macFork from '../executable-host/macos/macos-daemon-fork-reason'
+import type { MacDaemonStartTrace } from '../executable-host/macos/macos-daemon-launch-job'
 import * as macLaunch from '../executable-host/macos/macos-stable-daemon-launch'
+import { trackMacDaemonStart } from '../observability/mac-daemon-start-telemetry-event'
 import { DAEMON_RECOVERY_BUDGET_MS } from './daemon-recovery-budget'
 import { getDaemonPidPath, type DaemonLauncher, type DaemonProcessHandle } from './daemon-spawner'
 import { type DaemonLaunchPolicy, prepareDaemonReplacement } from './daemon-replacement-preflight'
@@ -136,6 +138,18 @@ export function createOutOfProcessLauncher(
                   isCanceled: () => Boolean(signal?.aborted || isRestartCanceled())
                 }
               : undefined
+          const startedAt = performance.now()
+          const trace: MacDaemonStartTrace = { runtime: 'node' }
+          const noteMacStart = (
+            outcome: 'launchd' | 'fork' | 'handover_declined',
+            reason?: macFork.MacDaemonForkReason
+          ): void => {
+            if (policy.entryFileName !== 'daemon-relay-entry.js') {
+              const durationMs = performance.now() - startedAt
+              const { userDataPath } = targetParams
+              void trackMacDaemonStart({ userDataPath, outcome, reason, trace, durationMs })
+            }
+          }
           const macResult = await macLaunch.launchMacDaemonFromStableBundle(
             {
               ...targetParams,
@@ -144,6 +158,7 @@ export function createOutOfProcessLauncher(
               macLaunchdLabelSuffix: overrides.macLabelSuffix,
               stagedMacHandover: overrides.stagedMacHandover,
               entryFileName: policy.entryFileName,
+              trace,
               beforeSpawn: overrides.checkLiveGuard ? guard.assertNoLive : undefined,
               onLiveOwnerObserved: overrides.stagedMacHandover ? undefined : onLiveOwnerObserved
             },
@@ -151,6 +166,7 @@ export function createOutOfProcessLauncher(
             signal
           )
           if (macResult.kind === 'launched') {
+            noteMacStart('launchd')
             return { kind: 'mac' as const, handle: macResult.handle }
           }
           guardLive(overrides.checkLiveGuard)
@@ -160,6 +176,7 @@ export function createOutOfProcessLauncher(
             overrides.incumbentIsMacLaunchd !== false &&
             macFork.macDaemonForkDowngradesLaunchd(macResult.reason)
           ) {
+            noteMacStart('handover_declined', macResult.reason)
             return { kind: 'declined' as const, reason: macResult.reason }
           }
           const relocatedHost = await materializeRelocatedDaemonHost()
@@ -184,6 +201,7 @@ export function createOutOfProcessLauncher(
             },
             signal
           )
+          noteMacStart('fork', macResult.reason)
           return { kind: 'child' as const, launched }
         }
         const refreshAppImageGeneration = async () => {
@@ -253,6 +271,7 @@ export function createOutOfProcessLauncher(
           restartOwnerStopped,
           isRestartCanceled,
           isRestartInFlight: policy.isRestartInFlight,
+          preserveUnresponsiveWork: policy.preserveUnresponsiveWork,
           adoptionIdentity,
           releaseAdoptionClient,
           takeAdoptionClient,

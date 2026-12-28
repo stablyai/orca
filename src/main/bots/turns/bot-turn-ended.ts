@@ -25,6 +25,7 @@ import { botSessionAgent } from './bot-preamble'
 import { loadedBotGroups } from '../groups/bot-group-runtime-registry'
 import { settleRefusedGroupSwitch } from '../groups/bot-group-stopped-turn'
 import { noteBotGroupMemberReply } from '../groups/bot-group-latest'
+import { markGroupUnread } from '../groups/bot-group-unread'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
 export function botTurnEnded(
@@ -67,7 +68,7 @@ function botTurnReplied(
     void retryBotGroupWrite(
       groups,
       async (retry) => {
-        const store = delayed || retry ? runtime.requireStore?.() : undefined
+        const store = delayed || retry ? runtime.parts.host.requireStore() : undefined
         const workspace = store?.getFolderWorkspace(id)
         if (
           ((delayed || retry) && views?.seen(key)) ||
@@ -91,14 +92,7 @@ function botTurnReplied(
             return
           }
         }
-        const facts = runtime.parts.sidebar.sidebarFacts
-        if (facts) {
-          return facts.sortStamps.noteWorkspaceNews(key, at)
-        }
-        await runtime.updateFolderWorkspace(id, {
-          isUnread: true,
-          lastActivityAt: Math.max(at, workspace?.lastActivityAt ?? 0)
-        })
+        await markGroupUnread(runtime, id, at)
       },
       () => true
     )
@@ -138,8 +132,12 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
   const routeIdleItem = createBotIdleItemChatRouter()
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
-      getOrchestrationDb: () => runtime.getOrchestrationDb(),
-      getExistingOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => runtime.parts.orchestration.getOrchestrationDb(),
+          getExistingOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb()
+        }
+      },
       listAutomationRuns: () => runtime.listAutomationRuns(),
       showAutomation: (id) => runtime.showAutomation(id),
       lookAround: {
@@ -162,6 +160,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         readBotActiveWork(runtime, botId, scope, turn)
       ),
     bot: (botId) => runtime.bots.list().find((bot) => bot.id === botId) ?? null,
+    choices: (botId) => runtime.bots.workChoices(bots.byId(botId) ?? null),
     routeIdleItems: (botId, sessionId, candidates) => {
       const bot = bots.byId(botId)
       const records = bot ? readAgentSessionRecordStore() : null
@@ -169,7 +168,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         ? routeIdleItem(bot, records, sessionId, candidates, runtime.bots.list())
         : undefined
     },
-    mailItemUids: (from) => mailItemUids(runtime.getOrchestrationDb(), from),
+    mailItemUids: (from) => mailItemUids(runtime.parts.orchestration.getOrchestrationDb(), from),
     isLookOpening: (botId, sessionId, clientMessageId) =>
       isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)
   })

@@ -9,6 +9,7 @@ import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { markLiveCodexSessionsForRestart } from '@/lib/agent-session/accounts/codex/codex-session-restart'
 import {
+  notifyConfirmedCodexRestartRecovery,
   notifyWindowsCodexRestartKeptOldAccount,
   settleKeptWindowsCodexRestartPty
 } from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
@@ -466,6 +467,23 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     // Independent host lane remains untouched.
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.nextAccountId).toBe('acct-b')
   })
+
+  it.each(['darwin', 'linux'] as const)(
+    'only reports confirmed recovery on %s',
+    async (platform) => {
+      vi.spyOn(rendererPlatform, 'getRendererAppPlatform').mockReturnValue(platform)
+      const errors = vi.spyOn(toast, 'error').mockReturnValue('err-toast')
+      const listStalePanes = vi.fn(async () => [
+        { ptyId: 'pty-1', launchAccountId: 'acct-b', activeAccountId: 'acct-c' }
+      ])
+      vi.stubGlobal('window', { api: { codexAccounts: { listStalePanes } } })
+      await expect(notifyWindowsCodexRestartKeptOldAccount('pty-1')).resolves.toBe(false)
+      expect(errors).not.toHaveBeenCalled()
+      notifyConfirmedCodexRestartRecovery('pty-1')
+      expect(errors).toHaveBeenCalledTimes(1)
+      expect(listStalePanes).not.toHaveBeenCalled()
+    }
+  )
 
   it('restores laneKey on confirmed Windows refusal while leaving successful replacements untouched', async () => {
     vi.spyOn(rendererPlatform, 'getRendererAppPlatform').mockReturnValue('win32')

@@ -2,7 +2,7 @@
 // work. Each view is built field by field from an allowlist, never by trimming the owner's answer, so a
 // field the cloud or host adds later never reaches a teammate unread. No secret, app id, install or
 // sign-in link, or other agent's id is on any list.
-import type { Bot } from '../../../shared/bot-types'
+import { botDiscordServers, botLinearWorkspaces, type Bot } from '../../../shared/bot-types'
 import type { BotOwnTool, BotToolProblem, BotTools } from '../../../shared/bot-tools'
 import type { BotToolSignInStatus } from '../../../shared/bot-tool-sign-in'
 import type { ComposioConnections, ComposioStatus } from '../../../shared/composio/composio-apps'
@@ -11,21 +11,46 @@ import type {
   ConnectorBotSlackStateResponse
 } from '../../../shared/connector-bot-slack-contract'
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
-import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
-import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
-import type { ConnectorTelegramState } from '#shared/connector-bot-telegram-contract'
+import {
+  gitHubLinkedAccounts,
+  gitHubUserFor,
+  type ConnectorGitHubState
+} from '../../../shared/connector-bot-github-contract'
 import type {
-  ConnectorLarkAppStatus,
-  ConnectorLarkState
+  ConnectorDiscordGuild,
+  ConnectorDiscordState,
+  ConnectorDiscordUser
+} from '../../../shared/connector-bot-discord-contract'
+import {
+  BOT_TELEGRAM_LINK_LIMIT,
+  BOT_TELEGRAM_NOT_CONNECTED,
+  BOT_TELEGRAM_OFF,
+  BOT_TELEGRAM_TOKEN_IN_USE,
+  BOT_TELEGRAM_TOKEN_REJECTED,
+  type ConnectorTelegramState
+} from '#shared/connector-bot-telegram-contract'
+import {
+  BOT_LARK_OFF,
+  LARK_CONNECT_ERRORS,
+  type ConnectorLarkAppStatus,
+  type ConnectorLarkState
 } from '#shared/connector-bot-lark-contract'
-import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
+import {
+  LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
+  LOCAL_CONNECTOR_HOST_START_FAILED
+} from '#shared/connectors/local-connector-host-contract'
+import {
+  BOT_TEAMS_ERRORS,
+  type ConnectorBotTeamsCompany
+} from '#shared/connector-bot-teams-contract'
 import type {
   GoogleAccountView,
   GoogleStatusView
 } from '../../../shared/google/google-connect-types'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 /** Another agent's id reads as none, so a teammate never learns of the owner's other agents. */
-const onlyShared = (botId: string | null, sharedBotId: string): string | null =>
+const onlyShared = (botId: string | null, sharedBotId: string | undefined): string | null =>
   botId === sharedBotId ? botId : null
 
 function slackState(state: ConnectorBotSlackState): ConnectorBotSlackState {
@@ -66,88 +91,126 @@ function slackState(state: ConnectorBotSlackState): ConnectorBotSlackState {
 export function botShareSlackState(
   state: ConnectorBotSlackStateResponse
 ): ConnectorBotSlackStateResponse {
-  return { ...slackState(state), ...(state.teams ? { teams: state.teams.map(slackState) } : {}) }
-}
-
-export function botShareLinearState(
-  state: ConnectorLinearState,
-  sharedBotId: string
-): ConnectorLinearState {
   return {
-    installUrl: '',
-    workspaces: state.workspaces.map((workspace) => ({
-      workspaceId: workspace.workspaceId,
-      name: workspace.name,
-      urlKey: workspace.urlKey,
-      installed: workspace.installed,
-      userId: workspace.userId,
-      userName: workspace.userName,
-      defaultBotId: onlyShared(workspace.defaultBotId, sharedBotId)
-    }))
+    ...slackState(state),
+    ...(state.teams
+      ? ({ teams: state.teams.map(slackState) } satisfies AddedReplyField<
+          ConnectorBotSlackStateResponse,
+          'teams'
+        >)
+      : {})
   }
 }
 
-export function botShareGitHubState(
-  state: ConnectorGitHubState,
-  sharedBotId: string
-): ConnectorGitHubState {
+// Linear, GitHub and Discord answer for the owner's whole account, so these views take the shared bot's
+// record and keep what its own rows show: its places, and the account each names.
+
+export function botShareLinearState(
+  state: ConnectorLinearState,
+  sharedBot: Pick<Bot, 'id' | 'linear' | 'linearWorkspaces'> | undefined
+): ConnectorLinearState {
+  const own = sharedBot ? botLinearWorkspaces(sharedBot).map((link) => link.workspaceId) : []
   return {
     installUrl: '',
-    account: state.account ? { userId: state.account.userId, login: state.account.login } : null,
+    workspaces: state.workspaces
+      .filter((workspace) => own.includes(workspace.workspaceId))
+      .map((workspace) => ({
+        workspaceId: workspace.workspaceId,
+        name: workspace.name,
+        urlKey: workspace.urlKey,
+        installed: workspace.installed,
+        userId: workspace.userId,
+        userName: workspace.userName,
+        defaultBotId: onlyShared(workspace.defaultBotId, sharedBot?.id)
+      }))
+  }
+}
+
+/** The orgs the bot is in, each with the one login its row names, and by name those it can be put back
+ *  in; nothing while the bot is off GitHub. */
+export function botShareGitHubState(
+  state: ConnectorGitHubState,
+  sharedBot: Pick<Bot, 'id' | 'github'> | undefined
+): ConnectorGitHubState {
+  if (!sharedBot?.github) {
+    return { installUrl: '', account: null, installations: [], defaultBotId: null }
+  }
+  const removed = sharedBot.github.removedInstallationIds ?? []
+  const active = state.installations
+    .map((entry) => entry.installationId)
+    .filter((id) => !removed.includes(id))
+  // In no org, the row is GitHub's own: it names the first login and lists every org.
+  const first = active.length === 0 ? gitHubUserFor(state, undefined) : null
+  const namedBy = new Map(active.map((id) => [id, gitHubUserFor(state, id)?.userId]))
+  const accounts = gitHubLinkedAccounts(state)
+    .filter(
+      ({ userId }) => userId === first?.userId || active.some((id) => namedBy.get(id) === userId)
+    )
+    .map(({ userId, login, installations, defaultBotId }) => ({
+      userId,
+      login,
+      installations: installations.filter((id) => first || namedBy.get(id) === userId),
+      defaultBotId: onlyShared(defaultBotId, sharedBot.id)
+    }))
+  const account = accounts[0]
+  return {
+    installUrl: '',
+    account: account ? { userId: account.userId, login: account.login } : null,
     ...(state.accounts
-      ? {
-          accounts: state.accounts.map((account) => ({
-            userId: account.userId,
-            login: account.login,
-            installations: [...account.installations],
-            defaultBotId: onlyShared(account.defaultBotId, sharedBotId)
-          }))
-        }
+      ? ({ accounts } satisfies AddedReplyField<ConnectorGitHubState, 'accounts'>)
       : {}),
     installations: state.installations.map((installation) => ({
       installationId: installation.installationId,
       accountLogin: installation.accountLogin,
       repositories:
-        installation.repositories?.map((repository) => ({ fullName: repository.fullName })) ?? null
+        first || active.includes(installation.installationId)
+          ? (installation.repositories?.map(({ fullName }) => ({ fullName })) ?? null)
+          : []
     })),
-    defaultBotId: onlyShared(state.defaultBotId, sharedBotId)
+    defaultBotId: account?.defaultBotId ?? null
   }
 }
 
+/** A Discord row names the first linked account, whichever server it is for. */
 export function botShareDiscordState(
   state: ConnectorDiscordState,
-  sharedBotId: string
+  sharedBot: Pick<Bot, 'id' | 'discordServers'> | undefined
 ): ConnectorDiscordState {
+  const own = sharedBot ? botDiscordServers(sharedBot).map((server) => server.guildId) : []
+  const accounts = own.length > 0 ? state.accounts.slice(0, 1) : []
   return {
     allowed: false,
     canInstall: false,
-    accounts: state.accounts.map((account) => ({
+    accounts: accounts.map((account) => ({
       userId: account.userId,
       username: account.username,
       displayName: account.displayName,
       ...(account.defaultBotId !== undefined
-        ? { defaultBotId: onlyShared(account.defaultBotId, sharedBotId) }
+        ? ({
+            defaultBotId: onlyShared(account.defaultBotId, sharedBot?.id)
+          } satisfies AddedReplyField<ConnectorDiscordUser, 'defaultBotId'>)
         : {})
     })),
-    defaultBotId: onlyShared(state.defaultBotId, sharedBotId),
-    guilds: state.guilds.map((guild) => ({
-      guildId: guild.guildId,
-      name: guild.name,
-      installed: guild.installed,
-      joined: guild.joined,
-      defaultBotId: onlyShared(guild.defaultBotId, sharedBotId),
-      ...(guild.defaultBotByUserId
-        ? {
-            defaultBotByUserId: Object.fromEntries(
-              Object.entries(guild.defaultBotByUserId).map(([userId, botId]) => [
-                userId,
-                onlyShared(botId, sharedBotId)
-              ])
-            )
-          }
-        : {}),
-      connectedAt: guild.connectedAt
-    }))
+    defaultBotId: own.length > 0 ? onlyShared(state.defaultBotId, sharedBot?.id) : null,
+    guilds: state.guilds
+      .filter((guild) => own.includes(guild.guildId))
+      .map((guild) => ({
+        guildId: guild.guildId,
+        name: guild.name,
+        installed: guild.installed,
+        joined: guild.joined,
+        defaultBotId: onlyShared(guild.defaultBotId, sharedBot?.id),
+        ...(guild.defaultBotByUserId
+          ? ({
+              defaultBotByUserId: Object.fromEntries(
+                Object.entries(guild.defaultBotByUserId)
+                  .filter(([userId]) => userId === accounts[0]?.userId)
+                  .map(([userId, botId]) => [userId, onlyShared(botId, sharedBot?.id)])
+              )
+            } satisfies AddedReplyField<ConnectorDiscordGuild, 'defaultBotByUserId'>)
+          : {}),
+        connectedAt: guild.connectedAt
+      }))
   }
 }
 
@@ -204,10 +267,33 @@ export function botShareLarkState(
   return { apps: state.apps.filter((app) => app.botId === sharedBotId).map(larkApp) }
 }
 
-/** An error passes as a code; other words are the host's, Telegram's or the SDK's own. */
-const errorCode = (error: string): string => (/^[a-z0-9_]+$/.test(error) ? error : 'connect_failed')
+const ERROR_CODES: ReadonlySet<string> = new Set([
+  ...Object.values(LARK_CONNECT_ERRORS),
+  BOT_LARK_OFF,
+  BOT_TELEGRAM_OFF,
+  BOT_TELEGRAM_LINK_LIMIT,
+  BOT_TELEGRAM_NOT_CONNECTED,
+  BOT_TELEGRAM_TOKEN_IN_USE,
+  BOT_TELEGRAM_TOKEN_REJECTED,
+  LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
+  LOCAL_CONNECTOR_HOST_START_FAILED,
+  ...BOT_TEAMS_ERRORS,
+  'app_already_linked',
+  'app_id_mismatch',
+  'app_not_found',
+  'bot_not_found',
+  'denied',
+  'invalid_credentials',
+  'invalid_token',
+  'pairing_expired',
+  'region_mismatch',
+  'signed_out'
+])
 
-/** A Telegram or Lark call's answer, with its Lark app seen as in the state and no raw error text. */
+/** Only a code Orca knows passes; other words are the host's, a service's or the SDK's own. */
+const errorCode = (error: string): string => (ERROR_CODES.has(error) ? error : 'connect_failed')
+
+/** A Telegram, Lark or Teams call's answer, with its Lark app seen as in the state and no raw error text. */
 export function botShareLocalConnectorAnswer<T>(
   answer: { ok: true; value: T } | { ok: false; error: string }
 ): { ok: true; value: T } | { ok: false; error: string } {

@@ -17,6 +17,7 @@ import {
   type ConnectorSource
 } from '#shared/connectors/external-conversation-link'
 import { chatPaneKey } from '../../../../external-conversations/external-conversation-chat'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { getLocalChatActions } from '../../../../local-connectors/chat-actions'
 import type { RpcContext } from '../../core'
 import { ConnectorActError } from './connector-act-error'
@@ -102,8 +103,10 @@ export async function dispatchLocalConnectorAction(
   const { runtime } = context
   const target =
     runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(input.sessionId)) ?? null
+  const { text } = input.args
+  const args = text ? { ...input.args, text: redactPostText(text) } : input.args
   const answer = await adapter.act(
-    { verb: input.verb, ref: input.ref, args: input.args },
+    { verb: input.verb, ref: input.ref, args },
     {
       bot: input.bot,
       runtime,

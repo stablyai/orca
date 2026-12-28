@@ -1,3 +1,6 @@
+import { BOT_NOTED_GUIDES, botGuideNote } from '#shared/bots/settings/bot-work-choice-texts'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choice-values'
+import { readCallerBot } from '../bots/caller-bot'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { writeStdoutLine } from '../output/stdout-line'
@@ -134,9 +137,27 @@ function composeFullGuide(
   return `${markdown.trimEnd()}${header}${documents}`
 }
 
+/** The guide after a line on how the asking bot's owner wants it to work, where that changes it. */
+async function withBotNote(
+  ctx: HandlerContext,
+  topics: readonly string[],
+  markdown: string
+): Promise<string> {
+  const noted = topics.some((topic) => BOT_NOTED_GUIDES.has(topic))
+  const choices = noted ? (await readCallerBot(ctx.client))?.choices : undefined
+  const note = botGuideNote(choices ?? BOT_WORK_CHOICE_DEFAULTS, topics)
+  if (!note) {
+    return markdown
+  }
+  const [frontmatter = ''] = FRONTMATTER.exec(markdown) ?? []
+  return `${frontmatter}${note}\n\n${markdown.slice(frontmatter.length)}`
+}
+
+const FRONTMATTER = /^---\n[\s\S]*?\n---\n+/
+
 // The installed skill file already showed the agent this block, so the compact print leaves it out.
 function withoutFrontmatter(markdown: string): string {
-  return markdown.replace(/^---\n[\s\S]*?\n---\n+/, '')
+  return markdown.replace(FRONTMATTER, '')
 }
 
 export const SKILL_GUIDE_GET_HANDLER: Record<string, CommandHandler> = {
@@ -156,7 +177,9 @@ export const SKILL_GUIDE_GET_HANDLER: Record<string, CommandHandler> = {
     }
 
     if (selection.reference !== null) {
-      const reference = await requireReference(guide, selection.reference, gate)
+      const found = await requireReference(guide, selection.reference, gate)
+      const topics = [guide.name, `${guide.name}/${found.name}`]
+      const reference = { ...found, markdown: await withBotNote(ctx, topics, found.markdown) }
       writeStdoutLine(
         json
           ? JSON.stringify(
@@ -170,10 +193,16 @@ export const SKILL_GUIDE_GET_HANDLER: Record<string, CommandHandler> = {
     }
 
     const kernel = await gate(guide.markdown)
-    const markdown =
-      selection.full && guide.references.length > 0
-        ? composeFullGuide(kernel, await servedReferences(guide, gate))
-        : kernel
+    const withReferences = selection.full && guide.references.length > 0
+    const topics = [
+      guide.name,
+      ...(withReferences ? guide.references.map(({ name }) => `${guide.name}/${name}`) : [])
+    ]
+    const markdown = await withBotNote(
+      ctx,
+      topics,
+      withReferences ? composeFullGuide(kernel, await servedReferences(guide, gate)) : kernel
+    )
     writeStdoutLine(
       json
         ? JSON.stringify({ name: guide.name, full: selection.full, markdown }, null, 2)

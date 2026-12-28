@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
-import { getBitbucketPullRequestForBranchOrThrow } from './client'
+import { getBitbucketPullRequestForBranch, getBitbucketPullRequestForBranchOrThrow } from './client'
 import type * as RepositoryRef from './repository-ref'
 
 const { getReviewBranchSource } = vi.hoisted(() => ({ getReviewBranchSource: vi.fn() }))
@@ -77,3 +77,16 @@ it("does not fall through to an older stranger's open fork PR behind a newer MER
   servePulls(review(9, 'team/repo', 'team/repo', 'MERGED'), review(5, 'stranger/repo', 'team/repo'))
   await expect(lookup()).resolves.toBeNull()
 })
+
+it.each(['OPEN', 'DECLINED'])(
+  "never takes a fork's %s PR for the branch while its push source is unknown",
+  async (state) => {
+    getReviewBranchSource.mockRejectedValue(new Error('no push source'))
+    servePulls(review(9, 'stranger/repo', 'team/repo', state))
+    await expect(lookup()).rejects.toThrow('Cannot establish the branch review source')
+    await expect(getBitbucketPullRequestForBranch('/repo', 'fix')).resolves.toBeNull()
+
+    servePulls(review(9, 'stranger/repo', 'team/repo', state), review(3, 'team/repo'))
+    await expect(lookup()).resolves.toMatchObject({ number: 3 })
+  }
+)

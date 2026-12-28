@@ -17,4 +17,9 @@ describe('nativeChatTidyCommand', () => {
   ])('reads past an assignment continued onto the next line: %j', (command, shown) => {
     expect(nativeChatTidyCommand(command)).toBe(shown)
   })
+
+  it('drops a literal directory after an assignment but keeps a substitution', () => {
+    const command = `NODE_ENV=test && cd '/tmp/$(pwd)' && cd "$(pwd)" && pnpm test`
+    expect(nativeChatTidyCommand(command)).toBe('cd "$(pwd)" && pnpm test')
+  })
 })

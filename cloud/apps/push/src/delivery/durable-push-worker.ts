@@ -8,12 +8,17 @@ const SAVE_RETRY_MS = 200
 const SAVE_RETRY_MAX_MS = 1000
 // An idle gateway claims within its one-second poll, so waits this long mean delivery is behind.
 export const LATE_CLAIM_MS = 10_000
+// A held alert can become sendable when another instance finishes the one before it.
+const HELD_TEXT_POLL_MS = 200
+// Cloud Run kills the process ten seconds after asking it to stop.
+const HELD_TEXT_STOP_MS = 2_000
 
 // A delay means another attempt; without one the delivery is over.
 type DeliveryResult = { retryAfterMs?: number; recipient?: string | undefined }
 
 export class DurablePushWorker {
   private timer?: NodeJS.Timeout
+  private heldTimer?: NodeJS.Timeout
   private readonly drains = new Set<Promise<void>>()
   private stopped = false
   private wakePending = false
@@ -36,6 +41,12 @@ export class DurablePushWorker {
       void this.runDue().catch(warnWorkerFailed)
     }, 1000)
     this.timer.unref()
+    this.heldTimer = setInterval(() => {
+      if (this.store.holdsDueText()) {
+        this.wake()
+      }
+    }, HELD_TEXT_POLL_MS)
+    this.heldTimer.unref()
   }
 
   // One drain per wake keeps claims O(sends + drains); the poll restores full concurrency.
@@ -144,13 +155,23 @@ export class DurablePushWorker {
   }
 
   async stop(): Promise<void> {
+    const giveUpAt = performance.now() + HELD_TEXT_STOP_MS
+    while (this.timer && this.store.holdsDueText() && performance.now() < giveUpAt) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
     this.stopped = true
+    clearInterval(this.heldTimer)
+    const drains = [...this.drains]
+    const release = () => this.store.releaseTexts().catch(() => {})
+    await release()
     this.wakePending = false
     if (this.timer) {
       clearInterval(this.timer)
     }
     this.timer = undefined
-    await Promise.allSettled(this.drains)
+    // Again after each send, not after all: a retry can have been marked meanwhile, and one slow send
+    // can outlast the shutdown.
+    await Promise.allSettled(drains.map((drain) => drain.then(release, release)))
   }
 }
 

@@ -11,10 +11,14 @@ export type RuntimeProjectLaunchContextHost = {
 export class RuntimeProjectLaunchContext {
   constructor(private readonly host: RuntimeProjectLaunchContextHost) {}
 
-  async detect(repoSelector: string, onlyTuiAgent?: TuiAgent) {
+  async detect(
+    repoSelector: string,
+    onlyTuiAgent?: TuiAgent,
+    options?: { wakeWslDistro?: boolean }
+  ) {
     const repo = await this.host.resolveRepoSelector(repoSelector)
     const { detectProjectLaunchContext } =
       await import('../../../preflight/workspace-agent-detection')
-    return detectProjectLaunchContext(this.host.requireStore(), repo, onlyTuiAgent)
+    return detectProjectLaunchContext(this.host.requireStore(), repo, onlyTuiAgent, options)
   }
 }

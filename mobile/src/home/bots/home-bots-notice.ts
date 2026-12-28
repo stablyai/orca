@@ -107,11 +107,13 @@ export function homeBotsNotice(
   }
   const updates = distinct(reasons.filter((entry) => entry.reason === 'update'))
   const off = quiet.filter((entry) => entry.reason === 'off')
-  // Not `listable`: an offline computer's kept empty list sets it too.
-  const lists = bots.computers.some(
-    (entry) => entry.mode !== 'offline' && entry.answer.kind === 'bots' && entry.answer.enabled
-  )
-  if (empty && !lists && off.length > 0 && quiet.length === reasons.length) {
+  if (
+    empty &&
+    off.length > 0 &&
+    away.length > 0 &&
+    quiet.length === reasons.length &&
+    reachableComputersOff(bots.computers)
+  ) {
     const notice = offNotice(off, t)
     const awayLines = lines.filter(({ key }) => key.startsWith('unreachable'))
     return {
@@ -120,6 +122,21 @@ export function homeBotsNotice(
     }
   }
   return { kind: 'lines', lines, failures, updates }
+}
+
+// Kept answers can say both on and off. A mixed notice needs a live computer with bots off.
+function reachableComputersOff(computers: HomeBots['computers']): boolean {
+  let liveOff = false
+  for (const { mode, answer } of computers) {
+    if (mode === 'offline' || answer.kind !== 'bots') {
+      continue
+    }
+    if (answer.enabled) {
+      return false
+    }
+    liveOff ||= mode === 'live'
+  }
+  return liveOff
 }
 
 // Two computers that share a name are still two; one computer listed twice is one.

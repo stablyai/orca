@@ -8,6 +8,7 @@ import { isStreamingMethod, eraseRpcMethods, type RpcContext } from '../../../..
 import { ORCHESTRATION_METHODS } from '../../orchestration'
 import { recordWorkerResumeSession } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { PtyProcessInfo } from '../../../../../../providers/pty/process-info'
+import type { RuntimeOrchestrationPart } from '../../../../../orchestration/runtime-orchestration-part'
 
 export const coordinatorPaneKey = 'tab_coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 export const workerPaneKey = 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
@@ -49,7 +50,7 @@ export function createWorkerReleaseFixture(store?: RuntimeStore) {
   vi.spyOn(runtime.parts.records, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
     handle === 'term_worker' ? workerIncarnation : null
   )
-  const liveAuthority: OrcaRuntimeService['getOrchestrationDispatchAuthority'] = (handle) =>
+  const liveAuthority: RuntimeOrchestrationPart['getOrchestrationDispatchAuthority'] = (handle) =>
     handle === 'term_worker'
       ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub supplies only the authority fields worker start reads.
         ({
@@ -165,7 +166,7 @@ export function createWorkerReleaseFixture(store?: RuntimeStore) {
   function loseWorkerTerminal(
     listing: () => Promise<{ processes: PtyProcessInfo[]; inProcessOwner: boolean }>
   ): void {
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => false,
       kill: () => false,
       getForegroundProcess: async () => null,
