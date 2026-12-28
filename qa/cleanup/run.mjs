@@ -22,7 +22,7 @@ async function stopB(wait = 25000) { await wsl('--terminate', B); await sleep(wa
 const hold = (d) => spawn('wsl.exe', ['-d', d, '-u', 'u', '--exec', 'sleep', '7000'], { stdio: 'ignore', env, windowsHide: true })
 const { RewindCheckpointService, sqliteCheckpointStorage } = createRequire(import.meta.url)(LIB)
 const { storage } = sqliteCheckpointStorage(); let warnings = []
-const w = (m, x) => warnings.push(`${m}: ${((t) => (t.length > 800 ? t.slice(0, 200) + ' [...] ' + t.slice(-600) : t))(`${x?.error?.message ?? ''} ${x?.error?.stderr ?? ''}`)}`), service = new RewindCheckpointService(storage, { warn: w, error: w }), cleaner = service['cleaner']
+const w = (m, x) => warnings.push(`${m}: ${((t) => (t.length > 6000 ? t.slice(0, 200) + ' [...] ' + t.slice(-600) : t))(`${x?.error?.message ?? ''} ${x?.error?.stderr ?? ''}`)}`), service = new RewindCheckpointService(storage, { warn: w, error: w }), cleaner = service['cleaner']
 const rows = async (sessionId) => (await storage.read({ kind: 'list-session', sessionId })).map((r) => r.status)
 const make = (d, p) => sh(d, `rm -rf ${q(p)}; mkdir -p ${q(p)}; cd ${q(p)}; git init -q -b main; git config user.name qa; git config user.email qa@example.invalid; echo one > a.txt; git add .; git commit -qm one; echo edited > a.txt`)
 const capture = async (sessionId, itemId, cwd, wslDistro) => { await service.captureTurnBaseline({ sessionId, itemId, cwd, wslDistro }); const s = await rows(sessionId); if (!s.includes('ready')) throw new Error(`SETUP: capture of ${sessionId} is ${s} ${warnings}`) }
@@ -61,6 +61,17 @@ for (const nth of [1, 2]) await guarded(`case 6 call ${nth}`, async () => {
   const seen = calls().length; await sleep(700); await wsl('--terminate', B); const after = await watch(); await Promise.race([del, sleep(20000)]); const all = calls(), r = await rows(c)
   if (seen < nth) verdict(`case 6: B ends during Git call ${nth}`, null, { why: 'that call never came', all, warnings }); else verdict(`case 6: B ends during Git call ${nth} of a clean-up (a stated limit)`, 'info', { ...after, gitCalls: all, rowsLeft: r, warnings })
   up.kill(); await wsl('--terminate', B); sh(B, 'mv -f /usr/bin/git.real /usr/bin/git', { user: 'root' })
+})
+
+// The chat is deleted while its checkpoint is being taken, and B stops before that ends.
+for (const nth of [2, 5]) await guarded(`case 10 call ${nth}`, async () => {
+  const p = `/home/u/qarw/ten-${nth}`, c = `chat-ten-${nth}`, up = hold(B); await sleep(2000); make(B, p); await sleep(18000)
+  rmSync(CALLS, { force: true }); sh(B, `mv /usr/bin/git /usr/bin/git.real; printf '#!/bin/sh\\necho "$(date +%%T.%%3N) $*" >> /mnt/c/qarw/calls.txt\\nsleep 3\\nexec /usr/bin/git.real "$@"\\n' > /usr/bin/git; chmod 755 /usr/bin/git`, { user: 'root' })
+  warnings = []; let ended = false; const cap = service.captureTurnBaseline({ sessionId: c, itemId: 'i', cwd: unc(B, p), wslDistro: B }).then(() => 'ended', (e) => 'threw ' + e.message).finally(() => { ended = true }), t = performance.now(); while (calls().length < nth && !ended && performance.now() - t < 60000) await sleep(100)
+  const seen = calls().length, early = ended, atDelete = await rows(c), del = cleaner.deleteSessionCheckpoints(c); await sleep(700); const cut = !ended; await wsl('--terminate', B); const result = await Promise.race([cap, sleep(60000).then(() => 'still going after 60 s')]); await Promise.race([del, sleep(20000)]); const after = await rows(c), startedAgain = await isUp(B), said = warnings
+  up.kill(); await wsl('--terminate', B); sh(B, 'mv -f /usr/bin/git.real /usr/bin/git', { user: 'root' }); const again = hold(B); await sleep(20000); await turnInA(); await sleep(15000); const left = { rows: await rows(c), refs: refsInB(p) }; again.kill()
+  const name = `case 10: the chat is deleted during Git call ${nth} of its capture, B stops before the end`, more = { atDelete, capture: result, rowAfterStop: after, startedAgain, laterTurnInA: left, gitCalls: calls().slice(0, nth + 1), warnings: said }
+  verdict(name, seen < nth || early || !cut ? null : !after.includes('ready') && !left.rows.length && left.refs === 0, more)
 })
 
 await guarded('case 7', async () => {
