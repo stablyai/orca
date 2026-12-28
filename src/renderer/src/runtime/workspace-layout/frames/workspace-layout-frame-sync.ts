@@ -134,7 +134,7 @@ export function openWorkspaceLayoutFrameSync(
     const state = keepMissingTexts(store, pending.keys(), cache)
     const drawn = source.draws(state)
     const rowFieldsTaken = new Map<string, Partial<TerminalTab>>()
-    const holds = layoutFrameSourceHolds(source, rowFieldsTaken)
+    const holds = layoutFrameSourceHolds(source, state, rowFieldsTaken)
     localRetirements?.pruneUndrawn(pending.keys(), drawn)
     const flushed = classifyFlushWorkspaces(cache, shown, unshown, pending, drawn)
     const { changed, fullBuilt, workspaceBuilt, rebound } = flushed
