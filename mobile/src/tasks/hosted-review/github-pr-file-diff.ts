@@ -4,6 +4,7 @@ export type GitHubPrFileDiffLine = {
   oldLineNumber?: number
   newLineNumber?: number
   text: string
+  noFinalNewline?: boolean
 }
 
 export type GitHubPrFileDiffPreview = {
@@ -24,6 +25,10 @@ function splitContentLines(value: string | undefined, separator: RegExp | string
   }
   const lines = value.split(separator)
   return lines.at(-1) === '' ? lines.slice(0, -1) : lines
+}
+
+function changedLineText(text: string): Pick<GitHubPrFileDiffLine, 'text' | 'noFinalNewline'> {
+  return text.endsWith('\n') ? { text: text.slice(0, -1), noFinalNewline: true } : { text }
 }
 
 function appendExactLineDiff(
@@ -119,6 +124,17 @@ export function buildGitHubPrFileDiffPreview(
   const separator = hasLf ? /\r?\n/ : '\r'
   const originalLines = splitContentLines(originalContent, separator)
   const modifiedLines = splitContentLines(modifiedContent, separator)
+  const newline = hasLf ? '\n' : '\r'
+  const originalTerminated = originalContent?.endsWith(newline)
+  const modifiedTerminated = modifiedContent?.endsWith(newline)
+  if (
+    originalLines.length > 0 &&
+    originalLines.at(-1) === modifiedLines.at(-1) &&
+    originalTerminated !== modifiedTerminated
+  ) {
+    const unterminated = originalTerminated ? modifiedLines : originalLines
+    unterminated[unterminated.length - 1] += '\n'
+  }
   let prefixLength = 0
   while (
     prefixLength < originalLines.length &&
@@ -177,7 +193,7 @@ export function buildGitHubPrFileDiffPreview(
           key: `${index}:removed:${oldLineNumber}`,
           kind: 'removed',
           oldLineNumber,
-          text: operation.oldLine
+          ...changedLineText(operation.oldLine)
         })
       }
       oldLineNumber += 1
@@ -188,7 +204,7 @@ export function buildGitHubPrFileDiffPreview(
         key: `${index}:added:${newLineNumber}`,
         kind: 'added',
         newLineNumber,
-        text: operation.newLine
+        ...changedLineText(operation.newLine)
       })
     }
     newLineNumber += 1

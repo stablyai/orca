@@ -122,6 +122,11 @@ export function GitHubPrFileDiff({
                 {line.text ? null : ' '}
               </Text>
             </View>
+            {line.noFinalNewline ? (
+              <Text style={styles.detailMuted}>
+                {t('sourceControl.diff.noFinalNewline', 'No newline at end of file')}
+              </Text>
+            ) : null}
             {commentLine !== undefined ? (
               <MessageBox
                 style={styles.stackedInput}
