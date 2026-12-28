@@ -1,6 +1,14 @@
 import { reconcileStartupManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
 import type { AgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -187,6 +195,24 @@ describe('local plugin selection', () => {
     expect(copy).toContain('orca-opencode-status-tui/tui.js')
     expect(readFileSync(join(overlay, 'plugins', 'new.js'), 'utf8')).toBe('personal')
     expect(readFileSync(saved, 'utf8')).toBe('{"user":"mine"}')
+  })
+
+  it('preserves a personal plugin when an overlay TUI directory becomes a link or junction', () => {
+    const settings = selected('opencode2')
+    const source = join(root, 'source')
+    mkdirSync(source)
+    const open = () =>
+      launch(settings, { launchAgent: 'opencode2' }, { OPENCODE_CONFIG_DIR: source })
+    const dir = assertInsideRoot(open().ORCA_OPENCODE_CONFIG_DIR)
+    const tui = join(dir, 'plugins', 'orca-opencode2-status-tui')
+    const old = 'const ORCA_STATUS_AGENT = "opencode2"; // ORCA_AGENT_HOOK_ENDPOINT'
+    writeFixture(plugin(dir, 'opencode2'), old)
+    const personal = writeFixture(join(root, 'personal', 'tui.js'), old)
+    rmSync(tui, { recursive: true })
+    symlinkSync(dirname(personal), tui, process.platform === 'win32' ? 'junction' : 'dir')
+    refreshInstalledOpenCodeStatusPlugins(settings)
+    expect(open().OPENCODE_CONFIG_DIR).toBe(source)
+    expect(readFileSync(personal, 'utf8')).toBe(old)
   })
 
   it.each(['user', 'older'] as const)(

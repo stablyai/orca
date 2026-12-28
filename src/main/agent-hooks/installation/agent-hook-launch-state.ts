@@ -4,6 +4,7 @@ import {
   type AgentHookWriteTarget
 } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 type Removal = { pending?: Promise<void> }
 const latest = new Map<AgentHookWriteTarget, Removal>()
@@ -60,4 +61,29 @@ export async function trackOmpHookRefresh(refresh: Promise<void>): Promise<void>
 
 export function pendingOmpHookRefresh(): Promise<void> | undefined {
   return ompRefresh
+}
+
+let openCodeRefresh: (() => Promise<void>) | undefined
+
+// An existing overlay can need the desktop upgrade before the first window is shown.
+export function deferOpenCodeHookRefresh(refresh: () => Promise<void>): () => void {
+  const start = memoizeSuccessfulLoad(async () => {
+    try {
+      await refresh()
+    } catch (error) {
+      console.warn('[opencode] Failed to refresh status plugins:', error)
+    } finally {
+      if (openCodeRefresh === start) {
+        openCodeRefresh = undefined
+      }
+    }
+  })
+  openCodeRefresh = start
+  return () => {
+    void start()
+  }
+}
+
+export function ensureOpenCodeHookRefresh(): Promise<void> | undefined {
+  return openCodeRefresh?.()
 }

@@ -80,12 +80,11 @@ export function startOrcadManagedAgentHooks(
     resolveLaunchHome: () =>
       getCodexRuntimeHome()?.resolveHostCodexHomePathForLaunchReadOnly() ?? null
   })
-  void adoptLoginShellAgentHomes().then(() =>
-    reconcileStartupManagedAgentHooks({
-      getSettings,
-      isQuitting: () => stopping
-    })
-  )
+  void reconcileStartupManagedAgentHooks({
+    getSettings,
+    isQuitting: () => stopping,
+    loginHomesReady: adoptLoginShellAgentHomes()
+  })
   // Grok's, Cursor's and Droid's own MCP files follow this host's list.
   void published.promise.then(() => registerCleanup(startMcpAgentFileSync()))
   try {

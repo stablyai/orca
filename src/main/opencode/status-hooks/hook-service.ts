@@ -47,7 +47,11 @@ import { OpenCodeDirGcLifecycle } from './overlay-dir-gc-lifecycle'
 
 import { writeCanonicalOpenCodePluginAtomically } from '#shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import { OPENCODE_MARKER } from '../../agent-hooks/installation/opencode-pi-plugin-hook-files'
-import { writeOpenCodePluginConfig } from './opencode-plugin-config-writer'
+import { ensureOpenCodeHookRefresh } from '../../agent-hooks/installation/agent-hook-launch-state'
+import {
+  refreshInstalledOpenCodePlugin,
+  writeOpenCodePluginConfig
+} from './opencode-plugin-config-writer'
 
 type Ownership = 'canonical' | 'overlay'
 type OpenCodeHookVariant = {
@@ -174,6 +178,7 @@ export class OpenCodeHookService {
       if (!current() || !(await stat(source)).isDirectory()) {
         return undefined
       }
+      await ensureOpenCodeHookRefresh()
       const expected = this.config.pluginSource()
       const { tuiSource, isDerived } = resolveOpenCodeTuiSource(expected, directory)
       const file = await lstat(plugin, { bigint: true })
@@ -246,20 +251,38 @@ export class OpenCodeHookService {
 
   // Refresh existing installs at startup so OpenCode 2 reloads upgrades before the next pane opens.
   refreshInstalledPlugins(): void {
-    this.refreshLegacySharedPlugin(true)
+    if (!this.config.installsTuiPlugin || this.config.tuiOnlyDirectory) {
+      return
+    }
+    const shared = this.getSharedConfigDir()
     const overlayRoot = this.getOverlayRoot()
-    const overlays = existsSync(overlayRoot)
-      ? readdirSync(overlayRoot).map((name) => join(overlayRoot, name))
-      : []
-    const configDir = resolveOpenCodeConfigDirectory()
-    for (const dir of [configDir, ...overlays]) {
-      if (!this.hasManagedPlugin(dir)) {
-        continue
-      }
+    const refresh = (configDir: string, ownership: Ownership) => {
+      const upgrade = () =>
+        refreshInstalledOpenCodePlugin({
+          configDir,
+          ownership,
+          pluginFileName: this.pluginFileName,
+          getSource: this.config.pluginSource
+        })
       try {
-        this.writePlugin(dir, dir === configDir ? 'canonical' : 'overlay', true)
+        if (configDir === shared) {
+          writeLegacyOpenCodePluginWithAclRetry(
+            join(shared, 'plugins', this.pluginFileName),
+            upgrade
+          )
+        } else {
+          upgrade()
+        }
       } catch (error) {
-        console.warn('[OpenCode] Failed to refresh status plugin:', dir, error)
+        console.warn('[OpenCode] Failed to refresh status plugin:', configDir, error)
+      }
+    }
+    refresh(shared, 'canonical')
+    refresh(resolveOpenCodeConfigDirectory(), 'canonical')
+    const root = lstatSync(overlayRoot, { throwIfNoEntry: false })
+    if (root && isSafeDescendCandidate(root)) {
+      for (const name of readdirSync(overlayRoot)) {
+        refresh(join(overlayRoot, name), 'overlay')
       }
     }
   }

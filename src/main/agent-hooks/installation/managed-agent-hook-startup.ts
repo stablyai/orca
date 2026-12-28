@@ -17,6 +17,7 @@ type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHook
 export async function reconcileStartupManagedAgentHooks(host: {
   getSettings: () => StartupHookSettings
   isQuitting: () => boolean
+  loginHomesReady?: Promise<void>
 }): Promise<void> {
   try {
     const ready = () =>
@@ -29,14 +30,17 @@ export async function reconcileStartupManagedAgentHooks(host: {
     const enabled = () =>
       ready() && current() && isAgentStatusHooksEnabledForAgent(host.getSettings(), 'omp')
     await Promise.all([
-      import('./managed-agent-hook-controls').then(async ({ refreshManagedAgentHookScripts }) => {
-        if (ready()) {
-          await refreshManagedAgentHookScripts(
-            { resolveWindowsRuntimePath: false },
-            host.getSettings()
-          )
-        }
-      }),
+      // Grok and Kiro need login-shell homes. OMP must be ready for earlier shells.
+      Promise.resolve(host.loginHomesReady)
+        .then(() => import('./managed-agent-hook-controls'))
+        .then(async ({ refreshManagedAgentHookScripts }) => {
+          if (ready()) {
+            await refreshManagedAgentHookScripts(
+              { resolveWindowsRuntimePath: false },
+              host.getSettings()
+            )
+          }
+        }),
       enabled() &&
         trackOmpHookRefresh(
           import('../../pi/managed-extensions/titlebar-extension-service').then(
