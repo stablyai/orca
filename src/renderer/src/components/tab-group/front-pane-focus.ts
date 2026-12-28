@@ -3,7 +3,7 @@ import { returnFocusFromBody } from '@/components/languages/focus-return'
 import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { useAppStore } from '@/store'
-import { focusTerminalTabSurface } from './focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 
 const CODE_EDITOR_INPUT =
   '.monaco-editor:not(.original-in-monaco-diff-editor) :is(.native-edit-context, textarea.inputarea)'
@@ -16,7 +16,12 @@ const isFocusUnclaimed = (): boolean => document.activeElement === document.body
 export function focusFrontPane(worktreeId: string, opener?: HTMLElement | null): void {
   const state = useAppStore.getState()
   const tab = state.getActiveTab(worktreeId)
-  if (!tab || !isFocusUnclaimed()) {
+  if (
+    !tab ||
+    !isFocusUnclaimed() ||
+    // A rename field takes focus a frame after it mounts.
+    document.querySelector('[data-tab-rename-input="true"]')
+  ) {
     return
   }
   if (tab.contentType === 'terminal') {

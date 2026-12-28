@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { useAppStore } from '@/store'
-import { focusFrontPane } from '@/lib/pane-manager/pane-focus/front-pane-focus'
+import { focusFrontPane } from '@/components/tab-group/front-pane-focus'
 
 export function useTabContextMenuOpening(
   worktreeId: string,

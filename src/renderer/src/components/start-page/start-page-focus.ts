@@ -8,7 +8,7 @@ import {
   shouldFocusNativeChatInputForPaste,
   shouldRedirectNativeChatTyping
 } from '@/lib/text-input/focus/native-chat-typing-redirect'
-import { focusFrontPane } from '@/lib/pane-manager/pane-focus/front-pane-focus'
+import { focusFrontPane } from '@/components/tab-group/front-pane-focus'
 import {
   hasVisiblePendingCreation,
   selectWorkspaceShown
