@@ -80,25 +80,23 @@ function workspacePath(
     const copies = selectFolderWorkspaces(state).filter((entry) => entry.id === id)
     const hostOf = (entry: (typeof copies)[number]): ExecutionHostId =>
       getFolderWorkspaceHostId(entry, state.projectGroups)
-    const folder =
-      copies.find((entry) => hostOf(entry) === rowHostId) ??
-      (copies.length === 1 || !rowHostId ? copies[0] : undefined)
-    const hostId = folder ? hostOf(folder) : (rowHostId ?? LOCAL_EXECUTION_HOST_ID)
+    const folder = rowHostId ? copies.find((entry) => hostOf(entry) === rowHostId) : copies[0]
+    const hostId = rowHostId ?? (folder ? hostOf(folder) : LOCAL_EXECUTION_HOST_ID)
     return [
       ...groupKey(state, folder?.projectGroupId, hostId),
       `folder:${hostedSourceId(id, hostId)}`
     ]
   }
   const repoId = getRepoIdFromWorktreeId(worktreeId)
-  const copies = state.repos.filter((entry) => entry.id === repoId)
-  const repo =
-    (rowHostId && findIndexedRepoOwnerForHost(state.repos, repoId, rowHostId)) ??
-    (copies.length === 1 || !rowHostId ? copies[0] : undefined)
-  const hostId = repo ? getRepoExecutionHostId(repo) : (rowHostId ?? LOCAL_EXECUTION_HOST_ID)
+  const repo = rowHostId
+    ? findIndexedRepoOwnerForHost(state.repos, repoId, rowHostId)
+    : state.repos.find((entry) => entry.id === repoId)
+  const hostId = rowHostId ?? (repo ? getRepoExecutionHostId(repo) : LOCAL_EXECUTION_HOST_ID)
   const workspace = `workspace:${hostedSourceId(worktreeId, hostId)}`
-  return repo
+  // Another host's copy still says this is a project's, while this host's project list loads.
+  return repo || state.repos.some((entry) => entry.id === repoId)
     ? [
-        ...groupKey(state, repo.projectGroupId, hostId),
+        ...groupKey(state, repo?.projectGroupId, hostId),
         `repo:${hostedSourceId(repoId, hostId)}`,
         workspace
       ]

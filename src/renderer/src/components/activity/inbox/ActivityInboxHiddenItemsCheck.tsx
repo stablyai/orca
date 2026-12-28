@@ -2,11 +2,18 @@
 // a bot has news: it reads those bots' items through the inbox's shared reader, to tell news only hidden chats hold.
 import React, { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { readBotNeedsYouOthersLast, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
-import { readBotItemsSeenVersion, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
+import {
+  readBotItemsSeen,
+  readBotItemsSeenVersion,
+  subscribeBotItemsSeen
+} from '@/lib/bot-items-seen'
 import { recomputeOn } from '@/lib/recompute-on'
+import type { Bot } from '#shared/bot-types'
 import { ActivityInboxBotItemsReader } from './ActivityInboxBotRows'
-import { buildBotItemEntries } from './activity-inbox-bot-item-reads'
+import { botItemOthersLast } from './activity-inbox-bot-item-marks'
+import { buildBotItemEntries, type BotItemsByBot } from './activity-inbox-bot-item-reads'
 import {
   activityChatSessionKey,
   readActivitySessionRootsVersion,
@@ -16,6 +23,26 @@ import {
 import { activityRowChats } from './activity-source-rows'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
 import { useBotsByKey } from './use-bots-by-key'
+
+/** The reader holds the seen mark it opened with; this check outlives a visit, so what you've seen since counts. */
+function withLatestSeen(itemsByBot: BotItemsByBot, botsByKey: ReadonlyMap<string, Bot>) {
+  return new Map(
+    Array.from(itemsByBot, ([key, state]) => {
+      const bot = botsByKey.get(key)
+      const seen = bot && state.seen !== null ? Math.max(state.seen, readBotItemsSeen(bot)) : null
+      return [key, { ...state, seen }]
+    })
+  )
+}
+
+/** Whether the list read holds the bot's newest news; a kept or failed read may lack it. */
+function holdsNewestNews(itemsByBot: BotItemsByBot, key: string, bot: Bot): boolean {
+  const state = itemsByBot.get(key)
+  const newest = readBotNeedsYouOthersLast(bot)
+  return newest === null
+    ? state?.current === true
+    : (state?.items ?? []).some((item) => botItemOthersLast(item) >= newest)
+}
 
 export default function ActivityInboxHiddenItemsCheck({
   botKeys,
@@ -35,17 +62,22 @@ export default function ActivityInboxHiddenItemsCheck({
     subscribeActivitySessionRoots,
     readActivitySessionRootsVersion
   )
+  const newestNews = useSyncExternalStore(subscribeToBotChanges, () =>
+    Array.from(botsByKey.values(), readBotNeedsYouOthersLast).join()
+  )
   const unread = useMemo(
     () =>
       recomputeOn([seenVersion], () =>
-        buildBotItemEntries(itemsByBot, botsByKey, marks, null).filter((entry) => !entry.read)
+        buildBotItemEntries(withLatestSeen(itemsByBot, botsByKey), botsByKey, marks, null).filter(
+          (entry) => !entry.read
+        )
       ),
     [itemsByBot, botsByKey, marks, seenVersion]
   )
   useEffect(() => requestActivitySessionRoots(activityRowChats(unread)), [unread])
   const quiet = useMemo(
     () =>
-      recomputeOn([rootsVersion], () => {
+      recomputeOn([rootsVersion, newestNews], () => {
         const keys = new Set(hidden)
         const loud = new Set<string>()
         const muted = new Set<string>()
@@ -53,9 +85,15 @@ export default function ActivityInboxHiddenItemsCheck({
           const isHidden = keys.has(activityChatSessionKey(item.chat.id))
           ;(isHidden ? muted : loud).add(botRefKey(bot))
         }
-        return [...muted].filter((key) => !loud.has(key)).join('\u0001')
+        return Array.from(botsByKey)
+          .filter(
+            ([key, bot]) =>
+              muted.has(key) && !loud.has(key) && holdsNewestNews(itemsByBot, key, bot)
+          )
+          .map(([key]) => key)
+          .join('\u0001')
       }),
-    [unread, hidden, rootsVersion]
+    [unread, hidden, rootsVersion, newestNews, itemsByBot, botsByKey]
   )
   useEffect(() => onQuiet(quiet), [quiet, onQuiet])
   useEffect(() => () => onQuiet(''), [onQuiet])

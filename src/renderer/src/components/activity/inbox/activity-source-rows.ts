@@ -72,34 +72,39 @@ export function namedActivityRow(
   }
 }
 
-function tabHoldsLeaf(state: AppState, tabId: string, leafId: string): boolean {
+function terminalLeaves(state: AppState, tabId: string): readonly string[] {
   const layout = state.terminalLayoutsByTabId[tabId]
-  return layout?.root
-    ? collectLayoutLeafIdsInOrder(layout.root).includes(leafId)
-    : Boolean(layout) && resolveRootlessTerminalLayoutLeafId(layout) === leafId
+  if (layout?.root) {
+    return collectLayoutLeafIdsInOrder(layout.root)
+  }
+  const leaf = layout ? resolveRootlessTerminalLayoutLeafId(layout) : null
+  return leaf ? [leaf] : []
 }
 
-/** The open tab that holds the session, if any: its workspace and title. */
-function tabOfSession(
-  state: AppState,
-  key: string
-): (Pick<ActivitySourceOrigin, 'worktreeId' | 'hostId'> & { name: string }) | null {
-  const id = key.slice('session:'.length)
+type SessionTab = Pick<ActivitySourceOrigin, 'worktreeId' | 'hostId'> & { name: string }
+
+/** Where each open session is, by its key, in one pass over the tabs. */
+function openSessionTabs(state: AppState): ReadonlyMap<string, SessionTab> {
+  const byKey = new Map<string, SessionTab>()
   for (const [worktreeId, tabs] of ownWorkspaceEntries(state.unifiedTabsByWorktree)) {
-    const tab = tabs.find((candidate) =>
-      isStructuredTab(candidate)
-        ? activityChatSessionKey(candidate.entityId) === key
-        : candidate.contentType === 'terminal' && tabHoldsLeaf(state, candidate.entityId, id)
-    )
-    if (tab) {
-      return {
-        worktreeId,
-        hostId: tab.executionHostId ?? undefined,
-        name: tab.customLabel ?? tab.label
+    for (const tab of tabs) {
+      const keys = isStructuredTab(tab)
+        ? [activityChatSessionKey(tab.entityId)]
+        : tab.contentType === 'terminal'
+          ? terminalLeaves(state, tab.entityId).map((leaf) => `session:${leaf}`)
+          : []
+      for (const key of keys) {
+        if (!byKey.has(key)) {
+          byKey.set(key, {
+            worktreeId,
+            hostId: tab.executionHostId ?? undefined,
+            name: tab.customLabel ?? tab.label
+          })
+        }
       }
     }
   }
-  return null
+  return byKey
 }
 
 /** Hidden sessions and workspaces with no row now, so they still nest under their project. */
@@ -108,12 +113,17 @@ function hiddenRowsOf(
   bots: readonly Bot[],
   hidden: ReadonlySet<string>
 ): ActivitySourceRow[] {
+  let sessionTabs: ReadonlyMap<string, SessionTab> | null = null
   return Array.from(hidden).flatMap((key) => {
     if (key.startsWith('workspace:')) {
       const { id, hostId } = parseHostedSourceId(key.slice('workspace:'.length))
       return [activitySourceKeys(state, bots, { worktreeId: id, hostId })]
     }
-    const tab = key.startsWith('session:') ? tabOfSession(state, key) : null
+    if (!key.startsWith('session:')) {
+      return []
+    }
+    sessionTabs ??= openSessionTabs(state)
+    const tab = sessionTabs.get(key)
     return tab
       ? [{ ...activitySourceKeys(state, bots, { ...tab, session: key }), name: tab.name }]
       : []
