@@ -145,14 +145,21 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
     const rawRuntime = {
       bots: { list: () => [BOT] },
       parts: {
+        host: {
+          openAgentSessionRecordStore: async () => ({
+            getOperationRow: () => undefined,
+            getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } }),
+            listRecords: () => []
+          }),
+          requireStore: () => ({
+            getRepos: () => [],
+            getAllWorktreeMeta: () => ({}),
+            getFolderWorkspaces: () => []
+          })
+        },
         orchestration: { getOrchestrationDb: () => null },
         chatHost: { ensureStructuredAgentSessionHost: async () => {} }
       },
-      openAgentSessionRecordStore: async () => ({
-        getOperationRow: () => undefined,
-        getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } }),
-        listRecords: () => []
-      }),
       getConnectorCloud: () => ({
         status: () => ({ connected: true, signedIn: true }),
         postAsBot: async (botId: string, body: unknown) => {
@@ -160,12 +167,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
           return { ok: true as const, value: {} }
         }
       }),
-      getExternalConversationSeam: () => null,
-      requireStore: () => ({
-        getRepos: () => [],
-        getAllWorktreeMeta: () => ({}),
-        getFolderWorkspaces: () => []
-      })
+      getExternalConversationSeam: () => null
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub implements only the runtime methods used by observeRuntimeAutomationChatRun.
     const runtime = rawRuntime as unknown as OrcaRuntimeService
