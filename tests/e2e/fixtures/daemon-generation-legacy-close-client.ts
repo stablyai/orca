@@ -166,7 +166,7 @@ async function main(): Promise<void> {
       hasPty: (ptyId) => router.hasPty(ptyId),
       getForegroundProcess: (ptyId) => router.getForegroundProcess(ptyId)
     })
-    runtime.setNotifier({
+    runtime.parts.window.setNotifier({
       closeTerminal: () => {
         throw new Error('Legacy close fixture unexpectedly used the pane-close fallback')
       },
