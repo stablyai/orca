@@ -141,6 +141,9 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 For an objective you will feed over several messages, start the worker with
 `--persistent`. It may then pause unfinished without a missing-report alert;
 `send --to dispatch:<id>` resumes it under the same Task and Dispatch.
+A worker that needs an answer or go-ahead from its coordinator uses `ask`, not
+`task-update --idle`, which does not wake the coordinator; `--idle` is for outside
+waits such as reviews or CI.
 
 Never:
 
