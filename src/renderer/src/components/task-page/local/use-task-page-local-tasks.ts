@@ -24,7 +24,11 @@ export function useTaskPageLocalTasks(groups: Pick<TaskPageGroups, 'taskPage' | 
   )
   const projectOfRepo = (repoId: string | null | undefined) =>
     repoId ? projects.find((project) => project.sourceRepoIds.includes(repoId)) : undefined
+  const editedProject = localTaskEditor.open
+    ? projects.find((project) => project.id === localTaskEditor.projectId)
+    : undefined
   const localTaskProject =
+    editedProject ??
     projects.find((project) => project.id === pickedProjectId) ??
     projectOfRepo(preselectedRepoId) ??
     projectOfRepo(activeRepoId) ??
@@ -39,11 +43,9 @@ export function useTaskPageLocalTasks(groups: Pick<TaskPageGroups, 'taskPage' | 
     localTaskProjects,
     localTaskProject,
     setLocalTaskProjectId,
-    // Closed once another project shows: saving would write this project's task to that one.
-    localTaskEditor: {
-      ...localTaskEditor,
-      open: localTaskEditor.open && localTaskEditor.projectId === localTaskProject?.id
-    },
+    localTaskEditor,
+    /** Another project shows by then, and saving would write this task to that one. */
+    localTaskEditorProjectGone: localTaskEditor.open && !editedProject,
     openLocalTaskEditor: (task: LocalTask | null) =>
       setLocalTaskEditor({ open: true, task, projectId: localTaskProject?.id ?? null }),
     closeLocalTaskEditor: () => setLocalTaskEditor((editor) => ({ ...editor, open: false }))

@@ -92,7 +92,8 @@ export function copyLocalTasksToProject(
   saved: unknown,
   source: { saved: unknown; fromProjectId: string; toProjectId: string }
 ): unknown {
-  if (!isPlainRecord(source.saved) || !Object.hasOwn(source.saved, source.fromProjectId)) {
+  const sourceBuckets = readLocalTaskBuckets(source.saved)
+  if (!Object.hasOwn(sourceBuckets, source.fromProjectId)) {
     return saved
   }
   const buckets = readLocalTaskBuckets(saved)
@@ -101,9 +102,9 @@ export function copyLocalTasksToProject(
     [source.toProjectId]: Object.hasOwn(buckets, source.toProjectId)
       ? mergeLocalTaskBuckets(
           readLocalTaskBucket(buckets, source.toProjectId),
-          readLocalTaskBucket(source.saved, source.fromProjectId)
+          readLocalTaskBucket(sourceBuckets, source.fromProjectId)
         )
-      : source.saved[source.fromProjectId]
+      : sourceBuckets[source.fromProjectId]
   }
 }
 

@@ -54,9 +54,16 @@ function LocalTaskForm({
   setSaving
 }: Props & { saving: boolean; setSaving: (saving: boolean) => void }): React.JSX.Element {
   const t = useTranslate()
-  const { localTaskEditor, localTaskProject, closeLocalTaskEditor, createTask, updateTask } =
-    groups.localTasks
+  const {
+    localTaskEditor,
+    localTaskEditorProjectGone,
+    localTaskProject,
+    closeLocalTaskEditor,
+    createTask,
+    updateTask
+  } = groups.localTasks
   const [task] = useState(localTaskEditor.task)
+  const [projectName] = useState(localTaskProject?.displayName)
   const [title, setTitle] = useState(task?.title ?? '')
   const [description, setDescription] = useState(task?.description ?? '')
   const [status, setStatus] = useState(task?.status ?? 'todo')
@@ -65,6 +72,15 @@ function LocalTaskForm({
 
   const submit = async (): Promise<void> => {
     if (saving || !titleField.validate()) {
+      return
+    }
+    if (localTaskEditorProjectGone) {
+      setError(
+        t(
+          'auto.components.TaskPage.localProjectGone',
+          'This project is no longer available. The task was not saved.'
+        )
+      )
       return
     }
     setSaving(true)
@@ -104,7 +120,7 @@ function LocalTaskForm({
             ? t('auto.components.TaskPage.localEditTitle', 'Edit local task')
             : t('auto.components.TaskPage.localNewTask', 'New local task')}
         </DialogTitle>
-        <DialogDescription>{localTaskProject?.displayName}</DialogDescription>
+        <DialogDescription>{projectName}</DialogDescription>
       </DialogHeader>
       <div className="space-y-1.5">
         <Label htmlFor="local-task-title" variant="dialog-field">

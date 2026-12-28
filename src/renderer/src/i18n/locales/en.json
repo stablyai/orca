@@ -6256,6 +6256,7 @@
         "localEmptyDescription": "Tasks for {{project}} are saved on this computer. No account needed.",
         "localNewTask": "New local task",
         "localTaskMissing": "This task no longer exists.",
+        "localProjectGone": "This project is no longer available. The task was not saved.",
         "localSaveFailed": "Couldn’t save the task. Try again.",
         "localEditTitle": "Edit local task",
         "localTitleLabel": "Title",

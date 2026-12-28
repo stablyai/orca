@@ -119,6 +119,7 @@ describe('LocalTaskPersistence', () => {
   })
 
   it.each([
+    ['the source profile', { b: { tasks: [] } }, null],
     ['the target profile', null, { a: { tasks: [] } }],
     ['the target project', { b: { tasks: 'unreadable' } }, { a: { tasks: [] } }],
     ['the moved project', { b: { tasks: [] } }, { a: { tasks: 'unreadable' } }]
