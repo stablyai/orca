@@ -2,6 +2,7 @@
 // Delivery; a plain check returns it with the Run's mail, as the pointer it was woken by names no Run.
 import type { MessageRow, MessageType } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { formatMessageBanner } from '../../../../orchestration/mailbox/formatting/message-formatting'
@@ -51,8 +52,8 @@ export async function withOwnDirectMail(args: {
   reconciliation: CheckMailReconciliation
   revalidate: () => void
   record: ((receipt: unknown) => void) | undefined
-  result: unknown
-}): Promise<unknown> {
+  result: OrchestrationCheckResult
+}): Promise<OrchestrationCheckResult> {
   const { db } = args
   const readerSessionId = args.reader?.sessionId
   const audience = resolveCheckMailAudience(args.runtime, readerSessionId)
