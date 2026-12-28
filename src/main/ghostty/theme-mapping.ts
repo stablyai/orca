@@ -99,10 +99,17 @@ function ghosttyThemeTerminalColors(overrides: TerminalColorOverrides): Terminal
   })
 }
 
-function hasSamePalette(terminal: TerminalColorOverrides, builtIn: unknown): boolean {
+function hasSamePalette(
+  terminal: TerminalColorOverrides,
+  overrides: TerminalColorOverrides,
+  builtIn: unknown
+): boolean {
   const builtInColors = normalizeTerminalColorOverrides(builtIn)
-  return (['background', 'foreground', ...TERMINAL_ANSI_COLOR_KEYS] as const).every(
-    (key) => terminal[key] === builtInColors[key]
+  const required = ['background', 'foreground', ...TERMINAL_ANSI_COLOR_KEYS] as const
+  const optional = ['cursor', 'cursorAccent', 'selectionBackground', 'selectionForeground'] as const
+  return (
+    required.every((key) => terminal[key] === builtInColors[key]) &&
+    optional.every((key) => overrides[key] === undefined || terminal[key] === builtInColors[key])
   )
 }
 
@@ -145,10 +152,11 @@ async function resolveTheme(
   }
 
   const themeDiff = mapGhosttyToOrca(colors).diff
-  const terminal = ghosttyThemeTerminalColors(themeDiff.terminalColorOverrides ?? {})
+  const overrides = themeDiff.terminalColorOverrides ?? {}
+  const terminal = ghosttyThemeTerminalColors(overrides)
   const dividerColor = themeDiff.terminalDividerColorDark
   // A Ghostty theme Orca already ships selects the built-in instead of adding a same-named duplicate.
-  if (builtIn && hasSamePalette(terminal, TERMINAL_THEME_CATALOG[builtIn])) {
+  if (builtIn && hasSamePalette(terminal, overrides, TERMINAL_THEME_CATALOG[builtIn])) {
     return { selection: builtIn, name: builtIn, dividerColor }
   }
   const fileName = normalizeTerminalThemeName(ghosttyThemeFileName(themeName))
