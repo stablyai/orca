@@ -1,3 +1,4 @@
+import module from 'node:module'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
@@ -29,8 +30,12 @@ import type { DesktopBackendRuntimeHost } from './backend-runtime-host'
 import type { UsageWorktreeCatalog } from '../usage/usage-store-host'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
-import { stripInternalCompileCacheEnv } from '../../shared/runtime/internal-compile-cache-env'
+import {
+  INTERNAL_COMPILE_CACHE_SENTINEL,
+  stripInternalCompileCacheEnv
+} from '../../shared/runtime/internal-compile-cache-env'
 import { classifyBackendStartupError } from '../bun-runtime/bun-aot-circuit-breaker'
+import { seedCoreCompileCache } from './core-compile-cache'
 import { DESKTOP_OWNER_POLL_MS, watchDesktopOwner } from './backend-desktop-owner-watch'
 
 declare const __ORCA_DESKTOP_AOT_USAGE_ONLY__: boolean | undefined
@@ -38,6 +43,7 @@ declare const __ORCA_DESKTOP_AOT_USAGE_ONLY__: boolean | undefined
 // A fatal V8 trap must crash, never spin on a JS fault-signal listener.
 installFatalSignalListenerGuard()
 stripElectronJsFlagsFromExecArgv()
+const inheritedCache = process.env[INTERNAL_COMPILE_CACHE_SENTINEL] === '1'
 stripInternalCompileCacheEnv()
 dropE2eSpawnLogOutsideE2e()
 clearWindowsStdHandleInheritance()
@@ -216,6 +222,9 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
           typeof __ORCA_DESKTOP_AOT_USAGE_ONLY__ !== 'boolean' ||
           !__ORCA_DESKTOP_AOT_USAGE_ONLY__
         ) {
+          if (inheritedCache && config.isPackaged && process.parentPort) {
+            await seedCoreCompileCache().catch(() => {})
+          }
           const { startDesktopBackendRuntimeHost } = await import('./backend-runtime-host')
           runtimeHost = await startDesktopBackendRuntimeHost({
             config,
@@ -313,3 +322,25 @@ parent.on('message', (event) => {
 })
 process.on('SIGTERM', requestStop)
 process.on('SIGINT', requestStop)
+
+if (
+  (typeof __ORCA_DESKTOP_AOT_USAGE_ONLY__ !== 'boolean' || !__ORCA_DESKTOP_AOT_USAGE_ONLY__) &&
+  process.parentPort &&
+  process.env.ORCA_GENERATE_COMPILE_CACHE === '1' &&
+  process.argv.includes('--generate-core-cache')
+) {
+  clearTimeout(bootstrapDeadline)
+  module.enableCompileCache({
+    directory: join(process.resourcesPath, 'node-compile-cache', 'core'),
+    portable: true
+  })
+  void import('./backend-runtime-host')
+    .then(() => {
+      module.flushCompileCache()
+      process.exit(0)
+    })
+    .catch((error: unknown) => {
+      console.error(error)
+      process.exit(1)
+    })
+}

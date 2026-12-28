@@ -1,10 +1,11 @@
-import { app } from 'electron'
+import { app, utilityProcess } from 'electron'
 import type { Dirent } from 'node:fs'
 import { lstat, lutimes, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import module, { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { crc32 } from 'node:zlib'
+import { INTERNAL_COMPILE_CACHE_SENTINEL } from '#shared/runtime/internal-compile-cache-env'
 import { ORCA_APP_ID } from '#shared/remote-runtime/orcad-distribution/local-build-compatibility'
 import { enableLinearRegexpFallback } from './chromium-policy/linear-regexp-fallback'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
@@ -14,8 +15,8 @@ export const MAIN_COMPILE_CACHE_GENERATE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
 export const MAIN_COMPILE_CACHE_READY_MARKER = '.ready'
 export const MAIN_COMPILE_CACHE_LAZY_PREFIX = 'main-lazy-'
 const MAIN_COMPILE_CACHE_GENERATE_TIMEOUT_MS = 60_000
-const MACOS_COMPILE_CACHE_PRUNE_FALLBACK_MS = 30_000
-const MACOS_COMPILE_CACHE_STALE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+const COMPILE_CACHE_PRUNE_FALLBACK_MS = 30_000
+const COMPILE_CACHE_STALE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
 type CompileCacheGenerateApi = {
   getCompileCacheDir?: () => string | undefined
@@ -47,7 +48,15 @@ export async function pruneStaleMacMainCompileCaches(
   if (!homeDir || !isSafeVersionSegment(currentVersion)) {
     return
   }
-  const cacheRoot = resolve(resolveMacMainCompileCacheRoot(homeDir))
+  await pruneStaleCompileCaches(resolveMacMainCompileCacheRoot(homeDir), currentVersion, options)
+}
+
+async function pruneStaleCompileCaches(
+  root: string,
+  currentVersion: string,
+  options: { nowMs?: number; maxAgeMs?: number } = {}
+): Promise<void> {
+  const cacheRoot = resolve(root)
   let realCacheRoot: string
   try {
     const stat = await lstat(cacheRoot)
@@ -59,7 +68,7 @@ export async function pruneStaleMacMainCompileCaches(
     return
   }
   const nowMs = options.nowMs ?? Date.now()
-  const maxAgeMs = options.maxAgeMs ?? MACOS_COMPILE_CACHE_STALE_MAX_AGE_MS
+  const maxAgeMs = options.maxAgeMs ?? COMPILE_CACHE_STALE_MAX_AGE_MS
   const currentTarget = resolve(realCacheRoot, currentVersion)
   if (dirname(currentTarget) === realCacheRoot && isPathInside(realCacheRoot, currentTarget)) {
     try {
@@ -123,7 +132,7 @@ export function scheduleMacMainCompileCachePrune(
   const prune = options.prune ?? (() => pruneStaleMacMainCompileCaches())
   schedule(() => {
     void prune().catch(() => {})
-  }, options.fallbackMs ?? MACOS_COMPILE_CACHE_PRUNE_FALLBACK_MS)
+  }, options.fallbackMs ?? COMPILE_CACHE_PRUNE_FALLBACK_MS)
   return true
 }
 
@@ -139,6 +148,102 @@ function isPathInside(
   const child = ignoreCase ? resolve(childPath).toLowerCase() : resolve(childPath)
   const rel = relative(parent, child)
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
+}
+
+export const CORE_V8_FLAGS = '--js-flags=--max-semi-space-size=8'
+
+export function coreCompileCacheEnv(): { env?: NodeJS.ProcessEnv } {
+  if (process.env.NODE_COMPILE_CACHE || process.env.NODE_DISABLE_COMPILE_CACHE) {
+    return {}
+  }
+  let directory: string
+  if (!app.isPackaged) {
+    const active = module.getCompileCacheDir?.()
+    if (!active) {
+      return {}
+    }
+    directory = join(dirname(active), 'core')
+  } else {
+    const version = app.getVersion().trim()
+    if (!isSafeVersionSegment(version)) {
+      return {}
+    }
+    const root =
+      process.platform === 'darwin'
+        ? resolveMacMainCompileCacheRoot()
+        : join(app.getPath('userData'), MAIN_COMPILE_CACHE_DIRNAME)
+    directory = join(root, version, 'core')
+    if (process.platform !== 'darwin') {
+      runAfterFirstWindowShown(() => {
+        void pruneStaleCompileCaches(root, version).catch(() => {})
+      }, COMPILE_CACHE_PRUNE_FALLBACK_MS)
+    }
+  }
+  return {
+    env: {
+      ...process.env,
+      NODE_COMPILE_CACHE: directory,
+      NODE_COMPILE_CACHE_PORTABLE: '1',
+      [INTERNAL_COMPILE_CACHE_SENTINEL]: '1'
+    }
+  }
+}
+
+async function generateCoreCompileCache(mainDir: string, cacheDir: string): Promise<void> {
+  const directory = join(cacheDir, 'core')
+  await new Promise<void>((resolve, reject) => {
+    const child = utilityProcess.fork(
+      join(mainDir, 'backend-entry.js'),
+      ['--generate-core-cache'],
+      {
+        execArgv: [CORE_V8_FLAGS]
+      }
+    )
+    child.once('exit', (code) => {
+      if (code === 0) {
+        resolve()
+      } else {
+        reject(new Error(`Core cache generation exited with ${code}`))
+      }
+    })
+  })
+  const tag = (await readdir(directory, { withFileTypes: true })).find((entry) =>
+    entry.isDirectory()
+  )?.name
+  if (!tag) {
+    throw new Error('Missing core compile cache')
+  }
+  const chunks = join(mainDir, 'chunks')
+  const files = (await readdir(chunks))
+    .filter((name) => name.endsWith('.js'))
+    .map((name) => join(chunks, name))
+  const runtime = files.find((file) => basename(file).startsWith('packed-backend-runtime-'))
+  if (!runtime) {
+    throw new Error('Missing core runtime chunk')
+  }
+  await writeCompileCacheManifest(join(directory, tag), dirname(cacheDir), files, runtime)
+  await writeFile(join(directory, MAIN_COMPILE_CACHE_READY_MARKER), '')
+}
+
+async function writeCompileCacheManifest(
+  activeDir: string,
+  resources: string,
+  files: string[],
+  runtimeFile: string
+): Promise<void> {
+  const flushedFiles = new Set(await readdir(activeDir))
+  const cjsSeed = crc32(Buffer.from([0]))
+  const entries = files.flatMap((file) => {
+    const key = crc32(relative(activeDir, file), cjsSeed).toString(16).padStart(8, '0')
+    return flushedFiles.has(key) ? [{ module: relative(resources, file), file: key }] : []
+  })
+  if (!entries.some((entry) => entry.module === relative(resources, runtimeFile))) {
+    throw new Error(`Missing portable cache entry for ${basename(runtimeFile)}`)
+  }
+  await writeFile(
+    join(dirname(activeDir), 'manifest.json'),
+    JSON.stringify({ tag: basename(activeDir), entries })
+  )
 }
 
 export async function generateMainCompileCache(options: {
@@ -188,22 +293,7 @@ export async function generateMainCompileCache(options: {
       runtimeFile,
       ...entries.filter((name) => name.endsWith('.js')).map((name) => join(chunksDir, name))
     ]
-    const flushedFiles = new Set(
-      cacheEntries.filter((entry) => entry.isFile()).map(({ name }) => name)
-    )
-    // Match Node's portable CommonJS key against the cache produced by this packaged runtime.
-    const cjsSeed = crc32(Buffer.from([0]))
-    const manifestEntries = mainFiles.flatMap((file) => {
-      const key = crc32(relative(activeDir, file), cjsSeed).toString(16).padStart(8, '0')
-      return flushedFiles.has(key) ? [{ module: relative(resources, file), file: key }] : []
-    })
-    if (!manifestEntries.some((entry) => entry.module === relative(resources, runtimeFile))) {
-      throw new Error('Packaged Node did not produce the expected portable key for main-runtime.js')
-    }
-    await writeFile(
-      join(cacheDir, 'manifest.json'),
-      JSON.stringify({ tag: basename(activeDir), entries: manifestEntries })
-    )
+    await writeCompileCacheManifest(activeDir, resources, mainFiles, runtimeFile)
   }
   const writeReadyMarker = options.writeReadyMarker ?? ((filePath) => writeFile(filePath, ''))
   await writeReadyMarker(join(cacheDir, MAIN_COMPILE_CACHE_READY_MARKER))
@@ -259,7 +349,13 @@ export function runMainCompileCacheGenerationPreflight(
     finish(1)
   }, timeoutMs)
   const whenReady = options.whenReady ?? (() => app.whenReady())
-  const generate = options.generate ?? ((dir) => generateMainCompileCache({ mainDir: dir }))
+  const generate =
+    options.generate ??
+    (async (dir) => {
+      const count = await generateMainCompileCache({ mainDir: dir })
+      await generateCoreCompileCache(dir, resolvePackagedMainCompileCacheDir(dir))
+      return count
+    })
   void whenReady()
     .then(async () => {
       await generate(mainDir)
