@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Fleet-scale perf gate: OLD vs NEW on a ~1,900-workspace synthetic profile. Usage: docs/readme/fleet-perf-gate.md.
 import { _electron as electron } from '@stablyai/playwright-test'
+import { startClocks, checkFrames } from './fleet-gate-clocks.mjs'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-import os from 'node:os'
+import { startMachineWatcher } from './fleet-gate-orca-process-census.mjs'
 import path from 'node:path'
 import { buildCounterbalancedSchedule } from '../measurement/counterbalanced-benchmark-schedule.mjs'
 import { CACHE_ROOT, ensureBuild, git, pruneCache, resolveCommit } from './fleet-gate-builds.mjs'
@@ -20,22 +21,25 @@ import {
   removeRunDir
 } from './fleet-gate-run-dirs.mjs'
 import { startVirtualDisplay } from './fleet-gate-display.mjs'
-import { buildLaunchArgs, readProvenMode, waitForAppWindow } from './fleet-gate-app-ready.mjs'
-import { checkNoLoadFrameRate, recordStartClock } from './fleet-gate-clocks.mjs'
+import { launchArgs, waitForAppWindow } from './fleet-gate-app-ready.mjs'
 import { NEW_ONLY_SCENARIOS, parseArgs } from './fleet-gate-args.mjs'
 import { hotPathChanges, isHotPath } from './fleet-gate-hot-paths.mjs'
 import { installMainProbeIn, resetMainProbe, snapshotMainProbe } from './fleet-gate-main-probe.mjs'
 import { installRendererProbe } from './fleet-gate-renderer-probe.mjs'
-import {
-  describeMachineClass,
-  loadFloorsFile,
-  precheckFloorsFile,
-  writeGateArtifacts
-} from './fleet-gate-report.mjs'
-import { startMachineWatcher } from './fleet-gate-orca-process-census.mjs'
+import { burstRows, pairedRows, compareRuns, formatTable } from './fleet-gate-report.mjs'
 import { appMemorySoakIfAsked, appMemorySoakRows } from './fleet-gate-app-memory-soak.mjs'
 import { chatMemoryOnce, chatMemoryRows } from './fleet-gate-chat-memory.mjs'
-import { burstOnce, writeClaudeStub } from './fleet-gate-launch-burst.mjs'
+import {
+  BURST_CHATS,
+  continueAfterRestart,
+  countLaunches,
+  countOwnershipRefusals,
+  createChatBurst,
+  startCpuLoad,
+  pointClaudeAtStub,
+  waitForLaunches,
+  writeClaudeStub
+} from './fleet-gate-launch-burst.mjs'
 import {
   closeStartupDialogs,
   measureScenarioWindow,
@@ -123,14 +127,19 @@ function isolatedEnv(runDir, userDataDir) {
 }
 
 /** Stops a copy's daemons and proves them gone; a failed ps never counts, so the copy's record stays. */
-const daemonsStopped = (userDataDir) =>
-  stopCopyDaemons(userDataDir)
-    .then(() => daemonsGone(userDataDir))
-    .catch(() => false)
+async function daemonsStopped(userDataDir) {
+  try {
+    await stopCopyDaemons(userDataDir)
+    return await daemonsGone(userDataDir)
+  } catch {
+    return false
+  }
+}
 
 /** Launches one hidden copy on userDataDir; close() quits it (gracefully first) and is safe to call twice. */
 async function launchCopy(opts) {
   const { buildDir, runDir, userDataDir, extraEnv = {} } = opts
+  let cdp
   if (stopping) {
     throw new Error('gate is stopping')
   }
@@ -138,12 +147,12 @@ async function launchCopy(opts) {
   // Counted until its close is registered, so a stop signal waits for a copy that is still starting.
   launchesInFlight += 1
   const launchRecord = recordCopyLaunch(runDir, userDataDir)
-  const spawnEpoch = performance.timeOrigin + performance.now()
+  const spawn = performance.timeOrigin + performance.now()
   let app
   try {
     app = await electron.launch({
       executablePath,
-      args: [launchRecord.arg, ...buildLaunchArgs(buildDir, virtualDisplay)],
+      args: [launchRecord.arg, ...launchArgs(buildDir, virtualDisplay)],
       env: { ...isolatedEnv(runDir, userDataDir), ...extraEnv },
       timeout: 180_000
     })
@@ -169,7 +178,6 @@ async function launchCopy(opts) {
     stderrTail.push(...text.split('\n').filter(Boolean))
     stderrTail.splice(0, Math.max(0, stderrTail.length - 40))
   })
-  let stopScreencast = null
   let closing = null
   // Every caller, including a stop signal arriving mid-close, waits for the same full close.
   const close = () => {
@@ -177,7 +185,7 @@ async function launchCopy(opts) {
     return closing
   }
   const closeOnce = async () => {
-    await stopScreencast?.().catch(() => {})
+    await cdp?.detach().catch(() => {})
     await Promise.race([
       app.close().catch(() => {}),
       new Promise((resolve) => setTimeout(resolve, 30_000))
@@ -194,19 +202,95 @@ async function launchCopy(opts) {
   liveCleanups.add(close)
   launchesInFlight -= 1
   try {
-    const ready = await waitForAppWindow(app, { ...opts, stderrTail, spawnEpoch })
-    stopScreencast = ready.stopScreencast
-    return {
-      app,
-      page: ready.page,
-      startTiming: ready.startTiming,
-      close,
-      ownershipText: () => ownershipText
+    if (opts.result) {
+      cdp = await startClocks(app, opts.result, spawn)
     }
+    const page = await waitForAppWindow(app, { ...opts, stderrTail })
+    return { app, page, close, ownershipText: () => ownershipText }
   } catch (error) {
     await close()
     throw error
   }
+}
+
+/** Quit with chats mid-turn, restart under load and continue them all, then a cold burst: every launch must start. */
+async function burstOnce({ arm, sha, buildDir, seedDir, runDir, outDir, repoRoot, minWorkspaces }) {
+  const userDataDir = path.join(runDir, 'user-data')
+  copyProfile(seedDir, userDataDir)
+  const stub = writeClaudeStub(path.join(runDir, 'stub'), repoRoot)
+  const extraEnv = {
+    PATH: [path.dirname(stub.command), process.env.PATH ?? ''].join(path.delimiter)
+  }
+  const label = `burst-${arm}-${sha.slice(0, 11)}`
+  const copy = (suffix) =>
+    launchCopy({ buildDir, runDir, userDataDir, label: `${label}-${suffix}`, outDir, extraEnv })
+  const result = { arm, sha, incomplete: [] }
+  let stderrOwnership = ''
+  const first = await copy('mid-turn')
+  try {
+    const { workspaces } = await readFleetCensus(first.page)
+    if (minWorkspaces && !(workspaces >= minWorkspaces)) {
+      result.incomplete.push(
+        `burst fleet loaded ${String(workspaces)} of ${String(minWorkspaces)} workspaces`
+      )
+    }
+    await pointClaudeAtStub(first.page, stub.command)
+    // The stub keeps a prompt containing "slow" running until interrupted, so these chats quit mid-turn.
+    result.midTurn = await createChatBurst(first.page, BURST_CHATS, 0, 'slow fleet gate turn')
+    result.midTurnLaunched = await waitForLaunches(stub.launchLog, result.midTurn.sessionIds.length)
+    await new Promise((resolve) => setTimeout(resolve, 3_000))
+  } finally {
+    stderrOwnership += first.ownershipText()
+    await first.close()
+  }
+  const stopLoad = startCpuLoad(repoRoot, recordHelperLaunch(gateRunDir))
+  liveCleanups.add(stopLoad)
+  try {
+    const second = await copy('restart')
+    try {
+      const before = countLaunches(stub.launchLog)
+      result.continuation = await continueAfterRestart(second.page, result.midTurn.sessionIds)
+      const expected = result.continuation.offered
+      result.continuationLaunched =
+        (await waitForLaunches(stub.launchLog, before + expected)) - before
+      const coldBefore = countLaunches(stub.launchLog)
+      result.cold = await createChatBurst(
+        second.page,
+        BURST_CHATS,
+        BURST_CHATS,
+        'fleet gate cold turn'
+      )
+      result.coldLaunched =
+        (await waitForLaunches(stub.launchLog, coldBefore + result.cold.sessionIds.length)) -
+        coldBefore
+    } finally {
+      stderrOwnership += second.ownershipText()
+      await second.close()
+    }
+  } finally {
+    const earlyExits = stopLoad()
+    liveCleanups.delete(stopLoad)
+    if (earlyExits > 0) {
+      result.incomplete.push(
+        `${String(earlyExits)} CPU-load worker(s) exited before the burst ended`
+      )
+    }
+  }
+  for (const [phase, batch] of [
+    ['mid-turn', result.midTurn],
+    ['cold', result.cold]
+  ]) {
+    if (batch?.requested !== BURST_CHATS) {
+      result.undersizedPhases = [...(result.undersizedPhases ?? []), phase]
+      result.incomplete.push(
+        `${phase} burst found ${String(batch?.requested)} of ${String(BURST_CHATS)} workspaces`
+      )
+    }
+  }
+  result.ownershipRefusals = countOwnershipRefusals(stderrOwnership, userDataDir)
+  removeRunDir(runDir)
+  console.log(`[fleet-gate] ${label}: ${JSON.stringify(result)}`)
+  return result
 }
 
 /** A seed made by the OLD build, so NEW only ever opens it forward, as an upgrade would. */
@@ -247,71 +331,30 @@ async function seedUnderLock({ seedsDir, seedDir, oldSha, oldBuild, outDir }) {
   }
 }
 
-async function measureOnce({
-  arm,
-  pairIndex,
-  mode = null,
-  hasModes = false,
-  sha,
-  buildDir,
-  seedDir,
-  options,
-  runDir,
-  outDir,
-  repoRoot
-}) {
+async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDir, repoRoot }) {
   const userDataDir = path.join(runDir, 'user-data')
   copyProfile(seedDir, userDataDir)
-  const needsStub =
-    options.scenarios.includes('combined-load') || options.scenarios.includes('chat-open')
-  const stub = needsStub ? writeClaudeStub(path.join(runDir, 'stub'), repoRoot) : null
-  const extraEnv = {
-    ...(stub
-      ? { PATH: [path.dirname(stub.command), process.env.PATH ?? ''].join(path.delimiter) }
-      : {}),
-    ...(mode ? { ORCA_DESKTOP_CORE_OWNER: mode } : {})
+  const stub = options.scenarios.some((n) => ['combined-load', 'chat-open'].includes(n))
+    ? writeClaudeStub(path.join(runDir, 'stub'), repoRoot)
+    : null
+  const extraEnv = stub
+    ? { PATH: [path.dirname(stub.command), process.env.PATH ?? ''].join(path.delimiter) }
+    : {}
+  const mode = options[`${arm}Mode`]
+  if (mode) {
+    extraEnv.ORCA_DESKTOP_CORE_OWNER = mode
   }
-  const result = {
-    arm,
-    pair: pairIndex,
-    sha,
-    mode: null,
-    start: null,
-    frameRate: null,
-    windows: {},
-    census: null,
-    machine: null,
-    notes: [],
-    incomplete: []
-  }
-  const label = mode ? `${arm}-${mode}-${sha.slice(0, 11)}` : `${arm}-${sha.slice(0, 11)}`
-  const stopMachine = hasModes ? startMachineWatcher(path.join(runDir, 'home'), os) : null
-  const { app, page, startTiming, close } = await launchCopy({
-    buildDir,
-    runDir,
-    userDataDir,
-    label,
-    outDir,
-    extraEnv,
-    enableScreencast: true,
-    measureStart: Boolean(mode)
-  })
+  const result = { arm, sha, mode, windows: {}, census: null, notes: [], incomplete: [] }
+  const label = `${arm}-${sha.slice(0, 11)}`
+  const copy = { buildDir, runDir, userDataDir, label, outDir, extraEnv, result }
+  const { app, page, close } = await launchCopy(copy)
+  const stopMachine = mode && startMachineWatcher()
   try {
-    if (mode) {
-      recordStartClock(result, startTiming)
-      const appliedOwner = await readProvenMode(page)
-      result.mode = appliedOwner
-      if (appliedOwner !== mode) {
-        throw new Error(
-          `${label}: expected desktopCoreOwner ${mode}, got ${String(appliedOwner ?? 'unavailable')}`
-        )
-      }
-    }
     const probeState = await installMainProbeIn(app)
     if (probeState === 'installed-without-invoke') {
       result.incomplete.push('main probe could not count invoke(): R→M would miss requests')
     }
-    const renderer = await installRendererProbe(page, { rawMetrics: hasModes })
+    const renderer = await installRendererProbe(page)
     result.storeBreakpoints = renderer.breakpoints
     result.storeMeasured = renderer.storeMeasured
     if (!result.storeMeasured) {
@@ -320,11 +363,7 @@ async function measureOnce({
     const storeStatus = result.storeMeasured
       ? `${renderer.breakpoints} store breakpoint(s)`
       : 'store probe unavailable'
-    const modeTag = result.mode ? ` mode=${result.mode};` : ''
-    console.log(
-      `[fleet-gate] ${label} up;${modeTag} ${storeStatus}; settling ${options.settleMs / 1000}s`
-    )
-    await page.setViewportSize({ width: 1600, height: 1000 }).catch(() => {})
+    console.log(`[fleet-gate] ${label} up; ${storeStatus}; settling ${options.settleMs / 1000}s`)
     // Pinned twice: UI state may still be loading the first time, so only the post-settle result counts.
     await pinClassicWorktreeCards(page)
     const agents = await seedAgentStatuses({ page, userDataDir, count: AGENT_PANES })
@@ -349,8 +388,9 @@ async function measureOnce({
         )
       }
     }
-    // Prove ~60 frames/s without load before trusting any UI clock.
-    await checkNoLoadFrameRate(page, result, { label, enforce: Boolean(mode) })
+    if (mode) {
+      await checkFrames(page, result)
+    }
     await page.screenshot({ path: path.join(outDir, `${label}-${Date.now()}.png`) }).catch(() => {})
     for (const name of options.scenarios) {
       const windowMs = name === 'idle' ? options.idleWindowMs : options.windowMs
@@ -364,7 +404,6 @@ async function measureOnce({
         stub,
         renderer,
         storeMeasured: result.storeMeasured,
-        useWindowLoadChecks: hasModes,
         resetMainProbe,
         snapshotMainProbe
       })
@@ -388,38 +427,19 @@ async function measureOnce({
 
 async function main() {
   const options = parseArgs(process.argv.slice(2))
-  const hasModes = options.oldMode !== null || options.newMode !== null
-  const machineClass = describeMachineClass(os)
   const repoRoot = git(process.cwd(), ['rev-parse', '--show-toplevel'])
   const newSha = resolveCommit(repoRoot, options.new)
   const oldSha = options.old
     ? resolveCommit(repoRoot, options.old)
-    : hasModes
+    : options.oldMode
       ? newSha
       : git(repoRoot, ['merge-base', 'origin/main', newSha])
-  if (hasModes && oldSha !== newSha) {
-    throw new Error(
-      `--old (${oldSha.slice(0, 11)}) must match --new (${newSha.slice(0, 11)}) when --old-mode or --new-mode is set`
-    )
-  }
-  const floorsFile = options.floors ? loadFloorsFile(options.floors) : null
-  if (floorsFile) {
-    precheckFloorsFile(floorsFile, {
-      seedPath: options.seed,
-      seedReceipt: options.seed ? readSeedReceipt(options.seed) : null,
-      defaultSeedSize: {
-        workspaces: SEED_SHAPE.worktrees + SEED_SHAPE.folders,
-        chatTabs: SEED_SHAPE.chats,
-        terminalTabs: SEED_SHAPE.terminals
-      },
-      platform: process.platform,
-      machineClass,
-      pairs: options.runs
-    })
+  if (options.oldMode && oldSha !== newSha) {
+    throw new Error('Mode comparisons require the same commit')
   }
   // The two builds' trees, not merge-base semantics: release tags often sit on sibling branches.
   const hot = hotPathChanges(oldSha, newSha, repoRoot, isHotPath, true)
-  if (hot.length === 0 && !options.force && !hasModes) {
+  if (hot.length === 0 && !options.force && !options.oldMode) {
     console.log('skipped: no hot-path changes')
     return
   }
@@ -435,11 +455,7 @@ async function main() {
   }
   gateRunDir = createRunDir('gate')
   // Synchronous cache work comes first, before stop handlers exist, so a stop signal still ends it at once.
-  const oldBuild = ensureBuild(repoRoot, oldSha)
-  const builds = {
-    old: oldBuild,
-    new: newSha === oldSha ? oldBuild : ensureBuild(repoRoot, newSha)
-  }
+  const builds = { old: ensureBuild(repoRoot, oldSha), new: ensureBuild(repoRoot, newSha) }
   if (!options.seed) {
     ensureFleetCorpus(path.join(CACHE_ROOT, 'corpus'))
   }
@@ -447,18 +463,15 @@ async function main() {
   virtualDisplay = await startVirtualDisplay(recordHelperLaunch(gateRunDir))
   // Its bound is calibrated on Linux only; elsewhere ask for it with --scenarios and read the number.
   const chatMemoryDefault = process.platform === 'linux' ? ['chat-memory'] : []
-  // Without mode options the old command keeps its exact default scenarios and verdict.
-  const legacyWindowScenarios = Object.keys(SCENARIOS).filter((name) => name !== 'chat-open')
-  options.scenarios ??= hasModes
+  // Without a private display copies stay hidden and unpainted, so clicks and focus can't be driven.
+  const paired = virtualDisplay ? Object.keys(SCENARIOS) : ['idle', 'streaming']
+  options.scenarios ??= options.oldMode
     ? Object.keys(SCENARIOS)
-    : virtualDisplay
-      ? [...legacyWindowScenarios, 'burst', ...chatMemoryDefault]
-      : ['idle', 'streaming', 'burst', ...chatMemoryDefault]
+    : [...paired.filter((n) => n !== 'chat-open'), 'burst', ...chatMemoryDefault]
   const seed = options.seed
     ? { seedDir: options.seed, receipt: null }
     : await ensureSeed({ oldSha, oldBuild: builds.old, outDir })
   const shas = { old: oldSha, new: newSha }
-  const modes = { old: options.oldMode, new: options.newMode }
   const runs = []
   const schedule =
     options.runs === 1 ? [['old', 'new']] : buildCounterbalancedSchedule(options.runs, 'old', 'new')
@@ -466,18 +479,11 @@ async function main() {
   const windowScenarios = options.scenarios.filter((name) => !NEW_ONLY_SCENARIOS.includes(name))
   const bursts = []
   // Each run removes its own copy; the gate's folder (runsRoot) goes when the gate exits.
-  for (
-    let pairIndex = 0;
-    pairIndex < (windowScenarios.length > 0 ? schedule.length : 0);
-    pairIndex += 1
-  ) {
-    for (const arm of schedule[pairIndex]) {
+  for (const pair of windowScenarios.length > 0 ? schedule : []) {
+    for (const arm of pair) {
       runs.push(
         await measureOnce({
           arm,
-          pairIndex,
-          mode: modes[arm],
-          hasModes,
           sha: shas[arm],
           buildDir: builds[arm],
           seedDir: seed.seedDir,
@@ -503,9 +509,6 @@ async function main() {
   if (options.scenarios.includes('burst')) {
     bursts.push(
       await burstOnce({
-        launchCopy,
-        liveCleanups,
-        recordHelper: () => recordHelperLaunch(gateRunDir),
         arm: 'new',
         sha: shas.new,
         buildDir: builds.new,
@@ -548,26 +551,44 @@ async function main() {
     options,
     runsRoot
   })
-  const { text, result, stem } = writeGateArtifacts({
-    oldSha,
-    newSha,
-    modes,
-    hasModes,
-    options,
-    windowScenarios,
-    floorsFile,
-    runs,
-    bursts,
-    chatMemory,
-    soak,
-    extraRows: [...chatMemoryRows(chatMemory), ...appMemorySoakRows(soak)],
-    seed,
-    hot,
-    machineClass,
-    platform: process.platform,
-    virtualDisplay,
-    outDir
-  })
+  const census = runs.find((entry) => entry.census)?.census
+  const notes = [...new Set(runs.flatMap((entry) => entry.notes))]
+  const incomplete = [
+    ...new Set(
+      [...runs, ...bursts, ...chatMemory, ...soak].flatMap((entry) =>
+        entry.incomplete.map((reason) => `${String(entry.arm)} ${String(reason)}`)
+      )
+    )
+  ]
+  for (const name of windowScenarios) {
+    const drivenNotes = [
+      ...new Set(runs.map((entry) => entry.windows[name]?.driven?.note).filter(Boolean))
+    ]
+    notes.push(`${name}: ${drivenNotes.join(' / ')}`)
+  }
+  const rows = options.oldMode
+    ? pairedRows(runs, windowScenarios, options, notes, incomplete)
+    : [
+        ...compareRuns(runs, windowScenarios),
+        ...burstRows(bursts),
+        ...chatMemoryRows(chatMemory),
+        ...appMemorySoakRows(soak)
+      ]
+  const header = [
+    `FLEET GATE  OLD ${oldSha.slice(0, 11)}  NEW ${newSha.slice(0, 11)}  ${windowScenarios.length > 0 ? `${String(options.runs)} runs each (alternating)` : 'NEW-only checks'}  ${process.platform} ${virtualDisplay ? 'Xvfb' : 'hidden window, no paint'}`,
+    `census (read back after settle): ${census ? `${String(census.workspaces)} workspaces, ${String(census.chatTabs)} chat tabs, ${String(census.terminalTabs)} terminal tabs, ${String(census.agentPanes)} agent panes` : 'n/a'}; seed ${seed.receipt ? `synthetic, built by ${String(seed.receipt.builtBy).slice(0, 11)}` : 'custom'}`,
+    `hot-path files: ${hot.length}${options.force && hot.length === 0 ? ' (forced)' : ''}`
+  ].join('\n')
+  const { text, result } = formatTable({ rows, header, notes, incomplete })
+  const stem = path.join(
+    outDir,
+    `fleet-gate-${oldSha.slice(0, 11)}-${newSha.slice(0, 11)}-${Date.now()}`
+  )
+  fs.writeFileSync(
+    `${stem}.json`,
+    `${JSON.stringify({ oldSha, newSha, result, hot, census, incomplete, runs, bursts, chatMemory, soak, rows }, null, 2)}\n`
+  )
+  fs.writeFileSync(`${stem}.txt`, `${text}\n`)
   console.log('=== FLEET GATE TABLE ===')
   console.log(text)
   console.log(`=== END FLEET GATE TABLE === (raw ${stem}.json)`)

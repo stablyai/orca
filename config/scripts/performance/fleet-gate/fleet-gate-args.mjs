@@ -102,16 +102,12 @@ export function parseArgs(argv) {
   if (!Number.isFinite(options.soakHours) || options.soakHours < 0.25 || options.soakHours > 12) {
     throw new Error('--soak-hours must be between 0.25 and 12')
   }
-  const validRuns = hasModes
-    ? Number.isInteger(options.runs) &&
-      (options.runs === 1 || (options.runs >= 2 && options.runs % 2 === 0))
-    : Number.isInteger(options.runs) && options.runs >= 2 && options.runs % 2 === 0
-  if (!validRuns) {
-    throw new Error(
-      hasModes
-        ? '--runs must be 1 or an even number of at least 2'
-        : '--runs must be an even number of at least 2'
-    )
+  const even = Number.isInteger(options.runs) && options.runs >= 2 && options.runs % 2 === 0
+  if (!even && !(hasModes && options.runs === 1)) {
+    throw new Error('--runs must be positive and even (or 1 for a mode smoke run)')
+  }
+  if (options.floors && options.writeFloors) {
+    throw new Error('Choose --floors or --write-floors')
   }
   if (options.scenarios?.length === 0) {
     throw new Error('--scenarios names no scenario')
@@ -123,15 +119,8 @@ export function parseArgs(argv) {
       )
     }
   }
-  if (hasModes) {
-    const unsupported = (options.scenarios ?? []).filter((name) =>
-      NEW_ONLY_SCENARIOS.includes(name)
-    )
-    if (unsupported.length > 0) {
-      throw new Error(
-        `--old-mode/--new-mode only run paired scenarios; unsupported: ${unsupported.join(', ')}`
-      )
-    }
+  if (hasModes && options.scenarios?.some((name) => NEW_ONLY_SCENARIOS.includes(name))) {
+    throw new Error('Mode comparisons require paired scenarios')
   }
   return options
 }

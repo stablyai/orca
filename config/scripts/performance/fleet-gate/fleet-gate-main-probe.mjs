@@ -272,16 +272,7 @@ function installMainProbe({ app, ipcMain, webContents }) {
         inByChannel: rows(state.in),
         stalls100: state.stalls100,
         stalls500: state.stalls500,
-        // Combine the 50 ms ticker with monitorEventLoopDelay (10 ms resolution) so a >50 ms block can't hide between ticks.
-        stallMaxMs:
-          Math.round(
-            Math.max(
-              state.stallMaxMs,
-              state.delay.count > 0 && Number.isFinite(state.delay.max)
-                ? Math.max(0, state.delay.max / 1e6 - 10)
-                : 0
-            ) * 10
-          ) / 10,
+        stallMaxMs: Math.max(state.stallMaxMs, state.delay.max / 1e6 - 10),
         loopDelayP99Ms: Math.round(state.delay.percentile(99) / 1e6),
         heapUsedMb: Math.round(process.memoryUsage().heapUsed / 1048576),
         mainCpuPct,
