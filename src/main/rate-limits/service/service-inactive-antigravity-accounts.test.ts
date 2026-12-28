@@ -375,7 +375,10 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
   })
 
   it('remembers saved accounts loaded only by listAccounts when the vault locks again', async () => {
-    const h = createHarness([active], active.credentials)
+    const h = locked()
+    await h.rateLimits.syncAntigravityAccountsSnapshot()
+    expect(h.service.savedAccounts.loaded).toBe(false)
+    h.setReadError(null)
     await h.service.listAccounts()
     expect(h.service.savedAccounts.loaded).toBe(true)
     h.setReadError(new Error('locked'))
