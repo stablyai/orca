@@ -5,7 +5,7 @@ import { WORKER_SETTLED_STATES } from '../../../../orchestration/terminal-author
 import {
   PeerRunCancelParams,
   type PeerRunCancelResult
-} from '../../../../../../shared/orchestration/remote-owned-wire'
+} from '#shared/orchestration/remote-owned-wire'
 import type { z } from 'zod'
 import { stopWorkerAndHelpers } from '../worker/worker-stop'
 

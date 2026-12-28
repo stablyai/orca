@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, LoaderCircle, X } from 'lucide-react'
+import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { jiraSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -7,8 +9,8 @@ import { JiraIssueAssigneeControl } from '@/components/task-page/jira/issue-work
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import { JiraIssueTransitionControl } from './jira-issue-transition-control'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
+import { useTranslate } from '@/i18n/use-translate'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import type {
   JiraIssue,
   JiraIssueUpdate,
@@ -21,15 +23,16 @@ export function JiraIssueWorkspaceHeader({
   displayed,
   issueLoading,
   onUse,
+  hasReachableBot,
   onClose
 }: {
   displayed: JiraIssue
   issueLoading: boolean
   onUse: (issue: JiraIssue) => void
+  hasReachableBot: boolean
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   // Label the site by host: siteName is the connected account's name and read as the last editor.
   const siteHost = URL.parse(displayed.url)?.host
   return (
@@ -40,21 +43,34 @@ export function JiraIssueWorkspaceHeader({
             <span className="font-mono">{displayed.key}</span>
             {siteHost ? <span>{siteHost}</span> : null}
             <span>{displayed.project.key}</span>
-            <span>{formatUiRelativeTimeFromDate(displayed.updatedAt, undefined, intlLocale)}</span>
+            <span>
+              <RelativeTimeLabel at={displayed.updatedAt} />
+            </span>
             {issueLoading ? <LoaderCircle className="size-3 animate-spin" /> : null}
           </div>
           <h2 className="mt-1 text-[20px] font-semibold leading-tight text-foreground">
             {displayed.title}
           </h2>
         </div>
-        <Button
-          onClick={() => onUse(displayed)}
-          className="hidden shrink-0 gap-2 sm:inline-flex"
-          size="sm"
+        <TaskStartSplit
+          size="icon-sm"
+          groupClassName="hidden shrink-0 sm:flex"
+          menuLabel={t('bots.sendTask.moreWorkspaceActions', 'More workspace actions')}
+          menu={
+            hasReachableBot ? (
+              <SendToBotMenuItem target={jiraSendTarget(displayed, 'detail')} />
+            ) : null
+          }
         >
-          {t('auto.components.JiraIssueWorkspace.2441be6f9f', 'Start workspace')}
-          <ArrowRight className="size-4" />
-        </Button>
+          <Button
+            onClick={() => onUse(displayed)}
+            className="hidden shrink-0 gap-2 sm:inline-flex"
+            size="sm"
+          >
+            {t('auto.components.JiraIssueWorkspace.2441be6f9f', 'Start workspace')}
+            <ArrowRight className="size-4" />
+          </Button>
+        </TaskStartSplit>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

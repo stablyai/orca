@@ -2,9 +2,10 @@
 // runs finish and Orca restarts, and the conversation still acts for the same people. Keyed by the
 // conversation's /clear root, so a cleared chat keeps it.
 import type Database from '../../../../sqlite/sync-database'
-import type {
-  AutomationTriggeredBy,
-  BotRequestAsker
+import {
+  OWNER_ACTS_FOR,
+  type AutomationTriggeredBy,
+  type BotRequestAsker
 } from '../../../../../shared/bots/access/bot-acts-for'
 
 export const BOT_CONVERSATION_ACTS_FOR_SCHEMA_SQL = `
@@ -79,16 +80,20 @@ export class BotConversationActsForStore {
     return this.listBotConversationActsFor([sessionId]).get(sessionId)
   }
 
-  /** Many conversations' records in one read, by session id; one without a record is absent. */
-  listBotConversationActsFor(sessionIds: readonly string[]): Map<string, BotConversationActsFor> {
+  /** Only work-person reads can treat a record for the owner alone as absent. */
+  listBotConversationActsFor(
+    sessionIds: readonly string[],
+    purpose?: 'work-person'
+  ): Map<string, BotConversationActsFor> {
     if (sessionIds.length === 0) {
       return new Map()
     }
+    const omit = purpose === 'work-person' ? JSON.stringify(OWNER_ACTS_FOR) : null
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema above pins every column as TEXT.
     const rows = this.db
       .prepare(`SELECT session_id, acts_for, triggered_by, list_holder, automation_id FROM bot_conversation_acts_for
-       WHERE session_id IN (SELECT value FROM json_each(?))`)
-      .all(JSON.stringify(sessionIds)) as ActsForRow[]
+       WHERE session_id IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR acts_for <> ?2)`)
+      .all(JSON.stringify(sessionIds), omit) as ActsForRow[]
     return new Map(rows.map((row) => [row.session_id, parseActsForRow(row)]))
   }
 

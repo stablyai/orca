@@ -14,10 +14,19 @@ import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environm
 export { editorModelSiblingTabs }
 
 /** Only overwrite grants disk-conflict consent; convert grants non-UTF-8 conversion consent. Other explicit saves remain guarded. */
-export type EditorSaveTrigger = 'autosave' | 'user' | 'convert' | 'restart' | 'overwrite'
+export type EditorSaveTrigger =
+  | 'autosave'
+  | 'stage'
+  | 'user'
+  | 'convert'
+  | 'restart'
+  | 'overwrite'
+  | 'overwrite-convert'
 
 /** Only written counts as saved; refusals return a reason and write errors reject. */
 export type EditorSaveResult = 'written' | 'blocked-stale' | 'not-utf8' | 'failed'
+
+export const EDITOR_NOT_SAVED_MESSAGE = "The file wasn't saved. Try saving again."
 
 export const EDITOR_STALE_SAVE_MESSAGE =
   'This file changed on disk since your edits. Use the banner to compare, reload, or overwrite.'
@@ -33,7 +42,7 @@ export type EditorSavePrecondition =
       allowMissing: boolean
       requireLosslessUtf8?: boolean
     }
-  | { kind: 'explicit-overwrite' }
+  | { kind: 'explicit-overwrite'; convertToUtf8: boolean }
   | { kind: 'blocked'; reason: 'no-baseline' }
 
 export type EditorSaveWrite = Exclude<EditorSavePrecondition, { kind: 'blocked' }>
@@ -65,24 +74,28 @@ export function setEditorDiskBaseline(
   return moved
 }
 
+/** Only a save the user asked for may bring a deleted file back. */
+export function mayRecreateDeletedFile(trigger: EditorSaveTrigger): boolean {
+  return trigger !== 'autosave' && trigger !== 'stage'
+}
+
 export function editorSavePrecondition(
   file: OpenFile,
   trigger: EditorSaveTrigger
 ): EditorSavePrecondition {
   // Only banner Overwrite grants consent to replace a known disk change.
-  if (trigger === 'overwrite') {
-    return { kind: 'explicit-overwrite' }
+  if (trigger === 'overwrite' || trigger === 'overwrite-convert') {
+    return { kind: 'explicit-overwrite', convertToUtf8: trigger === 'overwrite-convert' }
   }
   const baseline = file.lastKnownDiskSignature
   if (baseline === undefined) {
     return { kind: 'blocked', reason: 'no-baseline' }
   }
-  // Autosave must not resurrect deleted files; explicit saves may.
   return {
     kind: 'guarded',
     signature: baseline,
     decodeUtf16Bom: true,
-    allowMissing: trigger !== 'autosave',
+    allowMissing: mayRecreateDeletedFile(trigger),
     // Only confirmed conversion may replace bytes that failed UTF-8 decoding.
     requireLosslessUtf8: trigger !== 'convert'
   }
@@ -125,7 +138,8 @@ export function editorSaveGrant(
       target,
       context.worktreeId,
       file.filePath,
-      expectedEnvironmentPairingRevision
+      expectedEnvironmentPairingRevision,
+      true
     )
     // Why: refuse rather than mark the tab read-only, which would drop its draft from the session.
     if (restored.readOnly) {
@@ -134,6 +148,11 @@ export function editorSaveGrant(
     onRenewed(restored.grantId)
     return { grantId: restored.grantId, onRenewed, expectedEnvironmentPairingRevision }
   })()
+}
+
+/** Why the text, not the disk: U+FFFD stands for bytes the tab couldn't read, whatever the file holds now. */
+export function hasUnreadableText(content: string): boolean {
+  return content.includes('\uFFFD')
 }
 
 export function writeEditorSave(
@@ -145,6 +164,9 @@ export function writeEditorSave(
   beforeSend?: () => void,
   grant?: EditorSaveGrant | Promise<EditorSaveGrant>
 ): Promise<FileWriteResult> {
+  if (write.kind === 'explicit-overwrite' && !write.convertToUtf8 && hasUnreadableText(content)) {
+    return Promise.resolve({ ok: false, diskConflict: 'not-utf8' })
+  }
   const precondition =
     write.kind === 'guarded'
       ? {

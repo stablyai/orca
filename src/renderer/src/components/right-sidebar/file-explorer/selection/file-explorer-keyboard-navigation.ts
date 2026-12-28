@@ -114,6 +114,8 @@ export type NavigationContext = {
   rowProjection: FileExplorerRowProjection
   activeWorktreeId: string | null
   selectedNode: TreeNode | null
+  /** Row index before a move; the moved row is missing until its folder is read again. */
+  findMovedSelectionIndex: () => number | null
   isExpanded: (path: string) => boolean
   canToggleDirectories?: boolean
   findFocusedIndex: () => number | null
@@ -149,7 +151,11 @@ export function applyFileExplorerNavigation(ctx: NavigationContext, e: KeyboardE
   const focusedIndex = ctx.findFocusedIndex()
   const activePath = ctx.selectedNode?.path ?? null
   const activeIndex = activePath ? (ctx.rowProjection.getIndexByPath(activePath) ?? null) : null
-  const currentIndex = focusedIndex ?? activeIndex
+  // Left/Right act on the row itself, and the old place can now hold another row.
+  const movedIndex =
+    e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? null : ctx.findMovedSelectionIndex()
+  const listedIndex = focusedIndex ?? activeIndex ?? movedIndex
+  const currentIndex = listedIndex === null ? null : Math.min(listedIndex, total - 1)
 
   const resolved = resolveFileExplorerNavigationTarget({
     key: e.key,
