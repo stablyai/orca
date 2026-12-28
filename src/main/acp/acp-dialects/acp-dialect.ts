@@ -43,6 +43,11 @@ import type {
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import {
+  genericAcpSubagentNotification,
+  genericToolSubagents,
+  ORCA_CHILD_SESSION_CAPABILITY
+} from './generic-subagents'
 
 export const pendingAcpResolution = {
   state: 'pending',
@@ -468,5 +473,13 @@ export type AcpDialect = AcpDialectBase & {
 export type AcpChildStops = { subagents: boolean; backgroundTasks: boolean }
 
 export const GENERIC_ACP_DIALECT: AcpDialect = {
-  clientCapabilities: { elicitation: { form: {} } }
+  clientCapabilities: {
+    elicitation: { form: {} },
+    _meta: { [ORCA_CHILD_SESSION_CAPABILITY]: true }
+  },
+  childSessionStop: {
+    supported: (initialized) => initialized.agentCapabilities?.sessionCapabilities?.close != null
+  },
+  notification: (method, params) => genericAcpSubagentNotification(method, params),
+  toolSubagents: genericToolSubagents
 }

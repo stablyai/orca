@@ -111,4 +111,27 @@ describe('buildCustomCliStartupPlan', () => {
     )
     expect(customCliExpectedProcess({ ...base, expectedProcess: 'MyAgent.cmd' })).toBe('myagent')
   })
+
+  it('substitutes resumeArgs safely and rejects newline injection in session IDs', () => {
+    const loopConfig: CustomCliAgentConfig = {
+      id: 'loop-cli',
+      name: 'Loop',
+      command: 'loop',
+      args: ['--tui'],
+      resumeArgs: ['resume', '{{sessionId}}'],
+      hookPreset: 'http-status'
+    }
+    const resumed = buildCustomCliStartupPlan(loopConfig, {
+      platform: 'darwin',
+      resumeSessionId: "sess-'42'"
+    })
+    expect(resumed.launchCommand).toBe(`loop 'resume' 'sess-'"'"'42'"'"`)
+    expect(resumed.env?.ORCA_CUSTOM_CLI_AGENT_ID).toBe('loop-cli')
+
+    const unsafe = buildCustomCliStartupPlan(loopConfig, {
+      platform: 'darwin',
+      resumeSessionId: 'bad\nrm -rf /'
+    })
+    expect(unsafe.launchCommand).toBe("loop '--tui'")
+  })
 })

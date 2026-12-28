@@ -2,6 +2,7 @@ import { checkHookOwnerPresence } from '../../../shared/agent-hook-listener/pres
 import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { HOOK_REQUEST_SLOWLORIS_MS } from '../../../shared/agent-hook-listener/listener-limits'
+import { translateCustomStatusHookBody } from '#shared/agent-hook-listener/custom-status-hook'
 import { mergeAgentHookRequestHeaders } from '../../../shared/agent-hook-listener/hook-envelope'
 import {
   isHookRequestPayloadTooLargeError,
@@ -94,7 +95,10 @@ export async function handleRelayHookRequest(
       res.end()
       return
     }
-    const hookBody = mergeAgentHookRequestHeaders(body, req.headers)
+    const mergedBody = mergeAgentHookRequestHeaders(body, req.headers)
+    const hookBody = customRoute?.translateStatusPayload
+      ? translateCustomStatusHookBody(mergedBody)
+      : mergedBody
     if (await options.ingestTmuxHook?.(source, hookBody)) {
       res.writeHead(204)
       res.end()
