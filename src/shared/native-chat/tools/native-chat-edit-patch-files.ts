@@ -64,14 +64,20 @@ export function editFilesFromPatchText(
   const moved = splitMoveMarker(bounded.text)
   // Separate files into cards so later rows never inherit the first file’s name.
   const split = unifiedPatchSections(moved.body)
-  // A count names no file: accept only a whole patch whose git-headed sections match paths.
+  const cut = bounded.truncated || split.truncated
+  // A cut inside the last file's headers can leave half of its name.
+  const sections =
+    fileCount !== null && cut && !split.sections.at(-1)?.body.startsWith('@@')
+      ? split.sections.slice(0, -1)
+      : split.sections
+  // A count names no file: accept only git-headed sections that match paths, all of them unless cut.
   if (
     fileCount !== null &&
-    (bounded.truncated ||
-      split.truncated ||
-      changedPaths?.length !== fileCount ||
-      split.sections.length !== fileCount ||
-      !split.sections.every(
+    (changedPaths?.length !== fileCount ||
+      (cut
+        ? sections.length === 0 || sections.length > fileCount
+        : sections.length !== fileCount) ||
+      !sections.every(
         (section, index) =>
           section.fromGitHeader && (section.oldPath ?? section.path) === changedPaths[index]
       ))
@@ -79,12 +85,12 @@ export function editFilesFromPatchText(
     return null
   }
   // Caller path wins for single-file patches; multiple files/rename destinations require headers. Ignore unnamed preambles when counting files.
-  const namedSections = split.sections.filter((section) => section.path !== null).length
+  const namedSections = sections.filter((section) => section.path !== null).length
   const named = (section: UnifiedPatchSection): string =>
     (namedSections <= 1 && section.oldPath === null
       ? (fallbackPath ?? section.path)
       : (section.path ?? fallbackPath)) ?? 'file'
-  const files = split.sections.flatMap((section) => {
+  const files = sections.flatMap((section, index) => {
     const parsed = summaryOnly
       ? summarizeUnifiedPatch(section.body)
       : editLinesFromUnifiedPatch(section.body)
@@ -95,7 +101,9 @@ export function editFilesFromPatchText(
       path: named(section),
       oldPath: section.oldPath,
       changeKind: section.changeKind,
-      truncated: bounded.truncated || split.truncated || (parsed?.truncated ?? false)
+      truncated:
+        (cut && (fileCount === null || index === split.sections.length - 1)) ||
+        (parsed?.truncated ?? false)
     }
     return [
       summaryOnly
@@ -112,6 +120,20 @@ export function editFilesFromPatchText(
           })
     ]
   })
+  // Files past the cut changed too; only their lines are missing.
+  const pastCut = fileCount === null ? [] : (changedPaths ?? []).slice(sections.length)
+  for (const path of pastCut) {
+    files.push(
+      finalizeEditFile({
+        path,
+        oldPath: null,
+        changeKind: 'edited',
+        lines: [],
+        lineNumbersKnown: false,
+        truncated: true
+      })
+    )
+  }
   // The move marker names where the whole patch moved, so it can only speak for
   // a patch describing one file.
   if (moved.movedTo !== null && files.length === 1 && files[0]) {

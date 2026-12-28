@@ -42,17 +42,26 @@ function fileChangeSection(change: CodexFileChange): string | null {
   ].join('\n')
 }
 
-/** Single updates already carry a patch; anything else under the wire head gets git-headed hunks. */
+/** Clients get only the head of a large patch: small files first keeps the most of them whole. */
+export function codexFileChangesInPatchOrder(
+  changes: readonly CodexFileChange[]
+): readonly CodexFileChange[] {
+  let rawBytes = 0
+  for (const change of changes) {
+    rawBytes += Buffer.byteLength(change.diff)
+  }
+  return rawBytes > AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES
+    ? changes.toSorted((left, right) => left.diff.length - right.diff.length)
+    : changes
+}
+
+/** Single updates already carry a patch; anything else gets git-headed hunks. */
 export function codexFileChangePatch(changes: readonly CodexFileChange[]): string {
   const [only] = changes
   if (changes.length === 1 && only && !isWholeFileType(readString(readRecord(only.kind), 'type'))) {
     return only.diff
   }
   const plain = (): string => changes.map((change) => change.diff).join('\n')
-  const rawLength = changes.reduce((total, change) => total + change.diff.length, 0)
-  if (rawLength > AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES) {
-    return plain()
-  }
   const sections: string[] = []
   for (const change of changes) {
     const section = fileChangeSection(change)
