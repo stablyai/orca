@@ -14,11 +14,15 @@ import type {
   SkillInstallDestination,
   SkillInstallRequest
 } from '#shared/skills/installation/skill-install-contract'
+import { SKILL_INSTALL_CANCELLED_FAILURE } from '#shared/skills/installation/skill-install-failure'
 import type { SkillCloudDownloadGrant } from '#shared/skills/sharing/skill-cloud-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { takingOverSkills } from '../host-takeover/known-skill-digests'
 import { installHandingOverSkillReceipts } from '../host-takeover/wsl-host-skill-takeover'
-import { skillInstallFailureFromError } from '../install/skill-install-operation-error'
+import {
+  SkillInstallOperationError,
+  skillInstallFailureFromError
+} from '../install/skill-install-operation-error'
 import { getSkillRuntimeCapabilities } from '../runtime-transfer/skill-runtime-capability'
 import { recordSkillCapabilityAbsence } from '../observability/skill-operation-observability'
 import {
@@ -104,11 +108,14 @@ export async function installSkillBundleCloudGrant(
     if (!environmentId) {
       return {
         status: 'ok' as const,
-        value: await runtime.installSharedSkillBundleRequest(request, undefined, onProgress)
+        value: await runtime.installSharedSkillBundleRequest(request, signal, onProgress)
       }
     }
     const userDataPath = app.getPath('userData')
     const capabilities = await getSkillRuntimeCapabilities(userDataPath, environmentId)
+    if (signal?.aborted) {
+      throw new SkillInstallOperationError(SKILL_INSTALL_CANCELLED_FAILURE)
+    }
     if (!capabilities.includes(SKILL_BUNDLE_INSTALL_CAPABILITY)) {
       recordSkillCapabilityAbsence({
         capability: SKILL_BUNDLE_INSTALL_CAPABILITY,
@@ -125,6 +132,9 @@ export async function installSkillBundleCloudGrant(
         .map((skill) => skill.name)
     }
     const handedOver = await takingOverSkills(skills, request, capabilities)
+    if (signal?.aborted) {
+      throw new SkillInstallOperationError(SKILL_INSTALL_CANCELLED_FAILURE)
+    }
     return {
       status: 'ok' as const,
       value: await installHandingOverSkillReceipts(
@@ -180,10 +190,16 @@ export async function installSkillCloudGrant(
   const { environmentId } = input
   try {
     if (!environmentId) {
-      return { status: 'ok' as const, value: await runtime.installSharedSkillRequest(request) }
+      return {
+        status: 'ok' as const,
+        value: await runtime.installSharedSkillRequest(request, signal)
+      }
     }
     const userDataPath = app.getPath('userData')
     const capabilities = await getSkillRuntimeCapabilities(userDataPath, environmentId)
+    if (signal?.aborted) {
+      throw new SkillInstallOperationError(SKILL_INSTALL_CANCELLED_FAILURE)
+    }
     if (!capabilities.includes(SKILL_INSTALL_CAPABILITY)) {
       recordSkillCapabilityAbsence({
         capability: SKILL_INSTALL_CAPABILITY,
@@ -198,6 +214,9 @@ export async function installSkillCloudGrant(
       names: [grant.version.name]
     }
     const handedOver = await takingOverSkills(skills, request, capabilities)
+    if (signal?.aborted) {
+      throw new SkillInstallOperationError(SKILL_INSTALL_CANCELLED_FAILURE)
+    }
     return {
       status: 'ok' as const,
       value: await installHandingOverSkillReceipts(
