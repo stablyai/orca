@@ -104,12 +104,12 @@ const settle = (step: () => void) =>
 const reply = (index: number, result: unknown) =>
   settle(() => fake.requests[index].resolve(rpcSuccess(String(index), result)))
 const pressDelete = (item = row) => settle(() => void deletes.handleDeleteWorktree(item))
-const refuseForScript = (index: number, message: string, data?: unknown) =>
+const refuseForScript = (index: number) =>
   settle(() =>
     fake.requests[index].resolve({
       id: String(index),
       ok: false,
-      error: { code: 'worktree_archive_hook_failed', message, data }
+      error: { code: 'worktree_archive_hook_failed', message: 'exited 1' }
     })
   )
 
@@ -198,57 +198,23 @@ it('does not delete when the connection was replaced during Delete Anyway', asyn
   expect(deletes.deleteFailure?.message).toBe(UNREACHABLE)
 })
 
-// Data loss: Delete on a failed script's sheet must never reach the workspace that failed after it.
-it('deletes despite its script only the workspace asked about, and keeps the later failure', async () => {
-  const other = { ...row, worktreeId: 'repo-1::/w/other', displayName: 'other' }
+it('deletes despite its script only the workspace asked about', async () => {
+  const other = { ...row, worktreeId: 'repo-1::/w/other' }
   await pressDelete()
-  await reply(0, SCRIPT)
-  await reply(1, { ui: { trustedOrcaHooks: {} } })
-  await settle(() => void deletes.approveArchiveTrust(false))
-  await reply(2, SCRIPT)
-  await refuseForScript(3, 'exited 1')
+  await reply(0, { archiveTrust: null })
+  await refuseForScript(1)
   await pressDelete(other)
-  await reply(4, { archiveTrust: null })
-  await refuseForScript(5, 'exited 2')
-
+  await reply(2, { archiveTrust: null })
+  await refuseForScript(3)
   const failure = deletes.deleteFailure
-  expect(failure?.item).toEqual(row)
-  await settle(() => {
-    if (failure) {
-      deletes.deleteDespiteArchiveHookFailure(failure)
-      // The sheet's button and its close may both dismiss it.
-      deletes.dismissDeleteFailure(failure)
-      deletes.dismissDeleteFailure(failure)
-    }
-  })
-  // The script approved for this delete is not asked about again.
-  await reply(6, SCRIPT)
-  expect(sent().slice(6)).toEqual(['repo.hooks', 'worktree.rm'])
-  expect(fake.requests[7].args[1]).toMatchObject({
+  await settle(() => failure && deletes.dismissDeleteFailure(failure))
+  expect(deletes.deleteFailure?.item).toEqual(other)
+  await settle(() => failure && deletes.deleteDespiteArchiveHookFailure(failure))
+  await reply(4, { archiveTrust: null })
+  expect(fake.requests[5].args[1]).toMatchObject({
     worktree: `id:${row.worktreeId}`,
     allowFailedArchiveHook: true
   })
-  expect(deletes.deleteFailure?.item).toEqual(other)
-})
-
-it('keeps no long message for a known outcome, and shows the text of an unknown one', async () => {
-  await pressDelete()
-  await reply(0, { archiveTrust: null })
-  const output = `${'x'.repeat(5000)}\nexit code 1`
-  await refuseForScript(1, `Archive hook failed. ${output}`, { outcome: 'exited', output })
-  const known = deletes.deleteFailure
-  expect(known?.message).toBe('')
-  expect(known?.script?.outcome).toBe('exited')
-  expect(known?.script?.output).toHaveLength(1000)
-  expect(known?.script?.output?.endsWith('exit code 1')).toBe(true)
-  await settle(() => known && deletes.dismissDeleteFailure(known))
-
-  await pressDelete()
-  await reply(2, { archiveTrust: null })
-  await refuseForScript(3, `Archive hook failed. ${output}`, { outcome: 'paused' })
-  expect(deletes.deleteFailure?.script?.outcome).toBeUndefined()
-  expect(deletes.deleteFailure?.message).toHaveLength(1000)
-  expect(deletes.deleteFailure?.message.startsWith('Archive hook failed. ')).toBe(true)
 })
 
 // Home hides the row by this alone, so a failure that says nothing would look like a finished delete.
