@@ -219,6 +219,10 @@ export function routeBackendHostSend(
     options.broadcastToWindows(parsed.channel, parsed.args)
     return
   }
+  if (parsed.channel === 'ui:botSidebarFolders') {
+    sendToAllFullWindows(parsed.channel, ...parsed.args)
+    return
+  }
   if (parsed.channel === 'ui:stateChanged') {
     if (uiStateChangedHandler) {
       uiStateChangedHandler(parsed.args[0])

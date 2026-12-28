@@ -1,6 +1,13 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
+/** `botSidebarFolders` in ui.set: this computer's bot folders. The desktop normalizes before saving. */
+export const BotSidebarFoldersParam = lazyZodSchema(() =>
+  z.object({
+    folders: z.array(z.unknown())
+  })
+)
+
 /** `botSidebarView` in ui.set: the Bots section's sort, display and filters. */
 export const BotSidebarViewParam = lazyZodSchema(() =>
   z.object({

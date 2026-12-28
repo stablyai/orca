@@ -96,6 +96,8 @@ export type UiCommandEventApi = {
   patchActivityMarks?: (patch: ActivityMarkPatch, live?: readonly string[]) => Promise<void>
   recordFeatureInteraction: (id: FeatureInteractionId) => Promise<PersistedUIState>
   onStateChanged: (callback: (ui: PersistedUIState) => void) => () => void
+  /** This computer's bot folders changed without any other UI field. Desktop only. */
+  onBotSidebarFolders?: (callback: (folders: unknown) => void) => () => void
   onOpenSettings: (callback: () => void) => () => void
   consumePendingOpenSettings: () => Promise<boolean>
   openInMainWindow?: (request: OpenInMainWindowRequest) => Promise<{ ok: boolean }>

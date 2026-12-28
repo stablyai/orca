@@ -82,14 +82,33 @@ export function registerUIHandlers(
     const ui = withCommittedStoreTrustedOrcaHooks(store, rawUI)
     const previousUI = lastBroadcastUI
     lastBroadcastUI = ui
-    // No window reads the phone's folder copy, and each send makes a window rebuild its repo state.
+    // A folder-only change must not rebuild every window's repo state. The main window
+    // still adopts it into the sidebar's local folder layout.
+    const foldersChanged = previousUI.botSidebarFolders !== ui.botSidebarFolders
+    const sendFolders = (): void => {
+      sendToMainWindow('ui:botSidebarFolders', ui.botSidebarFolders)
+      for (const entry of fullAppWindows()) {
+        if (entry.windowKey === MAIN_WINDOW_KEY || entry.window.isDestroyed()) {
+          continue
+        }
+        try {
+          entry.window.webContents.send('ui:botSidebarFolders', ui.botSidebarFolders)
+        } catch {
+          // Ignore send to a closing secondary window.
+        }
+      }
+    }
     if (
-      previousUI.botSidebarFolders !== ui.botSidebarFolders &&
+      foldersChanged &&
       persistedUIValuesEqual({ ...previousUI, botSidebarFolders: ui.botSidebarFolders }, ui)
     ) {
+      sendFolders()
       return
     }
     sendToMainWindow('ui:stateChanged', ui)
+    if (foldersChanged) {
+      sendFolders()
+    }
     // Secondary windows own their chrome state; skip broadcasts that only touched main's chrome fields.
     if (!hasSharedPersistedUIChange(previousUI, ui)) {
       return

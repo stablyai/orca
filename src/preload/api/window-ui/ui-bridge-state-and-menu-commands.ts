@@ -26,6 +26,11 @@ export const uiStateAndMenuCommandsApi = {
     const listener = (_event: Electron.IpcRendererEvent, ui: PersistedUIState): void => callback(ui)
     return subscribeToIpc('ui:stateChanged', listener)
   },
+  onBotSidebarFolders: (callback: (folders: unknown) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, folders: unknown): void =>
+      callback(folders)
+    return subscribeToIpc('ui:botSidebarFolders', listener)
+  },
   onOpenSettings: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:openSettings', listener)

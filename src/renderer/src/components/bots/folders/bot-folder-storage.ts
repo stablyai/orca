@@ -2,15 +2,22 @@ import { committedTransaction, indexedDbConnection } from '@/app-shell/storage/i
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   botFolderFoldKey,
-  botFolderMirrorOf
-} from '../../../../../shared/bots/folders/bot-folder-mirror'
+  botFolderMirrorOf,
+  normalizeBotFolderMirror
+} from '#shared/bots/folders/bot-folder-mirror'
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { readFolderLayout, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
+import {
+  adoptBotFolderMirror,
+  adoptOnlyNewFolders,
+  readFolderLayout,
+  type BotFolder,
+  type FolderLayout
+} from './bot-sidebar-folders'
 import { isBotPin, readBotPins, saveBotPins } from '../sidebar/ordering/bot-pins'
 import {
   BOT_FOLDER_KEY as key,
@@ -47,6 +54,41 @@ function read(): Snapshot {
 }
 
 let requested: string | undefined
+let adoptTicket = 0
+let externalFoldersReady = false
+// A phone folder the desktop has not saved yet. Mirror writes stay off until it lands.
+let holdMirror = false
+
+/** A folder list this window did not just write, into the same localStorage save as a desktop edit. */
+async function adoptExternalBotFolders(raw: unknown): Promise<boolean> {
+  const signature = JSON.stringify(normalizeBotFolderMirror(raw))
+  // A matching echo is the latest write. Older adoptions still in flight must not land after it.
+  adoptTicket += 1
+  if (signature === requested) {
+    holdMirror = false
+    return true
+  }
+  const ticket = adoptTicket
+  let saved = false
+  try {
+    saved = await saveFolders((layout) =>
+      ticket === adoptTicket ? adoptBotFolderMirror(layout, raw) : layout
+    )
+  } catch {
+    return false
+  }
+  if (ticket !== adoptTicket) {
+    return false
+  }
+  if (saved || signature === JSON.stringify(botFolderMirrorOf(read().layout))) {
+    requested = signature
+    holdMirror = false
+    return true
+  }
+  holdMirror = true
+  return false
+}
+
 async function mirrorFolders(layout: FolderLayout): Promise<void> {
   const set = window.api?.ui?.set
   if (!set) {
@@ -74,7 +116,81 @@ export function useBotFolders(enabled: boolean): FolderLayout {
     readEmpty
   )
   useEffect(() => {
-    if (enabled && snapshot !== unavailable && !isWebClientLocation() && snapshot === read()) {
+    if (!enabled || isWebClientLocation()) {
+      return
+    }
+    let cancel = false
+    const unsubscribe = window.api?.ui?.onBotSidebarFolders?.((folders) => {
+      void adoptExternalBotFolders(folders)
+    })
+    void (async () => {
+      const rawBefore = (() => {
+        try {
+          return localStorage.getItem(key)
+        } catch {
+          return null
+        }
+      })()
+      let adopted = true
+      try {
+        const ui = await window.api?.ui?.get?.()
+        if (!cancel && ui) {
+          let rawDuring = rawBefore
+          try {
+            rawDuring = localStorage.getItem(key)
+          } catch {
+            rawDuring = rawBefore
+          }
+          // A rename or delete that saved while this read was out is newer than the mirror.
+          // Keep it, and only add folders this device does not have yet.
+          if (rawDuring !== rawBefore) {
+            adopted = await saveFolders((layout) =>
+              adoptOnlyNewFolders(layout, ui.botSidebarFolders)
+            )
+            // No new folder to add: the desktop edit that landed during the read stands.
+            if (!adopted) {
+              const known = new Set(read().layout.folders.map((folder) => folder.id))
+              const pending = normalizeBotFolderMirror(ui.botSidebarFolders).folders.some(
+                (folder) => !known.has(folder.id)
+              )
+              adopted = !pending
+            }
+          } else {
+            adopted = await adoptExternalBotFolders(ui.botSidebarFolders)
+          }
+        }
+      } catch {
+        // A missed read keeps this device's folders; the next push adopts a phone change.
+        adopted = false
+      }
+      if (cancel) {
+        return
+      }
+      externalFoldersReady = true
+      if (!adopted) {
+        holdMirror = true
+        return
+      }
+      const current = read()
+      if (current !== unavailable && !holdMirror) {
+        void mirrorFolders(current.layout)
+      }
+    })()
+    return () => {
+      cancel = true
+      externalFoldersReady = false
+      unsubscribe?.()
+    }
+  }, [enabled])
+  useEffect(() => {
+    if (
+      externalFoldersReady &&
+      !holdMirror &&
+      enabled &&
+      snapshot !== unavailable &&
+      !isWebClientLocation() &&
+      snapshot === read()
+    ) {
       void mirrorFolders(snapshot.layout)
     }
   }, [enabled, snapshot])
