@@ -79,6 +79,7 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
     sessionOptions: args.sessionOptions,
     listedEfforts: args.listedEfforts,
     sessionOptionsOverrideAgentArgs: args.sessionOptionsOverrideAgentArgs,
+    preserveKiroEffort: args.preserveKiroEffort,
     isRemote: args.isRemote
   }
   const baseCommand = resolveAgentLaunchCommand({
@@ -248,6 +249,7 @@ export function buildAgentDraftLaunchPlan(requested: {
   agentEnv?: Record<string, string> | null
   sessionOptions?: Record<string, SessionOptionValue>
   sessionOptionsOverrideAgentArgs?: boolean
+  preserveKiroEffort?: boolean
   isRemote?: boolean
 }): AgentDraftLaunchPlan | null {
   const { agent, draft, platform } = requested
@@ -267,6 +269,7 @@ export function buildAgentDraftLaunchPlan(requested: {
     agentArgs: args.agentArgs,
     sessionOptions: args.sessionOptions,
     sessionOptionsOverrideAgentArgs: args.sessionOptionsOverrideAgentArgs,
+    preserveKiroEffort: args.preserveKiroEffort,
     isRemote: args.isRemote
   })
   if (!baseCommand.ok) {

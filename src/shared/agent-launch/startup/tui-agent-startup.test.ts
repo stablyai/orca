@@ -218,3 +218,20 @@ it('passes an explicit Kiro launch pair once even with conflicting saved flags',
   )
   expect(plan?.sessionOptions).toEqual({ model: 'account-model', effort: 'high' })
 })
+
+it('drops saved Kiro effort on a model-only launch and refuses effort embedded in the command', () => {
+  const launch = (command: string) =>
+    buildAgentStartupPlan({
+      agent: 'kiro',
+      prompt: 'Reply OK',
+      cmdOverrides: { kiro: command },
+      platform: 'linux',
+      agentArgs: '--effort low',
+      sessionOptions: { model: 'account-model' },
+      sessionOptionsOverrideAgentArgs: true
+    })
+  const plan = launch('kiro-cli chat')
+  expect(plan?.launchCommand).toBe("kiro-cli chat '--model' 'account-model'")
+  expect(plan?.sessionOptions).toEqual({ model: 'account-model' })
+  expect(launch('kiro-cli chat --effort=high')).toBeNull()
+})
