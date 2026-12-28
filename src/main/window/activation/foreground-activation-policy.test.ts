@@ -13,7 +13,7 @@ import {
   resetUserForegroundRequestForTest
 } from './foreground-activation-policy'
 import { createMacAppActivationHandler } from './macos-app-activation'
-import { argvRequestsStartHidden } from '../../../shared/app-lifecycle/launch/background-open-argv'
+import { argvRequestsStartHidden } from '#shared/app-lifecycle/launch/background-open-argv'
 import {
   getCliLaunchArgs,
   getDirectServeLaunch

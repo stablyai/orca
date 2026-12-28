@@ -149,6 +149,9 @@ export function consumePendingOpenMainView(webContentsId: number): OpenInMainWin
 }
 
 export function openSettingsFromSystemMenu(): void {
+  if (!isWindowRevealBlocked()) {
+    acceptUserForegroundRequest()
+  }
   void openAppViewInMainWindow({ view: 'settings' })
 }
 
@@ -291,6 +294,7 @@ export function getSystemTrayOptions(): SystemTrayOptions | null {
       if (isWindowRevealBlocked()) {
         return
       }
+      acceptUserForegroundRequest()
       showMainWindowFromTray()
       runUserInitiatedUpdateCheck()
     },
