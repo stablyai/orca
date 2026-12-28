@@ -143,23 +143,44 @@ describe('Combobox (catalog 5)', () => {
     await view.unmount()
   })
 
-  it('rejects options whose values collide once trimmed, as cmdk trims item values', () => {
-    const parsed = parsePluginDeclarativeTree({
-      type: 'Combobox',
-      props: {
-        label: 'Model',
-        options: [
-          { value: 'claude', label: 'Claude' },
-          { value: ' claude ', label: 'Claude again' }
-        ]
-      },
-      children: []
-    })
-    expect(parsed.ok).toBe(true)
-    if (!parsed.ok) {
-      return
+  it('rejects option values that are blank or collide once trimmed, as cmdk trims item values', () => {
+    for (const invalid of [
+      [
+        { value: 'claude', label: 'Claude' },
+        { value: ' claude ', label: 'Claude again' }
+      ],
+      [{ value: '   ', label: 'Blank' }]
+    ]) {
+      const parsed = parsePluginDeclarativeTree({
+        type: 'Combobox',
+        props: { label: 'Model', options: invalid },
+        children: []
+      })
+      expect(parsed.ok).toBe(true)
+      if (!parsed.ok) {
+        return
+      }
+      expect(parsed.warnings).toContain('Combobox: ignored invalid options')
+      expect(parsed.tree).toEqual({
+        type: 'Unsupported',
+        props: { name: 'Combobox' },
+        children: []
+      })
     }
-    expect(parsed.warnings).toContain('Combobox: ignored invalid options')
-    expect(parsed.tree).toEqual({ type: 'Unsupported', props: { name: 'Combobox' }, children: [] })
+  })
+
+  it('refuses a read-only Combobox even when the value is the one it already shows', async () => {
+    function Panel() {
+      return h('Combobox', {
+        label: 'Model',
+        options,
+        value: 'anthropic/claude-sonnet-4'
+      })
+    }
+    const view = await mountPanel(Panel, { host: createMockHost({}, []) })
+    await expect(view.select({ role: 'combobox' }, 'anthropic/claude-sonnet-4')).rejects.toThrow(
+      'is read-only'
+    )
+    await view.unmount()
   })
 })

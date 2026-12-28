@@ -144,6 +144,7 @@ export function createPanelActions({
       if (!option || option.disabled) {
         throw new Error(`select: the ${element.type} has no enabled option "${value}"`)
       }
+      controls.assertEditable(element)
       // A control reports only a change: picking the value it already shows fires no callback.
       if (controls.valueOf(element) === value) {
         return

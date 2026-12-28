@@ -38,9 +38,11 @@ const comboboxProps = lazyZodSchema(() =>
         // Why: cmdk trims option values, so two entries differing only in surrounding spaces
         // would share one highlight identity and the keyboard could not reach the second.
         .refine(
-          (entries) => new Set(entries.map((entry) => entry.value.trim())).size === entries.length,
+          (entries) =>
+            entries.every((entry) => entry.value.trim() !== '') &&
+            new Set(entries.map((entry) => entry.value.trim())).size === entries.length,
           {
-            message: 'option values must be unique, ignoring surrounding spaces'
+            message: 'option values must be non-blank and unique, ignoring surrounding spaces'
           }
         ),
       disabled: flag,

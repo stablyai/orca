@@ -73,11 +73,16 @@ export function createValueControls() {
     return state
   }
 
-  function edit(element: TestElement, value: ControlValue): ControlEdit {
+  /** Throws when the person could not change this control (a `value` with no handler). */
+  function assertEditable(element: TestElement): void {
     const { value: prop, change } = control(element)
     if (element.props[prop] !== undefined && element.props[change] === undefined) {
       throw new Error(`the ${element.type} is read-only: it has a ${prop} and no ${change}`)
     }
+  }
+
+  function edit(element: TestElement, value: ControlValue): ControlEdit {
+    assertEditable(element)
     const state = current(element)
     state.sent += 1
     state.value = value
@@ -105,6 +110,7 @@ export function createValueControls() {
     },
     valueOf: (element: TestElement): ControlValue => current(element).value,
     edit,
+    assertEditable,
     typeInto(element: TestElement, text: string, replace: boolean): ControlEdit[] {
       if (element.type !== 'Input' && element.type !== 'Textarea') {
         throw new Error(`type: a ${element.type} takes no text; expected an Input or Textarea`)
