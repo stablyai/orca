@@ -16,13 +16,10 @@ export function IndexShortcutBadge({
       aria-hidden
       data-index-shortcut-badge=""
       // Hovering the row uncovers its close and action buttons, which an always-shown badge would hide.
-      className="pointer-events-none absolute top-1/2 right-1.5 z-20 -translate-y-1/2 [:hover>&]:opacity-0"
+      className="pointer-events-none absolute top-1/2 right-1.5 z-20 flex -translate-y-1/2 rounded bg-secondary [:hover>&]:opacity-0"
     >
-      {/* One opaque cap: separate caps and their "+" let the row's text show through between them. */}
-      <ShortcutKeyCombo
-        keys={[keys.join(getShortcutPlatform() === 'darwin' ? '' : '+')]}
-        keyCapClassName="bg-secondary"
-      />
+      {/* One cap on an opaque backing: separate caps and their "+" let the row's text show through. */}
+      <ShortcutKeyCombo keys={[keys.join(getShortcutPlatform() === 'darwin' ? '' : '+')]} />
     </span>
   )
 }
