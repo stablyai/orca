@@ -2,7 +2,6 @@ import { isRecoverableRemoteRuntimeConnectionError } from '#shared/remote-runtim
 import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WorkspaceBotOwner } from '#shared/worktree/types'
-import type { Bot } from '#shared/bot-types'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { CrossStoreParentRef } from '#shared/worktree/lineage-types'
 import { crossStoreParentRefOfRow } from '#shared/worktree/lineage/lineage-row-identity'
@@ -276,7 +275,7 @@ export async function resolveCrossEnvironmentSetParent(
   }
   const { bots } = (
     await parentEnvironmentClient(client, args.environment)
-      .call<{ bots: Pick<Bot, 'id' | 'folderWorkspaceId'>[] }>('bots.list')
+      .call('bots.list')
       .catch((error: unknown) => {
         throw unavailableError(error, args.environment)
       })

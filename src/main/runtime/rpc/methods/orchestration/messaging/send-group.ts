@@ -209,7 +209,10 @@ export async function sendGroupMessage(args: {
       await Promise.all(
         candidates.map(
           async (candidate) =>
-            [candidate.handle, await runtime.getAgentStatusForHandle(candidate.handle)] as const
+            [
+              candidate.handle,
+              await runtime.parts.agents.getAgentStatusForHandle(candidate.handle)
+            ] as const
         )
       )
     )

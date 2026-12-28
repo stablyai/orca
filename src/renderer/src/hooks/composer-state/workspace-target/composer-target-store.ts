@@ -57,8 +57,7 @@ const COMPOSER_TARGET_ACTIONS = {
   openSettingsTarget: appStoreActions.openSettingsTarget,
   setActiveRuntimeEnvironmentPreference: appStoreActions.setActiveRuntimeEnvironmentPreference,
   prefetchWorktreeCreateBase: appStoreActions.prefetchWorktreeCreateBase,
-  prefetchWorkItems: appStoreActions.prefetchWorkItems,
-  fetchSparsePresets: appStoreActions.fetchSparsePresets
+  prefetchWorkItems: appStoreActions.prefetchWorkItems
 }
 
 export function useComposerTargetStore(options: ComposerStateInput) {
@@ -99,8 +98,6 @@ export function useComposerTargetStore(options: ComposerStateInput) {
   const rawDefaultWorktreeHostId = normalizeDefaultWorktreeHostId(settings?.defaultWorktreeHostId)
 
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
-
-  const sparsePresetsByRepo = useAppStoreKey('sparsePresetsByRepo')
 
   // Every paired host's columns too, so a host-only lane's + keeps its status; submit scopes it to the target.
   const workspaceStatuses = useAppStore(useShallow(selectAllKnownWorkspaceStatuses))
@@ -203,7 +200,6 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     defaultWorktreeHostId,
     settings,
     worktreesByRepo,
-    sparsePresetsByRepo,
     workspaceStatuses,
     sshConnectionStates,
     sshConnectedGeneration,
