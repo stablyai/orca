@@ -39,12 +39,6 @@ export function useSourceControlPanelState() {
     activeWorktreeInstanceId,
     conflictOperation
   })
-  useSourceControlBranchLineTotalGate({
-    activeWorktreeId,
-    branchSummary,
-    isBranchVisible,
-    isFolder
-  })
   const statusRefresh = useSourceControlStatusRefresh({
     activeRepoTarget,
     activeWorktreeId,
@@ -54,6 +48,15 @@ export function useSourceControlPanelState() {
     repositoryHuge,
     activeConnectionId,
     activeWorktreeInstanceId
+  })
+  useSourceControlBranchLineTotalGate({
+    activeWorktreeId,
+    branchSummary,
+    isBranchVisible,
+    isFolder,
+    onMergeBaseReady: () => {
+      void statusRefresh.refreshActiveGitStatus()
+    }
   })
 
   return {
