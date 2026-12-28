@@ -94,7 +94,13 @@ export function resolvePluginActiveAgent(
         target: { sessionId: tab.sessionId, ...environment }
       }
     : {
-        activeAgent: terminalActiveAgent(sources, tab, input, remote),
+        activeAgent: terminalActiveAgent(
+          // Such a host's panes keep their own ids, so a twin workspace's rows here would match them.
+          pure?.isPureClient ? [] : sources.agentStatuses(),
+          tab,
+          input,
+          remote
+        ),
         target: { tabId: tab.tabId, leafId: tab.leafId, ...environment }
       }
 }
@@ -148,7 +154,7 @@ function chatActiveAgent(
 }
 
 function terminalActiveAgent(
-  sources: PluginActiveAgentSources,
+  statuses: readonly PluginAgentStatusRow[],
   tab: Extract<PluginFocusedTab, { kind: 'terminal' }>,
   input: { worktreeId: string; terminals: readonly PluginWorkspaceTerminal[] },
   remote: RemoteLayoutSnapshotWorkspace | undefined
@@ -166,14 +172,12 @@ function terminalActiveAgent(
   const terminal = paneKey
     ? terminalForPane(input.terminals, { paneKey })
     : soleTerminalOfTab(input.terminals, tab.tabId)
-  const tabRows = sources
-    .agentStatuses()
-    .filter(
-      (candidate) =>
-        candidate.worktreeId === input.worktreeId &&
-        candidate.providerSessionOnly !== true &&
-        (paneKey ? candidate.paneKey === paneKey : candidate.paneKey.startsWith(`${tab.tabId}:`))
-    )
+  const tabRows = statuses.filter(
+    (candidate) =>
+      candidate.worktreeId === input.worktreeId &&
+      candidate.providerSessionOnly !== true &&
+      (paneKey ? candidate.paneKey === paneKey : candidate.paneKey.startsWith(`${tab.tabId}:`))
+  )
   // Why: with no known focused pane, a tab of several panes names no one agent, here or on its host.
   const rows = paneKey || new Set(tabRows.map((row) => row.paneKey)).size <= 1 ? tabRows : []
   const row = rows.toSorted((a, b) => b.stateStartedAt - a.stateStartedAt)[0]

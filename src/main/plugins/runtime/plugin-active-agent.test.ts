@@ -402,7 +402,7 @@ describe('resolvePluginActiveAgent', () => {
         agent: 'antigravity'
       })
 
-      // The layout names no agent; the server's last tab frame does.
+      // The layout names no agent; the server's last tab frame does, never a twin's row on this machine.
       const frames = new RemoteServerTabFrames()
       frames.record('env-1', 'session.tabs.subscribeAll', {
         id: '1',
@@ -433,7 +433,17 @@ describe('resolvePluginActiveAgent', () => {
               isPureClient: true,
               layout: { ...layout, groups: [{ id: 'g1', tabIds: ['t1'] }], tabs: [layout.tabs[2]] },
               tabFrame: frames.get('env-1', WT)
-            })
+            }),
+            agentStatuses: () => [
+              {
+                paneKey: 'term-remote:l1',
+                worktreeId: WT,
+                state: 'working',
+                agentType: 'claude',
+                stateStartedAt: 1,
+                providerSession: { id: 'prov-local' }
+              }
+            ]
           }),
           { worktreeId: WT, hostId: HOST, terminals: [] }
         )
