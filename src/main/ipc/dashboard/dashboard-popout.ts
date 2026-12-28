@@ -24,6 +24,10 @@ import {
 // Replay immediately on mount; clear on close to avoid showing a previous session.
 let lastSnapshot: DashboardSnapshot | null = null
 
+export function hasDashboardPreview(ptyId: string): boolean {
+  return lastSnapshot?.cards.some((card) => card.ptyId === ptyId) ?? false
+}
+
 function isDashboardEnabled(store: Store): boolean {
   return store.getSettings().experimentalAgentDashboardPopout === true
 }

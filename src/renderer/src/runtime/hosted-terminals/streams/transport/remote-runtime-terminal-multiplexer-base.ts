@@ -103,7 +103,7 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
     return () => this.closeIfIdle()
   }
 
-  protected ensureConnected(): Promise<void> {
+  protected ensureConnected(previewTerminal?: string): Promise<void> {
     if (
       !this.matchesCurrentEnvironmentRevision() ||
       (this.pairingId !== this.environmentId && this.environmentRevision === undefined)
@@ -125,7 +125,7 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
           {
             selector: this.environmentId,
             method: 'terminal.multiplex',
-            params: {},
+            params: previewTerminal ? { previewTerminal } : {},
             timeoutMs: 15_000,
             expectedEnvironmentPairingRevision: this.environmentRevision
           },

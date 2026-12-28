@@ -307,6 +307,8 @@ async function refreshSession(
 
 /** Reuse pane multiplexing: the owning paired host serializes snapshots and holds the live-output boundary. */
 export const remoteRuntimeTerminalPreviewApi: TerminalPreviewApi = {
+  onDeliveryChanged: (listener) =>
+    window.api.terminalPreview?.onDeliveryChanged?.(listener) ?? (() => {}),
   connect: (ptyId, opts) => {
     const parts = parseRemoteRuntimePtyId(ptyId)
     // Why: an id without its owner cannot be routed; guessing the active server could show another host's pane.

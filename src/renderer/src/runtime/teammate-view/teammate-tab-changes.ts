@@ -5,6 +5,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { subscribeRuntimeHostContactRegained } from '../hosts/connections/runtime-host-contact-regained'
 import { subscribeRuntimeRpc } from '../rpc/subscriptions/runtime-rpc-subscribe'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
@@ -93,39 +94,76 @@ function watch(key: PersonWorkspaceKey, target: RuntimeClientTarget): () => void
   if (!ref || !home) {
     return () => {}
   }
-  let stopped = false
-  let handle: { unsubscribe: () => void } | null = null
-  void subscribeRuntimeRpc(
-    target,
-    'session.tabs.subscribe',
-    {
-      worktree: toRuntimeWorktreeSelector(home),
-      // The owner's own list is the host's, named as such.
-      person: ref.accountId === OWNER_VIEW_ACCOUNT ? 'owner' : { accountId: ref.accountId }
-    },
-    {
+  const params = {
+    worktree: toRuntimeWorktreeSelector(home),
+    person: ref.accountId === OWNER_VIEW_ACCOUNT ? 'owner' : { accountId: ref.accountId }
+  }
+  let generation = 0
+  let retry = true
+  let waiting = false
+  let handle: { unsubscribe: () => void } | undefined
+
+  function open(): void {
+    const current = ++generation
+    waiting = false
+    function ended(): void {
+      if (current !== generation) {
+        return
+      }
+      const retired = ++generation
+      waiting = true
+      handle?.unsubscribe()
+      handle = undefined
+      if (retry) {
+        retry = false
+        queueMicrotask(() => {
+          if (retired === generation) {
+            open()
+          }
+        })
+      }
+    }
+    void subscribeRuntimeRpc(target, 'session.tabs.subscribe', params, {
       onEvent: (result) => {
+        if (current !== generation) {
+          return
+        }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session.tabs.subscribe streams tab frames and an end event; the IPC bridge is untyped.
         const event = result as Partial<RuntimeMobileSessionTabsResult> & { type?: string }
-        if (!stopped && event.tabs && (event.type === 'snapshot' || event.type === 'updated')) {
+        if (event.type === 'end') {
+          ended()
+        } else if (event.tabs && (event.type === 'snapshot' || event.type === 'updated')) {
           observe(key, new Set(event.tabs.map((tab) => tab.id)), event.tabListChangedAt)
         }
       },
-      onError: () => undefined,
-      onClose: () => undefined
-    }
-  ).then(
-    (next) => {
-      if (stopped) {
+      onError: ended,
+      onClose: ended
+    }).then((next) => {
+      if (current !== generation) {
         next.unsubscribe()
       } else {
         handle = next
       }
-    },
-    () => undefined
-  )
+    }, ended)
+  }
+
+  function restored(): void {
+    retry = true
+    if (waiting) {
+      retry = false
+      open()
+    }
+  }
+  const stopContact =
+    target.kind === 'environment'
+      ? subscribeRuntimeHostContactRegained(target.environmentId, restored)
+      : undefined
+  const stopPort = window.api.pty?.onDeliveryReset?.(restored)
+  open()
   return () => {
-    stopped = true
+    generation++
+    stopContact?.()
+    stopPort?.()
     handle?.unsubscribe()
   }
 }

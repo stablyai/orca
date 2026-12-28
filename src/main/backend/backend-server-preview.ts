@@ -1,0 +1,66 @@
+import {
+  decodeTerminalStreamFrame,
+  decodeTerminalStreamJson,
+  encodeTerminalStreamFrame,
+  encodeTerminalStreamJson,
+  TerminalStreamOpcode
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import { REMOTE_PREVIEW_CLIENT_PREFIX } from '#shared/terminal/replay/terminal-preview'
+import { TerminalMultiplexSubscribeFrame } from '../runtime/rpc/methods/terminal/stream-schemas'
+
+// The server resolves the live leaf as for a pane. Only one read-only slot can bind to this card.
+export class BackendServerPreview {
+  private streamId?: number
+
+  constructor(
+    readonly subscriptionId: string,
+    readonly terminal: string
+  ) {}
+
+  control(bytes: unknown): Uint8Array | null {
+    const frame = bytes instanceof Uint8Array ? decodeTerminalStreamFrame(bytes) : null
+    if (!frame) {
+      return null
+    }
+    if (this.streamId !== undefined) {
+      return frame.streamId === this.streamId &&
+        (frame.opcode === TerminalStreamOpcode.Ack ||
+          frame.opcode === TerminalStreamOpcode.SnapshotRequest ||
+          frame.opcode === TerminalStreamOpcode.Unsubscribe)
+        ? encodeTerminalStreamFrame(frame)
+        : null
+    }
+    if (frame.streamId !== 0 || frame.opcode !== TerminalStreamOpcode.Subscribe) {
+      return null
+    }
+    const parsed = TerminalMultiplexSubscribeFrame.safeParse(
+      decodeTerminalStreamJson(frame.payload)
+    )
+    if (!parsed.success) {
+      return null
+    }
+    const { client, terminal, streamId, capabilities } = parsed.data
+    if (
+      terminal !== this.terminal ||
+      streamId > 0x7fffffff ||
+      client?.type !== 'desktop' ||
+      !client.id.startsWith(REMOTE_PREVIEW_CLIENT_PREFIX)
+    ) {
+      return null
+    }
+    this.streamId = streamId
+    return encodeTerminalStreamFrame({
+      ...frame,
+      payload: encodeTerminalStreamJson({
+        streamId,
+        terminal,
+        client,
+        capabilities: {
+          ackOutput: capabilities?.ackOutput,
+          ackOutputSourceRanges: capabilities?.ackOutputSourceRanges,
+          endpointLossNotice: capabilities?.endpointLossNotice
+        }
+      })
+    })
+  }
+}
