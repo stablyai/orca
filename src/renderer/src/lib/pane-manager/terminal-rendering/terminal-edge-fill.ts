@@ -39,6 +39,7 @@ export function attachTerminalEdgeFill(terminal: Terminal): void {
     }
     painted = color
     const cssColor = color === undefined ? '' : `#${color.toString(16).padStart(6, '0')}`
+    screen.classList.toggle('orca-edge-fill', color !== undefined)
     screen.style.setProperty('--orca-terminal-edge-color', cssColor)
   })
 }
