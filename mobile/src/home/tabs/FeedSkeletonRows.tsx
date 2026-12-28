@@ -6,6 +6,7 @@ import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { createPulseLoop } from '../../ui/motion/loop-motion'
 import { homeListStylesSheet } from '../home-list-styles'
+import { HOME_SKELETON_TEST_ID } from './home-skeleton-test-id'
 
 const FEED_PULSE = createPulseLoop({ duration: 1200, minOpacity: 0.55 })
 // Bots' dividers start at the title, past the 32 pt picture; agent and computer rows at their text.
@@ -34,6 +35,7 @@ export function FeedSkeletonRows(props: {
   const { kind } = props
   return (
     <MotionView
+      testID={HOME_SKELETON_TEST_ID}
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"

@@ -10,6 +10,8 @@ import {
 import { readGhSignIn } from '../../../../../bots/connectors/bot-local-sign-ins'
 import { defineMethod } from '../../../core'
 import { withHostCloudClient } from './bots-slack'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { ConnectorGitHubState } from '#shared/connector-bot-github-contract'
 
 export const BOT_GITHUB_METHODS = [
   defineMethod({
@@ -19,7 +21,7 @@ export const BOT_GITHUB_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
     // What the owner sees is what the next hello says, so a finished install reaches GitHub at once.
-    handler: async (_params, context) => {
+    handler: async (_params, context): Promise<RpcResultByMethod['bots.github.state']> => {
       const [state, gh] = await Promise.all([
         withHostCloudClient(context, (client) => {
           const { runtime } = context
@@ -31,7 +33,12 @@ export const BOT_GITHUB_METHODS = [
         }),
         readGhSignIn()
       ])
-      const result = state.ok ? { ...state, value: { ...state.value, gh } } : state
+      const result = state.ok
+        ? {
+            ...state,
+            value: { ...state.value, gh } satisfies { gh: ConnectorGitHubState['gh'] }
+          }
+        : state
       return viewedAnswer(result, botShareScopedView(context)?.['bots.github.state'])
     }
   }),
@@ -39,9 +46,9 @@ export const BOT_GITHUB_METHODS = [
     name: 'bots.github.users',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotGitHubUsers,
-    handler: async ({ query }, context) =>
+    handler: async ({ query }, context): Promise<RpcResultByMethod['bots.github.users']> =>
       withHostCloudClient(context, (client) => client.githubUsers(query))
   }),
   defineMethod({
@@ -50,7 +57,7 @@ export const BOT_GITHUB_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotGitHubUnlink,
-    handler: async ({ userId }, context) =>
+    handler: async ({ userId }, context): Promise<RpcResultByMethod['bots.github.unlink']> =>
       withHostCloudClient(context, (client) => client.unlinkGitHub(userId))
   }),
   defineMethod({
@@ -59,7 +66,10 @@ export const BOT_GITHUB_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotGitHubDefaultBot,
-    handler: async ({ botId, userId }, context) =>
+    handler: async (
+      { botId, userId },
+      context
+    ): Promise<RpcResultByMethod['bots.github.setDefaultBot']> =>
       withHostCloudClient(context, (client) => client.setGitHubDefaultBot(botId, userId))
   })
 ]

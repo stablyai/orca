@@ -12,6 +12,7 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { broadcastToFullWindowsOrFallback } from '../../../host/full-window-broadcast-port'
 import type { WorktreeUnreadChange } from '../../../../shared/worktree/metadata/worktree-unread-change'
+import type { WorktreeDiffCommentsChange } from '#shared/worktree/metadata/worktree-diff-comments-change'
 import { notifyWorktreesChanged } from '../../../workspaces/catalog/worktree-change-notifications'
 import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
 import {
@@ -95,6 +96,17 @@ export function registerWorktreeMetadataHandlers(
         }
         broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:unreadChanged', change)
       }
+      if (
+        sanitizedUpdates.diffComments !== undefined ||
+        args.updates.deliveredDiffCommentSnapshots !== undefined
+      ) {
+        const change: WorktreeDiffCommentsChange = {
+          worktreeId: args.worktreeId,
+          hostId: target.hostId,
+          diffComments: meta.diffComments ?? []
+        }
+        broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:diffCommentsChanged', change)
+      }
       // Local optimistic state is current; notifying it would re-sort the sidebar (#209).
       if (args.updates.displayName !== undefined) {
         // Remote clients need rename pushes; per-click unread changes must remain event-free.
@@ -115,7 +127,7 @@ export function registerWorktreeMetadataHandlers(
     ) {
       return { unchanged: true, revision: initialRevision }
     }
-    const installationId = await runtime.readStoreInstallationId()
+    const installationId = await runtime.parts.host.readStoreInstallationId()
     // Read revision synchronously beside the lineage maps so mid-await mutations never carry a stale token.
     const revision = worktreeLineageRevision(store)
     return {
@@ -143,7 +155,7 @@ export function registerWorktreeMetadataHandlers(
         typeof args.ifParentWorkspace === 'string'
           ? { ifParentWorkspace: args.ifParentWorkspace }
           : {}
-      await runtime.updateManagedWorktreeMeta(
+      await runtime.parts.workspaces.updateManagedWorktreeMeta(
         args.worktreeId,
         {
           lineage:

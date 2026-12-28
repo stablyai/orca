@@ -2,6 +2,8 @@ export type ClientBacklog = {
   queuedChars: Map<string, number>
   queuedMetadataBytes: Map<string, number>
   pendingWriteBytes: Map<string, number>
+  queuedSource?: ReadonlyMap<string, number>
+  maxEntryBytes: number
 }
 
 export const EMPTY_SESSION_MAP: ReadonlyMap<string, number> = new Map()
@@ -9,12 +11,23 @@ export const EMPTY_SESSION_MAP: ReadonlyMap<string, number> = new Map()
 /** Copies a session-byte map into a reusable target map to preserve snapshot semantics without Map allocation. */
 export function copySessionMapInto(
   target: Map<string, number>,
-  source: ReadonlyMap<string, number>
-): void {
+  source: ReadonlyMap<string, number>,
+  appended?: string
+): number {
+  if (appended !== undefined) {
+    const value = source.get(appended)
+    if (value !== undefined) {
+      target.set(appended, value)
+      return value
+    }
+  }
   target.clear()
+  let max = 0
   for (const [sessionId, value] of source) {
     target.set(sessionId, value)
+    max = Math.max(max, value)
   }
+  return max
 }
 
 /** Accumulates queued and in-flight byte totals into reusable scratch collections without per-tick allocations. */

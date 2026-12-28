@@ -17,6 +17,7 @@ import {
   MediaViewer
 } from '../editor-lazy-views'
 import type { useEditorConflictNavigation } from '../conflict-review/useEditorConflictNavigation'
+import { EditorLoadingFallback } from '../loading/EditorLoadingFallback'
 import { EditorFileLoadErrorView } from '../loading/EditorFileLoadErrorView'
 import { RecoverableRenderErrorBoundary } from '../../error-boundaries/RecoverableRenderErrorBoundary'
 import {
@@ -49,6 +50,7 @@ type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
 export function EditorEditFileSurface({
   activeFile,
   viewStateScopeId,
+  isVisible = true,
   editorViewStateKey,
   diffViewStateKey,
   pdfViewStateKey,
@@ -83,6 +85,7 @@ export function EditorEditFileSurface({
 }: {
   activeFile: OpenFile
   viewStateScopeId: string
+  isVisible?: boolean
   editorViewStateKey: string
   diffViewStateKey: string
   pdfViewStateKey: string
@@ -161,6 +164,7 @@ export function EditorEditFileSurface({
         reloadContent={reloadContent}
         viewStateKey={`${editorViewStateKey}:plugin-editor:${customEditor.key}`}
         viewStateOwner={viewStateOwner}
+        isVisible={isVisible}
       />
     )
   }
@@ -276,6 +280,7 @@ export function EditorEditFileSurface({
       resetKey={monacoRemountKey}
     >
       <MonacoEditor
+        fallback={<EditorLoadingFallback />}
         key={monacoRemountKey}
         fileId={activeFile.id}
         filePath={activeFile.filePath}
@@ -318,6 +323,7 @@ export function EditorEditFileSurface({
       onContentChange={handleContentChange}
       onSave={handleSave}
       onDirtyHint={handleDirtyStateHint}
+      visible={isVisible}
     />
   ) : isMarkdown ? (
     <EditorMarkdownFileSurface

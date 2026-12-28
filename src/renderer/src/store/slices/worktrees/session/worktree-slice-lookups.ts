@@ -105,14 +105,14 @@ export function createSettleTerminalTabRecovery(
   set: AppStoreSet,
   _get: AppStoreGet
 ): WorktreeSlice['settleTerminalTabRecovery'] {
-  return (tabId, generation, outcome) => {
+  return (tabId, generation, outcome, settlement) => {
     set((s) => {
       const location = locateTerminalTab(s.tabsByWorktree, tabId)
       if (!location) {
         return s
       }
       const { worktreeId, index, tab } = location
-      const recovery = settledTerminalRecoveryLedger(tab, generation, outcome)
+      const recovery = settledTerminalRecoveryLedger(tab, generation, outcome, settlement)
       if (!recovery) {
         return s
       }
