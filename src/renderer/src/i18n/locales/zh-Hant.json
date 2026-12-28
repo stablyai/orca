@@ -140,7 +140,7 @@
       "renameUnlisted": "此工作區目前未列在側邊欄中，因此無法在那裡重新命名。"
     },
     "startupWorktreeRefresh": {
-      "loading": "正在尋找工作區…"
+      "loading": "正在載入工作區…"
     },
     "wslMoved": {
       "movedToHost": "已移至 {{distro}} 主機",
@@ -6821,12 +6821,12 @@
         "cleanup": {
           "WorkspaceCleanupDialog": {
             "bbb1ab6a6f": "選擇{{value0}}",
-            "7eee951968": "掃描工作區",
+            "7eee951968": "正在掃描工作區",
             "191f0bc98e": "關閉",
             "662b8ec3f8": "工作區清理掃描失敗",
             "0e2d235c63": "工作區掃描就緒",
             "4a35c08764": "檢視",
-            "47123d0108": "收集工作區資訊。你可以關閉它然後再回來。",
+            "47123d0108": "正在收集工作區資訊。你可以先關閉此對話方塊，稍後再回來。",
             "mergedStatus": "已合併",
             "74f6c16279": "返回"
           },
@@ -7773,13 +7773,13 @@
             "2af2174d6d": "取消",
             "5691353a21": "停止中",
             "0583c806ac": "尚未掃描工作區磁碟用量。",
-            "39786e3b73": "掃描工作區大小。",
+            "39786e3b73": "正在掃描工作區大小。",
             "3d8d47ce77": "{{value0}} · 保留最後的結果"
           },
           "WorkspaceSpaceManagerPanel": {
             "2965415393": "強制刪除失敗",
             "e031e93219": "沒有符合的工作區。",
-            "a02d84d2d2": "掃描工作區。你可以離開此頁面。",
+            "a02d84d2d2": "正在掃描工作區。你可以離開此頁面。",
             "be37293b10": "狀態",
             "33aef3e9cc": "大小",
             "81f14d9924": "存放庫",
@@ -7836,7 +7836,7 @@
             "34174bd83d": "{{value0}}。你可以離開此頁面；最後的結果仍然可見。",
             "0ba046fbc5": "掃描失敗。",
             "5c6d25720c": "選擇要檢查的工作區。",
-            "c5135e7e4a": "掃描工作區大小。你可以離開此頁面。",
+            "c5135e7e4a": "正在掃描工作區大小。你可以離開此頁面。",
             "0990a63160": "尚無掃描的工作區大小。",
             "977bdf9a36": "沒有可顯示的最上層項目。",
             "0d1c78d749": "選擇 {{value0}}",
@@ -8661,7 +8661,7 @@
           "0f07fa2a79": "發布技能",
           "7aa4ba0dba": "發布新版本",
           "3a51d0f34f": "取消上傳",
-          "e9d652ae3d": "取消…",
+          "e9d652ae3d": "正在取消…",
           "30985d4fc0": "取消",
           "3af85f6add": "完成",
           "publishBundle": "發布技能套件",
@@ -8679,7 +8679,7 @@
           "d198ec91e5": "關閉",
           "fcbec627cc": "安裝共用技能",
           "01c5a14e01": "安裝共用技能",
-          "opening": "開啟這個連結…"
+          "opening": "正在開啟這個連結…"
         },
         "SkillInstallManagementDialog": {
           "8095927ff3": "關閉",
@@ -8737,7 +8737,7 @@
           "bundleReady": "技能套件連結已就緒",
           "publishBundleVersion": "發布技能套件的新版本",
           "shareBundle": "分享技能套件",
-          "publishingLink": "發布連結…",
+          "publishingLink": "正在發布連結…",
           "verifyingPackage": "正在驗證套件…"
         },
         "SkillBundleInstallFlow": {
@@ -8855,7 +8855,7 @@
         },
         "install": {
           "authorizing": "正在授權存取套件…",
-          "installing": "下載、驗證和安裝…",
+          "installing": "正在下載、驗證和安裝…",
           "selectSkill": "至少選擇一項技能。",
           "chooseWorkspace": "選擇一個工作區。",
           "reconnectBeforeInstalling": "安裝前重新連線你的 Orca 帳戶。",
@@ -9131,7 +9131,7 @@
           "addWslHostDetailNative": "在 WSL 2 發行版中執行 Orca 伺服器。"
         },
         "AddRepoNestedImportStep": {
-          "496f68cf8c": "掃描存放庫。按一下停止。",
+          "496f68cf8c": "正在掃描存放庫。按一下停止。",
           "2f8298f3c3": "停止掃描",
           "8db50afe1a": "從資料夾匯入存放庫",
           "aa0247680d": "分開匯入",
@@ -9157,7 +9157,7 @@
           "007651bdf9": "導覽到目錄並按一下「選擇」以選擇它。",
           "dd3ff65486": "瀏覽遠端檔案系統",
           "36d427bb66": "新增 SSH 專案",
-          "35831a7312": "新增..."
+          "35831a7312": "正在新增..."
         },
         "AddRepoServerStartStep": {
           "ae990c86a0": "返回新增選項",
@@ -9461,7 +9461,7 @@
         "SidebarFeedbackDialog": {
           "8bf619e4cf": "取消",
           "8de03e23c5": "只送出你輸入的回饋；若要附上 GitHub 身分，請連結 `gh`。",
-          "d20439c560": "檢查 GitHub 身分…",
+          "d20439c560": "正在檢查 GitHub 身分…",
           "5b120b9634": "匿名送出",
           "c9e5ea0791": "GitHub：",
           "d46ddd66fc": "我們可以改進什麼？",
@@ -10012,8 +10012,8 @@
               "ffc769ca29": "拖放資料夾以新增專案",
               "740e8d0d46": "使用「新增專案」輸入主機路徑",
               "e344666fb8": "伺服器執行環境已啟用",
-              "d0f8943f8b": "準備專案新增流程",
-              "18d3cf40e9": "檢查資料夾",
+              "d0f8943f8b": "正在準備新增專案流程",
+              "18d3cf40e9": "正在檢查資料夾",
               "wslFolder": "拖放 WSL 資料夾以新增專案",
               "wslFolderDescription": "\\\\wsl.localhost 下的資料夾"
             }
@@ -10314,7 +10314,7 @@
           "sshConfigPickerPreviouslyRemoved": "從 Orca 移除",
           "sshConfigPickerBack": "返回",
           "fillFromSshConfig": "從 ~/.ssh/config 填寫…",
-          "sshConfigPickerAddingAll": "新增主機…",
+          "sshConfigPickerAddingAll": "正在新增主機…",
           "sshConfigPickerAddAll": "全部新增（{{value0}}）",
           "sshConfigPickerNoNewHosts": "沒有可新增的新主機",
           "sshConfigPickerAddAllEmpty": "全部新增到 Orca",
@@ -10373,7 +10373,7 @@
               "toast": {
                 "cea24c2b7d_one": "已移除 {{count}} 個工作區",
                 "cea24c2b7d_other": "已移除 {{count}} 個工作區",
-                "e61d78054f": "刪除本機分支：{{value0}}",
+                "e61d78054f": "正在刪除本機分支：{{value0}}",
                 "1e1a5f6763": "已刪除本機分支：{{value0}}",
                 "43d9395605": "{{value0}} 已刪除，{{value1}} 未刪除",
                 "cea24c2b7d": "已移除 {{count}} 個工作區",
@@ -10968,7 +10968,7 @@
         "BaseRefPicker": {
           "1b8e54151f": "未找到符合的分支。",
           "d166ff883d": "目前",
-          "a4a9372eb2": "搜尋分支...",
+          "a4a9372eb2": "正在搜尋分支...",
           "7db7fb87e5": "按名稱搜尋分支...",
           "773a5687a3": "跟隨主分支",
           "ade9a5bb03": ") 來確定結果範圍。",
@@ -11073,7 +11073,7 @@
           "7baec27029": "無法載入 CLI 狀態。",
           "d00df2e397": "註冊",
           "9a5f8a4568": "移除",
-          "b0fca411a0": "註冊…",
+          "b0fca411a0": "正在註冊…",
           "068552b191": "正在刪除…",
           "aa6536977e": "Orca 將註冊 {{value0}}，以便該命令在你的終端機上執行。",
           "a030816e3e": "這將刪除 shell 命令符號連結。Orca 本身仍保持安裝狀態。",
@@ -11735,7 +11735,7 @@
           "6dec5ce2d2": "代理程式涵蓋範圍",
           "ffe13e36fb": "缺失",
           "1e8f8d8fae": "就緒",
-          "checking": "檢查已安裝的代理程式和技能路徑…",
+          "checking": "正在檢查已安裝的代理程式和技能路徑…",
           "noAgents": "在 PATH 上未偵測到代理程式 CLI。在「設定 → 代理程式」中安裝代理程式，然後重新檢查。",
           "fullCoverage_one": "偵測到的 1 個代理程式已具備此技能。",
           "fullCoverage_other": "偵測到的 {{value0}} 個代理程式均具備此技能。",
@@ -11950,7 +11950,7 @@
           "cloningHost": "複製中...",
           "cloneHost": "複製",
           "499a437335": "身分",
-          "hostSetupCheckingCapability": "檢查主機能力",
+          "hostSetupCheckingCapability": "正在檢查主機能力",
           "cloneFromUrl": "從 URL 複製",
           "existingFolder": "已有資料夾",
           "nestedHostLabel": "{{value0}} 經由 {{value1}}",
@@ -12748,7 +12748,7 @@
           "26b4b3b00f": "無法載入 WSL CLI 狀態。",
           "290bfff3ab": "註冊",
           "f951f85196": "移除",
-          "4c4a9178a3": "註冊...",
+          "4c4a9178a3": "正在註冊...",
           "4598b18464": "正在刪除...",
           "7ee4e52b99": "Orca 將註冊 {{value0}}，以便該命令能從 WSL 終端機執行。",
           "d8216eb22e": "這會刪除 WSL shell 命令。Orca 本身仍安裝在 Windows 上。",
@@ -15130,7 +15130,7 @@
           "signInAgain": "重新登入",
           "localTitle": "區域網路",
           "localDescription": "手機必須連線至此 Wi‑Fi 或透過 Tailscale 連線。無需帳戶。",
-          "retrying": "重試",
+          "retrying": "正在重試",
           "relayCell": "中繼單元",
           "relaySignInDetail": "將這台電腦登入 Orca，並透過 Orca 的伺服器轉送手機連線。LAN 無需帳戶。"
         },
@@ -18726,11 +18726,11 @@
         },
         "RepoCombobox": {
           "b3e15f4525": "新增專案",
-          "b4a235e886": "新增專案",
+          "b4a235e886": "正在新增專案",
           "3639fd9da2": "SSH",
           "e7ed739236": "沒有專案/資料夾與你的搜尋符合。",
           "a0c48f5f29": "搜尋專案/資料夾...",
-          "116812151a": "新增專案…"
+          "116812151a": "正在新增專案…"
         },
         "repo": {
           "icon": {
@@ -18818,13 +18818,13 @@
           "6d469169f2": "GitHub 設定",
           "bd5d976fb2": "安裝 gh",
           "50db38cf4b": "PR、議題和檢查狀態。",
-          "c1547656f0": "檢查…",
+          "c1547656f0": "檢查中…",
           "8405043962": "需要登入",
           "5c115cb713": "CLI 未安裝",
           "217beb0658": "GitHub",
           "4983ae7433": "使用個人 API 金鑰新增 Linear 存取權限。完全存取金鑰可顯示金鑰擁有者可存取的全部團隊。",
           "d6e5dba05a": "登入",
-          "0b4a7d23ab": "登入",
+          "0b4a7d23ab": "正在登入",
           "linearWorkspacesLinkedSingular": "已連結 {{count}} 個工作區。可隨時新增其他工作區，或更換權限受限的金鑰。",
           "linearWorkspacesLinkedPlural": "已連結 {{count}} 個工作區。可隨時新增其他工作區，或更換權限受限的金鑰。"
         },
@@ -19060,7 +19060,7 @@
           "a8fb43cf1c": "繼續",
           "3f90dbd274": "完成",
           "b622eba64d": "返回",
-          "65b3f2e8bc": "產生…",
+          "65b3f2e8bc": "正在產生…",
           "27735e5f4e": "配對 QR Code",
           "010dddcf27": "複製配對碼",
           "4c1df4eba7": "無法掃描？",
@@ -19543,9 +19543,9 @@
               "setup": {
                 "status": {
                   "8eccfcb314": "已安裝",
-                  "5c9293e51a": "檢查應用程式存取權限",
+                  "5c9293e51a": "正在檢查應用程式存取權限",
                   "aa8e143a2f": "無法檢查安裝",
-                  "9b33e7fb13": "檢查安裝",
+                  "9b33e7fb13": "安裝檢查中",
                   "6d2b0a84e1": "此版本不可用",
                   "notInstalled": "未安裝",
                   "needsMacAccess": "需要 macOS 存取權限",
@@ -25977,7 +25977,7 @@
         "changes": {
           "unavailable": "無法檢查變更",
           "checking": "正在檢查變更…",
-          "checkingDetails": "檢查…",
+          "checkingDetails": "檢查中…",
           "unavailableDetails": "詳細資訊不可用",
           "none": "沒有未提交的變更",
           "noUnsaved": "沒有未儲存的檔案",
@@ -28333,7 +28333,7 @@
       "copied": "已複製",
       "turningOff": "正在關閉…",
       "stopServer": "停止伺服器",
-      "stopping": "停止…",
+      "stopping": "正在停止…",
       "cancel": "取消",
       "copyCommand": "複製指令",
       "howToUndo": "如何復原",
