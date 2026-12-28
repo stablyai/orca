@@ -90,7 +90,8 @@ function room() {
     getOrchestrationDb: () => db,
     getExistingOrchestrationDbForReceipts: () => db,
     bots: { assertEnabled: () => {}, enabled: () => true, list: () => BOTS },
-    notifyBotGroupsChanged: () => {}
+    notifyBotGroupsChanged: () => {},
+    parts: { window: { windowOwnership: { isFrozenForQuit: () => false } } }
   })
   const groups = runtimeBotGroups(runtime)
   const group: BotGroup = {

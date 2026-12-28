@@ -1,5 +1,6 @@
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import { withoutRecordedCodexScripts } from '#shared/native-chat/tools/native-chat-codex-script-rows'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { resolveNativeChatTranscriptAgent } from '../../../../../shared/native-chat/native-chat-agent-support'
 import type { OrchestrationWorkerReadFallbackReason } from '../../../../../shared/orchestration/workers/orchestration-worker-output'
@@ -216,21 +217,25 @@ async function readResolvedWorkerTranscript(
     ) {
       return { ok: false, reason: 'source_changed', warnings: [] }
     }
+    // Before the bounds, which could clip the output that keeps a script row.
+    const rows = withoutRecordedCodexScripts(page.messages, args.agent)
     const forwardBoundCandidate =
       args.offset === undefined
         ? undefined
-        : forwardBound && forwardBound.messages.length === page.messages.length
+        : forwardBound &&
+            rows === page.messages &&
+            forwardBound.messages.length === page.messages.length
           ? forwardBound
-          : boundWorkerTranscriptMessages(page.messages, filePath)
+          : boundWorkerTranscriptMessages(rows, filePath)
     const bounded =
       forwardBoundCandidate === undefined
-        ? boundWorkerTranscriptNewest(page.messages, filePath)
-        : forwardBoundCandidate.messages.length >= page.messages.length
+        ? boundWorkerTranscriptNewest(rows, filePath)
+        : forwardBoundCandidate.messages.length >= rows.length
           ? forwardBoundCandidate
-          : expandOversizedLeadingGroup(page.messages, forwardBoundCandidate, filePath)
+          : expandOversizedLeadingGroup(rows, forwardBoundCandidate, filePath)
     // A newest-first bound drops the page's oldest messages, which shifts the reply's index.
-    const dropped = page.messages.length - bounded.messages.length
-    const replyIndex = (page.turn?.replyIndex ?? -1) - dropped
+    const reply = page.messages[page.turn?.replyIndex ?? -1]
+    const replyIndex = reply ? rows.indexOf(reply) - (rows.length - bounded.messages.length) : -1
     const turn =
       page.turn?.state === 'completed'
         ? replyIndex >= 0
