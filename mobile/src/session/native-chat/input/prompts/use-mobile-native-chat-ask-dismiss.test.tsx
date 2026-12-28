@@ -3,20 +3,30 @@ import { expect, it } from 'vitest'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { nativeChatAskDismissKey } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-dismiss-key'
 import {
+  type TerminalAskWait,
   mobileNativeChatAskDrafts,
   mobileNativeChatPromptDraftKey
 } from './mobile-native-chat-prompt-drafts'
 import { useMobileNativeChatAskDismiss } from './use-mobile-native-chat-ask-dismiss'
 
 const ask: AskPrompt = {
-  questions: [{ question: 'Ship it?', multiSelect: false, options: [{ label: 'Yes' }] }]
+  questions: [
+    { question: 'Ship it?', multiSelect: false, options: [{ label: 'Yes' }] },
+    { question: 'Where?', multiSelect: false, options: [{ label: 'Staging' }] }
+  ]
 }
 const key = mobileNativeChatPromptDraftKey('chat', 'session', nativeChatAskDismissKey(ask))
 const typed = { '0': { picks: [-1], other: 'After lunch' } }
 
-function Chat(props: { ask: AskPrompt | null; startedAt: number | null; statusKnown: boolean }) {
+function Chat(props: {
+  ask: AskPrompt | null
+  wait: TerminalAskWait | null
+  statusKnown: boolean
+}) {
   useMobileNativeChatAskDismiss({
     ...props,
+    startedAt: props.wait?.startedAt ?? null,
+    draftWait: props.wait,
     scopeKey: 'chat',
     sessionId: 'session',
     sessionKey: 'session',
@@ -25,41 +35,46 @@ function Chat(props: { ask: AskPrompt | null; startedAt: number | null; statusKn
   return null
 }
 
-it('moves a draft to the new wait only when its answer was edited before that start arrived', () => {
-  const editKey = mobileNativeChatPromptDraftKey('chat', 'session-edit', 'rev')
-  const firstWait = { '0': { picks: [0], other: 'first wait' } }
-  const edited = { '0': { picks: [1], other: 'edited while start unknown' } }
-  mobileNativeChatAskDrafts(editKey, 100)?.onChange(firstWait)
-  mobileNativeChatAskDrafts(editKey, null)?.onStep?.(1)
-  expect(mobileNativeChatAskDrafts(editKey, 200)?.saved).toBeUndefined()
-
-  mobileNativeChatAskDrafts(editKey, null)?.onChange(edited)
-  expect(mobileNativeChatAskDrafts(editKey, 200)?.saved).toEqual(edited)
-})
-
 it('keeps an unsent terminal answer for the wait it was typed in, and only that one', () => {
-  const saved = (startedAt: number | null) => mobileNativeChatAskDrafts(key, startedAt)?.saved
-  const tree = create(<Chat ask={null} startedAt={null} statusKnown={false} />)
-  const show = (shown: AskPrompt | null, startedAt: number | null, statusKnown: boolean): void => {
-    act(() => tree.update(<Chat ask={shown} startedAt={startedAt} statusKnown={statusKnown} />))
+  const saved = (wait: TerminalAskWait | null) => mobileNativeChatAskDrafts(key, wait)?.saved
+  const tree = create(<Chat ask={null} wait={null} statusKnown={false} />)
+  const show = (
+    shown: AskPrompt | null,
+    wait: TerminalAskWait | null,
+    statusKnown: boolean
+  ): void => {
+    act(() => tree.update(<Chat ask={shown} wait={wait} statusKnown={statusKnown} />))
   }
 
-  show(ask, 100, true)
-  mobileNativeChatAskDrafts(key, 100)?.onChange(typed)
+  const initial: TerminalAskWait = { source: 'entry', startedAt: 100, authorityId: 'first' }
+  show(ask, initial, true)
+  mobileNativeChatAskDrafts(key, initial)?.onChange(typed)
 
   // A reconnect can read the transcript before the tab's agent status is back.
   show(null, null, false)
   show(ask, null, false)
   expect(saved(null)).toEqual(typed)
-  const edited = { '0': { picks: [-1], other: 'After dinner' } }
-  mobileNativeChatAskDrafts(key, null)?.onChange(edited)
-  show(ask, 100, true)
-  expect(saved(100)).toEqual(edited)
+  const both = { ...typed, '1': { picks: [0], other: '' } }
+  mobileNativeChatAskDrafts(key, null)?.onChange(both, '1')
+  // A cold relay can give the same wait a different row timestamp.
+  const replay: TerminalAskWait = { source: 'snapshot', startedAt: 120, authorityId: 'second' }
+  show(ask, replay, true)
+  expect(saved(replay)).toEqual(both)
 
-  // Answered elsewhere and asked again while another tab was open.
-  expect(saved(200)).toBeUndefined()
+  // A different wait keeps only answers edited during the handoff.
+  show(ask, null, false)
+  const pending = mobileNativeChatAskDrafts(key, null)
+  pending?.onStep?.(1)
+  const next = { ...replay, startedAt: 200 }
+  expect(saved(next)).toBeUndefined()
+  const edited = { picks: [-1], other: 'Production' }
+  pending?.onChange({ ...typed, '1': edited }, '1')
+  expect(saved(next)).toEqual({ '1': edited })
+  show(ask, next, true)
+  expect(saved(null)).toEqual({ '1': edited })
+  expect(saved({ ...next, startedAt: 300 })).toBeUndefined()
 
   show(null, null, true)
-  expect(saved(100)).toBeUndefined()
+  expect(saved(next)).toBeUndefined()
   act(() => tree.unmount())
 })

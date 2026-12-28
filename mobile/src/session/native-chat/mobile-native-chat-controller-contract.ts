@@ -1,3 +1,4 @@
+import type { TerminalAskWait } from './input/prompts/mobile-native-chat-prompt-drafts'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { StructuredAgentSessionTargetSelection } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
@@ -101,8 +102,8 @@ export type MobileNativeChatController = {
   nativeChatAskSendSource?: NativeChatAnswerSource
   nativeChatAskPending?: boolean
   nativeChatAskKey: string | null
-  /** The host wait's start; null for an ask known only from the transcript. */
-  nativeChatAskStartedAt?: number | null
+  /** The live wait for this draft, if known. */
+  nativeChatAskWait?: TerminalAskWait | null
   dismissNativeChatAsk: () => void
   handleNativeChatAnswerAsk: (
     prompt: AskPrompt,

@@ -1,15 +1,26 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { awaitingCurrentRequestsAuthority } from '../../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
+import { parseAskFromStatus } from '../../../../../../src/shared/native-chat/input/native-chat-ask'
+import { nativeChatAskDismissKey } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-dismiss-key'
 import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
 import { actionableStructuredPrompts } from './mobile-structured-actionable-prompt'
 import type { MobileNativeChatAskDrafts } from './use-mobile-native-chat-ask-answers'
 
+export type TerminalAskWait = {
+  startedAt: number
+  source: 'lead' | 'entry' | 'update' | 'snapshot'
+  authorityId?: string
+  legacyRowStart?: number
+}
+
 type PromptDraft = Pick<MobileNativeChatAskDrafts, 'saved' | 'step'> & {
   /** The note typed to go with a decline. */
   words?: string
-  /** When the wait it answers began; the same question can be asked again. */
-  startedAt?: number | null
+  wait?: TerminalAskWait | null
+  /** Only questions edited while the wait was unknown can move to a different wait. */
+  pending?: MobileNativeChatAskDrafts['saved']
 }
 
 // In memory for this app session, as an item's answer card is kept.
@@ -23,21 +34,59 @@ export function mobileNativeChatPromptDraftKey(
   return `${chat}\0${JSON.stringify(occurrence)}`
 }
 
-/** The draft under `key`, unless it answers an earlier wait. Null: the wait's start is unknown. */
-function held(key: string, startedAt: number | null): PromptDraft | undefined {
-  const draft = drafts.get(key)
-  const asked = draft?.startedAt ?? null
-  return startedAt === null || asked === null || asked === startedAt ? draft : undefined
+function earlierWait(
+  draft: PromptDraft,
+  wait: TerminalAskWait | null,
+  continuous = false
+): boolean {
+  const previous = draft.wait
+  if (!previous || !wait) {
+    return false
+  }
+  // A child can take over a lead's wait without changing the row time.
+  if (previous.source === 'lead' || wait.source === 'lead') {
+    if (previous.source === wait.source) {
+      return previous.startedAt !== wait.startedAt
+    }
+    // An older host can omit the lead without changing the row.
+    return previous.legacyRowStart == null || previous.legacyRowStart !== wait.legacyRowStart
+  }
+  if (previous.startedAt === wait.startedAt) {
+    return false
+  }
+  // A lease can restate a later wait as a snapshot on the same receiver.
+  if (wait.authorityId !== undefined && wait.authorityId === previous.authorityId) {
+    return true
+  }
+  // After a gap or remount, keep unedited answers only for an explicit replay.
+  return wait.source !== 'snapshot' && (wait.source === 'entry' || (!continuous && !draft.pending))
 }
 
-function save(key: string, change: PromptDraft, startedAt: number | null = null): void {
-  const draft = held(key, startedAt)
-  setBoundedScopeCacheEntry(drafts, key, {
-    ...draft,
-    ...change,
-    // An answer edited while the start is unknown belongs to the wait on screen, not the earlier one.
-    startedAt: startedAt ?? ('saved' in change ? null : draft?.startedAt)
-  })
+function held(key: string, wait: TerminalAskWait | null): PromptDraft | undefined {
+  const draft = drafts.get(key)
+  if (!draft || !earlierWait(draft, wait)) {
+    return draft
+  }
+  return draft.pending && { saved: draft.pending, step: draft.step }
+}
+
+function save(
+  key: string,
+  change: PromptDraft,
+  wait: TerminalAskWait | null = null,
+  editedKey?: string
+): void {
+  const draft = held(key, wait)
+  const next = { ...draft, ...change, wait: wait ?? draft?.wait }
+  if (wait !== null) {
+    next.pending = undefined
+  } else if (change.saved && draft?.wait != null) {
+    next.pending =
+      editedKey === undefined
+        ? change.saved
+        : { ...draft.pending, [editedKey]: change.saved[editedKey]! }
+  }
+  setBoundedScopeCacheEntry(drafts, key, next)
 }
 
 export function readMobileNativeChatDeclineWords(key: string | undefined): string {
@@ -53,42 +102,42 @@ export function saveMobileNativeChatDeclineWords(key: string | undefined, words:
 /** An ask card's picks, typed words and step under `key`, read when the card mounts. */
 export function mobileNativeChatAskDrafts(
   key: string | undefined,
-  startedAt: number | null = null
+  wait: TerminalAskWait | null = null
 ): MobileNativeChatAskDrafts | undefined {
   return key === undefined
     ? undefined
     : {
         get saved() {
-          return held(key, startedAt)?.saved
+          return held(key, wait)?.saved
         },
         get step() {
-          return held(key, startedAt)?.step
+          return held(key, wait)?.step
         },
-        onChange: (saved) => save(key, { saved }, startedAt),
-        onStep: (step) => save(key, { step }, startedAt)
+        onChange: (saved, editedKey) => save(key, { saved }, wait, editedKey),
+        onStep: (step) => save(key, { step }, wait)
       }
 }
 
-/** Part of an ask card's key: steps when the wait's start arrives and the draft shown was an earlier
- *  wait's, unless its answers were edited while the start was unknown. */
+/** Remount a repeated question only when the card would keep answers from the previous wait. */
 export function useMobileNativeChatAskCardOccurrence(
   key: string | undefined,
-  startedAt: number | null
+  wait: TerminalAskWait | null
 ): number {
-  const saved = key === undefined ? undefined : drafts.get(key)?.saved
-  const [card, setCard] = useState({ key, startedAt, saved, occurrence: 0 })
-  if (card.key === key && card.startedAt === startedAt) {
+  const [card, setCard] = useState({ key, wait, occurrence: 0 })
+  if (card.key === key && card.wait === wait) {
     return card.occurrence
   }
+  const draft = key !== undefined && card.key === key ? drafts.get(key) : undefined
   const showsEarlierWait =
-    key !== undefined &&
-    card.key === key &&
-    card.startedAt === null &&
-    card.saved === saved &&
-    drafts.has(key) &&
-    held(key, startedAt) === undefined
+    draft &&
+    earlierWait(draft, wait, card.wait !== null) &&
+    (!draft.pending ||
+      Object.entries(draft.saved ?? {}).some(
+        ([question, answer]) =>
+          !draft.pending?.[question] && (answer.picks.length > 0 || answer.other !== '')
+      ))
   const occurrence = card.occurrence + (showsEarlierWait ? 1 : 0)
-  setCard({ key, startedAt, saved, occurrence })
+  setCard({ key, wait, occurrence })
   return occurrence
 }
 
@@ -111,12 +160,70 @@ export function retireMobileNativeChatPromptDrafts(
   }
 }
 
-/** A draft edited while the start was unknown belongs to the wait on screen once its start arrives. */
-export function claimMobileNativeChatPromptDraft(key: string, startedAt: number): void {
-  const draft = drafts.get(key)
-  if (draft && (draft.startedAt ?? null) === null) {
-    save(key, {}, startedAt)
+/** Bind unresolved edits to the confirmed wait and discard answers from a previous one. */
+export function claimMobileNativeChatPromptDraft(key: string, wait: TerminalAskWait): void {
+  const draft = held(key, wait)
+  if (!draft) {
+    const previous = drafts.get(key)
+    if (previous && !earlierWait(previous, wait, true)) {
+      // An ambiguous update leaves answers on screen. Keep the clock to retire them on the next wait.
+      drafts.set(key, { wait })
+    } else {
+      drafts.delete(key)
+    }
+  } else if (draft.wait !== wait || draft.pending) {
+    setBoundedScopeCacheEntry(drafts, key, { ...draft, wait, pending: undefined })
   }
+}
+
+// Relays re-date rows on replay. A Claude lead's own wait time survives a fresh receiver.
+export function useTerminalAskWait(
+  status: AgentStatusEntry | null | undefined
+): TerminalAskWait | null {
+  const live =
+    (status?.state === 'waiting' || status?.state === 'blocked') && !status.restoredUnconfirmed
+      ? status
+      : null
+  const lead =
+    live?.agentType === 'claude' && live.mainAgent?.state === live.state ? live.mainAgent : null
+  const startedAt = lead?.stateStartedAt ?? live?.stateStartedAt
+  const observation = live?.interactivePromptObservation ?? live?.observation
+  const authorityId = observation?.authorityId
+  const snapshot = observation?.origin === 'hook' && observation.kind === 'snapshot'
+  // Without a receiver stamp, a cold replay can have the same times as a live entry.
+  const update = authorityId === undefined || (live && live.updatedAt > live.stateStartedAt)
+  const source = lead ? 'lead' : snapshot ? 'snapshot' : update ? 'update' : 'entry'
+  const legacyRowStart =
+    lead || (live?.agentType === 'claude' && !live.mainAgent && !authorityId)
+      ? live?.stateStartedAt
+      : undefined
+  return useMemo<TerminalAskWait | null>(
+    () => (startedAt == null ? null : { startedAt, source, authorityId, legacyRowStart }),
+    [startedAt, source, authorityId, legacyRowStart]
+  )
+}
+
+/** In Terminal view the chat observer is off, but a live ask can still confirm the wait. */
+export function useClaimTerminalAskDraft(
+  chat: string | null,
+  status: AgentStatusEntry | null | undefined
+): void {
+  const sessionId = status?.providerSession?.id
+  const prompt = status?.interactivePrompt
+  const wait = useTerminalAskWait(status)
+  const tool = status?.toolName
+  useEffect(() => {
+    if (!chat || !sessionId || !prompt || wait == null || drafts.size === 0) {
+      return
+    }
+    const ask = parseAskFromStatus(prompt, tool)
+    if (ask && !ask.replyAsMessage) {
+      claimMobileNativeChatPromptDraft(
+        mobileNativeChatPromptDraftKey(chat, sessionId, nativeChatAskDismissKey(ask)),
+        wait
+      )
+    }
+  }, [chat, sessionId, prompt, wait, tool])
 }
 
 /** Only a live read proves a prompt over; a saved copy or a read still under way doesn't. */
