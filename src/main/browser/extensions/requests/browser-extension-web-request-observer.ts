@@ -54,7 +54,7 @@ function forward(
     browserExtensionRequestFrameFields(details)
   )
   const request = {
-    url: details.url,
+    url: chromeDetails.url,
     initiator: details.initiatorOrigin ?? null,
     tabId: chromeDetails.tabId,
     type: chromeDetails.type

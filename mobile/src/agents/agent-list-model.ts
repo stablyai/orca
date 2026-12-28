@@ -1,5 +1,6 @@
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
 import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
+import { splitWorktreeId } from '../../../src/shared/worktree/id'
 import { agentListEntryMatches } from './agent-list-row-text'
 import {
   agentStatusGroup,
@@ -85,6 +86,11 @@ function groupRows(
     }
   }
   return [...groups.values()]
+}
+
+// Two projects can share a name; a folder workspace's id names no project, so its group's name stands in.
+function agentRowProjectKey({ hostId, entry }: AgentListRow): string {
+  return `${hostId}:${splitWorktreeId(entry.worktreeId)?.repoId ?? entry.repo}`
 }
 
 // Groups with something that needs the user lead, then the most recently active; ties by computer, then key.
@@ -254,7 +260,7 @@ export function buildAgentList(
         }))
       : view.groupBy === 'project'
         ? groupRows(rows, (row) => ({
-            key: `${row.hostId}:${row.entry.repo}`,
+            key: agentRowProjectKey(row),
             title: row.entry.repo,
             hostId: row.hostId
           }))

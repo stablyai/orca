@@ -157,7 +157,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
-    const repos = context.runtime.listRepos()
+    const repos = context.runtime.parts.catalog.listRepos()
     const projectStore = {
       getRepo: (repoId: string) => repos.find((entry) => entry.id === repoId),
       getProjects: () => context.runtime.listProjects(),

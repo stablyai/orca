@@ -15,6 +15,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { isChatFolder } from '../../runtime/agent-session/records/agent-session-passive-read-folder'
 import { isCanonicalPathContained } from '../../runtime/workspaces/task-folder/task-folder-symlink'
+import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-path-blocked-distro'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 
@@ -88,7 +89,7 @@ export function getBotMcpWorkspaceKey(
 export function resolveBotMcpWorkspaceKey(
   bot: Pick<Bot, 'projectId' | 'folderWorkspaceId'> | null | undefined,
   runtime: {
-    listRepos?: () => readonly Repo[]
+    parts: { catalog: Pick<WorkspaceLookupsPart, 'listRepos'> }
     listProjects?: () => readonly Project[]
     listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
   }
@@ -96,10 +97,10 @@ export function resolveBotMcpWorkspaceKey(
   if (!bot) {
     return null
   }
-  if (!bot.projectId || !runtime.listProjects || !runtime.listRepos) {
+  if (!bot.projectId || !runtime.listProjects) {
     return folderWorkspaceKey(bot.folderWorkspaceId)
   }
-  const repos = runtime.listRepos()
+  const repos = runtime.parts.catalog.listRepos()
   return getBotMcpWorkspaceKey(bot, {
     getRepo: (repoId) => repos.find((entry) => entry.id === repoId),
     getProjects: () => [...(runtime.listProjects?.() ?? [])],
@@ -113,7 +114,7 @@ export function listProjectBoundBotHomeKeys(runtime: {
     enabled: () => boolean
     list: () => readonly Pick<Bot, 'projectId' | 'folderWorkspaceId'>[]
   }
-  listRepos?: () => readonly Repo[]
+  parts: { catalog: Pick<WorkspaceLookupsPart, 'listRepos'> }
   listProjects?: () => readonly Project[]
   listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
 }): string[] {

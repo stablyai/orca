@@ -13,7 +13,8 @@ export function normalizeBrowserHistoryUrl(url: string): string {
     parsed.hostname = parsed.hostname.toLowerCase()
     parsed.protocol = parsed.protocol.toLowerCase()
     let normalized = parsed.toString()
-    if (normalized.endsWith('/')) {
+    // Only a path's trailing slash is cosmetic; in a query or hash that slash is part of the value.
+    if (parsed.search === '' && parsed.hash === '' && normalized.endsWith('/')) {
       normalized = normalized.slice(0, -1)
     }
     return normalized
