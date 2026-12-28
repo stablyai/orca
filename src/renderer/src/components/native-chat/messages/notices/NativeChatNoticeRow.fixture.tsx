@@ -275,10 +275,12 @@ export const permissionNextMessage = defineFixture({
 
 function OutdatedAgyNotice({
   phase = 'idle',
-  updated = false
+  updated = false,
+  installedVersion
 }: {
   phase?: 'idle' | 'running' | 'failed'
   updated?: boolean
+  installedVersion?: string
 }): React.JSX.Element {
   const block: NativeChatTextBlock = {
     type: 'text',
@@ -299,11 +301,12 @@ function OutdatedAgyNotice({
               ? { phase, output: 'agy update failed: network error', finishedAt: 0 }
               : null,
         updated,
+        installedVersion,
         start: async () => true,
         openFailure: () => {}
       }
     }),
-    [phase, updated]
+    [phase, updated, installedVersion]
   )
   return (
     <NativeChatHostSetupContext.Provider value={setup}>
@@ -317,6 +320,11 @@ function OutdatedAgyNotice({
 export const antigravityOutdated = defineFixture({
   width: 600,
   render: () => <OutdatedAgyNotice phase="idle" />
+})
+
+export const antigravityUpdatedElsewhere = defineFixture({
+  width: 600,
+  render: () => <OutdatedAgyNotice installedVersion="1.5.25" />
 })
 
 export const antigravityOutdatedUpdating = defineFixture({

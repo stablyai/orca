@@ -4,9 +4,11 @@ import {
   AGENT_CLI_UPDATE_AGENTS,
   type AgentCliChannelLag,
   type AgentCliUpdate,
-  type AgentCliUpdateAgent
+  type AgentCliUpdateAgent,
+  type AgentCliUpdateCheckResult
 } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import {
+  agentCliInstalledAfter,
   agentCliUpdateRunsAfterCheck,
   sameAgentCliUpdates,
   type AgentCliUpdateRun,
@@ -35,7 +37,8 @@ export function applyAgentCliRunAnswer(
   host: AgentCliUpdateHost,
   agent: AgentCliUpdateAgent,
   failed: AgentCliUpdateRun | null,
-  updated: boolean
+  updated: boolean,
+  version?: string
 ): AgentCliUpdateHost {
   if (failed) {
     return { ...host, runs: { ...host.runs, [agent]: failed } }
@@ -49,7 +52,8 @@ export function applyAgentCliRunAnswer(
     updates: host.updates.filter((update) => update.agent !== agent),
     ...(host.channelLags?.length ? { channelLags: host.channelLags } : {}),
     runs,
-    updated: { ...host.updated, [agent]: true }
+    updated: { ...host.updated, [agent]: true },
+    installed: { ...host.installed, [agent]: version }
   }
 }
 
@@ -57,7 +61,7 @@ export function applyAgentCliCheckAnswer(
   host: AgentCliUpdateHost,
   updates: readonly AgentCliUpdate[],
   channelLags: readonly AgentCliChannelLag[],
-  atLatest: readonly AgentCliUpdateAgent[] | undefined,
+  { current: atLatest, installed: read }: Pick<AgentCliUpdateCheckResult, 'current' | 'installed'>,
   eligible: ReadonlySet<AgentCliUpdateAgent>,
   sentAt: number
 ): AgentCliUpdateHost {
@@ -65,9 +69,11 @@ export function applyAgentCliCheckAnswer(
   const nextLags = mergeByAgent(host.channelLags ?? [], channelLags, eligible)
   const eligibleAtLatest = atLatest?.filter((agent) => eligible.has(agent))
   const runs = agentCliUpdateRunsAfterCheck(host.runs, eligibleAtLatest, sentAt)
+  const installed = agentCliInstalledAfter(host.installed, read, eligible)
   const stale = host.updated !== undefined && nextUpdates.some((u) => host.updated?.[u.agent])
   if (
     runs === host.runs &&
+    installed === host.installed &&
     !stale &&
     sameAgentCliUpdates(host.updates, nextUpdates, host.channelLags, nextLags)
   ) {
@@ -81,6 +87,7 @@ export function applyAgentCliCheckAnswer(
     updates: nextUpdates,
     ...(nextLags.length > 0 ? { channelLags: nextLags } : {}),
     runs,
+    ...(installed ? { installed } : {}),
     ...(updated && Object.keys(updated).length > 0 ? { updated } : {})
   }
 }
