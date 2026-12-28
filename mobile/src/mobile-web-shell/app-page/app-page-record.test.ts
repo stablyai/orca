@@ -93,6 +93,7 @@ describe('app page record', () => {
       slot: 'a',
       buildId: build('1'),
       undrawn: 0,
+      drawn: true,
       previous: null,
       refused: []
     })
