@@ -3,7 +3,6 @@ import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import type { PetAgentBaseAnimation } from '../../../../shared/pets/pet-window-types'
 import { resolvePetAnimationName } from './pet-animation'
 import { DetectedSpriteFrame, SpriteFrame } from './pet-sprite-frames'
-import { OFFLOADABLE_IMAGE_BACKGROUND } from './sprite-animation-css'
 import type { PetPointerInteraction } from './usePetPointerInteraction'
 import type { ResolvedPet } from './use-resolved-pet'
 
@@ -91,7 +90,7 @@ export function PetCharacter({
           src={url}
           alt=""
           className="max-h-full max-w-full object-contain"
-          style={{ maxWidth: size, maxHeight: size, backgroundImage: OFFLOADABLE_IMAGE_BACKGROUND }}
+          style={{ maxWidth: size, maxHeight: size }}
           draggable={false}
         />
       )}

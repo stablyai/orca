@@ -13,15 +13,12 @@ export type SpriteAnimationCssInput = {
   fps: number
   frameWidth: number
   scale: number
+  rowOffsetY: number
   // Per-frame holds in ms; uneven pacing renders when they pass validation.
   frameDurationsMs: number[] | undefined
   animate: boolean
 }
 
-// Animation offload can't move a layer that holds nothing but an image; painting this too avoids that.
-export const OFFLOADABLE_IMAGE_BACKGROUND = 'linear-gradient(transparent, transparent)'
-
-// Moves the strip by transform, not background-position, so animation offload can take it over.
 // Keep runtime CSS keywords outside translation so locales cannot invalidate animation.
 export function buildSpriteAnimationCss({
   keyframesId,
@@ -29,6 +26,7 @@ export function buildSpriteAnimationCss({
   fps,
   frameWidth,
   scale,
+  rowOffsetY,
   frameDurationsMs,
   animate
 }: SpriteAnimationCssInput): SpriteAnimationCss {
@@ -39,7 +37,7 @@ export function buildSpriteAnimationCss({
   if (durations) {
     const totalMs = durations.reduce((sum, ms) => sum + ms, 0)
     // Uneven holds require one step-end stop per frame; steps() supports only uniform pacing.
-    const stops = stepEndStops(durations, totalMs, frameWidth, scale)
+    const stops = stepEndStops(durations, totalMs, frameWidth, scale, rowOffsetY)
     if (stops) {
       return {
         keyframesCss: `@keyframes ${name} { ${stops.join(' ')} }`,
@@ -50,7 +48,7 @@ export function buildSpriteAnimationCss({
   const duration = Math.max(0.1, frames / Math.max(0.1, fps))
   const endX = -(frames * frameWidth * scale)
   return {
-    keyframesCss: `@keyframes ${name} { to { transform: translateX(${endX}px); } }`,
+    keyframesCss: `@keyframes ${name} { from { background-position: 0px ${rowOffsetY}px; } to { background-position: ${endX}px ${rowOffsetY}px; } }`,
     animationCss: `${name} ${duration}s steps(${frames}) infinite ${playState}`
   }
 }
@@ -75,7 +73,8 @@ function stepEndStops(
   durations: number[],
   totalMs: number,
   frameWidth: number,
-  scale: number
+  scale: number,
+  rowOffsetY: number
 ): string[] | null {
   const stops: string[] = []
   let elapsedMs = 0
@@ -87,7 +86,7 @@ function stepEndStops(
     }
     previousPct = pct
     const x = -(index * frameWidth * scale)
-    stops.push(`${pct}% { transform: translateX(${x}px); }`)
+    stops.push(`${pct}% { background-position: ${x}px ${rowOffsetY}px; }`)
     elapsedMs += durations[index]
   }
   return stops

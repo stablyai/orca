@@ -2,11 +2,11 @@ import { useEffect, useId, useMemo, useRef } from 'react'
 import type { CustomPet } from '../../../../shared/pets/pet-types'
 import type { PetAnimationName } from './pet-animation'
 import type { DetectedSpriteCacheEntry } from '@/store/slices/ui/pet-blob-cache'
-import { buildSpriteAnimationCss, OFFLOADABLE_IMAGE_BACKGROUND } from './sprite-animation-css'
+import { buildSpriteAnimationCss } from './sprite-animation-css'
 
 type Sprite = NonNullable<CustomPet['sprite']>
 
-// Step the resolved sprite row past a one-frame window; pixelated rendering keeps fractional-scale edges crisp.
+// Step backgrounds across the resolved sprite row; pixelated rendering keeps fractional-scale edges crisp.
 export function SpriteFrame({
   url,
   sprite,
@@ -39,6 +39,7 @@ export function SpriteFrame({
   const renderedH = sprite.frameHeight * scale
   const bgW = sprite.sheetWidth * scale
   const bgH = sprite.sheetHeight * scale
+  const startX = 0
   const startY = -(row * sprite.frameHeight * scale)
   const { keyframesCss, animationCss } = buildSpriteAnimationCss({
     keyframesId: animKeyframesId,
@@ -46,26 +47,25 @@ export function SpriteFrame({
     fps: sprite.fps,
     frameWidth: sprite.frameWidth,
     scale,
+    rowOffsetY: startY,
     frameDurationsMs: anim?.frameDurationsMs,
     animate
   })
   return (
     <>
       <style>{keyframesCss}</style>
-      <div style={{ width: renderedW, height: renderedH, overflow: 'hidden' }}>
-        <div
-          style={{
-            width: frames * renderedW,
-            height: renderedH,
-            backgroundImage: `url(${url}), ${OFFLOADABLE_IMAGE_BACKGROUND}`,
-            backgroundRepeat: 'no-repeat',
-            backgroundSize: `${bgW}px ${bgH}px`,
-            backgroundPosition: `0px ${startY}px`,
-            imageRendering: 'pixelated',
-            animation: frames > 1 ? animationCss : 'none'
-          }}
-        />
-      </div>
+      <div
+        style={{
+          width: renderedW,
+          height: renderedH,
+          backgroundImage: `url(${url})`,
+          backgroundRepeat: 'no-repeat',
+          backgroundSize: `${bgW}px ${bgH}px`,
+          backgroundPosition: `${startX}px ${startY}px`,
+          imageRendering: 'pixelated',
+          animation: animationCss
+        }}
+      />
     </>
   )
 }
