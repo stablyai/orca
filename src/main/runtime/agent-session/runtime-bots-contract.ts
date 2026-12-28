@@ -133,6 +133,7 @@ export const RUNTIME_BOTS_API = [
   'botShares',
   'botWork',
   'bots',
+  'chatAppHostLifecycle',
   'connectorGitHubInstallations',
   'getConnectorCloud',
   'getExternalConversationSeam',

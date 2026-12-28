@@ -51,6 +51,8 @@ export type PluginChatConnectInput = {
   login: ChatLogin
   /** Keys of `login` whose values are kept out of error texts and the log. */
   secretKeys: readonly string[]
+  /** Gives up connecting; an open connection is ended by `close`. */
+  signal?: AbortSignal
   listener: PluginChatListener
 }
 
@@ -218,7 +220,8 @@ export function createPluginWorkerChatConnections(
         const answer = await request(
           'connect',
           { connection: live.id, app, account, login },
-          CHAT_CONNECT_TIMEOUT_MS
+          CHAT_CONNECT_TIMEOUT_MS,
+          input.signal
         )
         const connected = chatConnectedSchema.safeParse(answer)
         if (!connected.success) {

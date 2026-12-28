@@ -31,6 +31,7 @@ import type { ConnectorGitHubInstallations } from '../../connector-cloud/connect
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
 import type { SlackMirror } from '../../external-conversations/slack-mirror'
 import type { IMessageHost } from '../../imessage/imessage-host'
+import type { InstalledChatAppHost } from '../../plugins/chat-apps/chat-app-host-install'
 import type { InstalledLarkHost, LarkHostService } from '../../lark/lark-host-install'
 import type { AdmittedMessage } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -75,6 +76,8 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   larkHost: LarkHostService | null = null
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
   imessageHost: IMessageHost | null = null
+  /** Accounts of chat app plugins; null where no connector is installed. */
+  chatAppHostLifecycle: Omit<InstalledChatAppHost, 'stop'> | null = null
 
   readonly bots: BotController
   readonly unsettledBotSessions = new UnsettledBotSessions()

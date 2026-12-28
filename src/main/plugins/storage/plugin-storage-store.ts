@@ -109,4 +109,12 @@ export class PluginKvStore {
       writeSecureFile(this.filePath, JSON.stringify(settings, null, 2))
     }
   }
+
+  deleteWithPrefix(prefix: string): void {
+    const settings = this.read()
+    const kept = Object.entries(settings ?? {}).filter(([key]) => !key.startsWith(prefix))
+    if (settings && kept.length < Object.keys(settings).length) {
+      writeSecureFile(this.filePath, JSON.stringify(Object.fromEntries(kept), null, 2))
+    }
+  }
 }

@@ -3,6 +3,7 @@ import { revokeDeletedBotShareDevices } from '../../../bots/team-share/bot-share
 import type { BotController } from '../../../bots/core/bot-controller'
 import type { UnsettledBotSessions } from '../../../bots/chats/bot-unsettled-sessions'
 import type { BotLookAroundStore } from '../../../bots/look-around/bot-look-around-store'
+import type { InstalledChatAppHost } from '../../../plugins/chat-apps/chat-app-host-install'
 import type { InstalledLarkHost, LarkHostService } from '../../../lark/lark-host-install'
 import type {
   InstalledTelegramHost,
@@ -19,6 +20,7 @@ export type BotMessagingHosts = {
   telegramHostLifecycle: Omit<InstalledTelegramHost, 'stop'> | null
   larkHost: LarkHostService | null
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null
+  chatAppHostLifecycle: Omit<InstalledChatAppHost, 'stop'> | null
 }
 
 /** Everything the runtime keeps for a bot outside its record. */
@@ -58,6 +60,9 @@ export async function forgetDeletedBot(
   await revokeDeletedBotShareDevices(host.botShareDevices, botId)
   void forgetOnTelegram(messaging, botId)?.catch(() => undefined)
   void messaging.larkHost?.forgetBot(botId).catch(() => undefined)
+  void messaging.chatAppHostLifecycle
+    ?.startIfConfigured()
+    .then((keeper) => keeper?.forgetBot(botId))
   void bots.slackIcons.forget(botId).catch(() => undefined)
 }
 

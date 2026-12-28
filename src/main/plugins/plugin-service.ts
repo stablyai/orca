@@ -33,6 +33,7 @@ import {
   isApprovedWorkerSpec
 } from './workers/worker-admission/plugin-worker-reconciliation'
 import { pluginHoldsConnection } from './workers/worker-admission/plugin-chat-app-connection'
+import type { PluginWorkerHandle } from './workers/parent-process/plugin-host-process-types'
 import type { PluginRunState } from './workers/worker-supervision/plugin-supervisor'
 import {
   isPluginApproved,
@@ -269,6 +270,11 @@ export class PluginService {
 
   readonly workerState = (pluginKey: string): { state: PluginRunState; restarts: number } =>
     this.workerController.state(pluginKey)
+
+  /** Its live process, without starting one. */
+  runningWorker(pluginKey: string): PluginWorkerHandle | null {
+    return this.workerController.runningHandle(pluginKey)
+  }
 
   activationError(pluginKey: string): string | null {
     return (
