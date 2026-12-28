@@ -76,7 +76,12 @@ export function resolveRemoteForegroundEvidenceFromRows(
     return { ...metadata, verdict: 'unverifiable', reason: 'tty_boundary' }
   }
   // Without a multiplexer/session fence, apparent foreground ancestry cannot establish user focus.
-  if ([root, ...descendants].some((row) => /(?:^|\s)(?:tmux|screen)(?:\s|$)/i.test(row.command))) {
+  // Match the executable only: prompt text or file arguments named `screen`/`tmux` are not one.
+  if (
+    [root, ...descendants].some((row) =>
+      MULTIPLEXER_EXECUTABLE_RE.test(normalizeBasename(getFirstCommandToken(row.command)))
+    )
+  ) {
     return { ...metadata, verdict: 'unverifiable', reason: 'multiplexer_boundary' }
   }
   if (descendants.some((row) => row.pgid === root.tpgid && !hasControllingTty(row.tty))) {
@@ -123,6 +128,8 @@ export function resolveRemoteForegroundEvidenceFromRows(
 const MAX_FOREGROUND_COMMAND_LINES = 8
 const MAX_FOREGROUND_COMMAND_LINE_CHARS = 1024
 const NON_LIVE_STAT_RE = /^[ZTt]/
+// `tmux: server` is the tmux daemon's rewritten argv[0]; GNU screen uppercases its session leader.
+const MULTIPLEXER_EXECUTABLE_RE = /^(?:tmux:?|screen)$/
 
 export function unverifiableRemoteForegroundEvidence(
   meta: {

@@ -614,7 +614,7 @@
       "subagent": "Sub-agent",
       "messages_one": "{{count}} message",
       "messages_other": "{{count}} messages",
-      "resumeSession": "Resume agent session",
+      "resumeSession": "Resume agent thread",
       "continueInCli": "Continue in CLI",
       "thisWorkspace": "This workspace"
     },
@@ -623,36 +623,36 @@
       "project": "Project",
       "all": "All",
       "waitingForHost": "Waiting for host...",
-      "missingResumeId": "This session is missing a resume id.",
+      "missingResumeId": "This thread is missing a resume id.",
       "unknownHostPlatform": "Unable to determine host platform.",
-      "sessionQueued": "Agent session queued.",
-      "resumeFailed": "Failed to resume session.",
+      "sessionQueued": "Agent thread queued.",
+      "resumeFailed": "Failed to resume thread.",
       "title": "Agent history",
-      "refreshSessions": "Refresh agent sessions",
+      "refreshSessions": "Refresh agent threads",
       "placeholder": "Search",
       "skipped_one": "{{count}} transcript skipped",
       "skipped_other": "{{count}} transcripts skipped",
-      "noSessions": "No agent sessions",
-      "noSearchResults": "No sessions match your search.",
+      "noSessions": "No agent threads",
+      "noSearchResults": "No threads match your search.",
       "hideDetails": "Hide details",
       "showDetails": "Show details",
-      "loading": "Loading agent sessions…",
+      "loading": "Loading agent threads…",
       "showAllAgents": "Show all agents",
-      "showAllSessions": "Show all session types",
+      "showAllSessions": "Show all thread types",
       "needsNewerOrca": "Agent history needs a newer version."
     },
     "resumeTarget": {
       "runtimeUnavailable": "Resume from history is not available in runtime-hosted workspaces.",
-      "differentHost": "This session belongs to a different host. Open a workspace on the same host to resume it.",
-      "openWorkspace": "Open a workspace before resuming a session."
+      "differentHost": "This thread belongs to a different host. Open a workspace on the same host to resume it.",
+      "openWorkspace": "Open a workspace before resuming a thread."
     },
     "sessionCard": {
-      "untitledSession": "Untitled session"
+      "untitledSession": "Untitled thread"
     },
     "useAgentHistoryState": {
       "waitingForHost": "Waiting for host…",
       "hostUnreachable": "Unable to reach host",
-      "loadFailed": "Unable to load agent sessions"
+      "loadFailed": "Unable to load agent threads"
     },
     "worktreeNavigationActions": {
       "sourceControl": "Source control",
@@ -677,16 +677,16 @@
       "agents": "Agents"
     },
     "filterSheet": {
-      "sessionType": "Session type",
-      "allSessions": "All sessions",
-      "mainSessions": "Main sessions only",
+      "sessionType": "Thread type",
+      "allSessions": "All threads",
+      "mainSessions": "Main threads only",
       "subagents": "Sub-agents only",
       "title": "Filter & sort",
       "activeLabel": "Filter & sort, {{count}} active",
       "reset": "Reset",
       "done": "Done",
       "sortBy": "Sort by",
-      "scope": "Sessions from"
+      "scope": "Threads from"
     },
     "actions": {
       "resume": "Resume"
@@ -696,8 +696,8 @@
       "context": "Context",
       "latestStatus": "Latest status",
       "fullTranscript": "Full transcript",
-      "noContext": "No session context is available to continue in a new session.",
-      "launchFailed": "Could not start a new session.",
+      "noContext": "No thread context is available to continue in a new thread.",
+      "launchFailed": "Could not start a new thread.",
       "promptCopied": "Prompt copied. Open the agent to paste it."
     }
   },
@@ -1030,7 +1030,7 @@
       "chooseComputer": "{{desktop}}, choose another computer",
       "more": "More",
       "activity": "Activity",
-      "sessions": "Sessions"
+      "sessions": "Threads"
     },
     "usage": {
       "refresh": "Refresh usage",
@@ -1123,7 +1123,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Nothing needs you",
-      "moreInSessions": "{{count}} more in Sessions",
+      "moreInSessions": "{{count}} more in Threads",
       "ask": {
         "plan": "Plan ready for your review",
         "runProgram": "Wants to run {{program}}",
@@ -1250,7 +1250,6 @@
       "recentProjectOrderDescription": "Most recent workspace activity",
       "detailed": "Detailed",
       "compact": "Compact",
-      "fullList": "Full list",
       "githubTicket": "GitHub ticket",
       "linearIssue": "Linear issue",
       "jiraIssue": "Jira issue",
@@ -1270,9 +1269,7 @@
       "allHosts": "All hosts",
       "allProjects": "All projects",
       "searchProjectsPlaceholder": "Search projects…",
-      "searchProjects": "Search projects",
-      "hover": "Hover",
-      "agentActivityLayout": "Agent activity layout"
+      "searchProjects": "Search projects"
     },
     "workspaceOptionsSheet": {
       "projects": "Projects",
@@ -1410,11 +1407,11 @@
   },
   "onboarding": {
     "onboardingPage": {
-      "sessionViewTitle": "How should sessions open?",
+      "sessionViewTitle": "How should threads open?",
       "notificationsTitle": "Don’t miss when an agent needs you",
       "useChatUi": "Use chat",
       "keepTerminal": "Keep terminal",
-      "openInTerminal": "Open sessions in the terminal",
+      "openInTerminal": "Open threads in the terminal",
       "enableNotifications": "Enable notifications",
       "notNow": "Not now",
       "skipNotifications": "Skip notifications for now",
@@ -1513,7 +1510,8 @@
       "tapPlusToStart": "Tap + to start one",
       "reopen": "Reopen to update",
       "reopenDetail": "This host lists workspaces in a way this page does not know yet.",
-      "loading": "Loading workspaces…"
+      "loading": "Loading workspaces…",
+      "computerOffline": "This computer is offline"
     },
     "serverHostHealth": {
       "startOnComputer": "Start on computer",
@@ -1651,13 +1649,13 @@
       "sendNotes": "Send Notes",
       "terminalLabel": "{{title}} ({{id}})",
       "terminal": "Terminal",
-      "newAgentSession": "New Agent Session",
+      "newAgentSession": "New Agent Thread",
       "statusUnreadable": "Could not read this host's status. Retrying…",
       "copyNotes": "Copy notes",
       "sendUnsentNotes": "Send Unsent Notes",
       "clearSentNotes": "Clear Sent Notes",
       "openInSession": "Open in Session",
-      "loadingSessions": "Loading agent sessions...",
+      "loadingSessions": "Loading agent threads...",
       "unsentNotes_one": "{{count}} unsent note",
       "unsentNotes_other": "{{count}} unsent notes",
       "editNote": "Edit note",
@@ -3161,7 +3159,7 @@
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent history",
-      "agentHistoryHint": "Browse and resume agent sessions",
+      "agentHistoryHint": "Browse and resume agent threads",
       "checks": "Checks"
     },
     "routeScreen": {
@@ -3174,7 +3172,7 @@
       "browser": "Browser",
       "markdownNote": "Markdown note",
       "sendReviewNotes": "Send review notes",
-      "notesHint": "Choose an agent session for the current notes.",
+      "notesHint": "Choose an agent thread for the current notes.",
       "copyNotes": "Copy notes",
       "notesCopied": "Notes copied",
       "copyNotesFailed": "Couldn't copy notes",
@@ -3266,8 +3264,8 @@
       "inputLocked": "Terminal input is locked"
     },
     "aiVaultResumePreparation": {
-      "openInChat": "This {{agent}} conversation is open in a chat. Refresh Session History to open it.",
-      "ownershipUnknown": "Orca could not confirm who owns this {{agent}} conversation. Refresh Session History and try again.",
+      "openInChat": "This {{agent}} conversation is open in a chat. Refresh Agent history to open it.",
+      "ownershipUnknown": "Orca could not confirm who owns this {{agent}} conversation. Refresh Agent history and try again.",
       "preparationRefused": "Orca could not prepare this {{agent}} conversation. Start a new chat to continue.",
       "prepareFailed": "Could not prepare this legacy Codex session. Retry resume."
     },
@@ -3496,7 +3494,7 @@
       "startingAgent": "Starting an agent...",
       "promptNotSent": "The agent started, but the notes weren't sent. Use Copy Notes to paste them.",
       "notesSentWithWarning": "Review notes sent. {{warning}}",
-      "loadSessionsFailed": "Unable to load agent sessions"
+      "loadSessionsFailed": "Unable to load agent threads"
     },
     "useImageAttachment": {
       "disconnected": "Attach failed (disconnected)",
@@ -3525,6 +3523,7 @@
     "useCloseActions": {
       "closeFailed": "Couldn't close the tab. Try again.",
       "closeFailedDesktopNotReady": "Couldn't close the tab. Orca on your computer is still loading. Try again in a moment.",
+      "closeFailedPinned": "Unpin this tab on your computer before closing it here.",
       "chatNameEmpty": "A chat name can't be empty",
       "chatRenameChangedElsewhere": "The chat was renamed elsewhere.",
       "chatRenameNotConfirmed": "Try again."
@@ -3562,7 +3561,7 @@
       "noEnabledAgents": "No Enabled Agents",
       "presetsUnavailable": "Agent Presets Unavailable",
       "checkHostHint": "Check the host connection",
-      "newSessionHint": "New agent session",
+      "newSessionHint": "New agent thread",
       "copyNotesHint": "Copy notes instead"
     },
     "useStartup": {
@@ -4091,7 +4090,8 @@
       "sendQueueHint": "Runs after the current turn",
       "sendSteerHint": "Goes into what the agent is doing now",
       "promptSuggestionHint": "Swipe right to accept suggestion",
-      "acceptPromptSuggestion": "Accept suggestion"
+      "acceptPromptSuggestion": "Accept suggestion",
+      "draftNotSaved": "Draft couldn't be saved. It may be lost if you close the app."
     },
     "contextUsage": {
       "title": "Context",
@@ -4389,7 +4389,9 @@
       "harnessSwitched": "Switched from {{from}} to {{to}}",
       "changedFromCli": "Changed from the command line · {{when}}",
       "changedInChat": "Changed in this chat · {{when}}",
-      "changedAt": "Changed · {{when}}"
+      "changedAt": "Changed · {{when}}",
+      "botOfflineSkillsInWsl": "Skills not loaded from offline WSL projects: {{projects}}. To use them, copy their skill folders into {{bot}}’s own skills in its settings on the computer.",
+      "botOfflineSkillsOnDrive": "Skills not loaded from offline projects on a Windows drive: {{projects}}. See each project in the sidebar on the computer for how to open it, then start a new chat."
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
@@ -4742,7 +4744,7 @@
     },
     "fork": {
       "busy": "Another chat or terminal is opening. Wait, then fork the {{agent}} chat again.",
-      "unconfirmed": "{{agent}} couldn't confirm the fork. It may have opened anyway; check Session History before forking again.",
+      "unconfirmed": "{{agent}} couldn't confirm the fork. It may have opened anyway; check Agent history before forking again.",
       "failed": "{{agent}} couldn't fork this chat. {{detail}}",
       "mark": "Fork ·",
       "markedName": "{{mark}} {{name}}",
@@ -4758,7 +4760,6 @@
       "draftNotAdded": "The new chat already has input, so the message wasn't added."
     },
     "hostOutage": {
-      "offlineAsOf": "{{host}} is offline · as of {{time}}",
       "reconnecting": "{{hostName}} is reconnecting…",
       "stopped": "{{hostName}} is stopped. Start it on your computer.",
       "server": "The server",
@@ -6931,7 +6932,7 @@
       "active": "Active",
       "activeDetail": "Answers messages and runs automations.",
       "permissions": "Permissions",
-      "permissionsDetail": "The starting permission for new sessions. Anything beyond it asks in the session.",
+      "permissionsDetail": "The starting permission for new threads. Anything beyond it asks in the thread.",
       "sameAsChats": "Same as chats",
       "sameAsChatsDetail": "Uses your chat permission setting.",
       "notifications": "Notifications",
@@ -8609,6 +8610,11 @@
         "namesRepeat": "Each header or environment name must be unique.",
         "rowInvalid": "Enter a valid name and value for every row, or remove the row."
       },
+      "paste": {
+        "notConfig": "Paste a server URL or start command, or enter the configuration in Edit details.",
+        "badUrl": "Use an HTTP or HTTPS URL without embedded credentials.",
+        "badCommand": "Use a single start command with balanced quotes, or enter the details manually. Shell expressions are not supported."
+      },
       "signInFailure": {
         "unsupported": "This app isn’t supported yet.",
         "unavailable": "Can’t reach this app. Check the address, then try again.",
@@ -8618,7 +8624,8 @@
         "noKeyring": "This computer has no system keyring, so Orca can’t save a sign-in here.",
         "denied": "Access wasn’t allowed.",
         "expired": "The sign-in expired. Try again.",
-        "couldNotSignIn": "Couldn’t sign in. Try again."
+        "couldNotSignIn": "Couldn’t sign in. Try again.",
+        "forServer": "{{server}}: {{message}}"
       },
       "trust": "Only add software you trust.",
       "argument": "Argument",
@@ -9193,6 +9200,7 @@
     "whoCanAsk": {
       "cap": "{{count}} people is the most here.",
       "addPeople": "Add people",
+      "ownerOnly": "Only the owner can ask",
       "addFailed": "Couldn’t add {{names}}.",
       "fullBot": "Nobody was added: {{names}} would go past the {{count}} people a bot can have.",
       "fullWorkspace": "Nobody was added: {{names}} would go past the {{count}} people this workspace can have.",
@@ -9290,7 +9298,9 @@
         "pushesOnHost": "{{name}} pushes code from {{host}} with its git login."
       },
       "connection": {
+        "removeLastNote": "People can no longer ask it on GitHub, and its GitHub people are cleared. Only the owner can bring GitHub back.",
         "removeNote": "People can no longer ask it on GitHub, and its GitHub people are cleared. The Orca app stays installed.",
+        "removeOrgNote": "People in {{org}} can no longer ask it on GitHub, and its GitHub people there are cleared. The Orca app stays installed there.",
         "removeConfirm": "Remove",
         "finishSetup": "Finish setup",
         "refresh": "Refresh",
@@ -9477,6 +9487,10 @@
       "toolCodexNoSignInPage": "Codex gave no sign-in page for {{name}}.",
       "toolClaudeSignInFailed": "Claude couldn't start signing in to {{name}}.",
       "toolClaudeNoSignInPage": "Claude didn't open a sign-in page for {{name}}.",
+      "toolsChanged": "Tools changed since this editor opened. Close and reopen it before saving.",
+      "mcpServerGone": "This server is no longer on this host.",
+      "mcpServerNameTaken": "This host already has a server named {{name}}.",
+      "mcpServerStale": "This server changed since the editor opened. Reopen it before saving.",
       "groupMessageIdReused": "Message identity was already used.",
       "groupChangedBeforeSend": "The group changed. Review the current members before sending.",
       "groupEmptyBeforeSend": "Every bot has left this group. Add a bot before sending.",
@@ -9596,7 +9610,7 @@
     "mobile": {
       "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. On your computer, move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it there first: {{command}}",
       "wslBridgeOfflineDrive": "Windows-drive projects opened through {{distro}} are offline. On your computer, open them at their Windows drive path, or remove them from Orca.",
-      "reuseAgentSession": "Reuse agent session",
+      "reuseAgentSession": "Reuse agent thread",
       "allAutomations": "All automations",
       "runOnSchedule": "Run {{name}} on schedule",
       "schedule": "Schedule",
@@ -10397,7 +10411,14 @@
     "restarted_other": "Restarted {{count}} sessions",
     "workspacesCount_one": "{{count}} workspace",
     "workspacesCount_other": "{{count}} workspaces",
-    "unreadableHttp": "Saved sign-in or key can’t be opened. Sign in again, or re-enter its headers below."
+    "unreadableHttp": "Saved sign-in or key can’t be opened. Sign in again, or re-enter its headers below.",
+    "paste": {
+      "badCommand": "Put the values themselves in the mcp add command: Orca can’t fill in $VARIABLES or other shell expressions.",
+      "unsupported": "Orca can’t add this server as written: it uses SSE, its own OAuth client, or a value read from the environment.",
+      "badAddCommand": "Check the mcp add command: a name and a URL or command.",
+      "badJson": "Check the pasted JSON: it doesn’t parse.",
+      "none": "Orca found no server it can add. SSE servers, servers with their own OAuth client or tool filters, and values read from the environment (${VAR}) aren’t supported."
+    }
   },
   "hostFolders": {
     "chooseFolderTitle": "Choose a folder",
@@ -10486,6 +10507,25 @@
     "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
     "orcaAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
     "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
+    "claudeLoginAlreadyUsed": "You signed in as {{login}}, which another Claude account already uses. Sign in again as {{account}}.",
+    "claudeLoginMismatch": "You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.",
+    "claudeAccountAlreadyAdded": "This Claude account is already added.",
+    "codexCliNotFound": "Codex CLI not found.",
+    "codexCliCannotRun": "Codex CLI found but could not run — Node.js may not be in your PATH.",
+    "codexLoginExited": "Codex login exited with code {{code}}.",
+    "codexLoginExitedWithoutCode": "Codex login exited with code unknown.",
+    "codexLoginWithoutEmail": "Codex login completed, but Orca could not resolve the account email.",
+    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the system-default account for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
+    "codexSignInTimedOut": "Codex sign-in took too long to finish. Please try again.",
+    "codexSignInClosedEarly": "Codex sign-in didn't finish",
+    "claudeCliNotFound": "Claude Code CLI not found. Install Claude Code and make sure `claude` is on your PATH (restart Orca if you just installed it), then try again.",
+    "claudeCommandExited": "Claude command exited with code {{code}}.",
+    "claudeCommandExitedWithoutCode": "Claude command exited with code unknown.",
+    "claudeSignInDenied": "Claude sign-in was denied. Please try again.",
+    "claudeSignInTimedOut": "Claude sign-in took too long to finish.",
+    "claudePastedCodeRejected": "Claude did not accept that code. Start the sign-in again.",
+    "claudeLoginWithoutEmail": "Claude login completed, but Orca could not resolve the account email.",
+    "claudeSignInFailed": "Claude sign-in failed. Please try again.",
     "gitAmInProgress": "Finish or abort the git am in progress before committing.",
     "noMergeInProgress": "There is no merge in progress.",
     "googleSignInNetwork": "Orca couldn’t reach Google from this computer. Check your VPN, proxy or HTTPS inspection, then try again.",
@@ -10594,13 +10634,13 @@
     "reconnect": "Reconnect your computer to see its artifacts."
   },
   "homeSessions": {
-    "search": "Search sessions",
-    "noMatches": "No sessions match “{{query}}”",
-    "emptyTitle": "No sessions yet",
-    "pairComputer": "Pair a computer to see its sessions here.",
-    "loading": "Loading sessions…",
-    "noComputerBody": "Sessions show up here once a computer connects.",
-    "emptyBody": "Start an agent and its session shows up here.",
+    "search": "Search threads",
+    "noMatches": "No threads match “{{query}}”",
+    "emptyTitle": "No threads yet",
+    "pairComputer": "Pair a computer to see its threads here.",
+    "loading": "Loading threads…",
+    "noComputerBody": "Threads show up here once a computer connects.",
+    "emptyBody": "Start an agent and its thread shows up here.",
     "segments": {
       "workspaces": "Workspaces"
     }
@@ -10699,6 +10739,20 @@
       "placeholder": "Email",
       "title": "Enter your work email",
       "unknownCompany": "This email isn’t set up for company sign-in."
+    },
+    "signedOut": {
+      "title": "You are signed out",
+      "message": "Sign in again to see your computers.",
+      "line": "You were signed out of Orca.",
+      "signIn": "Sign in"
+    },
+    "computers": {
+      "unreachable": "Can’t reach Orca",
+      "unreachableDetail": "Check your internet connection.",
+      "tryAgain": "Try again",
+      "companyRule": "Can’t open {{name}}",
+      "companyRuleDetail": "Your company doesn’t allow opening it from a phone.",
+      "online": "Online"
     }
   },
   "github": {

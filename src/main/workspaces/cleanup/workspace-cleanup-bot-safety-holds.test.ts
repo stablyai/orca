@@ -550,7 +550,9 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
     const evaluations = await decideWorkspaceCleanups(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       {
-        listTerminals: async () => ({ truncated: false, terminals: [] }),
+        parts: {
+          queries: { listTerminals: async () => ({ truncated: false, terminals: [] }) }
+        },
         getLocalProvider: () => ({ listProcesses: async () => [] })
       } as unknown as OrcaRuntimeService,
       [

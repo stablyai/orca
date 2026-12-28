@@ -30,6 +30,8 @@ export type PhoneAccountOn = {
   /** The methods the service has on, so a broken one hides without an app release. */
   methods: readonly SignInMethod[]
   account: { email: string } | null
+  /** The service ended the sign-in since the app started, and nobody here asked for it. */
+  signedOutByService: boolean
   /** Why the last sign-in failed, for one that ended after the system closed the app; the next `signIn` clears it. */
   lastProblem: SignInProblem | null
 }

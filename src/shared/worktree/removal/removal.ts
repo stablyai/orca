@@ -27,6 +27,8 @@ export function unconfirmedCheckoutAtPathError(worktreePath: string): Error {
   )
 }
 
+export const PARTIAL_WORKTREE_REMOVAL_WARNING =
+  'Orca moved this checkout aside and may already have deleted some files.'
 export const LOCKED_WORKTREE_REMOVAL_PREFIX = 'Worktree is locked by Git.'
 const GIT_WORKTREE_LOCK_MESSAGE = 'cannot remove a locked working tree'
 
@@ -137,6 +139,9 @@ export function isUncheckedWorktreeRemovalRefusal(message: string): boolean {
 
 // Hook output, status lines and paths can quote other refusals. Only the leading verdict selects recovery.
 export function worktreeRemovalDiagnostic(message: string): string {
+  if (message.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)) {
+    return PARTIAL_WORKTREE_REMOVAL_WARNING
+  }
   if (message.startsWith(ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX)) {
     return ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX
   }

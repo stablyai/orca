@@ -38,6 +38,8 @@ function closesBeforeBoundary(field: string, close: number): boolean {
 function renameBraces(field: string): { open: number; arrow: number; close: number } | null {
   const unclosed: number[] = []
   const closeByOpen = new Map<number, number>()
+  const closes: number[] = []
+  const unopenedCloses: number[] = []
   const arrows: { open: number; arrow: number; nested: boolean }[] = []
   let open = -1
   for (let index = 0; index < field.length; index += 1) {
@@ -45,8 +47,11 @@ function renameBraces(field: string): { open: number; arrow: number; close: numb
       unclosed.push(index)
       open = index === 0 || field[index - 1] === '/' ? index : open
     } else if (field[index] === '}') {
+      closes.push(index)
       const opened = unclosed.pop()
-      if (opened !== undefined) {
+      if (opened === undefined) {
+        unopenedCloses.push(index)
+      } else {
         closeByOpen.set(opened, index)
       }
     } else if (open !== -1 && field.startsWith(' => ', index)) {
@@ -58,15 +63,14 @@ function renameBraces(field: string): { open: number; arrow: number; close: numb
   for (const { open, arrow, nested } of arrows) {
     let close = closeByOpen.get(open) ?? -1
     const paired = close !== -1 && closesBeforeBoundary(field, close)
-    if ((close !== -1 && close < arrow) || (paired && nested)) {
+    if (paired && (close < arrow || nested)) {
       continue
     }
     if (!paired) {
       // Why: a lone brace in a name leaves no usable pair, so take the first close at a boundary.
-      close = field.indexOf('}', arrow + 4)
-      while (close !== -1 && !closesBeforeBoundary(field, close)) {
-        close = field.indexOf('}', close + 1)
-      }
+      // If the old name's own `}` took the opening brace, git's close is one left without a partner.
+      const candidates = close !== -1 && close < arrow ? unopenedCloses : closes
+      close = candidates.find((index) => index > arrow && closesBeforeBoundary(field, index)) ?? -1
       if (close === -1) {
         return found
       }
@@ -90,27 +94,50 @@ function isUntabbedNumstatRow(lineText: string): boolean {
   )
 }
 
-/** The path on a git `--stat`, `--numstat` or mode line that names one file, read from the repo root. */
+// Git prints a directory named "~" literally, even when the shell would expand it.
+function gitPathText(path: string): string {
+  return /^~[\\/]/.test(path) ? `./${path}` : path
+}
+
+/** A complete path printed by Git, including the destination of an unshortened rename. */
 export function detectGitSinglePathLinks(lineText: string): ParsedTerminalFileLink[] {
   if (isUntabbedNumstatRow(lineText)) {
     return []
   }
   const pathField = readGitPathField(lineText)
-  // Why: a shortened stat path (`.../a.ts`) is incomplete, and ` => ` names two files.
-  if (!pathField || pathField.field.startsWith('.../') || pathField.field.includes(' => ')) {
+  if (!pathField || pathField.field.startsWith('.../')) {
     return []
   }
   const { start, field } = pathField
-  return [
-    {
-      pathText: field,
+  const link = (offset: number): ParsedTerminalFileLink => {
+    const pathText = field.slice(offset)
+    return {
+      pathText: gitPathText(pathText),
       line: null,
       column: null,
-      startIndex: start,
+      startIndex: start + offset,
       endIndex: start + field.length,
-      displayText: field
+      displayText: pathText
     }
-  ]
+  }
+  const arrow = field.indexOf(' => ')
+  if (arrow === -1) {
+    return [link(0)]
+  }
+  if (
+    arrow === 0 ||
+    arrow + 4 === field.length ||
+    SUMMARY_MODE_PREFIX.test(lineText) ||
+    /[{}"]/.test(field) ||
+    arrow !== field.lastIndexOf(' => ')
+  ) {
+    return []
+  }
+  const destination = link(arrow + 4)
+  // A stat row can name a literal file containing " => ". The longest existing path wins.
+  return SUMMARY_PREFIXES.some((prefix) => lineText.startsWith(prefix))
+    ? [destination]
+    : [link(0), destination]
 }
 
 /** The renamed path on a git `--stat`, `--numstat` or summary line written as `prefix{old => new}suffix`, read from the repo root. */
@@ -143,7 +170,7 @@ export function detectGitBraceRenameLinks(lineText: string): ParsedTerminalFileL
   }
   return [
     {
-      pathText,
+      pathText: gitPathText(pathText),
       line: null,
       column: null,
       startIndex: start,
