@@ -37,6 +37,8 @@ export type CodexActiveJournalItem = {
   item: CodexThreadItem
   /** Preserve helper names in settled collab-call revisions. */
   helperName?: CodexHelperName
+  /** When the person's message cut this thought off, and the words it had; more words undo it. */
+  cut?: { at: number; words: string }
   /** Host start time retained for delayed first writes. */
   startedAt?: number
 }

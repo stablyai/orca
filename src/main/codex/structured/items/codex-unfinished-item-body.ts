@@ -37,14 +37,14 @@ export function codexCompletedItem(
   open: CodexActiveJournalItem | undefined,
   streams: Pick<CodexStructuredItemStreams, 'snapshot' | 'heldOutput'>
 ): CodexJournalItem {
-  if (
-    hasWords(completed.body) ||
-    (open?.item.type !== 'reasoning' && open?.item.type !== 'agentMessage')
-  ) {
+  if (hasWords(completed.body)) {
     return completed
   }
-  const body = codexActiveItemBody(open, streams)
-  return { body: hasWords(body) ? body : null, handled: true }
+  const body =
+    open?.item.type === 'reasoning' || open?.item.type === 'agentMessage'
+      ? codexActiveItemBody(open, streams)
+      : null
+  return { ...completed, body: hasWords(body) ? body : null }
 }
 
 /** A blank message has none, and would replace the words its row already shows. */
@@ -52,6 +52,7 @@ function hasWords(body: AgentJournalItemBody | null): boolean {
   return (
     body !== null &&
     (body.kind !== 'message' ||
+      body.role === 'user' ||
       body.blocks.some((block) => block.type !== 'text' || block.text.trim() !== ''))
   )
 }
@@ -89,7 +90,9 @@ export function interruptedCodexItemBody(
       : { ...body, state: 'failed' }
   }
   if (body.kind === 'message') {
-    return withJournalReasoningLifecycle(body, endedJournalReasoning(end.at))
+    const words = streams.snapshot(active.threadId, active.item.id)?.text ?? ''
+    const at = active.cut?.words === words ? active.cut.at : end.at
+    return withJournalReasoningLifecycle(body, endedJournalReasoning(at))
   }
   if (body.kind === 'diff') {
     return { kind: 'status', text: 'File changes were interrupted before completion.' }
