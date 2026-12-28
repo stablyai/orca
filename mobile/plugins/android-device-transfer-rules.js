@@ -17,6 +17,9 @@ module.exports = function withAndroidDeviceTransferRules(config) {
           '<data-extraction-rules>',
           '  <device-transfer>',
           '    <exclude domain="file" path="mobile-web/"/>',
+          // What the last launch showed, which names chats and computers.
+          '    <exclude domain="file" path="orca-launch-page.json"/>',
+          '    <exclude domain="file" path="orca-launch-picture.jpg"/>',
           '  </device-transfer>',
           '</data-extraction-rules>',
           ''

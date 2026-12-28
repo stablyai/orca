@@ -19,6 +19,9 @@ private const val MINIMUM_TOTAL_MEMORY_BYTES = 3L shl 30
 /** A claim is adopted on the claiming screen's first commit; this only bounds a screen that never mounts. */
 private const val CLAIM_EXPIRY_MS = 10_000L
 
+/** A page waiting for its screen says a few dozen things; one that never stops is given up. */
+private const val MAX_KEPT_FRAMES = 1_000
+
 /** Tells a page booted ahead of its screen to stop asking for init; the screen that adopts it answers. */
 private fun mobileWebShellParkedFrame(pathname: String?): String =
   if (pathname == null) {
@@ -77,6 +80,10 @@ internal class MobileWebShellSpare(
   /** A page's first frame is its ready; one that was answered goes on to draw, and the app hears the rest later. */
   override fun documentBridgeMessage(json: String) {
     frames += json
+    if (frames.size > MAX_KEPT_FRAMES) {
+      MobileWebShellSparePool.discard(this)
+      return
+    }
     if (json == frames.first()) document.postHostFrame(init ?: mobileWebShellParkedFrame(pathname))
   }
 
@@ -121,7 +128,9 @@ internal object MobileWebShellSparePool {
   ): Boolean {
     if (!inForeground() || cannotAffordSpare(activity) || shown.any { it.webView != null && !it.isAppPage }) return false
     val current = parked
-    if (current != null && current.directory == directory && current.document.isUsable) return true
+    if (current != null && current.directory == directory && current.document.isUsable && current.canShow(pathname)) {
+      return true
+    }
     val decor = activity.window?.decorView as? ViewGroup ?: return false
     // A claim no view adopted was abandoned; it must not outlive the spare that replaces it.
     discardAll()
