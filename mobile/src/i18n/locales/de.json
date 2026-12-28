@@ -3423,7 +3423,7 @@
       "artifactsNeedsComputer": "Verbinde einen Computer mit Artefakten, um sie zu sehen",
       "hostsChanged": "Die verbundenen Computer haben sich geändert. Versuche es erneut.",
       "inMore": "In „Mehr“",
-      "reorderExplainer": "Zum Neuordnen ziehen. Die ersten 3 erscheinen in deiner Tab-Leiste.",
+      "reorderExplainer": "Zum Neuordnen ziehen. Die ersten 4 erscheinen in deiner Tab-Leiste.",
       "saveFailed": "Die Tab-Reihenfolge konnte nicht gespeichert werden. Die vorherige Reihenfolge wurde wiederhergestellt.",
       "resetOrder": "Zurücksetzen"
     },

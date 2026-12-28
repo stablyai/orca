@@ -3352,7 +3352,7 @@
       "artifactsNeedsComputer": "Artifact'leri görmek için artifact özelliği olan bir bilgisayar bağlayın",
       "hostsChanged": "Bağlı bilgisayarlar değişti. Yeniden deneyin.",
       "inMore": "Diğer bölümünde",
-      "reorderExplainer": "Yeniden sıralamak için sürükleyin. İlk 3 öğe sekme çubuğunuzda görünür.",
+      "reorderExplainer": "Yeniden sıralamak için sürükleyin. İlk 4 öğe sekme çubuğunuzda görünür.",
       "saveFailed": "Sekme sırası kaydedilemedi. Önceki sıra geri yüklendi.",
       "resetOrder": "Sıfırla"
     },
