@@ -158,6 +158,16 @@ export async function resolvePromptFreeLogin(
   return credentialLogin(credential)
 }
 
+export class AntigravityAccountsUnreadableError extends Error {
+  constructor(cause?: unknown) {
+    super(
+      cause instanceof Error ? cause.message : 'Antigravity saved accounts could not be opened.',
+      cause !== undefined ? { cause } : undefined
+    )
+    this.name = 'AntigravityAccountsUnreadableError'
+  }
+}
+
 /** Removals keep the vault file, so an empty vault gives no more reason to read agy's login than a missing one. */
 export const hasSavedAntigravityAccounts = (vault: AntigravityAccountVault): boolean =>
   vault.accounts.length > 0
@@ -175,7 +185,17 @@ export async function readAntigravityUsageSnapshot(
   }
   // Sample rewrites before reading the vault so a concurrent switch's forget() invalidates this read.
   const rewrites = deps.logins.rewrites
-  const vault = await deps.store.read()
+  let vault: AntigravityAccountVault
+  try {
+    vault = await deps.store.read()
+  } catch (error) {
+    if (signal?.aborted) {
+      return { accounts: [], login: null }
+    }
+    throw error instanceof AntigravityAccountsUnreadableError
+      ? error
+      : new AntigravityAccountsUnreadableError(error)
+  }
   if (signal?.aborted) {
     return { accounts: [], login: null }
   }

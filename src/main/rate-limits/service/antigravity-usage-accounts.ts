@@ -105,6 +105,12 @@ export class AntigravityUsageAccounts {
       return
     }
     this.list = next
+    if (
+      next.length > 0 &&
+      readingFetch.isUnattributedAntigravityReading(this.deps.readings.current.antigravity)
+    ) {
+      this.deps.readings.set('antigravity', null)
+    }
     this.deps.history.recordAntigravity(next)
     if (push) {
       this.deps.push()

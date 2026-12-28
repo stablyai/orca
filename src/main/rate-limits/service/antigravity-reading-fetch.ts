@@ -14,10 +14,12 @@ import type {
 } from '../providers/antigravity/antigravity-account-usage'
 import type { BeforeAntigravityUsageResult } from '../providers/antigravity/antigravity-usage-credential-gate'
 import type { AntigravityUsageProxySettings } from '../providers/antigravity/antigravity-usage-proxy-env'
+import { AntigravityAccountsUnreadableError } from '../../antigravity/accounts/native-account-usage-reading'
 import { withStrictMacOSProbeRunner } from '../../antigravity/credentials/native-macos-credentials'
 import { antigravityCredentialSlotOf } from '../../antigravity/credentials/native-credential-slot'
 import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
 import { hostShellEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
+import { track } from '../../telemetry/client'
 
 export type AntigravityUsageRefreshOrigin = 'default' | 'usage-menu'
 export type AntigravityQueuedFetch = AntigravityFetchOptions & { force: boolean }
@@ -142,12 +144,71 @@ export async function finishAccountRead(
     : null
 }
 
+const UNATTRIBUTED_ACCOUNTS_UNREADABLE_SUFFIX = ':accounts-unreadable'
+const trackedUnreadableRuntimes = new Set<'host' | 'wsl'>()
+
+export function isUnattributedAntigravityReading(
+  limits: ProviderRateLimits | null | undefined
+): boolean {
+  return (
+    limits?.provider === 'antigravity' &&
+    Boolean(limits.usageMetadata?.authProvenance?.endsWith(UNATTRIBUTED_ACCOUNTS_UNREADABLE_SUFFIX))
+  )
+}
+
+export function unattributedAntigravityReading(
+  limits: ProviderRateLimits,
+  targetKey: string
+): ProviderRateLimits {
+  const { readingAccount: _dropped, ...metadata } = limits.usageMetadata ?? {}
+  return {
+    ...limits,
+    usageMetadata: {
+      ...metadata,
+      authProvenance: `${targetKey}${UNATTRIBUTED_ACCOUNTS_UNREADABLE_SUFFIX}`,
+      account: { id: null, email: null }
+    }
+  }
+}
+
+export function trackAntigravityUnreadableUsageResult(
+  runtime: 'host' | 'wsl',
+  limits: ProviderRateLimits
+): void {
+  if (trackedUnreadableRuntimes.has(runtime)) {
+    return
+  }
+  trackedUnreadableRuntimes.add(runtime)
+  const outcome = limits.status === 'ok' ? 'ok' : (limits.usageMetadata?.failureKind ?? 'unknown')
+  try {
+    track('antigravity_unreadable_usage_result', { runtime, outcome })
+  } catch {
+    // Telemetry never breaks the usage read path.
+  }
+}
+
+export function _resetAntigravityUnreadableUsageTelemetryForTests(): void {
+  trackedUnreadableRuntimes.clear()
+}
+
 export async function readAntigravitySnapshotDecision(
   target: RateLimitRuntimeTarget,
   targetKey: string,
-  readSnapshot: () => Promise<AntigravityRecorderSnapshot | undefined>
+  readSnapshot: () => Promise<AntigravityRecorderSnapshot | undefined>,
+  options?: { hasLoadedAccounts?: boolean }
 ) {
-  const snapshot = (await readSnapshot().catch(() => undefined)) ?? null
+  let snapshot: AntigravityRecorderSnapshot | null = null
+  let accountsUnreadable = false
+  try {
+    snapshot = (await readSnapshot()) ?? null
+  } catch (error) {
+    if (error instanceof AntigravityAccountsUnreadableError && !options?.hasLoadedAccounts) {
+      accountsUnreadable = true
+    }
+  }
+  if (accountsUnreadable) {
+    return { snapshot: null, unconfirmed: null, accountsUnreadable: true }
+  }
   const ok =
     snapshot !== null &&
     (snapshot.accounts.length === 0 ||
@@ -155,7 +216,8 @@ export async function readAntigravitySnapshotDecision(
       (target.runtime === 'wsl' && snapshot.readDirect !== undefined))
   return {
     snapshot,
-    unconfirmed: ok ? null : antigravityAccountUnconfirmedUsage(targetKey)
+    unconfirmed: ok ? null : antigravityAccountUnconfirmedUsage(targetKey),
+    accountsUnreadable: false
   }
 }
 

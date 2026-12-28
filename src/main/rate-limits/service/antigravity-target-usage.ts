@@ -1,3 +1,4 @@
+import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
 import type {
   AntigravityTargetUsageRead,
   RateLimitRuntimeTarget
@@ -20,6 +21,7 @@ const ANTIGRAVITY_TARGET_KEY_RESOLVE_TIMEOUT_MS = 10_000
 /** A WSL distro's Antigravity reading; never switches this desktop's fetch target or publishes state. */
 export class AntigravityTargetUsage {
   private readonly reads = new AntigravityTargetUsageCoordinator()
+  private readonly targetsWithLoadedAccounts = new Set<string>()
 
   constructor(
     private readonly deps: {
@@ -83,6 +85,17 @@ export class AntigravityTargetUsage {
             reading: readings.current.antigravity,
             accounts: this.deps.accounts.list
           }),
+          hasLoadedAccounts: () =>
+            this.targetsWithLoadedAccounts.has(targetKey) ||
+            (localAccountRuntimeTargetKey(this.deps.accounts.target) === targetKey &&
+              this.deps.accounts.list.length > 0),
+          onAccountsObserved: (hasAccounts) => {
+            if (hasAccounts) {
+              this.targetsWithLoadedAccounts.add(targetKey)
+            } else {
+              this.targetsWithLoadedAccounts.delete(targetKey)
+            }
+          },
           recorder: this.deps.accounts.recorder,
           networkProxySettings: this.deps.networkProxySettings()
         },

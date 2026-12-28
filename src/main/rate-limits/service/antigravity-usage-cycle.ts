@@ -63,7 +63,11 @@ export class AntigravityUsageCycle {
     if (!isStillValid() || read === 'unconfirmed') {
       return
     }
-    readings.set('antigravity', withFetchingStatus(previousAntigravity, 'antigravity'))
+    const fetchingBase =
+      read !== null && readingFetch.isUnattributedAntigravityReading(previousAntigravity)
+        ? null
+        : previousAntigravity
+    readings.set('antigravity', withFetchingStatus(fetchingBase, 'antigravity'))
     const raw = await readingFetch.fetchAntigravityReadingForTarget({
       signal: antigravitySignal,
       beforeUsage: readingFetch.beforeUsage(read),
@@ -77,7 +81,7 @@ export class AntigravityUsageCycle {
     if (!raw || !isStillValid()) {
       return
     }
-    const antigravity = await this.attributeReading(read, raw, options)
+    const antigravity = await this.attributeReading(read, raw, target, targetKey, options)
     if (!antigravity || !isStillValid()) {
       return
     }
@@ -103,10 +107,16 @@ export class AntigravityUsageCycle {
     const targetKey = localAccountRuntimeTargetKey(target)
     const nameGeneration = accounts.captureNames()
     const snapshotGen = accounts.snapshotGeneration
-    const res = await readingFetch.readAntigravitySnapshotDecision(target, targetKey, () =>
-      recorder.readSnapshot(target, signal)
+    const res = await readingFetch.readAntigravitySnapshotDecision(
+      target,
+      targetKey,
+      () => recorder.readSnapshot(target, signal),
+      { hasLoadedAccounts: accounts.list.length > 0 }
     )
     if (!isStillValid()) {
+      return null
+    }
+    if (res.accountsUnreadable) {
       return null
     }
     if (res.snapshot) {
@@ -123,13 +133,19 @@ export class AntigravityUsageCycle {
   private async attributeReading(
     read: readingFetch.AntigravityAccountRead | null,
     limits: ProviderRateLimits,
+    target: RateLimitRuntimeTarget,
+    targetKey: string,
     options?: readingFetch.AntigravityFetchOptions
   ): Promise<ProviderRateLimits | null> {
     const { accounts, gate, readings, lane } = this.deps
     if (!read) {
-      return limits
+      if (!accounts.recorder) {
+        return limits
+      }
+      readingFetch.trackAntigravityUnreadableUsageResult(target.runtime, limits)
+      return readingFetch.unattributedAntigravityReading(limits, targetKey)
     }
-    const { signal, isStillValid, targetKey, snapshotGen } = read
+    const { signal, isStillValid, snapshotGen } = read
     const nameGeneration = accounts.captureNames()
     const saved = accounts.list.length
     const finish = await readingFetch.finishAccountRead(read, read.target, limits, signal, saved)
