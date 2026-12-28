@@ -8,13 +8,15 @@ import {
 import { workspaceRouteHref } from '../../navigation/workspace-execution-host'
 import { taskRepoClient, taskRepoServer } from '../repositories/task-repo-host-routing'
 import { settingsRead } from '../../settings/mobile-settings-read-operations'
-import type { WorkspaceSshStateModel } from './use-mobile-tasks-workspace-ssh-state'
+import type { WorkspaceCreationModel } from './use-workspace-creation'
+import type { WorkspaceSshActions } from './use-mobile-tasks-workspace-ssh-state'
 import { connectionHostStatus } from '../../query/host-status-query'
 import { readAgentLaunchSupport } from '../../session/agent-launch/agent-launch-request'
 import { seedMobileCreatedChatDraft } from '../../session/native-chat/composer/drafts/mobile-created-chat-draft'
 import { uncertainCreateMessage } from '../../new-workspace/creation/runtime/new-workspace-create-copy'
 import { readNewWorktreeRuntimeCapabilities } from '../../new-workspace/creation/worktree-create-capability'
 import { createWorktreeWithNameRetry } from '../../new-workspace/creation/worktree-create-retry'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
   isWorkspaceAgentEnabled,
   pickWorkspaceAgent
@@ -37,10 +39,13 @@ import {
   type ComposerHostedBase
 } from '../../new-workspace/source-selection/composer-source-base-resolve'
 
-export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateModel) {
+export function useMobileTasksWorkspaceCreateActions(
+  model: WorkspaceCreationModel & WorkspaceSshActions
+) {
   const {
     client,
     ensureWorkspaceSshReady,
+    form,
     getWorkspaceTargetRepo,
     hostCapabilities,
     hostId,
@@ -54,14 +59,11 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
     setOrcaYamlTrustPrompt,
     setRuntimeTaskSettings,
     setSetupPrompt,
-    setWorkspaceAgent,
-    setWorkspaceAgentOverridden,
-    setWorkspaceCreateDraft,
     taskStateHydrated,
     tasksSupported,
     trustedOrcaHooks,
-    workspaceDetectedAgentIds,
-    workspaceLastAutoName
+    updateForm,
+    workspaceDetectedAgentIds
   } = model
   const createWorkspace = useCallback(
     async (
@@ -126,8 +128,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           agentOverride !== 'blank' &&
           !isWorkspaceAgentEnabled(agentOverride, latestRuntimeTaskSettings.disabledTuiAgents)
         ) {
-          setWorkspaceAgent(selectedAgent)
-          setWorkspaceAgentOverridden(false)
+          updateForm({ agent: selectedAgent, agentOverridden: false })
           throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
         }
         // A dropped connection fails both reads; the retry waits for the reconnect.
@@ -145,7 +146,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         const setupDecision = setupResolution.decision
         const trimmedWorkspaceName = workspaceNameOverride?.trim() ?? ''
         const nameIsAutoManaged =
-          !trimmedWorkspaceName || trimmedWorkspaceName === workspaceLastAutoName
+          !trimmedWorkspaceName || trimmedWorkspaceName === form.lastAutoName
         let hostedStartPoint = approved?.hostedStartPoint
         if (
           !hostedStartPoint &&
@@ -167,7 +168,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         }
         const params = buildTaskWorkspaceCreateParams({
           item,
-          targetRepoId: targetRepo.id,
+          targetRepo,
           setupDecision,
           agent: selectedAgent,
           workspaceName: workspaceNameOverride,
@@ -239,6 +240,9 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           ...(params.branchNameOverride ? { maxAttempts: 1 } : {}),
           ...(agentLaunch ? { agentLaunch } : {}),
           buildParams: (name) => ({ ...params, name })
+        }).catch((error: unknown) => {
+          // A lost reply may still have created it, as a refused resend may have.
+          throw isRpcDeliveryUnknown(error) ? new Error(uncertainCreateMessage(false)) : error
         })
         if ('error' in created) {
           throw new Error(created.replayed ? uncertainCreateMessage(false) : created.error)
@@ -253,7 +257,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         }
         triggerSuccess()
         setActionItem(null)
-        setWorkspaceCreateDraft(null)
+        updateForm({ target: null })
         setSetupPrompt(null)
         const open = (notice?: CreatedWorkspaceWarning) => {
           // Use the shared route builder so special characters in host ids are encoded for bridge validation.
@@ -310,10 +314,8 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
       tasksSupported,
       trustedOrcaHooks,
       workspaceDetectedAgentIds,
-      workspaceLastAutoName
+      form.lastAutoName
     ]
   )
-  return { ...model, createWorkspace }
+  return { createWorkspace }
 }
-
-export type WorkspaceCreateActionsModel = ReturnType<typeof useMobileTasksWorkspaceCreateActions>

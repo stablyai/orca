@@ -1,4 +1,4 @@
-import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
+import { getChromeExtensionOrigin } from '#shared/browser/extensions/browser-extension-url'
 import { openHiddenHelperWindow } from '../../hidden-helper-window'
 
 /** Native extension bindings without Orca's API wrappers, always on a hidden document. */

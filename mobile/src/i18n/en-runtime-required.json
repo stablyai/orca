@@ -253,8 +253,6 @@
       "unevaluableSchedule": "Orca could not evaluate this automation and skipped the occurrence.",
       "watchTimedOut": "Orca stopped watching this run after 6h without a completion signal.",
       "workspaceHostAmbiguous": "The automation workspace spans more than one host, so Orca cannot tell which one to run it on.",
-      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
-      "wslBridgeOfflineDrive": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.",
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",
       "wslMoveInProgress": "This automation's project is moving to its WSL host, so Orca skipped this run. Runs resume when the move finishes.",
       "wslMoveOwnedByHost": "This automation's project now runs on its WSL host, which runs this automation there. Orca no longer runs this local copy."
@@ -524,6 +522,7 @@
       "membersHere_other": "{{names}} are here.",
       "moreCount_one": "{{count}} more",
       "moreCount_other": "{{count}} more",
+      "peerFollowedUp": "{{bot}} followed up",
       "workingCount_one": "{{count}} working",
       "workingCount_other": "{{count}} working"
     },
@@ -605,6 +604,18 @@
       "moved_other": "Moved {{count}} old lines to the archive",
       "readChats_one": "read {{count}} chat",
       "readChats_other": "read {{count}} chats"
+    },
+    "tools": {
+      "input": {
+        "invalid": "Enter a valid server name and URL or executable.",
+        "namesRepeat": "Each header or environment name must be unique.",
+        "rowInvalid": "Enter a valid name and value for every row, or remove the row."
+      },
+      "paste": {
+        "badCommand": "Use a single start command with balanced quotes, or enter the details manually. Shell expressions are not supported.",
+        "badUrl": "Use an HTTP or HTTPS URL without embedded credentials.",
+        "notConfig": "Paste a server URL or start command, or enter the configuration in Edit details."
+      }
     },
     "webhooks": {
       "hookCount_one": "{{count}} hook",
@@ -1023,7 +1034,26 @@
     "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",
     "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
     "antigravitySigningInSelectLater": "Antigravity is signing in. Select an account after it finishes.",
+    "claudeAccountAlreadyAdded": "This Claude account is already added.",
+    "claudeCliNotFound": "Claude Code CLI not found. Install Claude Code and make sure `claude` is on your PATH (restart Orca if you just installed it), then try again.",
+    "claudeCommandExited": "Claude command exited with code {{code}}.",
+    "claudeCommandExitedWithoutCode": "Claude command exited with code unknown.",
+    "claudeLoginAlreadyUsed": "You signed in as {{login}}, which another Claude account already uses. Sign in again as {{account}}.",
+    "claudeLoginMismatch": "You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.",
+    "claudeLoginWithoutEmail": "Claude login completed, but Orca could not resolve the account email.",
+    "claudePastedCodeRejected": "Claude did not accept that code. Start the sign-in again.",
+    "claudeSignInDenied": "Claude sign-in was denied. Please try again.",
+    "claudeSignInFailed": "Claude sign-in failed. Please try again.",
+    "claudeSignInTimedOut": "Claude sign-in took too long to finish.",
     "claudeUnrenderableContent": "Claude sent content Orca cannot display yet",
+    "codexCliCannotRun": "Codex CLI found but could not run — Node.js may not be in your PATH.",
+    "codexCliNotFound": "Codex CLI not found.",
+    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the system-default account for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
+    "codexLoginExited": "Codex login exited with code {{code}}.",
+    "codexLoginExitedWithoutCode": "Codex login exited with code unknown.",
+    "codexLoginWithoutEmail": "Codex login completed, but Orca could not resolve the account email.",
+    "codexSignInClosedEarly": "Codex sign-in didn't finish",
+    "codexSignInTimedOut": "Codex sign-in took too long to finish. Please try again.",
     "commandNotStarted": "The command has not started yet.",
     "desktopClientSteps": "In Google Cloud Console, open Credentials ({{page}}), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the \"OAuth client created\" dialog.",
     "gitAmInProgress": "Finish or abort the git am in progress before committing.",
@@ -1069,6 +1099,13 @@
   "mcpServers": {
     "appliesBusy_one": "Applies to new sessions · {{count}} busy session",
     "appliesBusy_other": "Applies to new sessions · {{count}} busy sessions",
+    "paste": {
+      "badAddCommand": "Check the mcp add command: a name and a URL or command.",
+      "badCommand": "Put the values themselves in the mcp add command: Orca can’t fill in $VARIABLES or other shell expressions.",
+      "badJson": "Check the pasted JSON: it doesn’t parse.",
+      "none": "Orca found no server it can add. SSE servers, servers with their own OAuth client or tool filters, and values read from the environment (${VAR}) aren’t supported.",
+      "unsupported": "Orca can’t add this server as written: it uses SSE, its own OAuth client, or a value read from the environment."
+    },
     "restartSkippedOnly_one": "Couldn’t restart {{count}} session (busy or closed)",
     "restartSkippedOnly_other": "Couldn’t restart {{count}} sessions (busy or closed)",
     "restarted": "Restarted {{count}} sessions",

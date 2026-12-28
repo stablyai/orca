@@ -5,12 +5,14 @@ import type {
   WslMoveRequest,
   WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type { WslMoveInitiator } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-host-release'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveFinishedMove } from '../quiescence/wsl-move-moved-distro-check'
 import type { WslMovedDistroVerdict } from './wsl-move-orchestrator-external-transitions'
 
 /** The sidecar's read; `unreadable` may hide a decline, so nothing moves on its own or saves. */
@@ -28,7 +30,14 @@ export type WslMoveOrchestratorLoad =
 /** `droppingLostHold`: the answer may drop a `stateLost` hold, so only proven-local drives count. */
 export type WslMoveInUseCheck = { droppingLostHold?: boolean }
 
-export type WslMoveHostReadiness = 'ready' | 'not-running' | 'unverifiable' | 'failed'
+export type WslMoveHostReadiness =
+  | 'ready'
+  | 'not-running'
+  | 'unverifiable'
+  // Left alone (removed, declined, kept disconnected): nothing went wrong.
+  | 'failed'
+  // `setupError`: adding or connecting it was tried and may work later; the error's own text.
+  | { failed: WslHostFailureReason; setupError?: string }
 
 /**
  * `away`: Orca's own move may start. Otherwise why not: recent input with the window shown,
@@ -49,13 +58,11 @@ export type WslMoveOrchestratorEvent =
   | { kind: 'notice-shown' }
   | { kind: 'notice-seen' }
   | { kind: 'host-unverified' }
+  | { kind: 'host-failed'; reason: WslHostFailureReason }
   | { kind: 'backoff-over-a-day' }
 
 /** A move's result, and whether it paused the user's terminals (only that spends an attempt). */
 export type WslMoveStartResult = WslMoveResult & { paused?: true }
-
-/** The newest finished move of a distro, as the check for a gone or replaced distro needs it. */
-export type WslMoveFinishedMove = { migrationId: string; distroGuid?: string }
 
 /**
  * The newest move, when unfinished: `in-doubt`, its host must say whether it committed;
@@ -133,8 +140,11 @@ export type WslMoveOrchestratorPorts = {
   unsettledMove: (distro: string) => WslMoveUnsettledMove | null
   /** Settles an in-doubt move and starts none; null once it is back to zero. */
   settleMove: (distro: string) => Promise<WslMoveRefusal | null>
-  /** Reads the registry; never boots the distro. */
-  checkMovedDistro: (distro: string, move: WslMoveFinishedMove) => Promise<WslMovedDistroVerdict>
+  /** Reads the registry now; never boots the distro. Null: no move finished, only the host's saved id counts. */
+  checkMovedDistro: (
+    distro: string,
+    move: WslMoveFinishedMove | null
+  ) => Promise<WslMovedDistroVerdict>
   /** Distros with a finished move in the journal, for the startup check for a replaced distro. */
   movedDistros: () => readonly string[]
   /** Move to a replaced distro's host: drops the old moves its host doesn't hold (user act). */

@@ -3,6 +3,7 @@
  * @license MIT
  */
 
+import type { GroundRunHandler } from '../fast/FastPath';
 import { IDisposable, IParams, ParamsArray } from '../Types';
 import { ParserState } from './Constants';
 
@@ -145,6 +146,7 @@ export type PrintFallbackHandlerType = PrintHandlerType;
  * EscapeSequenceParser interface.
  */
 export interface IEscapeSequenceParser extends IDisposable {
+  groundRun?: GroundRunHandler;
   /**
    * Preceding grapheme-join-state.
    * Used for joining grapheme clusters across calls to `print`.
@@ -155,8 +157,9 @@ export interface IEscapeSequenceParser extends IDisposable {
 
   /**
    * Reset the parser to its initial state (handlers are kept).
+   * Set discardContinuation when the current chunk is being abandoned.
    */
-  reset(): void;
+  reset(discardContinuation?: boolean): void;
 
   /**
    * Parse UTF32 codepoints in `data` up to `length`.
@@ -210,7 +213,7 @@ export interface IEscapeSequenceParser extends IDisposable {
  * called during `EscapeSequenceParser.parse`.
  */
 export interface ISubParser<T, U> extends IDisposable {
-  reset(): void;
+  reset(suppressCleanupErrors?: boolean): void;
   registerHandler(ident: number, handler: T): IDisposable;
   clearHandler(ident: number): void;
   setHandlerFallback(handler: U): void;

@@ -192,7 +192,7 @@ export function registerStructuredAgentSessionStart(
             })
           )
       }
-      return settled
+      return !settled.ok && children.length > 0 ? { ...settled, childPublished: true } : settled
     })
     .finally(() => {
       acquire.end()

@@ -20,9 +20,9 @@ it('sends the coordinator on another Orca the refusal, never the mail that was r
   const harness = createOrchestrationRpcHarness()
   const server = harness.setup(false)
   const home = new OrchestrationDb(':memory:')
-  const pane = vi.spyOn(server.runtime, 'getTerminalPaneKey').mockReturnValue(paneKey)
+  const pane = vi.spyOn(server.runtime.parts.records, 'getTerminalPaneKey').mockReturnValue(paneKey)
   const incarnation = vi
-    .spyOn(server.runtime, 'getTerminalProcessIncarnation')
+    .spyOn(server.runtime.parts.records, 'getTerminalProcessIncarnation')
     .mockReturnValue('test:worker:1')
   try {
     const homeRun = home.runs.createRun({

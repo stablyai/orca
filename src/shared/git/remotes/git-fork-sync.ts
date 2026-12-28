@@ -3,7 +3,7 @@ import {
   iterateProcessOutputLines
 } from '../../process-observation/process-output-field-scanner'
 import { fetchDespiteSubmoduleFailure } from '../fetch/git-fetch-submodule-failure'
-import { normalizeGitHubRemoteHost } from './git-remote-host-alias'
+import { foldGitHubWwwRemoteHost } from './git-remote-host-alias'
 import { parseGitRemoteFetchUrls } from './git-remote-url-index'
 import {
   normalizeGitRemoteUrl,
@@ -103,7 +103,7 @@ export function validateGitForkSyncExpectedUpstream(
 
 function forkRemoteKey(key: string | null): GitRemoteKeyParts | null {
   // The shared normalizer keeps an uppercase `.GIT`, which git hosts accept like `.git`.
-  return splitGitRemoteKey(key?.replace(/\.git$/i, ''), normalizeGitHubRemoteHost)
+  return splitGitRemoteKey(key?.replace(/\.git$/i, ''), foldGitHubWwwRemoteHost)
 }
 
 function expectedForkRemoteKey({
@@ -196,7 +196,7 @@ async function isExpectedForkUpstream(
   // Saved hosts are resolved, so an SSH config alias is compared by the HostName it expands to.
   const effectiveHost = async (remote: ForkRemote): Promise<string> => {
     const resolved = await resolveSshHost?.(remote.url)
-    return resolved ? normalizeGitHubRemoteHost(resolved) : remote.host
+    return resolved ? foldGitHubWwwRemoteHost(resolved) : remote.host
   }
   let upstreamHost: Promise<string> | undefined
   const upstreamMatches = async (target: GitRemoteKeyParts): Promise<boolean> => {

@@ -1,9 +1,9 @@
 import {
   WSL_SHELL_EXIT_MARKER_PREFIX as PREFIX,
   WSL_SHELL_EXIT_MARKER_TERMINATOR as TERMINATOR
-} from '../../../shared/shell/wsl/wsl-shell-exit-marker'
-import { ownRetainedString } from '../../../shared/text/own-retained-string'
-import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+} from '#shared/shell/wsl/wsl-shell-exit-marker'
+import { ownRetainedString } from '#shared/text/own-retained-string'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 // Holds a marker split across chunks: the prefix, up to three status digits and the terminator.
 const TAIL_CHARS = PREFIX.length + 4

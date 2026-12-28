@@ -5,7 +5,7 @@ import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { peerCoordinatorCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { COORDINATOR_PANE_KEY } from '../rpc-test-harness'
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 
 type BriefResult = {
   dispatchId: string
@@ -62,7 +62,7 @@ describe('orchestration.brief RPC and CLI command', () => {
     const db = new OrchestrationDb(':memory:')
     openDbs.push(db)
     const runtime = new OrcaRuntimeService(null)
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     const run = db.runs.createRun({
       objective: 'Brief test run',
       coordinatorHandle: 'term_coord',
@@ -90,12 +90,12 @@ describe('orchestration.brief RPC and CLI command', () => {
       setupState: 'not_applicable',
       terminalOwnership: 'created'
     })
-    vi.spyOn(runtime, 'getTerminalOrchestrationCliTarget').mockReturnValue({
+    vi.spyOn(runtime.parts.orchestration, 'getTerminalOrchestrationCliTarget').mockReturnValue({
       cliCommand: 'orca',
       runsOnNativeWindows: true,
       runsInAntigravity: false
     })
-    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) => {
+    vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) => {
       if (handle === 'term_worker') {
         return 'tab_w:leaf_w'
       }
@@ -174,7 +174,9 @@ describe('orchestration.brief RPC and CLI command', () => {
   it('allows a token-carrying terminal worker without hook attestation to fetch its own brief on handle/pane match', async () => {
     const { db, runtime, dispatch } = setupFixture()
     // Non-hook agents (e.g. Pi, OpenCode) carry ORCA_AGENT_LAUNCH_TOKEN while verifier returns null.
-    vi.spyOn(runtime, 'verifyOrchestrationCompatibilityCaller').mockReturnValue(null)
+    vi.spyOn(runtime.parts.orchestration, 'verifyOrchestrationCompatibilityCaller').mockReturnValue(
+      null
+    )
     const result = await callBrief(
       { dispatch: dispatch.id },
       {

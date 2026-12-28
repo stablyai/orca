@@ -71,6 +71,8 @@ export type WslMoveOrchestratorState =
       retries?: number
       error?: string
       detail?: string
+      /** The host could not be set up; the wait ends once it is up. */
+      hostSetup?: true
     }
   | {
       kind: 'parked'
@@ -119,6 +121,9 @@ export type WslMoveOrchestratorRecord = {
   state: WslMoveOrchestratorState
   /** Failed automatic attempts since the last success or user Retry. */
   attempts: number
+  /** Failures that paused nothing since the last finished move, whatever states lay between. */
+  /** `hostSetup`: every one of them was a host that could not be set up. */
+  failing?: { tries: number; since: number; last: number; hostSetup?: true }
   /** The build that counted `attempts`; a new build may try again. */
   appVersion: string
   updatedAt: number
@@ -234,6 +239,8 @@ export type WslMoveOrchestratorAnswer =
 /** What the user asked of a distro's move from its status line or its move prompt. */
 export type WslMoveOrchestratorUserAction =
   | 'retry'
+  /** The user took the offer to move to a replaced distro's host; `retry` never does. */
+  | 'move-to-new-host'
   | 'not-now'
   | 'decline'
   /** Removes the projects a replaced distro lacked from Orca's lists. */

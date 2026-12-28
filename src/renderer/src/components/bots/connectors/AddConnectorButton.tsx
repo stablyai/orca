@@ -34,9 +34,9 @@ export function AddConnectorButton({
           bot={bot}
           open={open}
           onOpenChange={setOpen}
-          onAdd={(connector) => {
+          onAdd={(connector, options) => {
             setOpen(false)
-            setup.start(connector)
+            setup.start(connector, options)
           }}
         />
       ) : null}

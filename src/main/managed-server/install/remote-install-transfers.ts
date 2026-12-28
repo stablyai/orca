@@ -15,7 +15,7 @@ import {
 } from '../../ssh/file-transfer/sftp/sftp-stream-late-error'
 import { isSftpHandshakeCorruption } from '../../ssh/file-transfer/sftp/sftp-handshake-corruption'
 import { explainRemoteInstallWriteFailure, localTreeBytes } from './remote-install-out-of-space'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type RemoteInstallTransferOptions = {
   signal?: AbortSignal

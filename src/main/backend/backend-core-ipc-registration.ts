@@ -9,7 +9,8 @@ import {
 } from '../../shared/agent-status/title/synthetic-agent-title'
 import {
   configureAiVaultSessionSources,
-  folderWorkspacePathsFromList
+  folderWorkspacePathsFromList,
+  taskFolderRootsFromStore
 } from '../ai-vault/discovery/ai-vault-session-sources-registry'
 import { configureRemoteAiVaultSessionDelete } from '../ai-vault/deletion/ai-vault-remote-delete-registry'
 import { setMigrationUnsupportedPtyListener } from '../agent-hooks/observations/migration-unsupported-pty-state'
@@ -70,12 +71,12 @@ function syncBackendSyntheticTitle(
     : state === 'working' &&
         profile.synthesizeTerminalTitle !== false &&
         [profile.idleLabel, profile.permissionLabel].includes(
-          runtime.getTrackedPtyTitle(ptyId) ?? ''
+          runtime.parts.output.getTrackedPtyTitle(ptyId) ?? ''
         )
       ? `⠋ ${profile.workingLabel}`
       : null
   if (title) {
-    runtime.ingestSyntheticTitleFrame(ptyId, `\x1b]0;${title}\x07`)
+    runtime.parts.ingestion.ingestSyntheticTitleFrame(ptyId, `\x1b]0;${title}\x07`)
   }
 }
 
@@ -150,7 +151,7 @@ export function installBackendAgentStatusPublisher(opts: {
   })
 }
 
-/** Registers Row 7a IPC groups (stats, automations, worktree hooks, AI Vault, agentStatus) in the desktop backend. */
+/** Registers Row 7a IPC groups (automations, worktree hooks, AI Vault, agentStatus) in the desktop backend. */
 export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptions): void {
   const {
     registrar,
@@ -163,18 +164,20 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
     hostTrash,
     onSenderCleanupRegistered
   } = opts
-  registrar.handle('stats:summary', () => services.stats.getSummary())
-  registerAgentHookHandlers(registrar, runtime, { getPtyIdForPaneKey })
+  registerAgentHookHandlers(registrar, runtime, {
+    getPtyIdForPaneKey,
+    restartOffers: runtime.parts.recovery.terminalWorkerRestartOffers
+  })
   let listVerdictsSenderId: number | null = null
   registrar.removeAllListeners?.('agentStatus:listVerdicts')
   registrar.on('agentStatus:listVerdicts', (event, update: AgentListVerdictUpdate | null) => {
     listVerdictsSenderId = update === null ? null : (event?.sender?.id ?? listVerdictsSenderId)
-    runtime.agentList.apply(update)
+    runtime.parts.events.agentList.apply(update)
   })
   onSenderCleanupRegistered?.((senderId) => {
     if (listVerdictsSenderId === senderId) {
       listVerdictsSenderId = null
-      runtime.agentList.set(null)
+      runtime.parts.events.agentList.set(null)
     }
   })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('automations:'), async (ipc) => {
@@ -198,6 +201,7 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
   })
   const getFolderWorkspacePathsById = () =>
     folderWorkspacePathsFromList(store.getFolderWorkspaces())
+  const getTaskFolderRootsByWorkspaceId = () => taskFolderRootsFromStore(store)
   const removePath = (removal: { path: string }): Promise<void> => hostTrash(removal.path)
   const ensureStructuredSessionOwnership = async (): Promise<void> => {
     const mod =
@@ -208,7 +212,8 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
   }
   configureAiVaultSessionSources({
     getAdditionalCodexHomePaths: services.getAdditionalCodexHomePaths,
-    getFolderWorkspacePathsById
+    getFolderWorkspacePathsById,
+    getTaskFolderRootsByWorkspaceId
   })
   configureRemoteAiVaultSessionDelete({ removePath })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('aiVault:'), async (ipc) => {
@@ -244,6 +249,7 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
         ensureStructuredSessionOwnership,
         getAdditionalCodexHomePaths: services.getAdditionalCodexHomePaths,
         getFolderWorkspacePathsById,
+        getTaskFolderRootsByWorkspaceId,
         prepareSessionResume: (args) => runtime.prepareAiVaultSessionResume(args),
         getActiveRuntimeAiVaultHostInfos: () =>
           scanner.getSavedRuntimeAiVaultHostInfos(userDataPath),

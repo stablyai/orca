@@ -3,6 +3,7 @@ import {
   followTerminalRows,
   withReplacedTerminalHandles
 } from '../../terminal/session/pane-layout/mobile-terminal-pane-layout'
+import { dropClosedDocuments } from '../../files/session-documents/mobile-session-document-read-settlement'
 import { useOrphanedMarkdownDrafts } from '../../files/session-documents/use-orphaned-markdown-drafts'
 import {
   isRecoveringChatReturn,
@@ -34,6 +35,7 @@ import { resolveActiveSessionTab } from './active-session-tab'
 import { withSessionTabStatusReceipts } from './mobile-session-tab-status-clock'
 import { withRememberedNativeChatIdentity } from '../native-chat/conversation/mobile-native-chat-eligibility'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
+import { recordMobileNativeChatTabSessions } from '../native-chat/composer/drafts/mobile-native-chat-draft-persistence'
 import { pruneMobileNativeChatTabDrafts } from '../native-chat/composer/drafts/mobile-native-chat-draft-store'
 import {
   trackPhoneOwnedDraftTabs,
@@ -108,6 +110,8 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
         sessionTabsRef.current
       )
       const currentSessionTabs = sessionTabsRef.current
+      // Every snapshot replaces these tabs, one that prunes nothing included.
+      recordMobileNativeChatTabSessions(hostId, worktreeId, [...currentSessionTabs, ...result.tabs])
       const orphanedDraftTabs = mergeOrphanedMarkdownTabs(nextTabs, currentSessionTabs)
       if (orphanedDraftTabs.length > 0) {
         nextTabs = [
@@ -134,19 +138,19 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
         !result.clientHostedPagesUnreconciled &&
         !result.agentSessionsUnverifiable
       ) {
-        pruneMobileNativeChatTabDrafts(hostId, worktreeId, [
-          ...[...result.tabs, ...nextTabs].map((tab) => tab.id),
+        pruneMobileNativeChatTabDrafts(hostId, worktreeId, result.tabs, [
+          ...nextTabs.map((tab) => tab.id),
           ...phoneOwnedTabIds,
           ...selectionClaims
         ])
       }
-      const previousTabsById = new Map(currentSessionTabs.map((tab) => [tab.id, tab]))
+      const nextTabsById = new Map(nextTabs.map((tab) => [tab.id, tab]))
       const changedFileTabIds: string[] = []
-      for (const tab of nextTabs) {
-        const previous = previousTabsById.get(tab.id)
+      for (const previous of currentSessionTabs) {
+        const tab = nextTabsById.get(previous.id)
         if (
-          tab.type === 'file' &&
-          previous?.type === 'file' &&
+          tab?.type === 'file' &&
+          previous.type === 'file' &&
           !mobileFileTabsReadSameDocument(previous, tab)
         ) {
           changedFileTabIds.push(tab.id)
@@ -160,6 +164,10 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
           }
           return next
         })
+      }
+      if (fromHost && hostSnapshotAffirmsWorktreeContents(result)) {
+        s.documents.setFileDocs((prev) => dropClosedDocuments(prev, nextTabsById, 'file'))
+        s.documents.setMarkdownDocs((prev) => dropClosedDocuments(prev, nextTabsById, 'markdown'))
       }
       sessionTabsRef.current = nextTabs
       s.selection.initialSessionAutoCreateRef.current.sawSessionTabs ||= nextTabs.length > 0

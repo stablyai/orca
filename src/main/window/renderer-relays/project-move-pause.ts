@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type {
   WorkspaceSleepOutcome,
   WorkspaceSleepRequest
-} from '../../../shared/workspace/lifecycle/workspace-sleep'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/workspace/lifecycle/workspace-sleep'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   openProjectMovePauseChannel,
   type ProjectMovePauseChannel,

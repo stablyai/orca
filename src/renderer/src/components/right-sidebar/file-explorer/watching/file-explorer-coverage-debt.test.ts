@@ -59,6 +59,7 @@ describe('coverage debt across scheduler waves', () => {
       refreshTree: () =>
         new Promise<FileExplorerTreeRefreshOutcome>((resolve) => held.push(resolve)),
       refreshDir: async () => {},
+      refreshDirGroup: async () => {},
       isCoveredByFullRefresh: () => false,
       dirConcurrency: 1,
       getLoadSession: () => session.current,

@@ -19,8 +19,9 @@ import {
 import { queueBatchRevision } from '../../agent-session-journal/queued-messages/queue-batch-revision'
 import type { StructuredQueueGateInput } from './structured-agent-session-queued-gate'
 import {
-  queuePauseUsageLimitCut,
-  visibleQueuePauseOverUsageLimit
+  markLimitHeld,
+  pauseOverUsageLimit,
+  queuePauseUsageLimitCut
 } from './structured-agent-session-queued-gate'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -28,7 +29,7 @@ import { StructuredAgentSessionObservedWork } from '../observations/structured-a
 import { journalSubmissionIsPersonal } from '../../agent-session-journal/submissions/journal-submission-fold'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/current-work/journal-sql-work-answer'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import { queueBatchCompatibility } from '../../../../shared/agent-session/view/structured-agent-session-queue-batch'
+import { queueBatchCompatibility } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -267,13 +268,12 @@ export async function readQueuePublication(
     }
     const { state, record } = input
     // Nothing is awaited from the gate to the publish, so the answer cannot go stale between them.
-    const resumable = visibleQueuePauseOverUsageLimit(limitCut, pauses, cardRows, record)
-    const sending = state.owedSendingSubmissions
+    const { pause: resumable, limitOnly } = pauseOverUsageLimit(limitCut, pauses, cardRows, record)
     const pause =
       resumable &&
       !queuePauseLiftOnItsWay(
         resumable,
-        sending,
+        state.owedSendingSubmissions,
         // Only the person's send lifts a Stop or restart hold; pending mail cannot hide the bar.
         (submission) =>
           resumable.reason === 'failed' || journalSubmissionIsPersonal(personal, submission)
@@ -281,10 +281,11 @@ export async function readQueuePublication(
         ? resumable
         : null
     const working = input.work.activeTurnId() !== null || state.owedEnteredSubmissions.length > 0
-    const queuePause =
+    const shown =
       pause && pause.reason !== 'cleared' && (pause.reason !== 'failed' || !working)
         ? { reason: pause.reason }
         : null
+    const queuePause = limitOnly ? null : shown
     const nextQueuedMessageId = input.selected?.messageId ?? null
     const batchBlock = !record
       ? 'unavailable'
@@ -293,7 +294,8 @@ export async function readQueuePublication(
         : journal.queuedMessages.editLeases.hasActiveLease()
           ? 'editing'
           : undefined
-    const queuedMessages = publishBatchBlock(memo, resumable !== null, record, batchBlock)
+    const list = publishBatchBlock(memo, resumable !== null && !limitOnly, record, batchBlock)
+    const queuedMessages = limitOnly && shown ? markLimitHeld(list, batchSourceLists) : list
     const previous = publications.get(journal)
     if (
       previous &&

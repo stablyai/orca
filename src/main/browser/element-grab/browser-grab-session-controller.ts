@@ -1,7 +1,7 @@
 import type {
   BrowserGrabCancelReason,
   BrowserGrabResult
-} from '../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import { retainPickedElement } from './grab-picked-element'
 import {
   executeGrabScript,
