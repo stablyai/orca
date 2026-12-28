@@ -22,13 +22,13 @@ import {
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
 import {
+  JOURNAL_KEY,
   PANE_JOURNAL_KEY,
   readPaneJournal,
   writeDraftJournal
 } from './native-chat-pane-draft-quota'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
-const JOURNAL_KEY = 'orca:nativeChatComposerDraftJournal:v1'
 // Cap whole drafts and additions separately to protect localStorage quota; always retain removals including the text a transfer cleared to prevent sent drafts returning.
 export const MAX_JOURNAL_CHARS = 256_000
 export const MAX_JOURNAL_ADDITIONS_CHARS = 800_000
@@ -329,11 +329,15 @@ export function journalNativeChatComposerDraftChanges(
   // A failed transfer checkpoint cannot replace ordinary writes at either address.
   if (
     unchanged ||
-    writeDraftJournal(PANE_JOURNAL_KEY, transfers) ||
-    writeDraftJournal(PANE_JOURNAL_KEY, transfers.map(compact)) ||
+    writeDraftJournal(PANE_JOURNAL_KEY, transfers, () => transfers.map(compact)) ||
     plain.length === edits.length
   ) {
-    return writeDraftJournal(JOURNAL_KEY, entries.filter(isOrdinary))
+    const ordinary = entries.filter(isOrdinary)
+    // Skip rewriting the ordinary journal when a pane-only change kept every entry.
+    return (
+      (!plain.length && ordinary.length === held.length - previous.length) ||
+      writeDraftJournal(JOURNAL_KEY, ordinary)
+    )
   }
   return false
 }
