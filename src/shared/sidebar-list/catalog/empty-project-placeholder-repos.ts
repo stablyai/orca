@@ -42,14 +42,14 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
       continue
     }
     const repoWorktrees = args.worktreesByRepo[repo.id] ?? []
-    if (repoWorktrees.length === 0) {
+    // Pinned rows can leave the project after filtering. Keep its filter menu reachable.
+    if (statusFiltered || repoWorktrees.length === 0) {
       placeholderRepoIds.add(repo.id)
       continue
     }
     // Workspace filters must not change persisted Project Group membership (#8865). An unused bare
     // store has no row, so the header stands in unless the filters would hide that row (#16553).
     if (
-      statusFiltered ||
       repo.projectGroupId != null ||
       (!args.sweepsSleepingMainWorktrees && repoWorktrees.some((worktree) => worktree.isBare))
     ) {

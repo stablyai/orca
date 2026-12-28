@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createTestStore } from '@/store/testing/app-store-test-fixture'
+import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { createWebUiApi } from '@/web/preload-api/preferences/web-ui-api'
 import * as runtime from '@/web/runtime/client/web-runtime-calls'
 import * as session from '@/web/runtime/client/web-runtime-session'
@@ -111,6 +112,44 @@ it.each(['success first', 'failure first'])(
   }
 )
 
+it('keeps a failed relocation eligible for retry without undoing a later drag', async () => {
+  const store = createTestStore()
+  const row = makeWorktree({ id: 'repo1::/tmp/wt', repoId: 'repo1', workspaceStatus: 'qa' })
+  seedStore(store, { worktreesByRepo: { repo1: [row] } })
+  const first = Promise.withResolvers<void>()
+  const retry = Promise.withResolvers<void>()
+  const updateMeta = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(retry.promise)
+  vi.stubGlobal('window', { api: { worktrees: { updateMeta } } })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const relocate = () =>
+    store.getState().updateWorktreeMeta(
+      row.id,
+      { workspaceStatus: 'todo' },
+      {
+        executionHostId: 'local',
+        shouldApply: (current) => current?.workspaceStatus === 'qa'
+      }
+    )
+  const status = () => store.getState().getKnownWorktreeById(row.id, 'local')?.workspaceStatus
+  const saving = relocate()
+  first.reject(new Error('offline'))
+  expect((await saving).ok).toBe(false)
+  expect(status()).toBe('qa')
+  const retrying = relocate()
+  retry.resolve()
+  expect((await retrying).ok).toBe(true)
+  expect(status()).toBe('todo')
+
+  const late = Promise.withResolvers<void>()
+  updateMeta.mockReturnValueOnce(late.promise)
+  seedStore(store, { worktreesByRepo: { repo1: [row] } })
+  const pending = relocate()
+  seedStore(store, { worktreesByRepo: { repo1: [{ ...row, workspaceStatus: 'done' }] } })
+  late.resolve()
+  await pending
+  expect(status()).toBe('done')
+})
+
 function stubWebStorage() {
   const storage = new Map<string, string>()
   vi.stubGlobal('window', {
@@ -169,6 +208,46 @@ it('keeps the latest catalog across overlapping reads and a save from another ta
   delayed.resolve({ ui: { workspaceStatuses: [todo] } })
   expect((await pending).workspaceStatuses).toEqual([qa])
   expect((await createWebUiApi().get()).workspaceStatuses).toEqual([qa])
+})
+
+it.each([
+  [1, 2, 'done'],
+  [3, 2, 'qa']
+] as const)(
+  'orders a delayed write at host revision %i against a read at %i',
+  async (write, read, expected) => {
+    const rpc = stubWebStorage()
+    const delayed = Promise.withResolvers<unknown>()
+    const qa = [{ id: 'qa', label: 'QA' }]
+    const done = [{ id: 'done', label: 'Done' }]
+    rpc.mockReturnValueOnce(delayed.promise).mockResolvedValueOnce({
+      ui: { workspaceStatuses: done },
+      workspaceStatusesRevision: { startedAt: 100, sequence: read }
+    })
+    const pending = createWebUiApi().setWithAck?.({ workspaceStatuses: qa })
+    await createWebUiApi().get()
+    delayed.resolve({
+      ui: { workspaceStatuses: qa },
+      workspaceStatusesRevision: { startedAt: 100, sequence: write }
+    })
+    await pending
+    expect((await createWebUiApi().get()).workspaceStatuses?.[0]?.id).toBe(expected)
+  }
+)
+
+it('rechecks overlapping replies from a legacy host before caching a delayed write', async () => {
+  const rpc = stubWebStorage()
+  const delayed = Promise.withResolvers<unknown>()
+  const done = [{ id: 'done', label: 'Done' }]
+  rpc
+    .mockReturnValueOnce(delayed.promise)
+    .mockResolvedValueOnce({ ui: { workspaceStatuses: [{ id: 'todo', label: 'Todo' }] } })
+    .mockResolvedValueOnce({ ui: { workspaceStatuses: done } })
+  const pending = createWebUiApi().setWithAck?.({ workspaceStatuses: [{ id: 'qa', label: 'QA' }] })
+  await createWebUiApi().get()
+  delayed.resolve({})
+  await pending
+  expect((await createWebUiApi().get()).workspaceStatuses).toEqual(done)
 })
 
 it('keeps the newer save when an earlier tab receives its acknowledgement last', async () => {

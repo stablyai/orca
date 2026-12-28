@@ -2,6 +2,7 @@ import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialize
 import { toast } from 'sonner'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
@@ -9,6 +10,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
+import { withWebBoardPairing } from '@/web/runtime/client/web-board-pairing-operations'
 import {
   getWorkspaceStatus,
   makeWorkspaceStatusId
@@ -38,6 +40,16 @@ function editHost() {
   return web ? `web:${web.id}:${web.pairingRevision ?? web.createdAt}` : 'local'
 }
 
+function runBoardEdit(
+  host: string,
+  action: BoardActions['setWorkspaceStatuses'],
+  operation: () => Promise<void>
+) {
+  return host === 'local'
+    ? runKeyedSerializedOperation(edits, action, operation)
+    : withWebBoardPairing(operation)
+}
+
 function cardsInColumn(state: ReturnType<typeof useAppStore.getState>, id: string) {
   const board = selectWorkspaceBoardStatuses(state)
   const cards = getIndexedAllWorktrees(selectWorktreesByRepo(state)).filter(
@@ -61,7 +73,7 @@ function reportFailure(retry?: () => void) {
 }
 
 async function moveRemovedCards(
-  update: BoardActions['updateWorktreeMeta'],
+  actions: BoardActions,
   cards: readonly Worktree[],
   statusId: string,
   index: number,
@@ -73,6 +85,7 @@ async function moveRemovedCards(
   }
   const state = useAppStore.getState()
   const committed = state.committedWorkspaceStatuses
+  const web = getActiveWebEnvironmentOrNull()
   const fallbackStatus = committed.some((column) => column.id === previousTarget)
     ? previousTarget
     : committed[Math.min(index, committed.length - 1)]?.id
@@ -81,16 +94,23 @@ async function moveRemovedCards(
   }
   const results = await Promise.allSettled(
     cards.map(async (worktree) => {
-      if (ownerHostDefinesStatus(state, worktree, statusId)) {
+      // Web edits its paired host's own catalog. Its cached copy can still list the deleted column.
+      const ownsCatalog =
+        web &&
+        (worktree.runtimeOwnerEnvironmentId
+          ? worktree.runtimeOwnerEnvironmentId === web.id
+          : worktree.hostId === toRuntimeExecutionHostId(web.id))
+      if (!ownsCatalog && ownerHostDefinesStatus(state, worktree, statusId)) {
         return { ok: true }
       }
-      return update(
+      return actions.updateWorktreeMeta(
         worktree.id,
         { workspaceStatus: fallbackStatus },
         {
           executionHostId: worktree.hostId ?? 'local',
           // A drag or checkout replacement during the save takes precedence.
           shouldApply: (current) =>
+            host === editHost() &&
             !!current &&
             current.identity?.key === worktree.identity?.key &&
             current.instanceId === worktree.instanceId &&
@@ -105,9 +125,11 @@ async function moveRemovedCards(
     return result.status === 'rejected' || !result.value.ok
   })
   if (failed.length) {
-    reportFailure(
-      () => void moveRemovedCards(update, failed, statusId, index, host, fallbackStatus)
-    )
+    reportFailure(() => {
+      void runBoardEdit(host, actions.setWorkspaceStatuses, () =>
+        moveRemovedCards(actions, failed, statusId, index, host, fallbackStatus)
+      )
+    })
   }
 }
 
@@ -120,7 +142,7 @@ export function useWorkspaceKanbanStatusActions(args: BoardActions) {
     removedId?: string
   ) {
     const host = editHost()
-    return runKeyedSerializedOperation(edits, args.setWorkspaceStatuses, async () => {
+    return runBoardEdit(host, args.setWorkspaceStatuses, async () => {
       const state = useAppStore.getState()
       if (editHost() !== host) {
         reportFailure()
@@ -139,7 +161,7 @@ export function useWorkspaceKanbanStatusActions(args: BoardActions) {
       useAppStore.getState().recordFeatureInteraction('workspace-board-actions')
       if (removedId !== undefined) {
         await moveRemovedCards(
-          args.updateWorktreeMeta,
+          args,
           cards,
           removedId,
           current.findIndex((status) => status.id === removedId),

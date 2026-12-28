@@ -1,11 +1,19 @@
 import type { WorkspaceStatusDefinition } from '#shared/worktree/types'
+import type { PairedUiSnapshot } from '#shared/remote-runtime/pairing/pairing-local-ui-fields'
 import { cloneDefaultWorkspaceStatuses } from '#shared/workspace/status/workspace-statuses'
 import { readJson, writeJson } from '../web-storage'
 
+type Revision = PairedUiSnapshot['workspaceStatusesRevision']
+
 type Snapshot = {
   statuses?: WorkspaceStatusDefinition[]
+  revision?: Revision
   read: number
   write: number
+}
+
+function compareRevisions(a: Revision, b: Revision) {
+  return a && b ? a.startedAt - b.startedAt || a.sequence - b.sequence : undefined
 }
 
 // Only serialize the short storage operations. A slow RPC must not block other tabs.
@@ -37,8 +45,15 @@ export function createWebWorkspaceStatusCache(activeHost: () => string | undefin
     } catch {
       return saved ?? { read: 0, write: 0 }
     }
-    if (saved && stored.write <= saved.write && stored.read <= saved.read) {
-      return saved
+    if (saved) {
+      const comparison = compareRevisions(saved.revision, stored.revision)
+      if (
+        comparison === undefined
+          ? stored.write <= saved.write && stored.read <= saved.read
+          : comparison >= 0
+      ) {
+        return saved
+      }
     }
     memory.delete(name)
     return stored
@@ -66,19 +81,31 @@ export function createWebWorkspaceStatusCache(activeHost: () => string | undefin
       }
       return { order: sequence, write }
     })
-    return async (kind: 'read' | 'write', statuses: WorkspaceStatusDefinition[]) => {
+    return async (
+      kind: 'read' | 'write',
+      statuses: WorkspaceStatusDefinition[],
+      revision?: Revision
+    ) => {
       const { order, write } = await ticket
-      await withCacheLock(name, () => {
+      return withCacheLock(name, () => {
         if (name !== key()) {
           return
         }
         const latest = current(name)
-        if (
+        const comparison = compareRevisions(revision, latest.revision)
+        if (comparison !== undefined) {
+          if (comparison <= 0) {
+            return
+          }
+        } else if (
           kind === 'read' ? latest.write !== write || latest.read >= order : latest.write >= order
         ) {
           return
+        } else if (kind === 'write' && latest.read > order && !revision) {
+          // An older host cannot tell us which overlapping request it served last.
+          return 'refresh' as const
         }
-        const next = { ...latest, statuses, [kind]: order }
+        const next = { ...latest, statuses, revision, [kind]: Math.max(latest[kind], order) }
         try {
           writeJson(name, next)
           memory.delete(name)
@@ -86,6 +113,7 @@ export function createWebWorkspaceStatusCache(activeHost: () => string | undefin
           memory.set(name, next)
           console.warn('Could not cache workspace statuses', error)
         }
+        return undefined
       })
     }
   }

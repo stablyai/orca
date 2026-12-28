@@ -1,4 +1,5 @@
 import { createWebRuntimeEnvironmentSubscriber } from './web-runtime-subscription'
+import { withWebBoardPairing } from '../../runtime/client/web-board-pairing-operations'
 import { pairedRuntimeConnectionFromOffer } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import {
   createWebRuntimeSubscriptionApiControl,
@@ -7,7 +8,10 @@ import {
 const pendingSubscriptions = new Map<string, WebRuntimeSubscriptionRegistration>()
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { parseHostAccessLink } from '../../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import { verifyRemotePairingRuntimeStatus } from '../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import {
+  verifyRemotePairingRuntimeStatus,
+  type VerifyAndAddRuntimeEnvironmentResult
+} from '../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parseWebPairingInput } from '../../pairing/web-pairing'
@@ -22,6 +26,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { translateHostAccessLinkError } from '@/lib/remote-pairing/remote-pairing-copy'
 import {
+  assertEnvironmentPairing,
   callEnvironmentEnvelope,
   callWebRuntimeEnvironment,
   getWebRuntimeStatus
@@ -33,11 +38,21 @@ import {
   disconnectActiveRuntimeEnvironment,
   getClientForEnvironment,
   manuallyDisconnectedEnvironmentIds,
+  pairingRevisionOf,
   removeActiveRuntimeEnvironment,
   requireActiveEnvironmentOrNull,
   resolveEnvironment,
   webRuntimeState
 } from '../../runtime/client/web-runtime-session'
+
+async function withCurrentPairing<T>(selector: string, operation: (id: string) => Promise<T>) {
+  const environment = resolveEnvironment(selector)
+  return withWebBoardPairing(() => {
+    assertEnvironmentPairing(environment.id, pairingRevisionOf(environment))
+    return operation(environment.id)
+  })
+}
+
 export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'] {
   return {
     onStatusChanged: subscribeWebRuntimeStatus,
@@ -46,24 +61,25 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
       const environment = requireActiveEnvironmentOrNull()
       return environment ? [redactStoredWebRuntimeEnvironment(environment)] : []
     },
-    addFromPairingCode: async ({ name, pairingCode }) => {
-      const offer = parseWebPairingInput(pairingCode)
-      if (!offer) {
-        throw new Error('Invalid Orca pairing code.')
-      }
-      const previousEnvironment = webRuntimeState.activeEnvironment
-      notifyRateLimitsEnvironmentChanged(null)
-      closeActiveRuntimeClients()
-      webRuntimeState.activeEnvironment = createStoredWebRuntimeEnvironment({
-        name,
-        offer,
-        previousEnvironment
-      })
-      notifyRateLimitsEnvironmentChanged()
-      manuallyDisconnectedEnvironmentIds.clear()
-      saveStoredWebRuntimeEnvironment(webRuntimeState.activeEnvironment)
-      return { environment: redactStoredWebRuntimeEnvironment(webRuntimeState.activeEnvironment) }
-    },
+    addFromPairingCode: ({ name, pairingCode }) =>
+      withWebBoardPairing(async () => {
+        const offer = parseWebPairingInput(pairingCode)
+        if (!offer) {
+          throw new Error('Invalid Orca pairing code.')
+        }
+        const previousEnvironment = webRuntimeState.activeEnvironment
+        notifyRateLimitsEnvironmentChanged(null)
+        closeActiveRuntimeClients()
+        webRuntimeState.activeEnvironment = createStoredWebRuntimeEnvironment({
+          name,
+          offer,
+          previousEnvironment
+        })
+        notifyRateLimitsEnvironmentChanged()
+        manuallyDisconnectedEnvironmentIds.clear()
+        saveStoredWebRuntimeEnvironment(webRuntimeState.activeEnvironment)
+        return { environment: redactStoredWebRuntimeEnvironment(webRuntimeState.activeEnvironment) }
+      }),
     verifyAndAddFromPairingCode: async ({ name, pairingCode, allowLoopback }) => {
       const parsed = parseHostAccessLink(pairingCode)
       if (!parsed.ok) {
@@ -135,45 +151,47 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
       } finally {
         client?.close()
       }
-      const usesSshTunnel = parsed.value.endpointKind === 'loopback' && allowLoopback === true
-      const nextEnvironment = {
-        ...createStoredWebRuntimeEnvironment({
-          name,
-          offer: parsed.value.pairing,
-          previousEnvironment: webRuntimeState.activeEnvironment,
-          ...(usesSshTunnel ? { connectionDependency: 'ssh-tunnel' as const } : {})
-        }),
-        ...(runtimeStatus.pairedDeviceId ? { pairedDeviceId: runtimeStatus.pairedDeviceId } : {})
-      }
-      // Why: a browser storage failure must leave the currently active host usable.
-      try {
-        saveStoredWebRuntimeEnvironment(nextEnvironment)
-      } catch {
-        return {
-          ok: false,
-          kind: 'environment-save-failed',
-          message: translate(
-            'auto.web.webPreloadApi.remotePairingSaveFailed',
-            'Orca verified the host but could not save it. Check browser storage and try again.'
-          )
+      return withWebBoardPairing<VerifyAndAddRuntimeEnvironmentResult>(async () => {
+        const usesSshTunnel = parsed.value.endpointKind === 'loopback' && allowLoopback === true
+        const nextEnvironment = {
+          ...createStoredWebRuntimeEnvironment({
+            name,
+            offer: parsed.value.pairing,
+            previousEnvironment: webRuntimeState.activeEnvironment,
+            ...(usesSshTunnel ? { connectionDependency: 'ssh-tunnel' as const } : {})
+          }),
+          ...(runtimeStatus.pairedDeviceId ? { pairedDeviceId: runtimeStatus.pairedDeviceId } : {})
         }
-      }
-      manuallyDisconnectedEnvironmentIds.clear()
-      notifyRateLimitsEnvironmentChanged(null)
-      closeActiveRuntimeClients()
-      webRuntimeState.activeEnvironment = nextEnvironment
-      notifyRateLimitsEnvironmentChanged()
-      getClientForEnvironment(nextEnvironment).statusOwner?.acceptVerified({
-        id: 'status.get',
-        ok: true,
-        result: runtimeStatus,
-        _meta: { runtimeId: runtimeStatus.runtimeId }
+        // Why: a browser storage failure must leave the currently active host usable.
+        try {
+          saveStoredWebRuntimeEnvironment(nextEnvironment)
+        } catch {
+          return {
+            ok: false,
+            kind: 'environment-save-failed',
+            message: translate(
+              'auto.web.webPreloadApi.remotePairingSaveFailed',
+              'Orca verified the host but could not save it. Check browser storage and try again.'
+            )
+          }
+        }
+        manuallyDisconnectedEnvironmentIds.clear()
+        notifyRateLimitsEnvironmentChanged(null)
+        closeActiveRuntimeClients()
+        webRuntimeState.activeEnvironment = nextEnvironment
+        notifyRateLimitsEnvironmentChanged()
+        getClientForEnvironment(nextEnvironment).statusOwner?.acceptVerified({
+          id: 'status.get',
+          ok: true,
+          result: runtimeStatus,
+          _meta: { runtimeId: runtimeStatus.runtimeId }
+        })
+        return {
+          ok: true,
+          environment: redactStoredWebRuntimeEnvironment(nextEnvironment),
+          runtimeStatus
+        }
       })
-      return {
-        ok: true,
-        environment: redactStoredWebRuntimeEnvironment(nextEnvironment),
-        runtimeStatus
-      }
     },
     // Why: the browser keeps a single paired server; pairing it again replaces that one.
     repairFromPairingCode: async () => ({
@@ -188,34 +206,31 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
     bindTeammateView: async () => {},
     resolve: async ({ selector }) =>
       redactStoredWebRuntimeEnvironment(resolveEnvironment(selector)),
-    remove: async ({ selector }) => {
-      const environment = resolveEnvironment(selector)
-      if (webRuntimeState.activeEnvironment?.id === environment.id) {
-        removeActiveRuntimeEnvironment()
-        notifyRateLimitsEnvironmentChanged()
-      }
-      manuallyDisconnectedEnvironmentIds.delete(environment.id)
-      return { removed: redactStoredWebRuntimeEnvironment(environment) }
-    },
-    disconnect: async ({ selector }) => {
-      const environment = resolveEnvironment(selector)
-      if (webRuntimeState.activeEnvironment?.id === environment.id) {
-        manuallyDisconnectedEnvironmentIds.add(environment.id)
-        disconnectActiveRuntimeEnvironment()
-      }
-      return { disconnected: redactStoredWebRuntimeEnvironment(environment) }
-    },
-    connect: ({ selector, timeoutMs }) => {
-      const environment = resolveEnvironment(selector)
-      manuallyDisconnectedEnvironmentIds.delete(environment.id)
-      closeActiveRuntimeClients()
-      return callEnvironmentEnvelope<RuntimeStatus>(
-        environment.id,
-        'status.get',
-        undefined,
-        timeoutMs
-      )
-    },
+    remove: ({ selector }) =>
+      withCurrentPairing(selector, async (id) => {
+        const environment = resolveEnvironment(id)
+        if (webRuntimeState.activeEnvironment?.id === environment.id) {
+          removeActiveRuntimeEnvironment()
+          notifyRateLimitsEnvironmentChanged()
+        }
+        manuallyDisconnectedEnvironmentIds.delete(environment.id)
+        return { removed: redactStoredWebRuntimeEnvironment(environment) }
+      }),
+    disconnect: ({ selector }) =>
+      withCurrentPairing(selector, async (id) => {
+        const environment = resolveEnvironment(id)
+        if (webRuntimeState.activeEnvironment?.id === environment.id) {
+          manuallyDisconnectedEnvironmentIds.add(environment.id)
+          disconnectActiveRuntimeEnvironment()
+        }
+        return { disconnected: redactStoredWebRuntimeEnvironment(environment) }
+      }),
+    connect: ({ selector, timeoutMs }) =>
+      withCurrentPairing(selector, async (id) => {
+        manuallyDisconnectedEnvironmentIds.delete(id)
+        closeActiveRuntimeClients()
+        return callEnvironmentEnvelope<RuntimeStatus>(id, 'status.get', undefined, timeoutMs)
+      }),
     getStatus: getWebRuntimeStatus,
     prepareBrowserClientHostPlacement: async () => ({ kind: 'server' }),
     call: callWebRuntimeEnvironment,

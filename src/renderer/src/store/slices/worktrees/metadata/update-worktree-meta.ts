@@ -89,9 +89,11 @@ export function createUpdateWorktreeMeta(
       now: Date.now()
     })
 
-    // A failed save must leave the error visible even when the recovery fetch also fails.
+    // A retry must still see the original column until the guarded relocation succeeds.
+    const guardedStatus = !!shouldApply && mutation.workspaceStatus !== undefined
     const showOnlyOnceSaved =
-      mutation.firstAgentMessageRenameError === null && mutation.displayName === undefined
+      guardedStatus ||
+      (mutation.firstAgentMessageRenameError === null && mutation.displayName === undefined)
     let didApply = false
     const applyPlan = (s: AppState) => {
       if (shouldApply && !shouldApply(findKnownWorktreeById(s, worktreeId, executionHostId))) {
@@ -126,7 +128,12 @@ export function createUpdateWorktreeMeta(
       }
     } catch (err) {
       if (isRuntimeSelectorNotFoundError(err)) {
-        void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
+        const repoId = getRepoIdFromWorktreeId(worktreeId)
+        if (guardedStatus) {
+          await get().fetchWorktrees(repoId, { executionHostId, forceFresh: true })
+        } else {
+          void get().fetchWorktrees(repoId)
+        }
         return {
           ok: false,
           error: translate(
@@ -136,8 +143,9 @@ export function createUpdateWorktreeMeta(
         }
       }
       console.error('Failed to update worktree meta:', err)
-      void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
-      // Refetch reverted the optimistic write; report failure so callers do not close on an undone save.
+      if (!guardedStatus) {
+        void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
+      }
       return { ok: false, error: errorMessage(err) }
     }
     return { ok: true }

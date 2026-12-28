@@ -1,12 +1,15 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type { PairedUiState } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
+import type {
+  PairedUiSnapshot,
+  PairedUiState
+} from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { DEFAULT_ON_STATUS_BAR_FLAGS } from '../../../../../shared/status-bar/status-bar-defaults'
 import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 
 type UIUpdates = Parameters<PreloadApi['ui']['set']>[0]
 type DefaultOnStatusBarFlag = keyof typeof DEFAULT_ON_STATUS_BAR_FLAGS
-type HostUiResponse = { ui?: PairedUiState } | undefined
+type HostUiResponse = Partial<PairedUiSnapshot> | undefined
 
 const DEFAULT_HOST_KEY = '__default__'
 

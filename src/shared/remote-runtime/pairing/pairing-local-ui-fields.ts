@@ -63,6 +63,11 @@ export type PairingLocalUiField = (typeof PAIRING_LOCAL_UI_FIELDS)[number]
 // Omit pairing-local fields from host response types so accidental reads fail compilation.
 export type PairedUiState = Omit<PersistedUIState, PairingLocalUiField>
 
+export type PairedUiSnapshot = {
+  ui: PairedUiState
+  workspaceStatusesRevision?: { startedAt: number; sequence: number }
+}
+
 const PAIRING_LOCAL_UI_FIELD_SET: ReadonlySet<string> = new Set(PAIRING_LOCAL_UI_FIELDS)
 
 // Accept arbitrary objects because ui.set’s Zod-inferred optionality differs from persisted state.

@@ -17,7 +17,7 @@ import {
 import { normalizeFeatureInteractions } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import { omitPairingLocalUiFields } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
-import type { PairedUiState } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
+import type { PairedUiSnapshot } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import {
   clipboardHasImage,
   performWebSelectionAction,
@@ -72,13 +72,14 @@ function createWebUiPersistence(): Pick<
   const sendHostUiSet = (hostKey: string | undefined, hostUpdates: UIUpdates) =>
     sendNewHostUiKeysApart(hostUpdates, (updates) =>
       statusBarCompat.send(hostKey, updates, {
-        sendRpc: (payload) => callRuntimeResult<{ ui?: PairedUiState }>('ui.set', payload, 15_000),
+        sendRpc: (payload) =>
+          callRuntimeResult<Partial<PairedUiSnapshot>>('ui.set', payload, 15_000),
         isStillActive: () => activeHostKey() === hostKey
       })
     )
-  const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
+  const sendHostUpdatesWithAck = async (updates: UIUpdates) => {
     const { environmentId, hostKey, hostUpdates } = prepareHostUpdates(updates)
-    await sendHostUiSet(hostKey, hostUpdates)
+    const result = await sendHostUiSet(hostKey, hostUpdates)
     explorerRoots.acknowledge(environmentId, hostUpdates)
     if (
       updates.explorerDisplayRootByWorktree !== undefined &&
@@ -86,6 +87,7 @@ function createWebUiPersistence(): Pick<
     ) {
       throw new Error('Explorer root preference is pending host support')
     }
+    return result
   }
   const catalog = createWebWorkspaceStatusCache(activeHostKey)
   const readLocal = (): PersistedUIState => ({
@@ -108,13 +110,13 @@ function createWebUiPersistence(): Pick<
     zoomLevel = next.uiZoomLevel
   }
   const persistHostState = async (
-    hostUI: PairedUiState,
+    snapshot: PairedUiSnapshot,
     save: ReturnType<typeof catalog.begin>,
     hostKey: string | undefined
   ) => {
-    const incoming = withClientReadMarkKeys(hostUI, requireActiveEnvironmentOrNull()?.id)
+    const incoming = withClientReadMarkKeys(snapshot.ui, requireActiveEnvironmentOrNull()?.id)
     if (incoming.workspaceStatuses !== undefined) {
-      await save('read', incoming.workspaceStatuses)
+      await save('read', incoming.workspaceStatuses, snapshot.workspaceStatusesRevision)
     }
     const local = readLocal()
     if (hostKey !== activeHostKey()) {
@@ -146,7 +148,7 @@ function createWebUiPersistence(): Pick<
         const environmentId = requireActiveEnvironmentOrNull()?.id
         const hostKey = activeHostKey()
         const save = catalog.begin()
-        const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
+        const result = await callRuntimeResult<PairedUiSnapshot>('ui.get', undefined, 15_000)
         if (hostKey !== activeHostKey()) {
           return readLocal()
         }
@@ -155,7 +157,7 @@ function createWebUiPersistence(): Pick<
         if (hostKey !== activeHostKey()) {
           return readLocal()
         }
-        return await persistHostState(result.ui, save, hostKey)
+        return await persistHostState(result, save, hostKey)
       } catch {
         return readLocal()
       }
@@ -179,15 +181,29 @@ function createWebUiPersistence(): Pick<
         persistLocalUpdates(other)
       }
       if (workspaceStatuses === undefined) {
-        return sendHostUpdatesWithAck(updates)
+        await sendHostUpdatesWithAck(updates)
+        return
       }
       const host = activeHostKey()
       const save = catalog.begin()
-      await sendHostUpdatesWithAck(updates)
+      const result = await sendHostUpdatesWithAck(updates)
+      const cached = await save(
+        'write',
+        result?.ui?.workspaceStatuses ?? workspaceStatuses,
+        result?.workspaceStatusesRevision
+      )
+      if (cached === 'refresh' && host === activeHostKey()) {
+        const refresh = catalog.begin()
+        const latest = await callRuntimeResult<PairedUiSnapshot>('ui.get', undefined, 15_000).catch(
+          () => undefined
+        )
+        if (latest?.ui?.workspaceStatuses) {
+          await refresh('read', latest.ui.workspaceStatuses, latest.workspaceStatusesRevision)
+        }
+      }
       if (host !== activeHostKey()) {
         throw new Error('The active host changed while saving workspace statuses')
       }
-      await save('write', workspaceStatuses)
     },
     setPersistedUIWithAck: (updates, marks, baseline) => {
       let nextZoomLevel = zoomLevel
@@ -201,7 +217,7 @@ function createWebUiPersistence(): Pick<
         })
       )
       zoomLevel = nextZoomLevel
-      return { marks: persisted, request: sendHostUpdatesWithAck(updates) }
+      return { marks: persisted, request: sendHostUpdatesWithAck(updates).then(() => undefined) }
     },
     recordFeatureInteraction: async (id: FeatureInteractionId) => {
       const current = readLocal()
@@ -220,7 +236,7 @@ function createWebUiPersistence(): Pick<
       try {
         const hostKey = activeHostKey()
         const save = catalog.begin()
-        const result = await callRuntimeResult<{ ui: PairedUiState }>(
+        const result = await callRuntimeResult<PairedUiSnapshot>(
           'ui.recordFeatureInteraction',
           id,
           15_000
@@ -228,7 +244,7 @@ function createWebUiPersistence(): Pick<
         if (hostKey !== activeHostKey()) {
           return readLocal()
         }
-        return await persistHostState(result.ui, save, hostKey)
+        return await persistHostState(result, save, hostKey)
       } catch {
         return optimistic
       }

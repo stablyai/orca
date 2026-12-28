@@ -9,8 +9,10 @@ import {
 import { JiraSavedFilterMutationParam } from '../../../../../shared/rpc-contract/jira/jira-saved-filter-params'
 import {
   omitPairingLocalUiFields,
+  type PairedUiSnapshot,
   type PairedUiState
 } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
+import { createRevisionClock } from '../../../events/revisioned-state'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orcad-migration-client-state-value-validation'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
@@ -56,6 +58,18 @@ function uiForCaller(
   return isHostOwnPhone(context)
     ? { ...ui, hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices === true }
     : ui
+}
+
+const uiSnapshots = createRevisionClock()
+
+function uiSnapshot(state: PersistedUIState, context: RpcContext): PairedUiSnapshot {
+  return {
+    ui: uiForCaller(state, context),
+    workspaceStatusesRevision: {
+      startedAt: context.runtime.getStartedAt(),
+      sequence: uiSnapshots.next()
+    }
+  }
 }
 
 const isPairedDesktopPerson = (ctx: RpcContext): boolean =>
@@ -264,9 +278,7 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
-    handler: (_params, context) => ({
-      ui: uiForCaller(context.runtime.parts.commands.getUIState(), context)
-    })
+    handler: (_params, context) => uiSnapshot(context.runtime.parts.commands.getUIState(), context)
   }),
   defineMethod({
     name: 'ui.set',
@@ -291,11 +303,11 @@ export const CLIENT_UI_METHODS = [
         ...(isWorkspaceHostScope(workspaceHostScope) ? { workspaceHostScope } : {}),
         ...ownPhoneFilter
       } as Partial<PersistedUIState>
-      const persisted =
-        updates.trustedOrcaHooks !== undefined
-          ? await context.runtime.parts.commands.clientUi.updateWithHookTrust(updates)
-          : context.runtime.parts.commands.updateUIState(updates)
-      return { ui: uiForCaller(persisted, context) }
+      if (updates.trustedOrcaHooks !== undefined) {
+        await context.runtime.parts.commands.clientUi.updateWithHookTrust(updates)
+        return uiSnapshot(context.runtime.parts.commands.getUIState(), context)
+      }
+      return uiSnapshot(context.runtime.parts.commands.updateUIState(updates), context)
     }
   }),
   defineMethod({
@@ -339,8 +351,7 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: FeatureInteractionIdParam,
-    handler: (params, context) => ({
-      ui: uiForCaller(context.runtime.parts.commands.recordFeatureInteraction(params), context)
-    })
+    handler: (params, context) =>
+      uiSnapshot(context.runtime.parts.commands.recordFeatureInteraction(params), context)
   })
 ]
