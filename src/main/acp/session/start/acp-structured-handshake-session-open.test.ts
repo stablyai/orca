@@ -585,6 +585,7 @@ describe('clearing a pinned bot model', () => {
         [...records.keys()],
         {
           provider,
+          deadline: Number.MAX_SAFE_INTEGER,
           editedKeys: ['model'],
           options,
           previousOptions: { ...initialOptions },

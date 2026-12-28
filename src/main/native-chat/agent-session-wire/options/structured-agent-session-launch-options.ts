@@ -37,6 +37,7 @@ type LaunchOptionsContext = StructuredAgentSessionMutationContext & {
 }
 type LaunchOptionsInput = LaunchOptionsEdit & {
   provider: string
+  deadline: number
   changedBy?: AgentSessionChangeOrigin
   stageTargets?: readonly LaunchOptionsStageTarget[]
 }
@@ -48,6 +49,7 @@ const clearsToDefault = (agent: string, keys: string[]) =>
 async function applyLaunchDefault(
   { deps, sessions }: LaunchOptionsContext,
   { provider: agent, sessionId, options = {} }: AgentSessionRecord,
+  deadline: number,
   change: NonNullable<ReturnType<typeof computeNextLaunchOptions>>
 ) {
   const { nextOptions, clearedKeys } = change
@@ -57,12 +59,12 @@ async function applyLaunchDefault(
     const records = await structuredAgentSessionCatalogScopeOwned(deps, params, session)
     return (
       records?.scoped &&
-      deps.modelCatalog?.prepareSaved({ ...params, records, verifiedOnly: 'launch' })
+      deps.modelCatalog?.prepareSaved({ ...params, records, deadline, verifiedOnly: 'launch' })
     )
   }
-  const result = deps.modelCatalog && (await read().catch(() => undefined))
+  const result = deps.modelCatalog && Date.now() < deadline && (await read().catch(() => undefined))
   const models = result && result.origin !== 'unknown' && !result.unavailable ? result.models : []
-  const row = models.find((m) => m.isDefault)
+  const row = Date.now() < deadline ? models.find((m) => m.isDefault) : undefined
   if (row) {
     nextOptions.model = row.id
     if (row.declaredDefaultEffort) {
@@ -169,7 +171,7 @@ async function applySingleLaunchOptions(
       let label = resolveSwitchModelDisplayLabel.bind(null, context.deps)
       const clearing = clearsToDefault(record.provider, computed.clearedKeys)
       if (clearing) {
-        label = (await applyLaunchDefault(context, record, computed)) ?? label
+        label = (await applyLaunchDefault(context, record, input.deadline, computed)) ?? label
         if (shallowOptionsEqual(previous, computed.nextOptions)) {
           return false
         }
@@ -308,7 +310,7 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
     if (computed) {
       let patch: LaunchPatchMeta = meta
       if (clearsToDefault(record.provider, computed.clearedKeys)) {
-        const label = await applyLaunchDefault(batch, record, computed)
+        const label = await applyLaunchDefault(batch, record, input.deadline, computed)
         const lease = store.getRecord(sessionId)?.lease
         const released = lease?.claimStatus === 'released' && lease.ownerProcess === null
         if (busy(sessionId) || !released || lease.runtimeFence !== record.lease.runtimeFence) {
