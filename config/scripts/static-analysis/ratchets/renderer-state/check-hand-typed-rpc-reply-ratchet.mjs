@@ -15,6 +15,7 @@ const CLI_ROOT = 'src/cli'
 /** The domains whose CLI calls take their reply from the map; add one once its calls do. */
 const CLI_DOMAINS = new Set([
   'accounts',
+  'agentSession',
   'automation',
   'bots',
   'browser',
@@ -45,7 +46,8 @@ const RENDERER_CALLS = new Set([
   'callHostRoute',
   'callRememberedRuntimeWrite',
   'callRuntimeRpc',
-  'callRuntimeRpcResponse'
+  'callRuntimeRpcResponse',
+  'callStructuredAgentSession'
 ])
 const CLI_MUTATION_CALL = 'callOrchestrationMutation'
 
