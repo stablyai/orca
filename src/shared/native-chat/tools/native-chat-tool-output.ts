@@ -4,9 +4,9 @@ import type {
 } from '../../agent-session/journal/agent-session-journal-types'
 import {
   ANSI_INTRODUCER_PATTERN,
-  stripAnsiEscapeSequences
+  CSI_SEQUENCE_PATTERN,
+  ESCAPE_SEQUENCE_PATTERN
 } from '../../terminal/protocol/escape/ansi-escape-sequences'
-import { extractPartialEscapeTail } from '../../terminal/protocol/escape/terminal-partial-escape-tail'
 import { formatBytes } from '../../text/format-bytes'
 import type { NativeChatToolResultBlock } from '../native-chat-types'
 import { MAX_TOOL_DETAIL_LENGTH } from './native-chat-tool-summary'
@@ -70,14 +70,19 @@ function withoutRedrawnFrames(output: string): string {
   })
 }
 
-/** Strip complete escapes while preserving a trailing OSC/DCS sequence that an output cap cut. */
+const SAFE_OSC8_SEQUENCE =
+  // oxlint-disable-next-line no-control-regex -- OSC 8 wrappers use terminal control bytes.
+  /(?:\u001b\]|\u009d)8;[^\u0000-\u001f\u007f-\u009f]{0,2048}(?:\u0007|\u001b\\|\u009c)/g
+
+/** Strip CSI/short escapes and only bounded OSC 8 sequences that cannot span a cut. */
 function withoutEscapes(output: string): string {
   if (!ANSI_INTRODUCER_PATTERN.test(output)) {
     return output
   }
-  const partial = extractPartialEscapeTail(output)
-  const complete = partial ? output.slice(0, -partial.length) : output
-  return `${stripAnsiEscapeSequences(complete)}${partial}`
+  return output
+    .replace(SAFE_OSC8_SEQUENCE, '')
+    .replace(CSI_SEQUENCE_PATTERN, '')
+    .replace(ESCAPE_SEQUENCE_PATTERN, '')
 }
 
 export function nativeChatToolOutputText(output: string): string {
