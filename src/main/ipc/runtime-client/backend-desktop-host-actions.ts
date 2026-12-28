@@ -86,6 +86,7 @@ let settingsSnapshotHandler: DesktopSettingsSnapshotHandler | null = null
 let uiStateChangedHandler: DesktopUiStateChangedHandler | null = null
 
 const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
+  'orcaUninstall:progress',
   'ownership:createdElsewhere',
   'repos:clone-progress',
   'projectGroups:scanNestedProgress',
@@ -241,6 +242,18 @@ export async function handleDesktopHostAction(
 ): Promise<unknown> {
   if (signal?.aborted) {
     return null
+  }
+  if (parsed.op === 'uninstall') {
+    const { uninstallDesktop } = await import('../orca-uninstall-desktop')
+    signal?.throwIfAborted()
+    const { action } = parsed
+    if (action.kind === 'reveal') {
+      return uninstallDesktop.reveal(action.path)
+    }
+    if (action.kind === 'openWindowsUninstaller') {
+      return uninstallDesktop.openWindowsUninstaller(action.path)
+    }
+    return uninstallDesktop[action.kind]()
   }
   if (parsed.op === 'mobile') {
     const { action } = parsed
