@@ -3,7 +3,7 @@
 
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import { withoutOtherDesktopsOwnTabs } from '../frames/other-desktop-browser-tabs'
-import { withoutWslMovedChatCopies } from '@/store/repos/wsl-moved-host-chat-copies'
+import { withoutWslMovedChatCopies } from './wsl-moved-host-chat-copies'
 import { createServerHandleWaits } from './server-handle-wait'
 import {
   filterUnknownServerTabKinds,
@@ -23,7 +23,7 @@ import type {
   WorkspaceLayoutRecordsFrame
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 
-export { serverLayoutForDesktop, serverTabIdOf }
+export { serverTabIdOf }
 
 /** One server stream's frames under desktop ids, and the changes a new terminal handle makes. */
 export type ServerLayoutFrameTranslator = {

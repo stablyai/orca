@@ -1,8 +1,8 @@
 // @orca-isolated-worker -- vi.mock replaces the environment store the launch module imports.
 // #49559: launch connects opted-in WSL hosts whose distro already runs, and never boots one.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
-import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import type { WslRunningDistrosRead } from '../discovery/wsl-background-distro-gate'
@@ -11,7 +11,7 @@ import { connectWslHostsAtLaunch, type WslHostLaunchPort } from './wsl-host-laun
 import { noteWslHostIdleStop, withWslHostIdleStop } from './wsl-host-idle-stop'
 
 const resolveEnvironment = vi.hoisted(() => vi.fn())
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
   resolveEnvironment
 }))
 
@@ -102,6 +102,7 @@ function harness(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only get, isSettling and connect are read
     connector: connector as unknown as WslHostConnector,
     records: async () => records,
+    connectFailed: () => {},
     mayWake: options.mayWake ?? ((entry: WslHostDeploymentRecord) => !entry.pendingStop),
     status: (environmentId: string) => statuses.get(environmentId),
     publish: (entry: WslHostDeploymentRecord, status: WslOrcadConnectionStatus) => {
@@ -189,6 +190,25 @@ describe('connecting WSL hosts at launch', () => {
     })
     await connectWslHostsAtLaunch(h.port)
     expect(h.connects).toHaveLength(0)
+  })
+
+  it('counts a failed connect only once its retry failed too', async () => {
+    vi.useFakeTimers()
+    const h = harness([record()], RUNNING, {
+      connect: async (_distro, { setState }) => {
+        setState(ID, 'failed')
+        throw new Error('no answer')
+      }
+    })
+    const counted = vi.fn()
+    h.port.connectFailed = counted
+    await connectWslHostsAtLaunch(h.port)
+    expect(h.connects).toHaveLength(1)
+    expect(counted).not.toHaveBeenCalled()
+    await vi.runOnlyPendingTimersAsync()
+    expect(h.connects).toHaveLength(2)
+    expect(counted).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
   })
 
   it('never re-dials a host Orca stopped idle while its distro stays up', async () => {

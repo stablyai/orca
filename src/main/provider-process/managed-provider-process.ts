@@ -1,3 +1,4 @@
+import { readProviderDetachedJobs, type ProviderDetachedJobs } from './provider-detached-jobs'
 import {
   awaitProviderChildSpawn,
   directOwnerUnreaped,
@@ -7,6 +8,7 @@ import {
 } from './provider-child'
 import { ProviderStderrTail, STDERR_TAIL_MAX_CHARS } from './provider-stderr-tail'
 import { DirectProviderChild } from './direct-provider-child'
+import { providerWriterExitObserved } from './provider-writer-exit-proof'
 import { registerAgentProcess } from '../memory/agent-process-registry'
 import { noteRuntimeReleaseUser } from '../node-runtime/managed-runtime-release-users'
 import { spawnProviderProcess, type ProviderProcessSpawner } from './provider-process-spawn'
@@ -102,6 +104,8 @@ export type ManagedProviderProcess = {
   stderrTail(): string
   /** Stops stderr capture after retirement while leaving an inherited pipe open and draining. */
   detachStderr?: () => void
+  /** Jobs the agent's tools left running on their own, which a close would end. */
+  detachedJobs?: () => Promise<ProviderDetachedJobs>
   onExit(listener: (exit: ProviderProcessExit) => void): void
   terminateTree(): Promise<ProviderProcessTeardownVerdict>
   /** A close joining one already in flight shares that close's grace. */
@@ -150,10 +154,7 @@ export function spawnManagedProviderProcess(
   const exitProof = new RetryableProcessExitProof(options.acceptClose ?? acceptProviderWriterClose)
   let stderrDetached = false
   const stderr = new ProviderStderrTail(child, options)
-  let resolveExit = (): void => {}
-  const exitPromise = new Promise<void>((resolve) => {
-    resolveExit = resolve
-  })
+  const { promise: exitPromise, resolve: resolveExit } = Promise.withResolvers<void>()
   // Once the process exits or its pipes close, its pid can name another process.
   let releaseAgentMemory: (() => void) | null = null
   let agentMemoryRetired = false
@@ -282,8 +283,12 @@ export function spawnManagedProviderProcess(
           ? { briefGraceMs: PROVIDER_BRIEF_SIGTERM_GRACE_MS }
           : {})
       })
+      if (result.root !== 'exited' && (await providerWriterExitObserved(child, platform))) {
+        observeExit({ code: null, signal: null, processless: false, outcomeLost: true })
+      }
       lastCloseResult = {
         ...result,
+        root: rootVerdict(),
         ...(lastCloseResult?.killDelivered || tree?.killDelivered ? { killDelivered: true } : {})
       }
       return lastCloseResult
@@ -313,6 +318,7 @@ export function spawnManagedProviderProcess(
     },
     stderrTail: () => stderr.read(),
     detachStderr,
+    detachedJobs: () => readProviderDetachedJobs(child.pid, spec.program),
     get lastCloseResult() {
       return lastCloseResult
     },

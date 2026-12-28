@@ -40,8 +40,7 @@ export {
   getOrCreateSessionEntry,
   getTrackedSessionEntries,
   isLocalBrowserProfileSession,
-  removeTrackedGuestFromSession,
-  type TrackedSessionEntry
+  removeTrackedGuestFromSession
 }
 
 export const FOCUS_REVERIFY_COOLDOWN_MS = 3_000

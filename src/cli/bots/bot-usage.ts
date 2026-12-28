@@ -4,7 +4,7 @@ import {
   type BotUsageReport
 } from '../../shared/agent-usage/analytics/bot-usage'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -59,7 +59,7 @@ export function formatBotUsage(report: BotUsageReport): string {
 
 export const BOT_USAGE_HANDLERS: Record<string, CommandHandler> = {
   'bot usage': async ({ flags, client, json }) => {
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const validated = BotUsageParams.safeParse({
       ...callerChat(),
       from: getOptionalStringFlag(flags, 'from'),
@@ -72,7 +72,7 @@ export const BOT_USAGE_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const response = await callBots<BotUsageReport>(client, 'bots.usage', {
+    const response = await callBots(client, 'bots.usage', {
       ...validated.data,
       ...(botId ? { botId } : {})
     })

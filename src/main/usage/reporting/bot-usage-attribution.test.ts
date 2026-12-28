@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -14,6 +14,7 @@ import { BotUsageQuery } from '../../../shared/agent-usage/analytics/bot-usage'
 import { SessionDailyBuilder } from './session-daily-builder'
 import { sealSessionDailyProjection } from './session-daily-projection'
 import { mergeClaudeDailyAggregates } from '../../claude-usage/usage-aggregation'
+import { getUsageTimeZoneKey } from './range-query/usage-calendar-range'
 import type { ClaudeUsageDailyAggregate } from '../../claude-usage/types'
 
 it('keeps session/day ownership through amended Claude records, persistence and read-only queries', async () => {
@@ -44,6 +45,7 @@ it('keeps session/day ownership through amended Claude records, persistence and 
     const first = await projectClaudeUsageScanFile(
       await readClaudeUsageScanFile(transcript),
       new Map(),
+      getUsageTimeZoneKey(),
       () => true
     )
     await writeFile(
@@ -53,6 +55,7 @@ it('keeps session/day ownership through amended Claude records, persistence and 
     const amended = await projectClaudeUsageScanFile(
       await readClaudeUsageScanFile(transcript, first.parseResumeState),
       new Map(),
+      getUsageTimeZoneKey(),
       () => true,
       first
     )
@@ -73,7 +76,7 @@ it('keeps session/day ownership through amended Claude records, persistence and 
           dailyAggregates,
           sessionDaily: sealSessionDailyProjection(
             builder.finish(amended.sessions, dailyAggregates),
-            { lastScanStartedAt: 1, lastScanCompletedAt: 2 }
+            { lastScanCompletedAt: 2 }
           )
         }
       })(),
@@ -138,6 +141,7 @@ it('counts Codex cache and reasoning once, retaining unpriced and legacy usage o
   try {
     const event = {
       sessionId: 'codex-chat',
+      rootSessionId: null,
       timestamp: '2026-12-07T12:00:00Z',
       eventKey: 'one',
       model: 'unknown-model',
@@ -149,12 +153,14 @@ it('counts Codex cache and reasoning once, retaining unpriced and legacy usage o
       worktreeId: null,
       inputTokens: 100,
       cachedInputTokens: 60,
+      cacheWriteTokens: 10,
       outputTokens: 20,
       reasoningOutputTokens: 8,
       totalTokens: 120,
       hasInferredPricing: false,
       longContextInputTokens: 0,
       longContextCachedInputTokens: 0,
+      longContextCacheWriteTokens: 0,
       longContextOutputTokens: 0
     }
     const rollup = codexUsageAggregation.aggregate([
@@ -173,20 +179,20 @@ it('counts Codex cache and reasoning once, retaining unpriced and legacy usage o
     await writeFile(
       join(directory, 'orca-codex-usage.json'),
       JSON.stringify({
-        schemaVersion: 7,
+        schemaVersion: 8,
         worktreeFingerprint: '[]',
         processedFiles: [],
         ...rollup,
         dailyAggregates,
         sessionDaily: sealSessionDailyProjection(builder.finish(rollup.sessions, dailyAggregates), {
-          lastScanStartedAt: 1,
           lastScanCompletedAt: 2
         }),
+        // A scan failed after the good one.
         scanState: {
           enabled: false,
-          lastScanStartedAt: 1,
+          lastScanStartedAt: 3,
           lastScanCompletedAt: 2,
-          lastScanError: null
+          lastScanError: 'scan failed'
         }
       })
     )
@@ -198,9 +204,9 @@ it('counts Codex cache and reasoning once, retaining unpriced and legacy usage o
     })
     const result = await store.getBotUsage(query)
     expect(result.total).toMatchObject({
-      inputTokens: 40,
+      inputTokens: 30,
       cacheReadTokens: 60,
-      cacheWriteTokens: 0,
+      cacheWriteTokens: 10,
       outputTokens: 20,
       reasoningOutputTokens: 8,
       totalTokens: 120,
@@ -239,6 +245,35 @@ it('counts Codex cache and reasoning once, retaining unpriced and legacy usage o
     })
   } finally {
     await store?.flush()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+it('leaves a legacy inline cache unmigrated when only a bot query reads it', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'orca-bot-legacy-usage-'))
+  try {
+    const name = 'orca-codex-usage.json'
+    const legacy = JSON.stringify({
+      schemaVersion: 8,
+      worktreeFingerprint: '[]',
+      processedFiles: [{ path: 'rollout.jsonl' }],
+      sessions: [],
+      dailyAggregates: [],
+      scanState: {
+        enabled: true,
+        lastScanStartedAt: 1,
+        lastScanCompletedAt: 2,
+        lastScanError: null
+      }
+    })
+    await writeFile(join(directory, name), legacy)
+    const store = new CodexUsageStore(usageStoreHost(directory))
+    const query = BotUsageQuery.parse({ from: '2026-12-07', to: '2026-12-07', claims: [] })
+    expect((await store.getBotUsage(query)).scanState.enabled).toBe(true)
+    await store.flush()
+    expect(await readdir(directory)).toEqual([name])
+    expect(await readFile(join(directory, name), 'utf8')).toBe(legacy)
+  } finally {
     await rm(directory, { recursive: true, force: true })
   }
 })

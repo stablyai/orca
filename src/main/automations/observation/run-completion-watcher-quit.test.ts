@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AutomationDispatchResult,
   AutomationRun
-} from '../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import type { AgentTurnStatusRow } from '../../runtime/agent-state-rules/agent-turn-idle-verdict'
 import { AutomationRunCompletionWatcher } from './run-completion-watcher'
 import {
@@ -52,18 +52,24 @@ function startOrca(history: RunHistory) {
   const host: AutomationRunTerminalHost = {
     getTerminalHandleForPaneKey: () => 'term-1',
     canOpenRunTerminals: () => graphAvailable,
-    readTerminal: async () => ({ tail: idle ? ['DONE', '$ '] : ['working'] }),
-    waitForTerminal: (_handle, options) => {
-      if (!graphAvailable) {
-        return Promise.reject(new Error('runtime_unavailable'))
+    parts: {
+      queries: {
+        readTerminal: async () => ({ tail: idle ? ['DONE', '$ '] : ['working'] })
+      },
+      input: {
+        waitForTerminal: (_handle, options) => {
+          if (!graphAvailable) {
+            return Promise.reject(new Error('runtime_unavailable'))
+          }
+          if (idle) {
+            return Promise.resolve({ satisfied: true })
+          }
+          return new Promise((_resolve, reject) => {
+            pendingWaits.push(reject)
+            options?.signal?.addEventListener('abort', () => reject(new Error('request_aborted')))
+          })
+        }
       }
-      if (idle) {
-        return Promise.resolve({ satisfied: true })
-      }
-      return new Promise((_resolve, reject) => {
-        pendingWaits.push(reject)
-        options?.signal?.addEventListener('abort', () => reject(new Error('request_aborted')))
-      })
     }
   }
   const watcher = new AutomationRunCompletionWatcher({

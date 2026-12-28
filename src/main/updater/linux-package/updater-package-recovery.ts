@@ -12,12 +12,12 @@ import type {
   LinuxPackageInstallInstructions,
   LinuxPackageInstallRecovery,
   UpdateStatus
-} from '../../../shared/updater/update-status-types'
+} from '#shared/updater/update-status-types'
 import {
   updaterCodedMessage,
   updaterFailureText,
   type UpdaterFailureCode
-} from '../../../shared/updater/updater-failure-copy'
+} from '#shared/updater/updater-failure-copy'
 
 const LINUX_PACKAGE_RECOVERY_CODES: Record<
   LinuxPackageRecoveryUnavailableReason,

@@ -10,8 +10,13 @@ import {
   type ConnectorAnswer
 } from '../../shared/connectors/connector-cloud-contract'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import {
+  AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES,
+  agentSessionPromptQuestions
+} from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+import { redactPostStrings } from '#shared/connectors/connector-post-redaction'
+import { cutPromptText } from './cut-prompt-text'
 import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
 import {
   answerAsyncQuestion,
@@ -30,6 +35,7 @@ import {
   liveLinkAgent
 } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
+import { fitOptionMeanings, optionMeanings } from './external-conversation-option-meanings'
 import { connectorWireId } from './external-conversation-wire-id'
 
 /** The first pending prompt as of the chat's last status publish. */
@@ -52,43 +58,46 @@ function buttonQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | nu
     : null
 }
 
-function replyQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | null {
+// Their typed answers are read on this host; other apps' in the cloud.
+const typesHere = ({ source }: ExternalConversationLink): boolean =>
+  source === 'telegram' || source === 'lark'
+
+/** One question answered with typed words, exactly as typed: "1, 3" is the agent's to understand. */
+function replyQuestion(
+  item: AgentJournalRenderItem,
+  link: ExternalConversationLink
+): AgentJournalQuestion | null {
   if (item.body.kind !== 'question') {
     return null
   }
   const questions = agentSessionPromptQuestions(item.body)
   const [question] = questions
-  return questions.length === 1 && question?.freeTextQuestionId && question.options.length === 0
+  return questions.length === 1 &&
+    question?.freeTextQuestionId &&
+    (question.options.length === 0 || (question.multiSelect && typesHere(link)))
     ? question
     : null
 }
 
-function questionText(item: AgentJournalRenderItem): string | undefined {
+function questionText(item: AgentJournalRenderItem, numbered: boolean): string {
   if (item.body.kind !== 'question') {
-    return undefined
+    return ''
   }
   const questions = agentSessionPromptQuestions(item.body)
-  const text = questions
-    .map((question, index) =>
-      [
-        question.header,
-        `${questions.length > 1 ? `${index + 1}. ` : ''}${question.question}`,
-        ...question.options.map((option) => option.label)
-      ]
-        .filter(Boolean)
-        .join('\n')
-    )
-    .join('\n\n')
-  let result = ''
-  let bytes = 0
-  for (const char of text) {
-    bytes += Buffer.byteLength(char)
-    if (bytes > CONNECTOR_PROMPT_LIMITS.maxTextBytes) {
-      break
-    }
-    result += char
-  }
-  return result || undefined
+  return fitOptionMeanings((room) =>
+    questions
+      .map((question, index) => {
+        const meanings = optionMeanings(question.options, room, numbered)
+        return [
+          question.header,
+          `${questions.length > 1 ? `${index + 1}. ` : ''}${question.question}`,
+          ...(meanings.length > 0 ? meanings : question.options.map((option) => option.label))
+        ]
+          .filter(Boolean)
+          .join('\n')
+      })
+      .join('\n\n')
+  )
 }
 
 // Orca words these agents' approval options itself; any other agent words its own, even as "Allow".
@@ -102,7 +111,8 @@ export function pendingChatPrompt(
   chat: ConversationChat | null,
   link: ExternalConversationLink
 ): PendingPrompt | null {
-  const item = pendingItem(chat, link)
+  // Before any of its text is cut; an answer is read from the item itself.
+  const item = redactPostStrings(pendingItem(chat, link))
   if (!item) {
     return pendingAsyncQuestionPrompt(chat, link.sessionId)
   }
@@ -113,7 +123,15 @@ export function pendingChatPrompt(
     return {
       kind: 'question',
       promptId,
-      question: question.question,
+      // Buttons show only labels. GitHub's comment lists the meanings itself.
+      question:
+        link.source === 'github'
+          ? question.question
+          : fitOptionMeanings((room) =>
+              [question.question, optionMeanings(question.options, room).join('\n')]
+                .filter(Boolean)
+                .join('\n\n')
+            ),
       ...(question.header ? { header: question.header } : {}),
       options: question.options.map(({ label, description }, index) => ({
         id: optionWireId(index),
@@ -124,11 +142,16 @@ export function pendingChatPrompt(
   }
   const tool = body.kind === 'approval' ? body.displayName || body.title : ''
   if (body.kind !== 'approval' || !tool) {
+    const typed = replyQuestion(item, link) !== null
+    const whole = questionText(item, typed)
+    const text = cutPromptText(whole, CONNECTOR_PROMPT_LIMITS.maxTextBytes)
+    // Shown without words or cut off, it can't tell the chat what a message would answer.
+    const byReply = typed && (!typesHere(link) || (text.trim() !== '' && text === whole))
     return {
       kind: 'unsupported',
       promptId,
       ...(link.bot
-        ? { text: questionText(item), ...(replyQuestion(item) ? { byReply: true as const } : {}) }
+        ? { text: text || undefined, ...(byReply ? { byReply: true as const } : {}) }
         : {})
     }
   }
@@ -153,11 +176,15 @@ export function pendingChatPrompt(
 }
 
 /** The host fields of an answer, as a click in Orca would send them; null when not offered. */
-function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer) {
+function answerFields(
+  item: AgentJournalRenderItem,
+  link: ExternalConversationLink,
+  answer: ConnectorAnswer
+) {
   const target = { itemId: item.itemId, expectedRevision: item.revision }
   if (answer.text !== undefined) {
-    const question = replyQuestion(item)
-    return question
+    const question = replyQuestion(item, link)
+    return question && Buffer.byteLength(answer.text) <= AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES
       ? {
           kind: 'question' as const,
           fields: {
@@ -207,7 +234,7 @@ export async function answerChatPrompt(
   if (answer.text === undefined && item.body.kind !== 'approval' && !buttonQuestion(item)) {
     return refused('prompt_unsupported')
   }
-  const answering = answerFields(item, answer)
+  const answering = answerFields(item, link, answer)
   if (!answering) {
     return refused('option_not_offered')
   }
@@ -217,7 +244,7 @@ export async function answerChatPrompt(
     return refused(mutation ? refusalOf(answer.signal) : 'agent_not_reachable')
   }
   try {
-    const result = await chat.respondToPrompt(callerFor(link), {
+    const result = await chat.mutations.respondToPrompt(callerFor(link), {
       ...fields,
       kind,
       envelope: mutation

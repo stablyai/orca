@@ -1,10 +1,6 @@
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
-import {
-  reusedWorkerLaunchReceipt,
-  type OrchestrationWorkerLaunchReceipt
-} from './launch/worker-launch-preferences'
-import { resolveDispatchAssigneeParty } from '../../../../../orchestration/addressing/orchestration-party'
+import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
 import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
 import { startingDispatchCreator } from '../../runs/dispatch-creator'
@@ -26,6 +22,7 @@ export function createLocalWorkerStartDispatch(
     existingTask,
     orchestrationMutation,
     helperCreator,
+    itemWaitEvent,
     followUp,
     chatLineage
   }: Parameters<typeof startLocalWorker>[0],
@@ -64,7 +61,7 @@ export function createLocalWorkerStartDispatch(
   // No await from the native tab and claim checks through the Dispatch insert.
   const retained = followUp?.retainedChat
     ? prepareRetainedWorkerChat(
-        runtime,
+        runtime.parts.chats,
         db,
         followUp.retainedChat,
         resolvedWorktreeId,
@@ -86,6 +83,7 @@ export function createLocalWorkerStartDispatch(
       ]
     : []
   const startOptions = {
+    itemWaitEvent,
     worktree: requestedWorktree,
     mode,
     resolvedWorktreeId: resolvedWorktreeId ?? null,
@@ -94,14 +92,7 @@ export function createLocalWorkerStartDispatch(
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
     agent: agent ?? null,
-    // Mail from a reuse start that never binds still names the agent already running there.
-    launch: params.terminal
-      ? reusedWorkerLaunchReceipt(
-          runtime,
-          launchReceipt,
-          resolveDispatchAssigneeParty(params.terminal, db)
-        )
-      : launchReceipt,
+    launch: launchReceipt,
     timeoutMs: params.timeoutMs ?? 60_000,
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
     setupSource: createsWorktree
@@ -110,7 +101,7 @@ export function createLocalWorkerStartDispatch(
         : 'orchestration_default'
       : 'existing_worktree'
   }
-  const started = db.createStartingWorkerDispatch({
+  const started = db.workerStarts.createStartingWorkerDispatch({
     creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),
     maxDepth: runtime.getNestedWorkerMaxDepth(),
     requiredCreatorDispatchId: helperCreator?.id,
@@ -147,8 +138,11 @@ export function createLocalWorkerStartDispatch(
       : undefined,
     acceptedBy: followUp?.acceptedBy,
     takesMailOf: followUp?.takesMailOf,
+    answersDispatch: followUp?.answersDispatch,
     ...(params.origin ? { originRef: params.origin } : {}),
-    ...(params.forQuestion ? { forMessageId: params.forQuestion } : {}),
+    ...(params.forQuestion
+      ? { forMessageId: params.forQuestion, questionInferred: params.questionInferred }
+      : {}),
     ...(chatLineage ? { chatLineage } : {})
   })
   return { run, started, retained, effects }

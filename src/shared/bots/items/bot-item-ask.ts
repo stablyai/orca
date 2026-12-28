@@ -2,7 +2,7 @@
 // (`--ask`, once per decision) and each one's quick replies (`--option`, `--recommended`). The owner
 // answers with a quick reply or in their own words, as a plain comment.
 // Hosts keep the waiting ask that pairing works out from what this file reads, writes or limits: any change
-// to it bumps WAITING_ASK_RULES (src/main/bots/bot-item-waiting-ask-keep.ts).
+// to it bumps WAITING_ASK_RULES (src/main/bots/items/bot-item-waiting-ask-keep.ts).
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
@@ -68,8 +68,8 @@ export const BotItemAskSchema = lazyZodSchema(() =>
 export type BotItemAsk = z.infer<typeof BotItemAskSchema>
 
 // Older builds pair answers by the head this writes, so it keeps the link pass, the `**`/`__` pass and
-// the single `*`/`_` pass from before #63060, and its single-backtick code-span pass (previews read
-// CommonMark spans).
+// the single `*`/`_` pass from before #63060, its single-backtick code-span pass (previews read
+// CommonMark spans), and its strip of one leading block mark (previews strip nested ones).
 const HEAD_SINGLE_EMPHASIS = /(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?=[^\w*]|$)/g
 
 function headInline(line: string): string {
@@ -83,10 +83,18 @@ function headCodeSpans(line: string, onCodeSpan: (code: string) => string): stri
   return line.replace(/`([^`]*)`/g, (_, code: string) => onCodeSpan(code))
 }
 
+function headBlockMarks(line: string): string {
+  return line.replace(/^(#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$)/, '')
+}
+
 /** A question's first line with words, as plain words, for a one-line row and as the head of its
  *  "Question → answer" lines, so a question the agent wrote in Markdown reads cleanly there. */
 export function botItemQuestionLine(text: string): string {
-  return firstMarkdownPlainLine(text, { inline: headInline, codeSpans: headCodeSpans })
+  return firstMarkdownPlainLine(text, {
+    inline: headInline,
+    codeSpans: headCodeSpans,
+    blockMarks: headBlockMarks
+  })
 }
 
 /** Every way a question's first line has been written in "Question → answer" lines: this build's, then

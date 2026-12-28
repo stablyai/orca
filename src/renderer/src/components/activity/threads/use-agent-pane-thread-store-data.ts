@@ -2,7 +2,10 @@ import {
   SEAM_TAB_MAP_FIELDS,
   SEAM_SCOPED_TAB_RECORD_FIELDS
 } from '@/store/workspace-layout/seam-record-fields'
-import { selectVisibleAgentOrchestration } from '@/runtime/agent-orchestration/visible-agent-orchestration'
+import {
+  reportingAgentOrchestration,
+  selectVisibleAgentOrchestration
+} from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   getStructuredAgentSessionTabs,
@@ -12,8 +15,6 @@ import { useAppStore } from '@/store'
 import { appRuntimeStatusSubscriptions } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
-import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import { getEnvironmentSshStateGeneration } from '@/store/slices/ssh/runtime-environment-ssh'
 import { worktreeCatalogConfirmsAbsence } from '@/store/slices/worktrees/listing/worktree-catalog-absence'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import type { AppState } from '@/store/types'
@@ -21,6 +22,7 @@ import {
   getSettingsFocusedExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { activityCatalogConnections } from '../events/activity-orphaned-chat'
 import { advanceActivityTabs, type ActivityTabProjection } from '../events/activity-tab-projection'
 import {
   selectDetectedWorktreesByRepo,
@@ -112,39 +114,27 @@ const activityProjectionKeys: readonly (keyof AppState)[] = [
   ...workspaceOwnerKeys
 ]
 
+/** The status map reads live, so a build kept through repeated reports still sees current rows. */
+function sameStatusContent(
+  a: AppState['agentStatusByPaneKey'],
+  b: AppState['agentStatusByPaneKey']
+): boolean {
+  return a === b || (a.sharesOwner(b) && a.contentRevision === b.contentRevision)
+}
+
 export function sameActivityProjectionStoreInputs(a: AppState, b: AppState): boolean {
   for (const key of activityProjectionKeys) {
-    if (a[key] !== b[key]) {
+    if (
+      a[key] !== b[key] &&
+      !(
+        key === 'agentStatusByPaneKey' &&
+        sameStatusContent(a.agentStatusByPaneKey, b.agentStatusByPaneKey)
+      )
+    ) {
       return false
     }
   }
   return true
-}
-
-type ActivityCatalogs = Pick<AppState, 'worktreeCatalogAuthorityByRepoHost'>
-const runtimeIdsByCatalog = new WeakMap<
-  AppState['worktreeCatalogAuthorityByRepoHost'],
-  Set<string>
->()
-
-// A remote Git listing stops proving absence on reconnect, even while the catalog is unchanged.
-export function activityCatalogConnections(state: ActivityCatalogs): string {
-  const catalogs = state.worktreeCatalogAuthorityByRepoHost
-  let ids = runtimeIdsByCatalog.get(catalogs)
-  if (!ids) {
-    ids = new Set()
-    for (const catalog of Object.values(catalogs)) {
-      if (catalog?.runtimeAuthority) {
-        ids.add(catalog.runtimeAuthority.environmentId)
-      }
-    }
-    runtimeIdsByCatalog.set(catalogs, ids)
-  }
-  let key = ''
-  for (const id of ids) {
-    key += `${getRuntimeEnvironmentConnectionGeneration(id)}:${getEnvironmentSshStateGeneration(id)},`
-  }
-  return key
 }
 
 export function subscribeActivityProjectionStore(
@@ -173,7 +163,9 @@ export function subscribeActivityProjectionStore(
 export function selectAllAgentPaneThreadStoreData(s: AppState): AllAgentPaneThreadsStoreData {
   return {
     agentStatusByPaneKey: s.agentStatusByPaneKey,
-    runtimeAgentOrchestrationByPaneKey: selectVisibleAgentOrchestration(s),
+    runtimeAgentOrchestrationByPaneKey: reportingAgentOrchestration(
+      selectVisibleAgentOrchestration(s)
+    ),
     migrationUnsupportedByPtyId: s.migrationUnsupportedByPtyId,
     tabsByWorktree: s.tabsByWorktree,
     ptyIdsByTabId: s.ptyIdsByTabId,

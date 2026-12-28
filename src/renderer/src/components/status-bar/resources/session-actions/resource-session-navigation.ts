@@ -17,7 +17,11 @@ export type ResourceSessionNavigationDeps = {
   activateTabAndFocusPane: (
     tabId: string,
     leafId: string | null,
-    opts: { flashFocusedPane: true; scrollToBottomIfOutputSinceLastView: true }
+    opts: {
+      flashFocusedPane: true
+      scrollToBottomIfOutputSinceLastView: true
+      collapseExpandedPane: true
+    }
   ) => void
 }
 
@@ -49,7 +53,8 @@ export function navigateResourceSessionToTab(
       : null
   deps.activateTabAndFocusPane(tabId, leafId, {
     flashFocusedPane: true,
-    scrollToBottomIfOutputSinceLastView: true
+    scrollToBottomIfOutputSinceLastView: true,
+    collapseExpandedPane: true
   })
 }
 

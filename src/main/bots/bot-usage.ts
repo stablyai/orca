@@ -140,6 +140,7 @@ export async function readBotUsage(
         unsupportedProviders.add(`${handle.agent}/${handle.transport}`)
         continue
       }
+      const provider = handle.agent === 'claude' ? 'claude' : 'codex'
       const entityId = build.rootOf(subject.sessionId)
       const claimKey = JSON.stringify([
         handle.agent,
@@ -167,18 +168,18 @@ export async function readBotUsage(
         (subject.kind === 'worker' && workerStart === undefined)
       ) {
         unprovenOrigins.add(usageAliasKey(handle.agent, handle.nativeId))
-        excluded[handle.agent].add(handle.nativeId)
+        excluded[provider].add(handle.nativeId)
         if (subject.kind === 'worker') {
           ownership.excluded.add(entityId)
         }
       }
       if (ownership.excluded.has(entityId) || owners.some((id) => build.rootOf(id) !== entityId)) {
-        excluded[handle.agent].add(handle.nativeId)
+        excluded[provider].add(handle.nativeId)
         if (subject.kind === 'worker') {
           ownership.excluded.add(entityId)
         }
       }
-      claims[handle.agent].push({
+      claims[provider].push({
         sessionId: handle.nativeId,
         entityId,
         chatId: subject.chatId,

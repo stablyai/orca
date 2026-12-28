@@ -85,7 +85,7 @@ it('rejects metadata expansion and stale details left by a report writer that do
       {
         ...packed,
         rowCount: Number.MAX_SAFE_INTEGER,
-        columns: Array.from({ length: 12 }, () => 0)
+        columns: Array.from({ length: 14 }, () => 0)
       },
       'codex',
       [],
@@ -96,13 +96,10 @@ it('rejects metadata expansion and stale details left by a report writer that do
     validSessionDailyProjection(packed, 'codex', [{ sessionId: 'new-session' }], [])
   ).toBeUndefined()
   expect(validSessionDailyProjection(undefined, 'codex', [], [])).toBeUndefined()
-  const generation = { lastScanStartedAt: 1, lastScanCompletedAt: 2 }
+  const generation = { lastScanCompletedAt: 2 }
   const sealed = sealSessionDailyProjection(packed, generation)
   expect(validSessionDailyProjection(sealed, 'codex', [], [], generation)).toBeDefined()
   expect(
-    validSessionDailyProjection(sealed, 'codex', [], [], {
-      lastScanStartedAt: 3,
-      lastScanCompletedAt: 4
-    })
+    validSessionDailyProjection(sealed, 'codex', [], [], { lastScanCompletedAt: 4 })
   ).toBeUndefined()
 })

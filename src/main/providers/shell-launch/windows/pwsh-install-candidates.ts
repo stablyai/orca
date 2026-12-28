@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { win32 as pathWin32 } from 'node:path'
-import { expandWindowsEnvironmentVariables } from '../../../../shared/shell/launch/windows-environment-expansion'
+import { expandWindowsEnvironmentVariables } from '#shared/shell/launch/windows-environment-expansion'
 import {
   loadWindowsNativeRegistry,
   WINDOWS_REG_EXPAND_SZ,

@@ -9,7 +9,8 @@ type Dimension = Pick<
   'day' | 'model' | 'projectKey' | 'projectLabel' | 'repoId' | 'worktreeId'
 >
 type Column = number | number[]
-type ScanGeneration = { lastScanStartedAt: number | null; lastScanCompletedAt: number | null }
+/** Only a successful scan moves it: a failed one keeps the data it could not replace. */
+type ScanGeneration = { lastScanCompletedAt: number | null }
 
 export type SessionDailyProjection = {
   version: 1
@@ -65,10 +66,7 @@ export function sealSessionDailyProjection(
 ): SessionDailyProjection {
   const sealed = {
     ...projection,
-    generation: {
-      lastScanStartedAt: generation.lastScanStartedAt,
-      lastScanCompletedAt: generation.lastScanCompletedAt
-    }
+    generation: { lastScanCompletedAt: generation.lastScanCompletedAt }
   }
   return { ...sealed, integrity: sessionDailyIntegrity(sealed) }
 }
@@ -92,7 +90,9 @@ export function sessionDailyRow(projection: SessionDailyProjection, row: number)
       hasInferredPricing: value(8) === 1,
       longContextInputTokens: value(9),
       longContextCachedInputTokens: value(10),
-      longContextOutputTokens: value(11)
+      longContextOutputTokens: value(11),
+      cacheWriteTokens: value(12),
+      longContextCacheWriteTokens: value(13)
     }
   }
   return {
@@ -128,13 +128,10 @@ export function validSessionDailyProjection(
     return undefined
   }
   try {
-    if (
-      projection.generation?.lastScanStartedAt !== generation?.lastScanStartedAt ||
-      projection.generation?.lastScanCompletedAt !== generation?.lastScanCompletedAt
-    ) {
+    if (projection.generation?.lastScanCompletedAt !== generation?.lastScanCompletedAt) {
       return undefined
     }
-    const width = provider === 'claude' ? 15 : 12
+    const width = provider === 'claude' ? 15 : 14
     if (
       projection.version !== 1 ||
       projection.provider !== provider ||

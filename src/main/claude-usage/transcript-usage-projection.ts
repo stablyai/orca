@@ -21,8 +21,8 @@ import {
 import { buildClaudeUsageProjectionIntegrity } from './transcript-projection-integrity'
 import { isValidDeferredTokenMax, serializeDeferredTokenMaxima } from './deferred-token-maxima'
 
-/** Bump when a change to projected rows needs saved files reparsed (v5: daily session identity). */
-export const CLAUDE_USAGE_PROJECTION_VERSION = 5
+/** Bump when a change to projected rows needs saved files reparsed (v6: daily session identity). */
+export const CLAUDE_USAGE_PROJECTION_VERSION = 6
 
 function retainEncounterOrder(
   order: Map<string, string[]>,
@@ -90,6 +90,7 @@ function maxTurnTokens(
 export async function projectClaudeUsageScanFile(
   read: ClaudeUsageScanFile,
   worktreeLookup: Map<string, ClaudeUsageWorktreeRef>,
+  timeZone: string,
   claimKey: (key: string) => boolean,
   previous?: ClaudeUsagePersistedFile,
   deferredMaxima?: ReadonlyMap<string, ClaudeUsageTokenTotals>
@@ -182,6 +183,7 @@ export async function projectClaudeUsageScanFile(
       ? { appliedDeferredMaxima: serializeDeferredTokenMaxima(deferredMaxima) }
       : {}),
     projectionVersion: CLAUDE_USAGE_PROJECTION_VERSION,
+    projectionTimeZone: timeZone,
     parseResumeState: read.checkpoint
       ? {
           ...read.checkpoint,

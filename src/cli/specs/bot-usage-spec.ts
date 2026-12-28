@@ -7,7 +7,7 @@ export const BOT_USAGE_COMMAND_SPEC: CommandSpec = {
   usage: 'orca bot usage [--bot <name>] --from <YYYY-MM-DD> --to <YYYY-MM-DD> [--json]',
   allowedFlags: [...GLOBAL_FLAGS, 'bot', 'from', 'to'],
   notes: [
-    'Dates select inclusive persisted calendar-day buckets, matching Stats & Usage. Their historical timezone is unverified; the host timezone is shown separately. --bot selects a bot; from its chat the bot is inferred.',
+    "Dates select inclusive persisted calendar-day buckets, matching Stats & Usage. Their historical timezone is unverified; the host timezone is shown separately. --bot selects a bot; on the local host only, a bot's own chat can omit it.",
     'Reads existing Claude and Codex aggregates only. Never enables tracking, scans transcripts, runs inference or refreshes credentials.',
     'Use --environment to query another host. Native sessions only: SSH, WSL and paired workers are excluded; hosts are never combined. Copied transcript histories on different hosts must not be summed.',
     'Costs are local API-equivalent estimates, not actual bills or subscription quota. Unknown and partial coverage remain explicit. Reasoning is a subset of output; cache reads/writes are separate from fresh input.',

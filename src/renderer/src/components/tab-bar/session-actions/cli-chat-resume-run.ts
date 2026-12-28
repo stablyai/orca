@@ -6,7 +6,7 @@ import {
   withoutJoiningLaunchHolder,
   type LaunchHeld
 } from './cli-chat-resume-close-admission'
-import { siblingPaneHasUnsettledWorkerDispatch } from './cli-chat-resume-worker-guard'
+import { siblingPaneHasUnsettledWorkerDispatch } from '@/lib/agent-session/resume/history/cli-chat-resume-worker-guard'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 
@@ -19,6 +19,7 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { cliChatResumeTabColor, nameChatAfterCliConversation } from './cli-chat-resume-identity'
 import {
   isCliChatResumePaneSettling,
   isCliChatResumeSourceCurrent,
@@ -31,7 +32,7 @@ import {
   reportCliChatResumeFailureInChat,
   reportCliChatResumeTerminalChanged
 } from './cli-chat-resume-feedback'
-import { adoptingAgentOnHost } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-launch'
+import { adoptingAgentOnHost } from '@/lib/agent-session/resume/history/ai-vault-session-resume-in-chat-launch'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 const pending = new Map<string, { controller: AbortController; source: CliChatResumeSource }>()
@@ -236,6 +237,7 @@ export async function runCliChatResume(
     if (!launch) {
       return
     }
+    const tabColor = cliChatResumeTabColor(source)
     if (chatTabId) {
       if (!isCurrent()) {
         return
@@ -276,6 +278,13 @@ export async function runCliChatResume(
     }
     // A chat that ended before its tab opened has no terminal to close; its failure is said here.
     const result = await waitForPromiseWithSignal(launch.settlement, controller.signal)
+    if (result.kind === 'structured') {
+      if (chatTabId && tabColor && !chatClosed()) {
+        useAppStore.getState().setTabColor(chatTabId, tabColor, { recordInteraction: false })
+      }
+      await nameChatAfterCliConversation(source, target, result.sessionId)
+      return
+    }
     if (result.kind !== 'failed' || chatClosed()) {
       return
     }

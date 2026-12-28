@@ -130,13 +130,13 @@ export class ClaudeUsageStore extends UsageProviderStoreLifecycle<
   }
 
   async getBotUsage(query: BotUsageQueryInput) {
-    await this.whenLoaded()
+    const state = await this.readStateWithoutMigrating()
     return queryBotUsage(
       'claude',
-      this.state.dailyAggregates,
-      this.getScanState(),
+      state.dailyAggregates,
+      this.getScanState(state),
       query,
-      this.state.sessionDaily
+      state.sessionDaily
     )
   }
 

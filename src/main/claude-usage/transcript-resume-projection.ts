@@ -5,6 +5,9 @@ import {
   iterateClaudeUsageProjectionIntegrity
 } from './transcript-projection-integrity'
 
+/** Daily rows carry their session id from this projection version on. */
+const SESSION_IDENTITY_PROJECTION_VERSION = 6
+
 export function* iterateClaudeUsageResumeProjection(
   previous: ClaudeUsagePersistedFile
 ): Generator<void, boolean> {
@@ -107,7 +110,7 @@ export function* iterateClaudeUsageResumeProjection(
       !sessionLocations.get(projection.sessionId)?.has(projection.projectKey) ||
       !dailyKeys.has(
         usageDailyAggregateKey(
-          (previous.projectionVersion ?? 0) >= 3
+          (previous.projectionVersion ?? 0) >= SESSION_IDENTITY_PROJECTION_VERSION
             ? projection
             : { ...projection, sessionId: undefined }
         )

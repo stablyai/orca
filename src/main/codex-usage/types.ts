@@ -5,6 +5,7 @@ import type { SessionDailyProjection } from '../usage/reporting/session-daily-pr
 export type CodexLongContextTokens = {
   longContextInputTokens: number
   longContextCachedInputTokens: number
+  longContextCacheWriteTokens: number
   longContextOutputTokens: number
 }
 
@@ -27,10 +28,13 @@ export type CodexUsageParseResumeState = {
   /** dev:ino or null; inode reuse means this alone cannot detect rotation. */
   physicalFileId: string | null
   sessionId: string
+  /** Absent in older caches, like null: the thread's root is unknown. */
+  rootSessionId?: string | null
   sessionCwd: string | null
   currentCwd: string | null
   currentModel: string | null
   currentTurnId?: string | null
+  currentServiceTier?: string | null
   previousTotals: CodexUsageRawUsage | null
 }
 
@@ -42,6 +46,7 @@ export type CodexUsageLocationBreakdown = {
   eventCount: number
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
@@ -55,6 +60,7 @@ export type CodexUsageModelBreakdown = {
   eventCount: number
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
@@ -69,6 +75,7 @@ export type CodexUsageLocationModelBreakdown = {
   eventCount: number
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
@@ -77,6 +84,8 @@ export type CodexUsageLocationModelBreakdown = {
 
 export type CodexUsageSession = {
   sessionId: string
+  /** The thread that started this one's tree, itself for a top-level thread; absent or null when unknown. */
+  rootSessionId?: string | null
   firstTimestamp: string
   lastTimestamp: string
   primaryModel: string | null
@@ -88,6 +97,7 @@ export type CodexUsageSession = {
   eventCount: number
   totalInputTokens: number
   totalCachedInputTokens: number
+  cacheWriteTokens: number
   totalOutputTokens: number
   totalReasoningOutputTokens: number
   totalTokens: number
@@ -108,6 +118,7 @@ export type CodexUsageDailyAggregate = {
   eventCount: number
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
@@ -142,6 +153,7 @@ export type CodexUsagePersistedState = {
 
 export type CodexUsageParsedEvent = {
   sessionId: string
+  rootSessionId: string | null
   timestamp: string
   /** Timestamp and usage tuples, excluding session IDs that forks rewrite. */
   eventKey: string
@@ -150,6 +162,7 @@ export type CodexUsageParsedEvent = {
   hasInferredPricing: boolean
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number

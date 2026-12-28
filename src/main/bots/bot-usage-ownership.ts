@@ -69,7 +69,7 @@ export function readBotUsageOwnership(
     }
   }
   const creatorByWorker = new Map<string, string>()
-  for (const link of db.listDispatchLinksByIds(dispatchIds)) {
+  for (const link of db.dispatchLinks.listDispatchLinksByIds(dispatchIds)) {
     if (!link.assigneeOrcaSessionId) {
       continue
     }

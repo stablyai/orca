@@ -14,11 +14,11 @@ orca bot usage --bot reviewer --from 2026-12-01 --to 2026-12-07
 orca bot usage --bot reviewer --from 2026-12-01 --to 2026-12-07 --json
 ```
 
-Reads existing Stats & Usage aggregates for one bot, with a measured total and details by chat, worker and background session. Both dates select inclusive persisted calendar-day buckets. The host's current timezone is displayed separately: older buckets do not prove their original timezone, so `aggregationTimezone` is null. From a bot's chat, `--bot` can be omitted. The query never enables tracking, refreshes providers, scans transcripts, runs inference or updates credentials.
+Reads existing Stats & Usage aggregates for one bot, with a measured total and details by chat, worker and background session. Both dates select inclusive persisted calendar-day buckets. The host's current timezone is displayed separately: older buckets do not prove their original timezone, so `aggregationTimezone` is null. From a bot's chat on the local host, `--bot` can be omitted; `--environment` requires it. The query never enables tracking, refreshes providers, scans transcripts, runs inference or updates credentials.
 
 Currently Claude and Codex are supported. Fresh input, cache reads, cache writes and output are disjoint; reasoning is a reported subset of output and is never added again. Costs reuse the local Stats price tables, including long-context pricing. An unknown price leaves the estimate unknown and shows the priced subtotal separately. API-equivalent estimates are neither actual charges nor subscription quota.
 
-Coverage is always partial. Legacy daily aggregates have no session identity until the next normal Stats scan. Missing records, imported/forked provider sessions and workers without exclusive attribution are excluded rather than guessed. A worker with usage predating its dispatch is also excluded. Unmatched host usage includes other bots and non-bot sessions; it is never included in the selected bot's total. With no attributed measurements, tokens are unavailable rather than zero. Disabled tracking can still expose an explicitly dated cached measurement.
+Coverage is always partial. Legacy daily aggregates have no session identity until the next normal Stats scan. Missing records, imported/forked provider sessions and workers without exclusive attribution are excluded rather than guessed. A worker is also excluded when its session record or its provider session was first recorded before its dispatch; the check uses those record times, not usage timestamps. Unmatched host usage includes other bots and non-bot sessions; it is never included in the selected bot's total. With no attributed measurements, tokens are unavailable rather than zero. Disabled tracking can still expose an explicitly dated cached measurement.
 
 The command reads only native sessions on the selected host. `--environment` queries another host separately. SSH, WSL and paired-worker consumption is excluded from the local report, and no automatic cross-host sum is made. Do not add reports from hosts with copied transcript histories: their source records may overlap. Worker ancestry follows the existing dispatch graph to depth eight. Folder workspaces require no Git repository.
 
@@ -26,7 +26,7 @@ Session/day details are a compact, derived projection in the existing report; St
 
 ## Verify the runtime
 
-Register the CLI under [Settings → General → Orca CLI](/docs/settings), then check that it can reach Orca.
+Register the CLI under [Settings → General → Command line](/docs/settings), then check that it can reach Orca.
 
 <Callout title="On Linux the command is orca-ide">
   GNOME Orca — the screen reader that ships with most GNOME desktops — already owns `/usr/bin/orca`,
@@ -130,6 +130,8 @@ orca repo unhide --repo id:<repoId> --json
 ```
 
 Set the repo base ref before creating lots of worktrees so new tasks branch from the right place by default.
+
+`repo list --json` and `project list --json` omit embedded images from `repoIcon.src`; `repo show --json` includes them.
 
 `repo hide` takes a project out of the sidebar, project pickers and the workspace switcher without stopping anything: its terminals, agents and automations keep running, `repo list` still lists it with `hiddenAt` set, and commands that name it keep working. Hiding applies to one host's copy of a project; add `--host <host>` to pick which copy when it is set up on several. On a paired Orca server the setting lives on that server, so hiding a project there hides it for everyone connected to it. `repo unhide`, or the Hidden projects list at the bottom of the sidebar, shows it again.
 
@@ -578,7 +580,7 @@ A selection applies to every agent of that provider launched on the host after i
 
 ## Artifacts
 
-Publish HTML or Markdown through the signed-in Orca account. Viewing a public link does not require sign-in; create/list/update/delete do. Publishing follows **Settings → Artifacts → Allow publishing public artifact links** on the device: on by default for new profiles, while profiles created before this default keep their previous setting. Only a human can change it; there is no CLI flag that grants the gate. `list`, `unshare`, and `delete` stay available so you can audit or revoke links after turning publishing off.
+Publish HTML or Markdown through the signed-in Orca account. Viewing a public link does not require sign-in; create/list/update/delete do. Publishing follows **Settings → Sharing → Artifacts → Allow publishing public artifact links** on the device: on by default for new profiles, while profiles created before this default keep their previous setting. Only a human can change it; there is no CLI flag that grants the gate. `list`, `unshare`, and `delete` stay available so you can audit or revoke links after turning publishing off.
 
 ```bash
 orca artifacts share ./report.html --json
@@ -623,7 +625,7 @@ orca environment stop --environment <selector> --yes --json
 orca environment forget --environment <selector> --yes --json
 ```
 
-`--environment` names a managed Orca server this machine deployed over SSH (the same actions as **Settings → Managed servers**); `stop` decommissions a server and `forget` unlinks one whose host is gone. See [SSH worktrees → Managed Orca server](/docs/ssh#managed-orca-server).
+`--environment` names a managed Orca server this machine deployed over SSH (the same actions as **Settings → Remote hosts**); `stop` decommissions a server and `forget` unlinks one whose host is gone. See [SSH worktrees → Managed Orca server](/docs/ssh#managed-orca-server).
 
 Remote runtime environments:
 

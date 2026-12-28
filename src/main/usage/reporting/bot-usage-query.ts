@@ -102,9 +102,10 @@ function indexProjection(rows: readonly Row[], projection: SessionDailyProjectio
 
 function counts(row: Row): BotUsageCounts {
   const claude = 'cacheReadTokens' in row
-  const input = claude ? row.inputTokens : Math.max(0, row.inputTokens - row.cachedInputTokens)
   const read = claude ? row.cacheReadTokens : row.cachedInputTokens
-  const write = claude ? row.cacheWriteTokens : 0
+  const write = row.cacheWriteTokens
+  // Codex counts cache reads and writes inside its input.
+  const input = claude ? row.inputTokens : Math.max(0, row.inputTokens - read - write)
   const price = claude ? claudeCost(row.model, row) : codexCost(row.model, row)
   return {
     inputTokens: input,

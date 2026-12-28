@@ -1,28 +1,4 @@
-import type { ComposerModel } from '../composer-model'
-import type { ComposerInitialTargetModel } from './initial-target-model'
-
-type ComposerInitialTargetStateInput = Pick<
-  ComposerModel,
-  | 'actionableHostIds'
-  | 'activeWorkspaceExecutionHostId'
-  | 'defaultWorktreeHostId'
-  | 'eligibleRepos'
-  | 'initialProjectGroupId'
-  | 'initialRepoId'
-  | 'initialTaskSourceContext'
-  | 'initialWorkspaceTarget'
-  | 'initialWorkspaceStatus'
-  | 'newWorkspaceDraft'
-  | 'persistDraft'
-  | 'projectGroups'
-  | 'projectHostSetups'
-  | 'projects'
-  | 'repoIdOverride'
-  | 'seedActiveRepoId'
-  | 'workspaceHostScope'
-  | 'workspaceStatuses'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isWorkspaceStatusId } from '../../../../../shared/workspace/status/workspace-statuses'
 import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
@@ -30,7 +6,7 @@ import { findActionableFolderProjectGroup } from '@/lib/workspace/creation/new-w
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import { resolveInitialWorkspaceRunSeed } from '../composer-decisions'
 
-export function useComposerInitialTargetState(input: ComposerInitialTargetStateInput) {
+export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'composerTargetStore'>) {
   const {
     actionableHostIds,
     activeWorkspaceExecutionHostId,
@@ -41,33 +17,15 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
     initialTaskSourceContext,
     initialWorkspaceTarget,
     initialWorkspaceStatus,
-    newWorkspaceDraft,
-    persistDraft,
     projectGroups,
     projectHostSetups,
     projects,
-    repoIdOverride,
     seedActiveRepoId,
     workspaceHostScope,
     workspaceStatuses
-  } = input
-
-  const draftRepoId = persistDraft ? (newWorkspaceDraft?.repoId ?? null) : null
-
-  const draftProjectId = persistDraft ? (newWorkspaceDraft?.projectId ?? null) : null
-
-  const draftProjectGroupId = persistDraft ? (newWorkspaceDraft?.projectGroupId ?? null) : null
-
-  const draftHostId = persistDraft ? (newWorkspaceDraft?.hostId ?? null) : null
-
-  const draftProjectHostSetupId = persistDraft
-    ? (newWorkspaceDraft?.projectHostSetupId ?? null)
-    : null
+  } = groups.composerTargetStore
 
   const initialRunSeed = resolveInitialWorkspaceRunSeed({
-    draftProjectId,
-    draftHostId,
-    draftProjectHostSetupId,
     initialWorkspaceTarget,
     initialTaskSourceContext
   })
@@ -84,7 +42,6 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
     eligibleRepos,
     projects,
     projectHostSetups,
-    draftRepoId,
     initialRepoId,
     activeRepoId: seedActiveRepoId,
     projectId: initialRunSeed.projectId,
@@ -101,18 +58,18 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
     resolvedInitialWorkspaceTarget.status === 'ready'
       ? resolvedInitialWorkspaceTarget.target.repoId
       : initialWorkspaceTarget
-        ? (draftRepoId ?? initialRepoId ?? '')
+        ? (initialRepoId ?? '')
         : ''
 
-  const [pendingInitialWorkspaceTarget, setPendingInitialWorkspaceTarget] = useState<
-    ComposerInitialTargetModel['initialRunSeed'] | null
-  >(
+  const [pendingInitialWorkspaceTarget, setPendingInitialWorkspaceTarget] = useState<ReturnType<
+    typeof resolveInitialWorkspaceRunSeed
+  > | null>(
     initialWorkspaceTarget && resolvedInitialWorkspaceTarget.status === 'unavailable'
       ? initialRunSeed
       : null
   )
 
-  const [internalRepoId, setInternalRepoId] = useState<string>(resolvedInitialRepoId)
+  const [requestedRepoId, setRequestedRepoId] = useState<string>(resolvedInitialRepoId)
 
   const [selectedProjectHostSetupOverrideId, setSelectedProjectHostSetupOverrideId] = useState<
     string | null
@@ -129,11 +86,9 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
         : null
     )
 
-  const initialFolderProjectGroupId = initialProjectGroupId ?? draftProjectGroupId
-
   const initialFolderProjectGroup = findActionableFolderProjectGroup({
     projectGroups,
-    groupId: initialFolderProjectGroupId,
+    groupId: initialProjectGroupId,
     actionableHostIds
   })
 
@@ -148,8 +103,6 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
   )
 
   const [projectError, setProjectError] = useState<string | null>(null)
-
-  const repoId = repoIdOverride ?? internalRepoId
 
   const selectedProjectGroup = useMemo<ProjectGroup | null>(
     () =>
@@ -166,51 +119,35 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
   }
 
   useEffect(() => {
-    if (
-      selectedProjectGroupId ||
-      !initialFolderProjectGroupId ||
-      initialProjectGroupAppliedRef.current
-    ) {
+    if (selectedProjectGroupId || !initialProjectGroupId || initialProjectGroupAppliedRef.current) {
       return
     }
     const nextGroup = findActionableFolderProjectGroup({
       projectGroups,
-      groupId: initialFolderProjectGroupId,
+      groupId: initialProjectGroupId,
       actionableHostIds
     })
     if (nextGroup) {
       initialProjectGroupAppliedRef.current = true
       setSelectedProjectGroupId(nextGroup.id)
     }
-  }, [actionableHostIds, initialFolderProjectGroupId, projectGroups, selectedProjectGroupId])
+  }, [actionableHostIds, initialProjectGroupId, projectGroups, selectedProjectGroupId])
 
   return {
-    draftRepoId,
-    draftProjectId,
-    draftProjectGroupId,
-    draftHostId,
-    draftProjectHostSetupId,
-    initialRunSeed,
     pendingInitialWorkspaceTarget,
     setPendingInitialWorkspaceTarget,
     resolvedInitialWorkspaceStatus,
-    resolvedInitialWorkspaceTarget,
-    resolvedInitialRepoId,
-    internalRepoId,
-    setInternalRepoId,
+    setRequestedRepoId,
     selectedProjectHostSetupOverrideId,
     setSelectedProjectHostSetupOverrideId,
     selectedProjectHostSetupOverrideHostId,
     setSelectedProjectHostSetupOverrideHostId,
-    initialFolderProjectGroupId,
-    initialFolderProjectGroup,
-    selectedProjectGroupId,
     setSelectedProjectGroupId,
     initialProjectGroupAppliedRef,
     userSelectedHostRef,
     projectError,
     setProjectError,
-    repoId,
+    requestedRepoId,
     selectedProjectGroup
   }
 }

@@ -31,13 +31,14 @@ it('excludes shared worker lineages and their children using indexed historical 
     const botA = testOrcaSessionId('bot-a-home')
     const botB = testOrcaSessionId('bot-b-home')
     const dispatch = (creator: typeof worker, assignee: typeof worker) => {
-      const result = db.createDispatchContext({
-        taskId: db.createTask({ runId: 'run_legacy_local', spec: 'isolated usage ownership' }).id,
+      const result = db.dispatches.createDispatchContext({
+        taskId: db.tasks.createTask({ runId: 'run_legacy_local', spec: 'isolated usage ownership' })
+          .id,
         assigneeHandle: formatOrcaSessionAddress(assignee),
         creator: { kind: 'session', orcaSessionId: creator },
         maxDepth: 100
       })
-      db.failDispatch(result.id, 'stopped')
+      db.dispatchCompletion.failDispatch(result.id, 'stopped')
       return result.id
     }
     const a = dispatch(botA, worker)

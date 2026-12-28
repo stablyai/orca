@@ -12,7 +12,7 @@ export class SessionDailyBuilder {
   private readonly columns: number[][]
 
   constructor(private readonly provider: SessionDailyProjection['provider']) {
-    this.columns = Array.from({ length: provider === 'claude' ? 15 : 12 }, () => [])
+    this.columns = Array.from({ length: provider === 'claude' ? 15 : 14 }, () => [])
   }
 
   add(row: SessionDailyRow): void {
@@ -62,7 +62,9 @@ export class SessionDailyBuilder {
             Number(row.hasInferredPricing),
             row.longContextInputTokens,
             row.longContextCachedInputTokens,
-            row.longContextOutputTokens
+            row.longContextOutputTokens,
+            row.cacheWriteTokens,
+            row.longContextCacheWriteTokens
           ]
     const rowKey = `${session}:${dimension}`
     const existing = this.rows.get(rowKey)
