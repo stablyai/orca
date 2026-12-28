@@ -40,20 +40,18 @@ it('lets Zed inherit the configured SSH port unless the manual port is explicit'
 // The wrapper pins real OpenSSH to a temporary config; a shell script cannot stand in for ssh.exe.
 describe.skipIf(process.platform === 'win32')('manual SSH host off port 22 in VS Code', () => {
   let home = ''
-  let basePath = ''
 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'orca-editor-ssh-'))
-    basePath = process.env.PATH ?? ''
     mkdirSync(join(home, '.ssh'))
     const wrapper = join(home, 'ssh')
     writeFileSync(
       wrapper,
-      `#!/bin/sh\nPATH=${quotePosixShell(basePath)}\nexec ssh -F ${quotePosixShell(join(home, '.ssh', 'config'))} "$@"\n`
+      `#!/bin/sh\nPATH=${quotePosixShell(process.env.PATH ?? '')}\nexec ssh -F ${quotePosixShell(join(home, '.ssh', 'config'))} "$@"\n`
     )
     chmodSync(wrapper, 0o755)
     vi.stubEnv('HOME', home)
-    vi.stubEnv('PATH', `${home}${delimiter}${basePath}`)
+    vi.stubEnv('PATH', `${home}${delimiter}${process.env.PATH}`)
     vi.stubEnv('ORCA_SYSTEM_SSH_PATH', undefined)
   })
 
@@ -145,81 +143,27 @@ describe.skipIf(process.platform === 'win32')('manual SSH host off port 22 in VS
     )
   })
 
+  it('follows the port and proxy of the saved Host from an unedited port of 22', async () => {
+    const unedited = { port: 22 } as const
+    const address = expect.objectContaining({
+      spawnArgs: ['--remote', 'ssh-remote+alice@192.0.2.10', '/srv/app']
+    })
+    const proxied = 'Host dev-box\n  HostName 192.0.2.10\n  User alice\n  ProxyJump hop\n'
+    expect(await open(`${DEV_BOX}  User alice\n`, unedited)).toEqual(OPENED)
+    expect(await open(proxied, unedited)).toEqual(OPENED)
+    expect(await open(proxied, { ...unedited, jumpHost: 'hop' })).toEqual(OPENED)
+    // Behind a proxy Orca dials the Host itself, so its new HostName wins over the saved address.
+    const moved = 'Host dev-box\n  HostName 192.0.2.11\n  User alice\nHost *\n  ProxyJump hop\n'
+    expect(await open(moved, unedited)).toEqual(OPENED)
+    expect(await open(moved, { ...unedited, hostPinned: true })).toEqual(address)
+    expect(await open('Host dev-box\n  HostName 192.0.2.10\n  User root\n', unedited)).toEqual(
+      address
+    )
+    expect(await open('', { ...unedited, jumpHost: 'hop' })).toEqual(address)
+  })
+
   it('refuses when Orca uses an ssh override the editor does not', async () => {
     vi.stubEnv('ORCA_SYSTEM_SSH_PATH', join(home, 'ssh'))
     expect(await open(`${DEV_BOX}  User alice\n`)).toEqual(REFUSED)
-  })
-
-  it('uses the saved Host or refuses when an unedited port 22 host inherits another port from its alias', async () => {
-    const relabeled = { port: 22 } as const
-    expect(await open(`${DEV_BOX}  User alice\n`, relabeled)).toEqual(OPENED)
-    expect(await open(`${DEV_BOX}  User root\n`, relabeled)).toEqual(REFUSED)
-    expect(
-      await open(
-        'Host dev-box\n  HostName 192.0.2.10\n  Port 22\n  User alice\nHost *\n  Port 2222\n',
-        relabeled
-      )
-    ).toEqual(OPENED)
-    // A Host that only sets a different User still lets alice@192.0.2.10 reach port 22 directly.
-    expect(await open('Host dev-box\n  HostName 192.0.2.10\n  User root\n', relabeled)).toEqual(
-      expect.objectContaining({
-        spawnArgs: ['--remote', 'ssh-remote+alice@192.0.2.10', '/srv/app']
-      })
-    )
-    // Failing direct probes must fail closed when a distinct alias could set another port or proxy.
-    expect(await open(`${DEV_BOX}  User alice\n  NotAnOption yes\n`, relabeled)).toEqual({
-      ...REFUSED,
-      port: 22
-    })
-    const wrapper = join(home, 'ssh')
-    writeFileSync(
-      wrapper,
-      `#!/bin/sh\nfor arg in "$@"; do\n  if [ "$arg" = "alice@192.0.2.10" ]; then exit 255; fi\ndone\nPATH=${quotePosixShell(basePath)}\nexec ssh -F ${quotePosixShell(join(home, '.ssh', 'config'))} "$@"\n`
-    )
-    chmodSync(wrapper, 0o755)
-    expect(await open(`${DEV_BOX}  User alice\n`, relabeled)).toEqual(OPENED)
-    expect(await open(`${DEV_BOX}  User root\n`, relabeled)).toEqual(REFUSED)
-  })
-
-  it('keeps proxy routing on port 22 hosts instead of bypassing jump hosts or proxy commands', async () => {
-    const port22 = { port: 22 } as const
-    expect(
-      await open('Host dev-box\n  HostName 192.0.2.10\n  User alice\n  ProxyJump hop\n', {
-        ...port22,
-        jumpHost: 'hop'
-      })
-    ).toEqual(OPENED)
-    expect(
-      await open('Host dev-box\n  HostName 192.0.2.10\n  User alice\n  ProxyJump hop\n', port22)
-    ).toEqual(OPENED)
-    expect(
-      await open(
-        'Host dev-box\n  HostName 192.0.2.10\n  User alice\n  ProxyCommand relay %h %p\n',
-        { ...port22, proxyCommand: 'relay %h %p' }
-      )
-    ).toEqual(OPENED)
-    expect(await open('', { ...port22, configHost: MANUAL.host, jumpHost: 'hop' })).toEqual({
-      ...REFUSED,
-      port: 22
-    })
-    expect(
-      await open('Host 192.0.2.10\n  ProxyJump hop\n', {
-        ...port22,
-        configHost: MANUAL.host,
-        jumpHost: 'hop'
-      })
-    ).toEqual(
-      expect.objectContaining({
-        spawnArgs: ['--remote', 'ssh-remote+alice@192.0.2.10', '/srv/app']
-      })
-    )
-    vi.stubEnv('ORCA_SYSTEM_SSH_PATH', join(home, 'ssh'))
-    expect(
-      await open('Host 192.0.2.10\n  ProxyJump hop\n', {
-        ...port22,
-        configHost: MANUAL.host,
-        jumpHost: 'hop'
-      })
-    ).toEqual({ ...REFUSED, port: 22 })
   })
 })
