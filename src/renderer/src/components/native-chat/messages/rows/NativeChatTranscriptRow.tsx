@@ -5,9 +5,10 @@ import { cn } from '@/lib/class-names'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { MessageRow, type NativeChatDeliveryNotice } from './NativeChatMessageRow'
 import { NativeChatResolutionReceipt } from '../../prompts/NativeChatResolutionReceipt'
+import { NativeChatTurnActivityLine } from '../reasoning/NativeChatTurnActivityLine'
+import type { NativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
 import { NativeChatWorkingStatus } from '../../conversation/turns/NativeChatWorkingStatus'
 import { NativeChatQuietTurnLeave } from '../../conversation/turns/NativeChatQuietTurnLeave'
-import { NativeChatTurnActivityLine } from '../reasoning/NativeChatTurnActivityLine'
 import { NativeChatTurnDiffRollup } from '../../tools/diffs/NativeChatTurnDiffRollup'
 import { NativeChatOpenedPullRequestCard } from '../../tools/pull-requests/NativeChatOpenedPullRequestCard'
 import { NativeChatSubagentHead } from '../../subagents/NativeChatSubagentHead'
@@ -36,6 +37,8 @@ import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYo
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
 export type NativeChatTranscriptRowContext = {
   turnBot?: BotChatIdentity | null
+  /** Stands in the live turn's bar until the turn's first output. */
+  barLine?: NativeChatLiveLine | null
   agentName?: string
   /** The agent's English name as its host writes it, for matching host words. */
   hostAgentName?: string
@@ -161,6 +164,11 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   const bar = status ? (
     <NativeChatWorkingStatus
       bot={context.turnBot}
+      pendingLabel={
+        context.barLine && status.workedSeconds === null ? (
+          <NativeChatTurnActivityLine line={context.barLine} context={context} />
+        ) : undefined
+      }
       startedAt={status.startedAt}
       workedSeconds={status.workedSeconds}
       verdict={status.verdict}
@@ -303,6 +311,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       whole={leavesWhole}
       staying={leavesWhole ? timedRows : []}
       line={slot.leavingLine}
+      slot={slot}
       context={context}
     />
   )
@@ -314,6 +323,7 @@ function NativeChatRowWithLeaving({
   whole,
   staying,
   line,
+  slot,
   context
 }: {
   row: React.JSX.Element
@@ -321,6 +331,7 @@ function NativeChatRowWithLeaving({
   /** Cards that stay when their row goes, so they stand outside what fades. */
   staying: readonly React.JSX.Element[]
   line: NativeChatMessageSlot['leavingLine']
+  slot: NativeChatMessageSlot
   context: NativeChatTranscriptRowContext
 }): React.JSX.Element {
   return (
@@ -330,7 +341,7 @@ function NativeChatRowWithLeaving({
       {/* Beside the row, not in it: a closing row would cut its last line off first. */}
       {line ? (
         <NativeChatQuietTurnLeave gap="line">
-          <NativeChatTurnActivityLine line={line} context={context} />
+          <NativeChatTurnActivityLine line={line} context={context} above={slot} />
         </NativeChatQuietTurnLeave>
       ) : null}
     </>
