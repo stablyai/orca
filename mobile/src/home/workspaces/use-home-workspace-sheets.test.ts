@@ -15,11 +15,13 @@ type SheetsProps = ComponentProps<typeof HostRowSheets>
 type Page = {
   mounted: Map<string, SheetsProps>
   pushed: string[]
+  named: string[]
   gates: { compatVerdict: { kind: string }; statusPending: boolean }
 }
 const page = vi.hoisted<Page>(() => ({
   mounted: new Map(),
   pushed: [],
+  named: [],
   gates: { compatVerdict: { kind: 'ok' }, statusPending: false }
 }))
 
@@ -27,7 +29,10 @@ vi.mock('expo-router', () => ({
   useRouter: () => ({ push: (href: string) => page.pushed.push(href) })
 }))
 vi.mock('./use-home-workspace-sections', () => ({
-  homeComputerTitle: ({ name }: { name: string }) => name
+  homeComputerTitle: ({ name }: { name: string }) => {
+    page.named.push(name)
+    return name
+  }
 }))
 vi.mock('../../components/list/SwipeRowActions', () => ({ closeSwipedRow: () => {} }))
 vi.mock('../../host-screen/host-screen-view', () => ({
@@ -60,17 +65,14 @@ const lists = (hostId: string, rows: Worktree[]): HostWorktreeInfo => ({
 
 let infos: Record<string, HostWorktreeInfo>
 let listShown: boolean
-let nameOfB: string
+let hosts: { id: string; name: string }[]
 let home: ReturnType<typeof useHomeWorkspaceSheets>
 let renderer: ReactTestRenderer | undefined
 
 const Home = () => {
   const data = mountFixture<MobileHomeData>({
     homeFocused: true,
-    sortedHosts: [
-      { id: 'a', name: 'Studio' },
-      { id: 'b', name: nameOfB }
-    ],
+    sortedHosts: hosts,
     worktreeInfo: infos
   })
   home = useHomeWorkspaceSheets(data, listShown, 0)
@@ -96,8 +98,12 @@ const listOnB = (rows: Worktree[], seen = acceptedDeletes(), more?: Partial<Host
 
 beforeEach(() => {
   listShown = true
-  nameOfB = 'Travel'
+  hosts = [
+    { id: 'a', name: 'Studio' },
+    { id: 'b', name: 'Travel' }
+  ]
   page.pushed = []
+  page.named = []
   page.gates = { compatVerdict: { kind: 'ok' }, statusPending: false }
   page.mounted.clear()
   infos = { a: lists('a', [row]), b: lists('b', [row]) }
@@ -122,11 +128,18 @@ it('confirms and hides only on the pressed computer when two list the same works
 
 // Data loss: a failure's Delete names its computer, and a renamed one may have given its name to another.
 it("names a failure's computer as it is called now, not when its row was pressed", async () => {
+  await redraw()
+  expect(page.named).toEqual([])
   await swipeOnB()
   expect(page.mounted.get('b')?.failureComputer).toBe('Travel')
-  nameOfB = 'Desk'
+  // Home redraws for much else; only its computers or a new press change the name.
+  await redraw()
+  await redraw()
+  expect(page.named).toEqual(['Travel'])
+  hosts = [hosts[0], { id: 'b', name: 'Desk' }]
   await redraw()
   expect(page.mounted.get('b')?.failureComputer).toBe('Desk')
+  expect(page.named).toEqual(['Travel', 'Desk'])
 })
 
 it('shows the row again when its delete fails', async () => {

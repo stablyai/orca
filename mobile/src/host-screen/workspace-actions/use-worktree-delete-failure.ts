@@ -10,7 +10,6 @@ import type { WorktreeKeptCertainty } from './worktree-remove-request'
 
 // The end says why a script stopped; it may print megabytes before that.
 const lastPart = (text: string) => text.trim().slice(-1000)
-
 // A computer that sends neither field sends its whole message, which is then shown.
 const scriptFailureSchema = z.object({
   outcome: z.enum(['exited', 'unverifiable']).optional().catch(undefined),
@@ -65,6 +64,9 @@ function keptMessage(kept: WorktreeKeptCertainty): string {
 }
 
 let lastId = 0
+// Each computer's newest message, known before a redraw; an update notice counts only for its own row.
+const newestIds = new WeakMap<object, string>()
+export const isNewest = (it: WorktreeDeleteFailure) => newestIds.get(it.desktopClient) === it.id
 
 /** Why deletes stopped, oldest first: each held until dismissed, since a refreshed list proves nothing about why. */
 export function useWorktreeDeleteFailure(client: RpcClient | null) {
@@ -73,6 +75,7 @@ export function useWorktreeDeleteFailure(client: RpcClient | null) {
     // An update notice names no workspace, so one closes all for its server.
     const id = failure.hostUpdate ? `update ${failure.item.hostId}` : String(++lastId)
     const inASecond = Date.now() + 1000
+    newestIds.set(failure.hostUpdate ? failure.item : failure.desktopClient, id)
     const ahead = (it: WorktreeDeleteFailure) =>
       !it.hostUpdate && it.desktopClient === failure.desktopClient
     setFailures((all) => [...all, { id, deleteUntil: all.some(ahead) ? 0 : inASecond, ...failure }])

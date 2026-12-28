@@ -1,7 +1,6 @@
 import { useLayoutEffect, useState } from 'react'
 
-// 600 ms after the last sheet, so a quick second tap on it finds no button of the next one.
-// Shared: on Home the last one may be another computer's.
+// 600 ms after the last sheet, any computer's, so a quick second tap finds no button of the next.
 let quietUntil = 0
 
 /** `sheet`, which opens by itself, or null while it waits: for `busy`, then for the pause. Once open it stays. */

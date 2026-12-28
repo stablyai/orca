@@ -6,7 +6,7 @@ import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { pressedStyle, radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import type { WorktreeDeleteFailure } from './use-worktree-delete-failure'
+import { isNewest, type WorktreeDeleteFailure } from './use-worktree-delete-failure'
 
 type Props<Failure = WorktreeDeleteFailure> = {
   failure: Failure
@@ -32,7 +32,8 @@ function FailureContent({ failure, subjectOf, onDismiss, onDeleteAnyway }: Props
   // Two presses can land before the sheet redraws; only the first deletes.
   const pressed = useRef(false)
   // After a wait another workspace may be at this path, so Delete then needs a new press in the list.
-  const [canDelete] = useState(() => script !== undefined && Date.now() < failure.deleteUntil)
+  const [inTime] = useState(() => Date.now() < failure.deleteUntil)
+  const canDelete = script !== undefined && inTime && isNewest(failure)
   const name = item.displayName || item.repo
   const title = failure.kept
     ? t('hostScreen.hostScreenOverlays.workspaceKept', 'Kept "{{name}}"', { name })
@@ -47,7 +48,7 @@ function FailureContent({ failure, subjectOf, onDismiss, onDeleteAnyway }: Props
         )
   const subject = subjectOf(failure)
   const deleteAnyway = () => {
-    if (!pressed.current) {
+    if (!pressed.current && isNewest(failure)) {
       pressed.current = true
       onDeleteAnyway(failure)
     }

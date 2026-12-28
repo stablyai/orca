@@ -144,8 +144,8 @@ export function HostRowSheets(props: {
     [
       state.actionTarget,
       actions.archiveTrustRequest,
-      actions.deleteFailure,
-      actions.hostUpdateFailure
+      actions.hostUpdateFailure,
+      actions.deleteFailure
     ].some(Boolean) || state.actionError !== ''
   // Told again for each press: one may land while something already shows.
   useEffect(() => onOpenChange(hostId, open), [hostId, onOpenChange, open, props.asked])

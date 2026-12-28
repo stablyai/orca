@@ -172,15 +172,20 @@ export function useHomeWorkspaceSheets(
       return withHidden(all, hostId, isTaken ? [...others, [key, until]] : others)
     })
   }, [])
-  const paired = presses.filter(({ hostId }) => data.sortedHosts.some(({ id }) => id === hostId))
+  const paired = useMemo(
+    () =>
+      presses.flatMap((press) => {
+        const host = data.sortedHosts.find(({ id }) => id === press.hostId)
+        return host ? { hostId: host.id, press, name: homeComputerTitle(host) } : []
+      }),
+    [presses, data.sortedHosts]
+  )
   const front = [asked?.hostId, ...open].find((id) => paired.some(({ hostId }) => hostId === id))
-  const sheets: ReactElement[] = paired.map((press) => (
+  const sheets: ReactElement[] = paired.map(({ press, name }) => (
     <ComputerRowSheets
       key={press.hostId}
       press={press}
-      failureComputer={
-        data.sortedHosts.filter(({ id }) => id === press.hostId).map(homeComputerTitle)[0]
-      }
+      failureComputer={name}
       asked={press === asked}
       paused={!showing || front !== press.hostId}
       bottomInset={bottomInset}

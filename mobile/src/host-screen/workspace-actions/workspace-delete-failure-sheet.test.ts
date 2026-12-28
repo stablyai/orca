@@ -250,19 +250,25 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('deletes only the workspace on screen, once, and opens the next sheet after the pause', () => {
+it('deletes only the workspace on screen, once', () => {
   scriptFails(row('one', '/w/one'))
-  scriptFails(row('two', '/w/two'))
-  scriptFails(row('three', '/w/three'))
-  expect(titles()).toEqual(['Failed to delete "one"'])
-
   const pressDelete = pressOf('Delete')
   act(() => {
     pressDelete()
     pressDelete()
   })
   expect(deletedPaths).toEqual(['/w/one'])
-  // The closing sheet keeps its own words, so a second tap can't read or reach the next one.
+  finishAnimations()
+  wait(PAUSE_MS)
+  expect(titles()).toEqual([])
+})
+
+it('opens the next message after the pause, and keeps the words of the one that closes', () => {
+  scriptFails(row('one', '/w/one'))
+  scriptFails(row('two', '/w/two'))
+  scriptFails(row('three', '/w/three'))
+  act(() => pressOf('OK')())
+  // A second tap can't read or reach the next one.
   expect(titles()).toEqual(['Failed to delete "one"'])
   finishAnimations()
   wait(PAUSE_MS - 1)
@@ -274,6 +280,50 @@ it('deletes only the workspace on screen, once, and opens the next sheet after t
   finishAnimations()
   wait(PAUSE_MS)
   expect(titles()).toEqual(['Failed to delete "three"'])
+  expect(deletedPaths).toEqual([])
+})
+
+// Data loss: a workspace may be replaced at its path while its message is up, and a later failure took this
+// Delete away before failures waited in line.
+it('takes Delete from an open message once another failure is in line, and leaves the rest of it', () => {
+  scriptFails(row('one', '/w/one'))
+  act(() => pressOf('Show details')())
+  const before = texts().filter((text) => text !== 'Cancel' && text !== 'Delete')
+  expect(before).toContain('exit 1')
+  scriptFails(row('two', '/w/two'))
+  expect(texts()).toEqual([...before, 'OK'])
+  act(() => pressOf('OK')())
+  finishAnimations()
+  expect(deletedPaths).toEqual([])
+  wait(PAUSE_MS)
+  expect(titles()).toEqual(['Failed to delete "two"'])
+  expect(texts()).not.toContain('Delete')
+})
+
+it('sends nothing for a press on Delete that lands after another failure but before the redraw', () => {
+  scriptFails(row('one', '/w/one'))
+  const pressDelete = pressOf('Delete')
+  act(() => {
+    failures.reportDeleteFailure(client, row('two', '/w/two'), { message: 'Git is busy' })
+    pressDelete()
+  })
+  expect(deletedPaths).toEqual([])
+  finishAnimations()
+  wait(PAUSE_MS)
+  expect(titles()).toEqual(['Failed to delete "two"'])
+})
+
+it('keeps Delete when another computer has a failure, or this one only an update notice', () => {
+  openClients = [client, otherClient]
+  scriptFails(row('one', '/w/one'))
+  act(() => {
+    failures.reportDeleteFailure(otherClient, row('two', '/w/two'), { message: 'Git is busy' })
+    failures.reportDeleteFailure(client, row('three', '/w/three'), {
+      code: 'method_not_found',
+      message: ''
+    })
+  })
+  act(() => pressOf('Delete')())
   expect(deletedPaths).toEqual(['/w/one'])
 })
 
@@ -350,12 +400,19 @@ it('speaks no empty part when the computer gives no reason', () => {
   expect(phone.spoken).toEqual(['Failed to delete "one". Studio · acme · main'])
 })
 
-// Data loss: only the first of several was read before another workspace could take its path.
-it('offers no Delete on a message that waited behind another, however short the wait', () => {
+// Data loss: neither message was read before another workspace could take its path.
+it('offers no Delete on either of two failures that came behind a menu, however short the wait', () => {
+  showMenu(row('menu', '/w/menu'))
   scriptFails(row('one', '/w/one'))
   wait(50)
   scriptFails(row('two', '/w/two'))
-  act(() => pressOf('Cancel')())
+  wait(100)
+  showMenu(null)
+  finishAnimations()
+  wait(PAUSE_MS)
+  expect(titles()).toEqual(['Failed to delete "one"'])
+  expect(texts()).not.toContain('Delete')
+  act(() => pressOf('OK')())
   finishAnimations()
   wait(PAUSE_MS)
   expect(titles()).toEqual(['Failed to delete "two"'])
@@ -391,7 +448,7 @@ it('opens a script question at once with a message up, and only then the next me
   showQuestion(true)
   expect(questions()).toHaveLength(1)
   expect(titles()).toEqual(['Failed to delete "one"'])
-  act(() => pressOf('Cancel')())
+  act(() => pressOf('OK')())
   finishAnimations()
   wait(PAUSE_MS)
   expect(questions()).toHaveLength(1)
