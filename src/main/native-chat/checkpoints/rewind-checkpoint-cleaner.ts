@@ -1,12 +1,15 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { isNotGitRepositoryError } from '../../git/worktrees/worktree-operation-options'
+import { withWslStopTripwire } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
+import { wslStopTripwireForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { wslBridgeOfflineDistroOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import {
   isAbsentLocalCleanupWorkspace,
   isOutsideLocalGitRepository
 } from './git-checkpoint-cleanup'
+import { checkpointCleanupDistroState } from './git-checkpoint-cleanup-distro'
 import { deleteGitCheckpointRefs } from './git-checkpoint-restore'
 import {
   checkpointScopeRefPrefix,
@@ -223,7 +226,8 @@ export class RewindCheckpointCleaner {
       }
       let cleaned = false
       let noRepository = false
-      let skippedBackoff = false
+      // Kept for a later pass without a backoff, so it runs as soon as it can.
+      let postponed = false
       let activeItemIds = group.itemIds
       const budget = combineCheckpointSignals(undefined, CLEANUP_TIMEOUT_MS)
       try {
@@ -232,7 +236,7 @@ export class RewindCheckpointCleaner {
           group.wslDistro,
           async () => {
             if (this.isBackedOff(wsKey) || this.isBackedOff(sessionId)) {
-              skippedBackoff = true
+              postponed = true
               return
             }
             await waitForPromiseWithSignal(Promise.resolve(options.onLocked?.()), budget.signal)
@@ -263,21 +267,32 @@ export class RewindCheckpointCleaner {
                 cleaned = true
                 return
               }
-              await deleteGitCheckpointRefs(
-                {
-                  cwd: group.cwd,
-                  wslDistro: group.wslDistro,
-                  signal: budget.signal,
-                  timeoutMs: CLEANUP_TIMEOUT_MS,
-                  admissionTier: 'background'
-                },
-                refsToDelete,
-                {
-                  removeScopeIndexes: options.removeScopeIndexes,
-                  sweepScopePrefix: options.sweepScopePrefix,
-                  gitCommonDir: group.gitCommonDir
-                }
-              )
+              const unlessStopped = wslStopTripwireForPath(group.cwd, group.wslDistro)
+              const distroState = await checkpointCleanupDistroState(group)
+              if (distroState !== 'ready') {
+                postponed = distroState === 'waiting'
+                cleaned = distroState === 'gone'
+                return
+              }
+              const removeRefs = () =>
+                deleteGitCheckpointRefs(
+                  {
+                    cwd: group.cwd,
+                    wslDistro: group.wslDistro,
+                    signal: budget.signal,
+                    timeoutMs: CLEANUP_TIMEOUT_MS,
+                    admissionTier: 'background'
+                  },
+                  refsToDelete,
+                  {
+                    removeScopeIndexes: options.removeScopeIndexes,
+                    sweepScopePrefix: options.sweepScopePrefix,
+                    gitCommonDir: group.gitCommonDir
+                  }
+                )
+              await withWslStopTripwire(unlessStopped, removeRefs)
+              // A stop during the submodule pass is swallowed there, and leaves their refs behind.
+              unlessStopped()
             }
             cleaned = true
           },
@@ -325,7 +340,7 @@ export class RewindCheckpointCleaner {
             .catch(() => {})
         }
       } else {
-        if (!skippedBackoff) {
+        if (!postponed) {
           this.noteRetryBackoff(sessionId)
           this.noteRetryBackoff(wsKey)
         }
