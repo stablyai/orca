@@ -32,3 +32,7 @@ By `size.py`, drawn from the noise check, identical builds miss at least one of 
 ## Both
 
 One attempt. No limit, round count or row changes after the first measured job. A job lost to the runner itself (no result file) may be repeated once; a job that ran is never repeated.
+
+## Note after a failed job, before anything was judged
+
+Part B, Linux x64 job 3 ended without numbers: a bench program did not connect within 120 seconds of starting. The log does not say which one, so calling it "lost to the runner itself" is a borderline reading. Decided with the coordinator: the job is repeated once, on the same commit and rule, and this is disclosed. If the repeat fails too, Linux x64 in part B is **no answer**. Separately, `starts.py` starts every bench program 4000 times or more per build; a hang seen only with `fix` blocks the merge until it is explained.
