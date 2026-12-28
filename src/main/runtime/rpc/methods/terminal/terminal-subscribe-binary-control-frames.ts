@@ -125,7 +125,7 @@ export function registerTerminalSubscribeBinaryControlFrames(
           .getDesktopClaimTail()
           .then(
             () =>
-              runtime.updateRemoteDesktopViewer(
+              runtime.parts.views.updateRemoteDesktopViewer(
                 ptyId,
                 remoteDesktopSubscriptionKey,
                 clientId,
@@ -134,7 +134,7 @@ export function registerTerminalSubscribeBinaryControlFrames(
                 true
               ),
             () =>
-              runtime.updateRemoteDesktopViewer(
+              runtime.parts.views.updateRemoteDesktopViewer(
                 ptyId,
                 remoteDesktopSubscriptionKey,
                 clientId,

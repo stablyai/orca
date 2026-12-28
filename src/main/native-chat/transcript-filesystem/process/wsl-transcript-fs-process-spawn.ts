@@ -108,8 +108,9 @@ export function prepareWslTranscriptFsProcess(): Promise<void> | undefined {
   return resolvingEntry
 }
 
-export function forkWslTranscriptFsProcess(): ChildProcess {
-  const aotLaunch = resolveWslTranscriptFsAotLaunch()
+export function forkWslTranscriptFsProcess(preferNode = false): ChildProcess {
+  // Mapped drives need the desktop's native realpath, even when it also has a Bun runtime.
+  const aotLaunch = preferNode && nodeEntry ? null : resolveWslTranscriptFsAotLaunch()
   if (aotLaunch) {
     const child = spawnProcess({
       program: aotLaunch.program,

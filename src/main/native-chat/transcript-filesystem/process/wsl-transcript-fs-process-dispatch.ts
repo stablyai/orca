@@ -33,7 +33,8 @@ const clientsByLane = new Map<string, WslTranscriptFsProcessClient>()
 
 async function getLaneClient(
   laneKey: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  preferNode = false
 ): Promise<WslTranscriptFsProcessClient> {
   signal.throwIfAborted()
   const ready = prepareWslTranscriptFsProcess()
@@ -44,7 +45,7 @@ async function getLaneClient(
   if (existing) {
     return existing
   }
-  const client = new WslTranscriptFsProcessClient(forkWslTranscriptFsProcess)
+  const client = new WslTranscriptFsProcessClient(() => forkWslTranscriptFsProcess(preferNode))
   clientsByLane.set(laneKey, client)
   return client
 }
@@ -57,7 +58,10 @@ export async function runWslTranscriptFsProcess<T>(
   if (inVitestWorker()) {
     return runInProcess<T>(request)
   }
-  return (await getLaneClient(laneKey, signal)).run<T>(request, signal)
+  return (await getLaneClient(laneKey, signal, request.operation === 'drive-root')).run<T>(
+    request,
+    signal
+  )
 }
 
 export async function openWslTranscriptFsProcess(

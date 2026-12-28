@@ -284,6 +284,20 @@ export function structuredAgentSessionMessageSelection(
       selection[id] = String(value)
     }
   }
+  const selector = view.savedModelSelector
+  if (
+    selector &&
+    selection.model &&
+    selection.effort &&
+    view.acceptedInputSources?.model === 'saved' &&
+    view.acceptedInputSources.effort === 'saved' &&
+    selector.startsWith(`${selection.model}#`)
+  ) {
+    if (selector === `${selection.model}#${selection.effort}`) {
+      delete selection.effort
+    }
+    selection.model = selector
+  }
   return selection
 }
 
