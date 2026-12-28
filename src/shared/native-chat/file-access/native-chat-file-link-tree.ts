@@ -1,4 +1,5 @@
 import { createNativeChatFileHref, routeNativeChatHref } from './native-chat-href-routing'
+import { isKnownExtensionlessFilename } from '../../file-links/extensionless-filenames'
 import { formatFileLinkLocation, parseFileLinkLocation } from '../../file-links/file-link-location'
 import {
   extractTerminalFileLinkReadings,
@@ -50,7 +51,12 @@ function looksLikeFilePath(link: ParsedTerminalFileLink, isProse: boolean): bool
   const hasLineSuffix = link.line !== null || link.column !== null
   const hasAlphabeticExtension = /\.[\p{L}][\p{L}\p{N}\p{M}_+-]*$/u.test(link.pathText)
   const hasPathExtension = /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*$/u.test(link.pathText)
-  return hasRootedPrefix || hasLineSuffix || (isProse ? hasPathExtension : hasAlphabeticExtension)
+  return (
+    hasRootedPrefix ||
+    hasLineSuffix ||
+    (isProse ? hasPathExtension : hasAlphabeticExtension) ||
+    isKnownExtensionlessFilename(link.pathText.replace(/^.*[\\/]/s, ''))
+  )
 }
 
 // Require separators in prose; exact bare inline-code tokens are checked separately.
