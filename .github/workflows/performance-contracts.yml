@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check both Windows revisions and compare all Linux xterm outputs
+run-name: Verify build paths on three systems and compare xterm outputs
 on:
   workflow_dispatch:
 
@@ -25,8 +25,8 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 102e4e12a62a81d5b82c57858cfd76b28dcfee03
-          fetch-depth: 2
+          ref: f6264f260b978e27f7570e156253951b6efe96f3
+          fetch-depth: 3
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
@@ -37,8 +37,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 102e4e12a62a81d5b82c57858cfd76b28dcfee03
-          test "$(git rev-parse HEAD^)" = 4ba4a72586dcddea76fb9650694af96556f91056
+          test "$(git rev-parse HEAD)" = f6264f260b978e27f7570e156253951b6efe96f3
+          test "$(git rev-parse HEAD^^)" = 4ba4a72586dcddea76fb9650694af96556f91056
           export RUNDIR="$RUNNER_TEMP/xterm-inputs"
           if [[ "$RUNNER_OS" == Windows ]]; then export RUNDIR="$(cygpath -m -a "$RUNDIR")"; fi
           export CANDIDATES="$RUNDIR"
@@ -48,11 +48,11 @@ jobs:
           set -euo pipefail
           x=src/packages/xterm
           files=("$x/scripts/xterm-bundles.mjs" "$x/scripts/build-bundles.mjs" config/scripts/workspace-package-build/build-workspace-packages.mjs)
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' "${files[@]}"|sort)"
+          test "$(git diff --name-only HEAD^^ HEAD)" = "$(printf '%s\n' "${files[@]}"|sort)"
           git diff --exit-code -- "${files[@]}"
           for variant in before after;do
            ref=HEAD
-           if [ "$variant" = before ]; then ref=HEAD^;fi
+           if [ "$variant" = before ]; then ref=HEAD^^;fi
            git restore --source="$ref" --worktree -- "${files[@]}"
            node "$CANDIDATES/verify.mjs" "$variant" "$@"
           done
@@ -97,6 +97,9 @@ jobs:
             const start=digest()
             const ignored=['src/dir/example.test.ts','src/dir/test/helpers.ts','typings/a.test.ts','tests/foo.ts','tests/extra/p.ts','addons/addon-fit/src/x.test.ts','addons/a/test/t.ts','src/headless/abc/lib/y.ts','src/sub/out/c.ts']
             const changed=['src/dir/example.ts','src/dir/example.test.tsx','src/testimony/driver.ts','typings/a.d.ts','addons/a/src/t.ts','scripts/lib/sub.mjs','scripts/build.mjs','package.json','css/xterm.css','headless/package.json','tests-extra/visible.js','headless/lib/xterm.mjs','addons/addon-image/typings/addon-image.d.ts']
+            if(after&&process.platform!=='win32'){
+              changed.push('src/literal\\test\\source.ts','addons/sub\\out\\index.ts')
+            }
             for(const file of [...ignored,...changed]){
               const path=join(scratch,file)
               const defaultHash=digest(other)
@@ -150,6 +153,37 @@ jobs:
           set -euo pipefail
           export RUNDIR="$RUNNER_TEMP/xterm-inputs"
           export CANDIDATES="$RUNDIR"
+          cat > "$CANDIDATES/separators.mjs" <<'PROBE'
+          import {join,resolve} from 'node:path'
+          import fs from 'node:fs'
+          import {pathToFileURL} from 'node:url'
+          import {registerHooks} from 'node:module'
+          import {strict as assert} from 'node:assert'
+          const base=fs.mkdtempSync(join(process.env.CANDIDATES,'path-fixture-'))
+          const root=join(base,'project')
+          const stage=join(base,'staged')
+          try{
+           const load=file=>import(pathToFileURL(resolve(file)))
+           const {PACKAGES,hashPackageInputs}=await load('config/scripts/workspace-package-build/build-workspace-packages.mjs')
+           const e=PACKAGES.find(v=>v.name==='@xterm/xterm')
+           const hooks=registerHooks({load(url,ctx,next){
+            const r=next(url,ctx)
+            if(!url.endsWith('/xterm/scripts/build-bundles.mjs'))return r
+            return {...r,source:Buffer.from(r.source).toString()+'\nexport {copySource};\n'}
+           }})
+           const {copySource}=await load('src/packages/xterm/scripts/build-bundles.mjs')
+           hooks.deregister()
+           for(const name of ['src','typings','addons'])fs.mkdirSync(join(root,name),{recursive:true})
+           const digest=()=>hashPackageInputs(root,{...e,compilers:[]})
+           const original=digest()
+           const file=join('src','abc\\test\\ordinary.ts')
+           fs.writeFileSync(join(root,file),'export const n = 1')
+           const changed=digest()
+           copySource(root,stage)
+           console.log('POSIX literal backslashes, staged?',fs.existsSync(join(stage,file)),'invalidated?',original!==changed)
+           if (process.argv.includes('--verify'))assert.notEqual(original,changed)
+          }finally{fs.rmSync(base,{recursive:true,force:true})}
+          PROBE
           cat > "$CANDIDATES/outputs.mjs" <<'PROBE'
           import {hash} from 'node:crypto'
           import {join,resolve} from 'node:path'
@@ -260,7 +294,7 @@ jobs:
           }
           for variant in before after;do
            ref=HEAD
-           if [ "$variant" = before ];then ref=HEAD^;fi
+           if [ "$variant" = before ];then ref=HEAD^^;fi
            git restore --source="$ref" --worktree -- "${files[@]}"
            git restore --source=HEAD --worktree -- "$sourcefile" "$spec"
            printf '\n// Production file edit, identical between measurements.\n' >> "$sourcefile"
@@ -283,6 +317,7 @@ jobs:
           PROBE
 
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          timeout 20s taskset -c "$cpus" node "$CANDIDATES/separators.mjs" --verify
           timeout 790s taskset -c "$cpus" bash "$CANDIDATES/bench.sh"
   platform:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
@@ -291,7 +326,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        os: [windows-2022]
+        os: [windows-2022, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 6
     env:
@@ -304,8 +339,8 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 102e4e12a62a81d5b82c57858cfd76b28dcfee03
-          fetch-depth: 2
+          ref: f6264f260b978e27f7570e156253951b6efe96f3
+          fetch-depth: 3
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -315,8 +350,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 102e4e12a62a81d5b82c57858cfd76b28dcfee03
-          test "$(git rev-parse HEAD^)" = 4ba4a72586dcddea76fb9650694af96556f91056
+          test "$(git rev-parse HEAD)" = f6264f260b978e27f7570e156253951b6efe96f3
+          test "$(git rev-parse HEAD^^)" = 4ba4a72586dcddea76fb9650694af96556f91056
           export RUNDIR="$RUNNER_TEMP/xterm-inputs"
           if [[ "$RUNNER_OS" == Windows ]]; then export RUNDIR="$(cygpath -m -a "$RUNDIR")"; fi
           export CANDIDATES="$RUNDIR"
@@ -326,11 +361,11 @@ jobs:
           set -euo pipefail
           x=src/packages/xterm
           files=("$x/scripts/xterm-bundles.mjs" "$x/scripts/build-bundles.mjs" config/scripts/workspace-package-build/build-workspace-packages.mjs)
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' "${files[@]}"|sort)"
+          test "$(git diff --name-only HEAD^^ HEAD)" = "$(printf '%s\n' "${files[@]}"|sort)"
           git diff --exit-code -- "${files[@]}"
           for variant in before after;do
            ref=HEAD
-           if [ "$variant" = before ]; then ref=HEAD^;fi
+           if [ "$variant" = before ]; then ref=HEAD^^;fi
            git restore --source="$ref" --worktree -- "${files[@]}"
            node "$CANDIDATES/verify.mjs" "$variant" "$@"
           done
@@ -375,6 +410,9 @@ jobs:
             const start=digest()
             const ignored=['src/dir/example.test.ts','src/dir/test/helpers.ts','typings/a.test.ts','tests/foo.ts','tests/extra/p.ts','addons/addon-fit/src/x.test.ts','addons/a/test/t.ts','src/headless/abc/lib/y.ts','src/sub/out/c.ts']
             const changed=['src/dir/example.ts','src/dir/example.test.tsx','src/testimony/driver.ts','typings/a.d.ts','addons/a/src/t.ts','scripts/lib/sub.mjs','scripts/build.mjs','package.json','css/xterm.css','headless/package.json','tests-extra/visible.js','headless/lib/xterm.mjs','addons/addon-image/typings/addon-image.d.ts']
+            if(after&&process.platform!=='win32'){
+              changed.push('src/literal\\test\\source.ts','addons/sub\\out\\index.ts')
+            }
             for(const file of [...ignored,...changed]){
               const path=join(scratch,file)
               const defaultHash=digest(other)
