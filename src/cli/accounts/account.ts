@@ -24,7 +24,6 @@ import {
   ACCOUNT_IMPORT_RUNTIME_CAPABILITY,
   CLAUDE_SIGN_IN_RUNTIME_CAPABILITY
 } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
@@ -84,7 +83,8 @@ async function runAgentLoginInTerminal(
   args: string[],
   extraEnv: Record<string, string>,
   json: boolean,
-  session: InteractiveLoginSession
+  session: InteractiveLoginSession,
+  pathPrefix: string | null = null
 ): Promise<void> {
   if (command === 'opencode') {
     command = await resolveOpenCodeLoginCommand(
@@ -99,6 +99,10 @@ async function runAgentLoginInTerminal(
       resolvedCommand,
       addAgentNodePaths({ ...stripElectronRunAsNode(process.env), ...extraEnv })
     )
+    if (pathPrefix) {
+      // After the pairing above, which can move /usr/bin to the front.
+      env.PATH = [pathPrefix, env.PATH].filter(Boolean).join(delimiter)
+    }
     const consoleStdio = stdioForWindowsInteractiveChild(json)
     let child: ReturnType<typeof spawnProcess>
     try {
@@ -229,7 +233,7 @@ async function assertAccountImportSupported(
   { client }: HandlerContext,
   agent: 'claude' | 'codex'
 ): Promise<void> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   const capability =
     agent === 'claude' ? CLAUDE_SIGN_IN_RUNTIME_CAPABILITY : ACCOUNT_IMPORT_RUNTIME_CAPABILITY
   if (!status.result.capabilities?.includes(capability)) {

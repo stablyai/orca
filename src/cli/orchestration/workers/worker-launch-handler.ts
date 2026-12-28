@@ -9,21 +9,17 @@ import {
 } from '../../arguments/flags'
 import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   ORCHESTRATION_WORKER_REQUIRED_COMMITS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
 } from '#shared/orchestration/orchestration-runtime-capabilities'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
 import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
-import { formatWorkerStart, type WorkerReleaseReceipt } from './worker-output'
-import {
-  isLiveWorkerStart,
-  WORKER_START_VIEW,
-  type WorkerStartAgentReceipt
-} from './worker-start-agent-view'
+import { formatWorkerStart } from './worker-output'
+import { isLiveWorkerStart, WORKER_START_VIEW } from './worker-start-agent-view'
 import { reconcileWorkerStartTimeout } from './worker-start-timeout'
 import {
   printOrchestrationResult,
@@ -49,7 +45,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const effort = getOptionalStringFlag(flags, 'effort')
     const requiredCommits = getPresentNonBlankRepeatedStringFlag(flags, 'require-commit')
     if (model || effort) {
-      const status = await client.call<RuntimeStatus>('status.get')
+      const status = await client.call('status.get')
       if (
         !status.result.capabilities?.includes(
           ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
@@ -107,7 +103,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       devMode: isDevCliInvocation()
     }
     // Once a start was sent, the note prints however it ends: started, recovered or thrown.
-    const result = await callOrchestrationMutation<WorkerStartAgentReceipt>(
+    const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.workerStart']>(
       client,
       flags,
       'orchestration.workerStart',
@@ -181,7 +177,7 @@ function startsInNewWorkspace(flags: Map<string, string | boolean>): boolean {
 // Every host version serves workerRetain, so older servers keep the worker open too.
 export async function keepWorkerOpen(client: RuntimeClient, dispatch: string): Promise<string> {
   try {
-    const { result } = await client.call<WorkerReleaseReceipt>('orchestration.workerRetain', {
+    const { result } = await client.call('orchestration.workerRetain', {
       dispatch
     })
     // A retained receipt without an owned terminal kept nothing open.

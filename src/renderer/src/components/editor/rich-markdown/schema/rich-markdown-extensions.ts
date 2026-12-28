@@ -48,6 +48,7 @@ import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { starterKitWithEmphasisShortcuts } from './rich-markdown-emphasis-shortcuts'
 import { RichMarkdownParagraph, RichMarkdownUnindentedParagraph } from './rich-markdown-paragraph'
 import { RichMarkdownUnderline } from './rich-markdown-underline'
+import { RichMarkdownUndoableChanges } from './rich-markdown-undoable-changes'
 import { RichMarkdownSpaceAfterCode } from './rich-markdown-space-after-code'
 import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
@@ -108,6 +109,7 @@ export function createRichMarkdownExtensions({
     hidesIndentation ? RichMarkdownUnindentedParagraph : RichMarkdownParagraph,
     RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
+    RichMarkdownUndoableChanges,
     RichMarkdownCode,
     RichMarkdownSpaceAfterCode,
     RichMarkdownCodeBlockLowlight.extend({

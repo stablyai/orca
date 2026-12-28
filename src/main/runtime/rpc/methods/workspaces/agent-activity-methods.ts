@@ -21,12 +21,10 @@ import type {
   ActivityMarkPatch,
   ActivityMarks
 } from '#shared/agent-status/activity-marks/activity-mark-patch'
+import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
 import type { AgentPaneActivityChange } from '#shared/agent-status/presentation/agent-list-status'
-import {
-  agentAttentionTurnAt,
-  type AgentAttentionTurn
-} from '#shared/agent-status/presentation/agent-turn-unread'
+import { agentAttentionTurnAt } from '#shared/agent-status/presentation/agent-turn-unread'
 
 function activityMarksRegistry(runtime: { requireStore: () => RuntimeStore }) {
   try {
@@ -74,8 +72,10 @@ const WINDOWLESS_ERRORS: ReadonlySet<string> = new Set([
 async function applyOrMarkWithoutWindow(
   context: Parameters<typeof callerActivityMarks>[0] & {
     runtime: {
-      applyAgentPaneActivity: (change: AgentPaneActivityChange) => Promise<void>
-      parts: { events: { agentList: { noteFallback: (patch: ActivityMarkPatch) => void } } }
+      parts: {
+        agents: Pick<PaneAgentsPart, 'applyAgentPaneActivity'>
+        events: { agentList: { noteFallback: (patch: ActivityMarkPatch) => void } }
+      }
     }
   },
   change: AgentPaneActivityChange,
@@ -96,7 +96,7 @@ async function applyOrMarkWithoutWindow(
     return
   }
   try {
-    await runtime.applyAgentPaneActivity(change)
+    await runtime.parts.agents.applyAgentPaneActivity(change)
   } catch (error) {
     if (!(error instanceof Error && WINDOWLESS_ERRORS.has(error.message))) {
       throw error
@@ -168,15 +168,11 @@ function windowlessUnreadPatch(
 
 /** Each pane's current turn, as worktree.ps rows compare it. */
 function agentTurnsOf(
-  runtime: {
-    readAgentStatusOfPanes?: (
-      paneKeys: readonly string[]
-    ) => (AgentAttentionTurn & { paneKey: string })[]
-  },
+  agents: Pick<PaneAgentsPart, 'readAgentStatusOfPanes'>,
   paneKeys: readonly string[]
 ): (paneKey: string) => number | undefined {
   const turns = new Map<string, number>()
-  for (const status of runtime.readAgentStatusOfPanes?.(paneKeys) ?? []) {
+  for (const status of agents.readAgentStatusOfPanes(paneKeys)) {
     const turn = agentAttentionTurnAt(status)
     const previous = turns.get(status.paneKey)
     turns.set(status.paneKey, previous === undefined ? turn : Math.max(previous, turn))
@@ -202,7 +198,7 @@ export const AGENT_ACTIVITY_METHODS = [
       const canMarkUnreadWithoutWindow = !params.read && ownsHostReadMarks(context.callerScope)
       // The turns and read versions in view when asked: reads or turns arriving while waiting must not be clobbered.
       const turnOf = canMarkUnreadWithoutWindow
-        ? agentTurnsOf(context.runtime, params.paneKeys)
+        ? agentTurnsOf(context.runtime.parts.agents, params.paneKeys)
         : undefined
       const initialRegistry = canMarkUnreadWithoutWindow
         ? activityMarksRegistry(context.runtime)

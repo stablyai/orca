@@ -1,5 +1,5 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
-import { useRelayRecoveryStatus } from '../transport/connection/client-context-connection-metrics'
+import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import { useHostRequestStalled } from '../query/host-request-stall'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useInitialSessionTerminalAutoCreate } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
@@ -43,8 +43,7 @@ export function useMobileSessionPresentation(
   const { created, hostId, worktreeId, router } = scope.route
   const { hostName, hostEndpoint } = scope.hostDetails
   const { insets } = scope.screenLayout
-  const { connState, client, reconnectAttempts, lastConnectedAt, forceReconnectHost } =
-    scope.connection
+  const { connState, client, lastConnectedAt, forceReconnectHost } = scope.connection
   const { terminalsLoaded } = scope.terminalState
   const { activeHandle } = scope.tabState
   const { creating, creatingBrowser, creatingMarkdown } = scope.creation
@@ -72,15 +71,13 @@ export function useMobileSessionPresentation(
   })
 
   // Offer explicit retry after reconnect backoff reaches 90s so recovery need not wait for the next attempt.
-  const relayRecovery = useRelayRecoveryStatus(hostId)
+  const connectionInputs = useHostConnectionInputs(hostId)
   const connectionVerdict = sessionConnectionVerdict(
     {
       state: connState,
-      reconnectAttempts,
-      lastConnectedAt,
       endpoint: hostEndpoint,
       hostName,
-      ...relayRecovery
+      ...connectionInputs
     },
     t
   )
@@ -89,28 +86,29 @@ export function useMobileSessionPresentation(
   const showConnectionRetry = sessionRetryAvailable(connectionVerdict, forceReconnectHost !== null)
 
   // Delay reconnect header changes so brief self-healing drops cannot flicker the label.
-  const presentedConnState = useCalmConnectionState(connState, lastConnectedAt)
+  const presentedConnState = useCalmConnectionState(connState, lastConnectedAt, hostId)
   const hostRequestStalled = useHostRequestStalled(client, connState)
   // A session with nothing to draw says it is offline instead of showing an empty frame.
   const showOfflineState = presentedConnState !== 'connected' && nothingActive
   const statusLine = sessionStatusLine({
     verdict: connectionVerdict,
     presentedConnState,
-    pendingPath: relayRecovery.pendingPath,
+    pendingPath: connectionInputs.pendingPath,
     retryShown: showConnectionRetry,
     t
   })
   const statusDot = sessionStatusDot({ verdict: connectionVerdict, connState, presentedConnState })
+  const place = sessionPlaceLabel(
+    scope.workspace.worktreeName,
+    scope.workspace.worktreeBranch,
+    scope.workspace.worktreeRepo
+  )
   const terminalSummary =
     statusLine === null
       ? showLoadingState && visibleTabs.length === 0
         ? t('session.presentation.loadingTabs', 'Loading tabs')
         : // The tab count lives in the tab bar, so the header names the branch, or the project when the branch repeats the title.
-          (sessionPlaceLabel(
-            scope.workspace.worktreeName,
-            scope.workspace.worktreeBranch,
-            scope.workspace.worktreeRepo
-          ) ?? mobileSessionStatusLabel('connected', t))
+          (place ?? mobileSessionStatusLabel('connected', t))
       : statusLine.withRetrySuffix
         ? t('session.presentation.tapToRetry', '{{status}} — tap to retry', {
             status: statusLine.label
@@ -127,10 +125,10 @@ export function useMobileSessionPresentation(
     showEmptyState,
     showOfflineState,
     connectionVerdict,
-    connectionStatusLabel: statusLine?.label ?? null,
     showConnectionRetry,
     connectionEscalated,
     statusDot,
+    place,
     terminalSummary,
     dockBottomInset
   }

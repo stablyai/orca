@@ -142,7 +142,12 @@ function normalizedToolFilePath(input: unknown, purpose: 'link' | 'read'): strin
   if (purpose === 'read' && file == null && input.target_file != null) {
     return null
   }
-  const path = file ?? directory ?? input.notebook_path ?? firstPatchChangePath(input)
+  const path =
+    file ??
+    directory ??
+    input.notebook_path ??
+    firstPatchChangePath(input) ??
+    (typeof input.patchText === 'string' ? beginPatchFirstPath(input.patchText) : null)
   return typeof path === 'string' && path.length > 0 ? path : null
 }
 

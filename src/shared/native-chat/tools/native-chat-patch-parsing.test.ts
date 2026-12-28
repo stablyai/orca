@@ -37,6 +37,39 @@ index 0000000..e69de29`
   ])
 })
 
+it('names every file of a counted patch wherever the wire cut it', () => {
+  const paths = ['src/edited.ts', 'src/added name.ts', 'src/moved.ts']
+  const patch = `diff --git a/src/edited.ts b/src/edited.ts
+--- a/src/edited.ts
++++ b/src/edited.ts
+@@ -1 +1 @@
+-old
++new
+diff --git a/src/added name.ts b/src/added name.ts
+--- /dev/null
++++ b/src/added name.ts
+@@ -0,0 +1,2 @@
++one
++two
+diff --git a/src/moved.ts b/lib/moved.ts
+--- a/src/moved.ts
++++ b/lib/moved.ts
+@@ -1 +1 @@
+-old
++new`
+  const listed = new Set<string | undefined>()
+  for (let end = patch.indexOf('@@') + 2; end < patch.length; end += 1) {
+    const cut = `${patch.slice(0, end)}\n… (99999 bytes)`
+    const files = editFilesFromPatchText(cut, '3 files', true, paths)
+    listed.add(files?.map((file) => file.path).join())
+    expect(files?.at(-1)).toMatchObject({ truncated: true })
+  }
+  expect([...listed]).toEqual([
+    'src/edited.ts,src/added name.ts,src/moved.ts',
+    'src/edited.ts,src/added name.ts,lib/moved.ts'
+  ])
+})
+
 it('requires an envelope terminator outside the added file content', () => {
   const partial = '*** Begin Patch\n*** Add File: example\n+*** End Patch'
   const patch = `${partial}\n*** Add File: more\n+done\n*** End Patch`

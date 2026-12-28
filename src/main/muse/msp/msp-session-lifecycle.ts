@@ -119,16 +119,19 @@ export async function hydrateMuseSubagents(input: {
   mspSessionId: string
   subagents: MuseMspSubagents
   applyEvents: (events: ProviderTimelineEvent[]) => void
-}): Promise<void> {
+}): Promise<'loaded' | 'failed'> {
   const { connection, mspSessionId, subagents, applyEvents } = input
   if (connection.closed) {
-    return
+    return 'loaded'
   }
-  const res = await connection
-    .request<{ subagents?: Record<string, unknown>[] }>('subagent/list', {
+  let res: { subagents?: Record<string, unknown>[] } | null
+  try {
+    res = await connection.request<{ subagents?: Record<string, unknown>[] }>('subagent/list', {
       sessionId: mspSessionId
     })
-    .catch(() => null)
+  } catch {
+    return connection.closed ? 'loaded' : 'failed'
+  }
   const at = Date.now()
   for (const row of res?.subagents ?? []) {
     const subagentId = typeof row.subagentId === 'string' ? row.subagentId : undefined
@@ -148,13 +151,13 @@ export async function hydrateMuseSubagents(input: {
         ...(typeof row.name === 'string' ? { objective: row.name } : {}),
         ...(typeof row.controlStatus === 'string' ? { controlStatus: row.controlStatus } : {}),
         status:
-          row.controlStatus === 'closed'
-            ? 'completed'
-            : row.controlStatus === 'running' ||
-                row.controlStatus === 'starting' ||
-                row.controlStatus === 'accepted'
-              ? 'inProgress'
-              : 'completed'
+          row.controlStatus === 'closed' || row.controlStatus === 'cancelled'
+            ? 'cancelled'
+            : row.controlStatus === 'failed'
+              ? 'failed'
+              : row.controlStatus === 'completed'
+                ? 'completed'
+                : 'inProgress'
       },
       at
     )
@@ -162,6 +165,7 @@ export async function hydrateMuseSubagents(input: {
       applyEvents(events)
     }
   }
+  return 'loaded'
 }
 
 export async function fillMuseViewGap(input: {
@@ -252,7 +256,7 @@ export function finalizeMuseMspExit(input: {
   sessionId: string
   fence: number
   generation: string
-  lane: JsonlRpcTimelineLane
+  lane: JsonlRpcTimelineLane | undefined
   prompts: MuseMspPrompts | undefined
   subagents: MuseMspSubagents | undefined
   activeCompactTurn: StructuredAgentSessionCommandRun | null
@@ -263,15 +267,15 @@ export function finalizeMuseMspExit(input: {
   if (prompts) {
     const withdrawn = prompts.withdrawAll('agentEnded', false)
     if (withdrawn.length > 0) {
-      lane.apply(withdrawn)
+      lane?.apply(withdrawn)
     }
   }
   if (input.activeCompactTurn) {
-    lane.forgetCommand(input.activeCompactTurn.turnId)
+    lane?.forgetCommand(input.activeCompactTurn.turnId)
     input.clearActiveCompactTurn()
   }
   subagents?.dispose(at)
-  lane.finalize({
+  lane?.finalize({
     type: 'session.ended',
     verdict:
       expected || requestedClose
@@ -292,6 +296,7 @@ export function finalizeMuseMspExit(input: {
 
 export function createMuseMspTimelineLane(input: {
   sessionId: string
+  namespace: string
   generation: string
   sink: NonNullable<ReturnType<typeof providerTimelineSink>>
   pauseReading: () => void
@@ -305,13 +310,13 @@ export function createMuseMspTimelineLane(input: {
   }) => void
   onLaneFailed: (reason: string) => void
 }) {
-  const { sessionId, generation, sink, heldSends, pendingTurnItems } = input
+  const { sessionId, namespace, generation, sink, heldSends, pendingTurnItems } = input
   return new JsonlRpcTimelineLane({
     sink,
     sessionId,
     agent: 'muse',
     generation,
-    namespace: sessionId,
+    namespace,
     pauseReading: input.pauseReading,
     resumeReading: input.resumeReading,
     onInputAccepted: (clientMessageId) => {

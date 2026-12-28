@@ -217,7 +217,7 @@ describe('orchestration.check audience isolation on bound external conversations
         message,
         allowWhole: false,
         cliCommand: 'orca',
-        senderSnapshot: runtime.orchestrationSenderNames.snapshotReader(),
+        senderSnapshot: runtime.parts.mail.orchestrationSenderNames.snapshotReader(),
         followUp: undefined,
         sessionId: SESSION
       })

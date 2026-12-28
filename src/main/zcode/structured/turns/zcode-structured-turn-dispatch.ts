@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isAbortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   agentSessionFailureFact,
@@ -37,6 +38,13 @@ class ZcodePreTransmitError extends Error {
   }
 }
 
+/** Normalized dispatch abort raised before the turn is transmitted to ZCode. */
+class ZcodePreTransmitAbortError extends Error {
+  constructor(readonly reason: unknown) {
+    super(errorMessage(reason), { cause: reason })
+  }
+}
+
 export function rejectedZcodeDispatch(message: string) {
   const fact = agentSessionFailureFact('providerRejected', {
     detail: providerDiagnostic(message, 'person')
@@ -51,7 +59,8 @@ async function applyDispatchExecutionOptions(
   connection: ZcodeAppServerConnection,
   providerSessionId: string,
   options: ZcodeStructuredOptions,
-  dispatch: StructuredAgentSessionDispatchInput
+  dispatch: StructuredAgentSessionDispatchInput,
+  writeInteractionMode?: (mode: string, signal?: AbortSignal) => Promise<Record<string, string>>
 ): Promise<void> {
   const execOpts = dispatch.executionOptions
   if (!execOpts) {
@@ -77,13 +86,15 @@ async function applyDispatchExecutionOptions(
     )
   }
   if (execOpts.interactionMode) {
-    await options.writeOption(
-      connection,
-      providerSessionId,
-      'interactionMode',
-      execOpts.interactionMode,
-      OPTION_TIMEOUT_MS
-    )
+    await (writeInteractionMode
+      ? writeInteractionMode(execOpts.interactionMode, dispatch.signal)
+      : options.writeOption(
+          connection,
+          providerSessionId,
+          'interactionMode',
+          execOpts.interactionMode,
+          OPTION_TIMEOUT_MS
+        ))
   }
   dispatch.onExecutionSnapshot?.()
 }
@@ -96,6 +107,7 @@ async function sendZcodeTurnPayload(input: {
   content: string
   attachments: readonly ZcodeSendAttachment[]
   selection: ReturnType<ZcodeStructuredOptions['buildModelSelection']>
+  awaitPermissionMode?: (signal?: AbortSignal) => Promise<void>
   signal?: AbortSignal
 }): Promise<Record<string, unknown>> {
   const {
@@ -106,10 +118,25 @@ async function sendZcodeTurnPayload(input: {
     content,
     attachments,
     selection,
+    awaitPermissionMode,
     signal
   } = input
-  const sendLegacy = () =>
-    connection.request<Record<string, unknown>>(
+  const waitPermissionBeforeTransmit = async (): Promise<void> => {
+    if (!awaitPermissionMode) {
+      return
+    }
+    try {
+      await awaitPermissionMode(signal)
+    } catch (error) {
+      if (isAbortSignalReason(signal, error)) {
+        throw new ZcodePreTransmitAbortError(error)
+      }
+      throw new ZcodePreTransmitError(error)
+    }
+  }
+  const sendLegacy = async () => {
+    await waitPermissionBeforeTransmit()
+    return connection.request<Record<string, unknown>>(
       'session/send',
       {
         sessionId: providerSessionId,
@@ -119,7 +146,9 @@ async function sendZcodeTurnPayload(input: {
       },
       { timeoutMs: DISPATCH_TIMEOUT_MS, signal }
     )
+  }
 
+  await waitPermissionBeforeTransmit()
   if (!options.modes.needsPlanSync) {
     return sendLegacy()
   }
@@ -152,6 +181,8 @@ async function sendZcodeTurnPayload(input: {
       // Attachment staging failed before v4/command was ever sent, so the prompt was not transmitted.
       throw new ZcodePreTransmitError(err)
     }
+    // Re-check after attachment staging so a downgrade picked during upload settles before send.
+    await waitPermissionBeforeTransmit()
   }
 
   let fallbackToLegacy = false
@@ -212,12 +243,53 @@ export async function dispatchZcodeTurn(input: {
   options: ZcodeStructuredOptions
   lane: ZcodeStructuredLane
   dispatch: StructuredAgentSessionDispatchInput
+  awaitPermissionMode?: (signal?: AbortSignal) => Promise<void>
+  writeInteractionMode?: (mode: string, signal?: AbortSignal) => Promise<Record<string, string>>
 }): Promise<AgentSessionDispatchOutcome> {
-  const { connection, providerSessionId, workspacePath, options, lane, dispatch } = input
-  await applyDispatchExecutionOptions(connection, providerSessionId, options, dispatch)
+  const {
+    connection,
+    providerSessionId,
+    workspacePath,
+    options,
+    lane,
+    dispatch,
+    awaitPermissionMode,
+    writeInteractionMode
+  } = input
+  const waitPermission = async (): Promise<AgentSessionDispatchOutcome | null> => {
+    if (!awaitPermissionMode) {
+      return null
+    }
+    try {
+      await awaitPermissionMode(dispatch.signal)
+      return null
+    } catch (error) {
+      if (isAbortSignalReason(dispatch.signal, error)) {
+        throw error
+      }
+      return rejectedZcodeDispatch(errorMessage(error))
+    }
+  }
+
+  const preWaitRejected = await waitPermission()
+  if (preWaitRejected) {
+    return preWaitRejected
+  }
+
+  await applyDispatchExecutionOptions(
+    connection,
+    providerSessionId,
+    options,
+    dispatch,
+    writeInteractionMode
+  )
 
   if (dispatch.beforeDispatch) {
     await dispatch.beforeDispatch()
+  }
+  const postWaitRejected = await waitPermission()
+  if (postWaitRejected) {
+    return postWaitRejected
   }
   if (dispatch.isCurrent && !dispatch.isCurrent()) {
     return rejectedZcodeDispatch('Session superseded before dispatch')
@@ -247,6 +319,7 @@ export async function dispatchZcodeTurn(input: {
       content,
       attachments,
       selection,
+      awaitPermissionMode,
       signal: dispatch.signal
     })
     const providerMsgId =
@@ -267,6 +340,10 @@ export async function dispatchZcodeTurn(input: {
     }
     return { state: 'admitted' }
   } catch (error) {
+    if (error instanceof ZcodePreTransmitAbortError) {
+      lane.translator.forgetSend(dispatch.clientMessageId)
+      throw error.reason
+    }
     // A timeout or transport drop after writing does not prove ZCode refused the message.
     if (
       !(error instanceof ZcodePreTransmitError) &&

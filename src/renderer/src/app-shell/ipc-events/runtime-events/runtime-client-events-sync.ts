@@ -20,6 +20,8 @@ export type RuntimeClientEventsSyncDeps = {
     onClose: () => void
   ) => Promise<RuntimeClientEventSubscriptionHandle>
   onEvent: (environmentId: string, event: RuntimeClientEvent) => void
+  /** Called when an environment leaves the desired set or sync stops, so per-host state is released. */
+  onDispose?: (environmentId: string) => void
   /** Base retry delay; doubles per consecutive failure up to retryMaxDelayMs. */
   retryDelayMs?: number
   retryMaxDelayMs?: number
@@ -159,6 +161,9 @@ export function createRuntimeClientEventsSync(
       }
       environments.delete(environmentId)
       retire(entry)
+      if (!desiredIds.has(environmentId)) {
+        deps.onDispose?.(environmentId)
+      }
     }
     const recoveryIds = new Set(recoveryEnvironmentIds)
     for (const environmentId of desiredIds) {
@@ -178,10 +183,11 @@ export function createRuntimeClientEventsSync(
 
   const stop = (): void => {
     syncInvocation += 1
-    const stopped = [...environments.values()]
+    const stopped = [...environments.entries()]
     environments.clear()
-    for (const entry of stopped) {
+    for (const [environmentId, entry] of stopped) {
       retire(entry)
+      deps.onDispose?.(environmentId)
     }
   }
 

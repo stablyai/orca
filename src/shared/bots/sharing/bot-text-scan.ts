@@ -251,6 +251,12 @@ function commandName(word: string): string {
     .replace(/\.(?:exe|cmd|bat|ps1)$/, '')
 }
 
+// What sudo takes before the command it runs: options, `--` and NAME=value.
+const SUDO_ARGUMENT = /^(?:-.|[a-z_]\w*=)/i
+// The next word is the option's value: `-u root` or `-Eu root`, but not `-uroot` or `--user=root`.
+const SUDO_VALUE_OPTION =
+  /^(?:-[^-CDRTUghprtu]*[CDRTUghprtu]|--(?:chdir|chroot|close-from|command-timeout|group|host|other-user|prompt|role|type|user))$/
+
 function pipesToShell(words: readonly string[], line: string): boolean {
   if (FETCH_SUBSTITUTION.test(line)) {
     return true
@@ -262,8 +268,14 @@ function pipesToShell(words: readonly string[], line: string): boolean {
       fetched = true
     } else if (fetched && words[index] === '|') {
       let next = index + 1
-      while (next < words.length && commandName(words[next]) === 'sudo') {
-        next++
+      while (
+        next < words.length &&
+        (commandName(words[next]) === 'sudo' ||
+          (next > index + 1 && SUDO_ARGUMENT.test(words[next])))
+      ) {
+        const hasValue =
+          SUDO_VALUE_OPTION.test(words[next]) && !COMMAND_SEPARATORS.has(words[next + 1])
+        next += hasValue ? 2 : 1
       }
       if (next < words.length && SHELLS.has(commandName(words[next]))) {
         return true

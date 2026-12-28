@@ -1,0 +1,276 @@
+import { useMemo, useState } from 'react'
+import { Bot, Settings } from 'lucide-react'
+import { defineFixture } from '../../component-fixtures/component-fixture'
+import { AgentLaunchPicker } from './AgentLaunchPicker'
+import type { AgentPickerChoice } from './agent-picker-search-rows'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type {
+  AgentPickerDraft,
+  AgentPickerEntry
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import type { ChatUnavailableReason } from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
+
+const LEVELS = [
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+  { value: 'xhigh', label: 'Extra high' },
+  { value: 'max', label: 'Max' },
+  { value: 'ultracode', label: 'Ultracode' }
+]
+
+function models(
+  rows: readonly (readonly [string, string])[],
+  efforts: AgentSessionModelOption['efforts'] = [],
+  extra: Partial<AgentSessionModelOption> = {}
+): AgentSessionModelOption[] {
+  return rows.map(([id, label], index) => ({
+    id,
+    label,
+    isDefault: index === 0,
+    efforts,
+    ...(efforts.length ? { defaultEffort: 'high' } : {}),
+    ...extra
+  }))
+}
+
+function entry(
+  agent: TuiAgent,
+  label: string,
+  listed: AgentSessionModelOption[],
+  {
+    surfaces = ['chat', 'terminal'],
+    noChat
+  }: { surfaces?: AgentPickerEntry['surfaces']; noChat?: ChatUnavailableReason } = {}
+): AgentPickerEntry {
+  return {
+    agent,
+    label,
+    rows: [
+      surfaces.includes('chat')
+        ? { kind: 'chat', agent }
+        : { kind: noChat ? 'cli' : 'terminal', agent },
+      ...(noChat ? [{ kind: 'chat-unavailable' as const, agent, reason: noChat }] : [])
+    ],
+    surfaces,
+    defaultSurface: surfaces.includes('chat') ? 'chat' : 'terminal',
+    terminal: {},
+    structured: {},
+    catalog: listed.length
+      ? { origin: 'probe', fetchedAt: 1, listingNamesConfiguredModel: true, models: listed }
+      : { origin: 'unknown' },
+    catalogRead: 'settled'
+  }
+}
+
+const CLAUDE = models(
+  [
+    ['claude-opus-5-6', 'Opus 5.6'],
+    ['claude-fable-5-2', 'Fable 5.2'],
+    ['claude-sonnet-5-6', 'Sonnet 5.6'],
+    ['claude-haiku-5-5', 'Haiku 5.5'],
+    ['claude-opus-5-5', 'Opus 5.5']
+  ],
+  LEVELS,
+  { supportsFastMode: true }
+)
+const CODEX = models(
+  [
+    ['gpt-6.1-sol', 'GPT-6.1-Sol'],
+    ['gpt-6.1-terra', 'GPT-6.1-Terra'],
+    ['gpt-6-astra', 'GPT-6-Astra'],
+    ['gpt-6-luna', 'GPT-6-Luna']
+  ],
+  LEVELS.slice(0, 4),
+  { serviceTiers: [{ value: 'fast', label: 'Fast' }] }
+)
+const SPEED_TIERS = [
+  { value: 'fast', label: 'Fast', description: '2x speed, increased usage' },
+  {
+    value: 'ultrafast',
+    label: 'Ultrafast',
+    description: 'The fastest available responses for latency-sensitive work.'
+  }
+]
+const OPENCODE = models([
+  ['moonshot/kimi-k3', 'Kimi K3'],
+  ['zai/glm-5.2', 'GLM 5.2'],
+  ['alibaba/qwen-4-coder', 'Qwen 4 Coder'],
+  ['deepseek/v4', 'DeepSeek V4'],
+  ['minimax/m3', 'MiniMax M3']
+])
+const ANTIGRAVITY = models([
+  ['gemini-3.5-pro', 'Gemini 3.5 Pro'],
+  ['gemini-3.5-flash', 'Gemini 3.5 Flash'],
+  ['gemini-3-pro', 'Gemini 3 Pro']
+])
+
+const everyday = (claude: Parameters<typeof entry>[3] = {}): AgentPickerEntry[] => [
+  entry('claude', 'Claude', CLAUDE, claude),
+  entry('claude-agent-teams', 'Claude agent teams', CLAUDE, { surfaces: ['terminal'] }),
+  entry(
+    'codex',
+    'Codex',
+    CODEX.map((model) => (model.isDefault ? { ...model, serviceTiers: SPEED_TIERS } : model)),
+    { surfaces: ['chat'] }
+  ),
+  entry('antigravity', 'Antigravity', ANTIGRAVITY, { surfaces: ['terminal'] }),
+  entry('grok', 'Grok', []),
+  entry('opencode', 'OpenCode', OPENCODE),
+  entry('amp', 'Amp', [], { surfaces: ['terminal'] })
+]
+
+const noop = (): void => {}
+
+function Picker({
+  claude,
+  agent = 'claude',
+  surface
+}: {
+  claude?: Parameters<typeof entry>[3]
+  agent?: TuiAgent
+  surface?: AgentPickerDraft['surface']
+}): React.JSX.Element {
+  const entries = useMemo(() => everyday(claude), [claude])
+  const [pick, setPick] = useState<{
+    agent: TuiAgent | null
+    draft?: AgentPickerDraft
+    bot?: string
+  }>({ agent, draft: surface && { agent, surface, choices: {} } })
+  const bots = ['Triage', 'Release notes', 'Support', 'Changelog', 'Standup'].map(
+    (name, index): AgentPickerChoice => ({
+      id: `bot:${name}`,
+      label: name,
+      icon: <Bot className="size-4" />,
+      searchDetail: 'Bot',
+      leading: index < 2,
+      searchOnly: index >= 2 && pick.bot !== name,
+      checked: pick.bot === name,
+      onSelect: () => setPick({ agent: pick.agent, bot: name })
+    })
+  )
+  return (
+    <div className="flex min-h-[560px] items-start bg-background p-4 pl-80">
+      <AgentLaunchPicker
+        model={{
+          state: 'settled',
+          rows: entries.flatMap((row) => row.rows),
+          detection: {
+            detectedIds: entries.map((row) => row.agent),
+            isLoading: false,
+            isRefreshing: false,
+            detectionFailed: false,
+            needsServerUpdate: false,
+            refresh: async () => []
+          }
+        }}
+        inline="chip"
+        variant="switcher"
+        entries={entries}
+        agent={pick.agent}
+        value={pick.draft}
+        triggerLabel={pick.bot}
+        emptyLabel="Blank Terminal"
+        choices={[
+          ...bots,
+          { id: 'agent-settings', label: 'Agent settings…', icon: <Settings />, onSelect: noop }
+        ]}
+        onSelectBlankTerminal={() => setPick({ agent: null })}
+        onPick={(picked, draft) => setPick({ agent: picked, draft })}
+      />
+    </div>
+  )
+}
+
+const settle = (ms = 250): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+async function open(query?: string): Promise<void> {
+  document
+    .querySelector('[data-agent-launch-picker-trigger]')
+    ?.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+    )
+  await settle(400)
+  const input = document.querySelector<HTMLInputElement>('[cmdk-input]')
+  if (input && query) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, query)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await settle()
+  }
+}
+
+export const home = defineFixture({ width: 960, render: () => <Picker />, interact: () => open() })
+export const searchEffort = defineFixture({
+  width: 960,
+  render: () => <Picker />,
+  interact: () => open('sonet max')
+})
+export const noMatch = defineFixture({
+  width: 960,
+  render: () => <Picker />,
+  interact: () => open('zzzz')
+})
+export const inTerminal = defineFixture({
+  width: 960,
+  render: () => <Picker surface="terminal" />,
+  interact: () => open()
+})
+export const terminalOnly = defineFixture({
+  width: 960,
+  render: () => <Picker agent="antigravity" />,
+  interact: () => open()
+})
+const OVER_SSH = { surfaces: ['terminal' as const], noChat: 'ssh' as const }
+export const chatRefused = defineFixture({
+  width: 960,
+  render: () => <Picker claude={OVER_SSH} />,
+  interact: () => open()
+})
+export const chatOnly = defineFixture({
+  width: 960,
+  render: () => <Picker agent="codex" />,
+  interact: () => open()
+})
+export const noEffort = defineFixture({
+  width: 960,
+  render: () => <Picker agent="opencode" />,
+  interact: () => open()
+})
+async function hover(label: string): Promise<void> {
+  const row = [...document.querySelectorAll('[cmdk-item]')].find((item) =>
+    item.textContent?.startsWith(label)
+  )
+  row?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
+  await settle()
+}
+export const hovered = defineFixture({
+  width: 960,
+  render: () => <Picker />,
+  interact: async () => {
+    await open()
+    await hover('GPT-6.1-Terra')
+  }
+})
+
+export const speedTiers = defineFixture({
+  width: 960,
+  render: () => <Picker agent="codex" />,
+  interact: async () => {
+    await open()
+    document
+      .querySelector('[data-agent-model-setup] button[aria-haspopup="menu"]')
+      ?.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+      )
+    await settle()
+  }
+})
+export const ultracode = defineFixture({
+  width: 960,
+  render: () => <Picker />,
+  interact: async () => {
+    await open()
+    document.querySelector<HTMLElement>('[data-agent-model-setup] [role=switch]')?.click()
+    await settle()
+  }
+})
