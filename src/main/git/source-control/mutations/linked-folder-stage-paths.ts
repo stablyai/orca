@@ -21,6 +21,19 @@ export async function pathsBehindLinkedFolders(
   error: unknown,
   options: GitRuntimeOptions
 ): Promise<Set<string>> {
+  const behind = await findPathsBehindLinkedFolders(worktreePath, filePaths, options)
+  if (behind.size === 0) {
+    throw error
+  }
+  return behind
+}
+
+/** Asks the disk, not Git: Git for Windows takes a junction for a plain folder. */
+export async function findPathsBehindLinkedFolders(
+  worktreePath: string,
+  filePaths: readonly string[],
+  options: GitRuntimeOptions
+): Promise<Set<string>> {
   const { toHostPath } = worktreeHostPaths(worktreePath, options)
   const gitPaths = filePaths.map((filePath) => gitReportedPath(filePath, worktreePath, options))
   const linkedFolders = new Set<string>()
@@ -30,11 +43,7 @@ export async function pathsBehindLinkedFolders(
       linkedFolders.add(folder)
     }
   })
-  const behind = filePaths.filter((_, index) => hasAncestorInSet(gitPaths[index], linkedFolders))
-  if (behind.length === 0) {
-    throw error
-  }
-  return new Set(behind)
+  return new Set(filePaths.filter((_, index) => hasAncestorInSet(gitPaths[index], linkedFolders)))
 }
 
 /** Records the deletions as `git add --all` would; `--cached` leaves the link's target alone. */
