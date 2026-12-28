@@ -19,10 +19,8 @@ export function useComposerAsyncState(
   >
 ) {
   const { initialGitHubWorkItem, initialName, initialRepoId } = groups.composerTargetStore
-  const { selectedRepo, selectedRepoConnectionId } = groups.runtimeTargetSelection
+  const { selectedRepo } = groups.runtimeTargetSelection
   const { initialLinkedWorkItemSeed, name, note, setName } = groups.sourceContextState
-
-  const [setupDecision, setSetupDecision] = useState<'run' | 'skip' | null>(null)
 
   const [creating, setCreating] = useState(false)
 
@@ -98,15 +96,7 @@ export function useComposerAsyncState(
 
   const nameInputRef = useRef<HTMLInputElement | null>(null)
 
-  const selectedRepoConnectionIdRef = useRef(selectedRepoConnectionId)
-
-  useEffect(() => {
-    selectedRepoConnectionIdRef.current = selectedRepoConnectionId
-  }, [selectedRepoConnectionId])
-
   return {
-    setupDecision,
-    setSetupDecision,
     creating,
     setCreating,
     createError,
@@ -124,7 +114,6 @@ export function useComposerAsyncState(
     noteRef,
     smartSourceSelectionRef,
     composerRef,
-    nameInputRef,
-    selectedRepoConnectionIdRef
+    nameInputRef
   }
 }
