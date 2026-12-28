@@ -120,6 +120,11 @@ export class CodexOpenTextItems {
     }
   }
 
+  /** Whether a row with the item's words was saved while it ran. */
+  isPersisted(threadId: string, itemId: string): boolean {
+    return this.threads.get(threadId)?.items.get(itemId)?.persisted === true
+  }
+
   delete(threadId: string, itemId: string): void {
     const thread = this.threads.get(threadId)
     const entry = thread?.items.get(itemId)
