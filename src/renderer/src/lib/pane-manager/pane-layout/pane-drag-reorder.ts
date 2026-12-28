@@ -16,10 +16,7 @@ import { findPaneChildren } from './pane-tree-equalization'
 import { readSplitRatio } from './pane-split-ratio'
 import { snapshotDomTree, type DomTreeNode } from './pane-tree-reconcile-plan'
 import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
-import {
-  moveLeafBeside,
-  SPLIT_RATIO_TOLERANCE
-} from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { moveLeafBeside } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 export type DragReorderState = {
   dragSourcePaneId: number | null
@@ -194,7 +191,7 @@ function applySplitRatios(split: HTMLElement, node: TerminalPaneLayoutNode): voi
     return
   }
   const ratio = node.ratio ?? 0.5
-  if (Math.abs(readSplitRatio(first, second) - ratio) > SPLIT_RATIO_TOLERANCE) {
+  if (readSplitRatio(first, second) !== ratio) {
     first.style.flex = `${ratio} 1 0%`
     second.style.flex = `${1 - ratio} 1 0%`
   }

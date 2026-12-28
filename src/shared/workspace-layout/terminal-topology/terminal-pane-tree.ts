@@ -230,11 +230,12 @@ export function moveLeafBeside(
       return { node: resized, size: 0 }
     }
     const total = first.size + second.size
-    const share = first.size / total
+    // Fine enough that no pane shifts, coarse enough to drop float noise.
+    const share = Math.round((first.size / total) * 1e6) / 1e6
     delete resized.ratio
-    if (Math.abs(share - 0.5) > SPLIT_RATIO_TOLERANCE) {
+    if (share !== 0.5) {
       // Readers take 0 and 1 for a missing ratio.
-      resized.ratio = Math.min(0.999, Math.max(0.001, Math.round(share * 1000) / 1000))
+      resized.ratio = Math.min(0.999, Math.max(0.001, share))
     }
     return { node: resized, size: total }
   }
