@@ -1,6 +1,6 @@
-import type { BotChatWorkspaceLink } from './bot-chat-tree'
+import type { BotChatWorkspaceLink } from './chat-tree/bot-chat-tree'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
-import { botWorkspaceHostKey } from './bot-workspace-chats'
+import { botWorkspaceHostKey } from './workspaces/bot-workspace-chats'
 
 export type BotSidebarWorkspaceLinkIdentity = {
   id: string

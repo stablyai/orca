@@ -1,24 +1,25 @@
-import { readBotConversationActsFor } from '../../../bots/bot-conversation-acts-for'
+import { readBotConversationActsFor } from '../../../bots/access/bot-conversation-acts-for'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
-import { itemsWriter } from './bots-items-caller'
-import { readBotWriteTurn } from './bot-write-turn'
-import { turnActsForOwner } from '../../../bots/bot-request-asker'
+import { itemsWriter } from './bots/items/items-caller'
+import { readBotWriteTurn } from './bots/access/write-turn'
+import { turnActsForOwner } from '../../../bots/access/bot-request-asker'
 import { parseExactWorktreeIdSelector } from '../../workspaces/catalog/runtime-worktree-selection'
-import { readBotChatTreeParts, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
+import { readBotChatTreeParts, runtimeBotChatTreeHost } from '../../../bots/chat-tree/bot-chat-tree-host'
 import {
   isProjectChat,
   linkableProjectRoot,
   removeChatWorkspaceLink,
   saveChatWorkspaceLink
 } from '../../../bots/bot-chat-workspace-links'
-import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/chats/bot-chat-row'
 import { BotChatLinkWorkspace } from '../../../../shared/rpc-contract/bots-params'
-import { namedOrCallerBot } from './bots-caller-bot'
+import { namedOrCallerBot } from './bots/access/caller-bot'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 
 export const LINK_WORKSPACE = defineMethod({
   name: 'bots.chats.linkWorkspace',
   ...notShared('workspace'),
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotChatLinkWorkspace,
   handler: async (params, context) => {
     const { runtime } = context
@@ -61,7 +62,7 @@ export const LINK_WORKSPACE = defineMethod({
       if (!chat || !isProjectChat(chat, readBotConversationActsFor(runtime, chatId))) {
         throw new InvalidArgumentError("Choose an open chat belonging to this bot's owner.")
       }
-      const roots = await runtime.listLocalProjectWorktrees(target.repoId)
+      const roots = await runtime.parts.catalog.listLocalProjectWorktrees(target.repoId)
       const workspace = roots.find((row) => row.id === target.id && linkableProjectRoot(row))
       if (!workspace?.instanceId) {
         throw new InvalidArgumentError('Choose a visible project workspace root on this host.')

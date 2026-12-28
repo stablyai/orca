@@ -92,7 +92,7 @@ export const BOT_WORK_KINDS: readonly BotChangeKind[] = [
 /** Every view of one bot: its work, and its tools and sign-ins. */
 export const BOT_VIEW_KINDS: readonly BotChangeKind[] = [...BOT_WORK_KINDS, 'settings']
 
-export const BOT_CATALOG_CHANGE_KINDS: readonly BotChangeKind[] = ['bot', 'automations', 'settings']
+export const BOT_CATALOG_CHANGE_KINDS: readonly BotChangeKind[] = ['bot', 'automations', 'settings', 'workspaceLinks']
 export const BOT_PURPOSES_CHANGE_KINDS: readonly BotChangeKind[] = ['bot', 'settings']
 
 export const doesBotNoticeAffectCatalog = (scope: BotChangeScope | undefined): boolean =>

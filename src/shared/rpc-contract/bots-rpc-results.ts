@@ -85,6 +85,7 @@ export type BotRpcResults = {
   'bots.chat.open': { sessionId: string }
   'bots.chat.reset': { sessionId: string }
   'bots.chats': { bot: string; chats: BotChatRow[] }
+  'bots.chats.linkWorkspace': { workspaceId: string; chatId: string; changed: boolean }
   'bots.chats.close': { bot: string; chats: BotChatCloseOutcome[] }
   'bots.chats.open': {
     bot: string

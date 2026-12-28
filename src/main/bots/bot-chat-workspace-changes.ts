@@ -1,4 +1,4 @@
-import type { BotChatWorkspaceLink } from '../../shared/bots/bot-chat-tree'
+import type { BotChatWorkspaceLink } from '../../shared/bots/chat-tree/bot-chat-tree'
 import {
   parseWorkspaceKey,
   worktreeWorkspaceKey

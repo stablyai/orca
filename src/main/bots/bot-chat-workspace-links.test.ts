@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { makeTestBot } from '../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
 import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
 import { createStore, makeRepo } from '../persistence/persistence-test-harness'
 import {
@@ -12,7 +12,7 @@ import {
 import { getRuntimeFolderWorkspaceInstanceId } from '../runtime/workspaces/catalog/runtime-folder-workspace'
 import { saveChatWorkspaceLink } from './bot-chat-workspace-links'
 import { watchLinkedBotWorkspaces } from './bot-chat-workspace-changes'
-import { readSharedBotChatTreeParts } from './bot-chat-tree-host'
+import { readSharedBotChatTreeParts } from './chat-tree/bot-chat-tree-host'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { resolveOrcaSessionParty } from '../runtime/orchestration/addressing/orchestration-party'
 import { BOT_RPC_METHODS } from '../runtime/rpc/methods/bot-rpc-methods'

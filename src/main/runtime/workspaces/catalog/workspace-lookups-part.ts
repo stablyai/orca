@@ -1,5 +1,5 @@
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import { getRepoSshConnectionId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoSshConnectionId, isRepoOnCatalogHost, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '#shared/repository/repo-types'
@@ -16,6 +16,7 @@ import { HostedReviewCheckouts } from '../source-control/hosted-review-checkouts
 import { WorkspaceAgentEnvironment } from '../startup/workspace-agent-environment'
 import { WorkspaceSelectorLookup } from '../workspace-selector-lookup'
 import { ExplicitWorktreeIds } from './explicit-worktree-ids'
+import { localProjectWorkspaceRoots } from './local-project-workspace-roots'
 import { managedFolderWorkspace } from './managed-folder-workspace'
 import { managedWorktreeDetails } from './managed-worktree-details'
 import { RepoWorktreeScans } from './repo-worktree-scans'
@@ -187,6 +188,16 @@ export class WorkspaceLookupsPart implements Lookups {
     sourceDefaultsSupported = true
   ) {
     return this.managedWorktreeQueries.list(repoSelector, limit, sourceDefaultsSupported)
+  }
+
+  async listLocalProjectWorktrees(repoId: string) {
+    const { store } = this.deps.host
+    const repos = runtimeVisibleRepos(store).filter((repo) => repo.id === repoId && isRepoOnCatalogHost(repo))
+    if (repos.length !== 1) {
+      return []
+    }
+    const detected = await this.listDetectedWorktreesForResolvedRepo(repos[0]!)
+    return detected.authoritative ? localProjectWorkspaceRoots(store, repoId, detected.worktrees) : []
   }
 
   async listDetectedManagedWorktrees(
