@@ -10,7 +10,7 @@ export type MarkdownCarouselImage = {
 const SLIDE_SEPARATOR_PATTERN = /^<!--\s*slide\s*-->$/i
 const CAROUSEL_CLASS_PATTERN = /(?:^|\s)language-carousel(?:\s|$)/i
 const SAFE_IMAGE_SCHEME_PATTERN = /^(?:https?|file):/i
-const NATIVE_WINDOWS_PATH = /^(?:[A-Za-z]:\\|\\\\)/
+const NATIVE_WINDOWS_PATH = /^(?:[A-Za-z]:\\|\\\\)(?!\\)/
 const PARENTHESIZED_WINDOWS_FOLDER = /\\\([^()<>/\\\s]+\)(?=[/\\])/y
 const OPTIONAL_LINE_SPACE_PATTERN = /[ \t]*(?:\r\n?|\n)?[ \t]*/y
 const MARKDOWN_ESCAPE_OR_ENTITY_PATTERN =
@@ -156,7 +156,7 @@ function parseImageDestination(
     return null
   }
 
-  const nativeWindows = NATIVE_WINDOWS_PATH.test(slide.slice(start, start + 3))
+  const nativeWindows = NATIVE_WINDOWS_PATH.test(slide.slice(start, start + 4))
   let parenDepth = 0
   let index = start
   while (index < slide.length) {

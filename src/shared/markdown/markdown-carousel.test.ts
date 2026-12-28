@@ -28,6 +28,22 @@ describe('markdown-carousel', () => {
     ])
   })
 
+  it('decodes Markdown escapes in filenames under escaped Windows drive and UNC roots', () => {
+    const source = [
+      String.raw`![Drive underscore](C:\\repo\\a\_b.png)`,
+      String.raw`![Drive dot](C:\\repo\\a\.png)`,
+      String.raw`![UNC underscore](\\\\server\\share\\a\_b.png)`,
+      String.raw`![UNC dot](\\\\server\\share\\a\.png)`
+    ].join('\n<!-- slide -->\n')
+
+    expect(parseMarkdownImageCarousel(source)).toEqual([
+      { alt: 'Drive underscore', src: String.raw`C:\repo\a_b.png` },
+      { alt: 'Drive dot', src: String.raw`C:\repo\a.png` },
+      { alt: 'UNC underscore', src: String.raw`\\server\share\a_b.png` },
+      { alt: 'UNC dot', src: String.raw`\\server\share\a.png` }
+    ])
+  })
+
   it('distinguishes Windows route groups from Markdown escapes in image names', () => {
     const source = [
       String.raw`![Route](C:\repo\app\(auth)\logo.png)`,
