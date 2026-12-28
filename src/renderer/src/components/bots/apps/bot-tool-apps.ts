@@ -4,7 +4,10 @@ import {
   botToolAppsOf,
   type BotToolApp
 } from '../../../../../shared/bots/connectors/bot-connector-entries'
+import { botMcpAppUrlTag, botToolOfApp } from '#shared/bots/connectors/bot-mcp-apps'
 import type { BotToolsView } from '../tools/bot-tool-checks'
+import type { BotDirectApp } from './bot-app-catalog'
+import type { DirectRow } from './BotAppsRows'
 
 export type { BotToolApp }
 
@@ -15,4 +18,20 @@ export function botToolApps(view: BotToolsView): BotToolApp[] {
     return NO_APPS
   }
   return botToolAppsOf(view.tools.own, view.problems)
+}
+
+/** A listed app's row in Add to <bot>, with the bot's tool for it when it has one. */
+export function mcpAppRow(
+  app: Extract<BotDirectApp, { route: 'mcp' }>,
+  toolApps: readonly BotToolApp[]
+): DirectRow {
+  const tool = botToolOfApp(toolApps, app.id)
+  const tag = tool && botMcpAppUrlTag(app, tool.detail)
+  return {
+    app,
+    name: app.name,
+    added: tool !== undefined,
+    tag: tag ?? undefined,
+    savedAs: tool?.name
+  }
 }

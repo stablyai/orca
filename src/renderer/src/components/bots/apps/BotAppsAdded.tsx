@@ -24,6 +24,8 @@ type AddedApp = {
   key: string
   name: string
   line: string
+  /** Found by it too: the name the user gave a listed app, which its row doesn't show. */
+  savedAs?: string
   logo: (size: 'sm' | 'catalog') => React.ReactNode
   direct?: DirectRow
   viaComposio?: boolean
@@ -38,6 +40,7 @@ function useAddedApps({ direct, byUrl, webhooks, composio }: BotAddedSources): A
       key: `direct:${row.name}`,
       name: row.name,
       line: directAppLine(row.app),
+      savedAs: 'savedAs' in row ? row.savedAs : undefined,
       logo: (size) => (
         <BotAppBrandLogo app={'connector' in row ? row.connector : row.app} size={size} />
       ),
@@ -171,7 +174,9 @@ export function BotAppsAddedList({
   empty: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const apps = useAddedApps(sources).filter((app) => matchesAppQuery(query, app.name, app.line))
+  const apps = useAddedApps(sources).filter(({ name, line, savedAs = '' }) =>
+    matchesAppQuery(query, name, line, savedAs, botToolTitle(savedAs))
+  )
   if (apps.length === 0) {
     return <>{empty}</>
   }

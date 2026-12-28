@@ -43,8 +43,8 @@ import { BotAppsList } from './BotAppsList'
 import { AppsCatalogFrame } from './AppsCatalogFrame'
 import type { ConnectorSetupOptions } from '../connectors/ConnectorSetupDialogs'
 import { BotAppsNoMatch, DirectAppRow, useCustomApps, type DirectRow } from './BotAppsRows'
-import { botMcpAppUrlTag, botToolOfApp } from '../../../../../shared/bots/connectors/bot-mcp-apps'
-import { botToolApps } from './bot-tool-apps'
+import { botToolOfApp } from '../../../../../shared/bots/connectors/bot-mcp-apps'
+import { botToolApps, mcpAppRow } from './bot-tool-apps'
 import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 
 /** Where Add leads when it isn't Orca's own connector setup, which opens in its own dialog. */
@@ -106,9 +106,7 @@ export function BotAppsCatalog({
   // A connector shows once it can be added or when the bot already has it.
   const direct: DirectRow[] = DIRECT_APPS.flatMap((app): DirectRow[] => {
     if (app.route === 'mcp') {
-      const tool = botToolOfApp(toolApps, app.id)
-      const tag = tool && botMcpAppUrlTag(app, tool.detail)
-      return [{ app, name: app.name, added: tool !== undefined, tag: tag ?? undefined }]
+      return [mcpAppRow(app, toolApps)]
     }
     const connector = state.catalog.find((entry) => entry.id === app.connector)
     if (!connector) {
