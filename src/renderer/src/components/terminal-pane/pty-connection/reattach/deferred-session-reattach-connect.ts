@@ -226,6 +226,7 @@ function connectDeferredSessionReattach(
       }
       // The terminal service keeps the shell. The reconnect pass needs its saved ID.
       if (!result && backendUnavailable) {
+        session.terminalRecoveryInstance.markReattachInterrupted()
         await abandonPendingSerializer()
         session.settlePaneAttachAttempt('failed')
         return NOT_REOPENED
@@ -293,13 +294,15 @@ function connectDeferredSessionReattach(
       }
     })
     .catch(async (err): Promise<HeldPaneReopenOutcome> => {
+      if (isCurrentReattach() && isBackendUnavailableError(err)) {
+        session.terminalRecoveryInstance.markReattachInterrupted()
+        session.settlePaneAttachAttempt('failed')
+        await abandonPendingSerializer()
+        return NOT_REOPENED
+      }
       await abandonPendingSerializer()
       const message = errorMessage(err)
       if (!isCurrentReattach()) {
-        return NOT_REOPENED
-      }
-      if (isBackendUnavailableError(err)) {
-        session.settlePaneAttachAttempt('failed')
         return NOT_REOPENED
       }
       if (
