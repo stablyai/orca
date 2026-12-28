@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
 import type {
+  WorkspaceSleepHost,
   WorkspaceSleepNotice,
   WorkspaceSleepTarget
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
@@ -259,6 +260,49 @@ describe('WorkspaceSleepCoordinator admission', () => {
     expect(partial.failure).toBe('timed out')
     expect(partial.unstoppedHosts).toEqual([env('offline')])
     expect(notices.at(-1)).toMatchObject({ slept: false, stoppedHosts: [self, env('env-1')] })
+  })
+
+  it('leaves the chats of a replaced checkout alone, and only those', async () => {
+    load.resolve()
+    const { sleepWorkspace } = await import('./workspace-sleep-execution')
+    const asked: string[] = []
+    const refuse = async () => {
+      throw new Error('workspace_replaced')
+    }
+    const sleepWith = (twin: WorkspaceSleepHost, chatHosts: WorkspaceSleepHost[]) =>
+      sleepWorkspace(
+        {
+          notify: () => {},
+          sleepOwnTerminals: async (_id, hostId) =>
+            hostId === 'ssh:box'
+              ? refuse()
+              : { stopped: 0, stoppedPtyIds: [], livePtyIds: [], postStopVerified: true },
+          callEnvironment: () => async (method) => {
+            asked.push(method)
+            return refuse()
+          },
+          stopOwnChats: async () => {
+            asked.push('own chats')
+            return { stoppedSessionIds: [] }
+          },
+          suspendVm: null,
+          vmWakeSettled: async () => {},
+          ownRecords: () => [],
+          watchReopen: () => () => false
+        },
+        { worktreeId: A, terminalHost: self, twinTerminalHosts: [twin], chatHosts },
+        true,
+        { chatsSettled: () => {}, batchChatsSettled: Promise.resolve() },
+        () => false
+      )
+
+    const server = { kind: 'environment' as const, environmentId: 'env-1', instanceId: 'old' }
+    await sleepWith(server, [self, server])
+    expect(asked).toEqual(['terminal.sleep', 'own chats'])
+
+    asked.length = 0
+    await sleepWith({ ...self, hostId: 'ssh:box', instanceId: 'old' }, [self])
+    expect(asked).toEqual(['own chats'])
   })
 
   it('always ends a sleep it started, so the window lets go of the panes', async () => {

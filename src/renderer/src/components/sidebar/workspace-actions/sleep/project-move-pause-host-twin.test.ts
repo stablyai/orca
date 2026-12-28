@@ -173,6 +173,39 @@ it('leaves out a selected copy removed meanwhile, and sleeps the rest', () => {
   ])
 })
 
+it('keeps out a removed copy, and still names the last checkout, when it asks more than once', () => {
+  const sleep = captureSleeps()
+  const local1: Worktree = { ...worktree, hostId: 'local' }
+  const list = (...rows: Worktree[]) => useAppStore.setState({ worktreesByRepo: { p1b: rows } })
+  useAppStore.setState({
+    repos: [
+      local,
+      ...['env-1', 'env-2'].map((id) => ({
+        ...local,
+        executionHostId: toRuntimeExecutionHostId(id)
+      }))
+    ]
+  })
+  list(local1, { ...paired('env-1'), instanceId: 'old' })
+  sleepWorktrees([local1])
+  list({ ...paired('env-1'), instanceId: 'new' })
+  expect(confirmDialog()).toEqual(['runtime:env-1'])
+  list({ ...paired('env-1'), instanceId: 'new' }, paired('env-2'))
+  confirmDialog()
+  expect(sleep).not.toHaveBeenCalled()
+  list({ ...paired('env-1'), instanceId: 'new' })
+  confirmDialog()
+
+  expect(sleep.mock.calls[0][0].targets).toEqual([
+    {
+      worktreeId: WT,
+      terminalHost: { ...environment('env-1'), instanceId: 'new' },
+      twinTerminalHosts: [],
+      chatHosts: [environment('env-1')]
+    }
+  ])
+})
+
 it('does not take a page this desktop shows for a local copy of a paired folder', () => {
   const sleep = captureSleeps()
   const id = 'folder:f1'

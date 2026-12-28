@@ -42,6 +42,8 @@ export type WorkspaceSleepPlan = {
   /** Workspaces with a copy whose terminals no known host answers for. */
   refusals: { worktreeId: string; refused: string }[]
   copies: SleepCopy[]
+  /** The copies of this and every earlier plan of the same Sleep, so a removed one stays known. */
+  seen: SleepCopy[]
 }
 
 /** Why the fallback: an unstamped row is this app's copy, as the listing and the purge read it. */
@@ -165,15 +167,15 @@ export function planWorkspaceSleep(
   for (const { worktreeId, hostId } of selectedCopies(selections)) {
     selectedHosts.set(worktreeId, (selectedHosts.get(worktreeId) ?? new Set()).add(hostId))
   }
-  const plan: WorkspaceSleepPlan = { targets: [], refusals: [], copies: [] }
+  const plan: WorkspaceSleepPlan = { targets: [], refusals: [], copies: [], seen: [] }
   for (const [worktreeId, selected] of selectedHosts) {
-    const agreed = confirmed?.copies.filter((copy) => copy.worktreeId === worktreeId) ?? []
+    const seen = confirmed?.seen.filter((copy) => copy.worktreeId === worktreeId) ?? []
     const listed = new Set(workspacePublishingHosts(state, worktreeId))
     // Why only beside a listed copy: a host that lists nothing at all may just be unreachable.
     const removed = (host: ExecutionHostId): boolean =>
       listed.size > 0 &&
       !listed.has(host) &&
-      agreed.some((copy) => copy.hostId === host && copy.listed)
+      seen.some((copy) => copy.hostId === host && copy.listed)
     const hosts = [
       ...[...selected].filter((host) => !removed(host)),
       ...workspaceOtherCopyHosts(state, worktreeId, selected).sort()
@@ -184,13 +186,15 @@ export function planWorkspaceSleep(
       listed: listed.has(hostId),
       ...instanceOf(state, worktreeId, hostId)
     }))
-    const target = workspaceSleepTarget(state, worktreeId, copies, agreed.length > 1)
+    const hadTwins = new Set(seen.map(({ hostId }) => hostId)).size > 1
+    const target = workspaceSleepTarget(state, worktreeId, copies, hadTwins)
     if ('refused' in target) {
       plan.refusals.push({ worktreeId, refused: target.refused })
     } else {
       plan.targets.push(target)
     }
     plan.copies.push(...copies)
+    plan.seen.push(...seen, ...copies)
   }
   return plan
 }
