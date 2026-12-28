@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare folder import checks using disk and a shared snapshot
+run-name: Compare native and type-aware Oxlint passes
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare folder imports and verify diagnostics
+    name: Check rule parity and compare three lint workloads
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -25,21 +25,22 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: ee25cf936c8976bcb5e11e7f784b65c680631dc5
-          fetch-depth: 4
+          ref: 37d00f7b010ace86ddb168600491fa4b7d54d3e1
+          fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Check edits during scans, moves and index stages, then compare both modes
+      - name: Check diagnostics, compiler group selection and performance
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = ee25cf936c8976bcb5e11e7f784b65c680631dc5
+          test "$(git rev-parse HEAD)" = 37d00f7b010ace86ddb168600491fa4b7d54d3e1
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          export RUNDIR="$RUNNER_TEMP/cycles"
-          mkdir -p "$RUNDIR"
+          export RUNDIR="$RUNNER_TEMP/lint"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=grep.threads GIT_CONFIG_VALUE_0=2
+          mkdir -p "$RUNDIR/prior"
           cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
           from pathlib import Path
@@ -65,12 +66,15 @@ jobs:
           # Capture esbuild CPU even if the client exits before its service is reaped.
           assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
           kind,label=sys.argv[1:3]
-          peak=0
+          peak=0;syscr=0
           t=time.monotonic()
           proc=subprocess.Popen(sys.argv[3:])
           while proc.poll() is None:
               peak=max(peak,tree_pss(proc.pid))
-              time.sleep(.015)
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.024)
           while True:
               try:os.wait()
               except ChildProcessError:break
@@ -78,287 +82,202 @@ jobs:
           if proc.returncode:sys.exit(proc.returncode)
           r=resource.getrusage(resource.RUSAGE_CHILDREN)
           assert peak>0
-          row=dict(kind=kind,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
+          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
           cat > "$RUNDIR/report.py" <<'PROBE'
+          import json,os,statistics
           from pathlib import Path
-          import os,json,statistics
           d=Path(os.environ['RUNDIR'])
-          rows=[json.loads(row)for row in (d/'metrics').read_text().splitlines()]
-          assert len(rows)==8
-          out=['### Folder cycle scan on one runner','','| File source | Version | Elapsed s | CPU s | Peak tree MiB | Max RSS MiB |','|---|---|---:|---:|---:|---:|']
-          for kind in ['snap','direct']:
-           summary={}
-           for version in ['before','after']:
-            group=[r for r in rows if r['kind']==kind and r['label'].startswith(version)]
-            assert len(group)==2
-            metrics={k:statistics.median(r[k]for r in group)for k in ['wall','cpu','pss','rss']}
-            summary[version]=metrics
-            out.append(f"| {kind} | {version} | {metrics['wall']:.3f} | {metrics['cpu']:.3f} | {metrics['pss']:.1f} | {metrics['rss']:.1f} |")
-           for k in ['cpu','wall','pss']:
-            assert summary['after'][k]<summary['before'][k],(k,summary)
-          out+=['','The same two CPUs ran both versions in ABBA order. Each cell is the median of two runs. Both snapshot and direct reads returned exactly the same diagnostics, checked against the same parent. Snapshot creation happens once before timing. Peak tree samples include proportional anonymous memory, shared memory and swap.','']
-          text='\n'.join(out)
-          print(text)
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(text+'\n')
+          out=['### Oxlint passes on the same two CPUs','','| Case | Version | Wall s | CPU s | Peak tree MiB | Max RSS MiB |','|---|---|---:|---:|---:|---:|']
+          for sample,kind in [('native','plugins'),('current','type'),('js','type')]:
+           data=[json.loads(row) for row in (d/('metrics-'+sample)).read_text().splitlines()]
+           before=(d/f'prior-{kind}-{sample}.diag').read_bytes()
+           after=(d/f'modified-{kind}-{sample}.diag').read_bytes()
+           assert before==after
+           if sample!='current':assert len(before.splitlines())>0
+           print('PASS',sample,'matching',len(before.splitlines()),'diagnostics, including codes, severities, messages and spans')
+           for label in ['prior','modified']:
+            subset=[r for r in data if r['kind']==kind and r['label']==label]
+            assert len(subset)==2
+            m={k:statistics.median(r[k]for r in subset)for k in ['wall','cpu','pss','rss']}
+            out.append(f"| {sample} | {label} | {m['wall']:.3f} | {m['cpu']:.3f} | {m['pss']:.1f} | {m['rss']:.1f} |")
+          out+=['','The native case exercises the three Oxlint configurations against temporary files covering casts, unassigned imports, a11y, Vitest, fixtures and suppression comments. The current case runs the type-aware pass on five existing development scripts. The js case checks two allowJs scripts, one CJS and one ESM, with known diagnostics. All timings include loading the changed-code checker and the selected Oxlint passes. GitHub-hosted Linux reproducing the local development path for the type-aware pass, with CI and opt-out fallbacks checked separately. Measurements alternate before, after, after, before. Peaks are sampled anonymous, shared and swap PSS across each process tree.']
+          text='\n'.join(out)+'\n';print(text)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(text)
           PROBE
-          cat > "$RUNDIR/compare.mjs" <<'PROBE'
-          import { resolve } from 'node:path'
-          import { pathToFileURL } from 'node:url'
-          import { spawnSync } from 'node:child_process'
-          import { deepStrictEqual, ok } from 'node:assert'
-          import { readFileSync } from 'node:fs'
-          import { availableParallelism } from 'node:os'
-          const d=process.env.RUNDIR
-          const root=process.cwd()
-          const tsa=resolve('config/scripts/static-analysis')
-          const filename=resolve(tsa,'process-boundaries/check-folder-cycle-ratchet.mjs')
-          const {createTreeSnapshot}=await import(pathToFileURL(resolve(tsa,'tree-snapshot/tree-snapshot.mjs')))
-          const {listTrackedFiles}=await import(pathToFileURL(resolve(tsa,'ratchet-baseline/ratchet-baseline.mjs')))
-          ok(availableParallelism()<=2)
-          const files=listTrackedFiles(root,[])
-          const env=await createTreeSnapshot(root,files)
-          console.log(files.length,'tracked paths')
-          const results=new Map()
-          for (const mode of ['snap','direct']) {
-            const orders = process.env.STUDY_LOCAL_RUN?['before','after']:['before','after','after','before']
-            for(const [index,version] of orders.entries()){
-              const label=version+'-'+mode+'-'+index
-              const result=spawnSync('python3',[d+'/meter.py',mode,label,process.execPath,'--import',d+'/load.mjs',filename],{encoding:'utf8',env:{...process.env,VERSION:version,...mode==='snap'?env:{}}})
-              if(result.status!==0)throw Error(result.stderr+' '+result.stdout)
-              const out=result.stdout.split('\n').filter(l=>!l.startsWith("{'kind':"))
-              if(!results.has(mode))results.set(mode,out)
-              deepStrictEqual(out,results.get(mode))
-              if(index===0)console.log(out.join('\n').trim())
-              console.log(result.stdout.split('\n').find(l=>l.startsWith("{'kind':")))
-            }
-          }
-          deepStrictEqual(results.get('snap'),results.get('direct'))
-          console.log("PASS all folder results identical")
-          PROBE
-          cat > "$RUNDIR/load.mjs" <<'PROBE'
+          cat > "$RUNDIR/scan.mjs" <<'PROBE'
           import {registerHooks} from 'node:module'
+          import {readFileSync,writeFileSync} from 'node:fs'
+          import {basename,resolve,join} from 'node:path'
           import {pathToFileURL} from 'node:url'
-          import {resolve} from 'node:path'
-          import {readFileSync} from 'node:fs'
-          const root='config/scripts/static-analysis'
-          const files=new Map(['process-boundaries/check-folder-cycle-ratchet.mjs','ratchet-baseline/ratchet-baseline.mjs','tree-snapshot/tree-snapshot.mjs'].map((name,i)=>[pathToFileURL(resolve(root,name)).href,['folder-old','baseline14-old','tree-old'][i]+'.mjs']))
-          registerHooks({load(url,ctx,next) {
-           const file=files.get(url)
-           if(!file)return next(url,ctx)
-           const path=process.env.VERSION==='before'?process.env.RUNDIR+'/'+file:new URL(url)
-           return {shortCircuit:true,format:'module',source:readFileSync(path,'utf8')}
-          }})
-          PROBE
-          cat > "$RUNDIR/proof.mjs" <<'PROBE'
-          import {pathToFileURL} from 'node:url'
-          import path from 'node:path'
-          import {execFileSync} from 'node:child_process'
-          import fs from 'node:fs'
-          import {registerHooks} from 'node:module'
           import assert from 'node:assert/strict'
-          const s=process.env.STUDY
-          const cwd=process.cwd()
-          const script=path.resolve('config/scripts/static-analysis/process-boundaries/check-folder-cycle-ratchet.mjs')
-          const main=pathToFileURL(script)
-          const oldBaseline=pathToFileURL(path.resolve('config/scripts/static-analysis/ratchet-baseline/ratchet-baseline.mjs'))
-          const oldTree=pathToFileURL(path.resolve('config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs'))
-          const oldSources=pathToFileURL(path.resolve('config/scripts/git/pr-diff-base/changed-sources.mjs'))
-          const loader=registerHooks({load(url,cx,next){
-           if(url===main.href+'?old')return {format:'module',source:fs.readFileSync(s+'/folder-old.mjs','utf8').replace('ratchet-baseline.mjs','ratchet-baseline.mjs?old').replace('changed-sources.mjs','changed-sources.mjs?old'),shortCircuit:true}
-           if(url===oldBaseline.href+'?old')return {format:'module',source:fs.readFileSync(s+'/baseline14-old.mjs','utf8').replace('tree-snapshot.mjs','tree-snapshot.mjs?old'),shortCircuit:true}
-           if(url===oldTree.href+'?old')return {format:'module',source:fs.readFileSync(s+'/tree-old.mjs','utf8'),shortCircuit:true}
-           if(url===oldSources.href+'?old')return {format:'module',source:fs.readFileSync(s+'/changed14-old.mjs','utf8'),shortCircuit:true}
-           return next(url,cx)
+          import {hash} from 'node:crypto'
+          const d=process.env.RUNDIR
+          const [mode,kind,sample]=process.argv.slice(2)
+          const q=resolve('config/scripts/preflight/changed-checks/check-changed-code-quality.mjs')
+          const lint=resolve('config/scripts/static-analysis/type-aware-lint/narrow-type-aware-projects.mjs')
+          const sources=new Map([q,lint].map(path=>[pathToFileURL(path).href,path]))
+          const hooks=registerHooks({load(url,ctx,next){
+           const path=sources.get(url)
+           if(!path)return next(url,ctx)
+           const file=mode==='prior'?join(d,'prior',basename(path)):path
+           const source=readFileSync(file,'utf8')+(path===q?'\nexport {runOxlintScan};\n':'')
+           return {format:'module',source,shortCircuit:true}
           }})
-          const before=await import(main.href+'?old')
-          const originalTree=await import(oldTree.href+'?old')
-          const originalBaseline=await import(oldBaseline.href+'?old')
-          loader.deregister()
-          const after=await import(main.href)
-          const {readTrackedSources,listTrackedFiles,trackedSourceEntries}=await import(oldBaseline)
-          const {createTreeSnapshot,openTreeSnapshot}=await import(path.resolve('config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs'))
-          const root=fs.mkdtempSync(path.join(process.env.TMPDIR,'folder-parity-'))
-          const git=(...args)=>execFileSync('git',args,{cwd:root,env:{...process.env,GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1',GIT_AUTHOR_NAME:'Fixtures',GIT_AUTHOR_EMAIL:'fixtures@example.invalid',GIT_COMMITTER_NAME:'Fixtures',GIT_COMMITTER_EMAIL:'fixtures@example.invalid'},encoding:'utf8'}).trim()
-          const write=(file,txt)=>{fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});fs.writeFileSync(path.join(root,file),txt)}
-          const content=(file)=>fs.readFileSync(path.join(root,file),'utf8')
-          const capture=(mod)=>{
-            const saved={log:console.log,error:console.error},out=[]
-            try{
-             console.log=(...p)=>out.push(['log',...p])
-             console.error=(...p)=>out.push(['error',...p])
-             return {exit:mod.main(root),out}
-            }finally{Object.assign(console,saved)}
+          const m=await import(q)
+          const {typeAwareScanGroups}=await import(lint)
+          hooks.deregister()
+          const files=JSON.parse(readFileSync(join(d,'samples.json')))[sample]
+          const root=process.cwd()
+          const scans=m.OXLINT_SCANS
+          const typed=scans.find(s=>s.args.includes('--type-aware'))
+          const focus=scans.filter(s=>['side-effect imports','focused plugins','casting code quality','casts, imports and focused plugins'].includes(s.label))
+          assert.equal(focus.length,mode==='prior'?3:1)
+          assert(files.length>0&&files.length<40)
+          const env={...process.env}
+          delete env.CI
+          delete env.ORCA_NARROW_TYPE_AWARE_LINT
+          for(const override of [{...env,CI:'1'},{...env,ORCA_NARROW_TYPE_AWARE_LINT:'0'}])assert.deepEqual(typeAwareScanGroups(root,files,override),[{files,env:override}])
+          const items=kind==='type'?typeAwareScanGroups(root,files,env).map(obj=>({...obj,scan:typed})):focus.map(scan=>({scan,files}))
+          const found=[]
+          for(const group of items){
+           const out=m.runOxlintScan(root,group.scan,group.files,root,group.env)
+           console.log(mode,kind,group.scan.label,group.files.length,group.env?.ORCA_TSGOLINT_OVERRIDES?'narrow':'full',out.length)
+           for(const entry of out)found.push(JSON.stringify(entry))
           }
-          let count=0
-          async function check(key,exit,pattern){
-           delete process.env.ORCA_RATCHET_TREE_SNAPSHOT
-           const files=listTrackedFiles(root,['src'])
-           const all=readTrackedSources(root,['src'])
-           const expected=capture(before)
-           assert.equal(expected.exit,exit,key+JSON.stringify(expected.out))
-           if(pattern)assert.match(JSON.stringify(expected.out),pattern,key)
-           for(const mode of ['direct','snapshot']){
-            if(mode==='snapshot')Object.assign(process.env,await createTreeSnapshot(root,files))
-            const actual=capture(after)
-            assert.deepEqual(actual,expected,key+' '+mode)
-            assert.deepEqual([...originalBaseline.readTrackedSources(root,['src'])],[...all])
-            if(mode==='snapshot'){
-             const input=[...files].reverse().concat(files[0],files.at(-1),'none')
-             const lhs=originalTree.openTreeSnapshot(root)
-             const rhs=openTreeSnapshot(root)
-             assert.equal(openTreeSnapshot(cwd),null);const {read}=rhs;assert.deepEqual([...read(files)],[...all])
-             for(const needles of [undefined,[],['🚩','import'],['beta','require'],['missing'],['']]){
-               assert.deepEqual([...lhs.read(input,needles)],[...rhs.read(input,needles)])
-             }
-             const fd=()=>process.platform==='linux'?fs.readdirSync('/proc/self/fd').length:0
-             const c=fd()
-             for(const step of ['return','throw','break']){
-              if(step==='break'){for(const entry of trackedSourceEntries(root,['src'])){assert(entry);break};continue}
-              const iter=trackedSourceEntries(root,['src'])
-              assert(!iter.next().done)
-              if(step==='throw')assert.throws(()=>iter.throw(new Error('stop')),/stop/)
-              else iter.return()
-             }
-             assert.equal(c,fd())
-            }
-            assert.deepEqual([...trackedSourceEntries(root,['src'])],[...all])
-            count++
-           }
+          const buf=found.sort().join('\n')
+          writeFileSync(join(d,[mode,kind,sample].join('-')+'.diag'),buf)
+          console.log(mode,kind,sample,found.length,'diagnostics',hash('sha256',buf).slice(0,18))
+          PROBE
+          cat > "$RUNDIR/probe.py" <<'PROBE'
+          import collections,json,subprocess as sp,os,sys
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from contextlib import ExitStack
+          d=Path(os.environ['RUNDIR'])
+          sample,mode=sys.argv[1:3]
+          def run(v,k,s):
+           sp.run([sys.executable,d/'meter.py',k,v,'node',d/'scan.mjs',v,k,s],timeout=115,check=True)
+           return (d/(f'{v}-{k}-{s}.diag')).read_text().splitlines()
+          with ExitStack() as ctx:
+           files=[];dirs={}
+           def put(base,name,body):
+            if base not in dirs: dirs[base]=Path(ctx.enter_context(TemporaryDirectory(dir=base,prefix='lint-proof-'))).relative_to(Path.cwd())
+            f=dirs[base]/name
+            f.write_text(body)
+            files.append(f.as_posix())
+            return f
+           def typ(name):
+            return 'export async function probe'+name+'(value: string, input: number[]) {\n  await 33\n  delete input[0]\n  return value + 1\n}\n'
+           def js(name):
+            return 'export async function probe'+name+"(input=[1,2,3]) {\n  await 33\n  delete input[0]\n  return 'a'+ 4\n}\n"
+           put('src/renderer/src','renderer-probe.tsx',"import './dep'\nimport { wrong } from './dep'\nimport { thing } from './dep'\nexport const Demo = () => <img src={thing} />\n"+typ('Web'))
+           put('src/renderer/src','dep.ts','export const thing = "local"\n')
+           put('src/shared','shared-probe.ts',"import './shared-side'\nimport './whitelisted.css'\nexport const cast = 3 as number\n// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: diagnostic probe\nexport const ignored = 4 as number\n"+typ('Node'))
+           put('src/shared','shared-side.ts','export const local = 1\n')
+           put('src/shared','excluded-fixture.ts',"import './shared-side'\nexport const local = 1\n")
+           put('src/main','role.ts',"export const opts = 'hello' as string\n"+typ('Main'))
+           put('config/build-plugins','listed.mjs',js('Listed'))
+           put('config/build-plugins','listed.cjs','// @ts-check\n'+js('Check').replace('export async function probeCheck','module.exports = async function probeCheck'))
+           included=files.copy()
+           put('tests','script.ts',"import { test } from 'vitest'\ntest.only('check', () => {})\n"+typ('Other'))
+           put('config/scripts','loose.mjs',js('Loose'))
+           put('config/scripts','loose.cts',typ('Cts'))
+           put('config/scripts','child.js',"// @ts-check\n"+js('Indirect'))
+           put('config/scripts','testcase.mts',typ('Mts'))
+           mixed=files.copy()
+           p=put('src/packages','package-source.ts',typ('Package'))
+           (p.parent/'tsconfig.json').write_text('{"compilerOptions":{"strict":true,"allowJs":false,"types":[]},"include":["*.ts"]}')
+           nested=files.copy()
+           if Path('mobile/src').is_dir():
+            put('mobile/src','mobile.tsx',"import { useEffect } from 'react'\nexport function useValue(value: number) {useEffect(()=>{console.log(value)},[])}\n")
+           scenarios={'mixed':mixed,'includes':included,'nested':nested,'native':files,'js':[f for f in included if f.endswith(('mjs','cjs'))], 'current':['config/scripts/preflight/changed-checks/check-changed-code-quality.mjs','config/scripts/static-analysis/type-aware-lint/narrow-type-aware-projects.mjs','config/scripts/test-runtime/module-cache/vitest-shared-module-cache.ts','config/scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts','config/scripts/test-runtime/execution-policy/vitest-run-filters.mjs']}
+           (d/'samples.json').write_text(json.dumps(scenarios))
+           for k in mode.split(','):
+            expected=run('prior',k,sample)
+            actual=run('modified',k,sample)
+            def records(entries):
+             return collections.Counter((Path(e['filename']).name,e.get('code','syntax error')) for e in map(json.loads,entries))
+            print('OLD',records(expected),flush=True)
+            if actual!=expected:
+             print('LOST',records(expected)-records(actual),'GAINED',records(actual)-records(expected))
+             for key in [x for x in expected if x not in actual][:2]:print('different',key[:214])
+             sys.exit(1)
+            if len(sys.argv)>3 and sys.argv[3]=='double':
+             assert run('modified',k,sample)==expected
+             assert run('prior',k,sample)==expected
+            print('PASS',sample,k,len(expected),'identical diagnostics, including ranges',flush=True)
+          PROBE
+          cat > "$RUNDIR/groups.mjs" <<'PROBE'
+          import { strict as assert } from 'node:assert'
+          import { resolve, relative } from 'node:path'
+          const root = process.cwd()
+          const {typeAwareScanGroups} = await import(resolve('config/scripts/static-analysis/type-aware-lint/narrow-type-aware-projects.mjs'))
+          const listed = [
+            'config/scripts/test-runtime/execution-policy/vitest-run-filters.mjs',
+            'config/scripts/native-build/node-addons/native-build-entry.cjs',
+            'config/build-plugins/script.js',
+            'config/build-plugins/script.jsx',
+            'config/scripts/test-runtime/module-cache/vitest-shared-module-cache.ts',
+            'src/renderer/src/component.tsx'
+          ]
+          const other = [
+            'config/scripts/static-analysis/type-aware-lint/narrow-type-aware-projects.mjs',
+            'config/scripts/preflight/changed-checks/check-changed-code-quality.mjs',
+            'src/renderer/src/not-listed.js','tests/loose.ts','src/packages/example/main.js',
+            'mobile/app/main.js','docs/example.ts','native/sample.js','cloud/sample.js'
+          ]
+          const all=[...listed,...other]
+          const disabled={ORCA_NARROW_TYPE_AWARE_LINT:'0'}
+          for (const env of [{CI:'1'},disabled]){
+            assert.deepEqual(typeAwareScanGroups(root,all,env),[{files:all,env}])
           }
-          try{
-           git('init','-q','-b','main')
-           write('src/main/alpha/start.ts',"import './local'; import '../beta/view'; import type { A } from '../beta/types';\n// require('../gamma/x')\n")
-           write('src/main/beta/view.ts',"// import '../alpha/start'\n/* require('../alpha/start') */\nexport const view = '/* hi';\n")
-           write('src/main/gamma/nested.ts',"import '../alpha/start'\n")
-           write('src/main/alpha/local.ts',"export const foo = 1\n")
-           write('src/main/beta/types.ts','export type A = string\n')
-           write('src/shared/beta/view.ts',"import '#shared/alpha/page'\n")
-           write('src/shared/alpha/page.ts',"export const x = 2\n")
-           write('src/renderer/src/lib/tools/index.ts',"import '@/views/UI/example'\n")
-           write('src/renderer/src/views/UI/example.tsx',"export const title = 'hello'\n")
-           write('src/main/beta/ignore.test.ts',"import '../alpha/start'\n")
-           write('src/main/beta/ignore-test-support.ts',"import '../alpha/start'\n")
-           write('src/main/beta/empty.ts','')
-           write('src/main/gamma/space file 🧪.ts','// 🚩\n')
-           git('add','src');git('commit','-qm','fixture')
-           process.env.ORCA_CODE_QUALITY_BASE=git('rev-parse','HEAD')
-           await check('unchanged',0,/0 pairs/)
-          const conflicted='src/main/beta/view.ts'
-          const originalView=content(conflicted)
-          const id=git('rev-parse','HEAD:'+conflicted)
-          const otherId=git('rev-parse','HEAD:src/main/alpha/local.ts')
-          const thirdId=git('rev-parse','HEAD:src/main/beta/types.ts')
-          const stages=[[0,'0'.repeat(id.length),''],['100644',id,' 1'],['100644',otherId,' 2'],['100644',thirdId,' 3']]
-          const input=stages.map(([mode,oid,stage])=>mode+' '+oid+stage+'\t'+conflicted+'\n').join('')
-          execFileSync('git',['update-index','--index-info'],{cwd:root,input})
-          write(conflicted,"import '../alpha/local'\nimport '../alpha/local'\n")
-          assert.equal(listTrackedFiles(root,['src']).filter(f=>f===conflicted).length,3)
-          await check('three unmerged index stages and two real imports',1,/beta -> alpha \(2\)/)
-          git('restore','--source=HEAD','--staged','--worktree','--',conflicted)
-          assert.equal(content(conflicted),originalView)
-
-
-           write('src/main/beta/view.ts',content('src/main/beta/view.ts')+"import { foo } from '../alpha/local'\n")
-           write('src/main/alpha/start.ts',"import '../beta/new';import '../beta/types'\n"+content('src/main/alpha/start.ts'))
-           await check('pair',1,/beta\/new \(new\)/)
-           write('src/renderer/src/views/UI/example.tsx',"export const x = import('@renderer/lib/tools')\n")
-           write('src/shared/alpha/page.ts',"export const x = require('#shared/beta/view')\n")
-           await check('aliases',1,/lib\/tools <-> views\/UI/)
-           git('mv','src/main/beta/types.ts','src/main/alpha/new-file.ts')
-           git('mv','src/main/gamma/nested.ts','src/main/beta/nested.ts')
-           fs.unlinkSync(path.join(root,'src/main/beta/view.ts'))
-           write('src/main/beta/untracked.ts',"import '../alpha/local'\n")
-           await check('moves+deletions',1,/nested\.ts/)
-           git('add','src')
-           git('commit','-qm','new fixture base')
-           process.env.ORCA_CODE_QUALITY_BASE=git('rev-parse','HEAD')
-           fs.unlinkSync(path.join(root,'src/shared/alpha/page.ts'))
-           write('src/main/beta/nested.ts','// deleted\n')
-           write('src/main/beta/untracked.ts','// deleted\n')
-           write('src/main/gamma/replacement.ts',"import '../beta/types'")
-           write('src/main/beta/reverse.ts',"import '../gamma/replacement'")
-           git('add','src')
-           await check('pair count decreases or replaced',0,/1 before/)
-           write('src/shared/alpha/extra.ts',"import '#shared/beta/view'\n")
-           write('src/shared/alpha/page.ts',"import '#shared/beta/view'\n")
-           write('src/shared/alpha/third.ts',"import '#shared/beta/view'\n")
-           write('src/shared/alpha/fourth.ts',"import '#shared/beta/view'\n")
-           git('add','src')
-           await check('many added edges with prior lines',0,/pairs/)
-           git('mv','src/shared/beta/view.ts','src/other.ts')
-           git('mv','src/main/alpha/new-file.ts','src/shared/beta/view.ts')
-           write('src/shared/beta/view.ts',"// a type\nimport type {Page} from '#shared/alpha/page'\n")
-           await check('rename across roots',0,/pairs/)
-           write('src/main/alpha/depth.ts',"import '../gamma/page'\n")
-           write('src/main/gamma/page.ts',"import '../alpha/depth'\n")
-           git('add','src')
-           await check('more pairs',1,/alpha <-> gamma/)
-          delete process.env.ORCA_RATCHET_TREE_SNAPSHOT
-          const first='src/main/aa/start.ts'
-          const fresh='src/main/dd/end.ts'
-          write(first,"import '../bb/start'\n")
-          write("src/main/bb/start.ts","import '../aa/start'\n")
-          write("src/main/cc/start.ts","import '../dd/end'\n")
-          write(fresh,'export const x = 0\n')
-          git('add','src');git('commit','-qm','prepare live reads')
-          process.env.ORCA_CODE_QUALITY_BASE=git('rev-parse','HEAD')
-          function duringRead(mod,target,change){
-           const filename=path.resolve(root,target)
-           const original=fs.readFileSync
-           const text=content(target)
-           let ran=false
-           fs.readFileSync=function(name,...args){
-            if(!ran&&name===filename){ran=true;change()}
-            return original(name,...args)
-           }
-           try{
-            const result=capture(mod)
-            assert(ran,target)
-            return result
-           }finally{
-            fs.readFileSync=original
-            write(target,text)
-           }
+          if (process.platform==='win32'){
+            assert.deepEqual(typeAwareScanGroups(root,all,{}),[{files:all,env:{}}])
+          } else {
+            const groups=typeAwareScanGroups(root,all,{})
+            assert.equal(groups.length,2)
+            assert.deepEqual(groups[0].files,listed)
+            assert.deepEqual(groups[1],{files:other,env:{}})
+            const overrides=JSON.parse(groups[0].env.ORCA_TSGOLINT_OVERRIDES)
+            const owned = Object.fromEntries(Object.entries(overrides).map(([file,config])=>[relative(root,file).replaceAll('\\','/'),JSON.parse(config).files.map(f=>relative(root,f).replaceAll('\\','/'))]))
+            assert.deepEqual(owned['config/tsconfig.node.json'].filter(f=>all.includes(f)),listed.slice(0,-1))
+            assert.deepEqual(owned['config/tsconfig.web.json'].filter(f=>all.includes(f)),listed.slice(-1))
+            assert(owned['config/tsconfig.node.json'].includes('src/types/build-constants.d.ts'))
+            assert(owned['config/tsconfig.web.json'].includes('src/renderer/src/env.d.ts'))
+            assert.deepEqual(typeAwareScanGroups(root,other,{}),[{files:other,env:{}}])
           }
-          const add=()=>write(fresh,"import '../cc/start'\n")
-          const drop=()=>fs.unlinkSync(path.resolve(root,first))
-          const expectedAdd=duringRead(before,fresh,add)
-          const actualAdd=duringRead(after,fresh,add)
-          assert.equal(expectedAdd.exit,1)
-          add()
-          const expectedDrop=duringRead(before,first,drop)
-          const actualDrop=duringRead(after,first,drop)
-          assert.equal(expectedDrop.exit,0)
-          console.log('Edit at read time, add and delete exit codes before and after',expectedAdd.exit,actualAdd.exit,expectedDrop.exit,actualDrop.exit)
-          assert.deepEqual(actualAdd,expectedAdd,'new edge at read time')
-          assert.deepEqual(actualDrop,expectedDrop,'replace edge at read time')
-          count+=2
-           delete process.env.ORCA_RATCHET_TREE_SNAPSHOT
-           write('src/main/alpha/large.ts','A'.repeat(4*1024*1024+1)+'🚩')
-           const out=['src/main/alpha/large.ts','src/main/alpha/start.ts','src/shared/beta/view.ts','missing']
-           Object.assign(process.env,await createTreeSnapshot(root,out))
-           write('src/main/alpha/start.ts','// edited')
-           write('src/main/alpha/large.ts','B'.repeat(4*1024*1024+1)+'🚩')
-           const snapshot=openTreeSnapshot(root)
-           assert(!snapshot.read(out).get(out[1]).includes('// edited'))
-           assert.equal(snapshot.read(out,['🚩']).get(out[0]),content(out[0]))
-           assert.deepEqual([...snapshot.read(out)],[...originalTree.openTreeSnapshot(root).read(out)])
-           console.log(count+' folder scans exact outcomes and diagnostics, including added lines, aliases, replacement, comments, copies, moved and deleted paths, early close, needles and large-file fallback')
-          } finally {fs.rmSync(root,{recursive:true,force:true})}
+          console.log('PASS all 15 path choices, script and renderer project boundaries, CI and opt-out')
+          PROBE
+          cat > "$RUNDIR/checkcfg.py" <<'PROBE'
+          from pathlib import Path
+          import sys,json
+          d=Path(sys.argv[1]);read=lambda f:json.loads((d/('oxlint-'+f+'.cfg')).read_text())
+          merged,cast,focus,bare=map(read, ('changed-plugins','code-quality-casting','code-quality-native-plugins','side-effect-imports'))
+          for k in set(merged)|set(cast)|set(focus)|set(bare):
+           if k=='plugins': assert sorted(merged[k])==sorted(set(focus[k]+cast[k]+bare[k]))
+           elif k=='overrides':assert merged[k]==cast.get(k,[])+focus.get(k,[])+bare.get(k,[])
+           elif k=='rules': assert merged[k]==(cast[k]|focus[k]|bare[k])
+           else:assert merged[k]==focus[k]==cast[k]==bare[k],k
+          print('matched',len(merged['rules']),'base rules',len(merged['overrides']),'override groups',sorted(merged['plugins']))
           PROBE
 
-          export STUDY="$RUNDIR" TMPDIR="$RUNDIR"
-          tsa=config/scripts/static-analysis
-          git show HEAD~3:"$tsa/process-boundaries/check-folder-cycle-ratchet.mjs" > "$RUNDIR/folder-old.mjs"
-          git show HEAD~3:"$tsa/ratchet-baseline/ratchet-baseline.mjs" > "$RUNDIR/baseline14-old.mjs"
-          git show HEAD~3:"$tsa/tree-snapshot/tree-snapshot.mjs" > "$RUNDIR/tree-old.mjs"
-          git show HEAD~3:config/scripts/git/pr-diff-base/changed-sources.mjs > "$RUNDIR/changed14-old.mjs"
-          test "$(git diff --name-only HEAD~3 HEAD | wc -l)" = 3
-          timeout 115s taskset -c "$cpus" pnpm run build:packages
-          timeout 45s taskset -c "$cpus" node "$RUNDIR/proof.mjs"
-          export ORCA_CODE_QUALITY_BASE=$(git rev-parse HEAD~3)
-          timeout 112s taskset -c "$cpus" node "$RUNDIR/compare.mjs"
+          git show HEAD^:config/scripts/preflight/changed-checks/check-changed-code-quality.mjs > "$RUNDIR/prior/check-changed-code-quality.mjs"
+          git show HEAD^:config/scripts/static-analysis/type-aware-lint/narrow-type-aware-projects.mjs > "$RUNDIR/prior/narrow-type-aware-projects.mjs"
+          test "$(git diff --name-only HEAD^ HEAD|wc -l)" = 3
+          timeout 118s taskset -c "$cpus" pnpm run build:packages
+          for cfg in oxlint-changed-plugins oxlint-code-quality-casting oxlint-code-quality-native-plugins oxlint-side-effect-imports; do
+            timeout 15s taskset -c "$cpus" node_modules/.bin/oxlint --threads=2 --print-config -c "config/$cfg.json" > "$RUNDIR/$cfg.cfg"
+          done
+          python3 "$RUNDIR/checkcfg.py" "$RUNDIR"
+          timeout 38s taskset -c "$cpus" node "$RUNDIR/groups.mjs"
+          for sample in native current js; do
+            kind=type
+            if test "$sample" = native; then kind=plugins; fi
+            timeout 380s taskset -c "$cpus" python3 "$RUNDIR/probe.py" "$sample" "$kind" double
+            mv "$RUNDIR/metrics" "$RUNDIR/metrics-$sample"
+          done
+          git diff --exit-code
           python3 "$RUNDIR/report.py"
