@@ -1,8 +1,9 @@
 // An agent with no launch Orca can confirm: typed by hand into an Orca terminal, or launched before an Orca
 // restart that left its launch unprovable. It may still write to its owner when the calling `orca` process
 // runs under that agent, and the agent is in front of the pane the call names. It is known afterwards by
-// that agent process, so a later agent in the same terminal is someone else.
+// that agent process (its id and start), so a later agent in the same terminal is someone else.
 import { createHash } from 'node:crypto'
+import type { AgentProcessObservation } from '#shared/agent-status/process/agent-process-presence-probe'
 import {
   GENERIC_PROCESS_NAME_AGENTS,
   recognizeAgentProcessFromCommandLine
@@ -15,10 +16,13 @@ import {
 import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { AGENT_PROCESS_MARK_PREFIX } from '../../../orchestration/terminal-authority/asking-agent-confirmation'
 import { readLocalPtyRootPid } from '../../../terminal/wait/launched-agent-foreground'
+import { readHostAgentProcess } from '../../../../agent-hooks/server/exits/windows-hook-agent-process'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../core'
 
 export type ReadProcessTable = () => Promise<readonly ProcessTableRow[]>
+/** One process's start, so a later process that reuses its id is told apart. */
+export type ReadAgentProcess = (pid: number) => Promise<AgentProcessObservation>
 
 /** The pane of a call proved by its agent process, the terminal process, and that agent's mark. */
 export type HandTypedAgent = { paneKey: string; processIncarnation: string; agentMark: string }
@@ -35,28 +39,36 @@ function agentOf(row: ProcessTableRow): string | null {
   return recognized && !GENERIC_PROCESS_NAME_AGENTS.has(recognized.agent) ? recognized.agent : null
 }
 
-/** Names one agent process by its pid and kind, which a change of its title cannot alter. */
-function agentMarkOf(row: ProcessTableRow, agent: string): string {
-  const digest = createHash('sha256').update(`${row.pid}\u0000${agent}`).digest('hex')
+/** Names one agent process by its pid, start and kind, which a change of its title cannot alter. */
+function agentMarkOf(pid: number, startTime: string, agent: string): string {
+  const digest = createHash('sha256').update(`${pid}\u0000${startTime}\u0000${agent}`).digest('hex')
   return `${AGENT_PROCESS_MARK_PREFIX}${digest}`
 }
 
+/** The start of a running agent process; null when it is gone, a zombie or unreadable. */
+async function liveStartOf(readProcess: ReadAgentProcess, pid: number): Promise<string | null> {
+  const observed = await readProcess(pid).catch(() => null)
+  return observed?.verdict === 'live' && !observed.zombie ? observed.startTime : null
+}
+
+type PaneAgent = { pid: number; agent: string }
+
 /**
- * The mark of the nearest recognized agent above `callerPid` in the terminal's foreground process group,
- * when that agent descends from the terminal's root process; else null. A plain shell, a process that only
+ * The nearest recognized agent above `callerPid` in the terminal's foreground process group, when that
+ * agent descends from the terminal's root process; else null. A plain shell, a process that only
  * inherited the pane's variables, and an agent in another pane all fail; so does a read missing any link.
  */
 export function paneAgentAboveCaller(
   rows: readonly ProcessTableRow[],
   rootPid: number,
   callerPid: number
-): string | null {
+): PaneAgent | null {
   const byPid = new Map(rows.map((row) => [row.pid, row]))
   const foregroundGroup = byPid.get(rootPid)?.tpgid
   if (foregroundGroup === undefined || foregroundGroup <= 0 || callerPid === rootPid) {
     return null
   }
-  let mark: string | null = null
+  let found: PaneAgent | null = null
   let current = byPid.get(callerPid)
   const seen = new Set<number>()
   for (let depth = 0; current && depth < MAX_ANCESTRY_DEPTH; depth += 1) {
@@ -69,12 +81,12 @@ export function paneAgentAboveCaller(
       return null
     }
     const agent = parent.pgid === foregroundGroup ? agentOf(parent) : null
-    if (agent && mark === null) {
-      mark = agentMarkOf(parent, agent)
+    if (agent && found === null) {
+      found = { pid: parent.pid, agent }
     }
     // The root itself can be the agent: a shell that ran `exec claude`.
     if (parent.pid === rootPid) {
-      return mark
+      return found
     }
     current = parent
   }
@@ -83,11 +95,12 @@ export function paneAgentAboveCaller(
 
 /** Whether the agent process `agentMark` names still runs as, or under, the terminal's root process;
  *  undefined when a process there cannot be read, which could be that agent. */
-function agentRunsUnder(
+async function agentRunsUnder(
   rows: readonly ProcessTableRow[],
   rootPid: number,
-  agentMark: string
-): boolean | undefined {
+  agentMark: string,
+  readProcess: ReadAgentProcess
+): Promise<boolean | undefined> {
   const byPid = new Map(rows.map((row) => [row.pid, row]))
   if (!byPid.has(rootPid)) {
     return undefined
@@ -105,8 +118,15 @@ function agentRunsUnder(
   let unreadable = false
   for (const row of rows) {
     const agent = agentOf(row)
-    if (agent && agentMarkOf(row, agent) === agentMark && isUnderRoot(row)) {
-      return true
+    if (agent && isUnderRoot(row)) {
+      const observed = await readProcess(row.pid).catch(() => null)
+      if (observed?.verdict === 'live' && !observed.zombie) {
+        if (agentMarkOf(row.pid, observed.startTime, agent) === agentMark) {
+          return true
+        }
+      } else if (observed?.verdict !== 'exited') {
+        unreadable = true
+      }
     }
     unreadable ||=
       unreadableArgvName(row.command) !== null && !row.stat?.includes('Z') && isUnderRoot(row)
@@ -138,7 +158,8 @@ export async function handTypedAgentPane(
     orchestrationCompatibilityEvidence: evidence
   }: Pick<RpcContext, 'runtime' | 'caller' | 'orchestrationCompatibilityEvidence'>,
   callerPid: number | undefined,
-  readProcessTable: ReadProcessTable = getFreshShellForegroundSnapshot
+  readProcessTable: ReadProcessTable = getFreshShellForegroundSnapshot,
+  readProcess: ReadAgentProcess = readHostAgentProcess
 ): Promise<HandTypedAgent | null> {
   const terminalHandle = evidence?.terminalHandle?.trim() ?? ''
   const paneKey = evidence?.paneKey?.trim() ?? ''
@@ -158,10 +179,14 @@ export async function handTypedAgentPane(
   if (!terminal || !isEquivalentPaneKey(terminal.paneKey, paneKey)) {
     return null
   }
-  let agentMark: string | null
+  let agentMark: string | null = null
   try {
     const rootPid = await readLocalPtyRootPid(runtime.parts.ptyHost.ptyController, terminal.ptyId)
-    agentMark = rootPid ? paneAgentAboveCaller(await readProcessTable(), rootPid, callerPid) : null
+    const found = rootPid
+      ? paneAgentAboveCaller(await readProcessTable(), rootPid, callerPid)
+      : null
+    const startTime = found ? await liveStartOf(readProcess, found.pid) : null
+    agentMark = found && startTime ? agentMarkOf(found.pid, startTime, found.agent) : null
   } catch {
     return null
   }
@@ -179,7 +204,8 @@ export async function handTypedAgentPane(
 export async function handTypedAgentStillRuns(
   runtime: OrcaRuntimeService,
   asker: { paneKey: string; processIncarnation: string; agentMark: string },
-  readProcessTable: ReadProcessTable = getFreshShellForegroundSnapshot
+  readProcessTable: ReadProcessTable = getFreshShellForegroundSnapshot,
+  readProcess: ReadAgentProcess = readHostAgentProcess
 ): Promise<boolean | undefined> {
   const handle = runtime.getTerminalHandleForPaneKey(asker.paneKey)
   const terminal = handle ? localTerminal(runtime, handle) : null
@@ -193,7 +219,7 @@ export async function handTypedAgentStillRuns(
     const rootPid = await readLocalPtyRootPid(runtime.parts.ptyHost.ptyController, terminal.ptyId)
     return rootPid === undefined
       ? undefined
-      : agentRunsUnder(await readProcessTable(), rootPid, asker.agentMark)
+      : await agentRunsUnder(await readProcessTable(), rootPid, asker.agentMark, readProcess)
   } catch {
     return undefined
   }

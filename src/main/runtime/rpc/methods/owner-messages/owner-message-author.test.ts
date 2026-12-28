@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
+import type { AgentProcessObservation } from '#shared/agent-status/process/agent-process-presence-probe'
 import type { RpcContext } from '../../core'
 import { authorOf } from './owner-message-author'
 
@@ -51,7 +52,15 @@ type Call = {
   authorityPaneKey?: string
   /** The launch main holds again for pane A's process after a restart. */
   heldLaunchToken?: string
+  /** Each process's read; by default every one runs, started at a time of its own. */
+  readProcess?: (pid: number) => Promise<AgentProcessObservation>
 }
+
+const started = (startTime: string): AgentProcessObservation => ({
+  verdict: 'live',
+  startTime,
+  zombie: false
+})
 
 // A call naming pane A's terminal, as every process that inherited its variables can.
 function call(options: Call = {}): Promise<unknown> {
@@ -92,7 +101,12 @@ function call(options: Call = {}): Promise<unknown> {
     },
     runtime
   } as unknown as RpcContext
-  return authorOf(context, options.pid, options.table ?? (async () => TABLE))
+  return authorOf(
+    context,
+    options.pid,
+    options.table ?? (async () => TABLE),
+    options.readProcess ?? (async (pid) => started(`boot:${pid}`))
+  )
 }
 
 const REFUSED = 'Only an agent running in an Orca terminal'
@@ -138,6 +152,10 @@ describe.skipIf(process.platform === 'win32')(
         r.ppid === 200 ? { ...r, ppid: 230 } : r
       )
       await expect(call({ pid: 220, table: async () => next })).resolves.not.toEqual(first)
+      // A later agent of the same kind given the same process id in this terminal is another one too.
+      await expect(
+        call({ pid: 220, readProcess: async (pid) => started(`boot:${pid}:later`) })
+      ).resolves.not.toEqual(first)
     })
 
     it('is accepted after its pane moved to another tab', async () => {
@@ -172,6 +190,10 @@ describe.skipIf(process.platform === 'win32')(
           pid: 220,
           table: async () => TABLE.map((r) => (r.pid === 200 ? { ...r, command: '(claude)' } : r))
         }
+      ],
+      [
+        'an agent whose start cannot be read',
+        { pid: 220, readProcess: async () => ({ verdict: 'unverifiable' as const }) }
       ],
       [
         'a process table missing the caller',

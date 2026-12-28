@@ -14,7 +14,11 @@ import type { OwnerMessageAuthor } from '../../../orchestration/db/owner-message
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { InvalidArgumentError, type RpcContext } from '../../core'
-import { handTypedAgentPane, type ReadProcessTable } from './hand-typed-agent-caller'
+import {
+  handTypedAgentPane,
+  type ReadAgentProcess,
+  type ReadProcessTable
+} from './hand-typed-agent-caller'
 
 const AGENTS_ONLY =
   'Only an agent running in an Orca terminal pane or chat on this computer can write to its owner: one Orca launched, or one typed into an Orca terminal on macOS or Linux, calling orca itself. Run this from inside that agent, not from a plain shell.'
@@ -105,13 +109,14 @@ function heldLaunchAgentOf(context: AgentContext): OwnerMessageAuthor | null {
 export async function verifiedAgentOf(
   context: AgentContext & Pick<RpcContext, 'caller'>,
   callerPid: number | undefined,
-  readProcessTable?: ReadProcessTable
+  readProcessTable?: ReadProcessTable,
+  readProcess?: ReadAgentProcess
 ): Promise<OwnerMessageAuthor | null> {
   const proved = askingAgentOf(context) ?? heldLaunchAgentOf(context)
   if (proved) {
     return proved
   }
-  const agent = await handTypedAgentPane(context, callerPid, readProcessTable)
+  const agent = await handTypedAgentPane(context, callerPid, readProcessTable, readProcess)
   return agent
     ? {
         worktreeId: context.runtime.getTerminalWorktreeIdForPaneKey(agent.paneKey),
@@ -127,9 +132,10 @@ export async function verifiedAgentOf(
 export async function authorOf(
   context: AgentContext & Pick<RpcContext, 'caller'>,
   callerPid: number | undefined,
-  readProcessTable?: ReadProcessTable
+  readProcessTable?: ReadProcessTable,
+  readProcess?: ReadAgentProcess
 ): Promise<OwnerMessageAuthor> {
-  const author = await verifiedAgentOf(context, callerPid, readProcessTable)
+  const author = await verifiedAgentOf(context, callerPid, readProcessTable, readProcess)
   if (!author) {
     throw new InvalidArgumentError(AGENTS_ONLY)
   }
