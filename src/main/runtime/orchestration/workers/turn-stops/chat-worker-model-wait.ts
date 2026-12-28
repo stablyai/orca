@@ -29,6 +29,7 @@ type Watch = ChatWorkerModelWaitReportState & {
   pausedAt?: number
   attention: boolean
   seeding: boolean
+  toolsUnread?: boolean
   lastRetry?: string
   retry: ChatWorkerRetryNote
   earlyWaitingReported: boolean
@@ -114,6 +115,8 @@ export class ChatWorkerModelWait {
         if (state === 'ended') {
           this.end(sessionId)
         } else {
+          // Still reported as waiting, but an unread tool may be working, so never moved as hung.
+          watch.toolsUnread = state === 'incomplete'
           watch.seeding = false
           this.schedule(sessionId, watch)
         }
