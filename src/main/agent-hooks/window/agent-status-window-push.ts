@@ -3,7 +3,6 @@ import { toAgentStatusIpcPayload } from '../server/rows/status-ipc-payload'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentAwakeStatus } from '../../power/agent-awake-status-lease'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { TerminalLaunches } from '../../runtime/terminal/launch/terminal-launches-contract'
 import {
   ownerWindowShowsAgentPane,
   type OwnerWindowAgentStatusRuntime
@@ -16,10 +15,7 @@ export type AgentStatusWindowPushRuntime = Partial<
   > &
     OwnerWindowAgentStatusRuntime
 > & {
-  parts: {
-    usageLimits?: OrcaRuntimeService['parts']['usageLimits']
-    launches: Pick<TerminalLaunches, 'getLaunchStatementForPaneKey'>
-  }
+  parts: Pick<OrcaRuntimeService['parts'], 'launches' | 'usageLimits'>
 }
 
 export type AgentStatusWindowPush = {
@@ -92,7 +88,7 @@ export function buildAgentStatusWindowPush(
     worktreeId,
     connectionId,
     statusEvent: {
-      ...(runtime?.parts.usageLimits?.terminalUsageLimit.withLimitSwitch(base) ?? base),
+      ...(runtime?.parts.usageLimits.terminalUsageLimit.withLimitSwitch(base) ?? base),
       ...(row.authorityRestartId &&
         row.isReplay !== true && { authorityRestartId: row.authorityRestartId }),
       ...(launchConfig !== undefined && { launchConfig }),

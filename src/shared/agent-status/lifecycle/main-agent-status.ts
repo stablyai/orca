@@ -72,6 +72,7 @@ export function mainAgentStatusEqual(
     structuralValuesEqualIgnoringUndefined(a.failure?.usageLimit, b.failure?.usageLimit) &&
     a.stopping === b.stopping &&
     a.shellEndWatched === b.shellEndWatched &&
+    a.limitSwitchRegistered === b.limitSwitchRegistered &&
     a.stateStartedAt === b.stateStartedAt
   )
 }

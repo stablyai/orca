@@ -70,6 +70,9 @@ export function createAgentStatusEventApplicator(
     if (!payload) {
       return 'dropped'
     }
+    if (data.mainAgent?.limitSwitchRegistered && payload.mainAgent?.outcome === 'failure') {
+      payload.mainAgent.limitSwitchRegistered = true
+    }
     const programStatus = normalizeProgramStatusFacet(data.programStatus) ?? null
     const routingIndex = options?.batch?.routingIndex ?? createAgentStatusPaneRoutingIndex(store)
     let {
@@ -252,10 +255,6 @@ export function createAgentStatusEventApplicator(
             ...resolvedPayload,
             ...(programStatus ? { programStatus } : {}),
             stateStartedAt: data.stateStartedAt,
-            ...(data.mainAgent?.limitSwitchRegistered &&
-              resolvedPayload.mainAgent?.outcome === 'failure' && {
-                mainAgent: { ...resolvedPayload.mainAgent, limitSwitchRegistered: true as const }
-              }),
             ...pickHostTurnEnd(data)
           },
           ...(replayed ? { seedOnly: true } : {}),

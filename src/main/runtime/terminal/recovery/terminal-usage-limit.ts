@@ -1,4 +1,3 @@
-import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { agentPaneWorkspace } from '../../../agent-hooks/observations/agent-transition-detector'
 import { pendingClaudeStop } from './claude-terminal-onward-gate'
@@ -294,7 +293,9 @@ export class TerminalUsageLimit {
     }
   }
 
-  withLimitSwitch<T extends AgentStatusIpcPayload | AgentStatusEntry>(row: T): T {
+  withLimitSwitch<T extends Pick<AgentStatusIpcPayload, 'paneKey' | 'turnEndedAt' | 'mainAgent'>>(
+    row: T
+  ): T {
     if (row.mainAgent?.outcome !== 'failure') {
       return row
     }
