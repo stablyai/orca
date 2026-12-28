@@ -191,7 +191,7 @@ export function createFolderWorkspaceMutationActions(
               return s
             }
             return {
-              folderWorkspaces: s.folderWorkspaces.map((workspace) =>
+              folderWorkspaces: selectFolderWorkspaces(s).map((workspace) =>
                 workspace === current
                   ? mergeFolderWorkspaceUpdateResponse(workspace, updated, latestFields, {
                       rejectOlderResponse: catalogChanged

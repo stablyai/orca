@@ -133,7 +133,15 @@ export function createUpdateWorktreeMeta(
             executionHostId,
             forceFresh: true
           })
-          return refreshed ? { ok: true } : { ok: false, error: 'Workspace refresh failed' }
+          return refreshed
+            ? { ok: true }
+            : {
+                ok: false,
+                error: translate(
+                  'worktree.nestedRemoval.refreshFailed',
+                  'Could not refresh the workspace list'
+                )
+              }
         }
         plan.updates.workspaceStatus = status
       } else {
