@@ -1545,18 +1545,18 @@
     },
     "diagnostics": {
       "errors": {
-        "creatingDisabled": "la création de fichiers de révision est désactivée",
+        "creatingDisabled": "la création de fichiers à examiner est désactivée",
         "sendingDisabled": "l’envoi de diagnostics est désactivé",
         "sendingNotConfigured": "l’envoi de diagnostics n’est pas configuré pour cette version",
-        "expiredBeforeSending": "le fichier de révision a expiré ; créez-en un nouveau avant de l’envoyer",
-        "expiredBeforeOpening": "le fichier de révision a expiré ; créez-en un nouveau avant de l’ouvrir",
-        "previewNotOpened": "ouvrez le fichier de révision avant de l’envoyer",
-        "previewOpenFailed": "impossible d’ouvrir le fichier de révision",
+        "expiredBeforeSending": "le fichier à examiner a expiré ; créez-en un nouveau avant de l’envoyer",
+        "expiredBeforeOpening": "le fichier à examiner a expiré ; créez-en un nouveau avant de l’ouvrir",
+        "previewNotOpened": "ouvrez le fichier à examiner avant de l’envoyer",
+        "previewOpenFailed": "impossible d’ouvrir le fichier à examiner",
         "deleteNotConfigured": "le point de terminaison de téléversement des diagnostics n’est pas configuré pour cette version",
-        "createFailed": "Impossible de créer le fichier de révision",
-        "openFailed": "Impossible d’ouvrir le fichier de révision",
+        "createFailed": "Impossible de créer le fichier à examiner",
+        "openFailed": "Impossible d’ouvrir le fichier à examiner",
         "sendFailed": "Impossible d’envoyer les diagnostics",
-        "discardFailed": "Impossible d’abandonner le fichier de révision",
+        "discardFailed": "Impossible d’abandonner le fichier à examiner",
         "deleteFailed": "Impossible de supprimer les diagnostics envoyés"
       }
     },
@@ -11434,14 +11434,14 @@
           "dc8404a930": "Créer le fichier de diagnostic",
           "a5acaffdb6": "Abandonner",
           "aca2c8a367": "Envoyer au support",
-          "798b6f0be5": "Ouvrir le fichier de révision",
+          "798b6f0be5": "Ouvrir le fichier à examiner",
           "2ae9a6b63e": "Terminé",
           "7f14a1733c": "Supprimer le fichier envoyé",
           "2801d4ce22": "Copier l'ID de référence",
-          "d8be621237": "Ouvrez d'abord le fichier de révision.",
+          "d8be621237": "Ouvrez d’abord le fichier à examiner.",
           "61676df223": "Diagnostics envoyés. Communiquez cet ID de référence au support : {{value0}}.",
-          "fd7b3891af": "Vous avez ouvert le fichier de révision ({{value0}}). Envoyez ce fichier au support, ou abandonnez-le.",
-          "62340d4439": "Votre fichier de révision est prêt ({{value0}}). Ouvrez-le pour voir ce qui serait envoyé, puis choisissez de l'envoyer ou non au support.",
+          "fd7b3891af": "Vous avez ouvert le fichier à examiner ({{value0}}). Envoyez ce fichier au support, ou abandonnez-le.",
+          "62340d4439": "Votre fichier à examiner est prêt ({{value0}}). Ouvrez-le pour voir ce qui serait envoyé, puis choisissez de l'envoyer ou non au support.",
           "19ec5e29b3": "Consultez un fichier expurgé de l’activité récente et des erreurs. Rien n’est téléversé tant que vous ne choisissez pas de l’envoyer."
         },
         "PrivacyDiagnosticsSection": {
@@ -11449,10 +11449,10 @@
           "c18cbe45df": "Diagnostics envoyés supprimés",
           "7a4944595b": "Impossible de copier l'ID de référence",
           "13eb2c65a1": "ID de référence copié",
-          "860bca9ec9": "Fichier de révision abandonné",
+          "860bca9ec9": "Fichier à examiner abandonné",
           "49fc6c80e8": "Diagnostics envoyés",
-          "db3228e01a": "Fichier de révision ouvert",
-          "a2b3505c77": "Fichier de révision créé"
+          "db3228e01a": "Fichier à examiner ouvert",
+          "a2b3505c77": "Fichier à examiner créé"
         },
         "PrivacyPane": {
           "36e0e2e63b": "(variable d’environnement). Supprimez-la et redémarrez pour réactiver la télémétrie.",
