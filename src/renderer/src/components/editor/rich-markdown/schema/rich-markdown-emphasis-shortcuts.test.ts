@@ -160,3 +160,13 @@ it('wraps an existing line that starts or ends with a link', () => {
     expect(savedAfterWrapping(line, '**')).toBe(`**${line}**`)
   }
 })
+
+it('keeps a retyped first letter of a line-start link in its label', () => {
+  const markdown = savedAfter((view) => {
+    const { doc, tr } = view.state
+    const marks = doc.resolve(1).marksAcross(doc.resolve(2))
+    view.dispatch(tr.delete(1, 2).ensureMarks(marks ?? []))
+    typeText(view, 'D')
+  }, '[docs](u)')
+  expect(markdown).toBe('[Docs](u)')
+})

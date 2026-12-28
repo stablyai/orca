@@ -85,8 +85,8 @@ function skipAutolinkAfterBulkPaste(plugin: Plugin): Plugin {
   })
 }
 
-// A marker typed at the end of a link has the link mark too; deleting it keeps the link.
-function isPartOfLinkAt(
+// A marker typed at the edge of a link has the link mark too; deleting it keeps the link.
+export function isPartOfLinkAt(
   $pos: ResolvedPos,
   { from, to }: { from: number; to: number },
   type: MarkType
@@ -95,7 +95,7 @@ function isPartOfLinkAt(
   return !!link && from >= link.from && to <= link.to && to - from < link.to - link.from
 }
 
-// ProseMirror gives text typed at a block start the marks after it; elsewhere a link excludes text before it.
+// Text typed at a block start joins the link after it. Only wrapping markers are typed outside the link.
 function typeOutsideLinkAtBlockStart(view: EditorView, type: MarkType): void {
   const { selection, storedMarks, tr } = view.state
   const marks = selection.$from.marks()
@@ -279,18 +279,11 @@ export const RichMarkdownLink = Link.extend({
           )
         },
         props: {
-          handleTextInput(view, from, to) {
-            if (from === to && !view.composing) {
+          handleTextInput(view, from, to, text) {
+            if (from === to && !view.composing && /^[*_~`]$/.test(text)) {
               typeOutsideLinkAtBlockStart(view, type)
             }
             return false
-          },
-          // Runs before ProseMirror places the composition, which reads the stored marks.
-          handleDOMEvents: {
-            compositionstart(view) {
-              typeOutsideLinkAtBlockStart(view, type)
-              return false
-            }
           }
         },
         // Closing **[label](url)** must not extend the link to the next key.
