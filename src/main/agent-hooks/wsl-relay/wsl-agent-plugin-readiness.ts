@@ -12,6 +12,7 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
   isWsl: boolean
   distro: string | null | undefined
   claudeProfileHome?: string
+  hermesProfile?: string | null
   codexHomePath?: string | null
   installedCodexHome?: string
   launchAgent?: TuiAgent
@@ -48,6 +49,7 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
       manager
         .ensureForDistro(distro, {
           agent,
+          ...(agent === 'hermes' && { hermesProfile: args.hermesProfile }),
           ...(agent === 'claude' &&
             args.claudeProfileHome && { claudeProfileHome: args.claudeProfileHome }),
           ...(agent === 'codex' && {

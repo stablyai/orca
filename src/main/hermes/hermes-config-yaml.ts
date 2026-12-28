@@ -209,22 +209,3 @@ export function getConfigEnablement(
     detail: null
   }
 }
-
-/** A named profile's passthrough, refreshed only while the user keeps orca-status enabled there; a
- *  profile Hermes runs (`wanted`) also gets it enabled unless the user disabled it. Null skips the profile. */
-export function refreshProfileOrcaStatusContent(
-  content: string | null,
-  wanted: boolean
-): { content: string | null } {
-  const parsed = parseHermesConfig(content)
-  if (!parsed.ok) {
-    return { content: null }
-  }
-  const { enabled, disabled } = getConfigEnablement(parsed.config)
-  if (disabled || (!enabled && !wanted)) {
-    return { content: null }
-  }
-  return wanted
-    ? installOrcaStatusContent(content)
-    : updateConfigContent(content, addOrcaPassthrough)
-}

@@ -220,6 +220,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       isWsl,
       distro: wslDistro,
       claudeProfileHome: baseEnv?.[CLAUDE_INJECTED_CONFIG_DIR_ENV],
+      hermesProfile: hookLaunch?.hermesProfile,
       codexHomePath: selectedCodexHomePath,
       installedCodexHome,
       launchAgent: hookAgent

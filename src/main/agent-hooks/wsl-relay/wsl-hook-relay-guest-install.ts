@@ -46,6 +46,7 @@ export function installWslHooksForLaunch(
       agent,
       agent === 'codex' ? launch.codexHomePath : null,
       agent === 'claude' ? launch.claudeProfileHome : null,
+      agent === 'hermes' ? launch.hermesProfile : null,
       current?.agentCmdOverrides?.[agent],
       current?.disabledTuiAgents,
       agent === 'claude' && current?.claudeSubagentNavigationEnabled
@@ -75,7 +76,8 @@ export function installWslHooksForLaunch(
         launch,
         onOutcome
       )
-      if (installed && unchanged) {
+      // Hermes can change its active profile or delete it between launches.
+      if (installed && unchanged && agent !== 'hermes') {
         // A distro may alternate between several managed Codex homes.
         const installs = (state.recentInstalls ??= new Map())
         const recent =
@@ -97,7 +99,7 @@ export function installWslHooksForLaunch(
 async function installGuestAgent(
   deps: GuestInstallDeps,
   state: WslRelayDistroState,
-  { agent, codexHomePath, claudeProfileHome }: WslHookLaunch,
+  { agent, codexHomePath, claudeProfileHome, hermesProfile }: WslHookLaunch,
   onOutcome?: (outcome: WslHookInstallProps) => void
 ): Promise<boolean> {
   const { mux, guestHome } = state
@@ -117,6 +119,7 @@ async function installGuestAgent(
       mux,
       guestHome,
       agent,
+      hermesProfile,
       codexHomePath: codexHomePath ?? null,
       distro: state.distro,
       installHooks: deps.installHooks,

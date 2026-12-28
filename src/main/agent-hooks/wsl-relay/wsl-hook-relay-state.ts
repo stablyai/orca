@@ -5,6 +5,7 @@ import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multi
 export type WslHookLaunch = {
   agent: AgentHookWriteTarget
   claudeProfileHome?: string
+  hermesProfile?: string | null
   codexHomePath?: string | null
   codexHooksPrepared?: boolean
 }

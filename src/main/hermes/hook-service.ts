@@ -273,8 +273,12 @@ export class HermesHookService {
     return readProfileStatus(home)
   }
 
-  installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
-    return installHermesHooksRemote(sftp, remoteHome)
+  installRemote(
+    sftp: SFTPWrapper,
+    remoteHome: string,
+    profile?: string | null
+  ): Promise<AgentHookInstallStatus> {
+    return installHermesHooksRemote(sftp, remoteHome, profile)
   }
 
   async remove(

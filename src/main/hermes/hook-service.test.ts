@@ -172,6 +172,32 @@ describe('HermesHookService', () => {
     expect(files.get(configPath)).toBe(originalConfig)
   })
 
+  it('installs in the named guest profile without editing the root, sticky or deleted profiles', async () => {
+    const root = '/home/user/.hermes'
+    const studio = `${root}/profiles/studio`
+    const files = new Map([
+      [`${root}/config.yaml`, 'model: root\n'],
+      [`${root}/active_profile`, 'other\n'],
+      [`${root}/profiles/other/config.yaml`, 'model: other\n'],
+      [`${root}/profiles/old/config.yaml`, 'model: old\n'],
+      [`${root}/profiles/.deleted/old`, 'deleted'],
+      [`${studio}/config.yaml`, 'model: studio\n']
+    ])
+    const before = new Map(files)
+    const sftp = createMemorySftp(files)
+    const service = new HermesHookService()
+    await service.installRemote(sftp, '/home/user', 'old')
+    expect(files).toEqual(before)
+    await service.installRemote(sftp, '/home/user', 'studio')
+    expect(files.get(`${studio}/config.yaml`)).toContain('orca-status')
+    const changed = [...files.keys()].filter((path) => files.get(path) !== before.get(path))
+    expect(changed.sort()).toEqual([
+      `${studio}/config.yaml`,
+      `${studio}/plugins/orca-status/__init__.py`,
+      `${studio}/plugins/orca-status/plugin.yaml`
+    ])
+  })
+
   it('redoes remote config edits when config.yaml changes after the initial read', async () => {
     const remoteHome = '/home/user'
     const configPath = `${remoteHome}/.hermes/config.yaml`

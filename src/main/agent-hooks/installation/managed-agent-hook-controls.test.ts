@@ -1,6 +1,5 @@
 import {
   reconcileManagedAgentHooksForLaunch,
-  terminalHookAgent,
   terminalHookLaunch
 } from './managed-agent-hook-launch-reconcile'
 import {
@@ -127,7 +126,8 @@ function managedScriptFileName(agent: string): string {
 
 it('distinguishes a Codex wrapper separator from a prompt or an unrelated command', () => {
   const settings = () => ({ agentCmdOverrides: { codex: 'runner -- codex' } })
-  const parse = (command: string) => terminalHookAgent('codex', command, {}, undefined, settings)
+  const parse = (command: string) =>
+    terminalHookLaunch('codex', command, {}, undefined, settings)?.agent
   expect(parse('')).toBeUndefined()
   expect(parse('echo -- codex')).toBeUndefined()
   expect(parse('codex --version; echo ready')).toBeUndefined()
@@ -163,16 +163,16 @@ it('recognizes a wrapped Hermes TUI without taking an unrelated shell for one', 
       shell,
       platform: shell === 'posix' ? 'linux' : 'win32'
     })!
-    expect(terminalHookAgent('hermes', query.command, query.env)).toBe('hermes')
-    expect(terminalHookAgent('hermes', 'sh -c "echo hi"', query.env)).toBeUndefined()
+    expect(terminalHookLaunch('hermes', query.command, query.env)?.agent).toBe('hermes')
+    expect(terminalHookLaunch('hermes', 'sh -c "echo hi"', query.env)?.agent).toBeUndefined()
   }
 })
 
 it('skips background commands without mistaking a prompt or option value for one', () => {
-  expect(terminalHookAgent('claude', 'claude --model sonnet stop job', {})).toBeUndefined()
-  expect(terminalHookAgent('claude', 'claude --model stop --bg task', {})).toBeUndefined()
-  expect(terminalHookAgent('claude', 'claude --model stop', {})).toBe('claude')
-  expect(terminalHookAgent('opencode', 'opencode -p run', {})).toBe('opencode')
+  expect(terminalHookLaunch('claude', 'claude --model sonnet stop job', {})?.agent).toBeUndefined()
+  expect(terminalHookLaunch('claude', 'claude --model stop --bg task', {})?.agent).toBeUndefined()
+  expect(terminalHookLaunch('claude', 'claude --model stop', {})?.agent).toBe('claude')
+  expect(terminalHookLaunch('opencode', 'opencode -p run', {})?.agent).toBe('opencode')
 })
 
 it('reads a queued Codex command only in the setup runner that will execute it', () => {
@@ -182,14 +182,14 @@ it('reads a queued Codex command only in the setup runner that will execute it',
     startupCommand: 'codex',
     launchAgent: 'codex'
   })
-  expect(terminalHookAgent('codex', startupCommand, startupEnv)).toBe('codex')
-  expect(terminalHookAgent('codex', undefined, startupEnv)).toBeUndefined()
-  expect(terminalHookAgent('codex', 'codex --version', startupEnv)).toBeUndefined()
+  expect(terminalHookLaunch('codex', startupCommand, startupEnv)?.agent).toBe('codex')
+  expect(terminalHookLaunch('codex', undefined, startupEnv)?.agent).toBeUndefined()
+  expect(terminalHookLaunch('codex', 'codex --version', startupEnv)?.agent).toBeUndefined()
 })
 
 it('keeps the agent separator after npm has consumed its own', () => {
   const prefix = 'npm --prefix "work tree" exec'
-  const parse = (command: string) => terminalHookAgent('codex', `${prefix} ${command}`, {})
+  const parse = (command: string) => terminalHookLaunch('codex', `${prefix} ${command}`, {})?.agent
   expect(parse('codex')).toBe('codex')
   expect(parse('codex -- exec task')).toBeUndefined()
   expect(parse('-- codex -- exec')).toBe('codex')

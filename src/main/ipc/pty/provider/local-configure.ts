@@ -1,4 +1,4 @@
-import { terminalHookAgent } from '../../../agent-hooks/installation/managed-agent-hook-launch-reconcile'
+import { terminalHookLaunch } from '../../../agent-hooks/installation/managed-agent-hook-launch-reconcile'
 import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '#shared/agent-accounts/claude/claude-profile-routing'
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
@@ -70,13 +70,14 @@ export function configureLocalPtyProvider(args: {
       ctx?.isWsl === true
         ? { runtime: 'wsl', wslDistro: ctx.wslDistro ?? null }
         : { runtime: 'host' }
-    const hookAgent = terminalHookAgent(
+    const hookLaunch = terminalHookLaunch(
       ctx?.launchAgent,
       ctx?.command,
       baseEnv,
       ctx?.shellPath,
       getSettings
     )
+    const hookAgent = hookLaunch?.agent
     let installedCodexHome: string | undefined
     const selectedCodexHomePath = getCompatibleSelectedCodexHomePath(
       codexSelectionTarget,
@@ -107,6 +108,7 @@ export function configureLocalPtyProvider(args: {
         isWsl,
         distro: ctx?.wslDistro,
         claudeProfileHome: baseEnv[CLAUDE_INJECTED_CONFIG_DIR_ENV],
+        hermesProfile: hookLaunch?.hermesProfile,
         codexHomePath: selectedCodexHomePath,
         installedCodexHome,
         launchAgent: hookAgent

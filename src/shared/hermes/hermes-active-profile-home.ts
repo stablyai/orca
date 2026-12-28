@@ -27,7 +27,7 @@ const isFolder = (path: string): Promise<boolean> =>
     () => false
   )
 
-const HERMES_PROFILE_IDENTITY_FILES = [
+export const HERMES_PROFILE_IDENTITY_FILES = [
   'config.yaml',
   '.env',
   'SOUL.md',

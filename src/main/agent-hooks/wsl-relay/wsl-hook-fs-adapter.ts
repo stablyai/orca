@@ -28,6 +28,7 @@ const FAILURE_KINDS = new Set<WslHookAgentOutcome>(['parse', 'read', 'write', 'r
 export async function installWslGuestHooks(options: {
   mux: SshChannelMultiplexer
   agent: AgentHookTarget
+  hermesProfile?: string | null
   shouldContinue?: () => boolean
   guestHome: string
   codexHomePath: string | null
@@ -127,6 +128,7 @@ export async function installWslGuestHooks(options: {
     try {
       const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
         agents: [options.agent],
+        ...(options.agent === 'hermes' && { hermesProfile: options.hermesProfile }),
         ...(claudeVersion ? { claudeVersion } : {}),
         spoolClaudeToolEvents: true
       })

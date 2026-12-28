@@ -234,12 +234,6 @@ export function terminalHookLaunch(
   return { agent: planned }
 }
 
-export function terminalHookAgent(
-  ...args: Parameters<typeof terminalHookLaunch>
-): TuiAgent | undefined {
-  return terminalHookLaunch(...args)?.agent
-}
-
 async function installForTerminal(
   getSettings: () => LaunchHookSettings,
   agent: AgentHookTarget,
