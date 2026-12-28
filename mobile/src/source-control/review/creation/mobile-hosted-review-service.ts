@@ -92,7 +92,7 @@ export async function resolveMobileHostedReviewPrefill(
 ): Promise<MobileHostedReviewPrefill> {
   const fallback: MobileHostedReviewPrefill = {
     provider: 'github',
-    base: 'main',
+    base: args.base || '',
     title: args.title,
     body: ''
   }
@@ -120,7 +120,7 @@ export async function resolveMobileHostedReviewPrefill(
     }
     return {
       provider: eligibility.provider,
-      base: eligibility.defaultBaseRef || 'main',
+      base: eligibility.defaultBaseRef || fallback.base,
       title: eligibility.title || args.title,
       body: eligibility.body || '',
       canCreate: eligibility.canCreate,
