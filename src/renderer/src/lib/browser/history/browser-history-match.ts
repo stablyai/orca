@@ -1,8 +1,5 @@
 import type { BrowserHistoryEntry } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import {
-  LOOPBACK_LOCALHOST_HOSTS,
-  normalizeLocalhostHostname
-} from '../../../../../shared/workspace/ports/localhost-worktree-labels'
+import { isLoopbackBrowserUrl } from '../../../../../shared/browser/navigation/loopback-browser-url'
 import { normalizeBrowserHistoryUrl } from '../../../../../shared/workspace-session/workspace-session-browser-history'
 import { formatBrowserPaletteUrl } from '../palette/browser-palette-search'
 import {
@@ -251,8 +248,8 @@ function isTopSiteCandidate(url: string): boolean {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return false
     }
-    const hostname = normalizeLocalhostHostname(parsed.hostname)
-    return !LOOPBACK_LOCALHOST_HOSTS.has(hostname) && !hostname.endsWith('.localhost')
+    // isLoopbackBrowserUrl rejects underscores, so my_app.localhost still needs the suffix check.
+    return !isLoopbackBrowserUrl(url) && !parsed.hostname.endsWith('.localhost')
   } catch {
     return false
   }
