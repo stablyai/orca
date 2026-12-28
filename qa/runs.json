@@ -2,11 +2,19 @@
     {
         "name": "swapped-fix",
         "sha": "ccea72797680a1b4e87a3b8593873309dab47819",
-        "plain": true
+        "plain": true,
+        "watch": true
+    },
+    {
+        "name": "swapped-fix-b",
+        "sha": "ccea72797680a1b4e87a3b8593873309dab47819",
+        "plain": true,
+        "watch": true
     },
     {
         "name": "swapped-main",
         "sha": "b98a75ff34a5311a3218276da1cb06a25051fef7",
-        "plain": true
+        "plain": true,
+        "watch": true
     }
 ]
