@@ -15,7 +15,7 @@ import {
 import { hostParamMatches } from '../host-stack-route-match'
 import { stringifyRouteHref } from '../route-href'
 
-const RESTORE_WITHIN_MS = 4 * 60 * 60 * 1000
+export const RESTORE_WITHIN_MS = 4 * 60 * 60 * 1000
 // Two launches in a row that never settled: the restored screen is what closes the app.
 const MAX_UNSETTLED_LAUNCHES = 2
 

@@ -149,7 +149,7 @@ export function MobileWebShellScreen({
   const noticeShown = banner !== null
   // Edge-to-edge disables adjustResize and zeroes WebView IME insets, so visualViewport never shrinks; publish native keyboard height to the page.
   const keyboardInset = Math.max(0, useKeyboardOcclusion())
-  const pageFold = usePageFoldDivision()
+  const pageFold = usePageFoldDivision(routeGrants)
   const pageInsets = pageSafeAreaInsets({
     insets: pageFold.safeAreaInsets,
     topCovered: noticeShown

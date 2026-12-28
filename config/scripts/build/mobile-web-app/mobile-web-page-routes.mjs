@@ -6,6 +6,44 @@ const DEVICE_STORE_GRANT = 'native.store.rows'
 // Every route lists relayed servers; with this a page hides those the phone pairs with directly.
 const DIRECT_PAIRINGS_GRANT = 'native.pairings.installations'
 
+// What an app page asks the app itself to do.
+const APP_GRANTS = ['navigate', 'storage', 'externalLink', 'haptics', 'native.app.act']
+
+/** The app's own screens, over every paired computer. Only a signed page draws them. */
+export const MOBILE_WEB_APP_PAGE_ROUTES = [
+  // New bot takes photos and copies as a computer's list does.
+  {
+    pathname: '/',
+    grants: APP_GRANTS,
+    optionalGrants: [
+      'native.clipboard.write',
+      'native.clipboard.read',
+      'native.media.pick',
+      'native.media.read',
+      'native.media.release',
+      'native.link.open',
+      'native.a11y.announce',
+      // The tab bar stands in the iPhone Duo's side strip.
+      'sideStrip',
+      DIRECT_PAIRINGS_GRANT
+    ]
+  },
+  // Troubleshooting, pairing and sign-in stay the app's own: they must work when no page does.
+  ...[
+    '/settings',
+    '/appearance-settings',
+    '/browser-settings',
+    '/native-chat-settings',
+    '/terminal-settings',
+    '/host-settings',
+    '/terminal-font-settings',
+    '/terminal-keys',
+    '/notifications',
+    '/voice-settings',
+    '/about'
+  ].map((pathname) => ({ pathname, grants: APP_GRANTS, optionalGrants: ['native.link.open'] }))
+]
+
 const DECLARED_PAGE_ROUTES = [
   // Home needs navigate/storage for session hops and app pins; shared protocol-wall Update action needs externalLink. Wide ownsHostArea permits sidebar.
   // New bot's import copies the message for the old bot; Shared links' Copy link writes and From a link's Paste reads.

@@ -7,10 +7,12 @@ import {
 import {
   computeMobileWebBundleId,
   MobileWebBundleAssetPathSchema,
+  mobileWebBundleAssets,
   MOBILE_WEB_BUNDLE_MAX_ASSETS,
   MOBILE_WEB_BUNDLE_MAX_ASSET_BYTES,
   MOBILE_WEB_BUNDLE_MAX_ROUTE_GRANTS,
   MOBILE_WEB_BUNDLE_MAX_ROUTES,
+  MOBILE_WEB_BUNDLE_MAX_SIGNATURES,
   MOBILE_WEB_BUNDLE_MAX_TOTAL_BYTES,
   SHA256_PATTERN
 } from '../../../../src/shared/mobile-web-bundle/manifest-contract'
@@ -65,13 +67,26 @@ export const MobileWebBundleManifestReadSchema = z
     entrypoint: MobileWebBundleAssetPathSchema,
     totalBytes: z.number().int().nonnegative().max(MOBILE_WEB_BUNDLE_MAX_TOTAL_BYTES),
     assets: z.array(assetSchema).min(1).max(MOBILE_WEB_BUNDLE_MAX_ASSETS),
-    routes: z.array(pageRouteSchema).max(MOBILE_WEB_BUNDLE_MAX_ROUTES).optional()
+    routes: z.array(pageRouteSchema).max(MOBILE_WEB_BUNDLE_MAX_ROUTES).optional(),
+    // Unreadable, these leave a build that draws no app screens; a computer's own screens don't need them.
+    app: z
+      .looseObject({
+        assets: z.array(assetSchema).max(MOBILE_WEB_BUNDLE_MAX_ASSETS),
+        routes: z.array(pageRouteSchema).max(MOBILE_WEB_BUNDLE_MAX_ROUTES)
+      })
+      .optional()
+      .catch(undefined),
+    signatures: z
+      .array(z.looseObject({ version: z.number(), keyId: z.string(), signature: z.string() }))
+      .max(MOBILE_WEB_BUNDLE_MAX_SIGNATURES)
+      .optional()
+      .catch(undefined)
   })
   // Check allocation limits before content-id hashing to avoid hashing a manifest already known to be oversized.
   .superRefine((manifest, context) => {
     // Bound the sum of asset lengths, which drives buffer allocation; declared totalBytes is untrusted.
     if (
-      manifest.assets.reduce((sum, asset) => sum + asset.byteLength, 0) >
+      mobileWebBundleAssets(manifest).reduce((sum, asset) => sum + asset.byteLength, 0) >
       MOBILE_WEB_BUNDLE_MAX_TOTAL_BYTES
     ) {
       context.addIssue({
@@ -137,10 +152,12 @@ export type MobileWebBundleManifestReply = z.output<typeof MobileWebBundleManife
 export type MobileWebBundleManifestRead = MobileWebBundleManifestReply['manifest']
 export type MobileWebBundleAssetRead = MobileWebBundleManifestRead['assets'][number]
 
-// Language-catalog chunks stay on the desktop: this shell grants the page hostCatalogs, and the
-// page reads its one catalog over RPC. Everything else is the generation, on disk.
+// What a computer's own screens need. Language-catalog chunks stay on the desktop: this shell grants the page
+// hostCatalogs, and the page reads its one catalog over RPC. The app's own screens come only with an app page.
 export function shellDownloadedAssets<Asset extends { readonly kind?: string }>(manifest: {
   readonly assets: readonly Asset[]
 }): Asset[] {
   return manifest.assets.filter((asset) => asset.kind !== 'catalog')
 }
+
+export { mobileWebBundleAssets }

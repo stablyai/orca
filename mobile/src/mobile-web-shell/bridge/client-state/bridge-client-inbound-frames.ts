@@ -24,7 +24,7 @@ export type BridgeInboundFramePort = {
   acceptState: (connection: BridgeConnectionSnapshot) => void
   acceptConnectionPath: (connection: BridgeConnectionSnapshot) => void
   acceptBack: () => void
-  acceptParked: () => void
+  acceptParked: (pathname: string | null) => void
   acceptAppInactive: () => void
   acceptAppResumed: (round: number, reloading: boolean) => void
   acceptConnectorReturn: (link: ConnectorLinkDeepLink) => void
@@ -75,7 +75,7 @@ export function createBridgeInboundFrameReader(
         port.acceptBack()
         return
       case 'parked':
-        port.acceptParked()
+        port.acceptParked(message.pathname ?? null)
         return
       case BRIDGE_APP_INACTIVE_FRAME:
         port.acceptAppInactive()

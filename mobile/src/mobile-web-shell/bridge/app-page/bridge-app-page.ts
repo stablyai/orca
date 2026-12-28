@@ -1,0 +1,105 @@
+import * as z from 'zod'
+import { salvagedOptional } from '../../../../../src/shared/validation/zod-salvage'
+import { BRIDGE_MAX_HOST_FIELD_CHARS, BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../protocol/bridge-caps'
+import { BridgeAppSettingsSchema } from './bridge-app-settings'
+import { DICTATION_ENGINE_PREFERENCES } from '../native-capabilities/bridge-speech-verbs'
+import { BridgeInitHostSchema } from '../protocol/bridge-init-host'
+
+export { BRIDGE_APP_PAGE_GRANT, BRIDGE_APP_VERB } from './bridge-app-page-names'
+
+const hostIdSchema = z.string().min(1).max(BRIDGE_MAX_HOST_FIELD_CHARS)
+
+// No credential, key or relay address: the page only needs to know they exist to word a row.
+export const BridgeAppComputerSchema = BridgeInitHostSchema.extend({
+  credentialStatus: z.enum(['ready', 'temporarily-unavailable', 'missing']).catch('missing'),
+  hasRelay: z.boolean().catch(false)
+})
+export type BridgeAppComputer = z.infer<typeof BridgeAppComputerSchema>
+
+/** The app facts an app page draws from. Sent again on every change, over the document's `init`. */
+export const BridgeAppFactsSchema = z.object({
+  /** False while another screen covers this one, which stays mounted under it. */
+  focused: z.boolean().catch(true),
+  /** Null until the paired list could be read, which is not the same as none paired. */
+  computers: z.array(BridgeAppComputerSchema).nullable(),
+  /** Computers the user disconnected by hand; a list never dials these. */
+  disconnected: z.array(hostIdSchema).catch([]),
+  /** An app release to offer; null when there is none or it was dismissed. */
+  update: salvagedOptional('update', z.object({ version: z.string().min(1).max(64) })).optional(),
+  settings: BridgeAppSettingsSchema.optional().catch(undefined),
+  /** Goes up each time the app comes back to the foreground, where the user may have changed the phone's settings. */
+  returns: z.number().int().nonnegative().catch(0),
+  /** Where the user tapped the picture this launch opened with, in the page's px. */
+  launchTap: salvagedOptional('launchTap', z.object({ x: z.number(), y: z.number() })).optional()
+})
+export type BridgeAppFacts = z.infer<typeof BridgeAppFactsSchema>
+
+export const NO_APP_FACTS: BridgeAppFacts = {
+  focused: true,
+  computers: null,
+  disconnected: [],
+  returns: 0
+}
+
+const speechLocaleSchema = z.string().min(1).max(35)
+const notificationDeliverySchema = z.strictObject({
+  onlyWhenDesktopAway: z.boolean(),
+  onlyWhenAgentNeedsInput: z.boolean(),
+  sound: z.boolean(),
+  suppressWhileViewing: z.boolean()
+})
+
+export const appActParamsSchema = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('reconnect'), hostId: hostIdSchema }),
+  z.strictObject({ action: z.literal('disconnect'), hostId: hostIdSchema }),
+  z.strictObject({ action: z.literal('remove'), hostId: hostIdSchema }),
+  z.strictObject({ action: z.literal('reread-computers') }),
+  z.strictObject({ action: z.literal('pair-with-code'), code: z.string().min(1).max(8192) }),
+  z.strictObject({ action: z.literal('home-tab'), tab: z.string().min(1).max(32) }),
+  z.strictObject({ action: z.literal('open-update') }),
+  z.strictObject({ action: z.literal('dismiss-update') }),
+  z.strictObject({ action: z.literal('check-update') }),
+  z.strictObject({
+    action: z.literal('set-appearance'),
+    value: z.enum(['system', 'light', 'dark'])
+  }),
+  z.strictObject({ action: z.literal('set-language'), value: z.string().min(1).max(16) }),
+  z.strictObject({ action: z.literal('retry-credential-cleanup') }),
+  // Something on this screen is dragged sideways, so only a swipe from the edge may go back.
+  z.strictObject({ action: z.literal('back-from-edge-only'), on: z.boolean() }),
+  z.strictObject({ action: z.literal('notification-permission'), request: z.boolean() }),
+  z.strictObject({
+    action: z.literal('notification-preference'),
+    enabled: z.boolean().optional()
+  }),
+  z.strictObject({
+    action: z.literal('notification-delivery'),
+    value: notificationDeliverySchema.optional()
+  }),
+  z.strictObject({ action: z.literal('notification-test') }),
+  z.strictObject({ action: z.literal('open-system-settings') }),
+  z.strictObject({ action: z.literal('phone-speech'), locale: speechLocaleSchema }),
+  z.strictObject({ action: z.literal('phone-speech-download'), locale: speechLocaleSchema }),
+  z.strictObject({
+    action: z.literal('speech-preference'),
+    value: z.enum(DICTATION_ENGINE_PREFERENCES).optional()
+  }),
+  // About's hidden crash test, for checking that crash reports arrive.
+  z.strictObject({ action: z.literal('crash-test'), part: z.enum(['app', 'native']) }),
+  // The app is leaving the foreground with Home as a launch would open it.
+  z.strictObject({ action: z.literal('keep-launch-picture') }),
+  // Real rows have replaced the stand-ins, so a picture of them may go.
+  z.strictObject({ action: z.literal('home-filled') }),
+  // One of a paired computer's screens, on the app's own stack.
+  z.strictObject({
+    action: z.literal('open-computer-screen'),
+    hostId: hostIdSchema,
+    name: z.string().regex(/^\[hostId\](\/[\w.[\]-]+)+$/),
+    params: z.record(z.string(), z.string().max(BRIDGE_MAX_ROUTE_PARAM_CHARS)),
+    inHostDocument: z.boolean()
+  })
+])
+export type BridgeAppAction = z.infer<typeof appActParamsSchema>
+/** `value` answers an action that reads something. */
+export const appActResultSchema = z.object({ done: z.boolean(), value: z.json().optional() })
+export type BridgeAppActResult = z.infer<typeof appActResultSchema>

@@ -2,6 +2,7 @@ import { createBridgeRpcClient } from '../bridge-rpc-client'
 import type { BridgeRpcClient } from '../client-state/bridge-rpc-client-contract'
 import type { BridgeRpcClientDiagnostic } from '../client-state/bridge-client-diagnostics'
 import type { BridgeShellSession } from '../client-state/bridge-client-session'
+import { splitComputerChannels, type ComputerChannels } from '../app-page/page-computers'
 import type { BridgeInitRoute } from '../protocol/bridge-init-route'
 import {
   createOrcaBridgePageTransport,
@@ -33,15 +34,22 @@ export function createPageDiagnosticReporter(): (diagnostic: BridgeRpcClientDiag
 }
 
 // Create one client before render: the channel’s single onmessage slot would let a second silently steal frames.
-export function createShellPageClient(): BridgeRpcClient | null {
+// An app page's other clients take the channel's remaining ports; a computer's page never opens one.
+export function createShellPageClient(onParked?: (pathname: string) => void): {
+  client: BridgeRpcClient
+  channels: ComputerChannels
+} | null {
   const channel = readOrcaBridgePageChannel()
   if (channel === null) {
     return null
   }
-  return createBridgeRpcClient({
-    ...createOrcaBridgePageTransport(channel),
-    onDiagnostic: createPageDiagnosticReporter()
+  const channels = splitComputerChannels(channel)
+  const client = createBridgeRpcClient({
+    ...createOrcaBridgePageTransport(channels.own),
+    onDiagnostic: createPageDiagnosticReporter(),
+    ...(onParked === undefined ? {} : { onParked })
   })
+  return { client, channels }
 }
 
 export function shellRouteHref(route: BridgeInitRoute): string {

@@ -33,7 +33,6 @@ import {
 import {
   BridgeClientCapExceededError,
   BridgeClientClosedError,
-  BridgeClientNotNativeVerbError,
   BridgeClientNotReadyError,
   BridgeRequestOversizedError,
   BridgeSendFailedError,
@@ -51,6 +50,7 @@ import {
   readBridgeRpcEnvelope
 } from './client-state/bridge-client-rpc-envelope'
 import { BridgeClientSubscriptions } from './client-state/bridge-client-subscriptions'
+import { nativeVerbCaller } from './client-state/native-verb-caller'
 import { isBridgeNativeMethod } from './native-capabilities/bridge-native-verbs'
 import { routeParamClearFrame } from './page-lifecycle/bridge-route-update'
 import { BRIDGE_PROTOCOL_VERSION, BRIDGE_RPC_ENVELOPE_GRANT } from './protocol/bridge-frame-fields'
@@ -74,7 +74,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
   function sendFrame(frame: BridgeClientMessage): 'sent' | 'oversized' | 'port-failed' {
     try {
       const json = JSON.stringify(frame)
-      if (!isBridgeFrameWithinCap(json)) {
+      if (!isBridgeFrameWithinCap(json, options.frameOverheadBytes)) {
         // Count UTF-8 bytes like Swift utf8.count and Kotlin UTF_8 size; JS code units undercount non-ASCII requests.
         report({ kind: 'send-oversized', bytes: utf8ByteLength(json) })
         return 'oversized'
@@ -162,7 +162,12 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     acceptConnectionPath: (connection) => acceptState(cache.applyPath(connection)),
     acceptBack: back.press,
     // Only a page booted before its screen, with no init yet, is parked; the shell answers its ready on adoption.
-    acceptParked: handshake.stop,
+    acceptParked: (pathname) => {
+      handshake.stop()
+      if (pathname !== null) {
+        options.onParked?.(pathname)
+      }
+    },
     acceptAppInactive: appPresence.acceptAppInactive,
     acceptAppResumed: appPresence.acceptAppResumed,
     acceptConnectorReturn: emitPageConnectorReturn,
@@ -305,19 +310,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     notifyNavigate: notifications.notifyNavigate,
     notifyNavigateBack: notifications.notifyNavigateBack,
     notifyExternalLink: notifications.notifyExternalLink,
-    callNativeVerb: (verb, params, signal) => {
-      // Validate the typed verb at runtime too; widened callers must not turn this into an untracked raw desktop RPC port.
-      if (!isBridgeNativeMethod(verb)) {
-        return Promise.reject(new BridgeClientNotNativeVerbError(verb))
-      }
-      return sendRequest(verb, params, signal ? { signal } : undefined).then((reply) => {
-        // Native refusals reject as error frames and never forward to desktop, so the return has no RpcFailure arm.
-        if (!reply.ok) {
-          throw new Error(reply.error.message)
-        }
-        return reply
-      })
-    },
+    callNativeVerb: nativeVerbCaller(sendRequest),
     notifyStorageWrite: (key, value) =>
       shellSession.writeStorage(key, value, notifications.notifyStorageWrite),
     notifyHaptics: notifications.notifyHaptics,

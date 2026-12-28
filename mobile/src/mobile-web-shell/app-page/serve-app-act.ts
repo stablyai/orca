@@ -1,0 +1,123 @@
+import type { QueryClient } from '@tanstack/react-query'
+import { crashApp, crashNativeCode } from '../../diagnostics/crash/crash-test-parts'
+import { appUpdateChecker, openAppUpdate } from '../../app-update/app-update-runtime'
+import { retryPendingHostCredentialCleanup } from '../../host-catalog/host-store'
+import {
+  isMobileUiLanguagePreference,
+  setMobileUiLanguagePreference
+} from '../../i18n/ui-language-preference'
+import { setMobileAppearancePreference } from '../../theme/mobile-appearance'
+import { removeHostAndCloseClient } from '../../host-catalog/host-removal-lifecycle'
+import type { HostStackRouteTarget } from '../../navigation/host-stack-navigation'
+import { recordHomeTab } from '../../navigation/restore/launch-place-session'
+import { extractPairingCodeFromUrl } from '../../pairing/pairing'
+import type { RpcClientContextValue } from '../../transport/connection/rpc-client-context-contract'
+import { appActParamsSchema, type BridgeAppActResult } from '../bridge/app-page/bridge-app-page'
+import { isSpeechAction, serveSpeechAct } from './serve-speech-act'
+import { isNotificationAction, serveNotificationAct } from './serve-notification-act'
+
+/** Serves the app page's own verb. A failure rejects, which the page reads as "couldn't". */
+export async function serveAppAct(
+  params: unknown,
+  app: {
+    connections: RpcClientContextValue
+    queryClient: QueryClient
+    rereadComputers: () => Promise<void>
+    /** Asks the user before pairing: a page must never pair this phone by itself. */
+    openPairing: (code: string) => void
+    /** Paired, and one a person sees; a page acts on no other. */
+    isPaired: (hostId: string) => boolean
+    keepLaunchPicture: () => void
+    backFromEdgeOnly: (on: boolean) => void
+    filled: () => void
+    openComputerScreen: (
+      hostId: string,
+      target: HostStackRouteTarget,
+      inHostDocument: boolean
+    ) => void
+  }
+): Promise<BridgeAppActResult> {
+  const act = appActParamsSchema.parse(params)
+  if (isNotificationAction(act)) {
+    return serveNotificationAct(act, app.connections)
+  }
+  if (isSpeechAction(act)) {
+    return serveSpeechAct(act)
+  }
+  if ('hostId' in act && !app.isPaired(act.hostId)) {
+    return { done: false }
+  }
+  switch (act.action) {
+    case 'reconnect':
+      await app.connections.forceReconnect?.(act.hostId)
+      return { done: app.connections.forceReconnect !== null }
+    case 'disconnect':
+      app.connections.disconnectHostClient(act.hostId)
+      return { done: true }
+    case 'remove':
+      await removeHostAndCloseClient(act.hostId, app.connections.forgetHostClient, app.queryClient)
+      await app.rereadComputers()
+      return { done: true }
+    case 'reread-computers':
+      await app.rereadComputers()
+      return { done: true }
+    case 'pair-with-code':
+      app.openPairing(extractPairingCodeFromUrl(act.code) ?? act.code)
+      return { done: true }
+    case 'set-appearance':
+      await setMobileAppearancePreference(act.value)
+      return { done: true }
+    case 'set-language':
+      if (!isMobileUiLanguagePreference(act.value)) {
+        return { done: false }
+      }
+      await setMobileUiLanguagePreference(act.value)
+      return { done: true }
+    case 'retry-credential-cleanup': {
+      const left = await retryPendingHostCredentialCleanup()
+      return { done: left.remainingIds.length === 0 && !left.storageUnreadable }
+    }
+    case 'back-from-edge-only':
+      app.backFromEdgeOnly(act.on)
+      return { done: true }
+    case 'keep-launch-picture':
+      app.keepLaunchPicture()
+      return { done: true }
+    case 'home-filled':
+      app.filled()
+      return { done: true }
+    case 'open-computer-screen':
+      app.openComputerScreen(
+        act.hostId,
+        { name: act.name, params: { ...act.params, hostId: act.hostId } },
+        act.inHostDocument
+      )
+      return { done: true }
+    case 'home-tab':
+      recordHomeTab(act.tab)
+      return { done: true }
+    case 'open-update': {
+      const available = appUpdateChecker.getSnapshot().available
+      if (available) {
+        openAppUpdate(available.url)
+      }
+      return { done: available !== null }
+    }
+    case 'check-update':
+      return { done: true, value: await appUpdateChecker.checkNow() }
+    case 'crash-test':
+      if (act.part === 'app') {
+        crashApp()
+      } else {
+        crashNativeCode?.()
+      }
+      return { done: true }
+    case 'dismiss-update': {
+      const available = appUpdateChecker.getSnapshot().available
+      if (available) {
+        appUpdateChecker.dismiss(available.version)
+      }
+      return { done: available !== null }
+    }
+  }
+}
