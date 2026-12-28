@@ -100,7 +100,7 @@ export function DiffCommentsInlineList({
   }
 
   return (
-    <div className="bg-muted/20">
+    <div className="bg-muted/20 max-h-[40vh] overflow-y-auto scrollbar-sleek">
       {groups.map(([filePath, list]) => (
         <div key={filePath} className="px-3 py-1.5">
           <div className="group/file flex items-center gap-1">
