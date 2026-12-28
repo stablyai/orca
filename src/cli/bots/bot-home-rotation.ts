@@ -11,7 +11,6 @@ import {
   BotHomeRotationPatch,
   type BotHomeRotation
 } from '#shared/bots/bot-home-rotation'
-import type { Bot } from '#shared/bot-types'
 import { callBots, findBot } from './bot'
 
 export const BOT_HOME_ROTATION_HANDLERS: Record<string, CommandHandler> = {
@@ -78,7 +77,7 @@ export const BOT_HOME_ROTATION_HANDLERS: Record<string, CommandHandler> = {
         parsed.error.issues.map((issue) => issue.message).join('; ')
       )
     }
-    const result = await callBots<{ bot: Bot }>(client, 'bots.homeRotation.set', {
+    const result = await callBots(client, 'bots.homeRotation.set', {
       botId: bot.id,
       patch: parsed.data
     })

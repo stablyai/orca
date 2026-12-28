@@ -58,12 +58,12 @@ vi.mock('../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => {
     )
   }
 })
-import type { BACKEND_FILESYSTEM_READ_IPC_INVOKE_CHANNELS } from '../../shared/backend/backend-filesystem-ipc-channels'
-import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
+import type { BACKEND_FILESYSTEM_READ_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-filesystem-ipc-channels'
+import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
   type BackendCoreIpcHostSendChannel
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import * as localFileAccess from '../filesystem/access/local-file-access-resolution'
 import { resetRendererReasksForTests } from '../ipc/preflight/wsl-renderer-reask-deferrals'
 import {

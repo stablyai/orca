@@ -2,7 +2,6 @@
 import { cpSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { prebuildCompileGypi } from './orcad-prebuild-slot-contents.mjs'
 
 const require = createRequire(import.meta.url)
 const ROOT = join(import.meta.dirname, '../../..', '..')
@@ -25,6 +24,8 @@ export async function nodeGypRebuild({
   staticCxxRuntime,
   runProcess
 }) {
+  // Loading slot metadata starts Node's TypeScript parser even for routine native probes.
+  const { prebuildCompileGypi } = await import('./orcad-prebuild-slot-contents.mjs')
   const compileGypi = join(workDir, 'prebuild-compile.gypi')
   writeFileSync(compileGypi, prebuildCompileGypi({ staticCxxRuntime }))
   const execute = runProcess ?? (await import('@orca/process-host')).runProcessSync

@@ -58,7 +58,7 @@ describe('daemon endpoint loss', () => {
     }
   })
 
-  it('reports host loss only for panes absent from the replacement daemon', async () => {
+  it.each(['sent', 'lost'])('recovers only missing panes with the list reply %s', async (reply) => {
     dir = mkdtempSync(join(tmpdir(), 'orca-respawn-'))
     const endpoint = { socketPath: getDaemonSocketPath(dir), tokenPath: join(dir, 'daemon.token') }
     const options = {
@@ -82,6 +82,9 @@ describe('daemon endpoint loss', () => {
         }
       }
     })
+    if (reply === 'lost') {
+      adapter.onDaemonIdentityChanged(() => dropControlSockets(server!))
+    }
     const exits: DaemonPtyRouterExitEvent[] = []
     const { promise: hostLossReported, resolve } = Promise.withResolvers<void>()
     adapter.onExit((event) => {

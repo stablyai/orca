@@ -1,4 +1,4 @@
-import { SETUP_WAIT_GATE_MAX_MS } from '../../../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
+import { SETUP_WAIT_GATE_MAX_MS } from '#shared/agent-launch/startup/setup-wait-output-gate'
 import type { AwaitingWorkerStart } from './worker-start-background-readiness'
 import type { StructuredWorkerSetupGate } from './worker-start-structured-setup-gate'
 

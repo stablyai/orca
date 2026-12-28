@@ -858,6 +858,9 @@
           "import_theme_one": "Import {{value0}} Theme",
           "import_theme_other": "Import {{value0}} Themes"
         },
+        "accountsPaneActionErrors": {
+          "codexSignInTimedOut": "Codex sign-in took too long to finish. Please try again."
+        },
         "agent-awake-copy": {
           "modeDescriptionDefault": "Agent mode prevents sleep while agents work, even with the lid closed if power settings allow.",
           "modeDescriptionMac": "Agent mode prevents idle sleep while agents work. Keep the lid open.",
@@ -1218,18 +1221,6 @@
           "StatusBar": {
             "a95969101f_one": "{{value0}} credit",
             "a95969101f_other": "{{value0}} credits",
-            "claudeLimitResetsAvailable_one": "{{count}} reset available",
-            "claudeLimitResetsAvailable_other": "{{count}} resets available",
-            "claudeResetKindFable_one": "Fable reset",
-            "claudeResetKindFable_other": "Fable resets",
-            "claudeResetKindFull_one": "full reset",
-            "claudeResetKindFull_other": "full resets",
-            "claudeResetKindSession_one": "5-hour reset",
-            "claudeResetKindSession_other": "5-hour resets",
-            "claudeResetKindWeekly_one": "weekly reset",
-            "claudeResetKindWeekly_other": "weekly resets",
-            "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} reset",
-            "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} resets",
             "codexSignInError": "Codex sign-in failed. Please try again.",
             "rateLimitResetsAvailable_one": "{{count}} reset available",
             "rateLimitResetsAvailable_other": "{{count}} resets available",
@@ -1411,6 +1402,7 @@
         "tooLarge": "Too large to upload to this host."
       },
       "dropSkipReason": {
+        "folder": "Folders cannot be uploaded. Attach the files in them instead.",
         "missing": "No longer at its original path.",
         "permissionDenied": "Permission denied.",
         "symlink": "Symbolic links cannot be attached.",
@@ -1423,6 +1415,9 @@
             "additionalErrors_other": "{{count}} additional images could not be attached."
           }
         }
+      },
+      "nativeChatCliFork": {
+        "noSavedConversation": "This chat has no saved conversation to copy."
       },
       "rateLimits": {
         "errors": {
@@ -1607,7 +1602,11 @@
         "slackChannel_one": "a Slack channel",
         "slackChannel_other": "{{count}} Slack channels",
         "slackWorkspace_one": "a Slack workspace",
-        "slackWorkspace_other": "{{count}} Slack workspaces"
+        "slackWorkspace_other": "{{count}} Slack workspaces",
+        "telegramBot_one": "a Telegram bot",
+        "telegramBot_other": "{{count}} Telegram bots",
+        "telegramGroup_one": "a Telegram group",
+        "telegramGroup_other": "{{count}} Telegram groups"
       }
     },
     "extraAgentArgs": {
@@ -1908,6 +1907,9 @@
       "lookInterrupted": "Orca stopped during the last look.",
       "lookTimedOut": "The last look was stopped after {{minutes}} min.",
       "lookUnfinished": "The last look didn't finish.",
+      "mcpServerGone": "This server is no longer on this host.",
+      "mcpServerNameTaken": "This host already has a server named {{name}}.",
+      "mcpServerStale": "This server changed since the editor opened. Reopen it before saving.",
       "tidyUpAllSkipped": "Orca skipped every change the last tidy-up asked for, so nothing changed. ({{detail}})",
       "tidyUpAsleep": "The last tidy-up was missed because this computer was asleep.",
       "tidyUpBadTopic": "The last tidy-up named a topic file Orca can't write, so nothing changed.",
@@ -1952,7 +1954,8 @@
       "toolSignInManaged": "Orca signs in to this tool. Sign it in or out instead.",
       "toolSourceManaged": "Orca manages this tool. Change it where you set it up.",
       "toolValueMissing": "Enter a value for each row, or remove the row.",
-      "toolValuesUnmoved": "A tool still holds its saved values. Reopen the bot’s tools to move them."
+      "toolValuesUnmoved": "A tool still holds its saved values. Reopen the bot’s tools to move them.",
+      "toolsChanged": "Tools changed since this editor opened. Close and reopen it before saving."
     },
     "folders": {
       "items_one": "{{count}} item",
@@ -2060,6 +2063,10 @@
       "webhookNeedsLook": "{{bot}}'s webhook needs a look",
       "webhookRefusals": "\"{{automation}}\" refused {{refused}} calls in the last 10 minutes. If you don't expect them, pause it."
     },
+    "offlineSkills": {
+      "inWsl": "Skills not loaded from offline WSL projects: {{projects}}. To use them, copy their skill folders into {{bot}}'s own skills in its settings.",
+      "onDrive": "Skills not loaded from offline projects on a Windows drive: {{projects}}. See each project in the sidebar for how to open it, then start a new chat."
+    },
     "options": {
       "activeFilters_one": "Bot options ({{count}} filter active)",
       "activeFilters_other": "Bot options ({{count}} filters active)"
@@ -2115,6 +2122,18 @@
         "preview": {
           "ask": "<mention/> summarize this thread"
         }
+      }
+    },
+    "tools": {
+      "input": {
+        "invalid": "Enter a valid server name and URL or executable.",
+        "namesRepeat": "Each header or environment name must be unique.",
+        "rowInvalid": "Enter a valid name and value for every row, or remove the row."
+      },
+      "paste": {
+        "badCommand": "Use a single start command with balanced quotes, or enter the details manually. Shell expressions are not supported.",
+        "badUrl": "Use an HTTP or HTTPS URL without embedded credentials.",
+        "notConfig": "Paste a server URL or start command, or enter the configuration in Edit details."
       }
     },
     "webhooks": {
@@ -2483,6 +2502,7 @@
         "someMemberAccess": "Someone on Who can ask sent this when it ran.",
         "someoneWrote": "Someone wrote",
         "startError": "Error",
+        "telegram": "Telegram",
         "thenAt": "Runs once at {{time}}",
         "thenLine": "Then",
         "thenOnce": "Runs once, when it happens",
@@ -2537,6 +2557,9 @@
             "mentioned": "Mention",
             "message": "Message",
             "reaction": "Reaction"
+          },
+          "telegram": {
+            "message": "Message"
           }
         },
         "whatAt": "{{what}} · {{where}}",
@@ -2620,7 +2643,8 @@
         "fileCount_one": "{{count}} file",
         "fileCount_other": "{{count}} files",
         "pasteSaving": "Saving pasted text…",
-        "placeholder": "Ask anything, @ to mention files, / for commands"
+        "placeholder": "Ask anything, @ to mention files, / for commands",
+        "preparingDrop": "Preparing dropped files…"
       },
       "composerErrors": {
         "commandTakesNoArguments": "Use /{{name}} without arguments.",
@@ -2699,14 +2723,14 @@
         "commandRefused": "This command didn't run.",
         "commandRefusedTryAgain": "This command didn't run. Try it again.",
         "commandUnavailable": "This command isn't available in {{agent}} chats, so it was not sent.",
-        "contextFull": "Context is full.",
-        "contextFullNotFreed": "Context is full, and compacting could not free enough space. Start a new chat, or shorten large instruction files such as CLAUDE.md.",
         "compactionFailed": "Compaction failed.",
         "compactionFailedQuoted": "Compaction failed: {{detail}}.",
-        "compactionTooFewMessages": "Compaction failed: there are too few earlier messages to compact.",
-        "compactionNotEnoughFreed": "Compaction failed: it could not free enough space.",
         "compactionMediaTooLarge": "Compaction failed: the attached images or files are too large.",
+        "compactionNotEnoughFreed": "Compaction failed: it could not free enough space.",
+        "compactionTooFewMessages": "Compaction failed: there are too few earlier messages to compact.",
         "compactionUnconfirmed": "Compaction completion is unconfirmed.",
+        "contextFull": "Context is full.",
+        "contextFullNotFreed": "Context is full, and compacting could not free enough space. Start a new chat, or shorten large instruction files such as CLAUDE.md.",
         "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
         "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
         "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
@@ -3475,7 +3499,27 @@
     "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",
     "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
     "antigravitySigningInSelectLater": "Antigravity is signing in. Select an account after it finishes.",
+    "chatCopyAfterRewind": "Send a message after rewinding this chat, then open it in a terminal.",
+    "chatCopyNotOnHost": "This chat has no saved conversation available on this host.",
+    "chatCopySaveUnconfirmed": "Could not confirm this conversation was saved. Try again after the agent responds.",
+    "claudeAccountAlreadyAdded": "This Claude account is already added.",
+    "claudeCommandExited": "Claude command exited with code {{code}}.",
+    "claudeCommandExitedWithoutCode": "Claude command exited with code unknown.",
+    "claudeLoginAlreadyUsed": "You signed in as {{login}}, which another Claude account already uses. Sign in again as {{account}}.",
+    "claudeLoginMismatch": "You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.",
+    "claudeLoginWithoutEmail": "Claude login completed, but Orca could not resolve the account email.",
+    "claudePastedCodeRejected": "Claude did not accept that code. Start the sign-in again.",
+    "claudeSignInDenied": "Claude sign-in was denied. Please try again.",
+    "claudeSignInTimedOut": "Claude sign-in took too long to finish.",
     "claudeUnrenderableContent": "Claude sent content Orca cannot display yet",
+    "codexAppServerTimedOut": "codex app-server session exceeded {{limit}}",
+    "codexCliCannotRun": "Codex CLI found but could not run — Node.js may not be in your PATH.",
+    "codexCliNotFound": "Codex CLI not found.",
+    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the system-default account for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
+    "codexLoginExited": "Codex login exited with code {{code}}.",
+    "codexLoginExitedWithoutCode": "Codex login exited with code unknown.",
+    "codexLoginWithoutEmail": "Codex login completed, but Orca could not resolve the account email.",
+    "codexNoSignInLink": "Codex did not return a sign-in link.",
     "commandNotStarted": "The command has not started yet.",
     "desktopClientSteps": "In Google Cloud Console, open Credentials ({{page}}), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the \"OAuth client created\" dialog.",
     "gitAmInProgress": "Finish or abort the git am in progress before committing.",
@@ -3512,7 +3556,17 @@
     "skillSourceClaudePlugin": "Claude plugin {{plugin}}",
     "skillSourceClaudePlugins": "Claude plugins",
     "skillSourceRepo": "Repo {{name}}",
-    "transcriptUnavailable": "Transcript unavailable"
+    "transcriptUnavailable": "Transcript unavailable",
+    "workspacePortCannotStopSelf": "Orca cannot stop its own process.",
+    "workspacePortHostMismatch": "This port was found on a different host than the workspace runs on. Rescan first.",
+    "workspacePortInvalidTarget": "Invalid process or port.",
+    "workspacePortLocalOwnedOnly": "Only workspace-owned local processes can be stopped here.",
+    "workspacePortNotListening": "The port is no longer listening.",
+    "workspacePortNotOnServer": "This workspace does not run on this server.",
+    "workspacePortOwnershipChanged": "Workspace ownership changed. Rescan before stopping the process.",
+    "workspacePortOwnershipTimeout": "Port ownership verification timed out. Rescan and try again.",
+    "workspacePortSshStopUnsupported": "Stopping processes on an SSH host is not supported yet.",
+    "workspacePortStopFailed": "Failed to stop the process."
   },
   "jira": {
     "workspace": {
@@ -3527,6 +3581,15 @@
   "localBuild": {
     "liveTerminals_one": "{{count}} live terminal will reconnect after restart.",
     "liveTerminals_other": "{{count}} live terminals will reconnect after restart."
+  },
+  "mcpServers": {
+    "paste": {
+      "badAddCommand": "Check the mcp add command: a name and a URL or command.",
+      "badCommand": "Put the values themselves in the mcp add command: Orca can’t fill in $VARIABLES or other shell expressions.",
+      "badJson": "Check the pasted JSON: it doesn’t parse.",
+      "none": "Orca found no server it can add. SSE servers, servers with their own OAuth client or tool filters, and values read from the environment (${VAR}) aren’t supported.",
+      "unsupported": "Orca can’t add this server as written: it uses SSE, its own OAuth client, or a value read from the environment."
+    }
   },
   "menu": {
     "about": "About Orca",
@@ -4059,23 +4122,38 @@
         "targetNotFolder": "\"{{name}}\" already exists at this location and is not a folder."
       }
     },
+    "hiddenProjects": {
+      "sectionTitle_one": "Hiding {{count}} project",
+      "sectionTitle_other": "Hiding {{count}} projects"
+    },
     "windowMenu": {
       "andMore_one": "and {{count}} more",
       "andMore_other": "and {{count}} more",
       "openCountInNewWindow_one": "Open {{count}} Workspace in New Window",
       "openCountInNewWindow_other": "Open {{count}} Workspaces in New Window"
     },
+    "wslHostOffer": {
+      "foldersNotAdded_one": "{{count}} WSL folder wasn't added",
+      "foldersNotAdded_other": "{{count}} WSL folders weren't added"
+    },
     "wslHosts": {
       "addErrors": {
         "alreadyAdded": "{{distro}} is already a host.",
+        "diskFull": "{{distro}} doesn’t have enough free disk space for Orca’s server. Free up space in {{distro}}, then try again.",
         "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "distroStopped": "{{distro}} stopped since the list was read. Choose Start and add to start it.",
+        "distroStoppedInSetUp": "{{distro}} stopped while Orca was setting it up. Add it again to start it.",
         "distroUnverifiable": "WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.",
+        "nodeDownload": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, or set a Node.js download mirror.",
+        "nodeDownloadMirrorTried": "Orca couldn’t download Node.js for the {{distro}} host, including from your Node.js download mirror. Check your network or proxy, and the mirror setting.",
+        "nodeDownloadNoMirror": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, then try again.",
         "notRegistered": "{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.",
         "sshManaged": "{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.",
         "wsl1": "{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}"
       },
       "statusDetails": {
+        "downloadingNode": "Downloading Node.js, which the Orca server needs. This can take several minutes on a slow connection.",
+        "downloadingNodeSized": "Downloading Node.js ({{mb}} MB), which the Orca server needs. This can take several minutes on a slow connection.",
         "guestUnanswered": "The distro is running but didn’t answer Orca’s check.",
         "installLockWaitGivesUp_one": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minute.",
         "installLockWaitGivesUp_other": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minutes.",
@@ -4423,6 +4501,28 @@
     "filter": {
       "ariaActiveCount_one": "Filter: {{count}} active.",
       "ariaActiveCount_other": "Filter: {{count}} active."
+    }
+  },
+  "wslDriveWorktreeMove": {
+    "card": {
+      "onWindowsGit_one": "One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive. The old folder stays on disk; Orca deletes nothing in it.",
+      "onWindowsGit_other": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive. The old folders stay on disk; Orca deletes nothing in them.",
+      "text": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them.",
+      "text_one": "One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive and switch this project to Git for Windows. The old folder stays on disk; Orca deletes nothing in it.",
+      "text_other": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them."
+    },
+    "confirm": {
+      "closedChats": "{{count}} closed chats stay in the history, but you may not be able to continue them in the new folder: {{names}}",
+      "closedChats_one": "One closed chat stays in the history, but you may not be able to continue it in the new folder: {{names}}",
+      "closedChats_other": "{{count}} closed chats stay in the history, but you may not be able to continue them in the new folder: {{names}}",
+      "title": "Move {{count}} workspaces to Windows?",
+      "title_one": "Move one workspace to Windows?",
+      "title_other": "Move {{count}} workspaces to Windows?"
+    },
+    "notice": {
+      "moved": "{{count}} workspaces are now on your Windows drive, and this project uses Git for Windows.",
+      "moved_one": "One workspace is now on your Windows drive, and this project uses Git for Windows.",
+      "moved_other": "{{count}} workspaces are now on your Windows drive, and this project uses Git for Windows."
     }
   },
   "wslMove": {

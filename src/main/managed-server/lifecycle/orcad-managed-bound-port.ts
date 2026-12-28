@@ -2,15 +2,15 @@
 import {
   getRuntimeSshAccess,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { PRIMARY_RUNTIME_METADATA_FILE } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { PRIMARY_RUNTIME_METADATA_FILE } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import {
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { isWindowsRemoteHost, joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import type { ServeReadiness } from '../../server/serve-readiness'
@@ -38,7 +38,7 @@ import {
   posixMetadataIncarnationCheckShell
 } from '../install/orcad-runtime-metadata-parse'
 import type { OrcadHostTarget, OrcadHostTransport } from '../install/orcad-host-transport'
-import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
 
 export type OrcadTunnelPortInput = {
   environment: KnownRuntimeEnvironment

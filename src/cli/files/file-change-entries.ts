@@ -4,7 +4,6 @@ import type {
   MultiRepoRepositoryStatus,
   MultiRepoWorkspaceStatusSnapshot
 } from '../../shared/project/source-control/multi-repo-source-control-types'
-import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -50,7 +49,7 @@ function memberEntries(repo: MultiRepoRepositoryStatus): GitStatusEntry[] {
 
 /** Only for commands the user runs: it may start the checkout's stopped WSL distro. */
 export async function readFileChanges(client: RuntimeClient, selector: string) {
-  const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+  const shown = await client.call('worktree.show', {
     worktree: selector
   })
   const row = shown.result.worktree

@@ -1,6 +1,6 @@
 // Guards #30861's floating-tab poll bug (first #9343): polling the floating workspace must not read the repo list or the PTY inventory.
 import { expect, it, vi } from 'vitest'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { setupLayoutOwnerRuntime } from '../layout/orca-runtime-layout-owner-start-fixture'
 import { LazyRuntimeRepositoryForkBackfill } from '../../construction/lazy-runtime-host-controllers'
 
@@ -54,11 +54,11 @@ it('polls floating tabs with one liveness check per terminal and no repo or proc
 
   const selector = `id:${FLOATING_TERMINAL_WORKTREE_ID}`
   for (let poll = 0; poll < 2; poll++) {
-    await runtime.listMobileSessionTabs(selector)
-    await runtime.listTerminals(selector)
+    await runtime.parts.tabs.listMobileSessionTabs(selector)
+    await runtime.parts.queries.listTerminals(selector)
   }
 
-  expect((await runtime.listTerminals(selector)).terminals).toEqual([
+  expect((await runtime.parts.queries.listTerminals(selector)).terminals).toEqual([
     expect.objectContaining({ worktreeId: FLOATING_TERMINAL_WORKTREE_ID, connected: true })
   ])
   // 5 reads of one floating terminal.

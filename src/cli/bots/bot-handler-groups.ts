@@ -153,6 +153,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     keys: [
       'gmail draft',
       'gmail send',
+      'gmail trash-draft',
       'gmail archive',
       'gmail label',
       'gmail mark-read',

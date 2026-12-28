@@ -1,10 +1,10 @@
-import { getAgentLaunchExecutableName } from '../../../../shared/agent-launch/startup/agent-command-line-intent'
+import { getAgentLaunchExecutableName } from '#shared/agent-launch/startup/agent-command-line-intent'
 import {
   claudeResumeFolderLaunch,
   withClaudeResumeFolderEnv
-} from '../../../../shared/agent-launch/startup/claude-resume-folder'
-import { resolveSetupAgentSequenceLaunchCommand } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
-import type { AgentStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+} from '#shared/agent-launch/startup/claude-resume-folder'
+import { resolveSetupAgentSequenceLaunchCommand } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   choosesClaudePluginUpdates,
   hostChoosesClaudePluginUpdates

@@ -14,7 +14,7 @@ import type {
 
 type ConnectorTriggerFacts = Extract<
   BotAutomationTrigger,
-  { source: 'slack' | 'github' | 'linear' | 'lark' }
+  { source: 'slack' | 'github' | 'linear' | 'lark' | 'telegram' }
 >
 
 function isConnectorTriggerFacts(trigger: BotAutomationTrigger): trigger is ConnectorTriggerFacts {
@@ -112,6 +112,8 @@ export function eventLabel(trigger: AutomationEventKind): string {
       return linearLabel(trigger.event)
     case 'lark':
       return translate('bots.automations.on.larkMessage', 'On a Feishu / Lark message')
+    case 'telegram':
+      return translate('bots.automations.on.telegramMessage', 'On a Telegram message')
     case 'webhook':
       return translate('bots.automations.on.webhookCall', 'When its webhook is called')
     case 'gmail':

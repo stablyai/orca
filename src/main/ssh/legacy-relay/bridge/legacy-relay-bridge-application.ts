@@ -3,12 +3,12 @@
  * COMPAT(legacy-relay-bridge): revisit 2027-01-15.
  */
 import type { StorePartsPick } from '../../../persistence/loading-store/store-parts'
-import { LEGACY_RELAY_BRIDGE_CHANNELS as CHANNELS } from '../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
-import { isRemoteCliControlAllowed } from '../../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
+import { LEGACY_RELAY_BRIDGE_CHANNELS as CHANNELS } from '#shared/remote-runtime/relay/legacy-relay-bridge-contract'
+import { isRemoteCliControlAllowed } from '#shared/remote-runtime/ssh/ssh-remote-cli-control'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { PtyRetirementWithoutProof } from '../../../pty/process-retirement/pty-exit-proof'
-import { toAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import { toAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import { track } from '../../../telemetry/client'
 import type { SshConnection } from '../../connection/ssh-connection'
 import { knownSshHostPlatform } from '../../remote-host/ssh-host-platform-memo'

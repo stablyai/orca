@@ -172,7 +172,7 @@ export async function createWorkerWorktree(args: {
   const setupLaunch = resolveUnattendedSetupLaunch(
     repo,
     params.setup,
-    readUnattendedSetupTrustContext(runtime)
+    readUnattendedSetupTrustContext(runtime.parts.commands, runtime)
   )
   const action = requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level'
   const creating = { dispatchId, stage: 'worktree_creating' }
@@ -281,7 +281,7 @@ export async function createWorkerWorktree(args: {
   if (args.withAgentTerminal && !terminalHandle) {
     throw new Error(created.warning ?? 'Agent-first worktree creation returned no terminal.')
   }
-  const listed = await runtime.listTerminals(`id:${created.worktree.id}`, undefined, {
+  const listed = await runtime.parts.queries.listTerminals(`id:${created.worktree.id}`, undefined, {
     includeVisualLayouts: false
   })
   const setupTerminalHandle = created.setupReceipt?.terminalHandle

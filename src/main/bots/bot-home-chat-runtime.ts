@@ -47,22 +47,24 @@ export function botHomeChatDependencies(
         ...(automatic ? { background: true, refuseDuringShutdown: true } : {})
       })
     },
-    showTab: (bot, sessionId) => showBotSessionTab(runtime, bot, sessionId),
+    showTab: (bot, sessionId) => showBotSessionTab(runtime.parts.chats, bot, sessionId),
     isTabActive: (bot, sessionId) =>
       !automatic &&
-      runtime.isActiveStructuredAgentSessionTab(
+      runtime.parts.chats.isActiveStructuredAgentSessionTab(
         folderWorkspaceKey(bot.folderWorkspaceId),
         sessionId
       ),
     activateTab: async (bot, sessionId) => {
-      await showBotSessionTab(runtime, bot, sessionId, { activate: true })
-      runtime.focusLaunchedChatInHostWindow(folderWorkspaceKey(bot.folderWorkspaceId), sessionId, {
-        inPlace: true
-      })
+      await showBotSessionTab(runtime.parts.chats, bot, sessionId, { activate: true })
+      runtime.parts.chats.focusLaunchedChatInHostWindow(
+        folderWorkspaceKey(bot.folderWorkspaceId),
+        sessionId,
+        { inPlace: true }
+      )
     },
-    holdTabPlace: (sessionId) => runtime.holdChatTabPlace(sessionId),
+    holdTabPlace: (sessionId) => runtime.parts.chats.holdChatTabPlace(sessionId),
     syncVisibleTab: (host, bot, sessionId) =>
-      syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
+      syncBotSessionTabSnapshot(runtime.parts, host, bot, sessionId),
     holdQuestions: (sessionId) => runtime.holdQuestionSession?.(sessionId) ?? (() => {}),
     closeChat: async (live) => {
       if (!automatic || !awaitedHost) {

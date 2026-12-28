@@ -6,6 +6,7 @@ import { EDITOR_FOCUS_REQUEST_TTL_MS } from '../types/pending-editor-reveal'
 import { takeNextEditorFocusRequestToken } from '../focus/editor-focus-reveal'
 import { editorBufferIdForFile } from '../buffers/editor-buffer-identity-cache'
 import { dropKeptLateEdits } from '../buffers/editor-buffer-kept'
+import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { notifyEditorFileChosen } from './editor-file-chosen'
 import { applyOpenFileToState } from './open-file-apply'
 import type { OpenFileApplyScratch } from './open-file-apply'
@@ -72,6 +73,9 @@ export function createOpenFileAction(
       return { fileId: scratch.editorItemFileId, result: null }
     }
     if (options?.selection !== 'none') {
+      if (options?.selection !== 'background') {
+        noteUserFilePick(scratch.editorItemFileId)
+      }
       notifyEditorFileChosen(scratch.editorItemFileId)
     }
     // Why: a reentrant update may remove the chosen group after selection; never recreate it.

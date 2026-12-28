@@ -57,8 +57,8 @@ export function readIssuedTerminalHandles(source: IssuedHandleSource): AgentSend
       if (
         existing &&
         record?.rendererGraphEpoch === source.rendererGraphEpoch() &&
-        record.ptyId === leaf.ptyId &&
-        record.ptyGeneration === leaf.ptyGeneration
+        (record.ptyId === leaf.ptyId || !leaf.ptyId) &&
+        (record.ptyGeneration === leaf.ptyGeneration || !leaf.ptyId)
       ) {
         return existing
       }

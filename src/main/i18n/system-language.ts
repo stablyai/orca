@@ -2,8 +2,8 @@ import {
   getAppEnvironment,
   hasAppEnvironment,
   type AppEnvironment
-} from '../../shared/app-lifecycle/app-environment'
-import { detectUiLanguage, type UiLanguageDetection } from '../../shared/i18n/ui-locale'
+} from '#shared/app-lifecycle/app-environment'
+import { detectUiLanguage, type UiLanguageDetection } from '#shared/i18n/ui-locale'
 
 let snapshot: UiLanguageDetection | null | undefined
 
