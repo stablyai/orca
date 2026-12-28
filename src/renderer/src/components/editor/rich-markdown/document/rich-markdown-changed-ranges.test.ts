@@ -9,7 +9,7 @@ it('undoes what was typed here, and nothing else, after the file changed around 
   const editor = new Editor({
     element: document.createElement('div'),
     extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
-    content: '# Plan\n\n- [ ] one\n- [ ] two\n- [ ] three\n\nend',
+    content: '# Plan\n\n- [ ] one\n- [ ] two\n- [ ] three\n\n## end',
     contentType: 'markdown'
   })
   const { doc } = editor.state
@@ -19,7 +19,7 @@ it('undoes what was typed here, and nothing else, after the file changed around 
   })
   editor.view.dispatch(editor.state.tr.insertText(' mine', endOfTwo))
 
-  const changed = 'added\n\n## Plan\n\n- [x] one\n- [x] two mine\n- [ ] three\n- [ ] four\n\nend'
+  const changed = 'added\n\n## Plan\n\n- [x] one\n- [x] two mine\n- [ ] three\n- [ ] four\n\n## end'
   const follow = replaceChangedRichMarkdown(editor, changed)
 
   expect(editor.getMarkdown()).toBe(changed)

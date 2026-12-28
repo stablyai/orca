@@ -4,7 +4,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state'
 import { ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform'
 import { diffArrays } from 'diff'
 import { fillEmptyListItems } from '../schema/rich-markdown-normalize'
-import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-trailing-paragraph'
+import { getTrailingScaffold } from '../schema/rich-markdown-trailing-paragraph'
 
 /** What differs, in document order and in positions of the old document. */
 type DocumentChanges = {
@@ -30,8 +30,7 @@ export function replaceChangedRichMarkdown(
   const { state } = editor.view
   const { doc } = state
   const loaded = loadedDocument(editor, state, markdown)
-  const scaffold =
-    getRichMarkdownSerializationDocument(editor).childCount < doc.childCount ? doc.lastChild : null
+  const scaffold = getTrailingScaffold(doc)
   // The empty paragraph shown below a final block is in no file, so it is not a difference.
   const current = scaffold ? doc.cut(0, doc.content.size - scaffold.nodeSize) : doc
   const changes = documentChanges(current, loaded)
