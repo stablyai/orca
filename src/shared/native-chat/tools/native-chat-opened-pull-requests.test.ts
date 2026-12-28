@@ -60,6 +60,15 @@ describe('pullRequestsOpenedBy', () => {
     expect(pullRequestsOpenedBy(script, PR_URL)).toEqual(OPENED_PR)
   })
 
+  it('ignores apostrophes in shell comments when separating other commands from a create', () => {
+    const script = [
+      "# Don't skip checks",
+      `gh pr create --title 'Fix' --body 'Closes #1' && echo '${PR_URL}'`
+    ].join('\n')
+
+    expect(pullRequestsOpenedBy(script, PR_URL)).toEqual([])
+  })
+
   it.each([
     ["cat <<'EOF'", 'EOF'],
     ["cat <<'PR-BODY'", 'PR-BODY'],

@@ -10,6 +10,12 @@ describe('runsGitPush', () => {
     expect(runsGitPush('git stash push -- $(git diff --name-only) && git push')).toBe(true)
   })
 
+  it('recognizes git push after shell comments containing apostrophes or separators', () => {
+    expect(runsGitPush("# Don't force-push\ngit push -u origin feat")).toBe(true)
+    expect(runsGitPush("# Check status; user's branch\r\ngit push origin HEAD")).toBe(true)
+    expect(runsGitPush('echo foo#bar; git push origin feat')).toBe(true)
+  })
+
   it('rejects other subcommands and dry runs behind git global options', () => {
     expect(runsGitPush('git -C push status')).toBe(false)
     expect(runsGitPush('git -C /repo push -n')).toBe(false)
