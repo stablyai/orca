@@ -57,11 +57,14 @@ export { call as connectorHostCall }
 
 /** An unreachable host, or one too old to have the method, reads as the cloud's plain failure.
  *  `Arm`: the values the params ask for, where a method has several. */
-function call<Method extends ConnectorMethod, Arm = unknown>(
+function call<
+  Method extends ConnectorMethod,
+  Arm extends ConnectorValue<Method> = ConnectorValue<Method>
+>(
   hostId: ExecutionHostId,
   method: Method,
   ...rest: ParamsThen<RpcSendParams<Method>, [timeoutMs?: number, scope?: CallScope]>
-): Promise<BotSlackResult<Extract<ConnectorValue<Method>, Arm>>>
+): Promise<BotSlackResult<Arm>>
 /** `connectorTripCalls` alone keeps Teams, which the host refuses here, away from `start`. */
 function call(
   hostId: ExecutionHostId,

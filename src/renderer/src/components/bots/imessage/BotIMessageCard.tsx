@@ -9,10 +9,8 @@ import { connectorHostCall } from '@/lib/bot-connector-host-calls'
 import { imessageState } from '@/lib/bot-imessage-state'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { Bot } from '../../../../../shared/bot-types'
-import type {
-  IMessageAccess,
-  IMessageCard
-} from '../../../../../shared/connector-imessage-contract'
+import type { IMessageCard } from '../../../../../shared/connector-imessage-contract'
+import type { IMessageManageAnswer } from '#shared/rpc-contract/connectors/connector-rpc-results'
 import type { IMessageManagement } from '../../../../../shared/rpc-contract/bots-connector-setup-params'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { connectorDiagnosticsAction } from '../connectors/connector-card-actions'
@@ -228,10 +226,12 @@ async function manage(
   operation: Operation
 ) {
   try {
-    const response = await connectorHostCall<
+    const response = await connectorHostCall<'bots.imessage.setup', IMessageManageAnswer | null>(
+      hostId,
       'bots.imessage.setup',
-      Omit<IMessageAccess, 'addresses'> | null
-    >(hostId, 'bots.imessage.setup', { action: 'manage', botId, generation, operation }, 75000)
+      { action: 'manage', botId, generation, operation },
+      75000
+    )
     if (!response.ok) {
       throw new Error('unavailable')
     }

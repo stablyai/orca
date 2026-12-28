@@ -69,15 +69,18 @@ export type ConnectorReplyAnswer = {
   posts?: number
 }
 
+/** A `manage` step's own answer; `diagnostics` answers `{ json }`. */
+export type IMessageManageAnswer = Omit<IMessageAccess, 'addresses'> & {
+  reason: 'connected' | 'permission' | 'signed-out' | IMessageProblem
+}
+
 /** What `bots.imessage.setup` answers, by its `action`: `state`, then `manage`, then the setup's own steps. */
 type IMessageSetupAnswer =
   | IMessageCard
   // A phone's `state`.
   | Pick<IMessageCard, 'botId' | 'status'>
   | null
-  | (Omit<IMessageAccess, 'addresses'> & {
-      reason: 'connected' | 'permission' | 'signed-out' | IMessageProblem
-    })
+  | IMessageManageAnswer
   | { json: string }
   | IMessageSetupView
 
