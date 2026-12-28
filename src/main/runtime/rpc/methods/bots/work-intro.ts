@@ -14,7 +14,7 @@ import { readBotTurn } from '../orchestration/messaging/bot-turn-read'
 import type { BotItemWriter } from './items/items-caller'
 
 const readIntro = (runtime: OrcaRuntimeService): BotWorkIntro | undefined =>
-  runtime.requireStore().getSettings().botWorkIntro
+  runtime.parts.host.requireStore().getSettings().botWorkIntro
 
 /** The topics the owner already chose themselves; a teammate may have chosen for a shared bot. */
 const chosenTopics = (settings: BotWorkChoiceDefaults, bots: readonly Bot[]): BotWorkTopic[] =>
@@ -31,7 +31,7 @@ export async function decideBotWorkIntro(
   bots: readonly Bot[]
 ): Promise<BotWorkIntro | undefined> {
   try {
-    const store = runtime.requireStore()
+    const store = runtime.parts.host.requireStore()
     const chosen = chosenTopics(store.getSettings(), bots)
     const used =
       !readIntro(runtime) && chosen.length === 0 ? await usedBefore(runtime, bots) : false
@@ -102,7 +102,7 @@ async function prepareTip(
       return false
     }
     toldTurn = turn
-    runtime
+    runtime.parts.host
       .requireStore()
       .updateSettings?.({ botWorkIntro: [...now, topic] }, { notifyListeners: true })
     return true

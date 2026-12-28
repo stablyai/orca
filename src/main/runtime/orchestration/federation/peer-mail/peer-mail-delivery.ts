@@ -17,6 +17,7 @@ import type { BotRequestAsker } from '../../../../../shared/bots/access/bot-acts
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
@@ -26,11 +27,9 @@ import { generateId } from '../../db/generated-id'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 
-export type PeerMailRuntime = Pick<
-  OrcaRuntimeService,
-  'getRuntimeId' | 'readMachineName' | 'getTerminalHandleForPaneKey' | 'bots'
-> & {
+export type PeerMailRuntime = Pick<OrcaRuntimeService, 'getTerminalHandleForPaneKey' | 'bots'> & {
   parts: {
+    host: Pick<RuntimeHostPart, 'getRuntimeId' | 'readMachineName'>
     orchestration: Pick<
       RuntimeOrchestrationPart,
       'getOrchestrationDb' | 'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
@@ -58,7 +57,7 @@ const PeerMailDeliveryHeld = lazyZodSchema(() =>
 
 /** "term_9f3c on Jinwoo's Mac": who sent it, and the Orca server it came from. */
 export function peerMailSenderLabel(runtime: PeerMailRuntime, sender: string): string {
-  return `${sender} on ${runtime.readMachineName()}`
+  return `${sender} on ${runtime.parts.host.readMachineName()}`
 }
 
 /** Who is sending, from this Orca's own records, for the receiving card; it grants nothing there. */
@@ -66,12 +65,11 @@ export function peerMailSender(runtime: PeerMailRuntime, address: string): PeerM
   const named = runtime.parts.mail.orchestrationSenderNames.sender(address)
   const sessionId = named.party.orcaSessionId ?? parseOrcaSessionAddress(address)
   const bot = sessionId ? botOfSession(runtime.bots, sessionId) : null
-  const runtimeId = typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined
-  const hostId = runtimeId ? getPublishedHostDescriptor(runtimeId)?.installationId : undefined
+  const hostId = getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())?.installationId
   return {
     name: named.name,
     ...(named.agent ? { agent: named.agent } : {}),
-    computer: runtime.readMachineName(),
+    computer: runtime.parts.host.readMachineName(),
     ...(hostId ? { hostId } : {}),
     ...(bot ? { bot: { id: bot.id, name: bot.name, avatar: bot.avatar } } : {})
   }
