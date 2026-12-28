@@ -6,6 +6,7 @@ import {
   type AuthorizeLocalPathResult,
   type BrowserStartupStateResult,
   type GetSshTargetResult,
+  type ListLocalSshTargetIdsResult,
   type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
 } from '#shared/backend/backend-desktop-core-contract'
@@ -27,6 +28,7 @@ type BackendDesktopCoreResult =
   | StoreLocalChatAttachmentResult
   | PermitShellNetworkPathsResult
   | GetSshTargetResult
+  | ListLocalSshTargetIdsResult
   | ApproveUncHostResult
   | BrowserStartupStateResult
   | true
@@ -89,6 +91,9 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
             await createStoreShellCorePort(store).approveUncHost(req.args.host, req.args.persist)
           )
         }
+      }
+      if (req.call === 'listLocalSshTargetIds') {
+        return store.getSshTargets().map((target) => target.id)
       }
       if (req.call === 'getBrowserStartupState') {
         return collectBackendBrowserStartupState(store)
