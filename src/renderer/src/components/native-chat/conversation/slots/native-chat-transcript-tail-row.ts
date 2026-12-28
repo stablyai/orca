@@ -6,7 +6,7 @@ import type {
   AgentJournalSubmission
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { NativeChatLiveTail } from '#shared/native-chat/tools/native-chat-live-step'
 import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { NativeChatLiveStep, NativeChatShownPauses } from '../turns/NativeChatLiveClock'
@@ -157,6 +157,8 @@ type LiveStepSource = {
   hostClockOffsetMs?: number
   /** A retry, compaction or other named activity takes the quiet line, whose clock starts after it. */
   heldUp: boolean
+  /** The pause's newest thought, while it is still open. */
+  openThoughtId?: string
   /** False while the chat is hidden or behind its host. */
   readCurrent?: boolean
 }
@@ -212,6 +214,13 @@ export function useNativeChatLiveStep(
     setVisit(newVisit())
   }
   const { shownPauses } = visit
+  const heldThoughtId = source.heldUp ? source.openThoughtId : undefined
+  useEffect(() => {
+    const pause = heldThoughtId === undefined ? undefined : shownPauses.get(heldThoughtId)
+    if (pause) {
+      shownPauses.set(heldThoughtId!, { ...pause, heldUp: true })
+    }
+  }, [heldThoughtId, shownPauses])
   const inView = source.readCurrent !== false
   return useMemo(
     () => ({ call, startedAt, shownPauses, inView }),

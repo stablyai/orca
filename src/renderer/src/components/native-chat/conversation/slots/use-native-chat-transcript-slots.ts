@@ -199,6 +199,7 @@ export function useNativeChatTranscriptSlots(
     heldUp:
       retry !== null ||
       (Boolean(activityText) && !isNativeChatThoughtHeadline(thinking, activityText)),
+    openThoughtId: thinking ? structureRows[newest]!.id : undefined,
     readCurrent: input.readCurrent
   })
   const { startedAt, shownPauses } = liveStep

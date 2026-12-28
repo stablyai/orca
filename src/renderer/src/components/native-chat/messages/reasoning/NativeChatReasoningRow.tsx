@@ -34,13 +34,14 @@ function translatedHeadline(
 }
 
 /** The pause's time for its headline: the last second the live line showed, where this chat saw it. That
- *  line stands still in a hidden window, so a thought that outran it keeps its own time. */
+ *  line stands still in a hidden window, so a thought that outran it keeps its own time, unless that holds a retry. */
 function pauseTimes(
   { state, timestamp, completedAt }: NativeChatMessage,
-  shownSeconds: number | undefined
+  { seconds: shownSeconds, heldUp }: { seconds?: number; heldUp?: boolean } = {}
 ): Pick<NativeChatMessage, 'state' | 'completedAt' | 'timestamp'> {
   const shownUntil = (timestamp ?? 0) + (shownSeconds ?? 0) * 1000
-  return shownSeconds === undefined || completedAt === undefined || completedAt >= shownUntil + 2000
+  const outran = !heldUp && completedAt !== undefined && completedAt >= shownUntil + 2000
+  return shownSeconds === undefined || completedAt === undefined || outran
     ? { state, timestamp, completedAt }
     : { state, timestamp, completedAt: shownUntil }
 }
@@ -56,7 +57,7 @@ export function NativeChatReasoningRow({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const newest = thoughts.at(-1)!
-  const shownSeconds = useContext(NativeChatShownPausesContext).get(newest.id)?.seconds
+  const shown = useContext(NativeChatShownPausesContext).get(newest.id)
   // Keyed like the live line, so a block opened while it streamed lands open, and windowing keeps it.
   const disclosureKey = nativeChatReasoningDisclosureKey(thoughts[0]!.id)
   const disclosure = useNativeChatDisclosure(disclosureKey, false)
@@ -69,7 +70,7 @@ export function NativeChatReasoningRow({
   }
   const label = t('components.native-chat.reasoning', 'Reasoning')
   const headline = translatedHeadline(
-    nativeChatReasoningHeadline(pauseTimes(newest, shownSeconds), { live: turnIsWorking }, t),
+    nativeChatReasoningHeadline(pauseTimes(newest, shown), { live: turnIsWorking }, t),
     t
   )
 
