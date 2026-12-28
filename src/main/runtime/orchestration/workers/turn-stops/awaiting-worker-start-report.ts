@@ -21,6 +21,12 @@ import {
 } from '../../../agent-session/lifecycle/structured-agent-session-close'
 
 export const START_BLOCKED_FENCE = 'start-blocked'
+// A sign-in screen can move the worker to a backup agent, so it is news after any earlier screen.
+const START_SIGN_IN_FENCE = `${START_BLOCKED_FENCE}:sign-in`
+
+export function isStartBlockedFence(fence: string | null | undefined): boolean {
+  return fence === START_BLOCKED_FENCE || fence === START_SIGN_IN_FENCE
+}
 
 const BLOCKED_SCREENS: Record<RuntimeTerminalWaitBlockedReason, string> = {
   'codex-update-prompt': 'an update prompt',
@@ -55,7 +61,8 @@ export function readWorkerStartScreen(
     .catch(() => undefined)
 }
 
-/** Told once per Dispatch, whichever screens follow: the coordinator only needs to fetch a person. */
+/** Told once per Dispatch, whichever screens follow, as the coordinator only needs to fetch a person;
+ *  a later sign-in screen is told again, as it is what lets the worker try its backup agents. */
 export async function reportBlockedWorkerStart(
   runtime: {
     parts: {
@@ -75,13 +82,14 @@ export async function reportBlockedWorkerStart(
   if (!dispatch || db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'starting') {
     return
   }
+  const fence = reason === 'agent-sign-in-prompt' ? START_SIGN_IN_FENCE : START_BLOCKED_FENCE
   observeWorker(
     db,
     { kind: 'local', dispatch },
     {
       presence: 'at-rest',
-      fence: START_BLOCKED_FENCE,
-      legacyStopKey: START_BLOCKED_FENCE,
+      fence,
+      legacyStopKey: fence,
       rest: {
         from: handle,
         reason: 'start-blocked',
