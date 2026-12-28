@@ -108,8 +108,11 @@ export async function readChatImageInPieces({
         },
         { maxBytes }
       )
-      if (paged.kind !== 'unsupported') {
-        return paged.kind === 'ok' ? paged.bytes : Promise.reject(new Error('file_too_large'))
+      if (paged.kind === 'ok') {
+        return paged.bytes
+      }
+      if (paged.kind === 'too_large') {
+        throw new Error('file_too_large')
       }
     }
   } catch (error) {
