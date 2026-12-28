@@ -226,7 +226,6 @@ testing-plugin-data.ts MockPluginData
 use-app-page-facts.ts useAppPageFacts
 use-app-page-storage.ts useAppPageStorage
 use-mcp-host-workspaces.ts useMcpHostWorkspacesLoading
-use-native-chat-media-viewer-focus.ts nominateNativeChatMediaViewerReplacement
 use-phone-bot-item-question-steps.ts useBotItemHeldAnswers
 vitest-recording-scheduler.ts reactActQueuePrimed
 vitest-recording-scheduler.ts vitestRecordingScheduler

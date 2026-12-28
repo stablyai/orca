@@ -175,6 +175,48 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     expect(wildcardMatch?.candidates).toContain('src/main/java/com/acme/p11/Mode.java')
   })
 
+  it('follows a renamed relative export only when the package does not rebind it', async () => {
+    const implementation = 'def _build(): return 1\n\nclass Other:\n    def _build(self): pass'
+    const files: Record<string, string> = {
+      '/repo/pkg/__init__.py':
+        'from .impl import (_other as other, _build as build)\n\ndef local():\n    build = 42\n    def build(): pass',
+      '/repo/pkg/impl.py': implementation,
+      '/repo/conditional/__init__.py':
+        'from .impl import _build as build\nif outer:\n    if inner:\n        build = 42',
+      '/repo/conditional/impl.py': implementation,
+      '/repo/deleted/__init__.py': 'from .impl import _build as build\ndel build',
+      '/repo/deleted/impl.py': implementation,
+      '/repo/updated/__init__.py': 'from .impl import _build as build\nbuild += 1',
+      '/repo/updated/impl.py': '_build = 1'
+    }
+    const resolveIn = (pkg: string) =>
+      resolveSymbolDefinitions(
+        {
+          worktreePath: '/repo',
+          filePath: `/repo/${pkg}/caller.py`,
+          relativePath: `${pkg}/caller.py`,
+          languageId: 'python',
+          sourceText: 'from . import build as make\nmake()',
+          lineText: 'make()',
+          lineNumber: 2,
+          column: 1,
+          symbolName: 'make',
+          disableWorkspaceSearch: true
+        },
+        {
+          pathsExist: async (paths) => paths.map((path) => path in files),
+          readFile: async (path) => (files[path] ? { content: files[path] } : null),
+          searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false })
+        }
+      )
+    expect(await resolveIn('conditional')).toEqual([])
+    expect(await resolveIn('deleted')).toEqual([])
+    expect(await resolveIn('updated')).toEqual([])
+    expect(await resolveIn('pkg')).toMatchObject([
+      { relativePath: 'pkg/impl.py', line: 1, column: 5 }
+    ])
+  })
+
   it('reads Python imports past comments and backslash continuations, but not inside strings', () => {
     const commented =
       "import (  # core (v2)\n  legacy,  # TODO(alice): don't use C:\\\n  refund as pay,\n)"
