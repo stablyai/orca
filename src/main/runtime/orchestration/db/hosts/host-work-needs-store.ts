@@ -138,7 +138,8 @@ export function readDispatchPlacement(
     return null
   }
   try {
-    return JSON.parse(row.explanation) as PlacementExplanation
+    const explanation: PlacementExplanation = JSON.parse(row.explanation)
+    return explanation
   } catch {
     return null
   }
