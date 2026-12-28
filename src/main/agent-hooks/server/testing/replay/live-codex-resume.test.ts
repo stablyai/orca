@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../../agent-hook-server'
 import { buildBody, ingestProgramStatusOsc, PANE, postHookEvent } from '../server.test-fixtures'
 
@@ -110,29 +110,32 @@ it('keeps the launch account through system hooks and an Orca restart', async ()
   expect(savedPath()).toBe(b)
 })
 
-it.each(['before launch publication', 'after launch publication', 'after a new turn'])(
-  'keeps the new account when the old account reports Stop %s',
-  async (order) => {
-    const { a, b, system } = sharedRollout()
-    relaunch(1, a)
-    const stop = () => hook('Stop', { transcript_path: a })
-    if (order === 'before launch publication') {
-      await stop()
+describe.each(['b', 'system'] as const)('Restart to %s', (destination) => {
+  it.each(['before launch publication', 'after launch publication', 'after a new turn'])(
+    'keeps the new account when the old account reports Stop %s',
+    async (order) => {
+      const paths = sharedRollout()
+      const { a, system } = paths
+      relaunch(1, a)
+      const stop = () => hook('Stop', { transcript_path: a })
+      if (order === 'before launch publication') {
+        await stop()
+      }
+      relaunch(2, paths[destination])
+      if (order === 'after launch publication') {
+        await stop()
+      }
+      await hook('UserPromptSubmit', { prompt: 'hello', transcript_path: system })
+      if (order === 'after a new turn') {
+        await stop()
+      }
+      await restart()
+      expect(savedPath()).toBe(paths[destination])
+      relaunch(undefined, system)
+      expect(savedPath()).toBe(system)
     }
-    relaunch(2, b)
-    if (order === 'after launch publication') {
-      await stop()
-    }
-    await hook('UserPromptSubmit', { prompt: 'hello', transcript_path: system })
-    if (order === 'after a new turn') {
-      await stop()
-    }
-    await restart()
-    expect(savedPath()).toBe(b)
-    relaunch(undefined, system)
-    expect(savedPath()).toBe(system)
-  }
-)
+  )
+})
 
 it('honors a manual resume after exit', async () => {
   const { a, b, system } = sharedRollout()

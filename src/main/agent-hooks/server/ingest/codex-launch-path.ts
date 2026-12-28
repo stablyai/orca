@@ -25,7 +25,9 @@ export function keepCodexLaunchPath<T extends AgentHookEventPayload>(
   }
   const home = codexRolloutLocation(saved.transcriptPath)?.home
   const reported = codexRolloutLocation(session.transcriptPath)
-  return home && reported && isPerAccountManagedCodexHome(home)
+  return home &&
+    reported &&
+    (isPerAccountManagedCodexHome(home) || isPerAccountManagedCodexHome(reported.home))
     ? { ...event, providerSession: { ...session, transcriptPath: join(home, reported.tail) } }
     : event
 }
