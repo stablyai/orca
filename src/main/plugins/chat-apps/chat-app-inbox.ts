@@ -4,11 +4,7 @@ import type {
   ConnectorAsker,
   ConnectorContextItem
 } from '#shared/connectors/connector-cloud-contract'
-import {
-  pluginConversationId,
-  pluginIdPart,
-  type PluginConversationKind
-} from '#shared/connectors/plugin-chat-accounts'
+import { pluginConversationId, pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
 import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { deliveryNote, WORDLESS_MENTION_NOTE } from '../../connector-cloud/connector-delivery-notes'
@@ -113,15 +109,7 @@ export class ChatAppInbox {
     }
     state.met(account.id, sender)
     const inChain = isGroup && thread === undefined
-    const chain = inChain && replyTo && state.chainOf(account.id, chat.id, replyTo.id)
-    const [kind, id]: [PluginConversationKind, string | undefined] = !isGroup
-      ? ['direct', thread]
-      : inChain
-        ? ['reply', message.id]
-        : ['thread', thread]
-    const opened = thread && state.conversationOf(account.id, chat.id, thread)
-    const externalId =
-      chain || opened || pluginConversationId({ account: account.id, chat: chat.id, kind, id })
+    const { externalId, known } = this.conversationOf(account.id, message, isGroup)
     const key = { source: 'plugin' as const, externalId }
     const ongoing = isGroup && seam.linkedChat(key, bot.id) !== null
     const decision = await this.admission.evaluateThread(bot, null, {
@@ -152,7 +140,7 @@ export class ChatAppInbox {
       if (isGroup && !bot.paused && !sender.bot) {
         this.hear(account.id, place, message)
       }
-      state.take(account.id, chat.id, message.id, chain || null, now())
+      state.take(account.id, chat.id, message.id, known ? externalId : null, now())
       return state.saved()
     }
     // A chain that goes on has said it all before; whatever else is in the group is not about it.
@@ -174,8 +162,29 @@ export class ChatAppInbox {
     } else {
       this.recent.get(account.id)?.places.delete(place)
     }
-    state.take(account.id, chat.id, message.id, inChain || opened ? externalId : null, now())
+    state.take(account.id, chat.id, message.id, inChain || known ? externalId : null, now())
     await state.saved()
+  }
+
+  /** `known`: it goes on in a chain, or in a thread that the app opened for one. */
+  private conversationOf(
+    account: string,
+    { id, chat, thread, replyTo }: ChatIncoming,
+    isGroup: boolean
+  ): { externalId: string; known: boolean } {
+    const { state } = this.deps
+    const known = thread
+      ? state.conversationOf(account, chat.id, thread)
+      : isGroup && replyTo && state.chainOf(account, chat.id, replyTo.id)
+    if (known) {
+      return { externalId: known, known: true }
+    }
+    const place = !isGroup
+      ? { kind: 'direct' as const, id: thread }
+      : thread === undefined
+        ? { kind: 'reply' as const, id }
+        : { kind: 'thread' as const, id: thread }
+    return { externalId: pluginConversationId({ account, chat: chat.id, ...place }), known: false }
   }
 
   async people(account: string): Promise<ChatIncoming['sender'][]> {

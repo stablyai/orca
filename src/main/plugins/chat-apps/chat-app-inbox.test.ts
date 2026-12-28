@@ -486,14 +486,8 @@ it.each([
   const written = { id: 'q2', sender: MAYA, text: 'the blue one', addressed: 'me' as const }
   const room = { id: 'room:1', kind: 'group' as const }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real seam and asker are not reached.
-  const taken = await questions.answered(
-    seam as never,
-    key,
-    'room/q2',
-    {} as never,
-    { chat: room, ...written, ...message },
-    true
-  )
+  const unread = [seam, key, 'room/q2', {}] as unknown as [never, typeof key, string, never]
+  const taken = await questions.answered(...unread, { chat: room, ...written, ...message }, true)
   expect(taken).toBe(answers)
   expect(answer).toHaveBeenCalledTimes(answers ? 1 : 0)
 })
