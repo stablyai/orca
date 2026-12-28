@@ -21,7 +21,6 @@ import {
 } from './hosted-review-link-mutation'
 import { resolveGitHubReviewPushTarget } from './hosted-review-push-target'
 import { persistWorktreeMeta, relocateWorktreeStatus } from './worktree-meta-persist'
-import { DEFAULT_WORKSPACE_STATUS_ID } from '#shared/workspace/status/workspace-statuses'
 import { buildWorktreeMetaStateUpdate } from './worktree-meta-state-update'
 import {
   branchNameOf,
@@ -122,33 +121,21 @@ export function createUpdateWorktreeMeta(
 
     try {
       const target = runtimeTargetForWorktreeOwner(get(), worktreeId, executionHostId)
-      if (guardedStatus && worktree) {
-        const from = worktree.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID
-        if (from === guardedStatus) {
-          return { ok: true }
-        }
-        const saved = await relocateWorktreeStatus(
+      if (guardedStatus) {
+        const status = await relocateWorktreeStatus(
           target,
-          worktreeId,
+          worktree,
           executionHostId,
-          worktree.identity?.key,
-          {
-            from,
-            to: guardedStatus,
-            instanceId: worktree.instanceId
-          }
+          guardedStatus
         )
-        if (saved && saved.instanceId !== worktree.instanceId) {
+        if (status === undefined) {
           await get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId), {
             executionHostId,
             forceFresh: true
           })
           return { ok: true }
         }
-        if (!saved || (saved.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID) === from) {
-          throw new Error('Workspace status relocation was not applied')
-        }
-        plan.updates.workspaceStatus = saved.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID
+        plan.updates.workspaceStatus = status
       } else {
         await persistWorktreeMeta(
           target,

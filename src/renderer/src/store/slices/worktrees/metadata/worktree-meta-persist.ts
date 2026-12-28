@@ -17,7 +17,8 @@ import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runti
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
-import type { WorkspaceStatusRelocation } from '#shared/rpc-contract/workspaces/workspace-status-relocation'
+import type { Worktree } from '#shared/worktree/types'
+import { DEFAULT_WORKSPACE_STATUS_ID } from '#shared/workspace/status/workspace-statuses'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { encodeMetaClearsForRuntimeRpc } from './hosted-review-link-update-encoding'
 import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -92,31 +93,51 @@ export function isManualOrderPersistencePending(
   return hasPendingWorktreeMetaWrite(pendingManualOrderWrites, worktreeId, executionHostId)
 }
 
+/** An instance change requires a fresh listing instead of patching the old row. */
 export async function relocateWorktreeStatus(
   target: RuntimeClientTarget,
-  worktreeId: string,
+  worktree: Worktree | undefined,
   executionHostId: ExecutionHostId | undefined,
-  identityKey: string | undefined,
-  relocateStatus: WorkspaceStatusRelocation
-): Promise<Pick<WorktreeMeta, 'instanceId' | 'workspaceStatus'> | null> {
-  if (target.kind === 'local') {
-    return window.api.worktrees.updateMeta({
-      worktreeId,
-      executionHostId,
-      updates: {},
-      relocateStatus
-    })
+  to: string
+): Promise<string | undefined> {
+  if (!worktree) {
+    return undefined
   }
-  const { worktree } = await callRuntimeRpc(
-    target,
-    'worktree.set',
-    {
-      worktree: identityKey ? `identity:${identityKey}` : toRuntimeWorktreeSelector(worktreeId),
-      relocateStatus
-    },
-    { timeoutMs: 15_000 }
-  )
-  return worktree
+  const from = worktree.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID
+  if (from === to) {
+    return to
+  }
+  const { id: worktreeId, instanceId, identity } = worktree
+  const relocateStatus = { from, to, instanceId }
+  const saved =
+    target.kind === 'local'
+      ? await window.api.worktrees.updateMeta({
+          worktreeId,
+          executionHostId,
+          updates: {},
+          relocateStatus
+        })
+      : (
+          await callRuntimeRpc(
+            target,
+            'worktree.set',
+            {
+              worktree: identity?.key
+                ? `identity:${identity.key}`
+                : toRuntimeWorktreeSelector(worktreeId),
+              relocateStatus
+            },
+            { timeoutMs: 15_000 }
+          )
+        ).worktree
+  if (saved && saved.instanceId !== instanceId) {
+    return undefined
+  }
+  const status = saved?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID
+  if (!saved || status === from) {
+    throw new Error('Workspace status relocation was not applied')
+  }
+  return status
 }
 
 export function persistWorktreeMeta(

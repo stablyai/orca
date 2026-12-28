@@ -48,6 +48,16 @@ export type RuntimeManagedWorktreeMetadataPorts = {
   showWorktree: (selector: string) => Promise<Worktree>
 }
 
+function currentRelocationStatus(
+  current: WorktreeMeta | undefined,
+  move: NonNullable<RequestedWorktreeMetadata['relocateStatus']>
+): string {
+  if (current?.instanceId !== move.instanceId) {
+    throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
+  }
+  return current?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID
+}
+
 export async function updateRuntimeManagedWorktreeMetadata(args: {
   selector: string
   updates: RequestedWorktreeMetadata
@@ -193,11 +203,10 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     ? withoutNameOnceChosen(args.store, target, worktree.branch, metadataUpdates)
     : metadataUpdates
   if (relocateStatus) {
-    const current = args.store.getWorktreeMetaForHost(target.id, target.hostId)
-    const status = current?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID
-    if (current?.instanceId !== relocateStatus.instanceId) {
-      throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
-    }
+    const status = currentRelocationStatus(
+      args.store.getWorktreeMetaForHost(target.id, target.hostId),
+      relocateStatus
+    )
     if (status !== relocateStatus.from) {
       return { ...worktree, workspaceStatus: status }
     }
