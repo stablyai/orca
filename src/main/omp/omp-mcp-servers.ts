@@ -175,6 +175,10 @@ export const readOmpMcpServers: AcpOwnMcpServersLoader = async ({ cwd, env, vers
     (mcpSettings.enableProjectConfig ?? settings['mcp.enableProjectConfig']) !== false
   const allowedServerList = strings(mcpSettings.allowedServers ?? settings['mcp.allowedServers'])
   const allowedServers = allowedServerList.length > 0 ? new Set(allowedServerList) : null
+  const enabledExtensionsList = strings(
+    mcpSettings.enabledExtensions ?? settings['mcp.enabledExtensions']
+  )
+  const enabledExtensions = enabledExtensionsList.length > 0 ? new Set(enabledExtensionsList) : null
   const disabled = new Set(strings(user.disabledServers))
   const forced = new Set(strings(user.enabledServers))
   // OMP points PI_CODING_AGENT_DIR at a named profile's folder before it reads these files.
@@ -190,6 +194,7 @@ export const readOmpMcpServers: AcpOwnMcpServersLoader = async ({ cwd, env, vers
     for (const [name, raw] of Object.entries(record(file.mcpServers))) {
       if (
         (allowedServers && !allowedServers.has(name)) ||
+        (enabledExtensions && !enabledExtensions.has(`mcp:${name}`)) ||
         claimed.has(name) ||
         disabledExtensions.has(`mcp:${name}`)
       ) {
