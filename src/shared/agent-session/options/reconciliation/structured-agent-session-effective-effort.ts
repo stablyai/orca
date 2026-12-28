@@ -58,5 +58,6 @@ export function savedEffectiveEffort(
     return { effort }
   }
   const standIn = row?.defaultEffort
-  return standIn && levels.has(standIn) ? { standIn } : {}
+  // Models run 'none' (reasoning off) without listing it, so no default stands in for it.
+  return standIn && effort !== 'none' && levels.has(standIn) ? { standIn } : {}
 }

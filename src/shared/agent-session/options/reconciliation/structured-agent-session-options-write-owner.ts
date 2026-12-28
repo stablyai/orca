@@ -123,7 +123,8 @@ function effortShownWithModel(
       : savedEffort?.())
   const listed = (level: unknown) => kind.choices.find(({ value }) => value === level)?.value
   return (
-    listed(saved) ?? (saved && kind.defaultIsCliDefault ? listed(kind.defaultValue) : undefined)
+    listed(saved) ??
+    (saved && saved !== 'none' && kind.defaultIsCliDefault ? listed(kind.defaultValue) : undefined)
   )
 }
 

@@ -429,6 +429,13 @@ it.each<
     'persistent',
     row(EVERY_LEVEL, 'medium')
   ],
+  [
+    'reasoning off, which no model lists, is left as it is',
+    { model: MODEL, effort: 'none' },
+    async () => false,
+    undefined,
+    'none'
+  ],
   ['a level the model lacks sends its default', PICKED, async () => false, 'low', 'low'],
   ['a level in the launch arguments sends none', PICKED, async () => true, undefined, 'xhigh'],
   [
@@ -465,7 +472,11 @@ it.each<
     throw new Error('the message was refused')
   }
   // The thread opened at the level in the user's own settings.
-  const { host, sent } = await codexHost(listed ?? WITHOUT_PERSISTENT, saved, 'xhigh')
+  const { host, sent } = await codexHost(
+    listed ?? WITHOUT_PERSISTENT,
+    saved,
+    saved.effort === 'none' ? 'none' : 'xhigh'
+  )
   const outcome = await dispatchCodexTurn(
     host,
     {
