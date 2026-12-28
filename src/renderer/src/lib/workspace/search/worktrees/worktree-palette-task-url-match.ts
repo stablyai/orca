@@ -8,6 +8,7 @@ import type { HostedReviewInfo } from '../../../../../../shared/source-control/h
 import {
   isSchemelessGitHubUrl,
   parseGitHubIssueOrPRLink,
+  parseSavedGitHubItemLink,
   type GitHubIssueOrPRLink,
   type RepoSlug
 } from '../../../../../../shared/github/repositories/links'
@@ -166,6 +167,16 @@ export function parseCmdJTaskSourceUrl(query: string): CmdJTaskSourceUrl | null 
   return null
 }
 
+/** Links on other forges have no create action but still find the worktrees they are attached to. */
+export function parseCmdJWorktreeSearchUrl(query: string): CmdJTaskSourceUrl | null {
+  const taskSourceUrl = parseCmdJTaskSourceUrl(query)
+  if (taskSourceUrl || isWorktreePaletteQueryTooLarge(query) || !query.includes(':')) {
+    return taskSourceUrl
+  }
+  const link = parseSavedGitHubItemLink(query)
+  return link && { provider: 'github', link }
+}
+
 export function getCmdJTaskUrlCreatePreview(
   intent: CmdJTaskSourceUrl,
   t: Translate = translate
@@ -224,7 +235,7 @@ function worktreeMatchesGitHubUrl(
 ): boolean {
   const attachments = getWorkspaceAttachments(worktree).filter((item) => item.provider === 'github')
   const attachmentMatch = attachments.some((item) => {
-    const itemUrl = item.url ? parseGitHubIssueOrPRLink(item.url) : null
+    const itemUrl = item.url ? parseSavedGitHubItemLink(item.url) : null
     if (itemUrl) {
       return githubLinksEqual(itemUrl, link)
     }

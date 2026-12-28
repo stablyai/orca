@@ -172,7 +172,7 @@ export function NativeChatInlineVisual({
               onOpenChange={setShareOpen}
             />
           </div>
-          {/* Pages carry no side padding; this keeps them off the border, in the page's own color. */}
+          {/* Keep content off the border even when the page has no padding. */}
           <div className="bg-chat-canvas p-3">
             <NativeChatVisualFrame
               document={state.document}

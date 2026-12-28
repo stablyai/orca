@@ -117,7 +117,7 @@ it.each(['restartPane', 'terminal.create'])(
     const registered = Promise.withResolvers<void>()
     const bindPane = committingSpawn(runtime, async () => ({ id: 'pty-next' }))
     const written: string[] = []
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       spawn: async (args) => {
         const result = await bindPane(args)
         bound.resolve()

@@ -143,10 +143,9 @@ function collectVisibleBlockWindows({
     }
     activeElements.add(target.element)
     const cached = blockCache.get(target.element)
-    const sameSource =
-      !force && cached !== undefined && cached.language === lang && cached.code === code
+    const sameSource = cached !== undefined && cached.language === lang && cached.code === code
 
-    // Reuse the cached index on scroll without re-hashing the code string into the LRU map.
+    // Reuse the cached index without re-tokenizing or re-hashing into the global LRU map.
     const index = sameSource ? cached.index : highlightMarkdownCodeIndex(lang, code)
     if (!index) {
       continue
@@ -160,7 +159,7 @@ function collectVisibleBlockWindows({
       viewTop,
       viewBottom,
       cached,
-      sameSource
+      sameSource: sameSource && !force
     })
     if (!reused) {
       blockCache.set(target.element, entry)
@@ -363,6 +362,39 @@ function collectDomCodeBlocks(container: HTMLElement): HighlightableCodeBlockTar
   return targets
 }
 
+function nodeMayAffectCodeBlock(node: Node): boolean {
+  if (!(node instanceof Element)) {
+    return false
+  }
+  if (node.tagName === 'PRE') {
+    return true
+  }
+  if (node.firstElementChild === null) {
+    return false
+  }
+  return node.querySelector('pre > code') !== null
+}
+
+function mutationsAffectCodeBlocks(records: readonly MutationRecord[]): boolean {
+  for (let i = 0; i < records.length; i += 1) {
+    const record = records[i]!
+    if (record.target instanceof Element && record.target.closest('pre') !== null) {
+      return true
+    }
+    for (let j = 0; j < record.addedNodes.length; j += 1) {
+      if (nodeMayAffectCodeBlock(record.addedNodes[j]!)) {
+        return true
+      }
+    }
+    for (let j = 0; j < record.removedNodes.length; j += 1) {
+      if (nodeMayAffectCodeBlock(record.removedNodes[j]!)) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 /** Paint viewport-windowed CSS.highlights on all `<pre><code>` blocks inside a Markdown preview container. */
 export function useMarkdownCodeCssHighlights(
   containerElement: HTMLElement | null,
@@ -381,10 +413,13 @@ export function useMarkdownCodeCssHighlights(
       getObservedElement: () => containerElement
     })
     controllerRef.current = controller
-    controller.syncNow(true)
     const mutationObserver =
       typeof MutationObserver === 'function'
-        ? new MutationObserver(() => controller.scheduleSync(false))
+        ? new MutationObserver((records) => {
+            if (mutationsAffectCodeBlocks(records)) {
+              controller.scheduleSync(false)
+            }
+          })
         : null
     mutationObserver?.observe(containerElement, { childList: true, subtree: true })
     return () => {
@@ -397,6 +432,6 @@ export function useMarkdownCodeCssHighlights(
   }, [containerElement, scrollRootElement])
 
   useLayoutEffect(() => {
-    controllerRef.current?.syncNow(true)
-  }, [contentSignature])
+    controllerRef.current?.syncNow(false)
+  }, [containerElement, scrollRootElement, contentSignature])
 }
