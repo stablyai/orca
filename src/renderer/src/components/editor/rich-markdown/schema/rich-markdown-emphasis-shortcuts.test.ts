@@ -126,6 +126,23 @@ it('keeps a declined link in unfinished image syntax as text', () => {
   })
 })
 
+it('keeps brackets in inline code when a typed image is reopened', () => {
+  const line = 'Before ![`[`](x) after'
+  const checkImage = (view: Editor['view']) => {
+    expect(view.state.doc.firstChild?.toJSON().content).toMatchObject([
+      { text: 'Before ' },
+      { type: 'image', attrs: { alt: '`[`', src: 'x' } },
+      { text: ' after' }
+    ])
+  }
+  const markdown = editMarkdown('', (view) => {
+    typeText(view, line)
+    checkImage(view)
+  })
+  expect(markdown).toBe(line)
+  editMarkdown(markdown, checkImage)
+})
+
 it('keeps syntax typed inside a link literal when its label is parsed again', () => {
   const markdown = editMarkdown('', (view) => {
     typeText(view, '[label](original)')

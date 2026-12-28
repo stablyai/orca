@@ -1,5 +1,6 @@
 import Image from '@tiptap/extension-image'
 import type { Editor, JSONContent } from '@tiptap/core'
+import { prepareCodeText } from '../document/rich-markdown-code-spans'
 import { renderRichMarkdownLink } from './rich-markdown-link-mark'
 
 const isLinkedImage = (node: JSONContent): boolean =>
@@ -8,22 +9,38 @@ const isLinkedImage = (node: JSONContent): boolean =>
 export const RichMarkdownImage = Image.extend({
   addInputRules() {
     // An earlier incomplete image must not consume a link or another image as its alt text.
-    const [rule] = this.parent!()
+    const [rule] = Image.config.addInputRules!.call(this)
     rule.find = /(?:^|\s)(!\[((?:(?!\]\(|!\[).)*)\]\((\S+)(?:\s+["'](\S+)["'])?\))$/
     // A declined link can leave an unmatched '[' in the proposed alt text.
     const { handler } = rule
     rule.handler = (props) => {
-      const alt = props.match[2]
+      const { match, range, state } = props
+      if (!/[[\]]/.test(match[2])) {
+        return handler(props)
+      }
+      const from = range.from + match[0].indexOf('![') + 2
+      const alt = state.doc.slice(from, from + match[2].length).content
       let depth = 0
-      for (let i = 0; i < alt.length; i++) {
-        if (alt[i] === '\\') {
-          i++
-        } else if (alt[i] === '[') {
-          depth++
-        } else if (alt[i] === ']' && depth > 0) {
-          depth--
+      let source = ''
+      for (const node of alt.content) {
+        const text = node.textContent
+        // The image stores Markdown alt text, so restore code fences lost by the typing shortcut.
+        if (state.schema.marks.code.isInSet(node.marks)) {
+          source += `\`${prepareCodeText(text)}\``
+          continue
+        }
+        source += text
+        for (let i = 0; i < text.length; i++) {
+          if (text[i] === '\\') {
+            i++
+          } else if (text[i] === '[') {
+            depth++
+          } else if (text[i] === ']' && depth > 0) {
+            depth--
+          }
         }
       }
+      match[2] = source
       return depth === 0 ? handler(props) : null
     }
     return [rule]
