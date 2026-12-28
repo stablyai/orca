@@ -33,27 +33,43 @@ function collectHtmlIconHrefs(source: string): IndexedHref[] {
   return matches
 }
 
+const LINK_OBJECT_PROP_RE = /\b(?:rel|href)\s*:/i
+
+function pushOpenBraces(source: string, from: number, to: number, openBraces: number[]): void {
+  for (let i = source.indexOf('{', from); i !== -1 && i < to; i = source.indexOf('{', i + 1)) {
+    openBraces.push(i)
+  }
+}
+
 function collectObjectIconHrefs(source: string): IndexedHref[] {
   const matches: IndexedHref[] = []
   const seen = new Set<string>()
+  const openBraces: number[] = []
   let start = 0
   while (seen.size < MAX_EXTRACTED_ICON_HREFS && start <= source.length) {
     // Every suffix before the next closing brace sees the same candidate properties.
     LINK_ICON_OBJECT_RE.lastIndex = start
     const match = LINK_ICON_OBJECT_RE.exec(source)
+    const closingBrace = source.indexOf('}', start)
+    const windowEnd = closingBrace === -1 ? source.length : closingBrace
     const href = match?.[1]
     if (match && href !== undefined && !seen.has(href)) {
       seen.add(href)
-      const openBraceOffset = match[0].lastIndexOf('{')
+      const propMatch = LINK_OBJECT_PROP_RE.exec(match[0])
+      const propIndex = propMatch ? start + propMatch.index : windowEnd
+      pushOpenBraces(source, start, propIndex, openBraces)
       matches.push({
-        index: openBraceOffset === -1 ? start : start + openBraceOffset,
+        index: openBraces.at(-1) ?? start,
         href
       })
+      pushOpenBraces(source, propIndex, windowEnd, openBraces)
+    } else {
+      pushOpenBraces(source, start, windowEnd, openBraces)
     }
-    const closingBrace = source.indexOf('}', start)
     if (closingBrace === -1) {
       return matches
     }
+    openBraces.pop()
     start = closingBrace + 1
   }
   return matches
