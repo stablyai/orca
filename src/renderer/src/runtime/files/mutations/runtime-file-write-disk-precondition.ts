@@ -19,10 +19,7 @@ import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
 } from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
-import {
-  callRuntimeFileMutationWithCapabilities,
-  isRuntimeConnectionChangedError
-} from './runtime-file-mutation-rpc'
+import { callRuntimeFileMutationWithCapabilities } from './runtime-file-mutation-rpc'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { readWorktreeFileContent } from '../reads/runtime-file-read-client'
 import {
@@ -89,8 +86,8 @@ export async function writeRemoteFileIfUnchanged(
 ): Promise<FileWriteResult> {
   // Why once per save: a retry may follow a reconnect, never a re-pair to another host.
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(context.target.environmentId)
-  const attempt = async (): Promise<FileWriteResult> =>
-    parseFileWriteResult(
+  try {
+    return parseFileWriteResult(
       await callRuntimeFileMutationWithCapabilities<unknown>(
         context.target,
         'files.write',
@@ -125,16 +122,7 @@ export async function writeRemoteFileIfUnchanged(
         beforeSend
       )
     )
-  try {
-    return await attempt()
   } catch (error) {
-    if (
-      isRuntimeConnectionChangedError(error) &&
-      getRuntimeEnvironmentRevision(context.target.environmentId) === pairingRevision
-    ) {
-      // Why: nothing was sent; one retry re-probes the new connection's capabilities.
-      return attempt()
-    }
     // Why: a reply lost to the transport may follow a write that landed; keeping it avoids refusing the next save.
     if (
       isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error)) &&

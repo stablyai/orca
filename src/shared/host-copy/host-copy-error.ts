@@ -9,9 +9,9 @@ export type HostCopyErrorData = {
 export class HostCopyError extends Error {
   readonly data: HostCopyErrorData
 
-  constructor(code: HostCopyCode, params?: Record<string, string>) {
+  constructor(code: HostCopyCode, params?: Record<string, string>, options?: ErrorOptions) {
     // No name of its own, so logs and `String(error)` read as they did before.
-    super(hostCopyEnglish(code, params))
+    super(hostCopyEnglish(code, params), options)
     this.data = { hostCopy: { code, ...(params ? { params } : {}) } }
   }
 }

@@ -12,6 +12,7 @@ import type { AutomationRun } from '../../../shared/automations/history/automati
 import type { Bot } from '../../../shared/bot-types'
 import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import type { AgentMailPart } from '../../runtime/orchestration/mailbox/agent-mail-part'
 import {
   orchestrationDbClassLoading,
   whenOrchestrationDbClassLoads
@@ -234,7 +235,7 @@ export function notifyAutomationRunTerminalBlocked(
 
 export function runtimeNoticeDeps(runtime: {
   getOrchestrationDb?: () => OrchestrationDb
-  notifyMessageArrived?: (handle: string, type: string) => void
+  parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
 }): AutomationRunOwnerNoticeDeps {
   return {
     getDb: () => {
@@ -244,14 +245,14 @@ export function runtimeNoticeDeps(runtime: {
         return null
       }
     },
-    notify: (handle, type) => runtime.notifyMessageArrived?.(handle, type)
+    notify: (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type)
   }
 }
 
 export function createRuntimeTerminalBlockedNotifier(
   runtime: {
     getOrchestrationDb?: () => OrchestrationDb
-    notifyMessageArrived?: (handle: string, type: string) => void
+    parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
     bots?: { list: () => readonly Pick<Bot, 'id' | 'chatSessionId'>[] }
   },
   listAutomations: () => readonly Pick<Automation, 'id' | 'name' | 'bot'>[]

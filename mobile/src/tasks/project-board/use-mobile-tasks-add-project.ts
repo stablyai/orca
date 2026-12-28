@@ -33,7 +33,7 @@ type PendingCreate = AddFor & {
  */
 export function useMobileTasksAddProject(
   model: ConnectionPresentationModel,
-  workspaceCreateDraft: WorkspaceCreation['workspaceCreateDraft']
+  workspaceFormTarget: WorkspaceCreation['form']['target']
 ) {
   const {
     hostId,
@@ -95,7 +95,7 @@ export function useMobileTasksAddProject(
   // The reread lists the new project and resolves its GitHub identity before the item can match it.
   // One at a time: a create fills the one workspace draft, so the next waits until that draft closes.
   useEffect(() => {
-    if (pending.current.length === 0 || !githubProjectRepoSlugReady || workspaceCreateDraft) {
+    if (pending.current.length === 0 || !githubProjectRepoSlugReady || workspaceFormTarget) {
       return
     }
     const ready = pending.current.find((waiting) =>
@@ -118,7 +118,7 @@ export function useMobileTasksAddProject(
     githubProjectRepoSlugReady,
     pendingSince,
     repos,
-    workspaceCreateDraft
+    workspaceFormTarget
   ])
 
   function start(way: 'clone' | 'folder'): void {

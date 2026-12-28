@@ -5,6 +5,8 @@ import { PREFLIGHT_PROJECT_LAUNCH_CONTEXT_RUNTIME_CAPABILITY } from '../../../..
 import type { ProjectLaunchContext } from '../../../../../../shared/rpc-contract/preflight/preflight-params'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AppState } from '@/store/types'
+import type { DetectedAgentWake } from '@/store/slices/agent-inventory/local-detected-agent-store-state'
+import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import {
   getContextualAgentDetectionTargetKeyForWorktree,
@@ -51,7 +53,8 @@ export function readDetectedAgentsForTarget(
 
 export function ensureDetectedAgentsForTarget(
   state: DetectionActionState,
-  target: AgentDetectionTarget
+  target: AgentDetectionTarget,
+  wake?: DetectedAgentWake
 ): Promise<TuiAgent[]> {
   if (target.kind === 'ssh') {
     return state.ensureRemoteDetectedAgents(target.connectionId)
@@ -59,7 +62,9 @@ export function ensureDetectedAgentsForTarget(
   if (target.kind === 'runtime') {
     return state.ensureRuntimeDetectedAgents(target.environmentId, target.worktreeId)
   }
-  return state.ensureDetectedAgents(target.worktreeId)
+  return wake
+    ? state.ensureDetectedAgents(target.worktreeId, wake)
+    : state.ensureDetectedAgents(target.worktreeId)
 }
 
 function detectionTargetForWorktree(
@@ -88,10 +93,11 @@ export function readDetectedAgentsForWorktree(
 /** Ask the workspace owner, including hub-owned SSH; unresolved owners list nothing rather than probing this client. */
 export function ensureDetectedAgentsForWorktree(
   state: WorktreeAgentInventoryState,
-  worktreeId: string | null
+  worktreeId: string | null,
+  wake?: DetectedAgentWake
 ): Promise<TuiAgent[]> {
   const target = detectionTargetForWorktree(state, worktreeId)
-  return target ? ensureDetectedAgentsForTarget(state, target) : Promise.resolve([])
+  return target ? ensureDetectedAgentsForTarget(state, target, wake) : Promise.resolve([])
 }
 
 export function getDetectionTargetIdentityForWorktree(
@@ -111,43 +117,63 @@ export function getDetectionTargetIdentityForWorktree(
 
 export async function loadDetectedAgentsForWorktree(
   state: WorktreeAgentInventoryState,
-  worktreeId: string | null
+  worktreeId: string | null,
+  wake?: DetectedAgentWake
 ): Promise<TuiAgent[]> {
   const cached = readDetectedAgentsForWorktree(state, worktreeId)
   // Why: a shortcut pressed before the tab bar's probe lands must wait for it, not report "none".
-  return cached?.length ? cached : ensureDetectedAgentsForWorktree(state, worktreeId)
+  return cached?.length ? cached : ensureDetectedAgentsForWorktree(state, worktreeId, wake)
 }
 
-export type RepoHostFields = { connectionId?: string | null; executionHostId?: string | null }
+export type RepoHostFields = {
+  connectionId?: string | null
+  executionHostId?: string | null
+  id?: string
+}
 
 /** Resolve project agents before workspace creation; paired projects return null until the new workspace identifies its server-owned SSH/WSL target. */
 export function ensureDetectedAgentsForRepo(
-  state: DetectionActionState,
-  repo: RepoHostFields
+  state: AppState,
+  repo: RepoHostFields,
+  wake?: DetectedAgentWake
 ): Promise<TuiAgent[]> | null {
   const host = parseExecutionHostId(getRepoExecutionHostId(repo))
   if (host?.kind === 'runtime') {
     return null
   }
-  return host?.kind === 'ssh'
-    ? state.ensureRemoteDetectedAgents(host.targetId)
-    : state.ensureDetectedAgents()
+  if (host?.kind === 'ssh') {
+    return state.ensureRemoteDetectedAgents(host.targetId)
+  }
+  const focused = state.ensureDetectedAgents()
+  const repoId = wake?.wakeWslDistro ? repo.id : undefined
+  const runtime = getLocalRepoProjectExecutionRuntimeContext(state, repoId)
+  if (!repoId || runtime?.status !== 'resolved' || runtime.runtime.kind !== 'wsl') {
+    return focused
+  }
+  // The focused workspace may use another distro; a click may only start the project's own.
+  return focused.then(async (ids) =>
+    ids.length
+      ? ids
+      : ((await loadProjectLaunchContext({ kind: 'local' }, repoId).catch(() => null))?.agents ??
+        ids)
+  )
 }
 
 /** A just-created workspace's agents; names it to its project's host while the new row hydrates. */
 export function ensureDetectedAgentsForNewWorktree(
   state: WorktreeAgentInventoryState,
   worktreeId: string,
-  repo: RepoHostFields
+  repo: RepoHostFields,
+  wake?: DetectedAgentWake
 ): Promise<TuiAgent[]> {
   const target = detectionTargetForWorktree(state, worktreeId)
   if (target) {
-    return ensureDetectedAgentsForTarget(state, target)
+    return ensureDetectedAgentsForTarget(state, target, wake)
   }
   const host = parseExecutionHostId(getRepoExecutionHostId(repo))
   return host?.kind === 'runtime'
     ? state.ensureRuntimeDetectedAgents(host.environmentId, worktreeId)
-    : (ensureDetectedAgentsForRepo(state, repo) ?? Promise.resolve([]))
+    : (ensureDetectedAgentsForRepo(state, repo, wake) ?? Promise.resolve([]))
 }
 
 /** Per-attempt project facts; older hosts retain their existing pre-create validation. */

@@ -15,7 +15,10 @@ import {
 } from './worktree-push-target-cleanup'
 import { reconcileOrphanedPrRemotesWithExec } from './worktree-push-target-reconciliation'
 import { migrateForkRemoteRefspecsWithExec } from './worktree-push-target-refspec-migration'
-import { prepareWorktreePushTargetWithExec } from './worktree-push-target-setup'
+import {
+  configureCreatedWorktreePushTargetWithExec,
+  prepareWorktreePushTargetWithExec
+} from './worktree-push-target-setup'
 
 const execFileAsync = promisify(execFile)
 const tempPaths: string[] = []
@@ -114,6 +117,24 @@ it('narrows a reused fork remote only when Orca created it', async () => {
   await expect(getRemoteFetchRefspecs(execGit, repoPath, 'fork')).resolves.toEqual([
     '+refs/heads/a*:refs/remotes/fork/a*'
   ])
+})
+
+it('sets the remote upstream even when a tag and local branch share its short name', async () => {
+  const { repoPath, git, execGit } = createRealGitRepo('orca-upstream-')
+  git('symbolic-ref', 'HEAD', 'refs/heads/review')
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'init')
+  git('remote', 'add', 'origin', '.')
+  git('update-ref', 'refs/remotes/origin/feature', 'HEAD')
+  git('tag', 'origin/feature')
+  git('branch', 'origin/feature')
+
+  await configureCreatedWorktreePushTargetWithExec(execGit, repoPath, 'review', {
+    remoteName: 'origin',
+    branchName: 'feature'
+  })
+
+  const { stdout } = await execGit(['rev-parse', '--symbolic-full-name', '@{upstream}'], repoPath)
+  expect(stdout.trim()).toBe('refs/remotes/origin/feature')
 })
 
 it('counts a preserved branch that shares a tag name as existing', async () => {

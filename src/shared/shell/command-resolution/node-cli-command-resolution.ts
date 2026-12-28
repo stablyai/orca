@@ -13,10 +13,17 @@ import {
   absoluteOverrideCandidates,
   getExecutableNames,
   isSpawnableCommand,
+  isVsCodeCopilotShim,
   isWindowsExtensionlessPath
 } from './executable-names'
 
-export { cliInstallDirectories, getExecutableNames, isSpawnableCommand, isWindowsExtensionlessPath }
+export {
+  cliInstallDirectories,
+  getExecutableNames,
+  isSpawnableCommand,
+  isVsCodeCopilotShim,
+  isWindowsExtensionlessPath
+}
 
 export type ResolveCommandOptions = {
   pathEnv?: string | null
@@ -114,7 +121,10 @@ export function* firstRunnable(
   for (const directory of directories) {
     for (const executableName of executableNames) {
       const path = join(directory, executableName)
-      if ((yield { kind: 'runnable', platform, path }) === true) {
+      if (
+        !isVsCodeCopilotShim(platform, path) &&
+        (yield { kind: 'runnable', platform, path }) === true
+      ) {
         return path
       }
     }

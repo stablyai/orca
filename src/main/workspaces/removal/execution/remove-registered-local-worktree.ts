@@ -17,6 +17,7 @@ import {
   removeMissingWorktreeRegistration,
   removeWorktree
 } from '../../../git/worktrees/removal/worktree-removal'
+import { leftoverCheckoutRefusal } from '../leftover-checkout-refusal'
 import { cleanupLocalOrphanedWorktreeDirectory } from '../local-orphaned-worktree-cleanup'
 import { recoverPartialLocalWorktreeRemoval } from '../local-worktree-removal-recovery'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
@@ -36,6 +37,7 @@ import { stopPtysForDestructiveWorktreeRemoval } from './worktree-removal-owners
 import * as backgroundRemoval from '../worktree-background-removal'
 import {
   clearFailedWorktreeRemovalRecord,
+  recordWorktreeDetachedBranch,
   recordWorktreeTrashPath
 } from '../worktree-removal-table'
 import { finishAlreadyRemovedLocalWorktree } from '../already-removed-local-worktree'
@@ -160,6 +162,7 @@ export async function removeRegisteredLocalWorktree(
 
     // Read before the purge drops the row; listeners hear `removed` after it.
     const removedIdentity = worktreeHostIdentity(context.store, args.worktreeId, removalHostId)
+    const cleanupOptions = { ...localWorktreeGitOptions, checkoutRootId: prepared.checkoutRootId }
     const finishBody = async (checkoutDeleteSignal?: AbortSignal) => {
       let removalResult: RemoveWorktreeResult | undefined
       let removalCompleted = false
@@ -170,10 +173,14 @@ export async function removeRegisteredLocalWorktree(
             ...(!deleteBranch ? { deleteBranch } : {}),
             // Reuse the authoritative listing instead of rescanning siblings during deletion.
             knownRemovedWorktree: refreshedRegisteredWorktree,
-            ...localWorktreeGitOptions,
+            onDetachedCleanupError: async (result: RemoveWorktreeResult) => {
+              removalResult = result
+              await recordWorktreeDetachedBranch(args.worktreeId, result.preservedBranch)
+            },
+            ...cleanupOptions,
             ...guard.markerOptions,
             checkoutDeleteSignal,
-            beforeCheckoutDelete: prepared.verifyBeforeDelete
+            beforeCheckoutDelete: () => prepared.verifyBeforeDelete(checkoutDeleteSignal)
           }
           removalResult = preserveBranchHeadFallback(
             await withWorktreeRemoveStageSpan('git_remove', 'local', async () =>
@@ -184,10 +191,13 @@ export async function removeRegisteredLocalWorktree(
         } catch (error) {
           if (
             error instanceof CheckoutIdentityRefusal ||
-            usesNativeWindowsRemoval(canonicalWorktreePath, localWorktreeGitOptions)
+            usesNativeWindowsRemoval(canonicalWorktreePath, cleanupOptions)
           ) {
             throw error
           }
+          const leftoverRefusal = force
+            ? null
+            : leftoverCheckoutRefusal(canonicalWorktreePath, localWorktreeGitOptions, removedMeta)
           let trashed = false
           const onTrashed = (trashPath: string) => {
             trashed = true
@@ -197,16 +207,17 @@ export async function removeRegisteredLocalWorktree(
             trashed
               ? checkoutRegistrationAfterTrash(
                   { repoPath: repo.path, worktreePath: canonicalWorktreePath },
-                  { ...localWorktreeGitOptions, signal: checkoutDeleteSignal }
+                  { ...cleanupOptions, signal: checkoutDeleteSignal }
                 )
               : Promise.resolve<CheckoutRegistrationAfterTrash>('absent')
           // Git deregisters even when its recursive filesystem deletion fails partway.
           const recoveredRemovalResult = await recoverPartialLocalWorktreeRemoval({
             error,
             force,
+            leftoverRefusal,
             canonicalWorktreePath,
             repoPath: repo.path,
-            localWorktreeGitOptions,
+            localWorktreeGitOptions: cleanupOptions,
             registeredWorktree: refreshedRegisteredWorktree,
             deleteBranch,
             closeWatcher: (path) =>
@@ -216,17 +227,18 @@ export async function removeRegisteredLocalWorktree(
             ...guard.markerOptions
           })
           if (recoveredRemovalResult) {
-            removalResult = recoveredRemovalResult
+            removalResult ??= recoveredRemovalResult
             registration = await checkReplacedAfterTrash()
           } else if (isOrphanedWorktreeError(error)) {
-            await prepared.verifyBeforeDelete()
+            await prepared.verifyBeforeDelete(checkoutDeleteSignal)
             console.warn(
               `[worktrees] Orphaned worktree detected at ${canonicalWorktreePath}, cleaning up`
             )
             await cleanupLocalOrphanedWorktreeDirectory(
               repo.path,
               canonicalWorktreePath,
-              localWorktreeGitOptions,
+              cleanupOptions,
+              leftoverRefusal,
               (path) => context.runtime.parts.commands.closeFileWatchersForRemoval(path),
               checkoutDeleteSignal,
               guard.markerOptions,
@@ -235,14 +247,14 @@ export async function removeRegisteredLocalWorktree(
             await removeMissingWorktreeRegistration(
               repo.path,
               canonicalWorktreePath,
-              localWorktreeGitOptions
+              cleanupOptions
             ).catch(() => {})
             registration = await checkReplacedAfterTrash()
-            if (registration === 'absent') {
+            if (registration === 'absent' && !removalResult) {
               await purgeRemoved(false)
+              removalCompleted = true
+              return worktreeRemovalOutcome(undefined, registration)
             }
-            removalCompleted = true
-            return worktreeRemovalOutcome(undefined, registration)
           } else {
             throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
           }
@@ -282,6 +294,7 @@ export async function removeRegisteredLocalWorktree(
         repoPath: repo.path,
         worktree: refreshedRegisteredWorktree,
         gitdir: guard.gitdir,
+        checkoutRootId: prepared.checkoutRootId,
         deleteBranch,
         force
       },

@@ -76,7 +76,7 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   })
   core.uninstallHookStatusRepublish = installHookStatusSessionTabsRepublish(
     agentHookServer,
-    () => core.runtime
+    () => core.runtime?.parts.tabs
   )
   core.skillTransactionRecovery = startSkillTransactionRecovery(paths.userData)
   // Hydrate repo count before IPC/window tracking; cohort classification reads it synchronously.
@@ -126,14 +126,14 @@ function startBrowserAutomation(
   native: DesktopCoreNative,
   userDataPath: string
 ): void {
-  runtime.setAgentBrowserBridgeLoader(() =>
+  runtime.parts.browser.setAgentBrowserBridgeLoader(() =>
     native.createAgentBrowserBridge((worktreeId) =>
-      runtime.notifyMobileSessionTabsChanged(worktreeId)
+      runtime.parts.tabs.notifyMobileSessionTabsChanged(worktreeId)
     )
   )
   // Reclaim browser daemons orphaned by prior crashes/SIGKILL without loading the bridge when empty.
   void sweepOrphanedAgentBrowserSessionsIfPresent(userDataPath, () =>
-    runtime.ensureAgentBrowserBridge()
+    runtime.parts.browser.ensureAgentBrowserBridge()
   )
   let dispatcherPromise: Promise<RpcDispatcher> | null = null
   const getDispatcher = (): Promise<RpcDispatcher> => {
@@ -187,7 +187,7 @@ function startBrowserAutomation(
     return response.result
   })
   // Only Orca-managed emulator helpers belong to workspaces; external serve-sim stays independent. macOS capability gates live in CLI/runtime.
-  runtime.setEmulatorBridgeLoader(async () => {
+  runtime.parts.browser.setEmulatorBridgeLoader(async () => {
     const { EmulatorBridge } = await import('../emulator/emulator-bridge')
     const bridge = new EmulatorBridge()
     core.emulatorBridge = bridge
@@ -233,16 +233,17 @@ export async function composeDesktopCore(
     runtime.allowOrchestrationDbConversion()
     setOrchestrationPreRetirementHook(createOrchestrationDailyOutcomeReporter(store))
   }
+  const { windowOwnership } = runtime.parts.window
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
     (session) => runtime.parts.resume.quitResumeRecordsFor(session),
     (session, partition) => runtime.parts.resume.shutdownReconnectFactsFor(session, partition),
     {
-      ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),
-      shareOf: (windowKey, workspace) => runtime.windowOwnership.shareOf(windowKey, workspace),
-      updateWindowView: (key, update) => runtime.windowOwnership.updateWindowView(key, update),
-      hasSecondaryClaims: () => runtime.windowOwnership.hasSecondaryClaims(),
-      runtimeRehydration: runtime.windowOwnership.runtimeRehydration
+      ownerOf: (workspace) => windowOwnership.ownerOf(workspace),
+      shareOf: (windowKey, workspace) => windowOwnership.shareOf(windowKey, workspace),
+      updateWindowView: (key, update) => windowOwnership.updateWindowView(key, update),
+      hasSecondaryClaims: () => windowOwnership.hasSecondaryClaims(),
+      runtimeRehydration: windowOwnership.runtimeRehydration
     }
   )
   core.automations = desktopAutomationService(runtime, {
@@ -294,7 +295,7 @@ export async function composeDesktopCore(
       return core.codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly()
     }
   })
-  bindFirstCliLaunch({ store, sendToPty: runtime.sendAgentHookNotice })
+  bindFirstCliLaunch({ store, sendToPty: runtime.parts.window.sendAgentHookNotice })
   native.startCrashObservers()
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
   await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)

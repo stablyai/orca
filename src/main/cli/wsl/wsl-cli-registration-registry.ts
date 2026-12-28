@@ -213,7 +213,10 @@ export async function getWslCliRegistrationCandidates(
     if (!inspectable.has(key)) {
       return false
     }
-    const inspectedAt = state.inspectionTimes[key]
+    // A distro may be called "constructor".
+    const inspectedAt = Object.hasOwn(state.inspectionTimes, key)
+      ? state.inspectionTimes[key]
+      : undefined
     return (
       inspectedAt === undefined || inspectedAt > now || now - inspectedAt >= negativeInspectionTtlMs
     )

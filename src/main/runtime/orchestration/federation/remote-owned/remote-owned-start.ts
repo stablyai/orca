@@ -145,7 +145,7 @@ export async function startRemoteOwnedWorker(
   // Before any link is written: a Task an earlier pairing with this server placed is not reused there.
   refuseTaskOfClosedPairing(db, taskId, server)
   const link = openRemoteRunLink(db, run.id, server, (handle, type) =>
-    runtime.notifyMessageArrived(handle, type)
+    runtime.parts.mail.notifyMessageArrived(handle, type)
   )
   const { task, nothingSent, sendAttempt } = reserveRemotePlacement(db, {
     link,

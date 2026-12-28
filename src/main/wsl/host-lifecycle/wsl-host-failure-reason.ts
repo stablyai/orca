@@ -13,6 +13,7 @@ import { notedWslHostFailure } from './wsl-host-failure-note'
 const BY_NAME = new Map<string, WslHostFailureReason>([
   ['WslDistroNotRunningError', 'distro_stopped'],
   ['WslDistroConfirmedStoppedError', 'distro_stopped'],
+  ['WslDistroStoppedInSetUpError', 'distro_stopped'],
   ['WslDistroUnverifiableConnectError', 'wsl_not_ready'],
   ['WslDistroNotInstalledError', 'distro_missing'],
   ['WslDistroReplacedError', 'distro_replaced'],

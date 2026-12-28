@@ -1,3 +1,4 @@
+import type { OrcaRuntimeService } from '../orca-runtime'
 import { parseChatPromptId, parseTerminalPromptId } from '#shared/agent-prompt/pending-agent-prompt'
 import type { MobilePushPrompt } from '#shared/notifications/mobile-push-contract'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -13,6 +14,18 @@ import type { LocatedAgentPrompt } from './located-agent-prompt'
 
 export { agentPromptResultFromRefusal, chatPromptMutation } from './agent-prompt-chat'
 export type { AgentPromptRuntime } from './agent-prompt-terminal'
+
+export function agentPromptRuntime(runtime: OrcaRuntimeService): AgentPromptRuntime {
+  const input = runtime.parts.input
+  return {
+    agentTransitions: runtime.parts.agents.agentTransitions,
+    getTerminalHandleForPaneKey: runtime.getTerminalHandleForPaneKey.bind(runtime),
+    getTerminalProcessIncarnation: runtime.getTerminalProcessIncarnation.bind(runtime),
+    readObservedAgentStatusPaneIdentityFn: runtime.readObservedAgentStatusPaneIdentityFn,
+    getTerminalPromptRequestBinding: input.getTerminalPromptRequestBinding.bind(input),
+    sendTerminal: input.sendTerminal.bind(input)
+  }
+}
 
 export function listLocatedPrompts(runtime: AgentPromptRuntime): LocatedAgentPrompt[] {
   return [...listChatPrompts(getStructuredAgentSessionHost()), ...listTerminalPrompts(runtime)]

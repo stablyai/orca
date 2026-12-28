@@ -7,6 +7,7 @@ const WSL_COMMAND_NAME = 'orca-ide'
 export type WslCliRunOptions = {
   /** Only the `$PATH` check needs it; everything else reads $HOME or absolute paths. */
   loginPath?: 'none' | 'preferred'
+  canStart?: () => Promise<boolean>
 }
 
 export type WslCliRun = (
