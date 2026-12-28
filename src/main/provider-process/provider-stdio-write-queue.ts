@@ -2,6 +2,7 @@ import type { Writable } from 'node:stream'
 
 type Write = {
   line: string
+  onWrite?: () => void
   resolve: () => void
   reject: (error: Error) => void
   detachAbort?: () => void
@@ -21,7 +22,7 @@ export class ProviderStdioWriteQueue {
     private readonly errors: { capacity: () => Error; closed: () => Error }
   ) {}
 
-  write(line: string, signal?: AbortSignal): Promise<void> {
+  write(line: string, signal?: AbortSignal, onWrite?: () => void): Promise<void> {
     if (this.terminalError) {
       return Promise.reject(this.terminalError)
     }
@@ -34,7 +35,7 @@ export class ProviderStdioWriteQueue {
     }
     this.bytes += bytes
     return new Promise((resolve, reject) => {
-      const write: Write = { line, resolve, reject }
+      const write: Write = { line, onWrite, resolve, reject }
       const abort = (): void => {
         // Why: a line already handed to the stream can't be taken back, and later writes wait on it.
         if (this.active === write) {
@@ -111,6 +112,7 @@ export class ProviderStdioWriteQueue {
     this.output.once('drain', onDrain)
     this.detachDrain = () => this.output.removeListener('drain', onDrain)
     try {
+      write.onWrite?.()
       const accepted = this.output.write(write.line, (error) => {
         if (error) {
           this.onFailure(error)
