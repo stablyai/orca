@@ -76,6 +76,28 @@ export function nativeChatSlotKeyAt(
   return slot ? nativeChatSlotKey(slot) : null
 }
 
+/** The oldest journal row a slot stands for, folded members included; none for a subagent's header. */
+export function nativeChatSlotOldestSequence(
+  slot: NativeChatTranscriptSlot | undefined,
+  journalItems: readonly AgentJournalRenderItem[]
+): number | undefined {
+  if (slot?.kind !== 'message') {
+    return undefined
+  }
+  // An image strip keeps its last view's position, so its first is looked up.
+  const firstView = slot.imageViewIds?.[0]
+  const sequences = [slot.message, ...(slot.workRun ?? slot.itemNotes ?? slot.updates ?? [])]
+    .flatMap((member) => [member, ...(member.mergedEvents ?? [])])
+    .map((member) => member.journalPosition?.sequence)
+    .concat(
+      firstView === undefined
+        ? undefined
+        : journalItems.find(({ itemId }) => itemId === firstView)?.sequence
+    )
+    .filter((sequence) => sequence !== undefined)
+  return sequences.length > 0 ? Math.min(...sequences) : undefined
+}
+
 type WaitingInputs = readonly unknown[]
 
 type WaitingSplit = {

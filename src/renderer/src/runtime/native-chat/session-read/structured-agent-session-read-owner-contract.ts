@@ -51,6 +51,8 @@ export type StructuredAgentSessionReadOwner = {
   loadOlder: StructuredAgentSessionLoadOlder
   retainHistory: () => (keepLoaded?: boolean) => void
   trimHistory: () => void
+  /** Own rows the page a reader left at the end takes; a release keeps them past the initial window. */
+  keepOwnRows: (count: number) => void
   /** Whether a released owner kept scrolled-up history parked beyond the initial page. */
   isParked?: () => boolean
   /** Unparks a released owner and trims it back to the initial window. */

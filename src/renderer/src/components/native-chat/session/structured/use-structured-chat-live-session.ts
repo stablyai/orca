@@ -16,6 +16,7 @@ type StructuredChatController = Pick<
   | 'loadOlder'
   | 'retainHistory'
   | 'trimHistory'
+  | 'keepOwnRows'
   | 'readCurrent'
   | 'catchUpFailed'
   | 'contextClear'
@@ -54,6 +55,7 @@ export function useStructuredChatLiveSession(
       loadEarlier: controller.loadOlder,
       retainHistory: controller.retainHistory,
       trimHistory: controller.trimHistory,
+      keepOwnRows: controller.keepOwnRows,
       readPhase:
         controller.status === 'loading'
           ? 'loading'

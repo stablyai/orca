@@ -87,6 +87,7 @@ function completionFixture(isBot: boolean) {
         retainHistory: noSubscription,
         subscribeCommandsChanged: noSubscription,
         trimHistory: () => {},
+        keepOwnRows: () => {},
         dispose: () => {},
         loadOlder: async () => 'exhausted',
         admit: async () => {},

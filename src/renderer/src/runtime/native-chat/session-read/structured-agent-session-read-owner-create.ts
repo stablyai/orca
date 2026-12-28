@@ -12,6 +12,7 @@ import {
   createStructuredAgentSessionReadSnapshotStore
 } from './structured-agent-session-read-snapshot-store'
 import { NATIVE_CHAT_INITIAL_LIMIT } from './native-chat-pagination'
+import { MAX_RETAINED_OWN_ITEMS } from '#shared/agent-session/view/structured-agent-session-item-retention'
 import { hasExcessStructuredAgentSessionHistory } from '../../../../../shared/agent-session/view/live-read/structured-agent-session-history-retention'
 import type {
   StructuredAgentSessionReadOwner,
@@ -38,6 +39,8 @@ export function createReadOwner(
   let disposed = false
   let parked = false
   let preserveInitialPage = initialSnapshot?.preserveInitialPage ?? false
+  // What a release keeps: the initial window, or the page last left when folding made it take more rows.
+  let releasedOwnLimit = NATIVE_CHAT_INITIAL_LIMIT
   // Only a chat a transcript showed is worth keeping for a fast reopen; prompt and tool-step readers aren't.
   let shownAsTranscript = initialSnapshot?.state.epoch !== null && initialSnapshot !== undefined
   const store = createStructuredAgentSessionReadSnapshotStore({
@@ -83,8 +86,8 @@ export function createReadOwner(
     if (isUnused()) {
       const keepWarm = !disposed && shownAsTranscript && getWorkingSnapshot().state.epoch !== null
       if (keepWarm) {
-        // Kept without a reader: only the initial window, so each kept chat stays small.
-        trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
+        // Kept without a reader: only the page last shown, so each kept chat stays small.
+        trimUnusedHistory(releasedOwnLimit)
       }
       forgetStructuredReadOwner(key, owner, keepWarm)
     }
@@ -151,7 +154,7 @@ export function createReadOwner(
       return
     }
     if (isUnused()) {
-      trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
+      trimUnusedHistory(releasedOwnLimit)
     } else if (!getWorkingSnapshot().initialHistoryAutoLoad) {
       trimUnusedHistory()
     }
@@ -260,15 +263,25 @@ export function createReadOwner(
           trimUnusedHistory()
         }
       ),
+    keepOwnRows: (count) =>
+      fwd.whenActiveVoid(
+        (c) => c.keepOwnRows(count),
+        () => {
+          releasedOwnLimit = Math.min(
+            Math.max(count, NATIVE_CHAT_INITIAL_LIMIT),
+            MAX_RETAINED_OWN_ITEMS
+          )
+        }
+      ),
     // Match trimStructuredAgentSessionHistory so shallow chats with child rows never displace deep parked chats.
     isParked: () =>
       parked &&
-      hasExcessStructuredAgentSessionHistory(getWorkingSnapshot().state, NATIVE_CHAT_INITIAL_LIMIT),
+      hasExcessStructuredAgentSessionHistory(getWorkingSnapshot().state, releasedOwnLimit),
     trimReleasedHistory: () => {
       if (!disposed) {
         parked = false
         if (isUnused()) {
-          trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
+          trimUnusedHistory(releasedOwnLimit)
         }
       }
     },

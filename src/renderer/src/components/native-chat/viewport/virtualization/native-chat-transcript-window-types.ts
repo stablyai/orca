@@ -8,6 +8,8 @@ export type NativeChatTranscriptWindow = {
   virtualItems: VirtualItem[]
   visibleRange: { startIndex: number; endIndex: number } | null
   totalSize: number
+  /** First row of the last two screens, or -1 when the rows are shorter. */
+  lastPageStartIndex: number
   scrollMargin: number
   sizerRef: (node: HTMLDivElement | null) => void
   measureRow: React.RefCallback<HTMLDivElement>

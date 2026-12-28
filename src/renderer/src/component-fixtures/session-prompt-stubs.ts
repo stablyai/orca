@@ -78,6 +78,7 @@ export function stubSessionPrompts(
       activate: none,
       retainHistory: none,
       trimHistory: () => {},
+      keepOwnRows: () => {},
       dispose: () => {},
       loadOlder: async () => ({ status: 'empty' }),
       admit: async () => {},

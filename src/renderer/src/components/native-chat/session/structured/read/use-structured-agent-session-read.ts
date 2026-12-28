@@ -105,6 +105,7 @@ export function useStructuredAgentSessionRead(args: {
     loadOlder: owner.loadOlder,
     retainHistory: owner.retainHistory,
     trimHistory: owner.trimHistory,
+    keepOwnRows: owner.keepOwnRows,
     providerSession: snapshot.providerSession
   }
 }
