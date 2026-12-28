@@ -1,7 +1,14 @@
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
 import type { DictationCleanupResult } from '../../../shared/speech/dictation/dictation-cleanup'
 import { ipcRenderer } from 'electron'
-import { subscribeToIpc } from '../subscribe-to-ipc'
+import { coreIpc, subscribeCore } from '../core-ipc'
+import {
+  backendUsageTransport,
+  dispatchStream,
+  documentIpcEnabled
+} from '../../usage/backend-port-client'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
+import { STT_WORKER_EXITED_ERROR } from '#shared/speech/dictation/host-dictation-error-messages'
 import type {
   DictationContext,
   OpenAiCompatibleSpeechProvider,
@@ -19,41 +26,62 @@ import type { PreloadApi } from '../../api-types'
 // On-device sessions get a port to the speech process, so their audio skips main.
 const audioPorts = new Map<string, MessagePort>()
 
+const recordings = new Set<string>()
+if (documentIpcEnabled) {
+  backendUsageTransport.onConnectionChanged((connected) => {
+    if (!connected) {
+      for (const sessionId of recordings) {
+        recordings.delete(sessionId)
+        dispatchStream('speech:error', [{ sessionId, error: STT_WORKER_EXITED_ERROR }])
+      }
+    }
+  })
+}
+
 export const speechApi = {
-  getCatalog: (): Promise<SpeechModelManifest[]> => ipcRenderer.invoke('speech:getCatalog'),
+  getCatalog: (): Promise<SpeechModelManifest[]> => coreIpc.invoke('speech:getCatalog'),
   getModelStates: (waitForModel?: string): Promise<SpeechModelState[]> =>
-    ipcRenderer.invoke('speech:getModelStates', waitForModel),
+    coreIpc.invoke('speech:getModelStates', waitForModel),
   getOpenAiApiKeyStatus: (): Promise<{
     configured: boolean
     protection: SecretAtRestProtection | null
-  }> => ipcRenderer.invoke('speech:getOpenAiApiKeyStatus'),
+  }> => coreIpc.invoke('speech:getOpenAiApiKeyStatus'),
   saveOpenAiApiKey: (apiKey: string): Promise<{ configured: boolean }> =>
-    ipcRenderer.invoke('speech:saveOpenAiApiKey', apiKey),
+    coreIpc.invoke('speech:saveOpenAiApiKey', apiKey),
   clearOpenAiApiKey: (): Promise<{ configured: boolean }> =>
-    ipcRenderer.invoke('speech:clearOpenAiApiKey'),
+    coreIpc.invoke('speech:clearOpenAiApiKey'),
   getOpenAiCompatibleProvider: (): Promise<OpenAiCompatibleSpeechProviderSummary | null> =>
-    ipcRenderer.invoke('speech:getOpenAiCompatibleProvider'),
+    coreIpc.invoke('speech:getOpenAiCompatibleProvider'),
   saveOpenAiCompatibleProvider: (provider: OpenAiCompatibleSpeechProvider): Promise<void> =>
-    ipcRenderer.invoke('speech:saveOpenAiCompatibleProvider', provider),
+    coreIpc.invoke('speech:saveOpenAiCompatibleProvider', provider),
   clearOpenAiCompatibleProvider: (): Promise<void> =>
-    ipcRenderer.invoke('speech:clearOpenAiCompatibleProvider'),
+    coreIpc.invoke('speech:clearOpenAiCompatibleProvider'),
   downloadModel: (modelId: string): Promise<void> =>
-    ipcRenderer.invoke('speech:downloadModel', modelId),
+    coreIpc.invoke('speech:downloadModel', modelId),
   cancelDownload: (modelId: string): Promise<void> =>
-    ipcRenderer.invoke('speech:cancelDownload', modelId),
-  deleteModel: (modelId: string): Promise<void> =>
-    ipcRenderer.invoke('speech:deleteModel', modelId),
+    coreIpc.invoke('speech:cancelDownload', modelId),
+  deleteModel: (modelId: string): Promise<void> => coreIpc.invoke('speech:deleteModel', modelId),
   startDictation: async (
     modelId: string,
     context: DictationContext | undefined,
     sessionId: string
   ): Promise<void> => {
+    if (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND) {
+      recordings.add(sessionId)
+      try {
+        await coreIpc.invoke('speech:startDictation', modelId, context, sessionId)
+      } catch (error) {
+        recordings.delete(sessionId)
+        throw error
+      }
+      return
+    }
     const { port1, port2 } = new MessageChannel()
     // Sent ahead of the start on the same pipe, so main holds it when the start lands.
     ipcRenderer.postMessage('speech:audioPort', sessionId, [port2])
     let directAudio = false
     try {
-      const result: { directAudio?: boolean } | undefined = await ipcRenderer.invoke(
+      const result: { directAudio?: boolean } | undefined = await coreIpc.invoke(
         'speech:startDictation',
         modelId,
         context,
@@ -80,7 +108,7 @@ export const speechApi = {
       return Promise.resolve(false)
     }
     // A byte view preserves sample bytes across the contextBridge/IPC boundary.
-    return ipcRenderer.invoke(
+    return coreIpc.invoke(
       'speech:feedAudio',
       new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength),
       sampleRate,
@@ -95,59 +123,43 @@ export const speechApi = {
       port.postMessage({ type: 'end' } satisfies SpeechAudioPortMessage)
       port.close()
     }
-    return ipcRenderer.invoke('speech:stopDictation', sessionId)
+    return coreIpc
+      .invoke('speech:stopDictation', sessionId)
+      .finally(() => recordings.delete(sessionId))
   },
   cancelDictation: (sessionId: string): Promise<void> => {
+    recordings.delete(sessionId)
     audioPorts.get(sessionId)?.close()
     audioPorts.delete(sessionId)
-    return ipcRenderer.invoke('speech:cancelDictation', sessionId)
+    return coreIpc.invoke('speech:cancelDictation', sessionId)
   },
   cleanUpDictation: (
     text: string,
     context: DictationContext | undefined,
     requestId: string
   ): Promise<DictationCleanupResult> =>
-    ipcRenderer.invoke('speech:cleanUpDictation', { text, context, requestId }),
+    coreIpc.invoke('speech:cleanUpDictation', { text, context, requestId }),
   cancelDictationCleanup: (requestId: string): Promise<void> =>
-    ipcRenderer.invoke('speech:cancelDictationCleanup', requestId),
+    coreIpc.invoke('speech:cancelDictationCleanup', requestId),
 
-  onPartialTranscript: (callback: (data: SpeechTranscriptEvent) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: SpeechTranscriptEvent): void =>
+  onPartialTranscript: (callback: (data: SpeechTranscriptEvent) => void) =>
+    subscribeCore('speech:partial', callback),
+  onFinalTranscript: (callback: (data: SpeechTranscriptEvent) => void) =>
+    subscribeCore('speech:final', callback),
+  onSpeechPending: (callback: (data: SpeechPendingEvent) => void) =>
+    subscribeCore('speech:pending', callback),
+  onDownloadProgress: (callback: (data: { modelId: string; progress: number }) => void) =>
+    subscribeCore('speech:downloadProgress', callback),
+  onReady: (callback: (data: SpeechLifecycleEvent) => void) =>
+    subscribeCore('speech:ready', callback),
+  onStopped: (callback: (data: SpeechLifecycleEvent) => void) =>
+    subscribeCore<SpeechLifecycleEvent>('speech:stopped', (data) => {
+      recordings.delete(data.sessionId)
       callback(data)
-    return subscribeToIpc('speech:partial', listener)
-  },
-  onFinalTranscript: (callback: (data: SpeechTranscriptEvent) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: SpeechTranscriptEvent): void =>
+    }),
+  onError: (callback: (data: SpeechErrorEvent) => void) =>
+    subscribeCore<SpeechErrorEvent>('speech:error', (data) => {
+      recordings.delete(data.sessionId)
       callback(data)
-    return subscribeToIpc('speech:final', listener)
-  },
-  onSpeechPending: (callback: (data: SpeechPendingEvent) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: SpeechPendingEvent): void =>
-      callback(data)
-    return subscribeToIpc('speech:pending', listener)
-  },
-  onDownloadProgress: (
-    callback: (data: { modelId: string; progress: number }) => void
-  ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: { modelId: string; progress: number }
-    ): void => callback(data)
-    return subscribeToIpc('speech:downloadProgress', listener)
-  },
-  onReady: (callback: (data: SpeechLifecycleEvent) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: SpeechLifecycleEvent): void =>
-      callback(data)
-    return subscribeToIpc('speech:ready', listener)
-  },
-  onStopped: (callback: (data: SpeechLifecycleEvent) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: SpeechLifecycleEvent): void =>
-      callback(data)
-    return subscribeToIpc('speech:stopped', listener)
-  },
-  onError: (callback: (data: SpeechErrorEvent) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: SpeechErrorEvent): void =>
-      callback(data)
-    return subscribeToIpc('speech:error', listener)
-  }
+    })
 } satisfies PreloadApi['speech']

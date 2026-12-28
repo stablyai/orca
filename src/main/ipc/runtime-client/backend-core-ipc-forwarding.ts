@@ -23,7 +23,7 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { coreIpcError } from '#shared/backend/backend-document-ipc'
+import { coreIpcError, SPEECH_IPC_CHANNELS } from '#shared/backend/backend-document-ipc'
 import { isRepeatableRead } from './backend-repeatable-reads'
 import {
   isFullAppWindowKind,
@@ -56,6 +56,7 @@ const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
 const FULL_TRUST_ACCOUNT_IPC_CHANNELS = new Set<string>([
   ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
   ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
+  ...SPEECH_IPC_CHANNELS,
   'slackHandOff:redeem'
 ])
 

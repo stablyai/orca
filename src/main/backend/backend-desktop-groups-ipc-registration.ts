@@ -1,3 +1,6 @@
+import { SPEECH_IPC_CHANNELS } from '#shared/backend/backend-document-ipc'
+import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
+import { ensureSpeechServiceFactories } from '../speech/speech-runtime-service'
 import type { FloatingTerminalCwdRequest } from '#shared/ui-chrome/ui-chrome-types'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-group'
 import type { Store } from '../persistence/loading-store/store'
@@ -15,6 +18,28 @@ export function registerFloatingWorkspaceReads(store: Store, ipc: IpcHandleRegis
     const { ensureDefaultFloatingWorkspacePath } =
       await import('../workspaces/paths/floating-workspace-directory')
     return ensureDefaultFloatingWorkspacePath()
+  })
+}
+
+export function registerBackendSpeech({
+  registrar,
+  store,
+  runtime,
+  callHost
+}: {
+  registrar: IpcHandleRegistrar
+  store: Store
+  runtime: OrcaRuntimeService
+  callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+}): void {
+  registerLazyIpcGroup(registrar, SPEECH_IPC_CHANNELS, async (ipc) => {
+    const [, { registerSpeechHandlers }] = await Promise.all([
+      ensureSpeechServiceFactories(),
+      import('../ipc/speech')
+    ])
+    registerSpeechHandlers(store, runtime.getCommitMessageAgentEnvironmentResolvers(), ipc, () =>
+      callHost({ op: 'speechMicrophone' })
+    )
   })
 }
 

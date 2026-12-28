@@ -1,3 +1,4 @@
+import { SPEECH_IPC_CHANNELS, SPEECH_PUSH_CHANNELS } from './backend-document-ipc'
 import { BACKEND_MOBILE_IPC_INVOKE_CHANNELS } from './backend-mobile-ipc-channels'
 import {
   BACKEND_ORCA_PROFILES_IPC_INVOKE_CHANNELS,
@@ -91,6 +92,7 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
   ...BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
   ...NOTEBOOK_IPC_CHANNELS,
+  ...SPEECH_IPC_CHANNELS,
   ...BACKEND_MOBILE_IPC_INVOKE_CHANNELS,
   ...BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS,
   ...BACKEND_SSH_IPC_INVOKE_CHANNELS,
@@ -107,6 +109,7 @@ export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNE
 
 /** Allow-listed renderer push channels the backend may ask main to deliver via `runtime-ipc.host`. */
 export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
+  ...SPEECH_PUSH_CHANNELS,
   ...CATALOG_BROADCASTS,
   OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
   'repos:clone-progress',

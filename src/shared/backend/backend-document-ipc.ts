@@ -26,7 +26,41 @@ export function backendRuntimeUnavailableResponse(id: string, message: string): 
   }
 }
 
+export const SPEECH_IPC_CHANNELS = [
+  'speech:cleanUpDictation',
+  'speech:cancelDictationCleanup',
+  'speech:getCatalog',
+  'speech:getModelStates',
+  'speech:getOpenAiApiKeyStatus',
+  'speech:saveOpenAiApiKey',
+  'speech:clearOpenAiApiKey',
+  'speech:getOpenAiCompatibleProvider',
+  'speech:saveOpenAiCompatibleProvider',
+  'speech:clearOpenAiCompatibleProvider',
+  'speech:downloadModel',
+  'speech:cancelDownload',
+  'speech:deleteModel',
+  'speech:startDictation',
+  'speech:feedAudio',
+  'speech:stopDictation',
+  'speech:cancelDictation'
+] as const
+
+export const SPEECH_PUSH_CHANNELS = [
+  'speech:ready',
+  'speech:partial',
+  'speech:final',
+  'speech:pending',
+  'speech:stopped',
+  'speech:error',
+  'speech:downloadProgress'
+] as const
+
 const invokes = new Set<string>([
+  'speech:startDictation',
+  'speech:feedAudio',
+  'speech:stopDictation',
+  'speech:cancelDictation',
   'git:status',
   'git:cancelStatus',
   'git:submoduleStatus',
@@ -65,17 +99,20 @@ const invokes = new Set<string>([
   'nativeChat:resolveGrokTranscriptPath',
   'nativeChat:conversationNameFailureOutput'
 ] satisfies (
+  | (typeof SPEECH_IPC_CHANNELS)[number]
   | (typeof BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS)[number]
   | (typeof BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS)[number]
 )[])
 
 const pushes = new Set<string>([
+  ...SPEECH_PUSH_CHANNELS,
   'fs:changed',
   'fs:watchPaused',
   'fs:fileChanged',
   'fs:localLogTailChanged',
   'nativeChat:appended'
 ] satisfies (
+  | (typeof SPEECH_PUSH_CHANNELS)[number]
   | (typeof BACKEND_FILESYSTEM_HOST_SEND_CHANNELS)[number]
   | (typeof BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS)[number]
 )[])
