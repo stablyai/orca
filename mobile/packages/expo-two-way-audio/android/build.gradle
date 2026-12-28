@@ -42,4 +42,11 @@ android {
 dependencies {
   // alpha2 is built with Kotlin 2.4 metadata, which this app's Kotlin 2.1 compiler can't read.
   implementation 'com.google.mlkit:genai-speech-recognition:1.0.0-alpha1'
+  constraints {
+    // genai-speech-recognition:1.0.0-alpha1 pulls kotlinx-coroutines-guava:1.5.0 -> guava:28.0-jre
+    // (CVE-2026-102554, CVE-2023-2976, CVE-2020-8908; all fixed in >= 33.7.2-android).
+    implementation('com.google.guava:guava:33.8.0-android') {
+      because 'Remediate CVE-2026-102554, CVE-2023-2976, and CVE-2020-8908 in transitive guava'
+    }
+  }
 }

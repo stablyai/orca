@@ -1,4 +1,4 @@
-import { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { matchesRecentTabSwitcherChord } from '../../../../../../shared/keybindings/window-shortcut-policy'
 import {
@@ -16,14 +16,14 @@ import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-
 import { resolveNativeChatTabAgentEvidence } from '../../../tab-bar/session-actions/native-chat-tab-agent-evidence'
 import { canToggleNativeChat } from '../../../../../../shared/native-chat/native-chat-availability'
 import { isNativeChatTranscriptLocalReadable } from '../../../../../../shared/native-chat/transcript/messages/native-chat-transcript-readability'
-import { matchesNativeChatToggleShortcut } from './native-chat-shortcut'
+import { matchesNativeChatToggleShortcut } from '@/lib/keyboard/native-chat-shortcut'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
-import { resolveKeyboardWorkspaceId } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+import { resolveKeyboardWorkspaceId } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import {
   isNativeChatTabWideFallbackSafe,
   resolveNativeChatActiveLayoutLeafId
-} from './native-chat-leaf-routing'
+} from '@/lib/agent-session/tab-identity/native-chat-leaf-routing'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 export function resolveNativeChatToggleShortcutDetectedAgent({
@@ -51,7 +51,7 @@ export function resolveNativeChatToggleShortcutDetectedAgent({
 
 /** Toggle supported agent-terminal views only on the key event’s originating workspace surface. */
 export function useNativeChatToggleShortcut(worktreeId: string, isWorktreeActive: boolean): void {
-  const pluginCommands = usePluginCommands()
+  const pluginCommands = useRunnablePluginCommands()
   const pluginCommandsRef = useRef(pluginCommands)
   useLayoutEffect(() => {
     pluginCommandsRef.current = pluginCommands

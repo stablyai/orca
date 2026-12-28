@@ -1,4 +1,4 @@
-/** C7 supplies visible demand; these production probes serve the WSL liveness supervisor. */
+/** The WSL host service supplies visible demand; these production probes serve the WSL liveness supervisor. */
 import {
   probeThenWatchWslOrcadBridges,
   type WslOrcadBridgeActivity
@@ -15,22 +15,21 @@ import {
   deferUntilWslDistroRunning,
   readSettledConfirmedRunningWslDistros
 } from '../discovery/wsl-background-distro-gate'
+import { readWslOrcadLivenessRunning } from './wsl-orcad-liveness-running-read'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import { readWslGuestIdentity } from '../execution/wsl-guest-process-identity'
 import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import type { WslOrcadConnectionManager } from './wsl-orcad-connection'
 import { defaultWslOrcadEnvironmentId } from './wsl-orcad-deploy'
-import { EXIT_SETTLE_MS } from './wsl-orcad-liveness-evidence'
 import { requireConfirmedRunning } from './wsl-orcad-connection-errors'
 import { WslOrcadLivenessSupervisor } from './wsl-orcad-liveness-supervisor'
-import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
-import { openWslOrcadWatch } from './wsl-orcad-watch'
+import { withStopFencedWslLivenessTransport } from './wsl-orcad-liveness-transport'
+import { assertBackgroundStillRunning } from './wsl-orcad-background-stop-fences'
+import { openWslOrcadWatch, unverifiableWslOrcadWatch } from './wsl-orcad-watch'
 import { isWslHostIdleStopped } from '../host-lifecycle/wsl-host-idle-stop'
 
-function transportFor(distro: string, environmentId = defaultWslOrcadEnvironmentId(distro)) {
-  return createWslOrcadHostTransport({
-    target: { kind: 'wsl', id: environmentId, distro, label: distro }
-  })
+function targetFor(distro: string, environmentId = defaultWslOrcadEnvironmentId(distro)) {
+  return { kind: 'wsl' as const, id: environmentId, distro, label: distro }
 }
 
 /** Every session counts (activation time 0): liveness asks how many survived, not how new. */
@@ -49,21 +48,20 @@ export function createWslOrcadLivenessSupervisor(options: {
 }): WslOrcadLivenessSupervisor {
   return new WslOrcadLivenessSupervisor({
     manager: options.manager,
-    readRunning: ({ distro, exitedAt, probedAfter }) => {
-      const settled =
-        exitedAt === null || exitedAt === undefined ? undefined : exitedAt + EXIT_SETTLE_MS
-      return readSettledConfirmedRunningWslDistros(
-        distro,
-        probedAfter === undefined ? settled : Math.max(settled ?? -Infinity, probedAfter)
-      )
-    },
-    readIdentity: (distro, orcadPid) => readWslGuestIdentity(transportFor(distro), orcadPid),
+    readRunning: readWslOrcadLivenessRunning,
+    readIdentity: (distro, orcadPid) =>
+      withStopFencedWslLivenessTransport(
+        targetFor(distro),
+        (transport) => readWslGuestIdentity(transport, orcadPid),
+        () => null
+      ),
     openWatch: (connection) =>
       probeThenWatchWslOrcadBridges(
         () =>
-          openWslOrcadWatch(
-            transportFor(connection.distro, connection.environmentId),
-            connection.remotePort
+          withStopFencedWslLivenessTransport(
+            targetFor(connection.distro, connection.environmentId),
+            (transport) => openWslOrcadWatch(transport, connection.remotePort),
+            unverifiableWslOrcadWatch
           ),
         options.bridgeActivity,
         connection.environmentId
@@ -75,7 +73,8 @@ export function createWslOrcadLivenessSupervisor(options: {
     deferUntilRunning: deferUntilWslDistroRunning,
     requireRunning: async (distro) =>
       requireConfirmedRunning(await readSettledConfirmedRunningWslDistros(distro), distro),
-    // Liveness is background work: the holder may re-spawn only into a distro that runs (E9).
+    assertStillRunning: assertBackgroundStillRunning,
+    // Liveness is background work: the holder may re-spawn only into a distro that runs.
     ensureHolder: (distro) =>
       options.holder.ensureHeld(distro, {
         requireRunning: async () =>

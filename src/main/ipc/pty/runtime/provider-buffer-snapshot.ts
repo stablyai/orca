@@ -1,5 +1,5 @@
 import type { PtyProviderBufferSnapshotOptions } from '../../../providers/pty/provider-contract'
-import { getProviderForPty } from '../provider/registry'
+import { getProviderForPty } from '../../../providers/pty/registry'
 
 export async function serializeProviderBufferFromRuntimeController(
   ptyId: string,
@@ -16,6 +16,14 @@ export async function serializeProviderBufferFromRuntimeController(
 export function supportsVisibleProjectionSnapshotFromRuntimeController(ptyId: string): boolean {
   try {
     return getProviderForPty(ptyId).supportsVisibleProjectionSnapshot?.(ptyId) === true
+  } catch {
+    return false
+  }
+}
+
+export function canProvideAuthoritativeBufferSnapshotFromRuntimeController(ptyId: string): boolean {
+  try {
+    return getProviderForPty(ptyId).canProvideAuthoritativeBufferSnapshot?.(ptyId) === true
   } catch {
     return false
   }

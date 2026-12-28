@@ -83,6 +83,11 @@ function createCanvas(width: number, height: number): HTMLCanvasElement {
   return canvas
 }
 
+function releaseCanvas(canvas: HTMLCanvasElement): void {
+  canvas.width = 0
+  canvas.height = 0
+}
+
 function renderComposite(input: MarkupComposeInput): HTMLCanvasElement {
   const scale = effectiveMarkupScale(
     input.displayCssWidth,
@@ -97,15 +102,20 @@ function renderComposite(input: MarkupComposeInput): HTMLCanvasElement {
     input.maxPixels
   )
   const canvas = createCanvas(size.width, size.height)
-  const ctx = canvas.getContext('2d')
-  if (!ctx) {
-    throw new Error('markup compose: 2d context unavailable')
+  try {
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      throw new Error('markup compose: 2d context unavailable')
+    }
+    ctx.drawImage(input.image, 0, 0, size.width, size.height)
+    for (const shape of input.shapes) {
+      drawShapes(ctx, [scaleShape(shape, scale)])
+    }
+    return canvas
+  } catch (error) {
+    releaseCanvas(canvas)
+    throw error
   }
-  ctx.drawImage(input.image, 0, 0, size.width, size.height)
-  for (const shape of input.shapes) {
-    drawShapes(ctx, [scaleShape(shape, scale)])
-  }
-  return canvas
 }
 
 function downscaleCanvas(source: HTMLCanvasElement, factor: number): HTMLCanvasElement {
@@ -115,6 +125,7 @@ function downscaleCanvas(source: HTMLCanvasElement, factor: number): HTMLCanvasE
   const next = createCanvas(source.width * factor, source.height * factor)
   const ctx = next.getContext('2d')
   if (!ctx) {
+    releaseCanvas(next)
     return source
   }
   ctx.drawImage(source, 0, 0, next.width, next.height)
@@ -122,22 +133,24 @@ function downscaleCanvas(source: HTMLCanvasElement, factor: number): HTMLCanvasE
 }
 
 // Prefer off-thread toBlob encoding to avoid freezing on large PNGs; use synchronous encoding only when it yields no blob.
-function canvasToPngDataUrl(canvas: HTMLCanvasElement): Promise<string> {
+function encodeCanvasPng(canvas: HTMLCanvasElement): Promise<Blob | string> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
-      if (!blob) {
-        try {
-          resolve(canvas.toDataURL('image/png'))
-        } catch (error) {
-          reject(error instanceof Error ? error : new Error('markup compose: toDataURL failed'))
-        }
-        return
+      try {
+        resolve(blob ?? canvas.toDataURL('image/png'))
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error('markup compose: toDataURL failed'))
       }
-      const reader = new FileReader()
-      reader.onload = () => resolve(reader.result as string)
-      reader.onerror = () => reject(reader.error ?? new Error('markup compose: blob read failed'))
-      reader.readAsDataURL(blob)
     }, 'image/png')
+  })
+}
+
+function pngDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error ?? new Error('markup compose: blob read failed'))
+    reader.readAsDataURL(blob)
   })
 }
 
@@ -146,28 +159,33 @@ export async function composeMarkupDataUrl(
   input: MarkupComposeInput
 ): Promise<MarkupComposeResult> {
   const composite = renderComposite(input)
-
-  let smallest: MarkupComposeResult | null = null
-  for (const step of MARKUP_DOWNSCALE_STEPS) {
-    const canvas = downscaleCanvas(composite, step)
-    const dataUrl = await canvasToPngDataUrl(canvas)
-    const byteLength = dataUrlByteLength(dataUrl)
-    const result: MarkupComposeResult = {
-      dataUrl,
-      mimeType: 'image/png',
-      width: canvas.width,
-      height: canvas.height,
-      byteLength
+  try {
+    for (const step of MARKUP_DOWNSCALE_STEPS) {
+      const canvas = downscaleCanvas(composite, step)
+      const width = canvas.width
+      const height = canvas.height
+      let png: Blob | string
+      try {
+        png = await encodeCanvasPng(canvas)
+      } finally {
+        if (canvas !== composite) {
+          releaseCanvas(canvas)
+        }
+      }
+      // Only the chosen PNG needs a base64 string, including the best-effort last step.
+      const byteLength = typeof png === 'string' ? dataUrlByteLength(png) : png.size
+      if (byteLength <= input.maxBytes || step === MARKUP_DOWNSCALE_STEPS.at(-1)) {
+        return {
+          dataUrl: typeof png === 'string' ? png : await pngDataUrl(png),
+          mimeType: 'image/png',
+          width,
+          height,
+          byteLength
+        }
+      }
     }
-    if (byteLength <= input.maxBytes) {
-      return result
-    }
-    smallest = result
-  }
-
-  // Keep the smallest PNG even above the byte target; its dimensions still meet the clipboard pixel limit.
-  if (!smallest) {
     throw new Error('markup compose: no downscale step produced output')
+  } finally {
+    releaseCanvas(composite)
   }
-  return smallest
 }

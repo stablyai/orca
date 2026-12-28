@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { readJsonlCursorBytes, RolloutReadBatch } from './codex-rollout-async-reads'
-import { applyJsonlCursorBytes, type JsonlCursor } from './codex-rollout-jsonl-format'
+import {
+  applyJsonlCursorBytes,
+  planJsonlRead,
+  TRANSCRIPT_LINE_MAX_BYTES,
+  TRANSCRIPT_READ_MAX_BYTES,
+  type JsonlCursor
+} from './codex-rollout-jsonl-format'
 
 const directories: string[] = []
 
@@ -71,5 +77,48 @@ describe('readJsonlCursorBytes', () => {
     expect(applyJsonlCursorBytes(cursor, late)).toEqual([{ a: 2 }])
     // Bytes the cursor has fully consumed yield nothing, never a replay.
     expect(applyJsonlCursorBytes(cursor, early)).toEqual([])
+  })
+})
+
+describe('applyJsonlCursorBytes', () => {
+  it('preserves multibyte text across incremental and overlapping reads', () => {
+    const bytes = Buffer.from('{"message":"é中🪐"}\n')
+    for (let split = 1; split < bytes.length; split++) {
+      const cursor = { filePath: 'rollout.jsonl', offset: 0, carry: '' }
+      const full = { ...planJsonlRead(cursor, bytes.length), bytes }
+      const prefix = { ...planJsonlRead(cursor, split), bytes: bytes.subarray(0, split) }
+      expect(applyJsonlCursorBytes(cursor, prefix)).toEqual([])
+      expect(applyJsonlCursorBytes(cursor, full)).toEqual([{ message: 'é中🪐' }])
+      expect(cursor.offset).toBe(bytes.length)
+    }
+  })
+
+  it('completes a split code point even when the next append fills the read window', () => {
+    const cursor = { filePath: 'rollout.jsonl', offset: 0, carry: '' }
+    const line = Buffer.from('{"text":"é"}\n')
+    const split = line.indexOf('é') + 1
+    const prefix = { ...planJsonlRead(cursor, split), bytes: line.subarray(0, split) }
+    expect(applyJsonlCursorBytes(cursor, prefix)).toEqual([])
+    const rest = Buffer.alloc(TRANSCRIPT_READ_MAX_BYTES, 0x20)
+    line.copy(rest, 0, split)
+    const next = planJsonlRead(cursor, split + rest.length)
+    expect(applyJsonlCursorBytes(cursor, { ...next, bytes: rest })).toEqual([{ text: 'é' }])
+  })
+
+  it('drops an unfinished line once it outgrows the line limit and resumes after its newline', () => {
+    const cursor = { filePath: 'rollout.jsonl', offset: 0, carry: '' }
+    const append = (text: string) => {
+      const bytes = Buffer.from(text)
+      return applyJsonlCursorBytes(cursor, {
+        ...planJsonlRead(cursor, cursor.offset + bytes.length),
+        bytes
+      })
+    }
+    for (let i = 0; i < 3; i++) {
+      expect(append('x'.repeat(128 * 1024))).toEqual([])
+      expect(Buffer.byteLength(cursor.carry)).toBeLessThanOrEqual(TRANSCRIPT_LINE_MAX_BYTES)
+    }
+    expect(append('{"partial":true}\n{"a":1}\n')).toEqual([{ a: 1 }])
+    expect(append('{"a":2}\n')).toEqual([{ a: 2 }])
   })
 })

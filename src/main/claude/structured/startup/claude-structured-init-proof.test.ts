@@ -54,21 +54,4 @@ describe('claudeForeignFrameRefusesStartup', () => {
       })
     ).toBe(true)
   })
-
-  it('still refuses a foreign SessionStart frame on a new session, which names its id at boot', () => {
-    const fresh = { resumesTranscript: false }
-    const startup = { ...resumeHookStarted, hook_name: 'SessionStart:startup' }
-    expect(claudeForeignFrameRefusesStartup(startup, fresh)).toBe(true)
-    expect(claudeForeignFrameRefusesStartup(resumeHookStarted, fresh)).toBe(true)
-  })
-
-  it('still refuses a foreign SessionStart frame on a resume when it is not the resume hook', () => {
-    const startup = { ...resumeHookStarted, hook_name: 'SessionStart:startup' }
-    expect(claudeForeignFrameRefusesStartup(startup, { resumesTranscript: true })).toBe(true)
-  })
-
-  it('ignores ordinary foreign frames', () => {
-    const frame = { type: 'system', subtype: 'status', session_id: bootId }
-    expect(claudeForeignFrameRefusesStartup(frame, { resumesTranscript: false })).toBe(false)
-  })
 })

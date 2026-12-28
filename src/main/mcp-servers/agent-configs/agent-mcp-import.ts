@@ -4,18 +4,16 @@
 // this host: any other agent would lose a working server, so it keeps its copy.
 import { homedir } from 'node:os'
 import { basename } from 'node:path'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { botToolDetail, type BotToolServer } from '../../../shared/bot-tools'
-import type {
-  DiscoveredMcpServer,
-  McpServerWorkspaces
-} from '../../../shared/mcp-servers/mcp-servers'
-import { agentMcpServerMergeKey } from '../../../shared/mcp/agent-mcp-config-entry'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import type { BotToolServer } from '#shared/bot-tools'
+import type { DiscoveredMcpServer, McpServerWorkspaces } from '#shared/mcp-servers/mcp-servers'
+import { agentMcpServerMergeKey } from '#shared/mcp/agent-mcp-config-entry'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../shared/file-access/cross-platform-path'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/file-access/cross-platform-path'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { redactedBotToolDetail } from '../../bots/tools/bot-tool-redaction'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
 import { getOrcaUserDataPath } from '../../codex/configuration/homes/codex-home-paths'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -69,7 +67,7 @@ export type AgentMcpImportHost = {
   /** Claude projects Orca made itself (bots' sign-in folders), never the user's. */
   isOrcaProject: (projectPath: string) => boolean
   /** Whether each agent's new sessions on this host get Orca's list, so Move may take its copy. */
-  listReaches: () => Promise<AgentMcpReach>
+  listReaches: (agents: readonly string[]) => Promise<AgentMcpReach>
 }
 
 export type AgentMcpReach = (agent: string) => boolean
@@ -115,6 +113,9 @@ function limitedTo(found: DiscoveredAgentMcpServer): string[] | null {
   return reach.flatMap((source) => (source.projectPath === undefined ? [] : [source.projectPath]))
 }
 
+const agentsOf = (sources: readonly AgentMcpConfigSource[]): string[] =>
+  sources.map((source) => source.agent)
+
 type MappedPath = { path: string; workspace: ReturnType<WorkspaceForPath> }
 
 function importRow(
@@ -138,7 +139,7 @@ function importRow(
     row: {
       key: found.key,
       name: found.server.name,
-      detail: botToolDetail(found.server),
+      detail: redactedBotToolDetail(found.server),
       transport: 'url' in found.server ? 'http' : 'command',
       agents,
       removesFrom: [...new Set(removing.map((source) => source.agent))],
@@ -153,15 +154,27 @@ function importRow(
   }
 }
 
-/** `removals`: whether the rows need what Move would take out (no Copy does). */
+/**
+ * `removals`: whether the rows need what Move would take out (no Copy does), or the only agents it
+ * may take it out of (a Move's confirm), so no other agent's reach is read.
+ */
 async function importRows(
   host: AgentMcpImportHost,
   found: readonly DiscoveredAgentMcpServer[],
-  removals = true
+  removals: boolean | readonly string[] = true
 ): Promise<ImportRow[]> {
   const limits = found.map(limitedTo)
   const workspaceFor = limits.some((paths) => paths !== null) ? await host.workspaceFor() : null
-  const reaches = removals && found.length > 0 ? await host.listReaches() : () => false
+  const sourceAgents = (): string[] => [
+    ...new Set(found.flatMap((server) => agentsOf(server.sources)))
+  ]
+  const agents =
+    removals === false
+      ? []
+      : removals === true
+        ? sourceAgents()
+        : sourceAgents().filter((agent) => removals.includes(agent))
+  const reaches = agents.length > 0 ? await host.listReaches(agents) : () => false
   return found.map((server, index) =>
     importRow(
       server,
@@ -188,7 +201,7 @@ const oneImportAtATime = <T>(run: () => Promise<T>): Promise<T> =>
 async function movableRow(
   host: AgentMcpImportHost,
   key: string,
-  removals: boolean
+  removals: boolean | readonly string[]
 ): Promise<ImportRow> {
   const server = (await discover(host)).find((candidate) => candidate.key === key)
   if (!server) {
@@ -230,20 +243,25 @@ async function claudeProfileCopies(
 /**
  * Move to Orca: adds it (limited to the workspaces a project-scoped copy was for), then removes it
  * from the files of the agents Orca's list reaches and from Orca's Claude account profiles, keeping
- * a backup of each. With no such agent it is a Copy.
+ * a backup of each. With no such agent it is a Copy. `confirmed`: the agents the user was shown it
+ * leaves (absent from older clients); no other agent ever loses its copy.
  */
 export async function moveAgentMcpServer<T>(
   host: AgentMcpImportHost,
   key: string,
-  add: AddImportedMcpServer<T>
+  add: AddImportedMcpServer<T>,
+  confirmed?: readonly string[]
 ): Promise<T> {
   return oneImportAtATime(async () => {
-    const { found, removing: listed, scope } = await movableRow(host, key, true)
+    const { found, removing: reached, scope } = await movableRow(host, key, confirmed ?? true)
+    const listed = confirmed
+      ? reached.filter((source) => confirmed.includes(source.agent))
+      : reached
     const added = await add(found.server, scope, listed.length === 0)
     // Reach can shrink while the add runs (consent withdrawn, a launch learned the agent can't
     // take the servers): an agent that lost it keeps its copy. One that gained it wasn't confirmed.
-    const reaches = await host.listReaches()
-    const removing = listed.filter((source) => reaches(source.agent))
+    const reaches = listed.length > 0 ? await host.listReaches(agentsOf(listed)) : null
+    const removing = listed.filter((source) => reaches?.(source.agent))
     const configName = found.sources[0]!.keyPath.at(-1)!
     const mergeKey = agentMcpServerMergeKey(configName, found.server)
     await removeAgentMcpServerEntries(removing, mergeKey)

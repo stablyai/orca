@@ -7,6 +7,7 @@ import {
 } from '../../source-control/review/github-operations/github-target-invocation'
 import { openRpcRequestBudget } from '../../transport/rpc/rpc-request-budget'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { sendHostStatusRead } from '../../query/host-status-query'
 import { markRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { bridgePendingRequestCap } from '../bridge/protocol/bridge-caps'
@@ -77,6 +78,9 @@ export class BridgeHostRequests {
     const bound = classifyExactGitHubOperation(message.method, params, message.envelope)
     if (bound) {
       return this.forwardExact(message, params, record)
+    }
+    if (message.method === 'status.get' && params === undefined && message.envelope === undefined) {
+      return sendHostStatusRead(client, options)
     }
     if (options !== undefined) {
       return client.sendRequest(message.method, params, options)

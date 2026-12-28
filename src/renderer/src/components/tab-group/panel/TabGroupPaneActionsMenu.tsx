@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Ellipsis, X } from 'lucide-react'
 import {
   DropdownMenu,
@@ -12,14 +12,58 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatQuickCommandsMenu } from '../../native-chat/pane/actions/use-native-chat-quick-commands-menu'
 import { focusStripActionsReturnTarget } from './strip-actions-return-focus'
 import { isGroupFocusedInStore } from './is-group-focused-in-store'
+import { TabWindowMenuItems } from '../../tab-bar/pane-actions/TabWindowMenuItems'
+import { useTabWindowMenuModel } from '../../tab-bar/pane-actions/tab-window-menu-model'
 
 type TabGroupPaneActionsMenuProps = {
   isFocused: boolean
-  onCloseGroup: () => void
+  onCloseGroup?: () => void
+  hasQuickCommandsTarget?: boolean
+  open?: boolean
+  onOpenChange?: (next: boolean) => void
   worktreeId: string
   groupId: string
   /** The strip's quick-command slot; when a narrow strip hides it, this menu offers quick commands instead. */
   quickCommandsSlotRef: RefObject<HTMLElement | null>
+}
+
+/** Mounted only while the menu is open, so the window-move model is read once per open. */
+function PaneActionsMenuBody({
+  quickCommandsMenu,
+  worktreeId,
+  groupId,
+  onCloseGroup
+}: {
+  quickCommandsMenu: React.ReactNode
+  worktreeId: string
+  groupId: string
+  onCloseGroup?: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const windowModel = useTabWindowMenuModel({ worktreeId, tabId: null, groupId, scope: 'group' })
+  const hasWindowItems =
+    windowModel !== null && (windowModel.canMoveToNewWindow || windowModel.destinations.length > 0)
+  const hasQuickCommands = Boolean(quickCommandsMenu)
+  return (
+    <>
+      {quickCommandsMenu}
+      {windowModel && hasWindowItems ? (
+        <>
+          {hasQuickCommands ? <DropdownMenuSeparator /> : null}
+          <TabWindowMenuItems model={windowModel} menuKind="dropdown" />
+        </>
+      ) : null}
+      {onCloseGroup ? (
+        <>
+          {hasQuickCommands || hasWindowItems ? <DropdownMenuSeparator /> : null}
+          <DropdownMenuItem variant="destructive" onSelect={() => onCloseGroup()}>
+            <X className="size-4" />
+            {t('auto.components.tab.group.TabGroupPanel.closePaneColumn', 'Close split pane')}
+          </DropdownMenuItem>
+        </>
+      ) : null}
+    </>
+  )
 }
 
 function isSlotHidden(slot: HTMLElement | null): boolean {
@@ -31,22 +75,23 @@ function isSlotHidden(slot: HTMLElement | null): boolean {
 export function TabGroupPaneActionsMenu({
   isFocused,
   onCloseGroup,
+  hasQuickCommandsTarget = true,
+  open: controlledOpen,
+  onOpenChange: onControlledOpenChange,
   worktreeId,
   groupId,
   quickCommandsSlotRef
 }: TabGroupPaneActionsMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const closeLabel = t(
-    'auto.components.tab.group.TabGroupPanel.closePaneColumn',
-    'Close split pane'
-  )
-  const [open, setOpen] = useState(false)
-  const [offerQuickCommands, setOfferQuickCommands] = useState(false)
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
+  const requestedOpen = controlledOpen ?? uncontrolledOpen
+  // Why: the strip stays mounted when focus or the workspace moves away; never show it for a stale group.
+  const open = requestedOpen && isFocused
+  const setOpen = onControlledOpenChange ?? setUncontrolledOpen
+  const [offerQuickCommandsSubmenu, setOfferQuickCommandsSubmenu] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const closeButtonRef = useRef<HTMLButtonElement>(null)
-  const dismissedOutsideRef = useRef(false)
   const quickCommands = useNativeChatQuickCommandsMenu(
-    offerQuickCommands ? { worktreeId, groupId } : undefined,
+    hasQuickCommandsTarget ? { worktreeId, groupId } : undefined,
     () => setOpen(false),
     (event) => {
       // The menu row that opened the editor is gone, so Radix would drop focus on body.
@@ -54,51 +99,81 @@ export function TabGroupPaneActionsMenu({
       requestAnimationFrame(() =>
         focusStripActionsReturnTarget({
           trigger: triggerRef.current,
-          fallback: closeButtonRef.current,
           stillOwned: () => isGroupFocusedInStore(worktreeId, groupId)
         })
       )
-    }
+    },
+    offerQuickCommandsSubmenu ? 'submenu' : 'add-only'
   )
   const handleOpenChange = (next: boolean): void => {
     // Why: the menu renders in a portal, so check the strip's container-query result when it opens.
-    if (next) {
-      dismissedOutsideRef.current = false
-      setOfferQuickCommands(isSlotHidden(quickCommandsSlotRef.current))
-    }
+    setOfferQuickCommandsSubmenu(next ? isSlotHidden(quickCommandsSlotRef.current) : false)
     setOpen(next)
   }
-  // Why: the strip stays mounted when focus or the workspace moves away; close so it can't act on a stale group.
-  if (!isFocused && open) {
-    setOpen(false)
-  }
+  useEffect(() => {
+    if (!isFocused && requestedOpen) {
+      setOpen(false)
+    }
+  }, [isFocused, requestedOpen, setOpen])
+
+  // Close the portaled menu if CSS hides its trigger while open (e.g. widening a narrow single pane),
+  // and offer quick commands once they arrive in the slot a narrow strip hides.
+  useEffect(() => {
+    if (!open || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const trigger = triggerRef.current
+    if (!trigger) {
+      return
+    }
+    const slot = quickCommandsSlotRef.current
+    const sync = (): void => {
+      if (trigger.checkVisibility?.() === false) {
+        setOpen(false)
+        return
+      }
+      setOfferQuickCommandsSubmenu(isSlotHidden(slot))
+    }
+    sync()
+    const observer = new ResizeObserver(sync)
+    observer.observe(trigger)
+    if (slot) {
+      observer.observe(slot)
+    }
+    return () => observer.disconnect()
+  }, [open, setOpen, quickCommandsSlotRef])
+
+  const closeLabel = t(
+    'auto.components.tab.group.TabGroupPanel.closePaneColumn',
+    'Close split pane'
+  )
 
   return (
     <>
-      {/* Why: ⋯ holds only Close while the inline quick-command button shows, so show Close directly, with its label where Command shows one; widths mirror that slot's thresholds. */}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            data-pane-close-trigger=""
-            aria-label={closeLabel}
-            onClick={(event) => {
-              event.stopPropagation()
-              onCloseGroup()
-            }}
-            className="my-auto flex h-7 w-7 shrink-0 items-center justify-center gap-1 rounded-md text-muted-foreground hover:bg-accent/50 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent @min-[481px]/tab-strip:w-auto @min-[481px]/tab-strip:px-1.5 @max-[163px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[203px]/tab-strip:hidden"
-          >
-            <X className="size-4 @min-[481px]/tab-strip:size-3.5" />
-            <span className="text-[12px] font-medium @max-[480px]/tab-strip:hidden">
-              {closeLabel}
-            </span>
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={6}>
-          {closeLabel}
-        </TooltipContent>
-      </Tooltip>
+      {/* Why: one click closes a split pane; it gives way before Command does, and ⋯ still offers it. */}
+      {onCloseGroup ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={closeLabel}
+              onClick={(event) => {
+                event.stopPropagation()
+                onCloseGroup()
+              }}
+              className="my-auto flex size-6 shrink-0 items-center justify-center gap-1 rounded-md text-muted-foreground hover:bg-accent/50 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent @min-[481px]/tab-strip:w-auto @min-[481px]/tab-strip:px-1.5 @max-[189px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[229px]/tab-strip:hidden"
+            >
+              <X className="size-4 @min-[481px]/tab-strip:size-3.5" />
+              <span className="text-[12px] font-medium @max-[480px]/tab-strip:hidden">
+                {closeLabel}
+              </span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={6}>
+            {closeLabel}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
       <Tooltip>
         <DropdownMenu modal={false} open={open} onOpenChange={handleOpenChange}>
           <TooltipTrigger asChild>
@@ -111,7 +186,7 @@ export function TabGroupPaneActionsMenu({
                 onClick={(event) => {
                   event.stopPropagation()
                 }}
-                className="my-auto hidden h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent @max-[163px]/tab-strip:flex group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[203px]/tab-strip:flex"
+                className="my-auto flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <Ellipsis className="size-4" />
               </button>
@@ -121,38 +196,18 @@ export function TabGroupPaneActionsMenu({
             align="end"
             side="bottom"
             sideOffset={4}
-            onInteractOutside={() => {
-              dismissedOutsideRef.current = true
-            }}
             onCloseAutoFocus={(event) => {
-              const dismissedOutside = dismissedOutsideRef.current
-              dismissedOutsideRef.current = false
-              if (!isFocused) {
+              if (!isFocused || triggerRef.current?.checkVisibility?.() === false) {
                 event.preventDefault()
-                return
-              }
-              // Why: widening the strip hides ⋯ under an open menu, and a hidden trigger can't take the restored focus; a click elsewhere keeps the focus it just moved.
-              const close = closeButtonRef.current
-              if (
-                !dismissedOutside &&
-                triggerRef.current?.offsetParent === null &&
-                close?.offsetParent
-              ) {
-                event.preventDefault()
-                close.focus()
               }
             }}
           >
-            {quickCommands.menu ? (
-              <>
-                {quickCommands.menu}
-                <DropdownMenuSeparator />
-              </>
-            ) : null}
-            <DropdownMenuItem variant="destructive" onSelect={() => onCloseGroup()}>
-              <X className="size-4" />
-              {closeLabel}
-            </DropdownMenuItem>
+            <PaneActionsMenuBody
+              quickCommandsMenu={open ? quickCommands.menu : null}
+              worktreeId={worktreeId}
+              groupId={groupId}
+              onCloseGroup={onCloseGroup}
+            />
           </DropdownMenuContent>
         </DropdownMenu>
         <TooltipContent side="bottom" sideOffset={6}>

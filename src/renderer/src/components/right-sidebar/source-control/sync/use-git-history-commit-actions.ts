@@ -28,6 +28,7 @@ import {
 } from '../listing/split-open'
 import type { GitHistoryCommitAction } from './git-history-commit-context-menu'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 
 const EMPTY_BRANCH_CHANGE_ENTRIES: GitBranchChangeEntry[] = []
 
@@ -50,7 +51,8 @@ export function useGitHistoryCommitActions({
   activeRepoTarget,
   ownerConnectionId,
   resolveSplitTargetGroupId,
-  isSurfaceOpen
+  isSurfaceOpen,
+  placementWorkspaceId: placementOverride
 }: {
   activeWorktreeId: string | null | undefined
   worktreePath: string | null
@@ -59,10 +61,12 @@ export function useGitHistoryCommitActions({
   resolveSplitTargetGroupId: (event?: SourceControlRowOpenEvent) => string | undefined
   /** False once the view that asked for an Open diff has closed; a hidden tab still counts as open. */
   isSurfaceOpen?: () => boolean
+  /** The workspace showing the view when no source control scope provides it, e.g. a Git Graph tab. */
+  placementWorkspaceId?: string
 }): GitHistoryCommitActions {
   const scope = useSourceControlScope()
   const executionHostId = scope?.executionHostId
-  const placementWorkspaceId = scope?.placementWorkspaceId
+  const placementWorkspaceId = placementOverride ?? scope?.placementWorkspaceId
   const runtimeEnvironmentId = scope?.runtimeOwnerEnvironmentId
 
   // One generation per worktree + repo-owner authority; its cache shares compare results across loads and opens.
@@ -205,22 +209,19 @@ export function useGitHistoryCommitActions({
   )
 
   const copyCommitText = useCallback(async (text: string, label: string): Promise<void> => {
-    try {
-      await window.api.ui.writeClipboardText(text)
-      toast.success(
-        translate('auto.components.right.sidebar.SourceControl.bf5082de46', '{{value0}} copied', {
-          value0: label
-        })
+    await copyClipboardText({
+      text,
+      successMessage: translate(
+        'auto.components.right.sidebar.SourceControl.bf5082de46',
+        '{{value0}} copied',
+        { value0: label }
+      ),
+      failureMessage: translate(
+        'auto.components.right.sidebar.SourceControl.c06193ef57',
+        'Failed to copy {{value0}}',
+        { value0: label.toLowerCase() }
       )
-    } catch {
-      toast.error(
-        translate(
-          'auto.components.right.sidebar.SourceControl.c06193ef57',
-          'Failed to copy {{value0}}',
-          { value0: label.toLowerCase() }
-        )
-      )
-    }
+    })
   }, [])
 
   const handleCommitAction = useCallback(

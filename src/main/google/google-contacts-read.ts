@@ -1,24 +1,30 @@
 // `orca contacts find`: a person's email by name, from the account's contacts, the people it has
 // emailed ("other contacts") and the company directory, so "email Sam" needs no address.
 import { z } from 'zod'
-import type { ContactSource, ContactsFindView } from '../../shared/google/google-read-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { ContactSource, ContactsFindView } from '#shared/google/google-read-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 
 const PEOPLE = 'https://people.googleapis.com/v1'
 const PER_SOURCE = 10
 
-const PersonSchema = z.object({
-  names: z.array(z.object({ displayName: z.string().optional() })).default([]),
-  emailAddresses: z.array(z.object({ value: z.string().optional() })).default([]),
-  organizations: z
-    .array(z.object({ title: z.string().optional(), name: z.string().optional() }))
-    .default([])
-})
+const PersonSchema = lazyZodSchema(() =>
+  z.object({
+    names: z.array(z.object({ displayName: z.string().optional() })).default([]),
+    emailAddresses: z.array(z.object({ value: z.string().optional() })).default([]),
+    organizations: z
+      .array(z.object({ title: z.string().optional(), name: z.string().optional() }))
+      .default([])
+  })
+)
 type Person = z.infer<typeof PersonSchema>
-const SearchSchema = z.object({
-  results: z.array(z.object({ person: PersonSchema })).default([])
-})
-const DirectorySchema = z.object({ people: z.array(PersonSchema).default([]) })
+const SearchSchema = lazyZodSchema(() =>
+  z.object({
+    results: z.array(z.object({ person: PersonSchema })).default([])
+  })
+)
+const DirectorySchema = lazyZodSchema(() => z.object({ people: z.array(PersonSchema).default([]) }))
 
 function searchUrl(path: string, query: string, readMask: string, extra: [string, string][] = []) {
   const url = new URL(`${PEOPLE}/${path}`)
@@ -75,7 +81,7 @@ const SOURCES: readonly ContactSource[] = ['contacts', 'other', 'directory']
 
 type Searched =
   | { source: ContactSource; people: Person[] }
-  | { source: ContactSource; reason: string }
+  | { source: ContactSource; error: unknown }
 
 export async function findContacts(api: GoogleApi, query: string): Promise<ContactsFindView> {
   const wanted = query.trim()
@@ -88,21 +94,30 @@ export async function findContacts(api: GoogleApi, query: string): Promise<Conta
         return { source, people: await search(api, source, wanted) }
       } catch (error) {
         // A personal account has no directory; one source failing never hides the others.
-        return { source, reason: error instanceof Error ? error.message : String(error) }
+        return { source, error }
       }
     })
   )
+  const failures = settled.flatMap((result) => ('error' in result ? [result] : []))
+  const [firstFailure] = failures
+  if (firstFailure && failures.length === settled.length) {
+    throw firstFailure.error
+  }
   const seen = new Set<string>()
   const people: ContactsFindView['people'] = []
   for (const result of settled) {
     for (const person of 'people' in result ? result.people : []) {
-      const emails = person.emailAddresses
-        .flatMap((entry) => (entry.value ? [entry.value.toLowerCase()] : []))
-        .filter((email) => !seen.has(email))
+      const emails: string[] = []
+      for (const entry of person.emailAddresses) {
+        const email = entry.value?.toLowerCase()
+        if (email && !seen.has(email)) {
+          seen.add(email)
+          emails.push(email)
+        }
+      }
       if (emails.length === 0) {
         continue
       }
-      emails.forEach((email) => seen.add(email))
       const organization = person.organizations[0]
       const title = [organization?.title, organization?.name].filter(Boolean).join(', ')
       people.push({
@@ -117,8 +132,6 @@ export async function findContacts(api: GoogleApi, query: string): Promise<Conta
     account: api.email,
     query: wanted,
     people,
-    skipped: settled.flatMap((result) =>
-      'reason' in result ? [{ source: result.source, reason: result.reason }] : []
-    )
+    skipped: failures.map(({ source, error }) => ({ source, reason: errorMessage(error) }))
   }
 }

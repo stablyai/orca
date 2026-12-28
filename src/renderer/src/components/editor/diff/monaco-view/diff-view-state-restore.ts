@@ -1,4 +1,7 @@
+import type { RefObject } from 'react'
 import type { IDisposable, editor } from 'monaco-editor'
+import { diffViewStateCache, setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
+import { resolveMountedEditorAutoFocus } from '../../monaco/monaco-view-state-persistence'
 
 const SETTLE_WINDOW_MS = 1000
 
@@ -11,7 +14,8 @@ const SETTLE_WINDOW_MS = 1000
  */
 export function restoreDiffViewStateWhileLayoutSettles(
   diffEditor: editor.IStandaloneDiffEditor,
-  viewState: editor.IDiffEditorViewState
+  viewState: editor.IDiffEditorViewState,
+  onInitialRestore?: () => void
 ): IDisposable {
   const originalEditor = diffEditor.getOriginalEditor()
   const modifiedEditor = diffEditor.getModifiedEditor()
@@ -19,16 +23,31 @@ export function restoreDiffViewStateWhileLayoutSettles(
   const subscriptions: IDisposable[] = []
   let settling = true
   let restored = false
+  let restoring = false
   let checkPending = false
+  let frame: number | null = null
   let settleTimer: ReturnType<typeof setTimeout> | undefined
 
   const restore = (): void => {
-    restored = true
+    const firstRestore = !restored
     if (diffEditor.getModel()) {
-      diffEditor.restoreViewState(viewState)
+      restored = true
+      restoring = true
+      try {
+        diffEditor.restoreViewState(viewState)
+      } finally {
+        restoring = false
+      }
+      if (firstRestore) {
+        onInitialRestore?.()
+      }
     }
   }
   const restoreAndStartSettling = (): void => {
+    frame = null
+    if (!settling) {
+      return
+    }
     restore()
     if (settling) {
       settleTimer = setTimeout(stopSettling, SETTLE_WINDOW_MS)
@@ -47,6 +66,10 @@ export function restoreDiffViewStateWhileLayoutSettles(
   }
   const stopSettling = (): void => {
     settling = false
+    if (frame !== null) {
+      cancelAnimationFrame(frame)
+      frame = null
+    }
     clearTimeout(settleTimer)
     for (const subscription of subscriptions.splice(0)) {
       subscription.dispose()
@@ -66,16 +89,24 @@ export function restoreDiffViewStateWhileLayoutSettles(
     })
   }
 
-  const frame = requestAnimationFrame(restoreAndStartSettling)
-  diffEditor.onDidDispose(() => {
-    cancelAnimationFrame(frame)
-    stopSettling()
-  })
+  // Apply the first cursor/selection/scroll restore synchronously before focus so immediate typing cannot cancel it.
+  restore()
+  frame = requestAnimationFrame(restoreAndStartSettling)
+  diffEditor.onDidDispose(stopSettling)
   // Capture on the diff container so wheel, scrollbar, overview ruler, and either pane end the window.
   const container = diffEditor.getContainerDomNode()
   const inputEvents = ['pointerdown', 'wheel', 'keydown'] as const
   for (const type of inputEvents) {
     container.addEventListener(type, stopSettling, { capture: true, passive: true })
+  }
+  // Why: goToDiff can scroll without moving the cursor (e.g. single hunk), so end settling before it runs.
+  const hasOwnGoToDiff = Object.hasOwn(diffEditor, 'goToDiff')
+  const originalGoToDiff = typeof diffEditor.goToDiff === 'function' ? diffEditor.goToDiff : null
+  if (originalGoToDiff) {
+    diffEditor.goToDiff = (target) => {
+      stopSettling()
+      originalGoToDiff.call(diffEditor, target)
+    }
   }
   subscriptions.push(
     originalEditor.onDidContentSizeChange(checkAfterHeightChange),
@@ -85,12 +116,19 @@ export function restoreDiffViewStateWhileLayoutSettles(
     modifiedEditor.onDidChangeModel(stopSettling),
     // Programmatic navigation (header next/previous change) happens outside the container.
     modifiedEditor.onDidChangeCursorPosition((event) => {
-      if (event.source === 'api') {
+      if (!restoring && event.source === 'api') {
         stopSettling()
       }
     }),
     {
       dispose: () => {
+        if (originalGoToDiff) {
+          if (hasOwnGoToDiff) {
+            diffEditor.goToDiff = originalGoToDiff
+          } else {
+            Reflect.deleteProperty(diffEditor, 'goToDiff')
+          }
+        }
         for (const type of inputEvents) {
           container.removeEventListener(type, stopSettling, { capture: true })
         }
@@ -99,4 +137,55 @@ export function restoreDiffViewStateWhileLayoutSettles(
   )
 
   return { dispose: stopSettling }
+}
+
+export function snapshotDiffViewState(
+  diffEditor: editor.IStandaloneDiffEditor | null,
+  modelKey: string,
+  fileId: string | undefined,
+  tabId: string | undefined
+): void {
+  const currentViewState = diffEditor?.saveViewState()
+  if (currentViewState) {
+    const owner = fileId && tabId ? { fileId, tabId } : undefined
+    setWithLRU(diffViewStateCache, modelKey, currentViewState, undefined, owner)
+  }
+}
+
+export function restoreAndFocusMountedDiffEditor(params: {
+  diffEditor: editor.IStandaloneDiffEditor
+  editable: boolean
+  modelKey: string
+  modelOwnerKey: string | undefined
+  viewStateId: string | undefined
+  worktreeId: string | undefined
+  autoFocusOwnerRef: RefObject<boolean>
+}): IDisposable | null {
+  const {
+    diffEditor,
+    editable,
+    modelKey,
+    modelOwnerKey,
+    viewStateId,
+    worktreeId,
+    autoFocusOwnerRef
+  } = params
+  const canFocus = resolveMountedEditorAutoFocus({
+    fileId: modelOwnerKey ?? modelKey,
+    worktreeId,
+    viewStateId: viewStateId ?? modelKey,
+    suppressedBySiblingReveal: false,
+    autoFocusOwnerRef
+  })
+  const focusIfOwned = (): void => {
+    if (canFocus()) {
+      ;(editable ? diffEditor.getModifiedEditor() : diffEditor).focus()
+    }
+  }
+  const savedViewState = diffViewStateCache.get(modelKey)
+  if (!savedViewState) {
+    focusIfOwned()
+    return null
+  }
+  return restoreDiffViewStateWhileLayoutSettles(diffEditor, savedViewState, focusIfOwned)
 }

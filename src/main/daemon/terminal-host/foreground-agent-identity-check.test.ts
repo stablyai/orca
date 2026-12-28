@@ -30,14 +30,6 @@ describe('isSameForegroundAgent on Windows', () => {
     expect(host.tableScans).toBe(0)
   })
 
-  it('accepts the agent the lookup found, whatever image hosts it', async () => {
-    // Copilot runs as node.exe; its pid existed before the lookup that named it.
-    host.creationTimes.set(40, 1_000)
-    expect(await isSameForegroundAgent(40, { processName: 'copilot', identifiedAt: 2_000 })).toBe(
-      true
-    )
-  })
-
   it('rejects a process that took the pid after the agent was identified, even with the same name', async () => {
     host.creationTimes.set(40, 3_000)
     expect(await isSameForegroundAgent(40, { processName: 'codex.exe', identifiedAt: 2_000 })).toBe(

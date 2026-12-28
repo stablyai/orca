@@ -7,6 +7,7 @@ import {
   SettingsSegmentedControl
 } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { LIGHT_BG_MIN_CONTRAST } from '../../../../../../shared/terminal-themes/terminal-contrast-correction'
 import {
   MIN_TERMINAL_CONTRAST_RATIO,
@@ -36,7 +37,7 @@ export function TerminalContrastSetting({ settings, updateSettings }: Props): Re
   const title = t('auto.components.settings.contrast.aa914efccf', 'Color contrast')
   const description = t(
     'auto.components.settings.contrast.description',
-    'Improve text readability or preserve the colors chosen by terminal programs.'
+    'Improve readability or keep the app’s original colors.'
   )
   const ratioLabel = t('auto.components.settings.contrast.ratio', 'Contrast target')
   const selectMode = (next: ContrastMode): void => {
@@ -53,20 +54,23 @@ export function TerminalContrastSetting({ settings, updateSettings }: Props): Re
     <SearchableSetting
       title={title}
       description={description}
-      keywords={[
-        'terminal',
-        'contrast',
-        'minimum',
-        'ratio',
-        'readability',
-        'accessibility',
-        'wcag',
-        'powerline',
-        'statusline',
-        'dim',
-        'washed out',
-        'colors'
-      ]}
+      keywords={searchKeywords(
+        [
+          ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+          ['auto.components.settings.terminal.search.minimumContrast.contrast', 'contrast'],
+          ['auto.components.settings.terminal.search.minimumContrast.minimum', 'minimum'],
+          ['auto.components.settings.terminal.search.minimumContrast.ratio', 'ratio'],
+          ['auto.components.settings.terminal.search.minimumContrast.readability', 'readability'],
+          ['components.settings.terminal.search.accessibility', 'accessibility'],
+          ['auto.components.settings.terminal.search.minimumContrast.wcag', 'wcag'],
+          ['auto.components.settings.terminal.search.minimumContrast.powerline', 'powerline'],
+          ['auto.components.settings.terminal.search.minimumContrast.statusline', 'statusline'],
+          ['auto.components.settings.terminal.search.minimumContrast.dim', 'dim'],
+          ['components.settings.terminal.search.washedOut', 'washed out'],
+          ['auto.components.settings.terminal.search.minimumContrast.colors', 'colors']
+        ],
+        t
+      )}
     >
       <SettingsRow
         label={title}
@@ -89,6 +93,7 @@ export function TerminalContrastSetting({ settings, updateSettings }: Props): Re
         className="flex-wrap [&>div:first-child]:min-w-48"
         control={
           <SettingsSegmentedControl<ContrastMode>
+            wrap
             ariaLabel={title}
             value={mode}
             onChange={selectMode}

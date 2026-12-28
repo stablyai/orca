@@ -10,12 +10,14 @@ import {
   ContextMenuRadioItem,
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
+import { track } from '@/diagnostics/telemetry/telemetry'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { moveStripActivity, reorderActivityOrders } from './activity-bar-arrangement'
 import { scheduleActivityBarFocusHandoff } from './activity-bar-focus-handoff'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { appStoreActions } from '@/store/actions'
 
 async function disableActivityBarPlugin(
   pluginKey: string,
@@ -35,38 +37,15 @@ async function disableActivityBarPlugin(
   }
 }
 
-export function useActivityBarContextPlugin(): {
-  pluginKey: string | null
-  itemId: string | null
-  onContextMenu: React.MouseEventHandler<HTMLElement>
-  onPointerDown: React.PointerEventHandler<HTMLElement>
-} {
-  const [itemId, setItemId] = useState<string | null>(null)
-  const [pluginKey, setPluginKey] = useState<string | null>(null)
-  const updatePluginKey = (event: React.SyntheticEvent<HTMLElement>): void => {
-    const target = event.target
-    setItemId(
-      target instanceof Element
-        ? (target.closest('[data-activity-item-id]')?.getAttribute('data-activity-item-id') ?? null)
-        : null
-    )
-    setPluginKey(
-      target instanceof Element
-        ? (target.closest('[data-activity-plugin-key]')?.getAttribute('data-activity-plugin-key') ??
-            null)
-        : null
-    )
-  }
-  return {
-    pluginKey,
-    itemId,
-    onContextMenu: updatePluginKey,
-    onPointerDown: (event) => {
-      if (event.pointerType !== 'mouse') {
-        updatePluginKey(event)
-      }
-    }
-  }
+export type ActivityBarPositionMenuProps = {
+  currentPosition: ActivityBarPosition
+  onChangePosition: (pos: ActivityBarPosition) => void
+  pluginKey?: string | null
+  itemId?: string | null
+  items: ActivityBarItem[]
+  isBotPage?: boolean
+  /** Top layout: moves run only among the tabs in the strip, not those under More. */
+  stripItemIds?: ReadonlySet<string>
 }
 
 export function ActivityBarPositionMenu({
@@ -77,23 +56,14 @@ export function ActivityBarPositionMenu({
   items,
   isBotPage = false,
   stripItemIds
-}: {
-  currentPosition: ActivityBarPosition
-  onChangePosition: (pos: ActivityBarPosition) => void
-  pluginKey?: string | null
-  itemId?: string | null
-  items: ActivityBarItem[]
-  isBotPage?: boolean
-  /** Top layout: moves run only among the tabs in the strip, not those under More. */
-  stripItemIds?: ReadonlySet<string>
-}): React.JSX.Element {
+}: ActivityBarPositionMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const hidden = useAppStore((s) => s.activityBarHidden)
-  const setHidden = useAppStore((s) => s.setActivityBarHidden)
-  const order = useAppStore((s) => s.activityBarOrder)
-  const botOrder = useAppStore((s) => s.activityBarBotOrder)
-  const setOrder = useAppStore((s) => s.setActivityBarOrder)
-  const setBotOrder = useAppStore((s) => s.setActivityBarBotOrder)
+  const hidden = useAppStoreKey('activityBarHidden')
+  const setHidden = appStoreActions.setActivityBarHidden
+  const order = useAppStoreKey('activityBarOrder')
+  const botOrder = useAppStoreKey('activityBarBotOrder')
+  const setOrder = appStoreActions.setActivityBarOrder
+  const setBotOrder = appStoreActions.setActivityBarBotOrder
   const shown = items.filter((item) => !item.pluginKey || !hidden.includes(item.id))
   // Top layout: a Move only steps between strip tabs; the tab itself is moved within every shown tab.
   const strip = stripItemIds ? shown.filter((item) => stripItemIds.has(item.id)) : shown
@@ -102,8 +72,8 @@ export function ActivityBarPositionMenu({
   // A tab under More has no strip neighbour to move past, so its Move items are not offered.
   const showMoves = !stripItemIds || index !== -1
   const selected = items.find((item) => item.id === itemId)
-  const activeTab = useAppStore((s) => s.rightSidebarEffectiveTab)
-  const selectTab = useAppStore((s) => s.setRightSidebarTab)
+  const activeTab = useAppStoreKey('rightSidebarEffectiveTab')
+  const selectTab = appStoreActions.setRightSidebarTab
   const move = (offset: number): void => {
     const neighbour = strip[index + offset]
     if (!itemId || index === -1 || !neighbour) {
@@ -152,10 +122,8 @@ export function ActivityBarPositionMenu({
             <ContextMenuItem
               onSelect={() => {
                 const neighbour = shown[shownIndex + 1] ?? shown[shownIndex - 1]
-                if (activeTab === selected.id) {
-                  if (neighbour) {
-                    selectTab(neighbour.id)
-                  }
+                if (activeTab === selected.id && neighbour) {
+                  selectTab(neighbour.id)
                 }
                 setHidden([...hidden, selected.id])
                 scheduleActivityBarFocusHandoff(neighbour?.id)
@@ -205,7 +173,15 @@ export function ActivityBarPositionMenu({
       </ContextMenuLabel>
       <ContextMenuRadioGroup
         value={currentPosition}
-        onValueChange={(v) => onChangePosition(v as ActivityBarPosition)}
+        onValueChange={(position) => {
+          if (position !== 'top' && position !== 'side') {
+            return
+          }
+          onChangePosition(position)
+          if (position !== currentPosition) {
+            track('activity_bar_position_changed', { position })
+          }
+        }}
       >
         <ContextMenuRadioItem value="top">
           {t('auto.components.right.sidebar.index.7b415c39e9', 'Top')}

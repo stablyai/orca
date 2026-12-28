@@ -1,7 +1,8 @@
 import { useCallback } from 'react'
-import { Loader2, Server, ServerOff } from 'lucide-react'
+import { Server, ServerOff } from 'lucide-react'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
@@ -69,6 +70,8 @@ function PassiveGlyph({
   )
 }
 
+const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
+
 export function WorktreeCardSshHostControl({
   targetId,
   targetLabel,
@@ -79,7 +82,6 @@ export function WorktreeCardSshHostControl({
   onPointerDown
 }: WorktreeCardSshHostControlProps): React.JSX.Element | null {
   const t = useTranslate()
-  const setSshConnectionState = useAppStore((store) => store.setSshConnectionState)
   // Share in-flight state across all host surfaces; store IPC lags the initial click.
   const inFlight = useSshConnectInFlight(targetId)
 
@@ -101,7 +103,7 @@ export function WorktreeCardSshHostControl({
         )
         if (connectState) {
           // Publish early connection results because deferred PTY reattach may precede state-change IPC.
-          setSshConnectionState(targetId, connectState)
+          getAppStoreState().setSshConnectionState(targetId, connectState)
         }
       }
     } catch (err) {
@@ -126,7 +128,7 @@ export function WorktreeCardSshHostControl({
         })().catch(() => {})
       }
     }
-  }, [setSshConnectionState, sshOwnerEnvironmentId, status, targetId])
+  }, [sshOwnerEnvironmentId, status, targetId])
 
   // Live connection outranks stale removal; runtime-owned null status stays passive without claiming disconnection.
   if (status === null || status === 'connected') {
@@ -247,7 +249,7 @@ export function WorktreeCardSshHostControl({
           }}
         >
           {connecting ? (
-            <Loader2 className="size-2.5 animate-spin motion-reduce:animate-none" />
+            <LoadingSpinner className="size-2.5" />
           ) : (
             iconOnly && <ServerOff className="size-2.5" />
           )}

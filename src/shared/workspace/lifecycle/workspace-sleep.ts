@@ -1,8 +1,16 @@
-import {
-  hasSleptAgentToWake,
-  type SleepingAgentSessionRecord
-} from '../../agent-session/lifecycle/agent-session-resume'
+import type { SleepingAgentSessionRecord } from '../../agent-session/lifecycle/agent-session-resume'
+import { agentTurnEndedUncleanly } from '../../agent-status/lifecycle/agent-main-agent-verdict'
+import type { AgentSessionMovePauseRefusal } from '../../agent-session/lifecycle/stopping/agent-session-workspace-sleep'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
+
+export type SleepingAgentWakeRequest = {
+  worktreeId: string
+  paneKey?: string
+  prepareOnly?: boolean
+  requestId?: string
+  /** Main's wake attempt id; the resumed agent launches under it so main knows its process. */
+  launchToken?: string
+}
 
 /** A host that runs part of a workspace: this desktop's main, or a paired server. */
 export type WorkspaceSleepHost = { kind: 'self' } | { kind: 'environment'; environmentId: string }
@@ -26,6 +34,8 @@ export type WorkspaceSleepRequest = {
 export type WorkspaceChatStopReceipt = {
   executionHostId: ExecutionHostId
   stoppedSessionIds: string[]
+  /** For a project move: the stopped ones whose agent nothing proved gone. */
+  unprovenSessionIds?: string[]
 }
 
 export type WorkspaceSleepOutcome = {
@@ -36,6 +46,8 @@ export type WorkspaceSleepOutcome = {
   vmSuspendFailure?: string
   /** A host could not confirm a chat stopped; stopped terminals stay stopped. */
   chatFailed: boolean
+  /** For a project move: why each chat it could not pause was refused. */
+  chatMoveRefusals?: AgentSessionMovePauseRefusal[]
   receipts: WorkspaceChatStopReceipt[]
 }
 
@@ -63,35 +75,59 @@ export function isWorkspaceSleepRecord(record: SleepingAgentSessionRecord): bool
   )
 }
 
-/** Whether phone open needs a window: main cannot resume window-owned hibernation records. */
-export function hasWindowOnlyWakeRecord(
-  records: Readonly<Record<string, SleepingAgentSessionRecord>> | undefined,
-  worktreeId: string
-): boolean {
-  const windowWoken = Object.entries(records ?? {}).filter(
-    ([, record]) => !isWorkspaceSleepRecord(record)
+// A clean live turn is an idle anchor. Quit and interrupted work still need recovery.
+export function activationTreatsNoteAsFinished(record: SleepingAgentSessionRecord): boolean {
+  return (
+    record.origin !== 'quit' &&
+    !(record.origin === 'live' && agentTurnEndedUncleanly(record)) &&
+    record.state === 'done'
   )
-  return hasSleptAgentToWake(Object.fromEntries(windowWoken), worktreeId)
 }
 
-/** Main wakes sleep captures; a window wakes its hibernation. A headless host cannot wake the latter. */
+export function workspaceWakeOwner(
+  record: SleepingAgentSessionRecord,
+  mainHoldsPane: (paneKey: string) => boolean
+): 'main' | 'window' | null {
+  if (activationTreatsNoteAsFinished(record)) {
+    return null
+  }
+  if (record.origin === 'worktree-sleep') {
+    return 'main'
+  }
+  if (record.restoreOnTabOpenOnly) {
+    return null
+  }
+  if (mainHoldsPane(record.paneKey)) {
+    return 'main'
+  }
+  return record.origin === undefined ? 'window' : null
+}
+
+/** Main wakes running sleep captures and non-tab-open-only running records in panes it holds; done hibernations wait for their tab. A headless host only fails on unheld legacy originless running records. */
 export function phoneWakeReport(
   records: Readonly<Record<string, SleepingAgentSessionRecord>> | undefined,
   worktreeId: string,
-  hasWindow: boolean
+  hasWindow: boolean,
+  mainHoldsPane: (paneKey: string) => boolean = () => false
 ): 'requested' | 'unsupported-headless' | 'not-applicable' {
   if (hasWindow) {
     return 'requested'
   }
-  if (hasWindowOnlyWakeRecord(records, worktreeId)) {
-    return 'unsupported-headless'
+  if (!records) {
+    return 'not-applicable'
   }
-  const mainResumes = Object.values(records ?? {}).some(
-    (record) =>
-      record.worktreeId === worktreeId &&
-      record.origin === 'worktree-sleep' &&
-      record.state !== 'done'
-  )
+  let mainResumes = false
+  for (const key in records) {
+    const record = records[key]
+    if (!record || record.worktreeId !== worktreeId) {
+      continue
+    }
+    const owner = workspaceWakeOwner(record, mainHoldsPane)
+    if (owner === 'window') {
+      return 'unsupported-headless'
+    }
+    mainResumes ||= owner === 'main'
+  }
   return mainResumes ? 'requested' : 'not-applicable'
 }
 

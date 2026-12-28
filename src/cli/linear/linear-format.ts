@@ -103,9 +103,14 @@ export function formatLinearTeamMembers(result: LinearTeamMembersResult): string
     return `No Linear members found for ${safe(result.team.key)}.`
   }
   return result.members
-    .map(
-      (member) =>
-        `${padEndToTerminalWidth(safe(member.displayName ?? 'unknown'), 24)} ${safe(member.id ?? '')}`
+    .map((member) =>
+      [
+        `${padEndToTerminalWidth(safe(member.displayName), 24)} ${safe(member.id)}`,
+        member.name && member.name !== member.displayName ? safe(member.name) : '',
+        member.email ? `<${safe(member.email)}>` : ''
+      ]
+        .filter(Boolean)
+        .join('  ')
     )
     .join('\n')
 }
@@ -239,8 +244,7 @@ export function printLinearIssueWarnings(result: LinearIssueContextResult): void
 
 export function printLinearSearchWarnings(result: LinearSearchResult): void {
   if (result.meta.limitReached) {
-    const total = result.meta.total === undefined ? '' : ` of ${result.meta.total}`
-    console.error(`warning: showing first ${result.meta.returned}${total} Linear issues`)
+    console.error(`warning: showing first ${shownIssues(result.meta.returned, result.meta.total)}`)
   }
   for (const error of result.meta.workspaceErrors ?? []) {
     console.error(
@@ -254,10 +258,10 @@ export function printLinearListWarnings(
 ): void {
   const meta = result.meta
   if ('hasMore' in meta && meta.hasMore) {
-    console.error(`warning: showing first ${meta.returned} Linear issues`)
+    console.error(`warning: showing first ${shownIssues(meta.returned)}`)
   }
   if ('limitReached' in meta && meta.limitReached) {
-    console.error(`warning: showing first ${meta.returned} Linear issues`)
+    console.error(`warning: showing first ${shownIssues(meta.returned)}`)
   }
   for (const error of meta.workspaceErrors ?? []) {
     console.error(
@@ -270,6 +274,12 @@ export function printLinearProjectListWarnings(result: LinearProjectListResult):
   for (const warning of linearProjectListWarningLines(result)) {
     console.error(warning)
   }
+}
+
+function shownIssues(returned: number, total?: number): string {
+  return total === undefined
+    ? `${returned} Linear issue${returned === 1 ? '' : 's'}`
+    : `${returned} of ${total} Linear issues`
 }
 
 function formatSearchRow(issue: LinearSearchIssueSummary): string {

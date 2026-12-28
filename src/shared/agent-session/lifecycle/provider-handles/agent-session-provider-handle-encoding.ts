@@ -35,6 +35,19 @@ export function isAgentSessionProviderHandleInNamespace(
   return handle.transport === namespace.transport && handle.agent === namespace.agent
 }
 
+/** COMPAT(muse-msp-migration): legacy `acp/muse` chats share Muse's UUID with `muse-msp`; revisit 2027-06-30. */
+export function isCompatibleProviderHandleTransportMigration(
+  previous: AgentSessionProviderHandleNamespace,
+  next: AgentSessionProviderHandleNamespace
+): boolean {
+  return (
+    previous.agent === 'muse' &&
+    next.agent === 'muse' &&
+    previous.transport === 'acp' &&
+    next.transport === 'muse-msp'
+  )
+}
+
 /** Compare namespace only. Claude/Codex are pinned to typed transports; other agents may use any single namespace owned by that agent. Check transport drivability at start via agentDrivesSession, never while loading records. */
 export function agentSessionProviderHandleBelongsTo(
   handle: AgentSessionProviderHandle,
@@ -135,12 +148,13 @@ export function isAgentSessionProviderHandle(value: unknown): value is AgentSess
 
 /** Bound for a persisted key that names a handle in this namespace (`forkedFromKey`, `supersedesKey`). */
 export function isAgentSessionProviderHandleKeyFor(
-  handle: AgentSessionProviderHandle,
+  _handle: AgentSessionProviderHandle,
   value: unknown
 ): value is string {
-  return isLegacyNamespace(handle)
-    ? isAgentSessionProviderHandleField(value)
-    : typeof value === 'string' && value.length > 0 && value.length <= MAX_NEUTRAL_HANDLE_KEY_LENGTH
+  // Legacy Claude keys serialize both nativeId and resumeCursor (up to 512 chars each), exceeding 512 chars.
+  return (
+    typeof value === 'string' && value.length > 0 && value.length <= MAX_NEUTRAL_HANDLE_KEY_LENGTH
+  )
 }
 
 type StoredClaudeProviderHandle = { provider: 'claude'; sessionId: string; leafUuid: string | null }

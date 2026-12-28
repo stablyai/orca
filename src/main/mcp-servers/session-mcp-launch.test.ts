@@ -2,15 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
-import { useBotToolCredentialsRoot } from '../bots/bot-tool-credentials'
-import { changeBotToolEntries, writeBotToolServers } from '../bots/bot-tools-file'
-import { setMcpServerAgentEnabled } from './mcp-host-list'
-import {
-  sessionLaunchToolsChanged,
-  sessionLaunchToolsOutdated,
-  sessionMcpLaunchTools
-} from './session-mcp-launch'
+import { useBotToolCredentialsRoot } from '../bots/tools/bot-tool-credentials'
+import { changeBotToolEntries } from '../bots/tools/bot-tools-file'
+import { mcpServerConnection } from './mcp-server-connection'
+import { sessionMcpLaunchTools } from './session-mcp-launch'
 
 const dirs: string[] = []
 const tempDir = (prefix: string): string => {
@@ -30,7 +27,6 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
-  delete process.env.ORCA_MCP_SERVERS
   useBotToolCredentialsRoot(null)
   _resetSecretStoreForTests()
   for (const dir of dirs.splice(0)) {
@@ -38,147 +34,92 @@ afterEach(() => {
   }
 })
 
-const linear = { name: 'linear', command: 'npx', args: ['linear-mcp'] }
-const postgres = { name: 'postgres', command: 'npx', args: ['pg-mcp'] }
-const notion = { name: 'notion', command: 'npx', args: ['host-notion'] }
-const sentry = { name: 'sentry', url: 'https://mcp.sentry.dev/mcp', credential: 'cred-sentry-1' }
-
-/** A host list: linear off for Codex, postgres only in repo-1, notion and sentry everywhere. */
-async function hostList(): Promise<string> {
-  const folder = tempDir('mcp-host-list-')
-  await changeBotToolEntries(folder, () => [
-    { server: linear, extras: { id: 'id-linear-1', agentsOff: ['codex'] } },
-    {
-      server: postgres,
-      extras: { id: 'id-postgres-1', workspaces: { later: false, on: ['repo-1'], off: [] } }
-    },
-    { server: notion, extras: { id: 'id-notion-1' } },
-    { server: sentry, extras: { id: 'id-sentry-1' } }
-  ])
-  return folder
-}
-
 const session = (provider: string, workspaceId: string) => ({
   provider,
   location: { workspaceId }
 })
 
 describe('the MCP servers a chat launches with', () => {
-  it('adds nothing from the host list while the switch is off, even to a bot that opted in', async () => {
-    const hostFolder = await hostList()
-    const botFolder = tempDir('bot-home-')
-    await writeBotToolServers(botFolder, [{ name: 'notion', command: 'npx', args: ['bot-notion'] }])
-    const chat = await sessionMcpLaunchTools(null, session('claude', 'repo-1::/r'), '/r', {
-      relay,
-      hostFolder
-    })
-    expect(chat.tools.servers).toEqual([])
-    expect(chat.tools.env).toEqual({})
-    expect(chat.launched).toBeNull()
-
-    const bot = await sessionMcpLaunchTools(
-      { id: 'scout', hostMcpServers: true },
-      session('claude', 'folder:h'),
-      botFolder,
+  it('scopes host servers to each bot’s home folder and ignores spoofed workspace claims', async () => {
+    const hostFolder = tempDir('mcp-host-list-')
+    const onlyBotA = { name: 'only-a', command: 'npx', args: ['only-a-mcp'] }
+    const onlyBotB = { name: 'only-b', command: 'npx', args: ['only-b-mcp'] }
+    const notBotA = { name: 'not-a', command: 'npx', args: ['not-a-mcp'] }
+    await changeBotToolEntries(hostFolder, () => [
       {
-        relay,
-        hostFolder
+        server: onlyBotA,
+        extras: { id: 'id-only-a', workspaces: { later: false, on: ['folder:a'], off: [] } }
+      },
+      {
+        server: onlyBotB,
+        extras: { id: 'id-only-b', workspaces: { later: false, on: ['folder:b'], off: [] } }
+      },
+      {
+        server: notBotA,
+        extras: { id: 'id-not-a', workspaces: { later: true, on: [], off: ['folder:a'] } }
       }
+    ])
+
+    const launchA = await sessionMcpLaunchTools(
+      { id: 'bot-a', hostMcpServers: true },
+      session('claude', 'folder:a'),
+      tempDir('bot-a-home-'),
+      { relay, hostFolder }
     )
-    expect(bot.tools.servers).toEqual([{ name: 'notion', command: 'npx', args: ['bot-notion'] }])
-    expect(bot.tools.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'the-token' })
-    expect(bot.launched?.host).toBeNull()
-  })
+    expect(launchA.tools.servers.map((server) => server.name)).toEqual(['only-a'])
 
-  it('gives each session the servers on for its agent and workspace, and a bot its own first', async () => {
-    process.env.ORCA_MCP_SERVERS = '1'
-    const hostFolder = await hostList()
-    const names = async (provider: string, workspaceId: string) =>
-      (
-        await sessionMcpLaunchTools(null, session(provider, workspaceId), '/w', {
-          relay,
-          hostFolder
-        })
-      ).tools.servers.map((server) => server.name)
+    const launchB = await sessionMcpLaunchTools(
+      { id: 'bot-b', hostMcpServers: true },
+      session('claude', 'folder:b'),
+      tempDir('bot-b-home-'),
+      { relay, hostFolder }
+    )
+    expect(launchB.tools.servers.map((server) => server.name)).toEqual(['only-b', 'not-a'])
 
-    expect(await names('claude', 'repo-1::/work/orca')).toEqual([
-      'linear',
-      'postgres',
-      'notion',
-      'sentry'
-    ])
-    expect(await names('codex', 'repo-1::/work/orca')).toEqual(['postgres', 'notion', 'sentry'])
-    expect(await names('claude', 'repo-2::/work/docs')).toEqual(['linear', 'notion', 'sentry'])
-    expect(await names('claude', 'folder:scratch')).toEqual(['linear', 'notion', 'sentry'])
-
-    // A server Orca holds the values for goes through the relay under the host's token, never a bot's.
-    const chat = await sessionMcpLaunchTools(null, session('claude', 'repo-2::/d'), '/d', {
-      relay,
-      hostFolder
+    const botA = makeTestBot({
+      id: 'bot-a',
+      name: 'Alpha',
+      folder: 'alpha',
+      folderWorkspaceId: 'a',
+      hostMcpServers: true
     })
-    expect(chat.tools.servers.at(-1)).toEqual({
-      name: 'sentry',
-      url: 'http://127.0.0.1:4100/mcp-servers/cred-sentry-1/mcp',
-      transport: 'http',
-      headers: { authorization: 'Bearer ${ORCA_MCP_TOKEN}' }
+    const botB = makeTestBot({
+      id: 'bot-b',
+      name: 'Beta',
+      folder: 'beta',
+      folderWorkspaceId: 'b',
+      hostMcpServers: true
     })
-    expect(chat.tools.env).toEqual({ ORCA_MCP_TOKEN: 'the-token' })
-
-    const botFolder = tempDir('bot-home-')
-    const own = { name: 'notion', command: 'npx', args: ['bot-notion'] }
-    await writeBotToolServers(botFolder, [own])
-    const launchBot = (hostMcpServers: boolean) =>
-      sessionMcpLaunchTools(
-        { id: 'scout', hostMcpServers },
-        session('claude', 'folder:h'),
-        botFolder,
-        {
-          relay,
-          hostFolder
-        }
-      )
-    // The bot can write its own home: a key it puts in its tools file opts in nothing.
-    await changeBotToolEntries(botFolder, (entries) => entries, {
-      topLevel: (file) => ({ ...file, hostMcpServers: true })
-    })
-    expect((await launchBot(false)).tools.servers).toEqual([own])
-
-    const opted = await launchBot(true)
-    // Its home isn't a user workspace, so postgres comes too; its own notion wins the name.
-    expect(opted.tools.servers.map((server) => server.name)).toEqual([
-      'notion',
-      'linear',
-      'postgres',
-      'sentry'
-    ])
-    expect(opted.tools.servers[0]).toEqual(own)
-    expect(opted.tools.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'the-token' })
-  })
-
-  it('restarts a running chat only when a server it got, or would get now, changes', async () => {
-    process.env.ORCA_MCP_SERVERS = '1'
-    const hostFolder = await hostList()
-    const { launched } = await sessionMcpLaunchTools(null, session('claude', 'repo-2::/d'), '/d', {
-      relay,
-      hostFolder
-    })
-    if (!launched) {
-      throw new Error('a chat that got host servers records what it launched with')
+    const runtime = {
+      bots: { enabled: () => true, list: () => [botA, botB] },
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
     }
-    // The agent's own notion won the name, so the chat took linear and sentry only.
-    const delivered = new Set(['linear', 'sentry'])
+    const tokenRelay = {
+      ...relay,
+      botOf: (token: string) => (token === 'token-a' ? 'bot-a' : null)
+    }
 
-    // postgres is on only in repo-1, and notion was never this chat's: neither edit restarts it.
-    await setMcpServerAgentEnabled('id-postgres-1', 'claude', false, hostFolder)
-    await setMcpServerAgentEnabled('id-notion-1', 'claude', false, hostFolder)
-    expect(sessionLaunchToolsOutdated(launched)).toBe(true)
-    expect(await sessionLaunchToolsChanged(launched, delivered)).toBe(false)
-    expect(sessionLaunchToolsOutdated(launched)).toBe(false)
-    // An agent that ignores a session's servers never restarts for the list.
-    await setMcpServerAgentEnabled('id-linear-1', 'claude', false, hostFolder)
-    const ignoring = { ...launched, host: launched.host && { ...launched.host } }
-    expect(await sessionLaunchToolsChanged(ignoring, 'ignored')).toBe(false)
-
-    expect(await sessionLaunchToolsChanged(launched, delivered)).toBe(true)
+    // Security invariant: a caller with bot A's token claiming bot B's workspace still gets bot A's scope.
+    expect(
+      await mcpServerConnection(
+        runtime,
+        { id: 'id-only-b', agent: 'claude', workspaceId: 'folder:b', botToken: 'token-a' },
+        { relay: tokenRelay, folder: hostFolder }
+      )
+    ).toEqual({ on: false })
+    expect(
+      await mcpServerConnection(
+        runtime,
+        { id: 'id-not-a', agent: 'claude', workspaceId: 'folder:b', botToken: 'token-a' },
+        { relay: tokenRelay, folder: hostFolder }
+      )
+    ).toEqual({ on: false })
+    expect(
+      await mcpServerConnection(
+        runtime,
+        { id: 'id-only-a', agent: 'claude', workspaceId: 'folder:b', botToken: 'token-a' },
+        { relay: tokenRelay, folder: hostFolder }
+      )
+    ).toEqual({ on: true, command: 'npx', args: ['only-a-mcp'], env: {} })
   })
 })

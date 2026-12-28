@@ -1,4 +1,5 @@
 import { nativeChatAskScanOrder } from './questions/native-chat-ask-order'
+import { isMultiSelectQuestion } from './questions/native-chat-ask-multi-select'
 import { askOptionPreview } from './questions/native-chat-ask-option-preview'
 import type {
   AskOption,
@@ -11,6 +12,7 @@ import {
   CODEX_ASYNC_QUESTION_TOOL,
   parseCodexAsyncQuestionsInput
 } from './questions/codex-async-question-input'
+import { OMP_ASK_TOOL, parseOmpAskFormInput } from './questions/omp-ask-form-input'
 import {
   isDeliveredNativeChatUserMessage,
   isPendingNativeChatUserMessage,
@@ -19,10 +21,6 @@ import {
 } from './questions/native-chat-ask-answer'
 
 const QUESTION_TOOL_PARSERS = new Map<string, InteractiveQuestionParser>()
-
-export function registerQuestionTool(toolName: string, parser: InteractiveQuestionParser): void {
-  QUESTION_TOOL_PARSERS.set(toolName, parser)
-}
 
 function parseCanonicalQuestionsInput(input: unknown): AskPrompt | null {
   if (!input || typeof input !== 'object' || !('questions' in input)) {
@@ -39,10 +37,7 @@ function parseCanonicalQuestionsInput(input: unknown): AskPrompt | null {
     }
     const text = 'question' in raw && typeof raw.question === 'string' ? raw.question : ''
     const rawOptions = 'options' in raw ? raw.options : undefined
-    const multiSelect =
-      'multiSelect' in raw
-        ? raw.multiSelect === true
-        : ('multiple' in raw && raw.multiple === true) || ('multi' in raw && raw.multi === true)
+    const multiSelect = isMultiSelectQuestion(raw)
     const options = parseOptions(rawOptions, multiSelect)
     if (text || options.length > 0) {
       questions.push({
@@ -50,7 +45,8 @@ function parseCanonicalQuestionsInput(input: unknown): AskPrompt | null {
         header: 'header' in raw && typeof raw.header === 'string' ? raw.header : undefined,
         multiSelect,
         options,
-        ...(!multiSelect && askOptionsHavePreview(rawOptions) ? { hasPreviews: true } : {})
+        ...(!multiSelect && askOptionsHavePreview(rawOptions) ? { hasPreviews: true } : {}),
+        ...('required' in raw && raw.required === true ? { required: true } : {})
       })
     }
   }
@@ -84,7 +80,8 @@ function parseOptions(raw: unknown, multiSelect: boolean): AskOption[] {
             'description' in option && typeof option.description === 'string'
               ? option.description
               : undefined,
-          ...(preview ? { preview } : {})
+          ...(preview ? { preview } : {}),
+          ...('recommended' in option && option.recommended === true ? { recommended: true } : {})
         }
       }
       return null
@@ -97,6 +94,7 @@ for (const name of ['AskUserQuestion', 'ask_user_question', 'askUserQuestion']) 
 }
 
 QUESTION_TOOL_PARSERS.set(CODEX_ASYNC_QUESTION_TOOL, parseCodexAsyncQuestionsInput)
+QUESTION_TOOL_PARSERS.set(OMP_ASK_TOOL, parseOmpAskFormInput)
 
 function parseToolInput(toolName: string | undefined, input: unknown): AskPrompt | null {
   const parser = toolName ? QUESTION_TOOL_PARSERS.get(toolName) : undefined
@@ -131,14 +129,6 @@ export function parseAskFromToolInput(
 export function extractPendingAsk(messages: readonly NativeChatMessage[]): AskPrompt | null {
   const scan = scanPendingAsks(messages)
   return scan.blocking ?? aggregateAsyncQuestions(scan.contributors)
-}
-
-/** A structured chat's pending question from its messages: blocking ones arrive as journal
- *  prompts, so only those answered by an ordinary message are left to read here. */
-export function extractPendingMessageReplyAsk(
-  messages: readonly NativeChatMessage[]
-): AskPrompt | null {
-  return aggregateAsyncQuestions(scanPendingAsks(messages).contributors)
 }
 
 export type AsyncQuestionContributor = {
@@ -269,7 +259,8 @@ export function createPendingAskScanner(): {
     }
     if (isPendingNativeChatUserMessage(message)) {
       contributors = withoutPendingQueuedAnswers(contributors, message)
-      answerPending = contributors.length > 0
+      // A held steer may wait out a long turn: like its queue card, it leaves unquoted questions open.
+      answerPending = message.steers ? answerPending : contributors.length > 0
     }
     for (const block of message.blocks) {
       if (block.type === 'tool-call') {

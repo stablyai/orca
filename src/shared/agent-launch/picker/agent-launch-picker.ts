@@ -1,16 +1,13 @@
 import { parseExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
 import type { TextActionPickerCatalog } from './agent-launch-picker-text-action'
-import { agentPickerLaunchChoices } from './agent-launch-picker-effective-choices'
+import { codexChatPickDefaults } from './agent-launch-picker-codex-defaults'
 import { agentPickerPanelArguments } from './agent-launch-picker-arguments'
 import { agentPickerArgumentsKnown } from './agent-launch-picker-authority'
 
 import { agentPickerOptions } from './agent-launch-picker-catalog'
 import { projectAgentLaunchInputViews } from '../choices/agent-launch-profile'
 import type { AgentChoicePatch, AgentDedicatedChoices } from '../choices/agent-launch-choices'
-import {
-  reconcileAgentChoiceArgs,
-  reconcileAgentChoiceArgsDetailed
-} from '../choices/agent-choice-reconciliation'
+import { reconcileAgentChoiceArgsDetailed } from '../choices/agent-choice-reconciliation'
 import type { AgentSessionModelCatalogResult } from '../../agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../agent-session/options/model-catalog/agent-session-model-option'
 import {
@@ -20,7 +17,10 @@ import {
   type NewTabAgentMenuRow
 } from './agent-launch-picker-rows'
 import type { TuiAgent } from '../catalog/tui-agent'
-import type { AgentChatPermissionMode } from '../permissions/agent-chat-permission-mode'
+import type {
+  AgentChatPermissionChoice,
+  AgentChatPermissionMode
+} from '../permissions/agent-chat-permission-mode'
 import type { CurrentActionSelection } from '../../source-control/ai/recipes/source-control-action-selection'
 
 export type AgentPickerSurface = 'chat' | 'terminal'
@@ -30,6 +30,18 @@ export type AgentPickerModel = AgentSessionModelOption & {
   /** Listed only by a matching search, or while it is the current choice. */
   hidden?: true
 }
+export type AgentPickerKeptDefaultPermission =
+  | {
+      status: 'ready'
+      choice: AgentChatPermissionChoice
+      badgeLabel: string
+      tooltip: string
+    }
+  | {
+      status: 'unavailable'
+      label: string
+      badgeLabel: string
+    }
 export type AgentPickerEntry = {
   textGeneration?: TextActionPickerCatalog
   agent: TuiAgent
@@ -51,9 +63,15 @@ export type AgentPickerEntry = {
   worktreeId?: string
   defaultsPending?: boolean
   structuredDefaultsPending?: boolean
+  /** The workspace's chat seed could not be read: the host applies its own default, so no
+   *  listed model is shown as chosen. */
+  structuredDefaultsUnread?: boolean
   /** Chooses a setup to keep (a bot's), not a launch: these permissions in the card with
    *  the inherited one as a choice, or none where the permission is set beside the picker. */
-  keptSetup?: { permissions?: readonly AgentChatPermissionMode[]; inheritLabel?: string }
+  keptSetup?: {
+    permissions?: readonly AgentChatPermissionMode[]
+    defaultPermission?: AgentPickerKeptDefaultPermission
+  }
 }
 export type AgentPickerDraft = {
   agent: TuiAgent
@@ -81,45 +99,6 @@ export function agentPickerDraft(
   surface = entry.defaultSurface
 ): AgentPickerDraft {
   return { agent: entry.agent, surface, choices: {}, arguments: undefined }
-}
-
-export function editAgentPickerDraft(
-  draft: AgentPickerDraft,
-  patch: AgentChoicePatch
-): AgentPickerDraft {
-  const keys = new Set([
-    ...(patch.model !== undefined ? ['model'] : []),
-    ...Object.keys(patch.options ?? {})
-  ])
-  const result = reconcileAgentChoiceArgs({
-    agent: draft.agent,
-    userArgs: '',
-    choices: draft.choices,
-    mode: 'choice-edit',
-    keys,
-    patch
-  })
-  // Terminal text can clear its own flags without making its other lifted values shared choices.
-  const argumentsEdit =
-    draft.arguments === undefined
-      ? undefined
-      : reconcileAgentChoiceArgs({
-          agent: draft.agent,
-          userArgs: draft.arguments ?? '',
-          choices: agentPickerLaunchChoices({ ...draft, surface: 'terminal' }).choices,
-          mode: 'choice-edit',
-          keys,
-          patch
-        })
-  return {
-    ...draft,
-    choices: result.choices,
-    ...(argumentsEdit ? { arguments: argumentsEdit.userArgs || null } : {})
-  }
-}
-
-export function editAgentPickerArguments(draft: AgentPickerDraft, text: string): AgentPickerDraft {
-  return { ...draft, arguments: text || null }
 }
 
 export function agentPickerLaunchInputs(draft: AgentPickerDraft, entry?: AgentPickerEntry) {
@@ -173,6 +152,18 @@ export function agentPickerFreshLaunchInputs(
     // Why: choosing a control can materialize settings text without authoring Arguments.
     return agentPickerLaunchInputs({ ...draft, arguments: undefined })
   }
+  if (destination.surface === 'chat' && entry && draft.agent === 'codex' && draft.choices.model) {
+    const defaults = codexChatPickDefaults(entry, { ...draft, surface: 'chat' })
+    if (Object.keys(defaults).length) {
+      return agentPickerLaunchInputs(
+        {
+          ...draft,
+          choices: { ...draft.choices, options: { ...defaults, ...draft.choices.options } }
+        },
+        entry
+      )
+    }
+  }
   return agentPickerLaunchInputs(draft, entry)
 }
 
@@ -183,11 +174,11 @@ export function agentPickerButtonOrder(entry: AgentPickerEntry): AgentPickerSurf
   ]
 }
 
-export { type AgentPickerSetup } from './agent-launch-picker-search'
-
 export { agentPickerEffectiveChoices } from './agent-launch-picker-effective-choices'
-
-export { agentPickerSessionOptions } from '../choices/agent-launch-choices'
+export {
+  codexChatPickDefaults,
+  codexLiveSwitchDefaults
+} from './agent-launch-picker-codex-defaults'
 
 export function agentPickerEntriesFromRows(
   rows: readonly NewTabAgentMenuRow[],
@@ -223,5 +214,3 @@ export function agentPickerEntriesFromRows(
     ...entries.filter((_, index) => !ready[index])
   ]
 }
-
-export { agentPickerHydrationQueue } from './agent-launch-picker-rows'

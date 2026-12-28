@@ -1,49 +1,97 @@
-import { useLayoutEffect, useRef } from 'react'
+import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { useCallback, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
+import { shallow } from '@/store/shallow'
+import { nativeChatSlotKeys } from '../../conversation/slots/native-chat-transcript-slot-selection'
+import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import { retainMeasuredRowSizes } from './use-native-chat-kept-row-sizes'
 
 /** Compact retired measurement keys before capped-transcript churn accumulates material stale state. */
 export const MAX_RETIRED_NATIVE_CHAT_MEASUREMENTS = 512
 
-/** Drop the measurements of rows that left the transcript once enough of them pile up. */
-export function useNativeChatRetiredMeasurements({
-  itemKeys,
-  scrollRef,
-  virtualizer
-}: {
+type TranscriptKeyState = { keys: readonly string[] }
+
+function commitTranscriptKeys(state: TranscriptKeyState, keys: readonly string[]): void {
+  state.keys = keys
+}
+
+const FALLBACK_ROW_PX = 48
+
+function initialEstimator(heights: number[]): (index: number) => number {
+  return (index) => heights[index] ?? FALLBACK_ROW_PX
+}
+
+export function useNativeChatItemLayout(slots: readonly NativeChatTranscriptSlot[]): {
+  keySlots: readonly NativeChatTranscriptSlot[]
   itemKeys: readonly string[]
-  scrollRef: React.RefObject<HTMLDivElement | null>
-  virtualizer: Virtualizer<HTMLDivElement, Element>
-}): void {
-  const previousMeasurementKeysRef = useRef<ReadonlySet<string> | null>(null)
+  newKeys: readonly string[] | null
+  estimateSize: (index: number) => number
+} {
+  const keySlots = stageBesideStreamedText(slots)
+  const committed = useMemo<TranscriptKeyState>(() => ({ keys: [] }), [])
+  const newKeys = useMemo(() => {
+    const next = nativeChatSlotKeys(keySlots)
+    return shallow(committed.keys, next) ? null : next
+  }, [keySlots, committed])
+  const itemKeys = newKeys ?? committed.keys
+  // Hidden Activity trees commit without layout effects. Abandoned renders must never replace the keys.
+  useInsertionEffect(() => commitTranscriptKeys(committed, itemKeys), [itemKeys, committed])
+  // The virtualizer keeps its first options for life. Only the initial estimator needs a detached height snapshot.
+  const [initial] = useState(
+    () => new WeakMap([[slots, initialEstimator(slots.map((slot) => slot.estimatedHeight))]])
+  )
+  const estimateSize = useCallback(
+    (index: number) => slots[index]?.estimatedHeight ?? FALLBACK_ROW_PX,
+    [slots]
+  )
+  return { keySlots, itemKeys, newKeys, estimateSize: initial.get(slots) ?? estimateSize }
+}
+
+/** Drop the measurements of rows that left the transcript once enough of them pile up. */
+export function useNativeChatRetiredMeasurements(
+  itemKeys: readonly string[],
+  virtualizer: Virtualizer<HTMLDivElement, Element>,
+  transcriptKey?: string
+): void {
+  const previousTranscriptKeyRef = useRef(transcriptKey)
+  const previousMeasurementKeysRef = useRef(itemKeys)
   const retiredMeasurementCountRef = useRef(0)
   useLayoutEffect(() => {
-    const currentKeys = new Set(itemKeys)
     const previousKeys = previousMeasurementKeysRef.current
-    previousMeasurementKeysRef.current = currentKeys
-    if (previousKeys !== null) {
-      for (const key of previousKeys) {
-        if (!currentKeys.has(key)) {
-          retiredMeasurementCountRef.current += 1
+    previousMeasurementKeysRef.current = itemKeys
+    if (previousTranscriptKeyRef.current !== transcriptKey) {
+      previousTranscriptKeyRef.current = transcriptKey
+      retiredMeasurementCountRef.current = 0
+      return
+    }
+    // Appends retire no rows and need no full-transcript set.
+    if (previousKeys === itemKeys || previousKeys.every((key, index) => itemKeys[index] === key)) {
+      return
+    }
+    const currentKeys = new Set(itemKeys)
+    const retired = new Set<string>()
+    for (const key of previousKeys) {
+      if (!currentKeys.has(key)) {
+        retired.add(key)
+        if (
+          retired.size + retiredMeasurementCountRef.current >=
+          MAX_RETIRED_NATIVE_CHAT_MEASUREMENTS
+        ) {
+          break
         }
       }
     }
+    retiredMeasurementCountRef.current += retired.size
     if (retiredMeasurementCountRef.current < MAX_RETIRED_NATIVE_CHAT_MEASUREMENTS) {
       return
     }
 
-    const retainedMeasurements = virtualizer
-      .takeSnapshot()
-      .filter((item) => typeof item.key === 'string' && currentKeys.has(item.key))
-    const scrollTop = scrollRef.current?.scrollTop
-    virtualizer.measure()
-    // Materialize the estimate-only layout before restoring retained sizes.
-    virtualizer.getTotalSize()
-    for (const item of retainedMeasurements) {
-      virtualizer.resizeItem(item.index, item.size)
+    for (const key of virtualizer.itemSizeCache.keys()) {
+      if (typeof key !== 'string' || !currentKeys.has(key)) {
+        virtualizer.itemSizeCache.delete(key)
+      }
     }
-    if (scrollTop !== undefined) {
-      virtualizer.scrollToOffset(scrollTop)
-    }
+    retainMeasuredRowSizes(virtualizer, currentKeys)
     retiredMeasurementCountRef.current = 0
-  }, [itemKeys, scrollRef, virtualizer])
+  }, [itemKeys, transcriptKey, virtualizer])
 }

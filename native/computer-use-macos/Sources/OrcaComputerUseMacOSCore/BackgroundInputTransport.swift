@@ -136,7 +136,7 @@ public enum BackgroundInputTransport {
                 // which fires the app's own did-become-active code (Slack, for one, marks messages read).
                 return isChromiumNode(current) ? .other : .webKitContent
             }
-            if role == kAXWindowRole as String { return .other }
+            if AccessibilityWindowRole.isWindow(current, role: role) { return .other }
             guard let next = parent(of: current) else { return .other }
             current = next
         }
@@ -152,17 +152,23 @@ public enum BackgroundInputTransport {
             // Why: a hung app answers each read only after the messaging timeout; the action that follows reports it.
             guard AXUIElementCopyAttributeValue(node, kAXRoleAttribute as CFString, &roleValue) != .cannotComplete else { break }
             let role = roleValue as? String
-            // Why: only a button's labels and a combobox's page matter, so other presses cost one read per node.
-            chain.append(ForegroundEffect.Node(
-                role: role,
-                labels: role == kAXButtonRole as String
-                    ? [stringAttribute(node, kAXTitleAttribute as String), stringAttribute(node, kAXDescriptionAttribute as String)]
-                    : [],
-                inWebContent: role == kAXComboBoxRole as String && isInWebArea(node)
-            ))
+            chain.append(pressNode(role: role, inWebContent: role == kAXComboBoxRole as String && isInWebArea(node)) {
+                stringAttribute(node, $0)
+            })
             current = chain.count < 2 ? parent(of: node) : nil
         }
         return chain
+    }
+
+    static func pressNode(role: String?, inWebContent: Bool, attribute: (String) -> String?) -> ForegroundEffect.Node {
+        guard role == kAXButtonRole as String else {
+            return ForegroundEffect.Node(role: role, inWebContent: inWebContent)
+        }
+        let labels = [attribute(kAXTitleAttribute as String), attribute(kAXDescriptionAttribute as String)]
+        // Only a potential dialog needs the extra synchronous read for the sortable exemption.
+        let description = labels.contains(where: ForegroundEffect.endsInEllipsis)
+            ? attribute(kAXRoleDescriptionAttribute as String) : nil
+        return ForegroundEffect.Node(role: role, roleDescription: description, labels: labels)
     }
 
     private static func isInWebArea(_ element: AXUIElement) -> Bool {
@@ -171,7 +177,7 @@ public enum BackgroundInputTransport {
             guard let node = current else { return false }
             let role = stringAttribute(node, kAXRoleAttribute as String)
             if role == "AXWebArea" { return true }
-            if role == kAXWindowRole as String { return false }
+            if AccessibilityWindowRole.isWindow(node, role: role) { return false }
             current = parent(of: node)
         }
         return false

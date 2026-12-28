@@ -19,6 +19,8 @@ type UseTerminalPaneSplitActionsDeps = {
   worktreeId: string
   fallbackCwd: string
   resolveMenuPane: () => ManagedPane | null
+  expandedPaneIdRef: React.RefObject<number | null>
+  toggleExpandPane: (paneId: number) => void
 }
 
 type TerminalPaneSplitActions = {
@@ -34,7 +36,9 @@ export function useTerminalPaneSplitActions({
   tabId,
   worktreeId,
   fallbackCwd,
-  resolveMenuPane
+  resolveMenuPane,
+  expandedPaneIdRef,
+  toggleExpandPane
 }: UseTerminalPaneSplitActionsDeps): TerminalPaneSplitActions {
   const splitWithInheritedCwd = useCallback(
     (
@@ -45,6 +49,11 @@ export function useTerminalPaneSplitActions({
       const manager = managerRef.current
       if (!pane || !manager) {
         return
+      }
+      // Splitting exits the expanded view so the new pane is visible, like the keyboard split.
+      const expandedPaneId = expandedPaneIdRef.current
+      if (expandedPaneId !== null) {
+        toggleExpandPane(expandedPaneId)
       }
       splitTerminalPaneWithInheritedCwd({
         worktreeId,
@@ -59,7 +68,17 @@ export function useTerminalPaneSplitActions({
         source
       })
     },
-    [fallbackCwd, managerRef, paneCwdRef, paneTransportsRef, resolveMenuPane, tabId, worktreeId]
+    [
+      expandedPaneIdRef,
+      fallbackCwd,
+      managerRef,
+      paneCwdRef,
+      paneTransportsRef,
+      resolveMenuPane,
+      tabId,
+      toggleExpandPane,
+      worktreeId
+    ]
   )
 
   const onSplitRight = (): void => splitWithInheritedCwd('vertical')

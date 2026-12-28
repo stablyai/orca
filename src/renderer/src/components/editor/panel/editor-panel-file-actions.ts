@@ -25,9 +25,21 @@ export function editorPanelFileActions(
       },
       editorViewPlacement(useAppStore.getState(), file, viewStateId)
     )
-    if (preferredMarkdownViewMode) {
-      setEditorViewMode(openedFileId, 'edit')
-      setMarkdownViewMode(openedFileId, preferredMarkdownViewMode)
+    if (!preferredMarkdownViewMode) {
+      return
+    }
+    const setView = (fileId: string) => {
+      setEditorViewMode(fileId, 'edit')
+      setMarkdownViewMode(fileId, preferredMarkdownViewMode)
+    }
+    if (typeof openedFileId === 'string') {
+      setView(openedFileId)
+    } else {
+      void openedFileId.then((id) => {
+        if (id) {
+          setView(id)
+        }
+      })
     }
   }
   const handleOpenMarkdownPreview = (): void => {
