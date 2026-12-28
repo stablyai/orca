@@ -142,6 +142,7 @@
   --color-agent-question: var(--agent-question);
   --color-agent-working: var(--agent-working);
   --color-agent-working-text: var(--agent-working-text);
+  --color-agent-done: var(--agent-done);
   --color-agent-question-text: var(--agent-question-text);
   --color-question-card-border: var(--question-card-border);
   --color-question-option-border: var(--question-option-border);
@@ -423,6 +424,8 @@
   --agent-working: var(--color-yellow-500);
   /* High-contrast amber ink for thin working/monitoring glyphs on light/dark cards. */
   --agent-working-text: var(--color-amber-700);
+  /* A finished result nobody has opened, in both themes. */
+  --agent-done: var(--color-emerald-500);
   /* Legible weight for text/glyphs on a tinted --agent-question surface. */
   --agent-question-text: var(--color-orange-700);
   /* Answer card edge and the outline shared by its option tiles, badges, answer field and Skip. */
@@ -2054,6 +2057,55 @@ body[data-modal-overlay-open]
   border-top-right-radius: 0;
 }
 
+[data-unified-sidebar] .native-chat-appearance {
+  --chat-composer-border-mix: 17%;
+}
+
+.dark [data-unified-sidebar] .native-chat-appearance {
+  --chat-faint-mix: 87%;
+  --chat-hint-mix: 74%;
+  --chat-composer-mix: 11%;
+  --chat-composer-border-mix: 14%;
+}
+
+/* Corner radii a pane's focus flash follows (.unified-pane-focus-rim-flash); a bordered card clips at its inner radius. */
+[data-unified-sidebar] [data-workspace-shell-content] {
+  --pane-rim-card-radius: calc(var(--shell-card-radius) - 1px);
+  --pane-rim-card-radius-top: 0px;
+  --pane-rim-card-radius-right: var(--pane-rim-card-radius);
+
+  &[data-shell-card-below-header] {
+    --pane-rim-card-radius: var(--shell-card-radius);
+    --pane-rim-card-radius-top: var(--shell-card-radius);
+  }
+
+  &[data-shell-card-right-connected] {
+    --pane-rim-card-radius-right: 0px;
+  }
+
+  .tab-group-canvas[data-has-top-banner] ~ * {
+    --pane-rim-card-radius-top: 0px;
+  }
+
+  [data-retained-pane-host] {
+    &[data-edge-top][data-edge-left] {
+      --pane-rim-top-left: var(--pane-rim-card-radius-top);
+    }
+
+    &[data-edge-top][data-edge-right] {
+      --pane-rim-top-right: min(var(--pane-rim-card-radius-top), var(--pane-rim-card-radius-right));
+    }
+
+    &[data-edge-bottom][data-edge-left] {
+      --pane-rim-bottom-left: var(--pane-rim-card-radius);
+    }
+
+    &[data-edge-bottom][data-edge-right] {
+      --pane-rim-bottom-right: var(--pane-rim-card-radius-right);
+    }
+  }
+}
+
 /* Without the status bar below, keep a bottom frame band so the rounded bottom corners stay framed.
    Driven by React data attributes rather than root :has() selectors so DOM edits inside panes never trigger shell-wide invalidation. */
 .app-shell-frame[data-shell-card][data-shell-card-no-status-bar]
@@ -3527,6 +3579,56 @@ html.native-shell body > .status-bar-change-notice-card {
   background: var(
     --worktree-sidebar-active,
     color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, transparent)
+  );
+  box-shadow: none;
+}
+
+/* Unified thread rows: stronger hover/active lift with a whisper border so hovered cards light up clearly. */
+.worktree-sidebar-card-hover[data-worktree-card-v2][data-thread-row-card]:not(
+    [data-worktree-card-selected]
+  ):not([data-worktree-card-active]):is(:hover, [data-thread-row-lit]),
+[data-thread-hover-trigger][data-state='open']
+  .worktree-sidebar-card-hover[data-worktree-card-v2][data-thread-row-card]:not(
+    [data-worktree-card-selected]
+  ):not([data-worktree-card-active]) {
+  border-color: color-mix(in srgb, var(--worktree-sidebar-foreground) 6%, transparent);
+  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 6%, transparent);
+}
+
+.dark
+  .worktree-sidebar-card-hover[data-worktree-card-v2][data-thread-row-card]:not(
+    [data-worktree-card-selected]
+  ):not([data-worktree-card-active]):is(:hover, [data-thread-row-lit]),
+.dark
+  [data-thread-hover-trigger][data-state='open']
+  .worktree-sidebar-card-hover[data-worktree-card-v2][data-thread-row-card]:not(
+    [data-worktree-card-selected]
+  ):not([data-worktree-card-active]) {
+  border-color: color-mix(in srgb, var(--worktree-sidebar-foreground) 5%, transparent);
+  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 7.5%, transparent);
+}
+
+[data-worktree-card-surface][data-worktree-card-v2][data-thread-row-card][data-worktree-card-active='primary'] {
+  border-color: var(
+    --worktree-sidebar-active-border,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 12%, transparent)
+  );
+  background: var(
+    --worktree-sidebar-active,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, transparent)
+  );
+  box-shadow: none;
+}
+
+.dark
+  [data-worktree-card-surface][data-worktree-card-v2][data-thread-row-card][data-worktree-card-active='primary'] {
+  border-color: var(
+    --worktree-sidebar-active-border,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 8%, transparent)
+  );
+  background: var(
+    --worktree-sidebar-active,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 10.5%, transparent)
   );
   box-shadow: none;
 }
