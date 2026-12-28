@@ -307,21 +307,35 @@ function collectDisplacedCommandHookTrust(
   const trust = new CodexHookTrustEntryMap(readHookTrustContent(existingToml))
   const promotedKeys = new Set(promotions.map(computeTrustKey))
   const hashesBefore = getTrustedSystemHookHashesByEvent(systemHooksPath, trust)
+  const disabledHashes = new Set<string>()
+  for (const [key, state] of trust) {
+    const sourcePath = parseTrustKey(key)?.sourcePath
+    if (
+      state.enabled === false &&
+      state.trustedHash &&
+      sourcePath &&
+      codexHookSourcePathsEqual(sourcePath, systemHooksPath)
+    ) {
+      disabledHashes.add(state.trustedHash)
+    }
+  }
   let intact: (CodexTrustEntry & { trustedHash: string })[] = []
   for (const eventLabel of new Set(promotions.map((promotion) => promotion.eventLabel))) {
     const eventName = CODEX_EVENT_NAME_BY_LABEL[eventLabel]
-    for (const entry of listSystemUserHookEntries(
+    const entries = listSystemUserHookEntries(
       systemHooksPath,
       systemHooks,
       eventName,
       (hook) => !isManagedCommand(hook.command) && !codexHashDiffersFromOrcaHash(hook, eventLabel)
-    )) {
-      if (entry.command === undefined || promotedKeys.has(computeTrustKey(entry))) {
+    ).filter((entry) => entry.command !== undefined)
+    for (const [hash, [entry, ...duplicates]] of Map.groupBy(entries, computeTrustedHash)) {
+      if (!entry || duplicates.length > 0 || promotedKeys.has(computeTrustKey(entry))) {
         continue
       }
       const state = resolveTrustedSystemHookState(entry, trust, hashesBefore)
       // Any other hash belongs to different content, so the hook is not approved.
-      if (state?.trustedHash === computeTrustedHash(entry)) {
+      // A hash cannot tell which identical copy was disabled, so mixed copies are not moved.
+      if (state?.trustedHash === hash && !(state.enabled && disabledHashes.has(hash))) {
         intact.push({ ...entry, ...state })
       }
     }

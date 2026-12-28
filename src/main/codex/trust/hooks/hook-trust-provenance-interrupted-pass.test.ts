@@ -250,6 +250,32 @@ describe.each([
     }
   })
 
+  it('never writes a disabled copy of a moved duplicate hook as enabled', () => {
+    const systemToml = join(systemHome(), 'config.toml')
+    writeSystemSessionStart(['x', 'y', 'r', 'r'].map(commandGroup))
+    upsertHookTrustEntries(
+      systemToml,
+      ['x', 'y', 'r', 'r'].map((command, groupIndex) =>
+        sessionStartApproval(systemHome(), groupIndex, command, groupIndex !== 3)
+      )
+    )
+    runPass(runtimeHome())
+
+    writeSystemSessionStart(['r', 'r', 's'].map(commandGroup))
+    runPass(runtimeHome())
+    // The runtime home mirrors both copies of r as one hook.
+    approveSessionStartInRuntime(1, 's')
+    runPass(runtimeHome())
+
+    const trust = readHookTrustEntries(systemToml)
+    const stateAt = (groupIndex: number) =>
+      trust.get(`${join(systemHome(), 'hooks.json')}:session_start:${groupIndex}:0`)
+    expect(stateAt(2)).toEqual({ trustedHash: sessionStartHash('s'), enabled: true })
+    expect(
+      [...trust.values()].filter((state) => state.trustedHash === sessionStartHash('r'))
+    ).toEqual([{ trustedHash: sessionStartHash('r'), enabled: false }])
+  })
+
   it('keeps the hash Codex stored for a hook with a field missing from the Orca hash', () => {
     const codexHash = 'sha256:codex-computed'
     const systemToml = join(systemHome(), 'config.toml')
