@@ -5,14 +5,14 @@ import {
   AgentActivityOrchestrationParams,
   AgentActivitySetReadParams,
   type AgentActivityOrchestrationResult
-} from '../../../../../shared/rpc-contract/agent-activity/agent-activity-params'
+} from '#shared/rpc-contract/agent-activity/agent-activity-params'
 import {
   AGENT_ACTIVITY_MARK_METHOD,
   AGENT_ACTIVITY_MARKS_METHOD,
   AgentActivityMarkParams,
   AgentActivityMarksParams,
   type AgentActivityMarksResult
-} from '../../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
+} from '#shared/rpc-contract/agent-activity/agent-activity-marks-params'
 import { activityMarkRegistryForStore } from '../../../client/activity-marks/activity-mark-registry'
 import { teammateActivityMarkRegistry } from '../../../client/activity-marks/teammate-activity-marks'
 import type { RpcCallerScope } from '../../callers/rpc-caller-scope'
@@ -20,13 +20,13 @@ import { ownsHostReadMarks } from '../../../../bots/team-share/teammate-rules'
 import type {
   ActivityMarkPatch,
   ActivityMarks
-} from '../../../../../shared/agent-status/activity-marks/activity-mark-patch'
+} from '#shared/agent-status/activity-marks/activity-mark-patch'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
-import type { AgentPaneActivityChange } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import type { AgentPaneActivityChange } from '#shared/agent-status/presentation/agent-list-status'
 import {
   agentAttentionTurnAt,
   type AgentAttentionTurn
-} from '../../../../../shared/agent-status/presentation/agent-turn-unread'
+} from '#shared/agent-status/presentation/agent-turn-unread'
 
 function activityMarksRegistry(runtime: { requireStore: () => RuntimeStore }) {
   try {
@@ -75,7 +75,7 @@ async function applyOrMarkWithoutWindow(
   context: Parameters<typeof callerActivityMarks>[0] & {
     runtime: {
       applyAgentPaneActivity: (change: AgentPaneActivityChange) => Promise<void>
-      agentList: { noteFallback: (patch: ActivityMarkPatch) => void }
+      parts: { events: { agentList: { noteFallback: (patch: ActivityMarkPatch) => void } } }
     }
   },
   change: AgentPaneActivityChange,
@@ -108,7 +108,7 @@ async function applyOrMarkWithoutWindow(
     }
     registry.apply(patch)
     // The window's verdicts predate this: worktree.ps shows it over them until the window publishes these panes.
-    runtime.agentList.noteFallback(patch)
+    runtime.parts.events.agentList.noteFallback(patch)
   }
 }
 
@@ -286,6 +286,6 @@ export const AGENT_ACTIVITY_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: AgentActivityOrchestrationParams,
     handler: async (params, { runtime }): Promise<AgentActivityOrchestrationResult> =>
-      runtime.readAgentOrchestrationSince(params.sinceRevision)
+      runtime.parts.crew.readAgentOrchestrationSince(params.sinceRevision)
   })
 ]

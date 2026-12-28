@@ -9,6 +9,14 @@ import {
 } from '@/components/ui/select'
 import { SKILL_INSTALL_CAPABILITY } from '../../../../../shared/skills/capabilities/skill-install-capability'
 import type { SkillInstallProviderId } from '../../../../../shared/skills/installation/skill-install-providers'
+import {
+  isWslHostRuntimeEnvironment,
+  type PublicKnownRuntimeEnvironment
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { useWslHostsSettingOn } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { findWslHostForDistro } from '../../wsl-move/wsl-move-scope-rows'
+import { SkillInstallHostBlockNotice } from './SkillInstallHostBlockNotice'
+import type { SkillInstallHostBlock } from './use-skill-install-host-block'
 import { SkillInstallAgentPicker } from './SkillInstallAgentPicker'
 import { SkillInstallWorkspaceCombobox } from './SkillInstallWorkspaceCombobox'
 import type { SkillInstallWorkspaceChoice } from './skill-install-workspace-choices'
@@ -25,8 +33,10 @@ export function SkillInstallTargetFields(props: {
   onWorkspaceChange(value: string): void
   executionTarget: { kind: 'wsl'; distro: string } | null
   onExecutionTargetChange(value: { kind: 'wsl'; distro: string } | null): void
-  runtimeEnvironments: readonly { id: string; name: string }[]
+  runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[]
   runtimeStatus: ReadonlyMap<string, { status: { capabilities?: string[] } | null }>
+  hostBlock: SkillInstallHostBlock | null
+  onLeave(): void
   workspaceChoices: readonly SkillInstallWorkspaceChoice[]
   requiredCapability?: string
   providers: ReadonlySet<SkillInstallProviderId>
@@ -40,8 +50,15 @@ export function SkillInstallTargetFields(props: {
     distros: string[]
   } | null>(null)
   const fieldId = useId()
+  const wslHostsOn = useWslHostsSettingOn()
+  const isWslHost = props.runtimeEnvironments.some(
+    (entry) => entry.id === props.environmentId && isWslHostRuntimeEnvironment(entry)
+  )
 
   useEffect(() => {
+    if (isWslHost) {
+      return
+    }
     let active = true
     const environmentId = props.environmentId
     void window.api.skills
@@ -59,10 +76,25 @@ export function SkillInstallTargetFields(props: {
     return () => {
       active = false
     }
-  }, [props.environmentId])
+  }, [props.environmentId, isWslHost])
 
   const wslDistros =
     loadedWslDistros?.environmentId === props.environmentId ? loadedWslDistros.distros : []
+
+  const machineOptions = skillInstallMachineOptions(props, t)
+  const changeEnvironment = (value: string): void => {
+    props.onEnvironmentChange(value)
+    props.onWorkspaceChange('')
+    props.onExecutionTargetChange(null)
+  }
+  /** A distro with its own host is installed through that host, which then manages the skill. */
+  const hostOfDistro = (distro: string): HostComboboxOption | undefined => {
+    const host =
+      wslHostsOn && props.environmentId === 'local'
+        ? props.runtimeEnvironments.find((entry) => findWslHostForDistro([entry], distro))
+        : undefined
+    return machineOptions.find((option) => option.id === host?.id)
+  }
 
   return (
     <>
@@ -74,12 +106,8 @@ export function SkillInstallTargetFields(props: {
           <HostCombobox
             id={`${fieldId}-machine`}
             value={props.environmentId}
-            onChange={(value) => {
-              props.onEnvironmentChange(value)
-              props.onWorkspaceChange('')
-              props.onExecutionTargetChange(null)
-            }}
-            options={skillInstallMachineOptions(props, t)}
+            onChange={changeEnvironment}
+            options={machineOptions}
             className="min-w-0"
           />
         </div>
@@ -105,6 +133,9 @@ export function SkillInstallTargetFields(props: {
           </Select>
         </div>
       </section>
+      {props.hostBlock ? (
+        <SkillInstallHostBlockNotice block={props.hostBlock} onLeave={props.onLeave} />
+      ) : null}
 
       {props.scope === 'global' && wslDistros.length > 0 ? (
         <section className="space-y-2">
@@ -116,11 +147,16 @@ export function SkillInstallTargetFields(props: {
           </Label>
           <Select
             value={props.executionTarget?.distro ?? 'host'}
-            onValueChange={(value) =>
-              props.onExecutionTargetChange(
-                value === 'host' ? null : { kind: 'wsl', distro: value }
-              )
-            }
+            onValueChange={(value) => {
+              const host = hostOfDistro(value)
+              if (host) {
+                changeEnvironment(host.id)
+              } else {
+                props.onExecutionTargetChange(
+                  value === 'host' ? null : { kind: 'wsl', distro: value }
+                )
+              }
+            }}
           >
             <SelectTrigger id={`${fieldId}-execution`} className="w-full min-w-0">
               <SelectValue />
@@ -132,12 +168,24 @@ export function SkillInstallTargetFields(props: {
                   'Host operating system'
                 )}
               </SelectItem>
-              {wslDistros.map((distro) => (
-                <SelectItem key={distro} value={distro}>
-                  {t('auto.components.skills.SkillInstallTargetFields.0c10a406fb', 'WSL ·')}{' '}
-                  {distro}
-                </SelectItem>
-              ))}
+              {wslDistros.map((distro) => {
+                const host = hostOfDistro(distro)
+                return host ? (
+                  <SelectItem key={distro} value={distro} disabled={host.disabled}>
+                    {t(
+                      'auto.components.skills.SkillInstallTargetFields.wslHost',
+                      '{{distro}} host',
+                      { distro }
+                    )}{' '}
+                    {host.detail}
+                  </SelectItem>
+                ) : (
+                  <SelectItem key={distro} value={distro}>
+                    {t('auto.components.skills.SkillInstallTargetFields.0c10a406fb', 'WSL ·')}{' '}
+                    {distro}
+                  </SelectItem>
+                )
+              })}
             </SelectContent>
           </Select>
         </section>

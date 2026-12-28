@@ -6,6 +6,7 @@ import type {
   BrowserCookieSetResult,
   BrowserGeolocationResult,
   BrowserInterceptDisableResult,
+  BrowserInterceptListResult,
   BrowserInterceptEnableResult,
   BrowserViewportResetResult,
   BrowserViewportResult
@@ -138,7 +139,9 @@ export class RuntimeBrowserNetwork {
       .interceptDisable(target.worktreeId, target.browserPageId)
   }
 
-  async browserInterceptList(params: BrowserCommandTargetParams): Promise<{ requests: unknown[] }> {
+  async browserInterceptList(
+    params: BrowserCommandTargetParams
+  ): Promise<BrowserInterceptListResult> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     return this.targets
       .requireAgentBrowserBridge()

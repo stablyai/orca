@@ -12,6 +12,10 @@ import {
   stampQuestionTakes
 } from '../../../../../orchestration/db/messages/mail-taker'
 import { noteQuestionEdge } from '../../../../../orchestration/db/messages/question-edges'
+import {
+  clearInferredQuestionLink,
+  isQuestionLinkInferred
+} from '../../../../../orchestration/db/questions/inferred-question-link'
 import { botRequestRecord } from '../../messaging/bot-request-record'
 import { getRemoteOwnedQuestion } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { botRequestSenderName } from '../../../../../../bots/requests/bot-request-view'
@@ -32,24 +36,47 @@ export function prepareWorkerQuestionLink(
   caller: OrchestrationCallerIdentity | null,
   followUpOf?: string
 ) {
+  const open = params.forQuestion === undefined ? findOpenQuestion(db, caller) : undefined
+  const questionInferred =
+    open?.onlyBotQuestion === true &&
+    params.on === undefined &&
+    ![params.retryOf, followUpOf].some((earlier) => earlier && keepsNamedQuestion(db, earlier))
+  const forQuestion = questionInferred ? open.id : params.forQuestion
   const questionLink =
-    params.forQuestion !== undefined
-      ? linkWorkerToQuestion(db, params.forQuestion, caller, params.on !== undefined)
+    forQuestion !== undefined
+      ? linkWorkerToQuestion(db, forQuestion, caller, params.on !== undefined)
       : undefined
-  const linkedParams =
-    questionLink && !questionLink.linked ? { ...params, forQuestion: undefined } : params
-  const open =
-    params.forQuestion === undefined ? findOpenQuestionForReminder(db, caller) : undefined
+  const linkedParams = {
+    ...params,
+    forQuestion: questionLink?.linked ? forQuestion : undefined,
+    questionInferred
+  }
   return {
     linkedParams,
     withLink: <T>(started: T): T => {
       const reminder =
-        open && isQuestionOpen(db, open.id)
+        open && !questionLink && isQuestionOpen(db, open.id)
           ? formatOpenQuestionReminder(open, followUpReminderDispatchId(followUpOf, started))
           : undefined
       return withOpenQuestion(reminder, withQuestionLink(questionLink, started))
     }
   }
+}
+
+/** A retry or follow-up keeps the unanswered question an agent named for its earlier start. */
+function keepsNamedQuestion(db: OrchestrationDb, dispatchId: string): boolean {
+  const question = db.dispatches.getDispatchContextById(dispatchId)?.for_message_id
+  if (!question || isQuestionLinkInferred(db, dispatchId)) {
+    return false
+  }
+  return db.botRequests.getBotRequest(question)
+    ? db.botRequestOutcomes.getBotRequestOutcome(question) === null
+    : db.db
+        .prepare(
+          `SELECT 1 FROM question_threads WHERE message_id = ?1 AND status = 'pending'
+           UNION ALL SELECT 1 FROM remote_owned_questions WHERE message_id = ?1 AND ended IS NULL`
+        )
+        .get(question) !== undefined
 }
 
 function followUpReminderDispatchId(
@@ -179,8 +206,8 @@ function isQuestionOpen(db: OrchestrationDb, messageId: string): boolean {
 }
 
 /** Links an active Dispatch to a question (`send --to dispatch:<id> --for <id>`), using the same
- *  rules as `worker-start --for`, never overwriting a link to another open question, and firing
- *  the same dispatch edge so the reconciler re-decides. */
+ *  rules as `worker-start --for`, never overwriting a link someone made to another open question,
+ *  and firing the same dispatch edge so the reconciler re-decides. */
 export function linkActiveDispatchToQuestion(
   db: OrchestrationDb,
   dispatchId: string,
@@ -196,17 +223,23 @@ export function linkActiveDispatchToQuestion(
     return { question, linked: false, why: `Dispatch ${dispatchId} is no longer active` }
   }
   const existing = dispatch.for_message_id
-  if (existing !== null && existing !== question && isQuestionOpen(db, existing)) {
+  const replaced = existing !== null && existing !== question ? existing : null
+  if (
+    replaced !== null &&
+    isQuestionOpen(db, replaced) &&
+    !isQuestionLinkInferred(db, dispatchId)
+  ) {
     return {
       question,
       linked: false,
-      why: `Dispatch ${dispatchId} is already tied to open question ${existing}; start a new worker for ${question}`
+      why: `Dispatch ${dispatchId} is already tied to open question ${replaced}; start a new worker for ${question}`
     }
   }
   const outcome = link.take ? link.take(true) : { question, linked: true as const }
   if (!outcome.linked) {
     return outcome
   }
+  clearInferredQuestionLink(db, dispatchId)
   const changes = db.db
     .prepare(
       `UPDATE dispatch_contexts SET for_message_id = ?
@@ -216,7 +249,7 @@ export function linkActiveDispatchToQuestion(
   if (changes !== 1) {
     return { question, linked: false, why: `Dispatch ${dispatchId} is no longer active` }
   }
-  noteQuestionEdge({ kind: 'dispatch', id: dispatchId })
+  noteQuestionEdge({ kind: 'dispatch', id: dispatchId, leftQuestion: replaced ?? undefined })
   return outcome
 }
 
@@ -232,44 +265,45 @@ export function withQuestionLink<T>(link: WorkerQuestionLink | undefined, starte
   return { ...started, forQuestion }
 }
 
-/** For a start without `--for`: the newest question the caller took and hasn't answered, so it can
- *  link the worker to it. A caller with no open question gets nothing. */
-function findOpenQuestionForReminder(
+/** For a start without `--for`: the newest question the caller took and hasn't answered. A lone
+ *  question from a bot is taken as what the worker is for; otherwise the caller is reminded. */
+function findOpenQuestion(
   db: OrchestrationDb,
   caller: OrchestrationCallerIdentity | null
-): { id: string; asker: string } | undefined {
+): { id: string; asker: string; onlyBotQuestion: boolean } | undefined {
   const own = caller ? ownTakerKeys(caller) : []
   if (own.length === 0) {
     return undefined
   }
   const takers = own.map(() => '?').join(',')
-  const id = db.db
+  const newest = db.db
     .prepare(
-      `SELECT id FROM messages WHERE id IN (
+      `SELECT id, from_handle, COALESCE(
+         (SELECT dispatch_id FROM question_threads WHERE message_id = messages.id),
+         (SELECT dispatch_id FROM remote_owned_questions WHERE message_id = messages.id)
+       ) AS worker FROM messages WHERE id IN (
          SELECT message_id FROM bot_requests WHERE awaiting = 1 AND taken_by IN (${takers})
          UNION SELECT message_id FROM question_threads WHERE awaiting = 1 AND taken_by IN (${takers})
          UNION SELECT message_id FROM remote_owned_questions
          WHERE awaiting = 1 AND taken_by IN (${takers})
-       ) ORDER BY sequence DESC LIMIT 1`
+       ) ORDER BY sequence DESC LIMIT 2`
     )
-    .get(...own, ...own, ...own)?.id
+    .all(...own, ...own, ...own)
+  const { id, from_handle: from, worker } = newest[0] ?? {}
   if (typeof id !== 'string') {
     return undefined
   }
   const record = botRequestRecord(db, id)
-  const worker = record
-    ? undefined
-    : (db.questions.getQuestionRaw(id)?.dispatch_id ?? getRemoteOwnedQuestion(db, id)?.dispatch_id)
-  // Only the sender column: the row's body and payload can be large.
-  const from = record
-    ? db.db.prepare('SELECT from_handle FROM messages WHERE id = ?').get(id)?.from_handle
-    : undefined
   const asker = record
     ? botRequestSenderName(record, typeof from === 'string' ? from : '')
-    : worker
+    : typeof worker === 'string'
       ? `your worker on Dispatch ${worker}`
       : 'another agent'
-  return { id, asker }
+  return {
+    id,
+    asker,
+    onlyBotQuestion: newest.length === 1 && db.botRequests.getBotRequest(id)?.purpose === 'question'
+  }
 }
 
 function formatOpenQuestionReminder(

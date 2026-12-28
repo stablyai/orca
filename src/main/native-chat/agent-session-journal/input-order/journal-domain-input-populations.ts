@@ -1,11 +1,11 @@
 import type {
   AgentJournalSubmission,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { journalDomainSubmission } from '../status/journal-domain-status-inputs'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 
 const PAGE = 128
 

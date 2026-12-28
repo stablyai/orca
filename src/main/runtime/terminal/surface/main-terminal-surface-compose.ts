@@ -3,7 +3,7 @@
 import type {
   RuntimeSyncedTab,
   RuntimeSyncWindowGraph
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   terminalHoldsPane,
   type BoundTerminal,

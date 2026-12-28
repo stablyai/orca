@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   createDatabase,
   createRuntime,
@@ -12,7 +12,7 @@ import {
   temporaryDirectories,
   WORKTREE_ID
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
-import * as stablePaneIds from '../../../../shared/workspace-layout/stable-pane-id'
+import * as stablePaneIds from '#shared/workspace-layout/stable-pane-id'
 import { closeTabFirst } from '../layout/bind-first-pane.test-fixture'
 
 afterEach(() => {
@@ -39,7 +39,9 @@ it('keeps the 128 ordinary archive cap when a graph drops a sleeper without a PT
       paneSleep: { ptyId: PTY_ID }
     } as AgentStatusIpcPayload)
     const finishStop = runtime.intentionalPtyStops.mark(PTY_ID, 'reversible', 'mailbox-incarnation')
-    await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { providerExitObserved: true })
+    await runtime.parts.exits.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', {
+      providerExitObserved: true
+    })
     finishStop(true)
     await runtime.parts.graph.syncWindowGraph(1, {
       tabs: [
@@ -60,8 +62,8 @@ it('keeps the 128 ordinary archive cap when a graph drops a sleeper without a PT
     const ended = Array.from({ length: 128 }, (_, index) => `ended-${index}`)
     for (const [index, id] of ended.entries()) {
       vi.setSystemTime(index + 2)
-      runtime.registerPty(id, WORKTREE_ID, null)
-      await runtime.onPtyExit(id, 0, undefined, { providerExitObserved: true })
+      runtime.parts.registry.registerPty(id, WORKTREE_ID, null)
+      await runtime.parts.exits.onPtyExit(id, 0, undefined, { providerExitObserved: true })
     }
     function knownExited(id: string): boolean {
       let exited = false
@@ -81,14 +83,14 @@ it('keeps the 128 ordinary archive cap when a graph drops a sleeper without a PT
     const floating = `id:${FLOATING_TERMINAL_WORKTREE_ID}`
     const lookups = vi.spyOn(stablePaneIds, 'parsePaneKey')
     for (let sweep = 0; sweep < 5; sweep++) {
-      await runtime.listTerminals(floating)
+      await runtime.parts.queries.listTerminals(floating)
     }
     const unchangedLookups = lookups.mock.calls.filter(([key]) => key === PANE_KEY).length
     lookups.mockRestore()
 
     closeTabFirst(runtime, { worktreeId: WORKTREE_ID, tabId: TAB_ID })
     await runtime.parts.graph.syncWindowGraph(1, { tabs: [], leaves: [] })
-    await runtime.listTerminals(floating)
+    await runtime.parts.queries.listTerminals(floating)
     expect(knownExited(PTY_ID)).toBe(false)
     expect(ended.filter(knownExited)).toHaveLength(128)
     expect(unchangedLookups).toBe(0)

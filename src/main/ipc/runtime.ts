@@ -34,7 +34,7 @@ import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbo
 
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   warmBundledMobileWebBundle()
-  const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime)
+  const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime.parts.views)
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
   const trackedSenderWindowIds = new Set<number>()
   const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime)
@@ -94,7 +94,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         publishMobileProjectSections(graph.projectSectionCatalog, window.id)
       ) {
         // Why: phones re-read on main's reposChanged before this publish landed (#37067); every client version handles reposChanged.
-        runtime.notifyReposChangedForRemoteClients()
+        runtime.parts.events.notifyReposChangedForRemoteClients()
       }
       return senderDeltaEncoder.encodeReply(
         window.id,

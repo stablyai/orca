@@ -21,6 +21,7 @@ import {
   workspaceRootMirrorsIntoWsl
 } from '../../paths/worktree-logic'
 import { shouldEmitBoundedWarning } from '../../../diagnostics/bounded-warning-dedupe'
+import { readGitDirConfigFlag } from '../../../git/worktrees/sparse-checkout/worktree-sparse-state'
 import { resolveWorktreeCommonGitDirectory } from '../git-directory/worktree-common-git-directory'
 import type {
   WorktreeBaseRepoWatchConfig,
@@ -115,9 +116,13 @@ async function maybeAddBaseTarget(
   if (commonDir?.kind === 'unavailable') {
     await addTarget(targets, 'git-root-recovery', repo.path, config)
   } else if (commonDir && !isWslBackedPath(commonDir.path)) {
+    // A bare store behind a `.git` file has no main checkout, so its HEAD must not be read as one.
+    const hasPrimaryCheckout =
+      commonDir.primaryCheckoutPath !== undefined &&
+      (await readGitDirConfigFlag(commonDir.path, 'core', 'bare')) !== true
     await addTarget(targets, 'git-common', commonDir.path, {
       ...config,
-      primaryCheckoutPath: commonDir.primaryCheckoutPath
+      primaryCheckoutPath: hasPrimaryCheckout ? commonDir.primaryCheckoutPath : undefined
     })
   }
 }

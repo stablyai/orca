@@ -1,5 +1,7 @@
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '#shared/orchestration/orchestration-timing-budgets'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { SessionTabClosingPart } from '../../../session-lifecycle/close/session-tab-closing-part'
+import type { TerminalInputPart } from '../../../terminal/input/terminal-input-part'
 import type { MobileTerminals } from '../../../terminal/launch/mobile-terminals-contract'
 import type { LaunchedAgentReadinessRuntime } from '../../../terminal/wait/launched-agent-composer-readiness'
 import { startUnrefTimeout } from '#shared/timers/unref-timeout'
@@ -14,12 +16,14 @@ type ReopenedWorkerRuntime = Pick<
   | 'getTerminalProcessIncarnation'
   | 'getTerminalHandleForPaneKey'
   | 'getAgentStatusRowsForPane'
-  | 'waitForTerminal'
-  | 'sendTerminalAgentPrompt'
   | 'getExistingOrchestrationDb'
-  | 'closeTerminal'
 > &
-  Pick<LaunchedAgentReadinessRuntime, 'parts'>
+  Pick<LaunchedAgentReadinessRuntime, 'parts'> & {
+    parts: {
+      input: Pick<TerminalInputPart, 'sendTerminalAgentPrompt'>
+      tabClose: Pick<SessionTabClosingPart, 'closeTerminal'>
+    }
+  }
 
 type TerminalSteps =
   | 'getDb'
@@ -40,7 +44,7 @@ export function reopenedWorkerTerminals(
 ): Pick<TerminalWorkerRestartResumeDeps, TerminalSteps> {
   return {
     getDb: () => runtime.getExistingOrchestrationDb(),
-    closeTerminal: (handle) => runtime.closeTerminal(handle),
+    closeTerminal: (handle) => runtime.parts.tabClose.closeTerminal(handle),
     setTimer: startUnrefTimeout,
     reopen: async (worktreeId, session, mutationId) => {
       const { reopenWorkerTerminal } =
@@ -77,6 +81,6 @@ export function reopenedWorkerTerminals(
       )
     },
     sendPrompt: (handle, prompt, requestId) =>
-      sendRestartContinuePrompt(runtime, handle, prompt, requestId)
+      sendRestartContinuePrompt(runtime.parts.input, handle, prompt, requestId)
   }
 }

@@ -1,5 +1,5 @@
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import { isPermanentJournalFailure } from '../recovery/structured-agent-session-recovery-retry'
 import { noteStructuredAgentSessionCompacted } from './structured-agent-session-compacted-context'

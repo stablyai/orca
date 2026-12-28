@@ -1,11 +1,11 @@
 import { session } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { isManagedBrowserProfileOf } from '../../../../shared/browser/profiles/browser-profile-scope'
-import { getOrcaProfileBrowserSessionPartition } from '../../../../shared/orca-profiles/orca-profiles'
+import { isManagedBrowserProfileOf } from '#shared/browser/profiles/browser-profile-scope'
+import { getOrcaProfileBrowserSessionPartition } from '#shared/orca-profiles/orca-profiles'
 import type {
   BrowserSessionProfile,
   BrowserSessionProfileScope
-} from '../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import { installBrowserSessionPartitionPolicies } from '../partition-policies/browser-session-partition-policies'
 import {
   forgetBrowserSessionProfileMeta,

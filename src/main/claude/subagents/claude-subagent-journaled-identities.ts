@@ -3,7 +3,7 @@ import {
   type ClaudeBackgroundTaskIndex,
   type ClaudeBackgroundTaskDescriptor
 } from '../background-tasks/claude-background-task-identity'
-import type { AgentJournalProducerLinkage } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalProducerLinkage } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isBoundedClaudeTaskId } from '../background-tasks/claude-background-task-frames'
 import type { JournalThreadGoalSource } from '../../native-chat/agent-session-journal/projection/journal-thread-goal-source'
 
