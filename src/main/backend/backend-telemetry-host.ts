@@ -23,7 +23,7 @@ import { setTelemetryFetchTransport } from '../telemetry/posthog-transport'
 import {
   installTelemetryReporters,
   type ProfileStateAuthorityTelemetry
-} from '../telemetry/telemetry-reporters'
+} from '../startup/telemetry-reporters'
 import type { UsageTelemetryHost } from '../usage/usage-store-host'
 import { createDesktopHttpRelayFetch } from './desktop-http-relay-client'
 import type { BackendServiceCleanup } from './service-composition'
