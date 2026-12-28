@@ -213,7 +213,6 @@ const testOptions = {
   hookTimeout: 60_000,
   testTimeout: 30_000,
   // Each worker holds a large module graph; uncapped local runs exhausted laptop memory.
-  // Projects (`extends: false`) size their shared pool from their own maxWorkers, so the cap lives here.
   ...(process.env.CI
     ? {}
     : {
@@ -223,11 +222,14 @@ const testOptions = {
             : Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2)))
       })
 }
+// Local projects inherit the same Vite server. CI projects keep their own worker and shard settings.
+const projectDefaults = process.env.CI
+  ? { extends: false, ...transforms, test: testOptions }
+  : { test: { exclude: testOptions.exclude, setupFiles: [] } }
 const nodeProject = {
-  extends: false,
-  ...transforms,
+  ...projectDefaults,
   test: {
-    ...testOptions,
+    ...projectDefaults.test,
     name: process.versions.bun ? 'node-runtime' : 'node',
     env: { ...testEnv, ORCA_VITEST_RUNTIME: process.versions.bun ? 'node-runtime' : 'node' },
     include: !process.versions.bun
@@ -242,10 +244,9 @@ const nodeProject = {
   }
 }
 const bunProject = {
-  extends: false,
-  ...transforms,
+  ...projectDefaults,
   test: {
-    ...testOptions,
+    ...projectDefaults.test,
     name: 'bun',
     env: { ...testEnv, ORCA_VITEST_RUNTIME: 'bun' },
     pool: 'forks',
@@ -345,6 +346,8 @@ export default defineConfig(() => {
     ...vitestBaseConfig,
     test: {
       ...vitestBaseConfig.test,
+      // Vitest concatenates arrays when a project inherits its parent.
+      ...(process.env.CI ? {} : { include: [], exclude: [] }),
       forceRerunTriggers: [
         ...configDefaults.forceRerunTriggers,
         '**/pnpm-lock.yaml',
