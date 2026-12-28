@@ -1,4 +1,5 @@
 import { runProcess } from '@orca/process-host'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
 import path from 'node:path'
@@ -39,10 +40,26 @@ async function listenForConsole() {
   return { server, serial }
 }
 
-async function checkDevice(adb, device, avd, options) {
+async function runOwned(spec) {
+  let verified = false
+  const result = await runProcess({
+    ...spec,
+    timeoutMs: null,
+    terminationBarrier: 'wait-for-posix-group',
+    onTreeTerminationVerified() {
+      verified = true
+    }
+  })
+  if (!verified) {
+    throw new Error(`Could not confirm shutdown of ${spec.program} and its children.`)
+  }
+  return result
+}
+
+async function checkDevice(adb, device, id, signal) {
   const run = async (...args) => {
-    const result = await runProcess({ ...options, program: adb, args: ['-s', device, ...args] })
-    options.signal.throwIfAborted()
+    const result = await runOwned({ signal, program: adb, args: ['-s', device, ...args] })
+    signal.throwIfAborted()
     if (result.code !== 0) {
       throw new Error(
         `adb failed for ${device}: ${result.stderr.trim() || result.signal || result.code}`
@@ -50,9 +67,9 @@ async function checkDevice(adb, device, avd, options) {
     }
     return result.stdout
   }
-  const name = await run('wait-for-device', 'emu', 'avd', 'name')
-  if (name.split(/\r?\n/)[0].trim() !== avd) {
-    throw new Error(`${device} does not match AVD ${avd}`)
+  const reported = await run('wait-for-device', 'emu', 'avd', 'id')
+  if (reported.split(/\r?\n/)[0].trim() !== id) {
+    throw new Error(`${device} does not match the emulator we started.`)
   }
   await run('shell', 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done')
 }
@@ -61,22 +78,24 @@ async function runCheck(avd, seconds, [program, ...args]) {
   const { server, serial } = await listenForConsole()
   const controller = new AbortController()
   const { signal } = controller
-  const options = { signal, timeoutMs: null, terminationBarrier: 'wait-for-posix-group' }
+  const id = randomUUID()
   const cancel = () => controller.abort(new Error('Android check cancelled.'))
   const deadline = setTimeout(
     () => controller.abort(new Error(`Android check timed out after ${seconds}s.`)),
     seconds * 1000
   )
   for (const name of SIGNALS) {
-    process.on(name, cancel)
+    process.once(name, cancel)
   }
   signal.addEventListener('abort', () => serial.reject(signal.reason), { once: true })
-  const emulator = runProcess({
-    ...options,
+  const emulator = runOwned({
+    signal,
     program: sdkTool('emulator', 'emulator'),
     args: [
       '-avd',
       avd,
+      '-id',
+      id,
       '-no-window',
       '-no-audio',
       '-no-boot-anim',
@@ -90,17 +109,18 @@ async function runCheck(avd, seconds, [program, ...args]) {
       String(seconds + 30)
     ],
     stdio: ['ignore', 'inherit', 'inherit']
-  }).then(
+  })
+  void emulator.then(
     (result) => controller.abort(new Error(`Emulator exited with ${result.signal ?? result.code}`)),
     (error) => controller.abort(error)
   )
   try {
     const device = await serial.promise
     const adb = sdkTool('platform-tools', 'adb')
+    await checkDevice(adb, device, id, signal)
     console.log(`Android serial: ${device}`)
-    await checkDevice(adb, device, avd, options)
-    const result = await runProcess({
-      ...options,
+    const result = await runOwned({
+      signal,
       program: program === 'adb' ? adb : program,
       args,
       env: { ...process.env, ANDROID_SERIAL: device },
@@ -115,9 +135,12 @@ async function runCheck(avd, seconds, [program, ...args]) {
     clearTimeout(deadline)
     server.close()
     controller.abort()
-    await emulator
-    for (const name of SIGNALS) {
-      process.off(name, cancel)
+    try {
+      await emulator
+    } finally {
+      for (const name of SIGNALS) {
+        process.off(name, cancel)
+      }
     }
   }
 }

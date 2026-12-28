@@ -83,6 +83,12 @@ The command boots a headless, read-only instance, waits for Android, and runs th
 instance on completion, cancellation or timeout. Changes to the guest are discarded. The timeout
 includes boot and defaults to 600 seconds. Set `--seconds` before `--` to change it.
 
+Use a current emulator with `-id` support. The wrapper checks the instance ID before running your
+program, so another copy of the same AVD can run at the same time. Choose a foreground command
+that honors `ANDROID_SERIAL`. On macOS and Linux the command inherits standard input but has no
+controlling terminal, so prompts that open `/dev/tty` will fail. If the wrapper cannot confirm
+shutdown after cancellation, it reports an error.
+
 To share one boot across several checks on macOS or Linux, put `adb` on your path and pass a script.
 Use `adb shell -n` so each command leaves the rest of the script on standard input.
 
