@@ -161,7 +161,7 @@ function useComposerLaunch(
       return
     }
     const createOptions = readCreateOptions()
-    const { pullRequest } = readFilled()
+    const { autoFills, pullRequest } = readFilled()
     await submitQuick(quickAgent, {
       // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
       setupOnly: quickAgent === null && !terminalCommand,
@@ -175,6 +175,7 @@ function useComposerLaunch(
         const reopened = {
           ...snapshot,
           initialGitHubWorkItem: pullRequest,
+          initialNoteIsAuto: autoFills.autoNote,
           ...(prompt.value ? { initialPrompt: prompt.value } : {})
         }
         toast.error(getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error)), {
@@ -228,6 +229,7 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
     initialName: modalData.prefilledName ?? '',
     initialNote:
       modalData.recovery?.note ?? modalData.initialNote ?? modalData.resumed?.choices?.note,
+    initialNoteIsAuto: modalData.initialNoteIsAuto ?? modalData.resumed?.choices?.autoNote,
     initialLinkedWorkItem: modalData.linkedWorkItem ?? null,
     initialGitHubWorkItem: modalData.initialGitHubWorkItem ?? null,
     initialTaskSourceContext: modalData.taskSourceContext ?? null,

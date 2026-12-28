@@ -1,6 +1,5 @@
 import type { ComposerGroups } from './composer-groups'
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
 import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from '@/lib/contextual-tours/contextual-tour-composer-events'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
@@ -19,8 +18,14 @@ export function useComposerAsyncState(
     'composerTargetStore' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
-  const { initialChoices, initialGitHubWorkItem, initialName, initialNote, initialRepoId } =
-    groups.composerTargetStore
+  const {
+    initialChoices,
+    initialGitHubWorkItem,
+    initialName,
+    initialNote,
+    initialNoteIsAuto,
+    initialRepoId
+  } = groups.composerTargetStore
   const { selectedRepo } = groups.runtimeTargetSelection
   const { initialLinkedWorkItemSeed, name, note, setName } = groups.sourceContextState
 
@@ -59,14 +64,7 @@ export function useComposerAsyncState(
   const branchAutoNameRef = useRef<string>(initialChoices?.branchAutoName ?? '')
 
   // Track auto-prefilled PR notes separately so source changes never overwrite user text.
-  const review = initialLinkedWorkItemSeed
-  const generatedNote =
-    review?.type === 'pr' || review?.type === 'mr'
-      ? linkedReviewNote(review.type, review.number, review.title)
-      : ''
-  const lastAutoNoteRef = useRef<string>(
-    initialChoices?.autoNote || initialNote === generatedNote ? initialNote : ''
-  )
+  const lastAutoNoteRef = useRef<string>(initialNoteIsAuto ? initialNote : '')
 
   // Read the latest note without rebuilding PR-selection callbacks on every keystroke.
   const noteRef = useRef<string>(note)

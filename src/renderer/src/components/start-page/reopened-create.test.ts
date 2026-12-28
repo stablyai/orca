@@ -168,41 +168,55 @@ it('creates from the pull request, with its note, each time a failed create is r
   ])
 })
 
-it('replaces a generated note, not a typed one, when another pull request is picked after Reopen', async () => {
-  const other = {
+it('still tells a generated note from a typed one after Reopen', async () => {
+  const review = (number: number): GitHubWorkItem => ({
     ...pullRequest,
-    number: 8,
-    title: 'Sort the cart',
-    url: 'https://github.com/acme/shop/pull/8'
-  }
-  for (const [typed, kept] of [
-    ['', 'PR #8 — Sort the cart'],
-    ['mind the totals', 'mind the totals']
+    number,
+    title: `Change ${number}`,
+    url: `https://github.com/acme/shop/pull/${number}`
+  })
+  useAppStore.setState({ repos: [...store().repos, { ...store().repos[0]!, id: 'other' }] })
+  for (const [typed, failsAfterClosing] of [
+    ['', true],
+    ['', false],
+    ['mind the totals', true],
+    ['mind the totals', false]
   ] as const) {
     useAppStore.setState({ pendingWorktreeCreations: {} })
     store().openModal('new-workspace-composer', { initialRepoId: 'shop' })
     let form = openForm()
     await pass(50)
-    const pick = async (item: GitHubWorkItem) => {
-      act(() => form.card().onSmartGitHubItemSelect(item))
-      lookups.shift()!.answer({ baseBranch: `refs/pull/${item.number}/head` })
-      await pass(10)
+    const pick = (number: number) => act(() => form.card().onSmartGitHubItemSelect(review(number)))
+    const findBase = async () => {
+      lookups.shift()!.answer({ baseBranch: 'refs/pull/head' })
+      await pass(100)
     }
-    await pick(pullRequest)
+    pick(7)
+    await findBase()
     if (typed) {
       act(() => form.card().onNoteChange(typed))
     }
+    // The other project's form keeps the note of #7 until #8 is found.
+    act(() => form.card().onRepoChange('other'))
+    pick(8)
     act(() => form.card().onCreate())
-    await pass(100)
+    await pass(failsAfterClosing ? 2000 : 10)
+    if (failsAfterClosing) {
+      lookups.shift()!.fail()
+      await pass(10)
+    } else {
+      await findBase()
+      const [request] = requests()
+      act(() => request!.creationStartup!.onLegacyPreparationFailure!(new Error('no startup plan')))
+    }
     form.close()
-    const [request] = requests()
-    act(() => request!.creationStartup!.onLegacyPreparationFailure!(new Error('no startup plan')))
     act(() => clickReopen())
     form = openForm()
     await pass(50)
     act(() => form.card().onClearSmartNameSelection())
-    await pick(other)
-    expect(form.card().note).toBe(kept)
+    pick(9)
+    await findBase()
+    expect(form.card().note).toBe(typed || 'PR #9 — Change 9')
     form.close()
   }
 })
