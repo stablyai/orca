@@ -1,3 +1,4 @@
+import { isPersonTypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import { readWindowKindArgument } from '#shared/window-ownership/window-identity-arguments'
@@ -190,7 +191,10 @@ export function writePty(payload: {
 }): void {
   if (!direct) {
     ipcRenderer.send('pty:write', payload)
-  } else if (payload.inputKind !== 'driving') {
+  } else if (
+    payload.inputKind !== 'driving' ||
+    !isPersonTypedTerminalInput(payload.data, { excludeQueryReplies: false })
+  ) {
     sendStream({ t: 'pty', c: 'pty:write', p: payload })
   } else if (!refuseInterruptedInput(payload.id, payload.data)) {
     const state = beginInput(payload.id, payload.data)
@@ -209,6 +213,9 @@ const writeAccepted: PtyApi['writeAccepted'] = async (id, data, inputKind, optio
   const payload = { id, data, inputKind, ...options }
   if (inputKind !== 'driving' || (!options?.requireWriteSettlement && parseAppSshPtyId(id))) {
     return invokePty<boolean>('pty:writeAccepted', payload)
+  }
+  if (!isPersonTypedTerminalInput(data, { excludeQueryReplies: false })) {
+    return portOpen ? invokePty<boolean>('pty:writeAccepted', payload) : false
   }
   const request = { ...payload, requireWriteSettlement: 'typing' }
   // Verified controls and chat sends own their failure UI.
@@ -283,15 +290,22 @@ export const ptyReconnectApi: Partial<
 > = direct
   ? {
       onInputAvailability(listener) {
-        const offClose = backendUsageTransport.onConnectionChanged(() => listener(portOpen))
-        const offOpen = onPortOpen(() => listener(true))
+        const offClose = backendUsageTransport.onConnectionChanged(() =>
+          listener(portOpen, gap > 0)
+        )
+        const offOpen = onPortOpen(() => listener(true, gap > 0))
         return () => {
           offClose()
           offOpen()
         }
       },
-      refuseLineSuffix,
-      refuseUnboundInput: (id, data) => interruptLine(id, endsLine(data)),
+      refuseLineSuffix: (id, data) =>
+        isPersonTypedTerminalInput(data) && refuseLineSuffix(id, data),
+      refuseUnboundInput: (id, data) =>
+        typeof data === 'string'
+          ? isPersonTypedTerminalInput(data, { excludeQueryReplies: false }) &&
+            interruptLine(id, endsLine(data))
+          : interruptLine(id, data.endsLine),
       bindInterruptedLine,
       writeAccepted,
       onReconnected,
