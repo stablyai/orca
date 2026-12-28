@@ -251,6 +251,7 @@ describe('structured agent session message sender', () => {
         cards: [],
         queuedMessages: [],
         isCurrent: () => true,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a generic mutate cannot return the delete result this caller asks for.
         mutate: async () => ({ deleted: true, messageId: deleted.clientMessageId }) as never
       })
       expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
