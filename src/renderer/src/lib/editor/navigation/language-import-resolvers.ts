@@ -46,7 +46,6 @@ const RUST_USE_PATTERN = new RegExp(
 )
 const RUST_NESTED_USE_GROUP = /^((?:[A-Za-z_]\w*\s*::\s*)*)\{([\s\S]*)\}$/
 const RUST_MOD_PATTERN = /^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?mod\s+([A-Za-z_]\w*)\s*;/gm
-const RUST_IDENT_PATTERN = /^[A-Za-z_]\w*$/
 const RUST_ALIAS_PATTERN = /^([A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)$/
 const RUST_PATH_SEP = /\s*::\s*/
 const MAX_RUST_USE_NESTING_DEPTH = 16
@@ -163,9 +162,6 @@ export function findRustLocalSymbolImport(
           continue
         }
         const itemSegments = itemPath.split(RUST_PATH_SEP)
-        if (!itemSegments.every((seg) => RUST_IDENT_PATTERN.test(seg))) {
-          continue
-        }
         const rawSegments = [...prefix, ...itemSegments]
         const resolved = resolveRustLocalSegments(rawSegments, declaredModules)
         if (!resolved) {
