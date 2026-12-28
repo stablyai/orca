@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify Vitest alias resolution and cache performance
+run-name: Verify snapshot file selection and Vitest peak memory
 on:
   workflow_dispatch:
 
@@ -9,7 +9,335 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare cache keys, edits, warm elapsed time, CPU and memory
+    name: Compare packed and on-demand data checks and memory
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      GOMAXPROCS: '2'
+      RAYON_NUM_THREADS: '2'
+      UV_THREADPOOL_SIZE: '2'
+      ROLLDOWN_WORKER_THREADS: '2'
+      CARGO_BUILD_JOBS: '2'
+      ORCA_MOBILE_TYPECHECK_COMPILER: bun
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+          ref: ca5efd79c8b9d580adba63c536d51cc2ed502a9d
+          fetch-depth: 2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check mixed snapshot versions and compare two orders
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/reader"
+          export CANDIDATES="$RUNNER_TEMP/reader" RUNDIR="$RUNNER_TEMP/reader"
+          set -euo pipefail
+          source=config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs
+          test "$(git rev-parse HEAD)" = ca5efd79c8b9d580adba63c536d51cc2ed502a9d
+          git show "HEAD^:$source" > "$CANDIDATES/before.mjs"
+          git show "HEAD:$source" > "$CANDIDATES/after.mjs"
+          cp config/scripts/static-analysis/tree-snapshot/tree-snapshot-reader.mjs "$CANDIDATES/"
+          node -v
+          cat > "$CANDIDATES/edge.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import os from 'node:os'
+          import {join} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import assert from 'node:assert/strict'
+          import {syncBuiltinESMExports} from 'node:module'
+          import {spawnSync} from 'node:child_process'
+          const root=process.cwd()
+          const d=fs.realpathSync(process.env.CANDIDATES)
+          const variable='ORCA_RATCHET_TREE_SNAPSHOT'
+          const base=fs.mkdtempSync(join(d,'snapshot space '))
+          const contents={
+           'a.ts':'export const café=1',
+           'b.tsx':'<span>abc</span>',
+           'c.mts':'x','d.cts':'y','e.js':'js','f.mjs':'mjs','g.cjs':'cjs','h.jsx':'jsx',
+           'types.d.ts':'type T=string','empty.ts':'','big.js':'Q'.repeat(4*1024*1024+1),
+           'strings.json':'\ufeff{"hello":"🛠 日本語"}','dashed-file.yml':'title: one\r\n','config.yaml':'title: two\n',
+           'space note.md':'# 🧰 Tools\n','main.css':'.a{color: red;}','empty.css':'','non-code.toml':'enabled=1',
+           'Upper.JSON':'unicode é 🐻','newlines.md':'x\r\ny\r\n'
+          }
+          const script=/\.[cm]?[jt]sx?$/
+          for(const [name,txt]of Object.entries(contents))fs.writeFileSync(join(base,name),txt)
+          const files=[...Object.keys(contents),'absent.js','deleted.css','absent.md']
+          const order=[...files].reverse().concat('a.ts','strings.json','space note.md')
+          function digest(snap) {
+           const seen=[]
+           for(const needles of [undefined,['日本','one','🐻','mjs','abc','export'],[],[''],['absent!']]){
+            const matches=order.filter(f=>f in contents && (!needles||needles.some(k=>contents[f].includes(k))))
+            const entries=[...snap.entries(order,needles)]
+            assert.deepEqual(entries.map(([f])=>f),matches)
+            for(const[f,txt]of entries)assert.equal(txt===contents[f],true,f)
+            assert.deepEqual(snap.read(order,needles),new Map(entries))
+            seen.push(matches.length)
+           }
+           return seen
+          }
+          try{
+           const hardware=os.availableParallelism
+           if(hardware()>2){os.availableParallelism=()=>2;syncBuiltinESMExports()}
+           const after=await import(pathToFileURL(join(d,'after.mjs')))
+           const before=await import(pathToFileURL(join(d,'before.mjs')))
+           assert(os.availableParallelism()<=2)
+           const envA=await before.createTreeSnapshot(base,files)
+           const envB=await after.createTreeSnapshot(base,files)
+           const open=(mod,env)=>{process.env[variable]=env[variable];assert.equal(mod.openTreeSnapshot(root),null);return mod.openTreeSnapshot(base)}
+           const a=open(before,envA),b=open(after,envB)
+           for(const f of files){
+            if(!script.test(f))assert.equal(b.has(f),false)
+            else assert.equal(a.has(f),b.has(f))
+           }
+           assert(b.has('a.ts')&&a.has('strings.json')&&!b.has('strings.json')&&!b.has('big.js'))
+           const seen=digest(b)
+           assert.deepEqual(seen,digest(a))
+           assert.deepEqual(seen,digest(open(before,envB)))
+           assert.deepEqual(seen,digest(open(after,envA)))
+           fs.writeFileSync(join(base,'strings.json'),'changed')
+           fs.writeFileSync(join(base,'a.ts'),'new')
+           fs.unlinkSync(join(base,'config.yaml'))
+           const texts=b.read(['strings.json','a.ts','config.yaml'])
+           assert.equal(texts.get('strings.json'),'changed')
+           assert.equal(texts.get('a.ts'),contents['a.ts'])
+           assert.equal(texts.has('config.yaml'),false)
+           console.log('PASS ordered and filtered text, missing, empty, Unicode, duplicates, mixed versions, large source and on-demand edits',JSON.stringify(seen))
+          }finally{
+           fs.rmSync(base,{recursive:true,force:true})
+          }
+          PROBE
+          cat > "$CANDIDATES/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
+          from pathlib import Path
+          def tree_pss(pid):
+              result=0
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              sample=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              lastTime=stamp; lastPss=sample
+              peak=max(peak,sample)
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.024)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
+          PROBE
+          cat > "$CANDIDATES/run.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import {join} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {execFileSync} from 'node:child_process'
+          import {availableParallelism}from'node:os'
+          import {createHash} from 'node:crypto'
+          import assert from 'node:assert/strict'
+          const root=process.cwd()
+          const d=process.env.CANDIDATES
+          const [variant,which]=process.argv.slice(2)
+          const entry=await import(pathToFileURL(join(d,variant+'.mjs')))
+          assert(availableParallelism()<=2)
+          const files=fs.readFileSync(join(d,'files'),'utf8').trimEnd().split('\0').filter(f=>/\.(?:[cm]?[jt]sx?|json|css|ya?ml|md)$/.test(f))
+          assert(files.length>45000)
+          const prepared=performance.now()
+          const env=await entry.createTreeSnapshot(root,files)
+          const setup=performance.now()-prepared
+          const dir=env.ORCA_RATCHET_TREE_SNAPSHOT
+          Object.assign(process.env,env)
+          const bytes=fs.statSync(join(dir,'contents')).size+fs.statSync(join(dir,'index.json')).size
+          if(which==='write'){
+           console.log('PREPARED',variant,files.length,(bytes/1048576).toFixed(2),'MiB',setup.toFixed(2),'ms')
+          }else{
+           const snap=entry.openTreeSnapshot(root)
+           const hash=createHash('sha256')
+           const counts=[]
+           for(const [paths,needles]of [[files,undefined],[files,['.focus(','showInactive','onDidChangeFocus','translation-key']],[files.filter(f=>!/\.[cm]?[jt]sx?$/.test(f)),undefined]]) {
+            let n=0,b=0
+            for(const [f,text]of snap.entries(paths,needles)){
+             hash.update(f).update('\0').update(text).update('\0')
+             n++;b+=Buffer.byteLength(text)
+            }
+            counts.push([n,b])
+           }
+           console.log('RESULT',variant,JSON.stringify(counts),hash.digest('hex'))
+           assert(counts[0][0]>45000 && counts[1][0]>300 && counts[2][0]>700)
+          }
+          PROBE
+          cat > "$CANDIDATES/report.py" <<'PROBE'
+          from pathlib import Path
+          import os,json,subprocess,sys,statistics as st
+          d=Path(os.environ['CANDIDATES'])
+          results=[]
+          def run(kind,op):
+           out=subprocess.check_output([sys.executable,d/'meter.py',kind,op,'node',d/'run.mjs',kind,op],text=True,timeout=48)
+           for ln in out.splitlines():
+            if ln.startswith('RESULT'):
+             results.append(ln.split(' ',2)[-1])
+           print(out.strip(),flush=True)
+          run('before','prime')
+          for op in ['write','scan']:
+           for kind in ['before','after','after','before']:run(kind,op)
+          assert len(results)==5 and len(set(results))==1,results
+          print('PASS matching full, filtered and data-only input digests across all five scans')
+          rows=[json.loads(l)for l in (d/'metrics').read_text().splitlines()]
+          for op in ['write','scan']:
+           for kind in ['before','after']:
+            pairs=[r for r in rows if r['kind']==kind and r['label']==op]
+            assert len(pairs)==2
+            print('MEAN',op,kind,{f:round(st.mean(r[f]for r in pairs),3)for f in ('wall','cpu','pss','memorySeconds','writes','reads')})
+          PROBE
+
+          cpus=$(python3 -c 'import os;print(",".join(map(str,sorted(os.sched_getaffinity(0))[:2])))')
+          timeout 45s taskset -c "$cpus" node "$CANDIDATES/edge.mjs"
+          git ls-files -z > "$CANDIDATES/files"
+          timeout 300s taskset -c "$cpus" python3 "$CANDIDATES/report.py"
+          git diff --exit-code
+  platform:
+    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Check Node 24 file semantics on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      VERIFY: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ca5efd79c8b9d580adba63c536d51cc2ed502a9d
+          fetch-depth: 2
+          sparse-checkout: |
+            config/scripts/static-analysis/tree-snapshot
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check snapshot boundaries, order and truncation
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/reader"
+          export CANDIDATES="$RUNNER_TEMP/reader" RUNDIR="$RUNNER_TEMP/reader"
+          set -euo pipefail
+          source=config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs
+          test "$(git rev-parse HEAD)" = ca5efd79c8b9d580adba63c536d51cc2ed502a9d
+          git show "HEAD^:$source" > "$CANDIDATES/before.mjs"
+          git show "HEAD:$source" > "$CANDIDATES/after.mjs"
+          cp config/scripts/static-analysis/tree-snapshot/tree-snapshot-reader.mjs "$CANDIDATES/"
+          node -v
+          cat > "$CANDIDATES/edge.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import os from 'node:os'
+          import {join} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import assert from 'node:assert/strict'
+          import {syncBuiltinESMExports} from 'node:module'
+          import {spawnSync} from 'node:child_process'
+          const root=process.cwd()
+          const d=fs.realpathSync(process.env.CANDIDATES)
+          const variable='ORCA_RATCHET_TREE_SNAPSHOT'
+          const base=fs.mkdtempSync(join(d,'snapshot space '))
+          const contents={
+           'a.ts':'export const café=1',
+           'b.tsx':'<span>abc</span>',
+           'c.mts':'x','d.cts':'y','e.js':'js','f.mjs':'mjs','g.cjs':'cjs','h.jsx':'jsx',
+           'types.d.ts':'type T=string','empty.ts':'','big.js':'Q'.repeat(4*1024*1024+1),
+           'strings.json':'\ufeff{"hello":"🛠 日本語"}','dashed-file.yml':'title: one\r\n','config.yaml':'title: two\n',
+           'space note.md':'# 🧰 Tools\n','main.css':'.a{color: red;}','empty.css':'','non-code.toml':'enabled=1',
+           'Upper.JSON':'unicode é 🐻','newlines.md':'x\r\ny\r\n'
+          }
+          const script=/\.[cm]?[jt]sx?$/
+          for(const [name,txt]of Object.entries(contents))fs.writeFileSync(join(base,name),txt)
+          const files=[...Object.keys(contents),'absent.js','deleted.css','absent.md']
+          const order=[...files].reverse().concat('a.ts','strings.json','space note.md')
+          function digest(snap) {
+           const seen=[]
+           for(const needles of [undefined,['日本','one','🐻','mjs','abc','export'],[],[''],['absent!']]){
+            const matches=order.filter(f=>f in contents && (!needles||needles.some(k=>contents[f].includes(k))))
+            const entries=[...snap.entries(order,needles)]
+            assert.deepEqual(entries.map(([f])=>f),matches)
+            for(const[f,txt]of entries)assert.equal(txt===contents[f],true,f)
+            assert.deepEqual(snap.read(order,needles),new Map(entries))
+            seen.push(matches.length)
+           }
+           return seen
+          }
+          try{
+           const hardware=os.availableParallelism
+           if(hardware()>2){os.availableParallelism=()=>2;syncBuiltinESMExports()}
+           const after=await import(pathToFileURL(join(d,'after.mjs')))
+           const before=await import(pathToFileURL(join(d,'before.mjs')))
+           assert(os.availableParallelism()<=2)
+           const envA=await before.createTreeSnapshot(base,files)
+           const envB=await after.createTreeSnapshot(base,files)
+           const open=(mod,env)=>{process.env[variable]=env[variable];assert.equal(mod.openTreeSnapshot(root),null);return mod.openTreeSnapshot(base)}
+           const a=open(before,envA),b=open(after,envB)
+           for(const f of files){
+            if(!script.test(f))assert.equal(b.has(f),false)
+            else assert.equal(a.has(f),b.has(f))
+           }
+           assert(b.has('a.ts')&&a.has('strings.json')&&!b.has('strings.json')&&!b.has('big.js'))
+           const seen=digest(b)
+           assert.deepEqual(seen,digest(a))
+           assert.deepEqual(seen,digest(open(before,envB)))
+           assert.deepEqual(seen,digest(open(after,envA)))
+           fs.writeFileSync(join(base,'strings.json'),'changed')
+           fs.writeFileSync(join(base,'a.ts'),'new')
+           fs.unlinkSync(join(base,'config.yaml'))
+           const texts=b.read(['strings.json','a.ts','config.yaml'])
+           assert.equal(texts.get('strings.json'),'changed')
+           assert.equal(texts.get('a.ts'),contents['a.ts'])
+           assert.equal(texts.has('config.yaml'),false)
+           console.log('PASS ordered and filtered text, missing, empty, Unicode, duplicates, mixed versions, large source and on-demand edits',JSON.stringify(seen))
+          }finally{
+           fs.rmSync(base,{recursive:true,force:true})
+          }
+          PROBE
+          node "$CANDIDATES/edge.mjs"
+  followup:
+    needs: compare
+    if: always() && !cancelled() && github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Check Vitest peak memory and CPU under CI and developer settings
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -37,13 +365,15 @@ jobs:
         run: |
           set -euo pipefail
           export RUNDIR="$RUNNER_TEMP/keys"
+          export CANDIDATES="$RUNDIR"
           mkdir -p "$RUNDIR"
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          cat > "$RUNDIR/meter.py" <<'PROBE'
+          cat > "$CANDIDATES/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
           from pathlib import Path
           def tree_pss(pid):
               result=0
+              part={}
               pending={pid}
               seen=set()
               while pending:
@@ -53,26 +383,33 @@ jobs:
                   p=Path('/proc',str(pid))
                   try:
                       fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      role=(p/'comm').read_text().strip()[:19]
+                      part[role]=part.get(role,0)+round(value/1024)
+                      result+=value
                       for task in (p/'task').iterdir():
                           try:pending.update(int(t) for t in (task/'children').read_text().split())
                           except OSError:pass
                   except OSError:pass
-              return result/1024
+              return result/1024,part
 
           import ctypes
           # Capture esbuild CPU even if the client exits before its service is reaped.
           assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
           kind,label=sys.argv[1:3]
-          peak=0;syscr=0
+          roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
           t=time.monotonic()
           proc=subprocess.Popen(sys.argv[3:])
           while proc.poll() is None:
-              peak=max(peak,tree_pss(proc.pid))
+              sample,by_role=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              lastTime=stamp; lastPss=sample
+              if sample>peak:peak=sample;roles=by_role
               try:
                   syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
               except (OSError,IndexError,ValueError):pass
-              time.sleep(.024)
+              time.sleep(.012)
           while True:
               try:os.wait()
               except ChildProcessError:break
@@ -80,11 +417,11 @@ jobs:
           if proc.returncode:sys.exit(proc.returncode)
           r=resource.getrusage(resource.RUSAGE_CHILDREN)
           assert peak>0
-          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
+          row=dict(kind=kind,roles=roles,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/make.py" <<'PROBE'
+          cat > "$CANDIDATES/make.py" <<'PROBE'
           from pathlib import Path
           import shutil,sys
           d=Path(sys.argv[1]); target=d/'fixture'
@@ -109,7 +446,7 @@ jobs:
           """
           (target/'resolution.test.ts').write_text(text)
           PROBE
-          cat > "$RUNDIR/fp.mjs" <<'PROBE'
+          cat > "$CANDIDATES/fp.mjs" <<'PROBE'
           import {hash} from 'node:crypto'
           import {readFileSync,existsSync} from 'node:fs'
           import {resolve,join} from 'node:path'
@@ -166,144 +503,7 @@ jobs:
            console.log(JSON.stringify({mode,count:keys.length,bypassed:keys.filter(p=>!p).length,digest:hash('sha256',JSON.stringify(keys)),ms:Math.round(elapsed),cpu:Math.round((user+system)/1000)}))
           }
           PROBE
-          cat > "$RUNDIR/examples.mjs" <<'PROBE'
-          import {strict as assert} from 'node:assert'
-          import {join,resolve} from 'node:path'
-          import {mkdirSync,mkdtempSync,writeFileSync,rmSync,unlinkSync} from 'node:fs'
-          const {createResolutionFingerprint}=await import(resolve('config/scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts'))
-          const root=mkdtempSync(join(process.env.RUNDIR,'alias-'))
-          try {
-           const target=join(root,'lib')
-           mkdirSync(target)
-           const id=join(root,'a.ts')
-           const other=join(root,'other')
-           const cases=[
-             ['a[b]+','a[b]+/x',target],['$','$/x',target],['a|b','a|b/x',target],['a.b/c','a.b/c/x',target],['🔥','🔥/x',target],
-             ['@','@/x?asset#foo',target],[':@full',':@full/x#hash', target],['+','+/x', target],['@foo*.test','@foo*.test/x',target],
-             [/^@orca\/foo$/,'@orca/foo',join(target,'x')],[/^alias$|^second$/,'second',join(target,'x')],[/suffix$/,'suffix',join(target,'x')],
-             [/^alias$/i,'ALIAS',join(target,'x')],[/^a(.)\1$/,'abb',join(target,'x')],[/^(?:bar|baz)$/,'baz',join(target,'x')],
-             [/^alias\//,'alias/x',target+'/'],[/^(?<a>foo)$/,'foo',join(target,'x')],[/^\p{L}+$/u,'🔥x'.slice(2),join(target,'x')],
-             [/^empty\x3f?$/,'empty',join(target,'x')],['(ali)as','(ali)as/x',target],['\\work','\\work/x',target]
-           ]
-           writeFileSync(join(target,'x.ts'),'export default 1')
-           const file=join(target,'x.tsx')
-           for(const [find,spec,replacement]of cases){
-             const aliases=[{find:'h',replacement:other},{find:/^no-match$/,replacement:other},{find,replacement},{find:'@',replacement:other}]
-             const key=()=>createResolutionFingerprint(root,aliases)(id,"import '"+spec+"'")
-             const first=key()
-             const direct=createResolutionFingerprint(root,[])(id,"import './lib/x'")
-             assert.equal(first,direct,spec)
-             writeFileSync(file,'export default 2')
-             assert.notEqual(key(),first,spec)
-             unlinkSync(file)
-             assert.equal(key(),first,spec)
-           }
-           const aliases=[{find:'pkg/deep',replacement:join(target,'x')},{find:'pkg',replacement:other}]
-           const fp=createResolutionFingerprint(root,aliases)
-           assert.equal(fp(id,"import 'pkg2'"),'')
-           assert.equal(fp(id,"import 'pkg/deep'"),fp(id,"import './lib/x'"))
-           assert.equal(fp(id,"import 'pkg/d'"),fp(id,"import './other/d'"))
-           console.log('PASS',cases.length,'alias cases with add and remove, overlap order and prefix boundaries')
-          }finally{
-           rmSync(root,{recursive:true,force:true})
-          }
-          PROBE
-          cat > "$RUNDIR/error56.mjs" <<'PROBE'
-          import {strict as assert} from 'node:assert'
-          import {join,resolve} from 'node:path'
-          import {mkdirSync,mkdtempSync,writeFileSync,symlinkSync,rmSync,unlinkSync} from 'node:fs'
-          const root=process.cwd()
-          const {moduleCacheResolutionKey}=await import(resolve('config/scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts'))
-          process.env.ORCA_UNIT_MODULE_CACHE_SHARED='1'
-          const base=mkdtempSync(join(root,'.key-probe-'))
-          try{
-           const dir=join(base,'entry')
-           const id=join(base,'test.ts')
-           const src="import './entry'"
-           mkdirSync(dir)
-           const name=join(dir,'package.json')
-           symlinkSync('missing-manifest.json',name)
-           const config={root,base:'/',mode:'test',consumer:'server',resolve:{alias:[]},plugins:[],cacheDir:'.vite',configFileDependencies:[]}
-           const projectConfig={}
-           const env={name:'ssr',config}
-           let generate
-           let memory
-           const cache={version:'1',generateCachePath(c,environment,id,sourceCode){
-              const r=generate({id,environment,sourceCode})
-              const p=r===false?null:'/cache/native'
-              this.saveMemoryCache(environment,id,p)
-              return p
-           },saveCachedModule(){},getCachedModule(){},saveMemoryCache(e,i,p){memory=p}}
-           moduleCacheResolutionKey().configureVitest({vitest:{cache:{_modules:cache}},project:{config:projectConfig,vite:{config}},defineCacheKeyGenerator:g=>generate=g})
-           const fetch=()=>memory!==undefined?memory:cache.generateCachePath(projectConfig,env,id,src)
-           assert.throws(fetch,/ENOENT|no such file/i)
-           unlinkSync(name)
-           writeFileSync(name,'{}')
-           const path=fetch()
-           console.log(path==='/cache/native'?'PROVISIONAL repeated fetch kept the native path':path===null?'PASS repeated fetch bypassed the cache':'PASS repeated fetch recomputed the key')
-           if(process.argv[2]!=='observe')assert.notEqual(path,'/cache/native')
-           memory=undefined
-           assert.match(fetch(),/^\/cache\/[a-f0-9]{40}$/)
-           console.log('PASS after invalidation the ordinary path used a shared key')
-          }finally{rmSync(base,{recursive:true,force:true})}
-          PROBE
-          cat > "$RUNDIR/roots58.mjs" <<'PROBE'
-          import {strict as assert} from 'node:assert'
-          import {hash} from 'node:crypto'
-          import {join,resolve} from 'node:path'
-          import {mkdirSync,mkdtempSync,writeFileSync,rmSync,unlinkSync} from 'node:fs'
-          const {moduleCacheResolutionKey,createResolutionFingerprint}=await import(resolve('config/scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts'))
-          process.env.ORCA_UNIT_MODULE_CACHE_SHARED='1'
-          const base=mkdtempSync(join(process.env.RUNDIR,'projects-'))
-          try{
-           const a=join(base,'a'),b=join(base,'b')
-           for(const folder of [join(a,'entry'),join(a,'other'),join(b,'entry')]){
-             mkdirSync(folder,{recursive:true});writeFileSync(join(folder,'index.ts'),'export const x=0')
-           }
-           function launch(){
-             const generators=new WeakMap()
-             const native=(id,source,key)=>'/cache/'+hash('sha1',id+source+key)
-             const cache={version:'1',generateCachePath(c,environment,id,sourceCode){
-               const r=generators.get(c)({environment,id,sourceCode})
-               const p=r===false?null:native(id,sourceCode,r)
-               this.saveMemoryCache(environment,id,p)
-               return p
-             },saveCachedModule(){},getCachedModule(){},saveMemoryCache(){}}
-             const vitest={cache:{_modules:cache}}
-             function setup(root,subdir){
-               const alias=[{find:'@entry',replacement:join(root,subdir)}]
-               const config={root,base:'/',mode:'test',consumer:'server',resolve:{alias},plugins:[],cacheDir:'.vite',configFileDependencies:[]}
-               const env={name:'ssr',config}
-               const projectConfig={}
-               moduleCacheResolutionKey().configureVitest({vitest,project:{config:projectConfig,vite:{config}},defineCacheKeyGenerator:g=>generators.set(projectConfig,g)})
-               return (source)=>{
-                 const id=join(root,'sample.ts')
-                 const key=cache.generateCachePath(projectConfig,env,id,source)
-                 const expected=native(id,source,createResolutionFingerprint(root,alias)(id,source))
-                 if(process.argv[2]==='verify'){
-                   if(root===b)assert.equal(key,expected)
-                   else assert.notEqual(key,expected)
-                 }
-                 return key
-               }
-             }
-             const first=setup(a,'entry'),second=setup(b,'entry'),other=setup(a,'other')
-             return [first("import '@entry'"),second("import './entry'"),other("import '@entry'")]
-           }
-           const initial=launch()
-           for(const [folder,index,label] of [[join(b,'entry'),1,'second project root'],[join(a,'other'),2,'second alias at first root']]){
-             writeFileSync(folder+'.ts','export const x=1')
-             const keys=launch()
-             const changed=keys.flatMap((k,i)=>k===initial[i]?[]:[i])
-             console.log(JSON.stringify({label,changed,expected:index}))
-             if(process.argv[2]==='verify')assert.deepEqual(changed,[index])
-             unlinkSync(folder+'.ts')
-             assert.deepEqual(launch(),initial)
-           }
-           if(process.argv[2]==='verify')console.log('PASS two project roots and two aliases invalidate independently and restore after deletion')
-          }finally{rmSync(base,{recursive:true,force:true})}
-          PROBE
-          cat > "$RUNDIR/compare.py" <<'PROBE'
+          cat > "$CANDIDATES/compare.py" <<'PROBE'
           import json,os,subprocess as sp,sys,shutil,contextlib
           from pathlib import Path
           from statistics import mean
@@ -338,24 +538,22 @@ jobs:
             samples.setdefault((name,m),[]).append(row)
             print('key probe',name,str(row),flush=True)
            assert digests['local']==digests['unsupported']
-          for v in ['before','after','after','before']:
+          for v in ['after','before','before','after']*2:
            measure_keys(v)
           for m in ['shared','local','unsupported']:
            print('MEAN',m,[(name,round(mean(r['cpu']for r in samples[name,m]),1),round(mean(r['ms']for r in samples[name,m]),1))for name in ('before','after')])
-          for name in ['after','before']:
-           use(name)
-           for tool in ['node','node_modules/.bin/bun']:
-            for script in ['examples.mjs','roots58.mjs','error56.mjs']:
-             sp.run([tool,d/script,'verify'],timeout=25,check=True)
           file=mc/'resolution.test.ts'
           shadow=mc/'modules/shared.ts'
           def test(name,label):
            use(name)
-           cache=d/('cache-'+name)
+           cache=d/('cache-'+scope+'-'+name)
            cache.mkdir(exist_ok=True)
            env={**os.environ,'ORCA_UNIT_MODULE_CACHE_PATH':str(cache),'ORCA_UNIT_MODULE_CACHE_SHARED':'1','EXPECT':'file' if shadow.exists() else 'folder'}
            args=['node','config/scripts/test-runtime/execution-policy/run-vitest.mjs','run','--config','config/vitest.config.ts',file,'--maxWorkers=2','--silent=false']
-           sp.run([sys.executable,d/'meter.py',name,label,*args],timeout=90,check=True,env=env)
+           if scope=='developer':
+            env.pop('CI',None)
+            env.pop('GITHUB_ACTIONS',None)
+           sp.run([sys.executable,d/'meter.py',name,scope+'-'+label,*args],timeout=90,check=True,env=env)
            keys={f.name for f in cache.rglob('*')if f.is_file() and len(f.name)==40}
            print(name,label,len(keys),'cache keys',flush=True)
            assert len(keys)>=720
@@ -365,17 +563,14 @@ jobs:
            sp.run([sys.executable,d/'make.py',d],check=True,timeout=20)
            shutil.copytree(d/'fixture/modules',mc/'modules')
            shutil.copyfile(d/'fixture/resolution.test.ts',file)
-           original=test('before','cold')
-           new=test('after','cold')
-           assert original==new,(len(original),len(new),len(original-new))
-           for name in ['after','before','before','after']:
-            assert test(name,'warm')==original
-           shadow.write_text("export const value = 'file'\n")
-           shadowed=test('after','edit')
-           assert shadowed-original
-           shadow.unlink()
-           test('after','restore')
-           print('PASS identical real cache filenames, new sibling wins, removing sibling restores the directory import',flush=True)
+
+           for scope in ('ci','developer'):
+            cold=['after','before'] if scope=='ci' else ['before','after']
+            original=test(cold[0],'cold')
+            assert original==test(cold[1],'cold')
+            for name in (cold+cold[::-1])*2:
+             assert test(name,'warm')==original
+            print('PASS',scope,len(original),'identical keys, 8 warm runs',flush=True)
           finally:
            use('after')
            file.unlink(missing_ok=True)
@@ -383,19 +578,14 @@ jobs:
           git('diff','--exit-code','--',*files)
           results=[json.loads(line)for line in (d/'metrics').read_text().splitlines()]
           from statistics import median
-          warm=[r for r in results if r['label']=='warm']
-          assert len(warm)==4
-          pairs=[{r['kind']:r for r in warm[i:i+2]} for i in range(0,4,2)]
-          report('### Repeated warm Vitest launch','',f'Matched {len(original)} keys on a 720-module graph. Each revision ran twice with its own warm cache, alternating which revision ran first. The same two CPUs, checkout and Vitest launcher were used throughout. A sibling edit and removal verified invalidation. The CPU column includes the launcher and its children.','','| Pair | Before s | After s | Before CPU s | After CPU s | Before peak MiB | After peak MiB |','|---|---:|---:|---:|---:|---:|---:|')
-          groups=[(k,n)for k in ['wall','cpu','pss']for n in ['before','after']]
-          for i,pair in enumerate(pairs):
-           report('| '+str(i+1)+' | '+' | '.join(f"{pair[n][k]:.3f}"for k,n in groups)+' |')
-          for label,fn in [('Mean',mean),('Median',median)]:
-           report('| '+label+' | '+' | '.join(f"{fn(p[n][k]for p in pairs):.3f}"for k,n in groups)+' |')
-          for k in ['wall','cpu','pss']:
-           delta=[p['after'][k]-p['before'][k]for p in pairs]
-           report('',f'{k} mean paired change {mean(delta):+.4f}, lower in {sum(x<0 for x in delta)} of 2 pairs.')
+          for scope in ('ci','developer'):
+           for label in ('cold','warm'):
+            for name in ['before','after']:
+             rows=[r for r in results if r['kind']==name and r['label']==scope+'-'+label]
+             assert len(rows)==(4 if label=='warm' else 1)
+             print('STATS',scope,label,name,{k:round(median(r[k]for r in rows),3)for k in ['cpu','wall','pss','rss','memorySeconds','writes']})
+             print('PEAKS',scope,label,name,[(round(r['pss'],1),r['roles'])for r in rows])
           PROBE
 
           timeout 125s taskset -c "$cpus" pnpm run build:packages
-          timeout 400s taskset -c "$cpus" python3 "$RUNDIR/compare.py"
+          timeout 400s taskset -c "$cpus" python3 "$CANDIDATES/compare.py"
