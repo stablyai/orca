@@ -131,12 +131,8 @@ export async function startClocks(app) {
   cdp.on('Page.screencastFrame', ({ sessionId }) =>
     cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
   )
-  await cdp.send('Page.startScreencast', {
-    format: 'jpeg',
-    quality: 5,
-    maxWidth: 160,
-    maxHeight: 100
-  })
+  const size = { maxWidth: 160, maxHeight: 100 }
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 5, ...size })
   return cdp
 }
 
@@ -155,31 +151,36 @@ export async function startReading(page, cdp, result, spawn) {
   const marker = await page.evaluateHandle(() => {
     const el = document.body.appendChild(document.createElement('div'))
     el.style.cssText = 'position:fixed;top:0;width:20px;height:20px;background:black;z-index:9999'
-    el.animate(
-      { transform: ['translateX(0)', 'translateX(200px)'] },
-      { duration: 1000, iterations: Infinity }
-    )
+    el.animate({ transform: ['none', 'translateX(200px)'] }, { duration: 5000 })
     return el
   })
+  // Allow startup to settle, then require a full second of output before the deadline.
+  const { promise, resolve } = Promise.withResolvers()
   const stamps = []
-  const count = ({ metadata }) => stamps.push(metadata.timestamp)
+  const count = ({ metadata: { timestamp } }) => {
+    stamps.push(timestamp)
+    while (stamps[1] <= timestamp - 1) {
+      stamps.shift()
+    }
+    const fps = (stamps.length - 1) / (timestamp - stamps[0])
+    if (timestamp - stamps[0] >= 1 && fps >= 55 && fps <= 65) {
+      resolve(fps)
+    }
+  }
   cdp.on('Page.screencastFrame', count)
-  await new Promise((resolve) => setTimeout(resolve, 1000))
+  const deadline = setTimeout(resolve, 5000)
+  result.fps = await promise
+  clearTimeout(deadline)
   cdp.off('Page.screencastFrame', count)
   await marker.evaluate((el) => el.remove())
   await marker.dispose()
-  result.fps = (stamps.length - 1) / (stamps.at(-1) - stamps[0])
-  result.notes.push(`${result.arm} unloaded fps ${result.fps.toFixed(1)}`)
-  if (stamps.length < 55 || !(result.fps >= 55 && result.fps <= 65)) {
-    throw new Error(
-      `INCOMPLETE: ${stamps.length} screencast frames in one second, expected 55–65 fps`
-    )
+  if (!result.fps) {
+    throw new Error('INCOMPLETE: no second at 55–65 fps within 5 s')
   }
+  result.notes.push(`${result.arm} unloaded fps ${result.fps.toFixed(1)}`)
   await row.dblclick()
   await page.locator('[data-worktree-title-rename-input]').press('End')
-  const startMs = await timeInput(page, { kind: 'start', key: 'x', spawn }, () =>
-    page.keyboard.type('x')
-  )
+  const startMs = await timeInput(page, { key: 'x', spawn }, () => page.keyboard.type('x'))
   result.windows.start = { metrics: { startMs } }
   await page.keyboard.press('Escape')
 }
