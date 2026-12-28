@@ -253,11 +253,9 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
       if (!title || kind !== 'chat') {
         return title
       }
-      const separator = title.indexOf(': ')
-      const sender = separator > 0 ? title.slice(0, separator).trim() : ''
-      return sender && title.slice(separator + 2) === item.title
-        ? t('automations.botEvents.from', 'from {{people}}', { people: sender })
-        : title
+      const suffix = `: ${item.title}`
+      const sender = title.endsWith(suffix) ? title.slice(0, -suffix.length).trim() : ''
+      return sender ? t('automations.botEvents.from', 'from {{people}}', { people: sender }) : title
     }
     return {
       placeOf: (item: BotItem) =>
