@@ -124,7 +124,7 @@ export function registerWslMoveWiring(
   setWslMoveReloadLanding(() => {
     leaveSettingsForWslMoveReload(store)
     // Else a second window reopens on ids that are gone from here, and so empty.
-    runtime.windowOwnership.remapItems(wslMovedWindowItems(app.getPath('userData')))
+    runtime.parts.window.windowOwnership.remapItems(wslMovedWindowItems(app.getPath('userData')))
   })
   setWslMoveSavedTextKeeper(unsavedEditsKeeper(store, runtime, app.getPath('userData')))
   registerWslMoveStayingHandOver(store, runtime)

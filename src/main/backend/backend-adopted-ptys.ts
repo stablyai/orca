@@ -53,7 +53,8 @@ export class BackendAdoptedPtys {
       this.logOnce('already-owned', id)
       return
     }
-    const { windowOwnership, parts } = this.runtime
+    const { parts } = this.runtime
+    const { windowOwnership } = parts.window
     const pty = this.runtime.ptyRecordOf(id)
     const live =
       pty?.connected &&
