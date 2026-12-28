@@ -372,7 +372,7 @@ function MarkdownPreviewDrawer({
   onOpenLink,
   onOpenFile,
   ...preview
-}: Omit<ComponentProps<typeof MobileFileMarkdownPreview>, 'mode' | 'onOpenFile'> & {
+}: Omit<ComponentProps<typeof MobileFileMarkdownPreview>, 'mode' | 'onOpenFile' | 'onOpenMail'> & {
   visible: boolean
   onClose: () => void
   title: string
@@ -385,6 +385,7 @@ function MarkdownPreviewDrawer({
     pending.current = action
     onClose()
   }
+  const openAfterClose = (url: string) => afterClose(() => onOpenLink(url))
   return (
     <BottomDrawer
       visible={visible}
@@ -398,11 +399,12 @@ function MarkdownPreviewDrawer({
       contentScrollable={false}
     >
       <SheetHeader title={title} onClose={onClose} />
-      <MarkdownLinkHandlerContext value={(url) => afterClose(() => onOpenLink(url))}>
+      <MarkdownLinkHandlerContext value={openAfterClose}>
         <MobileFileMarkdownPreview
           {...preview}
           mode="preview"
           remoteImagesAsLinks
+          onOpenMail={openAfterClose}
           onOpenFile={(path) => afterClose(() => onOpenFile(path))}
         />
       </MarkdownLinkHandlerContext>
