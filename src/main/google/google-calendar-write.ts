@@ -184,6 +184,10 @@ export async function updateCalendarEvent(
   if (args.with.length > 0 || args.without.length > 0) {
     const add = attendeeEmails(args.with)
     const drop = new Set(attendeeEmails(args.without))
+    const clash = add.find((email) => drop.has(email))
+    if (clash) {
+      throw new GoogleToolError(`Pick one: ${clash} is in both --with and --without.`)
+    }
     const kept = event.attendees.filter((attendee) => !drop.has(attendee.email.toLowerCase()))
     const known = new Set(kept.map((attendee) => attendee.email.toLowerCase()))
     patch.attendees = [
