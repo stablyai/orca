@@ -191,8 +191,6 @@ orca orchestration gate-create \
 orca orchestration gate-resolve --id <gateId> --resolution "yes"
 ```
 
-A gate on a completed Task is recorded, but it neither reopens the Task nor holds the Tasks that depend on it. To hold a merge, gate a separate Task for the merge.
-
 The first resolution is kept. Repeating it succeeds; a different resolution fails with `answer_conflict`.
 
 ## Recovery
