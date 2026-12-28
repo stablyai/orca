@@ -128,6 +128,51 @@ it.each<ExecutionHostId>(['local', 'runtime:env-1'])(
   }
 )
 
+it('asks again when a named copy was replaced by a new checkout at the same path', () => {
+  const sleep = captureSleeps()
+  const local1: Worktree = { ...worktree, hostId: 'local', instanceId: 'desk' }
+  const list = (instanceId: string) =>
+    useAppStore.setState({
+      repos: [local, { ...local, executionHostId: 'runtime:env-1' }],
+      worktreesByRepo: { p1b: [local1, { ...paired('env-1'), instanceId }] }
+    })
+  list('old')
+  sleepWorktrees([local1])
+  list('new')
+
+  expect(confirmDialog()).toEqual(['runtime:env-1'])
+  expect(sleep).not.toHaveBeenCalled()
+  confirmDialog()
+
+  const [target] = sleep.mock.calls[0][0].targets
+  expect(target.terminalHost).toEqual({ kind: 'self', instanceId: 'desk' })
+  expect(target.twinTerminalHosts).toEqual([{ ...environment('env-1'), instanceId: 'new' }])
+})
+
+it('leaves out a selected copy removed meanwhile, and sleeps the rest', () => {
+  const sleep = captureSleeps()
+  const local1: Worktree = { ...worktree, hostId: 'local' }
+  useAppStore.setState({
+    repos: [local, { ...local, executionHostId: 'runtime:env-1' }],
+    worktreesByRepo: { p1b: [local1, paired('env-1')] },
+    activeWorktreeId: WT,
+    activeWorkspaceExecutionHostId: 'local'
+  })
+  sleepWorktrees([paired('env-1')])
+  useAppStore.setState({ worktreesByRepo: { p1b: [local1] } })
+
+  expect(confirmDialog()).toEqual(['local'])
+
+  expect(sleep.mock.calls[0]?.[0].targets).toEqual([
+    {
+      worktreeId: WT,
+      terminalHost: { kind: 'self' },
+      twinTerminalHosts: [],
+      chatHosts: [{ kind: 'self' }]
+    }
+  ])
+})
+
 it('does not take a page this desktop shows for a local copy of a paired folder', () => {
   const sleep = captureSleeps()
   const id = 'folder:f1'

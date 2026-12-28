@@ -292,8 +292,8 @@ export class WorkspaceSleepCoordinator {
     const platform = runtime.workspaceSleepPlatform
     return {
       notify: (notice) => runtime.notifyWorkspaceSleep(notice),
-      sleepOwnTerminals: (id, hostId) =>
-        stops.sleepTerminalsForWorktree(`id:${id}`, { workerRelease, hostId }),
+      sleepOwnTerminals: (id, hostId, instanceId) =>
+        stops.sleepTerminalsForWorktree(`id:${id}`, { workerRelease, hostId, instanceId }),
       callEnvironment: (environmentId) => environmentCall(platform, environmentId),
       stopOwnChats: async (worktreeId, markAsleep, admit, projectMove) => {
         await runtime.ensureStructuredAgentSessionHost()

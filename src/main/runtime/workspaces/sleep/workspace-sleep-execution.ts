@@ -10,12 +10,13 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { toRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type {
-  WorkspaceChatStopReceipt,
-  WorkspaceSleepHost,
-  WorkspaceSleepNotice,
-  WorkspaceSleepOutcome,
-  WorkspaceSleepTarget
+import {
+  WORKSPACE_REPLACED_ERROR,
+  type WorkspaceChatStopReceipt,
+  type WorkspaceSleepHost,
+  type WorkspaceSleepNotice,
+  type WorkspaceSleepOutcome,
+  type WorkspaceSleepTarget
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
@@ -31,7 +32,8 @@ export type WorkspaceSleepDeps = {
   notify: (notice: WorkspaceSleepNotice) => void
   sleepOwnTerminals: (
     worktreeId: string,
-    hostId?: ExecutionHostId
+    hostId?: ExecutionHostId,
+    instanceId?: string
   ) => Promise<RuntimeWorktreeTerminalSleepResult>
   callEnvironment: (environmentId: string) => RemoteWorkspaceCall
   stopOwnChats: (
@@ -99,11 +101,12 @@ async function sleepHostTerminals(
   if (host.kind === 'environment') {
     const handles = await requestRemoteWorktreeSleep(
       deps.callEnvironment(host.environmentId),
-      worktreeId
+      worktreeId,
+      host.instanceId
     )
     return handles.map((handle) => toRemoteRuntimePtyId(handle, host.environmentId))
   }
-  const result = await deps.sleepOwnTerminals(worktreeId, host.hostId)
+  const result = await deps.sleepOwnTerminals(worktreeId, host.hostId, host.instanceId)
   if (result.postStopVerified !== true) {
     throw Object.assign(new Error(result.postStopFailure), { stoppedPtyIds: result.stoppedPtyIds })
   }
@@ -115,6 +118,8 @@ type TerminalStops = {
   /** An older server proves its stop without naming the terminals. */
   stoppedHosts: WorkspaceSleepHost[]
   unstoppedHosts: WorkspaceSleepHost[]
+  /** Hosts whose checkout is not the confirmed one: nothing of theirs may stop. */
+  replacedHosts: WorkspaceSleepHost[]
   failure?: string
   lostContact: boolean
 }
@@ -128,6 +133,7 @@ async function sleepTerminals(
     stoppedPtyIds: [],
     stoppedHosts: [],
     unstoppedHosts: [],
+    replacedHosts: [],
     lostContact: false
   }
   await Promise.all(
@@ -138,6 +144,9 @@ async function sleepTerminals(
       } catch (error) {
         stops.failure ??= errorMessage(error)
         stops.unstoppedHosts.push(host)
+        if (errorMessage(error) === WORKSPACE_REPLACED_ERROR) {
+          stops.replacedHosts.push(host)
+        }
         stops.lostContact ||= terminalLostContact(host, error)
         if (
           error instanceof Error &&
@@ -275,7 +284,15 @@ export async function sleepWorkspace(
     try {
       terminals = await sleepTerminals(deps, target)
       if (teardownStops('sleep', 'structured-chat')) {
-        chats = await stopChats(deps, target, markAsleep, gate, projectMovePauseId !== undefined)
+        const replaced = new Set(terminals.replacedHosts.map(executionHostOf))
+        const chatHosts = target.chatHosts.filter((host) => !replaced.has(executionHostOf(host)))
+        chats = await stopChats(
+          deps,
+          { ...target, chatHosts },
+          markAsleep,
+          gate,
+          projectMovePauseId !== undefined
+        )
       }
     } finally {
       batch.chatsSettled()

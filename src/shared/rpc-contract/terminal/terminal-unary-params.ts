@@ -102,7 +102,12 @@ export const TerminalStop = lazyZodSchema(() =>
 
 export const TerminalCloseAll = TerminalStop
 
-export const TerminalSleep = TerminalStop
+export const TerminalSleep = lazyZodSchema(() =>
+  TerminalStop.extend({
+    // The checkout the caller means; a newer one at the same id is refused. Older hosts ignore it.
+    instanceId: OptionalString
+  })
+)
 
 export const TerminalStopExact = lazyZodSchema(() =>
   TerminalStop.extend({

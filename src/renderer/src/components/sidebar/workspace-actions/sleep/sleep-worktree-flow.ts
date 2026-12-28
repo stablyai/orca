@@ -11,7 +11,9 @@ import type { WorkspaceSleepOutcome } from '../../../../../../shared/workspace/l
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { appStoreActions } from '@/store/actions'
 import {
+  copiesBeyond,
   planWorkspaceSleep,
+  selectedCopies,
   type SleepSelection,
   type WorkspaceSleepPlan
 } from './workspace-sleep-target'
@@ -71,16 +73,19 @@ function describeChatStopFailure(): string {
   )
 }
 
-/** Sleep now, or ask first when copies the user did not select sleep too. Only a plan equal to the
- *  confirmed one runs: a copy that appeared since is asked about, never stopped unseen. */
+/** Sleep now, or ask first when copies the user did not select sleep too. Only copies the user
+ *  agreed to are stopped: one that appeared or was replaced since is asked about, never stopped unseen. */
 export function sleepWorktrees(
   selections: readonly SleepSelection[],
   confirmed?: WorkspaceSleepPlan
 ): void {
-  const plan = planWorkspaceSleep(useAppStore.getState(), selections)
-  if (plan.alsoSlept.length > 0 && JSON.stringify(plan) !== JSON.stringify(confirmed)) {
+  const plan = planWorkspaceSleep(useAppStore.getState(), selections, confirmed)
+  const selected = selectedCopies(selections)
+  const unconfirmed = copiesBeyond(plan, confirmed?.copies ?? selected)
+  if (unconfirmed.length > 0) {
+    const asked = [...copiesBeyond(plan, selected), ...unconfirmed]
     appStoreActions.openModal('confirm-sleep-twin', {
-      hostIds: plan.alsoSlept,
+      hostIds: [...new Set(asked.map(({ hostId }) => hostId))].sort(),
       onConfirm: () => sleepWorktrees(selections, plan)
     })
     return

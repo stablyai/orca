@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { tryLiveStatusEdit } from '../../../persistence/terminal-topology/command-application/live-status-record-edit'
 import type { CommandOf } from '#shared/workspace-layout/workspace-layout-command-types'
 import { agentHookRuntimeDeps } from '../../../agent-hooks/runtime/agent-hook-runtime-deps'
@@ -63,6 +63,69 @@ it('verifies a slept workspace although terminals of another one exit during eac
   ])
 
   expect(slept).toMatchObject([{ postStopVerified: true }, { postStopVerified: true }])
+})
+
+// The window drops only the named ones; an unnamed dead terminal would go on counting as running.
+it.each([true, false])(
+  'names the terminals that did stop when another cannot, with the listing afterwards readable: %s',
+  async (readable) => {
+    const { runtime, terminals } = await setupTerminals(2)
+    const [stopped, stuck] = terminals.map(({ ptyId }) => ptyId!)
+    let stopping = false
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => null,
+      listProcesses: async () => {
+        if (stopping && !readable) {
+          throw new Error('listing failed')
+        }
+        return (stopping ? [stuck] : [stopped, stuck]).map((id) => ({
+          id,
+          worktreeId: WORKTREE_ID,
+          cwd: '',
+          title: ''
+        }))
+      },
+      stopAndWait: async (ptyId: string) => {
+        stopping = true
+        if (ptyId === stuck) {
+          throw new Error('provider refused')
+        }
+        await runtime.parts.exits.onPtyExit(ptyId, 0)
+        return true
+      }
+    })
+
+    await expect(
+      runtime.parts.stops.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
+    ).rejects.toMatchObject({
+      message: 'terminal_worktree_sleep_failed',
+      stoppedPtyIds: [stopped]
+    })
+  }
+)
+
+it('stops nothing of a checkout that replaced the one the user confirmed', async () => {
+  const { runtime } = await setupTerminals(1)
+  const { catalog, stops } = runtime.parts
+  const resolve = catalog.resolveWorkspaceSelector.bind(catalog)
+  vi.spyOn(catalog, 'resolveWorkspaceSelector').mockImplementation(async (selector) => ({
+    ...(await resolve(selector)),
+    instanceId: 'new'
+  }))
+  const stopAndWait = vi.fn(async () => true)
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    stopAndWait
+  })
+
+  await expect(
+    stops.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`, { instanceId: 'old' })
+  ).rejects.toThrow('workspace_replaced')
+  expect(stopAndWait).not.toHaveBeenCalled()
 })
 
 it("keeps a slept agent's settings through a window's late copy of the report it slept with", async () => {

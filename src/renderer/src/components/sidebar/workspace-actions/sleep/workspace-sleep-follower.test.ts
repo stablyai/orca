@@ -110,6 +110,35 @@ it('revives in a tab window only the terminals a failed sleep did stop', async (
   expect(hasWorktreeSleepIntent(WT)).toBe(false)
 })
 
+it('restarts the stopped terminals of a workspace reopened before another copy failed', async () => {
+  const stoppedTab = makeTab('tab-stopped', 'pty-stopped', 0)
+  const keptTab = makeTab('tab-kept', 'remote:env-1@@h1', 1)
+  const endedTab = makeTab('tab-ended', null, 2)
+  useAppStore.setState({
+    activeWorktreeId: WT,
+    tabsByWorktree: { [WT]: [stoppedTab, keptTab, endedTab] },
+    ptyIdsByTabId: {
+      [stoppedTab.id]: ['pty-stopped'],
+      [keptTab.id]: ['remote:env-1@@h1'],
+      [endedTab.id]: []
+    }
+  })
+
+  followWorkspaceSleep({ worktreeId: WT, phase: 'started' }, { keepBrowserTabs: true })
+  useAppStore.setState({ activeWorktreeId: WT })
+  await followWorkspaceSleep({
+    worktreeId: WT,
+    phase: 'ended',
+    slept: false,
+    stoppedPtyIds: ['pty-stopped'],
+    stoppedHosts: [{ kind: 'self' }],
+    records: null
+  })
+
+  const generations = useAppStore.getState().tabsByWorktree[WT]?.map((tab) => tab.generation)
+  expect(generations).toEqual([1, 0, 0])
+})
+
 // An older server proves its stop without naming the terminals; left bound, they would show as running.
 it('retires every terminal of a host that proved its stop when another copy fails', async () => {
   const tabs = [

@@ -5,6 +5,7 @@ import type { HostScopedWorktreeKey } from '#shared/worktree/host-qualified-iden
 import type { RuntimeWorktreeTerminalSleepResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { ChatWorkerRelease, PtyList } from '../records/runtime-terminal-state-records'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { WORKSPACE_REPLACED_ERROR } from '#shared/workspace/lifecycle/workspace-sleep'
 import { resolveSleepScope } from './worktree-terminal-sleep-key'
 
 export type SharedWorktreeSleepsHost = {
@@ -28,7 +29,8 @@ export class SharedWorktreeSleeps {
   ) {}
 
   /** With `soleLivePtyId`, stops nothing unless that PTY is the worktree's only live terminal.
-   *  `list`: whose terminals (the host list's by default). `hostId`: which same-id copy. */
+   *  `list`: whose terminals (the host list's by default). `hostId`: which same-id copy.
+   *  `instanceId`: the only checkout it may stop. */
   async sleep(
     worktreeSelector: string,
     options: {
@@ -36,11 +38,15 @@ export class SharedWorktreeSleeps {
       workerRelease?: ChatWorkerRelease
       list?: PtyList
       hostId?: ExecutionHostId
+      instanceId?: string
     } = {}
   ): Promise<RuntimeWorktreeTerminalSleepResult> {
     const worktree = await this.host.resolveWorkspaceSelector(worktreeSelector, {
       requiredHostId: options.hostId
     })
+    if (options.instanceId && worktree.instanceId && options.instanceId !== worktree.instanceId) {
+      throw new Error(WORKSPACE_REPLACED_ERROR)
+    }
     const scope = resolveSleepScope(this.host.getRepos(), worktree, options.list)
     const existing = this.inFlight.get(scope.key)
     if (existing) {
