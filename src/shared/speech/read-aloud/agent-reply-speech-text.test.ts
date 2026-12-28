@@ -57,6 +57,13 @@ describe('agentReplySpeechText code blocks', () => {
   it('ends a quoted fence with its quote, so later prose is read', () => {
     expect(speak('> ```', '> code', '', 'After')).toBe('Code block. After.')
   })
+
+  it('ends a fence with its list item, but not at the root', () => {
+    expect(speak('- ```js', '  code', '', 'After')).toBe('Code block. After.')
+    expect(speak('> - ```', '>   code', '> After')).toBe('Code block. After.')
+    expect(speak('1. Run', '```sh', 'code', '```', 'After')).toBe('Run. Code block. After.')
+    expect(speak('```', 'code', '', 'more code')).toBe('Code block.')
+  })
 })
 
 describe('readAloudChunks', () => {

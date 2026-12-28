@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { Square, Volume2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -8,6 +9,7 @@ import {
   useReadingAloud
 } from '@/lib/speech/read-aloud-player'
 import { agentReplySpeechText } from '#shared/speech/read-aloud/agent-reply-speech-text'
+import { NativeChatReadAloudSourceContext } from './native-chat-read-aloud-source'
 
 /** Reads one agent reply aloud with the system voice; pressing it again stops. */
 export function NativeChatReadAloudButton({
@@ -21,6 +23,7 @@ export function NativeChatReadAloudButton({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const reading = useReadingAloud(sourceId)
+  const source = useContext(NativeChatReadAloudSourceContext)
   if (!readAloudSupported()) {
     return null
   }
@@ -40,7 +43,8 @@ export function NativeChatReadAloudButton({
           agentReplySpeechText(
             markdown,
             t('components.native-chat.readAloud.codeBlock', 'Code block.')
-          )
+          ),
+          { source }
         )
       }}
       aria-label={label}

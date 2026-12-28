@@ -11,6 +11,7 @@ import {
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
 import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-ack-inputs'
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
 import { NativeChatCliForkMenuItems } from '@/components/tab-bar/session-actions/NativeChatCliForkMenuItems'
@@ -18,10 +19,11 @@ import {
   readAloudSupported,
   startReadingAloud,
   stopReadingAloud,
-  useReadingAloud
+  useReadingAloud,
+  type ReadAloudSource
 } from '@/lib/speech/read-aloud-player'
 import { agentReplySpeechText } from '#shared/speech/read-aloud/agent-reply-speech-text'
-import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { resolveAgentRowMenuTab, type AgentRowMenuTarget } from './agent-row-menu-target'
 
 export function AgentRowAwareMenuContent({
@@ -130,7 +132,7 @@ function AgentRowMenuItems({
             : t('auto.components.sidebar.WorktreeContextMenu.f50603c6b2', 'Mark Unread')}
         </DropdownMenuItem>
       ) : null}
-      <AgentRowReadAloudMenuItem agent={target.agent} />
+      <AgentRowReadAloudMenuItem paneKey={agent.paneKey} />
       {tab ? (
         <CopyTabIdMenuItem
           reference={tab.reference}
@@ -155,36 +157,43 @@ function AgentRowMenuItems({
   )
 }
 
-/** The reply the row shows, as long as it is the agent's prose: tool stdout and sub-agent rows have none to read. */
-function agentRowReplyText(agent: DashboardAgentRow): string {
-  if (agent.rowSource === 'subagent') {
-    return ''
-  }
-  const { entry } = agent
-  const lastCompleted = entry.lastCompletedAssistantMessageIsReply
+/** The agent's latest prose in the row's current conversation; tool output and errors have none to read. */
+function agentReplyText(entry: AgentStatusEntry | undefined): string {
+  const lastCompleted = entry?.lastCompletedAssistantMessageIsReply
     ? entry.lastCompletedAssistantMessage
     : undefined
-  const reply = entry.lastAssistantMessageIsToolOutput
+  const reply = entry?.lastAssistantMessageIsToolOutput
     ? lastCompleted
-    : (entry.lastAssistantMessage ?? lastCompleted)
+    : (entry?.lastAssistantMessage ?? lastCompleted)
   return reply?.trim() ?? ''
 }
 
-function AgentRowReadAloudMenuItem({
-  agent
-}: {
-  agent: DashboardAgentRow
-}): React.JSX.Element | null {
+function agentRowReadAloudSource(paneKey: string): ReadAloudSource {
+  return {
+    key: `agent-row:${paneKey}`,
+    onRetired: (stop) =>
+      useAppStore.getState().agentStatusByPaneKey.subscribe(paneKey, () => {
+        if (!useAppStore.getState().agentStatusByPaneKey.has(paneKey)) {
+          stop()
+        }
+      })
+  }
+}
+
+function AgentRowReadAloudMenuItem({ paneKey }: { paneKey: string }): React.JSX.Element | null {
   const t = useTranslate()
-  const sourceId = `agent-row:${agent.paneKey}`
+  const sourceId = `agent-row:${paneKey}`
   const reading = useReadingAloud(sourceId)
-  // Read once per open: the menu is keyed per open, so a later reply needs a new menu.
-  const [reply] = useState(() => agentRowReplyText(agent))
-  if (!readAloudSupported() || (!reading && !reply)) {
+  // Live, so a menu left open never reads a conversation its row has moved on from.
+  const reply = useAgentStatusSelector(paneKey, agentReplyText)
+  // The item stays put while the menu is open, even once its reply is gone.
+  const [offered] = useState(reply !== '')
+  if (!readAloudSupported() || (!reading && !offered)) {
     return null
   }
   return (
     <DropdownMenuItem
+      disabled={!reading && reply === ''}
       onSelect={() => {
         if (reading) {
           stopReadingAloud()
@@ -195,7 +204,8 @@ function AgentRowReadAloudMenuItem({
           agentReplySpeechText(
             reply,
             t('components.native-chat.readAloud.codeBlock', 'Code block.')
-          )
+          ),
+          { source: agentRowReadAloudSource(paneKey) }
         )
       }}
     >

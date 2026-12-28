@@ -12,12 +12,23 @@ export type ReadAloudVoiceOptions = {
   rate?: number
 }
 
+/** Where a reading came from. Hiding it lets the reading go on; `onRetired` fires once it is gone for good. */
+export type ReadAloudSource = {
+  key: string
+  onRetired: (stop: () => void) => () => void
+}
+
 // One voice for the whole app: starting a reply replaces whatever is being read.
 let speakingSourceId: string | null = null
+let speakingSourceKey: string | null = null
+let stopWatchingSource: (() => void) | null = null
 let generation = 0
 const listeners = new Set<() => void>()
 
-function setSpeakingSource(sourceId: string | null): void {
+function setSpeakingSource(sourceId: string | null, source?: ReadAloudSource): void {
+  stopWatchingSource?.()
+  stopWatchingSource = null
+  speakingSourceKey = source?.key ?? null
   if (speakingSourceId === sourceId) {
     return
   }
@@ -25,6 +36,10 @@ function setSpeakingSource(sourceId: string | null): void {
   for (const listener of listeners) {
     listener()
   }
+}
+
+export function chatReadAloudSourceId(messageId: string): string {
+  return `chat:${messageId}`
 }
 
 export function readAloudSupported(): boolean {
@@ -45,14 +60,17 @@ function savedVoiceOptions(): ReadAloudVoiceOptions {
 }
 
 /**
- * Reads `speechText` with the voice and rate from Settings > Voice (or `options`),
+ * Reads `speechText` with the voice and rate from Settings > Voice (or `voice`),
  * replacing any reading in progress. Only on-device voices are used; a saved voice
- * that is no longer installed falls back to the system default.
+ * that is no longer installed falls back to another one on this device.
  */
 export function startReadingAloud(
   sourceId: string,
   speechText: string,
-  options: ReadAloudVoiceOptions = savedVoiceOptions()
+  {
+    voice: options = savedVoiceOptions(),
+    source
+  }: { voice?: ReadAloudVoiceOptions; source?: ReadAloudSource } = {}
 ): void {
   if (!readAloudSupported()) {
     return
@@ -65,7 +83,8 @@ export function startReadingAloud(
     setSpeakingSource(null)
     return
   }
-  setSpeakingSource(sourceId)
+  setSpeakingSource(sourceId, source)
+  stopWatchingSource = source?.onRetired(() => stopReadingAloud()) ?? null
   const speak = (voices: readonly SpeechSynthesisVoice[]): void => {
     if (run !== generation) {
       return
@@ -109,7 +128,11 @@ export function startReadingAloud(
   void waitForSpeechSynthesisVoices().then(speak)
 }
 
-export function stopReadingAloud(): void {
+/** Stops the reading; with `sourceKey`, only one that came from that source. */
+export function stopReadingAloud(sourceKey?: string): void {
+  if (sourceKey !== undefined && sourceKey !== speakingSourceKey) {
+    return
+  }
   generation++
   if (readAloudSupported()) {
     window.speechSynthesis.cancel()

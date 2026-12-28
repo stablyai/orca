@@ -31,6 +31,13 @@ function readSnapshot(synth: SpeechSynthesis): VoicesSnapshot {
   return snapshot
 }
 
+/** After the wait an empty list means none installed; voices that load later still replace it. */
+function finishDiscovery(synth: SpeechSynthesis): void {
+  if (!snapshot.known) {
+    snapshot = { voices: synth.getVoices(), known: true }
+  }
+}
+
 /** Resolves with the installed voices once the engine lists them, or with what it has after a short wait. */
 export function waitForSpeechSynthesisVoices(): Promise<readonly SpeechSynthesisVoice[]> {
   const synth = synthesis()
@@ -58,7 +65,10 @@ function subscribe(listener: () => void): () => void {
     return () => {}
   }
   // Some engines never fire voiceschanged when the list is ready at startup; a delayed read covers that.
-  const timer = window.setTimeout(listener, VOICES_WAIT_MS)
+  const timer = window.setTimeout(() => {
+    finishDiscovery(synth)
+    listener()
+  }, VOICES_WAIT_MS)
   synth.addEventListener('voiceschanged', listener)
   return () => {
     window.clearTimeout(timer)

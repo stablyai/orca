@@ -76,7 +76,7 @@ export function VoiceReadAloudSettings({
     startReadingAloud(
       PREVIEW_SOURCE_ID,
       t('components.settings.voice.readAloud.previewText', 'This is how agent replies will sound.'),
-      { voiceURI: savedURI, voiceName: savedName, rate }
+      { voice: { voiceURI: savedURI, voiceName: savedName, rate } }
     )
   }
 
@@ -106,12 +106,12 @@ export function VoiceReadAloudSettings({
               : voiceMissing
                 ? t(
                     'components.settings.voice.readAloud.voiceMissing',
-                    '{{voice}} isn’t installed. Using the system default until it’s back.',
+                    '{{voice}} isn’t installed. Using another voice on this device until it’s back.',
                     { voice: savedLabel }
                   )
                 : t(
                     'components.settings.voice.readAloud.voiceDescription',
-                    'Uses your system’s voices. Follows the system default unless you pick one.'
+                    'Uses only voices on this device. If your system default needs the internet, Orca picks another one.'
                   )}
           </p>
         </div>

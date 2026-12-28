@@ -1,3 +1,7 @@
+import {
+  NativeChatReadAloudSourceContext,
+  useTerminalChatReadAloudSource
+} from './messages/actions/native-chat-read-aloud-source'
 import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
 import { useShallow } from '@/store/shallow'
 import { useNativeChatDeliveryProjection } from './session/terminal/delivery/use-native-chat-delivery-projection'
@@ -265,6 +269,7 @@ export function NativeChatResolvedView({
   })
   const turnTiming = useNativeChatTerminalTurnTiming(paneKey, session.messages, turnActive)
   useRecheckNativeChatFileLinksWhenTurnEnds(turnActive)
+  const readAloudSource = useTerminalChatReadAloudSource(terminalTabId, paneKey, sessionId)
 
   const stopAgent = useCallback(() => {
     setWorkingInterrupted(true)
@@ -314,19 +319,21 @@ export function NativeChatResolvedView({
           ) : viewState.kind === 'empty' ? (
             <NativeChatEmptyState kind="empty" agent={agent} />
           ) : (
-            <NativeChatSubagentTranscripts
-              find={surface.find}
-              paneKey={paneKey}
-              ref={messageListRef}
-              session={sessionWithPending}
-              isVisible={isVisible}
-              isWorking={turnActive}
-              expandSignal={false}
-              {...turnTiming}
-              awaitingInput={awaitingInput}
-              deliveryNotices={deliveryNotices}
-              runtimeContext={imageRuntimeContext}
-            />
+            <NativeChatReadAloudSourceContext value={readAloudSource}>
+              <NativeChatSubagentTranscripts
+                find={surface.find}
+                paneKey={paneKey}
+                ref={messageListRef}
+                session={sessionWithPending}
+                isVisible={isVisible}
+                isWorking={turnActive}
+                expandSignal={false}
+                {...turnTiming}
+                awaitingInput={awaitingInput}
+                deliveryNotices={deliveryNotices}
+                runtimeContext={imageRuntimeContext}
+              />
+            </NativeChatReadAloudSourceContext>
           )}
         </NativeChatDockTranscript>
         <NativeChatDock active={isVisible}>

@@ -26,6 +26,7 @@ import { VoiceSpeechModelSection } from './VoiceSpeechModelSection'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { VoiceSpeechGpuSetting } from './VoiceSpeechGpuSetting'
 import { VoiceReadAloudSettings } from './VoiceReadAloudSettings'
+import { useVoiceSettingsWriter } from './use-voice-settings-writer'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
@@ -40,7 +41,7 @@ import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profile
 
 type VoicePaneProps = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>
 }
 
@@ -72,27 +73,11 @@ export function VoicePane({
   const [pendingCloudModelId, setPendingCloudModelId] = useState<string | null>(null)
   const [compatibleDialogOpen, setCompatibleDialogOpen] = useState(false)
   const mountedRef = useRef(true)
-  // Merge async whole-object writes into committed current settings; render snapshots could undo toggles changed during IPC and disable the microphone picker.
-  const voiceSettingsRef = useRef(voiceSettings)
-  useEffect(() => {
-    voiceSettingsRef.current = voiceSettings
-  }, [voiceSettings])
+  const updateVoiceSettings = useVoiceSettingsWriter(voiceSettings, updateSettings)
 
   const handlePaneRef = useCallback((node: HTMLDivElement | null): void => {
     mountedRef.current = node !== null
   }, [])
-
-  const updateVoiceSettings = useCallback(
-    (updates: Partial<VoiceSettings>): void => {
-      updateSettings({
-        voice: {
-          ...voiceSettingsRef.current,
-          ...updates
-        }
-      })
-    },
-    [updateSettings]
-  )
 
   useEffect(() => {
     let cancelled = false

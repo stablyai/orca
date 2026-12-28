@@ -7,27 +7,35 @@ const LIST_MARKER = /^( *)([-*+]|\d{1,9}[.)])( +)(?=\S)/
 const INDENTED_CODE_COLUMNS = 4
 const URL_PATTERN = /<?https?:\/\/[^\s>)]+>?/g
 
-type OpenFence = { marker: string; quoted: boolean }
+type OpenFence = { marker: string; quoted: boolean; depth: number; column: number }
 
 /** Turns an agent's markdown reply into prose a voice can read: code blocks become `codeLabel`, URLs and markup drop out. */
 export function agentReplySpeechText(markdown: string, codeLabel: string): string {
   const sentences: string[] = []
-  const isIndentedCode = indentedCodeDetector()
+  const readBlock = markdownBlockReader()
   let fence: OpenFence | null = null
   for (const line of markdown.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n')) {
-    // A quote's end also ends a fence left open inside it.
-    if (fence && !(fence.quoted && !/^\s*>/.test(line))) {
+    if (fence && !leavesFenceContainer(line, fence)) {
       if (closesFence(line, fence)) {
         fence = null
       }
       continue
     }
     const opened = FENCE_OPEN.exec(line)
-    fence = opened ? { marker: opened[2], quoted: opened[1].includes('>') } : null
-    const indentedCode = isIndentedCode(line, fence !== null)
+    const { indentedCode, depth, column } = readBlock(line, opened !== null)
+    fence = opened ? { marker: opened[2], quoted: opened[1].includes('>'), depth, column } : null
     pushSentence(sentences, fence || indentedCode ? codeLabel : speakableLine(line.trim()))
   }
   return sentences.join(' ')
+}
+
+/** The end of a quote or list item also ends a fence left open inside it. */
+function leavesFenceContainer(line: string, fence: OpenFence): boolean {
+  if (fence.quoted && !/^\s*>/.test(line)) {
+    return true
+  }
+  const { text } = splitQuote(line, [], fence.depth)
+  return text.trim() !== '' && text.length - text.trimStart().length < fence.column
 }
 
 function closesFence(line: string, fence: OpenFence): boolean {
@@ -40,7 +48,10 @@ function closesFence(line: string, fence: OpenFence): boolean {
 }
 
 /** Tracks list nesting, because four columns are code after a blank line but plain text under a list item. */
-function indentedCodeDetector(): (line: string, opensFence: boolean) => boolean {
+function markdownBlockReader(): (
+  line: string,
+  opensFence: boolean
+) => { indentedCode: boolean; depth: number; column: number } {
   // Content columns of the open list items, one stack per quote depth.
   const itemsByDepth: number[][] = [[]]
   let depth = 0
@@ -55,20 +66,21 @@ function indentedCodeDetector(): (line: string, opensFence: boolean) => boolean 
       }
       depth = quote.depth
     }
+    const items = itemsByDepth[depth]
+    const block = (indentedCode: boolean) => ({ indentedCode, depth, column: items.at(-1) ?? 0 })
     if (!quote.text.trim()) {
       inParagraph = false
-      return false
+      return block(false)
     }
-    const items = itemsByDepth[depth]
     let text = quote.text
     let column = text.length - text.trimStart().length
-    if (!inParagraph || LIST_MARKER.test(text)) {
+    if (!inParagraph || opensFence || LIST_MARKER.test(text)) {
       while (items.length > 0 && column < (items.at(-1) ?? 0)) {
         items.pop()
       }
     }
     if (!inParagraph && !opensFence && column - (items.at(-1) ?? 0) >= INDENTED_CODE_COLUMNS) {
-      return true
+      return block(true)
     }
     for (let marker = LIST_MARKER.exec(text); marker; marker = LIST_MARKER.exec(text)) {
       const [matched, indent, bullet, gap] = marker
@@ -78,17 +90,21 @@ function indentedCodeDetector(): (line: string, opensFence: boolean) => boolean 
       text = text.slice(matched.length)
     }
     inParagraph = !opensFence && !/^\s{0,3}#{1,6}\s/.test(text)
-    return false
+    return block(false)
   }
 }
 
-function splitQuote(line: string, itemsByDepth: number[][]): { depth: number; text: string } {
+function splitQuote(
+  line: string,
+  itemsByDepth: number[][],
+  maxDepth = Infinity
+): { depth: number; text: string } {
   let depth = 0
   let text = line
   for (;;) {
     const marker = /^( *)> ?/.exec(text)
     const base = itemsByDepth[depth]?.at(-1) ?? 0
-    if (!marker || marker[1].length - base >= INDENTED_CODE_COLUMNS) {
+    if (depth === maxDepth || !marker || marker[1].length - base >= INDENTED_CODE_COLUMNS) {
       return { depth, text }
     }
     depth++
