@@ -84,9 +84,13 @@ export function openTreeSnapshot(root) {
     return null
   }
   const locations = new Map(index.entries.map(([file, start, size]) => [file, { start, size }]))
-  return {
-    /** Each file's text in the order given, limited to files containing one of `needles` when passed. */
+  const snapshot = {
+    has: (file) => locations.has(file),
     read(files, needles) {
+      return new Map(snapshot.entries(files, needles))
+    },
+    /** Each file's text in the order given, limited to files containing one of `needles` when passed. */
+    *entries(files, needles) {
       const wanted = needles?.map((needle) => Buffer.from(needle))
       const matches = (bytes) => !wanted || wanted.some((needle) => bytes.includes(needle))
       const fd = fs.openSync(path.join(directory, 'contents'), 'r')
@@ -99,19 +103,18 @@ export function openTreeSnapshot(root) {
         }
         return window.bytes.subarray(start - window.start, start - window.start + size)
       }
-      const sources = new Map()
       try {
         for (const file of files) {
           const location = locations.get(file)
           const bytes = location ? load(location) : readFileOrNull(path.join(root, file))
           if (bytes && matches(bytes)) {
-            sources.set(file, bytes.toString('utf8'))
+            yield [file, bytes.toString('utf8')]
           }
         }
       } finally {
         fs.closeSync(fd)
       }
-      return sources
     }
   }
+  return snapshot
 }

@@ -174,39 +174,3 @@ export type WorkspaceLookupsDeps = {
   tabs: Late<SessionTabLists, 'mobileSessionTabsByWorktree'>
   commands: Late<RuntimeCommands, 'runtimeFileTargets' | 'workspaceFileTargets'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const WORKSPACE_LOOKUPS_API = [
-  'createRuntimeWorkspacePathResolver',
-  'detectProjectLaunchContext',
-  'findWorkspaceReferences',
-  'getExplicitSessionWorktreeIdSelector',
-  'getKnownWorktreeIdForPty',
-  'invalidateResolvedWorktreeCache',
-  'invalidateSshWorktreeScanCache',
-  'invalidateWorktreeCatalog',
-  'invalidateWorktreeScanCacheForRepo',
-  'isWorkspaceNotificationMuted',
-  'listCrossStoreLineage',
-  'listDetectedManagedWorktrees',
-  'listManagedWorktrees',
-  'listRepos',
-  'listRetiredWorktreeNames',
-  'listVisibleRepos',
-  'listWorkspaceReferences',
-  'peekPublishedWorkspaceFileTarget',
-  'readAgentWorkerWorkspaces',
-  'readAgentWorkspaceSet',
-  'repoScans',
-  'resolveAgentDetectionHost',
-  'resolveManagedFolderWorkspace',
-  'resolveManagedTerminalWorkspaceTarget',
-  'resolveProjectRuntimeForWorktree',
-  'resolveRuntimeWorkspacePath',
-  'resolveTerminalWorkspaceLaunchScope',
-  'resolveWorkspaceIdentity',
-  'showManagedTerminalWorkspace',
-  'showManagedWorktree',
-  'showTerminalWorkspaceLaunchScope',
-  'worktreeCatalog'
-] as const

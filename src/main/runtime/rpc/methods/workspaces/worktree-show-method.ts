@@ -9,7 +9,7 @@ export const WORKTREE_SHOW_METHOD = defineMethod({
   callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: WorktreeShow,
   handler: async (params, { runtime, clientKind, clientCapabilities }) => {
-    const worktree = await runtime.showManagedWorktree(params.worktree, undefined, {
+    const worktree = await runtime.parts.catalog.showManagedWorktree(params.worktree, undefined, {
       matchFolders: params.matchFolderWorkspaces === true,
       excludeHiddenOrcadSources: true
     })

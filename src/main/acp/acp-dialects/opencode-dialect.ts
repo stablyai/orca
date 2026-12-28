@@ -87,6 +87,13 @@ function promptFailure(error: AcpAgentError, at: number) {
   }
 }
 
+// OpenCode 2.x refuses an unknown model write with -32602 and `{ modelId, providerId? }`.
+const invalidModelDataSchema = lazyZodSchema(() => z.looseObject({ modelId: z.string().min(1) }))
+
+function unknownModelOption(error: AcpAgentError): boolean {
+  return error.code === -32602 && invalidModelDataSchema.safeParse(error.data).success
+}
+
 // OpenCode 2.x refuses a session/load outside the session's folder with exactly this data.
 const otherFolderRefusalSchema = lazyZodSchema(() =>
   z.strictObject({ sessionId: z.string(), cwd: z.string(), directory: z.string().optional() })
@@ -268,7 +275,8 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
     openCodeChildUpdate(method, params) ?? openCodeGoalNotification(method, params),
   promptFailure,
   providerRetry,
-  sessionInOtherFolder
+  sessionInOtherFolder,
+  unknownModelOption
 }
 
 /** OpenCode live ACP dialect: Kilo and Mimo reuse `OPENCODE_ACP_DIALECT` without reactive wakes. */

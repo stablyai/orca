@@ -222,7 +222,7 @@ export async function activateBackendRuntime(
   })
   bindOrcadStopTerminalAdmission(runtime.terminalUpdateAdmission)
   profileShutdown.paneGrids = runtime.parts.views
-  profileShutdown.browserMetadata = runtime
+  profileShutdown.browserMetadata = runtime.parts.browser
   profileShutdown.paintLedger = runtime.parts.output
   runtime.parts.chats.beginStructuredAgentSessionStartupOpen(
     chatJournal.maintenanceAfter,
@@ -245,8 +245,10 @@ export async function activateBackendRuntime(
   await repairOrcadDuplicatePtyPanes(profileStore, runtime)
 
   // Status changes must republish session.tabs to paired clients.
-  const getRuntime = () => runtime
-  uninstallHookStatusRepublish = installHookStatusSessionTabsRepublish(agentHookServer, getRuntime)
+  uninstallHookStatusRepublish = installHookStatusSessionTabsRepublish(
+    agentHookServer,
+    () => runtime.parts.tabs
+  )
   registerCleanup(runtime.attachAgentStatusStore(agentHookServer))
   host.installDesktopAgentStatusPublisher?.(runtime, agentHookServer, registerCleanup)
 
@@ -286,7 +288,7 @@ export async function activateBackendRuntime(
   const bindHost = resolveOrcadBindHost(host.options.bind)
   const rpc = createOrcadRuntimeRpcServer(runtime, runtimeUserDataPath, host.options, bindHost)
   pairedEnvironments.bindRpc(rpc)
-  runtime.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
+  runtime.parts.tabs.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
   // Stop RPC before cleanup can tear down writers and runtime state.
   registerCleanup(() => rpc.stop())
   clearRuntimeMetadataAtStop(runtimeUserDataPath, runtime.getRuntimeId())
@@ -308,7 +310,7 @@ export async function activateBackendRuntime(
   rpc.openCommittedAdmission()
   await agentHookServer.openHeldIngress()
   void scheduleRebootRecovery(runtime, profileStore, agentHookServer, getDaemonProvider())
-  worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
+  worktreeRemovalLifetime.resume(() => runtime.parts.workspaces.finishInterruptedWorktreeRemovals())
   sweepOrcadWorktreeTrash(profileStore, worktreeRemovalLifetime.signal)
   const { automations } = startOrcadSchedulers(runtime, profileStore, usageClients, registerCleanup)
   connector.connect()
@@ -340,7 +342,7 @@ export async function activateBackendRuntime(
       profileStore.parts.orcadCatalogImports.hasStagedOrcadMigrationCatalog(),
     automationsBusy: () => orcadSchedulersKeepHostBusy(runtime, profileStore),
     emulatorsBusy: async () =>
-      (await runtime.getEmulatorBridge()?.hasLiveManagedSessions()) ?? false,
+      (await runtime.parts.browser.getEmulatorBridge()?.hasLiveManagedSessions()) ?? false,
     registerCleanup
   })
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null

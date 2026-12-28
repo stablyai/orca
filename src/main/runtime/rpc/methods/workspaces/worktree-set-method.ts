@@ -32,7 +32,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
         : undefined
     const readStatuses = (): unknown => runtime.parts.commands.getUIState().workspaceStatuses
     const workspaceStatus = resolveWorkspaceStatusInput(params.workspaceStatus, readStatuses)
-    const worktree = await runtime
+    const worktree = await runtime.parts.workspaces
       .updateManagedWorktreeMeta(
         params.worktree,
         {

@@ -2,7 +2,6 @@ import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
 } from '../../../shared/agent-accounts/local-account-runtime'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { antigravityAccountUnconfirmedUsage } from '../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import type {
   AntigravityAccountUsage,
@@ -14,6 +13,7 @@ import type {
   AntigravityRecorderSnapshot
 } from '../providers/antigravity/antigravity-account-usage'
 import type { BeforeAntigravityUsageResult } from '../providers/antigravity/antigravity-usage-credential-gate'
+import type { AntigravityUsageProxySettings } from '../providers/antigravity/antigravity-usage-proxy-env'
 import { withStrictMacOSProbeRunner } from '../../antigravity/credentials/native-macos-credentials'
 import { antigravityCredentialSlotOf } from '../../antigravity/credentials/native-credential-slot'
 import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
@@ -250,7 +250,7 @@ export function fetchAntigravityReadingForTarget(options: {
   signal: AbortSignal
   target: LocalAccountRuntimeTarget
   targetKey: string
-  networkProxySettings?: NetworkProxySettings
+  networkProxySettings?: AntigravityUsageProxySettings
   refreshProxy?: boolean
   isStillValid: () => boolean
   origin?: AntigravityUsageRefreshOrigin

@@ -100,25 +100,79 @@ export function trackAntigravityChildEvent(
   }
 }
 
+const FEEDBACK_KEY_TAG = /:(?:id|step|tool):/
+
+function isOwnCommandKey(key: string, conversationId: string): boolean {
+  const separator = key.lastIndexOf(':')
+  return separator !== -1 && key.slice(0, separator) === conversationId
+}
+
+function pruneForeignCommands(work: AntigravityChildWork, conversationId: string): boolean {
+  const commands = work.commands
+  if (!commands) {
+    return false
+  }
+  let removed = false
+  for (const key of commands) {
+    if (!isOwnCommandKey(key, conversationId)) {
+      commands.delete(key)
+      removed = true
+    }
+  }
+  if (commands.size === 0) {
+    delete work.commands
+  }
+  return removed
+}
+
+function pruneForeignFeedbackTools(
+  work: AntigravityChildWork,
+  conversationId: string,
+  dropUnowned: boolean
+): boolean {
+  const open = work.openFeedbackTools
+  if (!open) {
+    return false
+  }
+  let removed = false
+  for (const key of open.keys()) {
+    const tag = FEEDBACK_KEY_TAG.exec(key)
+    const foreign =
+      (tag !== null && tag.index > 0 && key.slice(0, tag.index) !== conversationId) ||
+      (dropUnowned && key.startsWith(':'))
+    if (foreign) {
+      open.delete(key)
+      removed = true
+    }
+  }
+  if (open.size === 0) {
+    delete work.openFeedbackTools
+  }
+  return removed
+}
+
 /** Drops work that belonged to the conversation this pane ran before `conversationId`. */
 function dropReplacedConversationWork(
   work: AntigravityChildWork,
   conversationId: string,
   lastStatus: PaneStatus
 ): void {
-  if (work.subagentParent && conversationId !== work.subagentParent) {
+  const lastConversationId =
+    lastStatus?.payload.agentType === 'antigravity' ? lastStatus.providerSession?.id : undefined
+  const ownerConversationId = work.subagentParent ?? lastConversationId
+  const replacedOwner = ownerConversationId !== undefined && conversationId !== ownerConversationId
+  const removedForeignCommand = pruneForeignCommands(work, conversationId)
+  const removedForeignFeedback = pruneForeignFeedbackTools(work, conversationId, replacedOwner)
+  if (
+    replacedOwner ||
+    (ownerConversationId === undefined && (removedForeignCommand || removedForeignFeedback))
+  ) {
     delete work.subagentParent
     delete work.subagentParentProvisional
     delete work.openSubagents
+    delete work.helpersIdleAt
     delete work.swarmWaitParked
     delete work.swarmWaitParkedChildren
-    delete work.openFeedbackTools
-    return
-  }
-  const lastConversationId =
-    lastStatus?.payload.agentType === 'antigravity' ? lastStatus.providerSession?.id : undefined
-  if (work.openFeedbackTools && lastConversationId && conversationId !== lastConversationId) {
-    delete work.openFeedbackTools
   }
 }
 
@@ -126,12 +180,17 @@ function dropReplacedConversationWork(
 export function reconcileAntigravityRootConversation(
   state: HookListenerState,
   paneKey: string,
+  eventName: unknown,
   conversationId: string,
   lastStatus: PaneStatus
 ): void {
   const existingWork = state.antigravityChildWorkByPaneKey.get(paneKey)
-  if (existingWork) {
+  // A replaced conversation's command can end late, so a completion never switches the root.
+  if (existingWork && eventName !== 'PostToolUse') {
     dropReplacedConversationWork(existingWork, conversationId, lastStatus)
+    if (Object.keys(existingWork).length === 0) {
+      state.antigravityChildWorkByPaneKey.delete(paneKey)
+    }
   }
   // Recover helper ownership across restarts when the restored row was held open by subagents.
   if (

@@ -232,7 +232,7 @@ describe('worktree.show and worktree.set hide retained orcad sources', () => {
     const { store, runtime, hiddenFolder } = await seedCommittedOrcadSource()
     runtime.rows = [makeWorktree(SHARED_ID, SSH_HOST)]
 
-    expect((await runtime.listManagedWorktrees()).worktrees).toEqual([])
+    expect((await runtime.parts.catalog.listManagedWorktrees()).worktrees).toEqual([])
 
     for (const selector of [
       `id:${SHARED_ID}`,
@@ -388,7 +388,9 @@ describe('worktree.show and worktree.set hide retained orcad sources', () => {
     const { userDataPath, store, runtime, hiddenFolder } = await seedCommittedOrcadSource()
     const hiddenRow = makeWorktree(SHARED_ID, SSH_HOST)
     runtime.rows = [hiddenRow]
-    expect((await runtime.showManagedWorktree(`id:${SHARED_ID}`)).hostId).toBe(SSH_HOST)
+    expect((await runtime.parts.catalog.showManagedWorktree(`id:${SHARED_ID}`)).hostId).toBe(
+      SSH_HOST
+    )
 
     const wslRepo: Repo = {
       id: 'repo-wsl',
