@@ -23,13 +23,12 @@ const ON_DEMAND_TTL_MS = 5 * 60_000
 
 const versionSchema = lazyZodSchema(() => z.string().regex(/^\d+\.\d+\.\d+$/))
 
-// `minVersion` in the file is what released apps ask for; this app reads the maker's own `runsFrom`.
+// Released apps ask for `minVersion`; this app reads the maker's own `runsFrom`, null when there is none.
 const modelSchema = lazyZodSchema(() =>
   z.object({
     agent: z.string(),
     id: z.string().regex(/^[A-Za-z0-9._-]{1,128}$/),
     name: z.string().regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,100}$/u),
-    /** Null when the maker publishes no minimum. */
     runsFrom: versionSchema.nullable(),
     family: z.string().default(''),
     section: z.string().optional(),

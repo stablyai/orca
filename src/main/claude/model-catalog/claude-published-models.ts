@@ -21,7 +21,6 @@ export type ClaudeListingProof = {
   cliVersion?: string
   /** Not Orca's copy, so a picker may name the version it lacks. */
   ownProgram: boolean
-  /** Models the listing itself refused. */
   disabled: string[]
 }
 type PublishedClaudeModels = {
