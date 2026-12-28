@@ -24,7 +24,6 @@ export type RemoteBrowserNetworkTarget = {
 }
 
 type RemoteBrowserSocksServerOptions = {
-  ownsProcess?: (pid: number) => Promise<boolean>
   open: (target: RemoteBrowserNetworkTarget) => Promise<Duplex>
 }
 
@@ -37,11 +36,10 @@ export class RemoteBrowserSocksServer {
   private state: 'idle' | 'starting' | 'listening' | 'closing' | 'closed' = 'idle'
   private releaseTunnelReservation = (): void => {}
   private releaseOwnerLookup = (): void => {}
-  private readonly admitClient: ReturnType<typeof createSocksClientAdmission>
+  private readonly admitClient = createSocksClientAdmission()
 
   constructor(options: RemoteBrowserSocksServerOptions) {
     this.open = options.open
-    this.admitClient = createSocksClientAdmission(undefined, options.ownsProcess)
     this.server = createServer((socket) => this.accept(socket))
     this.server.maxConnections = BROWSER_NETWORK_TUNNEL_MAX_STREAMS
   }

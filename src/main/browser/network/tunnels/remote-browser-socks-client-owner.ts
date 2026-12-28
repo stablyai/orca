@@ -31,8 +31,7 @@ type AcceptedSocket = {
 /** Admits a loopback client once its owner checks out. Chromium can't authenticate to SOCKS, so the owner is the only credential. */
 export function createSocksClientAdmission(
   /** Names the listener in logs, e.g. a port forward. */
-  listener = 'browser SOCKS',
-  ownsProcess?: (pid: number) => Promise<boolean>
+  listener = 'browser SOCKS'
 ): (socket: Socket, admit: () => void) => void {
   const logged = new Set<string>()
   const logOnce = (verdict: SocksClientOwnerVerdict): void => {
@@ -59,27 +58,25 @@ export function createSocksClientAdmission(
       return
     }
     const departure = process.platform === 'darwin' ? watchClientDeparture(socket) : undefined
-    void verifySocksClientOwner(socket, undefined, departure?.signal, ownsProcess).then(
-      (verdict) => {
-        departure?.stop()
-        if (socket.destroyed) {
-          return
-        }
-        // Its lookup was dropped because the client left; nothing to report.
-        if (!verdict.allowed && departure?.signal.aborted) {
-          socket.destroy()
-          return
-        }
-        if (!verdict.allowed || verdict.unreadableOwnProcess) {
-          logOnce(verdict)
-        }
-        if (verdict.allowed) {
-          admit()
-          return
-        }
-        socket.destroy()
+    void verifySocksClientOwner(socket, undefined, departure?.signal).then((verdict) => {
+      departure?.stop()
+      if (socket.destroyed) {
+        return
       }
-    )
+      // Its lookup was dropped because the client left; nothing to report.
+      if (!verdict.allowed && departure?.signal.aborted) {
+        socket.destroy()
+        return
+      }
+      if (!verdict.allowed || verdict.unreadableOwnProcess) {
+        logOnce(verdict)
+      }
+      if (verdict.allowed) {
+        admit()
+        return
+      }
+      socket.destroy()
+    })
   }
 }
 
@@ -186,8 +183,7 @@ export async function verifySocksClientOwner(
   socket: AcceptedSocket,
   readTable: (path: string) => Promise<string> = (path) => readFile(path, 'utf-8'),
   /** Aborts when the connection closes, so a queued macOS lookup is dropped unscanned. */
-  closed?: AbortSignal,
-  ownsProcess?: (pid: number) => Promise<boolean>
+  closed?: AbortSignal
 ): Promise<SocksClientOwnerVerdict> {
   const lookup = await readOwnerLookup()
   if (lookup.kind === 'unavailable') {
@@ -201,7 +197,7 @@ export async function verifySocksClientOwner(
   }
   try {
     if (lookup.kind === 'windows') {
-      return await verifyWindowsClientOwner(lookup.security, client, listener, ownsProcess)
+      return await verifyWindowsClientOwner(lookup.security, client, listener)
     }
     if (lookup.kind === 'darwin') {
       // Another account's sockets are unreadable without root, so they read as not ours.
@@ -234,8 +230,7 @@ export async function verifySocksClientOwner(
 async function verifyWindowsClientOwner(
   security: WindowsSecurity,
   client: Endpoint,
-  listener: Endpoint,
-  ownsProcess?: (pid: number) => Promise<boolean>
+  listener: Endpoint
 ): Promise<SocksClientOwnerVerdict> {
   const owner = await security.addon.tcpClientOwnerAsync(
     client.host,
@@ -248,7 +243,7 @@ async function verifyWindowsClientOwner(
   }
   // The browser's own network process may be sandboxed so its token can't be read; it's still ours.
   if ('error' in owner) {
-    return (ownsProcess ? await ownsProcess(owner.pid) : isOwnAppProcess(owner.pid))
+    return isOwnAppProcess(owner.pid)
       ? { allowed: true, unreadableOwnProcess: `pid ${owner.pid}: ${owner.error}` }
       : { allowed: false, reason: 'lookup-failed', detail: owner.error }
   }
@@ -261,7 +256,7 @@ const OWN_APP_PIDS_TTL_MS = 1_000
 let ownAppPids: { pids: ReadonlySet<number>; readAt: number } | null = null
 
 /** Brief cache for bursts of connections; a miss re-reads so a just-started child isn't refused. */
-export function isOwnAppProcess(pid: number): boolean {
+function isOwnAppProcess(pid: number): boolean {
   const now = Date.now()
   if (ownAppPids && now - ownAppPids.readAt < OWN_APP_PIDS_TTL_MS && ownAppPids.pids.has(pid)) {
     return true

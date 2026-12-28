@@ -28,5 +28,4 @@ export type HostedEvent = { id: string } & (
   | { op: 'error'; code: string; message: string }
   | { op: 'closed'; code?: number; reason?: string }
   | { op: 'unavailable'; message: string }
-  | { op: 'ownsProcess'; pid: number }
 )

@@ -142,7 +142,6 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
           executionHostRevision:
             call.executionHost.kind === 'native' ? call.executionHost.revision : 0,
           port: call.port,
-          ownsProcess: async (pid) => (await send({ id, op: 'ownsProcess', pid })) === true,
           onUnavailable: (error) => notify({ id, op: 'unavailable', message: error.message })
         })
         handle.route = route

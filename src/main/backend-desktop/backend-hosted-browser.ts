@@ -15,7 +15,6 @@ import {
   type BrowserRouteViewer
 } from '../browser/routing/sessions/browser-route-session-policy'
 import { cutBrowserSession } from '../browser/sessions/requests/browser-session-request-gate'
-import { isOwnAppProcess } from '../browser/network/tunnels/remote-browser-socks-client-owner'
 import { openHostedHandle } from './backend-hosted-browser-control'
 
 export function hostedLease({
@@ -33,7 +32,6 @@ export function hostedLease({
           return
         }
         switch (event.op) {
-          case 'ownsProcess':
           case 'unavailable':
             return
           case 'response':
@@ -132,9 +130,6 @@ export function hostedRoute(
       handle = openHostedHandle({
         lost: suspend,
         receive(event) {
-          if (event.op === 'ownsProcess') {
-            return isOwnAppProcess(event.pid)
-          }
           if (event.op === 'unavailable' || event.op === 'closed') {
             suspend()
             unavailable(new Error(event.op === 'closed' ? 'Browser route closed' : event.message))
