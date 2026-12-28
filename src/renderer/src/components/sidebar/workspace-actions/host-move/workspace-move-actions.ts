@@ -11,14 +11,6 @@ const WORKSPACE_MOVE_TIMEOUT_MS = 30 * 60 * 1000
 
 type Translate = ReturnType<typeof useTranslate>
 
-type WorkspaceMoveReceipt = {
-  path: string | null
-  branch: string | null
-  chats: { moved: number; failed: string[] }
-  sourceRemoved: boolean
-  warnings: string[]
-}
-
 /** Runs `orchestration.workspaceMove` with a progress toast that turns into the result. */
 export async function runWorkspaceMove(args: {
   worktreeId: string
@@ -34,7 +26,7 @@ export async function runWorkspaceMove(args: {
     t('components.sidebar.hostMove.workspaceMoving', 'Moving the workspace to {{name}}…', { name })
   )
   try {
-    const receipt = await callRuntimeRpc<WorkspaceMoveReceipt>(
+    const receipt = await callRuntimeRpc(
       LOCAL,
       'orchestration.workspaceMove',
       {

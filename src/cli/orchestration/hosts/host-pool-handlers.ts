@@ -1,4 +1,5 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { printResult } from '../../output/command-result-output'
 import {
   getOptionalNonNegativeIntegerFlag,
@@ -9,7 +10,6 @@ import {
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type {
-  HostPool,
   HostPoolListResult,
   HostPoolStatus
 } from '#shared/orchestration/hosts/host-pool-contract'
@@ -56,35 +56,35 @@ export const ORCHESTRATION_POOL_HANDLERS: Record<string, CommandHandler> = {
   'orchestration pool-set': async ({ flags, client, json }) => {
     const accepts = getOptionalStringFlag(flags, 'accepts')
     const idleMinutes = getOptionalNonNegativeIntegerFlag(flags, 'idle-suspend-min')
-    const result = await client.call<HostPool>('orchestration.poolSet', {
-      pool: getRequiredStringFlag(flags, 'pool'),
-      repoPath: getOptionalStringFlag(flags, 'repo'),
-      recipeId: getOptionalStringFlag(flags, 'recipe'),
-      maxMembers: getOptionalNonNegativeIntegerFlag(flags, 'max-members'),
-      memberMaxWorkers: getOptionalNullableNumberFlag(flags, 'member-workers'),
-      idleSuspendSeconds: idleMinutes === undefined ? undefined : idleMinutes * 60,
-      accepts: accepts?.split(',').map((weight) => weight.trim()),
-      trust: getOptionalStringFlag(flags, 'trust'),
-      labels: parseLabels(getRepeatedStringFlag(flags, 'label')),
-      sizes: parsePoolSizes(getRepeatedStringFlag(flags, 'size')),
-      budget: parsePoolBudget(getOptionalStringFlag(flags, 'budget'))
-    })
+    const result = await client.call<RpcResultByMethod['orchestration.poolSet']>(
+      'orchestration.poolSet',
+      {
+        pool: getRequiredStringFlag(flags, 'pool'),
+        repoPath: getOptionalStringFlag(flags, 'repo'),
+        recipeId: getOptionalStringFlag(flags, 'recipe'),
+        maxMembers: getOptionalNonNegativeIntegerFlag(flags, 'max-members'),
+        memberMaxWorkers: getOptionalNullableNumberFlag(flags, 'member-workers'),
+        idleSuspendSeconds: idleMinutes === undefined ? undefined : idleMinutes * 60,
+        accepts: accepts?.split(',').map((weight) => weight.trim()),
+        trust: getOptionalStringFlag(flags, 'trust'),
+        labels: parseLabels(getRepeatedStringFlag(flags, 'label')),
+        sizes: parsePoolSizes(getRepeatedStringFlag(flags, 'size')),
+        budget: parsePoolBudget(getOptionalStringFlag(flags, 'budget'))
+      }
+    )
     printResult(result, json, (pool) => `Pool ${pool.name} saved.`)
   },
   'orchestration pool-list': async ({ flags, client, json }) => {
-    const result = await client.call<HostPoolListResult>('orchestration.poolList', {
+    const result = await client.call('orchestration.poolList', {
       pool: getOptionalStringFlag(flags, 'pool')
     })
     printResult(result, json, formatPools)
   },
   'orchestration pool-remove': async ({ flags, client, json }) => {
-    const result = await client.call<{ removed: string; destroyed: number }>(
-      'orchestration.poolRemove',
-      {
-        pool: getRequiredStringFlag(flags, 'pool'),
-        destroyMembers: flags.has('destroy-members') || undefined
-      }
-    )
+    const result = await client.call('orchestration.poolRemove', {
+      pool: getRequiredStringFlag(flags, 'pool'),
+      destroyMembers: flags.has('destroy-members') || undefined
+    })
     printResult(
       result,
       json,

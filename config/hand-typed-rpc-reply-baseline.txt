@@ -1,5 +1,6 @@
 # callRuntimeRpc<Reply> and CLI client.call<Reply> or callOrchestrationMutation<Reply> calls into a domain whose replies are in RpcResultByMethod, per file.
 # Counts may only go DOWN. Prune: pnpm check:ratchets hand-typed-rpc-reply --prune
+1 src/cli/orchestration/workers/worker-move-handler.ts # its handler answers unknown: a move may forward a paired server's reply
 1 src/renderer/src/components/native-chat/composer/pickers/use-native-chat-skills.ts # an older host omits the owner of a skill source
 1 src/renderer/src/lib/bot-connector-host-calls.ts # its reply type is in cloud/, outside the CLI build's src/shared
 2 src/renderer/src/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client.ts # builds the method name from an action, whose params differ

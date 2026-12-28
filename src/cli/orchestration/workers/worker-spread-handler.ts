@@ -7,11 +7,11 @@ import { RuntimeClientError } from '../../runtime/connection/types'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { formatPlacementExplanation } from '#shared/orchestration/hosts/host-placement-explain'
 import { parseSizeMib } from '#shared/orchestration/hosts/host-resources-contract'
-import type { SpreadAssignment } from '#shared/orchestration/hosts/spread-planner'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { errorMessage } from '#shared/errors/error-message'
 
 type Params = Record<string, unknown>
-type Plan = { on: string; sweptAt: string; assignments: SpreadAssignment[]; notes: string[] }
+type Plan = RpcResultByMethod['orchestration.spreadPlan']
 type Outcome = { index: number; host?: string; dispatchId?: string; note?: string; error?: string }
 
 const MAX_TASKS = 64
@@ -108,7 +108,7 @@ function planLines(plan: Plan): string[] {
 /** The start for one planned task: its pick (re-checked when it runs), or a wait for room. */
 function startParams(
   task: Params,
-  a: SpreadAssignment,
+  a: Plan['assignments'][number],
   plan: Plan,
   queueMs: number
 ): Params | null {
@@ -148,7 +148,7 @@ export async function runWorkerSpread(
     throw invalid('--spread and --on choose hosts two ways; give one.')
   }
   const tasks = await readTasks(ctx, base)
-  const planned = await client.call<Plan>('orchestration.spreadPlan', {
+  const planned = await client.call('orchestration.spreadPlan', {
     spread,
     tasks: tasks.map((t) =>
       Object.fromEntries(PLAN_FIELDS.flatMap((f) => (t[f] === undefined ? [] : [[f, t[f]]])))

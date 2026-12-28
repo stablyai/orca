@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import type { RpcContext } from '../../../../core'
 import { WorkspaceMoveParams } from '#shared/rpc-contract/orchestration/orchestration-workspace-move-params'
+import type { WorkspaceMoveReceipt } from '#shared/rpc-contract/orchestration/fleet-rpc-results'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { generateId } from '../../../../../orchestration/db/generated-id'
 import {
@@ -19,7 +20,7 @@ import { MOVE_TO_HERE, serverHost } from '../../worker/move/worker-move-plan'
 import { describeWorkspaceHere, type WorkspaceMoveDescription } from './workspace-move-source'
 import { messageOf, onHost, optional } from './workspace-move-calls'
 import { precheckTarget } from './workspace-move-precheck'
-import { chatsLeftWarning, moveChatsInto, type WorkspaceChatsMoved } from './workspace-move-chats'
+import { chatsLeftWarning, moveChatsInto } from './workspace-move-chats'
 import { carrierTask, restoreOutcomeUnknown } from './workspace-move-task'
 import {
   sealWorkspaceForMove,
@@ -36,24 +37,6 @@ const SETTLE_TIMEOUT_MS = 120_000
 const NO_EFFECTS = { effectsApplied: false } as const
 
 type MoveParams = z.infer<typeof WorkspaceMoveParams>
-
-export type WorkspaceMoveReceipt = {
-  moved: boolean
-  /** True for a dry run: the target was checked and nothing moved. */
-  checked: boolean
-  taskId: string | null
-  to: string
-  kind: 'worktree' | 'folder'
-  /** The workspace on the target; null for a dry run. */
-  worktreeId: string | null
-  path: string | null
-  branch: string | null
-  chats: WorkspaceChatsMoved
-  terminals: number
-  /** The workspace was removed from its source once the target opened it. */
-  sourceRemoved: boolean
-  warnings: string[]
-}
 
 export const ORCHESTRATION_WORKSPACE_MOVE_METHODS = [
   defineOrchestrationMethod({

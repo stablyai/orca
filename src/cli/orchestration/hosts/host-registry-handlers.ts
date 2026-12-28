@@ -11,10 +11,9 @@ import { formatMib } from '#shared/orchestration/hosts/host-resources-contract'
 import { getOptionalSizeMibFlag } from './size-flags'
 import {
   effectiveMaxWorkers,
-  type HostListResult,
-  type HostRemoveResult,
   type RegisteredHost
 } from '#shared/orchestration/hosts/host-registry-contract'
+import type { HostRepoLinkRow } from '#shared/rpc-contract/orchestration/fleet-rpc-results'
 
 function maxWorkersText(host: RegisteredHost): string {
   const cap = effectiveMaxWorkers(host)
@@ -105,7 +104,7 @@ function listFlag(flags: Map<string, string | boolean>, name: string): string[] 
 
 export const ORCHESTRATION_HOST_HANDLERS: Record<string, CommandHandler> = {
   'orchestration host-list': async ({ flags, client, json }) => {
-    const result = await client.call<HostListResult>('orchestration.hostList', {
+    const result = await client.call('orchestration.hostList', {
       refresh: flags.has('refresh') || undefined
     })
     printResult(result, json, (r) => r.hosts.map(formatHost).join('\n'))
@@ -128,7 +127,7 @@ export const ORCHESTRATION_HOST_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, () => 'Host settings saved.')
   },
   'orchestration host-remove': async ({ flags, client, json }) => {
-    const result = await client.call<HostRemoveResult>('orchestration.hostRemove', {
+    const result = await client.call('orchestration.hostRemove', {
       host: getRequiredStringFlag(flags, 'host'),
       force: flags.get('force') === true || undefined
     })
@@ -155,9 +154,7 @@ export const ORCHESTRATION_HOST_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'orchestration project-limits': async ({ client, json }) => {
-    const result = await client.call<{
-      projects: { projectKey: string; maxWorkers: number; running: number }[]
-    }>('orchestration.projectLimitList', {})
+    const result = await client.call('orchestration.projectLimitList', {})
     printResult(result, json, (r) =>
       r.projects.length
         ? r.projects
@@ -167,7 +164,7 @@ export const ORCHESTRATION_HOST_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'orchestration host-repo-link': async ({ flags, client, json }) => {
-    const result = await client.call<{ links: HostRepoLinkRow[] }>('orchestration.hostRepoLink', {
+    const result = await client.call('orchestration.hostRepoLink', {
       host: getRequiredStringFlag(flags, 'host'),
       hostRepo: getRequiredStringFlag(flags, 'host-repo'),
       repo: getOptionalStringFlag(flags, 'repo'),
@@ -176,14 +173,12 @@ export const ORCHESTRATION_HOST_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatLinks)
   },
   'orchestration host-repo-links': async ({ flags, client, json }) => {
-    const result = await client.call<{ links: HostRepoLinkRow[] }>('orchestration.hostRepoLinks', {
+    const result = await client.call('orchestration.hostRepoLinks', {
       host: getOptionalStringFlag(flags, 'host')
     })
     printResult(result, json, formatLinks)
   }
 }
-
-type HostRepoLinkRow = { environmentId: string; hostRepo: string; checkoutPath: string }
 
 function formatLinks(result: { links: HostRepoLinkRow[] }): string {
   return result.links.length

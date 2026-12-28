@@ -2,6 +2,7 @@ import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../../arguments/flags'
 import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // A move seals the worker, copies its last turn and restores it on the target before it answers.
 const WORKER_MOVE_TIMEOUT_MS = 15 * 60 * 1000
@@ -19,8 +20,6 @@ type WorkerMoveReceipt =
       source?: string
     }
   | { queued: true; dispatchId: string; toName: string; replaced: boolean; message: string }
-
-type WorkerMoveCancelReceipt = { cancelled: true; dispatchId: string; to: string }
 
 function receiptText(value: WorkerMoveReceipt): string {
   if ('queued' in value) {
@@ -45,7 +44,7 @@ export const ORCHESTRATION_WORKER_MOVE_HANDLER: Record<string, CommandHandler> =
   'orchestration worker-move': async ({ flags, client, json }) => {
     const dispatch = getRequiredStringFlag(flags, 'dispatch')
     if (flags.has('cancel')) {
-      const cancelled = await client.call<WorkerMoveCancelReceipt>(
+      const cancelled = await client.call<RpcResultByMethod['orchestration.workerMoveCancel']>(
         'orchestration.workerMoveCancel',
         { dispatch, from: await resolveCoordinatorTerminalHandle(flags, client) }
       )

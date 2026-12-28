@@ -1,25 +1,9 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../../arguments/flags'
-import type {
-  FederationDispatchLease,
-  FederationServerLease
-} from '#shared/orchestration/federation/federation-lease-contract'
-
-type ServerLeaseListResult = {
-  servers: {
-    environmentId: string
-    name: string
-    lease: FederationServerLease | null
-    dispatchCount: number
-    /** Absent from runtimes that predate the work counts. */
-    watched?: boolean
-    workers?: number
-    /** Null when the server did not answer. */
-    terminals?: number | null
-  }[]
-  dispatches: FederationDispatchLease[]
-}
+import type { FederationDispatchLease } from '#shared/orchestration/federation/federation-lease-contract'
+import type { ServerLeaseListResult } from '#shared/rpc-contract/orchestration/fleet-rpc-results'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 function workLine(server: ServerLeaseListResult['servers'][number]): string {
   if (server.workers === undefined) {
@@ -59,7 +43,7 @@ function dispatchLine(lease: FederationDispatchLease): string {
 
 export const ORCHESTRATION_SERVER_LEASE_HANDLERS: Record<string, CommandHandler> = {
   'orchestration server-list': async ({ client, json }) => {
-    const result = await client.call<ServerLeaseListResult>('orchestration.serverLeaseList', {})
+    const result = await client.call('orchestration.serverLeaseList', {})
     printResult(result, json, (value) => {
       if (value.servers.length === 0) {
         return 'No paired servers.'
@@ -73,10 +57,9 @@ export const ORCHESTRATION_SERVER_LEASE_HANDLERS: Record<string, CommandHandler>
   },
 
   'orchestration server-lost': async ({ flags, client, json }) => {
-    const result = await client.call<{ lease: FederationServerLease }>(
-      'orchestration.serverLeaseConfirmLost',
-      { server: getRequiredStringFlag(flags, 'server') }
-    )
+    const result = await client.call('orchestration.serverLeaseConfirmLost', {
+      server: getRequiredStringFlag(flags, 'server')
+    })
     printResult(
       result,
       json,
@@ -94,21 +77,20 @@ export const ORCHESTRATION_SERVER_LEASE_HANDLERS: Record<string, CommandHandler>
   },
 
   'orchestration server-left': async ({ flags, client, json }) => {
-    const result = await client.call<{ lease: FederationServerLease }>(
-      'orchestration.serverLeaseLeave',
-      { server: getRequiredStringFlag(flags, 'server') }
-    )
+    const server = getRequiredStringFlag(flags, 'server')
+    const result = await client.call('orchestration.serverLeaseLeave', { server })
     printResult(
       result,
       json,
-      (value) => `${value.lease.environmentName ?? value.lease.environmentId} left the fleet.`
+      (value) =>
+        `${value.lease ? (value.lease.environmentName ?? value.lease.environmentId) : server} left the fleet.`
     )
   },
 
   'orchestration lease-resolve': async ({ flags, client, json }) => {
     const dispatch = getRequiredStringFlag(flags, 'dispatch')
     const resolution = getRequiredStringFlag(flags, 'resolution')
-    const result = await client.call<{ resolved: boolean; lease: FederationDispatchLease | null }>(
+    const result = await client.call<RpcResultByMethod['orchestration.dispatchLeaseResolve']>(
       'orchestration.dispatchLeaseResolve',
       {
         dispatch,
@@ -136,10 +118,10 @@ async function setAwayExpected(
   json: boolean,
   expected: boolean
 ): Promise<void> {
-  const result = await client.call<{ lease: FederationServerLease }>(
-    'orchestration.serverLeaseSetAway',
-    { server: getRequiredStringFlag(flags, 'server'), expected }
-  )
+  const result = await client.call('orchestration.serverLeaseSetAway', {
+    server: getRequiredStringFlag(flags, 'server'),
+    expected
+  })
   printResult(result, json, (value) => {
     const name = value.lease.environmentName ?? value.lease.environmentId
     return expected

@@ -7,10 +7,7 @@ import {
   getRequiredStringFlag
 } from '../../arguments/flags'
 import type { WorkerTransfer } from '#shared/orchestration/transfer/worker-transfer-contract'
-
-type Shown = WorkerTransfer & { reviewPath?: string | null; skipped?: string[] }
-/** A worker on a paired server: its request went home, where the Run's coordinator runs it. */
-type Queued = { queued: true; dispatch: string; messageId: string }
+import type { WorkerTransferReply } from '#shared/rpc-contract/orchestration/fleet-rpc-results'
 
 function where(t: WorkerTransfer): string {
   return t.toDispatchId ? `${t.toDispatchId} on ${t.toHost}` : t.toHost
@@ -24,7 +21,7 @@ export function transferLine(t: WorkerTransfer): string {
   return `${t.createdAt} ${t.fromDispatchId} on ${t.fromHost} -> ${where(t)}: ${what} (${t.bytes} bytes)`
 }
 
-function formatShown(t: Shown | Queued): string {
+function formatShown(t: WorkerTransferReply): string {
   if ('queued' in t) {
     return `Sent to the coordinator of ${t.dispatch}'s Run, which runs the transfer (request ${t.messageId}).`
   }
@@ -39,7 +36,7 @@ function maxBytes(flags: Map<string, string | boolean>): number | undefined {
 
 export const ORCHESTRATION_TRANSFER_HANDLERS: Record<string, CommandHandler> = {
   'orchestration share': async ({ flags, client, json }) => {
-    const response = await client.call<Shown | Queued>('orchestration.workerShare', {
+    const response = await client.call('orchestration.workerShare', {
       dispatch: getRequiredStringFlag(flags, 'dispatch'),
       to: getOptionalStringFlag(flags, 'to'),
       ...(flags.has('include-uncommitted') ? { includeUncommitted: true } : {}),
@@ -50,7 +47,7 @@ export const ORCHESTRATION_TRANSFER_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, json, formatShown)
   },
   'orchestration send-files': async ({ flags, client, json }) => {
-    const response = await client.call<Shown | Queued>('orchestration.workerSendFiles', {
+    const response = await client.call('orchestration.workerSendFiles', {
       to: getRequiredStringFlag(flags, 'to'),
       dispatch: getOptionalStringFlag(flags, 'dispatch'),
       paths: getRepeatedStringFlag(flags, 'path'),
@@ -60,13 +57,10 @@ export const ORCHESTRATION_TRANSFER_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, json, formatShown)
   },
   'orchestration transfers': async ({ flags, client, json }) => {
-    const response = await client.call<{ transfers: WorkerTransfer[] }>(
-      'orchestration.workerTransferList',
-      {
-        dispatch: getRequiredStringFlag(flags, 'dispatch'),
-        limit: getOptionalPositiveIntegerFlag(flags, 'limit')
-      }
-    )
+    const response = await client.call('orchestration.workerTransferList', {
+      dispatch: getRequiredStringFlag(flags, 'dispatch'),
+      limit: getOptionalPositiveIntegerFlag(flags, 'limit')
+    })
     printResult(response, json, (result) =>
       result.transfers.length === 0
         ? 'No transfers.'

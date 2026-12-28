@@ -1,5 +1,4 @@
 // What workerShow, workerList, workerRelease and an older host's workerRead answer, as the CLI reads it.
-import type { HostRunLocation } from '../../execution-host/host-run-location'
 import type { RuntimeTerminalRead } from '../../terminal/runtime/runtime-terminal-contracts'
 import type { PlacementExplanation } from '../hosts/host-placement-explain'
 import type { WorkerAttachment } from './worker-attach-contract'
@@ -87,8 +86,6 @@ export type WorkerListResult = {
     projection?: WorkerProjection
     /** Only on a worker a paired server runs, listed from this Orca's record of it. */
     server?: RemoteWorkerServer
-    /** Where it runs; absent from an Orca that predates it. */
-    host?: HostRunLocation
   }[]
   counts: Record<string, number>
   page?: { hasMore: boolean; nextCursor: string | null; total: number }

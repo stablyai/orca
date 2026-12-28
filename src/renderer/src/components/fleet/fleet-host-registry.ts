@@ -42,7 +42,7 @@ async function readCoordinator(
   coordinator: RuntimeClientTarget
 ): Promise<{ coordinator: RuntimeClientTarget; hosts: HostListResult['hosts'] }> {
   try {
-    const result = await callRuntimeRpc<HostListResult>(
+    const result = await callRuntimeRpc(
       coordinator,
       'orchestration.hostList',
       {},

@@ -34,21 +34,15 @@ export const ORCHESTRATION_HOST_ROLE_HANDLERS: Record<string, CommandHandler> = 
     }
     const method =
       worker === 'on' ? 'orchestration.fleetHostUseAsWorker' : 'orchestration.fleetHostStopWorker'
-    const result = await client.call<HostFleetRoleResult>(method, { host })
+    const result = await client.call(method, { host })
     printResult(result, json, roleText)
   },
   'orchestration fleet computer-use on': async ({ client, json }) => {
-    const result = await client.call<{ offered: boolean; computerUse: HostComputerUse }>(
-      'orchestration.fleetComputerUseOffer',
-      { offer: true }
-    )
+    const result = await client.call('orchestration.fleetComputerUseOffer', { offer: true })
     printResult(result, json, offerText)
   },
   'orchestration fleet computer-use off': async ({ client, json }) => {
-    const result = await client.call<{ offered: boolean; computerUse: HostComputerUse }>(
-      'orchestration.fleetComputerUseOffer',
-      { offer: false }
-    )
+    const result = await client.call('orchestration.fleetComputerUseOffer', { offer: false })
     printResult(result, json, offerText)
   }
 }
