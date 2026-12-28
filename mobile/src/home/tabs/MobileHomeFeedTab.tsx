@@ -1,6 +1,7 @@
 import { Settings } from 'lucide-react-native'
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Animated as ScrollAnimated, RefreshControl } from 'react-native'
+import { Animated as ScrollAnimated } from 'react-native'
+import { RefreshControl } from '../../components/list/RefreshControl'
 import Animated, {
   FadeIn,
   ReduceMotion,

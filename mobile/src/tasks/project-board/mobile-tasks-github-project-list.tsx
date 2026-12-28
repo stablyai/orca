@@ -2,6 +2,7 @@ import { projectContentField } from '../../../../src/shared/github/projects/proj
 import { EMPTY_PROJECT_GROUP_KEY } from '../../../../src/shared/github/projects/project-group-sort'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { View, Text, Pressable, FlatList } from 'react-native'
+import { RefreshControl } from '../../components/list/RefreshControl'
 import { spacing, type MobileColorScheme, pressedStyle } from '../../theme/mobile-theme'
 import { ChevronDown, Inbox } from 'lucide-react-native'
 import { TaskProviderLogo } from '../../components/icons/TaskProviderLogo'
@@ -140,8 +141,9 @@ export function renderMobileTasksGitHubProjectList(
         styles.list,
         { paddingBottom: spacing.lg + Math.max(insets.bottom, bottomBarHeight) }
       ]}
-      refreshing={githubProjectLoading}
-      onRefresh={refreshGitHubProject}
+      refreshControl={
+        <RefreshControl refreshing={githubProjectLoading} onRefresh={refreshGitHubProject} />
+      }
       renderItem={({ item: entry }) => {
         if (entry.type === 'group') {
           return (

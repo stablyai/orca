@@ -1,7 +1,8 @@
 // One MCP servers page: Back, the centred title over its subtitle, and the grouped content on the
 // grey page under the bar's hairline, as every other bar draws it.
 import type { ReactNode } from 'react'
-import { RefreshControl, ScrollView, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
+import { RefreshControl } from '../components/list/RefreshControl'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
 import { NavBar } from '../components/nav-bar/NavBar'
