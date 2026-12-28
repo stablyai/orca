@@ -92,7 +92,8 @@ export function resolveRunTempBase(base, name, platform = process.platform) {
 
 // Each parent must protect its child's name, including sticky directories like /tmp.
 function canShareBundles(path) {
-  if (process.platform === 'win32' || !isAbsolute(path)) {
+  // macOS and Windows ACLs can grant rights beyond the mode bits.
+  if (process.platform !== 'linux' || !isAbsolute(path)) {
     return false
   }
   try {
