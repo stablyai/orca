@@ -685,7 +685,9 @@
       "harnessSwitched": "{{from}} → {{to}} geçildi",
       "changedFromCli": "Komut satırından değiştirildi · {{when}}",
       "changedInChat": "Bu sohbette değiştirildi · {{when}}",
-      "changedAt": "Değiştirildi · {{when}}"
+      "changedAt": "Değiştirildi · {{when}}",
+      "botOfflineSkillsInWsl": "Çevrimdışı WSL projelerinden beceriler yüklenmedi: {{projects}}. Bunları kullanmak için beceri klasörlerini bilgisayarda {{bot}} botunun ayarlarındaki kendi becerilerine kopyalayın.",
+      "botOfflineSkillsOnDrive": "Windows sürücüsündeki çevrimdışı projelerden beceriler yüklenmedi: {{projects}}. Her projenin nasıl açılacağını bilgisayardaki kenar çubuğunda görün, ardından yeni bir sohbet başlatın."
     },
     "ciResultLine": {
       "failingLead": "CI başarısız:",
@@ -4724,6 +4726,7 @@
     "useCloseActions": {
       "closeFailed": "Sekme kapatılamadı. Tekrar deneyin.",
       "closeFailedDesktopNotReady": "Sekme kapatılamadı. Orca bilgisayarınızda hâlâ yükleniyor. Birazdan tekrar deneyin.",
+      "closeFailedPinned": "Bu sekmeyi burada kapatmak için önce bilgisayarınızda sabitlemeyi kaldırın.",
       "chatNameEmpty": "Sohbet adı boş olamaz",
       "chatRenameChangedElsewhere": "Sohbet başka bir yerde yeniden adlandırıldı.",
       "chatRenameNotConfirmed": "Tekrar deneyin."
@@ -6843,7 +6846,8 @@
       "noFilterMatches": "Filtrelerle eşleşen çalışma alanı yok",
       "reopen": "Güncellemek için yeniden açın",
       "reopenDetail": "Bu sunucu, çalışma alanlarını bu sayfanın henüz tanımadığı bir biçimde listeliyor.",
-      "loading": "Çalışma alanları bulunuyor…"
+      "loading": "Çalışma alanları bulunuyor…",
+      "computerOffline": "Bu bilgisayar çevrimdışı"
     },
     "workspaceListSections": {
       "all": "Tümü",
@@ -10493,6 +10497,9 @@
     "antigravityMultipleSignInRequests": "Antigravity birden fazla Google oturum açma isteği başlattı.",
     "orcaAccountOrgPolicyInvalid": "Bu cihazda geçersiz bir kuruluş politikası var ({{error}}). BT yöneticinizle iletişime geçin.",
     "orcaAccountOrgNotApproved": "Bu cihaz kuruluşunuz tarafından yönetiliyor. Onaylı bir kuruluşa ait hesapla oturum açın.",
+    "claudeLoginAlreadyUsed": "{{login}} olarak oturum açtınız, ancak bu hesabı başka bir Claude hesabı zaten kullanıyor. {{account}} olarak yeniden oturum açın.",
+    "claudeLoginMismatch": "{{login}} olarak oturum açtınız, {{account}} olarak değil. {{account}} olarak yeniden oturum açın veya oturum açtığınız hesabı yeni bir hesap olarak ekleyin.",
+    "claudeAccountAlreadyAdded": "Bu Claude hesabı zaten ekli.",
     "gitAmInProgress": "Commit yapmadan önce devam eden git am işlemini tamamlayın veya iptal edin.",
     "noMergeInProgress": "Devam eden bir birleştirme yok.",
     "googleSignInNetwork": "Orca bu bilgisayardan Google’a ulaşamadı. VPN, proxy veya HTTPS denetiminizi kontrol edip tekrar deneyin.",
@@ -10706,6 +10713,20 @@
       "placeholder": "E-posta",
       "title": "İş e-postanızı girin",
       "unknownCompany": "Bu e-posta şirketle oturum açma için ayarlanmamış."
+    },
+    "signedOut": {
+      "title": "Oturumunuz kapalı",
+      "message": "Bilgisayarlarınızı görmek için yeniden oturum açın.",
+      "line": "Orca oturumunuz kapatıldı.",
+      "signIn": "Oturum aç"
+    },
+    "computers": {
+      "unreachable": "Orca’ya ulaşılamıyor",
+      "unreachableDetail": "İnternet bağlantınızı kontrol edin.",
+      "tryAgain": "Tekrar dene",
+      "companyRule": "{{name}} açılamıyor",
+      "companyRuleDetail": "Şirketiniz telefondan açılmasına izin vermiyor.",
+      "online": "Çevrimiçi"
     }
   },
   "github": {

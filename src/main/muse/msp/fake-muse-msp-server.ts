@@ -4,8 +4,10 @@ export const FAKE_MUSE_SERVER_SCRIPT = String.raw`
 const readline = require('node:readline');
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 const scenario = process.env.FAKE_MUSE_SCENARIO || 'core';
+const resumedMode = scenario.startsWith('resumed-') ? scenario.slice('resumed-'.length) : 'onRequest';
 const received = [];
 let staleRetryCount = 0;
+const heldAllowAllReplyIds = [];
 
 function send(msg) {
   process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
@@ -52,6 +54,7 @@ rl.on('line', (line) => {
           {
             modelId: 'muse-opus',
             displayLabel: 'Muse Opus',
+            description: 'Flagship Muse model',
             isDefault: true,
             contextLimit: 200000,
             defaultReasoningEffort: 'medium',
@@ -70,10 +73,11 @@ rl.on('line', (line) => {
         ]
       });
       return;
-    case 'session/start':
+    case 'session/start': {
+      const startedId = process.env.FAKE_MUSE_START_SESSION_ID || 'muse-s1';
       reply(msg.id, {
         session: {
-          sessionId: 'muse-s1',
+          sessionId: startedId,
           model: { modelId: 'muse-opus' },
           reasoningEffort: 'medium',
           approvalMode: { effectiveMode: msg.params?.approvalMode || 'onRequest' }
@@ -83,7 +87,7 @@ rl.on('line', (line) => {
       send({
         method: 'item/completed',
         params: {
-          sessionId: 'muse-s1',
+          sessionId: startedId,
           viewCursor: 'cur-2',
           item: {
             itemId: 'cfg-echo',
@@ -96,6 +100,38 @@ rl.on('line', (line) => {
           }
         }
       });
+      return;
+    }
+    case 'session/resume': {
+      if (msg.params?.sessionId === 'muse-missing') {
+        replyError(msg.id, -32011, 'Session not found');
+        return;
+      }
+      reply(msg.id, {
+        session: {
+          sessionId: scenario === 'resumed-wrong-session' ? 'muse-other-session' : (msg.params?.sessionId || 'muse-s1'),
+          model: { modelId: 'muse-opus' },
+          reasoningEffort: 'medium',
+          approvalMode: scenario === 'resumed-wrong-session' ? { mode: 'allowAll' } : (resumedMode === 'none' ? null : { effectiveMode: resumedMode })
+        },
+        viewCursor: 'cur-resumed-1'
+      });
+      return;
+    }
+    case 'session/setApprovalMode':
+      if (scenario === 'refuses-mode-changes' && msg.params.mode === 'promptUnmatched') {
+        while (heldAllowAllReplyIds.length > 0) reply(heldAllowAllReplyIds.shift(), { ok: true });
+      }
+      if (scenario === 'refuses-mode-changes' && msg.params.mode !== 'allowAll') {
+        replyError(msg.id, -32030, 'Mode change refused');
+        return;
+      }
+      send({ method: 'item/completed', params: { sessionId: 'muse-s1', item: { itemId: 'approval-mode-' + msg.id, kind: 'systemNotice', text: 'approval-mode:' + msg.params.mode } } });
+      if (scenario === 'refuses-mode-changes') { heldAllowAllReplyIds.push(msg.id); return; }
+      reply(msg.id, { commandId: msg.params?.commandId, status: 'accepted', applyOutcome: 'completed', effectiveMode: { mode: process.env.FAKE_MUSE_SET_APPROVAL_EFFECTIVE_MODE || msg.params.mode, source: 'approvalReconfigure', lastCommandId: msg.params?.commandId } });
+      return;
+    case 'subagent/list':
+      reply(msg.id, { subagents: [] });
       return;
     case 'skill/list':
       reply(msg.id, {
@@ -215,8 +251,28 @@ rl.on('line', (line) => {
               turnId,
               kind: 'workflow',
               workflowRunId: 'wf-1',
+              fallbackText: 'CI checks',
               status: 'inProgress',
-              children: [{ childId: 'step-a', attempt: 1, label: 'Lint', status: 'running' }]
+              children: [
+                { childId: 'step-a', attempt: 1, label: 'Lint', phase: 'Checks', status: 'running' },
+                { childId: 'step-b', attempt: 1, label: 'Test', phase: 'Checks', status: 'running' }
+              ]
+            }
+          }
+        });
+        send({
+          method: 'item/started',
+          params: {
+            sessionId: 'muse-s1',
+            turnId,
+            item: {
+              itemId: 'wf-item-2',
+              turnId,
+              kind: 'workflow',
+              workflowRunId: 'wf:colon:2',
+              fallbackText: 'Colon run',
+              status: 'inProgress',
+              children: [{ childId: 'step-c', attempt: 1, label: 'Build', status: 'running' }]
             }
           }
         });
@@ -353,16 +409,18 @@ rl.on('line', (line) => {
       return;
     case 'subagent/stop':
     case 'workflow/cancel':
-    case 'task/stop':
+    case 'task/stop': {
+      const target = msg.params.subagentId || msg.params.workflowRunId || msg.params.taskId;
       reply(msg.id, { stopped: true });
       send({
         method: 'item/completed',
         params: {
           sessionId: 'muse-s1',
-          item: { itemId: 'stop-' + msg.method, kind: 'systemNotice', text: msg.method + ':' + (msg.params.subagentId || msg.params.workflowRunId || msg.params.taskId) }
+          item: { itemId: 'stop-' + msg.method + '-' + target, kind: 'systemNotice', text: msg.method + ':' + target }
         }
       });
       return;
+    }
     case 'turn/steer':
       if (msg.params?.input?.[0]?.text === 'fallback-steer') {
         replyError(msg.id, -32030, 'Turn already finished');
@@ -370,14 +428,50 @@ rl.on('line', (line) => {
       }
       reply(msg.id, { commandId: msg.params?.commandId, status: 'accepted', turnId: msg.params.expectedTurnId });
       return;
+    case 'turn/interrupt':
+      if (msg.params?.turnId === 'turn-fail-both' || msg.params?.turnId === 'turn-cancel-fallback') {
+        replyError(msg.id, -32030, 'Interrupt rejected');
+        return;
+      }
+      reply(msg.id, { commandId: msg.params?.commandId, status: 'accepted', turnId: msg.params?.turnId || 'turn-1' });
+      return;
+    case 'turn/cancel':
+      if (msg.params?.turnId === 'turn-fail-both') {
+        replyError(msg.id, -32030, 'Cancel rejected');
+        return;
+      }
+      reply(msg.id, { commandId: msg.params?.commandId, status: 'accepted', turnId: msg.params?.turnId || 'turn-1' });
+      return;
     case 'session/compact':
       reply(msg.id, { compacted: true });
       return;
     case 'goal/set':
+      if (msg.params?.objective === 'REJECT_ME') {
+        replyError(msg.id, -32030, 'Goal rejected');
+        return;
+      }
+      reply(msg.id, { ok: true });
+      send({
+        method: 'session/goalChanged',
+        params: {
+          sessionId: 'muse-s1',
+          goal: { objective: msg.params.objective || 'Ship MSP', status: 'active' }
+        }
+      });
+      return;
     case 'goal/pause':
     case 'goal/resume':
     case 'goal/clear':
       reply(msg.id, { ok: true });
+      if (msg.method === 'goal/clear') {
+        send({
+          method: 'item/completed',
+          params: {
+            sessionId: 'muse-s1',
+            item: { itemId: 'goal-clear-marker', kind: 'systemNotice', text: 'goal/clear' }
+          }
+        });
+      }
       send({
         method: 'session/goalChanged',
         params: {
