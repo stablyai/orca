@@ -367,11 +367,9 @@ function createPostCalls(deps: {
     }
     const timeoutMs = post.files ? CHAT_UPLOAD_TIMEOUT_MS : CHAT_CALL_TIMEOUT_MS
     try {
-      const result = readChatSendResult(
-        await posts.track(
-          request('send', { connection: live.id, post }, timeoutMs, live.gone.signal)
-        )
-      )
+      const said = request('send', { connection: live.id, post }, timeoutMs, live.gone.signal)
+      // No update waits for a big file, and all answers with it: the assistant hears that it ended.
+      const result = readChatSendResult(await (post.files ? said : posts.track(said)))
       return result.kind === 'never' && result.text !== undefined
         ? { ...result, text: live.ownerText(result.text) }
         : result
