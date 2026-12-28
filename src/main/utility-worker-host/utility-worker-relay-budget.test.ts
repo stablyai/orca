@@ -1,3 +1,6 @@
+import { serialize } from 'node:v8'
+import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host'
+import { spawnHeavyWorker } from './heavy-worker-spawn'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   UTILITY_WORKER_RELAY_HOLD_LIMIT_MS,
@@ -190,4 +193,25 @@ describe('UtilityWorkerRelayBudget batched ack accounting', () => {
       vi.useRealTimers()
     }
   })
+})
+
+it('keeps a completed transcript when the port and its deadline are both waiting', () => {
+  vi.useFakeTimers()
+  try {
+    const accept = installBackendHeavyWorkerHost({ call: async () => null })
+    const worker = spawnHeavyWorker('fork.js', { name: 'orca-claude-rewind-transcript' })
+    const events: unknown[] = []
+    worker.on('message', (reply) => events.push(reply))
+    worker.on('error', () => events.push('failed'))
+    worker.on('exit', (code) => events.push(code))
+    const port = new electronMock.FakePort()
+    vi.advanceTimersToNextTimer()
+    accept(1, port)
+    port.emit('message', { data: { type: 'message', bytes: serialize('copied'), more: false } })
+    port.emit('message', { data: { type: 'exit', code: 0 } })
+    vi.runAllTimers()
+    expect(events).toEqual(['copied', 0])
+  } finally {
+    vi.useRealTimers()
+  }
 })
