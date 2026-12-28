@@ -5,10 +5,10 @@ import { expect, it } from 'vitest'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { createRichMarkdownExtensions } from './rich-markdown-extensions'
 
-function savedAfter(edit: (view: Editor['view']) => void): string {
+function savedAfter(edit: (view: Editor['view']) => void, content = ''): string {
   const element = document.createElement('div')
   const extensions = createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() })
-  const editor = new Editor({ element, extensions, content: '', contentType: 'markdown' })
+  const editor = new Editor({ element, extensions, content, contentType: 'markdown' })
   try {
     edit(editor.view)
     return editor.getMarkdown().trimEnd()
@@ -143,5 +143,20 @@ it('still turns a line that starts with a link into a heading, list or quote', (
       typeText(view, marker)
     })
     expect(markdown).toBe(`${marker}[docs](u) tail`)
+  }
+})
+
+function savedAfterWrapping(content: string, marker: string): string {
+  return savedAfter((view) => {
+    view.dispatch(view.state.tr.setSelection(TextSelection.atStart(view.state.doc)))
+    typeText(view, marker)
+    view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)))
+    typeText(view, marker)
+  }, content)
+}
+
+it('wraps an existing line that starts or ends with a link', () => {
+  for (const line of ['[docs](u) tail', 'see [docs](u)', '[a](u) and [b](v)']) {
+    expect(savedAfterWrapping(line, '**')).toBe(`**${line}**`)
   }
 })

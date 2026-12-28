@@ -11,7 +11,8 @@ import {
 import Link from '@tiptap/extension-link'
 import { Fragment, Mark, Slice, type MarkType, type ResolvedPos } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { AddMarkStep, ReplaceStep, type Step } from '@tiptap/pm/transform'
+import { AddMarkStep, ReplaceStep } from '@tiptap/pm/transform'
+import type { EditorView } from '@tiptap/pm/view'
 import { find as findLinks } from 'linkifyjs'
 import {
   findProseUrlEnd,
@@ -84,14 +85,28 @@ function skipAutolinkAfterBulkPaste(plugin: Plugin): Plugin {
   })
 }
 
-// A marker typed at the start of a link label has the link mark too; deleting it keeps the link.
-export function isPartOfLinkAt(
+// A marker typed at the end of a link has the link mark too; deleting it keeps the link.
+function isPartOfLinkAt(
   $pos: ResolvedPos,
   { from, to }: { from: number; to: number },
   type: MarkType
 ): boolean {
   const link = getMarkRange($pos, type)
   return !!link && from >= link.from && to <= link.to && to - from < link.to - link.from
+}
+
+// ProseMirror gives text typed at a block start the marks after it; elsewhere a link excludes text before it.
+function typeOutsideLinkAtBlockStart(view: EditorView, type: MarkType): void {
+  const { selection, storedMarks, tr } = view.state
+  const marks = selection.$from.marks()
+  if (
+    selection.empty &&
+    selection.$from.parentOffset === 0 &&
+    !storedMarks &&
+    type.isInSet(marks)
+  ) {
+    view.dispatch(tr.setStoredMarks(type.removeFromSet(marks)))
+  }
 }
 
 function withTextMarks(content: Fragment, marks: readonly Mark[]): Fragment {
@@ -255,15 +270,28 @@ export const RichMarkdownLink = Link.extend({
               return false
             }
           }
-          const isDeletion = (step: Step): step is ReplaceStep =>
-            step instanceof ReplaceStep && step.from < step.to
-          return (
-            tr.steps.filter(isDeletion).every((step) => isPartOfLinkAt($from, step, type)) ||
-            !tr.steps.some(
-              (step, index) =>
-                isDeletion(step) && tr.docs[index].rangeHasMark(step.from, step.to, type)
-            )
+          return tr.steps.every(
+            (step, index) =>
+              !(step instanceof ReplaceStep) ||
+              step.from === step.to ||
+              !tr.docs[index].rangeHasMark(step.from, step.to, type) ||
+              isPartOfLinkAt($from, step, type)
           )
+        },
+        props: {
+          handleTextInput(view, from, to) {
+            if (from === to && !view.composing) {
+              typeOutsideLinkAtBlockStart(view, type)
+            }
+            return false
+          },
+          // Runs before ProseMirror places the composition, which reads the stored marks.
+          handleDOMEvents: {
+            compositionstart(view) {
+              typeOutsideLinkAtBlockStart(view, type)
+              return false
+            }
+          }
         },
         // Closing **[label](url)** must not extend the link to the next key.
         appendTransaction(transactions, previous, state) {
