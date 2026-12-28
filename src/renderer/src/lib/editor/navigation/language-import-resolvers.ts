@@ -7,7 +7,6 @@ import {
   normalizePosixUnderRoot
 } from './import-candidate-paths'
 import { clearComposerPsr4Cache as clearPhpComposerCache } from './php-composer-resolver'
-import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
 
 export { findPhpLocalSymbolImport, parseComposerPsr4Json } from './php-composer-resolver'
 
@@ -103,6 +102,125 @@ function resolveRustLocalSegments(
   }
 }
 
+/** Strips Rust `//` and nested `/* ... *\/` comments while preserving raw/normal strings, char literals, and lifetimes. */
+function stripRustComments(source: string): string {
+  if (!source.includes('//') && !source.includes('/*')) {
+    return source
+  }
+  let out = ''
+  let i = 0
+  const len = source.length
+  while (i < len) {
+    const ch = source[i]
+    const prev = i > 0 ? source[i - 1] : ''
+    const prevIsIdent = prev !== '' && /[A-Za-z0-9_]/.test(prev)
+
+    if (!prevIsIdent) {
+      const rIdx = ch === 'r' ? i : (ch === 'b' || ch === 'c') && source[i + 1] === 'r' ? i + 1 : -1
+      if (rIdx !== -1) {
+        let j = rIdx + 1
+        while (j < len && source[j] === '#') {
+          j += 1
+        }
+        if (source[j] === '"') {
+          const hashes = j - (rIdx + 1)
+          const closeDelim = `"${'#'.repeat(hashes)}`
+          const closeIdx = source.indexOf(closeDelim, j + 1)
+          const end = closeIdx === -1 ? len : closeIdx + closeDelim.length
+          out += source.slice(i, end)
+          i = end
+          continue
+        }
+      }
+    }
+
+    if (ch === '"') {
+      out += ch
+      i += 1
+      while (i < len) {
+        const cur = source[i]
+        if (cur === '\\') {
+          out += source.slice(i, i + 2)
+          i += 2
+          continue
+        }
+        out += cur
+        i += 1
+        if (cur === '"') {
+          break
+        }
+      }
+      continue
+    }
+
+    if (ch === "'") {
+      if (source[i + 1] === '\\') {
+        let j = i + 3
+        while (
+          j < len &&
+          j - i <= 14 &&
+          source[j] !== "'" &&
+          source[j] !== '\n' &&
+          source[j] !== '\r'
+        ) {
+          j += 1
+        }
+        if (source[j] === "'") {
+          out += source.slice(i, j + 1)
+          i = j + 1
+          continue
+        }
+      } else if (
+        i + 2 < len &&
+        source[i + 1] !== "'" &&
+        source[i + 1] !== '\n' &&
+        source[i + 1] !== '\r' &&
+        source[i + 2] === "'"
+      ) {
+        out += source.slice(i, i + 3)
+        i += 3
+        continue
+      }
+      out += ch
+      i += 1
+      continue
+    }
+
+    if (ch === '/' && source[i + 1] === '/') {
+      i += 2
+      while (i < len && source[i] !== '\n' && source[i] !== '\r') {
+        i += 1
+      }
+      continue
+    }
+
+    if (ch === '/' && source[i + 1] === '*') {
+      out += ' '
+      i += 2
+      let depth = 1
+      while (i < len && depth > 0) {
+        if (source[i] === '/' && source[i + 1] === '*') {
+          depth += 1
+          i += 2
+        } else if (source[i] === '*' && source[i + 1] === '/') {
+          depth -= 1
+          i += 2
+        } else {
+          if (source[i] === '\n' || source[i] === '\r') {
+            out += source[i]
+          }
+          i += 1
+        }
+      }
+      continue
+    }
+
+    out += ch
+    i += 1
+  }
+  return out
+}
+
 /**
  * Resolves Rust `use crate::...` / `use super::...` / `use self::...` / `mod foo;` imports for `symbolName`.
  * `importText` is the file's real `use` / `mod` / macro statements from the syntax tree, or the raw source without a parse.
@@ -113,10 +231,7 @@ export function findRustLocalSymbolImport(
   symbolName: string
 ): LanguageImportMatch | null {
   // Strip comments up front so `;` inside comments or inline comments around `::`/`;` never break `use` or `mod` matching.
-  const code =
-    importText.includes('//') || importText.includes('/*')
-      ? stripScriptComments(importText, false)
-      : importText
+  const code = stripRustComments(importText)
   // Modules and functions live in separate Rust namespaces, so a `{self}` module import yields to any
   // same-named item imported elsewhere in the file.
   let selfModuleMatch: LanguageImportMatch | null = null
@@ -171,9 +286,11 @@ export function findRustLocalSymbolImport(
             childModuleOnly: isModuleTarget
           })
           if (candidates.length > 0) {
-            return isModuleTarget
-              ? { candidates, importedName, isModuleTarget: true }
-              : { candidates, importedName }
+            if (isModuleTarget) {
+              selfModuleMatch ??= { candidates, importedName, isModuleTarget: true }
+            } else {
+              return { candidates, importedName }
+            }
           }
         }
       }
@@ -196,7 +313,11 @@ export function findRustLocalSymbolImport(
         childModuleOnly: isModuleTarget
       })
       if (candidates.length > 0) {
-        return { candidates, importedName: tail, isModuleTarget }
+        if (isModuleTarget) {
+          selfModuleMatch ??= { candidates, importedName: tail, isModuleTarget: true }
+        } else {
+          return { candidates, importedName: tail, isModuleTarget }
+        }
       }
     }
   }

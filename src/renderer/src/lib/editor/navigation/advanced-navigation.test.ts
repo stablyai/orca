@@ -326,6 +326,28 @@ describe('Rust, PHP (PSR-4), and Go same-package direct resolution', () => {
       hover: 'src/billing.rs:4'
     })
 
+    // 3. Raw strings containing quotes and `/*` must not swallow following `use` statements.
+    const rawStringMacro = [
+      'note!(r#"quote " /* refund"#);',
+      'use crate::billing::refund;',
+      'fn run() { refund(); }'
+    ].join('\n')
+    expect(await resolveCase('src/raw_str.rs', rawStringMacro, 'refund')).toEqual({
+      defs: ['src/billing.rs:4'],
+      hover: 'src/billing.rs:4'
+    })
+
+    // 4. Bare-module alias in a grouped `use` yields to a same-named item import in the same group.
+    const sameAliasGroup = [
+      'mod net;',
+      'use {net as entry, crate::billing::refund as entry};',
+      'fn run() { entry(); }'
+    ].join('\n')
+    expect(await resolveCase('src/api/mod.rs', sameAliasGroup, 'entry')).toEqual({
+      defs: ['src/billing.rs:4'],
+      hover: 'src/billing.rs:4'
+    })
+
     expect(searchFiles).not.toHaveBeenCalled()
   })
 })
