@@ -49,11 +49,15 @@ function namesCreateSurface(
 export function A2uiSurfaceHost({
   messageId,
   source,
+  occurrence,
   fenceTheme,
   fallback
 }: {
   messageId: string
   source: string
+  /** The fence's line in its message: identical fences in one message claim different feed
+   *  keys, while a remount of the same fence still deduplicates. */
+  occurrence: number
   /** The fence's `theme=` parameter, when it carries one: the surface's theme, not the chat's. */
   fenceTheme?: 'light' | 'dark'
   /** What the base document renderers draw when no surface can come of the fence. */
@@ -133,7 +137,7 @@ export function A2uiSurfaceHost({
     // Synchronous on purpose: basic-catalog messages need no RPC, and an async feed yields
     // between the bump that schedules the render and the surface landing in it. The registry
     // splits the batch: updates whose create fence is still out of view queue for its landing.
-    if (claimFedSource(`${owner.sessionId}|${messageId}|${source}`)) {
+    if (claimFedSource(`${owner.sessionId}|${messageId}|${occurrence}|${source}`)) {
       feedA2uiMessages(owner.sessionId, parsed.messages, order)
       recordA2uiAtomFence(owner.sessionId, parsed.messages, order)
     }
@@ -143,7 +147,7 @@ export function A2uiSurfaceHost({
       created.unsubscribe()
       deleted.unsubscribe()
     }
-  }, [messageId, owner, parsed, processor, source, fenceTheme, order])
+  }, [messageId, occurrence, owner, parsed, processor, source, fenceTheme, order])
 
   if (owner === null || parsed === undefined || parsed.status === 'malformed') {
     return <>{fallback}</>

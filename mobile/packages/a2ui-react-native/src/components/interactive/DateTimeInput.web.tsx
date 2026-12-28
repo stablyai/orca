@@ -99,8 +99,23 @@ export const DateTimeInput = createReactComponent(DateTimeInputApi, ({ props }) 
               parsed.getSeconds(),
             );
     }
-    const lower = parseCalendarValue(props.min);
-    const upper = parseCalendarValue(props.max);
+    // A time-only bound parses against today; the merged value sits on the bound date, so the
+    // bound's clock compares against that same date.
+    const anchorToBounds = (bound: Date | undefined): Date | undefined => {
+      if (bound === undefined || !enableTime || enableDate) {
+        return bound;
+      }
+      return new Date(
+        merged.getFullYear(),
+        merged.getMonth(),
+        merged.getDate(),
+        bound.getHours(),
+        bound.getMinutes(),
+        bound.getSeconds(),
+      );
+    };
+    const lower = anchorToBounds(parseCalendarValue(props.min));
+    const upper = anchorToBounds(parseCalendarValue(props.max));
     const inBounds =
       (lower === undefined || merged >= lower) && (upper === undefined || merged <= upper);
     if (!inBounds) {

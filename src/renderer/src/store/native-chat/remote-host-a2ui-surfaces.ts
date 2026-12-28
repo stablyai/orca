@@ -23,6 +23,10 @@ const values = new Map<string, boolean>()
 // Environments a client asked about: the reconnect refresh re-reads them even when the first
 // read failed and left no cached value behind.
 const watched = new Set<string>()
+// One in-flight read per environment: every mounted remote Markdown block asks while the cache
+// is undefined, and a settingsChanged landing mid-read must not be deduplicated away.
+const pendingReads = new Map<string, Promise<void>>()
+const trailingRefreshes = new Set<string>()
 const listeners = new Set<() => void>()
 let version = 0
 const READ_ATTEMPTS = 3
@@ -55,6 +59,22 @@ export async function readHostA2uiSurfaces(
   reader: Reader = defaultReader
 ): Promise<void> {
   watched.add(environmentId)
+  const inFlight = pendingReads.get(environmentId)
+  if (inFlight !== undefined) {
+    trailingRefreshes.add(environmentId)
+    return inFlight
+  }
+  const read = performRead(environmentId, reader).finally(() => {
+    pendingReads.delete(environmentId)
+    if (trailingRefreshes.delete(environmentId)) {
+      void readHostA2uiSurfaces(environmentId, reader)
+    }
+  })
+  pendingReads.set(environmentId, read)
+  return read
+}
+
+async function performRead(environmentId: string, reader: Reader): Promise<void> {
   for (let attempt = 0; attempt < READ_ATTEMPTS; attempt += 1) {
     try {
       const settings = await reader(environmentId)

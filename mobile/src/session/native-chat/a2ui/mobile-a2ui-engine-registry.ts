@@ -120,10 +120,24 @@ export function feedMobileA2uiEnvelopes(
       createdInBatch.add(surfaceId)
       ready.push(envelope)
     } else if (isDelete(envelope)) {
-      if (engine.getSurface(surfaceId) === undefined && !createdInBatch.has(surfaceId)) {
-        // A delete of an absent surface is a generation boundary: the held updates ranked before
-        // it die with the generation, the ones ranked after it belong to a replacement create,
-        // and the queue's other surfaces are never this delete's concern.
+      // A delete of an absent surface is a generation boundary: the held updates ranked before
+      // it die with the generation, the ones ranked after it belong to a replacement create,
+      // and the queue's other surfaces are never this delete's concern. A replacement create
+      // that mounted before the delete supersedes it the same way: applying the older delete
+      // now would remove the surface the transcript keeps.
+      const superseded =
+        order !== undefined &&
+        log.entries.some(
+          (held) =>
+            held !== entry &&
+            'createSurface' in held.value &&
+            held.order !== undefined &&
+            compareA2uiTranscriptRanks(held.order, order) > 0
+        )
+      if (
+        (engine.getSurface(surfaceId) === undefined && !createdInBatch.has(surfaceId)) ||
+        superseded
+      ) {
         const boundary = order ?? { space: 0, sequence: 0, index: 0 }
         const targets = (held: PendingEnvelope): boolean =>
           getEnvelopeSurfaceId(held.value) === surfaceId

@@ -70,11 +70,21 @@ const CLOSURE_OWNER_B: NativeChatVisualOwner = {
   sessionId: 'closure-session',
   worktreeId: 'wt-1'
 }
+const DEDUP_OWNER: NativeChatVisualOwner = {
+  target: { kind: 'local' },
+  sessionId: 'occurrence-dedup-session',
+  worktreeId: 'wt-1'
+}
+
+const DELETE_SURFACE: A2uiWireMessage = {
+  version: '1.0',
+  deleteSurface: { surfaceId: 'order_summary' }
+}
 
 function host(owner: NativeChatVisualOwner) {
   return (
     <NativeChatVisualOwnerContext.Provider value={owner}>
-      <A2uiSurfaceHost messageId="m1" source={SOURCE} fallback={null} />
+      <A2uiSurfaceHost messageId="m1" source={SOURCE} occurrence={0} fallback={null} />
     </NativeChatVisualOwnerContext.Provider>
   )
 }
@@ -133,5 +143,28 @@ describe('A2uiSurfaceHost', () => {
       delivery: 'queue-if-active'
     })
     expect(call.text).toContain('"name":"confirm_order"')
+  })
+
+  it('feeds an identical create fence again at its own occurrence', async () => {
+    // One message, three fences: create, delete, and the same create again. The claim key
+    // carries the fence's line, so the third create is a different source from the first and
+    // the recreated surface survives; a payload-only key would deduplicate it away.
+    render(
+      <NativeChatVisualOwnerContext.Provider value={DEDUP_OWNER}>
+        <A2uiSurfaceHost messageId="m1" source={SOURCE} occurrence={0} fallback={null} />
+        <A2uiSurfaceHost
+          messageId="m1"
+          source={JSON.stringify(DELETE_SURFACE)}
+          occurrence={1}
+          fallback={null}
+        />
+        <A2uiSurfaceHost messageId="m1" source={SOURCE} occurrence={2} fallback={null} />
+      </NativeChatVisualOwnerContext.Provider>
+    )
+    await waitFor(() =>
+      expect(getA2uiProcessor('occurrence-dedup-session').getSurfaces().has('order_summary')).toBe(
+        true
+      )
+    )
   })
 })

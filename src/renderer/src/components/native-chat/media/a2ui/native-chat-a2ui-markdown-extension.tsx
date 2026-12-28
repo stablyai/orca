@@ -91,6 +91,7 @@ function createA2uiExtension(
           <A2uiSurfaceHost
             messageId={messageId}
             source={String(child.props.children ?? '')}
+            occurrence={node?.position?.start.line ?? 0}
             fenceTheme={fenceThemeOf(codeChildOf(node))}
             fallback={basePre}
           />
@@ -124,6 +125,7 @@ function createA2uiExtension(
           <A2uiSurfaceHost
             messageId={messageId}
             source={String(children ?? '')}
+            occurrence={node.position?.start.line ?? 0}
             fenceTheme={fenceThemeOf(node)}
             fallback={codeBlock}
           />
