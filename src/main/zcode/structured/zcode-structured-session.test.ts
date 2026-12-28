@@ -598,19 +598,31 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
     })
     expect(resumedOpen.startupPermissionMode).toBe('accept-edits')
 
-    // Plan mode v4/command waits for in-flight Ask downgrade so payload.mode is 'build', not 'edit'.
+    // Plan mode v4/command waits for Ask picked during inline image upload so payload.mode is 'build'.
     let releasePlanSetMode!: () => void
     let markPlanSetModeStarted!: () => void
     const planSetModeStarted = new Promise<void>((resolve) => {
       markPlanSetModeStarted = resolve
     })
     let v4SentMode: string | undefined
+    let planApplying: Promise<void> | undefined
     const planRpc = fakeConnection(async (method, params) => {
       if (method === 'session/create') {
         return {
           session: { sessionId: 'sess_plan_race' },
           settings: { permission: { mode: 'build', planEnabled: true } }
         }
+      }
+      if (method === 'v4/attachment/begin') {
+        // User switches back to Ask while the inline image is still uploading.
+        planApplying = planSession.applyPermissionMode('ask')
+        return { uploadId: 'u-plan', state: 'staging', nextChunkIndex: 0 }
+      }
+      if (method === 'v4/attachment/chunk') {
+        return { uploadId: 'u-plan', nextChunkIndex: 1 }
+      }
+      if (method === 'v4/attachment/commit') {
+        return { ref: 'zcode-artifact://sess_plan_race/att-1' }
       }
       if (method === 'session/setMode') {
         const nextMode = readModeParam(params)
@@ -650,11 +662,17 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
     })
     expect(planOpen.startupPermissionMode).toBe('accept-edits')
 
-    const planApplying = planSession.applyPermissionMode('ask')
-    await planSetModeStarted
     const planDispatched = planSession.dispatch(
-      userDispatch('c-plan', [{ type: 'text', text: 'Plan turn' }])
+      userDispatch('c-plan', [
+        { type: 'text', text: 'Plan turn' },
+        {
+          type: 'image-ref',
+          alt: 'inline.png',
+          url: `data:image/png;base64,${PNG_1X1.toString('base64')}`
+        }
+      ])
     )
+    await planSetModeStarted
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(planRpc.calls.some((c) => c.method === 'v4/command')).toBe(false)
 

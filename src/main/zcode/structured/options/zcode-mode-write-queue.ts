@@ -3,6 +3,7 @@ import {
   type AgentChatPermissionChoice
 } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
+  isAbortSignalReason,
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '#shared/concurrency/abort-signal-reason'
@@ -61,28 +62,36 @@ export class ZcodeModeWriteQueue {
 
   constructor(private readonly deps: ZcodeModeWriteQueueDeps) {}
 
-  enqueue<T>(run: () => Promise<T>): Promise<T> {
-    const op = this.chain.then(run)
+  enqueue<T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    throwIfSignalAborted(signal)
+    const op = this.chain.then(() => {
+      throwIfSignalAborted(signal)
+      return run()
+    })
     this.chain = op.then(
       () => undefined,
       () => undefined
     )
-    return op
+    if (!signal) {
+      return op
+    }
+    void op.catch(() => undefined)
+    return waitForPromiseWithSignal(op, signal)
   }
 
   writeOption(
     key: string,
     value: string,
-    timeoutMs: number | null,
+    defaultTimeoutMs: number,
     signal?: AbortSignal
   ): Promise<Readonly<Record<string, string>>> {
     if (key === 'permissionMode') {
-      return this.writePermissionMode(value, timeoutMs, signal)
+      return this.writePermissionMode(value, defaultTimeoutMs, signal)
     }
     if (key === 'interactionMode') {
-      return this.enqueue(() => this.deps.writeOption(key, value, timeoutMs, signal))
+      return this.enqueue(() => this.deps.writeOption(key, value, defaultTimeoutMs, signal), signal)
     }
-    return this.deps.writeOption(key, value, timeoutMs, signal)
+    return this.deps.writeOption(key, value, signal ? null : defaultTimeoutMs, signal)
   }
 
   async applyPermissionMode(mode: AgentChatPermissionChoice, timeoutMs: number): Promise<void> {
@@ -103,10 +112,17 @@ export class ZcodeModeWriteQueue {
     if (!isAgentChatPermissionMode(value) || !zcodeModeOfPermissionMode(value)) {
       return Promise.reject(new Error(`ZCode has no collaboration mode for permission "${value}"`))
     }
+    if (signal?.aborted) {
+      try {
+        throwIfSignalAborted(signal)
+      } catch (error) {
+        return Promise.reject(error)
+      }
+    }
     const seq = ++this.permissionSeq
     this.desiredPermissionMode = value
     this.pendingPermissionOps += 1
-    return this.enqueue(async () => {
+    const op = this.enqueue(async () => {
       try {
         if (seq !== this.permissionSeq) {
           return { permissionMode: value }
@@ -127,6 +143,11 @@ export class ZcodeModeWriteQueue {
         this.pendingPermissionOps -= 1
       }
     })
+    if (!signal) {
+      return op
+    }
+    void op.catch(() => undefined)
+    return waitForPromiseWithSignal(op, signal)
   }
 
   async waitForTurn(timeoutMs: number, signal?: AbortSignal): Promise<void> {
@@ -156,7 +177,13 @@ export class ZcodeModeWriteQueue {
         retried = true
         const retry = this.writePermissionMode(this.desiredPermissionMode, timeoutMs)
         void retry.catch(() => undefined)
-        await waitForPromiseWithSignal(retry, signal)
+        try {
+          await waitForPromiseWithSignal(retry, signal)
+        } catch (error) {
+          if (isAbortSignalReason(signal, error)) {
+            throw error
+          }
+        }
         continue
       }
       throw this.permissionApplyError

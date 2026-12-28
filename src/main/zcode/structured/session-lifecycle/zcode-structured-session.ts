@@ -271,15 +271,17 @@ export class ZcodeStructuredSession {
       dispatch: input,
       awaitPermissionMode: (signal) => this.modeWrites.waitForTurn(OPTION_TIMEOUT_MS, signal),
       writeInteractionMode: (mode, signal) =>
-        this.modeWrites.enqueue(() =>
-          this.options.writeOption(
-            this.connection,
-            providerSessionId,
-            'interactionMode',
-            mode,
-            OPTION_TIMEOUT_MS,
-            signal
-          )
+        this.modeWrites.enqueue(
+          () =>
+            this.options.writeOption(
+              this.connection,
+              providerSessionId,
+              'interactionMode',
+              mode,
+              OPTION_TIMEOUT_MS,
+              signal
+            ),
+          signal
         )
     })
   }
@@ -388,7 +390,7 @@ export class ZcodeStructuredSession {
     if (!this._providerSessionId) {
       throw new Error('ZCode session is not open')
     }
-    return this.modeWrites.writeOption(key, value, signal ? null : OPTION_TIMEOUT_MS, signal)
+    return this.modeWrites.writeOption(key, value, OPTION_TIMEOUT_MS, signal)
   }
 
   applyPermissionMode(mode: AgentChatPermissionChoice): Promise<void> {
