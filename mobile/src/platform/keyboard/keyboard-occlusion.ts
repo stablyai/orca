@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Dimensions, Keyboard, type KeyboardMetrics } from 'react-native'
+import { AppState, Dimensions, Keyboard, type KeyboardMetrics } from 'react-native'
 import { subscribeKeyboardInset } from '../../layout/reserved-regions'
 import { hostOs } from '../host-os'
 
@@ -95,6 +95,20 @@ function observeSoftKeyboard(): void {
     pending = null
     for (const subscriber of subscribers) {
       subscriber.onHide(event.duration)
+    }
+  })
+  // The OS hides the keyboard on background without always posting a hide event. Clear the stale
+  // height so bottom bars and the keyboard toggle do not keep treating it as open after resume.
+  AppState.addEventListener('change', (state) => {
+    if (state !== 'background') {
+      return
+    }
+    hiding = false
+    interactiveDragActive = false
+    reportedHeight = undefined
+    pending = null
+    for (const subscriber of subscribers) {
+      subscriber.onHide(0)
     }
   })
   if (hostOs() === 'ios') {
