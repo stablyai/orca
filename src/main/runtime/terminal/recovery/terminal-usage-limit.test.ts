@@ -233,7 +233,7 @@ function makeClaudeHarness(options?: {
 }
 
 describe('TerminalUsageLimit', () => {
-  it('waits once for a limited lead even if its last background command exits mid-switch', async () => {
+  it.each(['open', 'closed'])('alerts once after command exit, pane %s', async (pane) => {
     vi.useFakeTimers({ now: NOW })
     const row = heldLimit()
     const { trigger } = makeClaudeHarness({ row, switchImpl: async () => undefined })
@@ -252,8 +252,9 @@ describe('TerminalUsageLimit', () => {
       news.observe(heldEnd)
       await vi.advanceTimersByTimeAsync(3_000)
       await endHeldCommand(trigger, row)
-      news.observe(movedToDone())
+      news.observe(movedToDone(pane === 'closed' ? { to: 'rest', transition: null } : {}))
       await vi.advanceTimersByTimeAsync(10_000)
+      expect(news['finishedTurnByPane'].size).toBe(pane === 'closed' ? 0 : 1)
       expect(alerts).toEqual([10_000])
     } finally {
       news.dispose()

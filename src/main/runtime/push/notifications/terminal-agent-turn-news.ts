@@ -101,6 +101,7 @@ export class TerminalAgentTurnNews<Prepared> {
       this.finishedTurnByPane.delete(paneKey)
     }
     if (change.to === 'rest') {
+      delete this.pendingByPane.get(paneKey)?.heldTurn
       this.workingSeen.delete(paneKey)
     }
     if (!row) {
@@ -231,8 +232,8 @@ export class TerminalAgentTurnNews<Prepared> {
     this.pendingByPane.set(paneKey, pending)
     pending.quiet = this.deps.setTimer(() => {
       this.pendingByPane.delete(paneKey)
-      if (heldTurn !== undefined) {
-        this.finishedTurnByPane.set(paneKey, heldTurn)
+      if (pending.heldTurn !== undefined) {
+        this.finishedTurnByPane.set(paneKey, pending.heldTurn)
       }
       const latest = this.deps.readHookRow(paneKey)
       const sameTurn = latest?.state === row.state && latest.stateStartedAt === row.stateStartedAt
