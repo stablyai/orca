@@ -13,6 +13,8 @@ import type { ManagedRuntimeOperation } from '../../shared/agent-launch/installa
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
 import { formatFileSize } from '../../shared/text/format-bytes'
 import { errorMessage } from '../../shared/errors/error-message'
+import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
+import { findInErrorChain } from '../provider-process/provider-error-chain'
 import {
   resolveInstalledRuntimeRelease,
   ManagedRuntimeStartError,
@@ -139,7 +141,7 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
           (file) => file.size === pin.archiveBytes,
           () => false
         ))
-      const Failure = whole ? ArchiveHashMismatchError : Error
+      const Failure = whole ? ArchiveHashMismatchError : DownloadFailureError
       throw new Failure(downloadFailureMessage(label, error), { cause: error })
     })
     publish({ phase: 'extracting', downloadedBytes: pin.archiveBytes })
@@ -211,20 +213,20 @@ function assertFreeSpace(
   const manual = needed + FREE_SPACE_MARGIN_BYTES
   if (automaticMargin === undefined) {
     if (available !== null && available < manual) {
-      throw new Error(
+      throw new DiskSpaceError(
         `${label} needs ${formatFileSize(manual, 'up')} of free disk space to install.`
       )
     }
     return
   }
   if (available === null) {
-    throw new Error(
+    throw new DiskSpaceError(
       `Orca couldn't read this host's free disk space, so it didn't update ${label} by itself. Update installs it.`
     )
   }
   const automatic = needed + automaticMargin
   if (available < automatic) {
-    throw new Error(
+    throw new DiskSpaceError(
       `Orca updates ${label} by itself only with ${formatFileSize(automatic, 'up')} free, and this host has ${formatFileSize(available, 'down')}. Update needs ${formatFileSize(manual, 'up')}.`
     )
   }
@@ -232,6 +234,8 @@ function assertFreeSpace(
 
 /** The whole archive downloaded and its hash isn't the pinned one: the release itself differs. */
 class ArchiveHashMismatchError extends Error {}
+class DiskSpaceError extends Error {}
+class DownloadFailureError extends Error {}
 
 /** The downloaded release ran in its check and refused to start, or answered as another version. */
 class RuntimeStartRefusedError extends Error {
@@ -251,6 +255,43 @@ export function isFinalInstallFailure(error: unknown): boolean {
     error instanceof ArchiveHashMismatchError ||
     (error instanceof RuntimeStartRefusedError && error.ranAndRefused)
   )
+}
+
+const BUSY_ERRNO_CODES = new Set(['EBUSY', 'EPERM', 'EACCES', 'ETXTBSY'])
+
+export type ManagedInstallFailureKind =
+  | 'download_failed'
+  | 'checksum'
+  | 'disk'
+  | 'busy_or_deferred'
+  | 'other'
+
+/** Maps an install error to a closed telemetry bucket without paths or error text. */
+export function classifyInstallFailure(
+  error: unknown,
+  deadline: AbortSignal,
+  lookup = false
+): ManagedInstallFailureKind {
+  if (error instanceof DiskSpaceError || storageCapacityErrorCode(error) !== null) {
+    return 'disk'
+  }
+  if (
+    error instanceof ArchiveHashMismatchError ||
+    findInErrorChain(error, (e) => (isChecksumMismatch(e) ? true : undefined))
+  ) {
+    return 'checksum'
+  }
+  if (
+    !(error instanceof RuntimeStartRefusedError) &&
+    findInErrorChain(error, (e) =>
+      'code' in e && typeof e.code === 'string' && BUSY_ERRNO_CODES.has(e.code) ? true : undefined
+    )
+  ) {
+    return 'busy_or_deferred'
+  }
+  return error instanceof DownloadFailureError || lookup || deadline.aborted
+    ? 'download_failed'
+    : 'other'
 }
 
 export function installFailureText(label: string, error: unknown, deadline: AbortSignal): string {

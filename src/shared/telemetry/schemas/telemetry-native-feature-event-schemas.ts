@@ -87,6 +87,24 @@ export const nativeChatSwitchOutcomeSchema = lazyZodSchema(() =>
 export const claudeAddedModelRefusedSchema = lazyZodSchema(() =>
   z.object({ sample_rate: z.literal(0.05) }).strict()
 )
+/** A silent update attempt of Orca's managed Claude or Codex copy; at most once per agent, trigger and result a UTC day on a fixed 5% of installs. */
+export const managedAgentUpdateSchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent: z.enum(['claude', 'codex']),
+      trigger: z.enum(['model_needed', 'ordinary']),
+      result: z.enum([
+        'updated',
+        'download_failed',
+        'checksum',
+        'disk',
+        'busy_or_deferred',
+        'other'
+      ]),
+      sample_rate: z.literal(0.05)
+    })
+    .strict()
+)
 export const nativeChatEventSchemas = {
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,
@@ -95,7 +113,8 @@ export const nativeChatEventSchemas = {
   native_chat_picker_item_accepted: nativeChatPickerItemAcceptedSchema,
   native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
   native_chat_switch_outcome: nativeChatSwitchOutcomeSchema,
-  claude_added_model_refused: claudeAddedModelRefusedSchema
+  claude_added_model_refused: claudeAddedModelRefusedSchema,
+  managed_agent_update: managedAgentUpdateSchema
 } as const
 
 export const botItemRestoreOutcomeSchema = lazyZodSchema(() =>

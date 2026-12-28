@@ -23,12 +23,15 @@ const LATEST_RETRY_MS = 60 * 60_000
 // stays until the next start (about 1.7 GB under the root on Linux), and the user's own work needs room.
 const AUTOMATIC_FREE_SPACE_MARGIN_BYTES = 2 * 1024 ** 3
 
+export type AutomaticUpdateTrigger = 'model_needed' | 'ordinary'
+
 /** What an install run carries about the automatic check. */
 export type AutomaticRunFlags = {
   /** Started by the automatic check and not joined by the user's Update: the kill switch may stop it. */
   automatic?: true
   /** Its attempt was counted when the check took it. */
   counted?: true
+  trigger?: AutomaticUpdateTrigger
   /** Stopped because automatic updates were turned off, not declined by the user. */
   stoppedBySwitch?: true
   /** Failed in a way that will recur, so no automatic attempt follows. */
@@ -43,7 +46,7 @@ export type AutoUpdateHost = {
   hostHasBuild?(): boolean
   /** Fresh status; `source` says whether new chats run Orca's copy. */
   status(): Promise<ManagedRuntimeInstallState>
-  install(options?: { automatic: true }): ManagedRuntimeOperation
+  install(options?: { automatic: true; trigger?: AutomaticUpdateTrigger }): ManagedRuntimeOperation
   /** Told when automatic updates are turned off; returns an unsubscribe. */
   watchEnabled?: (onDisabled: () => void) => () => void
   /** Clients re-read status: what it reports has changed without an operation changing. */
@@ -72,7 +75,10 @@ export class ManagedRuntimeAutoUpdater {
 
   /** Bring Orca's own copy to the latest or pinned release; never installs one nobody asked for,
    *  touches a user's own, or updates a copy new chats don't run. */
-  async updateIfBehind(publishedRelease: () => Promise<boolean>): Promise<void> {
+  async updateIfBehind(
+    publishedRelease: () => Promise<boolean>,
+    trigger: AutomaticUpdateTrigger = 'ordinary'
+  ): Promise<void> {
     const { runtime, host, pinned, reportedPending } = this
     if (this.checking) {
       return
@@ -96,7 +102,7 @@ export class ManagedRuntimeAutoUpdater {
           return
         }
       }
-      started = await this.installIfBehind()
+      started = await this.installIfBehind(trigger)
     } finally {
       this.checking = false
       // A check that installs publishes its operation and the newly known release together.
@@ -115,7 +121,7 @@ export class ManagedRuntimeAutoUpdater {
   }
 
   /** Whether it started an install. */
-  private async installIfBehind(): Promise<boolean> {
+  private async installIfBehind(trigger: AutomaticUpdateTrigger): Promise<boolean> {
     const { runtime, host, pinned } = this
     const state = await host.status()
     if (
@@ -134,7 +140,7 @@ export class ManagedRuntimeAutoUpdater {
       if (!pin || !(await pinned.take(pin, state)) || host.busy() || !host.enabled()) {
         return false
       }
-      host.install({ automatic: true })
+      host.install({ automatic: true, trigger })
       return true
     }
     const last = this.lastLatest
@@ -142,7 +148,7 @@ export class ManagedRuntimeAutoUpdater {
       return false
     }
     this.lastLatest = { version: state.version, at: Date.now() }
-    host.install({ automatic: true })
+    host.install({ automatic: true, trigger })
     return true
   }
 
@@ -176,10 +182,15 @@ export class ManagedRuntimeAutoUpdater {
   }
 
   /** Marks a run the check started, and watches the kill switch while it runs. */
-  adopt(run: AutomaticRunFlags, options: { automatic: true } | undefined, stop: () => void): void {
+  adopt(
+    run: AutomaticRunFlags,
+    options: { automatic: true; trigger?: AutomaticUpdateTrigger } | undefined,
+    stop: () => void
+  ): void {
     if (options?.automatic) {
       run.automatic = true
       run.counted = true
+      run.trigger = options.trigger ?? 'ordinary'
       run.unwatch = this.host.watchEnabled?.(stop)
     }
   }

@@ -109,12 +109,12 @@ function makeTeamSession(disableTelemetry: boolean) {
   }
 }
 
-function makeStore(optedIn = true): Store {
+function makeStore(optedIn = true, installId = '11111111-1111-4111-8111-111111111111'): Store {
   let settings: GlobalSettings = {
     ...getDefaultSettings('/home'),
     telemetry: {
       optedIn,
-      installId: '11111111-1111-4111-8111-111111111111',
+      installId,
       existedBeforeTelemetryRelease: false
     }
   }
@@ -305,6 +305,107 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
       expect(track('agent_hook_ran_long', { agent: 'claude', stage: 'start' })).toBe(true)
       expect(store.getSettings().telemetry?.agentHookRanLongDay).toBe(day0Number + 2)
       expect(restartedSdk.captured).toHaveLength(1)
+      await shutdownTelemetry()
+    } finally {
+      nowSpy.mockRestore()
+    }
+  })
+
+  it('samples managed_agent_update at 5%, caps once per agent/trigger/result a UTC day across restarts, and honors opt-out', async () => {
+    const { initTelemetry, shutdownTelemetry, track } = await import('./client')
+    const { HEALTH_SAMPLE_RATE, isHealthSampled } = await import('./event-sampling')
+    const { validate } = await import('./validator')
+    const findId = (want: boolean): string => {
+      for (let i = 0; i < 10_000; i += 1) {
+        const id = `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
+        if (isHealthSampled(id) === want) {
+          return id
+        }
+      }
+      throw new Error('no matching installId')
+    }
+    const sampledId = findId(true)
+    const unsampledId = findId(false)
+
+    // Strict schema rejects versions, paths, and error text.
+    expect(
+      validate('managed_agent_update', {
+        agent: 'claude',
+        trigger: 'model_needed',
+        result: 'updated',
+        sample_rate: HEALTH_SAMPLE_RATE,
+        version: '2.1.50'
+      }).ok
+    ).toBe(false)
+
+    const day0 = Date.UTC(2026, 11, 28, 12, 0, 0)
+    const day0Number = Math.floor(day0 / 86_400_000)
+    let now = day0
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const startClient = async (store: Store): Promise<FakePostHog> => {
+      const before = fakeInstances.length
+      let start: (() => void) | null = null
+      initTelemetry(store, (fn) => {
+        start = fn
+      })
+      start!()
+      await vi.waitFor(() => expect(fakeInstances.length).toBe(before + 1))
+      return fakeInstances.at(-1)!
+    }
+    try {
+      const payload = {
+        agent: 'claude',
+        trigger: 'model_needed',
+        result: 'updated',
+        sample_rate: HEALTH_SAMPLE_RATE
+      } as const
+
+      // Opted-out sampled install: emits nothing and writes no cursor.
+      const optedOutStore = makeStore(false, sampledId)
+      const optedOutSdk = await startClient(optedOutStore)
+      expect(track('managed_agent_update', payload)).toBe(false)
+      expect(optedOutStore.getSettings().telemetry?.managedAgentUpdateDay).toBeUndefined()
+      expect(optedOutSdk.captured).toHaveLength(0)
+      await shutdownTelemetry()
+
+      // Unsampled opted-in install: emits nothing and writes no cursor.
+      const unsampledStore = makeStore(true, unsampledId)
+      const unsampledSdk = await startClient(unsampledStore)
+      expect(track('managed_agent_update', payload)).toBe(false)
+      expect(unsampledStore.getSettings().telemetry?.managedAgentUpdateDay).toBeUndefined()
+      expect(unsampledSdk.captured).toHaveLength(0)
+      await shutdownTelemetry()
+
+      // Sampled opted-in install: once per (agent, trigger, result) per UTC day across restarts.
+      const store = makeStore(true, sampledId)
+      const firstSdk = await startClient(store)
+      expect(track('managed_agent_update', payload)).toBe(true)
+      expect(track('managed_agent_update', payload)).toBe(false)
+      expect(track('managed_agent_update', { ...payload, result: 'download_failed' })).toBe(true)
+      expect(track('managed_agent_update', { ...payload, agent: 'codex' })).toBe(true)
+      expect(firstSdk.captured).toHaveLength(3)
+      expect(store.getSettings().telemetry?.managedAgentUpdateDay).toEqual({
+        day: day0Number,
+        seen: [
+          'claude:model_needed:updated',
+          'claude:model_needed:download_failed',
+          'codex:model_needed:updated'
+        ]
+      })
+
+      // Restart on the same day keeps suppression; clock rollback does not recount; next UTC day resets.
+      await shutdownTelemetry()
+      const restartedSdk = await startClient(store)
+      expect(track('managed_agent_update', payload)).toBe(false)
+      now = day0 - 86_400_000
+      expect(track('managed_agent_update', { ...payload, trigger: 'ordinary' })).toBe(false)
+      now = day0 + 86_400_000
+      expect(track('managed_agent_update', payload)).toBe(true)
+      expect(restartedSdk.captured).toHaveLength(1)
+      expect(store.getSettings().telemetry?.managedAgentUpdateDay).toEqual({
+        day: day0Number + 1,
+        seen: ['claude:model_needed:updated']
+      })
       await shutdownTelemetry()
     } finally {
       nowSpy.mockRestore()

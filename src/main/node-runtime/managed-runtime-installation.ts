@@ -16,9 +16,18 @@ import {
   runtimeReleaseMayBePublished,
   type ManagedRuntime
 } from './managed-runtime-release'
-import { installFailureText, installRuntimeRelease } from './managed-runtime-release-install'
+import {
+  classifyInstallFailure,
+  installFailureText,
+  installRuntimeRelease,
+  type ManagedInstallFailureKind
+} from './managed-runtime-release-install'
 import { reclaimRuntimeReleases } from './managed-runtime-release-reclaim'
-import { ManagedRuntimeAutoUpdater, type AutomaticRunFlags } from './managed-runtime-auto-updater'
+import {
+  ManagedRuntimeAutoUpdater,
+  type AutomaticRunFlags,
+  type AutomaticUpdateTrigger
+} from './managed-runtime-auto-updater'
 
 const DEADLINE_MS = 45 * 60_000
 
@@ -39,6 +48,11 @@ export type ManagedRuntimeInstallationDeps = {
   watchUpdatesEnabled?: (onDisabled: () => void) => () => void
   /** Shared with the agent's other installation, so a stream switching between them stays ordered. */
   revisions?: RevisionClock
+  /** Told once per started automatic update attempt with its trigger and closed result bucket. */
+  onAutoUpdateResult?: (
+    trigger: AutomaticUpdateTrigger,
+    result: 'updated' | ManagedInstallFailureKind
+  ) => void
 }
 
 type Run = { id: string; controller: AbortController; committed: boolean } & AutomaticRunFlags
@@ -149,8 +163,8 @@ export class ManagedRuntimeInstallation {
     }
   }
 
-  updateIfBehind(): Promise<void> {
-    return this.autoUpdater.updateIfBehind(() => runtimeReleaseMayBePublished(this.root))
+  updateIfBehind(trigger?: AutomaticUpdateTrigger): Promise<void> {
+    return this.autoUpdater.updateIfBehind(() => runtimeReleaseMayBePublished(this.root), trigger)
   }
 
   /** Turned off mid-download: stop the automatic install before it publishes, without declining it. */
@@ -159,7 +173,10 @@ export class ManagedRuntimeInstallation {
   }
 
   /** Join installs; canceled work must finish cleanup before another begins. */
-  install(options?: { automatic: true }): ManagedRuntimeOperation {
+  install(options?: {
+    automatic: true
+    trigger?: AutomaticUpdateTrigger
+  }): ManagedRuntimeOperation {
     const { label } = this.runtime
     const pin = this.runtime.pin()
     // A runtime that follows its latest release looks it up when the install runs.
@@ -257,13 +274,19 @@ export class ManagedRuntimeInstallation {
     const previous = this.runtime.refreshPin ? (before?.installedVersion ?? null) : null
     // Recorded before it is published, and even when another install replaced this one's operation.
     const finish = (
-      patch: Partial<ManagedRuntimeOperation> & Pick<ManagedRuntimeOperation, 'phase'>
+      patch: Partial<ManagedRuntimeOperation> & Pick<ManagedRuntimeOperation, 'phase'>,
+      result: 'updated' | ManagedInstallFailureKind
     ) => {
       void this.autoUpdater.ended(run, 'install', patch.phase)
+      if (run.counted) {
+        this.deps.onAutoUpdateResult?.(run.trigger ?? 'ordinary', result)
+      }
       this.publish(run, patch)
     }
+    let lookup = true
     try {
       await this.runtime.refreshPin?.(signal)
+      lookup = false
       const pin = this.runtime.pin()
       if (!pin) {
         throw new Error(unavailableText(this.runtime.label))
@@ -285,17 +308,20 @@ export class ManagedRuntimeInstallation {
       if (this.runtime.refreshPin) {
         await this.reclaimOlderThan(pin.version, previous)
       }
-      finish({ phase: 'succeeded' })
+      finish({ phase: 'succeeded' }, 'updated')
     } catch (error) {
       if (run.committed) {
         console.warn(`[managed-runtime] ${this.agent} installed; staging not removed:`, error)
-        finish({ phase: 'succeeded' })
+        finish({ phase: 'succeeded' }, 'updated')
       } else if (run.controller.signal.aborted) {
-        finish({ phase: 'cancelled' })
+        finish({ phase: 'cancelled' }, 'busy_or_deferred')
       } else {
         this.autoUpdater.failed(run, error)
         const text = installFailureText(this.runtime.label, error, deadline)
-        finish({ phase: 'failed', error: this.autoUpdater.failureText(text, before) })
+        finish(
+          { phase: 'failed', error: this.autoUpdater.failureText(text, before) },
+          classifyInstallFailure(error, deadline, lookup)
+        )
       }
     } finally {
       run.unwatch?.()

@@ -64,6 +64,8 @@ export type TelemetrySettings = {
   agentHookRanLongDay?: number
   /** UTC day `claude_added_model_refused` was last reported; at most one a day. */
   addedModelRefusedDay?: number
+  /** UTC day and `agent:trigger:result` keys reported for `managed_agent_update`; at most one each a day. */
+  managedAgentUpdateDay?: { day: number; seen: string[] }
   /** Picker accepts counted for one UTC day, sent as daily rows once that day ends. */
   pickerAccepts?: {
     day: number

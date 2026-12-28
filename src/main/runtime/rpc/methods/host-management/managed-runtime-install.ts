@@ -14,7 +14,10 @@ import { findHostProgram, resolveAcpLaunchCommand } from '../../../../acp/launch
 import { readWindowsDiscoveryPath } from '../../../../pty/environment/windows-app-path'
 import type { ManagedRuntimeProgram } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
 import { ManagedRuntimeInstallation } from '../../../../node-runtime/managed-runtime-installation'
+import type { AutomaticUpdateTrigger } from '../../../../node-runtime/managed-runtime-auto-updater'
 import { onManagedServerUse } from '../../../../node-runtime/managed-runtime-release'
+import { track } from '../../../../telemetry/client'
+import { HEALTH_SAMPLE_RATE } from '../../../../telemetry/event-sampling'
 import { isAgentSessionPreSpawnError } from '../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
 import { stopStructuredAgentChats } from '../../../agent-session/lifecycle/structured-agent-chat-stop'
@@ -210,6 +213,17 @@ function agentCliInstallation(
     ...managedRuntimeUpdatePolicy(runtime, agent),
     // No launch gate tracks these processes; stopping the agent's chats first is the closest fence.
     fence: (work) => stopStructuredAgentChats(agent, managedRuntime.label).then(work),
+    ...(agent === 'claude' || agent === 'codex'
+      ? {
+          onAutoUpdateResult: (trigger, result) =>
+            void track('managed_agent_update', {
+              agent,
+              trigger,
+              result,
+              sample_rate: HEALTH_SAMPLE_RATE
+            })
+        }
+      : {}),
     revisions
   })
 }
@@ -249,11 +263,11 @@ let autoUpdatesStarted = false
 const lastUseCheck = new Map<string, number>()
 
 /** Use is the signal a copy matters; the installation's own backoff decides whether it downloads. */
-function checkForUpdateOnUse(key: string): void {
+function checkForUpdateOnUse(key: string, trigger?: AutomaticUpdateTrigger): void {
   const now = Date.now()
   if (now - (lastUseCheck.get(key) ?? 0) >= AUTO_UPDATE_USE_THROTTLE_MS) {
     lastUseCheck.set(key, now)
-    checkForUpdate(key)
+    checkForUpdate(key, trigger)
   }
 }
 
@@ -271,20 +285,20 @@ async function checkModelsThenUpdate(agent: 'claude' | 'codex'): Promise<void> {
   const { runtime } = managedAgentCli(agent)
   const tooOld = (version?: string | null) =>
     version != null && compareAppVersions(version, needs[agent]) < 0
-  if (
+  const modelNeeded =
     tooOld(installedManagedAgentVersion(agent)) &&
     tooOld(runtime.pin()?.version) &&
-    runtime.invalidatePin?.(MODEL_LOOKUP_MIN_AGE_MS)
-  ) {
+    runtime.invalidatePin?.(MODEL_LOOKUP_MIN_AGE_MS) === true
+  if (modelNeeded) {
     lastUseCheck.delete(`cli:${agent}`)
   }
-  checkForUpdateOnUse(`cli:${agent}`)
+  checkForUpdateOnUse(`cli:${agent}`, modelNeeded ? 'model_needed' : 'ordinary')
 }
 
-function checkForUpdate(key: string): void {
+function checkForUpdate(key: string, trigger?: AutomaticUpdateTrigger): void {
   void installations
     .get(key)
-    ?.updateIfBehind()
+    ?.updateIfBehind(trigger)
     .catch((error: unknown) => console.warn(`[managed-runtime] ${key} update check failed:`, error))
 }
 

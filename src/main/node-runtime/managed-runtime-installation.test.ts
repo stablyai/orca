@@ -95,6 +95,7 @@ function installation(
     runtime?: ManagedRuntime
     updatesEnabled?: () => boolean
     watchUpdatesEnabled?: ManagedRuntimeInstallationDeps['watchUpdatesEnabled']
+    onAutoUpdateResult?: ManagedRuntimeInstallationDeps['onAutoUpdateResult']
     external?: boolean
   } = {}
 ) {
@@ -105,7 +106,8 @@ function installation(
     fence: (work) => work(),
     fetcher,
     updatesEnabled: options.updatesEnabled,
-    watchUpdatesEnabled: options.watchUpdatesEnabled
+    watchUpdatesEnabled: options.watchUpdatesEnabled,
+    onAutoUpdateResult: options.onAutoUpdateResult
   })
 }
 
@@ -308,5 +310,97 @@ describe('limits on automatic attempts', () => {
     subject.remove()
     expect((await settled(subject)).operation?.phase).toBe('succeeded')
     expect(existsSync(recordFile())).toBe(false)
+  })
+
+  it('reports trigger and classified result only for started automatic updates', async () => {
+    await seedRelease(OLD)
+    const events: [string, string][] = []
+    const onAutoUpdateResult = (trigger: string, result: string) =>
+      void events.push([trigger, result])
+
+    // Manual install and already-current or external checks emit nothing.
+    const external = installation(serve(), { external: true, onAutoUpdateResult })
+    await external.updateIfBehind('model_needed')
+    expect(events).toEqual([])
+
+    // Download failure (HTTP 403), checksum mismatch, disk error (ENOSPC), busy (EBUSY), and cancel.
+    const httpFail = installation(refuse(), { onAutoUpdateResult })
+    await httpFail.updateIfBehind('ordinary')
+    await settled(httpFail)
+    await rm(recordFile(), { force: true })
+
+    const checksumFail = installation(serve(republished()), { onAutoUpdateResult })
+    await checksumFail.updateIfBehind('model_needed')
+    await settled(checksumFail)
+    await rm(recordFile(), { force: true })
+
+    const diskFail = installation(
+      async () => {
+        throw Object.assign(new Error('no space'), { code: 'ENOSPC' })
+      },
+      { onAutoUpdateResult }
+    )
+    await diskFail.updateIfBehind('ordinary')
+    await settled(diskFail)
+    await rm(recordFile(), { force: true })
+
+    const busyFail = installation(
+      async () => {
+        throw Object.assign(new Error('locked'), { code: 'EBUSY' })
+      },
+      { onAutoUpdateResult }
+    )
+    await busyFail.updateIfBehind('ordinary')
+    await settled(busyFail)
+    await rm(recordFile(), { force: true })
+
+    let onDisabled: (() => void) | undefined
+    const cancelled = installation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
+          onDisabled?.()
+        }),
+      {
+        watchUpdatesEnabled: (cb) => {
+          onDisabled = cb
+          return () => {}
+        },
+        onAutoUpdateResult
+      }
+    )
+    await cancelled.updateIfBehind('model_needed')
+    await settled(cancelled)
+    await rm(recordFile(), { force: true })
+
+    const otherFail = installation(serve(), {
+      runtime: runtime({
+        validate: async () => {
+          throw new Error('refused to start')
+        }
+      }),
+      onAutoUpdateResult
+    })
+    await otherFail.updateIfBehind('ordinary')
+    await settled(otherFail)
+    await rm(recordFile(), { force: true })
+
+    // Success under model_needed, followed by an up-to-date check and a manual install (both silent).
+    const ok = installation(serve(), { onAutoUpdateResult })
+    await ok.updateIfBehind('model_needed')
+    await settled(ok)
+    await ok.updateIfBehind('ordinary')
+    ok.install()
+    await settled(ok)
+
+    expect(events).toEqual([
+      ['ordinary', 'download_failed'],
+      ['model_needed', 'checksum'],
+      ['ordinary', 'disk'],
+      ['ordinary', 'busy_or_deferred'],
+      ['model_needed', 'busy_or_deferred'],
+      ['ordinary', 'other'],
+      ['model_needed', 'updated']
+    ])
   })
 })
