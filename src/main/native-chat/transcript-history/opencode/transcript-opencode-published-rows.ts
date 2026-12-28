@@ -1,4 +1,4 @@
-import { OPENCODE_TRANSCRIPT_MAX_WINDOW } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-transcript-page-limit'
+import { OPENCODE_TRANSCRIPT_MAX_WINDOW } from '#shared/agent-session/lifecycle/provider-handles/opencode-transcript-page-limit'
 import { pruneOpenCodeFingerprintCache } from './transcript-opencode-fingerprint-window'
 import type { OpenCodeTranscriptItem } from './transcript-opencode-sqlite-query'
 

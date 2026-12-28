@@ -1,5 +1,6 @@
 import { openingFence } from './markdown-code-fence'
 import {
+  BARE_MARKER_ATTRIBUTE,
   BLANK_BEFORE_ATTRIBUTE,
   ITEM_BLOCKS_ATTRIBUTE,
   LIST_RUN_ATTRIBUTE,
@@ -8,12 +9,35 @@ import {
   WRAP_INDENT_ATTRIBUTE
 } from './markdown-inline-render'
 import {
+  SETEXT_UNDERLINE,
+  startsItemBlock,
+  isBlockStart,
   isBlocksAfterList,
   listKind,
+  listLineText,
+  type ListBlockLine,
   type ListChild,
   type ParsedListItem
 } from './markdown-list-parse'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
+
+// An item's blocks stay tight unless the author left space above them.
+export function markListBlock(
+  block: string,
+  lines: string[],
+  start: number,
+  previous?: string
+): string {
+  const line = lines[start] ?? ''
+  const needsGap = !block.startsWith('<p>') || (previous && /^<(pre|hr|h[1-6])\b/.test(previous))
+  const blank = needsGap && lines[start - 1]?.trim() === '' ? ` ${BLANK_BEFORE_ATTRIBUTE}=""` : ''
+  const extra = /^<(?:blockquote|table|h[1-6](?! data-setext)|hr|pre)\b/.test(block)
+    ? line.match(/^ {1,3}(?! )/)?.[0]
+    : ''
+  const indent = extra ? ` data-block-indent="${extra}"` : ''
+  const rule = block === '<hr />' ? ` data-rule="${line.trim()}"` : ''
+  return block.replace(/^<([a-z0-9]+)\b/, `<$1${blank}${indent}${rule}`)
+}
 
 /** An item's inline markup, its source line breaks and `<br>` tags marked so each saves as written. */
 export function renderItemInline(markdown: string, wrapIndent = 0): string {
@@ -23,29 +47,42 @@ export function renderItemInline(markdown: string, wrapIndent = 0): string {
 }
 
 // The leading lines stay one inline paragraph so block syntax on the marker line (`- # Title`) reads as text.
-function itemContent(item: ParsedListItem, renderBlocks: (markdown: string) => string): string {
+function itemContent(
+  item: ParsedListItem,
+  renderBlocks: (markdown: ListBlockLine[]) => string
+): string {
   if (item.blockSource === undefined) {
     return `<p>${renderItemInline(item.text, item.wrapIndent)}</p>`
   }
-  const lines = item.blockSource.split('\n')
+  const lines = item.blockSource.map(listLineText)
   let lead = 0
   while (lead < lines.length && lines[lead]?.trim() && !openingFence(lines[lead] ?? '')) {
+    if (
+      lead > 0 &&
+      typeof item.blockSource[lead] === 'string' &&
+      startsItemBlock(lines[lead]!, lines[lead + 1] ?? '', true)
+    ) {
+      if (SETEXT_UNDERLINE.test(lines[lead]!) && !isBlockStart(lines[0]!)) {
+        lead = 0
+      }
+      break
+    }
     lead += 1
   }
   const paragraph = lines.slice(0, lead).join('\n')
   return (
     (paragraph ? `<p>${renderItemInline(paragraph)}</p>` : '') +
-    renderBlocks(lines.slice(lead).join('\n'))
+    renderBlocks(item.blockSource.slice(lead))
   )
 }
 
 // Render one list per same-kind run; disable task checkboxes under read-only surface or user toggles would go unrecorded.
-// `sourceLine` ids a top-level list's runs so saving rejoins only runs split from that one list.
+// Adjacent runs share an ID within their parent so saving and renumbering can rejoin them.
 export function renderListItems(
   scope: RichMarkdownEditorScope,
   items: ListChild[],
-  renderBlocks: (markdown: string) => string,
-  sourceLine?: number
+  renderBlocks: (markdown: ListBlockLine[]) => string,
+  listId?: number
 ): string {
   const html: string[] = []
   let run = ''
@@ -65,8 +102,8 @@ export function renderListItems(
       index += 1
       entry = items[index]
     }
-    if (sourceLine !== undefined && !html.length && index < items.length) {
-      run = ` ${LIST_RUN_ATTRIBUTE}="${sourceLine}"`
+    if (listId !== undefined && !html.length && index < items.length) {
+      run = ` ${LIST_RUN_ATTRIBUTE}="${listId}"`
     }
     const tag = kind === 'ol' ? 'ol' : 'ul'
     const attrs =
@@ -75,15 +112,24 @@ export function renderListItems(
         : kind === 'ol' && group[0]!.orderedNumber !== null
           ? ` start="${group[0]!.orderedNumber}"`
           : ''
+    const repeated =
+      first.orderedNumber !== null &&
+      group.length > 1 &&
+      group.every((item) => item.orderedNumber === first.orderedNumber)
     const rendered = group
-      .map((item) => {
+      .map((item, position) => {
         const children = item.children.length
-          ? renderListItems(scope, item.children, renderBlocks)
+          ? renderListItems(scope, item.children, renderBlocks, position)
           : ''
         const holdsBlocks = item.blockSource !== undefined || item.children.some(isBlocksAfterList)
+        const previous = group[position - 1]?.orderedNumber
+        const reset =
+          item.orderedNumber !== null && previous != null && item.orderedNumber <= previous
         const blockAttrs =
+          (repeated || reset ? ` data-list-reset="${scope.nextListReset++}"` : '') +
           (holdsBlocks ? ` ${ITEM_BLOCKS_ATTRIBUTE}=""` : '') +
-          (item.blankBefore ? ` ${BLANK_BEFORE_ATTRIBUTE}=""` : '')
+          (item.blankBefore ? ` ${BLANK_BEFORE_ATTRIBUTE}=""` : '') +
+          (item.bareMarker ? ` ${BARE_MARKER_ATTRIBUTE}=""` : '')
         if (kind === 'task') {
           const checked = item.task === true
           const numberAttr =
@@ -101,7 +147,8 @@ export function renderListItems(
         return `<li${orderedAttrs}${blockAttrs}>${itemContent(item, renderBlocks)}${children}</li>`
       })
       .join('')
-    html.push(`<${tag}${attrs}${run}>${rendered}</${tag}>`)
+    const extra = first.extraIndent ? ` data-block-indent="${' '.repeat(first.extraIndent)}"` : ''
+    html.push(`<${tag}${attrs}${run}${extra}>${rendered}</${tag}>`)
   }
   return html.join('')
 }

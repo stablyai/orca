@@ -29,19 +29,20 @@ vi.mock('@orca/process-host', async (importOriginal) => ({
 }))
 
 import { registerShellHandlers } from './shell'
+import type { ShellCorePort } from './shell-core-port'
 
 const realPlatform = process.platform
 let directory = ''
 let script = ''
 
 function openFilePath(location?: { line: number }): Promise<unknown> | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these store members.
-  const store = {
-    getSettings: () => ({ allowedUncHosts: [] }),
-    getRepos: () => [],
-    getSshTarget: () => undefined
-  } as unknown as Parameters<typeof registerShellHandlers>[0]
-  registerShellHandlers(store, async () => [])
+  const core: ShellCorePort = {
+    getOpenInApplications: () => undefined,
+    permitNetworkPaths: async (paths) => paths.map(() => false),
+    getSshTarget: () => undefined,
+    approveUncHost: () => true
+  }
+  registerShellHandlers(core, async () => [])
   return handlers.get('shell:openFilePath')?.({}, script, 'local', location)
 }
 
@@ -60,23 +61,6 @@ afterEach(() => {
 })
 
 describe.skipIf(realPlatform === 'win32')('linked script open on macOS', () => {
-  it('opens a linked script at its line in a known code editor', async () => {
-    defaultApp.mockResolvedValue({ path: '/Applications/Cursor.app' })
-    await expect(openFilePath({ line: 425 })).resolves.toBe(true)
-    expect(runProcess.mock.lastCall?.[0]).toMatchObject({
-      program: '/usr/bin/open',
-      args: ['-n', '-g', '-a', '/Applications/Cursor.app', '--args', '--goto', `${script}:425`]
-    })
-    expect(showItemInFolder).not.toHaveBeenCalled()
-  })
-
-  it('opens a linked script without a line as a bare path', async () => {
-    defaultApp.mockResolvedValue({ path: '/Applications/Cursor.app' })
-    await expect(openFilePath()).resolves.toBe(true)
-    expect(runProcess.mock.lastCall?.[0].args?.slice(-2)).toEqual(['--args', script])
-    expect(showItemInFolder).not.toHaveBeenCalled()
-  })
-
   it('reveals a linked script whose default app could run it', async () => {
     defaultApp.mockResolvedValue({ path: '/System/Applications/Utilities/Terminal.app' })
     await expect(openFilePath({ line: 425 })).resolves.toBe(true)

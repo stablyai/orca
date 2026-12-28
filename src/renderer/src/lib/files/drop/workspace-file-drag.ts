@@ -13,7 +13,6 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import {
   clearActiveWorkspaceFileDragForTest,
-  encodeWorkspaceFilePaths,
   getOrIssueWorkspaceFileDragToken,
   hasActiveWorkspaceFileDragToken,
   hasValidWorkspaceFileDragToken,
@@ -26,8 +25,6 @@ import {
 
 export {
   clearActiveWorkspaceFileDragForTest,
-  encodeWorkspaceFilePaths,
-  WORKSPACE_FILE_PATH_MIME,
   WORKSPACE_FILE_PATHS_MIME,
   writeWorkspaceFileDragPaths
 }
@@ -48,9 +45,9 @@ export function isResolvedWorkspaceFileDragExecutionHost(
   return !isUnresolvedOwnerHostId(executionHostId)
 }
 
-export type WorkspaceFileDragRejectionReason = 'paths-too-large' | 'too-many-paths'
+type WorkspaceFileDragRejectionReason = 'paths-too-large' | 'too-many-paths'
 
-export type WorkspaceFileDragPathsReadResult =
+type WorkspaceFileDragPathsReadResult =
   | { byteLength: number; pathCount: number; paths: string[]; status: 'accepted' }
   | {
       byteLength: number
@@ -157,11 +154,6 @@ export function hasWorkspaceFileDragType(dataTransfer: Pick<DataTransfer, 'types
     dataTransfer.types.includes(WORKSPACE_FILE_PATH_MIME) ||
     dataTransfer.types.includes(WORKSPACE_FILE_PATHS_MIME)
   )
-}
-
-export function decodeWorkspaceFilePaths(data: string): string[] {
-  const result = decodeWorkspaceFilePathPayload(data)
-  return result.status === 'accepted' ? result.paths : []
 }
 
 function decodeWorkspaceFilePathPayload(
@@ -312,11 +304,6 @@ export function readWorkspaceFileDragPaths(
     paths,
     status: 'accepted'
   }
-}
-
-export function getWorkspaceFileDragPaths(dataTransfer: Pick<DataTransfer, 'getData'>): string[] {
-  const result = readWorkspaceFileDragPaths(dataTransfer)
-  return result.status === 'accepted' ? result.paths : []
 }
 
 export function getWorkspaceFileDragRejectionMessage(

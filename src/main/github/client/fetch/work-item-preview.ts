@@ -5,7 +5,7 @@ import type { GitHubRepositoryIdentity } from '../../../../shared/github/reposit
 import { isDefaultGitHubHost } from '../../../../shared/github/repositories/repository-identity-key'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
-import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
+import { repositoryRateLimitGuard } from '../../api/rate-limit'
 import { extractGraphqlErrors } from '../../project-view/project-error-classification'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import {
@@ -13,6 +13,12 @@ import {
   githubRepoContext,
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
+import {
+  readGitHubGraphQLResponse,
+  readWithWorkflowRunFallback
+} from '../check/pr-check-graphql-read'
+import { prCheckContextSchema } from '../check/pr-check-rollup'
+import { withoutSupersededCheckRuns } from '../check/pr-check-superseded-runs'
 import type { GhExecOptions } from '../github-exec-scope'
 import { restIssueActor } from '../map/issue-actor'
 import type { MainWorkItem } from '../map/work-item-field-coercion'
@@ -22,7 +28,9 @@ const COMMON_FIELDS = `number title url updatedAt
   author { __typename login avatarUrl }
   labels(first: 100) { nodes { name color } pageInfo { hasNextPage } }
   assignees(first: 100) { nodes { login avatarUrl } pageInfo { hasNextPage } }`
-const NUMBER_PREVIEW_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+const numberPreviewQuery = (
+  withWorkflowRun: boolean
+): string => `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
     issueOrPullRequest(number: $number) {
       __typename
@@ -38,7 +46,10 @@ const NUMBER_PREVIEW_QUERY = `query($owner: String!, $repo: String!, $number: In
             pageInfo { hasNextPage }
             nodes {
               __typename
-              ... on CheckRun { status conclusion }
+              ... on CheckRun {
+                name databaseId status conclusion
+                checkSuite { databaseId ${withWorkflowRun ? 'workflowRun { databaseId event workflow { databaseId } }' : ''} }
+              }
               ... on StatusContext { state }
             }
           }
@@ -59,19 +70,6 @@ const NUMBER_PREVIEW_QUERY = `query($owner: String!, $repo: String!, $number: In
 
 const actorSchema = lazyZodSchema(() => z.object({ login: z.string(), avatarUrl: z.string() }))
 const labeledActorSchema = lazyZodSchema(() => actorSchema.extend({ __typename: z.string() }))
-const checkContextSchema = lazyZodSchema(() =>
-  z.discriminatedUnion('__typename', [
-    z.object({
-      __typename: z.literal('CheckRun'),
-      status: z.string(),
-      conclusion: z.string().nullable()
-    }),
-    z.object({
-      __typename: z.literal('StatusContext'),
-      state: z.string()
-    })
-  ])
-)
 const connection = <T extends z.ZodType>(node: T) =>
   z.object({ nodes: z.array(node), pageInfo: z.object({ hasNextPage: z.literal(false) }) })
 const commonSchema = lazyZodSchema(() =>
@@ -113,7 +111,7 @@ const previewSchema = lazyZodSchema(() =>
           contexts: z.object({
             totalCount: z.number().int().nonnegative(),
             pageInfo: z.object({ hasNextPage: z.boolean() }),
-            nodes: z.array(checkContextSchema.nullable())
+            nodes: z.array(prCheckContextSchema.nullable())
           })
         })
         .nullable(),
@@ -159,23 +157,19 @@ async function readNumberPreview(
     return undefined
   }
   try {
-    noteRepositoryRateLimitSpend(repository, 'graphql', 1, options)
-    const { stdout } = await ghExecFileAsync(
-      [
-        'api',
-        'graphql',
-        '-f',
-        `query=${NUMBER_PREVIEW_QUERY}`,
-        '-f',
-        `owner=${repository.owner}`,
-        '-f',
-        `repo=${repository.repo}`,
-        '-F',
-        `number=${number}`
-      ],
-      options
+    const { payload, failure } = await readWithWorkflowRunFallback(
+      repository,
+      options,
+      (withWorkflowRun) =>
+        readGitHubGraphQLResponse(repository, options, numberPreviewQuery(withWorkflowRun), [
+          '-F',
+          `number=${number}`
+        ])
     )
-    const parsed = previewResponseSchema.parse(JSON.parse(stdout))
+    if (failure) {
+      throw failure.error
+    }
+    const parsed = previewResponseSchema.parse(payload)
     const item = parsed.data.repository.issueOrPullRequest
     if (parsed.errors?.length || item.number !== number) {
       return undefined
@@ -194,24 +188,36 @@ async function readNumberPreview(
       })
     }
     const { statusCheckRollup, ...rest } = item
-    const checksStatus = mapRollupState(statusCheckRollup?.state)
-    const completeRollup =
-      statusCheckRollup !== null &&
-      !statusCheckRollup.contexts.pageInfo.hasNextPage &&
-      statusCheckRollup.contexts.nodes.length === statusCheckRollup.contexts.totalCount &&
-      statusCheckRollup.contexts.nodes.every((node) => node !== null)
+    const page = statusCheckRollup?.contexts
+    const nodes = page?.nodes.filter((node) => node !== null) ?? []
+    const checks =
+      page && !page.pageInfo.hasNextPage && nodes.length === page.totalCount
+        ? withoutSupersededCheckRuns(nodes, []).contexts
+        : undefined
+    // GitHub's own state still counts replaced runs, so without them the summary decides,
+    // except that GitHub reports only neutral checks as SUCCESS.
+    const onlyNeutral = checks?.every(
+      (check) => check.__typename === 'CheckRun' && check.conclusion === 'NEUTRAL'
+    )
+    const rollupState =
+      checks && checks.length < nodes.length
+        ? onlyNeutral
+          ? 'SUCCESS'
+          : undefined
+        : statusCheckRollup?.state
+    const checksStatus = mapRollupState(rollupState)
     return {
       ...mapPullRequestWorkItem(
         {
           ...rest,
           ...associations,
-          ...(completeRollup ? { statusCheckRollup } : {}),
+          ...(checks ? { statusCheckRollup: checks } : {}),
           state: item.pullState,
           mergeable: item.mergeable === 'UNKNOWN' ? null : item.mergeable,
           reviewRequests: item.reviewRequests.nodes.map(({ requestedReviewer }) =>
             requestedReviewer && 'login' in requestedReviewer
               ? restIssueActor(requestedReviewer)
-              : null
+              : requestedReviewer
           )
         },
         repository

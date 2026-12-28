@@ -18,13 +18,8 @@ import {
 import type { PtyProcessCeilingState } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
 
 export {
-  APP_PROVIDER_SLICE,
   initializeAppProviderOwnerScope,
-  resolveAppProviderOwnerScope,
-  resolveStandaloneAppProviderOwnerScope,
-  type AppProviderScopeDeps,
-  type ProviderOwnerScopeRuntime,
-  type StandaloneAppProviderScopeDeps
+  resolveAppProviderOwnerScope
 } from './app-provider-owner-scope'
 
 type DaemonLog = (event: string, details?: Record<string, unknown>) => void

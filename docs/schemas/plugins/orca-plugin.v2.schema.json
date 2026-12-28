@@ -1502,7 +1502,7 @@
           ]
         },
         "text": {
-          "description": "Short label shown in the status bar.",
+          "description": "Short label shown in the status bar. At most 64 characters.",
           "x-orca-since": "1.4.248",
           "examples": [
             "3 blocked"
@@ -1591,7 +1591,7 @@
           ]
         },
         "tooltip": {
-          "description": "Shown on hover. Defaults to the plugin name.",
+          "description": "Shown on hover. Defaults to the plugin name. At most 256 characters.",
           "x-orca-since": "1.4.248",
           "type": "string",
           "maxLength": 256

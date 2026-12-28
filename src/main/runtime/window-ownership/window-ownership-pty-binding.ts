@@ -1,9 +1,6 @@
-// Which window holds each bound PTY: its workspace's owner, or for a split workspace its tab's group's (§7).
+// Which window holds each bound PTY: its workspace's owner, or for a split workspace its tab's group's.
 
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import {
   settleHeldPtyInput,
   type MainHeldPtyInputSegment
@@ -40,7 +37,7 @@ export function bindWindowPty(
     state.ptysByWorkspace.set(ws, set)
   }
   set.add(ptyId)
-  // Only a split workspace resolves the tab's group (§7); every other bind is one Map.get.
+  // Only a split workspace resolves the tab's group; every other bind is one Map.get.
   const holder = state.appliedGroups.has(ws)
     ? ownerOfTab(
         state,

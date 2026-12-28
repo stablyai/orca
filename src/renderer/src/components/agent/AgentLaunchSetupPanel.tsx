@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
+import { piModelProviderDetail } from './agent-launch-model-label'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
 import {
   agentLaunchSetupModelFilter,
@@ -23,6 +24,7 @@ import {
   useAgentPickerSearch,
   type AgentLaunchSetupSearch
 } from './agent-picker-search-rows'
+import { Collapse } from '@/components/ui/collapse'
 import { Command, CommandList, CommandGroup } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -76,6 +78,8 @@ export type AgentLaunchSetupPanelProps = {
   browsing?: boolean
   /** Rail tabs and search agent rows only browse; empty settled catalogs offer a default row. */
   browseOnTab?: boolean
+  /** Lists older models with the rest instead of folding them. */
+  flatModelList?: boolean
 }
 
 const unframed = (pane: ReactNode) => pane
@@ -131,14 +135,16 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         ? 'command'
         : 'none'
   const choiceList = useRef<HTMLDivElement>(null)
+  const flatModelList = Boolean(props.flatModelList)
   const [legacyExpanded, toggleLegacy] = useLegacyModelsExpanded(
-    models.some((model) => model.id === currentModel && model.isLegacy)
+    !flatModelList && models.some((model) => model.id === currentModel && model.isLegacy)
   )
   const modelRows = agentLaunchSetupModelRows(
+    entry.agent,
     searching ? [] : models,
     currentModel,
     modelQuery,
-    legacyExpanded,
+    flatModelList || legacyExpanded,
     modelInArguments
   )
   const modelList = useRef<HTMLDivElement>(null)
@@ -164,7 +170,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         key={model.id}
         value={model.id}
         label={model.label}
-        detail={modelRows.details.get(model.id)}
+        detail={piModelProviderDetail(entry, model) ?? modelRows.details.get(model.id)}
         legacy={Boolean(modelQuery.trim() && model.legacy)}
         current={current}
         disabled={modelPicksDisabled}
@@ -190,6 +196,28 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
     />
   )
   const catalogBannerOutsideList = Boolean(isSwitcher && catalogMessage && !searching && hasModels)
+  const [lastOutsideBanner, setLastOutsideBanner] = useState<{
+    message: string
+    pending: boolean
+    retryable: boolean
+  } | null>(() =>
+    catalogBannerOutsideList && catalogMessage
+      ? { message: catalogMessage, pending: catalogPending, retryable: state.catalogRetryable }
+      : null
+  )
+  if (
+    catalogBannerOutsideList &&
+    catalogMessage &&
+    (lastOutsideBanner?.message !== catalogMessage ||
+      lastOutsideBanner.pending !== catalogPending ||
+      lastOutsideBanner.retryable !== state.catalogRetryable)
+  ) {
+    setLastOutsideBanner({
+      message: catalogMessage,
+      pending: catalogPending,
+      retryable: state.catalogRetryable
+    })
+  }
   const catalogStatus = !catalogMessage ? null : isSwitcher && catalogPending ? (
     <AgentPickerModelSkeleton label={catalogMessage} />
   ) : (
@@ -275,6 +303,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
           ) : (
             <CommandList
               {...listScrollReveal}
+              animateHeight
               className="max-h-56 min-h-0 scroll-py-0"
               data-focus-behavior="page"
               aria-busy={props.optionWriteInFlight}
@@ -336,15 +365,17 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                       ) : null}
                       {[
                         ...modelRows.rows.map(renderModelRow),
-                        ...modelRows.legacyRows.map(renderModelRow),
-                        <AgentPickerLegacyModelsToggle
-                          key="legacy-toggle"
-                          total={modelRows.legacyCount}
-                          expanded={legacyExpanded}
-                          disabled={disabled}
-                          selection="palette"
-                          onToggle={toggleLegacy}
-                        />
+                        flatModelList ? null : (
+                          <AgentPickerLegacyModelsToggle
+                            key="legacy-toggle"
+                            total={modelRows.legacyCount}
+                            expanded={legacyExpanded}
+                            disabled={disabled}
+                            selection="palette"
+                            onToggle={toggleLegacy}
+                          />
+                        ),
+                        ...modelRows.legacyRows.map(renderModelRow)
                       ]}
                     </>
                   )}
@@ -354,9 +385,21 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
           )}
         </Command>
       )}
-      {catalogBannerOutsideList && (
-        <div className="shrink-0 border-t border-border">{catalogStatus}</div>
-      )}
+      <Collapse open={catalogBannerOutsideList} className="shrink-0">
+        {lastOutsideBanner ? (
+          <div className="border-t border-border">
+            {isSwitcher && lastOutsideBanner.pending ? (
+              <AgentPickerModelSkeleton label={lastOutsideBanner.message} />
+            ) : (
+              <AgentPickerCatalogStatus
+                entry={entry}
+                message={lastOutsideBanner.message}
+                retryable={lastOutsideBanner.retryable}
+              />
+            )}
+          </div>
+        ) : null}
+      </Collapse>
       <AgentLaunchSetupSelectFooter
         {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
         {...{ density, onEdit: editDraft, optionWriteInFlight: props.optionWriteInFlight }}

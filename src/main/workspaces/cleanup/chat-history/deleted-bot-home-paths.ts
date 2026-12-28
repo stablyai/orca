@@ -1,9 +1,9 @@
 import { basename, dirname, isAbsolute } from 'node:path'
-import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { botHomeFolder, botsRootFolder } from '../../../bots/bot-home'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForLocalPlatform } from '#shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { botHomeFolder, botsRootFolder } from '../../../bots/workspaces/bot-home'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 
 function comparableFolderPath(value: string): string {
@@ -39,14 +39,6 @@ export function isDirectChildOfFolder(candidate: string, parent: string): boolea
   )
 }
 
-export const lookupFolderWorkspace = (
-  store: Pick<RuntimeStore, 'getFolderWorkspace' | 'getFolderWorkspaces'>,
-  id: string
-) =>
-  typeof store.getFolderWorkspace === 'function'
-    ? store.getFolderWorkspace(id)
-    : store.getFolderWorkspaces?.().find((entry) => entry.id === id)
-
 /** True when `candidate` is a direct child of any accepted spelling of this host's bots root. */
 export function isLocalBotHomeDirectory(
   candidate: string | undefined,
@@ -70,7 +62,8 @@ export function listedBotHomePaths(store: RuntimeStore, botsRoot?: string | null
   if (!root || parseWslUncPath(root)) {
     return []
   }
-  return (store.getBotsIncludingPending?.() ?? store.getBots?.() ?? [])
+  return store
+    .getBotsIncludingPending()
     .filter((bot) => bot.hostId === LOCAL_EXECUTION_HOST_ID && Boolean(bot.folder))
     .map((bot) => botHomeFolder(bot, root))
 }

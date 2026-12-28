@@ -1,4 +1,4 @@
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 // Public item arrays are immutable and replaced on journal/epoch changes.
 const itemsByTimeline = new WeakMap<

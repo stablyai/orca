@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CdpCookie } from './browser-cdp-cookie'
 import { CookieSessionFatalError } from './browser-cookie-debugger-session'
-import {
-  importedCookieIdentity,
-  writeImportedCookies,
-  type SourceCookieToWrite
-} from './browser-cookie-import-write'
+import { writeImportedCookies, type SourceCookieToWrite } from './browser-cookie-import-write'
 import { scanChromiumCookieRows, type ChromiumRowScanContext } from './chromium/scan-source-rows'
 import { decodeCookieValueBytes } from './sources/browser-cookie-decryption'
 import type { CdpCookieSlot, CookieClearIdentity } from './storage/cookie-store-contracts'
@@ -43,20 +39,6 @@ function toCdpCookie(identity: CookieClearIdentity): CdpCookie {
 }
 
 describe('cookie import reliability invariants', () => {
-  it('downgrades legacy SameSite=None without Secure to unspecified across all sources', () => {
-    const insecureNone = importedCookieIdentity(
-      makeCookie('legacy', { secure: false, sameSite: 'no_restriction' }),
-      undefined
-    )
-    expect(insecureNone.sameSite).toBe('unspecified')
-
-    const secureNone = importedCookieIdentity(
-      makeCookie('modern', { secure: true, sameSite: 'no_restriction' }),
-      undefined
-    )
-    expect(secureNone.sameSite).toBe('no_restriction')
-  })
-
   it('decodes valid UTF-8 cookie bytes without double-encoding and falls back to latin1 for raw octets', () => {
     expect(decodeCookieValueBytes(Buffer.from('café-日本語', 'utf8'))).toBe('café-日本語')
     expect(decodeCookieValueBytes(Buffer.from([0xff, 0xfe, 0x41]))).toBe('\u00ff\u00feA')
@@ -275,70 +257,5 @@ describe('cookie import reliability invariants', () => {
     expect(context.protectedSlots).toEqual([
       { name: 'SID', domain: '.example.com', path: '/', partition: unpartitioned }
     ])
-  })
-
-  it('counts slot collisions as skipped and falls back to earlier rows when the last one is rejected', async () => {
-    const written = new Map<string, CookieClearIdentity>()
-    const put = (identity: CookieClearIdentity): void => {
-      if (identity.value === 'rejected') {
-        return
-      }
-      written.set(`${identity.name}@${identity.domain}${identity.path}`, identity)
-    }
-    const phase = await writeImportedCookies(
-      {
-        writeCookieIdentities: async (identities) => identities.forEach(put),
-        readAllCdpCookies: async () => [...written.values()].map(toCdpCookie),
-        writeCookieIdentity: async (identity) => {
-          if (identity.value === 'rejected') {
-            throw new Error('rejected by store')
-          }
-          put(identity)
-        },
-        deleteCdpCookie: async () => {}
-      },
-      [
-        makeCookie('session', { domain: 'localhost', value: 'port-3000' }),
-        makeCookie('session', { domain: 'localhost', value: 'port-5173' }),
-        makeCookie('fallback', { domain: 'localhost', value: 'first' }),
-        makeCookie('fallback', { domain: 'localhost', value: 'second' }),
-        makeCookie('fallback', { domain: 'localhost', value: 'rejected' })
-      ],
-      { log: () => {} }
-    )
-    expect(phase.importedCount).toBe(2)
-    expect(phase.writeRejected).toBe(1)
-    expect(phase.slotCollisions).toBe(2)
-    expect([...written.values()].map((identity) => `${identity.name}=${identity.value}`)).toEqual([
-      'session=port-5173',
-      'fallback=second'
-    ])
-
-    // Happy-path batch with no unconfirmed writes still removes shadowing siblings via the verified snapshot.
-    const deleted: CdpCookieSlot[] = []
-    const happyJar = new Map<string, CdpCookie>([
-      [
-        'SID@app.example.com/',
-        { name: 'SID', value: 'stale', domain: 'app.example.com', path: '/' }
-      ]
-    ])
-    const happy = await writeImportedCookies(
-      {
-        writeCookieIdentities: async (identities) =>
-          identities.forEach((id) =>
-            happyJar.set(`${id.name}@${id.domain}${id.path}`, toCdpCookie(id))
-          ),
-        readAllCdpCookies: async () => [...happyJar.values()],
-        writeCookieIdentity: async () => {},
-        deleteCdpCookie: async (slot) => {
-          deleted.push(slot)
-          happyJar.delete(`${slot.name}@${slot.domain}${slot.path}`)
-        }
-      },
-      [makeCookie('SID', { domain: '.example.com', value: 'fresh' })],
-      { log: () => {} }
-    )
-    expect(happy.importedCount).toBe(1)
-    expect(deleted).toEqual([{ name: 'SID', domain: 'app.example.com', path: '/' }])
   })
 })

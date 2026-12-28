@@ -5,7 +5,7 @@ import type { BrowserPasswordImportResult } from '../../../../../../shared/brows
 export function toastBrowserPasswordImportResult(result: BrowserPasswordImportResult): void {
   if (!result.ok) {
     if (result.reason !== 'canceled') {
-      const description = result.message ? csvImportFailureDetail(result.message) : undefined
+      const description = result.message ? importFailureDetail(result.message) : undefined
       toast.error(
         translate('settings.browser.passwords.importFailed', 'Could not import passwords'),
         description ? { description } : undefined
@@ -50,7 +50,7 @@ export function toastBrowserPasswordImportResult(result: BrowserPasswordImportRe
   )
 }
 
-function csvImportFailureDetail(message: string): string {
+function importFailureDetail(message: string): string {
   switch (message) {
     case 'too-large':
       return translate('settings.browser.passwords.csvTooLarge', 'The file is too large to import.')
@@ -65,6 +65,11 @@ function csvImportFailureDetail(message: string): string {
       return translate(
         'settings.browser.passwords.csvTooManyRows',
         'The CSV file has too many rows.'
+      )
+    case 'Password import is turned off by your team.':
+      return translate(
+        'settings.browser.passwords.importBlockedByTeam',
+        'Password import is turned off by your team.'
       )
     default:
       return message

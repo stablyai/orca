@@ -7,7 +7,7 @@ import {
 } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { showServerHeldPanes } from '@/components/terminal-pane/session-restore/newer-daemon/newer-daemon-hold-state'
+import { showServerHeldPanes } from '@/store/terminals/ownership/newer-daemon-hold-state'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 
 /** A held pane under the server's own ids. */
@@ -18,12 +18,20 @@ const REOPEN_TIMEOUT_MS = 60_000
 
 /** Each held terminal pane in the server's layouts, under the server's ids and this desktop's pane key. */
 export function serverHeldPanes(
-  layouts: Iterable<PublishedWorkspaceLayout>
+  workspaces: Iterable<string>,
+  layoutFor: (key: string) => PublishedWorkspaceLayout | undefined
 ): { paneKey: string; pane: ServerHeldPane }[] {
   const held: { paneKey: string; pane: ServerHeldPane }[] = []
-  for (const layout of layouts) {
+  for (const key of workspaces) {
+    const layout = layoutFor(key)
+    if (!layout) {
+      continue
+    }
     for (const tab of layout.tabs) {
-      for (const pane of tab.kind === 'terminal' ? (tab.terminal?.panes ?? []) : []) {
+      if (tab.kind !== 'terminal' || !tab.terminal) {
+        continue
+      }
+      for (const pane of tab.terminal.panes ?? []) {
         if (pane.status === 'held' && isTerminalLeafId(pane.leafId)) {
           held.push({
             // The desktop names a server terminal tab by its terminal (server-layout-frame-ids.ts).

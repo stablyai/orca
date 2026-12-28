@@ -77,12 +77,12 @@ public class OrcaMobileWebShellModule: Module {
       presentImageShareSheet(url: url, from: presenter)
     }.runOnQueue(.main)
 
-    AsyncFunction("saveImageToPhotos") { (url: URL, _: String, promise: Promise) in
-      saveImageToPhotoLibrary(url: url, promise: promise)
+    AsyncFunction("saveImageToPhotos") { (url: URL, mime: String, promise: Promise) in
+      saveImageToPhotoLibrary(url: url, mime: mime, promise: promise)
     }
 
     View(OrcaMobileWebShellView.self) {
-      Events("onLoadState", "onBridgeMessage", "onExternalNavigation", "onBackEdgeSwipe")
+      Events("onLoadState", "onBridgeMessage", "onExternalNavigation", "onBackEdgeSwipe", "onInteractiveKeyboardDragChange")
 
       Prop("generationDirectory") { (view: OrcaMobileWebShellView, value: String) in
         view.setGenerationDirectory(value)
@@ -98,6 +98,10 @@ public class OrcaMobileWebShellModule: Module {
 
       Prop("backEdgeSwipe") { (view: OrcaMobileWebShellView, value: Bool) in
         view.setBackEdgeSwipe(value)
+      }
+
+      Prop("chatDismissZone") { (view: OrcaMobileWebShellView, value: [String: Double]?) in
+        view.setChatDismissZone(value)
       }
 
       AsyncFunction("postBridgeMessage") {

@@ -1,7 +1,9 @@
 import {
   configuredDeclarationModels,
   mergedAgentModelCatalogModels,
-  withoutDefaultModelFlags
+  relistedLiveListing,
+  withoutDefaultModelFlags,
+  withQoderCnChatKeys
 } from './agent-model-catalog-models'
 import {
   configuredCatalogChoice,
@@ -27,6 +29,9 @@ import type { AgentSessionModelOption } from '../../../shared/agent-session/opti
 /** Discovery owns configured defaults/freshness; live listings supply membership and effort menus. */
 export type AgentModelCatalogSource = 'discovery' | 'live'
 
+/** A process listing models again: the IDs it last listed, or whatever it holds after a reattach. */
+export type AgentModelCatalogRelisting = 'same-models' | 'reattached'
+
 export type AgentModelCatalogSuccess = {
   models: AgentSessionModelOption[]
   /** Transient probe progress; unvisited demands remain eligible for the next batch. */
@@ -36,11 +41,13 @@ export type AgentModelCatalogSuccess = {
   complete?: boolean
   accountKnown?: boolean
   canPersistVerification?: false
-  /** True when the CLI fell back to a bundled list after failing to refresh remotely. */
+  /** The CLI listed fallback models before its providers were available. Retry after backoff. */
   offlineFallback?: true
   configured?: { model?: string; effort?: string; serviceTier?: string }
   /** Launch-injected rows require independent account-catalog membership. */
   launchOnlyModelId?: string
+  relisted?: AgentModelCatalogRelisting
+  listsEveryModel?: true
   /** Successful model listings can still report that chats cannot start. */
   unavailable?: AgentSessionUnavailable
 }
@@ -50,6 +57,10 @@ export type AgentModelCatalogListing = {
   fastModeSupport?: AgentSessionFastModeSupport
   origin: 'live-session' | 'probe'
   at: number
+  /** When its model IDs were news, if before `at`. */
+  listedAt?: number
+  /** Discovery left out no model a chat in its folder can offer, so a chat's repeats add none. */
+  listsEveryModel?: true
   complete?: boolean
 }
 
@@ -59,6 +70,7 @@ export type AgentModelCatalogLiveListing = {
   fastModeSupport?: AgentSessionFastModeSupport
   /** Launch-injected rows require independent account-catalog membership. */
   launchOnlyModelId?: string
+  relisted?: AgentModelCatalogRelisting
   /** null invalidates a stale default; absent means the session cannot resolve one. */
   configuredDefault?: AgentModelCatalogConfiguredChoice | null
 }
@@ -92,6 +104,8 @@ export type AgentModelCatalogEntry = {
   /** Launch/config stamp observed when this entry's discovery ran. */
   inputStamp?: string
   verifiedAt?: number
+  /** A slow startup can retry on demand, then once across app restarts. */
+  startupFallback?: { retryAt?: number; restarted?: true }
   /** True when the last discovery reported the account/CLI unavailable despite listing models. */
   unavailable?: true
   /** In memory only: rows listed in this process that the listings may lack. */
@@ -102,9 +116,12 @@ export function agentModelCatalogResultFromEntry(
   entry: AgentModelCatalogEntry,
   namesDefault: boolean,
   listingNamesConfiguredModel: boolean,
-  useConfigured = true
+  useConfigured = true,
+  withPublished = (listed: AgentSessionModelOption[]) => listed
 ): Exclude<AgentSessionModelCatalogResult, { origin: 'unknown' }> {
-  const models = useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
+  const models = withPublished(
+    useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
+  )
   return {
     origin: entry.origin,
     models: models.map((m) => (namesDefault ? { ...m } : withoutDefaultModelFlags(m, entry.agent))),
@@ -138,7 +155,9 @@ export function agentModelCatalogEntry(
     live,
     configured,
     models: mergedAgentModelCatalogModels(
-      discovered,
+      agent === 'qoder-cn' && discovered && live
+        ? withQoderCnChatKeys(discovered, live)
+        : discovered,
       live,
       configured,
       modelCatalogOwnership.usesModelSpecificAcpEfforts(agent)
@@ -189,6 +208,24 @@ export function agentModelCatalogEntryWithSuccess(
   }
 }
 
+/** A signed-out probe misses what a login adds; Claude's can still name a newer model, and only a
+ *  stamp shows its saved list came from a signed-in check. */
+function addsNoModel(saved: AgentModelCatalogEntry, { models }: AgentModelCatalogSuccess) {
+  const ids = saved.inputStamp && new Set(saved.discovered?.models.map(({ id }) => id))
+  return !!ids && models.every(({ id }) => ids.has(id))
+}
+
+function priorModelEfforts(previous: AgentModelCatalogEntry | undefined) {
+  // A provider can list a model before its menu. Keep only previously confirmed menus.
+  if (previous?.startupFallback) {
+    return previous.verifiedAt === undefined ? [] : (previous.discovered?.models ?? [])
+  }
+  if (previous?.agent === 'dsh' && previous.inputStamp && previous.verifiedAt === undefined) {
+    return []
+  }
+  return previous?.models ?? []
+}
+
 function buildEntryWithSuccess(
   previous: AgentModelCatalogEntry | undefined,
   identity: { agent: string; fingerprint: string },
@@ -200,7 +237,11 @@ function buildEntryWithSuccess(
     if (source !== 'discovery' || success.models.length === 0) {
       return null
     }
-    if (success.complete !== true && previous?.discovered?.complete === true) {
+    if (
+      previous?.discovered?.complete === true &&
+      (success.complete !== true ||
+        (success.unavailable && (identity.agent !== 'claude' || addsNoModel(previous, success))))
+    ) {
       return previous
     }
     const choice = configuredCatalogChoice(
@@ -232,9 +273,10 @@ function buildEntryWithSuccess(
   }
   // A later listing must not forget a menu a chat confirmed; probes stay model-specific-only.
   const models =
-    modelCatalogOwnership.usesModelSpecificAcpEfforts(identity.agent) ||
-    modelCatalogOwnership.confirmsListedEffortAtSend(identity.agent)
-      ? fillUnknownModelEfforts(success.models, previous?.models ?? [])
+    !success.offlineFallback &&
+    (modelCatalogOwnership.usesModelSpecificAcpEfforts(identity.agent) ||
+      modelCatalogOwnership.confirmsListedEffortAtSend(identity.agent))
+      ? fillUnknownModelEfforts(success.models, priorModelEfforts(previous))
       : success.models
   if (models.length === 0) {
     return null
@@ -251,6 +293,7 @@ function buildEntryWithSuccess(
     ...(success.fastModeSupport ? { fastModeSupport: success.fastModeSupport } : {}),
     origin: success.origin,
     at,
+    ...(success.listsEveryModel ? { listsEveryModel: true } : {}),
     ...(typeof success.complete === 'boolean' ? { complete: success.complete } : {})
   }
   let configured = previous?.configured ?? null
@@ -266,7 +309,15 @@ function buildEntryWithSuccess(
   }
   return source === 'discovery'
     ? agentModelCatalogEntry(agent, fingerprint, listing, previous?.live ?? null, configured)
-    : agentModelCatalogEntry(agent, fingerprint, previous?.discovered ?? null, listing, configured)
+    : agentModelCatalogEntry(
+        agent,
+        fingerprint,
+        previous?.discovered ?? null,
+        previous?.discovered?.listsEveryModel
+          ? relistedLiveListing(listing, previous.live, success.relisted)
+          : listing,
+        configured
+      )
 }
 
 export function entryWithConfiguredDefault(
@@ -298,32 +349,4 @@ export function entryWithConfiguredDefault(
     entry.verifiedAt
   )
   return withSeenRows(rebuilt, entry.seen)
-}
-
-/** Display observations share listing lifetime but are never durable facts. */
-export function serializedAgentModelCatalogListing(
-  listing: AgentModelCatalogListing | null
-): AgentModelCatalogListing | null {
-  return (
-    listing && {
-      ...listing,
-      models: listing.models.map(({ declaredDefaultEffort: _declaration, ...model }) => model)
-    }
-  )
-}
-
-/** Exclude clocks so unchanged catalog facts do not trigger disk writes. */
-export function agentModelCatalogListingKey(entry: AgentModelCatalogEntry): string {
-  const facts = (listing: AgentModelCatalogListing | null): unknown =>
-    listing && [
-      listing.origin,
-      serializedAgentModelCatalogListing(listing)?.models,
-      listing.fastModeSupport ?? null,
-      listing.complete ?? null
-    ]
-  return JSON.stringify([
-    facts(entry.discovered),
-    facts(entry.live),
-    configuredDefaultFacts(entry.configured)
-  ])
 }

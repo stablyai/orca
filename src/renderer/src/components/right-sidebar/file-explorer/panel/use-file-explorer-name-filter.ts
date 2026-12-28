@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { getRelativePathInsideRoot } from '@/lib/path'
 import {
   useRuntimeFileListForWorktree,
   type RuntimeFileListState
@@ -34,7 +35,8 @@ export function useFileExplorerNameFilter({
   worktreePath,
   displayRootPath,
   showDotfiles,
-  remotePreviewLimit = NAME_MATCH_PREVIEW_LIMIT
+  remotePreviewLimit = NAME_MATCH_PREVIEW_LIMIT,
+  refreshNonce = 0
 }: {
   query: string
   activeWorktreeId: string | null
@@ -43,6 +45,7 @@ export function useFileExplorerNameFilter({
   showDotfiles: boolean
   /** Legacy remote listings can include ignored paths that consume preview slots. */
   remotePreviewLimit?: number
+  refreshNonce?: number
 }): UseFileExplorerNameFilterResult {
   const hasNameFilterQuery = query.trim().length > 0
   const queryTooLarge = useMemo(() => isNameFilterQueryTooLarge(query), [query])
@@ -50,7 +53,13 @@ export function useFileExplorerNameFilter({
     enabled: hasNameFilterQuery && !queryTooLarge,
     worktreeId: activeWorktreeId,
     query,
-    hostFilterWhenCapped: true
+    // Why: a remote host returns only its top matches, so it has to know the folder.
+    scopePath:
+      (worktreePath && displayRootPath
+        ? getRelativePathInsideRoot(displayRootPath, worktreePath)
+        : null) || undefined,
+    whenCapped: 'filter-on-host',
+    refreshNonce
   })
   const [showAllQuery, setShowAllQuery] = useState<string | null>(null)
   const showAll = showAllQuery === query

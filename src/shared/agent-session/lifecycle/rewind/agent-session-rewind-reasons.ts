@@ -9,6 +9,8 @@ export const AGENT_SESSION_REWIND_REASONS = [
   'proof-mismatch',
   'outcome-unknown',
   'checkpoint-unavailable',
+  'folder-changed',
+  'folder-unverified',
   'workspace-busy',
   'git-index-locked',
   'file-restore-failed'

@@ -13,15 +13,19 @@ import {
   type WslHostDistro,
   type WslHostServerStop,
   type WslHostStatus
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { isWslHostsServingForWindow } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { isWslHostsServingForWindow } from '#shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 
 export type WslHostsPreloadApi = {
   getCapability: () => Promise<WslHostCapability>
   /** Main's capability changed mid-run (a block learned this run stops new work). */
   onCapabilityChanged: (callback: (capability: WslHostCapability) => void) => () => void
   listDistros: () => Promise<WslHostDistro[]>
-  add: (args: { distro: string; startIfStopped?: boolean }) => Promise<WslHostAddResult>
+  add: (args: {
+    distro: string
+    startIfStopped?: boolean
+    setAsideLeftovers?: boolean
+  }) => Promise<WslHostAddResult>
   /** What an in-flight Add waits for; absent in older preloads. */
   onAddProgress?: (callback: (progress: WslHostAddProgress) => void) => () => void
   remove: (args: { environmentId: string }) => Promise<WslHostServerStop>
@@ -34,13 +38,15 @@ export type WslHostsPreloadApi = {
     withdrawPendingRemoval?: boolean
     /** The user's own click: may pair with a distro the registry shows replaced. */
     acceptReplacedDistro?: boolean
+    /** The user's own click: set the last server's leftover files aside once it is proven gone. */
+    setAsideLeftovers?: boolean
   }) => Promise<void>
   getStatuses: () => Promise<WslHostStatus[]>
   onStatusChanged: (callback: (status: WslHostStatus) => void) => () => void
   /** The WSL hosts an open project or terminal needs; only these may boot a stopped distro. */
   setVisibleWork: (args: { environmentIds: string[] }) => Promise<void>
-  /** The user switched to a workspace on this host; may boot its distro (E9). */
-  focusHost: (args: { environmentId: string | null }) => Promise<void>
+  /** A workspace on this host became active; one Orca opened itself (`automatic`) wakes no idle-stopped host. */
+  focusHost: (args: { environmentId: string | null; automatic?: boolean }) => Promise<void>
   /** Each host's "Connect on launch" switch (#49559); absent in older preloads. */
   getConnectOnLaunch?: () => Promise<Record<string, boolean>>
   setConnectOnLaunch?: (args: { environmentId: string; enabled: boolean }) => Promise<void>

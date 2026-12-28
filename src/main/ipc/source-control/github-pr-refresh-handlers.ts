@@ -3,7 +3,7 @@ import type {
   GitHubPRRefreshEnqueueResult,
   GitHubPRRefreshReason
 } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeEventsPart } from '../../runtime/events/runtime-events-part'
 import type { GitHubPRBranchLookupOptions } from '../../github/client/lookup/pull-request-lookup-data'
 import {
   clearVisiblePRRefreshWindow,
@@ -31,7 +31,7 @@ import {
   isPRRefreshCandidateRegistered,
   readGitHubRepoUnlessWslStopped,
   validateAutomaticPRRefreshCandidate
-} from './github-repo-routing'
+} from '../../github/repositories/github-repo-routing'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 
 const visibilityCleanupRegistered = new Set<number>()
@@ -39,7 +39,7 @@ const visibilityCleanupRegistered = new Set<number>()
 export function registerGitHubPRRefreshHandlers(
   store: Store,
   stats: StatsCollector,
-  runtime: Pick<OrcaRuntimeService, 'notifyPullRequestChangedForRemoteClients'>,
+  events: Pick<RuntimeEventsPart, 'notifyPullRequestChangedForRemoteClients'>,
   ipc: IpcHandleRegistrar,
   rendererPort: PRRefreshRendererPort
 ): void {
@@ -47,7 +47,7 @@ export function registerGitHubPRRefreshHandlers(
   setPRRefreshRendererPort(rendererPort)
   // Only the desktop drives the coordinator; serve and orcad have no publisher, so phones keep polling there.
   addPRRefreshOutcomeObserver(
-    pullRequestChangeObserver((change) => runtime.notifyPullRequestChangedForRemoteClients(change))
+    pullRequestChangeObserver((change) => events.notifyPullRequestChangedForRemoteClients(change))
   )
   setPRRefreshRegistrationCheck((candidate) =>
     isPRRefreshCandidateRegistered(candidate, store.getRepos())
@@ -102,7 +102,7 @@ export function registerGitHubPRRefreshHandlers(
       const lookupOptionArgs: [] | [GitHubPRBranchLookupOptions] = lookupOptions
         ? [lookupOptions]
         : []
-      // The sidebar card fallback polls this; only a manual refresh may start the distro (E9).
+      // The sidebar card fallback polls this; only a manual refresh may start the distro.
       const { getPRForBranch } = await import('../../github/client/lookup/get-pr-for-branch')
       const pr = await readGitHubRepoUnlessWslStopped(
         store,

@@ -1,7 +1,7 @@
 import type {
   BrowserClientHostedPageInventory,
   BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserClientPageNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
 import type { BrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
 import type {
@@ -28,6 +28,7 @@ export type BrowserClientPageLifecycleRegistry = Pick<
       | 'grantReconciledNavigation'
       | 'initializeGuest'
       | 'retireObservedGuest'
+      | 'whenGuestExtensionsReady'
     >
   >
 
@@ -44,7 +45,6 @@ export type BrowserClientRetainedPage = {
   cleanup?: (() => Promise<void>) & { nativeNetworkRetired?(): boolean }
   retiring: Promise<void> | null
   reconciling: boolean
-  metadataRevision?: number
   pendingRestoreUrl?: string
   releaseAvailabilityWatch?: () => void
 }

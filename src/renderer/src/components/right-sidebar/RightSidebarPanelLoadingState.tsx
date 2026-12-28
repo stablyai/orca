@@ -1,4 +1,4 @@
-import { BotChatsSkeleton } from '../bots/BotChatsSkeleton'
+import { BotChatsSkeleton } from '../bots/chats/BotChatsSkeleton'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'

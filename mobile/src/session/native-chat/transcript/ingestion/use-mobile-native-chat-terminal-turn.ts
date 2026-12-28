@@ -11,9 +11,8 @@ import { shouldClearNativeChatWorkingSuppression } from '../../../../../../src/s
 import {
   nativeChatHookLatestTurnWorkedSeconds,
   nativeChatHookTurnStartedAt,
-  nativeChatLatestTurnId,
+  createNativeChatTurnTimingSelector,
   nativeChatTerminalSettledTurns,
-  nativeChatTranscriptSettledTurns,
   resolveNativeChatTerminalTurn,
   type NativeChatTerminalTurn
 } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-terminal-turn'
@@ -23,6 +22,7 @@ import type { MobileNativeChatSession } from '../../conversation/use-mobile-nati
 import type { MobileNativeChatResolution } from '../../conversation/mobile-native-chat-eligibility'
 
 import {
+  nativeChatPendingSendPlacement,
   pendingSendsAsMessages,
   type NativeChatPendingSend
 } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
@@ -71,12 +71,22 @@ export function useMobileNativeChatTerminalTurn(args: {
   const turnStartedAt = nativeChatHookTurnStartedAt(status ?? undefined)
   const workingEpoch =
     liveWorking || live.hookAwaitingInput ? (status?.turnStartedAt ?? null) : undefined
-  const messagesWithPending = useMemo(
-    () => [...messages, ...pendingSendsAsMessages(args.pending ?? [], messages, workingEpoch)],
-    [messages, args.pending, workingEpoch]
-  )
   const previewText = status?.lastAssistantMessage
   const previewIsToolOutput = status?.lastAssistantMessageIsToolOutput === true
+  const previewPending =
+    liveWorking && !previewIsToolOutput && previewText ? args.pending : undefined
+  const messagesWithPending = useMemo(() => {
+    // Preview matching skips queued echoes without starting a new turn.
+    if (
+      !previewPending?.some(
+        (send) => nativeChatPendingSendPlacement(send, workingEpoch) === 'active'
+      )
+    ) {
+      return messages
+    }
+    const echoes = pendingSendsAsMessages(previewPending, messages, workingEpoch)
+    return echoes.length ? [...messages, ...echoes] : messages
+  }, [messages, previewPending, workingEpoch])
   const derivedStreamingText = useMemo(
     () =>
       deriveNativeChatStreamingText({
@@ -135,8 +145,11 @@ export function useMobileNativeChatTerminalTurn(args: {
     status ?? undefined,
     hookState === null
   )
-  const transcriptSettled = useMemo(() => nativeChatTranscriptSettledTurns(messages), [messages])
-  const latestTurnId = useMemo(() => nativeChatLatestTurnId(messages), [messages])
+  const selectTiming = useMemo(() => createNativeChatTurnTimingSelector(), [])
+  const { transcriptSettled, latestTurnId } = useMemo(
+    () => selectTiming(messages),
+    [selectTiming, messages]
+  )
   const settledTurns = useMemo(
     () =>
       nativeChatTerminalSettledTurns({

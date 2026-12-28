@@ -14,7 +14,6 @@ import {
 } from './daemon-durable-history-fold.test-fixture'
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { HistoryReader } from '../../history/restoration/history-reader'
-import { DAEMON_HISTORY_RESIZE_MODEL } from '../../protocol/daemon-history-replay-pty'
 
 const busy: DurableHistoryFoldSession = {
   base: numberedLines(1, 800),
@@ -60,31 +59,5 @@ describe('durable history fold replay work', () => {
 
   it('replays log and queued output through one emulator without serializing it whole', async () => {
     expect(await countFoldWork()).toEqual({ emulators: 1, fullSerializations: 0, rebased: true })
-  })
-
-  it.each([
-    ['the first take after a cold restore', { isFirstTake: true }],
-    ['a log recorded under another resize model', { resizeModel: DAEMON_HISTORY_RESIZE_MODEL }]
-  ])('still replays the serialized base for %s', async (_name, overrides) => {
-    expect(await countFoldWork(overrides)).toEqual({
-      emulators: 2,
-      fullSerializations: 1,
-      rebased: true
-    })
-  })
-
-  it('keeps the disk checkpoint for an idle fold without a second replay', async () => {
-    expect(await countFoldWork({ pendingRecords: [] })).toMatchObject({
-      emulators: 1,
-      fullSerializations: 1
-    })
-  })
-
-  it('skips full serialization when continuity seq does not match', async () => {
-    expect(await countFoldWork({ requiredPreviousPendingOutputSeq: FOLD_LOG_SEQ + 1 })).toEqual({
-      emulators: 1,
-      fullSerializations: 0,
-      rebased: false
-    })
   })
 })

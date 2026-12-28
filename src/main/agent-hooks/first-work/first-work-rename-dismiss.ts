@@ -1,4 +1,4 @@
-import type { BranchAutoRenameDismissResult } from '../../../shared/worktree/branch-auto-rename-attempt'
+import type { BranchAutoRenameDismissResult } from '#shared/worktree/branch-auto-rename-attempt'
 import { settleFirstWorkRename, type FirstWorkAttemptDeps } from './first-work-rename-attempts'
 
 export type FirstWorkDismissDeps = FirstWorkAttemptDeps & {
