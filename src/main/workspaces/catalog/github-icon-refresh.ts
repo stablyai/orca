@@ -1,7 +1,7 @@
-import type { Repo } from '../../../shared/repository/repo-types'
-import { githubAvatarIcon, type RepoIcon } from '../../../shared/repository/appearance/repo-icon'
-import { isUnresolvedSshHostAlias } from '../../../shared/git/remotes/git-remote-host-alias'
-import { getProjectProviderIdentity } from '../../../shared/project/host-setup/project-host-setup-projection'
+import type { Repo } from '#shared/repository/repo-types'
+import { githubAvatarIcon, type RepoIcon } from '#shared/repository/appearance/repo-icon'
+import { isUnresolvedSshHostAlias } from '#shared/git/remotes/git-remote-host-alias'
+import { getProjectProviderIdentity } from '#shared/project/host-setup/project-host-setup-projection'
 
 export function getAutomaticGitHubIconRefresh(
   current: Repo,

@@ -212,7 +212,7 @@ export function useHomeBots(args: {
     const runtimesByInstall = new Map<string, Set<string>>()
     for (const host of hosts) {
       const pairing = pairings.get(host.id)
-      if (pairing?.runtimeId) {
+      if (pairing?.runtimeId && pairing.installationId) {
         const set = runtimesByInstall.get(pairing.installationId) ?? new Set<string>()
         set.add(pairing.runtimeId)
         runtimesByInstall.set(pairing.installationId, set)

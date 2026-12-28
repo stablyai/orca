@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { buildFolderMembership } from './workspace-cleanup-folder-membership'
 import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
@@ -28,7 +28,7 @@ function createStubStore(): RuntimeStore {
 function createStubRuntime(): OrcaRuntimeService {
   const raw = {
     getLocalProvider: () => ({ listProcesses: async () => [] }),
-    listTerminals: async () => ({ terminals: [], truncated: false })
+    parts: { queries: { listTerminals: async () => ({ terminals: [], truncated: false }) } }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal test double implementing only the terminal methods read by decideWorkspaceCleanups.
   return raw as unknown as OrcaRuntimeService

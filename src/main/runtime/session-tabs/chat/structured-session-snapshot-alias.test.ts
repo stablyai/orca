@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { PersistedMobileClientTabSelections } from '#shared/orca-profiles/persisted-state-types'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { createSessionTabsCensusBuffer } from '../../rpc/methods/session-tabs/session-tabs-inventory-census-buffer'
 import { projectStructuredSessionTab } from './structured-session-tab-publication'
@@ -102,14 +102,15 @@ function createRuntime(
 const chatSurfaces = (
   runtime: OrcaRuntimeService
 ): Parameters<typeof projectStructuredSessionTab>[0] => ({
-  mobileSessionTabsByWorktree: runtime.mobileSessionTabsByWorktree,
-  storeMobileSessionSnapshot: (...stored) => runtime.storeMobileSessionSnapshot(...stored),
+  mobileSessionTabsByWorktree: runtime.parts.tabs.mobileSessionTabsByWorktree,
+  storeMobileSessionSnapshot: (...stored) =>
+    runtime.parts.tabs.storeMobileSessionSnapshot(...stored),
   reopenClosedMobileSessionTab: (...tab) =>
     runtime.parts.tabEdits.reopenClosedMobileSessionTab(...tab),
   resolveLocalStructuredSessionSnapshotWorktreeId: (id) =>
-    runtime.resolveLocalStructuredSessionSnapshotWorktreeId(id),
+    runtime.parts.chats.resolveLocalStructuredSessionSnapshotWorktreeId(id),
   hydrateHeadlessMobileSessionTabsFromWorkspaceSession: (...list) =>
-    runtime.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(...list)
+    runtime.parts.tabs.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(...list)
 })
 
 describe('structured session snapshot worktree alias unification', () => {
@@ -138,7 +139,7 @@ describe('structured session snapshot worktree alias unification', () => {
 
     for (const runtime of [publishedFirst, restoredFirst]) {
       const tabTypes = (id: string) =>
-        runtime.mobileSessionTabsByWorktree.get(id)?.tabs.map((tab) => tab.type)
+        runtime.parts.tabs.mobileSessionTabsByWorktree.get(id)?.tabs.map((tab) => tab.type)
       expect(tabTypes(NFC_WORKTREE)).toEqual(['terminal'])
       expect(tabTypes(NFD_WORKTREE)).toEqual(['agent-session'])
     }
@@ -159,10 +160,10 @@ describe('structured session snapshot worktree alias unification', () => {
       () => {}
     )
 
-    expect([...runtime.mobileSessionTabsByWorktree.keys()]).toEqual([NFC_WORKTREE])
+    expect([...runtime.parts.tabs.mobileSessionTabsByWorktree.keys()]).toEqual([NFC_WORKTREE])
 
-    const byNfc = await runtime.listMobileSessionTabs(`id:${NFC_WORKTREE}`)
-    const byNfd = await runtime.listMobileSessionTabs(`id:${NFD_WORKTREE}`)
+    const byNfc = await runtime.parts.tabs.listMobileSessionTabs(`id:${NFC_WORKTREE}`)
+    const byNfd = await runtime.parts.tabs.listMobileSessionTabs(`id:${NFD_WORKTREE}`)
     expect(byNfc.worktree).toBe(NFC_WORKTREE)
     expect(byNfd.worktree).toBe(NFC_WORKTREE)
     expect(byNfc.tabs.map((tab) => tab.type)).toEqual(['terminal', 'agent-session'])
@@ -189,10 +190,10 @@ describe('structured session snapshot worktree alias unification', () => {
       },
       () => {}
     )
-    expect([...runtime.mobileSessionTabsByWorktree.keys()]).toEqual([NFD_WORKTREE])
+    expect([...runtime.parts.tabs.mobileSessionTabsByWorktree.keys()]).toEqual([NFD_WORKTREE])
 
     const wireEvents: { kind: string; worktree: string; delivery?: string }[] = []
-    const unsubChanged = runtime.onMobileSessionTabsChanged(
+    const unsubChanged = runtime.parts.tabs.onMobileSessionTabsChanged(
       (frame, _seq, delivery) => {
         const isRemoved = 'removed' in frame && frame.removed === true
         wireEvents.push({
@@ -263,10 +264,10 @@ describe('structured session snapshot worktree alias unification', () => {
       { worktree: NFC_WORKTREE, seq: 13, delivery: undefined }
     ])
 
-    expect([...runtime.mobileSessionTabsByWorktree.keys()]).toEqual([NFC_WORKTREE])
-    const listed = await runtime.listMobileSessionTabs(`id:${NFC_WORKTREE}`)
+    expect([...runtime.parts.tabs.mobileSessionTabsByWorktree.keys()]).toEqual([NFC_WORKTREE])
+    const listed = await runtime.parts.tabs.listMobileSessionTabs(`id:${NFC_WORKTREE}`)
     expect(listed.tabs.map((tab) => tab.type)).toEqual(['agent-session', 'terminal'])
-    const byNfd = await runtime.listMobileSessionTabs(`id:${NFD_WORKTREE}`)
+    const byNfd = await runtime.parts.tabs.listMobileSessionTabs(`id:${NFD_WORKTREE}`)
     expect(byNfd.worktree).toBe(NFC_WORKTREE)
     expect(byNfd.tabs.map((tab) => tab.type)).toEqual(['agent-session', 'terminal'])
   })
@@ -286,14 +287,14 @@ describe('structured session snapshot worktree alias unification', () => {
       () => {}
     )
 
-    expect([...runtime.mobileSessionTabsByWorktree.keys()].sort()).toEqual(
+    expect([...runtime.parts.tabs.mobileSessionTabsByWorktree.keys()].sort()).toEqual(
       [NFC_WORKTREE, NFD_WORKTREE].sort()
     )
-    expect(runtime.mobileSessionTabsByWorktree.get(NFC_WORKTREE)?.tabs.map((t) => t.type)).toEqual([
-      'terminal'
-    ])
-    expect(runtime.mobileSessionTabsByWorktree.get(NFD_WORKTREE)?.tabs.map((t) => t.type)).toEqual([
-      'agent-session'
-    ])
+    expect(
+      runtime.parts.tabs.mobileSessionTabsByWorktree.get(NFC_WORKTREE)?.tabs.map((t) => t.type)
+    ).toEqual(['terminal'])
+    expect(
+      runtime.parts.tabs.mobileSessionTabsByWorktree.get(NFD_WORKTREE)?.tabs.map((t) => t.type)
+    ).toEqual(['agent-session'])
   })
 })

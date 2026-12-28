@@ -1,9 +1,9 @@
-import { observeEnvironmentStoreReads } from '../../../shared/remote-runtime/host-store/runtime-environment-store-read-observation'
+import { observeEnvironmentStoreReads } from '#shared/remote-runtime/host-store/runtime-environment-store-read-observation'
 import { readAgentSenderGeneration } from './runtime-agent-sender-history-triggers'
 import type { Dependencies } from './runtime-agent-sender-dependencies'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { AgentSenderPublication } from '../../../shared/orchestration/mailbox/agent-sender-associations'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentSenderPublication } from '#shared/orchestration/mailbox/agent-sender-associations'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import { tolerant } from './agent-sender-row-decoding'
 

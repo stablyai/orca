@@ -4,22 +4,22 @@
  */
 import type { WslMovedDistroVerdict } from '../orchestration/wsl-move-orchestrator-external-transitions'
 import type { WslMoveCrossProjectRows } from './wsl-move-driver-blocked-projects'
-import type { WslMoveBrowserCookieFreshPartitionReason } from '../../../../shared/wsl-move/wsl-move-browser-cookie-copy'
-import type { OrcadMigrationBlobDescriptor } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
+import type { WslMoveBrowserCookieFreshPartitionReason } from '#shared/wsl-move/wsl-move-browser-cookie-copy'
+import type { OrcadMigrationBlobDescriptor } from '#shared/orcad-migration/orcad-migration-blob-transfer'
 import type {
   OrcadMigrationCatalogState,
   OrcadMigrationManifest
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectMoveResumeWhen } from '../../../../shared/project/move/project-move-pause'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslMoveProgressEvent } from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/orcad-migration/orcad-migration-manifest'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectMoveResumeWhen } from '#shared/project/move/project-move-pause'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslMoveProgressEvent } from '#shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMoveCutover,
   WslMoveFocusBeforePause,
   WslMoveInitiator
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-cutover'
 import type {
   OrcadMigrationBlobDestination,
   OrcadMigrationBlobSource
@@ -32,7 +32,7 @@ import type {
   WslMoveSessionTabs
 } from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMoveQuiesceDeps } from '../quiescence/wsl-move-quiesce'
-import type { WslMoveUnsavedFile } from '../../../../shared/wsl-move/wsl-move-typing-lock'
+import type { WslMoveUnsavedFile } from '#shared/wsl-move/wsl-move-typing-lock'
 import type { WslMoveSleptScrollback } from '../terminal-state/wsl-move-slept-scrollback'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
 import type {
@@ -40,7 +40,7 @@ import type {
   WslMoveManifestExportRequest
 } from '../manifest-scope/wsl-move-manifest-export'
 import type { WslMoveGateInputs } from '../quiescence/wsl-move-terminal-gate'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import type { WslMoveDriveShares } from '../manifest-scope/wsl-move-mapped-drives'
 import type { WslMoveWindowsGitVerdict } from '../manifest-scope/wsl-move-windows-git-worktrees'
 
@@ -94,8 +94,8 @@ export type WslMoveTerminalScope = {
 export type WslMoveDriverDeps = {
   userDataPath: string
   readCatalog: () => WslMoveCatalogRows
-  /** Null when the distro has no connected host. */
-  connectHost: (distro: string) => Promise<WslMoveHost | null>
+  /** Null when the distro has no connected host; `no-answer` when its server didn't answer. */
+  connectHost: (distro: string) => Promise<WslMoveHost | 'no-answer' | null>
   /**
    * From the distro registrations: false only when the name is gone and so is the recorded GUID
    * (a rename keeps it, and the renamed host may hold the commit); null when unreadable.

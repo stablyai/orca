@@ -59,7 +59,7 @@ export async function importCookiesFromBrowser(
   const { prepareCookieRefresh, finishCookieRefresh, recordBrowserCookieImport } =
     await import('./refresh/browser-cookie-refresh')
   const refreshPlan = options.refresh
-    ? await prepareCookieRefresh(browser, targetPartition, options.refresh.includeChanged)
+    ? await prepareCookieRefresh(browser, targetPartition, options.refresh)
     : null
   if (refreshPlan && 'result' in refreshPlan) {
     return refreshPlan.result
