@@ -2,6 +2,13 @@
 // account in the id of a conversation.
 export const pluginIdPart = (id: string): string => id.replace(/[%/:]/g, encodeURIComponent)
 
+/** A person in a tag, as in a web address and with nothing that Markdown could read. */
+export const pluginTagId = (id: string): string =>
+  encodeURIComponent(id).replace(
+    /[!'()*_~]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+  )
+
 /** The same for the same account each time it is connected: its people and chats are kept under it. */
 export function pluginAccountId(account: {
   pluginKey: string

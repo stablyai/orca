@@ -1,16 +1,17 @@
 import type { ConnectorMessageAsker } from '../connector-message-asker'
+import { pluginTagId } from './plugin-chat-accounts'
 import { slackTokenSegment, type SlackPeople } from './slack-message-markup'
 
 /** A parsed markdown node, as much of mdast as this reads. */
 type MarkdownNode = { type: string; value?: string; url?: string; children?: MarkdownNode[] }
 
-// Mentions (by a Slack, Feishu/Lark or Discord id), channels, user groups and broadcasts; other
+// Mentions (by a Slack, Feishu/Lark or Discord id, or a plugin's `person:`), channels, user groups and broadcasts; other
 // `<…>` text stays as written. As the cloud reads them, a label never holds `<`, `>`, `|`, a backtick or a backslash once decoded; a token
 // whose label does stays as written.
 const MENTION_TOKEN =
-  /<((?:@(?:[UW][A-Z0-9]+|ou_\w+|\d{17,19})|#[CG][A-Z0-9]+|!subteam\^[A-Z0-9]+|!(?:here|channel|everyone))(?:\|[^<>|`\\]*)?)>/g
+  /<((?:@(?:[UW][A-Z0-9]+|ou_\w+|\d{17,19}|person:[\w.%-]+)|#[CG][A-Z0-9]+|!subteam\^[A-Z0-9]+|!(?:here|channel|everyone))(?:\|[^<>|`\\]*)?)>/g
 // The apps whose bots write `<@id>`.
-const TAGGED_SOURCES = new Set<string>(['slack', 'lark', 'discord'])
+const TAGGED_SOURCES = new Set<string>(['slack', 'lark', 'discord', 'plugin'])
 const LEADING_TOKEN = new RegExp(`^${MENTION_TOKEN.source}`)
 // Raw HTML keeps a label's entities; decoded, these are characters a label never holds.
 const ENCODED_BRACKET = /&(?:lt|gt);/
@@ -20,6 +21,9 @@ const OPEN_MENTION = /<@(?:[UW][A-Z0-9]+|ou_\w+)\|[^<>|`\\]*$/
 const BLOCK_PARENTS = new Set(['root', 'blockquote', 'listItem', 'footnoteDefinition'])
 
 type AskedMessage = { asker?: Pick<ConnectorMessageAsker, 'source' | 'userId' | 'name'> }
+
+const taggedId = ({ source, userId }: Pick<ConnectorMessageAsker, 'source' | 'userId'>): string =>
+  source === 'plugin' ? `person:${pluginTagId(userId)}` : userId
 
 /** The Slack people a chat knows, as read from its messages so far. */
 export type SlackPeopleScan = {
@@ -45,10 +49,10 @@ export function scanSlackPeople(
     if (
       asker?.name &&
       TAGGED_SOURCES.has(asker.source) &&
-      (updated ?? known)?.get(asker.userId) !== asker.name
+      (updated ?? known)?.get(taggedId(asker)) !== asker.name
     ) {
       updated ??= new Map(known ?? [])
-      updated.set(asker.userId, asker.name)
+      updated.set(taggedId(asker), asker.name)
     }
   }
   return { first: messages[0], scanned: messages.length, people: updated ?? known }

@@ -180,6 +180,16 @@ declare module 'orca/chat' {
     files?: { name: string; path: string }[]
   }
 
+  // Tables, headings and tags.
+
+  export interface TextLimits {
+    rich?: ('tables' | 'headings')[] // what the app can show besides the simple text
+    // [@Maya](person:u123) in the text tags Maya, the id written as in a web address: read it with
+    // decodeURIComponent. Orca writes one only for people it has seen in that chat. Write others the
+    // same way in the messages that come in. Leave it alone in code.
+    mentions?: true
+  }
+
   // Orca does not call the parts below yet.
 
   // Buttons and forms.
@@ -221,13 +231,6 @@ declare module 'orca/chat' {
     options?: { id: string; label: string; detail?: string }[]
     several?: true // more than one may be picked
     typed?: true // own words are allowed
-  }
-
-  // Tables, headings and tags.
-
-  export interface TextLimits {
-    rich?: ('tables' | 'headings')[] // what the app can show besides the simple text
-    mentions?: true // [@Maya](person:u123) in the text tags Maya
   }
 
   // A note for one person in a group.

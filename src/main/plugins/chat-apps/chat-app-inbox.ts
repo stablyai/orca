@@ -31,6 +31,7 @@ import { saveChatAppFiles, type ChatAppFiles } from './chat-app-files'
 import type { ChatAppOutbox } from './chat-app-outbox'
 import type { ChatAppQuestions } from './chat-app-questions'
 import type { ChatAppStateStore } from './chat-app-state-store'
+import { readTags, tagNote } from './chat-app-tags'
 import type { ChatAppWorkingPosts } from './chat-app-working-posts'
 
 /** Chats that start at the same time; each may have to start an agent. */
@@ -114,12 +115,29 @@ export class ChatAppInbox {
     const { state } = this.deps
     await state.ready()
     const isNew = !state.wasTaken(account.id, message.chat.id, message.id)
-    await this.decide(account, message, claim)
+    await this.decide(account, this.withTags(account, message), claim)
     if (isNew) {
       state.passed(account.id, message)
     }
     // Also again: the write that made it safe may have failed the first time.
     await state.saved()
+  }
+
+  private canTag(account: ChatAppInboxAccount): boolean {
+    return this.deps.outbox.connectionOf(account.id)?.limits.text.mentions ?? false
+  }
+
+  private withTags(account: ChatAppInboxAccount, message: ChatIncoming): ChatIncoming {
+    const { state } = this.deps
+    const { id: chat } = message.chat
+    return this.canTag(account)
+      ? readTags(
+          message,
+          account.me,
+          (person) => state.nameIn(account.id, chat, person),
+          (person) => state.metIn(account.id, chat, person)
+        )
+      : message
   }
 
   private async decide(
@@ -161,7 +179,7 @@ export class ChatAppInbox {
       state.take(account.id, chat.id, message.id, null, now())
       return
     }
-    state.met(account.id, sender)
+    state.met(account.id, sender, chat.id)
     const inChain = isGroup && thread === undefined
     const { externalId, known } = this.conversationOf(account.id, message, isGroup)
     const key = { source: 'plugin' as const, externalId }
@@ -471,15 +489,22 @@ export class ChatAppInbox {
       context
     }
     const mentioned = isGroup && message.addressed === 'me'
-    const note =
+    const people = [sender, quoted?.sender, opening?.sender, ...before.map((item) => item.sender)]
+    // In a chat of two every answer is seen.
+    const tags =
+      isGroup && this.canTag(account)
+        ? tagNote(people, (person) => this.deps.state.nameIn(account.id, chat.id, person))
+        : null
+    const about =
       !text && context.length > 0
-        ? { note: WORDLESS_MENTION_NOTE }
-        : deliveryNote({ mentioned, ...(text ? {} : { bareMention: true }), asker }, [], null)
+        ? WORDLESS_MENTION_NOTE
+        : deliveryNote({ mentioned, ...(text ? {} : { bareMention: true }), asker }, [], null).note
+    const note = [about, tags].filter(Boolean).join('\n\n')
     return {
       agent: bot.agent,
       target: { kind: 'bot', botId: bot.id },
       prompt: text,
-      asker: { ...asker, ...note },
+      asker: { ...asker, ...(note ? { note } : {}) },
       ...(files ? { images: files.images } : {}),
       reply: { account: localReplyAccount(key)!, bindingId: account.binding }
     }
