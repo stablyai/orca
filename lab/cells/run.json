@@ -1,10 +1,12 @@
 {
   "from": "",
-  "runners": ["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"],
+  "runners": ["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15", "windows-2025"],
   "linux": ["ubuntu-24.04", "ubuntu-24.04-arm"],
   "mac": ["macos-15"],
-  "n": [1, 2],
-  "rounds": "6",
+  "windows": ["windows-2025"],
+  "n": [1, 2, 3],
+  "macn": [1, 2],
+  "rounds": "5",
   "memory": 1,
   "arms": "base,same"
 }

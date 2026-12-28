@@ -2,7 +2,7 @@
 import { connect } from 'node:net'
 import { createHash } from 'node:crypto'
 import { HeadlessEmulator } from './src/main/daemon/emulation/headless-emulator'
-import { COLS, fill, KINDS, ROWS, text } from './work'
+import { COLS, count, fill, KINDS, ROWS, size, text } from './work'
 const [mode, kind] = process.argv.slice(-2)
 const g = globalThis as any
 const make = () => new HeadlessEmulator({ cols: COLS, rows: ROWS, scrollback: 5000 })
@@ -10,7 +10,7 @@ const feed = (t: HeadlessEmulator, parts: string[]) => { for (const p of parts) 
 const used = () => { for (let i = 0; i < 4; i++) g.Bun ? g.Bun.gc(true) : g.gc(); const m = process.memoryUsage(); return [m.rss, m.heapUsed + m.external] }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 async function memory() {
-  const all: HeadlessEmulator[] = [], n = kind === 'marks' ? 50 : 200, data = kind === 'idle' ? [] : fill(kind === 'read' ? 'logs' : kind)
+  const all: HeadlessEmulator[] = [], n = count(kind, 200), data = kind === 'idle' ? [] : fill(kind === 'read' ? 'logs' : kind)
   const one = async () => { const t = make(); all.push(t); feed(t, data); if (kind === 'read') t.getSnapshot(); await wait(0) }
   await one(); await one()
   const a = used()
@@ -20,10 +20,10 @@ async function memory() {
   console.log(JSON.stringify({ rss: (b[0] - a[0]) / 1048576, heap: (b[1] - a[1]) / 1048576, count: all.length - 2 }))
 }
 function setup() {
-  const data = Object.fromEntries(KINDS.map((k) => [k, text(k, k === 'marks' ? 10_000 : 400_000)]))
+  const data = Object.fromEntries(KINDS.map((k) => [k, text(k, size(k))]))
   const terms = Object.fromEntries(KINDS.map((k) => { const t = make(); feed(t, fill(k)); return [k, t] }))
   const ansi: Record<string, string> = {}
-  const ops: Record<string, () => void> = {}, many: Record<string, number> = { seq: 6, logs: 2, marks: 1, wide: 1, tui: 40 }
+  const ops: Record<string, () => void> = {}, many: Record<string, number> = { seq: 6, logs: 2, marks: 1, wide: 1, tui: 40, linkrow: 1 }
   for (const k of KINDS) {
     ops[`parse ${k}`] = () => { feed(terms[k], data[k]); feed(terms[k], data[k]) }
     ops[`snapshot ${k}`] = () => { for (let i = 0; i < many[k]; i++) ansi[k] = terms[k].getSnapshot().snapshotAnsi }

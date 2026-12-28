@@ -37,7 +37,7 @@ def memory(runtime, arm, kind):
         if p.returncode or runtime == 'page' and not os.path.exists(out):
             raise SystemExit(f'{runtime} {arm}: exit {p.returncode} {p.stderr[-600:]}')
         x = json.load(open(out)) if runtime == 'page' else json.loads(p.stdout)
-    assert x.get('count') == (100 if runtime == 'page' else 200) // (4 if kind == 'marks' else 1), (runtime, arm, x)
+    assert x.get('count') == (100 if runtime == 'page' else 200) // (4 if kind in ('marks', 'linkrow', 'accents') else 1), (runtime, arm, x)
     return x
 
 
@@ -94,7 +94,7 @@ if __name__ == '__main__':
             out.append(dict(r=r, runtime=runtime, mode='cpu', arm=arm, passes=passes))
     for r in range(memory_rounds):
         for runtime in RUNTIMES:
-            for kind in ('idle', 'seq', 'logs', 'marks', 'read'):
+            for kind in ('idle', 'seq', 'logs', 'marks', 'read', 'linkrow', 'accents'):
                 for arm in random.sample(arms, len(arms)):
                     out.append(dict(r=r, runtime=runtime, mode='mem', kind=kind, arm=arm, **memory(runtime, arm, kind)))
     json.dump(out, open(path, 'w'))

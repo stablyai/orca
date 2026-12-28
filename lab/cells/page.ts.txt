@@ -1,6 +1,6 @@
 // LAB ONLY. The window's terminal in a hidden Electron page, same work as bench.ts.
 import { Terminal } from '@xterm/xterm'
-import { COLS, fill, KINDS, ROWS, text } from './work'
+import { COLS, count, fill, KINDS, ROWS, size, text } from './work'
 const P = (window as any).process, g = globalThis as any
 const [mode, kind] = P.env.BENCH.split(' ')
 const all: any[] = []
@@ -11,7 +11,7 @@ const report = (o: unknown) => (window as any).require('electron').ipcRenderer.s
 const readAll = (t: any) => { let h = 0; const b = t.buffer.active; for (let i = 0; i < b.length; i++) { const s = b.getLine(i).translateToString(true); for (let j = 0; j < s.length; j++) h = (h * 31 + s.charCodeAt(j)) | 0 } return h }
 void (async () => {
   if (mode === 'mem') {
-    const data = kind === 'idle' ? null : fill(kind === 'read' ? 'logs' : kind), n = kind === 'marks' ? 25 : 100
+    const data = kind === 'idle' ? null : fill(kind === 'read' ? 'logs' : kind), n = count(kind, 100)
     const one = async () => { const t = make(); if (data) await feed(t, data); if (kind === 'read') readAll(t) }
     await one(); await one()
     const a = used()
@@ -21,7 +21,7 @@ void (async () => {
     report({ rss: (b[0] - a[0]) / 1048576, heap: (b[1] - a[1]) / 1048576, count: all.length - 2 })
     return
   }
-  const data = Object.fromEntries(KINDS.map((k) => [k, text(k, k === 'marks' ? 10_000 : 400_000)])), terms: Record<string, any> = {}
+  const data = Object.fromEntries(KINDS.map((k) => [k, text(k, size(k))])), terms: Record<string, any> = {}
   for (const k of KINDS) { terms[k] = make(); terms[k].open(document.body.appendChild(document.createElement('div'))); await feed(terms[k], fill(k)) }
   const seen: Record<string, number> = {}, ops: Record<string, () => unknown> = {}
   for (const k of KINDS) {

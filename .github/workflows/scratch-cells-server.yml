@@ -32,7 +32,7 @@ jobs:
     env: { TARGET: 'linux-${{ matrix.arch }}-glibc' }
     steps:
       - uses: actions/checkout@v6
-        with: { persist-credentials: false, ref: 87ac3e045ed7865f108e4167f7cbf4ac7522a046 }
+        with: { persist-credentials: false, ref: 4f221054030096eb321982e499e5e0b5936bb8c2 }
       - uses: ./.github/actions/install-node-dependencies
       - uses: ./.github/actions/build-mobile-web-bundle
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -88,7 +88,7 @@ jobs:
     strategy:
       {
         fail-fast: false,
-        max-parallel: 12,
+        max-parallel: 8,
         matrix:
           {
             n: '${{ fromJSON(needs.plan.outputs.j).n }}',

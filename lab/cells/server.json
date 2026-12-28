@@ -1,0 +1,7 @@
+{
+  "from": "",
+  "arch": ["x64", "arm64"],
+  "n": [1, 2],
+  "rounds": 2,
+  "arms": "n-base,n-same,b-base,b-same"
+}

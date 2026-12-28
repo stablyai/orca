@@ -28,10 +28,12 @@ jobs:
     strategy:
       { fail-fast: false, matrix: { runner: '${{ fromJSON(needs.plan.outputs.j).runners }}' } }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 90
+    defaults: { run: { shell: bash } }
     steps:
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v6
-        with: { persist-credentials: false, ref: 87ac3e045ed7865f108e4167f7cbf4ac7522a046 }
+        with: { persist-credentials: false, ref: 4f221054030096eb321982e499e5e0b5936bb8c2 }
       - run: git fetch -q --depth=1 origin "$BASE"
       - uses: ./.github/actions/install-node-dependencies
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -56,7 +58,7 @@ jobs:
     strategy:
       {
         fail-fast: false,
-        max-parallel: 8,
+        max-parallel: 6,
         matrix:
           {
             runner: '${{ fromJSON(needs.plan.outputs.j).linux }}',
@@ -72,10 +74,26 @@ jobs:
     strategy:
       {
         fail-fast: false,
-        max-parallel: 3,
+        max-parallel: 4,
         matrix:
           {
             runner: '${{ fromJSON(needs.plan.outputs.j).mac }}',
+            n: '${{ fromJSON(needs.plan.outputs.j).macn }}'
+          }
+      }
+    uses: ./.github/workflows/scratch-cells-one.yml
+    with:
+      { runner: '${{ matrix.runner }}', n: '${{ matrix.n }}', plan: '${{ needs.plan.outputs.j }}' }
+  windows:
+    needs: [plan, build]
+    if: always() && needs.plan.result == 'success' && needs.build.result != 'failure' && fromJSON(needs.plan.outputs.j).windows[0] != null
+    strategy:
+      {
+        fail-fast: false,
+        max-parallel: 4,
+        matrix:
+          {
+            runner: '${{ fromJSON(needs.plan.outputs.j).windows }}',
             n: '${{ fromJSON(needs.plan.outputs.j).n }}'
           }
       }

@@ -1,0 +1,11 @@
+{
+  "from": "",
+  "trial": "1",
+  "arch": ["x64", "arm64"],
+  "rounds": [1],
+  "arms": ["base@gpu", "same@gpu", "base", "same", "base@gpu~", "same@gpu~"],
+  "builds": [
+    { "name": "base", "sha": "2017aa53d8e16f2bb0d232d0fec29d2e5f40974d" },
+    { "name": "fix", "sha": "4f221054030096eb321982e499e5e0b5936bb8c2" }
+  ]
+}

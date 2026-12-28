@@ -1,8 +1,8 @@
 # LAB ONLY. parts.py <arm>   in a checkout: sets src/packages/xterm to main (base), the PR (fix) or main plus one part of the PR.
 import re, subprocess, sys
-BASE, FIX, X = '2017aa53d8e', '87ac3e045ed', 'src/packages/xterm/'
+BASE, FIX, X = '2017aa53d8e', '4f221054030', 'src/packages/xterm/'
 arm = sys.argv[1]
-git = lambda *a: subprocess.run(('git',) + a, check=True, capture_output=True, text=True).stdout
+git = lambda *a: subprocess.run(('git',) + a, check=True, capture_output=True, encoding='utf-8').stdout
 S = X + 'src/common/'
 PARTS = {
     'lines': [S + 'buffer/BufferLine.ts', S + 'buffer/Buffer.ts', S + 'services/BufferService.ts', S + 'fast/LineCells.ts', S + 'fast/FastPath.ts'],
@@ -53,5 +53,5 @@ for f in changed:
         text = mixed(f, arm)
     else:
         text = git('show', f'{FIX if f in PARTS[arm] else BASE}:{f}')
-    open(f, 'w', newline='\n').write(text)
+    open(f, 'w', newline='\n', encoding='utf-8').write(text)
 print(arm, subprocess.run(['git', 'diff', '--shortstat', BASE, '--', X], capture_output=True, text=True).stdout.strip())

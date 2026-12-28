@@ -13,6 +13,7 @@ jobs:
   bench:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 340
+    defaults: { run: { shell: bash } }
     env:
       {
         ORCA_BACKGROUND_LAUNCH: '1',
@@ -22,6 +23,7 @@ jobs:
         PLAN: '${{ inputs.plan }}'
       }
     steps:
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v6
         with: { persist-credentials: false, sparse-checkout: lab/cells }
       - uses: actions/setup-node@v6
@@ -31,7 +33,7 @@ jobs:
           from=$(jq -r .from <<<"$PLAN"); gh run download "${from:-$GITHUB_RUN_ID}" -R "$GITHUB_REPOSITORY" -n "cells-${{ inputs.runner }}" -D dl; tar -C ~ -xzf dl/w.tar.gz
           cp lab/cells/{run.py,electron-main.cjs,rounds.json} ~/w/; cd ~/w
           r=$(jq -r .rounds <<<"$PLAN"); [ "$r" != rule ] || r="${{ inputs.runner }}"; date
-          python3 run.py "$r" "$(jq -r .memory <<<"$PLAN")" "cells-${{ inputs.runner }}-${{ inputs.n }}.json" "$(jq -r .arms <<<"$PLAN")"; date
+          $(command -v python3 || command -v python) run.py "$r" "$(jq -r .memory <<<"$PLAN")" "cells-${{ inputs.runner }}-${{ inputs.n }}.json" "$(jq -r .arms <<<"$PLAN")"; date
       - if: always()
         uses: actions/upload-artifact@v7
         with:
