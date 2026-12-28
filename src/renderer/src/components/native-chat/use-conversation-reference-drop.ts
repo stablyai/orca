@@ -10,7 +10,7 @@ import {
   type RefObject
 } from 'react'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { readConversationReferenceDrag } from '@/lib/conversation-reference-drag'
 import { CONVERSATION_REFERENCE_DRAG_TYPE } from '#shared/conversation-reference'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
@@ -40,6 +40,7 @@ export function useConversationReferenceDrop({
   composing,
   targetEnvironmentId
 }: ConversationReferenceDropArgs) {
+  const t = useTranslate()
   const [hover, setHover] = useState(false)
   const element = useRef<HTMLElement | null>(null)
   const live = useRef({ scope, disabled, composing, targetEnvironmentId })
@@ -100,7 +101,7 @@ export function useConversationReferenceDrop({
         void addConversationReferenceToComposer(composer, source)
       } else {
         toast.error(
-          translate(
+          t(
             'components.native-chat.conversationReference.unavailable',
             'This conversation cannot be referenced.'
           )

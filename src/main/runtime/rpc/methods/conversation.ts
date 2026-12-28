@@ -1,14 +1,20 @@
-import { defineMethod } from '../core'
+import { defineMethod, type RpcContext } from '../core'
 import {
   ConversationReferenceCreateParams,
   ConversationReferenceReadParams
 } from '#shared/conversation-reference'
-import {
-  createLocalConversationReference,
-  readLocalConversationReference
-} from '../../../ai-vault/conversation-reference-reader'
+import { conversationReferenceOperations } from '../../../ai-vault/conversation-reference-operations'
 import { assertBotGroupSessionAccess } from '../../../bots/groups/bot-group-session-access'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+
+function hostOperations({ runtime, signal }: RpcContext) {
+  return conversationReferenceOperations({
+    signal,
+    list: (args) => runtime.listAiVaultSessions(args, signal),
+    ensureHost: () => runtime.ensureStructuredAgentSessionHost(),
+    assertAccess: (sessionId) => assertBotGroupSessionAccess(runtime, sessionId)
+  })
+}
 
 export const CONVERSATION_METHODS = [
   defineMethod({
@@ -17,24 +23,7 @@ export const CONVERSATION_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: ConversationReferenceCreateParams,
-    handler: async (params, { runtime, signal }) => {
-      const assertStructuredAccess = (sessionId: string): void =>
-        assertBotGroupSessionAccess(runtime, sessionId)
-      if (params.source.kind === 'structured') {
-        assertStructuredAccess(params.source.sessionId)
-        await runtime.ensureStructuredAgentSessionHost()
-      }
-      return createLocalConversationReference(
-        params,
-        () =>
-          runtime.listAiVaultSessions(
-            { unlimited: true, includeAntigravityIdeSessions: true },
-            signal
-          ),
-        assertStructuredAccess,
-        () => runtime.ensureStructuredAgentSessionHost()
-      )
-    }
+    handler: (params, context) => hostOperations(context).create(params)
   }),
   defineMethod({
     name: 'conversation.read',
@@ -42,19 +31,12 @@ export const CONVERSATION_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: ConversationReferenceReadParams,
-    handler: async (params, { runtime, signal, callerScope, pairedDeviceParentId }) => {
-      const page = await readLocalConversationReference(
-        params,
-        signal,
-        () => runtime.ensureStructuredAgentSessionHost(),
-        (sessionId) => assertBotGroupSessionAccess(runtime, sessionId)
-      )
+    handler: async (params, context) => {
+      const page = await hostOperations(context).read(params)
       if (page) {
         return page
       }
-      if (params.localOnly) {
-        throw new Error('The referenced conversation is unavailable on its source host.')
-      }
+      const { signal, callerScope, pairedDeviceParentId } = context
       const forward = getRuntimeDesktopSurface().forwardConversationReference
       if (!forward) {
         throw new Error('The referenced conversation is not available on this host.')

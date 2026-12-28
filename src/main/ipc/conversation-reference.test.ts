@@ -26,6 +26,38 @@ vi.mock('../ai-vault/conversation-reference-routing', () => ({
 const ipcEvent = {} as Parameters<IpcHandleListener>[0]
 
 describe('conversation reference IPC handlers', () => {
+  it('routes a paired source only to its own host and refuses SSH and mixed read-create payloads', async () => {
+    const handlers = new Map<string, IpcHandleListener>()
+    registerConversationReferenceHandlers({
+      handle: (channel, handler) => {
+        handlers.set(channel, handler)
+      }
+    })
+    const route = handlers.get('aiVault:routeConversationReference')!
+    const request = {
+      source: { kind: 'transcript', agent: 'claude', sessionId: 'same-id' },
+      title: 'Paired conversation',
+      executionHostId: 'runtime:source'
+    }
+    const reference = {
+      uri: 'orca-conversation://reference/12345678-1234-4234-8234-123456789abc?host=runtime%3Asource',
+      title: request.title,
+      agent: 'claude'
+    }
+    mocks.forwardConversationReference.mockResolvedValueOnce(reference)
+    await expect(route(ipcEvent, request)).resolves.toEqual(reference)
+    await expect(route(ipcEvent, { ...request, executionHostId: 'ssh:source' })).rejects.toThrow(
+      'SSH host'
+    )
+    await expect(route(ipcEvent, { ...request, reference: reference.uri })).rejects.toThrow()
+    expect(mocks.forwardConversationReference).toHaveBeenCalledExactlyOnceWith(
+      'conversation.createReference',
+      request
+    )
+    expect(mocks.createLocalConversationReference).not.toHaveBeenCalled()
+    expect(mocks.readLocalConversationReference).not.toHaveBeenCalled()
+  })
+
   it('includes Antigravity IDE sessions when validating local conversation references', async () => {
     const handlers = new Map<string, IpcHandleListener>()
     registerConversationReferenceHandlers({
@@ -49,7 +81,7 @@ describe('conversation reference IPC handlers', () => {
       }
     )
 
-    const create = handlers.get('conversation:createReference')
+    const create = handlers.get('aiVault:routeConversationReference')
     expect(create).toBeDefined()
     await create!(ipcEvent, {
       source: { kind: 'transcript', agent: 'antigravity', sessionId: 'ag-ide-1' },
@@ -80,7 +112,7 @@ describe('conversation reference IPC handlers', () => {
       { ensureStructuredSessionOwnership: ensureHost, assertStructuredSessionAccess: assertAccess }
     )
 
-    const create = handlers.get('conversation:createReference')!
+    const create = handlers.get('aiVault:routeConversationReference')!
     await expect(
       create(ipcEvent, {
         source: {
@@ -105,7 +137,7 @@ describe('conversation reference IPC handlers', () => {
       warnings: []
     }
     mocks.readLocalConversationReference.mockResolvedValueOnce(page)
-    const read = handlers.get('conversation:read')!
+    const read = handlers.get('aiVault:routeConversationReference')!
     await expect(
       read(ipcEvent, {
         reference: 'orca-conversation://reference/12345678-1234-4234-8234-123456789abc?host=local'
@@ -129,7 +161,7 @@ describe('conversation reference IPC handlers', () => {
         handlers.set(channel, handler)
       }
     })
-    const read = handlers.get('conversation:read')!
+    const read = handlers.get('aiVault:routeConversationReference')!
     const uri =
       'orca-conversation://reference/12345678-1234-4234-8234-123456789abc?host=runtime:env-1'
     const localPage = {

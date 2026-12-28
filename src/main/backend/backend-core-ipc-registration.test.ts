@@ -49,7 +49,7 @@ it('registers and routes conversation reference channels through the split backe
     await expect(
       host.invoke(
         {
-          channel: 'conversation:createReference',
+          channel: 'aiVault:routeConversationReference',
           args: [
             {
               source: {
@@ -70,7 +70,7 @@ it('registers and routes conversation reference channels through the split backe
     await expect(
       host.invoke(
         {
-          channel: 'conversation:read',
+          channel: 'aiVault:routeConversationReference',
           args: [
             {
               reference:
