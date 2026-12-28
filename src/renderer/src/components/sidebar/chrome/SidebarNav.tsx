@@ -10,7 +10,11 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SetupGuideSidebarEntry } from '../../setup-guide/SetupGuideSidebarEntry'
-import { HideSidebarMenu, SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME } from './sidebar-nav-controls'
+import {
+  HideSidebarMenu,
+  SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME,
+  useHighlightedNavPage
+} from './sidebar-nav-controls'
 import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -90,7 +94,7 @@ const SidebarNav = React.memo(function SidebarNav({
   const openSkillsPage = appStoreActions.openSkillsPage
   const openModal = appStoreActions.openModal
   const updateSettings = appStoreActions.updateSettings
-  const activeView = useAppStoreKey('activeView')
+  const highlightedPage = useHighlightedNavPage()
   const showAgentDashboardButton = useAppStoreKey('settings', (settings) =>
     shouldShowAgentDashboardButton(settings)
   )
@@ -106,12 +110,12 @@ const SidebarNav = React.memo(function SidebarNav({
   const showSkillsButton = useAppStoreKey('settings', (settings) =>
     shouldShowSkillsButton(settings)
   )
-  const automationsActive = activeView === 'automations'
+  const automationsActive = highlightedPage === 'automations'
   // With the experimental rail on, Tasks, Automations, Artifacts, Skills and Orca Mobile live on the rail instead.
   const appRailVisible = useAppStore(selectAppRailVisible)
-  const mobileActive = activeView === 'mobile'
-  const artifactsActive = activeView === 'artifacts'
-  const skillsActive = activeView === 'skills'
+  const mobileActive = highlightedPage === 'mobile'
+  const artifactsActive = highlightedPage === 'artifacts'
+  const skillsActive = highlightedPage === 'skills'
   // The badge's paired-device lookup runs only while the list shows the Mobile row.
   const mobileOnboardingBadge = useMobileSidebarOnboardingBadge(
     !projectScoped && showMobileButton && !appRailVisible

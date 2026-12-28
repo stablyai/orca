@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
-import { itemBlocks } from '../../../../../../shared/agent-session/view/structured-agent-session-item-blocks'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import { itemBlocks } from '#shared/agent-session/view/structured-agent-session-item-blocks'
 import { projectMobileStatusSummary } from '../../../../../runtime/rpc/methods/structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { journalPayload } from '../../../../agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { BOUNDED_FRAME_READER } from '../agent-session-bounded-frames'
@@ -16,7 +16,7 @@ import {
 } from '../agent-session-history-page'
 import { agentJournalItemForWire, CLIENT_HISTORY_READER } from '../agent-session-item-wire-form'
 import { fixture, item } from './agent-session-history-contract.test-fixture'
-import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const wireSizes = (payload: unknown) => {
   const buf = Buffer.from(JSON.stringify(payload), 'utf8')

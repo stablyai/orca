@@ -1,6 +1,7 @@
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { assertWorktreeRemovalOnline } from '../../../workspaces/removal/local-worktree-removal-admission'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeCommands } from '../../construction/runtime-commands-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -28,12 +29,16 @@ import {
   cleanupCompanionMembersForWorktree
 } from '../task-folder/project-worktree-companion-cleanup'
 import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRuntimeFolderWorkspaceRootId } from '../catalog/runtime-folder-workspace'
+import { cancelLocalNaming } from '../../../text-generation/execution/source-control-generation-lanes'
 import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
 import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
 import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-removal-target'
 import { teardownStops } from './owned-session-teardown-policy'
+import type { RuntimeWorkspaces } from '../runtime-workspaces-contract'
+import type { WorkspaceRemoval } from './workspace-removal-contract'
 import type { BeforeCallerStop } from './reply-before-caller-stop'
 
 export type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
@@ -41,17 +46,25 @@ export type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
     OrcaRuntimeService,
     | 'getLocalProvider'
     | 'onPtyStopped'
-    | 'acquireFileWatcherRemoval'
-    | 'clearOptimisticReconcileToken'
-    | 'removeWorktreeMetadataAndHistory'
-    | 'preservedBranchCleanup'
     | 'invalidateResolvedWorktreeCache'
     | 'invalidateWorktreeScanCacheForRepo'
-    | 'notifyWorktreesChanged'
-  >
+  > & {
+    parts: {
+      commands: Pick<RuntimeCommands, 'acquireFileWatcherRemoval'>
+      events: Pick<RuntimeEvents, 'notifyWorktreesChanged'>
+      workspaces: Pick<RuntimeWorkspaces, 'clearOptimisticReconcileToken'>
+    }
+  }
+
+/** What the runtime still keeps for a workspace whose checkout is gone or was never Git's. */
+export type WorkspaceRemovalRecords = Pick<
+  WorkspaceRemoval,
+  'preservedBranchCleanup' | 'removeWorktreeMetadataAndHistory'
+>
 
 export async function removeOrphanOrFolderWorktree({
   runtime,
+  removal,
   store,
   removalTarget,
   cleanupHostId,
@@ -63,6 +76,7 @@ export async function removeOrphanOrFolderWorktree({
   beforeCallerStop
 }: {
   runtime: WorkspaceRegistrationRemovalRuntime
+  removal: WorkspaceRemovalRecords
   store: RuntimeStore
   removalTarget: RuntimeWorktreeRemovalTarget
   cleanupHostId?: ExecutionHostId
@@ -112,7 +126,7 @@ export async function removeOrphanOrFolderWorktree({
         ? orphanFullPath
         : undefined
     if (orphanWatcherPath) {
-      await runtime
+      await runtime.parts.commands
         .acquireFileWatcherRemoval(
           orphanWatcherPath,
           orphanHost?.kind === 'ssh' ? orphanHost.targetId : undefined
@@ -120,20 +134,20 @@ export async function removeOrphanOrFolderWorktree({
         .then((gate) => gate.finish(false))
         .catch(() => {})
     }
-    runtime.clearOptimisticReconcileToken(removalTarget.id)
-    await runtime.removeWorktreeMetadataAndHistory(
+    runtime.parts.workspaces.clearOptimisticReconcileToken(removalTarget.id)
+    await removal.removeWorktreeMetadataAndHistory(
       store,
       removalTarget.id,
       cleanupHostId ?? orphanHost?.id
     )
-    runtime.preservedBranchCleanup.delete(
+    removal.preservedBranchCleanup.delete(
       removalTarget.id,
       cleanupHostId ?? orphanHost?.id ?? 'local'
     )
     runtime.invalidateResolvedWorktreeCache()
     runtime.invalidateWorktreeScanCacheForRepo(removalTarget.repoId)
     invalidateAuthorizedRootsCache()
-    runtime.notifyWorktreesChanged(removalTarget.repoId)
+    runtime.parts.events.notifyWorktreesChanged(removalTarget.repoId)
     return { warning: forgotten }
   }
 
@@ -192,7 +206,10 @@ export async function removeOrphanOrFolderWorktree({
         }
       : {})
   }
-  const gate = await runtime.acquireFileWatcherRemoval(repo.path, folderConnectionId ?? undefined)
+  const gate = await runtime.parts.commands.acquireFileWatcherRemoval(
+    repo.path,
+    folderConnectionId ?? undefined
+  )
   try {
     await beforeCallerStop?.(accepted)
     await teardownFolderWorkspacePtys(
@@ -205,6 +222,7 @@ export async function removeOrphanOrFolderWorktree({
       folderConnectionId
     )
     if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
+      cancelLocalNaming(existingMeta.taskFolderRoot)
       await cleanupCompanionMembersForWorktree({
         taskFolderRoot: existingMeta.taskFolderRoot,
         members: existingMeta.taskFolderMembers,
@@ -219,11 +237,11 @@ export async function removeOrphanOrFolderWorktree({
         }
       })
     }
-    await runtime.removeWorktreeMetadataAndHistory(store, removalTarget.id, removalHostId)
+    await removal.removeWorktreeMetadataAndHistory(store, removalTarget.id, removalHostId)
     removeFolderWorkspaceRunnerFiles(repo, removalTarget.id)
-    runtime.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
+    removal.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
     runtime.invalidateResolvedWorktreeCache()
-    runtime.notifyWorktreesChanged(repo.id)
+    runtime.parts.events.notifyWorktreesChanged(repo.id)
     return accepted
   } finally {
     await gate.finish(false)

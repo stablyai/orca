@@ -72,6 +72,17 @@ describe('telegram-format', () => {
     ).toBe(true)
   })
 
+  it('keeps a list command or code fence with pipes immediately after a table intact', () => {
+    const afterTable = (line: string) =>
+      markdownToTelegramHtml(`File | State\n--- | ---\napp.log | OK\n${line}`)
+    expect(afterTable('- Run `cat app.log | grep ERROR | head`')).toBe(
+      '• <b>app.log</b>\n  State: OK\n• Run <code>cat app.log | grep ERROR | head</code>'
+    )
+    expect(afterTable('```sh title="a | b"\nls | wc\n```')).toBe(
+      '• <b>app.log</b>\n  State: OK\n<pre><code class="language-sh">ls | wc</code></pre>'
+    )
+  })
+
   it('keeps escaped table pipes, non-closing fence lines, and code inside link destinations literal', () => {
     const table = markdownToTelegramHtml('| Pattern | State |\n| --- | --- |\n| `a\\|b` | OK |')
     expect(table).toBe('• <b><code>a|b</code></b>\n  State: OK')
@@ -161,7 +172,10 @@ describe('telegram-format', () => {
       '[see <a href="https://a.example/d">docs</a>'
     )
     expect(markdownToTelegramHtml('[a\\[b](https://a.example)')).toBe(
-      '<a href="https://a.example">a\\[b</a>'
+      '<a href="https://a.example">a[b</a>'
+    )
+    expect(markdownToTelegramHtml('**%USERPROFILE%\\.claude**')).toBe(
+      '<b>%USERPROFILE%\\.claude</b>'
     )
     expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe('log\\a.txt)')
     expect(markdownToTelegramHtml('[log](C:\\logs\\(old\\)\\a.txt)')).toBe('log')
@@ -171,6 +185,15 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('[report](</Users/x/My Documents/report.pdf>)')).toBe('report')
     expect(markdownToTelegramHtml('[x](<https://a.example/a\nb>)')).not.toContain('href=')
     expect(markdownToTelegramHtml('[x](<https://a.example/`a`>)')).not.toContain('href=')
+  })
+
+  it('keeps the brackets of a bare link that touches other text, so two addresses never join', () => {
+    expect(markdownToTelegramHtml('https://a.example/x<https://b.example/y>')).toBe(
+      'https://a.example/x&lt;https://b.example/y&gt;'
+    )
+    expect(markdownToTelegramHtml('(<https://a.example>) **<https://b.example>**')).toBe(
+      '(https://a.example) <b>https://b.example</b>'
+    )
   })
 
   it('never cuts a surrogate pair or an opening tag when chunking', () => {

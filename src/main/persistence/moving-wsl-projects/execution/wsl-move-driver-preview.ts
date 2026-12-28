@@ -1,8 +1,5 @@
 /** What a move of the distro would take, before anything is journaled. */
-import type {
-  WslMovePreview,
-  WslMoveRequest
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMovePreview, WslMoveRequest } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import { prepareWslMove, type WslMoveInterruptedSettle } from './wsl-move-driver-plan'
 import { NoWslMoveProjectExportsError, refusal } from './wsl-move-driver-plan-export'
@@ -13,14 +10,13 @@ import {
 } from '../orchestration/wsl-move-running-moves'
 import { unreadableSleptHistory } from '../terminal-state/wsl-move-slept-scrollback'
 import { wslMoveScopeCounts } from '../manifest-scope/wsl-move-scope-counts'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import { isRecoverableRemoteRuntimeConnectionError } from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { isRecoverableRemoteRuntimeConnectionError } from '#shared/remote-runtime/remote-runtime-client-error-classification'
 
 import { runAsWslBridgeMove } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+import { sleep } from '#shared/timers/sleep'
 
 export const WSL_MOVE_PREVIEW_RETRY_MS = 1_500
-
-const defaultWait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 export async function previewWslMove(
   deps: WslMoveDriverDeps,
@@ -90,7 +86,7 @@ async function previewRetryingTransientHost(
       throw error
     }
     console.warn('[wsl-move] The host dropped the preview; retrying once:', error.code)
-    await (deps.quiesce.wait ?? defaultWait)(WSL_MOVE_PREVIEW_RETRY_MS)
+    await (deps.quiesce.wait ?? sleep)(WSL_MOVE_PREVIEW_RETRY_MS)
     return await previewPrepared(deps, request, false)
   }
 }

@@ -1,5 +1,5 @@
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
 
 const PAGE = 128

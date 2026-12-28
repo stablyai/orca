@@ -2,7 +2,7 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import {
   PeerMailRelayPayload,
   PeerMailReturnParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+} from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import {
   clientEnvironmentParts,
   isClientEnvironment
@@ -18,6 +18,7 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
   access: { kind: 'localOnly', targets: {} },
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
   params: PeerMailReturnParams,
   handler: (params, ctx) => {
     const peerFingerprint = requireRuntimePairing(ctx)

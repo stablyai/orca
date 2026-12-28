@@ -3,9 +3,9 @@ import {
   nativeSkillPathSemantics,
   skillPathInside,
   skillPathsEqual
-} from '../../../shared/skills/paths/skill-path-containment'
-import type { BundledSkillOp } from '../../../shared/skills/bundled/bundled-skill-plan'
-import type { SkillInstallProviderId } from '../../../shared/skills/installation/skill-install-providers'
+} from '#shared/skills/paths/skill-path-containment'
+import type { BundledSkillOp } from '#shared/skills/bundled/bundled-skill-plan'
+import type { SkillInstallProviderId } from '#shared/skills/installation/skill-install-providers'
 import type { ResolvedSkillInstallDestination } from '../install/skill-install-destinations'
 import {
   resolveSkillProviderDestinations,

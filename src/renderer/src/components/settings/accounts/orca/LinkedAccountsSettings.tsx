@@ -66,7 +66,7 @@ function refreshSource(hostId: ExecutionHostId, source: ConnectorLinkSource): Pr
 
 function useTrip(
   hostId: ExecutionHostId,
-  source: ConnectorConnectSource,
+  source: Exclude<ConnectorConnectSource, 'teams'>,
   hostName: string | null
 ): LinkedAccountsTrip {
   const view = useConnectorConnect(hostId, source)

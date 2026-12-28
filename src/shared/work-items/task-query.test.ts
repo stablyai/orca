@@ -84,3 +84,18 @@ it('removes repo filters without turning quoted search text into filters', () =>
   expect(mixedQuery).toBe(mixedQuotes)
   expect(parseTaskQuery(mixedQuery)).toMatchObject({ state: null, labels: ['x" is:merged "y'] })
 })
+
+it('keeps an explicit closed state on a draft PR search', () => {
+  expect(parseTaskQuery('is:pr is:draft is:closed')).toMatchObject({
+    scope: 'pr',
+    state: 'closed',
+    draft: true
+  })
+  expect(parseTaskQuery('is:pr is:closed is:draft').state).toBe('closed')
+  // Toggling an unrelated filter must not rewrite closed drafts as open.
+  expect(withQualifier('is:pr is:draft is:closed', 'labels', ['bug'])).toBe(
+    'is:pr is:closed is:draft label:bug'
+  )
+  // With no explicit state, draft still implies open.
+  expect(parseTaskQuery('is:draft').state).toBe('open')
+})

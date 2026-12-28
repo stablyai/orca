@@ -1,7 +1,10 @@
+import { hash } from 'node:crypto'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { transformSync } from 'oxc-transform-react'
 import ts from 'typescript-api'
+import { analysisSignature } from '../../clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../clone-result-cache/clone-result-cache.mjs'
 import {
   describeCounts,
   readTrackedSources,
@@ -304,10 +307,30 @@ function memoizedHookCalls(rel, text) {
   return findMemoizedHookCalls(rel, code).length
 }
 
+/** The hazards, skipping the analysis when these exact sources already had none. */
 export function collectMobileReactCompilerHazards(root = process.cwd()) {
-  const parsed = [...readTrackedSources(root, SCAN_ROOTS, isScannedMobilePath)].map(
-    ([rel, text]) => ({ rel, sf: parseSource(rel, text) })
-  )
+  const sources = readTrackedSources(root, SCAN_ROOTS, isScannedMobilePath)
+  const passes = openCloneResultCache(root, {
+    name: 'mobile-react-compiler-passes',
+    disableVariable: 'ORCA_MOBILE_COMPILER_PASSES',
+    signature: () =>
+      analysisSignature(import.meta.filename, ['typescript-api', 'oxc-transform-react']),
+    maxEntries: 200
+  })
+  const key = hash('sha256', JSON.stringify([...sources]))
+  if (passes.get(key)) {
+    return new Map()
+  }
+  const counts = countHazards(sources)
+  if (counts.size === 0) {
+    passes.set(key, true)
+    passes.save()
+  }
+  return counts
+}
+
+function countHazards(sources) {
+  const parsed = [...sources].map(([rel, text]) => ({ rel, sf: parseSource(rel, text) }))
   // Exported wrappers per module, iterated until no module gains one.
   const wrappersByModule = new Map()
   const liveNames = new Map()

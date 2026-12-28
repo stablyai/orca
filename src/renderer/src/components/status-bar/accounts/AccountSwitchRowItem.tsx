@@ -80,7 +80,7 @@ export function AccountSwitchRowItem({
         {children ? (
           <div
             className={cn(
-              'pointer-events-auto w-1/2 max-w-48 shrink-0 text-xs',
+              'pointer-events-auto @container/usage w-1/2 max-w-48 shrink-0 text-xs',
               paused && 'opacity-60'
             )}
           >

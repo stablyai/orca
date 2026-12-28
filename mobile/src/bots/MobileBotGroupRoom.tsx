@@ -37,6 +37,7 @@ import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
+import { useMobileBotGroupFileOpener } from './use-mobile-bot-group-file-opener'
 import { MobileBotGroupPost } from './MobileBotGroupPost'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ModelPill } from '../session/native-chat/input/session-options/MobileNativeChatSessionOptionRows'
@@ -47,7 +48,7 @@ import { structuredAgentSessionHostSupport } from '../session/native-chat/agent-
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileNativeChatSendErrorBanner } from '../session/native-chat/status/MobileNativeChatSendErrorBanner'
 import { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
-import { useMobileBotGroupSend } from './use-mobile-bot-group-send'
+import { useMobileBotGroupRoomError, useMobileBotGroupSend } from './use-mobile-bot-group-send'
 import { MobileNativeChatInputLockStatus } from '../session/native-chat/composer/field/MobileNativeChatInputLockStatus'
 import type { MobileNativeChatHostOutage } from '../session/native-chat/status/mobile-native-chat-host-outage'
 import {
@@ -106,7 +107,8 @@ export function MobileBotGroupRoom({
   const roomId = threads.threadId ?? groupId
   const composerDraft = useMobileBotGroupDraft(hostId, groupId, roomId, executionHost)
   const { text: draft, edit: setDraft } = composerDraft
-  const [error, setError] = useState<string | null>(null)
+  const roomError = useMobileBotGroupRoomError()
+  const { setError } = roomError
   const [menu, setMenu] = useState<'actions' | 'members' | 'replies' | 'delete' | null>(null)
   const { startThread, startingThread } = useStartBotGroupThread(
     client,
@@ -132,6 +134,14 @@ export function MobileBotGroupRoom({
     () => new Map(bots.map((bot) => [bot.id, bot.folderWorkspaceId] as const)),
     [bots]
   )
+  const openFile = useMobileBotGroupFileOpener({
+    bots,
+    client,
+    place,
+    roomId,
+    active: visible && connected && !itemsOpen,
+    onError: setError
+  })
   const group = data?.group
   const { recipientId, roomMentions, faces, audience, photos, attachPhotos, imageSource } =
     useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
@@ -144,7 +154,8 @@ export function MobileBotGroupRoom({
     photos,
     messages: data?.messages,
     apply,
-    setError
+    setError: roomError.setPostError,
+    clearError: roomError.clearPostError
   })
   const dictation = useMobileBotGroupDictation({
     client,
@@ -256,9 +267,9 @@ export function MobileBotGroupRoom({
           roomId={roomId}
           data={data}
           members={faces}
-          onLoadEarlier={() => void loadEarlier()}
+          onLoadEarlier={loadEarlier}
         >
-          {(fontScale) =>
+          {(fontScale, jump) =>
             timeline.map((message) => (
               <MobileBotGroupPost
                 key={message.id}
@@ -269,8 +280,11 @@ export function MobileBotGroupRoom({
                 botFolderById={botFolderById}
                 updates={updates}
                 fontScale={fontScale}
+                faces={faces}
+                jump={jump}
                 onStop={stopBot}
                 onReply={replyToBot}
+                onOpenFile={openFile}
               />
             ))
           }
@@ -283,7 +297,10 @@ export function MobileBotGroupRoom({
           waitingText=""
           hostOutage={outage}
         />
-        <MobileNativeChatSendErrorBanner message={error} onDismiss={() => setError(null)} />
+        <MobileNativeChatSendErrorBanner
+          message={roomError.message}
+          onDismiss={() => setError(null)}
+        />
         <MobileBotGroupDictationScope dictation={dictation} client={client}>
           <MobileNativeChatComposer
             {...dictation.mic}

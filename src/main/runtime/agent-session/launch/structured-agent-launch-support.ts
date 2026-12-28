@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { structuredAgentSettingsEnv } from '../environment/structured-agent-launch-env'
@@ -50,12 +52,20 @@ export type LaunchEnvironmentSettings = Pick<
 /** What the check reads from the runtime asking it. */
 type LaunchSettingsRuntime = { requireStore(): { getSettings(): LaunchEnvironmentSettings } }
 
+// Opening a new chat asks twice in a row, and some CLIs take a second to say their version. Only that
+// pre-check reuses an answer: a Refresh and the launch itself read the version again.
+const READY_REUSE_MS = 2_000
+const recentReady = new BoundedMap<string, { checked: AgentCliVersionCheck; at: number }>({
+  maxEntries: 16
+})
+
 /** Check the installed release with launch env/Command settings in cwd; null means location-only admission. Unrunnable Command settings throw launch refusal. */
 export async function observeStructuredAgentLaunch(
   agent: string,
   cwd: () => Promise<string>,
   runtime: LaunchSettingsRuntime,
-  refreshShellOnMiss: boolean
+  refreshShellOnMiss: boolean,
+  reuseRecent = false
 ): Promise<AgentCliVersionCheck | null> {
   const check = structuredAgentRuntimeMetadata(agent)?.launchCheck
   if (!check) {
@@ -74,16 +84,34 @@ export async function observeStructuredAgentLaunch(
       ),
     refreshShellOnMiss ? refreshHostAgentBaseEnvironmentAfterMiss : undefined,
     { env: ({ env }) => env, cwd: once }
-  )
-  return checkAgentCliVersion(
-    {
-      program: launch.command,
-      prefixArgs: [...launch.prefixArgs, ...(check.versionArgs ?? [])],
-      cwd: await once(),
-      env: launch.env
-    },
-    check.minimumVersions
-  )
+  ).catch((error: unknown) => {
+    // cliMissing: what is here by its name is not the program, so it is missing like one never installed.
+    if (isAgentSessionPreSpawnError(error) && error.reason === 'cliMissing') {
+      return null
+    }
+    throw error
+  })
+  if (!launch) {
+    return { status: 'missing', version: null }
+  }
+  const input = {
+    program: launch.command,
+    prefixArgs: [...launch.prefixArgs, ...(check.versionArgs ?? [])],
+    cwd: await once(),
+    env: launch.env
+  }
+  const key = createHash('sha256')
+    .update(JSON.stringify([agent, input]))
+    .digest('hex')
+  const recent = reuseRecent ? recentReady.get(key) : undefined
+  if (recent && performance.now() - recent.at < READY_REUSE_MS) {
+    return recent.checked
+  }
+  const checked = await checkAgentCliVersion(input, check.minimumVersions)
+  if (checked.status === 'ready') {
+    recentReady.set(key, { checked, at: performance.now() })
+  }
+  return checked
 }
 
 /** Whether a new chat would start on the host's own program, as its account home selects one. */
@@ -109,7 +137,8 @@ export async function structuredAgentLaunchAdmission(
   agent: string,
   cwd: () => Promise<string>,
   runtime: LaunchSettingsRuntime,
-  admitMissingCli: boolean
+  admitMissingCli: boolean,
+  reuseRecent = false
 ): Promise<{
   supported: boolean
   installation?: AgentCliInstallationProblem
@@ -120,7 +149,7 @@ export async function structuredAgentLaunchAdmission(
     return { supported: await structuredAgentHostAlternativeReady(agent, runtime) }
   }
   try {
-    const release = await observeStructuredAgentLaunch(agent, cwd, runtime, true)
+    const release = await observeStructuredAgentLaunch(agent, cwd, runtime, true, reuseRecent)
     if (release?.status === 'tooOld' && isTuiAgent(agent)) {
       const { version: installedVersion, minimumVersion } = release
       return { supported: false, installation: { agent, installedVersion, minimumVersion } }
@@ -224,7 +253,9 @@ export async function resolveHostStructuredAgentCreateSupport(input: {
         agent,
         input.workspacePath,
         runtime,
-        !input.requireInstalledChatProgram && !input.resumesConversation
+        !input.requireInstalledChatProgram && !input.resumesConversation,
+        // Its yes closes the working terminal, so it is read afresh.
+        !input.resumesConversation
       )
     : null
   const support = resolveStructuredAgentSessionCreateSupport({

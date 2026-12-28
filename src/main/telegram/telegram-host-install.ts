@@ -1,5 +1,5 @@
 // Lazy host installer for Telegram: loads zero modules and opens zero files until configured or setup starts.
-import { botTelegramBots } from '../../shared/bot-types'
+import { botTelegramBots } from '#shared/bot-types'
 import {
   installLocalConnectorHost,
   type InstalledLocalConnectorHost

@@ -1,4 +1,4 @@
-import type { AiVaultSessionTitleRequest } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+import type { AiVaultSessionTitleRequest } from '#shared/ai-vault/contracts/ai-vault-session-title'
 import { toHostReadableTranscriptPath } from '../../native-chat/transcript-discovery/host-readable-transcript-path'
 import { wslTranscriptFsRefusal } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 

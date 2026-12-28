@@ -1,3 +1,8 @@
+import {
+  isOrcaDispatchPrompt,
+  getAgentRowPrimaryText
+} from '#shared/agent-status/presentation/agent-row-primary-text'
+import { getOrcaDispatchBriefPointerDispatchId } from '#shared/orchestration/workers/dispatch-brief-pointer'
 import type { AiVaultSessionPreviewMessage } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { timestampIso } from './session-scanner-accumulator'
 import {
@@ -5,7 +10,9 @@ import {
   shouldCaptureFullFirstUserPrompt
 } from '../prompts/session-scanner-first-user-prompt'
 import {
+  extractContentText,
   extractPreviewContentText,
+  normalizeTitleText,
   normalizePreviewText
 } from './session-scanner-text-normalization'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
@@ -18,7 +25,11 @@ import {
 
 export const SESSION_PREVIEW_MESSAGE_LIMIT = 5
 
-type SessionMessageOptions = { seedFirstUserPrompt?: boolean; previewScanLimit?: number }
+type SessionMessageOptions = {
+  seedFirstUserPrompt?: boolean
+  previewScanLimit?: number
+  titleFromPrompt?: boolean
+}
 
 export function addSessionContent(
   accumulator: SessionAccumulator,
@@ -60,12 +71,8 @@ export function addDecodedSessionMessage(
   display: DecodedSessionMessage = message
 ): boolean {
   const textParts = display.blocks.flatMap((block) => (block.kind === 'text' ? [block.text] : []))
-  if (
-    message.role === 'user' &&
-    options?.seedFirstUserPrompt !== false &&
-    !accumulator.firstUserPrompt &&
-    shouldCaptureFullFirstUserPrompt()
-  ) {
+  const userPrompt = message.role === 'user' && options?.seedFirstUserPrompt !== false
+  if (userPrompt && !accumulator.firstUserPrompt && shouldCaptureFullFirstUserPrompt()) {
     accumulator.firstUserPrompt = extractFullFirstUserPromptText(textParts)
   }
   if (accumulator.messages.active) {
@@ -77,11 +84,60 @@ export function addDecodedSessionMessage(
     options?.previewScanLimit === undefined
       ? textParts
       : boundedPreviewTextParts(textParts, options.previewScanLimit)
+  const text = extractPreviewContentText(previewParts, message.role)
+  if (userPrompt && text && !accumulator.sessionOrigin) {
+    // A wrapped brief pointer can extend past the preview. Never match a later quoted block.
+    const opening = isOrcaDispatchPrompt(text)
+      ? (textParts.find(isOrcaDispatchPrompt) ?? text)
+      : (textParts[0] ?? text)
+    applyOrcaWorkerOpening(accumulator, opening, {
+      rawTitle: extractContentText(textParts) ?? normalizeTitleText(opening),
+      titleFromPrompt: options?.titleFromPrompt
+    })
+  }
   return addPreviewMessage(accumulator, {
     role: message.role,
-    text: extractPreviewContentText(previewParts, message.role),
+    text,
     timestamp: message.timestamp
   })
+}
+
+export function applyOrcaWorkerOpening(
+  accumulator: SessionAccumulator,
+  opening: string,
+  options?: { rawTitle?: string | null; titleFromPrompt?: boolean }
+): string | null {
+  const task = recordSessionOpening(accumulator, opening)
+  if (!task) {
+    return null
+  }
+  const rawTitle = options?.rawTitle ?? normalizeTitleText(opening)
+  if (
+    accumulator.agent === 'claude' ||
+    accumulator.agent === 'codebuddy' ||
+    (!accumulator.title && (!accumulator.fallbackTitle || accumulator.fallbackTitle === rawTitle))
+  ) {
+    accumulator.fallbackTitle = task
+  } else if (options?.titleFromPrompt || (rawTitle !== null && accumulator.title === rawTitle)) {
+    accumulator.title = task
+  }
+  return task
+}
+
+export function recordSessionOpening(
+  accumulator: SessionAccumulator,
+  prompt: string
+): string | null {
+  if (accumulator.sessionOrigin) {
+    return null
+  }
+  if (isOrcaDispatchPrompt(prompt)) {
+    accumulator.sessionOrigin = 'orca'
+    const dispatchId = getOrcaDispatchBriefPointerDispatchId(prompt)
+    return normalizeTitleText(dispatchId ?? getAgentRowPrimaryText({ prompt }))
+  }
+  accumulator.sessionOrigin = 'main'
+  return null
 }
 
 function boundedPreviewTextParts(parts: readonly string[], remaining: number): string[] {

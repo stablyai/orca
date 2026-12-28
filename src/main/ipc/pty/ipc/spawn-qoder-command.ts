@@ -2,11 +2,11 @@ import {
   isQoderLaunchAgent,
   resolveQoderTerminalCommand
 } from '../../../runtime/terminal/launch/qoder-terminal-command-resolution'
-import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { resolveStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   resolveAvailableWindowsTerminalShell,
   resolveLocalWindowsAgentStartupShell
-} from '../../../../shared/shell/launch/windows-terminal-shell'
+} from '#shared/shell/launch/windows-terminal-shell'
 import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-startup/git-bash'
 import type { PtyIpcSpawnState } from './spawn-state'
 

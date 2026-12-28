@@ -1,6 +1,6 @@
 import { delimiter } from 'node:path'
 import { resolvePathEnvKey } from './windows-path-segment-merge'
-import { expandWindowsEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
+import { expandWindowsEnvironmentVariables } from '#shared/shell/launch/windows-environment-expansion'
 
 export function promoteAgentTeamsShimPath(
   env: Record<string, string>,

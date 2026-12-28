@@ -23,6 +23,7 @@ import {
   saveRewindCheckpointRow
 } from './rewind-checkpoint-capture-transaction'
 import { RewindCheckpointCleaner } from './rewind-checkpoint-cleaner'
+import { RewindCheckpointIndexWarmer } from './rewind-checkpoint-index-warmup'
 import { executeRewindCheckpointRestore } from './rewind-checkpoint-restore-transaction'
 import {
   readRewindCheckpointFolderTarget,
@@ -36,13 +37,17 @@ export class RewindCheckpointService {
   private readonly workspaceLocks = new WorkspaceLockMap()
   private readonly timeouts = new CheckpointTimeoutTracker()
   private readonly cleaner: RewindCheckpointCleaner
+  private readonly indexWarmer: RewindCheckpointIndexWarmer
 
   constructor(
     private readonly storage: RewindCheckpointStorage,
     private readonly logger: StructuredAgentSessionLogger,
-    private readonly now: () => number = () => Date.now()
+    private readonly now: () => number = () => Date.now(),
+    private readonly startCaptureBudget = (signal?: AbortSignal) =>
+      combineCheckpointSignals(signal, BASELINE_CAPTURE_BUDGET_MS)
   ) {
     this.cleaner = new RewindCheckpointCleaner(storage, this.workspaceLocks, logger, now)
+    this.indexWarmer = new RewindCheckpointIndexWarmer(this.timeouts, logger)
   }
 
   private saveRow(row: RewindCheckpointRow, signal?: AbortSignal): Promise<boolean> {
@@ -76,7 +81,7 @@ export class RewindCheckpointService {
     if (this.storage.readOnly || this.storage.isClosed || signal?.aborted) {
       return
     }
-    const budget = combineCheckpointSignals(signal, BASELINE_CAPTURE_BUDGET_MS)
+    const budget = this.startCaptureBudget(signal)
     const checkpointRef = turnCheckpointRef(sessionId, itemId)
     const lockKey = workspaceLockKey(cwd, wslDistro)
     const now = this.now()
@@ -97,6 +102,7 @@ export class RewindCheckpointService {
         workspaceLocks: this.workspaceLocks,
         logger: this.logger,
         timeouts: this.timeouts,
+        indexWarmer: this.indexWarmer,
         sessionId,
         cwd,
         wslDistro,
@@ -289,7 +295,11 @@ export class RewindCheckpointService {
     return this.workspaceLocks.runRestore(
       row.cwd,
       row.wslDistro,
-      () => executeRewindCheckpointRestore({ ...input, row, logger: this.logger }),
+      async () => {
+        // Windows cannot shorten a file Git is hashing; no capture can start another pass under this lock.
+        await this.indexWarmer.stopInWorkspace(row.cwd, row.wslDistro)
+        return executeRewindCheckpointRestore({ ...input, row, logger: this.logger })
+      },
       {
         sessionId: input.sessionId,
         ...(input.workspaceId !== undefined ? { workspaceId: input.workspaceId } : {})
@@ -300,7 +310,15 @@ export class RewindCheckpointService {
   pruneAfterRewind = (sessionId: string, removedItemIds: readonly string[]) =>
     this.cleaner.pruneAfterRewind(sessionId, removedItemIds)
 
-  deleteSessionCheckpoints = (sessionId: string) => this.cleaner.deleteSessionCheckpoints(sessionId)
+  // Under the workspace lock no capture of this chat is left that could start another pass.
+  deleteSessionCheckpoints = (sessionId: string) =>
+    this.cleaner.deleteSessionCheckpoints(sessionId, () =>
+      this.indexWarmer.stopSessions([sessionId])
+    )
+
+  stopIndexPasses = (sessionIds: readonly string[]) => this.indexWarmer.stopSessions(sessionIds)
+
+  dispose = () => this.indexWarmer.dispose()
 
   drainDeletingCheckpoints = () => this.cleaner.drainDeletingCheckpoints()
 }

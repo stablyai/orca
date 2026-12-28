@@ -1,14 +1,14 @@
 // Windows that draw some groups of one workspace get only their part, gaplessly.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../../shared/window-ownership/window-group-claims'
-import { projectLayoutGroups } from '../../../../shared/workspace-layout/client-views/workspace-layout-group-projection'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { applyWorkspaceLayoutRecordChange } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { LAYOUT_CACHE_ORACLE_ENV } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import { projectLayoutGroups } from '#shared/workspace-layout/client-views/workspace-layout-group-projection'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { applyWorkspaceLayoutRecordChange } from '#shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WorkspaceLayoutStreamEvent } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   addTerminal,
   key,
@@ -26,7 +26,9 @@ afterEach(() => {
 const HOST = LOCAL_EXECUTION_HOST_ID
 const WS = key(1)
 
-/** One workspace: group gA holds t1 and t2, group gB beside it holds t3. */
+const NOTES = '/repo/notes.md'
+
+/** One workspace: group gA holds t1 and t2, group gB beside it holds t3 and a file. */
 function splitSession(): WorkspaceSessionState {
   const session: WorkspaceSessionState = {
     activeRepoId: 'repo-1',
@@ -50,9 +52,19 @@ function splitSession(): WorkspaceSessionState {
   for (const tab of session.unifiedTabs![WS]!) {
     tab.groupId = tab.id === 't3' ? 'gB' : 'gA'
   }
+  session.unifiedTabs![WS]!.push({
+    ...session.unifiedTabs![WS]![0]!,
+    id: 'notes',
+    entityId: NOTES,
+    groupId: 'gB',
+    contentType: 'editor'
+  })
+  session.openFilesByWorktree = {
+    [WS]: [{ filePath: NOTES, relativePath: 'notes.md', worktreeId: WS, language: 'markdown' }]
+  }
   session.tabGroups![WS] = [
     { id: 'gA', worktreeId: WS, activeTabId: 't1', tabOrder: ['t1', 't2'] },
-    { id: 'gB', worktreeId: WS, activeTabId: 't3', tabOrder: ['t3'] }
+    { id: 'gB', worktreeId: WS, activeTabId: 't3', tabOrder: ['t3', 'notes'] }
   ]
   session.tabGroupLayouts![WS] = {
     type: 'split',
@@ -72,6 +84,7 @@ function harness(options?: { isQuitting?: () => boolean }) {
     store: () => ({
       getWorkspaceSession: () => session,
       getWorkspaceSessionHostIds: () => [HOST],
+      getAllWorkspaceSessionPartitionIds: () => [HOST],
       onWorkspaceSessionWritten: (listener) => {
         written = listener
         return () => {}
@@ -167,7 +180,13 @@ function expectParts(
       expect(held).toBeUndefined()
       continue
     }
-    const expected = share.kind === 'all' ? shared : projectLayoutGroups(shared, share.groupIds)
+    const expected =
+      share.kind === 'all'
+        ? shared
+        : {
+            ...projectLayoutGroups(shared, share.groupIds),
+            filesInOtherWindows: share.groupIds.has('gB') ? [] : [NOTES]
+          }
     expect(held).toEqual(expected)
     tabs.push(...held!.tabs.map((tab) => tab.id))
   }

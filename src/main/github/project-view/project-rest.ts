@@ -3,7 +3,7 @@ import { extractExecError } from '../../git/command-runner/process-capture/exec-
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { repositoryRateLimitGuard, noteRepositoryRateLimitSpend } from '../api/rate-limit'
 import type { RateLimitBucketKind } from '../api/rate-limit-windows'
-import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
+import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
 import { classifyProjectError, rateLimitedError } from './project-error-classification'
 import { projectHostAuthenticationError } from './project-host-execution'
 

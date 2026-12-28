@@ -1,18 +1,18 @@
-import { getRepoRegistrationHostIds } from '../../../shared/repository/repo-host-identity'
-import { isRemoteRuntimePtyId } from '../../../shared/remote-runtime/remote-runtime-pty-id'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { getRepoRegistrationHostIds } from '#shared/repository/repo-host-identity'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { runtimeVisibleRepos } from '../workspaces/catalog/runtime-visible-catalog'
 import { DetectedCheckoutsProducer } from './workspace-rows/detected-checkouts-producer'
 import { WorkspaceLiveContentProducer } from './workspace-facts/workspace-live-content-producer'
-import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '../../../shared/workspace-view/sleeping-workspace-visibility'
+import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '#shared/workspace-view/sleeping-workspace-visibility'
 import {
   getConnectionExecutionHostId,
   isLocalExecutionHost,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { SidebarTemporalSnapshot } from '../../../shared/sidebar-list/feed/sidebar-temporal-snapshot'
+} from '#shared/execution-host/execution-host'
+import type { SidebarTemporalSnapshot } from '#shared/sidebar-list/feed/sidebar-temporal-snapshot'
 import type { WorkspaceRowsProducer } from './workspace-rows/workspace-rows-producer'
 import {
   SidebarRetentionOwner,
@@ -22,17 +22,17 @@ import type { AgentStatusStoreView } from './workspace-facts/workspace-activity-
 import { SortStampsProducer } from './temporal/sort-stamps-producer'
 import { writeUnreadFlag } from '../workspaces/metadata/workspace-activity-records'
 import { WorkspaceViewers } from './temporal/workspace-viewers'
-import { clientRaisesUnreadFlagItself } from '../../../shared/worktree/metadata/workspace-unread-raise-capability'
-import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
+import { clientRaisesUnreadFlagItself } from '#shared/worktree/metadata/workspace-unread-raise-capability'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import { TerminalUseProducer } from './temporal/terminal-use-producer'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId, worktreeIdentityKey } from '../../../shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId, worktreeIdentityKey } from '#shared/worktree/id'
 import {
   getWorktreeIdFromHostIdentity,
   parseWorktreeHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import { resolveAgentWorkspaceExecutionHostId } from '../../agent-hooks/observations/restored-status-dead-terminal-sweep'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import {
   isWslMoveProjectBlocked,
   wslMoveProjectRefForWorkspace
@@ -40,13 +40,13 @@ import {
 import { ownsHostReadMarks } from '../../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../rpc/callers/rpc-caller-scope'
 import type { AgentTransitionDetector } from '../../agent-hooks/observations/agent-transition-detector'
-import type { WorkspaceActivityFactsSnapshot } from '../../../shared/sidebar-list/feed-facts/workspace-activity-facts'
+import type { WorkspaceActivityFactsSnapshot } from '#shared/sidebar-list/feed-facts/workspace-activity-facts'
 import {
   buildWorkspaceReviewFacts,
   type WorkspaceReviewFactsSnapshot
-} from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { DetectedWorktreeListResult } from '../../../shared/worktree/types'
+} from '#shared/sidebar-list/feed-facts/workspace-review-facts'
+import type { Repo } from '#shared/repository/repo-types'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import type { RuntimeClientEventBus } from '../client/events/runtime-client-event-bus'
 import type { RuntimeSubscriptionRegistry } from '../client/runtime-subscription-registry'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -229,7 +229,7 @@ export class SidebarFacts {
         isLocalWorkspace: (worktreeId) =>
           !!store && isLocalExecutionHost(this.workspaceHostId(worktreeId)),
         terminalPtyIds: (worktreeId) => {
-          const session = store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+          const session = store?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
           const ptyIds = new Set<string>()
           for (const tab of session?.tabsByWorktree?.[worktreeId] ?? []) {
             if (tab.ptyId) {
@@ -303,7 +303,7 @@ export class SidebarFacts {
       ? resolveAgentWorkspaceExecutionHostId(worktreeId, {
           getRepo: (repoId) => store.getRepo(repoId),
           getWorktreeMeta: (id) => store.getWorktreeMeta(id),
-          getFolderWorkspace: (id) => store.getFolderWorkspace?.(id),
+          getFolderWorkspace: (id) => store.getFolderWorkspace(id),
           getProjectGroups: () => store.getProjectGroups()
         })
       : null

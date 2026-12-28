@@ -101,7 +101,7 @@ function createSidebarFacts(
   return new SidebarFacts({
     store: host.store,
     terminals: {
-      tabs: () => records.tabs,
+      tabs: () => records.windowTabs,
       leaves: () => records.leaves,
       leavesByPtyId: () => records.leavesByPtyId,
       getLeavesForPty: (ptyId) => records.getLeavesForPty(ptyId),

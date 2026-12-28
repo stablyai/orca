@@ -132,7 +132,7 @@ export async function launchSourceControlRecoveryAgentWithDefault({
   const workspace = worktreeLaunchWorkspace(activeWorktreeId)
   const inventory = await Promise.all([
     acquireAgentLaunchChoices(workspace, () =>
-      ensureDetectedAgentsForWorktree(getStoreState(), activeWorktreeId)
+      ensureDetectedAgentsForWorktree(getStoreState(), activeWorktreeId, { wakeWslDistro: true })
     ),
     ensureAgentLaunchPreferences(useAppStore.getState(), workspace)
   ]).catch((error) => {

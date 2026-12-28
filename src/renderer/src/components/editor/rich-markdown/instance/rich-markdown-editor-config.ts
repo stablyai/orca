@@ -172,6 +172,8 @@ export function createRichMarkdownEditorConfig(
     immediatelyRender: false,
     content: initialContent,
     contentType: 'markdown' as const,
+    // Nothing listens for Tiptap's delete event, and computing it froze the window after a large paste.
+    enableCoreExtensions: { delete: false },
     editorProps: {
       handleScrollToSelection: handleRichMarkdownViewportReveal,
       attributes: {

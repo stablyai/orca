@@ -9,8 +9,12 @@ import {
 
 const tokenizer = Table.config.markdownTokenizer
 
+// Tiptap's own check of the delimiter row.
+const TABLE_START = /^[^\n]*\n(?=[^\n]*\|)[ \t|:]*-[ \t|:-]*(?:\n|$)/
+
 // NUL is the placeholder itself; Tiptap would collapse the non-ASCII spaces.
 const SAVED_IN_CELL = /\0|[^\S\t\n\v\f\r ]/g
+const SAVED_IN_ATOM = /[|\0]|[^\S\t\n\v\f\r ]/g
 const CELL_PIPE = /(?<!\\)((?:\\\\)*)\|/g
 
 function escapePlainCellPipes(markdown: string): string {
@@ -18,7 +22,7 @@ function escapePlainCellPipes(markdown: string): string {
 }
 
 // Why: the reader hides raw-source atoms in envelopes before rows split, so their pipes must not get a backslash.
-// Upstream tiptap main escapes every cell pipe, atoms included; recheck when upgrading @tiptap/extension-table.
+// Tiptap escapes every bare pipe left in a cell, so save an atom's pipes from it.
 function renderCell(
   markdown: string,
   htmlSuperscriptLinks: boolean,
@@ -44,9 +48,8 @@ function renderCell(
     }
     const atom = matchRawMarkdownAtomAt(markdown, i, atomScan)
     if (atom) {
-      result += (
-        escapePlainCellPipes(markdown.slice(plainStart, i)) + markdown.slice(i, atom.end)
-      ).replace(SAVED_IN_CELL, save)
+      result += escapePlainCellPipes(markdown.slice(plainStart, i)).replace(SAVED_IN_CELL, save)
+      result += markdown.slice(i, atom.end).replace(SAVED_IN_ATOM, save)
       plainStart = atom.end
       i = atom.end - 1
     }
@@ -125,6 +128,10 @@ const RichMarkdownTable = Table.extend({
     tokenizer && typeof tokenizer !== 'function'
       ? {
           ...tokenizer,
+          // Tiptap splits the rest of the document into lines here, so rule out a table first.
+          tokenize(source, tokens, lexer) {
+            return TABLE_START.test(source) ? tokenizer.tokenize(source, tokens, lexer) : undefined
+          },
           start(source) {
             const firstEnd = source.indexOf('\n')
             if (firstEnd === -1) {

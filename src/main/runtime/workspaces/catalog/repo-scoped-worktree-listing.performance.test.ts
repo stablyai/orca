@@ -1,7 +1,7 @@
 // #83591: listing one repository scanned every registered one, so a single repository on a dead
 // network drive held up the list of a healthy one until its scan timed out.
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 
 const scanRepo = vi.hoisted(() => vi.fn())
 vi.mock('./repo-worktree-resolution-scan', () => ({
@@ -15,6 +15,7 @@ vi.mock('electron', () => ({
 }))
 
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { withInMemorySessions } from '../../construction/test-context/in-memory-session-store-fixture'
 
 const repo = (name: string) => ({
   id: `repo-${name}`,
@@ -72,7 +73,7 @@ function createRuntime(repos = REPOS): OrcaRuntimeService {
     removeWorkspaceLineage: vi.fn()
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double: the stub carries only the fields this test reads
-  return new OrcaRuntimeService(store as never)
+  return new OrcaRuntimeService(withInMemorySessions(store) as never)
 }
 
 beforeEach(() => {

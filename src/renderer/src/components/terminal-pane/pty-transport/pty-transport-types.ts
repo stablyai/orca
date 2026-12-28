@@ -161,6 +161,8 @@ export type PtyCallbacks = {
   onOutputPauseChanged?: (paused: boolean, supported: boolean, dropsReported?: boolean) => void
   onPausedOutputDropped?: () => void
   onOutputGapRecovered?: () => void
+  /** The host already knows this program follows light/dark switches (mode 2031). */
+  onMode2031Subscribed?: () => void
   /** The host kept this restore asleep; no process started and the resume handle is intact. */
   onSpawnDeferred?: (reason: SpawnDeferralReason) => void
 }
@@ -191,7 +193,8 @@ export type PtyTransportRecoveryState = {
 }
 
 /** True once the pane reopened, false when held again, or skipped because its agent session runs in another tab. */
-export type PaneOwnerRetryOutcome = boolean | 'running-elsewhere'
+/** `held`: main just refused the pane again. */
+export type PaneOwnerRetryOutcome = boolean | 'held' | 'running-elsewhere'
 
 export type PtyTransport = {
   getPendingEscapeTailAnsi?: () => string
@@ -269,6 +272,8 @@ export type PtyTransport = {
     }
   ) => boolean
   isConnected: () => boolean
+  /** False until the host's first word on who holds the grid; absent when no host reports it. */
+  isGridHoldKnown?: () => boolean
   getRecoveryState?: () => PtyTransportRecoveryState
   /** Starts a fresh connection epoch while preserving the authoritative remote PTY identity. */
   retryRecovery?: (askedByUser?: boolean) => boolean

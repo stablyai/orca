@@ -187,7 +187,14 @@ export function stepMobileNativeChatWindow(
   scrollDir: 'up' | 'down' | 'idle',
   resting: boolean,
   rowBox?: ReturnType<MobileNativeChatScrollNode['querySelector']>
-): { nextFirst: number; nextLast: number; shouldFetchOlder: boolean; canYield?: boolean } {
+): {
+  nextFirst: number
+  nextLast: number
+  shouldFetchOlder: boolean
+  /** Every loaded row is drawn and still leaves the screen short, so no scroll can ask for more. */
+  underfilled?: boolean
+  canYield?: boolean
+} {
   const { first: at, last: end, opening, rows, keys, indexOf: rowAt, rowHeights, resolveRow } = cur
   const { heights } = rowHeights
   const resolverId = resolveRowIdentity(resolveRow)
@@ -301,15 +308,19 @@ export function stepMobileNativeChatWindow(
           )
         }
       })
+      if (resting && rowHeights.fallbackCount > 0) {
+        rowHeights.estimate = null
+      }
       nextLast = candidate
     }
   }
+  const underfilled = at === 0 && s.scrollHeight <= s.clientHeight + 1
   return {
     nextFirst,
     nextLast,
+    underfilled,
     shouldFetchOlder:
-      (at === 0 && s.scrollHeight <= s.clientHeight + 1) ||
-      (!following && at <= FETCH_AHEAD_ROWS && aboveScreens < FETCH_REACH_SCREENS),
+      !underfilled && !following && at <= FETCH_AHEAD_ROWS && aboveScreens < FETCH_REACH_SCREENS,
     canYield:
       (nextFirst < at && nextLast === end && aboveScreens >= 1.5) ||
       (batch === PREFETCH_BATCH && nextFirst >= at && nextLast === end + batch)
