@@ -37,7 +37,8 @@ jobs:
           jq -r '.builds | to_entries[] | "\(.key) \(.value)"' run.json | while read -r K RUN; do
             gh run download -R "$GITHUB_REPOSITORY" "$RUN" -n "gap-$ARCH-$K" -D ~/dl; tar --zstd -xf ~/dl/slot.tar.zst -C slots; rm ~/dl/slot.tar.zst
           done
-          find slots -maxdepth 1 -type f -exec mv {} . \; cp -r --reflink=never slots/rel slots/same
+          find slots -maxdepth 1 -type f -exec mv {} . \;
+          cp -r --reflink=never slots/rel slots/same
           if jq -e .published run.json > /dev/null && [ "$ARCH-$RT" != arm64-bun ]; then
             D=slots/relpub; mkdir -p $D ~/x/node ~/x/bun ~/rel; gh release download -R "$GITHUB_REPOSITORY" v1.4.324 -p "orca-server-linux-$ARCH.tar.gz" -p 'orca-server-bun-linux-x64.tar.zst' -D ~/rel
             tar xzf ~/rel/orca-server-linux-$ARCH.tar.gz -C ~/x/node --strip-components=1; nv=$(cat ~/x/node/orcad/.version) bv=none; mv ~/x/node/orcad $D/orcad-$nv; mv ~/x/node/runtimes $D/runtimes
