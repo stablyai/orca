@@ -170,7 +170,7 @@ export function policy(helpers, revision = 9000) {
       `${UD}/bun-aot-staged-helpers-policy-${c}.json`,
       JSON.stringify({ revision, helpers })
     )
-    if (RELEASE || process.env.PAIR) {
+    if (RELEASE) {
       fs.writeFileSync(
         `${UD}/bun-aot-policy-v2-${c}.json`,
         JSON.stringify({

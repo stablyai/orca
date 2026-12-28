@@ -1,5 +1,5 @@
 {
- "name": "dry-mixed",
+ "name": "dry-mixed-2",
  "modes": [
   "node-ab",
   "bun-daemon-ab"
