@@ -43,6 +43,7 @@ it('defers a probe that could spend a renewal token and still checks Foundry', a
     expect(deferred?.status).toBe('warn')
     expect(deferred?.message).toMatch(/not checked/i)
     expect(deferred?.message).not.toMatch(/not signed in/i)
+    expect(deferred?.remediation).not.toMatch(/claude auth (?:login|logout)/i)
     expect((await probe('1'))?.status).toBe('pass')
   } finally {
     await rm(dir, { recursive: true, force: true })

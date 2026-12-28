@@ -137,7 +137,7 @@ async function checkAgents(
           'warn',
           `${name} is installed. Sign-in was not checked because renewal is due.`,
           {
-            remediation: `Open ${name} to renew the login, or run \`claude auth login\` if you no longer use this login.`
+            remediation: `The next environment check will try again after ${name} renews the login.`
           }
         )
       }
