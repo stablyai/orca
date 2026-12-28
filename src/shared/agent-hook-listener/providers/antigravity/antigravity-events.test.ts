@@ -535,4 +535,25 @@ it('clears stale child work on root switch while keeping active root commands', 
   pre('p6', { conversationId: 'c0', rootConversationId: 'old' })
   const r6 = stop('p6', { conversationId: 'b', fullyIdle: false }, 'root')
   expect(r6).toMatchObject({ ...plain, mainAgent: { state: 'done' } })
+
+  // The previous conversation's command ending after /new must not drop the new one's command.
+  const [oldId, newId] = [
+    '44444444-4444-4444-8444-444444444444',
+    '55555555-5555-4555-8555-555555555555'
+  ]
+  const run = (conversationId: string, stepIdx: number) => ({
+    conversationId,
+    stepIdx,
+    toolCall: { name: 'run_command' }
+  })
+  const send = (event: string, body: Record<string, unknown>) =>
+    normalizeAntigravityEvent(state, event, '', 'p7', body, { transcriptOrigin: 'root' })
+  pre('p7', run(oldId, 1), 'root')
+  expect(stop('p7', { conversationId: oldId, fullyIdle: false }, 'root')).toMatchObject(mon)
+  send('TuiConversationChanged', { agent_state: 'idle', conversationId: newId })
+  seed('p7', newId)
+  send('PreInvocation', { conversationId: newId })
+  pre('p7', run(newId, 2), 'root')
+  send('PostToolUse', run(oldId, 1))
+  expect(stop('p7', { conversationId: newId, fullyIdle: false }, 'root')).toMatchObject(mon)
 })

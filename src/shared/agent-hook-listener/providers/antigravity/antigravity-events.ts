@@ -232,7 +232,8 @@ export function normalizeAntigravityEvent(
     }
     return null
   }
-  if (conversationId) {
+  // A replaced conversation's command can end late, so a completion never switches the root.
+  if (conversationId && (eventName !== 'PostToolUse' || conversationId === knownRootId)) {
     reconcileAntigravityRootConversation(state, paneKey, conversationId, lastStatus)
   }
   reopenParentRun(state, paneKey, eventName, hookPayload)
