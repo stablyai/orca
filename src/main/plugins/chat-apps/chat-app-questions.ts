@@ -78,9 +78,18 @@ function howToAnswer(isDirect: boolean, datesAll: boolean, what: string): string
   return isDirect ? `Type ${what} here.` : `Reply to this message and mention me with ${what}.`
 }
 
-function buttonOf(option: Option, id: string, isApproval: boolean): ChatButton {
-  const style = isApproval ? approvalLook(option) : undefined
-  return { id, label: option.label, ...(style ? { style } : {}) }
+/** None when the app has no room for all. */
+function buttonsOf(
+  options: readonly Option[],
+  most: number | undefined,
+  token: string,
+  isApproval: boolean
+): ChatButton[] | undefined {
+  const buttons = options.map((option, index) => {
+    const style = isApproval ? approvalLook(option) : undefined
+    return { id: `${token}-${index}`, label: option.label, ...(style ? { style } : {}) }
+  })
+  return buttons.length > 0 && buttons.length <= (most ?? 0) ? buttons : undefined
 }
 
 /** Shows the questions of an assistant in the chat app, and reads what people type as the answer. */
@@ -322,10 +331,7 @@ export class ChatAppQuestions {
       !masked && prompt.kind !== 'unsupported' && !choices ? prompt.options : undefined
     const whole = decides && limits ? await approvalInOnePost(text, decides, limits.text) : null
     const options = choices ?? (whole ? decides : undefined) ?? []
-    const buttons =
-      options.length > 0 && options.length <= (limits?.buttons?.max ?? 0)
-        ? options.map((option, index) => buttonOf(option, `${token}-${index}`, isApproval))
-        : undefined
+    const buttons = buttonsOf(options, limits?.buttons?.max, token, isApproval)
     const list = fitOptionMeanings((room) => optionMeanings(choices ?? [], room, true).join('\n'))
     const how = takesWords
       ? howToAnswer(
