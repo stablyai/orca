@@ -67,7 +67,7 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
   }
 
   return (
-    <section data-testid="hidden-projects" className="my-0.5 ml-3 mr-1 shrink-0">
+    <section data-testid="hidden-projects" className="my-0.5 mr-1 shrink-0">
       <Button
         variant="ghost-muted-inset"
         size="xs"
