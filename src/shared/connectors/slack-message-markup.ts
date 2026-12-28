@@ -251,12 +251,17 @@ const BOLD_OR_KEPT = new RegExp(
     /```[^]*?(?:```(?:[ \t]*(?:\n(?: {4}| {0,3}\t).*)+)?|$)/,
     /(?<=^|\n)(?= {4}| {0,3}\t)(?<=^|(?:^|\n)[ \t]*\n|(?:^|\n) {0,3}#{1,6}[ \t].*\n).*(?:\n(?: {4}| {0,3}\t).*)*/,
     // Ends with its paragraph, list item or heading.
-    /(?<!`)(?<ticks>`+)(?!`)(?:(?!\n(?:[ \t]*(?:\n|(?:[-*+]|#{1,6}|\d{1,9}[.)])[ \t])|(?<=(?:^|\n) {0,3}#{1,6}[ \t].*\n)))[^])*?(?<!`)\k<ticks>(?!`)/,
+    /(?<!`)(?<ticks>`+)(?!`)(?:(?!\n(?:[ \t]*\n| {0,3}(?:[-*+]|#{1,6}|\d{1,9}[.)])[ \t]|(?<=(?:^|\n) {0,3}#{1,6}[ \t].*\n)))[^])*?(?<!`)\k<ticks>(?!`)/,
     /<[^<>]*>/,
+    // Four or more spaces after a list marker's own are code, and so are deep lines below a bare marker.
+    /(?<=^|\n)[ \t]*(?:[-*+]|\d{1,9}[.)])(?:(?: {5}| {0,3}\t).*|[ \t]*(?:\n(?: {4}| {0,3}\t).*)+)/,
+    /\]\((?!<)\S*(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?/,
+    /(?<=^|\n) {0,3}\[[^\]\n]+\]:[ \t]*\S+/,
+    /(?<![\p{L}\p{N}])(?:https?:\/\/|www\.)[^\s<]+/u,
     /\$\$[^$]+\$\$|\\\((?:(?!\\[()]).)*\\\)|\\\[(?:(?!\\[[\]])[^])*\\\]/,
     // `$5 *each* or $6` is no formula.
     /(?<![\\$])\$(?![\s$])[^$`]*(?<![\s$])\$(?!\d)/,
-    /(?<![\p{Lu}\p{Ll}\p{N}\\^*])\*(?![\s*])(?<bold>(?:`[^`\n]+`|<[^<>]*>|[^`<*|\n])+)(?<![\s\\^])\*(?![\p{Lu}\p{Ll}\p{N}*])/u
+    /(?<![\p{Lu}\p{Ll}\p{N}\\^*])\*(?![\s*])(?<bold>(?:`[^`\n]+`|<[^<>]*>|(?!\]\((?!<)(?:[^\s()*]|\([^\s()*]*\))*\(?[^\s()]*\*)[^`<*|\n])+)(?<![\s\\^])\*(?![\p{Lu}\p{Ll}\p{N}*])/u
   ]
     .map((part) => part.source)
     .join('|'),
@@ -264,7 +269,25 @@ const BOLD_OR_KEPT = new RegExp(
 )
 // Longer messages keep their marks: drawing them must not hold up the chat.
 const MAX_STYLED_LENGTH = 20_000
-const FENCE_LINE = /^[ \t]*```/
+// Four spaces before a list marker: an item of a nested list, or more of the paragraph and its code.
+const LIST_OR_SAME_CODE = /^`[^]*\n(?: {4}| {0,3}\t)[ \t]*(?:[-*+]|#{1,6}|\d{1,9}[.)])[ \t]/
+
+/** Whether Markdown ends each code block at the fence Slack does: alone on its line, as far in as its start. */
+function fencesPairAlike(markdown: string): boolean {
+  let indent: string | null = null
+  for (const line of markdown.split('\n')) {
+    const fences = line.split('```').length - 1
+    if (fences === 0 || (indent === null && fences % 2 === 0)) {
+      continue
+    }
+    const start = /^([ \t]*)```(.*)$/.exec(line)
+    if (!start || (indent !== null && (start[1] !== indent || start[2]!.trim()))) {
+      return false
+    }
+    indent = indent === null ? start[1]! : null
+  }
+  return true
+}
 
 /** Slack's bold as Markdown writes it. */
 function slackBoldAsMarkdown(markdown: string): string {
@@ -272,16 +295,16 @@ function slackBoldAsMarkdown(markdown: string): string {
     markdown.length > MAX_STYLED_LENGTH ||
     !markdown.includes('*') ||
     /~~~|````/.test(markdown) ||
-    // Markdown pairs a fence inside a line differently.
-    markdown
-      .split('\n')
-      .some((line) => line.split('```').length % 2 === 0 && !FENCE_LINE.test(line))
+    !fencesPairAlike(markdown)
   ) {
     return markdown
   }
-  return markdown.replace(BOLD_OR_KEPT, (kept: string, _ticks?: string, bold?: string) =>
-    bold ? `**${bold}**` : kept
-  )
+  let unsure = false
+  const styled = markdown.replace(BOLD_OR_KEPT, (kept: string, ticks?: string, bold?: string) => {
+    unsure ||= Boolean(ticks) && LIST_OR_SAME_CODE.test(kept)
+    return bold ? `**${bold}**` : kept
+  })
+  return unsure ? markdown : styled
 }
 
 // A drawn mention or link, or an escape: Slack's own, or a label's punctuation.
