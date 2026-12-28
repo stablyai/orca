@@ -70,6 +70,8 @@ export type BotItemsNeedingYou = {
   /** Landed, its latest read didn't fail, and no re-read due, running or deferred while hidden: only such a list
    *  may drop marks. */
   current: boolean
+  /** The latest read failed: `items` may miss what changed since, whatever its newest news. */
+  failed: boolean
   /** The list read `items` and `open` come from: `current` is checked against the store again before it decides. */
   source: BotNeedsYouItemsRead | null
 }
@@ -139,7 +141,7 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
     }
     // A failed re-read keeps the last good list, which may miss items another device marked since.
     const current = landed && !pending && !refreshFailed
-    onItems(key, { items, open, seen, landed, current, source: read })
+    onItems(key, { items, open, seen, landed, current, failed: refreshFailed, source: read })
     if (deadline === null) {
       return
     }

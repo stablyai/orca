@@ -35,9 +35,13 @@ function withLatestSeen(itemsByBot: BotItemsByBot, botsByKey: ReadonlyMap<string
   )
 }
 
-/** Whether the list read holds the bot's newest news; a kept or failed read may lack it. */
+/** Whether the list read holds the bot's newest news. A failed read may also miss older news shown again since,
+ *  such as an item unsnoozed on another device; a running one is judged again as it lands. */
 function holdsNewestNews(itemsByBot: BotItemsByBot, key: string, bot: Bot): boolean {
   const state = itemsByBot.get(key)
+  if (state?.failed) {
+    return false
+  }
   const newest = readBotNeedsYouOthersLast(bot)
   return newest === null
     ? state?.current === true
