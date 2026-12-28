@@ -188,5 +188,6 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     })
   }
   // A teammate's copy, as their list has it: never the share list, and their own Home.
-  return { bot: botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot }
+  const shown = botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot
+  return { bot: { ...shown, workChoiceDefaults: context.runtime.bots.workChoices(null) } }
 }

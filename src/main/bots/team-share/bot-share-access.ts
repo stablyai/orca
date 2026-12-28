@@ -112,6 +112,8 @@ export function botShareListedBots(
       avatarRevision: bot.avatarRevision,
       avatarRevisionEpoch: bot.avatarRevisionEpoch,
       paused: bot.paused,
+      codeWork: bot.codeWork,
+      questions: bot.questions,
       createdAt: bot.createdAt,
       updatedAt: bot.updatedAt,
       notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },

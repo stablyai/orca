@@ -2559,6 +2559,11 @@
       "askAgentSwitchDescription": "Switching agents in Home Chat also changes the bot’s default agent.",
       "queueFollowUps": "Queue follow-ups while a bot works",
       "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.",
+      "useWorkers": "Use worker agents",
+      "useWorkersDescription": "Bots hand code work to other agents, so several tasks can run at once. When off, they do it themselves.",
+      "trackTasks": "Track tasks and questions",
+      "trackTasksDescription": "Bots list them under Needs you and In progress. When off, they are only in the chat.",
+      "onlyForBot": "Only for {{name}}",
       "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}."
     },
     "windowMaterial": {

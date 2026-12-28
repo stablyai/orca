@@ -1,0 +1,147 @@
+// How bots work, as switches: the default for a whole computer, and one bot's own answers.
+import { useContext } from 'react'
+import { MessageCircleQuestion, Network } from 'lucide-react'
+import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
+import { botDefaultPermissionBadgeLabel } from '@/components/bots/settings-view/bot-default-permission-copy'
+import {
+  SettingsControlsOffContext,
+  SettingsInsetRow
+} from '@/components/bots/settings-view/BotSettingsRows'
+import { Switch } from '@/components/ui/switch'
+import { type Translate, useTranslate } from '@/i18n/use-translate'
+import type { Bot } from '../../../../../shared/bot-types'
+import {
+  BOT_WORK_CHOICE_NAMES,
+  botWorkChoices,
+  type BotWorkChoiceDefaults,
+  type BotWorkChoices,
+  type BotWorkChoicesEdit
+} from '../../../../../shared/bots/settings/bot-work-choices'
+import {
+  BOT_WORK_SWITCHES,
+  listedBotWorkChoices
+} from '../../../../../shared/bots/settings/bot-work-switches'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+
+const ICONS = { codeWork: Network, questions: MessageCircleQuestion }
+
+export function botWorkChoiceCopy(
+  key: keyof BotWorkChoices,
+  t: Translate
+): { title: string; description: string } {
+  return key === 'codeWork'
+    ? {
+        title: t('settings.bots.useWorkers', BOT_WORK_CHOICE_NAMES.codeWork),
+        description: t(
+          'settings.bots.useWorkersDescription',
+          'Bots hand code work to other agents, so several tasks can run at once. When off, they do it themselves.'
+        )
+      }
+    : {
+        title: t('settings.bots.trackTasks', BOT_WORK_CHOICE_NAMES.questions),
+        description: t(
+          'settings.bots.trackTasksDescription',
+          'Bots list them under Needs you and In progress. When off, they are only in the chat.'
+        )
+      }
+}
+
+/** The default for every bot on one computer. */
+export function BotWorkChoiceDefaultRows({
+  settings,
+  onChange
+}: {
+  /** Null until that computer answers. */
+  settings: BotWorkChoiceDefaults | null
+  onChange: (updates: BotWorkChoiceDefaults) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const choices = botWorkChoices(null, settings)
+  return (
+    <>
+      {BOT_WORK_SWITCHES.map(({ key, isOn, editDefault }) => {
+        const { title, description } = botWorkChoiceCopy(key, t)
+        return (
+          <SettingsSwitchRow
+            key={key}
+            label={title}
+            description={description}
+            checked={settings !== null && isOn(choices)}
+            disabled={settings === null}
+            onChange={() => onChange(editDefault(!isOn(choices)))}
+          />
+        )
+      })}
+    </>
+  )
+}
+
+/** One bot's own answers; none on a host whose Orca doesn't keep them. */
+export function BotWorkChoiceRows({
+  bot,
+  update
+}: {
+  bot: Bot
+  update: (updates: BotWorkChoicesEdit) => Promise<Bot | null>
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const controlsOff = useContext(SettingsControlsOffContext)
+  const choices = listedBotWorkChoices(bot)
+  if (!choices) {
+    return null
+  }
+  return (
+    <>
+      {BOT_WORK_SWITCHES.map(({ key, isOn, edit }) => {
+        const Icon = ICONS[key]
+        const { title } = botWorkChoiceCopy(key, t)
+        const own = bot[key] !== undefined
+        return (
+          <SettingsInsetRow
+            key={key}
+            icon={<Icon />}
+            title={title}
+            wrapDetail
+            detail={
+              own ? (
+                <span className="flex flex-wrap items-baseline gap-x-1.5">
+                  <span>
+                    {t('settings.bots.onlyForBot', 'Only for {{name}}', { name: bot.name })}
+                  </span>
+                  <span aria-hidden>·</span>
+                  <button
+                    type="button"
+                    disabled={controlsOff}
+                    onClick={(event) => {
+                      // The button goes away with the answer it resets.
+                      event.currentTarget
+                        .closest('[data-inset-row]')
+                        ?.querySelector<HTMLElement>('[role="switch"]')
+                        ?.focus()
+                      void update(edit(null))
+                    }}
+                    className="whitespace-nowrap text-foreground underline decoration-ring underline-offset-2 hover:decoration-foreground disabled:pointer-events-none"
+                  >
+                    {t('settings.bots.permissionReset', 'Reset to default')}
+                  </button>
+                </span>
+              ) : undefined
+            }
+            value={
+              own ? undefined : <PermissionDefaultBadge label={botDefaultPermissionBadgeLabel(t)} />
+            }
+            end={
+              <Switch
+                size="compact"
+                className="after:absolute after:-inset-2"
+                checked={isOn(choices)}
+                aria-label={title}
+                onCheckedChange={() => void update(edit(!isOn(choices)))}
+              />
+            }
+          />
+        )
+      })}
+    </>
+  )
+}

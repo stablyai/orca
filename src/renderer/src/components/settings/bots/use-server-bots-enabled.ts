@@ -6,6 +6,7 @@ import { refreshBotHost } from '@/lib/bot-host-refresh'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isBotsEnabled } from '../../../../../shared/bots-switch'
+import type { BotsGlobalSettings } from '../../../../../shared/bots-global-settings'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { errorMessage } from '../../../../../shared/errors/error-message'
@@ -14,7 +15,7 @@ type SettingsAnswer = { settings: Partial<GlobalSettings>; botsBlockedByTeam?: b
 
 /**
  * A bot host's own "Enable bots", which every device and phone paired to it follows; null until
- * read, and `unreadable` once the host failed to answer. Turning it changes that host's setting.
+ * read, and `unreadable` once the host failed to answer. `change` writes that host's bot settings.
  */
 export function useServerBotsEnabled(
   hostId: ExecutionHostId,
@@ -23,7 +24,9 @@ export function useServerBotsEnabled(
   enabled: boolean | null
   unreadable: boolean
   blocked: boolean
-  set: (enabled: boolean) => Promise<void>
+  /** That host's settings as last read; null until then. */
+  settings: Partial<GlobalSettings> | null
+  change: (updates: BotsGlobalSettings) => Promise<void>
 } {
   const t = useTranslate()
   // A null answer means the host failed to answer before any read succeeded.
@@ -66,7 +69,8 @@ export function useServerBotsEnabled(
     enabled: answer ? !blocked && isBotsEnabled(answer.settings) : null,
     unreadable,
     blocked,
-    set: async (enabled) => {
+    settings: answer?.settings ?? null,
+    change: async (updates) => {
       if (blocked) {
         return
       }
@@ -74,7 +78,7 @@ export function useServerBotsEnabled(
         const updated = await callRuntimeRpc<SettingsAnswer>(
           botHostTarget(hostId),
           'settings.update',
-          { botsEnabled: enabled }
+          updates
         )
         setRead({ hostId, answer: updated })
         await refreshBotHost(hostId)

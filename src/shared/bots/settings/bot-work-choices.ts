@@ -14,6 +14,10 @@ export type BotWorkChoices = {
   questions: (typeof BOT_QUESTIONS)[number]
 }
 
+export const BotWorkChoicesSchema = lazyZodSchema(() =>
+  z.object({ codeWork: BotCodeWorkSchema, questions: BotQuestionsSchema })
+)
+
 /** A change of either; null follows the host's default again. */
 export const BotWorkChoicesEditSchema = lazyZodSchema(() =>
   z.object({
