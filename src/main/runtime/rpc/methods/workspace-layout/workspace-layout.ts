@@ -48,7 +48,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
       const { layout } = runtime.parts
       // Main's and secondary windows' first snapshot waits for the restore reserve.
       if (windowKey !== undefined) {
-        await runtime.windowOwnership.ready
+        await runtime.parts.window.windowOwnership.ready
         if (signal?.aborted) {
           emitFrame({ type: 'end' })
           return

@@ -21,6 +21,7 @@ import { structuredWorkerIdentities } from '../../../../orchestration/terminal-a
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { ChatHostRuntime } from '../../../../session-tabs/chat/structured-chat-host-contract'
 import type { PaneAgentsPart } from '../../../../agent-session/status/pane-agents-part'
 import {
   ensureSessionWorkerRecords,
@@ -68,11 +69,9 @@ export const ORCHESTRATION_SESSION_WORKERS_METHODS = [
 
 export type SessionWorkersRuntime = Pick<
   OrcaRuntimeService,
-  | 'getOrchestrationDb'
-  | 'getOrchestrationFleetAgentStatusSnapshot'
-  | 'ensureStructuredAgentSessionHost'
-  | 'getAgentStatusSnapshotFn'
+  'getOrchestrationDb' | 'getOrchestrationFleetAgentStatusSnapshot' | 'getAgentStatusSnapshotFn'
 > &
+  ChatHostRuntime &
   FederatedFleetRuntime &
   PartialTerminalPresenceReads & {
     parts: { agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'> }

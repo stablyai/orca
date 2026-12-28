@@ -28,7 +28,13 @@ export function createLinearIssueCacheActions(
       const attributeFilter = normalizeListAttributeFilter(args.attributeFilter)
       const cacheKey = scopedLinearCacheKey(
         scope,
-        linearListCacheKey(workspaceId, args.filter ?? 'assigned', limit, attributeFilter)
+        linearListCacheKey(
+          workspaceId,
+          args.filter ?? 'assigned',
+          limit,
+          attributeFilter,
+          args.teamIds
+        )
       )
       return get().linearListCache[cacheKey]?.data ?? null
     },
