@@ -145,7 +145,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   })
   const paneCommands = useStructuredNativeChatPaneCommands({
     pane: activeProps,
-    handOff,
     sessionContext: controller,
     ownerWorktreeId,
     composerRef,
