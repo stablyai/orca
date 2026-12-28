@@ -62,6 +62,13 @@ it('sends the committed Hangul once, even when macOS delivers the same press aga
   expect(sent).toHaveLength(3)
 })
 
+it('sends its own replay even when the clock has not passed the press', async () => {
+  const { sent, press, commit } = composer(MAC)
+  press(Number.MAX_SAFE_INTEGER, composingChord)
+  await commit(Number.MAX_SAFE_INTEGER, '화')
+  expect(sent).toEqual(['대화'])
+})
+
 it.each([
   ['plain Enter', MAC, { isComposing: true }, '화', 2],
   ['Shift+Enter', MAC, { isComposing: true, shiftKey: true }, '화', 2],

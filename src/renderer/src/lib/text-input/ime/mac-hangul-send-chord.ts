@@ -16,13 +16,14 @@ type MacHangulSendChord = {
 export function createMacHangulSendChord(): MacHangulSendChord {
   let composingPress: KeyboardEvent | null = null
   let replayedAt = -1
+  let replay: KeyboardEvent | null = null
   return {
     ownsKeyDown: (event) => {
       const composing = isImeOwnedKeyboardEvent(event)
       const isChord = event.key === 'Enter' && event.metaKey
       composingPress = isMacPlatform() && composing && isChord && !event.repeat ? event : null
-      // A press delivered again keeps its original time; a new press is always later.
-      return !composing && isChord && event.timeStamp <= replayedAt
+      // A press delivered again keeps its original time, which only our replay may share.
+      return !composing && isChord && event !== replay && event.timeStamp <= replayedAt
     },
     replayAfterCommit: (event, settleDraft) => {
       const press = composingPress
@@ -41,18 +42,17 @@ export function createMacHangulSendChord(): MacHangulSendChord {
       // ProseMirror reads the committed text in a microtask queued before this one.
       queueMicrotask(() => {
         settleDraft()
-        target.dispatchEvent(
-          new KeyboardEvent('keydown', {
-            key: 'Enter',
-            code,
-            altKey,
-            ctrlKey,
-            metaKey,
-            shiftKey,
-            bubbles: true,
-            cancelable: true
-          })
-        )
+        replay = new KeyboardEvent('keydown', {
+          key: 'Enter',
+          code,
+          altKey,
+          ctrlKey,
+          metaKey,
+          shiftKey,
+          bubbles: true,
+          cancelable: true
+        })
+        target.dispatchEvent(replay)
       })
     }
   }
