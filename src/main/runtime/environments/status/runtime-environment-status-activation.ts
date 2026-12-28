@@ -1,4 +1,4 @@
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { isGatedOffWslHost } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import {
   getOwnedRuntimeEnvironmentStatusOwner,

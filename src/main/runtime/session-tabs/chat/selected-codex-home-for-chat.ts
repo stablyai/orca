@@ -3,7 +3,7 @@ import type { RuntimeConstructionDependencies } from '../../construction/runtime
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { getCompatibleSelectedCodexHomePath } from '../../../pty/host-env/codex-home'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 
 export type SelectedCodexHomeForChatHost = {
   getAccounts(): Pick<RuntimeAccountController, 'prepareHostAgentLaunch' | 'hostLaunchEnvFor'>

@@ -1,13 +1,13 @@
 // Which slept panes a workspace wake resumes, and whether main or the window resumes each one.
-import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { workspaceWakeOwner } from '../../../../shared/workspace/lifecycle/workspace-sleep'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { workspaceWakeOwner } from '#shared/workspace/lifecycle/workspace-sleep'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import { mainOwnsTabLayout } from '../../terminal/launch/main-owned-tab-layout'
 import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
 import { storedPaneBindingIn, storedPaneResumeRecordIn } from './stored-pane-binding'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 type SleptPaneLayout = {
   hostIdsForTab: (worktreeId: string, tabId: string) => WorkspaceSessionPartitionId[]

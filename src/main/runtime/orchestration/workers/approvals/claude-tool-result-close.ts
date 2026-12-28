@@ -6,7 +6,7 @@
  *  A call a Code Mode script makes (2.1.332) records no hook decision, and its deny message reads
  *  `Permission denied for <tool>: <message>`. */
 import { readClaudeTranscriptTailText } from '../../../../claude/transcripts/claude-transcript-tail-text'
-import type { WorkerApprovalOutcome } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import type { WorkerApprovalOutcome } from '#shared/orchestration/approvals/worker-approval-payload'
 import { isRecord } from '#shared/validation/record'
 
 export type ClaudeToolResult = { isError: boolean; text: string }

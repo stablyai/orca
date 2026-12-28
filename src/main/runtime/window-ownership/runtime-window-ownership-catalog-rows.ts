@@ -3,25 +3,19 @@ import {
   normalizeExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   folderWorkspaceToWorktree,
   getFolderWorkspaceWorktreeHostId
-} from '../../../shared/folder-workspaces/folder-workspace-worktree'
-import {
-  workspaceIdentityOf,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
-import { OWN_LINEAGE_STORE_KEY } from '../../../shared/worktree/lineage/cross-store-lineage-resolution'
-import type { WorkspaceLineageEdge } from '../../../shared/worktree/lineage-types'
-import { isNonProjectWorkspaceRow } from '../../../shared/window-ownership/project-membership-roots'
-import type { ItemGoneEvent } from '../../../shared/window-ownership/window-claim-mutations'
-import type { Worktree } from '../../../shared/worktree/types'
+} from '#shared/folder-workspaces/folder-workspace-worktree'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { OWN_LINEAGE_STORE_KEY } from '#shared/worktree/lineage/cross-store-lineage-resolution'
+import type { WorkspaceLineageEdge } from '#shared/worktree/lineage-types'
+import { isNonProjectWorkspaceRow } from '#shared/window-ownership/project-membership-roots'
+import type { ItemGoneEvent } from '#shared/window-ownership/window-claim-mutations'
+import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { prunePendingWorktreesForItemGone } from './runtime-window-ownership-bot-catalog'
 import type { RuntimeWindowOwnershipCatalogDeps } from './runtime-window-ownership-catalog'

@@ -1,9 +1,9 @@
 import { EventEmitter } from 'node:events'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FrameDecoder } from '../../shared/remote-runtime/relay/relay-frame-decoder'
-import { WSL_HOOK_FS_METHODS } from '../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import { eventSchemas } from '../../shared/telemetry/telemetry-event-registry'
+import { FrameDecoder } from '#shared/remote-runtime/relay/relay-frame-decoder'
+import { WSL_HOOK_FS_METHODS } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
 import {
   MessageType,
   encodeJsonRpcFrame,
