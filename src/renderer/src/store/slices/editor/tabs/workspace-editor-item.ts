@@ -1,3 +1,6 @@
+import { isShownInAnotherWindow } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { editorContentIsReferenced } from './workspace-editor-files'
 import type { AppState } from '../../../types'
 import type { EditorSlice } from '../types/editor-slice'
@@ -25,6 +28,9 @@ export function openWorkspaceEditorItem(
   /** Where in its group a reopened tab goes back to. */
   index?: number
 ): string {
+  if (selection === 'focus') {
+    noteUserFilePick(fileId)
+  }
   // A task workspace can show its own graph or PR alongside a companion's.
   const isWorktreeSingleton = contentType === 'git-graph' || contentType === 'pull-request'
   const crossWorkspace =
@@ -106,9 +112,27 @@ export function getReplaceablePreviewFileId(
   worktreeId: string,
   targetGroupId: string | undefined
 ): string | null {
+  // Main may answer with another window's tab and keep the preview; if not, its frame drops the record.
+  if (
+    isShownInAnotherWindow(
+      worktreeId,
+      runtimeEnvironmentIdUnlessTwin(state, worktreeId) ?? undefined
+    )
+  ) {
+    return null
+  }
+  return findReplaceablePreviewFile(state, worktreeId, targetGroupId)?.id ?? null
+}
+
+/** The preview main replaces for a new one, also while another window shows some of the workspace. */
+export function findReplaceablePreviewFile(
+  state: AppState,
+  worktreeId: string,
+  targetGroupId: string | undefined
+): OpenFile | undefined {
   // Why: callers resolve intent first, but this helper is shared by five open paths — keep it correct for a caller that doesn't.
   if (!areEditorPreviewTabsEnabled(state)) {
-    return null
+    return undefined
   }
   const previewTab = replaceablePreviewTab(
     state,
@@ -117,8 +141,8 @@ export function getReplaceablePreviewFileId(
     (tab) => isEditorTabContentType(tab.contentType)
   )
   return previewTab && !editorContentIsReferenced(state, previewTab.entityId, previewTab.id)
-    ? (state.openFiles.find((file) => file.id === previewTab.entityId)?.id ?? null)
-    : null
+    ? state.openFiles.find((file) => file.id === previewTab.entityId)
+    : undefined
 }
 
 export function removeEditorStateForReplacedPreview(

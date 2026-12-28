@@ -3,13 +3,13 @@
 // a change names). Every status count of an agent reads it through here, so it shows only the
 // reader's own work; lists and opening don't, and show everyone's.
 import { useMemo, useSyncExternalStore } from 'react'
-import type { BotRowLineChat } from '../../../shared/bots/bot-row-line'
+import type { BotRowLineChat } from '../../../shared/bots/sidebar/bot-row-line'
 import {
   botOthersWorkScope,
   botStatusWorkers,
   type BotOthersWork,
   type BotOthersWorkScope
-} from '../../../shared/bots/bot-others-work'
+} from '../../../shared/bots/sharing/bot-others-work'
 import { BOT_CHATS_OWN_MAX_IDS } from '../../../shared/rpc-contract/bots-params'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'

@@ -1,7 +1,11 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { ActivityRowButton } from '@/components/bots/ActivityRowButton'
-import { formatAgentToolPreviewLine } from '../../../../../../../shared/agent-status/presentation/agent-tool-preview'
+import { ActivityRowButton } from '@/components/bots/work/ActivityRowButton'
+import {
+  agentToolDisplayName,
+  agentToolPreviewInput,
+  formatAgentToolPreviewLine
+} from '../../../../../../../shared/agent-status/presentation/agent-tool-preview'
 import type { WorkflowRunAgent } from '../../../../../../../shared/agent-status/presentation/workflow-run-view'
 import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import { workflowAgentViewId } from '#shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
@@ -11,7 +15,10 @@ import { WorkerDockRowLine } from './WorkerDockRowLine'
 import { WorkerDockGrow } from './WorkerDockGrow'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerDockAgentFacts } from './worker-dock-agent-facts'
+import { formatContextTokenCount } from '#shared/native-chat/native-chat-context-usage-summary'
+import { sayNativeChatSubagentGroupWith } from '../../../subagents/native-chat-subagent-group-words-text'
 import { WORKFLOW_GLYPH, workflowStateWord } from './worker-dock-workflow-words'
+import { workerDockActivityInput, workerDockAgentLabel } from './worker-dock-activity-words'
 
 function agentTime(agent: WorkflowRunAgent, visible: boolean): React.ReactNode {
   if (agent.state === 'running' && agent.startedAt !== undefined) {
@@ -25,10 +32,13 @@ function agentTime(agent: WorkflowRunAgent, visible: boolean): React.ReactNode {
 /** One agent of a workflow run; opens its own transcript once it has one. */
 export function WorkerDockWorkflowAgentRow({
   agent,
+  phaseTitle,
   visible,
   onOpen
 }: {
   agent: WorkflowRunAgent
+  /** The phase it is listed under, which its row does not repeat. */
+  phaseTitle: string
   visible: boolean
   onOpen?: (agentId: string, opener: HTMLElement) => void
 }): React.JSX.Element {
@@ -45,16 +55,30 @@ export function WorkerDockWorkflowAgentRow({
           true
         )
       : ''
+  const tool = state === 'running' ? agentToolDisplayName(agent.toolName) : ''
+  const open =
+    agentId && onOpen
+      ? (event: React.MouseEvent<HTMLElement>) => onOpen(agentId, event.currentTarget)
+      : undefined
+  const fullInput =
+    state === 'running'
+      ? agentToolPreviewInput({ toolName: agent.toolName, toolInput: agent.activity }, false, true)
+      : ''
+  // Without a hover card nothing else says it whole.
+  const input = open ? workerDockActivityInput(agent.toolName, fullInput) : fullInput
+  const tokens =
+    agent.tokens && state !== 'queued'
+      ? sayNativeChatSubagentGroupWith(t)('tokens', {
+          value0: formatContextTokenCount(agent.tokens)
+        })
+      : ''
+  const title = workerDockAgentLabel(agent.label, phaseTitle)
   const ended =
     state !== 'running' && agent.durationMs !== undefined
       ? formatNativeChatDuration(agent.durationMs / 1000, t)
       : ''
   // The mark and a time say running, done or failed; every other state needs its word.
   const plain = time !== null && (state === 'running' || state === 'done' || state === 'failed')
-  const open =
-    agentId && onOpen
-      ? (event: React.MouseEvent<HTMLElement>) => onOpen(agentId, event.currentTarget)
-      : undefined
   return (
     <WorkerDockGrow as="li" data-worker-dock-workflow-agent={state}>
       <WorkerDockRowHoverCard
@@ -92,12 +116,28 @@ export function WorkerDockWorkflowAgentRow({
           nested={{ settled: state !== 'running' && state !== 'failed' }}
           title={
             <WorkerDockRowLine
-              title={agent.label}
-              detail={open && agent.error ? agent.error : activity}
+              title={title}
+              detail={
+                open && agent.error ? (
+                  agent.error
+                ) : tool || input ? (
+                  <>
+                    {tool}
+                    {input ? (
+                      <span className="font-mono text-2xs">
+                        {tool ? ' ' : null}
+                        {input}
+                      </span>
+                    ) : null}
+                  </>
+                ) : null
+              }
             />
           }
           meta={
             <>
+              {/* A wide row has room for what the hover card says. */}
+              {tokens ? <span className="@max-[30rem]/dock-row:hidden">{tokens} · </span> : null}
               {plain ? null : word}
               {!plain && time ? ' · ' : null}
               {time}

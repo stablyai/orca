@@ -71,21 +71,21 @@ describe('worker_done retry after a possibly delivered timeout', () => {
     if (!activeRunId) {
       throw new Error('expected a bound coordinator run')
     }
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
       handle === 'term_worker'
         ? WORKER_PANE_KEY
         : handle === 'term_coord'
           ? harness.coordinatorPaneKey
           : null
     )
-    const task = db.createTask({ spec: 'Report once' })
-    const started = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ spec: 'Report once' })
+    const started = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
       startOptions: {}
     })
-    db.prepareStartingWorkerAuthority({
+    db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: started.dispatch.id,
       handle: 'term_worker',
       paneKey: WORKER_PANE_KEY,
@@ -94,7 +94,7 @@ describe('worker_done retry after a possibly delivered timeout', () => {
       effects: [],
       setupState: 'not_applicable'
     })
-    db.markWorkerDispatchReady(started.dispatch.id)
+    db.workerDispatches.markWorkerDispatchReady(started.dispatch.id)
     const workerDone: RpcRequest = {
       id: 'rpc_worker_done',
       authToken: 'test-token',
@@ -151,23 +151,23 @@ describe('worker_done retry after a possibly delivered timeout', () => {
       }
     })
     expect(workerMessages()).toHaveLength(1)
-    expect(db.getTask(taskId)?.status).toBe('completed')
-    expect(db.getDispatchContextById(dispatchId)?.status).toBe('completed')
+    expect(db.tasks.getTask(taskId)?.status).toBe('completed')
+    expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('completed')
   })
 
   it('refuses, without writing again, a retry whose receipt was evicted at capacity', async () => {
     const { db, activeRunId, taskId, dispatchId, workerDone, dispatcher, workerMessages } =
       setupWorker()
-    const callerFingerprint = db.getOrCreateLocalMutationCallerFingerprint()
+    const callerFingerprint = db.mutationReceipts.getOrCreateLocalMutationCallerFingerprint()
     fillLedgerToOneFreeSlot(db)
 
     // The report takes the last slot and commits; its successful reply is lost.
     const original = await dispatcher.dispatch(workerDone)
     expect(original).toMatchObject({ ok: true })
     const originalMessageId = sentMessageId(original)
-    expect(db.getMutationReceipt(callerFingerprint, 'mutation_worker_done')?.state).toBe(
-      'completed'
-    )
+    expect(
+      db.mutationReceipts.getMutationReceipt(callerFingerprint, 'mutation_worker_done')?.state
+    ).toBe('completed')
 
     // A competing keyed mutation evicts the only completed receipt to make room.
     const competing = await dispatcher.dispatch({
@@ -179,7 +179,9 @@ describe('worker_done retry after a possibly delivered timeout', () => {
       orchestrationRequestId: 'mutation_competing'
     })
     expect(competing).toMatchObject({ ok: true })
-    expect(db.getMutationReceipt(callerFingerprint, 'mutation_worker_done')).toBeUndefined()
+    expect(
+      db.mutationReceipts.getMutationReceipt(callerFingerprint, 'mutation_worker_done')
+    ).toBeUndefined()
     const ledgerBeforeRetry = receiptCount(db)
 
     const retried = await dispatcher.dispatch({
@@ -195,9 +197,11 @@ describe('worker_done retry after a possibly delivered timeout', () => {
     const messages = workerMessages()
     expect(messages).toHaveLength(1)
     expect(messages[0]).toMatchObject({ id: originalMessageId, type: 'worker_done' })
-    expect(db.getTask(taskId)?.status).toBe('completed')
-    expect(db.getDispatchContextById(dispatchId)?.status).toBe('completed')
-    expect(db.getMutationReceipt(callerFingerprint, 'mutation_worker_done')).toBeUndefined()
+    expect(db.tasks.getTask(taskId)?.status).toBe('completed')
+    expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('completed')
+    expect(
+      db.mutationReceipts.getMutationReceipt(callerFingerprint, 'mutation_worker_done')
+    ).toBeUndefined()
     expect(receiptCount(db)).toBe(ledgerBeforeRetry)
   })
 })

@@ -14,11 +14,11 @@ import {
   distinctAskers,
   type AutomationTriggeredBy,
   type BotRequestAsker
-} from '../../../shared/bots/bot-acts-for'
-import { personSendsOf } from '../bot-typed-in-orca'
+} from '../../../shared/bots/access/bot-acts-for'
+import { personSendsOf } from '../turns/bot-typed-in-orca'
 import type { Bot } from '../../../shared/bot-types'
-import { isRootTurnRecord, isRootUserMessage, turnMessages } from '../bot-turn-messages'
-import { readTurnWindow } from '../bot-turn-window'
+import { isRootTurnRecord, isRootUserMessage, turnMessages } from '../turns/bot-turn-messages'
+import { readTurnWindow } from '../turns/bot-turn-window'
 
 /** The conversation a request came in, as Orca Cloud names it. */
 export type BotRequestConversation = {
@@ -61,6 +61,8 @@ export type BotActingTurn = {
   /** The owner typed every message this turn took at the host's own window: it acts for the owner,
    *  whomever its conversation acts for. */
   typedByOwner?: true
+  /** People typed every message this turn took, in Orca, as only a person's request needs. */
+  typedByPerson?: true
   /** A paired device Orca can't place as the owner typed a message this turn took: it never acts
    *  for the owner, though its conversation does (Home Chat, a chat the owner started). */
   typedByAnother?: true

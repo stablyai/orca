@@ -4,27 +4,26 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getIssueCommandFilePath, writeIssueCommand } from './issue-command-file'
+import {
+  getIssueCommandFilePath,
+  writeIssueCommand,
+  writeIssueCommandUnlessWslStopped
+} from './issue-command-file'
 
-const failure = vi.hoisted(() => ({ armWrite: false, armGitignoreWrite: false, repoRoot: '' }))
+const failure = vi.hoisted(() => ({ armWrite: false }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   const writeFile: typeof actual.writeFile = async (path, data, options) => {
-    if (failure.armWrite && String(path).includes('.orca-save-')) {
-      await actual.writeFile(path, 'half', options)
-      throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })
-    }
-    if (failure.armGitignoreWrite && dirname(String(path)) === failure.repoRoot) {
+    if (failure.armWrite && typeof path === 'string' && path.includes('.orca-save-')) {
       await actual.writeFile(path, 'half', options)
       throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })
     }
@@ -39,15 +38,25 @@ describe('issue-command atomic write', () => {
 
   beforeEach(() => {
     repoDir = mkdtempSync(join(tmpdir(), 'orca-issue-cmd-atomic-'))
-    failure.repoRoot = realpathSync.native(repoDir)
     writeFileSync(join(repoDir, '.gitignore'), '.orca\n', 'utf8')
     mkdirSync(join(repoDir, '.orca'))
   })
 
   afterEach(() => {
     failure.armWrite = false
-    failure.armGitignoreWrite = false
     rmSync(repoDir, { recursive: true, force: true })
+  })
+
+  it('keeps non-UTF-8 ignore patterns intact when appending the local command rule', async () => {
+    const gitignore = join(repoDir, '.gitignore')
+    writeFileSync(gitignore, Buffer.from('café.log', 'latin1'))
+
+    await writeIssueCommand(repoDir, 'echo example')
+
+    const actual = readFileSync(gitignore)
+    const expected = Buffer.from('café.log\n.orca\n', 'latin1')
+    expect(actual).toHaveLength(expected.length)
+    expect(actual.equals(expected)).toBe(true)
   })
 
   it('keeps the previous override and leaves no temp file when a write runs out of space', async () => {
@@ -58,6 +67,15 @@ describe('issue-command atomic write', () => {
 
     expect(readFileSync(commandPath(), 'utf8')).toBe('echo old\n')
     expect(readdirSync(join(repoDir, '.orca'))).toEqual(['issue-command'])
+  })
+
+  it('leaves the override cleared when a clear is sent while an older write is pending', async () => {
+    await Promise.all([
+      writeIssueCommandUnlessWslStopped(repoDir, 'echo typed', {}),
+      writeIssueCommandUnlessWslStopped(repoDir, '', {})
+    ])
+
+    expect(readdirSync(join(repoDir, '.orca'))).toEqual([])
   })
 
   it.skipIf(process.platform === 'win32')(

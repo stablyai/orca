@@ -1,6 +1,6 @@
 // Settings › Sharing at page width: Teammates over Copy link, with nobody, two teammates, or both.
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { botPackageName } from '../../../../../shared/bots/bot-share-status'
+import { botPackageName } from '../../../../../shared/bots/sharing/bot-share-status'
 import type { Bot } from '../../../../../shared/bot-types'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'

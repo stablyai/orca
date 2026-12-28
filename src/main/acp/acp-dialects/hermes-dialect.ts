@@ -2,6 +2,7 @@ import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
+import { hermesChildUpdate } from './hermes-child-sessions'
 import type { AcpCompactionReply, AcpDialect, AcpRequestPresentation } from './acp-dialect'
 
 const TOOL_TITLE = /^([a-z][a-z0-9_]*)(?::\s+([\s\S]+)|$)/u
@@ -105,6 +106,8 @@ function requestEndsWithPrompt(method: string, params: unknown): boolean {
 }
 
 export const HERMES_ACP_DIALECT: AcpDialect = {
+  // Opt into ACP RFD #1992 subagent_update events once Hermes ships them (NousResearch/hermes-agent#137380).
+  clientCapabilities: { subagents: {} },
   steerCommand: {
     receipt(text) {
       // Match Python's 80-code-point preview, including astral characters and line breaks.
@@ -121,6 +124,7 @@ export const HERMES_ACP_DIALECT: AcpDialect = {
   toolName: (update) => (update.title ? TOOL_TITLE.exec(update.title)?.[1] : undefined),
   // A signed-out prompt replies with this sentence, then fails with a generic admitted_turn_failed.
   notification: (method, params) =>
+    hermesChildUpdate(method, params) ??
     acpReplyNoticeFailure(method, params, NO_PROVIDER, { notSignedIn: true }),
   compactCommand: '/compress',
   // Orca's /compact runs /compress, and /reset would empty the session under the chat's transcript.

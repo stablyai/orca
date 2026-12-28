@@ -24,6 +24,8 @@ export type AgentConversationRow = {
   repo?: string
   hostId?: string
   paneKey: string
+  /** A terminal agent's handle, only while its terminal is live; old hosts omit it. */
+  terminalHandle?: string
   title: string | null
   lastAssistantMessage: string | null
   updatedAt: number

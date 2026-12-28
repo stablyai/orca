@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type CdpClientCommand = {
   id: number

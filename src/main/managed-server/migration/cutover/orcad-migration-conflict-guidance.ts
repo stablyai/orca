@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Name conflicting server-owned state and recovery steps; retries cannot resolve different copies. */
 const CONFLICT =
@@ -10,6 +10,12 @@ const UNOWNED_TERMINALS = /orcad_migration_linked_project_unowned_terminals:(.+)
 export function isBridgedTerminalLinkConflict(error: unknown): boolean {
   const message = errorMessage(error)
   return LINKED_PROJECT_TERMINALS.test(message) || UNOWNED_TERMINALS.test(message)
+}
+
+/** The folder the server already has as another project, when that is why it refused. */
+export function orcadMigrationConflictPath(error: unknown): string | undefined {
+  const match = CONFLICT.exec(errorMessage(error))
+  return match?.[1] === 'repository_path' ? match[2] : undefined
 }
 
 /** Exclude transient staged claims from permanent-conflict guidance. */

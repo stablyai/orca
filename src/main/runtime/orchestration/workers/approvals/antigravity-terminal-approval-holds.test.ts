@@ -74,13 +74,13 @@ function setupHarness(initialScreen: readonly string[] = COMMAND_PROMPT_A) {
 
   const database = new OrchestrationDb(':memory:')
   db = database
-  const run = database.createRun({
+  const run = database.runs.createRun({
     objective: 'agy approval test',
     coordinatorHandle: null,
     coordinatorPaneKey: null
   })
-  const task = database.createTask({ runId: run.id, spec: 'fetch endpoint' })
-  const dispatch = database.createDispatchContext({
+  const task = database.tasks.createTask({ runId: run.id, spec: 'fetch endpoint' })
+  const dispatch = database.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: HANDLE,
     assigneePaneKey: PANE,
@@ -203,7 +203,12 @@ describe('AntigravityTerminalApprovalHolds', () => {
         runtime: {
           getOrchestrationDb: () => h.database,
           notifyMessageArrived: () => {},
-          terminalWorkerApprovals: approvals
+          getLiveTerminalPaneKey: () => null,
+          getTerminalHandleForPaneKey: () => null,
+          parts: {
+            workers: { terminalWorkerApprovals: approvals },
+            registry: { getTerminalLivenessVerdict: () => null }
+          }
         },
         orchestrationCaller: undefined
       },

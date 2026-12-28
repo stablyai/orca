@@ -1,5 +1,5 @@
 import { BrowserWindow } from 'electron'
-import type { KeybindingFileSnapshot } from '../../shared/keybindings/types'
+import type { KeybindingFileSnapshot } from '#shared/keybindings/types'
 import { refreshGrabShortcutPolicies } from '../browser/guest-lifecycle/input/shortcuts/browser-guest-grab-shortcuts'
 import { rebuildAppMenu } from '../menu/register-app-menu'
 

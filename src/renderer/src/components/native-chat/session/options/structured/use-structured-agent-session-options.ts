@@ -26,7 +26,7 @@ import {
   useNativeChatCliUpdate
 } from '../../../host-access/native-chat-cli-update'
 import { useStructuredAgentSessionOptionState } from './use-structured-agent-session-option-state'
-import { agentSessionWriteFailureText } from '../../../messages/notices/agent-session-write-notice-text'
+import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
   flushStructuredSessionSelectionOptions,
   holdStructuredAgentSessionLaunchOption
@@ -108,6 +108,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     target,
     optionCatalog,
     enabled: args.isVisible,
+    transportEnabled,
     // A resumed conversation may keep its own model, so only a new one runs the listed default.
     newLaunch,
     ...(launch?.worktree ? { worktree: launch.worktree } : {}),
@@ -200,13 +201,14 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     [setOption, optionSnapshot, demandModelCatalog, checkCliUpdate, writer, surfaceCliUpdate]
   )
 
-  const steerInterrupts =
-    transportEnabled &&
-    structuredAgentSteerInterrupts(
-      hostAgent,
-      support?.fence === fence ? support.steering : undefined
-    )
-  const fullSessionSupport = { ...sessionSupport, steerInterrupts }
+  const agentSteerInterrupts = structuredAgentSteerInterrupts(
+    hostAgent,
+    support?.fence === fence ? support.steering : undefined
+  )
+  const fullSessionSupport = {
+    ...sessionSupport,
+    steerInterrupts: transportEnabled && agentSteerInterrupts
+  }
   return {
     conversationCommands: support?.commands,
     compactInstructions: support?.compactInstructions === true,
@@ -220,6 +222,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     /** Absent from a host that predates it, and until the options read answers. */
     ...fullSessionSupport,
     sessionSupport: fullSessionSupport,
+    /** Known before the chat is live, for a send held until it is. */
+    agentSteerInterrupts,
     /** Undefined until this fence's options read answers. */
     rewind: support?.fence === fence ? support.rewind : undefined,
     /** Undefined until this fence's options read answers, or from a host that predates forks. */

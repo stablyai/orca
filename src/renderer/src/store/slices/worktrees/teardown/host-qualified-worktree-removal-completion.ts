@@ -15,8 +15,6 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import { isEphemeralVmRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-host/execution-host'
-import { getManagedOrcadSshTargetId } from '../../../../../../shared/execution-host/managed-orcad-execution-host'
 import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
@@ -124,7 +122,6 @@ export async function capturePairedRemoval(
     if (
       host &&
       !isEphemeralVmRuntimeEnvironment(host) &&
-      !isRuntimeOwnedSshTargetId(getManagedOrcadSshTargetId(host)) &&
       !state.ephemeralVmRuntimesByWorkspaceId[worktreeId]
     ) {
       return []
@@ -189,7 +186,7 @@ export function captureRemovalCheckout(
   return { worktreeId, worktreeBeforeRemoval: original, instanceChanged, allowsBranchDelete }
 }
 
-// The old VM still needs cleanup when a new pairing owns the same workspace ID.
+// A new pairing can own the same workspace ID, so only the deleted host row and its VM record are settled.
 export async function completeSameIdHostScopedRemoval(args: {
   set: AppStoreSet
   get: AppStoreGet
@@ -214,6 +211,7 @@ export async function completeSameIdHostScopedRemoval(args: {
   }
   const runtimeCleanup = await cleanupEphemeralVmRuntimesForDeleted({
     paired: args.paired,
+    deletedWorkspace: { workspaceId: worktreeId, desktopWorktrees: get().allWorktrees },
     hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: requiredExecutionHostId }]
   })
   await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)

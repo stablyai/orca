@@ -1,12 +1,9 @@
-import {
-  MAIN_WINDOW_KEY,
-  type WindowOwnershipView
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceSessionEntriesPatch } from '../../../shared/workspace-session/workspace-session-entries-patch'
+import { MAIN_WINDOW_KEY, type WindowOwnershipView } from '#shared/window-ownership/window-claims'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import { CloseIntentProvenanceTracker } from './window-view-close-intent-provenance'
 import {
   resolveSessionWriteOwnerGate,

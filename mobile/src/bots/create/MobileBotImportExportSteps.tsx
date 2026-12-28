@@ -12,7 +12,7 @@ import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { getRuntimePathBasename } from '../../../../src/shared/file-access/cross-platform-path'
-import { BOT_IMPORT_EXPORT_PROMPT } from '../../../../src/shared/bots/bot-import'
+import { BOT_IMPORT_EXPORT_PROMPT } from '../../../../src/shared/bots/create/bot-import'
 import type { HostFolder } from '../../host-folders/HostFolderBrowserPage'
 
 export function MobileBotImportExportSteps(props: {

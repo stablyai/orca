@@ -6,8 +6,8 @@ import type { OrchestrationCliCommand } from '../../workers/launch/orchestration
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
-import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
-import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
+import type { BotItemReportFact } from '../../../../../shared/bots/items/bot-item-report-hint'
+import type { BotItemOwner } from '../../../../../shared/bots/items/bot-item-owner'
 import type { EscalationRetryConditions } from '../notifications/mail-pointer-repoint-scheduler'
 /** What the structured mailbox lane needs from a chat host: ordinary sends, and reads of what became of them. */
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -69,6 +69,8 @@ export type StructuredMailboxPointerHost = {
   mailHeld?: StructuredMailOwner['mailHeld']
   /** The chat's agent is running, not still starting. */
   agentReady?: (sessionId: string) => boolean
+  /** The operation id of the send its running agent was started for. */
+  agentStartedFor?: (sessionId: string) => string | undefined
   /** Restored mail may go to this chat now: its agent runs, or recovery may start it. */
   takesRestoredMail?: (sessionId: string, mailboxHandle: string) => boolean
   /** No agent runs in this chat and Orca removed its workspace: mail can never start it. */
@@ -119,13 +121,15 @@ export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationM
   /** Why no chat resolves a mailbox; read from the database unless a test supplies it. */
   unresolvedCustody?: (mailboxHandle: string) => 'elsewhere' | 'unverifiable'
   /** The CLI name the recipient runs, for the reply line and the oversized-message pointer. */
-  getCliCommand: () => OrchestrationCliCommand
+  getCliCommand: (sessionId: string) => OrchestrationCliCommand
   /** What a chat's mail offers in place of `[Reply:]`; a finished report's follow-up unless the runtime says. */
   replyFollowUp?: StructuredMailFollowUp
   /** The item a finished worker's report names, read at each delivery. */
   reportItem?: StructuredMailReportItem
   /** The owning bot of Orca-authored item mail, read at each delivery. */
   itemOwner?: StructuredMailItemOwner
+  /** Where the reading chat says its work stands; the general rule unless the runtime says. */
+  statusRule?: (sessionId: string) => string
   /** The chat's bound conversation and whether its answer to this mail lands there; null if unbound. */
   conversationPlace?: (sessionId: string, from: AgentMessageSource) => ChatMailPlace | null
   /** What Orca calls a sender now, snapshotted onto the message; null when it has no name. */

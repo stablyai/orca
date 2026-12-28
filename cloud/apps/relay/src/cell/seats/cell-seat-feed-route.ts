@@ -43,9 +43,13 @@ export function registerCellSeatFeedRoute<E extends Env>(
     if (!bearer || !(await input.verifyRegionalRehomeToken(bearer))) {
       return context.json({ error: 'invalid_token' }, 401)
     }
-    if (context.req.query('reserver') === '1') input.onReserverPoll?.()
+    if (context.req.query('reserver') === '1') {
+      input.onReserverPoll?.()
+    }
     const cursor = parseCellSeatCursor(context.req.query('since'))
-    if (cursor === 'invalid') return context.json({ error: 'invalid_request' }, 400)
+    if (cursor === 'invalid') {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     const sinceSeq =
       cursor !== null && cursor.incarnation === input.cellIncarnation ? cursor.seq : null
     const { seats, ...page } = input.seatFeed(sinceSeq)

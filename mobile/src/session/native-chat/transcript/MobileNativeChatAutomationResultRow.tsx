@@ -2,7 +2,7 @@ import { Text } from 'react-native'
 import {
   AUTOMATION_RESULT_NOTE_COPY as COPY,
   type AutomationResultNote
-} from '../../../../../src/shared/bots/bot-automation-result-note'
+} from '../../../../../src/shared/bots/automations/bot-automation-result-note'
 import type { AutomationRowMark } from '../../../../../src/shared/automations/automation-chat-row'
 import { sayAutomationRunEnglish as say } from '../../../../../src/shared/automations/automation-run-row-words'
 import { MobileNativeChatMarkdown } from './message-content/MobileNativeChatMarkdown'

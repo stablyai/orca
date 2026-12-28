@@ -7,6 +7,7 @@ import type { TabBarItem } from './model/tab-bar-item-model'
 import { useTabBarRuntimeModel } from './model/use-tab-bar-runtime-model'
 import { useTabBarCreateMenuShell } from './create-menu/use-tab-bar-create-menu-shell'
 import { useTabBarItemProjection } from './model/use-tab-bar-item-projection'
+import { TabStripTooltipProvider } from './strip/TabStripTooltipProvider'
 import { renderTabBarSurface } from './strip/tab-bar-surface'
 import { useTabBarItemActions } from './model/use-tab-bar-item-actions'
 import { useActiveClientHostedBrowserRowId } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
@@ -16,8 +17,8 @@ import {
   useBotGroupForWorkspace,
   useHostlessChatsAreLocal,
   useWorkspaceAgents
-} from '../bots/bot-workspace'
-import { homeBotLookupFor } from '../bots/bot-home-tab-order'
+} from '@/lib/bots/workspaces/bot-workspace'
+import { homeBotLookupFor } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import {
   useSharedBotHostShells,
   useSharedBotOwnerAgents
@@ -27,11 +28,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useTabStripScrollMemory } from './strip/tab-strip-scroll-memory'
 import type { ClientHostedBrowserRow } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
 import { buildTabDropIndicators } from './model/tab-bar-item-model'
-import {
-  findPinnedHomeTabId,
-  stripSortableIdsWithoutPinnedHome,
-  withPinnedHomeFirst
-} from './model/pinned-home-tab'
+import { findPinnedHomeTabId, stripSortableIdsWithoutPinnedHome } from './model/pinned-home-tab'
+import { withPinnedHomeFirst } from '@/lib/workspace/tabs/order/pinned-home-order'
 import { resolveRenderedTabStrip } from './strip/rendered-tab-strip'
 import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
 
@@ -181,7 +179,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     end: tabStripNavigation.tabStripOverflowState.canScrollEnd
   })
 
-  return renderTabBarSurface(
+  const surface = renderTabBarSurface(
     {
       props,
       runtime,
@@ -206,6 +204,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     },
     t
   )
+  return <TabStripTooltipProvider>{surface}</TabStripTooltipProvider>
 }
 
 export default React.memo(TabBarInner)

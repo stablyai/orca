@@ -1,118 +1,53 @@
+import { useShallow } from '@/store/shallow'
 import { useProjectGroupSetup } from './workspace-setup/use-project-group-setup'
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
-import type { DerivedComposerStateInput } from './composer-target-input-contracts'
-
-import { useMemo } from 'react'
-import {
-  normalizeSparseDirectoryLines,
-  sparseDirectoriesMatch
-} from '../../../../shared/worktree/creation/sparse-directory-paths'
+import type { ComposerGroups } from './composer-groups'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { createWorktreePathsSelector } from '@/store/workspaces/catalog/worktree-list-projections'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { useMemo, useState } from 'react'
 import {
   parseGitHubIssueOrPRNumber,
   parseGitHubIssueOrPRLink
 } from '../../../../shared/github/repositories/links'
-import { normalizeGitHubLinkQuery } from '../../../../shared/new-workspace/github-links'
 import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
-import { getWorkspaceSourceProvider } from '../../../../shared/new-workspace/workspace-source'
-import {
-  canUseIssueCommandForLinkedItemProvider,
-  getWorkspaceSeedName,
-  DEFAULT_ISSUE_COMMAND_TEMPLATE,
-  renderIssueCommandTemplate
-} from '@/lib/workspace/creation/new-workspace'
+import { getWorkspaceSeedName } from '@/lib/workspace/creation/new-workspace'
 import { getSetupConfig } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
-import type { SparsePreset } from '../../../../shared/worktree/create-types'
 import { useRetiredWorktreeNames } from '@/hooks/composer-state/workspace-identity/useRetiredWorktreeNames'
 import { getSuggestedCreatureName } from '@/lib/workspace/creation/worktree-name-suggestions'
-import { useTranslate } from '@/i18n/use-translate'
-const EMPTY_SPARSE_PRESETS: SparsePreset[] = []
 
-export function useDerivedComposerState(input: DerivedComposerStateInput) {
-  const t = useTranslate()
-  const {
-    selectedProjectGroup,
-    isProjectGroupTarget,
-    agentPrompt,
-    checkedHooksContextKey,
-    enableIssueAutomation,
-    hasLoadedIssueCommand,
-    issueCommandTemplate,
-    linkDebouncedQuery,
-    linkDirectItem,
-    linkItems,
-    linkedIssue,
-    linkedPR,
-    linkedWorkItem,
-    name,
-    repoId,
-    selectedRepo,
-    selectedRepoHookContextKey,
-    selectedRepoIsGit,
-    selectedRepoSlug,
-    setupDecision,
-    sparseDirectories,
-    sparseEnabled,
-    sparsePresetsByRepo,
-    sparseSelectedPresetId,
-    worktreesByRepo,
-    yamlHooks
-  } = input
+const NO_PATHS: Record<string, readonly string[]> = {}
 
-  const groupSetup = useProjectGroupSetup(isProjectGroupTarget ? selectedProjectGroup : null)
+export function useDerivedComposerState(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'initialTargetState'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'selectedRepoSlug'
+    | 'setupHookCheck'
+  >
+) {
+  const { initialChoices, initialProjectGroupId } = groups.composerTargetStore
+  const { selectedProjectGroup } = groups.initialTargetState
+  const { isProjectGroupTarget, repoId, selectedRepo, selectedRepoHookContextKey } =
+    groups.runtimeTargetSelection
+  const { name } = groups.sourceContextState
+  const { linkedGitLabMR, linkedIssue, linkedPR } = groups.workspaceIdentityState
+  const { setupDecision } = groups.asyncComposerState
+  const { selectedRepoSlug } = groups
+  const { checkedHooksContextKey, yamlHooks } = groups.setupHookCheck
 
-  const sparsePresetsForRepo = sparsePresetsByRepo[repoId]
-
-  const sparsePresets = sparsePresetsForRepo ?? EMPTY_SPARSE_PRESETS
-
-  const normalizedSparseDirectories = useMemo(
-    () => normalizeSparseDirectoryLines(sparseDirectories),
-    [sparseDirectories]
+  const groupSetup = useProjectGroupSetup(
+    groups.composerTargetStore.preparingWorkspace && isProjectGroupTarget
+      ? selectedProjectGroup
+      : null,
+    selectedProjectGroup?.id === initialProjectGroupId ? initialChoices?.setupDecision : undefined
   )
-
-  // Edited directory selections become Custom; retain preset attribution only while paths still match.
-  const effectivePresetId = useMemo(() => {
-    if (!sparseSelectedPresetId) {
-      return null
-    }
-    const selected = sparsePresets.find((preset) => preset.id === sparseSelectedPresetId)
-    if (!selected) {
-      return null
-    }
-    return sparseDirectoriesMatch(selected.directories, normalizedSparseDirectories)
-      ? selected.id
-      : null
-  }, [normalizedSparseDirectories, sparsePresets, sparseSelectedPresetId])
-
-  const sparseError = useMemo(() => {
-    if (!sparseEnabled) {
-      return null
-    }
-    if (!selectedRepoIsGit) {
-      return null
-    }
-    if (selectedRepo?.connectionId) {
-      return t(
-        'auto.hooks.useComposerState.sparseError.localReposOnly',
-        'Sparse checkout is only supported for local repos right now.'
-      )
-    }
-    if (normalizedSparseDirectories.length === 0) {
-      return t(
-        'auto.hooks.useComposerState.sparseError.emptyDirectories',
-        'Enter at least one repo-relative directory.'
-      )
-    }
-    if (
-      normalizedSparseDirectories.some((entry) => entry === '.' || entry.split('/').includes('..'))
-    ) {
-      return t(
-        'auto.hooks.useComposerState.sparseError.invalidDirectories',
-        'Use repo-relative directories, not root or parent paths.'
-      )
-    }
-    return null
-  }, [normalizedSparseDirectories, selectedRepo?.connectionId, selectedRepoIsGit, sparseEnabled, t])
 
   const parsedLinkedIssueNumber = useMemo(
     () => (linkedIssue.trim() ? parseGitHubIssueOrPRNumber(linkedIssue) : null),
@@ -163,121 +98,54 @@ export function useDerivedComposerState(input: DerivedComposerStateInput) {
     setupSupport !== 'unsupported',
     isSetupCheckPending
   )
-  const linkedWorkItemProvider = linkedWorkItem ? getWorkspaceSourceProvider(linkedWorkItem) : null
 
   // Blank unseeded names need globally unique creature names; exclude retired paths too.
-  const retiredNamesRefreshKey = useMemo(
-    () =>
-      (worktreesByRepo[repoId] ?? [])
-        .map((worktree) => worktree.path)
-        .sort()
-        .join('\0'),
-    [repoId, worktreesByRepo]
+  const [selectPaths] = useState(createWorktreePathsSelector)
+  const usedPaths = useAppStoreFieldsWhen(
+    groups.composerTargetStore.preparingWorkspace,
+    ['worktreesByRepo'],
+    useShallow((state) => selectPaths(selectWorktreesByRepo(state))),
+    NO_PATHS
   )
-
-  const retiredWorktreeNames = useRetiredWorktreeNames(repoId, retiredNamesRefreshKey)
-
+  const retiredWorktreeNames = useRetiredWorktreeNames(
+    groups.composerTargetStore.preparingWorkspace ? repoId : null,
+    usedPaths[repoId]
+  )
   const fallbackCreatureName = useMemo(
-    () => getSuggestedCreatureName(worktreesByRepo, undefined, retiredWorktreeNames),
-    [worktreesByRepo, retiredWorktreeNames]
+    () =>
+      getSuggestedCreatureName(
+        {
+          used: Object.values(usedPaths).flatMap((paths) => paths.map((path) => ({ path })))
+        },
+        undefined,
+        retiredWorktreeNames
+      ),
+    [usedPaths, retiredWorktreeNames]
   )
 
   const workspaceSeedName = useMemo(
     () =>
       getWorkspaceSeedName({
         explicitName: name,
-        prompt: agentPrompt,
         linkedIssueNumber: parsedLinkedIssueNumber,
         linkedPR,
+        linkedGitLabMR,
         fallbackName: fallbackCreatureName
       }),
-    [agentPrompt, fallbackCreatureName, linkedPR, name, parsedLinkedIssueNumber]
+    [fallbackCreatureName, linkedGitLabMR, linkedPR, name, parsedLinkedIssueNumber]
   )
-
-  // Why: Jira/Linear use sentinel numbers that are invalid in legacy {{issue}} templates.
-  const shouldApplyLinkedOnlyTemplate =
-    enableIssueAutomation &&
-    !agentPrompt.trim() &&
-    Boolean(linkedWorkItem) &&
-    hasLoadedIssueCommand &&
-    canUseIssueCommandForLinkedItemProvider(linkedWorkItemProvider)
-
-  const linkedOnlyTemplatePrompt = useMemo(() => {
-    if (!shouldApplyLinkedOnlyTemplate || !linkedWorkItem) {
-      return ''
-    }
-    const template = issueCommandTemplate.trim() || DEFAULT_ISSUE_COMMAND_TEMPLATE
-    return renderIssueCommandTemplate(template, {
-      issueNumber: linkedWorkItem.type === 'issue' ? linkedWorkItem.number : null,
-      artifactUrl: linkedWorkItem.url
-    })
-  }, [issueCommandTemplate, linkedWorkItem, shouldApplyLinkedOnlyTemplate])
-
-  const normalizedLinkQuery = useMemo(
-    () => normalizeGitHubLinkQuery(linkDebouncedQuery),
-    [linkDebouncedQuery]
-  )
-
-  const filteredLinkItems = useMemo(() => {
-    if (normalizedLinkQuery.tooLarge) {
-      return []
-    }
-    if (normalizedLinkQuery.directNumber !== null) {
-      return linkDirectItem ? [linkDirectItem] : []
-    }
-
-    const query = normalizedLinkQuery.query.trim().toLowerCase()
-    if (!query) {
-      return linkItems
-    }
-
-    return linkItems.filter((item) => {
-      const text = [
-        item.type,
-        item.number,
-        item.title,
-        item.author ?? '',
-        item.labels.join(' '),
-        item.branchName ?? '',
-        item.baseRefName ?? ''
-      ]
-        .join(' ')
-        .toLowerCase()
-      return text.includes(query)
-    })
-  }, [
-    linkDirectItem,
-    linkItems,
-    normalizedLinkQuery.directNumber,
-    normalizedLinkQuery.query,
-    normalizedLinkQuery.tooLarge
-  ])
 
   return {
     groupSetup,
-    sparsePresetsForRepo,
-    sparsePresets,
-    normalizedSparseDirectories,
-    effectivePresetId,
-    sparseError,
     parsedLinkedIssueNumber,
     effectiveLinkedPR,
-    currentYamlHooks,
     setupConfig,
     setupSupport,
     setupPolicy,
-    linkedWorkItemProvider,
     requiresExplicitSetupChoice,
     resolvedSetupDecision,
-    isSetupCheckPending,
     shouldWaitForSetupCheck,
-    retiredNamesRefreshKey,
-    retiredWorktreeNames,
     fallbackCreatureName,
-    workspaceSeedName,
-    shouldApplyLinkedOnlyTemplate,
-    linkedOnlyTemplatePrompt,
-    normalizedLinkQuery,
-    filteredLinkItems
+    workspaceSeedName
   }
 }

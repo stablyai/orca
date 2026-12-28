@@ -8,6 +8,11 @@ import {
   buildRetractedMirroredTabSweepPatch
 } from '../agent-status/agent-status-primitives'
 import { collectCollidingRetractionPaneKeys } from '../agent-status/retraction-pane-ownership'
+import {
+  buildClosedMirrorSessionRecordsPatch,
+  endedMirrorTabIds
+} from '../agent-status/closed-mirror-session-records'
+import { closedHostTabIds } from '../../hosted-terminals/recovery/surfaces/web-session-terminal-orphan-recovery-surface-index'
 import { replacePendingBrowserActivity } from './frame-drawn-browser-activity'
 import { adoptFrameDrawnClientHostedBrowserHandles } from './frame-drawn-desktop-browser-handles'
 import { buildFrameDrawnWorkspaceFollowPatch } from './frame-drawn-workspace-follow'
@@ -70,7 +75,7 @@ export function buildFrameDrawnWorkspaceStatusPatch(
 
   const retractionPaneKeys = collectCollidingRetractionPaneKeys(
     state,
-    retractedTabIds,
+    [...retractedTabIds, ...endedMirrorTabIds(state, snapshot)],
     environmentId,
     worktreeId,
     batchContext
@@ -111,6 +116,18 @@ export function buildFrameDrawnWorkspaceStatusPatch(
         retractionPaneKeys,
         batchContext
       )
+  // Nothing confirms an omission here, so only the host's closed record retires a mirror's records.
+  const closedTabIds = new Set([...closedHostTabIds(snapshot)].map(toWebTerminalSurfaceTabId))
+  const sessionRecordsPatch = removalFrame
+    ? null
+    : buildClosedMirrorSessionRecordsPatch(
+        state,
+        agentStatusPatch,
+        sweepTabsByWorktree,
+        snapshot,
+        retractedTabIds.filter((tabId) => closedTabIds.has(tabId)),
+        retractionPaneKeys
+      )
   const remirroredClosedTabLiftPatch = buildRemirroredClosedTabMarkerLiftPatch(
     retractedTabSweepPatch?.recentlyClosedAgentStatusTabIds ??
       state.recentlyClosedAgentStatusTabIds,
@@ -142,6 +159,7 @@ export function buildFrameDrawnWorkspaceStatusPatch(
     ),
     ...agentStatusPatch,
     ...retractedTabSweepPatch,
+    ...sessionRecordsPatch,
     ...remirroredClosedTabLiftPatch,
     ...(nextUnreadTerminalTabs !== state.unreadTerminalTabs
       ? { unreadTerminalTabs: nextUnreadTerminalTabs }

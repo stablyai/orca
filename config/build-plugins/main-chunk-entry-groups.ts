@@ -119,6 +119,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}yaml`, priority: 66.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-page-parser`, priority: 66.25 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 66 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-login-shell`, priority: 65.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-watchdog`, priority: 65 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`, priority: 63.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`, priority: 63.25 },
@@ -212,11 +213,14 @@ export const ZOD_ISOLATED_WORKER_ENTRY_NAMES = [
   'journal-sql-reader-entry'
 ] as const
 
-export type ModuleInfoLookup = (id: string) => Rollup.ModuleInfo | null
+export type MainChunkModule = Pick<
+  Rollup.ModuleInfo,
+  'isEntry' | 'importedIds' | 'dynamicallyImportedIds' | 'importers'
+>
 
 export function collectReachableModules(
   startIds: Iterable<string>,
-  getModuleInfo: ModuleInfoLookup,
+  getModuleInfo: (id: string) => MainChunkModule | null,
   includeDynamic: boolean
 ): Set<string> {
   const visited = new Set<string>()
@@ -228,9 +232,10 @@ export function collectReachableModules(
       continue
     }
     visited.add(id)
-    const deps = includeDynamic
-      ? [...info.importedIds, ...info.dynamicallyImportedIds]
-      : info.importedIds
+    const deps =
+      includeDynamic && info.dynamicallyImportedIds.length > 0
+        ? [...info.importedIds, ...info.dynamicallyImportedIds]
+        : info.importedIds
     for (const dep of deps) {
       if (!visited.has(dep)) {
         stack.push(dep)

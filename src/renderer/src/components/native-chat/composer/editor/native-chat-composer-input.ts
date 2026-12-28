@@ -1,3 +1,4 @@
+import type { LinkedPromptSource } from '@/lib/workspace/creation/linked-prompt-source'
 import type { AttachmentPoint } from './native-chat-prompt-text-position'
 import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
 import {
@@ -23,7 +24,8 @@ export type AttachmentInsertion = {
   focusIfUnchanged: () => void
   besideText: (insert: () => void) => void
   reserve: () => AttachmentInsertion
-  insert: (paths: string[], placements?: AttachmentInsertion[]) => boolean
+  /** `staged`: the files upload on send, so their references stay exact with text against them. */
+  insert: (paths: string[], placements?: AttachmentInsertion[], staged?: boolean) => boolean
   image: (id: string) => boolean
 }
 
@@ -38,8 +40,9 @@ export type NativeChatComposerInput = Pick<
   | 'select'
   | 'setSelectionRange'
 > & {
-  /** Follows a surviving character through edits; null means it was replaced or deleted. */
+  positionFileDrop?: (event: DragEvent, cursor?: HTMLElement) => HTMLElement | undefined
   captureInsertion?: () => AttachmentInsertion | undefined
+  /** Follows a surviving character through edits; null means it was replaced or deleted. */
   trackTextPosition?: (offset: number, onChange: (offset: number | null) => void) => () => void
   insertAgentReferences?: (references: OrchestrationAgentReference[]) => void
   contains?: (node: Node | null) => boolean
@@ -62,7 +65,7 @@ export type NativeChatComposerInput = Pick<
   /** Deletes every chip of one image, as when its thumbnail goes. */
   removeImageReferences?: (attachmentId: string) => void
   /** Inserts each file at the caret as a pill; its text stays the `@path` reference. */
-  insertFileReferences?: (paths: string[]) => void
+  insertFileReferences?: (paths: string[], staged?: boolean) => void
   /** One user paste transaction; ordinary history retains the replaced rich selection. */
   stagePastedText?: (token: string) => void
   /** One undo step; false, changing nothing, when a range would cut into a pill. */
@@ -87,6 +90,9 @@ export type NativeChatPromptEditorProps = Omit<
   /** This chat opens side chats: `/btw ` and `/side ` become the side-chat pill. */
   sideChat?: boolean
   markdownShortcuts?: boolean
+  /** The issue or PR a page's task is linked to, shown as a pill where the task names it. */
+  linkedSource?: LinkedPromptSource | null
+  onUnlinkSource?: () => void
   onChange: (input: NativeChatComposerInput) => void
   onSelect: (input: NativeChatComposerInput) => void
 }
@@ -168,22 +174,15 @@ export function applyNativeChatMention(
     return { draft: text, caret: at }
   }
   // A file goes in as its plain `@path`; a member's token through the editor.
-  const result = replaceMentionRange(text, start, at, token ?? formatNativeChatFileReference(path))
+  const result = replaceMentionRange(
+    text,
+    start,
+    at,
+    token ?? formatNativeChatFileReference(path),
+    path
+  )
   if (token && result.draft !== text) {
-    insertMentionToken(input, text, start, at, token, agent)
+    input?.insertMention?.(start, result.replacedEnd, token, agent, mentionLead(text, start))
   }
   return result
-}
-
-function insertMentionToken(
-  input: NativeChatComposerInput | null,
-  text: string,
-  from: number,
-  to: number,
-  token: string,
-  agent?: OrchestrationAgentReference
-): void {
-  // The draft swallows one space after the caret, as the inserted token brings one.
-  const end = text.startsWith(' ', to) ? to + 1 : to
-  input?.insertMention?.(from, end, token, agent, mentionLead(text, from))
 }

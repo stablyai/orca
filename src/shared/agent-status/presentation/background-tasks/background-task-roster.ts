@@ -141,21 +141,6 @@ export function backgroundTaskStateReason(state: RunState, say: BackgroundTaskSa
   }
 }
 
-export function backgroundTaskGroupLabel(kind: TaskKind, say: BackgroundTaskSay): string {
-  switch (kind) {
-    case 'agent':
-      return say('groupAgents')
-    case 'command':
-      return say('groupShell')
-    case 'monitor':
-      return say('groupMonitors')
-    case 'workflow':
-      return say('groupWorkflows')
-    case 'unknown':
-      return say('groupTasks')
-  }
-}
-
 /** Only explicit false withholds Stop for compatibility; unsupported targets otherwise silently resolve to an empty cancellation list. */
 export function backgroundTaskRowStopId(
   row: AgentChildRowModel,

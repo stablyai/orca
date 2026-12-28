@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   composeWorktreeHostIdentity,
   hostWorktreeTarget
-} from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import {
   closeTestStores,
   createStore,
@@ -23,7 +23,7 @@ import {
   unifiedTab
 } from '../../__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
-import { wslMoveDesktopRewriteContext } from '../desktop-state/wsl-move-desktop-rewrite'
+import { wslMoveDesktopRewriteContext } from '../desktop-state/wsl-move-rewrite-step'
 import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-move-desktop-rewrite-stores'
 import { applyWslMoveHostSessionSeed } from '../desktop-state/wsl-move-main-rewrite-stores'
 import { wslMoveRewriteScope } from '../desktop-state/wsl-move-rewrite-scope'
@@ -79,8 +79,12 @@ function seededSession(store: ReturnType<typeof createStore>, manifest: OrcadMig
   applyWslMoveHostSessionSeed(
     {
       getWorkspaceSession: (hostId) => (hostId === 'local' ? store.getWorkspaceSession() : seeded),
-      setWorkspaceSession: (next) => {
-        seeded = next
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next) => {
+            seeded = next
+          }
+        }
       }
     },
     cutover,
@@ -271,7 +275,7 @@ describe('unsaved texts of one file under two spellings of its folder', () => {
     ['listed spelling saved first', [listed, saved]],
     ['listed spelling saved last', [saved, listed]]
   ])('shows the listed one on the host and keeps the other, %s', (_order, owners) => {
-    const files = {
+    const files: Record<string, ReturnType<typeof file>[]> = {
       [listed]: [file(listed, 'on screen')],
       [saved]: [file(saved, 'older')]
     }

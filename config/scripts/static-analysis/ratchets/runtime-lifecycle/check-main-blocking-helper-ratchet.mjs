@@ -24,7 +24,7 @@ export function collectDirectBlockingSites(sources) {
   for (const [file, contents] of sources) {
     const text = eventLoopSourceText(sources, file)
     const calls = direct.couldMatch(file, contents, text)
-    if (!calls && !text.loadsSqlite) {
+    if (!calls && !text.mayCallSqlite) {
       continue
     }
     const { uses, sqliteCallSites } = eventLoopSourceFacts(sources, file)

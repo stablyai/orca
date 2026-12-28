@@ -1,5 +1,4 @@
-import type { QuickSubmitPreparationInput } from './quick-submit-input-contract'
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
@@ -21,34 +20,40 @@ import { resolveParentBranchBase } from '../workspace-start-point/parent-branch-
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
 
-export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
+export function useQuickSubmitPreparation(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'setupHookCheck'
+    | 'derivedComposerState'
+    | 'quickSubmitSourcePreparation'
+  >
+) {
+  const { enableIssueAutomation, isSubmissionCancelled, settings } = groups.composerTargetStore
   const {
-    branchAutoNameRef,
-    branchIntent,
-    branchNameOverridePreservesNameEdits,
-    checkedHooksContextKey,
-    commitHookCheckIfCurrent,
-    enableIssueAutomation,
-    isSubmissionCancelled,
-    loadHookCheckForRepo,
-    name,
-    note,
-    parentBranchPrefill,
-    prepareQuickSubmitSource,
     repoId,
-    resolvedSetupDecision,
     selectedRepo,
     selectedRepoExecutionHostId,
     selectedRepoHookContextKey,
-    selectedRepoIsGit,
-    revealSetupChoice,
-    settings,
-    setupConfig,
-    setupSupport,
-    setupDecision,
-    setupPolicy,
-    smartNameMode
-  } = input
+    selectedRepoIsGit
+  } = groups.runtimeTargetSelection
+  const { name, note } = groups.sourceContextState
+  const {
+    branchIntent,
+    branchListNamesBranch,
+    branchNameOverridePreservesNameEdits,
+    parentBranchPrefill
+  } = groups.workspaceIdentityState
+  const { branchAutoNameRef, revealSetupChoice, setupDecision } = groups.asyncComposerState
+  const { checkedHooksContextKey, commitHookCheckIfCurrent, loadHookCheckForRepo } =
+    groups.setupHookCheck
+  const { resolvedSetupDecision, setupConfig, setupSupport, setupPolicy } =
+    groups.derivedComposerState
+  const { prepareQuickSubmitSource } = groups.quickSubmitSourcePreparation
 
   const prepareQuickSubmit = useCallback(
     async (
@@ -173,7 +178,7 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
         preserveWorkspaceNameEdits:
           smartGitHubResolution.kind === 'pr-start-point' || branchNameOverridePreservesNameEdits,
         createBranchFromWorkspaceName:
-          smartGitHubResolution.kind === 'none' && smartNameMode === 'branches'
+          smartGitHubResolution.kind === 'none' && branchListNamesBranch
       })
 
       const settleSubmitBaseBranch = async (): Promise<string | undefined> => {
@@ -269,7 +274,7 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
       setupSupport,
       setupDecision,
       setupPolicy,
-      smartNameMode,
+      branchListNamesBranch,
       branchAutoNameRef
     ]
   )

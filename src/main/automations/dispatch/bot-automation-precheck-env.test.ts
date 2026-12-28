@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AutomationBotTarget } from '../../../shared/automations/automation-definition'
-import type { Bot } from '../../../shared/bot-types'
-import type { BotRequestAsker } from '../../../shared/bots/bot-acts-for'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
+import type { Bot } from '#shared/bot-types'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { recordedAutomationHome } from '../../bots/access/bot-conversation-acts-for'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -36,21 +36,25 @@ function precheckSession(
   target: Pick<AutomationBotTarget, 'chat' | 'home'>,
   { bot = BOT, actsFor }: { bot?: typeof BOT; actsFor?: BotRequestAsker[] } = {}
 ): string | undefined {
-  const db = new OrchestrationDb(':memory:')
-  if (actsFor) {
-    db.recordBotConversationActsFor('named-chat', { actsFor })
-  }
-  const sources = {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
-    listAutomationRuns: () => [],
-    showAutomation: () => {
-      throw new Error('gone')
+  return botAutomationPrecheckEnv(bot, target, (owner, of) => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      if (actsFor) {
+        db.botConversationActsFor.recordBotConversationActsFor('named-chat', { actsFor })
+      }
+      const sources = {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db,
+        listAutomationRuns: () => [],
+        showAutomation: () => {
+          throw new Error('gone')
+        }
+      }
+      return recordedAutomationHome(sources, owner, of)
+    } finally {
+      db.close()
     }
-  }
-  return botAutomationPrecheckEnv(bot, target, (owner, of) =>
-    recordedAutomationHome(sources, owner, of)
-  )?.ORCA_AGENT_SESSION_ID
+  })?.ORCA_AGENT_SESSION_ID
 }
 
 function hostWithNamedChatIn(folderId: string | null): void {

@@ -4,7 +4,7 @@ import { useAppStore } from '@/store/index'
 import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { discardPreHandlerPtyState } from '../../pty-transport/delivery/pty-pre-handler-buffer'
-import { isParkRestorableTerminalPty } from '../retention/terminal-hidden-view-parking'
+import { isParkRestorableTerminalPty } from '@/store/terminals/parking/terminal-hidden-view-parking'
 
 import {
   reconcileParkedWatcherPtyIds,

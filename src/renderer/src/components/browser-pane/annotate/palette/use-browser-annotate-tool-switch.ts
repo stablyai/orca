@@ -19,11 +19,7 @@ import {
   type BrowserAnnotateToolSwitch
 } from './browser-annotate-tool-types'
 
-export {
-  getBrowserAnnotateActiveTool,
-  type BrowserAnnotateTool,
-  type BrowserAnnotateToolSwitch
-} from './browser-annotate-tool-types'
+export type { BrowserAnnotateTool, BrowserAnnotateToolSwitch } from './browser-annotate-tool-types'
 
 /**
  * The one owner of Annotate / Grab / Draw transitions for a page. Every entry (palette, toolbar, chords, page keys)
@@ -87,6 +83,7 @@ export function useBrowserAnnotateToolSwitch({
     drawStarting
   )
   const transitionRef = useRef(0)
+  const leftByUserRef = useRef(false)
   const defaultDrawCapture = useGrabCleanCapture()
   const { waitForCleanPage, captureCleanPage, cancelClean } = drawCapture ?? defaultDrawCapture
   const shapesRef = useRef<readonly MarkupShape[]>([])
@@ -260,6 +257,7 @@ export function useBrowserAnnotateToolSwitch({
       if (tool === activeTool || !canPickElements) {
         return
       }
+      leftByUserRef.current = false
       cancelClean()
       const transition = (transitionRef.current += 1)
       setDrawStartingFor(null)
@@ -289,6 +287,7 @@ export function useBrowserAnnotateToolSwitch({
   )
 
   const exit = useCallback((): void => {
+    leftByUserRef.current = true
     transitionRef.current += 1
     cancelClean()
     setDrawStartingFor(null)
@@ -325,6 +324,7 @@ export function useBrowserAnnotateToolSwitch({
     toggleTool,
     selectToolByKey,
     exit,
+    leftByUserRef,
     toolTargetId,
     reportShapes,
     restoredShapes,

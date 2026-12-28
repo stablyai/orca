@@ -1,7 +1,6 @@
 import { z } from 'zod'
 
-export const REGIONAL_REHOME_TRUST_PROBE_ATTEMPT_ID =
-  '00000000-0000-4000-8000-000000000001'
+export const REGIONAL_REHOME_TRUST_PROBE_ATTEMPT_ID = '00000000-0000-4000-8000-000000000001'
 export const REGIONAL_REHOME_TRUST_PROBE_USER_ID = 'regional-rehome-trust-probe'
 export const REGIONAL_REHOME_TRUST_PROBE_HOST_ID = 'trustprobe000001'
 
@@ -49,21 +48,22 @@ export async function probeRegionalRehomeTrust(input: {
     graceMs: 0
   })
   const call = async (): Promise<z.infer<typeof SourceProbeResponseSchema>> => {
-    const response = await input.fetch(
-      new URL('/v1/admin/host-drain', input.sourceCellUrl),
-      {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${token}`,
-          'content-type': 'application/json'
-        },
-        body,
-        signal: AbortSignal.timeout(SOURCE_PROBE_TIMEOUT_MS)
-      }
-    )
-    if (!response.ok) throw new Error(`regional_rehome_trust_probe_source_${response.status}`)
+    const response = await input.fetch(new URL('/v1/admin/host-drain', input.sourceCellUrl), {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json'
+      },
+      body,
+      signal: AbortSignal.timeout(SOURCE_PROBE_TIMEOUT_MS)
+    })
+    if (!response.ok) {
+      throw new Error(`regional_rehome_trust_probe_source_${response.status}`)
+    }
     const parsed = SourceProbeResponseSchema.safeParse(await response.json())
-    if (!parsed.success) throw new Error('regional_rehome_trust_probe_source_invalid_response')
+    if (!parsed.success) {
+      throw new Error('regional_rehome_trust_probe_source_invalid_response')
+    }
     return parsed.data
   }
   const first = await call()
@@ -76,7 +76,9 @@ export async function probeRegionalRehomeTrust(input: {
     second.outcome === 'host-not-connected' &&
     idempotent &&
     sharedRuntimeIdentityRejected
-  if (!proven) throw new Error('regional_rehome_trust_probe_not_proven')
+  if (!proven) {
+    throw new Error('regional_rehome_trust_probe_not_proven')
+  }
   return {
     v: 1,
     dedicatedIdentity: {

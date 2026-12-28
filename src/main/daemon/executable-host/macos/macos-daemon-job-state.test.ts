@@ -66,12 +66,14 @@ afterEach(() => {
 
 describe('on macOS', () => {
   beforeEach(() => {
-    vi.stubGlobal('process', {
-      ...process,
-      platform: 'darwin',
-      getuid: () => 501,
-      getSystemVersion: () => '26.0'
-    })
+    vi.stubGlobal(
+      'process',
+      Object.create(process, {
+        platform: { value: 'darwin' },
+        getuid: { value: () => 501 },
+        getSystemVersion: { value: () => '26.0' }
+      })
+    )
   })
 
   describe('launching', () => {
@@ -120,6 +122,18 @@ describe('on macOS', () => {
         Date.now() + 60_000
       )
     }
+
+    it('waits for a slow running Node host instead of losing its terminals at the next quit', async () => {
+      const readyAtMs = Date.now() + 40_000
+      const result = await launch(
+        () => RUNNING,
+        () => Date.now() >= readyAtMs
+      )
+
+      expect(result.kind).toBe('launched')
+      expect(callsTo('bootstrap')).toHaveLength(1)
+      expect(callsTo('bootout')).toHaveLength(0)
+    })
 
     it('kills a hung Bun job by its own nonce, then starts Node with a full startup budget', async () => {
       const runtimes: string[] = []

@@ -1,4 +1,4 @@
-import type { BotItemNoteView } from '../../../../../../src/shared/bots/bot-item-note'
+import type { BotItemNoteView } from '../../../../../../src/shared/bots/items/bot-item-note'
 import { MobileBotItemStatusIcon } from '../../../../bots/items/MobileBotItemStatusIcon'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'

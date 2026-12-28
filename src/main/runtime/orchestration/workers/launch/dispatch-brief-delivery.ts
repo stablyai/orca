@@ -13,7 +13,7 @@ import { isEquivalentPaneKey } from '../../db/pane-key-match'
 import { OrchestrationError } from '../../orchestration-error'
 import {
   resolveDispatchCliTarget,
-  type OrchestrationCliCommand,
+  type OrcaCliName,
   type OrchestrationCliTarget
 } from './orchestration-cli-command'
 import {
@@ -34,7 +34,7 @@ export function shouldUseWindowsDispatchBriefPointer(args: {
 export function resolveBriefPointerCliCommand(
   cliTarget: Pick<OrchestrationCliTarget, 'cliCommand'>,
   devMode: boolean | undefined
-): OrchestrationCliCommand {
+): OrcaCliName {
   return devMode ? 'orca-dev' : cliTarget.cliCommand
 }
 
@@ -89,7 +89,9 @@ export function buildStoredDispatchBriefPreamble(args: {
         db
       )
   const raw =
-    args.fallbackAgent == null ? db.getWorkerDispatch(dispatch.id)?.start_options : undefined
+    args.fallbackAgent == null
+      ? db.workerDispatches.getWorkerDispatch(dispatch.id)?.start_options
+      : undefined
   const options = raw ? workerStartOptions(raw) : undefined
   const fallbackAgent =
     args.fallbackAgent ?? (typeof options?.agent === 'string' ? options.agent.trim() || null : null)
@@ -110,12 +112,13 @@ export function buildStoredDispatchBriefPreamble(args: {
     dispatchId: dispatch.id,
     taskSpec,
     coordinatorHandle,
-    coordinatedFrom: db.getPeerRun(dispatch.run_id)?.home_label,
+    coordinatedFrom: db.peerRuns.getPeerRun(dispatch.run_id)?.home_label,
     workerHandle,
     devMode: args.devMode,
     ...cliTarget,
     ...(briefContext?.baseDrift ? { baseDrift: briefContext.baseDrift } : {}),
-    unreadMail: db.getLatestUnreadMessageSequence(`dispatch:${dispatch.id}`) !== undefined
+    unreadMail:
+      db.directMail.getLatestUnreadMessageSequence(`dispatch:${dispatch.id}`) !== undefined
   })
   return briefContext?.gateContext ? `${preamble}${briefContext.gateContext}` : preamble
 }
@@ -151,7 +154,7 @@ export function authorizeDispatchBriefAccess(args: {
     ) {
       return { stampFetched: true }
     }
-    const run = db.getRun(dispatch.run_id)
+    const run = db.runs.getRun(dispatch.run_id)
     if (
       dispatch.creator_orca_session_id === sessionId ||
       run?.coordinator_orca_session_id === sessionId
@@ -186,7 +189,7 @@ export function authorizeDispatchBriefAccess(args: {
     if (matches(dispatch.assignee_handle, dispatch.assignee_pane_key)) {
       return { stampFetched: true }
     }
-    const run = db.getRun(dispatch.run_id)
+    const run = db.runs.getRun(dispatch.run_id)
     if (
       matches(dispatch.creator_handle, dispatch.creator_pane_key) ||
       (run !== undefined && matches(run.coordinator_handle, run.coordinator_pane_key))

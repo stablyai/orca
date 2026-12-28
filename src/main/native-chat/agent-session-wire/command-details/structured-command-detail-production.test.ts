@@ -10,15 +10,15 @@ import {
   createStructuredCommandOccurrence,
   markLiveEvidenceOccurrence
 } from './structured-command-occurrence'
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { botGroupSessionMembershipCurrent } from '../../../bots/bot-group-session-access'
-import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { botGroupSessionMembershipCurrent } from '../../../bots/groups/bot-group-session-access'
+import { runtimeBotGroups } from '../../../bots/groups/bot-group-runtime'
 import { OrchestrationDb } from '../../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import {
@@ -28,11 +28,11 @@ import {
 import { republishSubscriberBackgroundTasks } from '../publication/subscribers/agent-session-live-publications'
 import type { Subscriber } from '../publication/subscribers/agent-session-subscribe-input'
 import type { SubscriberDeliveryPort } from '../publication/subscribers/agent-session-subscriber-catch-up'
-import type { AgentSessionSubscribeEvent } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
 import { setStructuredAgentSessionHost } from '../host/structured-agent-session-registry'
-import { deleteBotGroup } from '../../../bots/bot-group-membership'
-import type { BotGroupRuntime } from '../../../bots/bot-group-runtime'
-import { createCommandDetailAuthority } from '../../../../shared/agent-session/view/live-read/command-detail-authority'
+import { deleteBotGroup } from '../../../bots/groups/bot-group-membership'
+import type { BotGroupRuntime } from '../../../bots/groups/bot-group-runtime'
+import { createCommandDetailAuthority } from '#shared/agent-session/view/live-read/command-detail-authority'
 
 // Production boundaries for the exact command: the hook server's canonical store and slots,
 // status ownership's landed parent and producer-fence stamping, a record settled by the real

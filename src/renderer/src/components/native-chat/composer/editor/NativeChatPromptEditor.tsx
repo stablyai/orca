@@ -1,15 +1,22 @@
+import { keepNativeChatStagedDraftForEdit } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import {
   nativeChatDraftPositions,
   hasUnsavedNativeChatComposerDraftChange
-} from '../../drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 import { resolveNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
 import { NativeChatPastedTextScopeProvider } from './native-chat-pasted-text-state'
-import { writeNativeChatDraftDocument } from '../../drafts/native-chat-draft-views'
-import { subscribeToNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import {
+  readNativeChatDraftSnapshot,
+  writeNativeChatDraftDocument
+} from '@/store/native-chat/drafts/native-chat-draft-views'
+import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 
+import { isHistoryTransaction } from '@tiptap/pm/history'
+import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { TextSelection } from '@tiptap/pm/state'
-import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, use, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { shallow } from '@/store/shallow'
 import { EditorContent } from '@tiptap/react'
 import {
@@ -19,24 +26,35 @@ import {
   useNativeChatComposerEditor
 } from './native-chat-composer-editor-owner'
 import Placeholder from '@tiptap/extension-placeholder'
+import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { NativeChatRoomContext } from '../../native-chat-room-context'
+import { groupMentionSeparators } from '#shared/native-chat/input/composer/dom/group-mention-separators'
 import {
   pastePromptContent,
   promptLeafText,
   promptText,
-  promptTextPosition
+  promptTextPosition,
+  promptTextPositions
 } from './native-chat-prompt-document'
-import { promptTextContent } from './native-chat-prompt-document-text'
+import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
 import type {
   NativeChatComposerInput,
   NativeChatPromptEditorProps
 } from './native-chat-composer-input'
 import { NativeChatImageRowProvider } from './NativeChatImageReferencePill'
-import { syncSideChatPill, withSideChatPillsAsText } from './native-chat-side-chat-node'
+import { syncSideChatPill } from './native-chat-side-chat-node'
+import { syncSourcePill } from './native-chat-source-node'
+import { withTokenPillsAsText } from './native-chat-token-pills'
 import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
+import { bindPromptPillDrag } from './native-chat-prompt-pill-drag'
+import { discardRemovedImageReferences, ImageOrderStep } from './native-chat-image-history'
+import { reorderNativeChatImages } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
+import { mountedEditorView } from './native-chat-mounted-editor-view'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
 
-import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
+import { useNativeChatComposerMount } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import { useNativeChatComposerMarkdown } from './markdown/use-native-chat-composer-markdown'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -45,8 +63,28 @@ import {
   stripNativeChatAddedText
 } from '../controls/native-chat-hidden-characters'
 
+const PENDING_IME_EDIT = 'pendingNativeChatImeEdit'
+type DraftEdit = Parameters<typeof writeNativeChatDraftDocument>
 const NO_IMAGES: readonly string[] = []
 const NOT_COMPOSING = (): boolean => false
+
+function publishEditorChange(
+  input: NativeChatComposerInput | null,
+  onChange: NativeChatPromptEditorProps['onChange'],
+  pending?: DraftEdit
+): void {
+  const release = pending && keepNativeChatStagedDraftForEdit(currentDraftScope(pending[0]))
+  try {
+    if (pending) {
+      writeNativeChatDraftDocument(...pending)
+    }
+    if (input) {
+      onChange(input)
+    }
+  } finally {
+    release?.()
+  }
+}
 
 // `initialValue` only seeds the editor at mount; keep the other props referentially stable or this memo stops helping.
 export const NativeChatPromptEditor = memo(
@@ -66,6 +104,8 @@ function NativePromptEditor({
   placeholder,
   sideChat = false,
   markdownShortcuts = true,
+  linkedSource = null,
+  onUnlinkSource,
   onChange,
   onSelect,
   className,
@@ -91,9 +131,15 @@ function NativePromptEditor({
     }
   }
   const addedSlice = useMemo(() => nativeChatAddedSliceProps(scopeKey), [scopeKey])
+  const group = scopeKey?.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX)
+  const room = group ? use(NativeChatRoomContext) : null
+  const members = useLatestHandler(() => room?.mentions)
   const { editor, historyPaths, selection } = useNativeChatComposerEditor(scopeKey ?? '', {
     extensions: [
       ...nativeChatPromptExtensions(),
+      ...(group
+        ? [groupMentionSeparators({ promptText, promptTextPositions }, 'preventUpdate', members)]
+        : []),
       // A disabled box still says why it is disabled, as the plain text box's placeholder does.
       Placeholder.configure({
         placeholder: ({ editor }) => {
@@ -156,35 +202,52 @@ function NativePromptEditor({
         )
     },
     onTransaction: ({ editor: current, transaction, appendedTransactions }, history) => {
+      const [step] = transaction.steps
+      if (scopeKey && step instanceof ImageOrderStep) {
+        reorderNativeChatImages(scopeKey, step.after)
+        return
+      }
       textPositions.apply([transaction, ...appendedTransactions])
-      if (
-        !transaction.getMeta('preventUpdate') &&
-        (transaction.docChanged || transaction.selectionSet)
-      ) {
+      const historyChange = isHistoryTransaction(transaction)
+      if (scopeKey && historyChange) {
+        // A separate, unrecorded transaction maps both history branches past the removed chips.
+        const cleanup = discardRemovedImageReferences(current.state, transaction.before, scopeKey)
+        if (cleanup) {
+          current.view.dispatch(cleanup.setMeta('preventUpdate', true))
+        }
+      }
+      const silent = transaction.getMeta('preventUpdate')
+      if (!silent && (transaction.docChanged || transaction.selectionSet)) {
         claimSelection()
       }
-      const pastedTextFiles = transaction.docChanged
-        ? history(current.state.doc, transaction.docs)
-        : undefined
-      // Remote/late draft adoption is already saved; only this window’s edits should persist their document and skill chips.
-      if (
-        scopeKey &&
-        transaction.docChanged &&
-        (!transaction.getMeta('preventUpdate') || hasUnsavedNativeChatComposerDraftChange(scopeKey))
-      ) {
-        writeNativeChatDraftDocument(
-          scopeKey,
-          promptText(current.state.doc),
-          withSideChatPillsAsText(current.getJSON()),
-          pastedTextFiles
-        )
+      if (!transaction.docChanged) {
+        return
+      }
+      const pastedTextFiles = history(current.state.doc, transaction.docs)
+      if (!scopeKey || (silent && !hasUnsavedNativeChatComposerDraftChange(scopeKey))) {
+        return
+      }
+      const text = promptText(current.state.doc)
+      // A silent update can restore unsaved chips only for the stored text. IME settlement may show just a segment.
+      if (silent && !readNativeChatDraftSnapshot(scopeKey, text)) {
+        return
+      }
+      const edit: DraftEdit = [
+        scopeKey,
+        text,
+        withTokenPillsAsText(current.getJSON()),
+        pastedTextFiles,
+        historyChange
+      ]
+      if (isComposing() && !readNativeChatDraftSnapshot(scopeKey, promptText(transaction.before))) {
+        // Save the candidate only when onUpdate can rejoin its hidden return in the same step.
+        transaction.setMeta(PENDING_IME_EDIT, edit)
+      } else {
+        writeNativeChatDraftDocument(...edit)
       }
     },
-    onUpdate: () => {
-      if (inputRef.current) {
-        onChange(inputRef.current)
-      }
-    },
+    onUpdate: ({ transaction }) =>
+      publishEditorChange(inputRef.current, onChange, transaction.getMeta(PENDING_IME_EDIT)),
     onSelectionUpdate: () => {
       if (inputRef.current) {
         onSelect(inputRef.current)
@@ -247,10 +310,22 @@ function NativePromptEditor({
   }, [editor, scopeKey, historyPaths])
 
   useLayoutEffect(() => syncEditorEditable(editor, !disabled), [disabled, editor])
+  const { announce, statusRegion } = useIsolatedStatusAnnouncement()
+  useLayoutEffect(() => {
+    const view = mountedEditorView(editor)
+    return view ? bindPromptPillDrag(view, announce) : undefined
+  }, [editor, scopeKey, announce])
   useLayoutEffect(
     () =>
       !isNativeChatComposerEditorDisposed(editor) ? syncSideChatPill(editor, sideChat) : undefined,
     [editor, sideChat]
+  )
+  useLayoutEffect(
+    () =>
+      !isNativeChatComposerEditorDisposed(editor)
+        ? syncSourcePill(editor, linkedSource, onUnlinkSource ?? null)
+        : undefined,
+    [editor, linkedSource, onUnlinkSource]
   )
 
   const input = useMemo<NativeChatComposerInput | null>(
@@ -268,13 +343,14 @@ function NativePromptEditor({
     <NativeChatPastedTextScopeProvider value={scopeKey ?? ''}>
       <NativeChatImageRowProvider value={imageRow}>
         <NativeChatComposerEditorView editor={editor} />
+        {statusRegion}
         {languagePicker}
         <EditorContent
           editor={editor}
           {...events}
           onCompositionStartCapture={claimSelection}
           data-disabled={disabled || undefined}
-          className="data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
+          className="relative has-[[data-drop-cursor]]:caret-transparent data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
         />
       </NativeChatImageRowProvider>
     </NativeChatPastedTextScopeProvider>

@@ -9,7 +9,6 @@ import {
   applyOwnerAccountsSnapshot,
   currentOwnerAccountsStream
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
-import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import type {
   ProviderRateLimits,
   RateLimitState
@@ -55,7 +54,7 @@ export async function refreshRemoteCliUsage(args: {
 }): Promise<void> {
   const startedOn = currentOwnerAccountsStream(args.environmentId)
   try {
-    const snapshot = await callRuntimeRpc<ProviderAccountsSnapshot>(
+    const snapshot = await callRuntimeRpc(
       { kind: 'environment', environmentId: args.environmentId },
       'accounts.list',
       { refreshUsage: true, refreshProvider: args.provider },

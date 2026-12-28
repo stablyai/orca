@@ -3,7 +3,10 @@ import {
   type ReportFollowUpAction
 } from './orchestration-report-follow-up'
 import { offersReplyHint } from './background-wake-sender'
-import { formatBotItemReportHint, type BotItemReportFact } from '../../bots/bot-item-report-hint'
+import {
+  formatBotItemReportHint,
+  type BotItemReportFact
+} from '../../bots/items/bot-item-report-hint'
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../orchestration-rpc-contract'
 import { escapeTerminalControlCharacters } from '../../terminal/output/terminal-control-character-escape'
 
@@ -56,6 +59,14 @@ export type OrchestrationCheckOutput = {
   cancelled?: boolean
   connectionLost?: boolean
   legacyCompatibility?: LegacyCompatibilityResult
+}
+
+export type OrchestrationCheckResult = OrchestrationCheckOutput & {
+  runId?: string
+  dispatchId?: string
+  /** Why a wait ended after its `--ack` was already applied. */
+  waitInterrupted?: 'consumer_fenced' | 'outcome_unknown'
+  next?: string
 }
 
 export function formatMessageReadOnlyTag(

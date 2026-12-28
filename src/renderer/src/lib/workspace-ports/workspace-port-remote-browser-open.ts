@@ -24,7 +24,7 @@ export async function openWorkspacePortInStreamedBrowser(args: {
     BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
     getRuntimeBrowserUnavailableMessage()
   )
-  const remotePage = await callRuntimeRpc<{ browserPageId: string }>(
+  const remotePage = await callRuntimeRpc(
     target,
     'browser.tabCreate',
     { worktree: toRuntimeWorktreeSelector(args.worktreeId), url: args.url },
