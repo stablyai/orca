@@ -6,10 +6,7 @@ import {
 import { buildTaskSourceContextFromRepo } from '../../../../src/shared/work-items/task-source-context'
 import { getGitHubIssueUrlRepository } from '../../../../src/shared/worktree/github-issue-repository'
 import type { TaskProviderIdentity } from '../../../../src/shared/work-items/task-provider-identity'
-import {
-  gitLabMountProject,
-  repositoryUrlScope
-} from '../../tasks/task-workspaces/task-workspace-project'
+import { mountedGitLabIssueIdentity } from '../../../../src/shared/work-items/task-repository-scope'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import type {
   CreateSparseCheckoutRequest as WorkspaceCreateSparseCheckout,
@@ -109,18 +106,8 @@ function issueSourceContext(target: TaskRepo, providerIdentity: TaskProviderIden
 }
 
 function gitLabIssueSource(source: WorkspaceCreateGitLabItem['source'], target: TaskRepo) {
-  const webUrl = repositoryUrlScope('gitlab', source)
-  const projectId =
-    webUrl && source.projectRef && gitLabMountProject(target, webUrl, source.projectRef)
-  return projectId && webUrl
-    ? {
-        linkedTaskSourceContext: issueSourceContext(target, {
-          provider: 'gitlab',
-          webUrl,
-          projectId
-        })
-      }
-    : {}
+  const identity = mountedGitLabIssueIdentity(target, source)
+  return identity ? { linkedTaskSourceContext: issueSourceContext(target, identity) } : {}
 }
 
 // Keep the issue source separate from the URL that overrides GitHub requests on the host.

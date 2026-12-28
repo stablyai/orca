@@ -1,16 +1,19 @@
+import {
+  gitLabMountProject,
+  repositoryUrlScope
+} from '../../../../src/shared/work-items/task-repository-scope'
 import { normalizeGitLabRemoteHost } from '../../../../src/shared/git/remotes/git-remote-host-alias'
+import { hasGitHubIssueSourceChoice } from '../repositories/hosted-repo-selection'
 import type { GitHubRepoSources } from '../mobile-tasks-provider-detail-types'
 import {
   gitHubIssueRepository,
-  gitLabMountProject,
   matchesGitLabMount,
   listedGitHubIssueRepository,
   taskWorkspaceProjectLookup,
   type SourceRepo,
-  repositoryUrlScope,
   urlScope
 } from './task-workspace-project'
-import { taskRepoId } from '../repositories/twin-repo-ids'
+import { hostRepoId, taskRepoId } from '../repositories/twin-repo-ids'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -98,13 +101,17 @@ export function linkedTaskWorkspaces(rows: readonly Worktree[]): TaskWorkspace[]
   })
 }
 
-const AGENT_RANK = { 'needs-you': 2, working: 1 } as const
+// Within an agent state an exact link beats a verified identity, then a number alone.
+const AGENT_RANK = { 'needs-you': 6, working: 3 } as const
 
 type RankedWorkspace = {
   workspace: TaskWorkspace
   rank: number
   index: number
+  numberOnly?: boolean
 }
+
+type WorkspaceMatch = RankedWorkspace | undefined
 
 type RepoTaskBucket = {
   byUrlScope?: Map<string, RankedWorkspace>
@@ -124,27 +131,16 @@ type JiraTaskBucket = {
   bySite?: Map<string, RankedWorkspace>
 }
 
-function isBetter(candidate: RankedWorkspace, current: RankedWorkspace | undefined): boolean {
-  if (!current) {
-    return true
-  }
+function isBetter(candidate: RankedWorkspace, current: WorkspaceMatch): boolean {
   return (
+    !current ||
     candidate.rank > current.rank ||
     (candidate.rank === current.rank && candidate.index < current.index)
   )
 }
 
-function pickBetter(
-  left: RankedWorkspace | undefined,
-  right: RankedWorkspace | undefined
-): RankedWorkspace | undefined {
-  if (!left) {
-    return right
-  }
-  if (!right) {
-    return left
-  }
-  return isBetter(right, left) ? right : left
+function pickBetter(left: WorkspaceMatch, right: WorkspaceMatch) {
+  return right && isBetter(right, left) ? right : left
 }
 
 function putBest(map: Map<string, RankedWorkspace>, key: string, candidate: RankedWorkspace): void {
@@ -170,15 +166,15 @@ function gitLabIssueByRef(
   }
   const project = [projectRef.subfolder, projectRef.path].filter(Boolean).join('/').toLowerCase()
   if (webOrigin) {
-    return pickBetter(bucket.byUrlScope?.get(`${repoId}\0${webOrigin}/${project}`), bare)
+    return pickBetter(bucket.byRepoAny.get(`${repoId}\0${webOrigin}/${project}`), bare)
   }
   const path = `${normalizeGitLabRemoteHost(projectRef.host)}/${project}`
-  const https = bucket.byUrlScope?.get(`${repoId}\0https://${path}`)
-  const http = bucket.byUrlScope?.get(`${repoId}\0http://${path}`)
+  const https = bucket.byRepoAny.get(`${repoId}\0https://${path}`)
+  const http = bucket.byRepoAny.get(`${repoId}\0http://${path}`)
   return https && http ? bare : pickBetter(https ?? http, bare)
 }
 
-// Two installation prefixes need an explicit issue URL.
+// A URL-less issue can only imply one GitLab origin and installation prefix.
 function rememberMount(
   bucket: RepoTaskBucket,
   repoId: string,
@@ -194,10 +190,10 @@ function rememberMount(
   }
 }
 
-function preferSelectedHost(
-  selected: RankedWorkspace | undefined,
-  other: RankedWorkspace | undefined
-) {
+function preferSelectedHost(selected: WorkspaceMatch, other: WorkspaceMatch, current = false) {
+  if (current && selected && selected.workspace.agent === other?.workspace.agent) {
+    return selected
+  }
   return selected && (!other || selected.rank >= other.rank) ? selected : other
 }
 
@@ -205,37 +201,58 @@ function workspaceForRepositoryTask(
   bucket: RepoTaskBucket,
   item: Extract<TaskItem, { provider: 'github' | 'gitlab' }>,
   page: string | null,
-  linked: RankedWorkspace | undefined,
-  knownProject: boolean
+  projectKey: ReturnType<typeof taskWorkspaceProjectLookup>,
+  reposById?: ReadonlyMap<string, SourceRepo>,
+  githubRepoSources?: Readonly<Record<string, GitHubRepoSources>>
 ) {
+  const id = item.source.repoId
+  const byRepo = page ? bucket.byRepoWithoutUrl : bucket.byRepoAny
+  const project = byRepo && projectKey(id, item.provider, item.source.type, page, item)
+  const exact =
+    !page && reposById && item.source.type === 'issue'
+      ? sameRepoIssue(bucket, item, !!project, reposById, githubRepoSources)
+      : byRepo?.get(id)
+  const fallback = item.provider === 'github' ? byRepo : bucket.byRepoWithoutUrl
+  let twin = project?.alternateKey
+    ? pickBetter(byRepo?.get(project.alternateKey), fallback?.get(project.key))
+    : project && byRepo?.get(project.key)
+  if (project?.httpKey) {
+    twin = pickBetter(twin, byRepo?.get(project.httpKey))
+  }
+  // A number alone can belong to either the fork or its upstream.
+  const current =
+    !!project &&
+    item.source.type === 'issue' &&
+    (item.provider === 'gitlab' || !hasGitHubIssueSourceChoice(githubRepoSources?.[id]))
+  const linked = preferSelectedHost(exact, twin, current)
   if (page) {
     const best = pickBetter(bucket.byUrlScope?.get(page), linked)
     if (item.source.type !== 'issue') {
       return best?.workspace ?? null
     }
-    const id = item.source.repoId
-    const selected = bucket.byUrlScope?.get(`${id}\0${page}`)
+    const selected = bucket.byRepoAny.get(`${id}\0${page}`)
     const owner =
       item.provider === 'github'
-        ? bucket.byUrlScope?.get(`${id}\0${page.replace(/^https?:\/\//, '')}`)
+        ? bucket.byRepoAny.get(`${id}\0${page.replace(/^https?:\/\//, '')}`)
         : undefined
-    const local = preferSelectedHost(pickBetter(selected, owner), bucket.byRepoWithoutUrl?.get(id))
-    return preferSelectedHost(local, best)?.workspace ?? null
+    const local = preferSelectedHost(preferSelectedHost(selected, owner), exact)
+    return preferSelectedHost(local, best, current)?.workspace ?? null
   }
-  if (!linked && knownProject && item.provider === 'gitlab' && !item.source.projectRef?.subfolder) {
-    return bucket.mounted?.get(item.source.repoId)?.best?.workspace ?? null
+  if (project && item.provider === 'gitlab' && !item.source.projectRef?.subfolder) {
+    const mounted = !linked || linked.numberOnly ? bucket.mounted?.get(id)?.best : undefined
+    return pickBetter(linked, mounted)?.workspace ?? null
   }
   return linked?.workspace ?? null
 }
 
 // Reuse a parsed scope only for the exact canonical spelling on this registration and provider.
 function issuePageLookup(repos?: ReadonlyMap<string, SourceRepo>) {
-  const pages = new Map<string, { provider: string; scope: string; mount?: string }>()
+  const pages = new Map<string, { provider: string; scope: string; mount?: string | null }>()
   return (
     repoId: string,
     provider: 'github' | 'gitlab',
     item: { type: string; number: number; url?: string }
-  ): { scope: string | null; mount?: string } => {
+  ): { scope: string | null; mount?: string | null } => {
     if (!item.url || item.type !== 'issue') {
       return { scope: repositoryUrlScope(provider, item) }
     }
@@ -283,9 +300,36 @@ function sameRepoIssue(
     !item.source.url &&
     listedGitHubIssueRepository(repos.get(repoId), sources?.[repoId], item)
   return pickBetter(
-    owner ? bucket.byUrlScope?.get(`${repoId}\0${owner}`) : undefined,
+    owner ? bucket.byRepoAny.get(`${repoId}\0${owner}`) : undefined,
     bucket.byRepoWithoutUrl?.get(repoId)
   )
+}
+
+// Avoid re-encoding the host for each link to the same registration.
+function workspaceRegistrationLookup() {
+  const registrations = new Map<string, { host: ExecutionHostId; id: string }>()
+  return (id: string, host?: ExecutionHostId) => {
+    if (!host) {
+      return id
+    }
+    const previous = registrations.get(id)
+    if (previous?.host === host) {
+      return previous.id
+    }
+    const selected = taskRepoId(id, host)
+    registrations.set(id, { host, id: selected })
+    return selected
+  }
+}
+
+// The desktop picker uses the registration id until it knows the project.
+function savedProjectId(attachment: WorkspaceAttachment, repoId: string) {
+  const context = attachment.taskSourceContext
+  const saved = context?.projectId
+  const linked = attachment.type === 'issue' && (attachment.url || context?.providerIdentity)
+  return linked && saved && saved === context?.repoId && saved === hostRepoId(repoId)
+    ? undefined
+    : saved
 }
 
 const noWorkspace = (): TaskWorkspace | null => null
@@ -305,32 +349,47 @@ export function indexTaskWorkspaces(
   const jiraTasks = new Map<string, JiraTaskBucket>()
 
   const pageScope = issuePageLookup(reposById)
+  const registeredId = workspaceRegistrationLookup()
 
-  function indexIssuePage(
+  function indexTaskPage(
     bucket: RepoTaskBucket,
     repoId: string,
-    page: string,
+    page: string | null,
     attachment: WorkspaceAttachment,
-    ranked: RankedWorkspace,
+    entry: RankedWorkspace,
     knownProject: boolean,
-    mount?: string
+    mount?: string | null
   ) {
-    bucket.byUrlScope ??= new Map()
-    putBest(bucket.byUrlScope, `${repoId}\0${page}`, ranked)
-    // A checkout can switch issue sources. A saved page needs a matching current project.
-    if (knownProject || !reposById) {
-      putBest(bucket.byRepoAny, repoId, ranked)
-      return
+    if (!page || attachment.type !== 'issue') {
+      let linked = entry
+      if (attachment.provider === 'gitlab' && attachment.type === 'issue') {
+        const verified = knownProject && attachment.taskSourceContext?.providerIdentity
+        linked = verified ? { ...entry, rank: entry.rank + 1 } : { ...entry, numberOnly: true }
+      }
+      putBest(bucket.byRepoAny, repoId, linked)
+      return linked
     }
-    if (mount) {
+    // Exact issue links break ties. Matching by project also requires a current registration.
+    const ranked = { ...entry, rank: entry.rank + 2 }
+    putBest(bucket.byRepoAny, `${repoId}\0${page}`, ranked)
+    if (knownProject || !reposById) {
+      const linked = knownProject ? ranked : entry
+      putBest(bucket.byRepoAny, repoId, linked)
+      return linked
+    }
+    if (mount !== undefined) {
       const context = attachment.taskSourceContext
-      // An older link can establish a conflict without proving the API project.
       const verified =
+        mount &&
         context &&
         matchesGitLabMount(context.providerIdentity, mount, page) &&
-        projectKey(repoId, 'gitlab', 'issue', '', undefined, context.projectId)
-      rememberMount(bucket, repoId, page, verified ? ranked : undefined)
+        projectKey(repoId, 'gitlab', 'issue', '', undefined, savedProjectId(attachment, repoId))
+      const origin = mount === null && reposById.get(repoId)?.gitRemoteIdentity?.webOrigin
+      const site = origin ? page.replace(/^https?:\/\/[^/]+/, origin) : page
+      rememberMount(bucket, repoId, site, verified ? ranked : undefined)
+      return verified ? ranked : entry
     }
+    return entry
   }
 
   for (let index = 0; index < workspaces.length; index += 1) {
@@ -348,7 +407,7 @@ export function indexTaskWorkspaces(
           bucket = { byRepoAny: new Map() }
           repoTasks.set(taskKey, bucket)
         }
-        const repoId = taskRepoId(attachment.repoId ?? workspace.repoId, workspace.executionHost)
+        const repoId = registeredId(attachment.repoId ?? workspace.repoId, workspace.executionHost)
         const identity = attachment.taskSourceContext?.providerIdentity
         const { scope, mount } = pageScope(repoId, attachment.provider, attachment)
         const owner =
@@ -356,40 +415,36 @@ export function indexTaskWorkspaces(
             ? gitHubIssueRepository(identity)
             : undefined
         const project =
-          !mount &&
+          mount === undefined &&
           projectKey(
             repoId,
             attachment.provider,
             attachment.type,
             scope,
             identity,
-            attachment.taskSourceContext?.projectId,
+            savedProjectId(attachment, repoId),
             owner
           )
         const page = owner ?? scope
-        if (page && attachment.type === 'issue') {
-          indexIssuePage(bucket, repoId, page, attachment, ranked, !!project, mount)
-        } else {
-          putBest(bucket.byRepoAny, repoId, ranked)
-        }
+        const linked = indexTaskPage(bucket, repoId, page, attachment, ranked, !!project, mount)
         if (project) {
-          putBest(bucket.byRepoAny, project.key, ranked)
+          putBest(bucket.byRepoAny, project.key, linked)
           if (project.alternateKey) {
-            putBest(bucket.byRepoAny, project.alternateKey, ranked)
+            putBest(bucket.byRepoAny, project.alternateKey, linked)
           }
         }
         if (scope) {
           bucket.byUrlScope ??= new Map()
-          putBest(bucket.byUrlScope, scope, ranked)
+          putBest(bucket.byUrlScope, scope, linked)
         } else {
           bucket.byRepoWithoutUrl ??= new Map()
           if (!owner) {
-            putBest(bucket.byRepoWithoutUrl, repoId, ranked)
+            putBest(bucket.byRepoWithoutUrl, repoId, linked)
           }
           if (project) {
-            putBest(bucket.byRepoWithoutUrl, project.alternateKey ?? project.key, ranked)
+            putBest(bucket.byRepoWithoutUrl, project.alternateKey ?? project.key, linked)
             if (attachment.provider === 'github' && project.alternateKey) {
-              putBest(bucket.byRepoWithoutUrl, project.key, ranked)
+              putBest(bucket.byRepoWithoutUrl, project.key, linked)
             }
           }
         }
@@ -439,24 +494,15 @@ export function indexTaskWorkspaces(
       if (!bucket) {
         return null
       }
-      // The same number in another repository is another task: the page address decides, else the repository.
-      const { scope: listedScope } = pageScope(item.source.repoId, item.provider, item.source)
-      const byRepo = listedScope ? bucket.byRepoWithoutUrl : bucket.byRepoAny
-      const project =
-        byRepo && projectKey(item.source.repoId, item.provider, item.source.type, listedScope, item)
-      const exact =
-        !listedScope && reposById && item.source.type === 'issue'
-          ? sameRepoIssue(bucket, item, !!project, reposById, githubRepoSources)
-          : byRepo?.get(item.source.repoId)
-      const fallback = item.provider === 'github' ? byRepo : bucket.byRepoWithoutUrl
-      let twin = project?.alternateKey
-        ? pickBetter(byRepo?.get(project.alternateKey), fallback?.get(project.key))
-        : project && byRepo?.get(project.key)
-      if (project?.httpKey) {
-        twin = pickBetter(twin, byRepo?.get(project.httpKey))
-      }
-      const linked = preferSelectedHost(exact, twin)
-      return workspaceForRepositoryTask(bucket, item, listedScope, linked, !!project)
+      const { scope } = pageScope(item.source.repoId, item.provider, item.source)
+      return workspaceForRepositoryTask(
+        bucket,
+        item,
+        scope,
+        projectKey,
+        reposById,
+        githubRepoSources
+      )
     }
     if (item.provider === 'linear') {
       const identifier = item.source.identifier?.toLowerCase()
