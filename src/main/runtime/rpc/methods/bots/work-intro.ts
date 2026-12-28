@@ -87,9 +87,8 @@ async function prepareTip(
 ): Promise<{ tip: string; take: () => boolean } | null> {
   const owed = (state: BotWorkIntro | undefined): state is BotWorkTopic[] =>
     Array.isArray(state) && !state.includes(topic)
-  const known = readIntro(runtime)
   // Finding the writer reads the database, so not once the owner was told.
-  const writer = !known || owed(known) ? findWriter() : null
+  const writer = owed(await decideBotWorkIntro(runtime, runtime.bots.list())) ? findWriter() : null
   if (!writer) {
     return null
   }
@@ -97,8 +96,7 @@ async function prepareTip(
   if (tip === null) {
     return null
   }
-  const intro = await decideBotWorkIntro(runtime, runtime.bots.list())
-  const turn = owed(intro) ? await ownersTurnInOrca(runtime, writer) : null
+  const turn = await ownersTurnInOrca(runtime, writer)
   if (!turn) {
     return null
   }
