@@ -1,4 +1,5 @@
 import { defineMethod } from '../../../core'
+import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { SlugRepo } from '../../../../../../shared/rpc-contract/github/github-repo-target-params'
 import {
   ClearProjectItemField,
@@ -128,7 +129,10 @@ export const GITHUB_PROJECT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SlugIssueComment,
-    handler: async (params, { runtime }) => runtime.addGitHubIssueCommentBySlug(params)
+    handler: ({ clientWriteId, ...params }, context) =>
+      rememberClientWrite('github.project.addIssueCommentBySlug', clientWriteId, context, () =>
+        context.runtime.addGitHubIssueCommentBySlug(params)
+      )
   }),
   defineMethod({
     name: 'github.project.updateIssueCommentBySlug',
