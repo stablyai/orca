@@ -19,6 +19,16 @@ export type ClippedTerminalLineColumns = {
   blankOverhang: number
 }
 
+/** xterm leaves a null cell at `end - 1` when a wide glyph wraps to the next row; it is padding, not text. */
+export function isWideGlyphWrapPadding<Cell extends TerminalLineCell>(
+  line: TerminalLine<Cell>,
+  next: TerminalLine<Cell>,
+  end: number
+): boolean {
+  const last = line.getCell(end - 1)
+  return next.getCell(0)?.getWidth() === 2 && last?.getWidth() === 1 && last.getChars() === ''
+}
+
 export function getClippedTerminalLineColumns<Cell extends TerminalLineCell>(
   line: TerminalLine<Cell>,
   cols: number,

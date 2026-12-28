@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import Database from '../../../sqlite/sync-database'
-import { readJournalDomainContinuation } from '../journal-sql-continuation-context'
+import { readJournalDomainContinuation } from '../continuation/journal-sql-continuation-context'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
 import { migrateJournalDomainSchema } from './journal-domain-migrations'
 import { runJournalTransaction } from './journal-database'
@@ -80,18 +80,26 @@ it('resumes bounded legacy backfill across reopen and tracks writes before and a
     expect(indexedCount()).toBe(512)
     expect(page().more).toBe(false)
     expect(indexedCount()).toBe(600)
-    expect(handoff()).toMatchObject({ context: { items: [{ itemId: 'item-600' }] } })
+    expect(handoff()).toMatchObject({
+      context: { items: [{ itemId: 'item-1' }, { itemId: 'item-600' }] }
+    })
 
     db.exec(
       "UPDATE journal_submission_attempts SET dispatch_state='accepted' WHERE message_id='send'"
     )
-    expect(handoff()).toMatchObject({ context: { items: [{ itemId: 'item-601' }] } })
+    expect(handoff()).toMatchObject({
+      context: { items: [{ itemId: 'item-1' }, { itemId: 'item-601' }] }
+    })
     db.exec(`BEGIN;
       DELETE FROM journal_items WHERE item_id='item-601';
       ROLLBACK;`)
-    expect(handoff()).toMatchObject({ context: { items: [{ itemId: 'item-601' }] } })
+    expect(handoff()).toMatchObject({
+      context: { items: [{ itemId: 'item-1' }, { itemId: 'item-601' }] }
+    })
     db.exec("UPDATE journal_submission_attempts SET queued=1 WHERE message_id='send'")
-    expect(handoff()).toMatchObject({ context: { items: [{ itemId: 'item-600' }] } })
+    expect(handoff()).toMatchObject({
+      context: { items: [{ itemId: 'item-1' }, { itemId: 'item-600' }] }
+    })
   } finally {
     db.close()
     rmSync(directory, { recursive: true, force: true })

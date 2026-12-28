@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { TaskPaginationActionsModel } from '../task-list/use-mobile-tasks-task-pagination-actions'
 import {
@@ -53,6 +54,10 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
   } = model
   // Each pick bumps this, so a late views reply for an earlier pick cannot overwrite a newer one.
   const projectSelectionRef = useRef(0)
+  const projectPickRef = useRef(0)
+  const projectAddRef = useRef(0)
+  // The same for table loads: only the latest load writes the table, search, views, error and spinner.
+  const projectTableLoadRef = useRef(0)
   const loadGitHubProjects = useCallback(async (): Promise<void> => {
     if (!client || connState !== 'connected' || !tasksSupported) {
       return
@@ -93,6 +98,7 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
 
   const loadGitHubProjectTable = useCallback(
     async (options: { force?: boolean; queryOverride?: string } = {}): Promise<void> => {
+      const load = ++projectTableLoadRef.current
       if (
         !client ||
         connState !== 'connected' ||
@@ -101,6 +107,8 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
         !activeGitHubProjectViewId
       ) {
         setGithubProjectTable(null)
+        // An older load still running no longer clears the spinner.
+        setGithubProjectLoading(false)
         return
       }
       setGithubProjectLoading(true)
@@ -118,6 +126,9 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
           },
           { timeoutMs: 60_000 }
         )
+        if (load !== projectTableLoadRef.current) {
+          return
+        }
         const result = githubProjectViewTableRead.interpret(reply)
         if (!result.ok) {
           throw new Error(result.error.message)
@@ -140,10 +151,19 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
               ]
         )
       } catch (err) {
+        if (load !== projectTableLoadRef.current) {
+          return
+        }
         setGithubProjectTable(null)
-        setGithubProjectError(err instanceof Error ? err.message : 'Failed to load project view')
+        setGithubProjectError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.projectBoard.loadProjectViewFailed', 'Failed to load project view')
+        )
       } finally {
-        setGithubProjectLoading(false)
+        if (load === projectTableLoadRef.current) {
+          setGithubProjectLoading(false)
+        }
       }
     },
     [
@@ -175,6 +195,8 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
       if (views) {
         setGithubProjectViews(views)
       }
+      // A reply for the old project or view must not land between this pick and its own load.
+      projectTableLoadRef.current += 1
       persistGitHubProjectSettings(nextSettings)
       setAppliedGithubProjectSearch(undefined)
       setGithubProjectSearch('')
@@ -184,9 +206,15 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
   )
 
   const selectGitHubProject = useCallback(
-    async (project: GitHubProjectRef, options: { viewNumber?: number } = {}): Promise<void> => {
+    async (
+      project: GitHubProjectRef,
+      options: { viewNumber?: number; reload?: boolean } = {}
+    ): Promise<void> => {
       if (!tasksSupported || !taskStateHydrated) {
         return
+      }
+      if (!options.reload) {
+        projectPickRef.current += 1
       }
       const selection = ++projectSelectionRef.current
       setGithubProjectLoading(true)
@@ -201,7 +229,12 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
             ? views.find((view) => view.number === options.viewNumber)
             : undefined
         if (explicitView && explicitView.layout !== 'TABLE_LAYOUT') {
-          throw new Error("Orca doesn't support this GitHub Project layout yet.")
+          throw new Error(
+            translate(
+              'tasks.githubProjectPickers.unsupportedLayout',
+              "Orca doesn't support this GitHub Project layout yet."
+            )
+          )
         }
         // A remembered Board or Roadmap view (desktop renders those) cannot open here.
         const rememberedViewId =
@@ -216,14 +249,20 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
           return
         }
         if (!views.some((view) => view.layout === 'TABLE_LAYOUT')) {
-          throw new Error('This project has no supported views.')
+          throw new Error(
+            translate('tasks.projectBoard.noSupportedViews', 'This project has no supported views.')
+          )
         }
         // Ask for a view, matching desktop: never silently choose the first table.
         setPendingGitHubProjectViewSelection({ project, views })
         setShowGitHubProjectViewPicker(true)
       } catch (err) {
         if (selection === projectSelectionRef.current) {
-          setGithubProjectError(err instanceof Error ? err.message : 'Failed to select project')
+          setGithubProjectError(
+            err instanceof Error
+              ? err.message
+              : translate('tasks.projectBoard.selectProjectFailed', 'Failed to select project')
+          )
         }
       } finally {
         if (selection === projectSelectionRef.current) {
@@ -247,9 +286,16 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
     const input = githubProjectPasteInput.trim()
     const parsed = parseProjectInput(input)
     if (!parsed) {
-      setGithubProjectPasteError('Expected a project URL or owner/number.')
+      setGithubProjectPasteError(
+        translate(
+          'tasks.projectBoard.expectedProjectUrlOrOwnerNumber',
+          'Expected a project URL or owner/number.'
+        )
+      )
       return
     }
+    const pick = projectPickRef.current
+    const add = ++projectAddRef.current
     setGithubProjectPasteBusy(true)
     setGithubProjectPasteError('')
     setGithubProjectError('')
@@ -261,6 +307,10 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
       const result = githubProjectRefResolve.interpret(reply)
       if (!result.ok) {
         setGithubProjectPasteError(result.error.message)
+        return
+      }
+      // A project picked or submitted while this one was looked up is the newer choice.
+      if (pick !== projectPickRef.current || add !== projectAddRef.current) {
         return
       }
       setGithubProjectPasteInput('')
@@ -276,9 +326,15 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
       )
     } catch (err) {
       triggerError()
-      setGithubProjectPasteError(err instanceof Error ? err.message : 'Failed to add project.')
+      setGithubProjectPasteError(
+        err instanceof Error
+          ? err.message
+          : translate('tasks.projectBoard.addProjectFailed', 'Failed to add project.')
+      )
     } finally {
-      setGithubProjectPasteBusy(false)
+      if (add === projectAddRef.current) {
+        setGithubProjectPasteBusy(false)
+      }
     }
   }, [
     client,
@@ -289,10 +345,10 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
     tasksSupported
   ])
 
-  // Refresh must bypass cached repos so newly added repos can appear.
+  // Refresh and Retry are user acts: bypass cached repos and allow starting a stopped WSL distro.
   const refreshTasks = useCallback(() => {
     void repoListReload().catch(() => {})
-    void loadTasks({ silent: true })
+    void loadTasks({ silent: true, wakeWslDistro: true })
   }, [loadTasks, repoListReload])
   return {
     ...model,

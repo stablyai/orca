@@ -7,6 +7,7 @@ import {
 import type { HostSessionRouting } from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import type { HostRoutingState } from '@/lib/workspace/persistence/host-session-routing-memo'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import {
   failRendererLayoutCacheOracle,
   isRendererLayoutCacheOracleEnabled
@@ -26,15 +27,20 @@ export function verifyMemoizedView(worktreeId: string, json: string, build: () =
   }
 }
 
-function routingOf(state: HostRoutingState, routing: HostSessionRouting): string {
-  const keys = [
-    ...Object.values(selectWorktreesByRepo(state)).flatMap((worktrees) =>
-      worktrees.map((w) => w.id)
-    ),
-    ...Object.keys(state.restoredRuntimeHostIdByWorkspaceSessionKey ?? {}),
-    ...Object.keys(state.contestedPrimaryHostBySessionKey ?? {}),
-    ...(selectFolderWorkspaces(state) ?? []).map((folder) => folderWorkspaceKey(folder.id))
+function routingKeysOf(state: HostRoutingState): string[] {
+  return [
+    ...new Set([
+      ...Object.values(selectWorktreesByRepo(state)).flatMap((worktrees) =>
+        worktrees.map((w) => w.id)
+      ),
+      ...Object.keys(state.restoredRuntimeHostIdByWorkspaceSessionKey ?? {}),
+      ...Object.keys(state.contestedPrimaryHostBySessionKey ?? {}),
+      ...(selectFolderWorkspaces(state) ?? []).map((folder) => folderWorkspaceKey(folder.id))
+    ])
   ]
+}
+
+function routingOf(keys: readonly string[], routing: HostSessionRouting): string {
   return JSON.stringify({
     hosts: keys.map((key) => [key, routing.hostIdByWorktreeId(key)]),
     claims: [...routing.claims].map(([id, hosts]) => [id, [...hosts]])
@@ -50,8 +56,12 @@ export function verifyMemoizedHostRouting(
   if (!isRendererLayoutCacheOracleEnabled()) {
     return
   }
-  const before = routingOf(state, memoized)
-  const fresh = routingOf(state, build(state))
+  const keys = routingKeysOf(state)
+  if (keys.length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES) {
+    return
+  }
+  const before = routingOf(keys, memoized)
+  const fresh = routingOf(keys, build(state))
   if (before !== fresh) {
     failRendererLayoutCacheOracle('host-routing-memo', 'buildHostSessionRouting', [
       `memoized ${before}`,

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync } from 'node:fs'
+import { createReadStream } from 'node:fs'
 import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -41,10 +41,7 @@ export async function listOrcadArtifactFilenames(directory: string): Promise<str
       ? 'orcad'
       : null
   if (standaloneBin) {
-    if (
-      (await pathExists(ORCAD_SERVER_TARGET_FILENAME)) &&
-      (await pathExists(ORCAD_MOBILE_WEB_MANIFEST))
-    ) {
+    if (await pathExists(ORCAD_SERVER_TARGET_FILENAME)) {
       const target = z
         .enum([...SERVER_TARGETS, ...COMPAT_SERVER_TARGETS])
         .parse((await readFile(join(directory, ORCAD_SERVER_TARGET_FILENAME), 'utf8')).trim())
@@ -58,12 +55,12 @@ export async function listOrcadArtifactFilenames(directory: string): Promise<str
         target.split('-')[1] ?? '',
         target.endsWith('-musl') ? 'musl' : 'glibc'
       )
-      const filenames = orcadStandaloneArtifactFilenames(
-        target,
-        orcadMobileWebAssetFilenames(
-          await readFile(join(directory, ORCAD_MOBILE_WEB_MANIFEST), 'utf8')
-        )
-      )
+      const mobileWebAssets = (await pathExists(ORCAD_MOBILE_WEB_MANIFEST))
+        ? orcadMobileWebAssetFilenames(
+            await readFile(join(directory, ORCAD_MOBILE_WEB_MANIFEST), 'utf8')
+          )
+        : null
+      const filenames = orcadStandaloneArtifactFilenames(target, mobileWebAssets)
       if (await pathExists(browser)) {
         filenames.push(browser)
       }
@@ -95,7 +92,7 @@ export async function listOrcadArtifactFilenames(directory: string): Promise<str
     target,
     orcadMobileWebAssetFilenames(await readFile(join(directory, ORCAD_MOBILE_WEB_MANIFEST), 'utf8'))
   )
-  if (existsSync(join(directory, browser))) {
+  if (await pathExists(browser)) {
     filenames.push(browser)
   }
   return filenames

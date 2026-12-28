@@ -21,7 +21,6 @@ function BrowserPaneWithPasskeyBanner({
   return (
     <div className="bg-background">
       <BrowserChromeToolbar
-        closeTabOwner={{ worktreeId: 'fixture', browserPageId: 'fixture-page' }}
         controls={{
           canGoBack: true,
           canGoForward: false,

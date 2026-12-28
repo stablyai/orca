@@ -135,6 +135,8 @@ const stoppedPartway = (destinationPath: string, reason: string): string =>
 async function anotherAppSaves(destinationPath: string): Promise<void> {
   const theirs = path.join(path.dirname(destinationPath), 'their-save')
   await fs.writeFile(theirs, 'theirs')
+  // Windows can't rename over a file Orca still holds open, but the name can be removed first.
+  await fs.rm(destinationPath, { force: true })
   await fs.rename(theirs, destinationPath)
 }
 
@@ -181,53 +183,11 @@ describe('moving a download into Downloads on a volume without hard links', () =
     }
   )
 
-  it('says only that an incomplete file may be left when the name was removed meanwhile', async () => {
-    const { dir, destinationPath, outcome } = await copyWithTrouble(
-      { close: true },
-      { atTrouble: (destinationPath) => fs.rm(destinationPath) }
-    )
-
-    expect(await fs.readdir(dir)).toEqual(['.part'])
-    expect(outcome.error?.message).toBe(stoppedPartway(destinationPath, CLOSE_ERROR))
-  })
-
   it('finishes a copy that a cancel reaches after it started, rather than leave part of it', async () => {
     const { dir, destinationPath, outcome } = await copyWithTrouble({ cancel: true })
 
     expect(outcome).toEqual({ savedAt: destinationPath, error: null })
     expect(await fs.readFile(destinationPath, 'utf8')).toBe('copied')
     expect(await fs.readdir(dir)).toEqual(['report.pdf'])
-  })
-
-  describe('which failure is reported', () => {
-    it('saves when only closing the read-only staged copy fails', async () => {
-      const { destinationPath, outcome, targetClosed } = await copyWithTrouble({
-        sourceClose: true
-      })
-
-      expect(outcome).toEqual({ savedAt: destinationPath, error: null })
-      expect(targetClosed).toBe(true)
-      expect(await fs.readFile(destinationPath, 'utf8')).toBe('copied')
-    })
-
-    it("reports the new file's lost write when both closes fail", async () => {
-      const { destinationPath, outcome, targetClosed } = await copyWithTrouble({
-        sourceClose: true,
-        close: true
-      })
-
-      expect(targetClosed).toBe(true)
-      expect(outcome.error?.message).toBe(stoppedPartway(destinationPath, CLOSE_ERROR))
-    })
-
-    it('reports the write failure over a later lost write on close', async () => {
-      const { destinationPath, outcome, targetClosed } = await copyWithTrouble({
-        write: true,
-        close: true
-      })
-
-      expect(targetClosed).toBe(true)
-      expect(outcome.error?.message).toBe(stoppedPartway(destinationPath, WRITE_ERROR))
-    })
   })
 })

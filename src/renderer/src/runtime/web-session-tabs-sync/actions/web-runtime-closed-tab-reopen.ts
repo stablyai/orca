@@ -4,8 +4,9 @@ import type {
   RuntimeReopenedClientBrowserTab,
   RuntimeSessionTabsReopenClosedResult
 } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
+import { buildFrameDrawnTabSelectionPatch } from '@/store/slices/tabs/frame-drawn-follow-selection'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -26,15 +27,12 @@ import {
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 /** 'unsupported': no server frames draw the workspace, or its server predates the method; the window's stack applies. */
-export type ServerClosedTabReopen = 'reopened' | 'none' | 'unsupported'
+export type ServerClosedTabReopen = 'reopened' | 'none' | 'failed' | 'unsupported'
 
 export async function reopenServerClosedTab(
   environmentId: string,
   worktreeId: string
 ): Promise<ServerClosedTabReopen> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return 'unsupported'
-  }
   if (
     !serverLayoutApplyRoute(environmentId, worktreeId) ||
     !isWebRuntimeSessionActive(environmentId)
@@ -59,7 +57,7 @@ export async function reopenServerClosedTab(
       return 'unsupported'
     }
     console.warn('[closed-tab-reopen] server reopen failed:', error)
-    return 'none'
+    return 'failed'
   }
   const clientTab = clientBrowserTabOf(result)
   if (clientTab) {
@@ -73,8 +71,34 @@ export async function reopenServerClosedTab(
   // Focus is this window's own: show the tab the server's frame just drew.
   const tabId = serverLayoutApplyRoute(environmentId, worktreeId)?.desktopTabId(result.tabId)
   const state = useAppStore.getState()
-  if (tabId && state.unifiedTabsByWorktree[worktreeId]?.some((tab) => tab.id === tabId)) {
-    state.activateTab(tabId, { worktreeId })
+  const reopenedTab = tabId
+    ? state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)
+    : undefined
+  if (reopenedTab) {
+    const patch = buildFrameDrawnTabSelectionPatch(state, worktreeId, reopenedTab)
+    if (Object.keys(patch).length > 0) {
+      useAppStore.setState(patch)
+    }
+    if (
+      reopenedTab.contentType === 'terminal' &&
+      useAppStore.getState().activeWorktreeId === worktreeId &&
+      typeof window !== 'undefined' &&
+      typeof requestAnimationFrame === 'function'
+    ) {
+      focusTerminalTabSurface(reopenedTab.entityId, undefined, {
+        shouldFocus: () => {
+          const latest = useAppStore.getState()
+          const activeGroup = latest.groupsByWorktree[worktreeId]?.find(
+            (group) => group.id === latest.activeGroupIdByWorktree[worktreeId]
+          )
+          return (
+            latest.activeWorktreeId === worktreeId &&
+            activeGroup?.id === reopenedTab.groupId &&
+            activeGroup.activeTabId === reopenedTab.id
+          )
+        }
+      })
+    }
   }
   return 'reopened'
 }
@@ -132,12 +156,10 @@ function reopenOwnBrowserTab(worktreeId: string, tab: RuntimeReopenedClientBrows
         () => useAppStore.getState().setUnifiedTabColor(entry.id, color)
       )
     }
-    if (tab.isPinned) {
-      latest.pinTab(entry.id)
-    }
     restoreRecentlyClosedTabPosition(useAppStore.getState, worktreeId, created.id, {
       ...(tab.groupId ? { groupId: tab.groupId } : {}),
-      ...(tab.index !== undefined ? { groupIndex: tab.index } : {})
+      ...(tab.index !== undefined ? { groupIndex: tab.index } : {}),
+      ...(tab.isPinned ? { isPinned: true } : {})
     })
   })
 }

@@ -1,10 +1,11 @@
-// COMPAT(layout-owner): an older desktop's whole pane tree to layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
+// COMPAT(session-tabs-clients): an older desktop's whole pane tree to layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
 // Translate an older desktop’s whole pane tree to commands against owner order. Refuse structures no single command reaches while retaining title/chat updates.
 
 import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 import {
   collectLayoutLeafIdsInOrder,
   insertLeafBeside,
+  moveLeafBeside,
   removeLayoutLeaf,
   samePanesIgnoringRatios,
   type PaneSide
@@ -71,12 +72,7 @@ export function translateUpdatePaneLayout(
     return { commands, structureRefused: true }
   }
   commands.push({ ...on, type: 'movePane', ...move })
-  const moved = insertLeafBeside(
-    removeLayoutLeaf(current, move.leafId)!,
-    move.targetLeafId,
-    move.leafId,
-    move.side
-  )
+  const moved = moveLeafBeside(current, move.leafId, move.targetLeafId, move.side)
   if (!sameRatios(moved, sent.root)) {
     commands.push({ ...on, type: 'setPaneRatios', root: sent.root })
   }

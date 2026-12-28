@@ -5,12 +5,12 @@ import {
   answerClaudeAccountSwitchPrompt,
   getClaudeAccountSwitchPrompt,
   subscribeClaudeAccountSwitchPrompt
-} from '@/lib/provider-accounts/claude-account-switch-sessions'
+} from '@/lib/provider-accounts/claude-account-switch-prompt'
 import {
   answerAntigravityAccountSwitchPrompt,
   getAntigravityAccountSwitchPrompt,
   subscribeAntigravityAccountSwitchPrompt
-} from '@/lib/provider-accounts/antigravity-account-switch-sessions'
+} from '@/lib/provider-accounts/antigravity-account-switch-prompt'
 import {
   antigravityAccountSwitchCopy,
   claudeAccountSwitchCopy,

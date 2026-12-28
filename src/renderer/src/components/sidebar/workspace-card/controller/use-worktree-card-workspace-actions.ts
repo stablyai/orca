@@ -7,7 +7,6 @@ import { runWorktreeDelete } from '../../workspace-actions/deletion/delete-workt
 import { deleteFolderWorkspaceUnlessUnsaved } from '../../workspace-actions/deletion/folder-workspace-delete'
 import { isEventTargetInsideCurrentTarget } from './worktree-card-dom-events'
 import type { ResolvedWorktreeCardProps } from './worktree-card-model'
-import '../../workspace-status/presentation/workspace-status'
 import { writeWorkspaceDragData } from '../../workspace-status/presentation/workspace-status-drag-data'
 import type { useWorktreeCardLinkedDetails } from '../details/use-worktree-card-linked-details'
 import type { useWorktreeCardReviewDetails } from '../details/use-worktree-card-review-details'
@@ -18,6 +17,7 @@ type ReviewDetails = ReturnType<typeof useWorktreeCardReviewDetails>
 
 export function useWorktreeCardWorkspaceActions({
   worktree,
+  compactLine,
   lineageChildCount,
   lineageCollapsed,
   onLineageToggle,
@@ -32,6 +32,7 @@ export function useWorktreeCardWorkspaceActions({
 }: Pick<
   ResolvedWorktreeCardProps,
   | 'worktree'
+  | 'compactLine'
   | 'lineageChildCount'
   | 'lineageCollapsed'
   | 'onLineageToggle'
@@ -66,7 +67,9 @@ export function useWorktreeCardWorkspaceActions({
     [folderWorkspaceId, worktree.hostId, showDeleteQuickAction, worktree.id]
   )
   const unreadTooltip = getUnreadToggleTooltip(worktree.isUnread)
-  const showLineageChildChip = lineageChildCount > 0 && onLineageToggle !== undefined
+  // A one-line card folds with the chevron at its end instead.
+  const showLineageChildChip =
+    !compactLine && lineageChildCount > 0 && onLineageToggle !== undefined
   const lineageChildAriaLabel = showLineageChildChip
     ? lineageCollapsed
       ? t(

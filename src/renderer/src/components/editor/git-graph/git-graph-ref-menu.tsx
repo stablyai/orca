@@ -12,6 +12,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { gitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
 import { gitGraphWorkspaceCatalog } from './git-graph-workspace-navigation'
@@ -22,7 +23,7 @@ import { cn } from '@/lib/class-names'
 
 export function useGitGraphWorkspaces(scope: ReturnType<typeof gitGraphScope>) {
   const worktrees = useAppStore(selectWorktreesByRepo)
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   return useMemo(
     () =>
       new Map(
@@ -74,6 +75,7 @@ export function GitGraphRefs({
       inline.push(ref)
     }
   }
+  const hiddenRefCount = references.length - inline.length
   const badge = (ref: GitHistoryItemRef) => (
     <ContextMenuTrigger asChild key={ref.id}>
       <span
@@ -119,14 +121,18 @@ export function GitGraphRefs({
     >
       <div className="flex w-full min-w-0 gap-1">
         {inline.map(badge)}
-        {references.length > inline.length && (
+        {hiddenRefCount > 0 && (
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
               <button
                 className="shrink-0 text-2xs text-muted-foreground"
+                aria-label={t('gitGraph.moreRefs', '{{count}} more branches and tags', {
+                  count: hiddenRefCount,
+                  defaultValue_one: '{{count}} more branch or tag'
+                })}
                 onClick={(event) => event.stopPropagation()}
               >
-                +{references.length - inline.length}
+                +{hiddenRefCount}
               </button>
             </PopoverTrigger>
             {open && (

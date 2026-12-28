@@ -24,6 +24,8 @@ import {
   type PanelMessageBudget
 } from '../../../../../shared/plugins/frames/plugin-panel-message-budget'
 import { translate } from '@/i18n/i18n'
+import type { PluginLinkClick } from '../../../../../shared/plugins/view/plugin-view-protocol'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   createPluginFrameGestureGate,
   createPluginFrameLanes,
@@ -40,6 +42,7 @@ export type PanelActionCall = {
   sessionToken: string
   action: string
   params?: unknown
+  click?: PluginLinkClick
 }
 
 /** A custom editor's document channel, riding the same frame. */
@@ -232,17 +235,15 @@ export function createPluginFrameEnvelopeHandler(
           options.declarative?.onError(message.payload)
         } else if (options.declarative && message.event.startsWith('ui.')) {
           options.declarative.onGuestEvent?.(message.event, message.payload)
-        } else {
+        } else if (
+          message.event === FRAME_EVENTS.editorSubscribed ||
+          message.event === FRAME_EVENTS.editorMerges ||
+          context.transport !== 'guest' ||
+          context.trustedChord === true
+        ) {
           // A guest's shell-posted chords are page-forgeable; only the preload's count there.
           // Why subscribed and merges pass: not input; page script posts both via `orca.document`.
-          if (
-            message.event === FRAME_EVENTS.editorSubscribed ||
-            message.event === FRAME_EVENTS.editorMerges ||
-            context.transport !== 'guest' ||
-            context.trustedChord === true
-          ) {
-            options.editor?.onEvent(message, context)
-          }
+          options.editor?.onEvent(message, context)
         }
         return
       case 'res':
@@ -286,12 +287,7 @@ export function createPluginFrameEnvelopeHandler(
     callHostMethod({ sessionToken, action: request.method, params: request.params })
       .then((outcome) => respond(pluginOutcomeResponse(request.id, outcome)))
       .catch((error: unknown) =>
-        respond(
-          pluginFailure(
-            request.id,
-            pluginError('action_failed', error instanceof Error ? error.message : String(error))
-          )
-        )
+        respond(pluginFailure(request.id, pluginError('action_failed', errorMessage(error))))
       )
       .finally(() => settled?.())
   }

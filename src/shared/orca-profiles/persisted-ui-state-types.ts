@@ -1,6 +1,6 @@
 import type { GitHistoryRefs } from '../git/history/git-history-types'
-import type { BotChatFold } from '../bots/bot-chat-tree'
-import type { BotItemActivityMark } from '../bots/bot-item-activity-marks'
+import type { BotChatFold } from '../bots/chat-tree/bot-chat-tree'
+import type { BotItemActivityMark } from '../bots/items/bot-item-activity-marks'
 import type { JiraQuickFilterState } from '../jira/jira-quick-filters'
 import type { BrowserDevToolsDockLayout } from '../browser/devtools/browser-devtools-dock'
 import type { JiraSavedFilterState } from '../jira/jira-saved-filters'
@@ -11,6 +11,7 @@ import type { ContextualTourId } from '../feature-education/contextual-tours/con
 import type { FeatureInteractionState } from '../feature-education/interactions/feature-interactions'
 import type { UsagePercentageDisplay } from '../agent-usage/display/usage-percentage-display'
 import type { StatusBarUsageMode } from '../status-bar/status-bar-usage-mode'
+import type { UsageMachine } from '../agent-usage/display/usage-machine'
 import type { StatusBarUsageFormat } from '../status-bar/status-bar-usage-format'
 import type { PersistedTrustedOrcaHooks } from '../workspace-setup/orca-yaml-hook-types'
 import type { CustomPet } from '../pets/pet-types'
@@ -31,12 +32,14 @@ import type {
 } from '../ui-chrome/ui-chrome-types'
 import type {
   ActivityGroupBy,
+  ActivityInboxStatusFilter,
   ThreadReadFilter
 } from '../agent-status/presentation/agents-view-thread-filters'
 import type { WorkspaceStatusDefinition } from '../worktree/types'
 import type { PersistedAutomationHostFilter } from '../automations/ownership/automation-host-filter'
 import type { PendingRuntimeRepoRemoval } from '../remote-runtime/host-catalog/pending-runtime-repo-removal'
-import type { BotSidebarView } from '../bots/bot-sidebar-view'
+import type { BotFolderMirror } from '../bots/folders/bot-folder-mirror'
+import type { BotSidebarView } from '../bots/sidebar/bot-sidebar-view'
 
 export type PersistedUIState = {
   gitGraphFiltersByWorktree?: Record<string, GitHistoryRefs>
@@ -93,6 +96,8 @@ export type PersistedUIState = {
   hideDetachedHeadWorkspaces?: boolean
   /** Hide workspaces with known provenance from another paired device or the host UI. */
   hideWorkspacesFromOtherDevices?: boolean
+  /** Hide workspaces, folder workspaces, and projects owned by another desktop window. */
+  hidePoppedOutWorkspaces?: boolean
   /** Keep each project's main workspace out of the "Hide sleeping" sweep. Absent means on (#8873). */
   alwaysShowDefaultBranchWorkspace?: boolean
   /** Per-worktree Explorer dotfile visibility. Missing entries inherit the default: show. */
@@ -114,10 +119,13 @@ export type PersistedUIState = {
   hideBotCreatedWorkspaces?: boolean
   /** The Bots section's Bot options. Absent means Manual order, nothing hidden. */
   botSidebarView?: BotSidebarView
+  botSidebarFolders?: BotFolderMirror
   /** The Bots section's host filter; null means all hosts. Separate from the projects' and Agents'. */
   botsVisibleHostIds?: VisibleWorkspaceHostIds
   /** A bot chat's manual fold in Activity and the sidebar, by `botChatFoldKey`. Absent means none. */
   botChatFolds?: Record<string, BotChatFold>
+  /** Groups whose Items tab shows Everywhere, by `botHostKey`. Absent means every group shows its own work. */
+  botGroupItemsEverywhere?: string[]
   /** Activity's per-item read/clear/unread marks on bots' Needs you items, keyed host\0bot\0uid; this device's own. */
   botItemActivityMarks?: Record<string, BotItemActivityMark>
   /**
@@ -131,13 +139,19 @@ export type PersistedUIState = {
   agentsCompactMode?: boolean
   /** Agents sidebar search field visibility. Absent means on. */
   agentsShowSearch?: boolean
-  /** Agents-view unread-only thread filter. Absent means 'all'. */
+  /** Agents-view unread-only thread filter. Absent means 'unread'. */
   agentsReadFilter?: ThreadReadFilter
   /** Agents-view thread grouping. Absent means 'status'. */
   agentsGroupBy?: ActivityGroupBy
+  /** Agents-view folded thread groups, by group key; kept while a group is empty. Absent means none. */
+  agentsCollapsedGroups?: string[]
+  /** Activity inbox status filter (rail on). Absent means 'all'. */
+  activityInboxStatusFilter?: ActivityInboxStatusFilter
   collapsedGroups: string[]
   uiZoomLevel: number
   editorFontZoomLevel: number
+  /** Per-window native chat text size for secondary windows (px, 12–28); main uses settings.nativeChatAppearance.fontSize. */
+  nativeChatFontSize?: number
   worktreeCardProperties: WorktreeCardProperty[]
   /** One-shot migration flag for deriving card properties from the two worktree card modes. */
   _worktreeCardModeDefaulted?: boolean
@@ -148,7 +162,12 @@ export type PersistedUIState = {
   workspaceBoardColumnWidth?: number
   /** Dragged cap on the sidebar Bots section in px; absent or null keeps the default 40% cap. */
   sidebarBotsHeight?: number | null
+  sidebarThreadsHeight?: number | null
+  /** The Threads height was dragged with the Projects list out of view, so it must leave that list room. */
+  sidebarThreadsSizedWithoutProjects?: boolean
   sidebarProjectsFirst?: boolean
+  /** How many sidebar sections sit above Threads; absent keeps it last. */
+  sidebarThreadsPosition?: number
   syncTaskStatusFromWorkspaceBoard?: boolean
   /** Migrate reversed defaults once; never infer later user order from IDs/labels. */
   _workspaceStatusesDefaultOrderMigrated?: boolean
@@ -179,6 +198,8 @@ export type PersistedUIState = {
   _museStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on DeepSeek status item. */
   _deepseekStatusBarDefaultAdded?: boolean
+  /** One-shot migration flag for adding the default-on Mistral Vibe status item. */
+  _mistralVibeStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Git blame status item. */
   _gitBlameStatusBarDefaultAdded?: boolean
   statusBarItems: StatusBarItem[]
@@ -187,16 +208,23 @@ export type PersistedUIState = {
   usagePercentageDisplay?: UsagePercentageDisplay
   /** Client-side footer presentation; verbose preserves the pre-roster all-window default. */
   statusBarUsageMode?: StatusBarUsageMode
+  /** Machine the usage popover shows; null or absent follows the focused workspace. */
+  usageMachine?: UsageMachine
   /** User template for footer usage text; empty template keeps the built-in rendering. */
   statusBarUsageFormat?: StatusBarUsageFormat
   dismissedUpdateVersion: string | null
-  /** Version when the sign-out notice was seen or dismissed; any value suppresses future appearances. */
+  /** Sign-out event id (or legacy app version) for which the sign-out notice was seen or dismissed. */
   dismissedUnexpectedSignoutVersion?: string | null
   lastUpdateCheckAt: number | null
   /** Dev-only update channel override; absent means the build's own channel. */
   releaseChannelOverride?: ReleaseChannel | null
   pendingUpdateNudgeId?: string | null
   dismissedUpdateNudgeId?: string | null
+  /** False until onboarding closed 2+ launches and 24h ago; absent means a profile saved before this rule, so settled. */
+  onboardingSettled?: boolean
+  /** Launches started since onboarding closed, counted only while onboardingSettled is false. */
+  launchesSinceOnboardingClosed?: number
+  onboardingLastLaunchId?: string
   /** Whether Orca already tried triggering the macOS notification permission dialog; prevents re-firing every launch. */
   notificationPermissionRequested?: boolean
   /** Once the "your sessions won't be interrupted" reassurance card is seen, never show it again. */
@@ -246,8 +274,12 @@ export type PersistedUIState = {
   usageEmptyStateDismissed?: boolean
   /** One-shot toast announcing per-terminal Codex servers; set when shown, so absent means not yet seen. */
   codexTerminalServerIsolationNoticeSeen?: boolean
+  /** One-shot toast that bots now steer follow-ups instead of queueing; new profiles start seen, absent means not yet seen. */
+  botFollowUpsChangeNoticeSeen?: boolean
   /** Windows one-shot toast for Codex moving onto ~/.codex; set when shown, so absent means not yet seen. */
   codexSharedSettingsNoticeSeen?: boolean
+  /** False until the first post-onboarding "keep main up to date" prompt was skipped; absent means a profile saved before that rule. */
+  localBaseRefSuggestionFirstSkipped?: boolean
   /** One-shot sidebar note announcing the reworked experimental worktree cards; set on first evaluation, so absent means not yet decided. */
   worktreeCardsUpdateNoticeSeen?: boolean
   /** One-shot sidebar note inviting Classic users to preview the experimental worktree cards; set when shown. */
@@ -256,6 +288,8 @@ export type PersistedUIState = {
   worktreeCardsV2IntroNoticeSeen?: boolean
   /** One-shot sidebar note showing new Minimal-only users card display toggles after their first agent run; set when shown. */
   worktreeCardsMinimalDisplayIntroSeen?: boolean
+  /** Suppress the App rail intro for new profiles, previous rail users and anyone already shown it. */
+  appRailIntroSeen?: boolean
   /** Retired launch card for the speech model update; kept because a paired client from that build still sends it. */
   speechModelUpdateNoticeSeen?: boolean
   /** One-shot pane banner explaining Claude Code's own diff panel; set when the user closes it. */
@@ -283,6 +317,8 @@ export type PersistedUIState = {
   dashboardPopoutBounds?: { x: number; y: number; width: number; height: number } | null
   /** Migrate legacy recent→smart once so later activity-based recent selections survive. */
   _sortBySmartMigrated?: boolean
+  /** One-shot rollout marker switching legacy 'all' profiles to 'unread' once; once stamped, explicit 'all' or 'unread' persists. */
+  _agentsReadFilterDefaultedToUnread?: boolean
   /** Rollback field only: every load stamps it, so it cannot gate migration; use _inlineAgentsDefaultedForAllUsers. */
   _inlineAgentsDefaultedForExperiment?: boolean
   /** One-shot flag for the inline-agents default-on rollout; distinct from _inlineAgentsDefaultedForExperiment, which was stamped every load and is permanently dirty. */
@@ -305,6 +341,8 @@ export type PersistedUIState = {
   starNagDeferredUntil?: number | null
   /** Version that consumed the one-time value-moment ask; any saved version suppresses future attempts. Main-owned. */
   starNagAgentValueMomentAppVersion?: string | null
+  /** Clean agent completions counted toward the value-moment star ask; capped once it qualifies. */
+  starNagCleanAgentRuns?: number
   trustedOrcaHooks?: PersistedTrustedOrcaHooks
   setupScriptPromptDismissedRepoIds?: string[]
   /** Collapses the sidebar's "Moved to WSL host" list to its header. Desktop-only. */
@@ -319,6 +357,10 @@ export type PersistedUIState = {
   customPets?: CustomPet[]
   /** Pet overlay size in CSS pixels (square); clamped to [PET_SIZE_MIN, PET_SIZE_MAX] on read. */
   petSize?: number
+  /** Shows the pet in its own always-on-top window instead of inside Orca. */
+  petOutsideWindow?: boolean
+  /** Where that window's pet stands (bottom center, screen DIPs). Desktop-only. */
+  petWindowAnchor?: { x: number; y: number } | null
   /** Legacy keys from before the sidekick -> pet rename; read only during migration, new writes use pet* above. */
   sidekickVisible?: boolean
   sidekickId?: string
@@ -336,3 +378,16 @@ export type PersistedUIState = {
   /** Whether this profile may receive automatic contextual tours; missing = renderer hasn't classified the profile yet. */
   contextualToursAutoEligible?: boolean
 }
+
+export type OnboardingProgress = Readonly<
+  Pick<
+    PersistedUIState,
+    | 'onboardingSettled'
+    | 'launchesSinceOnboardingClosed'
+    | 'onboardingLastLaunchId'
+    | 'starNagCleanAgentRuns'
+    | 'starNagCompleted'
+    | 'starNagAgentValueMomentAppVersion'
+    | 'starNagDeferredUntil'
+  >
+>

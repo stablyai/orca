@@ -1,0 +1,64 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, onTestFinished } from 'vitest'
+import { KeybindingService } from './keybinding-service'
+
+it('keeps a saved chord that a built-in default claims later, and the default loses only that chord', () => {
+  const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+  onTestFinished(() => rmSync(homePath, { recursive: true, force: true }))
+  const service = new KeybindingService({
+    homePath,
+    platform: 'linux',
+    getLegacyOverrides: () => ({
+      'worktree.navigateDown': ['Mod+Shift+ArrowDown', 'Mod+Alt+ArrowDown'],
+      'view.tasks': ['Mod+Alt+Minus'],
+      'sidebar.checks.toggle': ['Mod+Alt+Shift+Y'],
+      'dashboard.toggle': ['Mod+Alt+Shift+Y']
+    })
+  })
+  const written = readFileSync(service.getPath(), 'utf8')
+
+  const { overrides, diagnostics } = service.getSnapshot()
+
+  expect(overrides).toEqual({
+    'worktree.navigateDown': ['Mod+Shift+ArrowDown', 'Mod+Alt+ArrowDown'],
+    'botItem.next': [],
+    'view.tasks': ['Mod+Alt+Minus'],
+    'worktree.history.back': ['Mod+Alt+ArrowLeft']
+  })
+  expect(diagnostics.map(({ actionIds }) => actionIds?.toSorted())).toEqual([
+    ['dashboard.toggle', 'sidebar.checks.toggle']
+  ])
+  expect(readFileSync(service.getPath(), 'utf8')).toBe(written)
+
+  service.setActionBindings('worktree.navigateDown', ['Mod+Alt+ArrowDown'])
+  expect(() => service.setActionBindings('worktree.navigateUp', ['Mod+Alt+ArrowUp'])).toThrow(
+    'Ctrl+Alt+↑ conflicts with another shortcut (Previous item).'
+  )
+})
+
+it('gives a default its chord back while the saved rival is switched off', () => {
+  const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+  onTestFinished(() => rmSync(homePath, { recursive: true, force: true }))
+  let dashboardOn = false
+  const service = new KeybindingService({
+    homePath,
+    platform: 'linux',
+    getLegacyOverrides: () => ({ 'dashboard.toggle': ['Mod+Alt+ArrowDown'] }),
+    getUnavailableActionIds: () => (dashboardOn ? [] : ['dashboard.toggle'])
+  })
+  const saved = { 'dashboard.toggle': ['Mod+Alt+ArrowDown'] }
+
+  expect(service.getSnapshot().overrides).toEqual(saved)
+  expect(() => service.setActionBindings('worktree.navigateDown', ['Mod+Alt+ArrowDown'])).toThrow(
+    'Ctrl+Alt+↓ conflicts with other shortcuts (Toggle Agent Dashboard, Next item).'
+  )
+
+  dashboardOn = true
+  expect(service.reloadForInactiveActions()?.overrides).toEqual({ ...saved, 'botItem.next': [] })
+  expect(service.reloadForInactiveActions()).toBeNull()
+
+  dashboardOn = false
+  expect(service.reloadForInactiveActions()?.overrides).toEqual(saved)
+})

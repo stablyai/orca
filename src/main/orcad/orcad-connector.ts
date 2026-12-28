@@ -1,5 +1,5 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { installConnectorHost } from '../connector-cloud/connector-host-install'
+import { requireLoadedBotSubsystems } from '../runtime/construction/bot-subsystems-slot'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../backend/service-composition'
@@ -11,7 +11,8 @@ export function installOrcadConnector(
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): { connect: () => void } {
   let stopping = false
-  const host = installConnectorHost({
+  // orcad loads the bot subsystems before it builds its runtime.
+  const host = requireLoadedBotSubsystems().installConnectorHost({
     runtime,
     store,
     userDataPath: getAppEnvironment().getPath('userData'),

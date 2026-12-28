@@ -32,7 +32,7 @@ export function useSourceControlUpstreamStatusFetch({
       worktreePath,
       connectionId,
       activeWorktree?.pushTarget,
-      { runtimeTarget: activeRepoTarget }
+      { runtimeTarget: activeRepoTarget, divergedProbeMode: 'fast' }
     )
   }, [
     scope,

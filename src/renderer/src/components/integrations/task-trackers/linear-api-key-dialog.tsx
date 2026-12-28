@@ -10,7 +10,7 @@ import {
   buildLinearWorkspaceApiSettingsUrl
 } from '../../../../../shared/linear/links'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,8 +30,18 @@ import {
   resolveLinearApiKeyDialogState
 } from './linear-api-key-dialog-state'
 import { useTranslate } from '@/i18n/use-translate'
+import type { LinearConnectResult } from '../../../../../shared/rpc-contract/linear/linear-rpc-results'
+import { appStoreActions } from '@/store/actions'
+
+/** An explicitly picked host that takes the key, in place of the default host. */
+export type LinearApiKeyDialogHost = {
+  label: string
+  remote: boolean
+  connect: (apiKey: string) => Promise<LinearConnectResult>
+}
 
 type LinearApiKeyDialogProps = {
+  host?: LinearApiKeyDialogHost
   open: boolean
   onOpenChange: (open: boolean) => void
   workspace?: LinearWorkspace | null
@@ -52,11 +62,12 @@ export function LinearApiKeyDialog({
   connectLabel,
   onConnected,
   overlayClassName,
-  contentClassName
+  contentClassName,
+  host
 }: LinearApiKeyDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
-  const connectLinear = useAppStore((s) => s.connectLinear)
+  const settings = useAppStoreKey('settings')
+  const connectLinear = appStoreActions.connectLinear
   const mountedRef = useMountedRef()
   const apiKeyInputId = useId()
   const apiKeyErrorId = useId()
@@ -90,12 +101,20 @@ export function LinearApiKeyDialog({
 
   const handleConnect = async (): Promise<void> => {
     const apiKey = apiKeyDraft.trim()
-    if (!apiKey || connectState === 'connecting') {
+    if (!apiKey && connectState !== 'connecting') {
+      setDialogState((current) => ({
+        ...current,
+        connectState: 'error',
+        connectError: t('forms.required', 'This field is required.')
+      }))
+      return
+    }
+    if (connectState === 'connecting') {
       return
     }
     setDialogState((current) => ({ ...current, connectState: 'connecting', connectError: null }))
     try {
-      const result = await connectLinear(apiKey)
+      const result = await (host ? host.connect(apiKey) : connectLinear(apiKey))
       if (!mountedRef.current) {
         return
       }
@@ -143,8 +162,11 @@ export function LinearApiKeyDialog({
           'taskProviders.linear.apiKeyHint',
           'Paste a Personal API key for the Linear workspace you want Orca to use. If that workspace is already connected, Orca replaces its stored key.'
         ))
-  const storageCopy =
-    runtimeTarget.kind === 'environment'
+  const storageCopy = host?.remote
+    ? t('taskProviders.linear.hostKeyStorage', 'This key is stored on {{host}}.', {
+        host: host.label
+      })
+    : !host && runtimeTarget.kind === 'environment'
       ? t(
           'taskProviders.linear.remoteKeyStorage',
           'This key is stored by the active remote runtime.'
@@ -162,7 +184,7 @@ export function LinearApiKeyDialog({
         onPointerDownOutside={guardOutsideDismiss}
         onInteractOutside={guardOutsideDismiss}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && apiKeyDraft.trim() && connectState !== 'connecting') {
+          if (event.key === 'Enter' && connectState !== 'connecting') {
             event.preventDefault()
             void handleConnect()
           }
@@ -197,7 +219,7 @@ export function LinearApiKeyDialog({
             />
           </div>
           {connectState === 'error' && connectError ? (
-            <p id={apiKeyErrorId} className="text-xs text-destructive">
+            <p role="alert" id={apiKeyErrorId} className="text-xs text-destructive wrap-anywhere">
               {connectError}
             </p>
           ) : null}
@@ -247,7 +269,7 @@ export function LinearApiKeyDialog({
             </div>
           </div>
           <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground/70">
-            <Lock className="size-3 shrink-0" />
+            <Lock className="size-3 shrink-0 text-muted-foreground opacity-70 forced-colors:opacity-100" />
             {storageCopy}
           </p>
         </div>
@@ -259,10 +281,7 @@ export function LinearApiKeyDialog({
           >
             {t('auto.components.linear.api.key.dialog.f8f704a019', 'Cancel')}
           </Button>
-          <Button
-            onClick={() => void handleConnect()}
-            disabled={!apiKeyDraft.trim() || connectState === 'connecting'}
-          >
+          <Button onClick={() => void handleConnect()} disabled={connectState === 'connecting'}>
             {connectState === 'connecting' ? (
               <>
                 <LoaderCircle className="size-4 animate-spin" />

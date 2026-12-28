@@ -8,19 +8,57 @@ import {
 import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   isRecoverableRemoteRuntimeConnectionError,
-  toRemoteRuntimeClientErrorLike
+  toRemoteRuntimeClientErrorLike,
+  type RemoteRuntimeClientErrorLike
 } from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+import {
+  SSH2_STARTUP_TIMEOUT_MESSAGE,
+  SSH_NETWORK_LIKE_FAILURE_FRAGMENTS,
+  SSH_TRANSIENT_ERRNO_CODES
+} from '../../../../shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
+import { isIpcInvokeRejection } from '../../runtime/errors/ipc-error'
 
 let pending: readonly PendingRuntimeRepoRemoval[] = []
 // One chain per server: a replayed repo.rm and a re-add of the same project must never overlap.
 const environmentChains = new Map<string, Promise<unknown>>()
 
+// An SSH host that never answered the dial: the status probe keeps Node's errno as its code, while
+// ipcMain.handle forwards only "Error invoking remote method '<channel>': Error: <reason>". The prefix
+// limits prose matching to main's rethrown dial errors; answered RPCs always carry a server code.
+const SSH_DIAL_ERRNO_CODES: ReadonlySet<string> = new Set([
+  ...SSH_TRANSIENT_ERRNO_CODES,
+  'ENOTFOUND'
+])
+const SSH_DIAL_ERRNO_TOKEN = new RegExp(`\\b(?:${[...SSH_DIAL_ERRNO_CODES].join('|')})\\b`)
+const SSH_DIAL_FAILURE_FRAGMENTS = [
+  ...SSH_NETWORK_LIKE_FAILURE_FRAGMENTS,
+  SSH2_STARTUP_TIMEOUT_MESSAGE.toLowerCase()
+]
+
+function isSshDialFailure(error: RemoteRuntimeClientErrorLike): boolean {
+  if (error.code !== undefined) {
+    return SSH_DIAL_ERRNO_CODES.has(error.code)
+  }
+  if (!isIpcInvokeRejection(error.message)) {
+    return false
+  }
+  const message = error.message.toLowerCase()
+  return (
+    SSH_DIAL_ERRNO_TOKEN.test(error.message) ||
+    SSH_DIAL_FAILURE_FRAGMENTS.some((fragment) => message.includes(fragment))
+  )
+}
+
 /** A transport failure, timeout or user disconnect proves nothing about the server's catalog, unlike a refusal. */
 export function isRuntimeHostUnreachableError(error: unknown): boolean {
+  if (hasRuntimeRpcErrorCode(error, 'repo_not_found')) {
+    return false
+  }
+  const like = toRemoteRuntimeClientErrorLike(error)
   return (
-    !hasRuntimeRpcErrorCode(error, 'repo_not_found') &&
-    (hasRuntimeRpcErrorCode(error, 'runtime_manually_disconnected') ||
-      isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error)))
+    hasRuntimeRpcErrorCode(error, 'runtime_manually_disconnected') ||
+    isRecoverableRemoteRuntimeConnectionError(like) ||
+    isSshDialFailure(like)
   )
 }
 

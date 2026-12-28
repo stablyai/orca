@@ -22,6 +22,8 @@ export const RUNTIME_CAPABILITY_STATUS_TTL_MS = 60_000
 export type RuntimeCompatibilityCacheEntry = {
   check: Promise<void>
   failedAt: number | null
+  previousFailure?: RuntimeCompatibilityCacheEntry
+  directSendQueuedAt?: number
   // False while probing so recovery can drop a doomed pending compatibility check.
   provenCompatible: boolean
   status: RuntimeStatus | null
@@ -29,6 +31,9 @@ export type RuntimeCompatibilityCacheEntry = {
   // Why: statusCheckedAt is cleared after a negative verdict to force async re-probes; the sync
   // peek keeps answering from this so many mounts on an old host do not each fire status.get.
   statusObservedAt: number | null
+  /** Probed for an automatic caller (tagged background): its machine never woke an idle host for
+   *  it, so its refusal is no verdict for a person's call, which may wake the host. */
+  background?: true
 }
 
 export const runtimeCompatibilityChecks = new Map<string, RuntimeCompatibilityCacheEntry>()
@@ -64,6 +69,19 @@ export function compatibilityEntry(
   }
 }
 
+// A pending failure may predate this send. Other readers must not inherit its retry window.
+export function canJoinCompatibilityCheck(
+  entry: RuntimeCompatibilityCacheEntry,
+  queuedAt?: number
+): boolean {
+  if (entry.provenCompatible) {
+    return true
+  }
+  return queuedAt === undefined
+    ? entry.directSendQueuedAt === undefined || entry.failedAt !== null
+    : entry.directSendQueuedAt !== undefined && queuedAt <= entry.directSendQueuedAt
+}
+
 export function getCachedRuntimeCompatibilityCheck(
   environmentId: string,
   options: { reuseRecentCompatibilityFailure?: boolean }
@@ -84,6 +102,14 @@ export function getCachedRuntimeCompatibilityCheck(
   }
   runtimeCompatibilityChecks.delete(environmentId)
   runtimeCompatibilityChecks.set(environmentId, cached)
+  const failure = cached.previousFailure
+  if (
+    options.reuseRecentCompatibilityFailure &&
+    failure?.failedAt != null &&
+    Date.now() - failure.failedAt < RECENT_RUNTIME_COMPATIBILITY_FAILURE_TTL_MS
+  ) {
+    return failure
+  }
   return cached
 }
 
@@ -91,7 +117,12 @@ export function rememberRuntimeEnvironmentCompatibility(
   environmentId: string,
   entry: RuntimeCompatibilityCacheEntry
 ): void {
-  const previousStatus = runtimeCompatibilityChecks.get(environmentId)?.status ?? null
+  const previous = runtimeCompatibilityChecks.get(environmentId)
+  const previousStatus = previous?.status ?? null
+  // Catalog reads can still reuse the outage while a chat send checks for recovery.
+  if (entry.directSendQueuedAt !== undefined && previous) {
+    entry.previousFailure = previous.failedAt !== null ? previous : previous.previousFailure
+  }
   // Why: saved/removed remote runtimes can churn through unique ids in long
   // renderer sessions; compatibility cache entries should not grow forever.
   runtimeCompatibilityChecks.delete(environmentId)

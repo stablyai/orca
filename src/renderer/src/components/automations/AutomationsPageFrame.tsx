@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useRef } from 'react'
+import { PageBackButton } from '../ui/page-back-button'
 import { cn } from '@/lib/class-names'
 import { RAIL_PAGE_GUTTER_X, RailPageBody } from '@/components/rail-page/RailPage'
 import { useIsNarrowerThan } from '@/components/rail-page/use-is-narrower-than'
@@ -68,18 +69,22 @@ export function AutomationsPageFrame({
   )
 }
 
+export type AutomationPageBack = React.ComponentProps<typeof PageBackButton>
+
 /** The page's heading; focused when the page opens so screen readers announce where they are. */
 export function AutomationsPageTitle({
+  back,
   children,
   title,
   className
 }: {
   children: React.ReactNode
+  back?: AutomationPageBack
   /** Full text when the heading truncates. */
   title?: string
   className?: string
 }): React.JSX.Element {
-  return (
+  const heading = (
     <h2
       tabIndex={-1}
       data-automations-page-title=""
@@ -91,5 +96,13 @@ export function AutomationsPageTitle({
     >
       {children}
     </h2>
+  )
+  return back ? (
+    <div className="flex min-w-0 items-center gap-2">
+      <PageBackButton {...back} />
+      {heading}
+    </div>
+  ) : (
+    heading
   )
 }

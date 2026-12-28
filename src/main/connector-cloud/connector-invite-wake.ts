@@ -6,6 +6,7 @@ import {
   CONNECTOR_WAKE_CLOSE_CODE,
   ConnectorWakeOfferSchema
 } from '../../../cloud/packages/connector-contract/src/wake-messages'
+import { mainSessionFetch } from '../network/main-session-fetch'
 import type { OrcaCloudWakeToken } from '../orca-profiles/cloud-session/profile-cloud-session-exchange'
 import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-client'
 import {
@@ -65,6 +66,13 @@ export class InviteWake {
   // waits for the next refresh).
   private offered: { url: string; token: string } | null = null
   private dialed: string | null = null
+  // Who wants the one socket, by the URL each was last given: the share list, and phone access.
+  private readonly wanted: { shares: string | null; computers: string | null } = {
+    shares: null,
+    computers: null
+  }
+  // Counts releases, so an offer still waiting for its token when phone access ends is dropped.
+  private computersReleased = 0
   // The newest wake token the session gave a read or a dial.
   private issued: OrcaCloudWakeToken | null = null
   // Country refused or a frame too big: no socket until the app restarts.
@@ -97,9 +105,9 @@ export class InviteWake {
     })
   }
 
-  /** Whether the socket is open, so the share list needs no idle read. */
+  /** Whether the socket is open and told of share changes, so the share list needs no idle read. */
   get up(): boolean {
-    return this.channel.connected
+    return this.channel.connected && this.wanted.shares !== null
   }
 
   /**
@@ -122,19 +130,73 @@ export class InviteWake {
     if (!signIn || !machineId || !issued) {
       return await this.deps.connectorRead(path, schema, options)
     }
-    const { result, wakeUrl } = await readSharesWithSignIn({
+    const { result, wakeUrl } = await requestWithSignIn({
       ...options,
+      method: 'GET',
       call: signIn.call,
       url: `${this.deps.origin}${path}`,
       machineId,
       schema,
-      fetchImpl: this.deps.fetchImpl ?? globalThis.fetch
+      fetchImpl: this.deps.fetchImpl ?? mainSessionFetch
     })
     if (result.ok && this.deps.account() === account && !this.deps.connectorHolds()) {
       this.issued = issued
-      this.offer(wakeUrl)
+      this.offer('shares', wakeUrl)
     }
     return result
+  }
+
+  /** PUTs to a computers route as the sign-in itself, which those routes require even beside a
+   *  running connector. */
+  async callComputers<TSchema extends z.ZodType>(
+    path: string,
+    body: unknown,
+    schema: TSchema
+  ): Promise<ConnectorResult<z.infer<TSchema>>> {
+    const { signIn } = this.deps
+    const account = this.deps.account()
+    const machineId = signIn && account ? await signIn.machineId().catch(() => null) : null
+    if (!signIn || !machineId || this.deps.account() !== account) {
+      return SIGNED_OUT
+    }
+    const { result } = await requestWithSignIn({
+      method: 'PUT',
+      body,
+      call: signIn.call,
+      url: `${this.deps.origin}${path}`,
+      machineId,
+      schema,
+      fetchImpl: this.deps.fetchImpl ?? mainSessionFetch
+    })
+    return result
+  }
+
+  /** A register answer's wake URL. A running connector's own socket hears the same wakes. */
+  async offerComputers(wakeUrl: string | null): Promise<void> {
+    const account = this.deps.account()
+    if (!this.deps.signIn || !account || this.deps.connectorHolds()) {
+      return
+    }
+    const released = this.computersReleased
+    const issued = await this.deps.signIn.freshWakeToken().catch(() => this.issued)
+    if (
+      released === this.computersReleased &&
+      this.deps.account() === account &&
+      !this.deps.connectorHolds()
+    ) {
+      this.issued = issued
+      this.offer('computers', wakeUrl)
+    }
+  }
+
+  releaseComputers(): void {
+    this.computersReleased++
+    this.offer('computers', null)
+  }
+
+  /** Sharing turned off: the socket stays only for phone access. */
+  releaseShares(): void {
+    this.offer('shares', null)
   }
 
   listen(listener: (event: InviteWakeEvent) => void): () => void {
@@ -147,29 +209,42 @@ export class InviteWake {
     this.emit('shares-changed')
   }
 
-  // Each share-list answer read with the sign-in token: its wake URL header, or null. An open socket
-  // outlives its token; only a new URL or a newer token dials.
-  private offer(header: string | null): void {
-    const url = header === null ? null : ConnectorWakeOfferSchema.shape.wakeUrl.safeParse(header)
-    if (!url?.success || this.halted) {
-      this.stop()
+  // Each answer to the sign-in token: its wake URL, or null. An open socket outlives its token; only a
+  // new URL or a newer token dials.
+  private offer(wants: keyof typeof this.wanted, offered: string | null): void {
+    const wasUp = this.up
+    const parsed =
+      offered === null ? null : ConnectorWakeOfferSchema.shape.wakeUrl.safeParse(offered)
+    this.wanted[wants] = parsed?.success ? parsed.data : null
+    const url = this.wanted.shares ?? this.wanted.computers
+    if (url === null || this.halted) {
+      this.close(wasUp)
       return
+    }
+    if (wasUp && !this.up) {
+      this.emit('closed')
     }
     const token = this.issued
     if (!token || token.expiresAt <= this.now()) {
       return
     }
-    if (this.offered?.url === url.data && this.offered.token === token.token) {
+    if (this.offered?.url === url && this.offered.token === token.token) {
       return
     }
-    this.offered = { url: url.data, token: token.token }
-    this.channel.offer({ wakeUrl: url.data })
+    this.offered = { url, token: token.token }
+    this.channel.offer({ wakeUrl: url })
   }
 
   /** The account changed or its share list said no socket: it closes until offered again. A
    *  connector that starts replaces it from the cloud's side (4409), so it is never redialed. */
   stop(): void {
     const wasUp = this.up
+    this.wanted.shares = null
+    this.wanted.computers = null
+    this.close(wasUp)
+  }
+
+  private close(wasUp: boolean): void {
     this.offered = null
     this.issued = null
     this.channel.offer(null)
@@ -211,13 +286,15 @@ export type SignInCall = <T>(
   operation: (accessToken: string) => Promise<T>
 ) => Promise<{ status: 'ok'; value: T } | { status: 'reconnect-required' }>
 
-/** GETs a shares route as the sign-in itself (no connector token), with the answer's wake URL. */
-export async function readSharesWithSignIn<TSchema extends z.ZodType>(request: {
+/** A request as the sign-in itself (no connector token), with the answer's wake URL. */
+export async function requestWithSignIn<TSchema extends z.ZodType>(request: {
   call: SignInCall
   url: string
-  machineId: string
+  machineId?: string
   schema: TSchema
   fetchImpl: typeof globalThis.fetch
+  method: 'GET' | 'PUT' | 'POST'
+  body?: unknown
   timeoutMs?: number
   signal?: AbortSignal
 }): Promise<{ result: ConnectorResult<z.infer<TSchema>>; wakeUrl: string | null }> {
@@ -228,9 +305,8 @@ export async function readSharesWithSignIn<TSchema extends z.ZodType>(request: {
       const result = await requestConnector(
         {
           ...rest,
-          method: 'GET',
           token: accessToken,
-          headers: { [MACHINE_ID_HEADER]: machineId },
+          headers: machineId ? { [MACHINE_ID_HEADER]: machineId } : {},
           fetchImpl: async (input, init) => {
             const response = await fetchImpl(input, init)
             wakeUrl = response.headers.get(WAKE_URL_HEADER)

@@ -2,13 +2,18 @@ import type WebSocket from 'ws'
 import type { PairedE2EEClientHandshake } from '../e2ee/paired-e2ee-client-handshake'
 import type { RemoteRuntimeHandshakeState } from '../remote-runtime-client-handshake'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
-import { RuntimeRpcEnvelopeSchema, type RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
-import { parseRemoteRuntimeJsonText } from './remote-runtime-request-frames'
+import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
+import { parseRuntimeRpcEnvelope } from '../rpc/runtime-rpc-envelope-parse'
+import {
+  parseRemoteRuntimeReplyText,
+  remoteRuntimeReadyError
+} from './remote-runtime-request-frames'
 import {
   openSealedFrame,
   readSealedFrame,
   SEALED_FRAME_FAILURE_MESSAGES
 } from '../remote-runtime-sealed-frame'
+import { errorMessage } from '../../errors/error-message'
 
 type SubscriptionFrameRouterOptions<TResult> = {
   handshake: PairedE2EEClientHandshake
@@ -60,16 +65,9 @@ export class RemoteRuntimeSubscriptionFrameRouter<TResult> {
   }
 
   private handleReadyFrame(frame: string): void {
-    const readyFrame = this.options.handshake.acceptReadyText(frame)
-    if (readyFrame !== 'accepted') {
-      this.options.fail(
-        new RemoteRuntimeClientError(
-          'invalid_runtime_response',
-          readyFrame === 'invalid'
-            ? 'Remote Orca runtime returned an invalid E2EE handshake frame.'
-            : 'Remote Orca runtime returned an unexpected E2EE handshake frame.'
-        )
-      )
+    const error = remoteRuntimeReadyError(this.options.handshake.acceptReadyText(frame))
+    if (error) {
+      this.options.fail(error)
       return
     }
     this.state = 'awaiting_authenticated'
@@ -120,7 +118,7 @@ export class RemoteRuntimeSubscriptionFrameRouter<TResult> {
   private handleRpcFrame(plaintext: string): void {
     let raw: unknown
     try {
-      raw = parseRemoteRuntimeJsonText(plaintext)
+      raw = parseRemoteRuntimeReplyText(plaintext)
     } catch {
       this.options.fail(
         new RemoteRuntimeClientError(
@@ -130,11 +128,12 @@ export class RemoteRuntimeSubscriptionFrameRouter<TResult> {
       )
       return
     }
-    const parsed = RuntimeRpcEnvelopeSchema.safeParse(raw)
-    if (!parsed.success || '_keepalive' in parsed.data) {
+    const parsed = parseRuntimeRpcEnvelope(raw)
+    if (!parsed || '_keepalive' in parsed) {
       return
     }
-    const response = parsed.data as RuntimeRpcResponse<TResult>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the RPC envelope is validated; TResult is the caller's contract.
+    const response = parsed as RuntimeRpcResponse<TResult>
     if (response.id === this.options.requestId) {
       this.deliver(() => this.options.callbacks.onResponse(response))
       return
@@ -187,10 +186,7 @@ export class RemoteRuntimeSubscriptionFrameRouter<TResult> {
       this.options.fail(
         error instanceof RemoteRuntimeClientError
           ? error
-          : new RemoteRuntimeClientError(
-              'runtime_error',
-              error instanceof Error ? error.message : String(error)
-            )
+          : new RemoteRuntimeClientError('runtime_error', errorMessage(error))
       )
     }
   }

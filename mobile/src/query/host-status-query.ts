@@ -15,8 +15,12 @@ import { readViewBase } from './host-read-client'
 export type HostStatusClient = UnvalidatedRpcRequestPort &
   Partial<Pick<RpcClient, 'getState' | 'getGeneration' | 'getLastConnectedAt' | 'requestRoute'>>
 
-type LandedStatus = { reply: RpcResponse; status: HostStatusReply }
+// `readAt` (monotonic) is absent on a status the shell seeded: only an answer this world read stands in for a connect-time read.
+type LandedStatus = { reply: RpcResponse; status: HostStatusReply; readAt?: number }
 type ConnectionStatus = { epoch: string; landed?: LandedStatus; pending?: Promise<RpcResponse> }
+
+// A connect starts several readers (descriptor, gates, the page) a beat apart; later mounts and taps read anew.
+const CONNECT_BURST_MS = 1_000
 
 // Keyed by client, so each JS world (native heap, each page document) holds its own.
 const statuses = new WeakMap<object, ConnectionStatus>()
@@ -77,7 +81,32 @@ export function connectionHostStatus(client: HostStatusClient): LandedStatus | u
   return entry?.epoch === live.epoch ? entry.landed : undefined
 }
 
-/** Sends status.get, joining one already out on this connection; a readable answer becomes the connection's status. */
+/** Seeds this connection's landed status from a complete fresh shell init so sync readers and readHostStatusReply reuse it. */
+export function seedConnectionHostStatus(client: HostStatusClient, status: HostStatusReply): void {
+  const live = statusConnection(client)
+  if (!live) {
+    return
+  }
+  const { connection, epoch } = live
+  let entry = statuses.get(connection)
+  if (entry?.epoch !== epoch) {
+    entry = { epoch }
+    statuses.set(connection, entry)
+  }
+  if (entry.landed) {
+    return
+  }
+  const runtimeId = typeof status.runtimeId === 'string' ? status.runtimeId : undefined
+  const reply: RpcResponse = {
+    id: 'shell-host-status',
+    ok: true,
+    result: status,
+    ...(runtimeId ? { _meta: { runtimeId } } : {})
+  }
+  entry.landed = { reply, status }
+}
+
+/** Sends status.get, joining one already out on this connection or read as it connected; a readable answer becomes the connection's status. */
 export function sendHostStatusRead(
   client: HostStatusClient,
   options?: SendRequestOptions
@@ -95,6 +124,12 @@ export function sendHostStatusRead(
   if (entry.pending) {
     return entry.pending
   }
+  const connectedFor = Date.now() - (connection.getLastConnectedAt?.() ?? Infinity)
+  const readFor = performance.now() - (entry.landed?.readAt ?? -Infinity)
+  // The answer's own age is monotonic, so a wall clock stepped back cannot make an old one stand.
+  if (entry.landed && Math.max(connectedFor, readFor) < CONNECT_BURST_MS && connectedFor >= 0) {
+    return Promise.resolve(entry.landed.reply)
+  }
   const owner = entry
   // Other readers join this send, so one reader's abort or fence must not fail theirs; it is a read, so sending is safe.
   const { signal: _signal, beforeSend: _beforeSend, ...shared } = options ?? {}
@@ -102,7 +137,7 @@ export function sendHostStatusRead(
     const status = decodeHostStatusReply(reply)?.status
     const now = statusConnection(client)
     if (status && now?.connection === connection && now.epoch === epoch) {
-      owner.landed = { reply, status }
+      owner.landed = { reply, status, readAt: performance.now() }
     }
     return reply
   })
@@ -131,7 +166,7 @@ export function readHostStatusReply(
 
 /**
  * A status.get operation whose requests take the connection's status instead of sending their own.
- * `live` readers need a field the desktop can change while connected, so they only join a read already out.
+ * `live` readers need a field the desktop can change while connected, so they only join a read already out or the connect's own.
  */
 export function connectionHostStatusRead<Verdict>(
   read: { operation: { method: 'status.get' }; interpret: (reply: RpcResponse) => Verdict },

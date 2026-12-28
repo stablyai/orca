@@ -9,21 +9,19 @@ export type BrowserIdentityModeSnapshot =
       appliedMode: BrowserUserAgentMode
       configuredMode: BrowserUserAgentMode
       explicitSelection: boolean
-      migrationNoticePending: boolean
       restartRequired: boolean
     }
   | {
       state: 'corrupt' | 'future' | 'unreadable'
-      appliedMode: typeof DEFAULT_BROWSER_USER_AGENT_MODE
+      /** The default mode; on older hosts that was 'clean'. */
+      appliedMode: BrowserUserAgentMode
       configuredMode: null
       explicitSelection: null
-      migrationNoticePending: null
       restartRequired: false
     }
 
 export type BrowserIdentityModeStatus = {
   identity: BrowserIdentityModeSnapshot
-  migrationNotice: { degraded: boolean } | null
 }
 
 export type BrowserIdentityModeSetResult =

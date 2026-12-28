@@ -31,10 +31,6 @@ const policies = new Map<
 // Hosts whose `status.get` advertised hardware-accelerated AES-256-GCM E2EE v2 frames.
 const aes256GcmHosts = new Set<string>()
 
-export function clearRemoteRuntimeHostAes256GcmSupport(hostPublicKeyB64: string): void {
-  aes256GcmHosts.delete(hostPublicKeyB64)
-}
-
 export function observeRemoteRuntimeHostStatusCapabilities(
   hostPublicKeyB64: string,
   statusResult: unknown

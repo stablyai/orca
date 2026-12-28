@@ -1,6 +1,6 @@
 import { skillPlanHasDetails } from '@/lib/skills/presentation/skill-freshness-display-status'
 import { SkillSetupRow } from './SkillSetupRow'
-import { bundledSkillSetupActionLabel } from './bundled-skill-setup-copy'
+import { bundledSkillSetupActionLabel } from '@/lib/skills/presentation/bundled-skill-setup-copy'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { buildAgentFeatureSkillInstallCommand } from '@/lib/skills/installation/agent-feature-install-commands'
 import { buildSkillCommandForRuntime } from '../../../lib/skills/runtime/skill-runtime-command'
@@ -14,6 +14,7 @@ import {
 } from '../freshness/SkillFreshnessStatusPill'
 import { BundledSkillInstallStatus } from './BundledSkillInstallStatus'
 import { BundledSkillReplaceHint } from './BundledSkillReplaceHint'
+import type { BundledSkillTarget } from '@/lib/skills/runtime/bundled-skill-target'
 import type { AgentSkillSetupPanelProps } from './agent-skill-setup-panel-props'
 import { Button } from '../../ui/button'
 import {
@@ -33,6 +34,7 @@ function BundledAgentSkillSetupPanel({
   description,
   skillNames,
   target,
+  installTarget,
   installedSkillNames,
   installed,
   loading,
@@ -53,7 +55,9 @@ function BundledAgentSkillSetupPanel({
   footer,
   onRecheck,
   freshnessSkillName
-}: AgentSkillSetupPanelProps): React.JSX.Element {
+}: AgentSkillSetupPanelProps & { installTarget: BundledSkillTarget | null }): React.JSX.Element {
+  const checklist = variant === 'checklist'
+  const isRow = variant === 'row' || checklist
   const t = useTranslate()
   const resolvedInstallLabel =
     installLabel ?? t('auto.components.settings.AgentSkillSetupPanel.installLabel', 'Install')
@@ -66,7 +70,7 @@ function BundledAgentSkillSetupPanel({
   )
   const skillInstall = useBundledSkillInstall({
     onFinished: recheckAfterInstall,
-    target
+    target: installTarget
   })
   const { state, ready, install } = skillInstall
   const installing = state.kind === 'installing'
@@ -74,7 +78,7 @@ function BundledAgentSkillSetupPanel({
   const action = useBundledSkillInstallAction(activeSkillNames, {
     enabled: true,
     refreshKey: state.kind,
-    target
+    target: installTarget
   })
   const effectivelyInstalled = installed || action.kind === 'none'
   const unsupported = action.kind === 'unsupported' ? action.reason : undefined
@@ -116,9 +120,7 @@ function BundledAgentSkillSetupPanel({
   }
 
   const actionRow = (
-    <div
-      className={cn('flex flex-wrap items-center gap-2', variant === 'row' ? 'shrink-0' : 'mt-3')}
-    >
+    <div className={cn('flex flex-wrap items-center gap-2', isRow ? 'shrink-0' : 'mt-3')}>
       {action.kind !== 'none' &&
       action.kind !== 'unknown' &&
       !unsupported &&
@@ -158,7 +160,7 @@ function BundledAgentSkillSetupPanel({
       {!installed || showRecheckWhenInstalled ? (
         <Button
           type="button"
-          variant="ghost"
+          variant={checklist ? 'outline' : 'ghost'}
           size="sm"
           className="gap-1.5"
           onClick={() => {
@@ -187,9 +189,10 @@ function BundledAgentSkillSetupPanel({
   const footerContent =
     typeof footer === 'function' ? footer('plan' in action ? action.plan : undefined) : footer
 
-  if (variant === 'row') {
+  if (isRow) {
     return (
       <SkillSetupRow
+        checklist={checklist}
         title={title}
         description={description}
         actions={actionRow}
@@ -229,7 +232,7 @@ function BundledAgentSkillSetupPanel({
       <div className={variant === 'card' ? 'p-5' : 'pt-1.5'}>
         {hideHeader ? (
           <>
-            {error ? <p className="text-[12px] text-destructive">{error}</p> : null}
+            {error ? <p className="text-[12px] text-destructive wrap-anywhere">{error}</p> : null}
             {/* hideHeader drops the title row; keep freshness so guided hubs still surface updates. */}
             {(effectivelyInstalled ||
               unsupported ||
@@ -270,7 +273,9 @@ function BundledAgentSkillSetupPanel({
                   </IntegrationStatusPill>
                 )}
               </div>
-              {error ? <p className="mt-1 text-[12px] text-destructive">{error}</p> : null}
+              {error ? (
+                <p className="mt-1 text-[12px] text-destructive wrap-anywhere">{error}</p>
+              ) : null}
             </div>
           </div>
         )}
@@ -342,5 +347,6 @@ export function AgentSkillSetupPanel(props: AgentSkillSetupPanelProps): React.JS
       />
     )
   }
-  return <BundledAgentSkillSetupPanel {...props} />
+  const installTarget = props.target === undefined ? activeRuntime.bundledSkillTarget : props.target
+  return <BundledAgentSkillSetupPanel {...props} installTarget={installTarget} />
 }

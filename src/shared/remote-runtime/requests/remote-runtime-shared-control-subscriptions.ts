@@ -37,7 +37,8 @@ export function handleSharedControlLogicalResponse(args: {
   subscriptions: Map<string, SharedControlLogicalSubscription<unknown>>
   subscription: SharedControlLogicalSubscription<unknown>
   response: RuntimeRpcResponse<unknown>
-  request: (method: string, params: unknown) => void
+  /** `idlePassive`: the stream was background traffic, so its cleanup is too. */
+  request: (method: string, params: unknown, idlePassive?: boolean) => void
 }): void {
   if (!args.subscription.closeAfterReady) {
     handleSharedControlSubscriptionResponse(args.subscriptions, args.subscription, args.response)
@@ -50,7 +51,7 @@ export function handleSharedControlLogicalResponse(args: {
     }
     const cleanup = getCleanupRequest(args.subscription)
     if (cleanup) {
-      args.request(cleanup.method, cleanup.params)
+      args.request(cleanup.method, cleanup.params, args.subscription.idlePassive)
     }
   }
   finishSharedControlSubscription(args.subscriptions, args.subscription, false)
@@ -59,7 +60,8 @@ export function handleSharedControlLogicalResponse(args: {
 export function closeSharedControlLogicalSubscription(args: {
   subscriptions: Map<string, SharedControlLogicalSubscription<unknown>>
   subscription?: SharedControlLogicalSubscription<unknown>
-  request: (method: string, params: unknown) => void
+  /** `idlePassive`: the stream was background traffic, so its cleanup is too. */
+  request: (method: string, params: unknown, idlePassive?: boolean) => void
 }): void {
   if (!args.subscription) {
     return
@@ -67,7 +69,7 @@ export function closeSharedControlLogicalSubscription(args: {
   const cleanup = getCleanupRequest(args.subscription)
   if (cleanup) {
     finishSharedControlSubscription(args.subscriptions, args.subscription, false)
-    args.request(cleanup.method, cleanup.params)
+    args.request(cleanup.method, cleanup.params, args.subscription.idlePassive)
     return
   }
   if (
@@ -85,6 +87,8 @@ export function sendSharedControlCleanupRequest(args: {
   deviceToken: string
   method: string
   params: unknown
+  /** Tags the cleanup of a background stream so an idle host doesn't count it as use. */
+  idlePassive?: boolean
   send: (payload: unknown) => boolean
 }): string | null {
   // Send cleanup synchronously so socket close cannot race an async request.
@@ -93,7 +97,8 @@ export function sendSharedControlCleanupRequest(args: {
     id: requestId,
     deviceToken: args.deviceToken,
     method: args.method,
-    params: args.params
+    params: args.params,
+    ...(args.idlePassive ? { idlePassive: true } : {})
   })
   return sent ? requestId : null
 }

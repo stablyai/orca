@@ -1,7 +1,7 @@
 import {
   buildConfiguredProxyEnv,
   getProxyBypassRulesFromEnvironment,
-  normalizeProxyBypassRules,
+  normalizeNoProxyRules,
   PROXY_ENV_KEYS
 } from '../../shared/network/network-proxy'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
@@ -46,7 +46,7 @@ export function readInheritedBypassRules(
   if (platform === 'win32') {
     for (const [key, value] of Object.entries(env)) {
       if (key.toLowerCase() === NO_PROXY_KEY_LOWER && value?.trim()) {
-        return normalizeProxyBypassRules(value).split(';').filter(Boolean)
+        return normalizeNoProxyRules(value).split(';').filter(Boolean)
       }
     }
   }

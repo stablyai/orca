@@ -51,7 +51,8 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
     {
       id: 'opencode2',
       label: translate('auto.lib.agent.catalog.opencode2_label', 'OpenCode 2'),
-      cmd: 'opencode2',
+      cmd: getTuiAgentLaunchCommand(TUI_AGENT_CONFIG.opencode2, getCatalogPlatform()),
+      searchCmd: TUI_AGENT_CONFIG.opencode2.detectCmd,
       homepageUrl: 'https://opencode.ai/v2/docs/'
     },
     {
@@ -61,10 +62,31 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://opencode.ai/docs/cli/'
     },
     {
+      id: 'pi',
+      label: translate('auto.lib.agent.catalog.302934c5d9', 'Pi'),
+      cmd: 'pi',
+      homepageUrl: 'https://pi.dev'
+    },
+    {
+      id: 'omp',
+      label: translate('auto.lib.agent.catalog.09973b4d84', 'OMP'),
+      cmd: 'omp',
+      searchAliases: ['oh-my-pi', 'oh my pi'],
+      // OmpIcon supplies the glyph, so no favicon fallback is needed.
+      homepageUrl: 'https://omp.sh'
+    },
+    {
       id: 'mimo-code',
       label: translate('auto.lib.agent.catalog.mimo_code_label', 'MiMo Code'),
       cmd: 'mimo',
       homepageUrl: 'https://mimo.xiaomi.com/coder'
+    },
+    {
+      id: 'minimax-code',
+      label: translate('auto.lib.agent.catalog.minimax_code_label', 'MiniMax Code'),
+      cmd: 'mcode',
+      faviconDomain: 'agent.minimax.io',
+      homepageUrl: 'https://agent.minimax.io/download'
     },
     {
       id: 'ante',
@@ -110,20 +132,6 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.zcode_label', 'ZCode'),
       cmd: 'zcode',
       homepageUrl: 'https://zcode.z.ai/en/docs'
-    },
-    {
-      id: 'pi',
-      label: translate('auto.lib.agent.catalog.302934c5d9', 'Pi'),
-      cmd: 'pi',
-      homepageUrl: 'https://pi.dev'
-    },
-    {
-      id: 'omp',
-      label: translate('auto.lib.agent.catalog.09973b4d84', 'OMP'),
-      cmd: 'omp',
-      searchAliases: ['oh-my-pi', 'oh my pi'],
-      // OmpIcon supplies the glyph, so no favicon fallback is needed.
-      homepageUrl: 'https://omp.sh'
     },
     {
       id: 'prime-agent',

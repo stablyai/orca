@@ -14,7 +14,7 @@ export function getPortSystemBrowserHint(isMac: boolean = isMacShortcutPlatform(
   return translate(
     'auto.lib.workspacePortBrowserOpen.systemBrowserHint',
     '{{shortcut}}+click to open in the system browser',
-    { shortcut: isMac ? '⇧⌘' : 'Shift+Ctrl' }
+    { shortcut: isMac ? '⇧⌘' : '⇧+Ctrl' }
   )
 }
 

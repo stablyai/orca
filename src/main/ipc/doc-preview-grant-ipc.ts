@@ -15,6 +15,8 @@ import {
   revokeDocPreviewGrant,
   type DocPreviewOwner
 } from '../browser/document-preview/doc-preview-grant-registry'
+import { trackDocPreviewGrantOwner } from '../browser/document-preview/doc-preview-grant-owners'
+import { installDocPreviewProtocolHandler } from '../browser/document-preview/doc-preview-protocol'
 import { isTrustedBrowserRenderer } from './browser/browser-renderer-trust'
 
 export type DocPreviewGrantRequest = {
@@ -27,6 +29,8 @@ export type DocPreviewGrantRequest = {
   entryRelativePath: string
   /** Browser page the reader is opening the document in; main registers the guest under it. */
   browserPageId: string
+  /** Opened by a person's gesture, so reads may wake an idle relayed WSL host. */
+  wake?: boolean
 }
 
 export type DocPreviewGrantResult = { grantId: string; url: string }
@@ -62,13 +66,17 @@ export function registerDocPreviewGrantHandlers(ipc: IpcHandleRegistrar = ipcMai
       if (browserManager.getGuestWebContentsId(request.browserPageId) !== null) {
         throw new Error('Document preview grant names a browsing page')
       }
+      // Materialize DOC_PREVIEW_PARTITION and install its network block/protocol before minting a grant.
+      installDocPreviewProtocolHandler()
       const grant = mintDocPreviewGrant({
         owner: request.owner,
         requestBase: request.requestBase,
         root: request.root,
         entryRelativePath: request.entryRelativePath,
-        browserPageId: request.browserPageId
+        browserPageId: request.browserPageId,
+        wake: request.wake === true
       })
+      trackDocPreviewGrantOwner(grant.id, event.sender.id)
       return {
         grantId: grant.id,
         url: buildDocPreviewUrl(grant.id, grant.entryRelativePath)

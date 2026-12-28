@@ -1,17 +1,23 @@
 // Every agent text a connector request carries, as it leaves this machine: the one place an agent's
 // `[words](item:<n>)` is decided, whichever command or outbox sent it.
-import remarkParse from 'remark-parse'
-import { unified } from 'unified'
-import { CONNECTOR_ACTIONS_PATH } from '../../shared/connector-action-contract'
-import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-paths'
+import { CONNECTOR_ACTIONS_PATH } from '#shared/connector-action-contract'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-paths'
 import {
   ITEM_LINKS_FEATURE,
   mayHoldItemLinks,
   rewriteItemLinks,
   type ItemLinkTreeNode
 } from '../../../cloud/packages/connector-contract/src/item-links'
+import { withoutBotWorkSettingsLinks } from '#shared/bots/settings/bot-work-intro'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
-const commonMark = unified().use(remarkParse)
+type MarkdownParser = { parse: (text: string) => unknown }
+
+const getCommonMark = memoizeSuccessfulLoad((): Promise<MarkdownParser> =>
+  Promise.all([import('unified'), import('remark-parse')]).then(
+    ([{ unified }, { default: remarkParse }]) => unified().use(remarkParse)
+  )
+)
 
 /** What the decision reads: the cloud's last hello answer, and this computer's item numbers (null
  *  when they can't be read, which links none). */
@@ -26,12 +32,13 @@ type Known = ((number: number) => boolean) | null
  * A link stays for a cloud that signs it, and only to an item this computer has; any other is its
  * words. Numbers that can't be read link nothing: the cloud signs whatever link arrives.
  */
-async function sent(text: string, facts: ConnectorItemLinkFacts, known: () => Promise<Known>) {
+async function sent(written: string, facts: ConnectorItemLinkFacts, known: () => Promise<Known>) {
+  const text = withoutBotWorkSettingsLinks(written)
   if (!mayHoldItemLinks(text)) {
     return text
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: remark's mdast Root is a tree of nodes with type, url, position and children, the shape ItemLinkTreeNode reads.
-  const root = commonMark.parse(text) as unknown as ItemLinkTreeNode
+  const root = (await getCommonMark()).parse(text) as unknown as ItemLinkTreeNode
   if (!facts.cloudFeatures?.has(ITEM_LINKS_FEATURE)) {
     return rewriteItemLinks(text, root, () => ({ words: true }))
   }

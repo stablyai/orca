@@ -1,4 +1,4 @@
-import * as ExpoCrypto from 'expo-crypto'
+import { randomSecureBytes } from '../platform/random-secure-bytes'
 import { sha256 } from '@noble/hashes/sha256'
 import * as z from 'zod'
 import type {
@@ -20,7 +20,8 @@ export const MobileRelayPairingJournalMetadataSchema = z
         name: z.string().min(1),
         endpoint: z.string().min(1),
         publicKeyB64: z.string().min(1),
-        lastConnected: z.number().int().nonnegative()
+        lastConnected: z.number().int().nonnegative(),
+        openedBy: z.string().optional()
       })
       .strict(),
     relay: z
@@ -67,10 +68,11 @@ export function createMobileRelayPairingJournal(args: {
   offer: PairingOffer & { relay: PairingRelay }
   hostId: string
   hostName: string
+  openedBy?: string
   now?: number
   randomBytes?: (length: number) => Uint8Array
 }): MobileRelayPairingJournal {
-  const randomBytes = args.randomBytes ?? ExpoCrypto.getRandomBytes
+  const randomBytes = args.randomBytes ?? randomSecureBytes
   const pendingResumeToken = encodeBase64Url(randomBytes(32))
   const journalId = `pair-${encodeBase64Url(randomBytes(16))}`
   const installReqId = `install-${encodeBase64Url(randomBytes(16))}`
@@ -86,7 +88,8 @@ export function createMobileRelayPairingJournal(args: {
         name: args.hostName,
         endpoint: args.offer.endpoint,
         publicKeyB64: args.offer.publicKeyB64,
-        lastConnected: args.now ?? Date.now()
+        lastConnected: args.now ?? Date.now(),
+        openedBy: args.openedBy
       },
       relay: relayMetadata,
       installReqId,

@@ -5,9 +5,11 @@ import type { PluginFileTypeHostSuggestion } from '../../../../../preload/api/pl
 import { fileTypeOfPath } from '../../../../../shared/plugins/contributions/plugin-file-type'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { requestPluginPreview } from '@/store/plugins/navigation/plugin-preview-request'
 import { pluginDisplayNameFromKey } from '../../plugins/list/plugin-display-name'
 import { Button } from '../../ui/button'
+import { appStoreActions } from '@/store/actions'
 
 // Why module scope: "Not now" lasts for the session, across tabs and remounts.
 const hiddenThisSession = new Set<string>()
@@ -23,8 +25,8 @@ export function PluginFileTypeSuggestion({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const fileType = fileTypeOfPath(filePath)
-  const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
   const [suggestion, setSuggestion] = useState<PluginFileTypeHostSuggestion | null>(null)
   const [hiddenFileType, setHiddenFileType] = useState<string | null>(null)
   const dismissed = settings?.pluginDismissedFileTypes ?? []

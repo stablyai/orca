@@ -25,32 +25,38 @@ export type AmbiguousDeliveryReplay =
 // A refusal after reconnection does not prove what the first attempt did; expose replayed to the caller.
 export async function sendReplayingAmbiguousDelivery(
   client: RpcClient,
-  send: () => Promise<RpcResponse>,
+  send: (attempt: { replayOnly: boolean }) => Promise<RpcResponse>,
   replay: AmbiguousDeliveryReplay | null
 ): Promise<{ response: RpcResponse; replayed: boolean }> {
   let migrationRetry = 0
   let ambiguousRetry = 0
+  let lastAmbiguousError: unknown
   const firstSentAt = Date.now()
   let replayDeadlineAt: number | null = null
   for (;;) {
     try {
       // Keep the transport promise’s original rejection object; delivery-unknown is tracked by WeakSet identity.
-      const response = await send()
+      const response = await send({ replayOnly: lastAmbiguousError !== undefined })
       return { response, replayed: migrationRetry > 0 || ambiguousRetry > 0 }
     } catch (error) {
       if (!replay) {
         throw error
       }
+      // A replay that never reached the wire cannot resolve an earlier lost reply.
+      const deliveryUnknown = isRpcDeliveryUnknown(error)
+      if (deliveryUnknown) {
+        lastAmbiguousError = error
+      }
       if (isLogicalClientCutoverError(error)) {
         if (migrationRetry >= CUTOVER_MAX_RETRIES) {
-          throw error
+          throw lastAmbiguousError ?? error
         }
         migrationRetry += 1
         // Cutover errors arrive only after an authenticated replacement is installed, so retry immediately.
         continue
       }
-      if (!isRpcDeliveryUnknown(error) || ambiguousRetry >= AMBIGUOUS_MAX_RETRIES) {
-        throw error
+      if (!deliveryUnknown || ambiguousRetry >= AMBIGUOUS_MAX_RETRIES) {
+        throw lastAmbiguousError ?? error
       }
       // A legacy cache may expire before a request timeout; durable receipts refuse unsafe replay.
       if (replay.kind === 'window' && client.getState() === 'connected') {
@@ -58,9 +64,7 @@ export async function sendReplayingAmbiguousDelivery(
       }
       // Keep the legacy deadline fixed; the host itself refuses expired durable operation IDs.
       replayDeadlineAt ??=
-        replay.kind === 'durable'
-          ? Infinity
-          : resolveReplayDeadline(client, firstSentAt, replay.support)
+        replay.kind === 'durable' ? Infinity : resolveReplayDeadline(firstSentAt, replay.support)
       const remainingWindowMs = replayDeadlineAt - Date.now()
       if (remainingWindowMs <= 0) {
         throw error
@@ -79,13 +83,10 @@ export async function sendReplayingAmbiguousDelivery(
   }
 }
 
-// Measure legacy dedupe expiry from a received frame, falling back to send time; wall-clock evidence survives suspension.
+// Measure legacy dedupe expiry from send time so unrelated inbound frames cannot stretch the window.
 function resolveReplayDeadline(
-  client: RpcClient,
   firstSentAt: number,
   support: WorktreeCreateIdempotencySupport
 ): number {
-  const lastInboundAt = client.getLastInboundAt?.() ?? null
-  const anchor = lastInboundAt !== null && lastInboundAt > firstSentAt ? lastInboundAt : firstSentAt
-  return anchor + getWorktreeCreateReplayWindowMs(support)
+  return firstSentAt + getWorktreeCreateReplayWindowMs(support)
 }

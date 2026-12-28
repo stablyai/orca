@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useAgentPresentation } from './useWorktreeAgentRows'
@@ -25,14 +25,17 @@ export function KeyedSummary({
     `groups\0${worktreeId}`,
     useCallback((p) => p.display.summary(worktreeId), [worktreeId])
   )
-  const projection = useAppStateValue((s) => s.agentStatusByPaneKey.projection)
+  const projection = useAppStoreKey('agentStatusByPaneKey', (status) => status.projection)
   const revision = useAgentPresentation(
     `list\0${worktreeId}`,
     useCallback((p) => p.revision(worktreeId), [worktreeId])
   )
   const selectUnread = useMemo(() => createRootsUnreadSelector(worktreeId), [worktreeId])
   // Same acknowledgement records the rows read, so the pill's unread count matches theirs.
-  const unread = useAppStateValue(useCallback((s) => selectUnread(s, roots), [selectUnread, roots]))
+  const unread = useAppStoreFields(
+    ['agentStatusByPaneKey', 'acknowledgedAgentsByPaneKey'],
+    (state) => selectUnread(state, roots)
+  )
   const unreadByPaneKey = useMemo(
     () =>
       unread.some(Boolean)

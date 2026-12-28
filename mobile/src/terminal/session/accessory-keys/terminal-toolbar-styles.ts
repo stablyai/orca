@@ -42,9 +42,32 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     height: COMPOSER_CONTROL_SIZE
   },
+  // Items that fit spread across the pill, so no hole opens before the mic on a wide phone.
   itemsContent: {
+    flexGrow: 1,
+    justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.xxs
+  },
+  itemsDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: spacing.lgx,
+    marginHorizontal: spacing.xs,
+    backgroundColor: colors.composerBorder
+  },
+  // The agent's keys sit in the pill like its other items: no capsule of their own.
+  smartGroup: {
+    height: COMPOSER_CONTROL_SIZE,
+    gap: spacing.xxs,
+    paddingLeft: 0,
+    paddingRight: 0,
+    borderWidth: 0,
+    backgroundColor: 'transparent'
+  },
+  smartKey: {
+    height: COMPOSER_CONTROL_SIZE,
+    borderRadius: radii.pill,
+    paddingHorizontal: spacing.sm
   },
   trailing: {
     flexDirection: 'row',

@@ -4,15 +4,16 @@ import path from 'node:path'
 import {
   isCommandOnLocalPath,
   resolveSelectedLocalCommand
-} from '../../../ipc/command-path/command-path-resolver'
-import { normalizePathEntry } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+} from '../../../command-path/command-path-resolver'
+import { normalizePathEntry } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import type { ResolvedCommand } from '../host-routing/wsl-command-resolution'
 
 const currentBatch = new AsyncLocalStorage<GhExecutableAbsenceBatch>()
 const batches = new Set<GhExecutableAbsenceBatch>()
 
 function searchScope(command: ResolvedCommand, env: NodeJS.ProcessEnv): string | null {
-  if (command.wsl || command.binary !== 'gh' || !command.cwd) {
+  const logicalCommand = command.command ?? command.binary
+  if (command.wsl || logicalCommand !== 'gh' || !command.cwd) {
     return null
   }
   const isWin = process.platform === 'win32'
@@ -30,7 +31,7 @@ function searchScope(command: ResolvedCommand, env: NodeJS.ProcessEnv): string |
     return null
   }
   const extensions = Object.entries(env).find(([key]) => key.toLowerCase() === 'pathext')?.[1]
-  return JSON.stringify([process.platform, command.binary, searchPath, extensions])
+  return JSON.stringify([process.platform, logicalCommand, searchPath, extensions])
 }
 
 /** A finite recovery batch shares only proved native executable absence, never API failures. */

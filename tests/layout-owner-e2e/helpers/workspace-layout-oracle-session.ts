@@ -8,10 +8,13 @@ import { createRestartSession } from './orca-restart'
 import { bootstrapRestoredLaunch } from './terminal-restart-persistence'
 import { waitForPaneCount } from './terminal'
 import { LayoutOracle, type OracleFinding } from './workspace-layout-oracle'
-import { LiveLayoutFeed } from './workspace-layout-oracle-feed'
+import { LiveLayoutFeed } from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-feed'
 import { subscribeWindowLayout } from './workspace-layout-oracle-stream'
-import { readSavedPartitions } from './workspace-layout-oracle-views'
-import { summarizeEventLoopDelay, type EventLoopDelaySummary } from './event-loop-delay-report'
+import { readSavedPartitions } from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-views'
+import {
+  summarizeEventLoopDelay,
+  type EventLoopDelaySummary
+} from '../../e2e/desktop/renderer-probes/event-loop-delay-report'
 
 export const ORACLE_REPORT_DIR_ENV = 'ORCA_LAYOUT_ORACLE_REPORT_DIR'
 
@@ -91,7 +94,7 @@ export async function runOracleScenario(
       page: first.page,
       userDataDir: session.userDataDir,
       client,
-      oracle: new LayoutOracle(target(first.page, client), scenarioId),
+      oracle: new LayoutOracle(target(first.page, client)),
       worktreeIds,
       reloadWindow: async () => {
         await run.page.reload()

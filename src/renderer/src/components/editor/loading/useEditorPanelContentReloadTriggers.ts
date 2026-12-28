@@ -6,6 +6,11 @@ import {
   isReloadableSingleFileDiffTab,
   shouldReloadDiffOnGitStatusChange
 } from './editor-panel-diff-reload'
+import {
+  worktreeHostFoldsUnicodeSpellings,
+  worktreeHostIgnoresLetterCase
+} from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
+import { listedPathSpelling } from '../../../../../shared/git/status/git-path-decoration'
 import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
 
 type GitStatusByWorktree = ReturnType<typeof useAppStore.getState>['gitStatusByWorktree']
@@ -37,12 +42,37 @@ export function useEditorPanelContentReloadTriggers({
 }: UseEditorPanelContentReloadTriggersParams): void {
   const changesStatusEntries = activeFile?.worktreeId ? gitStatusEntries : undefined
   const activeFileRelativePath = activeFile?.relativePath
+  const activeFileWorktreeId = activeFile?.worktreeId ?? null
+  const activeFilePath = activeFile?.filePath ?? null
   const activeFileGitStatusEntries = useMemo(() => {
     if (!activeFileRelativePath || !changesStatusEntries) {
       return undefined
     }
-    return changesStatusEntries.filter((entry) => entry.path === activeFileRelativePath)
-  }, [activeFileRelativePath, changesStatusEntries])
+    const gitPath = listedPathSpelling(
+      activeFileRelativePath,
+      (spelling) => changesStatusEntries.some((entry) => entry.path === spelling),
+      () => worktreeHostFoldsUnicodeSpellings(activeFileWorktreeId, activeFilePath)
+    )
+    const entries = changesStatusEntries.filter((entry) => entry.path === gitPath)
+    if (entries.length > 0 || !isChangesMode) {
+      return entries
+    }
+    // Changes compares with Git's own letter case, so its rows count for this file too.
+    const lowerCasedPath = gitPath.toLowerCase()
+    const otherCaseEntries = changesStatusEntries.filter(
+      (entry) => entry.path.length === gitPath.length && entry.path.toLowerCase() === lowerCasedPath
+    )
+    return otherCaseEntries.length > 0 &&
+      worktreeHostIgnoresLetterCase(activeFileWorktreeId, activeFilePath)
+      ? otherCaseEntries
+      : entries
+  }, [
+    activeFileRelativePath,
+    activeFileWorktreeId,
+    activeFilePath,
+    changesStatusEntries,
+    isChangesMode
+  ])
   const activeFileGitStatusSignature = useMemo(() => {
     if (!activeFileGitStatusEntries) {
       return ''
@@ -52,6 +82,7 @@ export function useEditorPanelContentReloadTriggers({
         area: entry.area,
         status: entry.status,
         oldPath: entry.oldPath,
+        indexOid: entry.indexOid,
         conflictStatus: entry.conflictStatus
       }))
     )

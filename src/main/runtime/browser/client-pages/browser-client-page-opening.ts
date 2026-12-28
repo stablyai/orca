@@ -3,7 +3,6 @@ import { openClientPageTabFirst } from './browser-client-page-tab-record'
 import { BrowserError } from '../../../browser/browser-error'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import { retireFailedBrowserClientPagePublication } from './browser-client-page-close'
-import '../../../browser/network/execution-routes/browser-network-execution-route'
 import { browserNetworkExecutionHostKey } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { BrowserHostLease } from '../../browser-host/leases/browser-host-lease-records'
@@ -131,7 +130,7 @@ async function startBrowserClientPage(
             workspaceId: worktree.id,
             browserProfileId,
             executionHostKey: browserNetworkExecutionHostKey(executionHost),
-            placement: placement,
+            placement,
             pairedDeviceId: caller.pairedDeviceId,
             url: 'about:blank',
             loading: url !== 'about:blank',
@@ -190,11 +189,15 @@ export async function createBrowserPageOnPairedHost(
   browserProfileId: string,
   /** The server's own browser, used when no paired desktop takes the page. */
   fallback?: () => Promise<{ browserPageId: string }>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** The caller's own resolve of `params.worktree`, reused instead of resolving again. */
+  resolvedWorktree?: Promise<ResolvedWorkspace>
 ): Promise<{ browserPageId: string }> {
   signal?.throwIfAborted()
   const { worktree: selector, ...rest } = params
-  const worktree = selector ? await host.resolveBrowserWorkspace(selector) : undefined
+  const worktree = selector
+    ? await (resolvedWorktree ?? host.resolveBrowserWorkspace(selector))
+    : undefined
   signal?.throwIfAborted()
   let lease: BrowserHostLease
   try {

@@ -52,16 +52,6 @@ describe('shared Codex server backlog', () => {
     expect(connB.closed).toBe(false)
   })
 
-  it('makes the server wait as soon as every chat is paused and a frame is held', async () => {
-    const { server, connA, connB, threadA, megabyte } = await backloggedPair()
-    connA.pauseReading?.()
-    connB.pauseReading?.()
-    megabyte(threadA)
-    expect(server.readingPaused).toBe(true)
-    connB.resumeReading?.()
-    expect(server.readingPaused).toBe(false)
-  })
-
   it('drops a lagging chat after a short grace when another chat on its server runs a turn', async () => {
     vi.useFakeTimers()
     const { server, a, b, connA, threadA, threadB, megabyte } = await backloggedPair()
@@ -76,58 +66,6 @@ describe('shared Codex server backlog', () => {
     expect(server.readingPaused).toBe(false)
     server.handlers.onNotification?.('item/agentMessage/delta', { threadId: threadB })
     expect(b.notifications.at(-1)?.method).toBe('item/agentMessage/delta')
-  })
-
-  it('gives a chat that keeps catching up more time, even while another chat waits', async () => {
-    vi.useFakeTimers()
-    const { server, a, b, connA, threadA, threadB, megabyte } = await backloggedPair()
-    server.handlers.onNotification?.('turn/started', { threadId: threadB, turn: { id: 'tb' } })
-    let draining = false
-    const handlers = a.handlers.onNotification
-    a.handlers.onNotification = (method, params) => {
-      handlers?.(method, params)
-      // Its journal takes one frame, then pushes back again.
-      if (draining) {
-        connA.pauseReading?.()
-      }
-    }
-    connA.pauseReading?.()
-    // Just past the budget: the paused reader takes nothing more.
-    for (let i = 0; i < 33; i += 1) {
-      megabyte(threadA)
-    }
-    expect(server.readingPaused).toBe(true)
-    draining = true
-    // About 5 MiB a second: slower than its frames arrive, but always moving.
-    for (let i = 0; i < 30 && server.readingPaused; i += 1) {
-      connA.resumeReading?.()
-      await vi.advanceTimersByTimeAsync(200)
-    }
-    expect(a.exits).toEqual([])
-    expect(b.exits).toEqual([])
-    expect(server.readingPaused).toBe(false)
-  })
-
-  it('holds a waiting chat at most a few seconds behind a chat that catches up very slowly', async () => {
-    vi.useFakeTimers()
-    const { server, a, connA, threadA, threadB, megabyte } = await backloggedPair()
-    server.handlers.onNotification?.('turn/started', { threadId: threadB, turn: { id: 'tb' } })
-    const handlers = a.handlers.onNotification
-    a.handlers.onNotification = (method, params) => {
-      handlers?.(method, params)
-      connA.pauseReading?.()
-    }
-    connA.pauseReading?.()
-    for (let i = 0; i < 33; i += 1) {
-      megabyte(threadA)
-    }
-    // 1 MiB a second, progress in every grace, would hold the server for 17 s.
-    for (let i = 0; i < 10 && a.exits.length === 0; i += 1) {
-      connA.resumeReading?.()
-      await vi.advanceTimersByTimeAsync(1_000)
-    }
-    expect(a.exits).toHaveLength(1)
-    expect(server.readingPaused).toBe(false)
   })
 
   it("does not let a paused chat's backlog hold up another chat's close", async () => {

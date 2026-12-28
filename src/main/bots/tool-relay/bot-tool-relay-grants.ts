@@ -24,18 +24,18 @@ export function relayToolUrl(
   origin: string,
   scope: keyof RelayFolders,
   credentialId: string,
-  normalizeArrayItems = false
+  normalizeForAntigravity = false
 ): string {
-  return `${origin}/${scope === 'bot' ? 'bot-tools' : 'mcp-servers'}/${credentialId}/mcp${normalizeArrayItems ? NORMALIZE_QUERY : ''}`
+  return `${origin}/${scope === 'bot' ? 'bot-tools' : 'mcp-servers'}/${credentialId}/mcp${normalizeForAntigravity ? NORMALIZE_QUERY : ''}`
 }
 
 /** A host list command server's address: Orca runs it once on the host for every session. */
 export function relayProcessUrl(
   origin: string,
   serverId: string,
-  normalizeArrayItems = false
+  normalizeForAntigravity = false
 ): string {
-  return `${origin}/mcp-processes/${serverId}/mcp${normalizeArrayItems ? NORMALIZE_QUERY : ''}`
+  return `${origin}/mcp-processes/${serverId}/mcp${normalizeForAntigravity ? NORMALIZE_QUERY : ''}`
 }
 
 /** What a request path names; null for any other path. */
@@ -45,26 +45,26 @@ export type RelayToolPath =
       scope: keyof RelayFolders
       credentialId: string
       process?: undefined
-      normalizeArrayItems: boolean
+      normalizeForAntigravity: boolean
     }
   /** A command server in the host's list that Orca runs once, by its id. */
-  | { scope: 'host'; process: string; credentialId?: undefined; normalizeArrayItems: boolean }
+  | { scope: 'host'; process: string; credentialId?: undefined; normalizeForAntigravity: boolean }
 
 export function relayToolPath(path: string): RelayToolPath | null {
   const match = PATH.exec(path)
   if (!match) {
     return null
   }
-  const normalizeArrayItems =
+  const normalizeForAntigravity =
     match[3] !== undefined &&
     new URLSearchParams(match[3].slice(1)).get('normalize') === 'array-items'
   if (match[1] === 'mcp-processes') {
-    return { scope: 'host', process: match[2]!, normalizeArrayItems }
+    return { scope: 'host', process: match[2]!, normalizeForAntigravity }
   }
   return {
     scope: match[1] === 'mcp-servers' ? 'host' : 'bot',
     credentialId: match[2]!,
-    normalizeArrayItems
+    normalizeForAntigravity
   }
 }
 

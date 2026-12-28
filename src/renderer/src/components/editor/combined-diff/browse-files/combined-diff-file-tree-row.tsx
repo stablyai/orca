@@ -4,9 +4,9 @@ import { STATUS_COLORS } from '@/lib/source-control/paths/git-path-decoration'
 import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
 import type { SourceControlTreeNode } from '../../../../../../shared/source-control/listing/source-control-tree'
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
-import { basename, dirname, joinPath } from '@/lib/path'
+import { basename, dirname, joinGitFilePath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
-import { WORKSPACE_FILE_PATH_MIME } from '@/lib/files/drop/workspace-file-drag'
+import { writeWorkspaceFileDragPaths } from '@/lib/files/drop/workspace-file-drag'
 import { writeWorkspaceFileDragSourceForWorkspace } from '@/lib/files/drop/workspace-file-drag-source'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type {
@@ -58,13 +58,16 @@ export const CombinedDiffFileTreeRow = memo(function CombinedDiffFileTreeRow({
   if (node.type === 'directory') {
     return (
       <div
+        data-list-fold-key={node.key}
         className="group relative flex w-full items-center gap-1 py-1 pr-3 text-xs text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
         style={{
           paddingLeft: `${node.depth * COMBINED_DIFF_TREE_INDENT_PX + COMBINED_DIFF_TREE_DIRECTORY_PADDING_PX}px`
         }}
         draggable
         onDragStart={(event) => {
-          event.dataTransfer.setData(WORKSPACE_FILE_PATH_MIME, joinPath(worktreePath, node.path))
+          writeWorkspaceFileDragPaths(event.dataTransfer, [
+            joinGitFilePath(worktreePath, node.path)
+          ])
           if (sourceWorkspaceId) {
             writeWorkspaceFileDragSourceForWorkspace(event.dataTransfer, sourceWorkspaceId)
           }
@@ -100,6 +103,7 @@ export const CombinedDiffFileTreeRow = memo(function CombinedDiffFileTreeRow({
   return (
     <button
       type="button"
+      data-list-fold-key={node.key}
       className={cn(
         'group flex w-full min-w-0 cursor-pointer items-center gap-1 py-1 pr-3 text-left text-xs transition-colors hover:bg-accent/40 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent',
         activeSectionKey === sectionKey && 'bg-accent/60'
@@ -114,10 +118,9 @@ export const CombinedDiffFileTreeRow = memo(function CombinedDiffFileTreeRow({
           event.preventDefault()
           return
         }
-        event.dataTransfer.setData(
-          WORKSPACE_FILE_PATH_MIME,
-          joinPath(worktreePath, node.entry.path)
-        )
+        writeWorkspaceFileDragPaths(event.dataTransfer, [
+          joinGitFilePath(worktreePath, node.entry.path)
+        ])
         if (sourceWorkspaceId) {
           writeWorkspaceFileDragSourceForWorkspace(event.dataTransfer, sourceWorkspaceId)
         }

@@ -1,35 +1,72 @@
 import { formatAgentFieldsText } from '../agent-view'
 import { withReceiptNext } from '../receipt-next-text'
-import type { WorkerFollowUpReceipt } from '../workers/worker-start-agent-view'
 import type { SendInterruptStatus } from '../../../shared/rpc-contract/orchestration/orchestration-params'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
-import { ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import { getOptionalStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
-import type { RuntimeCallOptions } from '../../runtime/connection/types'
+import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
 
-export async function resolveSendInterruptFlag(
+export type SendDeliveryMode = 'queue' | 'immediate'
+
+function assertImmediateDeliveryCapability(capabilities: readonly unknown[]): void {
+  if (!capabilities.includes(ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'unsupported_capability',
+      "This Orca doesn't support orchestration send --delivery immediate yet."
+    )
+  }
+}
+
+export async function resolveSendDeliveryOptions(
   flags: Map<string, string | boolean>,
   client: RuntimeClient
-): Promise<{ interrupt: true | undefined; runtimeId: string | undefined }> {
-  if (flags.get('interrupt') !== true) {
-    return { interrupt: undefined, runtimeId: undefined }
+): Promise<{
+  interrupt: true | undefined
+  delivery: SendDeliveryMode | undefined
+  runtimeId: string | undefined
+}> {
+  const interrupt = flags.get('interrupt') === true ? true : undefined
+  const delivery = getOptionalStringFlag(flags, 'delivery')
+  if (delivery !== undefined && delivery !== 'queue' && delivery !== 'immediate') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Invalid --delivery value "${delivery}". Expected "queue" or "immediate".`
+    )
+  }
+  if (interrupt && delivery === 'immediate') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--delivery immediate cannot be combined with --interrupt.'
+    )
+  }
+  if (!interrupt && delivery !== 'immediate') {
+    return { interrupt: undefined, delivery, runtimeId: undefined }
   }
   const contract = await client.ensureOrchestrationContractCompatible()
-  return { interrupt: true, runtimeId: contract.runtimeId }
+  if (delivery === 'immediate') {
+    assertImmediateDeliveryCapability(contract.capabilities)
+  }
+  return { interrupt, delivery, runtimeId: contract.runtimeId }
 }
 
 export function buildSendCallOptions(
   dispatchCapability: string | undefined,
   interrupt: true | undefined,
+  delivery: SendDeliveryMode | undefined,
   interruptRuntimeId: string | undefined,
   sendParams: Record<string, unknown>
 ): RuntimeCallOptions | undefined {
-  if (!dispatchCapability && !interrupt) {
+  const immediate = delivery === 'immediate'
+  if (!dispatchCapability && !interrupt && !immediate) {
     return undefined
   }
   return {
     ...(dispatchCapability ? { orchestrationCapability: dispatchCapability } : {}),
-    ...(interrupt
+    ...(interrupt || immediate
       ? {
           ...(interruptRuntimeId ? { preflightRuntimeId: interruptRuntimeId } : {}),
           requestSelection: {
@@ -41,6 +78,10 @@ export function buildSendCallOptions(
                 Array.isArray(status.capabilities)
                   ? status.capabilities
                   : []
+              if (immediate) {
+                assertImmediateDeliveryCapability(caps)
+                return sendParams
+              }
               if (caps.includes(ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY)) {
                 return sendParams
               }
@@ -52,60 +93,6 @@ export function buildSendCallOptions(
       : {})
   }
 }
-
-type LifecycleSendResult =
-  | {
-      action: 'completed' | 'failed'
-      authority?: 'run_home' | 'worker_server_legacy'
-      autoReleaseAt?: string
-    }
-  | { action: 'settled'; outcome: 'succeeded' | 'failed'; duplicate?: boolean }
-  | { action: 'rejected'; code: string; reason: string }
-
-type SendRecipientWarning = {
-  code: string
-  recipient: string
-  message: string
-}
-
-type SendForQuestionReceipt = { question: string; linked: boolean; why?: string }
-
-export type OrchestrationSendResult = { next?: string; interrupt?: SendInterruptStatus } & (
-  | {
-      message: { id: string; run_id?: string }
-      lifecycle?: LifecycleSendResult
-      forQuestion?: SendForQuestionReceipt
-      warnings?: SendRecipientWarning[]
-    }
-  | {
-      messages: { id: string }[]
-      recipients: number
-      warnings?: SendRecipientWarning[]
-    }
-  | (WorkerFollowUpReceipt & { warnings?: SendRecipientWarning[] })
-  | {
-      relay: {
-        messageId: string
-        sequence: number
-        dispatchId: string
-        destination?: 'run_home' | 'worker'
-        accepted: true
-      }
-      lifecycle?: LifecycleSendResult
-      forQuestion?: SendForQuestionReceipt
-      warnings?: SendRecipientWarning[]
-    }
-  | { recorded: { item: number; bot: string }; warnings?: SendRecipientWarning[] }
-  | {
-      recorded: {
-        taskId: string
-        dispatchId: string
-        progressNote: string
-        progressUpdatedAt?: string
-      }
-      warnings?: SendRecipientWarning[]
-    }
-)
 
 export function formatSendAgentReceipt({
   interrupt,

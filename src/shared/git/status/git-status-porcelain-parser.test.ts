@@ -7,7 +7,24 @@ describe('StatusPorcelainParser', () => {
     parser.update('2 R. N... 100644 100644 100644 aaaa bbbb R100 new.ts\told.ts\n', 0)
     parser.finish()
     expect(parser.entries).toEqual([
-      { path: 'new.ts', status: 'renamed', area: 'staged', oldPath: 'old.ts' }
+      { path: 'new.ts', status: 'renamed', area: 'staged', oldPath: 'old.ts', indexOid: 'bbbb' }
+    ])
+  })
+
+  it('tracks the index mode on a staged row and the index oid on both rows', () => {
+    const parser = new StatusPorcelainParser()
+    parser.update('1 MM N... 100644 100755 100644 aaaa bbbb dir/file name.ts\n', 0)
+    parser.finish()
+    expect(parser.entries).toEqual([
+      {
+        path: 'dir/file name.ts',
+        status: 'modified',
+        area: 'staged',
+        indexMode: '100755',
+        executableBitChange: 'added',
+        indexOid: 'bbbb'
+      },
+      { path: 'dir/file name.ts', status: 'modified', area: 'unstaged', indexOid: 'bbbb' }
     ])
   })
 

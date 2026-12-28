@@ -119,15 +119,3 @@ export function layoutMultiPrimaryPaletteSections<T>({
     trailingHardOverflowCount: Math.max(0, trailing.moreCount - trailing.rest.length)
   }
 }
-
-/** Selection/render order for the two interleaved primary sections. */
-export function orderMultiPrimaryPaletteItems<T>(
-  layout: MultiPrimarySectionLayout<T>
-): readonly T[] {
-  return [
-    ...layout.leadingPreview,
-    ...layout.trailingFloor,
-    ...layout.leadingRest,
-    ...layout.trailingRest
-  ]
-}

@@ -1,10 +1,11 @@
 import type { ProviderRelayAttachResult } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
-import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import {
   captureProviderRelayObservation,
   tracksProviderRelayOwnership
 } from './provider-relay-ownership'
+import { noteProviderRelayOutputEnded } from './provider-relay-agent-capabilities'
 
 /** Settles managed ownership using removal evidence from the authenticated connection. */
 export class ProviderRelayCompletion {
@@ -53,6 +54,10 @@ export class ProviderRelayCompletion {
   }
 
   exit(relayId: string): void {
+    const instance = this.client.getDaemonIdentity()?.launchNonce
+    if (instance) {
+      noteProviderRelayOutputEnded(instance, relayId)
+    }
     const observed = this.capture(relayId)
     if (observed) {
       this.noteExit(relayId, observed.generation)

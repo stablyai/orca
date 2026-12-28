@@ -1,5 +1,12 @@
 import React from 'react'
-import { FilePlus, FileText, Globe, Smartphone, TerminalSquare } from 'lucide-react'
+import {
+  FilePlus,
+  FileText,
+  Globe,
+  Smartphone,
+  TabletSmartphone,
+  TerminalSquare
+} from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { MobileEmulatorTabIntroCallout } from '../../emulator-pane/tab-intro/MobileEmulatorTabIntroCallout'
 import { NewTabMenuTipSlot } from '../menu-fit/NewTabMenuTipSlot'
@@ -12,8 +19,12 @@ import { isMacOs } from '../model/use-tab-bar-runtime-model'
 import type { TabBarCreateMenuController } from './tab-bar-create-menu-contract'
 import type { TabBarProps } from '../tab-bar-props'
 import { TabBarCreateRow } from './TabBarCreateRow'
-import { NEW_TAB_MENU_LAYOUT_SETTING } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 import {
+  NEW_TAB_MENU_LAYOUT_SETTING,
+  type NewTabMenuSurface
+} from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
+import {
+  CREATE_ROW_CHOOSE_EMULATOR_ID,
   CREATE_ROW_MOBILE_EMULATOR_ID,
   CREATE_ROW_TERMINAL_ID,
   type TabBarCreateRowItem
@@ -23,14 +34,16 @@ const ICON_CLASS = 'size-4'
 
 export type TabBarStaticCreateMenuActions = Pick<
   TabBarProps,
-  | 'newTabMenuSurface'
   | 'onNewTerminalTab'
   | 'onNewTerminalWithShell'
   | 'onNewBrowserTab'
   | 'onNewSimulatorTab'
   | 'onNewFileTab'
   | 'onOpenFileTab'
->
+> & {
+  /** Which + menu this is; the floating panel leads with Markdown and keeps its own layout. */
+  newTabMenuSurface?: NewTabMenuSurface
+}
 
 export function TabBarStaticCreateMenu({
   groupId,
@@ -161,8 +174,18 @@ export function TabBarStaticCreateMenu({
               : t('auto.components.tab.bar.TabBar.fd2b42aaa3', 'New Mobile Emulator'),
             icon: <Smartphone className={ICON_CLASS} />,
             actionId: 'tab.newSimulator',
-            run: onNewSimulatorTab
-          }
+            run: () => onNewSimulatorTab()
+          },
+          ...(workspaceHasSimulatorTab
+            ? []
+            : [
+                {
+                  id: CREATE_ROW_CHOOSE_EMULATOR_ID,
+                  label: t('emulator.menu.chooseDevice', 'Choose Emulator Device…'),
+                  icon: <TabletSmartphone className={ICON_CLASS} />,
+                  run: () => onNewSimulatorTab({ chooseDevice: true })
+                }
+              ])
         ]
       : // Only surfaces that can host an emulator offer turning it back on.
         newTabMenuSurface === 'tab-bar' && emulatorOffered && !mobileEmulatorEnabled

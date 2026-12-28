@@ -14,8 +14,6 @@ export type TerminalViewportRefitTargetState = {
   currentRunSeq: number
 }
 
-export type TerminalViewportUpdateOutcome = { updated: boolean; applied: boolean }
-
 export function resolveTerminalUpdateViewportCapability(
   response: RpcResponse
 ): TerminalUpdateViewportCapability {
@@ -62,8 +60,15 @@ export function reduceTerminalFrameHeightRefit(
     }
   }
 
-  if (event.height === state.frameHeight) {
+  if (event.height <= 0 || event.height === state.frameHeight) {
     return { state, shouldRefit: false }
+  }
+  // Seed initial layout height without invalidating the viewport or refitting mid-open.
+  if (state.frameHeight <= 0) {
+    return {
+      state: { ...state, frameHeight: event.height, pending: state.keyboardVisible },
+      shouldRefit: false
+    }
   }
   if (state.keyboardVisible) {
     return {

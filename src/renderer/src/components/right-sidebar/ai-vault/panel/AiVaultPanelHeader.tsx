@@ -11,13 +11,12 @@ import type {
 import type { ExecutionHostScope } from '../../../../../../shared/execution-host/execution-host'
 import { VaultHostScopeMenu, VaultScopeSwitch, VaultViewMenu } from './AiVaultPanelControls'
 import type { AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
-import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
+import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-session-limit'
 
 type AiVaultPanelHeaderProps = {
   searching?: boolean
   query: string
   loading: boolean
-  hasScanResult: boolean
   activeWorktreePath: string | null
   activeProjectKey: string | null
   scope: AiVaultScope
@@ -49,7 +48,6 @@ export function AiVaultPanelHeader({
   query,
   searching = false,
   loading,
-  hasScanResult,
   activeWorktreePath,
   activeProjectKey,
   scope,
@@ -78,27 +76,17 @@ export function AiVaultPanelHeader({
   return (
     <div className="shrink-0 border-b border-sidebar-border px-2.5 py-2">
       <div className="flex items-center gap-1.5">
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-xs font-semibold text-foreground">
-            {/* Why: below 300px the header competes with fixed controls, so compact copy prevents overlap. */}
-            <span className="@max-[300px]/ai-vault:hidden">
-              {t(
-                'auto.components.right.sidebar.AiVaultPanel.sessionHistory',
-                'Agent Session History'
-              )}
-            </span>
-            <span className="hidden @max-[300px]/ai-vault:inline">
-              {t('auto.components.right.sidebar.AiVaultPanel.agents', 'Agents')}
-            </span>
-          </div>
-          <div className="truncate text-[11px] text-muted-foreground">
-            {searching || hasScanResult
-              ? t('sessionSearch.panel.indexedHistory', 'Indexed history')
-              : t(
-                  'auto.components.right.sidebar.AiVaultPanel.resumePastSessions',
-                  'Resume past sessions'
-                )}
-          </div>
+        <div className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
+          {/* Why: below 300px the header competes with fixed controls, so compact copy prevents overlap. */}
+          <span className="@max-[300px]/ai-vault:hidden">
+            {t(
+              'auto.components.right.sidebar.AiVaultPanel.sessionHistory',
+              'Agent Session History'
+            )}
+          </span>
+          <span className="hidden @max-[300px]/ai-vault:inline">
+            {t('auto.components.right.sidebar.AiVaultPanel.agents', 'Agents')}
+          </span>
         </div>
         <div className="flex shrink-0 items-center gap-1 @max-[300px]/ai-vault:gap-0.5">
           <VaultHostScopeMenu
@@ -124,6 +112,10 @@ export function AiVaultPanelHeader({
             type="button"
             variant="ghost"
             size="icon-xs"
+            title={t(
+              'auto.components.right.sidebar.AiVaultPanel.refreshSessionHistory',
+              'Refresh Session History'
+            )}
             aria-label={t(
               'auto.components.right.sidebar.AiVaultPanel.refreshSessionHistory',
               'Refresh Session History'
@@ -177,7 +169,9 @@ export function AiVaultPanelHeader({
           }}
           spellCheck={false}
         />
-        {loading ? <LoaderCircle className="size-3 animate-spin text-muted-foreground" /> : null}
+        {searching && loading ? (
+          <LoaderCircle className="size-3 animate-spin text-muted-foreground" />
+        ) : null}
         {query ? (
           <Button
             type="button"

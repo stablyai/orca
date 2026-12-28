@@ -32,8 +32,11 @@ export function useUsageLimitContinueClock(at: number | undefined): boolean {
   // The local day and zone ride along so a wake after a date or time-zone change re-renders the
   // row's formatted times, not only the eligibility flip.
   const snapshot = useSyncExternalStore(subscribe, () => {
+    if (at === undefined) {
+      return 'waiting'
+    }
     const now = new Date()
-    const passed = at !== undefined && now.getTime() >= at
+    const passed = now.getTime() >= at
     // The zone's name, not just today's offset: two zones can agree now and differ at the reset.
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
     return `${passed ? 'ready' : 'waiting'}|${now.toDateString()}|${zone}`

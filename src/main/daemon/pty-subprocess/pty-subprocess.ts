@@ -1,9 +1,11 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
 import { TerminalCreationWork } from '../terminal-host/terminal-creation-work'
 import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
 import { normalizePtySize } from '../protocol/daemon-pty-size'
 import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
 import { createDaemonPtyEnvironment } from './spawn-environment'
+import { isInheritedVsCodeGitAskpassDead } from '../../pty/shell-startup/vscode-git-askpass-env'
 import { createPtyShellLaunchPlan } from './shell-launch-plan'
 import { spawnNativeDaemonPty, type SpawnedDaemonPty } from './native-pty-spawn'
 import {
@@ -13,6 +15,7 @@ import {
   runPtySpawnHealthProbe
 } from './spawn-preflight'
 import { createDaemonPtySubprocessHandle } from './subprocess-handle'
+import { windowsAttemptStartupCommand } from '../../providers/shell-launch/windows/shell-fallback-chain'
 import { noteTerminalRuntimeReleaseUser } from '../../node-runtime/managed-runtime-release-users'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -23,6 +26,7 @@ export type PtySubprocessOptions = {
   sessionId: string
   cols: number
   rows: number
+  cell?: PtyCellSize
   cwd?: string
   env?: Record<string, string>
   envToDelete?: string[]
@@ -34,7 +38,6 @@ export type PtySubprocessOptions = {
   terminalShellArgs?: string[]
   terminalWindowsWslDistro?: string | null
   terminalWindowsPowerShellImplementation?: 'auto' | 'powershell.exe' | 'pwsh.exe'
-  useRustPtyHost?: boolean
   onCreationDisposition?: (disposition: PtyCreationDisposition) => void
   assertCreateAllowed?: () => void
   isCanceled?: () => boolean
@@ -70,14 +73,13 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
   const work = new TerminalCreationWork()
   try {
     const size = normalizePtySize(opts.cols, opts.rows)
-    const env = createDaemonPtyEnvironment(opts)
+    const env = createDaemonPtyEnvironment(opts, await isInheritedVsCodeGitAskpassDead())
     const launch = createPtyShellLaunchPlan(opts, env)
 
     await preflightPtySpawn({
       validationCwd: launch.validationCwd,
       cwdWasExplicit: opts.cwd !== undefined,
       sessionId: opts.sessionId,
-      ...(opts.useRustPtyHost === true ? { useRustPtyHost: true } : {}),
       ...(opts.cancelSignal ? { signal: opts.cancelSignal } : {})
     })
     if (opts.isCanceled?.()) {
@@ -95,12 +97,12 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
         env,
         cols: size.cols,
         rows: size.rows,
+        cell: opts.cell,
         windowsFallbackAttempts: launch.windowsFallbackAttempts,
         // User-configured shell args can carry a command (`pwsh -Command ...`); never respawn those.
         primaryArgsRespawnSafe:
           !launch.startupCommandDeliveredInShellArgs && !opts.terminalShellArgs?.length,
         onMacosTccSpawnStrategy: opts.onMacosTccSpawnStrategy,
-        ...(opts.useRustPtyHost === true ? { useRustPtyHost: true } : {}),
         ...(opts.cancelSignal ? { signal: opts.cancelSignal } : {})
       })
     } catch (error) {
@@ -120,7 +122,7 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
       [spawned.shellPath, ...launch.shellArgs],
       spawned.process.pid
     )
-    return createDaemonPtySubprocessHandle({
+    const handle = createDaemonPtySubprocessHandle({
       process: spawned.process,
       physicalOwner: spawned.physicalOwner,
       shellPath: spawned.shellPath,
@@ -135,6 +137,11 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
       // Claimed here, synchronously with the handle's own subscription, so no event falls between.
       ...(spawned.claimStartupEvents ? { startupEvents: spawned.claimStartupEvents() } : {})
     })
+    const startupCommand = windowsAttemptStartupCommand(
+      launch.windowsFallbackAttempts,
+      spawned.shellPath
+    )
+    return startupCommand === undefined ? handle : { ...handle, startupCommand }
   } finally {
     await work.finish()
     opts.onCreationDisposition?.(await work.completion)

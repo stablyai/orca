@@ -1,20 +1,18 @@
-import type { RuntimeTerminalSend } from '../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { readReachableCliStatus } from '../runtime/status/reachable-cli-status'
-import '../../shared/remote-runtime/protocol/protocol-version'
-import { TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY } from '../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import { TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { formatTerminalSend, terminalSendWarnings } from './terminal-format'
 import { printResult } from '../output/command-result-output'
-import { getOptionalPositiveIntegerFlag, getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalPositiveIntegerFlag, getPresentStringFlag } from '../arguments/flags'
 import { readRetryRequestFlag } from '../orchestration/recovery/retry-request-flag'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { attachUnverifiedTerminalPromptRecovery } from '../runtime/connection/terminal-prompt-mutation-recovery'
 import { getTerminalHandle } from './terminal-selector'
 
-type TerminalSendResult = { send: RuntimeTerminalSend; warnings?: string[] }
-
 export const terminalSendHandler: CommandHandler = async ({ flags, client, cwd, json }) => {
-  const text = getOptionalStringFlag(flags, 'text')
+  // An empty --text must fail: it would drop to a bare Enter and submit whatever the terminal holds.
+  const text = getPresentStringFlag(flags, 'text')
   const enter = flags.get('enter') === true
   const interrupt = flags.get('interrupt') === true
   const promptCandidate = !!text && enter && !interrupt
@@ -68,7 +66,7 @@ export const terminalSendHandler: CommandHandler = async ({ flags, client, cwd, 
           ...(waitSubmitMs ? { waitSubmitMs } : {})
         }
       : {}),
-    client: { id: 'orca-cli', type: 'desktop' }
+    client: { id: 'orca-cli', type: 'desktop' as const }
   }
   const options = promptDeliverySupported
     ? {
@@ -80,8 +78,8 @@ export const terminalSendHandler: CommandHandler = async ({ flags, client, cwd, 
       ? { legacyTerminalPrompt: true as const }
       : undefined
   const result = options
-    ? await client.call<TerminalSendResult>('terminal.send', params, options)
-    : await client.call<TerminalSendResult>('terminal.send', params)
+    ? await client.call('terminal.send', params, options)
+    : await client.call('terminal.send', params)
   const missingPromptReceipt =
     promptCandidate && result.result.send.accepted && !result.result.send.prompt
   if (missingPromptReceipt && promptDeliverySupported) {
@@ -104,7 +102,7 @@ export const terminalSendHandler: CommandHandler = async ({ flags, client, cwd, 
     }
   }
   const warnings = terminalSendWarnings(result.result.send)
-  printResult(
+  printResult<RpcResultByMethod['terminal.send'] & { warnings?: string[] }>(
     warnings.length > 0 ? { ...result, result: { ...result.result, warnings } } : result,
     json,
     formatTerminalSend

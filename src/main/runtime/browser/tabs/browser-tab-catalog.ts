@@ -1,8 +1,9 @@
 import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import type { RuntimeBrowserClientPage } from '../client-pages/runtime-browser-page-registry'
-import type { BrowserTabListResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserTabListResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 import { mergeBrowserTabListing } from './browser-tab-listing'
+import { resolveBrowserPageAlias } from './browser-page-alias'
 import { BrowserError } from '../../../browser/browser-error'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import type {
@@ -60,14 +61,15 @@ export class RuntimeBrowserTabCatalog {
         : []
     const clientTabs = clientPages.map(clientPageTab)
     // Why no window check: headless snapshots list saved pages not yet started, which load on switch too.
+    const rawTabBar = this.host.readBrowserTabBar?.(worktreeId) ?? []
     const tabBar = bridge
-      ? (this.host.readBrowserTabBar?.(worktreeId) ?? []).map((entry) => ({
+      ? rawTabBar.map((entry) => ({
           ...entry,
           profileLabel: entry.profileId
             ? (browserSessionRegistry.getProfile(entry.profileId)?.label ?? null)
             : null
         }))
-      : []
+      : rawTabBar.filter((entry) => entry.clientHosted)
     const routedPageId =
       !clientPageActive && bridge && typeof bridge.getRoutedPageId === 'function'
         ? bridge.getRoutedPageId(worktreeId)
@@ -96,7 +98,7 @@ export class RuntimeBrowserTabCatalog {
   ): Promise<RuntimeBrowserClientPage | undefined> {
     const pages = this.host.getRuntimeBrowserPageRegistry()
     if (params.page) {
-      const page = pages.getPage(params.page)
+      const page = pages.getPage(resolveBrowserPageAlias(this.host, params.page) ?? params.page)
       if (page) {
         await this.assertClientPageWorkspace(page, params.worktree)
       }
@@ -130,11 +132,13 @@ export class RuntimeBrowserTabCatalog {
     browserPageId: string,
     explicitWorktreeId?: string
   ): BrowserTabListResult['tabs'][number] {
-    const worktreeId = explicitWorktreeId ?? browserManager.getWorktreeIdForTab(browserPageId)
+    const resolvedPageId =
+      resolveBrowserPageAlias(this.host, browserPageId, explicitWorktreeId) ?? browserPageId
+    const worktreeId = explicitWorktreeId ?? browserManager.getWorktreeIdForTab(resolvedPageId)
     const tab = this.targets
       .requireAgentBrowserBridge()
       .tabList(worktreeId)
-      .tabs.find((entry) => entry.browserPageId === browserPageId)
+      .tabs.find((entry) => entry.browserPageId === resolvedPageId)
     if (!tab) {
       const scope = worktreeId ? ' in this worktree' : ''
       throw new BrowserError(
@@ -146,7 +150,7 @@ export class RuntimeBrowserTabCatalog {
     const listed = this.listLogicalBrowserTabs(
       explicitWorktreeId,
       this.host.getRuntimeBrowserPageRegistry().pagesOf(explicitWorktreeId)
-    ).find((entry) => entry.browserPageId === browserPageId)
+    ).find((entry) => entry.browserPageId === resolvedPageId)
     return listed ?? this.enrichBrowserTabInfo(tab)
   }
 

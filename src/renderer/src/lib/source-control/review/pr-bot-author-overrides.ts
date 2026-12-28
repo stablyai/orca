@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   createBotAuthorOverrideSet,
   MAX_PR_BOT_AUTHOR_OVERRIDES,
@@ -11,7 +12,7 @@ import {
 let overrideUpdateQueue = Promise.resolve()
 
 export function usePRBotAuthorOverrides(): ReadonlySet<string> {
-  const overrides = useAppStore((s) => s.settings?.prBotAuthorOverrides)
+  const overrides = useAppStoreKey('settings', (settings) => settings?.prBotAuthorOverrides)
   return useMemo(() => createBotAuthorOverrideSet(overrides), [overrides])
 }
 

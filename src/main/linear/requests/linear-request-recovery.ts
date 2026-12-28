@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import { chromiumNetError } from '../../network/chromium-net-error'
 import { startSpan, type ActiveSpan } from '../../observability/tracer'
 
 const TRANSIENT_CODES = new Set([
@@ -14,7 +15,17 @@ const TRANSIENT_CODES = new Set([
   'UND_ERR_CONNECT_TIMEOUT',
   'UND_ERR_HEADERS_TIMEOUT',
   'UND_ERR_BODY_TIMEOUT',
-  'UND_ERR_SOCKET'
+  'UND_ERR_SOCKET',
+  // Chromium's names for the failures above.
+  'net::ERR_CONNECTION_RESET',
+  'net::ERR_CONNECTION_REFUSED',
+  'net::ERR_CONNECTION_CLOSED',
+  'net::ERR_EMPTY_RESPONSE',
+  'net::ERR_CONNECTION_TIMED_OUT',
+  'net::ERR_TIMED_OUT',
+  'net::ERR_INTERNET_DISCONNECTED',
+  'net::ERR_ADDRESS_UNREACHABLE',
+  'net::ERR_NETWORK_CHANGED'
 ])
 const DIAGNOSTIC_CODES = new Set([
   ...TRANSIENT_CODES,
@@ -57,9 +68,10 @@ function transportFailure(error: unknown): { codes: string[]; retryable: boolean
     }
     const current = next.error
     seen.add(current)
-    const code = 'code' in current ? current.code : undefined
-    if (typeof code === 'string') {
-      if (DIAGNOSTIC_CODES.has(code)) {
+    const netError = chromiumNetError(current)
+    const code = 'code' in current && typeof current.code === 'string' ? current.code : netError
+    if (code !== null) {
+      if (DIAGNOSTIC_CODES.has(code) || code === netError) {
         codes.add(code)
       }
       if (!TRANSIENT_CODES.has(code)) {
@@ -83,7 +95,7 @@ function transportFailure(error: unknown): { codes: string[]; retryable: boolean
       }
       children.push(...current.errors.slice(0, 16))
     }
-    if (children.length === 0 && typeof code !== 'string') {
+    if (children.length === 0 && code === null) {
       retryable = false
     }
     for (const child of children) {
@@ -129,7 +141,6 @@ export async function recoverLinearQuery<T>(
       try {
         const now = performance.now()
         span?.setAttribute('linear.operation', kind)
-        span?.setAttribute('linear.transport', 'native-fetch')
         span?.setAttribute('linear.attempts', attempt)
         span?.setAttribute('linear.attemptMs', Math.max(0, now - attemptStarted))
         span?.setAttribute('linear.elapsedMs', Math.max(0, now - started))

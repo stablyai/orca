@@ -46,6 +46,75 @@ export function adoptEndpointProjectHostSetup(
   }
 }
 
+export function adoptEndpointProject(target: RuntimeClientTarget, project: Project): Project {
+  if (target.kind === 'local') {
+    return project
+  }
+  const hostId = toRuntimeExecutionHostId(target.environmentId)
+  if (!project.members?.some((member) => member.sourceHostId === LOCAL_EXECUTION_HOST_ID)) {
+    return project
+  }
+  return {
+    ...project,
+    members: project.members.map((member) =>
+      member.sourceHostId === LOCAL_EXECUTION_HOST_ID ? { ...member, sourceHostId: hostId } : member
+    )
+  }
+}
+
+/** Translates client-projected endpoint host bindings for outbound writes:
+ *  - Members owned by the destination endpoint become endpoint-local (`local`).
+ *  - Members owned by the desktop (`local`) have their desktop-local path stripped so the remote server cannot claim it. */
+export function translateProjectMembersForEndpoint(
+  target: RuntimeClientTarget,
+  members: Project['members']
+): Project['members'] {
+  if (target.kind === 'local' || !members) {
+    return members
+  }
+  const hostId = toRuntimeExecutionHostId(target.environmentId)
+  return members.map((member) => {
+    if (member.sourceHostId === hostId) {
+      return { ...member, sourceHostId: LOCAL_EXECUTION_HOST_ID }
+    }
+    if (member.sourceHostId === LOCAL_EXECUTION_HOST_ID) {
+      const { sourcePath: _omittedPath, sourceHostId: _omittedHost, ...rest } = member
+      return rest
+    }
+    return member
+  })
+}
+
+/** Preserves desktop-local disk member bindings when merging a remote endpoint's project response. */
+export function preserveLocalDiskMembersAfterEndpointUpdate(
+  existingMembers: Project['members'],
+  adoptedProject: Project
+): Project {
+  if (!existingMembers || !adoptedProject.members) {
+    return adoptedProject
+  }
+  const localById = new Map(
+    existingMembers
+      .filter((member) => member.sourceHostId === LOCAL_EXECUTION_HOST_ID && member.sourcePath)
+      .map((member) => [member.id, member] as const)
+  )
+  if (localById.size === 0) {
+    return adoptedProject
+  }
+  return {
+    ...adoptedProject,
+    members: adoptedProject.members.map((member) => {
+      if (member.sourceHostId || member.sourcePath) {
+        return member
+      }
+      const localBinding = localById.get(member.id)
+      return localBinding
+        ? { ...member, sourcePath: localBinding.sourcePath, sourceHostId: LOCAL_EXECUTION_HOST_ID }
+        : member
+    })
+  }
+}
+
 /** An endpoint's `project.list` and `projectHostSetup.list` answers as a client's projection. */
 export function adoptEndpointProjectCatalog(
   target: RuntimeClientTarget,
@@ -60,7 +129,9 @@ export function adoptEndpointProjectCatalog(
   }
   return {
     // Normalize projects too: independently updated hosts can send rows violating declared types.
-    projects: normalizeProjectRows([...projects]),
+    projects: normalizeProjectRows([...projects]).map((project) =>
+      adoptEndpointProject(target, project)
+    ),
     setups: setups.map((setup) => adoptEndpointProjectHostSetup(target, setup))
   }
 }

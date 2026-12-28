@@ -12,8 +12,10 @@ import {
   isAbandonedWorkerChildError,
   spawnProcessOnWorkerThread,
   spawnWorkerReadyNow,
-  type WorkerThreadChildProcess
+  type WorkerThreadChildProcess,
+  type WorkerThreadChildProcessHost
 } from '../../../worker-thread-child-process/worker-thread-child-process'
+import type { WorkerThreadChildSpec } from '../../../worker-thread-child-process/worker-thread-child-process-protocol'
 import {
   killAbandonedWorkerChildTree,
   reportWhenAbandonedRootEnds
@@ -24,9 +26,14 @@ function isPlainPiped(spec: ProcessSpec): boolean {
   const piped =
     stdio === undefined ||
     stdio === 'pipe' ||
-    (Array.isArray(stdio) && stdio.length === 3 && stdio.every((entry) => entry === 'pipe'))
+    (Array.isArray(stdio) &&
+      stdio.length === 3 &&
+      stdio.every((entry, fd) => entry === 'pipe' || (fd === 2 && entry === 'overlapped')))
   return piped && !spec.detached && !spec.windowsVerbatimArguments && !spec.serialization
 }
+
+/** Limits the worker applies itself, so a launch blocking it is not counted against the child. */
+type WorkerRunLimits = Pick<WorkerThreadChildSpec, 'runTimeoutMs' | 'boundOutputAfterExit'>
 
 /** runProcess `launch` for Windows, where CreateProcessW blocks its calling thread (#27362): a plain piped spec starts on the process worker. */
 export function launchProcessSpecOnWindowsWorker(
@@ -35,7 +42,8 @@ export function launchProcessSpecOnWindowsWorker(
   onTerminated: () => void,
   /** The caller holds no mutation fence: worker loss ends its lifetime without proof. */
   lifetimeEndsOnLoss = false,
-  outputCapture: 'head' | 'tail' = 'head'
+  outputCapture: 'head' | 'tail' = 'head',
+  runLimits?: WorkerRunLimits
 ): LaunchedProcess | null {
   if (process.platform !== 'win32' || !canSpawnOnWorkerThread()) {
     return null
@@ -45,7 +53,18 @@ export function launchProcessSpecOnWindowsWorker(
     onWorkerLost,
     onTerminated,
     lifetimeEndsOnLoss,
-    outputCapture
+    outputCapture,
+    undefined,
+    runLimits
+  )
+}
+
+export function isSupportedPosixWorkerSpec(spec: ProcessSpec): boolean {
+  return (
+    process.platform !== 'win32' &&
+    (spec.terminationBarrier === undefined || typeof spec.terminationBarrier === 'boolean') &&
+    !spec.onChildTerminated &&
+    isPlainPiped(spec)
   )
 }
 
@@ -53,23 +72,17 @@ export function launchProcessSpecOnWindowsWorker(
  * Supports plain piped specs and boolean `terminationBarrier: true` (using the worker's owned POSIX process group).
  * Specs with `'wait-for-posix-group'`, custom barriers, or `onChildTerminated` keep their proven launch on main.
  * Uses spawnWorkerReadyNow() so a cold or broken worker falls back to main rather than rejecting early callers. */
+const WORKER_GROUP_STOP_WAIT_MS = 5_000
+
 export function launchPlainProcessSpecOnPosixWorker(
   spec: ProcessSpec,
-  outputCapture: 'head' | 'tail' = 'head'
+  outputCapture: 'head' | 'tail' = 'head',
+  host?: WorkerThreadChildProcessHost,
+  onTerminated: () => void = () => {}
 ): LaunchedProcess | null {
-  const unsupportedBarrier =
-    spec.terminationBarrier !== undefined &&
-    spec.terminationBarrier !== false &&
-    spec.terminationBarrier !== true
-  if (
-    process.platform === 'win32' ||
-    unsupportedBarrier ||
-    spec.onChildTerminated ||
-    !spawnWorkerReadyNow()
-  ) {
-    return null
-  }
-  return launchProcessSpecOnWorker(spec, undefined, () => {}, true, outputCapture)
+  return isSupportedPosixWorkerSpec(spec) && spawnWorkerReadyNow(host)
+    ? launchProcessSpecOnWorker(spec, undefined, onTerminated, true, outputCapture, host)
+    : null
 }
 
 function createWorkerOwnedGroup(child: WorkerThreadChildProcess): NonNullable<
@@ -81,7 +94,14 @@ function createWorkerOwnedGroup(child: WorkerThreadChildProcess): NonNullable<
   let terminated = false
   let stopPromise: Promise<boolean> | undefined
   let settleStop: ((verified: boolean) => void) | undefined
+  let stopTimer: ReturnType<typeof setTimeout> | undefined
   const listeners = new Set<() => void>()
+
+  const finishStop = (verified: boolean): void => {
+    clearTimeout(stopTimer)
+    stopTimer = undefined
+    settleStop?.(verified)
+  }
 
   const notifyTerminated = (): void => {
     if (terminated) {
@@ -92,12 +112,12 @@ function createWorkerOwnedGroup(child: WorkerThreadChildProcess): NonNullable<
       listener()
     }
     listeners.clear()
-    settleStop?.(true)
+    finishStop(true)
   }
 
   child.once('group-terminated', notifyTerminated)
   child.once('group-stop-unverified', () => {
-    settleStop?.(false)
+    finishStop(false)
   })
 
   return {
@@ -122,7 +142,10 @@ function createWorkerOwnedGroup(child: WorkerThreadChildProcess): NonNullable<
         settleStop = resolve
       })
       if (!child.stopOwnedGroup()) {
-        settleStop?.(false)
+        finishStop(false)
+      } else {
+        stopTimer = setTimeout(() => finishStop(false), WORKER_GROUP_STOP_WAIT_MS)
+        stopTimer.unref?.()
       }
       return stopPromise
     },
@@ -135,7 +158,7 @@ function createWorkerOwnedGroup(child: WorkerThreadChildProcess): NonNullable<
       if (verified) {
         notifyTerminated()
       } else {
-        settleStop?.(false)
+        finishStop(false)
       }
     }
   }
@@ -146,7 +169,9 @@ function launchProcessSpecOnWorker(
   onWorkerLost: (() => void) | undefined,
   onTerminated: () => void,
   lifetimeEndsOnLoss: boolean,
-  outputCapture: 'head' | 'tail'
+  outputCapture: 'head' | 'tail',
+  host?: WorkerThreadChildProcessHost,
+  runLimits?: WorkerRunLimits
 ): LaunchedProcess | null {
   if (!isPlainPiped(spec)) {
     return null
@@ -154,14 +179,18 @@ function launchProcessSpecOnWorker(
   const ownedPosixGroup = process.platform !== 'win32' && spec.terminationBarrier === true
   const args = [...(spec.args ?? [])]
   const startedAt = performance.now()
-  const child = spawnProcessOnWorkerThread({
-    program: spec.program,
-    args,
-    cwd: spec.cwd,
-    // The worker's env is a copy from its start; send main's current one.
-    env: spec.env ?? process.env,
-    ...(ownedPosixGroup ? { terminationBarrier: true as const } : {})
-  })
+  const child = spawnProcessOnWorkerThread(
+    {
+      ...runLimits,
+      program: spec.program,
+      args,
+      cwd: spec.cwd,
+      ...(spec.env !== undefined ? { env: spec.env } : {}),
+      ...(spec.stdio?.[2] === 'overlapped' ? { overlappedStderr: true as const } : {}),
+      ...(ownedPosixGroup ? { terminationBarrier: true as const } : {})
+    },
+    host
+  )
   recordSubprocessSpawn(spec.program, args, performance.now() - startedAt)
   // Only discard past the cap for head-captured streams with no full-stream observer.
   if (outputCapture === 'head') {
@@ -272,7 +301,13 @@ function launchProcessSpecOnWorker(
   })
   return {
     child: launched,
-    withdrawPendingLaunch: () => child.cancelPendingSpawn(),
+    withdrawPendingLaunch: () => {
+      if (ownedGroup) {
+        void ownedGroup.stop()
+      } else {
+        child.cancelPendingSpawn()
+      }
+    },
     ...(ownedGroup ? { ownedGroup } : {})
   }
 }

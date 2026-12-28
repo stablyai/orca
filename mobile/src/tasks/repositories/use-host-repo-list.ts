@@ -7,6 +7,7 @@ import {
   useRef,
   useState
 } from 'react'
+import { translate } from '../../i18n/mobile-i18n'
 import {
   hostRepoListReducer,
   initialHostRepoList,
@@ -18,7 +19,6 @@ export type HostRepoListResource<Repo> = {
   state: HostRepoListState<Repo>
   ensureLoaded: () => Promise<Repo[]>
   reload: () => Promise<Repo[]>
-  current: () => Repo[]
 }
 
 // No usable connection stays idle; caching an empty reply would poison the next client’s list.
@@ -89,7 +89,10 @@ export function useHostRepoList<Repo>(
         if (boundKeyRef.current === requestKey && requestIdRef.current === requestId) {
           dispatch({
             type: 'failed',
-            error: err instanceof Error ? err.message : 'Unknown error'
+            error:
+              err instanceof Error
+                ? err.message
+                : translate('auto.lib.rateLimits.errors.unknown', 'Unknown error')
           })
         }
         throw err
@@ -111,10 +114,5 @@ export function useHostRepoList<Repo>(
     [reload]
   )
 
-  const current = useCallback((): Repo[] => reposRef.current, [])
-
-  return useMemo(
-    () => ({ state, ensureLoaded, reload, current }),
-    [current, ensureLoaded, reload, state]
-  )
+  return useMemo(() => ({ state, ensureLoaded, reload }), [ensureLoaded, reload, state])
 }

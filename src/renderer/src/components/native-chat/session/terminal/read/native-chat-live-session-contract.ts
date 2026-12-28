@@ -4,7 +4,7 @@ import type {
   NativeChatSession,
   NativeChatTurnLifecycle
 } from '../../../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatOlderPageResult } from '../../../viewport/history/native-chat-pagination'
+import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 
 export type ReadState =
   | { phase: 'loading' }
@@ -41,13 +41,15 @@ export type NativeChatLiveSession = NativeChatSession & {
   /** A parked view keeps shared history until it returns or unmounts. */
   /** Shared source initial autofill ends after a deliberate return; browsing stays per view. */
   initialHistoryAutoLoad?: boolean
-  retainHistory?: () => () => void
-  /** Release browsed pages at the reader's own return to the newest reply. */
-  trimHistory?: () => void
+  retainHistory?: () => (keepLoaded?: boolean) => void
+  /** Release browsed pages at the reader's own return to the newest reply; false while a hold keeps them. */
+  trimHistory?: () => boolean | void
   /** Use raw read phase for history decisions; a working hook can hide loading in session status. */
   readPhase: ReadState['phase']
   /** True only when caught up to host state; terminal-backed reads cannot prove what arrived while hidden. */
   readCurrent?: boolean
+  /** Catching up lost contact and is retrying, so older history is offered by hand meanwhile. */
+  catchUpFailed?: boolean
 }
 
 export type UseNativeChatLiveSessionArgs = {

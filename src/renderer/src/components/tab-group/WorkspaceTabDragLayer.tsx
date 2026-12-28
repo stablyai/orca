@@ -46,10 +46,15 @@ export function WorkspaceTabDragLayer({
           hoveredTabInsertion: dragSplit.hoveredTabInsertion,
           setDragRootNode: dragSplit.setDragRootNode
         })}
-        {/* Keep the source tab anchored while a portal ghost follows the cursor beyond the clipped strip. */}
-        <DragOverlay dropAnimation={null}>
-          {dragSplit.activeDrag ? <TabDragPreview drag={dragSplit.activeDrag} /> : null}
-        </DragOverlay>
+        {/* A stable sibling keeps Chromium from restyling every pane on drag after MathML loads. */}
+        <div className="contents">
+          {/* Unmount DragOverlay on drop to skip dnd-kit's extra animation commits. */}
+          {dragSplit.activeDrag ? (
+            <DragOverlay dropAnimation={null}>
+              <TabDragPreview nodeRef={dragSplit.setTabPreviewNode} drag={dragSplit.activeDrag} />
+            </DragOverlay>
+          ) : null}
+        </div>
         {dragSplit.hoveredDropTarget &&
         dragSplit.hoveredDropTarget.zone !== 'center' &&
         dragSplit.hoveredDropTarget.panelRect ? (

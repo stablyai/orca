@@ -1,9 +1,11 @@
+import { useMemo } from 'react'
+import { structuredAgentSessionComposerSnapshot } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { NativeChatMcpTrayState } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import type { CaptureStructuredAgentSessionPresentation } from '../../session/structured/writes/use-structured-agent-session-mutate'
 import type { AgentSessionThreadGoalOutcome } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import type { AgentSessionConversationCommand } from '../../../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
-import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
-import type { StructuredAgentSessionSendRequest } from '../../session/structured/delivery/structured-agent-session-send-slot'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
+import type { StructuredAgentSessionSendRequest } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
 import type { NativeChatSendFollowUp } from '../../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { StructuredAgentSessionCommandOutcome } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import type {
@@ -22,12 +24,17 @@ import type { NativeChatSideChat } from '../../messages/actions/use-native-chat-
 
 export type NativeChatStructuredComposerTransport = {
   capturePresentation: CaptureStructuredAgentSessionPresentation
+  /** A group addresses a quoted reply before the composer adds its quote; a command goes without one. */
+  addressReply?: (
+    text: string,
+    botId?: string
+  ) => { text: string; command?: true } | { error: string }
   conversationCommands?: readonly AgentSessionConversationCommand[]
   compactInstructions?: boolean
   send: (
     text: string,
     attachments: readonly NativeChatComposerImageAttachment[],
-    request?: StructuredAgentSessionSendRequest
+    request?: StructuredAgentSessionSendRequest & { onLaunchAbandoned?: () => void }
   ) => boolean | 'queued' | Promise<boolean>
   /** A send is out: Send stays disabled, and a send returns false, until it settles. */
   sendOut?: boolean
@@ -40,7 +47,8 @@ export type NativeChatStructuredComposerTransport = {
   /** `onSent` fires once a conversation command leaves for the host, before its reply. */
   dispatchCommand: (
     text: string,
-    onSent?: () => void
+    onSent?: () => void,
+    options?: { requireConfirmed?: boolean }
   ) => Promise<StructuredAgentSessionCommandOutcome>
   optionsSurface: SessionOptionsSurface
   optionSnapshot: SessionOptionDescriptor[]
@@ -55,6 +63,8 @@ export type NativeChatStructuredComposerTransport = {
   commandsChecking?: boolean
   /** False when the agent takes no image input, as its host registered it. */
   acceptsImages?: boolean
+  /** Text-only launches resolve chip IDs to host paths after upload. */
+  preserveImageReferences?: boolean
   /** The session's context usage; null until the journal can state it. */
   contextUsage?: StructuredAgentContextUsage | null
   /** The agent's guess at the next prompt, absent while a queued message will be sent next. */
@@ -83,9 +93,29 @@ export type NativeChatStructuredComposerTransport = {
   /** The session behind this composer; a real user send relinquishes orchestration ownership. */
   sessionId: string
   attachmentStagingScope?: string
+  keepDraftUntilAccepted?: boolean
   /** Owning runtime for that report; null is the local runtime. */
   runtimeEnvironmentId: string | null
   /** The host has not confirmed this chat: session uploads wait for publication. */
   sessionPending?: boolean
   sessionPendingNotice?: string
+}
+
+/** A live composer's transport, without the running session's interaction mode while a switch to another agent is staged. */
+export function useNativeChatComposerStructuredTransport(
+  transport: NativeChatStructuredComposerTransport | undefined,
+  live: boolean
+): NativeChatStructuredComposerTransport | undefined {
+  return useMemo(() => {
+    if (!transport) {
+      return undefined
+    }
+    const optionSnapshot = structuredAgentSessionComposerSnapshot(
+      transport.optionSnapshot,
+      live && transport.harnessSwitch?.pickedTargetSelection !== undefined
+    )
+    return optionSnapshot === transport.optionSnapshot
+      ? transport
+      : { ...transport, optionSnapshot }
+  }, [live, transport])
 }

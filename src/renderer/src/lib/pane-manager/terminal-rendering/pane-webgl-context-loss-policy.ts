@@ -1,4 +1,9 @@
 import type { ManagedPaneInternal } from '../pane-manager-types'
+import {
+  getTerminalWebglAutoDecision,
+  isWindowsRendererHost,
+  noteWindowsWebglContextLoss
+} from './terminal-webgl-auto-policy'
 
 /** Retry a pane after a few transient losses, but stop retrying a persistently unstable context. */
 export const WEBGL_CONTEXT_LOSS_RETRY_LIMIT = 3
@@ -23,6 +28,7 @@ export function recordPaneWebglContextLoss(pane: ManagedPaneInternal, now = Date
   const losses = recentContextLosses(pane, now)
   losses.push(now)
   pane.webglContextLossTimestamps = losses
+  noteWindowsWebglContextLoss(now)
   return losses.length
 }
 
@@ -35,4 +41,25 @@ export function canRetryPaneWebglAfterContextLoss(
 
 export function resetPaneWebglContextLosses(pane: ManagedPaneInternal): void {
   pane.webglContextLossTimestamps = undefined
+}
+
+/** Fast context restoration can bypass xterm's onContextLoss; revalidate Windows auto policy on restore too. */
+export function observePaneWindowsWebglContextRestored(
+  canvas: HTMLCanvasElement,
+  pane: ManagedPaneInternal,
+  addon: NonNullable<ManagedPaneInternal['webglAddon']>,
+  onFallbackToDom: (pane: ManagedPaneInternal) => void
+): void {
+  if (!isWindowsRendererHost()) {
+    return
+  }
+  canvas.addEventListener('webglcontextrestored', () => {
+    if (pane.webglAddon !== addon) {
+      return
+    }
+    noteWindowsWebglContextLoss()
+    if (pane.terminalGpuAcceleration === 'auto' && !getTerminalWebglAutoDecision().allowWebgl) {
+      onFallbackToDom(pane)
+    }
+  })
 }

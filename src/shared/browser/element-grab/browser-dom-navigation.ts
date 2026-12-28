@@ -1,3 +1,5 @@
+import { BrowserPickerFrameDom } from './browser-picker-frame-dom'
+
 export type BrowserDomNavDirection = 'up' | 'down' | 'left' | 'right'
 
 /** Pointer movement below this distance (CSS px) does not cancel keyboard DOM navigation. */
@@ -22,7 +24,7 @@ export function isBrowserDomNavDirection(value: unknown): value is BrowserDomNav
 }
 
 export function isSelectableDomElement(element: Element | null | undefined): element is Element {
-  if (!element || !element.isConnected) {
+  if (!element || !BrowserPickerFrameDom.isConnected(element)) {
     return false
   }
   if (NON_SELECTABLE_TAGS.has(element.tagName.toUpperCase())) {
@@ -37,16 +39,9 @@ export function isSelectableDomElement(element: Element | null | undefined): ele
   return true
 }
 
+// Why: framed nodes belong to another realm where instanceof fails, and named form controls shadow DOM getters.
 export function getComposedParentElement(element: Element): Element | null {
-  const slot = element.assignedSlot
-  if (slot && slot.localName === 'slot') {
-    return slot
-  }
-  const parent = element.parentNode
-  if (parent instanceof ShadowRoot) {
-    return parent.host ?? null
-  }
-  return parent instanceof Element ? parent : null
+  return BrowserPickerFrameDom.parent(element)
 }
 
 function hasVisibleBox(element: Element): boolean {
@@ -61,8 +56,9 @@ function hasVisibleBox(element: Element): boolean {
 function findFirstSelectableChild(element: Element): Element | null {
   const roots: HTMLCollection[] = []
   try {
-    if (element.shadowRoot && element.shadowRoot.children.length > 0) {
-      roots.push(element.shadowRoot.children)
+    const shadow = BrowserPickerFrameDom.shadowRoot(element)
+    if (shadow && shadow.children.length > 0) {
+      roots.push(shadow.children)
     }
   } catch {
     // Page code may shadow shadowRoot; fall back to light children.
@@ -132,8 +128,8 @@ export function createDomNavigationTracker(): DomNavigationTracker {
   }
 
   return {
-    isActive: () => active && currentEl !== null && currentEl.isConnected,
-    current: () => (currentEl && currentEl.isConnected ? currentEl : null),
+    isActive: () => active && currentEl !== null && BrowserPickerFrameDom.isConnected(currentEl),
+    current: () => (currentEl && BrowserPickerFrameDom.isConnected(currentEl) ? currentEl : null),
     anchorPointer: (point) => {
       anchor = point ? { x: point.x, y: point.y } : null
     },
@@ -156,7 +152,7 @@ export function createDomNavigationTracker(): DomNavigationTracker {
     },
     step: (direction, seed, pointer) => {
       const base =
-        active && currentEl && currentEl.isConnected
+        active && currentEl && BrowserPickerFrameDom.isConnected(currentEl)
           ? currentEl
           : isSelectableDomElement(seed)
             ? seed
@@ -168,7 +164,8 @@ export function createDomNavigationTracker(): DomNavigationTracker {
       if (direction === 'up') {
         let parent = getComposedParentElement(base)
         while (parent && !isSelectableDomElement(parent)) {
-          if (parent === document.body || parent === document.documentElement) {
+          const parentDoc = BrowserPickerFrameDom.ownerDocument(parent)
+          if (parent === parentDoc?.body || parent === parentDoc?.documentElement) {
             parent = null
             break
           }

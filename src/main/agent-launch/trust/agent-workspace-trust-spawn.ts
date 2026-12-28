@@ -8,6 +8,7 @@ import {
 } from './agent-workspace-trust'
 import { AGENT_TRUST_KEYED_BY_START_FOLDER } from './execution-host-workspace-trust'
 import type { Repo } from '../../../shared/repository/repo-types'
+import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import {
@@ -37,6 +38,25 @@ export function agentWorkspaceTrustDecisionForWorkspace(
   const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : workspaceId
   const repoId = splitWorktreeId(worktreeId)?.repoId
   return repoId ? store?.getRepo?.(repoId)?.agentWorkspaceTrust : undefined
+}
+
+/** A host's folder-trust choices, read when a chat starts. */
+export type StructuredChatWorkspaceTrust = {
+  workspaceTrustSettings: () => AgentWorkspaceTrustSetting
+  /** The launching repo's pre-trust decision; undefined outside a repo or before one is made. */
+  workspaceTrustRepoDecision: (
+    location: AgentSessionExecutionLocation | null
+  ) => AgentWorkspaceTrustDecision | undefined
+}
+
+/** A chat's repo decision; a folder workspace has none, so the global setting decides. */
+export function structuredChatWorkspaceTrustDecision(
+  location: Pick<AgentSessionExecutionLocation, 'workspaceId' | 'workspaceKind'> | null | undefined,
+  store: AgentWorkspaceTrustRepoLookup | undefined
+): AgentWorkspaceTrustDecision | undefined {
+  return location?.workspaceKind === 'folder'
+    ? undefined
+    : agentWorkspaceTrustDecisionForWorkspace(location?.workspaceId, store)
 }
 
 /** Return null for no-op spawns: an extra async tick can reorder pane reservations. */
@@ -98,22 +118,29 @@ export function applyAgentWorkspaceTrustToSpawn(
   })
 }
 
-/** Read-only Codex chats need explicit folder trust to load .codex config. */
-export async function applyStructuredCodexWorkspaceTrust(args: {
-  workspacePath: string
-  launchEnv: Record<string, string | undefined>
-  codexHome: string
-  settings: AgentWorkspaceTrustSetting
-  repoDecision: AgentWorkspaceTrustDecision | undefined
-}): Promise<void> {
+/** Chats start their agent without a trust prompt: read-only Codex chats need folder trust to load
+ *  .codex config, and Claude Chat drops a folder's .claude/settings.json allow rules without it. */
+export async function applyStructuredChatWorkspaceTrust(
+  preset: 'claude' | 'codex',
+  args: {
+    workspacePath: string
+    launchEnv: Record<string, string | undefined>
+    envIsComplete?: boolean
+    wslDistro: string | null
+    codexHome?: string
+    settings: AgentWorkspaceTrustSetting
+    repoDecision: AgentWorkspaceTrustDecision | undefined
+  }
+): Promise<void> {
   if (!shouldPreTrustAgentWorkspace(args.settings?.agentWorkspaceTrustEnabled, args.repoDecision)) {
     return
   }
-  await applyAgentWorkspaceTrust('codex', args.workspacePath, {
+  await applyAgentWorkspaceTrust(preset, args.workspacePath, {
     env: args.launchEnv,
+    ...(args.envIsComplete ? { envIsComplete: true } : {}),
     claudeAuth: null,
-    wslDistro: null,
+    wslDistro: args.wslDistro,
     connectionId: null,
-    codexHome: args.codexHome
+    ...(args.codexHome ? { codexHome: args.codexHome } : {})
   })
 }

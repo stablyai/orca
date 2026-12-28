@@ -61,37 +61,40 @@ export function getKnownWorktreeIdsForHistoryGc(
     for (const session of sessions) {
       addWorkspaceSessionWorktreeOwners(session, collector)
     }
-    // Any field may hold a pane's session id (tabs, layouts, sleep rows), so match ids anywhere.
-    const named = collectMatchingStrings(sessions, new Set(candidates.map((c) => c.sessionId)))
-    return new Set(
-      candidates
-        .filter(
-          ({ sessionId, worktreeId }) => collector.owners.has(worktreeId) || named.has(sessionId)
-        )
-        .map(({ sessionId }) => sessionId)
-    )
+    const found = new Set<string>()
+    const wanted = new Set<string>()
+    for (const { sessionId, worktreeId } of candidates) {
+      if (collector.owners.has(worktreeId)) {
+        found.add(sessionId)
+      } else {
+        wanted.add(sessionId)
+      }
+    }
+    // Any field may hold a pane's session id (tabs, layouts, sleep rows).
+    collectMatchingStrings(sessions, wanted, found)
+    return found
   }
 }
 
-function collectMatchingStrings(root: unknown, wanted: ReadonlySet<string>): Set<string> {
-  const found = new Set<string>()
-  const stack: unknown[] = [root]
-  while (stack.length > 0) {
+function collectMatchingStrings(root: object, wanted: Set<string>, found: Set<string>): void {
+  const stack = [root]
+  while (stack.length > 0 && wanted.size > 0) {
     const value = stack.pop()
-    if (typeof value === 'string') {
-      if (wanted.has(value)) {
-        found.add(value)
+    if (!value) {
+      break
+    }
+    for (const key of Object.keys(value)) {
+      if (wanted.delete(key)) {
+        found.add(key)
       }
-    } else if (value && typeof value === 'object') {
-      for (const [key, child] of Object.entries(value)) {
-        if (wanted.has(key)) {
-          found.add(key)
-        }
+      const child: unknown = Reflect.get(value, key)
+      if (typeof child === 'string' && wanted.delete(child)) {
+        found.add(child)
+      } else if (child && typeof child === 'object') {
         stack.push(child)
       }
     }
   }
-  return found
 }
 
 /** A local stat can only prove a worktree gone for repos this machine alone hosts. */

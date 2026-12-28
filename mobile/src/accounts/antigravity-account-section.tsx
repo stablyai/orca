@@ -5,6 +5,10 @@ import {
   PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
 } from '../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import {
+  getOptionalEmailAccountInlineLabel,
+  getOptionalEmailAccountPrimaryLabel
+} from '../../../src/shared/agent-accounts/managed-account-display-names'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -18,7 +22,7 @@ import {
 } from './provider-account-operations'
 import { useThemedStyles } from '../theme/themed-styles'
 import { stylesSheet } from './mobile-accounts-screen-styles'
-import { hasUsageData } from '../../../src/shared/agent-usage/display/usage-provider-windows'
+import { hasWindowsOrPrepaidBalance } from '../../../src/shared/agent-usage/display/usage-provider-windows'
 import type {
   AntigravityAccountRowUsage,
   AntigravityAccountSectionView,
@@ -35,7 +39,7 @@ export type ProviderAccountSwitch = {
   pendingSwitch: PendingAntigravityMobileSwitch | null
   replaceAntigravity: (next: AntigravityAccountState, priorStreamActiveId: string | null) => void
   clearPendingSwitch: () => void
-  reloadAntigravity: () => void
+  reloadAntigravity: (() => void) | null
 }
 
 export function useProviderAccountSwitch(
@@ -46,6 +50,7 @@ export function useProviderAccountSwitch(
   const [supported, setSupported] = useState(false)
   const [antigravity, setAntigravity] = useState<AntigravityAccountState | null>(null)
   const [pendingSwitch, setPendingSwitch] = useState<PendingAntigravityMobileSwitch | null>(null)
+  const [listing, setListing] = useState(false)
   const [antigravityReloadKey, setAntigravityReloadKey] = useState(0)
   // A select replaces the list. A list that started earlier must not write back over it.
   const generation = useRef(0)
@@ -70,10 +75,12 @@ export function useProviderAccountSwitch(
 
   useEffect(() => {
     if (!client || !live) {
+      setListing(false)
       setPendingSwitch(null)
       return
     }
     let cancelled = false
+    setListing(true)
     // Older hosts list these accounts but refuse a phone's switch, so they get no section.
     const stop = startRuntimeCapabilityProbe(client, (capabilities) => {
       if (cancelled) {
@@ -82,6 +89,7 @@ export function useProviderAccountSwitch(
       const switchable = capabilities.includes(PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY)
       setSupported(switchable)
       if (!switchable || !capabilities.includes(ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY)) {
+        setListing(false)
         setAntigravity(null)
         setPendingSwitch(null)
         return
@@ -100,6 +108,11 @@ export function useProviderAccountSwitch(
         })
         // A failed read keeps the last list.
         .catch(() => {})
+        .finally(() => {
+          if (!cancelled) {
+            setListing(false)
+          }
+        })
     })
     return () => {
       cancelled = true
@@ -112,7 +125,7 @@ export function useProviderAccountSwitch(
     pendingSwitch,
     replaceAntigravity,
     clearPendingSwitch,
-    reloadAntigravity
+    reloadAntigravity: listing ? null : reloadAntigravity
   }
 }
 
@@ -155,7 +168,7 @@ export function AntigravityAccountSection({
     }
     return (
       <>
-        {hasUsageData(usage.limits) ? (
+        {hasWindowsOrPrepaidBalance(usage.limits) ? (
           <ProviderUsageWindows
             limits={usage.limits}
             now={now}
@@ -173,28 +186,37 @@ export function AntigravityAccountSection({
         icon={<MobileAgentIcon agentId="antigravity" size={14} />}
       />
       <ListGroup>
-        {view.rows.map((row) => (
-          <ListRow
-            key={row.id}
-            title={row.email ?? t('accounts.screen.antigravitySaved', 'Saved Google account')}
-            titleEllipsis="email"
-            subtitle={
-              row.note === 'launchesUse'
-                ? t('accounts.screen.antigravityLaunchesUse', 'New agy launches use this account')
-                : row.note === 'loginNow'
-                  ? t('accounts.screen.antigravityLoginNow', "agy's login right now")
-                  : undefined
-            }
-            detail={renderUsageDetail(row.usage)}
-            accessory={
-              busyAccountId === antigravityBusyId(row.id) ? (
-                <ActivityIndicator size="small" color={colors.textSecondary} />
-              ) : undefined
-            }
-            selected={row.active}
-            onPress={switchBlocked || row.current ? undefined : () => onSelect(row.id)}
-          />
-        ))}
+        {view.rows.map((row) => {
+          const savedLabel = t('accounts.screen.antigravitySaved', 'Saved Google account')
+          const title = getOptionalEmailAccountPrimaryLabel(row, savedLabel)
+          const noteText =
+            row.note === 'launchesUse'
+              ? t('accounts.screen.antigravityLaunchesUse', 'New agy launches use this account')
+              : row.note === 'loginNow'
+                ? t('accounts.screen.antigravityLoginNow', "agy's login right now")
+                : null
+          const subtitle =
+            [row.email && title !== row.email ? row.email : null, noteText]
+              .filter(Boolean)
+              .join(' · ') || undefined
+          return (
+            <ListRow
+              key={row.id}
+              title={title}
+              titleEllipsis="email"
+              subtitle={subtitle}
+              accessibilityLabel={getOptionalEmailAccountInlineLabel(row, savedLabel)}
+              detail={renderUsageDetail(row.usage)}
+              accessory={
+                busyAccountId === antigravityBusyId(row.id) ? (
+                  <ActivityIndicator size="small" color={colors.textSecondary} />
+                ) : undefined
+              }
+              selected={row.active}
+              onPress={switchBlocked || row.current ? undefined : () => onSelect(row.id)}
+            />
+          )
+        })}
       </ListGroup>
       {view.changed ? (
         <Text style={styles.groupNote}>

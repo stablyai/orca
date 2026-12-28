@@ -1,20 +1,20 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { hostedReviewSshConnectionId } from '../../../source-control/hosted-review-execution-host'
 import type {
   CreateStackedHostedReviewInput,
   CreateStackedHostedReviewResult
-} from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { isDefaultGitHubHost } from '../../../../shared/github/repositories/repository-identity-key'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { isDefaultGitHubHost } from '#shared/github/repositories/repository-identity-key'
 import {
   normalizeHostedReviewBaseRef,
   normalizeHostedReviewHeadRef
-} from '../../../../shared/source-control/hosted-review/hosted-review-refs'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
 import { acquire, release } from '../../execution/github-operation-slots'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { ghRepoExecOptions, githubRepoContext } from '../../repositories/github-repository-identity'
 import { getOriginGitHubApiRepository } from '../../repositories/github-api-repository-remote-probe'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
@@ -26,7 +26,7 @@ import {
   type GitHubStackPullRequest,
   type NumberedHostedReviewSummary
 } from './github-stack-api-responses'
-import { stackedReviewFailure } from '../../../../shared/source-control/hosted-review/stacked-hosted-review-failure-copy'
+import { stackedReviewFailure } from '#shared/source-control/hosted-review/stacked-hosted-review-failure-copy'
 
 type StackedPullRequestPlan =
   | {

@@ -1,7 +1,6 @@
 // Fence chat starts during host account/runtime changes to prevent stale writes or deleted-file use.
 
 import { posix, win32 } from 'node:path'
-import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { ProviderAcquisitionConnection } from '../../provider-process/provider-acquisition-starts'
 import {
@@ -182,8 +181,12 @@ export class AcpLaunchGate {
     connection.onExit(() => this.retained.delete(connection))
   }
 
-  /** Stop starts, live chats and retained root processes before running setup changes. */
-  async run<T>(stopLive: () => Promise<void>, work: () => Promise<T>): Promise<T> {
+  /** Stop starts, live chats and (unless opted out) retained root processes before setup changes. */
+  async run<T>(
+    stopLive: () => Promise<void>,
+    work: () => Promise<T>,
+    options?: { stopRetained?: boolean }
+  ): Promise<T> {
     if (this.operating) {
       throw new Error(this.refusal)
     }
@@ -193,7 +196,9 @@ export class AcpLaunchGate {
       starts.forEach(([controller]) => controller.abort())
       await Promise.all(starts.map(([, left]) => left))
       await stopLive()
-      await this.stopRetained()
+      if (options?.stopRetained !== false) {
+        await this.stopRetained()
+      }
       return await work()
     } finally {
       this.operating = false

@@ -94,6 +94,13 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand: 'curl -fsSL https://mimo.xiaomi.com/install | bash',
     windowsInstallScript: 'https://mimo.xiaomi.com/install.ps1'
   },
+  {
+    agent: 'minimax-code',
+    loginCommand: ['mcode', 'login'],
+    installCommand:
+      'npm install -g @minimax-ai/code --allow-scripts=@minimax-ai/code,better-sqlite3'
+  },
+  { agent: 'muse', loginCommand: ['muse', 'login'] },
   { agent: 'gemini', loginCommand: ['gemini'], slashCommand: '/auth' },
   {
     agent: 'droid',
@@ -132,6 +139,13 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     loginCommand: ['dsh', 'web'],
     installCommand: 'npm install -g @deepseek-ai/dsh'
   },
+  {
+    agent: 'qoder-cn',
+    loginCommand: ['qoderclicn'],
+    slashCommand: '/login',
+    installCommand: 'curl -fsSL https://qoder.com.cn/install | bash',
+    windowsInstallScript: 'https://qoder.com.cn/install.ps1'
+  },
   // An `agy` login signs in only chats on agy's own home (`system`); Orca's homes keep their own.
   {
     agent: 'antigravity',
@@ -140,6 +154,11 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     loginEnv: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
     installCommand: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
     windowsInstallScript: 'https://antigravity.google/cli/install.ps1'
+  },
+  {
+    agent: 'zcode',
+    loginCommand: ['zcode', 'login'],
+    installCommand: 'npm install -g zcode-app-cli'
   }
 ] as const
 
@@ -214,6 +233,9 @@ function signInStockArgv(
       ? entry.remoteLoginCommand
       : entry.loginCommand
 }
+
+/** `agentSession.signInEnv`: the account home the chat's launch pins, for its sign-in terminal. */
+export type AgentSessionSignInEnv = { env: Record<string, string> }
 
 /** What the sign-in terminal adds to its environment, e.g. so a self-updating CLI doesn't update. */
 export function agentSessionSignInEnv(

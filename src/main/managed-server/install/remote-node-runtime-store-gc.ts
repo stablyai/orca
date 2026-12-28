@@ -9,13 +9,15 @@ import {
   RUNTIME_STORE_ENTRY_NAME,
   RUNTIME_STORE_TOMBSTONE_NAME,
   RUNTIME_STORE_TOMBSTONE_PREFIX,
-  type RuntimeStoreInventory
+  runtimeStoreInventoryCommand,
+  type RuntimeStoreInventory,
+  type RuntimeStoreInventoryOptions
 } from './remote-node-runtime-store-inventory'
 import {
   remoteNodeRuntimeStoreDir,
   tryWithRuntimeStoreLock
 } from './remote-node-runtime-store-lock'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   execCommand,
   isUnconfirmedSshCommandTermination
@@ -174,14 +176,13 @@ async function readInventory(
   conn: RemoteInstallTransport,
   host: RemoteHostPlatform,
   remoteHome: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  inventoryOptions?: RuntimeStoreInventoryOptions
 ): Promise<RuntimeStoreInventory | null> {
-  const output = await execOrNull(
-    conn,
-    host,
-    hostRuntimeStoreInventoryCommand(host, remoteHome),
-    signal
-  )
+  const command = isWindowsRemoteHost(host)
+    ? hostRuntimeStoreInventoryCommand(host, remoteHome)
+    : runtimeStoreInventoryCommand(host, remoteHome, inventoryOptions)
+  const output = await execOrNull(conn, host, command, signal)
   return output === null ? null : parseRuntimeStoreInventory(output)
 }
 
@@ -214,7 +215,10 @@ async function collectHoldingStoreLock(
     (await execOrNull(conn, host, sweepStaleRuntimeStagesCommand(store, host), options.signal)) ??
       ''
   )
-  const inventory = await readInventory(conn, host, remoteHome, options.signal)
+  const inventory = await readInventory(conn, host, remoteHome, options.signal, {
+    currentPins: options.currentPins,
+    skipProcessesWhenNoCandidates: true
+  })
   if (!inventory) {
     return { state: 'skipped', reason: 'runtime store inventory was unverifiable' }
   }

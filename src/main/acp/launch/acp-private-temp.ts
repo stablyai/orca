@@ -1,10 +1,12 @@
 // Stdio children cannot reattach after a host restart, so stale temp folders can be cleared.
 
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { unixSocketPathFits } from '../../../shared/network/unix-socket-path-limit'
 import { ensureOwnedPrivateDir } from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
+import { removeTreeWithReadOnlyFolders } from '../../filesystem/read-only-tree-removal'
 import { launchPreparationFailure } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AcpStructuredConnection, ConnectAcpAgent } from '../process/acp-structured-connection'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
@@ -14,8 +16,12 @@ const wipes = new Map<string, Promise<void>>()
 // Why: agent children bind sockets under TMPDIR; reported MCP proxy names run 43-46 bytes.
 const SOCKET_UNDER_RUN_FOLDER = `/run-XXXXXX/${'x'.repeat(56)}`
 
-function removeFolder(path: string, logger?: StructuredAgentSessionLogger): Promise<void> {
-  return rm(path, { recursive: true, force: true }).catch((error: unknown) =>
+function removeFolder(
+  path: string,
+  logger?: StructuredAgentSessionLogger,
+  remove = removeTreeWithReadOnlyFolders
+): Promise<void> {
+  return remove(path).catch((error: unknown) =>
     logger?.warn('ACP agent temp folder not removed', { scope: 'acp-temp', path, error })
   )
 }
@@ -37,7 +43,9 @@ export async function acpRunFolder(
   await wipeRootOnce(root, logger)
   await mkdir(root, { recursive: true })
   const path = await mkdtemp(join(root, 'run-'))
-  return { path, remove: () => removeFolder(path, logger) }
+  // Why only here: an exiting agent briefly locks its folder on Windows; a wipe would delay the start.
+  const remove = process.platform === 'win32' ? removeTree : removeTreeWithReadOnlyFolders
+  return { path, remove: () => removeFolder(path, logger, remove) }
 }
 
 /** The data root, or a private /tmp folder when a socket under a run folder would overflow sun_path. */

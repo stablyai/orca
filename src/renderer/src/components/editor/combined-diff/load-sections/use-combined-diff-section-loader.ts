@@ -11,15 +11,20 @@ import {
 import { removeDiffSectionMeasuredHeight } from '../../diff/sections/diff-section-height-cache'
 import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
 import { fetchCombinedDiffSection } from './fetch-combined-diff-section'
-import { getDiffSectionLoadErrorMessage } from './combined-diff-section-load-timeout'
+import {
+  getDiffSectionLoadErrorMessage,
+  getDiffSectionLoadErrorResult
+} from './combined-diff-section-load-timeout'
 import { getInitialCombinedDiffSectionLoadIndices } from './combined-diff-initial-section-load'
-import { isUnchangedDiffSectionReload } from './combined-diff-section-load-state'
+import { hasUnsavedEdit, isUnchangedDiffSectionReload } from './combined-diff-section-load-state'
+import { isRetiredIndexPin, takeIndexPin } from './combined-diff-index-pin'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
 import type { CombinedDiffLoadRequest } from './combined-diff-load-scheduler'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { gitDiffEncodingKey } from '../../../../../../shared/git/diff/git-diff-encoding'
-import { gitDiffEncodingFromSettings } from '@/runtime/source-control/git/runtime-git-diff-client'
+import { gitDiffEncodingFromSettings as readEncoding } from '@/runtime/source-control/git/runtime-git-diff-client'
 
 export function useCombinedDiffSectionLoader({
   entrySet,
@@ -59,14 +64,13 @@ export function useCombinedDiffSectionLoader({
     loadSectionRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    pendingIndexOidReloadsRef,
     requestSectionReloadRef,
     sectionLoadTokensRef,
     sectionsRef,
     supersededLoadIndicesRef
   } = registry
-  const encodingKey = useAppStore(({ settings }) =>
-    gitDiffEncodingKey(gitDiffEncodingFromSettings(settings))
-  )
+  const encodingKey = useAppStoreKey('settings', (s) => gitDiffEncodingKey(readEncoding(s)))
 
   const loadSectionNow = useCallback(
     async (index: number) => {
@@ -75,27 +79,36 @@ export function useCombinedDiffSectionLoader({
       }
       deferredLoadRequestsRef.current.delete(index)
       const section = sectionsRef.current[index]
-      const { settings } = useAppStore.getState()
-      const expectedEncoding = gitDiffEncodingFromSettings(settings)
+      const expectedEncoding = readEncoding(useAppStore.getState().settings)
       const readEncodingKey = gitDiffEncodingKey(expectedEncoding)
       const encodingChanged = section?.encodingKey !== readEncodingKey
       if (
-        section?.dirty ||
+        hasUnsavedEdit(section) ||
         (section?.diffResult && encodingChanged && !isVisible) ||
         (loadedIndicesRef.current.has(index) && !encodingChanged) ||
         loadingIndicesRef.current.has(index)
       ) {
         return
       }
-      loadingIndicesRef.current.add(index)
+      const indexPins = pendingIndexOidReloadsRef.current
+      const indexPin = takeIndexPin(indexPins, index, encodingChanged)
+      // Continuations keep a pin left by a mid-flight status request; explicit requests cleared it.
+      const reloadAgain = (): void => requestSectionReloadRef.current(index, indexPins.get(index))
 
       const gen = generationRef.current
       const loadToken = sectionLoadTokensRef.current.get(index) ?? 0
       const entry = entries[index]
       if (!entry) {
-        loadingIndicesRef.current.delete(index)
         return
       }
+      const readLiveStatus = () => useAppStore.getState().gitStatusByWorktree[file.worktreeId]
+      // A pin retired before the read (commit, unstage) would only fetch a body the settle check discards.
+      if (isRetiredIndexPin(sectionsRef.current[index], readLiveStatus, entry, indexPin)) {
+        supersededLoadIndicesRef.current.delete(index)
+        loadedIndicesRef.current.add(index)
+        return
+      }
+      loadingIndicesRef.current.add(index)
 
       let result: GitDiffResult
       let operation: ReturnType<typeof acquireCombinedDiffSectionOperation> | undefined
@@ -117,13 +130,7 @@ export function useCombinedDiffSectionLoader({
         operation = loaded.operation
       } catch (err) {
         error = getDiffSectionLoadErrorMessage(err)
-        result = {
-          kind: 'text',
-          originalContent: '',
-          modifiedContent: '',
-          originalIsBinary: false,
-          modifiedIsBinary: false
-        } as GitDiffResult
+        result = getDiffSectionLoadErrorResult()
       }
 
       if (generationRef.current !== gen) {
@@ -132,8 +139,8 @@ export function useCombinedDiffSectionLoader({
       }
       loadingIndicesRef.current.delete(index)
       const nextSettings = useAppStore.getState().settings
-      if (readEncodingKey !== gitDiffEncodingKey(gitDiffEncodingFromSettings(nextSettings))) {
-        queueMicrotask(() => requestSectionReloadRef.current(index))
+      if (readEncodingKey !== gitDiffEncodingKey(readEncoding(nextSettings))) {
+        queueMicrotask(reloadAgain)
         return
       }
       try {
@@ -142,21 +149,27 @@ export function useCombinedDiffSectionLoader({
         return
       }
       const invalidatedMidFlight = (sectionLoadTokensRef.current.get(index) ?? 0) !== loadToken
-      if (invalidatedMidFlight && !supersededLoadIndicesRef.current.has(index)) {
+      // A pinned refetch may be discarded at settle, so a first load keeps its body as the fallback.
+      const keepsFirstBody = !sectionsRef.current[index]?.diffResult && indexPins.has(index)
+      if (invalidatedMidFlight && !keepsFirstBody && !supersededLoadIndicesRef.current.has(index)) {
         // Refetch once at settlement after mid-flight invalidation rather than racing a duplicate load.
         supersededLoadIndicesRef.current.add(index)
-        requestSectionReloadRef.current(index)
+        reloadAgain()
         return
       }
       // Sustained writes can invalidate every fetch; commit after one discard and refetch again to avoid starving visible updates.
       supersededLoadIndicesRef.current.delete(index)
       // User edits outrank incoming disk content.
-      if (sectionsRef.current[index]?.dirty) {
+      if (hasUnsavedEdit(sectionsRef.current[index])) {
         loadedIndicesRef.current.add(index)
         return
       }
       if (invalidatedMidFlight) {
-        queueMicrotask(() => requestSectionReloadRef.current(index))
+        queueMicrotask(reloadAgain)
+      }
+      if (isRetiredIndexPin(sectionsRef.current[index], readLiveStatus, entry, indexPin)) {
+        loadedIndicesRef.current.add(index)
+        return
       }
       const largeDiffRenderLimit =
         !error && result.kind === 'text'
@@ -192,13 +205,12 @@ export function useCombinedDiffSectionLoader({
           } catch {
             return prev
           }
-          return metadataChanged
-            ? prev.map((section, i) =>
-                i === index && !section.dirty
-                  ? { ...section, operation, encodingKey: readEncodingKey }
-                  : section
-              )
-            : [...prev]
+          // An accepted reload, unchanged or not, is the refresh a stale baseline waits for.
+          return prev.map((section, i) =>
+            i === index && !hasUnsavedEdit(section) && (metadataChanged || section.baselineStale)
+              ? { ...section, operation, encodingKey: readEncodingKey, baselineStale: undefined }
+              : section
+          )
         })
         return
       }
@@ -212,7 +224,7 @@ export function useCombinedDiffSectionLoader({
           return prev
         }
         return prev.map((s, i) =>
-          i === index && !s.dirty
+          i === index && !hasUnsavedEdit(s)
             ? {
                 ...s,
                 diffResult: storedResult,
@@ -220,9 +232,11 @@ export function useCombinedDiffSectionLoader({
                 operation,
                 originalContent: storedContent.originalContent,
                 modifiedContent: storedContent.modifiedContent,
+                bom: undefined,
                 loading: false,
                 error,
                 largeDiffRenderLimit,
+                baselineStale: undefined,
                 // Changed content needs a fresh generation because model paths otherwise retain the old snapshot.
                 contentGeneration: wasShowingContent
                   ? (s.contentGeneration ?? 0) + 1

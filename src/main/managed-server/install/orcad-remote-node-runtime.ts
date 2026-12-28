@@ -2,16 +2,17 @@
 import { randomBytes } from 'node:crypto'
 import { rm } from 'node:fs/promises'
 import { basename } from 'node:path'
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import { orcadNodeRuntimeExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
+import { orcadNodeRuntimeExecutable } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { isLocalOrcadHostTarget, type OrcadHostTransport } from './orcad-host-transport'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   execCommand,
   isUnconfirmedSshCommandTermination
 } from '../../ssh/remote-exec/remote-exec-command'
 import { uploadRemoteInstallDirectory } from './remote-install-transfers'
 import { combineInstallSignals } from './remote-install-transport'
+import { explainRemoteInstallWriteFailure } from './remote-install-out-of-space'
 import { stageNodeRuntimeArchive } from './remote-node-runtime-host-download'
 import {
   isWindowsRemoteHost,
@@ -20,6 +21,7 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { withRuntimeStoreLock, type HeldRuntimeStoreLock } from './remote-node-runtime-store-lock'
+import { runWindowsScriptFile } from './remote-windows-script-file'
 import {
   assertRemoteNodeRuntimePromoted,
   assertRemoteNodeRuntimeStoreExecutable,
@@ -28,7 +30,7 @@ import {
 } from './orcad-remote-node-runtime-report'
 import {
   windowsNodeRuntimeProbeCommand,
-  windowsNodeRuntimePromoteCommand,
+  windowsNodeRuntimePromoteScript,
   windowsNodeRuntimeStageCleanupCommand
 } from './orcad-remote-node-runtime-windows'
 import {
@@ -56,6 +58,9 @@ export {
 // Slow storage and Windows Expand-Archive can take minutes to hash, extract and self-test.
 export const NODE_RUNTIME_PROMOTE_TIMEOUT_MS = 300_000
 export const RUNTIME_STORE_STAGE_PREFIX = '.stage-'
+
+// The unpacked executable alone is larger than this.
+const NODE_RUNTIME_MIN_FREE_BYTES = 100 * 1024 * 1024
 
 // Dot-prefixed stages stay out of node-* listings.
 function nodeRuntimeStageDir(host: RemoteHostPlatform, runtimeDir: string, token: string): string {
@@ -94,6 +99,7 @@ export async function ensureRemoteOrcadNodeRuntime(options: {
   slotDir: string
   target: NodeRuntimeTarget
   archivePath: () => Promise<string>
+  onHostNodeDownloadEnd?: () => void
   /** Name the offline archive location when every download fails. */
   offlineArchivePath?: string
   /** Per-source connect budget for the host's own download fallback. */
@@ -186,12 +192,9 @@ export async function ensureRemoteOrcadNodeRuntime(options: {
           })
         ).archive
     let promoteRan = false
+    const promoteExec = { signal, timeoutMs: NODE_RUNTIME_PROMOTE_TIMEOUT_MS }
     const runLocked = (command: string): Promise<string> =>
-      execCommand(conn, command, {
-        signal,
-        timeoutMs: NODE_RUNTIME_PROMOTE_TIMEOUT_MS,
-        wrapCommand: !windows
-      })
+      execCommand(conn, command, { ...promoteExec, wrapCommand: !windows })
     // A sibling may have published this pin during our upload.
     const recheckAndPromote = async (held: HeldRuntimeStoreLock): Promise<string> => {
       if (!windows) {
@@ -217,7 +220,8 @@ export async function ensureRemoteOrcadNodeRuntime(options: {
         return REMOTE_NODE_RUNTIME_READY
       }
       promoteRan = true
-      return runLocked(windowsNodeRuntimePromoteCommand({ stageDir, archive, runtimeDir, target }))
+      const promote = windowsNodeRuntimePromoteScript({ stageDir, archive, runtimeDir, target })
+      return runWindowsScriptFile(conn, host, promote, stageDir, promoteExec)
     }
     const promoted = await remoteStep(() =>
       withRuntimeStoreLock(conn, host, remoteDirname(runtimeDir, host), recheckAndPromote, signal)
@@ -231,7 +235,14 @@ export async function ensureRemoteOrcadNodeRuntime(options: {
     }
   } catch (error) {
     stageUnconfirmed = isUnconfirmedSshCommandTermination(error)
-    throw error
+    throw await explainRemoteInstallWriteFailure(
+      conn,
+      host,
+      runtimeDir,
+      async () => NODE_RUNTIME_MIN_FREE_BYTES,
+      error,
+      signal
+    )
   } finally {
     if (localStage) {
       await rm(localStage, { recursive: true, force: true }).catch(() => {})

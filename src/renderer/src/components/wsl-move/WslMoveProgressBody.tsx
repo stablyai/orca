@@ -10,7 +10,8 @@ import type {
   WslMoveProgressStep
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { joinSentences } from '../../../../shared/text/sentence-joining'
-import { formatWslMoveBytes, wslMoveStepLabel } from './wsl-move-copy'
+import { formatBytes } from '../../../../shared/text/format-bytes'
+import { wslMoveStepLabel } from './wsl-move-copy'
 
 // 'finishing' is the tail of the switch on this desktop; the stepper shows it under Switching.
 const STEPS: WslMoveProgressStep[] = [
@@ -77,8 +78,8 @@ export function WslMoveProgressBody({
           <Progress value={Math.min(100, ((progress.bytesSent ?? 0) / bytesTotal) * 100)} />
           <div className="text-xs text-muted-foreground">
             {t('wslMove.progress.bytes', '{{sent}} of {{total}}', {
-              sent: formatWslMoveBytes(progress.bytesSent ?? 0),
-              total: formatWslMoveBytes(bytesTotal)
+              sent: formatBytes(progress.bytesSent ?? 0),
+              total: formatBytes(bytesTotal)
             })}
           </div>
         </div>

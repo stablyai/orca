@@ -1,11 +1,20 @@
-import type {
-  AutomationRun,
-  AutomationRunStatus
+import {
+  getAutomationRunListedAt,
+  type AutomationRun,
+  type AutomationRunStatus
 } from '../../../../../shared/automations/history/automation-run'
 import type { AutomationRunWorkspaceRecord } from './automation-run-view-state'
+import {
+  getAutomationPrecheckSkipDetail,
+  type AutomationPrecheckSkipDetail
+} from '../../../../../shared/automations/launch/automation-precheck'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 
 export type AutomationRunsDashboardRun = AutomationRunWorkspaceRecord &
   Pick<
@@ -13,15 +22,22 @@ export type AutomationRunsDashboardRun = AutomationRunWorkspaceRecord &
     | 'id'
     | 'title'
     | 'scheduledFor'
+    | 'createdAt'
+    | 'rerun'
     | 'status'
     | 'trigger'
     | 'runNumber'
     | 'workspaceId'
     | 'workspaceDisplayName'
+    | 'occurrenceCount'
+    | 'lastOccurrenceAt'
   > & {
     /** Only the spend survives projection; the full usage record stays with the host. */
     estimatedCostUsd: number | null
+    hasUnpricedModels?: true
     usageKnown: boolean
+    /** Only a skipped precheck that wrote to stderr has one; the full result stays with the host. */
+    precheckSkipDetail: AutomationPrecheckSkipDetail | null
   }
 
 export function projectAutomationRunsDashboardRun(run: AutomationRun): AutomationRunsDashboardRun {
@@ -35,13 +51,19 @@ export function projectAutomationRunsDashboardRun(run: AutomationRun): Automatio
     id: run.id,
     title: run.title,
     scheduledFor: run.scheduledFor,
+    createdAt: run.createdAt,
+    rerun: run.rerun,
     status: run.status,
     trigger: run.trigger,
     runNumber: run.runNumber,
     workspaceId: run.workspaceId,
     workspaceDisplayName: run.workspaceDisplayName,
+    occurrenceCount: run.occurrenceCount,
+    lastOccurrenceAt: run.lastOccurrenceAt,
     estimatedCostUsd: run.usage?.estimatedCostUsd ?? null,
-    usageKnown: run.usage?.status === 'known'
+    hasUnpricedModels: run.usage?.hasUnpricedModels,
+    usageKnown: run.usage?.status === 'known',
+    precheckSkipDetail: getAutomationPrecheckSkipDetail(run)
   }
 }
 
@@ -107,7 +129,7 @@ export function buildAutomationRunsDashboardEntries(
         scope: getAutomationRunsScope(row)
       }))
     )
-    .sort((left, right) => right.run.scheduledFor - left.run.scheduledFor)
+    .sort((left, right) => getAutomationRunListedAt(right.run) - getAutomationRunListedAt(left.run))
 }
 
 function matchesStatus(status: AutomationRunStatus, filter: AutomationRunsStatusFilter): boolean {
@@ -137,7 +159,8 @@ export function filterAutomationRunsDashboardEntries({
   query: string
   hostKeys: readonly string[]
 }): AutomationRunsDashboardEntry[] {
-  const normalizedQuery = query.trim().toLowerCase()
+  // Why: names macOS stores decomposed (NFD) must match a composed query, and vice versa.
+  const search = toComposedSearchQuery(query.trim())
   const selectedHosts = new Set(hostKeys)
   return entries.filter((entry) => {
     if (
@@ -146,10 +169,10 @@ export function filterAutomationRunsDashboardEntries({
     ) {
       return false
     }
-    if (!normalizedQuery) {
+    if (!search.lower) {
       return true
     }
-    return entry.searchText.includes(normalizedQuery)
+    return includesComposedSearchText(entry.searchText, search)
   })
 }
 
@@ -161,17 +184,18 @@ export function countAutomationRunOutcomes(
   const weekAgo = now - 7 * 24 * 60 * 60 * 1000
   const counts = { successful24h: 0, failed24h: 0, successful7d: 0, failed7d: 0 }
   for (const entry of entries) {
+    const listedAt = getAutomationRunListedAt(entry.run)
     // A clock-skewed or future-dated run has not happened inside either window yet.
-    if (entry.run.scheduledFor > now) {
+    if (listedAt > now) {
       continue
     }
     const successful = entry.run.status === 'completed'
     const failed = entry.run.status === 'dispatch_failed'
-    if (entry.run.scheduledFor >= weekAgo) {
+    if (listedAt >= weekAgo) {
       counts.successful7d += successful ? 1 : 0
       counts.failed7d += failed ? 1 : 0
     }
-    if (entry.run.scheduledFor >= dayAgo) {
+    if (listedAt >= dayAgo) {
       counts.successful24h += successful ? 1 : 0
       counts.failed24h += failed ? 1 : 0
     }

@@ -27,7 +27,12 @@ function buildSplitMarkerEcho(prefix: string, suffix: string): { command: string
   return { command, marker: `${prefix}${suffix}` }
 }
 
-test('opens a clean live shell after an agent exits', async ({ orcaPage }) => {
+test('opens a clean live shell after an agent exits', async ({ electronApp, orcaPage }) => {
+  if (process.platform === 'linux' && process.env.ORCA_BACKGROUND_LAUNCH === '1') {
+    // Hidden Linux windows can stop producing the frames Playwright needs for click stability.
+    const window = await electronApp.browserWindow(orcaPage)
+    await window.evaluate((win) => win.webContents.setBackgroundThrottling(false))
+  }
   await waitForSessionReady(orcaPage)
   await waitForActiveWorktree(orcaPage)
   await ensureTerminalVisible(orcaPage)

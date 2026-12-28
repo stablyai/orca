@@ -55,11 +55,10 @@ export function reselectWorkspaceKeepingHost(
     setActiveWorktree: (worktreeId: string, executionHostId?: ExecutionHostId) => unknown
   },
   worktreeId: string
-): void {
+): unknown {
   const executionHostId = getActiveWorkspaceExecutionHostId(state, worktreeId)
   if (executionHostId) {
-    state.setActiveWorktree(worktreeId, executionHostId)
-  } else {
-    state.setActiveWorktree(worktreeId)
+    return state.setActiveWorktree(worktreeId, executionHostId)
   }
+  return state.setActiveWorktree(worktreeId)
 }

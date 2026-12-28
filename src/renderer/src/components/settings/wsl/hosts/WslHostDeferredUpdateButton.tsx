@@ -2,6 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import type { WslHostDeferredUpdate } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
+  wslHostDeferredUpdateAction,
   wslHostDeferredUpdateRequest,
   type WslHostDeferredUpdateRequest
 } from './wsl-host-deferred-update-action'
@@ -10,26 +11,29 @@ import {
 export function WslHostDeferredUpdateButton({
   deferred,
   disabled,
-  onUpdate
+  onUpdate,
+  onConfirmFirst
 }: {
   deferred: WslHostDeferredUpdate | null | undefined
   disabled: boolean
   onUpdate: (request: WslHostDeferredUpdateRequest) => void
+  /** Opens the row's Update anyway confirmation. */
+  onConfirmFirst: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const request = wslHostDeferredUpdateRequest(deferred)
-  if (!request) {
+  if (!wslHostDeferredUpdateAction(deferred)) {
     return null
   }
+  const request = wslHostDeferredUpdateRequest(deferred)
   return (
     <Button
       type="button"
       size="xs"
       variant="outline"
       disabled={disabled}
-      onClick={() => onUpdate(request)}
+      onClick={request ? () => onUpdate(request) : onConfirmFirst}
     >
-      {request.pastLiveTerminals
+      {request?.pastLiveTerminals
         ? t(
             'auto.components.settings.wslHosts.updateKeepingTerminals',
             'Update now (terminals keep running)'

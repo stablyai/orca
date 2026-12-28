@@ -18,8 +18,56 @@ import {
 } from './terminal-input-echo-delay'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type {
+  PaneStreamAdmission,
+  PaneSessionBase,
+  HiddenRestoreProgress
+} from '../pane-session-field-groups'
 
-export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void {
+export type WritePtyOutputToXterm = {
+  synchronizedForegroundOutputActive: boolean
+  synchronizedForegroundMarkerTail: string
+  synchronizedForegroundFrameInteractive: boolean
+  synchronizedForegroundInteractivePresentPending: boolean
+  synchronizedForegroundFrameTogglesCursor: boolean
+  writePtyOutputToXterm: (
+    data: string,
+    foreground: boolean,
+    opts?: { hiddenStartupRendererQuery?: boolean; liveStartupBatch?: boolean }
+  ) => void
+}
+
+type WritePtyOutputToXtermSession = PaneSessionBase &
+  WritePtyOutputToXterm &
+  PaneStreamAdmission &
+  HiddenRestoreProgress &
+  Pick<
+    ConnectPanePtySession,
+    | 'shouldRefreshForegroundSynchronously'
+    | 'idleCursorReset'
+    | 'kittyKeyboardModes'
+    | 'inputEchoDelay'
+    | 'resetHiddenOutputRestoreIfPtyChanged'
+    | 'canUseHiddenOutputSnapshot'
+    | 'shouldSnapshotHiddenCodexOutput'
+    | 'shouldProtectNativeWindowsSynchronizedOutput'
+    | 'gridDriftProbe'
+    | 'shouldForceForegroundRenderRefresh'
+    | 'shouldApplyNativeWindowsRewriteRefresh'
+    | 'lastTerminalInputAt'
+    | 'startupTiming'
+    | 'predictiveEcho'
+    | 'isLatencySensitiveForegroundOutput'
+    | 'beforeTerminalOutputWrite'
+    | 'markHiddenOutputRestoreAfterGap'
+    | 'respondToDiscardedPixelSizeQueries'
+    | 'isForegroundRestoreBackpressureContext'
+    | 'noteHiddenOutputRestoreFloodBackpressure'
+    | 'admitRecoveryBytes'
+    | 'queueAgentIdleTerminalModeReset'
+  >
+
+export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession): void {
   const shouldRefreshForegroundSynchronously = (): boolean =>
     CLIENT_PLATFORM === 'win32' && session.shouldRefreshForegroundSynchronously()
 
@@ -69,7 +117,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
       containsCursorRestore(data)
     const foregroundOutput = foreground || parseHiddenStartupOutput
     if (foreground) {
-      session.scheduleForegroundGridDriftCheck()
+      session.gridDriftProbe.schedule()
     }
     const renderRefreshDecision = foregroundOutput
       ? session.shouldForceForegroundRenderRefresh(data)
@@ -104,12 +152,21 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
     session.synchronizedForegroundMarkerTail = synchronizedForegroundScan?.markerTail ?? ''
     const startupWrite =
       opts?.liveStartupBatch && data.length > 0 ? session.startupTiming?.firstWrite() : undefined
-    const onParsed = presentInteractiveSynchronizedFrame
+    const holdForeground = synchronizedForegroundOutput && nextSynchronizedForegroundOutputActive
+    const reconcilePredictiveEcho =
+      foregroundOutput && !holdForeground && session.predictiveEcho?.needsReconcile() === true
+    const baseOnParsed = presentInteractiveSynchronizedFrame
       ? () => {
           startupWrite?.onParsed()
           forceFullViewportPresent(session.pane.terminal)
         }
       : startupWrite?.onParsed
+    const onParsed = reconcilePredictiveEcho
+      ? () => {
+          baseOnParsed?.()
+          session.predictiveEcho?.reconcileAfterParse()
+        }
+      : baseOnParsed
     const latencySensitive =
       !foreground ||
       parseHiddenStartupOutput ||
@@ -135,6 +192,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
           return
         }
         session.streamPosition.invalidate({ grounded: true })
+        session.predictiveEcho?.reset()
         if (firstDrop && session.markHiddenOutputRestoreAfterGap(ptyId, generation)) {
           session.salvageRendererQueriesFromDiscardedRestoreData(
             collectDiscardedBacklogQueries(chunks, startIndex)
@@ -163,7 +221,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
         (latencySensitive ||
           synchronizedForegroundScan.unmatchedEnd ||
           synchronizedForegroundScan.endedFrameTogglesCursor),
-      holdForeground: synchronizedForegroundOutput && nextSynchronizedForegroundOutputActive
+      holdForeground
     })
   }
 
@@ -201,10 +259,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
     if (options?.repairsOwnSkips !== true) {
       if (session.isForegroundRestoreBackpressureContext()) {
         session.noteHiddenOutputRestoreFloodBackpressure()
-      } else if (
-        !session.hiddenOutputRestoreNeeded &&
-        session.hiddenOutputRestoreInFlight === null
-      ) {
+      } else if (!session.hiddenRestore.needed && session.hiddenRestore.inFlight === null) {
         session.markHiddenOutputRestoreAfterGap(ptyId)
       }
     }

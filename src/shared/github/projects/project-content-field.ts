@@ -3,13 +3,17 @@ import type { GitHubProjectRow } from './project-types'
 type ProjectContent = Pick<
   GitHubProjectRow['content'],
   'repository' | 'linkedPullRequests' | 'subIssuesProgress'
-> & { parentIssue?: GitHubProjectRow['content']['parentIssue'] }
+> & {
+  parentIssue?: GitHubProjectRow['content']['parentIssue']
+  issueType?: GitHubProjectRow['content']['issueType']
+}
 
 export type ProjectContentField =
   | { kind: 'parent'; parent: NonNullable<ProjectContent['parentIssue']> }
   | { kind: 'repository'; repository: string }
   | { kind: 'progress'; progress: NonNullable<ProjectContent['subIssuesProgress']> }
   | { kind: 'linked'; linked: NonNullable<ProjectContent['linkedPullRequests']> }
+  | { kind: 'issueType'; issueType: NonNullable<ProjectContent['issueType']> }
 
 // Undefined leaves unsupported fields on the field-value path; null is authoritative emptiness.
 export function projectContentField(
@@ -31,6 +35,8 @@ export function projectContentField(
           content.linkedPullRequests.totalCount > 0)
         ? { kind: 'linked', linked: content.linkedPullRequests }
         : null
+    case 'ISSUE_TYPE':
+      return content.issueType ? { kind: 'issueType', issueType: content.issueType } : null
     default:
       return undefined
   }
@@ -46,6 +52,8 @@ export function projectContentFieldLabel(value: ProjectContentField): string {
       return `${value.progress.completed}/${value.progress.total} (${value.progress.percentCompleted}%)`
     case 'linked':
       return value.linked.pullRequests.map((pr) => `#${pr.number}`).join(', ')
+    case 'issueType':
+      return value.issueType.name
   }
 }
 
@@ -64,5 +72,7 @@ export function projectContentFieldSortValue(
       return value.progress.percentCompleted
     case 'linked':
       return value.linked.pullRequests[0]?.number ?? null
+    case 'issueType':
+      return value.issueType.name
   }
 }

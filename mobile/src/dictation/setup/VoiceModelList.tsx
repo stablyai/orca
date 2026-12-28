@@ -10,6 +10,7 @@ import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import {
   cloudModelNeedsKey,
+  dictationModelLabel,
   dictationModelRowAction,
   isModelInFlight,
   type MobileSpeechModel,
@@ -94,7 +95,7 @@ export function VoiceModelList({
           const action = dictationModelRowAction(model, setup.selectedModelId)
           const rowBusy = busyAction?.modelId === model.id
           const ready = action === 'in-use' || action === 'use'
-          const label = model.label ?? model.id
+          const label = dictationModelLabel(model, t)
           const row = (guardPress: (onPress: () => void) => () => void) => (
             <ListRow
               title={label}

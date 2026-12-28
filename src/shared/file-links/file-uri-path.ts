@@ -1,4 +1,5 @@
 import { isWindowsAbsolutePathLike } from '../file-access/cross-platform-path'
+import { fileLinkPathEnd } from './file-link-location'
 
 const WINDOWS_DRIVE_PATH_PREFIX = /^\/[A-Za-z]:\//
 
@@ -51,15 +52,24 @@ export function filesystemPathToFileUri(filePath: string): string {
   return normalizedPath.startsWith('/') ? `file://${encodedPath}` : `file:///${encodedPath}`
 }
 
+function decodeHrefPath(pathHref: string): string {
+  try {
+    return decodeURIComponent(escapeLiteralPercent(pathHref))
+  } catch {
+    return pathHref
+  }
+}
+
 export function filesystemPathHrefToFileUri(filePathHref: string): string {
-  const suffixIndex = filePathHref.search(/[?#]/)
-  if (suffixIndex === -1) {
-    return filesystemPathToFileUri(filePathHref)
+  const pathEnd = fileLinkPathEnd(filePathHref)
+  // Href text is URL text: decode %20 once so it is not re-encoded as a literal %.
+  const fileUri = filesystemPathToFileUri(decodeHrefPath(filePathHref.slice(0, pathEnd)))
+  const suffix = filePathHref.slice(pathEnd)
+  if (!suffix) {
+    return fileUri
   }
 
-  const pathPart = filePathHref.slice(0, suffixIndex)
-  const suffix = filePathHref.slice(suffixIndex)
-  const url = new URL(filesystemPathToFileUri(pathPart))
+  const url = new URL(fileUri)
   if (suffix.startsWith('#')) {
     // Keep markdown #L10 as a fragment instead of encoding it into a Windows path.
     url.hash = suffix

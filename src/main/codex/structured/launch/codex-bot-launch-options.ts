@@ -1,11 +1,14 @@
 // What a bot's Codex chat adds to a structured launch.
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import type { CodexLaunchAccountBinding } from '../../app-server/codex-app-server-connection-types'
 
 export type CodexBotLaunchOptions = {
-  /** Given to a new thread only: a resumed one keeps those it started with. */
+  /** A resumed thread shows those it started with until a compaction swaps these in. */
   developerInstructions?: string
   /** A bot's look-around or tidy-up: the host answers its approvals by this mode. */
   readOnly?: ReadOnlySessionMode
+  /** Keep the thread out of Codex's persisted history and conversation list (a bot's look-around or tidy-up). */
+  ephemeral?: true
   /** Read-only sessions' config: MCP servers, plugins and web search off. */
   threadConfig?: Record<string, unknown>
   /** The bot's linked-skills folder, an extra root Codex rereads as Orca updates it;
@@ -13,4 +16,6 @@ export type CodexBotLaunchOptions = {
   linkedSkillsRoot?: string
   /** Codex turned the roots down, so the bot's turns list the skills, with paths, instead. */
   linkedSkillsRefused?: () => void
+  /** Verified launch account binding for this Codex spawn. */
+  launchAccount?: CodexLaunchAccountBinding
 }

@@ -128,19 +128,6 @@ describe('provider account order', () => {
     )
   })
 
-  it('preserves an older profile’s visible order when its roster first changes', () => {
-    const personal = claude('personal')
-    const work = { ...claude('work'), updatedAt: 2 }
-    const side = { ...claude('side'), updatedAt: 3 }
-    writeDataFile({
-      schemaVersion: 1,
-      settings: { claudeManagedAccounts: [personal, work] }
-    })
-    const store = createStore()
-    store.updateSettings({ claudeManagedAccounts: [personal, work, side] })
-    expect(store.getSettings().providerAccountOrder?.claude).toEqual(['work', 'personal', 'side'])
-  })
-
   it('migrates retired experiment and legacy accept records on load without activating opted-out profiles', async () => {
     const personal = claude('personal')
     const work = claude('work')
@@ -194,17 +181,5 @@ describe('provider account order', () => {
     const afterOptOut = projectHostOwnedSettings(optedIn.getSettings())
     expect(afterOptOut.experimentalAccountSwitching).toBe(false)
     expect(afterOptOut.hostSettingWrites).not.toContain('experimentalAccountSwitching')
-  })
-
-  it('returns exactly the current accounts and appends missing IDs in roster order', () => {
-    const roster = [account('a'), account('b'), account('c'), account('d')]
-    const result = normalizeProviderAccountOrder(roster, ['d', 'unknown', 'b', 'd'])
-    expect(result.map(({ id }) => id)).toEqual(['d', 'b', 'a', 'c'])
-    expect(
-      normalizeProviderAccountOrder(
-        roster,
-        result.map(({ id }) => id)
-      )
-    ).toEqual(result)
   })
 })

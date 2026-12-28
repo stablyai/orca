@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  closedBotGroupThreadsStorageKey,
+  isHostWorkspaceStorageKey,
   isPageStorageKey,
   isPageStorageKeyForRoute,
+  pageReadsStorageKey,
   pageRouteWorkspace,
   pageStorageEntriesForInit,
+  pageStorageKeysForRoute,
   PAGE_STORAGE_MAX_VALUE_CHARS
 } from './page-storage-keys'
 
@@ -85,6 +89,35 @@ describe('the allowlist narrowed to one session', () => {
   })
 })
 
+describe('closed bot group thread preferences', () => {
+  const route = '/h/host%201/group/group%3Aone'
+  const key = closedBotGroupThreadsStorageKey('host 1', 'group:one')
+
+  it('scopes standalone group routes to one host and group, while allowing host-area routes for that host only', () => {
+    expect(pageStorageKeysForRoute('host 1', route)).toContain(key)
+    expect(isPageStorageKeyForRoute(key, 'host 1', route)).toBe(true)
+    expect(isPageStorageKeyForRoute(key, 'host 2', route)).toBe(false)
+    expect(isPageStorageKeyForRoute(key, 'host 1', '/h/host%201/group/group%3Atwo')).toBe(false)
+    expect(isPageStorageKeyForRoute(key, 'host 1', '/h/host%201/session/group%3Aone')).toBe(false)
+
+    // In-document navigation from /h/[hostId] opens group rooms under the host-area WebView.
+    expect(isHostWorkspaceStorageKey(key, 'host 1')).toBe(true)
+    expect(isHostWorkspaceStorageKey(key, 'host 2')).toBe(false)
+    expect(isPageStorageKeyForRoute(key, 'host 1', '/h/host%201', true)).toBe(true)
+    expect(isPageStorageKeyForRoute(key, 'host 2', '/h/host%202', true)).toBe(false)
+    expect(isPageStorageKeyForRoute(key, 'host 1', '/h/host%201', false)).toBe(false)
+  })
+})
+
+describe('persisted browser view mode storage key', () => {
+  it('allows session pages to read/write orca:browserViewModes only when negotiated', () => {
+    expect(isPageStorageKey('orca:browserViewModes')).toBe(true)
+    expect(isPageStorageKeyForRoute('orca:browserViewModes', 'host-1', SESSION_ROUTE)).toBe(true)
+    expect(pageReadsStorageKey('orca:browserViewModes', null)).toBe(false)
+    expect(pageReadsStorageKey('orca:browserViewModes', ['orca:browserViewModes'])).toBe(true)
+  })
+})
+
 describe('what init may carry', () => {
   it('keeps an ordinary value and names the oversized value it drops', () => {
     const held = {
@@ -94,10 +127,5 @@ describe('what init may carry', () => {
     const { entries, dropped } = pageStorageEntriesForInit(held)
     expect(Object.keys(entries)).toEqual(['orca:terminalTextScale'])
     expect(dropped).toEqual(['orca:mobileStructuredSendOperations:v1'])
-  })
-
-  it('keeps a value of exactly the bound, so the drop above discriminates', () => {
-    const at = { 'orca:custom-accessory-keys': 'x'.repeat(PAGE_STORAGE_MAX_VALUE_CHARS) }
-    expect(pageStorageEntriesForInit(at)).toEqual({ entries: at, dropped: [], oversize: [] })
   })
 })

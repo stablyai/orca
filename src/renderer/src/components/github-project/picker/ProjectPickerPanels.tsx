@@ -220,7 +220,7 @@ export function ProjectPickerError({
   }
   return (
     <div className="border-b border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
-      <div>{projectViewErrorMessage(error, { host }, t)}</div>
+      <div className="wrap-anywhere">{projectViewErrorMessage(error, { host }, t)}</div>
     </div>
   )
 }

@@ -40,6 +40,7 @@ export type PosixFormHookPostOptions = {
   includeLaunchToken?: boolean
   dataUrlencodeFields: readonly string[]
   suffix?: string
+  failOnHttpError?: boolean
 }
 
 /** Shared POSIX form-urlencoded POST builder that keeps hook/launch tokens off curl's argv. */
@@ -53,7 +54,7 @@ export function buildPosixFormHookPostCommand(options: PosixFormHookPostOptions)
     prefix = '',
     tail = ''
   ): string[] => [
-    `${lineIndent}${prefix}printf '%s' "$payload" | ${curlCommand} -sS -X POST ${url} \\`,
+    `${lineIndent}${prefix}printf '%s' "$payload" | ${curlCommand} -sS${options.failOnHttpError ? ' --fail' : ''} -X POST ${url} \\`,
     `${lineIndent}  --connect-timeout 0.5 --max-time 1.5 \\`,
     `${lineIndent}  --noproxy "127.0.0.1" \\`,
     ...cfgFlags.map((flag) => `${lineIndent}  ${flag} \\`),

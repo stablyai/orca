@@ -5,6 +5,7 @@ import type {
   TabGroup,
   TabGroupLayoutNode
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { ensureWorktreeGroup, updateGroup } from '../../slices/tabs/tab-group-state'
 import { collectTabGroupLayoutGroupIds } from '../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
 
 /** One workspace as the window draws it. */
@@ -21,6 +22,8 @@ export type HeldTabPlacement = {
   tabGroupIdById: ReadonlyMap<string, string>
   groups: TabGroup[]
   shownTabId: string | undefined
+  /** Set when the window drew no group: the tree of the one made for the tabs. */
+  tree?: TabGroupLayoutNode
 }
 
 /** The subtree beside `groupId`'s leaf. */
@@ -54,6 +57,31 @@ function nearestMainGroup(
   )
 }
 
+/** While main has no group: tabs in no drawn group join the active or first one, or a new one. */
+function ungroupedTabsPlacement(
+  drawn: DrawnWorkspace,
+  inMain: (tab: Tab) => boolean
+): HeldTabPlacement | null {
+  const grouped = new Set(drawn.groups.flatMap((group) => group.tabOrder))
+  const ungrouped = drawn.tabs.filter((tab) => !grouped.has(tab.id) && inMain(tab))
+  const first = ungrouped[0]
+  if (!first) {
+    return null
+  }
+  const groups = [...drawn.groups]
+  const { group, created } = ensureWorktreeGroup(groups, first.worktreeId, drawn.activeGroupId)
+  const ids = ungrouped.map((tab) => tab.id)
+  return {
+    tabGroupIdById: new Map(ids.map((id) => [id, group.id])),
+    groups: updateGroup(created ? [group] : groups, {
+      ...group,
+      tabOrder: [...group.tabOrder, ...ids]
+    }),
+    shownTabId: undefined,
+    ...(created ? { tree: { type: 'leaf', groupId: group.id } } : {})
+  }
+}
+
 /** Each tab `inMain` names, drawn outside `mainGroups`, at the end of the nearest; null when none. */
 export function heldTabsInMainGroups(
   drawn: DrawnWorkspace,
@@ -62,7 +90,7 @@ export function heldTabsInMainGroups(
 ): HeldTabPlacement | null {
   const first = mainGroups[0]
   if (!first) {
-    return null
+    return ungroupedTabsPlacement(drawn, inMain)
   }
   const mainIds = new Set(mainGroups.map((group) => group.id))
   const strays = new Map(
@@ -81,24 +109,19 @@ export function heldTabsInMainGroups(
     activeGroup?.activeTabId && strays.has(activeGroup.activeTabId)
       ? activeGroup.activeTabId
       : undefined
-  const withMoved = (group: TabGroup, tabOrder: readonly string[]): TabGroup => ({
+  const withMoved = (group: TabGroup): TabGroup => ({
     ...group,
-    tabOrder: [...tabOrder, ...into(group.id)]
+    tabOrder: [...group.tabOrder.filter((id) => !strays.has(id)), ...into(group.id)]
   })
   return {
     tabGroupIdById: strays,
     groups: [
-      ...drawn.groups.map((group) =>
-        withMoved(
-          group,
-          group.tabOrder.filter((id) => !strays.has(id))
-        )
-      ),
+      ...drawn.groups.map(withMoved),
       // A main group the window does not draw yet: drawn as main has it, plus the tabs moved in.
       ...mainGroups
         .filter((group) => !drawn.groups.some((candidate) => candidate.id === group.id))
         .filter((group) => into(group.id).length > 0)
-        .map((group) => withMoved(group, group.tabOrder))
+        .map(withMoved)
     ],
     shownTabId: shownId
   }

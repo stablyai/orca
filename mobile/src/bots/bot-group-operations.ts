@@ -1,10 +1,12 @@
 import * as z from 'zod'
+import { isAdmissibleAgentJournalRenderItem } from '../../../src/shared/agent-session/journal/agent-session-journal-schemas'
+import type { AgentJournalRenderItem } from '../../../src/shared/agent-session/journal/agent-session-journal-types'
 import {
   BotGroupSchema,
   BotGroupMessageSchema,
   BotGroupPostedReplySchema
-} from '../../../src/shared/bots/bot-group-schema'
-import { BotGroupReplyPosition } from '../../../src/shared/bots/bot-group-command-schemas'
+} from '../../../src/shared/bots/groups/bot-group-schema'
+import { BotGroupReplyPosition } from '../../../src/shared/bots/groups/bot-group-command-schemas'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
@@ -32,6 +34,20 @@ export const groupRead = bindDeferredRpcOperation(
         nextReply: BotGroupReplyPosition.optional(),
         replyCursor: z.number().int().nonnegative().optional(),
         hasEarlier: z.boolean()
+      })
+    )
+  })
+)
+export const groupTurnRows = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bot-groups.turn-rows',
+    method: 'bots.groups.turnRows',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'group-turn-rows',
+      z.object({
+        items: z.array(z.custom<AgentJournalRenderItem>(isAdmissibleAgentJournalRenderItem))
       })
     )
   })
@@ -126,3 +142,21 @@ export const botRoster = bindDeferredRpcOperation(
     )
   })
 )
+
+export async function sendGroupPost(
+  client: Parameters<typeof groupSend.request>[0],
+  post: Omit<Parameters<typeof groupSend.request>[1], 'followUps'> & {
+    queueFollowUps: boolean | null
+  }
+) {
+  const { images, queueFollowUps, ...fields } = post
+  return groupSend.interpret(
+    await groupSend.request(client, {
+      ...fields,
+      ...(queueFollowUps === null
+        ? {}
+        : { followUps: queueFollowUps ? ('queue' as const) : ('steer' as const) }),
+      ...(images?.length ? { images } : {})
+    })
+  )
+}

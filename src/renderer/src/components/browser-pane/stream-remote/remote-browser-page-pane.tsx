@@ -1,19 +1,19 @@
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { resolveRemoteFailureExternalUrl } from '../../../../../shared/browser/navigation/browser-url'
 import { useEffect, useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
+import { useBrowserCertificateFailure } from '../navigate/use-browser-certificate-failure'
 import {
   BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY,
+  BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY,
   BROWSER_GRAB_RUNTIME_CAPABILITY
 } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
-import '@/lib/browser/documents/file-preview'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
 import { useBrowserPageChromeFocus } from '../assemble-chrome/focus/use-browser-page-chrome-focus'
 import { useBrowserAddressBarEditSession } from '../assemble-chrome/address-bar/use-browser-address-bar-edit-session'
 import { useElementGuestFocus } from '../assemble-chrome/focus/browser-page-guest-focus'
-import { consumeBrowserPageDeferredNavigation } from '../navigate/browser-page-deferred-navigation'
+import { consumeBrowserPageDeferredNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import {
   isRemoteBrowserStreamBusy,
   remoteBrowserStreamNotice
@@ -78,10 +78,9 @@ export function RemoteBrowserPagePane({
     addressBarInputRef,
     guestFocus
   })
-  const { addressBarValue, setAddressBarValue, setAddressBarValueFromPage, addressBarEditSession } =
+  const { addressBarValue, setAddressBarValue, addressBarEditSession } =
     useBrowserAddressBarEditSession({
-      pageId: browserTab.id,
-      url: browserTab.url,
+      page: browserTab,
       addressBarInputRef,
       startAddressBarFocusGrab
     })
@@ -89,11 +88,10 @@ export function RemoteBrowserPagePane({
   const [paneNotice, setPaneNotice] = useState<RemoteBrowserPaneNotice | null>(null)
   const [paneBusy, setPaneBusy] = useState(false)
   const [markupPortalContainer, setMarkupPortalContainer] = useState<HTMLDivElement | null>(null)
-  const certificateFailure = useAppStore(
-    (s) => s.browserCertificateFailuresByPageId[browserTab.id] ?? null
-  )
-  const remotePageHandle = useAppStore(
-    (s) => s.remoteBrowserPageHandlesByPageId[browserTab.id] ?? null
+  const certificateFailure = useBrowserCertificateFailure(browserTab.id)
+  const remotePageHandle = useAppStoreKey(
+    'remoteBrowserPageHandlesByPageId',
+    (handles) => handles[browserTab.id] ?? null
   )
   const stagedPage = remotePageHandle?.staged === true
   const remotePageId =
@@ -140,6 +138,10 @@ export function RemoteBrowserPagePane({
     remotePageHandle?.environmentId,
     BROWSER_GRAB_RUNTIME_CAPABILITY
   )
+  const grabNavigateSupported = useRuntimeEnvironmentCapability(
+    remotePageHandle?.environmentId,
+    BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY
+  )
 
   // Stopped streams cannot clear paneBusy with frames; staged pages remain busy until creation. Stream notices outrank consequent RPC failures.
   const busy =
@@ -161,6 +163,7 @@ export function RemoteBrowserPagePane({
   }
 
   const {
+    addressSubmission,
     applyRemoteTabInfo,
     abandonRemoteNavigation,
     stopRemotePage,
@@ -173,7 +176,6 @@ export function RemoteBrowserPagePane({
     browserTab,
     stagedPage,
     addressBarValue,
-    setAddressBarValueFromPage,
     onSetUrl,
     onUpdatePageState,
     setPaneBusy
@@ -224,7 +226,7 @@ export function RemoteBrowserPagePane({
     setPaneBusy
   })
 
-  const { markup, pickerAvailable, annotateTools, annotateOverlays, pagePointerOwned } =
+  const { markup, pickerAvailable, onGrab, annotateTools, annotateOverlays, pagePointerOwned } =
     useRemoteBrowserPageAnnotate({
       browserTab,
       workspaceId,
@@ -236,6 +238,7 @@ export function RemoteBrowserPagePane({
       subscribeFrames: frameState.subscribeFrames,
       stagedPage,
       grabSupported,
+      grabNavigateSupported,
       imageRef,
       remoteViewportRef,
       markupPortalContainer,
@@ -260,6 +263,7 @@ export function RemoteBrowserPagePane({
     ...remotePageTarget,
     busy,
     pickerAvailable,
+    onGrabToggle: onGrab,
     pagePointerOwned,
     hostContextMenus: lifecycle.hostContextMenus,
     inputQueue,
@@ -320,7 +324,7 @@ export function RemoteBrowserPagePane({
       data-browser-annotate-page={browserTab.id}
       // Zoom chords follow this attribute to the page; hosts without browser.zoom keep Orca's zoom.
       data-browser-page-pane-id={zoom.requestZoom ? browserTab.id : undefined}
-      className="relative flex h-full min-h-0 flex-1 flex-col bg-background"
+      className="relative isolate flex h-full min-h-0 flex-1 flex-col bg-background"
     >
       {contextMenu ? (
         <RemoteBrowserPageContextMenu
@@ -354,6 +358,7 @@ export function RemoteBrowserPagePane({
         remotePageId={remotePageId}
         addressBarValue={addressBarValue}
         onAddressBarChange={setAddressBarValue}
+        addressSubmission={addressSubmission}
         onSubmitAddressBar={submitAddressBar}
         onNavigateToUrl={navigateToUrl}
         onOpenWorkspaceDoc={(docLocation) =>

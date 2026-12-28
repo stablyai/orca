@@ -3,11 +3,10 @@ import {
   applySleepingMailChange,
   type SleepingMailChange
 } from '../../../shared/workspace/lifecycle/sleeping-mail-change'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const worktrees = new Set<string>()
 const listenersByWorktree = new Map<string, Set<() => void>>()
-const noopUnsubscribe = (): void => {}
-const subscribeToNothing = (): (() => void) => noopUnsubscribe
 const getFalse = (): boolean => false
 
 /** A change notifies only the cards of the workspaces it names; a whole set notifies every card. */

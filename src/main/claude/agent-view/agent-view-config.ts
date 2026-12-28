@@ -4,6 +4,7 @@ import { parseHooksJsonText } from '../../agent-hooks/installation/configuration
 import { writeHooksJsonAsync } from '../../agent-hooks/installation/configuration/hooks-json-write-async'
 import {
   parseClaudeAgentViewBindings,
+  removeClaudeAgentViewBindings,
   serializeClaudeAgentViewBindings
 } from './agent-view-keybindings'
 import {
@@ -57,9 +58,9 @@ export async function reconcileClaudeAgentViewConfig(
     } else if (previous) {
       const plan = planClaudeAgentViewDisable(config, previous)
       await writeHooksJsonAsync(markerPath, plan.marker)
-      if (plan.config && JSON.stringify(config) !== JSON.stringify(plan.config)) {
+      if (raw !== null && plan.config && plan.removals.length > 0) {
         await writeHooksJsonAsync(path, plan.config, {
-          serialized: serializeClaudeAgentViewBindings(raw, plan.config)
+          serialized: removeClaudeAgentViewBindings(raw, plan.removals)
         })
       }
     }

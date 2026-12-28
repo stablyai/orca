@@ -17,6 +17,7 @@ export const LOGO_TILES: {
   readonly filled: Readonly<Record<string, string>>
 } = {
   brand: {
+    discord: '#5865f2',
     linear: DARK_TILE,
     vercel: DARK_TILE,
     sentry: '#362d59',

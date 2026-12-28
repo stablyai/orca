@@ -3,6 +3,7 @@ import { BrowserError } from '../../browser/browser-error'
 import type { RuntimeBrowserCommandHost } from '../../runtime/browser/commands/browser-command-contracts'
 import { DEFAULT_BROWSER_PROFILE_ID } from '../../runtime/browser/client-pages/browser-client-page-opening'
 import type { RuntimeBrowserClientPage } from '../../runtime/browser/client-pages/runtime-browser-page-registry'
+import { resolveBrowserPageAlias } from '../../runtime/browser/tabs/browser-page-alias'
 
 // Same target as the Electron runtime: an explicit page, else the worktree's active page.
 export async function resolveTargetClientPage(
@@ -13,8 +14,11 @@ export async function resolveTargetClientPage(
   const workspaceId = params.worktree
     ? (await host.resolveBrowserWorkspace(params.worktree)).id
     : undefined
-  const page = params.page
-    ? pages.getPage(params.page)
+  const resolvedPage = params.page
+    ? (resolveBrowserPageAlias(host, params.page, workspaceId) ?? params.page)
+    : undefined
+  const page = resolvedPage
+    ? pages.getPage(resolvedPage)
     : workspaceId !== undefined
       ? pages.pagesOf(workspaceId).find((candidate) => candidate.active)
       : undefined

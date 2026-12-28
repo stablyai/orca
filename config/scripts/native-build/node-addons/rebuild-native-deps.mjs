@@ -2,12 +2,17 @@
 // Use @electron/rebuild API to skip optional ssh2 cpu-features: missing buildcheck.gypi/unsupported Electron V8 APIs can block install; ssh2 falls back to JS.
 // electron-builder install-app-deps lacks ignoreModules (26.x); this script also serves beforeBuild.
 
-import { rebuild } from '@electron/rebuild'
 import {
   hasAdoptedSharedElectronDist,
   resolveSharedElectronDistEntry
 } from '../../electron-installation/shared-dist-cache/shared-electron-dist-cache.mjs'
 import { execFileSync, spawnSync } from 'node:child_process'
+import {
+  formatError,
+  isWindowsNativeLockError,
+  resolveNativeProbeExecutable,
+  runNativeProbeScript
+} from './electron-start-probe.mjs'
 import {
   ensureWindowsProcessTreeCommandLinePatch,
   inspectWindowsProcessTreeAddon,
@@ -15,6 +20,7 @@ import {
   windowsProcessTreeAddonPath
 } from '../windows/windows-process-tree-gyp-rebuild.mjs'
 import { disableMsbuildFileTrackingOnWindows } from '../windows/msbuild-file-tracking.mjs'
+import { assertRebuiltWindowsRegistryAddon } from '../windows/windows-registry-contract.cjs'
 import { warnAboutNodeModulesAboveSharedStore } from '../../node-resolution/ancestor-modules/store-ancestor-node-modules.mjs'
 import {
   nativeRuntimeModules,
@@ -72,8 +78,6 @@ const NATIVE_MODULES = ['cpu-features', ...nativeRuntimeModules(rebuildPlatform)
 const onlyModules = NATIVE_MODULES.filter((m) => !ignoreModules.includes(m))
 // Global pnpm store shares packages across worktrees; publish per-ABI build beside build/Release instead of mutating it.
 const sharedModules = new Set(onlyModules.filter((m) => isSharedNativePackage(m, projectDir)))
-// Loaded only when needed, so a normal install runs exactly the code it always did.
-const sharedNativeBuild = sharedModules.size > 0 ? await import('./shared-native-build.mjs') : null
 /** Whether this rebuild targets something other than the machine running it. */
 const isCrossHostRebuild = rebuildPlatform !== osPlatform() || rebuildArch !== process.arch
 const forceRebuild =
@@ -138,7 +142,7 @@ try {
   // Keep stale-addon deletion inside lock-classifying try: running Orca can hold it and cause EPERM.
   assertNodePtyConptySourceDeniesMsysBreakaway()
   for (const moduleName of modulesToRebuild.filter((m) => sharedModules.has(m))) {
-    buildSharedElectronModule(moduleName)
+    await buildSharedElectronModule(moduleName)
   }
   modulesToRebuild = modulesToRebuild.filter((m) => !sharedModules.has(m))
   if (
@@ -153,6 +157,7 @@ try {
   }
   disableMsbuildFileTrackingOnWindows()
   if (modulesToRebuild.length > 0) {
+    const { rebuild } = await import('@electron/rebuild')
     await rebuild({
       buildPath: projectDir,
       electronVersion,
@@ -167,6 +172,7 @@ try {
   restoreNodePtyWindowsConptyRuntime()
   assertWindowsProcessTreeAddonIsPatched()
   assertNodePtyConptyDeniesMsysBreakaway()
+  assertRebuiltWindowsRegistryAddon(projectDir, rebuildPlatform, rebuildArch, modulesToRebuild)
 } catch (/** @type {any} */ err) {
   console.error('[rebuild] Native module rebuild failed:', err?.message ?? err)
   if (isWindowsNativeLockError(err)) {
@@ -234,10 +240,18 @@ function assertNodePtyConptySourceDeniesMsysBreakaway() {
   })
 }
 
-function buildSharedElectronModule(moduleName) {
+async function buildSharedElectronModule(moduleName) {
+  const sharedNativeBuild = await import('./shared-native-build.mjs')
   const target = { platform: rebuildPlatform, arch: rebuildArch }
   // An N-API build serves Electron and Node alike, so either can vouch for it on this host.
-  const executable = electronPackageIsUsable() ? getElectronExecutablePath() : process.execPath
+  const { executable, failure } = resolveNativeProbeExecutable(
+    getElectronExecutablePath(),
+    electronPackageIsUsable(),
+    { allowNodeFallback: true, label: moduleName }
+  )
+  if (!isCrossHostRebuild && !executable) {
+    throw new Error(failure ?? 'Electron binary cannot start')
+  }
   sharedNativeBuild.ensureSharedNativeBuild({
     moduleName,
     packageDir: resolveNativePackageDir(moduleName, projectDir),
@@ -534,10 +548,18 @@ function requiresPatchedNodePtySourceBuild() {
 }
 
 function probeElectronNativeModules(moduleNames) {
-  if (!electronPackageIsUsable()) {
-    return { ok: false, status: null, stderr: 'Electron package binary is unavailable.' }
+  const { executable: probeExecutable, failure } = resolveNativeProbeExecutable(
+    getElectronExecutablePath(),
+    electronPackageIsUsable(),
+    {
+      allowNodeFallback:
+        electronPackageIsUsable() && moduleNames.every((name) => sharedModules.has(name)),
+      label: moduleNames.join(', ')
+    }
+  )
+  if (!probeExecutable) {
+    return { ok: false, status: null, stderr: failure }
   }
-  const electronExecutable = getElectronExecutablePath()
 
   const probeSource = `
 const { createRequire } = require('node:module')
@@ -569,15 +591,17 @@ function loadNativeModule(moduleName) {
     projectRequire(moduleName).getFocusAssistState()
     return
   }
+  if (moduleName === '@orca/windows-power') {
+    projectRequire(moduleName).isModernStandbyCapable()
+    return
+  }
   if (moduleName === '@orca/windows-registry') {
-    const registry = projectRequire(moduleName)
-    // Why: the package defers loading its .node addon until the first registry call.
-    registry.getRegistryKey(registry.HK.CU, 'Environment')
+    projectRequire('./config/scripts/native-build/windows/windows-registry-contract.cjs').probeWindowsRegistryModule(projectRequire, moduleName)
     return
   }
   if (moduleName === '@orca/windows-security') {
     const security = projectRequire(moduleName)
-    if (!security.currentUserSid() || !security.hasNativeExport('tcpClientOwnerAsync') || !security.hasNativeExport('compareAndWriteGenericCredential')) throw new Error('stale build without the newest export; rebuild it')
+    if (!security.currentUserSid() || !security.hasNativeExport('tcpClientOwnerAsync') || !security.hasNativeExport('driveConnectionsAsync') || !security.hasNativeExport('processResourcesAsync') || !security.hasNativeExport('compareAndWriteGenericCredential') || !security.hasNativeExport('dpapiUnprotectData')) throw new Error('stale build without the newest export; rebuild it')
     return
   }
   if (moduleName === 'node-pty') {
@@ -635,41 +659,9 @@ function formatError(error) {
 }
 `
 
-  const result = spawnSync(electronExecutable, ['-e', probeSource], {
-    cwd: projectDir,
-    env: {
-      ...process.env,
-      ELECTRON_RUN_AS_NODE: '1'
-    },
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe']
-  })
-
-  return {
-    ok: result.status === 0,
-    status: result.status,
-    stderr: [result.stderr, result.stdout, result.error ? formatError(result.error) : '']
-      .filter(Boolean)
-      .join('\n')
-  }
-}
-
-function isWindowsNativeLockError(error) {
-  if (process.platform !== 'win32') {
-    return false
-  }
-  const text = [error?.message, error?.stack, error?.stdout, error?.stderr]
-    .filter(Boolean)
-    .join('\n')
-  return /(?:EPERM|operation not permitted)[\s\S]*(?:unlink|\.node|conpty\.node|pty\.node)/i.test(
-    text
-  )
+  return runNativeProbeScript(probeExecutable, probeSource, projectDir)
 }
 
 function isPostinstall() {
   return process.env.npm_lifecycle_event === 'postinstall'
-}
-
-function formatError(error) {
-  return error instanceof Error ? error.message : String(error)
 }

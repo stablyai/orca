@@ -6,11 +6,15 @@ import type { AgentSessionStoreState } from './agent-session-store-state'
  *  reconciliation never walk the history. Derived only; nothing is saved. */
 export class AgentSessionLeaseHolderIndex {
   private readonly sessionIds = new Set<string>()
+  private readonly unreconciled = new Set<string>()
+
+  hasUnreconciled = (): boolean => this.unreconciled.size > 0
 
   constructor(state: AgentSessionStoreState) {
     for (const [sessionId, record] of state.records) {
       if (agentSessionLeaseMayBeHeld(record.lease)) {
         this.sessionIds.add(sessionId)
+        this.trackUnreconciled(sessionId, record.lease.unreconciled)
       }
     }
   }
@@ -23,12 +27,23 @@ export class AgentSessionLeaseHolderIndex {
       const record = state.records.get(sessionId)
       if (record && agentSessionLeaseMayBeHeld(record.lease)) {
         this.sessionIds.add(sessionId)
+        this.trackUnreconciled(sessionId, record.lease.unreconciled)
       } else {
         this.sessionIds.delete(sessionId)
+        this.unreconciled.delete(sessionId)
       }
     }
     for (const sessionId of records.remove) {
       this.sessionIds.delete(sessionId)
+      this.unreconciled.delete(sessionId)
+    }
+  }
+
+  private trackUnreconciled(id: string, unreconciled: boolean | undefined): void {
+    if (unreconciled) {
+      this.unreconciled.add(id)
+    } else {
+      this.unreconciled.delete(id)
     }
   }
 

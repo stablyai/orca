@@ -2,11 +2,19 @@
 // one it attaches goes from disk to the source's upload URL, and one it downloads comes from Orca
 // Cloud's stream to disk. Neither passes through the host as bytes, and Orca sets no size cap.
 import { randomUUID } from 'node:crypto'
-import { openAsBlob } from 'node:fs'
-import { open, stat, unlink, type FileHandle } from 'node:fs/promises'
+import { createReadStream, openAsBlob } from 'node:fs'
+import { open, realpath, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
-import { escapeWindowsDeviceName } from '../../shared/browser/downloads/browser-download-filename'
+import { isCommittedAgentSessionAttachmentPath } from '../../shared/agent-session/agent-session-attachments'
+import {
+  downloadFilenameLimit,
+  normalizeIncomingDownloadFilename
+} from '../../shared/browser/downloads/browser-download-filename'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import { slackHtmlUploadBytes } from '../../shared/connectors/slack-html-upload'
+import { insertBoundedFilenameSuffix } from '#shared/file-names/bounded-filename-suffix'
+import { resolveCallerFilePath } from '../arguments/caller-file-path'
+import { getWslCallerDistro, toWslCallerPath } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 /** A file to attach, as found where the bot's agent named it; its bytes are read only to send them. */
@@ -21,13 +29,14 @@ export type DownloadedFile = {
   url?: string
   ticket?: string
   data?: string
+  filePath?: string
 }
 
 type Fetch = typeof fetch
 
-// A forwarded shell's files are on another machine, out of this process's reach.
+// A forwarded shell's files are on another machine, out of this process's reach; a WSL shell's are here.
 export function refuseForwardedShell(): void {
-  if (process.env.ORCA_CLI_CWD) {
+  if (process.env.ORCA_CLI_CWD && !getWslCallerDistro()) {
     throw new RuntimeClientError(
       'invalid_environment',
       "This shell forwards orca to another machine, whose files this command can't reach. Run it from a shell on the machine that has them."
@@ -38,7 +47,7 @@ export function refuseForwardedShell(): void {
 /** The file to attach, found here, where the bot's agent named it. */
 export async function localFile(cwd: string, path: string): Promise<LocalFile> {
   refuseForwardedShell()
-  const file = resolve(cwd, path)
+  const file = resolveCallerFilePath(path, cwd)
   // A pipe or device has no size to cut an upload slot for, and opening a pipe waits for a writer.
   const found = await stat(file).catch((error: unknown) => {
     throw error instanceof Error && 'code' in error && error.code === 'ENOENT'
@@ -69,6 +78,8 @@ const UPLOAD_CONTENT_TYPES: Readonly<Record<string, string>> = {
   '.htm': 'text/html'
 }
 
+const HTML_MAX_BYTES = 10 * 1024 * 1024
+
 /** The file's bytes to the source's upload URL, read from disk as they go; the URL itself is the
  *  credential, so nothing else is sent. A file that changed size since staging is refused, as the
  *  slot was cut for the old size. */
@@ -78,7 +89,7 @@ export async function uploadFile(
   request: Fetch = (input, init) => fetch(input, init)
 ): Promise<void> {
   const type = UPLOAD_CONTENT_TYPES[extname(file.name).toLowerCase()]
-  const blob = await openAsBlob(file.path, type ? { type } : undefined)
+  let blob = await openAsBlob(file.path, type ? { type } : undefined)
   if (blob.size !== file.size) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -87,6 +98,12 @@ export async function uploadFile(
   }
   let response: Response
   try {
+    if (type && blob.size <= HTML_MAX_BYTES) {
+      const page = Buffer.from(await blob.arrayBuffer())
+      blob = new Blob([Uint8Array.from(slackHtmlUploadBytes(file.name, page, HTML_MAX_BYTES))], {
+        type
+      })
+    }
     response = await request(url, { method: 'POST', body: blob })
   } catch {
     throw UPLOAD_FAILED(file.name)
@@ -105,20 +122,19 @@ async function openDownload(
   file: DownloadedFile
 ): Promise<{ path: string; handle: FileHandle }> {
   if (out !== undefined) {
-    const path = resolve(cwd, out)
+    const path = resolveCallerFilePath(out, cwd)
     return { path, handle: await open(path, 'wx').catch(refuseExisting(path)) }
   }
-  // The last segment of either separator, with no control characters or any Windows refuses in a
-  // name, and no trailing dots or spaces, which Windows drops (so the printed path is the real one).
-  const safe = [...(file.name.split(/[/\\]/).pop() ?? '')]
-    .map((char) => (char < ' ' || '<>:"|?*'.includes(char) ? '_' : char))
-    .join('')
-    .replace(/[. ]+$/, '')
-  const name = escapeWindowsDeviceName(safe || file.id, process.platform)
-  const ext = extname(name)
-  const stem = name.slice(0, name.length - ext.length)
+  // A name of only dots, spaces or folders says nothing, so the file goes by its id.
+  const named = /[^/\\.\s][^/\\]*$/.test(file.name)
+  const name = normalizeIncomingDownloadFilename(named ? file.name : file.id, process.platform)
+  const stemEnd = name.length - extname(name).length
+  const limit = downloadFilenameLimit(process.platform)
   for (let n = 1; ; n++) {
-    const path = resolve(cwd, n === 1 ? name : `${stem}-${n}${ext}`)
+    const path = resolve(
+      cwd,
+      n === 1 ? name : insertBoundedFilenameSuffix(name, stemEnd, `-${n}`, limit)
+    )
     try {
       return { path, handle: await open(path, 'wx') }
     } catch (error) {
@@ -138,7 +154,14 @@ const DownloadErrorSchema = (body: unknown): { error: string; message?: string }
       }
     : null
 
-async function downloadRefusal(response: Response, name: string): Promise<RuntimeClientError> {
+type DownloadSource = { command: string; label: string }
+const DEFAULT_DOWNLOAD_SOURCE: DownloadSource = { command: 'slack', label: 'Slack' }
+
+async function downloadRefusal(
+  response: Response,
+  name: string,
+  source: DownloadSource = DEFAULT_DOWNLOAD_SOURCE
+): Promise<RuntimeClientError> {
   const body = DownloadErrorSchema(await response.json().catch(() => null))
   if (body?.message) {
     return new RuntimeClientError(body.error, body.message)
@@ -146,11 +169,11 @@ async function downloadRefusal(response: Response, name: string): Promise<Runtim
   return response.status === 401 || response.status === 403
     ? new RuntimeClientError(
         'download_expired',
-        `The link to ${name} expired; run the same \`orca slack read --download\` again.`
+        `The link to ${name} expired; run the same \`orca ${source.command} read --download\` again.`
       )
     : new RuntimeClientError(
         'unavailable',
-        `Slack didn't send ${name}; nothing was saved. Try again in a moment.`
+        `${source.label} didn't send ${name}; nothing was saved. Try again in a moment.`
       )
 }
 
@@ -162,10 +185,22 @@ export async function saveDownload(
   cwd: string,
   out: string | undefined,
   file: DownloadedFile,
-  request: Fetch = (input, init) => fetch(input, init)
+  request: Fetch = (input, init) => fetch(input, init),
+  source: DownloadSource = DEFAULT_DOWNLOAD_SOURCE
 ): Promise<string> {
+  let storedPath: string | undefined
+  if (file.filePath !== undefined) {
+    const resolved = await realpath(file.filePath).catch(() => null)
+    if (!resolved || !isCommittedAgentSessionAttachmentPath(resolved)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Refused to read a download outside the Orca attachment store.'
+      )
+    }
+    storedPath = resolved
+  }
   const link = file.url && file.ticket ? { url: file.url, ticket: file.ticket } : undefined
-  if (file.data === undefined && !link) {
+  if (file.data === undefined && !storedPath && !link) {
     throw new RuntimeClientError(
       'cloud_lacks_direct_files',
       "Orca Cloud didn't send a link to the file; update Orca and try again."
@@ -176,11 +211,15 @@ export async function saveDownload(
   try {
     if (file.data !== undefined) {
       await handle.writeFile(Buffer.from(file.data, 'base64'))
+    } else if (storedPath) {
+      for await (const chunk of createReadStream(storedPath)) {
+        await handle.writeFile(chunk)
+      }
     } else if (link) {
-      await streamDownload(handle, file, link, request)
+      await streamDownload(handle, file, link, request, source)
     }
     saved = true
-    return path
+    return toWslCallerPath(path)
   } finally {
     await handle.close()
     if (!saved) {
@@ -193,7 +232,8 @@ async function streamDownload(
   handle: FileHandle,
   file: DownloadedFile,
   link: { url: string; ticket: string },
-  request: Fetch
+  request: Fetch,
+  source: DownloadSource
 ): Promise<void> {
   let written = 0
   let expected: number | undefined = file.size
@@ -214,7 +254,7 @@ async function streamDownload(
       )
     }
     if (!response.ok || !response.body) {
-      throw await downloadRefusal(response, file.name)
+      throw await downloadRefusal(response, file.name, source)
     }
     // A resumed try must start where the last stopped; a whole file again can't be appended.
     if (written > 0 && response.status !== 206) {
@@ -227,13 +267,21 @@ async function streamDownload(
     }
     const before = written
     let ended = false
+    let writing = false
     try {
       for await (const chunk of response.body) {
-        await handle.write(chunk)
+        writing = true
+        // Unlike write, writeFile finishes a short write (a disk nearly full) or throws.
+        await handle.writeFile(chunk)
+        writing = false
         written += chunk.length
       }
       ended = true
-    } catch {
+    } catch (error) {
+      // A disk that takes no more isn't a broken stream; asking again can't help.
+      if (writing) {
+        throw error
+      }
       // Broken off; asked again from here below, if this try brought anything.
     }
     if (ended && (expected === undefined || written >= expected)) {

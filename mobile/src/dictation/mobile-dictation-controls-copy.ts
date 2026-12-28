@@ -2,9 +2,9 @@ import type { Translate } from '../i18n/mobile-i18n'
 import type {
   MobileDictationEngineShown,
   MobileDictationKeptFailure
-} from '../hooks/mobile-dictation-session-state'
-import { MOBILE_DICTATION_CONNECTION_SLOW_ERROR_MESSAGE } from '../hooks/mobile-dictation-pending-audio-budget'
-import { phoneDictationFailedMessage } from '../hooks/mobile-dictation-device-engine'
+} from './recording/mobile-dictation-session-state'
+import { MOBILE_DICTATION_CONNECTION_SLOW_ERROR_MESSAGE } from './recording/mobile-dictation-pending-audio-budget'
+import { phoneDictationFailedMessage } from './recording/mobile-dictation-device-engine'
 import { dictationFailureMessage, dictationSessionLostMessage } from './mobile-dictation-setup'
 
 // Active: starting or recording, so the mic is a Stop.

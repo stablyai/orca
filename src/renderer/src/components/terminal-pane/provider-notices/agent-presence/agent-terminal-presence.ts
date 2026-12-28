@@ -48,6 +48,9 @@ function hasLaunchedTab(
 }
 
 // A pre-existing status entry can only become a terminal match when `tabsByWorktree` gains a new tab id.
+// Why previous buckets, not the owner index: the shared index follows the map it is asked about, so a query
+// with `previous` re-diffs every workspace bucket and rewinds it for other readers. A tab can only move
+// between addressed buckets.
 function hasNewTerminalTabId(
   state: AppState,
   previous: AppState,
@@ -59,14 +62,26 @@ function hasNewTerminalTabId(
   if (tabChanges.kind !== 'addressed') {
     return true
   }
+  let previousTabIds: Set<string> | null = null
   for (const worktreeId of tabChanges.keys) {
     for (const tab of state.tabsByWorktree[worktreeId] ?? []) {
-      if (getTerminalTabOwnerWorktreeId(previous.tabsByWorktree, tab.id) === null) {
+      previousTabIds ??= addressedTabIds(previous, tabChanges.keys)
+      if (!previousTabIds.has(tab.id)) {
         return true
       }
     }
   }
   return false
+}
+
+function addressedTabIds(state: AppState, worktreeIds: Iterable<string>): Set<string> {
+  const ids = new Set<string>()
+  for (const worktreeId of worktreeIds) {
+    for (const tab of state.tabsByWorktree[worktreeId] ?? []) {
+      ids.add(tab.id)
+    }
+  }
+  return ids
 }
 
 function hasLiveAgentStatusTerminal(state: AppState, agent: NoticeAgent): boolean {

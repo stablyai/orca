@@ -13,6 +13,9 @@ const LAUNCH_QUIET_MS = 10 * MINUTE
 /** Disk breaks work now: it skips the launch quiet period, and repeats and snoozes by the day. */
 const URGENT: ReadonlySet<PerfNoticeId> = new Set(['disk-almost-full'])
 
+/** One-shot suggestions never repeat once shown. */
+const ONCE_ONLY: ReadonlySet<PerfNoticeId> = new Set(['orca-chat-history'])
+
 const launchedAt = Date.now()
 // Why: if storage fails, this copy keeps snoozes and caps for the rest of the session.
 let sessionLedger: Ledger = { lastToastAt: null, notices: {} }
@@ -61,6 +64,9 @@ function write(ledger: Ledger): void {
 export function canShowPerfNotice(id: PerfNoticeId, now: number): boolean {
   const ledger = read()
   const record = ledger.notices[id]
+  if (ONCE_ONLY.has(id) && record) {
+    return false
+  }
   if (record && now < record.snoozedUntil) {
     return false
   }

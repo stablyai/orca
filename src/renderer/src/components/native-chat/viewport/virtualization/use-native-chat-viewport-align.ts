@@ -27,12 +27,15 @@ export function nativeChatScrollOffsetWithin(
  * How far a row draws above its own top: a slot that carries on a run of notes pulls up into the
  * row gap, so the window places it a gap below the row before while its first note sits higher.
  */
-export function nativeChatRowDrawnAbove(element: HTMLElement): number {
+export function nativeChatRowDrawnAbove(element: HTMLElement, rowTop?: number): number {
   const content = element.firstElementChild
   if (!(content instanceof HTMLElement)) {
     return 0
   }
-  return Math.max(0, element.getBoundingClientRect().top - content.getBoundingClientRect().top)
+  return Math.max(
+    0,
+    (rowTop ?? element.getBoundingClientRect().top) - content.getBoundingClientRect().top
+  )
 }
 
 export type NativeChatAlignEdge = 'start' | 'end'

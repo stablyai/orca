@@ -14,7 +14,8 @@ type HoldDictationGestureOptions = {
   canStartDictation: () => boolean
   isDictationUnderway: () => boolean
   keybindings: KeybindingOverrides
-  settings: GlobalSettings | null
+  voice: GlobalSettings['voice'] | undefined
+  terminalShortcutPolicy: GlobalSettings['terminalShortcutPolicy'] | undefined
   startDictation: () => Promise<void> | void
   stopDictation: () => Promise<void> | void
 }
@@ -119,13 +120,14 @@ export function useHoldDictationGesture({
   canStartDictation,
   isDictationUnderway,
   keybindings,
-  settings,
+  voice,
+  terminalShortcutPolicy,
   startDictation,
   stopDictation
 }: HoldDictationGestureOptions): { isHolding: () => boolean } {
   const activeHoldRef = useRef<ActiveHold | null>(null)
-  const mode = dictationShortcutMode(settings?.voice)
-  const enabled = settings?.voice?.enabled === true
+  const mode = dictationShortcutMode(voice)
+  const enabled = voice?.enabled === true
   // Settings and keybinding refreshes re-create these inputs; re-running the effect would end a held dictation.
   const start = useEffectEvent(() => void startDictation())
   const stop = useEffectEvent(() => void stopDictation())
@@ -135,11 +137,11 @@ export function useHoldDictationGesture({
   const matchesShortcut = useEffectEvent((e: KeyboardEvent) =>
     keybindingMatchesAction('voice.dictation', e, getShortcutPlatform(), keybindings, {
       context: getKeybindingContext(e.target),
-      terminalShortcutPolicy: settings?.terminalShortcutPolicy
+      terminalShortcutPolicy
     })
   )
   const notifyTerminalCapture = useEffectEvent(() => {
-    if (normalizeTerminalShortcutPolicy(settings?.terminalShortcutPolicy) === 'orca-first') {
+    if (normalizeTerminalShortcutPolicy(terminalShortcutPolicy) === 'orca-first') {
       showTerminalShortcutCaptureNotification({
         actionId: 'voice.dictation',
         platform: getShortcutPlatform(),

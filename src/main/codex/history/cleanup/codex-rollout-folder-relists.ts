@@ -2,7 +2,7 @@ import type { Dirent, Stats } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
 import { createCodexRolloutFolderStamps } from './codex-rollout-folder-stamps'
 import { resolveCodexSubdirRoots } from './codex-rollout-archive-snapshot'
@@ -62,6 +62,18 @@ export async function isStaleUnfinishedRollout(path: string): Promise<boolean> {
   try {
     const entry = await lstat(path)
     return Date.now() - entry.mtimeMs >= UNFINISHED_HEADER_GRACE_MS
+  } catch {
+    return false
+  }
+}
+
+/** An abandoned zero-byte rollout holds no fork link. A torn header may have lost one. */
+export async function isStaleEmptyRollout(path: string): Promise<boolean> {
+  try {
+    const entry = await lstat(path)
+    return (
+      entry.isFile() && entry.size === 0 && Date.now() - entry.mtimeMs >= UNFINISHED_HEADER_GRACE_MS
+    )
   } catch {
     return false
   }
@@ -187,8 +199,10 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal) {
       ) {
         return false
       }
-      const wait = Math.max(...folders.map(({ entry }) => stamps.unsettledFor(entry.mtimeMs)))
-      if (wait > 0) {
+      const unsettledFor = () =>
+        Math.max(...folders.map(({ entry }) => stamps.unsettledFor(entry.mtimeMs)))
+      // Timers truncate fractional ms and can fire early against Date.now(): re-check until settled.
+      for (let wait = unsettledFor(); wait > 0; wait = unsettledFor()) {
         await delay(wait, undefined, { signal })
       }
       for (const { path, archive } of folders) {

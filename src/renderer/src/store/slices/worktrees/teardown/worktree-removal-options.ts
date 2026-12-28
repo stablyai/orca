@@ -22,4 +22,6 @@ export type RemoveWorktreeOptions = {
   ignoreWorkspaceCleanupScanSurvivors?: boolean
   /** The text a dialog listed when the user confirmed discarding it; other edits are offered back. */
   confirmedDiscards?: ConfirmedUnsavedDiscards
+  /** Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. */
+  requireMissingCheckout?: boolean
 }

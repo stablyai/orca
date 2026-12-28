@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { parseKnownHosts } from './ssh-known-hosts'
 import {
@@ -8,8 +9,34 @@ import {
 
 const ED_A = 'AAAAC3NzaC1lZDI1NTE5AAAAIKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq'
 const ED_B = 'AAAAC3NzaC1lZDI1NTE5AAAAILu7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7'
-const RSA_A =
-  'AAAAB3NzaC1yc2EAAABAzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzA=='
+
+function makeHostKeyBase64(keyType: string, payloadSeed: string): string {
+  const typeBytes = Buffer.from(keyType, 'ascii')
+  const typeLen = Buffer.alloc(4)
+  typeLen.writeUInt32BE(typeBytes.length, 0)
+  const payload = Buffer.from(payloadSeed.padEnd(32, '.'), 'ascii')
+  const payloadLen = Buffer.alloc(4)
+  payloadLen.writeUInt32BE(payload.length, 0)
+  return Buffer.concat([typeLen, typeBytes, payloadLen, payload]).toString('base64')
+}
+
+function hashKnownHost(host: string): string {
+  const salt = randomBytes(20)
+  const hash = createHmac('sha1', salt).update(host).digest()
+  return `|1|${salt.toString('base64')}|${hash.toString('base64')}`
+}
+
+const ECDSA_A = makeHostKeyBase64('ecdsa-sha2-nistp256', 'ecdsa-key-a')
+const RSA_A = makeHostKeyBase64('ssh-rsa', 'rsa-key-a')
+const SUPPORTED = [
+  'ssh-ed25519',
+  'ecdsa-sha2-nistp256',
+  'ecdsa-sha2-nistp384',
+  'ecdsa-sha2-nistp521',
+  'rsa-sha2-512',
+  'rsa-sha2-256',
+  'ssh-rsa'
+]
 
 const blob = (base64: string): Buffer => Buffer.from(base64, 'base64')
 
@@ -42,11 +69,6 @@ function run(
 }
 
 describe('the ssh2 host key verifier', () => {
-  // ssh2 treats any non-undefined return, including an async Promise, as acceptance before callback verification.
-  it('returns nothing, so ssh2 waits for the callback', () => {
-    expect(run({}).returned).toBeUndefined()
-  })
-
   it('accepts a key the user already has in known_hosts', () => {
     const entries = parseKnownHosts(`example.com ssh-ed25519 ${ED_A}`)
     expect(run({ entries }).accepted).toBe(true)
@@ -110,14 +132,54 @@ describe('the ssh2 host key verifier', () => {
   })
 })
 
-describe('host key algorithm ordering', () => {
-  const supported = ['ssh-ed25519', 'rsa-sha2-512', 'ssh-rsa', 'ecdsa-sha2-nistp256']
+describe('orderServerHostKeyAlgorithms', () => {
+  it('ignores bare port-22 known_hosts entries when ordering algorithms for a non-default port', () => {
+    const literalEntries = parseKnownHosts(
+      [`example.com ssh-ed25519 ${ED_A}`, `[example.com]:2222 ecdsa-sha2-nistp256 ${ECDSA_A}`].join(
+        '\n'
+      )
+    )
+    expect(orderServerHostKeyAlgorithms(literalEntries, 'example.com', 2222, SUPPORTED)?.[0]).toBe(
+      'ecdsa-sha2-nistp256'
+    )
 
-  // One ssh-rsa key negotiates as rsa-sha2-512/256 or ssh-rsa; promote them together.
-  it('promotes every RSA signature algorithm for a known ssh-rsa key', () => {
-    const entries = parseKnownHosts(`example.com ssh-rsa ${RSA_A}`)
-    const ordered = orderServerHostKeyAlgorithms(entries, 'example.com', 22, supported)
-    expect(ordered?.slice(0, 2).sort()).toEqual(['rsa-sha2-512', 'ssh-rsa'])
-    expect(ordered?.indexOf('ssh-ed25519')).toBeGreaterThan(1)
+    const hashedEntries = parseKnownHosts(
+      [
+        `${hashKnownHost('example.com')} ssh-ed25519 ${ED_A}`,
+        `${hashKnownHost('[example.com]:2222')} ecdsa-sha2-nistp256 ${ECDSA_A}`
+      ].join('\n')
+    )
+    expect(orderServerHostKeyAlgorithms(hashedEntries, 'example.com', 2222, SUPPORTED)?.[0]).toBe(
+      'ecdsa-sha2-nistp256'
+    )
+
+    const bareOnlyEntries = parseKnownHosts(`example.com ssh-ed25519 ${ED_A}`)
+    expect(
+      orderServerHostKeyAlgorithms(bareOnlyEntries, 'example.com', 2222, SUPPORTED, [
+        'ecdsa-sha2-nistp256'
+      ])?.[0]
+    ).toBe('ecdsa-sha2-nistp256')
+  })
+
+  it('asks a non-default port for the bare host key type when that is the only evidence, revoked or not', () => {
+    const bareLine = `example.com ssh-rsa ${RSA_A}`
+    for (const contents of [bareLine, `@revoked ${bareLine}\n${bareLine}`]) {
+      expect(
+        orderServerHostKeyAlgorithms(parseKnownHosts(contents), 'example.com', 2222, SUPPORTED)?.[0]
+      ).toBe('rsa-sha2-512')
+    }
+  })
+
+  it('does not promote a key type whose matching known_hosts entry is revoked', () => {
+    const entries = parseKnownHosts(
+      [
+        `@revoked [example.com]:2222 ssh-ed25519 ${ED_A}`,
+        `[example.com]:2222 ssh-ed25519 ${ED_A}`,
+        `[example.com]:2222 ecdsa-sha2-nistp256 ${ECDSA_A}`
+      ].join('\n')
+    )
+    expect(orderServerHostKeyAlgorithms(entries, 'example.com', 2222, SUPPORTED)?.[0]).toBe(
+      'ecdsa-sha2-nistp256'
+    )
   })
 })

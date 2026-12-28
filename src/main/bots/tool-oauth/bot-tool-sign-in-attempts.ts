@@ -7,7 +7,7 @@ import type {
   BotToolSignInAttemptView,
   BotToolSignInFailure
 } from '../../../shared/bot-tool-sign-in'
-import { readBotToolOAuth } from '../bot-tool-credentials'
+import { readBotToolOAuth } from '../tools/bot-tool-credentials'
 import { BotToolSignInError, now, type BotToolOAuthKey } from './bot-tool-oauth'
 import type { BotToolSignInAttempt } from './bot-tool-oauth-sign-in'
 import {
@@ -35,7 +35,7 @@ const NOT_THIS_SIGN_IN =
   'That address isn’t this sign-in’s return. Paste the whole address the page ended on.'
 
 type Pending = {
-  /** The device that started it (`rpcCallerOperationKey`); only it may wait, finish or cancel. */
+  /** The device that started it (`rpcCallerOperationKey`); only it may use its flow id. */
   owner: string
   flow: BotToolSignInFlow
   /** Null for a start that failed. */
@@ -98,7 +98,8 @@ function settle(pending: Pending, outcome: { code: BotToolSignInFailure } | null
 export async function startBotToolSignInAttempt(
   owner: string,
   key: BotToolOAuthKey,
-  mode: BotToolSignInMode
+  mode: BotToolSignInMode,
+  options?: { callerLoopbackPort?: number }
 ): Promise<BotToolSignInAttemptView> {
   const entry = readBotToolOAuth(key.folder, key.credentialId)
   if (!entry) {
@@ -107,13 +108,22 @@ export async function startBotToolSignInAttempt(
   const flow = claimBotToolSignIn(key)
   let pending: Pending | null = null
   let attempt: BotToolSignInAttempt
+  const pasteUri =
+    options?.callerLoopbackPort !== undefined
+      ? botToolRedirectUri(options.callerLoopbackPort)
+      : pasteRedirect(entry.record.redirectUri)
   try {
     attempt =
       mode === 'routed'
         ? await serveFlowSignIn(key, flow, entry, (_attempt, query) =>
             pending ? finishPending(pending, query) : Promise.resolve('refused' as const)
           )
-        : await beginFlowSignIn(key, flow, entry, pasteRedirect(entry.record.redirectUri))
+        : await beginFlowSignIn(key, flow, entry, pasteUri)
+    // An end that lands while the start answers fires before the listener below exists.
+    if (flow.controller.signal.aborted) {
+      attempt.cancel()
+      throw new BotToolSignInError(endedBy(flow.controller.signal))
+    }
   } catch (error) {
     const flowId = randomUUID()
     const view = {
@@ -121,7 +131,7 @@ export async function startBotToolSignInAttempt(
       revision: 1,
       expiresAt: now(),
       state: 'failed' as const,
-      code: failureOf(error)
+      ...failureOf(error)
     }
     attempts.set(flowId, { owner, flow, attempt: null, view, listeners: new Set() })
     setTimeout(() => attempts.delete(flowId), KEEP_SETTLED_MS).unref?.()

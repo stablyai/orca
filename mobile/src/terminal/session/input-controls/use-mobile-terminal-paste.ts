@@ -56,6 +56,7 @@ type UseMobileTerminalPasteOptions = {
   readonly onError: () => void
   /** The paste press, once the clipboard holds something to send. */
   readonly onStart: () => void
+  readonly onBeforeSend?: (handle: string) => void
   readonly onSuccess?: () => void
   readonly ptyModesRef: RefObject<Map<string, TerminalModes>>
   readonly refreshCanPaste: () => void
@@ -78,6 +79,7 @@ export function useMobileTerminalPaste({
   getActiveWorktreeConnectionId,
   onError,
   onStart,
+  onBeforeSend,
   onSuccess,
   ptyModesRef,
   refreshCanPaste,
@@ -177,6 +179,7 @@ export function useMobileTerminalPaste({
           showToast(translate('session.useTerminalPaste.pasteFailed', 'Paste failed'), 1500)
           return
         }
+        onBeforeSend?.(targetHandle)
         const buildChunkParams = (text: string) => ({
           terminal: targetHandle,
           text,
@@ -256,6 +259,7 @@ export function useMobileTerminalPaste({
       getActiveWorktreeConnectionId,
       onError,
       onStart,
+      onBeforeSend,
       onSuccess,
       ptyModesRef,
       refreshCanPaste,

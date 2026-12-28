@@ -2,20 +2,26 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoMainWorktreeId,
   isFolderWorkspaceInstanceId,
   namesSameLocalWorktreePath,
   rewriteWorktreeIdPath,
   splitWorktreeId
-} from '../../../../shared/worktree/id'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionAgentTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+} from '#shared/worktree/id'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionAgentTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { isHeadlessBuiltPublication } from '../publication/mobile-session-snapshot-equality'
 import type { MobileSessionSnapshotsByWorktree } from '../publication/mobile-session-snapshots-by-worktree'
+
+// `kind` and the folder-upgrade root decide the main id's spelling.
+type LocalAliasRepo = Pick<
+  Repo,
+  'id' | 'path' | 'kind' | 'folderUpgradeGitRootPath' | 'executionHostId' | 'connectionId'
+>
 
 function isLocalOrUnclaimedHost(hostId: WorkspaceSessionPartitionId | null): boolean {
   return hostId === null || hostId === LOCAL_EXECUTION_HOST_ID
@@ -27,9 +33,7 @@ export function resolveLocalStructuredSessionSnapshotDestination(
   snapshots: Pick<MobileSessionSnapshotsByWorktree, 'has' | 'worktreeIdsForIdentity'>,
   tryGetHostId: (worktreeId: string) => WorkspaceSessionPartitionId | null,
   worktreeId: string,
-  getLocalRepo?: (
-    repoId: string
-  ) => Pick<Repo, 'id' | 'path' | 'executionHostId' | 'connectionId'> | undefined
+  getLocalRepo?: (repoId: string) => LocalAliasRepo | undefined
 ): string | null {
   if (snapshots.has(worktreeId)) {
     return isLocalOrUnclaimedHost(tryGetHostId(worktreeId)) ? worktreeId : null
@@ -67,9 +71,7 @@ export function resolveLocalStructuredSessionSnapshotKey(
   snapshots: Pick<MobileSessionSnapshotsByWorktree, 'has' | 'worktreeIdsForIdentity'>,
   tryGetHostId: (worktreeId: string) => WorkspaceSessionPartitionId | null,
   worktreeId: string,
-  getLocalRepo?: (
-    repoId: string
-  ) => Pick<Repo, 'id' | 'path' | 'executionHostId' | 'connectionId'> | undefined
+  getLocalRepo?: (repoId: string) => LocalAliasRepo | undefined
 ): string {
   if (snapshots.has(worktreeId)) {
     return worktreeId
@@ -91,11 +93,31 @@ export function resolveRuntimeLocalStructuredSessionSnapshotDestination(
     | {
         getRepo: (
           repoId: string
-        ) => Pick<Repo, 'id' | 'path' | 'executionHostId' | 'connectionId'> | undefined
+        ) =>
+          | Pick<
+              Repo,
+              | 'id'
+              | 'path'
+              | 'kind'
+              | 'folderUpgradeGitRootPath'
+              | 'executionHostId'
+              | 'connectionId'
+            >
+          | undefined
         getRepoForHost?: (
           repoId: string,
           hostId: ExecutionHostId
-        ) => Pick<Repo, 'id' | 'path' | 'executionHostId' | 'connectionId'> | undefined
+        ) =>
+          | Pick<
+              Repo,
+              | 'id'
+              | 'path'
+              | 'kind'
+              | 'folderUpgradeGitRootPath'
+              | 'executionHostId'
+              | 'connectionId'
+            >
+          | undefined
       }
     | null
     | undefined,

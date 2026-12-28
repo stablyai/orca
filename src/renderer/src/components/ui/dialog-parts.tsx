@@ -5,6 +5,7 @@ import * as DialogPrimitive from 'radix-ui/dialog'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from './button'
+import { Collapse } from './collapse'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible'
 import { useDialogLayout } from './dialog-layout-context'
 
@@ -129,25 +130,39 @@ function DialogDisclosure({
         {label}
         {chevronIcon}
       </CollapsibleTrigger>
-      <CollapsibleContent
-        id={contentId}
-        animation={status ? 'height' : 'none'}
-        {...(status ? {} : { forceMount: true, hidden: !open })}
-      >
-        <div className="pt-2">
-          <div
-            className={cn(
-              'min-w-0',
-              variant !== 'plain' &&
-                'rounded-lg border border-input bg-muted/25 px-3 py-2 text-[11px] leading-normal text-muted-foreground',
-              variant === 'code' &&
-                'scrollbar-sleek max-h-44 overflow-y-auto font-mono text-xs leading-[18px]'
-            )}
-          >
-            {children}
+      {status ? (
+        <CollapsibleContent id={contentId} animation="height">
+          <div className="pt-2">
+            <div
+              className={cn(
+                'min-w-0',
+                variant !== 'plain' &&
+                  'rounded-lg border border-input bg-muted/25 px-3 py-2 text-[11px] leading-normal text-muted-foreground',
+                variant === 'code' &&
+                  'scrollbar-sleek max-h-44 overflow-y-auto font-mono text-xs leading-[18px]'
+              )}
+            >
+              {children}
+            </div>
           </div>
-        </div>
-      </CollapsibleContent>
+        </CollapsibleContent>
+      ) : (
+        <Collapse open={open} keepMounted id={contentId}>
+          <div className="pt-2">
+            <div
+              className={cn(
+                'min-w-0',
+                variant !== 'plain' &&
+                  'rounded-lg border border-input bg-muted/25 px-3 py-2 text-[11px] leading-normal text-muted-foreground',
+                variant === 'code' &&
+                  'scrollbar-sleek max-h-44 overflow-y-auto font-mono text-xs leading-[18px]'
+              )}
+            >
+              {children}
+            </div>
+          </div>
+        </Collapse>
+      )}
     </Collapsible>
   )
 }

@@ -122,24 +122,24 @@
       },
       "worktrees": []
     },
-    "3af2ae4281c6": {
-      "name": "repo.hooks#1",
-      "ordinal": 3,
+    "606052404e73": {
+      "name": "ui.get#2",
+      "ordinal": 19,
       "args": [
         {
           "name": "method",
-          "value": "repo.hooks"
+          "value": "ui.get"
         },
         {
           "name": "params",
           "value": {
-            "repo": "id:repo-1"
+            "$rpc": "undefined"
           }
         },
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "failWhenDisconnected": true
           }
         }
       ],
@@ -148,24 +148,18 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
-          "id": "frame-1",
+          "id": "frame-6",
           "ok": true,
           "result": {
-            "archiveTrust": {
-              "contentHash": "archive-hash-1",
-              "scriptContent": "make clean"
-            },
-            "hasHooksFile": true,
-            "hooks": {
-              "scripts": {
-                "archive": "make clean"
+            "ui": {
+              "trustedOrcaHooks": {
+                "repo-1": {
+                  "all": {
+                    "approvedAt": 1767225600000
+                  }
+                }
               }
-            },
-            "setupConfig": {
-              "$rpc": "null"
-            },
-            "setupRunPolicy": "run-by-default",
-            "source": "orca.yaml"
+            }
           }
         }
       }
@@ -215,7 +209,7 @@
         }
       }
     },
-    "7191a219a297": {
+    "74fbb4749983": {
       "name": "worktree.rm#2",
       "ordinal": 23,
       "args": [
@@ -235,6 +229,8 @@
         {
           "name": "options",
           "value": {
+            "beforeSend": "[local beforeSend]",
+            "failWhenDisconnected": true,
             "timeoutMs": 300000
           }
         }
@@ -267,29 +263,24 @@
       "ordinal": 21,
       "value": []
     },
-    "8f27c443230b": {
-      "name": "worktrees",
-      "ordinal": 1,
-      "value": []
-    },
-    "913f9743405f": {
-      "name": "ui.get#1",
-      "ordinal": 5,
+    "8da89a0263ae": {
+      "name": "repo.hooks#1",
+      "ordinal": 3,
       "args": [
         {
           "name": "method",
-          "value": "ui.get"
+          "value": "repo.hooks"
         },
         {
           "name": "params",
           "value": {
-            "$rpc": "absent"
+            "repo": "id:repo-1"
           }
         },
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "failWhenDisconnected": true
           }
         }
       ],
@@ -298,15 +289,32 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
-          "id": "frame-2",
+          "id": "frame-1",
           "ok": true,
           "result": {
-            "ui": {
-              "trustedOrcaHooks": {}
-            }
+            "archiveTrust": {
+              "contentHash": "archive-hash-1",
+              "scriptContent": "make clean"
+            },
+            "hasHooksFile": true,
+            "hooks": {
+              "scripts": {
+                "archive": "make clean"
+              }
+            },
+            "setupConfig": {
+              "$rpc": "null"
+            },
+            "setupRunPolicy": "run-by-default",
+            "source": "orca.yaml"
           }
         }
       }
+    },
+    "8f27c443230b": {
+      "name": "worktrees",
+      "ordinal": 1,
+      "value": []
     },
     "9270aeb7d9c6": {
       "status": "pending",
@@ -322,24 +330,58 @@
       "ordinal": 15,
       "value": []
     },
-    "b2d2926a39cd": {
-      "name": "ui.get#2",
-      "ordinal": 19,
+    "a057e7c52771": {
+      "name": "worktree.rm#1",
+      "ordinal": 11,
       "args": [
         {
           "name": "method",
-          "value": "ui.get"
+          "value": "worktree.rm"
         },
         {
           "name": "params",
           "value": {
-            "$rpc": "absent"
+            "force": true,
+            "runHooks": true,
+            "worktree": "id:wt-1"
           }
         },
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "beforeSend": "[local beforeSend]",
+            "failWhenDisconnected": true,
+            "timeoutMs": 300000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "pending",
+        "startedAt": 0
+      }
+    },
+    "a6e3282c9204": {
+      "name": "worktree.rm#1",
+      "ordinal": 11,
+      "args": [
+        {
+          "name": "method",
+          "value": "worktree.rm"
+        },
+        {
+          "name": "params",
+          "value": {
+            "force": true,
+            "runHooks": true,
+            "worktree": "id:wt-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "beforeSend": "[local beforeSend]",
+            "failWhenDisconnected": true,
+            "timeoutMs": 300000
           }
         }
       ],
@@ -348,17 +390,52 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
-          "id": "frame-6",
+          "error": {
+            "code": "worktree_archive_hook_failed",
+            "data": {
+              "exitCode": 1,
+              "outcome": "exited",
+              "output": "",
+              "worktreePath": "/repos/marlin/wt-1"
+            },
+            "message": "Archive hook failed for worktree: /repos/marlin/wt-1 — exited 1."
+          },
+          "id": "frame-4",
+          "ok": false
+        }
+      }
+    },
+    "b68d89402ddd": {
+      "name": "ui.get#1",
+      "ordinal": 5,
+      "args": [
+        {
+          "name": "method",
+          "value": "ui.get"
+        },
+        {
+          "name": "params",
+          "value": {
+            "$rpc": "undefined"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-2",
           "ok": true,
           "result": {
             "ui": {
-              "trustedOrcaHooks": {
-                "repo-1": {
-                  "all": {
-                    "approvedAt": 1767225600000
-                  }
-                }
-              }
+              "trustedOrcaHooks": {}
             }
           }
         }
@@ -389,54 +466,24 @@
       },
       "worktrees": []
     },
-    "c31afa96f962": {
-      "name": "worktree.rm#1",
-      "ordinal": 11,
+    "da6b0bc0a2b2": {
+      "name": "repo.hooks#2",
+      "ordinal": 17,
       "args": [
         {
           "name": "method",
-          "value": "worktree.rm"
+          "value": "repo.hooks"
         },
         {
           "name": "params",
           "value": {
-            "force": true,
-            "runHooks": true,
-            "worktree": "id:wt-1"
+            "repo": "id:repo-1"
           }
         },
         {
           "name": "options",
           "value": {
-            "timeoutMs": 300000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "pending",
-        "startedAt": 0
-      }
-    },
-    "dedcdd1158b8": {
-      "name": "worktree.rm#1",
-      "ordinal": 11,
-      "args": [
-        {
-          "name": "method",
-          "value": "worktree.rm"
-        },
-        {
-          "name": "params",
-          "value": {
-            "force": true,
-            "runHooks": true,
-            "worktree": "id:wt-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 300000
+            "failWhenDisconnected": true
           }
         }
       ],
@@ -445,18 +492,25 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
-          "error": {
-            "code": "worktree_archive_hook_failed",
-            "data": {
-              "exitCode": 1,
-              "outcome": "exited",
-              "output": "",
-              "worktreePath": "/repos/marlin/wt-1"
+          "id": "frame-5",
+          "ok": true,
+          "result": {
+            "archiveTrust": {
+              "contentHash": "archive-hash-1",
+              "scriptContent": "make clean"
             },
-            "message": "Archive hook failed for worktree: /repos/marlin/wt-1 — exited 1."
-          },
-          "id": "frame-4",
-          "ok": false
+            "hasHooksFile": true,
+            "hooks": {
+              "scripts": {
+                "archive": "make clean"
+              }
+            },
+            "setupConfig": {
+              "$rpc": "null"
+            },
+            "setupRunPolicy": "run-by-default",
+            "source": "orca.yaml"
+          }
         }
       }
     },
@@ -530,54 +584,6 @@
       "ordinal": 20,
       "json": "{\"id\":\"frame-6\",\"deviceToken\":\"recording-device\",\"method\":\"ui.get\"}"
     },
-    "ef6b8dcfe0df": {
-      "name": "repo.hooks#2",
-      "ordinal": 17,
-      "args": [
-        {
-          "name": "method",
-          "value": "repo.hooks"
-        },
-        {
-          "name": "params",
-          "value": {
-            "repo": "id:repo-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-5",
-          "ok": true,
-          "result": {
-            "archiveTrust": {
-              "contentHash": "archive-hash-1",
-              "scriptContent": "make clean"
-            },
-            "hasHooksFile": true,
-            "hooks": {
-              "scripts": {
-                "archive": "make clean"
-              }
-            },
-            "setupConfig": {
-              "$rpc": "null"
-            },
-            "setupRunPolicy": "run-by-default",
-            "source": "orca.yaml"
-          }
-        }
-      }
-    },
     "f24655e1fe9c": {
       "name": "repo.hooks#2",
       "ordinal": 18,
@@ -600,7 +606,7 @@
       {
         "id": "trust-prompt",
         "observation": {
-          "sender": ["3af2ae4281c6", "913f9743405f"],
+          "sender": ["8da89a0263ae", "b68d89402ddd"],
           "payloads": ["f95f2f51091a", "6435e22319c4"],
           "settlements": {
             "mount": "eb79a9b3682a",
@@ -613,7 +619,7 @@
       {
         "id": "delete-optimistic",
         "observation": {
-          "sender": ["3af2ae4281c6", "913f9743405f", "6ffa838b96e1", "c31afa96f962"],
+          "sender": ["8da89a0263ae", "b68d89402ddd", "6ffa838b96e1", "a057e7c52771"],
           "payloads": ["f95f2f51091a", "6435e22319c4", "13a502482107", "ff0fa4e25091"],
           "settlements": {
             "mount": "eb79a9b3682a",
@@ -627,7 +633,7 @@
       {
         "id": "archive-hook-failed",
         "observation": {
-          "sender": ["3af2ae4281c6", "913f9743405f", "6ffa838b96e1", "dedcdd1158b8"],
+          "sender": ["8da89a0263ae", "b68d89402ddd", "6ffa838b96e1", "a6e3282c9204"],
           "payloads": ["f95f2f51091a", "6435e22319c4", "13a502482107", "ff0fa4e25091"],
           "settlements": {
             "mount": "eb79a9b3682a",
@@ -649,13 +655,13 @@
         "id": "settled",
         "observation": {
           "sender": [
-            "3af2ae4281c6",
-            "913f9743405f",
+            "8da89a0263ae",
+            "b68d89402ddd",
             "6ffa838b96e1",
-            "dedcdd1158b8",
-            "ef6b8dcfe0df",
-            "b2d2926a39cd",
-            "7191a219a297"
+            "a6e3282c9204",
+            "da6b0bc0a2b2",
+            "606052404e73",
+            "74fbb4749983"
           ],
           "payloads": [
             "f95f2f51091a",

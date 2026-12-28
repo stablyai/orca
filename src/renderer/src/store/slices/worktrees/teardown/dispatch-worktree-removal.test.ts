@@ -9,11 +9,16 @@ import type * as RuntimeRpcCallModule from '../../../../runtime/rpc/calls/runtim
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 import { dispatchWorktreeRemoval } from './dispatch-worktree-removal'
 
-const { callRuntimeRpc } = vi.hoisted(() => ({ callRuntimeRpc: vi.fn() }))
+const { callRuntimeRpc, toastError } = vi.hoisted(() => ({
+  callRuntimeRpc: vi.fn(),
+  toastError: vi.fn()
+}))
+
+vi.mock('sonner', () => ({ toast: { error: toastError, warning: vi.fn(), dismiss: vi.fn() } }))
 
 vi.mock('../../../../runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeRpcCallModule>()),
-  callRuntimeRpc
+  callRuntimeRpcResponse: callRuntimeRpc
 }))
 
 const REPO_ID = 'repo-1'

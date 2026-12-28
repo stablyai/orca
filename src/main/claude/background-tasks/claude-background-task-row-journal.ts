@@ -1,5 +1,5 @@
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { backgroundTaskJournalBody } from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import { backgroundTaskJournalBody } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionSinkAdmission
@@ -9,9 +9,7 @@ import { claudeBackgroundTaskIdentity } from './claude-background-task-identity'
 
 const ADMITTED: StructuredAgentSessionSinkAdmission = { accepted: true }
 
-export { claudeBackgroundTaskIdentity } from './claude-background-task-identity'
-
-export const claudeBackgroundTaskBody = backgroundTaskJournalBody
+const claudeBackgroundTaskBody = backgroundTaskJournalBody
 
 export function writeClaudeBackgroundTaskRow(
   sink: StructuredAgentSessionEventSink,

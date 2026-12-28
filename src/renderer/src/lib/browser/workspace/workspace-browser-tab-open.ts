@@ -1,3 +1,4 @@
+import { returnToLinkSourceOnClose } from '../navigation/browser-link-source-return'
 import { createBrowserLinkHostMatcher } from '../navigation/browser-link-owner'
 import {
   isExpectedRuntimeBrowserRoute,
@@ -8,7 +9,8 @@ import {
   workspaceBrowserLinkDestination,
   openClientWorkspaceBrowserLink,
   prepareRuntimeBrowserLink,
-  materializedBrowserLinkOutcome
+  materializedBrowserLinkOutcome,
+  resolveRuntimeBrowserLinkProfileId
 } from './workspace-browser-link-open'
 import { createWebRuntimeSessionBrowserTab } from '@/runtime/browser/creation/web-runtime-browser-creation'
 import type { WebRuntimeBrowserCreationFailureInfo } from '@/runtime/browser/creation/web-runtime-browser-creation-context'
@@ -67,6 +69,8 @@ export type OpenWorkspaceBrowserTabRequest = {
   allowClientBrowserFallback?: boolean
   /** Let an SSH-owned link open a desktop tab when its host browses from this device. */
   allowSshDeviceBrowser?: boolean
+  /** Open a desktop-owned page inside a runtime workspace. */
+  browseFromThisDevice?: boolean
   /** Override placement for links whose pane explicitly requires server ownership. */
   placementPreference?: BrowserClientHostPlacementPreference
 }
@@ -131,7 +135,7 @@ export async function openWorkspaceBrowserTab(
   const availability = getClientCreationActionPolicy(state, request.workspaceId)['managed-browser']
   assertManagedBrowserEnabled(availability, presentation)
   const route =
-    getFixedWorkspaceOperationRoute(request.workspaceId) ??
+    getFixedWorkspaceOperationRoute(request.workspaceId, state) ??
     resolveWorktreeOperationRoute(state, request.workspaceId)
   if (!route) {
     throw hostUnavailableFailure(presentation.error, 'no active worktree route')
@@ -219,10 +223,11 @@ export async function openWorkspaceBrowserTab(
   }
   // Preserve desktop-provider behavior only for opted-in sources and SSH-deployed servers.
   if (
-    (expectedEnvironmentId === null ||
+    (request.browseFromThisDevice && expectedEnvironmentId === null && host?.kind === 'runtime') ||
+    ((expectedEnvironmentId === null ||
       sshDeploymentClientRoute ||
       (request.allowClientBrowserFallback && runtimeOwnerRoute)) &&
-    availability.provider === 'local-client'
+      availability.provider === 'local-client')
   ) {
     const localHostId = host && host.kind !== 'runtime' ? host.id : LOCAL_EXECUTION_HOST_ID
     const ownerHostId =
@@ -261,7 +266,7 @@ export async function openWorkspaceBrowserTab(
         { ...request, targetGroupId, ...(destination ? { split: placement.split } : {}) },
         environmentId
       ),
-      ...(destination ? { profileId: destination.sessionProfileId } : {}),
+      profileId: resolveRuntimeBrowserLinkProfileId(state, request.workspaceId, destination),
       ...(request.linkContext ? { isCurrentRequest: request.linkContext.isCurrentRequest } : {}),
       initialNavigationSignal: request.linkContext?.initialNavigationSignal,
       ...(destination
@@ -301,6 +306,10 @@ export async function openWorkspaceBrowserTabForLink(
       ...request,
       onLinkOutcome: (result) => {
         outcome = result
+        const sourceTabId = request.linkContext.linkIntent?.sourceTabId
+        if (result.status === 'opened' && sourceTabId) {
+          returnToLinkSourceOnClose(result.result, sourceTabId)
+        }
       }
     })
   } catch (error) {

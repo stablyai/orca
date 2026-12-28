@@ -80,6 +80,7 @@ export type LinearIssueNode = {
   description?: string | null
   url: string
   estimate?: number | null
+  dueDate?: string | null
   priority: number
   updatedAt: string
   labelIds?: string[] | null

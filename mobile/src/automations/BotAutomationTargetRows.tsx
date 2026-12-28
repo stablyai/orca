@@ -12,16 +12,16 @@ import {
   withBotResultsPlace,
   type BotResultsToChoice
 } from '../../../src/shared/automations/bot-automation-target-edit'
-import { botAutomationSetup } from '../../../src/shared/bots/bot-agent-setup'
+import { botAutomationSetup } from '../../../src/shared/bots/settings/bot-agent-setup'
 import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
 import { FieldTextInput } from '../components/composer-input/FieldTextInput'
 import { SwitchRow } from '../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { MobileConnectorSourceIcon } from '../bots/MobileConnectorSourceIcon'
-import { botAgentLabel } from '../bots/mobile-bot-sheet-copy'
-import type { PhoneBot } from '../bots/host-bots-operations'
+import { MobileConnectorSourceIcon } from '../bots/connectors/MobileConnectorSourceIcon'
+import { botAgentLabel } from '../bots/core/mobile-bot-sheet-copy'
+import type { PhoneBot } from '../bots/core/host-bots-operations'
 import { automationStylesSheet } from './automation-styles'
 import type { PresentAutomationSheet } from './AutomationSheets'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -163,6 +163,15 @@ export function BotAutomationTargetRows(props: {
             value: 'linear' as const,
             label: t('automations.botTarget.resultsToLinear', 'A Linear issue'),
             renderIcon: () => <MobileConnectorSourceIcon source="linear" size={16} />
+          }
+        ]
+      : []),
+    ...(target.resultsTo === 'owner'
+      ? [
+          {
+            value: 'owner' as const,
+            label: botResultsPlace('owner'),
+            renderIcon: icon(MessageSquare)
           }
         ]
       : []),

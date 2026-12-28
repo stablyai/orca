@@ -1,4 +1,4 @@
-import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { ProjectRowSheetModel } from './project-row-sheet-model'
 import { isBrokenCheck } from '../../../../src/shared/source-control/checks/pr-checks-fix-prompt'
 import { SHOW_MOBILE_PROJECT_REVIEW_PANELS } from '../task-list/mobile-tasks-options'
 import {
@@ -14,7 +14,7 @@ import { Check, ExternalLink } from 'lucide-react-native'
 import { TextField } from '../../components/composer-input/TextField'
 import { openExternalLink } from '../../platform/external-links/external-link'
 
-export function renderMobileTasksProjectReviewPanels(model: ConnectionPresentationModel) {
+export function renderMobileTasksProjectReviewPanels(model: ProjectRowSheetModel) {
   const {
     colors,
     styles,
@@ -54,14 +54,16 @@ export function renderMobileTasksProjectReviewPanels(model: ConnectionPresentati
           <Text style={styles.detailSectionTitle}>
             {t('tasks.projectReviewPanels.reviewers', 'Reviewers')}
           </Text>
-          <Text style={styles.detailSectionMeta}>{getGitHubReviewSummary(projectRowDetail)}</Text>
+          <Text style={styles.detailSectionMeta}>
+            {getGitHubReviewSummary(projectRowDetail, t)}
+          </Text>
         </View>
-        {getGitHubReviewerRows(projectRowDetail).length === 0 ? (
+        {getGitHubReviewerRows(projectRowDetail, t).length === 0 ? (
           <Text style={styles.detailMuted}>
             {t('tasks.projectReviewPanels.noReviewers', 'No reviewers requested.')}
           </Text>
         ) : (
-          getGitHubReviewerRows(projectRowDetail).map((reviewer) => (
+          getGitHubReviewerRows(projectRowDetail, t).map((reviewer) => (
             <View key={reviewer.login} style={styles.reviewerRow}>
               <View style={styles.reviewerAvatar}>
                 <Text style={styles.reviewerAvatarText}>

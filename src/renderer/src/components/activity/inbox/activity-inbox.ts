@@ -1,6 +1,7 @@
 // Activity as an inbox (app rail on): it lists what is addressed to you, requests only you can move and
 // outcomes, read or not, until you clear them; never work that is merely running. Live progress stays on workspace cards.
 import type { AppState } from '@/store/types'
+import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { Bot } from '../../../../../shared/bot-types'
 import { migrationUnsupportedToAgentStatusEntry } from '../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
@@ -15,6 +16,7 @@ import {
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
+import { reportingAgentOrchestration } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import { readBotItemsSeen, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
 import {
@@ -120,16 +122,20 @@ type AgentAttentionSource = Pick<
   Partial<Pick<AppState, 'ptyIdsByTabId' | 'runtimeAgentOrchestrationByPaneKey'>>
 
 /**
- * Whether any agent waits on you or has an outcome you haven't read; stops at the first. `isBotWorkspace` says
+ * Whether any agent waits on you or has an outcome you haven't read; stops at the first. `isBotRow` says
  * whether a row's workspace is a bot's: a bot's finished turns are not listed, so they don't light the dot.
+ * `isOrphanedRow` mirrors the list's deleted-checkout filter for settled chats.
  */
 export function hasActivityInboxAgentAttention(
   source: AgentAttentionSource,
   now: number,
-  isBotWorkspace: ((worktreeId: string) => boolean) | null = null
+  isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null,
+  isOrphanedRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
-  const runtimeOrchestration = source.runtimeAgentOrchestrationByPaneKey
+  const runtimeOrchestration =
+    source.runtimeAgentOrchestrationByPaneKey &&
+    reportingAgentOrchestration(source.runtimeAgentOrchestrationByPaneKey)
   for (const unsupported of Object.values(source.migrationUnsupportedByPtyId)) {
     // Only a pane with a workspace row has an Activity row to show it; child workers are never listed.
     const paneKey = migrationUnsupportedToAgentStatusEntry(unsupported)?.paneKey
@@ -150,14 +156,16 @@ export function hasActivityInboxAgentAttention(
     }
     const mutedAt = Math.max(
       source.acknowledgedAgentsByPaneKey[paneKey] ?? 0,
-      source.activityClearedAtByPaneKey?.[paneKey] ?? 0
+      readWebChatMark(source, 'activityClearedAtByPaneKey', paneKey) ?? 0
     )
     const kind = paneAttention(entry, mutedAt, now)
-    // The bot check runs only for a pane that would otherwise light the dot, so it costs nothing per heartbeat.
+    // The bot and orphan checks run only for a pane that would otherwise light the dot, so they cost nothing per heartbeat.
+    if (kind === 'ask') {
+      return true
+    }
     if (
-      kind === 'ask' ||
-      kind === 'failed' ||
-      (kind === 'outcome' && !isBotWorkspace?.(worktreeId))
+      (kind === 'failed' || (kind === 'outcome' && !isBotRow?.(worktreeId, entry))) &&
+      !isOrphanedRow?.(worktreeId, entry)
     ) {
       return true
     }
@@ -210,20 +218,32 @@ export function readActivityInboxBotKeys(botsEnabled: boolean): string {
 /**
  * Whether the bot's live host has read its list and no longer lists the bot. Not a paused bot, a bot with no
  * Needs you count (which excludes snoozed items), nor an offline or unlisted host's: those come back.
- * Nor any bot of an empty list, which a host without its store answers.
+ * Nor any bot of an empty list, which a host without its store answers, unless `emptyDrops`.
  */
-export function isBotDroppedByLiveHost(hostId: string, botId: string): boolean {
+export function isBotDroppedByLiveHost(hostId: string, botId: string, emptyDrops = false): boolean {
   const host = readBotHostIds().find((id) => id === hostId)
   if (host === undefined || readBotHostState(host) !== 'live' || !readBotHostListed(host)) {
     return false
   }
   const bots = readHostBots(host)
-  return bots.length > 0 && !bots.some((bot) => bot.id === botId)
+  return (emptyDrops || bots.length > 0) && !bots.some((bot) => bot.id === botId)
+}
+
+/** Whether none of the bot's items need you; false while its host is offline or unlisted, or the bot is paused. */
+export function isBotDoneNeedingYou({ hostId, id }: Pick<Bot, 'hostId' | 'id'>): boolean {
+  const bot = readHostBots(hostId).find((candidate) => candidate.id === id)
+  return (
+    bot !== undefined &&
+    !bot.paused &&
+    readBotHostState(hostId) === 'live' &&
+    readBotHostListed(hostId) &&
+    readBotItemsNeedingOwner(bot) === 0
+  )
 }
 
 /**
- * Whether the bot's Needs you holds something new to you: an item someone else moved after the bot's seen mark
- * (the host's, which its Items tab and a paired phone move too). From what the bot list holds; no item read.
+ * Whether the bot's Needs you holds something new to you: an item someone else moved after your own seen mark
+ * on the bot, as the host keeps it for you. From what the bot list holds; no item read.
  * An older host can't say what is new, so its items stay to-dos until they're answered.
  */
 export function botHasNewNeedingYou(bot: Bot): boolean {

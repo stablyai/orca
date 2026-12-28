@@ -8,6 +8,8 @@ import { nativeChatRewindOffered } from '../../../native-chat/transcript/turns/n
 import { withinAgentSessionRewindReplyDeadline } from './agent-session-rewind-reply-deadline'
 import { perChatAgentSessionRewindGuards } from './agent-session-rewind-guards'
 import type { AgentSessionRewindGuards } from './agent-session-rewind-guards'
+import type { AgentSessionRewindPartlyRestored } from './agent-session-rewind'
+import type { AgentSessionQueuedMessage } from '../../requests/agent-session-queued-message-wire'
 import {
   agentSessionRewindFailureReason,
   agentSessionRewindReasonNotice,
@@ -35,6 +37,13 @@ function conversationOf(input: AgentSessionRewindInput): string {
   return input.conversationKey ?? input.sessionId
 }
 
+/** Only a card that can still send itself blocks; the host keeps returned and paused ones through a rewind. */
+export function queuedMessagesBlockRewind(
+  messages: readonly Pick<AgentSessionQueuedMessage, 'state' | 'paused'>[] | null
+): boolean {
+  return messages?.some(({ state, paused }) => state === 'waiting' && !paused) ?? false
+}
+
 function blockedNotice(input: AgentSessionRewindInput): AgentSessionRewindNotice | null {
   if (input.hostBlockedReason) {
     return agentSessionRewindReasonNotice(input.hostBlockedReason)
@@ -55,7 +64,7 @@ function returnTargetToComposer(input: AgentSessionRewindInput, itemId: string):
   if (!input.returnToComposer || target?.body.kind !== 'message') {
     return false
   }
-  input.returnToComposer(itemId, target.body.blocks)
+  input.returnToComposer(itemId, target.body)
   return true
 }
 
@@ -72,7 +81,7 @@ export function createAgentSessionRewindHook(
     typeof React,
     'useCallback' | 'useEffect' | 'useLayoutEffect' | 'useMemo' | 'useRef' | 'useState'
   >,
-  say: (notice: AgentSessionRewindNotice) => string,
+  say: (notice: AgentSessionRewindNotice, left?: AgentSessionRewindPartlyRestored) => string,
   guards?: AgentSessionRewindGuards
 ) {
   // A client that releases hidden views keeps guards outside the view; one view moving between chats keeps one per chat.
@@ -236,6 +245,13 @@ export function createAgentSessionRewindHook(
                   }
             )
           }
+          const left = outcome.kind === 'done' ? outcome.value.filesPartlyRestored : undefined
+          if (left) {
+            // The only word of where the replaced files are, so said even if this view moved on, and kept up.
+            captured.notify.error(say('files-restore-partial-after-rewind', left), {
+              duration: Infinity
+            })
+          }
           if (!active.current || !isCurrent() || conversationOf(latest.current) !== issuing) {
             return
           }
@@ -243,7 +259,7 @@ export function createAgentSessionRewindHook(
             latest.current.onMessageReturned?.()
           }
           if (outcome.kind === 'done') {
-            if (restoreFiles === true && outcome.value.filesRestored === false) {
+            if (restoreFiles === true && outcome.value.filesRestored === false && !left) {
               latest.current.notify.error(
                 say(
                   outcome.value.filesRollbackIncomplete
@@ -251,6 +267,8 @@ export function createAgentSessionRewindHook(
                     : 'files-restore-failed-after-rewind'
                 )
               )
+            } else if (outcome.value.filesKeptOfUnknownAge) {
+              latest.current.notify.message(say('files-kept-after-rewind'))
             }
             return
           }

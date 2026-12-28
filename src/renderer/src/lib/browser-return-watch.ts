@@ -9,7 +9,8 @@ import type { AppState } from '@/store/types'
 const RETURN_PATHS = {
   github: '/github/install/callback',
   linear: '/linear/oauth/callback',
-  slack: '/slack/oauth/callback'
+  slack: '/slack/oauth/callback',
+  discord: '/discord/connect/callback'
 } as const
 
 /** The connector's return URL for `source`, from any URL the connector itself serves. */

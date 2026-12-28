@@ -21,6 +21,7 @@ import {
   isUnblockedAfter
 } from '../../agent-state-rules/blocked-text-layer'
 import { detectAntigravityAnnouncementBlockedReason } from './antigravity-readiness-screen'
+import type { AskWaitText, WaitTailText } from './wait-text-questions'
 
 // Include Orca ready titles and agents that state rest in words.
 const EXPLICIT_IDLE_TITLE_RE = /(^|\s)(ready|idle|done)(\s|$|[.!?])/i
@@ -49,13 +50,16 @@ export function isKnownReadyPromptPreview(preview: string): boolean {
 
 /** Codex 0.157 discards input behind its provisional startup header; hold anchors veto ready text. */
 export function isKnownReadyPromptSettled(preview: string): boolean {
-  const normalized = preview.toLowerCase()
+  return showsSettledReadyPrompt(preview.toLowerCase())
+}
+
+function showsSettledReadyPrompt(normalized: string): boolean {
   return isSettledAfter(normalized, findPromptAnchorIndexes(normalized).ready)
 }
 
 /** Agent screen refusals also veto shared text. Quiet-only rules settle here only without an output clock; clocked panes use isQuietReadyScreenBody. */
 export function isKnownReadyPromptBody(
-  waitText: string,
+  askText: AskWaitText,
   agent: TuiAgent | null,
   readScreenLines: () => readonly string[] | null,
   hasOutputClock: boolean,
@@ -70,47 +74,71 @@ export function isKnownReadyPromptBody(
   }
   const ruled = evaluateAgentStateRules(agent, {
     readScreenLines,
-    readText: () => waitText.toLowerCase(),
+    askText,
     hasOutputClock
   })
   if (ruled !== null) {
     return isStrongIdle(ruled) && (!ruled.requiresQuiet || !hasOutputClock)
   }
-  return isKnownReadyPromptSettled(waitText)
+  return askText(showsSettledReadyPrompt)
 }
 
 /** Mid-turn ready screens/text require quiet. Require Muse identity so pasted transcripts and pagers cannot settle unknown panes. */
 export function isQuietReadyScreenBody(
-  waitText: string,
+  askText: AskWaitText,
   agent: TuiAgent | null,
   readScreenLines: () => readonly string[] | null
 ): boolean {
   if (hasQuietReadyRules(agent)) {
     const ruled = evaluateAgentStateRules(agent, {
       readScreenLines,
-      readText: () => waitText.toLowerCase()
+      askText
     })
     return ruled !== null && isStrongIdle(ruled) && ruled.requiresQuiet
   }
-  return (agent === null || agent === 'muse') && isMuseReadyPromptPreview(waitText)
+  if (agent !== null && agent !== 'muse') {
+    return false
+  }
+  // The tail ignores cursor moves, so a Muse notice drawn above the composer erases the header from it.
+  return (
+    askText(showsMuseReadyPrompt) ||
+    (agent === 'muse' && isMuseReadyPromptPreview(readScreenLines()?.join('\n') ?? ''))
+  )
 }
 
-function isStrongIdle(
+export function isStrongIdle(
   verdict: AgentStateVerdict
 ): verdict is Extract<AgentStateVerdict, { state: 'idle' }> {
   return verdict.state === 'idle' && verdict.strength === 'strong'
 }
 
 export function isMuseReadyPromptPreview(preview: string): boolean {
-  const normalized = preview.toLowerCase()
+  return showsMuseReadyPrompt(preview.toLowerCase())
+}
+
+function showsMuseReadyPrompt(normalized: string): boolean {
   return isUnblockedAfter(normalized, findMuseReadyPromptIndex(normalized))
 }
 
 export function detectTerminalWaitBlockedReason(
   preview: string
 ): RuntimeTerminalWaitBlockedReason | null {
-  const normalized = preview.toLowerCase()
+  return findBlockedReason(preview.toLowerCase())
+}
+
+function showsBlockedSignal(normalized: string): boolean {
+  return findTerminalWaitBlockedSignal(normalized) !== null
+}
+
+function findBlockedReason(normalized: string): RuntimeTerminalWaitBlockedReason | null {
   return findActionableTerminalWaitBlockedSignal(normalized)?.reason ?? null
+}
+
+/** The tail's own blocked reason, before any screen clears it. */
+export function readBlockedReasonOfTail(
+  tail: WaitTailText
+): RuntimeTerminalWaitBlockedReason | null {
+  return tail.askRecent(showsBlockedSignal) ? tail.ask(findBlockedReason) : null
 }
 
 /** Readiness-only blocked reason: blocking dialogs plus agy's dismissible announcement card (#51191). */
@@ -148,20 +176,37 @@ function findDismissedStartupModalIndex(normalized: string): number | null {
   return live === null || muse === null ? (live ?? muse) : Math.max(live, muse)
 }
 
-/** Combines tail/screen blocked text, live title, hook and lifecycle timestamps into a permission verdict. */
+type WaitPermissionFacts = {
+  waitBlockedAt: number | null
+  title: string | null
+  titleStatus: AgentStatus | null
+  titleStatusIsLive: boolean
+}
+
+/** {@link rankWaitPermission} for a terminal whose text has not been judged yet. */
 export function resolveAuthoritativeWaitPermission(
-  terminal: {
-    waitText: string
-    waitBlockedAt: number | null
-    title: string | null
-    titleStatus: AgentStatus | null
-    titleStatusIsLive: boolean
-  },
+  terminal: WaitPermissionFacts & { waitText: string },
   explicitStatus: { status: AgentStatus; updatedAt: number } | null,
   lifecycle: { status: AgentStatus | null; updatedAt: number } | null | undefined,
   observedOnScreen = false
 ): RuntimeTerminalWaitBlockedReason | null {
-  const blockedByWaitText = detectTerminalWaitBlockedReason(terminal.waitText)
+  return rankWaitPermission(
+    detectTerminalWaitBlockedReason(terminal.waitText),
+    terminal,
+    explicitStatus,
+    lifecycle,
+    observedOnScreen
+  )
+}
+
+/** Combines tail/screen blocked text, live title, hook and lifecycle timestamps into a permission verdict. */
+export function rankWaitPermission(
+  blockedByWaitText: RuntimeTerminalWaitBlockedReason | null,
+  terminal: WaitPermissionFacts,
+  explicitStatus: { status: AgentStatus; updatedAt: number } | null,
+  lifecycle: { status: AgentStatus | null; updatedAt: number } | null | undefined,
+  observedOnScreen = false
+): RuntimeTerminalWaitBlockedReason | null {
   if (!blockedByWaitText) {
     return null
   }
@@ -198,8 +243,10 @@ export function resolveAuthoritativeWaitPermission(
 // Muse keeps its bare-cwd OSC title; its composer (❯ under a rule, labeled "voice input" only where voice exists) proves readiness.
 const MUSE_COMPOSER_RE = /\u2500\u2500\s*\u276F/
 
+export const MUSE_HEADER = 'muse code'
+
 function findMuseReadyPromptIndex(normalized: string): number | null {
-  const headerIndex = normalized.lastIndexOf('muse code')
+  const headerIndex = normalized.lastIndexOf(MUSE_HEADER)
   if (headerIndex === -1) {
     return null
   }

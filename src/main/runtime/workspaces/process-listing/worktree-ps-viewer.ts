@@ -21,3 +21,33 @@ export function worktreePsView(
     viewer !== 'owner' && teammateOfPty({ worktreeId }) === viewer
   return (id, hostId) => summaryOf(viewersOwn(id) ? physicalWorkspaceOf(id) : id, hostId)
 }
+
+export async function loadWorktreePsHelpers() {
+  const [
+    { collectRuntimeWorktreeAgentSources },
+    { buildRuntimeWorktreePsSummaries },
+    { applyRuntimeWorktreePsSessionActivity, applyRuntimeWorktreePsTerminalActivity },
+    { applyRuntimeWorktreePsUnverifiableTerminals },
+    { attachRuntimeWorktreeAgentRows },
+    { attachRuntimeWorktreeAgentRowWaits },
+    { compareWorktreePs }
+  ] = await Promise.all([
+    import('./runtime-worktree-agent-sources'),
+    import('./runtime-worktree-ps-summaries'),
+    import('./runtime-worktree-ps-activity'),
+    import('./runtime-worktree-ps-unverifiable-terminals'),
+    import('./runtime-worktree-agent-rows'),
+    import('./runtime-worktree-agent-row-waits'),
+    import('./runtime-worktree-status-projection')
+  ])
+  return {
+    collectRuntimeWorktreeAgentSources,
+    buildRuntimeWorktreePsSummaries,
+    applyRuntimeWorktreePsSessionActivity,
+    applyRuntimeWorktreePsTerminalActivity,
+    applyRuntimeWorktreePsUnverifiableTerminals,
+    attachRuntimeWorktreeAgentRows,
+    attachRuntimeWorktreeAgentRowWaits,
+    compareWorktreePs
+  }
+}

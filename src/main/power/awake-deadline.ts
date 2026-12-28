@@ -11,7 +11,7 @@ export class AwakeDeadlineError extends Error {}
 export function withinAwakeDeadline<T>(
   work: Promise<T>,
   limitMs: number,
-  timedOut: string
+  timedOut: string | (() => string)
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const startedAt = awakeNow()
@@ -24,7 +24,7 @@ export function withinAwakeDeadline<T>(
           if (left > 0) {
             arm(left)
           } else {
-            reject(new AwakeDeadlineError(timedOut))
+            reject(new AwakeDeadlineError(typeof timedOut === 'function' ? timedOut() : timedOut))
           }
         },
         Math.min(leftMs, AWAKE_CLOCK_HEARTBEAT_MS)

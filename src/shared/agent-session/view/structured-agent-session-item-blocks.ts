@@ -6,6 +6,10 @@ import {
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat/native-chat-types'
 import { agentJournalToolCallLifecycle } from '../journal/agent-journal-tool-call-lifecycle'
 import { connectorMessageShown } from '../../connector-asker-prompt'
+import { antigravityAssistantEchoDisplayText } from './messages/antigravity-task-notice-echo-display-text'
+import { antigravityUserDisplayText } from './messages/antigravity-orca-context-prefix'
+import { claudeSavedPromptBlocks } from './messages/claude-saved-prompt'
+import { withoutCodexAutomationCardBlocks } from './messages/codex-automation-cards'
 import { codexHeartbeatDisplayText } from './messages/codex-heartbeat-display-text'
 import { structuredAgentSessionStatusBlock } from './structured-agent-session-status-block'
 import {
@@ -27,11 +31,15 @@ function toolResult(
   }
 }
 
-export function itemBlocks(item: AgentJournalRenderItem): {
+export function itemBlocks(source: AgentJournalRenderItem): {
   role: NativeChatMessage['role']
   blocks: NativeChatBlock[]
   drawnMarkdown?: string
 } | null {
+  const item = withoutCodexAutomationCardBlocks(source)
+  if (!item) {
+    return null
+  }
   const body = item.body
   if (body.kind === 'message') {
     const browserTitle = codexBrowserCompletionTitle(item)
@@ -43,13 +51,23 @@ export function itemBlocks(item: AgentJournalRenderItem): {
         ]
       }
     }
+    const prompt = claudeSavedPromptBlocks(item)
+    if (prompt) {
+      return prompt.length ? { role: body.role, blocks: prompt } : null
+    }
     const [first] = body.blocks
-    if (body.role === 'assistant' && body.blocks.length === 1 && first?.type === 'text') {
-      const text = codexHeartbeatDisplayText(first.text, body.state === 'running')
+    if (body.blocks.length === 1 && first?.type === 'text') {
+      let text: string | null | undefined
+      if (body.role === 'assistant') {
+        const heartbeat = codexHeartbeatDisplayText(item)
+        text = heartbeat === undefined ? antigravityAssistantEchoDisplayText(item) : heartbeat
+      } else if (body.role === 'user') {
+        text = antigravityUserDisplayText(item)
+      }
       if (text === null) {
         return null
       }
-      if (text !== first.text) {
+      if (text !== undefined) {
         return { role: body.role, blocks: [{ ...first, text }] }
       }
     }
@@ -69,8 +87,10 @@ export function itemBlocks(item: AgentJournalRenderItem): {
           ? [
               {
                 ...toolResult(item, body.output, call.callId),
+                ...(body.incompletePrEvidence ? { incompletePrEvidence: true as const } : {}),
                 // Interrupted output is not an error reported by the tool.
-                isError: agentJournalToolCallLifecycle(body) === 'failed'
+                isError: agentJournalToolCallLifecycle(body) === 'failed',
+                ...(body.editPatch ? { editPatch: body.editPatch } : {})
               }
             ]
           : [])

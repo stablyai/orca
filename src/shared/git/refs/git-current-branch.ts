@@ -1,12 +1,25 @@
-export async function getGitCurrentBranchName(
-  runGit: (args: string[]) => Promise<{ stdout: string }>
-): Promise<string | null> {
+type GitStdoutRunner = (args: string[]) => Promise<{ stdout: string }>
+
+function branchNameFromHeadRef(stdout: string): string | null {
+  const ref = stdout.trim()
+  const prefix = 'refs/heads/'
+  return ref.startsWith(prefix) ? ref.slice(prefix.length) || null : null
+}
+
+export async function getGitCurrentBranchName(runGit: GitStdoutRunner): Promise<string | null> {
   try {
     const { stdout } = await runGit(['symbolic-ref', '--quiet', 'HEAD'])
-    const ref = stdout.trim()
-    const prefix = 'refs/heads/'
-    return ref.startsWith(prefix) ? ref.slice(prefix.length) || null : null
+    return branchNameFromHeadRef(stdout)
   } catch {
     return null
   }
+}
+
+// Null only when HEAD is detached; git errors propagate, unlike getGitCurrentBranchName.
+export async function getGitCurrentBranchNameStrict(
+  runGit: GitStdoutRunner
+): Promise<string | null> {
+  // Prints refs/heads/<branch> even beside a same-named tag, and "HEAD" when detached.
+  const { stdout } = await runGit(['rev-parse', '--symbolic-full-name', 'HEAD'])
+  return branchNameFromHeadRef(stdout)
 }

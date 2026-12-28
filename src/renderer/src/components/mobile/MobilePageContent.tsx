@@ -13,8 +13,6 @@ import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/r
 
 type MobilePageContentProps = {
   closeMobilePage: () => void
-  copyInstallUrl: () => void
-  copyPairingCode: () => void
   devices: readonly PairedMobileDevice[]
   enterFlow: () => void
   generatePairing: (rotate: boolean) => void
@@ -39,11 +37,12 @@ type MobilePageContentProps = {
   pairQrDataUrl: string | null
   pairQrSize: number | null
   pairingUrl: string | null
+  pairingEndpoint: string | null
   pairingQrError: boolean
   relayMintFailure: MobileRelayMintFailure | null
   onUseLan: () => void
   onRetryRelay: () => void
-  onCopyRelayDiagnostics: () => void
+  onCopyRelayDiagnostics: () => Promise<boolean>
   platform: Platform
   refreshingNetworkInterfaces: boolean
   revokeDevice: (id: string) => void
@@ -59,8 +58,6 @@ type MobilePageContentProps = {
 
 export function MobilePageContent({
   closeMobilePage,
-  copyInstallUrl,
-  copyPairingCode,
   devices,
   enterFlow,
   generatePairing,
@@ -85,6 +82,7 @@ export function MobilePageContent({
   pairQrDataUrl,
   pairQrSize,
   pairingUrl,
+  pairingEndpoint,
   pairingQrError,
   relayMintFailure,
   onUseLan,
@@ -130,10 +128,10 @@ export function MobilePageContent({
               installCopy={getInstallCopy(platform, t)}
               onOpenAndroidInstallGuide={openAndroidInstallGuide}
               onOpenInstallUrl={openInstallUrl}
-              onCopyInstallUrl={copyInstallUrl}
               pairQrDataUrl={pairQrDataUrl}
               pairQrSize={pairQrSize}
               pairingUrl={pairingUrl}
+              pairingEndpoint={pairingEndpoint}
               pairingQrError={pairingQrError}
               relayMintFailure={relayMintFailure}
               onUseLan={onUseLan}
@@ -144,7 +142,6 @@ export function MobilePageContent({
               onConnectionModeChange={handleConnectionModeChange}
               onRegeneratePairing={() => generatePairing(true)}
               canGeneratePairing={canGeneratePairing}
-              onCopyPairingCode={copyPairingCode}
               networkInterfaces={networkInterfaces}
               customAddresses={customAddresses}
               selectedAddress={selectedAddress}

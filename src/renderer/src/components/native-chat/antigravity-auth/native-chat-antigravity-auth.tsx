@@ -4,20 +4,10 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState,
   useSyncExternalStore
 } from 'react'
 import { toast } from 'sonner'
 import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { callAntigravityChatAuthConfig } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import {
@@ -40,6 +30,7 @@ import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-acco
 import type { AntigravityChatAuthDetection } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { ANTIGRAVITY_CHAT_KEY_AND_ADC_AUTH_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type Method = AntigravityChatAuthConfig['method']
 /** Gemini Enterprise needs a project and location, which only Settings collects. */
@@ -75,8 +66,6 @@ export function useNativeChatAntigravityAuth(): NativeChatAntigravityAuth | null
   return useContext(NativeChatAntigravityAuthContext)
 }
 
-const subscribeToNothing = (): (() => void) => () => {}
-
 /** Signs agy in with Google, keeping the saved method. */
 const GOOGLE_SIGN_IN = 'google-sign-in'
 type AuthAction = AntigravitySwitchableMethod | typeof GOOGLE_SIGN_IN
@@ -91,22 +80,32 @@ async function applyAntigravityChatAuthMethod(
     // Keep a saved project and location across switches, as detection does; Enterprise's
     // project is its license's, not one gcloud should use.
     const current = await callAntigravityChatAuthConfig(target)
+    if (current?.method === method) {
+      return
+    }
     const saved = current?.method === 'oauth-business' ? null : current
     await callAntigravityChatAuthConfig(target, {
       method,
       ...(saved?.gcpProject ? { gcpProject: saved.gcpProject } : {}),
       ...(saved?.gcpLocation ? { gcpLocation: saved.gcpLocation } : {})
     })
-    // agy without a Google login has nothing to use until it signs in.
+    let detection = readAntigravityChatAuthDetection(target)
     if (
       method === 'oauth-personal' &&
-      !readAntigravityChatAuthDetection(target)?.googleSignIn.personal
+      !detection?.googleSignIn.personal &&
+      !detection?.gateway?.available
     ) {
+      await refreshAntigravityChatAuthDetection(target, { force: true })
+      detection = readAntigravityChatAuthDetection(target)
+    }
+    const gateway = Boolean(detection?.gateway?.available)
+    // agy without a Google login or configured gateway has nothing to use until it signs in.
+    if (method === 'oauth-personal' && !detection?.googleSignIn.personal && !gateway) {
       await startAntigravityChatSignIn(target, 'signIn')
     } else {
       toast.success(
         t('components.native-chat.antigravityAuth.switched', 'Antigravity now uses {{method}}.', {
-          method: antigravityChatAuthMethodLabel(method, t) ?? method
+          method: antigravityChatAuthMethodLabel(method, t, { gateway }) ?? method
         })
       )
     }
@@ -157,7 +156,6 @@ export function NativeChatAntigravityAuthProvider({
     'antigravity-auth-switch',
     null
   )
-  const [confirming, setConfirming] = useState<AntigravitySwitchableMethod | null>(null)
 
   const apply = useCallback(
     (target: RuntimeClientTarget, action: AuthAction): Promise<void> => {
@@ -172,32 +170,6 @@ export function NativeChatAntigravityAuthProvider({
       return done.then(() => setSwitching(null))
     },
     [t, readSwitching, setSwitching]
-  )
-
-  // A switch restarts the host's running chats, so re-read first: a chat may have started since
-  // mount. An unanswered read can't rule chats out, so it asks too. Signing agy in restarts none.
-  const decide = useCallback(
-    async (target: RuntimeClientTarget, action: AuthAction): Promise<void> => {
-      if (readSwitching() !== null) {
-        return
-      }
-      if (action === GOOGLE_SIGN_IN) {
-        await apply(target, action)
-        return
-      }
-      const answered = await refreshAntigravityChatAuthDetection(target, { force: true })
-      // A failed re-read leaves an old count, which can't rule out chats started since.
-      const current = answered ? readAntigravityChatAuthDetection(target) : null
-      if (current?.method === action) {
-        return
-      }
-      if (!current || current.liveChats > 0) {
-        setConfirming(action)
-        return
-      }
-      await apply(target, action)
-    },
-    [apply, readSwitching]
   )
 
   // A sign-in or a method saved elsewhere (Settings, another client) changes what's detected.
@@ -226,10 +198,10 @@ export function NativeChatAntigravityAuthProvider({
       detection,
       keyAndAdc,
       switching,
-      switchTo: (method) => void decide(host, method),
+      switchTo: (method) => void apply(host, method),
       // Without a detection (older host, first read out) the saved method is unknown: only sign in.
       signInWithGoogle: () =>
-        void decide(
+        void apply(
           host,
           !detection?.method || isAntigravityGoogleMethod(detection.method)
             ? GOOGLE_SIGN_IN
@@ -238,50 +210,9 @@ export function NativeChatAntigravityAuthProvider({
       openSettings: () => openAntigravitySignInSettings(host),
       refresh: () => void refreshAntigravityChatAuthDetection(host, { force: true })
     }
-  }, [host, ownLogin, detection, keyAndAdc, switching, decide])
+  }, [host, ownLogin, detection, keyAndAdc, switching, apply])
 
-  const confirmTitle = t(
-    'components.native-chat.antigravityAuth.confirmTitle',
-    'Switch to {{method}}?',
-    {
-      method: confirming ? (antigravityChatAuthMethodLabel(confirming, t) ?? '') : ''
-    }
-  )
   return (
-    <NativeChatAntigravityAuthContext value={value}>
-      {children}
-      {host && (
-        <Dialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)}>
-          <DialogContent className="sm:max-w-[420px]">
-            <DialogHeader>
-              <DialogTitle>{confirmTitle}</DialogTitle>
-              <DialogDescription>
-                {t(
-                  'components.native-chat.antigravityAuth.confirmBody',
-                  'Antigravity chats running on this host restart. A reply in progress stops; your conversations stay.'
-                )}
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button variant="ghost" size="sm" onClick={() => setConfirming(null)}>
-                {t('components.native-chat.antigravityAuth.cancel', 'Cancel')}
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => {
-                  const action = confirming
-                  setConfirming(null)
-                  if (action) {
-                    void apply(host, action)
-                  }
-                }}
-              >
-                {t('components.native-chat.antigravityAuth.confirm', 'Switch')}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
-    </NativeChatAntigravityAuthContext>
+    <NativeChatAntigravityAuthContext value={value}>{children}</NativeChatAntigravityAuthContext>
   )
 }

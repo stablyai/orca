@@ -52,8 +52,12 @@ export async function moveChatsToSelectedAccount(
   host: SwitchHost | null,
   agent: string,
   /** The account a running chat should be on now (null: unknown, or moving there fails), and a
-   *  key's email. */
-  selection: { target(): string | null; email(key: string): string | null },
+   *  key's display label (or email). */
+  selection: {
+    target(): string | null
+    email(key: string): string | null
+    label?(key: string): string | null
+  },
   committed: () => boolean
 ): Promise<void> {
   if (!host) {
@@ -68,7 +72,8 @@ export async function moveChatsToSelectedAccount(
   runningNotes.set(host, notes)
   await Promise.all(
     host.loadedSessionIds().map(async (sessionId) => {
-      const from = host.sessionAgent(sessionId) === agent && host.reads.childAccountKey(sessionId)
+      const from =
+        host.reads.sessionAgent(sessionId) === agent && host.reads.childAccountKey(sessionId)
       // No account selected when it launched: it ran on whatever login agy held, so nothing to name.
       if (!from) {
         return
@@ -83,9 +88,13 @@ export async function moveChatsToSelectedAccount(
         return
       }
       notes.set(sessionId, id)
+      const fromLabel = selection.label?.(from) ?? selection.email(from)
+      const toLabel = selection.label?.(to) ?? selection.email(to)
       const notice = {
-        from: selection.email(from) ?? 'the previous account',
-        to: selection.email(to) ?? 'the selected account'
+        from: fromLabel ?? 'the previous account',
+        to: toLabel ?? 'the selected account',
+        ...(fromLabel === null && { fromUnknown: true as const }),
+        ...(toLabel === null && { toUnknown: true as const })
       }
       await writeStructuredAgentSessionOrcaNote(
         host,
@@ -100,7 +109,7 @@ export async function moveChatsToSelectedAccount(
 /** A chat that started on another account than the selected one it was prepared for says why. */
 export async function noteChatNotMovedToAccount(
   host: Pick<StructuredAgentSessionHost, 'deps' | 'conversation'> | null,
-  chat: { sessionId: string; to: string; reason: string }
+  chat: { sessionId: string; to: string | null; reason: string }
 ): Promise<void> {
   if (!host) {
     return
@@ -110,6 +119,10 @@ export async function noteChatNotMovedToAccount(
     host,
     chat.sessionId,
     `account-not-moved:${fence}`,
-    agentAccountSwitchRow({ to: chat.to, reason: chat.reason })
+    agentAccountSwitchRow({
+      to: chat.to ?? 'the selected account',
+      reason: chat.reason.trim(),
+      ...(chat.to === null && { toUnknown: true as const })
+    })
   ).catch(warn)
 }
