@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorkspaceSleepRequest } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
+import type { WorkspaceSleepRequest } from '#shared/workspace/lifecycle/workspace-sleep'
 import type { ProjectMovePauseResponse } from '../../../../../../shared/project/move/project-move-pause'
 import {
   toRuntimeExecutionHostId,
@@ -139,13 +139,22 @@ it('does not take a page this desktop shows for a local copy of a paired folder'
         name: 'f1',
         folderPath: '/srv/f1',
         executionHostId: 'runtime:env-1',
+        linkedTask: null,
+        comment: '',
+        isArchived: false,
+        isUnread: false,
+        isPinned: false,
+        sortOrder: 0,
+        lastActivityAt: 0,
         createdAt: 0,
         updatedAt: 0
       }
-    ],
-    browserTabsByWorktree: { [id]: [{ id: 'b1' }] },
-    browserPagesByWorkspace: { b1: [{ id: 'page-1', browserRuntimeEnvironmentId: null }] }
-  } as never)
+    ]
+  })
+  useAppStore.getState().createBrowserTab(id, 'data:text/html,', {
+    browserRuntimeEnvironmentId: null,
+    activate: false
+  })
 
   sleepWorktrees([{ id, hostId: 'runtime:env-1' }])
 

@@ -13,13 +13,13 @@ import { createTerminalShutdownGuardController } from './terminal-shutdown-guard
 import { commitTerminalShutdownState } from './terminal-shutdown-state'
 import { recordPaneSleepThroughLayoutOwner } from './terminal-sleep-layout-owner'
 import type { AppStoreGet, AppStoreSet } from '../../types'
-import type { WorkspaceSleepHost } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
-import { getPtyExecutionHost } from '../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import type { WorkspaceSleepHost } from '#shared/workspace/lifecycle/workspace-sleep'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 function ranOnAnyHost(ptyId: string, hosts: readonly WorkspaceSleepHost[] = []): boolean {
   const ptyHost = getPtyExecutionHost(ptyId)

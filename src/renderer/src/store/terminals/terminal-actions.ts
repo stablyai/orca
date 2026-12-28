@@ -1,6 +1,6 @@
 import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { TerminalState } from './terminal-state'
-import type { WorkspaceSleepHost } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import type { WorkspaceSleepHost } from '#shared/workspace/lifecycle/workspace-sleep'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TabSplitTarget } from '../slices/tabs/tabs-slice-contract'
 import type {

@@ -18,7 +18,7 @@ import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-c
 import { workspaceOtherCopyHosts } from '@/store/slices/worktrees/teardown/host-twin-purge-scopes'
 import { resolveTerminalTeardownOwner } from '@/store/terminals/sleep/terminal-teardown-owner'
 import type { AppState } from '@/store/types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 
 export type SleepSelection = Pick<Worktree, 'id' | 'hostId' | 'runtimeOwnerEnvironmentId'>
 
