@@ -254,6 +254,7 @@ export function RemoteBrowserPagePane({
     getRemoteImagePoint,
     handleRemotePointerDown,
     handleRemotePointerUp,
+    handleRemotePointerCancel,
     handleRemotePointerMove,
     attachKeyboardProxy,
     keyboardProxyHandlers,
@@ -410,6 +411,7 @@ export function RemoteBrowserPagePane({
         onBeforeProceedCertificate={abandonRemoteNavigation}
         handleRemotePointerDown={handleRemotePointerDown}
         handleRemotePointerUp={handleRemotePointerUp}
+        handleRemotePointerCancel={handleRemotePointerCancel}
         handleRemoteContextMenu={handleRemoteContextMenu}
         keyboardProxyHandlers={keyboardProxyHandlers}
         handleRemotePointerMove={handleRemotePointerMove}

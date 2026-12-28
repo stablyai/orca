@@ -83,6 +83,7 @@ export function RemoteBrowserPageViewport({
   onBeforeProceedCertificate,
   handleRemotePointerDown,
   handleRemotePointerUp,
+  handleRemotePointerCancel,
   handleRemoteContextMenu,
   keyboardProxyHandlers,
   handleRemotePointerMove,
@@ -125,6 +126,7 @@ export function RemoteBrowserPageViewport({
   onBeforeProceedCertificate: () => void
   handleRemotePointerDown: (event: React.PointerEvent<HTMLImageElement>) => void
   handleRemotePointerUp: (event: React.PointerEvent<HTMLImageElement>) => void
+  handleRemotePointerCancel: (event: React.PointerEvent<HTMLImageElement>) => void
   handleRemoteContextMenu: (event: React.MouseEvent<HTMLImageElement>) => void
   keyboardProxyHandlers: RemoteBrowserKeyboardProxyHandlers
   /** Takes pointer leaves too, which move the page's pointer off it. */
@@ -224,7 +226,8 @@ export function RemoteBrowserPageViewport({
             onPointerDown={handleRemotePointerDown}
             onPointerMove={handleRemotePointerMove}
             onPointerLeave={handleRemotePointerMove}
-            onPointerCancel={handleRemotePointerMove}
+            onPointerCancel={handleRemotePointerCancel}
+            onLostPointerCapture={handleRemotePointerCancel}
             onPointerUp={handleRemotePointerUp}
             onContextMenu={handleRemoteContextMenu}
             // Keyboard focus belongs to the proxy, so a Tab or a focus call on the frame lands there.

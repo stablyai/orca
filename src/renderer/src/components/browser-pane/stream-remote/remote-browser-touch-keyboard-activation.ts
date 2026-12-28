@@ -36,8 +36,6 @@ export type RemoteBrowserTouchTapTracker = {
   onPointerMove: (event: TouchPointerEvent) => void
   onPointerLeave: (event: TouchPointerIdentity) => void
   onPointerCancel: (event: TouchPointerIdentity) => void
-  /** Updates tap tracking for move/leave/cancel; returns true when the event is a cancel that should not forward hover. */
-  handleMoveEvent: (event: TouchPointerEvent & { type: string }) => boolean
   onPointerUp: (event: TouchPointerEvent) => boolean
   reset: () => void
 }
@@ -117,18 +115,6 @@ export function createRemoteBrowserTouchTapTracker(): RemoteBrowserTouchTapTrack
     onPointerMove,
     onPointerLeave,
     onPointerCancel,
-    handleMoveEvent(event) {
-      if (event.type === 'pointercancel') {
-        onPointerCancel(event)
-        return true
-      }
-      if (event.type === 'pointerleave') {
-        onPointerLeave(event)
-        return false
-      }
-      onPointerMove(event)
-      return false
-    },
     onPointerUp(event) {
       if (!isTouchLikePointerType(event.pointerType)) {
         return false
