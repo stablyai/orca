@@ -23,7 +23,7 @@ export function ActivityInboxViewSwitch({
   const labels: Record<ActivityInboxView, string> = {
     all: t('activityInbox.viewAll', 'All'),
     messages: t('activityInbox.viewMessages', 'Messages'),
-    chats: t('activityInbox.viewChats', 'Chats')
+    chats: t('activityInbox.viewNotifications', 'Notifications')
   }
   return (
     <div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-0.5 pb-1.5">

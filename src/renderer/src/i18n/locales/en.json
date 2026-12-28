@@ -36298,7 +36298,7 @@
     "messageFromAgent": "Agent",
     "viewAll": "All",
     "viewMessages": "Messages",
-    "viewChats": "Chats",
+    "viewNotifications": "Notifications",
     "view": "Show",
     "messagesReadFailed": "Couldn't read agent messages.",
     "archiveReadFailed": "Couldn't read the archive.",
