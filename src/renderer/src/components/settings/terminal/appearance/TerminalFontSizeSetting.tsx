@@ -7,14 +7,13 @@ import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { useTranslate } from '@/i18n/use-translate'
-import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
-
-const MIN_TERMINAL_FONT_SIZE = 10
-const MAX_TERMINAL_FONT_SIZE = 24
-
-function clampFontSize(value: number): number {
-  return clampNumber(value, MIN_TERMINAL_FONT_SIZE, MAX_TERMINAL_FONT_SIZE)
-}
+import {
+  clampTerminalFontSize,
+  hasPendingTerminalFontSizeDraft,
+  MAX_TERMINAL_FONT_SIZE,
+  MIN_TERMINAL_FONT_SIZE,
+  terminalFontSizeKeyAction
+} from './terminal-font-size-edit'
 
 export function TerminalFontSizeSetting({
   settings,
@@ -35,7 +34,7 @@ export function TerminalFontSizeSetting({
       return
     }
     const value = Number.parseInt(draft, 10)
-    const next = Number.isNaN(value) ? fontSize : clampFontSize(value)
+    const next = Number.isNaN(value) ? fontSize : clampTerminalFontSize(value)
     if (next !== fontSize) {
       updateSettings({ terminalFontSize: next })
     }
@@ -70,7 +69,7 @@ export function TerminalFontSizeSetting({
               variant="outline"
               size="icon-sm"
               onClick={() => {
-                updateSettings({ terminalFontSize: clampFontSize(fontSize - 1) })
+                updateSettings({ terminalFontSize: clampTerminalFontSize(fontSize - 1) })
               }}
               disabled={fontSize <= MIN_TERMINAL_FONT_SIZE}
               aria-label={t('settings.terminal.fontSize.decrease', 'Decrease font size')}
@@ -87,14 +86,22 @@ export function TerminalFontSizeSetting({
               onChange={(e) => {
                 setDraft(e.target.value)
                 const value = Number.parseInt(e.target.value, 10)
-                if (value === clampFontSize(value)) {
+                if (value === clampTerminalFontSize(value)) {
                   updateSettings({ terminalFontSize: value })
                 }
               }}
               onBlur={commitDraft}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') {
+                const action = terminalFontSizeKeyAction(
+                  e.key,
+                  hasPendingTerminalFontSizeDraft(draft, fontSize)
+                )
+                if (action === 'commit') {
                   commitDraft()
+                } else if (action === 'cancel') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setDraft(null)
                 }
               }}
               className="number-input-clean w-14 text-center tabular-nums"
@@ -103,7 +110,7 @@ export function TerminalFontSizeSetting({
               variant="outline"
               size="icon-sm"
               onClick={() => {
-                updateSettings({ terminalFontSize: clampFontSize(fontSize + 1) })
+                updateSettings({ terminalFontSize: clampTerminalFontSize(fontSize + 1) })
               }}
               disabled={fontSize >= MAX_TERMINAL_FONT_SIZE}
               aria-label={t('settings.terminal.fontSize.increase', 'Increase font size')}
