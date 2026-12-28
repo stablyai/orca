@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare package output and speed on two xterm revisions
+run-name: Compare package outputs and xterm build speed on Windows
 on:
   workflow_dispatch:
 
@@ -7,196 +7,6 @@ permissions:
   contents: read
 
 jobs:
-  compare:
-    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check all workspace packages on two CPUs
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
-    env:
-      ORCA_BACKGROUND_LAUNCH: '1'
-      GOMAXPROCS: '2'
-      RAYON_NUM_THREADS: '2'
-      UV_THREADPOOL_SIZE: '2'
-      ROLLDOWN_WORKER_THREADS: '2'
-      CARGO_BUILD_JOBS: '2'
-      ORCA_MOBILE_TYPECHECK_COMPILER: bun
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-          ref: 819df832b8b14c2a6c716b47fd155609dd071c4c
-          fetch-depth: 2
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          cache-pnpm-store: 'false'
-          native-runtime: none
-          node-version: '24'
-
-      - name: Build before and after the terminal edit and compare every output
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = 819df832b8b14c2a6c716b47fd155609dd071c4c
-          test "$(git rev-parse HEAD^)" = 1e324fc4954cc5d04241f07ce8750ed6101bf6b3
-          export PYTHONUTF8=1
-          export RUNDIR="$RUNNER_TEMP/bundles"
-          mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/edit.json" <<'PROBE'
-          "diff --git a/src/packages/xterm/src/common/buffer/BufferLine.ts b/src/packages/xterm/src/common/buffer/BufferLine.ts\nindex d86e49f6cf9..e8786c9949c 100644\n--- a/src/packages/xterm/src/common/buffer/BufferLine.ts\n+++ b/src/packages/xterm/src/common/buffer/BufferLine.ts\n@@ -877,7 +877,7 @@ export class BufferLine implements IBufferLine {\n         data.set(this._data);\n         this._data = data;\n       }\n-      for (let i = this.length; i < cols; ++i) {\n+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, this.length, cols, fillCellData) : this.length; i < cols; ++i) {\n         this.setCell(i, fillCellData);\n       }\n     } else if (this._compactChars !== null) {\ndiff --git a/src/packages/xterm/src/common/fast/LineCells.ts b/src/packages/xterm/src/common/fast/LineCells.ts\nindex bfbea3a0eaa..9800b01d878 100644\n--- a/src/packages/xterm/src/common/fast/LineCells.ts\n+++ b/src/packages/xterm/src/common/fast/LineCells.ts\n@@ -160,7 +160,7 @@ export function fillCells(line: BufferLine, from: number, to: number, cell: ICel\n     return from;\n   }\n   line._ensureUnpacked();\n-  fillPlainCells(line._data, from * 3, to * 3, content, cell.fg, bg);\n+  fillPlainCells(line._data, from * 3, to * 3, content | 0, cell.fg | 0, bg | 0);\n   return to;\n }\n \n"
-          PROBE
-          cat > "$RUNDIR/meter.py" <<'PROBE'
-          import json, os, resource, subprocess, sys, time
-          from pathlib import Path
-          def tree_pss(pid):
-              result=0
-              part={}
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      role=(p/'comm').read_text().strip()[:19]
-                      part[role]=part.get(role,0)+round(value/1024)
-                      result+=value
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024,part
-
-          import ctypes
-          # Capture esbuild CPU even if the client exits before its service is reaped.
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
-          t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              sample,by_role=tree_pss(proc.pid)
-              stamp=time.monotonic()-t
-              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
-              if by_role.get('esbuild'):
-                  esbuildSeconds+=stamp-lastTime
-                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
-              lastTime=stamp; lastPss=sample
-              if sample>peak:peak=sample;roles=by_role
-              try:
-                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
-              except (OSError,IndexError,ValueError):pass
-              time.sleep(.012)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
-          print(row,flush=True)
-          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
-          PROBE
-          cat > "$RUNDIR/outputs.mjs" <<'PROBE'
-          import {hash} from 'node:crypto'
-          import {join,resolve} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import fs from 'node:fs'
-          import assert from 'node:assert/strict'
-          const {PACKAGES,hashPackageInputs,isPackageBuildCurrent}=await import(pathToFileURL(resolve('config/scripts/workspace-package-build/build-workspace-packages.mjs')))
-          const manifest=[]
-          const stamps=[]
-          for(const entry of PACKAGES) {
-            const stamp=hashPackageInputs(resolve(entry.dir),entry)
-            assert(isPackageBuildCurrent(resolve(entry.dir),stamp,entry))
-            const name=join(entry.dir,'node_modules/.cache/orca-dist-stamp.json')
-            stamps.push([entry.name,stamp,fs.statSync(name).mtimeMs,hash('sha256',fs.readFileSync(name))])
-            for(const dir of entry.outputs){
-              const base=join(entry.dir,dir)
-              const entries=fs.readdirSync(base,{recursive:true,withFileTypes:true}).filter(e=>e.isFile())
-              assert(entries.length>0)
-              for(const e of entries){
-                const filename=join(e.parentPath,e.name)
-                manifest.push([filename,hash('sha256',fs.readFileSync(filename))])
-              }
-            }
-          }
-          manifest.sort(([a],[b])=>a.localeCompare(b))
-          fs.writeFileSync(process.argv[2]+'.tree',JSON.stringify(manifest))
-          fs.writeFileSync(process.argv[2]+'.stamps',JSON.stringify(stamps))
-          console.log('PASS verified outputs',manifest.length,hash('sha256',JSON.stringify(manifest)))
-          PROBE
-          cat > "$RUNDIR/report.py" <<'PROBE'
-          import json,os,statistics
-          from pathlib import Path
-          d=Path(os.environ['RUNDIR'])
-          rows=[json.loads(x)for x in (d/'metrics').read_text().splitlines()]
-          assert len(rows)==4
-          print('| Workload | Version | Wall s | CPU s | Peak MiB | MiB·s | Written MiB |')
-          for label in ('prior','edited','average'):
-           for k in ('original','shared'):
-            a=[r for r in rows if r['kind']==k and (label=='average'or r['label']==label)]
-            print('|',label,'|',k,'|',' | '.join(str(round(statistics.mean(r[f] for r in a),3))for f in ('wall','cpu','pss','memorySeconds','writes')),'|')
-          PROBE
-          cat > "$RUNDIR/paired.py" <<'PROBE'
-          from pathlib import Path
-          import json,os,shutil,subprocess as sp,sys,time,statistics
-          d=Path(__file__).parent
-          linux=sys.platform=='linux'
-          pnpm=shutil.which('pnpm.cmd' if os.name=='nt' else 'pnpm')
-          assert pnpm
-          x=Path('src/packages/xterm')
-          config=[str(x/'scripts'/name)for name in ('build-bundles.mjs','bundle-common-js.mjs','bundle-worker.mjs')]
-          edits=[str(x/'src/common'/name)for name in ('buffer/BufferLine.ts','fast/LineCells.ts')]
-          patch=json.loads((d/'edit.json').read_text())
-          def git(*args,**kwargs):
-           return sp.run(['git',*args],timeout=50,check=True,**kwargs)
-          def measure(kind,revision):
-           ref='HEAD^' if kind=='original' else 'HEAD'
-           git('restore','--source='+ref,'--staged','--worktree','--',str(x/'scripts'))
-           git('diff','--exit-code',ref,'--',*config)
-           git('restore','--source=HEAD','--worktree','--',*edits)
-           if revision=='prior':git('apply','-R','-',input=patch.encode('utf8'))
-           name=kind+'-'+revision
-           cache=d/('cache-'+name)
-           cache.mkdir()
-           env=dict(os.environ,XDG_CACHE_HOME=str(cache))
-           if os.name=='nt':env['LOCALAPPDATA']=str(cache)
-           args=[pnpm,'run','build:packages']
-           if linux:args=[sys.executable,d/'meter.py',kind,revision,*args]
-           print('Start',name,flush=True)
-           t=time.monotonic()
-           p=sp.run(args,env=env,timeout=211,stdout=sp.PIPE,stderr=sp.STDOUT)
-           elapsed=time.monotonic()-t
-           print(p.stdout.decode(errors='replace')[-(1700 if p.returncode else 540):])
-           p.check_returncode()
-           assert any((cache/'orca-xterm-build').iterdir()),'cache never populated'
-           print('PASS',kind,revision,'wall',round(elapsed,3),flush=True)
-           sp.run(['node',d/'outputs.mjs',d/name],check=True,timeout=48)
-           return elapsed,(d/(name+'.tree')).read_bytes()
-          rows={}
-          for kind,revision in [('original','prior'),('shared','prior'),('shared','edited'),('original','edited')]:
-           rows[kind,revision]=measure(kind,revision)
-          for revision in ['prior','edited']:
-           assert rows['original',revision][1]==rows['shared',revision][1],revision
-          assert rows['shared','prior'][1]!=rows['shared','edited'][1]
-          print('PASS all package bytes on both source revisions, including changed terminal outputs')
-          for kind in ['original','shared']:
-           print('Mean',kind,round(statistics.mean(rows[kind,k][0]for k in ('prior','edited')),3))
-          git('restore','--source=HEAD','--staged','--worktree','--',str(x/'scripts'))
-          git('diff','--exit-code','HEAD','--',*config,*edits)
-          if linux:sp.run([sys.executable,d/'report.py'],timeout=15,check=True)
-          PROBE
-
-          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 3
-
-          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          timeout 960s taskset -c "$cpus" python3 -u "$RUNDIR/paired.py"
-
   platform:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
     name: Check output bytes and xterm build speed on ${{ matrix.os }}
@@ -206,7 +16,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        os: [windows-2022, macos-15]
+        os: [windows-2022]
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       GOMAXPROCS: '2'
@@ -340,17 +150,21 @@ jobs:
           import json,os,shutil,subprocess as sp,sys,time,statistics
           d=Path(__file__).parent
           linux=sys.platform=='linux'
-          pnpm=shutil.which('pnpm.cmd' if os.name=='nt' else 'pnpm')
+          pnpm=shutil.which('pnpm.exe') or shutil.which('pnpm.cmd')
+          if not pnpm:
+           info=json.loads(sp.check_output(['node','--input-type=module','-e','import {resolvePnpmCliInvocation as cli} from "./config/scripts/tool-invocation/pnpm-cli-invocation.mjs"; console.log(JSON.stringify(cli()))'],text=True))
+           pnpm=info['command']
+          print('Using',Path(pnpm).name,flush=True)
           assert pnpm
           x=Path('src/packages/xterm')
-          config=[str(x/'scripts'/name)for name in ('build-bundles.mjs','bundle-common-js.mjs','bundle-worker.mjs')]
-          edits=[str(x/'src/common'/name)for name in ('buffer/BufferLine.ts','fast/LineCells.ts')]
+          config=[(x/'scripts'/name).as_posix()for name in ('build-bundles.mjs','bundle-common-js.mjs','bundle-worker.mjs')]
+          edits=[(x/'src/common'/name).as_posix()for name in ('buffer/BufferLine.ts','fast/LineCells.ts')]
           patch=json.loads((d/'edit.json').read_text())
           def git(*args,**kwargs):
            return sp.run(['git',*args],timeout=50,check=True,**kwargs)
           def measure(kind,revision):
            ref='HEAD^' if kind=='original' else 'HEAD'
-           git('restore','--source='+ref,'--staged','--worktree','--',str(x/'scripts'))
+           git('restore','--source='+ref,'--staged','--worktree','--',(x/'scripts').as_posix())
            git('diff','--exit-code',ref,'--',*config)
            git('restore','--source=HEAD','--worktree','--',*edits)
            if revision=='prior':git('apply','-R','-',input=patch.encode('utf8'))
@@ -380,7 +194,7 @@ jobs:
           print('PASS all package bytes on both source revisions, including changed terminal outputs')
           for kind in ['original','shared']:
            print('Mean',kind,round(statistics.mean(rows[kind,k][0]for k in ('prior','edited')),3))
-          git('restore','--source=HEAD','--staged','--worktree','--',str(x/'scripts'))
+          git('restore','--source=HEAD','--staged','--worktree','--',(x/'scripts').as_posix())
           git('diff','--exit-code','HEAD','--',*config,*edits)
           if linux:sp.run([sys.executable,d/'report.py'],timeout=15,check=True)
           PROBE
