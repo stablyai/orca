@@ -36,7 +36,7 @@ function isSecondQueryReply(
   const isQueryReply = stream.supportsQueryReplyInputFlag
     ? flaggedQueryReply
     : flaggedQueryReply || isTerminalQueryReply(text)
-  return isQueryReply && runtime.isHostPaneTerminalQueryOwner(stream.ptyId)
+  return isQueryReply && runtime.parts.views.isHostPaneTerminalQueryOwner(stream.ptyId)
 }
 
 export function handleMultiplexInputFrame(

@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { z } from 'zod'
-import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
-import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { sendRemoteRuntimeRequestOnOwnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-own-socket'
+import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { pairedRuntimeConnectionFromOffer } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { sendRemoteRuntimeRequestOnOwnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-own-socket'
 import { OrcaRuntimeService } from '../orca-runtime'
 import { defineMethod } from '../rpc/core'
 import { STATUS_METHODS } from '../rpc/methods/host-management/status'
@@ -67,7 +67,7 @@ it('never delivers a verified peer’s session-open request to its replacement',
       )
       return dispatch(...args)
     }
-    runtime.setAgentSenderPeerKey(() => server.getE2EEPublicKey())
+    runtime.parts.tabs.setAgentSenderPeerKey(() => server.getE2EEPublicKey())
     await server.start()
     cleanups.push(() => server.stop())
     return { server, frames }

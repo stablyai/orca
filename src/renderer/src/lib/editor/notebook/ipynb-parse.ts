@@ -15,6 +15,8 @@ export type IpynbOutputItem = {
   /** CSS pixels the output's metadata asks an image to draw at, e.g. half the pixels of a 2x figure. */
   width?: number
   height?: number
+  /** The background a transparent image was drawn for: `light` has dark text. */
+  needsBackground?: 'light' | 'dark'
 }
 
 export type IpynbCell = {
@@ -200,6 +202,8 @@ function parseDisplayItems(data: unknown, metadata: unknown): IpynbOutputItem[] 
   if (!isPlainRecord(data)) {
     return []
   }
+  const background = isPlainRecord(metadata) ? metadata.needs_background : undefined
+  const needsBackground = background === 'light' || background === 'dark' ? background : undefined
   return Object.entries(data)
     .map(([mime, value]): IpynbOutputItem => {
       const size = isPlainRecord(metadata) && mime.startsWith('image/') ? metadata[mime] : null
@@ -207,10 +211,11 @@ function parseDisplayItems(data: unknown, metadata: unknown): IpynbOutputItem[] 
         ? {
             mime,
             value,
+            needsBackground,
             width: imageDisplaySize(size.width),
             height: imageDisplaySize(size.height)
           }
-        : { mime, value }
+        : { mime, value, needsBackground }
     })
     .sort((a, b) => {
       const aIndex = DISPLAY_MIME_ORDER.indexOf(a.mime as (typeof DISPLAY_MIME_ORDER)[number])

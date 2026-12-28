@@ -1,8 +1,8 @@
 import {
   SERVER_UNSAVED_FILES_METHOD,
   type ServerUnsavedFilesResult
-} from '../../../../../shared/remote-runtime/host-catalog/server-unsaved-files'
-import { ServerUnsavedFilesParams } from '../../../../../shared/rpc-contract/host-management/server-unsaved-files-params'
+} from '#shared/remote-runtime/host-catalog/server-unsaved-files'
+import { ServerUnsavedFilesParams } from '#shared/rpc-contract/host-management/server-unsaved-files-params'
 import { defineMethod } from '../../core'
 
 export const SERVER_UNSAVED_FILES_METHODS = [

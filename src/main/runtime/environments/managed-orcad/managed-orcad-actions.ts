@@ -8,13 +8,13 @@ import { getManagedOrcadRuntimeStatus } from '../../../managed-server/lifecycle/
 import { recoverManagedOrcadEnvironment } from '../../../managed-server/lifecycle/orcad-managed-recovery'
 import { rollbackManagedOrcadEnvironment } from '../../../managed-server/lifecycle/orcad-managed-rollback'
 import { updateManagedOrcadEnvironment } from '../../../managed-server/lifecycle/orcad-runtime-maintenance'
-import { getOrcadSshDeployment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { getOrcadSshDeployment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import type {
   OrcadManagedRestartResult,
   OrcadManagedStaleLockReclaimRequest,
   OrcadManagedStaleLockReclaimResult
-} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { restartManagedOrcadEnvironment } from '../../../managed-server/lifecycle/orcad-managed-launch-session'
 import { forgetManagedOrcadAutomaticFailures } from '../../../managed-server/lifecycle/orcad-managed-loaded-state'
 import { runManagedOrcadStaleLockReclaim } from '../../../managed-server/lifecycle/orcad-managed-stale-lock-reclaim'
@@ -149,12 +149,21 @@ export async function reclaimManagedOrcadStaleLock(
   selector: string,
   request: OrcadManagedStaleLockReclaimRequest
 ): Promise<OrcadManagedStaleLockReclaimResult> {
-  const result = await runManagedOrcadStaleLockReclaim(options.getUserDataPath(), selector, request)
-  // Reconnect also replaces stale-lock feedback when no process had started.
-  if (result.status === 'reclaimed') {
-    await reconnectRestartedManagedOrcad(options, result.environmentId)
+  const reclaim = async (): Promise<OrcadManagedStaleLockReclaimResult> => {
+    const result = await runManagedOrcadStaleLockReclaim(
+      options.getUserDataPath(),
+      selector,
+      request
+    )
+    // Reconnect also replaces stale-lock feedback when no process had started.
+    if (result.status === 'reclaimed') {
+      await reconnectRestartedManagedOrcad(options, result.environmentId)
+    }
+    return result
   }
-  return result
+  return request.yes
+    ? asExplicitServerAction(options.getUserDataPath(), selector, reclaim)
+    : reclaim()
 }
 
 async function reconnectRestartedManagedOrcad(
@@ -171,7 +180,7 @@ async function reconnectRestartedManagedOrcad(
   }
 }
 
-/** A user's Update, Rollback, Recover or Restart is a Connect: it re-arms automatic starts and lifts a Disconnect. */
+/** A user's Update, Rollback, Recover, Restart or confirmed stale-lock reclaim is a Connect: it re-arms automatic starts and lifts a Disconnect. */
 async function asExplicitServerAction<T>(
   userDataPath: string,
   selector: string,
