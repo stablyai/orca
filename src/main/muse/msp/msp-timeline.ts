@@ -34,7 +34,7 @@ export type MuseMspTimelineCallbacks = {
   onCommandAccepted?: (commandId: string, turnId: string | undefined, at: number) => void
   onModelChanged?: (modelId: string) => void
   onEffortChanged?: (effort: string) => void
-  onApprovalModeChanged?: (mode: string) => void
+  onApprovalModeChanged?: (mode: string | undefined) => void
   onNameChanged?: (name: string) => void
   onSkillsChanged?: () => void
   onViewCursor?: (cursor: string) => void
@@ -382,9 +382,7 @@ export class MuseMspTimeline {
             ? record.approvalMode
             : record?.mode
       const mode = parseMspApprovalMode(raw)
-      if (mode) {
-        this.callbacks.onApprovalModeChanged?.(mode)
-      }
+      this.callbacks.onApprovalModeChanged?.(mode)
       return
     }
     if (method === 'session/nameChanged') {
