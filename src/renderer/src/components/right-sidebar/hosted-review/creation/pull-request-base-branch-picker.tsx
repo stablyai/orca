@@ -14,9 +14,6 @@ import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-ke
 import { hostedReviewBaseLabel } from '#shared/source-control/hosted-review/hosted-review-refs'
 import { PullRequestBranchName } from './pull-request-branch-name'
 
-// Below this the base-ref lookup does not run, so only the known branches are listed.
-const MIN_SEARCH_LENGTH = 2
-
 export type PullRequestBaseBranchPickerProps = {
   base: string
   setBase: (value: string) => void
@@ -50,9 +47,11 @@ export function PullRequestBaseBranchPicker({
   setBaseResults,
   baseSearchPending,
   baseSearchError,
+  boundary,
   disabled,
   invalid
 }: PullRequestBaseBranchPickerProps & {
+  boundary: Element | null
   disabled: boolean
   invalid: boolean
 }): React.JSX.Element {
@@ -64,11 +63,16 @@ export function PullRequestBaseBranchPicker({
     .filter(([label]) => label.toLowerCase().includes(query.toLowerCase()))
     .map(([, ref]) => ref)
   const branches = [...listBranches([...knownBranches, ...baseResults])]
-  const showNoResults =
-    branches.length === 0 &&
-    query.length >= MIN_SEARCH_LENGTH &&
-    !baseSearchPending &&
-    !baseSearchError
+  let status = baseSearchError
+  if (!status && query && branches.length === 0) {
+    status = baseSearchPending
+      ? t('auto.components.settings.BaseRefPicker.a4a9372eb2', 'Searching branches...')
+      : t(
+          'auto.components.right.sidebar.CreateHostedReviewBasePicker.5a9315b61a',
+          'No branches match “{{value0}}”. Press Enter to use it anyway.',
+          { value0: query }
+        )
+  }
 
   const changeOpen = (next: boolean): void => {
     setOpen(next)
@@ -97,7 +101,7 @@ export function PullRequestBaseBranchPicker({
       <PopoverTrigger asChild>
         <Button
           type="button"
-          variant="outline-disclosure"
+          variant="outline-disclosure-field"
           size="sidebar-field"
           disabled={disabled}
           aria-invalid={invalid || undefined}
@@ -110,11 +114,13 @@ export function PullRequestBaseBranchPicker({
           className="min-w-18 shrink justify-between"
         >
           <PullRequestBranchName name={baseLabel} />
-          <ChevronDown className="size-3.5 opacity-50" />
+          <ChevronDown className="-ml-0.5 size-3.5 opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent
         align="start"
+        collisionBoundary={boundary}
+        collisionPadding={{ left: 12, right: 12 }}
         className="w-80 max-w-(--radix-popover-content-available-width)"
       >
         <Command
@@ -129,14 +135,9 @@ export function PullRequestBaseBranchPicker({
             onValueChange={setBaseQuery}
             onKeyDown={handleEnter}
           />
-          {showNoResults || baseSearchError ? (
+          {status ? (
             <p role="status" className="p-2 text-[13px] text-muted-foreground wrap-anywhere">
-              {baseSearchError ??
-                t(
-                  'auto.components.right.sidebar.CreateHostedReviewBasePicker.5a9315b61a',
-                  'No branches match “{{value0}}”. Press Enter to use it anyway.',
-                  { value0: query }
-                )}
+              {status}
             </p>
           ) : null}
           <CommandList className="max-h-40">

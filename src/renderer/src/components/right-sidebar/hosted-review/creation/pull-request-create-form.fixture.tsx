@@ -1,5 +1,8 @@
 import { useState } from 'react'
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import {
+  defineFixture,
+  type ComponentFixture
+} from '../../../../component-fixtures/component-fixture'
 import { hostedReviewCreateFailureMessage } from '../provider-actions/hosted-review-create-failure-copy'
 import { PullRequestCreateForm, type PullRequestCreateFormProps } from './pull-request-create-form'
 
@@ -10,6 +13,12 @@ const PARENT_BASE = 'feature/settings-property-grid'
 const BRANCHES = ['main', 'develop', 'release/2.4', 'release/maintenance', PARENT_BASE]
 const BODY =
   '## ELI5\nThe pull request sidebar used to show a strip of buttons above everything else. Now each action lives next to the thing it changes: Merge sits in the header, reviewers and labels are rows you edit in place, and comments read as one compact activity list.'
+
+const IDLE = { baseSearchPending: false, generating: false, isCreating: false }
+const ENABLED = { generateDisabled: false, createBlocked: false }
+const NO_ERRORS = { baseSearchError: null, generateError: null, createError: null }
+const noop = (): void => {}
+const ACTIONS = { setBaseResults: noop, onGenerate: noop, onCancelGenerate: noop, onCreate: noop }
 
 function FormState({
   base: initialBase = 'main',
@@ -44,31 +53,43 @@ function FormState({
         baseQuery={baseQuery}
         setBaseQuery={setBaseQuery}
         baseResults={query.length < 2 ? [] : BRANCHES.filter((name) => name.includes(query))}
-        setBaseResults={() => {}}
-        baseSearchPending={false}
-        baseSearchError={null}
         aiGenerationEnabled
-        generating={false}
-        generateDisabled={false}
-        generateError={null}
-        createError={null}
-        isCreating={false}
         pushBeforeCreate
-        createBlocked={false}
-        onGenerate={() => {}}
-        onCancelGenerate={() => {}}
-        onCreate={() => {}}
+        {...IDLE}
+        {...ENABLED}
+        {...NO_ERRORS}
+        {...ACTIONS}
         {...props}
       />
     </div>
   )
 }
 
-const pushedForm = (): React.JSX.Element => (
-  <FormState pushBeforeCreate={false} onRefresh={() => {}} />
-)
-const stackableForm = (): React.JSX.Element => <FormState base={PARENT_BASE} />
-const generatingForm = (): React.JSX.Element => <FormState generating />
+const PUSHED = { pushBeforeCreate: false, onRefresh: () => {} }
+
+const formAt = (
+  width: number,
+  props: Partial<PullRequestCreateFormProps>,
+  interact?: ComponentFixture['interact']
+): ComponentFixture =>
+  defineFixture({
+    width: width + FRAME_PADDING,
+    render: () => <FormState {...props} />,
+    interact
+  })
+const at350 = formAt.bind(null, 350)
+
+// Against the window's right edge, where the real sidebar limits the list.
+const pickerAt = (width: number): ComponentFixture =>
+  defineFixture({
+    width: 1280,
+    render: () => (
+      <div className="-mr-4 ml-auto" style={{ width }}>
+        <FormState {...PUSHED} />
+      </div>
+    ),
+    interact: (frame) => frame.querySelector<HTMLElement>('[aria-haspopup="dialog"]')?.click()
+  })
 
 function openMenu(frame: HTMLElement): void {
   frame
@@ -76,69 +97,37 @@ function openMenu(frame: HTMLElement): void {
     ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
 }
 
-export const pushed220 = defineFixture({ width: 220 + FRAME_PADDING, render: pushedForm })
-export const pushed260 = defineFixture({ width: 260 + FRAME_PADDING, render: pushedForm })
-export const pushed350 = defineFixture({ width: 350 + FRAME_PADDING, render: pushedForm })
-export const pushed420 = defineFixture({ width: 420 + FRAME_PADDING, render: pushedForm })
-export const pushed800 = defineFixture({ width: 800 + FRAME_PADDING, render: pushedForm })
+export const pushed220 = formAt(220, PUSHED)
+export const pushed260 = formAt(260, PUSHED)
+export const pushed350 = formAt(350, PUSHED)
+export const pushed420 = formAt(420, PUSHED)
+export const pushed800 = formAt(800, PUSHED)
+export const stackable220 = formAt(220, { base: PARENT_BASE })
+export const stackable260 = formAt(260, { base: PARENT_BASE })
+export const stackable350 = formAt(350, { base: PARENT_BASE })
+export const stackable420 = formAt(420, { base: PARENT_BASE })
+export const stackable800 = formAt(800, { base: PARENT_BASE })
+export const generating220 = formAt(220, { generating: true })
+export const generating260 = formAt(260, { generating: true })
+export const generating350 = formAt(350, { generating: true })
+export const generating420 = formAt(420, { generating: true })
+export const generating800 = formAt(800, { generating: true })
 
-export const stackable220 = defineFixture({ width: 220 + FRAME_PADDING, render: stackableForm })
-export const stackable260 = defineFixture({ width: 260 + FRAME_PADDING, render: stackableForm })
-export const stackable350 = defineFixture({ width: 350 + FRAME_PADDING, render: stackableForm })
-export const stackable420 = defineFixture({ width: 420 + FRAME_PADDING, render: stackableForm })
-export const stackable800 = defineFixture({ width: 800 + FRAME_PADDING, render: stackableForm })
-
-export const generating220 = defineFixture({ width: 220 + FRAME_PADDING, render: generatingForm })
-export const generating260 = defineFixture({ width: 260 + FRAME_PADDING, render: generatingForm })
-export const generating350 = defineFixture({ width: 350 + FRAME_PADDING, render: generatingForm })
-export const generating420 = defineFixture({ width: 420 + FRAME_PADDING, render: generatingForm })
-export const generating800 = defineFixture({ width: 800 + FRAME_PADDING, render: generatingForm })
-
-export const creating = defineFixture({
-  width: 350 + FRAME_PADDING,
-  render: () => <FormState body={BODY} isCreating generateDisabled />
+export const creating = at350({ body: BODY, isCreating: true, generateDisabled: true })
+export const pushFailed = at350({
+  createError: 'Push failed. Check your connection and try again.'
 })
-
-export const pushFailed = defineFixture({
-  width: 350 + FRAME_PADDING,
-  render: () => <FormState createError="Push failed. Check your connection and try again." />
+export const createFailed = at350({
+  ...PUSHED,
+  createError: hostedReviewCreateFailureMessage('base_not_on_remote', 'github', PARENT_BASE)
 })
+export const sameBase = at350({ base: BRANCH })
+export const gitlabMenu = at350({ provider: 'gitlab' }, openMenu)
+export const noDrafts = at350({ provider: 'bitbucket' })
+export const createMenu = at350(PUSHED, openMenu)
 
-export const createFailed = defineFixture({
-  width: 350 + FRAME_PADDING,
-  render: () => (
-    <FormState
-      pushBeforeCreate={false}
-      onRefresh={() => {}}
-      createError={hostedReviewCreateFailureMessage('base_not_on_remote', 'github', PARENT_BASE)}
-    />
-  )
-})
-
-export const sameBase = defineFixture({
-  width: 350 + FRAME_PADDING,
-  render: () => <FormState base={BRANCH} />
-})
-
-export const gitlabMenu = defineFixture({
-  width: 350 + FRAME_PADDING,
-  render: () => <FormState provider="gitlab" />,
-  interact: openMenu
-})
-
-export const noDrafts = defineFixture({
-  width: 350 + FRAME_PADDING,
-  render: () => <FormState provider="bitbucket" />
-})
-
-export const createMenu = defineFixture({
-  width: 350 + FRAME_PADDING,
-  render: pushedForm,
-  interact: openMenu
-})
-
-export const basePicker = defineFixture({
-  width: 350 + FRAME_PADDING,
-  render: pushedForm,
-  interact: (frame) => frame.querySelector<HTMLElement>('[aria-haspopup="dialog"]')?.click()
-})
+export const basePicker220 = pickerAt(220)
+export const basePicker260 = pickerAt(260)
+export const basePicker = pickerAt(350)
+export const basePicker420 = pickerAt(420)
+export const basePicker800 = pickerAt(800)

@@ -71,6 +71,8 @@ const buttonVariants = cva(
         'ghost-muted-disclosure': `${mutedGhostButtonClasses} aria-expanded:bg-accent aria-expanded:text-accent-foreground`,
         // `outline` for a toggle that stays filled while its panel is open.
         'outline-disclosure': `${outlineButtonClasses} aria-expanded:bg-accent dark:aria-expanded:bg-accent`,
+        // `outline-disclosure` for a form field, whose dark border also turns red while invalid.
+        'outline-disclosure-field': `${outlineButtonClasses} aria-expanded:bg-accent dark:aria-expanded:bg-accent dark:aria-invalid:border-destructive`,
         // A row action over its hovered row's accent fill, where ghost's accent hover would not show.
         'ghost-on-accent': `text-accent-foreground hover:bg-foreground/10 ${disabledOnAccentButtonClasses}`,
         // `ghost-on-accent` at a clipped list's edge, where an outset ring would lose a side.
@@ -201,7 +203,7 @@ const buttonVariants = cva(
         // A launch-menu row's label segment, matching DropdownMenuItem's `launch` rows.
         'menu-launch': 'h-9 gap-2 px-2 text-[13px] leading-4',
         // 28px and 32px form controls in the Pull request sidebar, on its 13px text.
-        'sidebar-field': 'h-7 gap-1 rounded-md px-2 text-[13px] font-normal',
+        'sidebar-field': 'h-7 gap-1.5 rounded-md px-2 text-[13px] font-normal',
         'sidebar-action': 'h-8 gap-1.5 rounded-md px-3 text-[13px]',
         lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
         icon: 'size-9',

@@ -72,8 +72,9 @@ function GenerateButton({
   const button = (
     <Button
       type="button"
-      variant="outline"
+      variant="ghost-muted"
       size="sidebar-field"
+      className="-mr-2"
       disabled={disabled}
       onClick={generating ? onCancel : onGenerate}
       aria-label={label}
@@ -98,14 +99,24 @@ function GenerateButton({
     </Button>
   )
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {disabled ? <span className="inline-flex shrink-0">{button}</span> : button}
-      </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
-        {(disabled && disabledReason) || label}
-      </TooltipContent>
-    </Tooltip>
+    <div className="ml-auto flex shrink-0">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          {disabled ? <span className="inline-flex shrink-0">{button}</span> : button}
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {(disabled && disabledReason) || label}
+        </TooltipContent>
+      </Tooltip>
+      <span role="status" className="sr-only">
+        {generating
+          ? t(
+              'auto.components.right.sidebar.SourceControl.9484270f45',
+              'Generating title & description…'
+            )
+          : null}
+      </span>
+    </div>
   )
 }
 
@@ -117,6 +128,7 @@ function BranchRow({
   ...basePicker
 }: PullRequestBaseBranchPickerProps & {
   head: string
+  boundary: Element | null
   disabled: boolean
   sameBase: boolean
   reviewLabel: string
@@ -157,47 +169,6 @@ function BranchRow({
   )
 }
 
-function StackOption({
-  parentNumber,
-  stacked,
-  disabled,
-  onChange
-}: {
-  parentNumber: number
-  stacked: boolean
-  disabled: boolean
-  onChange: (stacked: boolean) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const stackId = useId()
-  return (
-    <div className="mt-4 flex items-start gap-1.5">
-      <Checkbox
-        id={stackId}
-        checked={stacked}
-        disabled={disabled}
-        onCheckedChange={(value) => onChange(value === true)}
-        className="mt-0.5"
-      />
-      <Label
-        htmlFor={stackId}
-        variant="sidebar-field"
-        className="min-w-0"
-        title={t(
-          'auto.components.right.sidebar.CreateHostedReviewComposerFields.ff81473a57',
-          "Creates a GitHub Stack or extends the parent's existing stack."
-        )}
-      >
-        {t(
-          'auto.components.right.sidebar.CreateHostedReviewComposerFields.90cabf6cfc',
-          'Stack this PR above #{{value0}}',
-          { value0: parentNumber }
-        )}
-      </Label>
-    </div>
-  )
-}
-
 export type PullRequestCreateFormProps = PullRequestBaseBranchPickerProps & {
   imageUpload?: GitHubImageIntake
   imageUploadPending?: boolean
@@ -221,6 +192,7 @@ export type PullRequestCreateFormProps = PullRequestBaseBranchPickerProps & {
   pushBeforeCreate: boolean
   /** Another Git operation on this branch blocks creating for now. */
   createBlocked: boolean
+  createBlockedReason?: string
   refreshing?: boolean
   onRefresh?: () => void
   onGenerate: () => void
@@ -250,6 +222,7 @@ export function PullRequestCreateForm({
   isCreating,
   pushBeforeCreate,
   createBlocked,
+  createBlockedReason,
   refreshing = false,
   onRefresh,
   onGenerate,
@@ -258,6 +231,8 @@ export function PullRequestCreateForm({
   ...basePicker
 }: PullRequestCreateFormProps): React.JSX.Element {
   const t = useTranslate()
+  const [form, setForm] = useState<HTMLDivElement | null>(null)
+  const stackId = useId()
   const titleId = useId()
   const descriptionId = useId()
   const descriptionRef = useRef<HTMLTextAreaElement>(null)
@@ -303,7 +278,7 @@ export function PullRequestCreateForm({
   }
 
   return (
-    <div className="@container px-3 py-4 text-[13px] leading-5 text-foreground">
+    <div ref={setForm} className="@container px-3 py-4 text-[13px] leading-5 text-foreground">
       <div className="flex h-7 items-center">
         <h2 className="min-w-0 truncate text-sm font-semibold">
           {t('auto.components.right.sidebar.SourceControl.e1970d327d', 'New {{value0}}', {
@@ -324,21 +299,20 @@ export function PullRequestCreateForm({
           </Button>
         ) : null}
         {aiGenerationEnabled ? (
-          <div className="ml-auto flex shrink-0">
-            <GenerateButton
-              generating={generating}
-              disabled={!generating && (generateDisabled || isCreating)}
-              disabledReason={generateDisabledReason}
-              onGenerate={onGenerate}
-              onCancel={onCancelGenerate}
-            />
-          </div>
+          <GenerateButton
+            generating={generating}
+            disabled={!generating && (generateDisabled || isCreating)}
+            disabledReason={generateDisabledReason}
+            onGenerate={onGenerate}
+            onCancel={onCancelGenerate}
+          />
         ) : null}
       </div>
 
       <BranchRow
         {...basePicker}
         head={head}
+        boundary={form}
         disabled={locked}
         sameBase={baseSameAsBranch}
         reviewLabel={copy.reviewLabel}
@@ -385,23 +359,33 @@ export function PullRequestCreateForm({
           )}
         />
         {generating ? <CreateHostedReviewFieldSkeleton variant="description" /> : null}
-        <span role="status" className="sr-only">
-          {generating
-            ? t(
-                'auto.components.right.sidebar.SourceControl.9484270f45',
-                'Generating title & description…'
-              )
-            : null}
-        </span>
       </div>
 
       {stackParent ? (
-        <StackOption
-          parentNumber={stackParent.number}
-          stacked={stacked}
-          disabled={locked}
-          onChange={(value) => setStackedKey(value ? stackKey : null)}
-        />
+        <div className="mt-4 flex items-start gap-2">
+          <Checkbox
+            id={stackId}
+            checked={stacked}
+            disabled={locked}
+            onCheckedChange={(value) => setStackedKey(value === true ? stackKey : null)}
+            className="mt-0.5"
+          />
+          <Label
+            htmlFor={stackId}
+            variant="sidebar-field"
+            className="min-w-0"
+            title={t(
+              'auto.components.right.sidebar.CreateHostedReviewComposerFields.ff81473a57',
+              "Creates a GitHub Stack or extends the parent's existing stack."
+            )}
+          >
+            {t(
+              'auto.components.right.sidebar.CreateHostedReviewComposerFields.90cabf6cfc',
+              'Stack this PR above #{{value0}}',
+              { value0: stackParent.number }
+            )}
+          </Label>
+        </div>
       ) : null}
 
       {generateError ? <CreateError>{generateError}</CreateError> : null}
@@ -417,7 +401,7 @@ export function PullRequestCreateForm({
           creating={creating}
           modeLocked={locked}
           disabled={locked || createBlocked || imageUploadPending || disabledReason !== undefined}
-          disabledReason={disabledReason}
+          disabledReason={disabledReason ?? (createBlocked ? createBlockedReason : undefined)}
           onCreate={() => onCreate(stacked)}
         />
       </div>
