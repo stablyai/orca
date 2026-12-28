@@ -1231,7 +1231,7 @@
       "bots": "Bots",
       "orchestration": "編排",
       "automations": "自動化",
-      "browserComputerUse": "瀏覽器與電腦操控",
+      "browserComputerUse": "瀏覽器與電腦控制",
       "skillsMcp": "技能與 MCP",
       "remoteHosts": "遠端主機",
       "mobile": "行動裝置",
@@ -11025,9 +11025,9 @@
           "removeFailed": "無法刪除設定檔「{{value0}}」。"
         },
         "BrowserUseComputerUseNotice": {
-          "79209b37b9": "電腦操控可控制本機應用程式，並使用現有瀏覽器工作階段。請安裝 Orca Computer Use 技能，並在 macOS 上授予隱私權限。",
+          "79209b37b9": "「電腦控制」可控制本機應用程式，並使用現有瀏覽器工作階段。請安裝 Orca Computer Use 技能，並在 macOS 上授予隱私權限。",
           "333984cf90": "使用現有的瀏覽器工作階段",
-          "9895ed44de": "開啟電腦使用"
+          "9895ed44de": "開啟電腦控制"
         },
         "BrowserUseEnableSwitch": {
           "ce4d6f80d8": "啟用代理程式使用瀏覽器"
@@ -11132,13 +11132,13 @@
           "45f8e22c2e": "開啟",
           "d95d1cfab8": "重新整理",
           "0c29da5805": "就緒",
-          "3383ea1aab": "無法重設電腦使用權限",
-          "f189f448a3": "重設電腦使用存取權限",
-          "5c45349665": "無法開啟電腦使用權限",
-          "7801ac08ec": "僅在 macOS 上需要電腦使用權限",
-          "740766c291": "電腦使用設定已完成",
+          "3383ea1aab": "無法重設電腦控制權限",
+          "f189f448a3": "已重設電腦控制存取權限",
+          "5c45349665": "無法開啟「電腦控制」權限設定",
+          "7801ac08ec": "僅在 macOS 上需要電腦控制權限",
+          "740766c291": "電腦控制設定已完成",
           "697005758f": "已開啟 macOS「隱私權與安全性」",
-          "2168fa5ab0": "無法載入電腦使用權限",
+          "2168fa5ab0": "無法載入電腦控制權限",
           "0c9a33f468": "擷取應用程式視窗，以便代理程式可以檢查視覺狀態。",
           "07bbe4c4cb": "截圖",
           "4d03dec2d0": "讀取應用程式介面樹並執行請求的操作。",
@@ -13369,7 +13369,7 @@
               "e27f8bafbf": "截圖",
               "26c1290d83": "螢幕錄製",
               "82f01c2d2c": "輔助使用",
-              "fefb452f5b": "電腦控制",
+              "fefb452f5b": "電腦控制 電腦操控",
               "9210db582b": "當你要求時，允許代理程式檢查螢幕截圖並操作本機應用程式。",
               "c3c3d70b5e": "電腦控制"
             }
@@ -14516,7 +14516,7 @@
             "c1794a43d7": "行高",
             "7fabc609fa": "字型粗細",
             "9d81f938fd": "打字時隱藏滑鼠",
-            "a5e5d2bca5": "顏色覆蓋",
+            "a5e5d2bca5": "顏色覆寫設定",
             "cfdaed8dae": "水平內距",
             "6e795fc619": "非作用中窗格不透明度",
             "bf8746544c": "管理工作階段",
@@ -15132,7 +15132,7 @@
           "localDescription": "手機必須連線至此 Wi‑Fi 或透過 Tailscale 連線。無需帳戶。",
           "retrying": "重試",
           "relayCell": "中繼單元",
-          "relaySignInDetail": "將這台電腦登入 Orca，並透過 Orca 的伺服器轉送手機連線。LAN 無需帳戶。"
+          "relaySignInDetail": "讓這台電腦登入 Orca，並透過 Orca 的伺服器轉送手機連線。區域網路無需帳戶。"
         },
         "MobilePairingSetupSection": {
           "title": "配對手機",
@@ -17072,8 +17072,8 @@
           "primarySelectionMiddleClickPaste": "中鍵貼上選取內容",
           "terminalBackgroundOpacity": "背景不透明度",
           "terminalBoldBrightColors": "粗體使用亮色",
-          "terminalColorOverrides": "色彩覆寫",
-          "terminalColorOverridesLight": "淺色色彩覆寫",
+          "terminalColorOverrides": "顏色覆寫設定",
+          "terminalColorOverridesLight": "淺色主題顏色覆寫設定",
           "terminalCursorBlink": "游標閃爍",
           "terminalCursorOpacity": "游標不透明度",
           "terminalCursorStyle": "游標樣式",
@@ -19220,17 +19220,17 @@
           "unavailableTitle": "這台電腦無法使用 Orca Relay。",
           "title": "無法建立 Relay 配對碼。",
           "retryingBody": "正在建立新的配對碼。透過遠端連線時，可能需要一些時間。",
-          "unavailableBody": "使用 LAN 透過 Tailscale 或相同的 Wi-Fi 進行配對。",
-          "body": "重試，或使用 LAN 透過 Tailscale 或相同的 Wi-Fi 進行配對。",
+          "unavailableBody": "使用區域網路透過 Tailscale 或相同的 Wi-Fi 進行配對。",
+          "body": "重試，或使用區域網路透過 Tailscale 或相同的 Wi-Fi 進行配對。",
           "useLan": "使用區域網路",
           "retrying": "正在重試…",
           "retry": "重試 Relay",
           "copyDiagnostics": "複製診斷",
           "reconnectTitle": "你的 Orca 帳戶工作階段已過期。",
-          "reconnectBody": "再次登入使用 Orca Relay，或使用 LAN 透過 Tailscale 或相同 Wi-Fi 進行配對。",
+          "reconnectBody": "再次登入使用 Orca Relay，或使用區域網路透過 Tailscale 或相同 Wi-Fi 進行配對。",
           "notEntitledTitle": "此 Orca 帳戶不包含 Orca Relay。",
-          "certificateBody": "Orca 無法驗證伺服器憑證。請嘗試其他網路，或選擇 LAN，透過 Tailscale 或相同的 Wi-Fi 進行配對。",
-          "rateLimitedBody": "Orca Relay 正忙。請等待一分鐘再重試，或使用 LAN 透過 Tailscale 或同一 Wi‑Fi 配對。",
+          "certificateBody": "Orca 無法驗證伺服器憑證。請嘗試其他網路，或選擇區域網路，透過 Tailscale 或相同的 Wi-Fi 進行配對。",
+          "rateLimitedBody": "Orca Relay 正忙。請等待一分鐘再重試，或使用區域網路透過 Tailscale 或同一 Wi‑Fi 配對。",
           "signInTitle": "Orca Relay 需要 Orca 帳戶。",
           "signInBody": "若要使用 Orca Relay，請到「設定 > Orca 帳戶」登入，或使用區域網路透過 Tailscale 或同一個 Wi‑Fi 配對。"
         },
