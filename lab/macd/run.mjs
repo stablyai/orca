@@ -258,8 +258,8 @@ function assets() {
   pack('not-jit', helper(NEW))
   return dir
 }
-async function bundleProof() {
-  const proof = join(LAB, 'proof.cjs')
+async function bundleProof(fixed = false) {
+  const proof = join(LAB, fixed ? 'proof-fixed.cjs' : 'proof.cjs')
   await build({
     entryPoints: [
       join(root, 'config/scripts/runtime-verification/macos-launchd-daemon/launchd-daemon-proof.ts')
@@ -268,6 +268,9 @@ async function bundleProof() {
     platform: 'node',
     format: 'cjs',
     external: ['electron'],
+    plugins: fixed
+      ? [{ name: 'fixed', setup: (b) => b.onLoad({ filter: /macos-daemon-launchd\.ts$/ }, (a) => ({ contents: readFileSync(a.path.replace('.ts', '.fixed.ts'), 'utf8'), resolveDir: join(a.path, '..'), loader: 'ts' })) }]
+      : [],
     outfile: proof,
     logLevel: 'error'
   })
@@ -372,6 +375,23 @@ if (what === 'identity') {
         say('  ', l)
       }
     }
+  } else if (what === 'slowctl') {
+    say(all('/usr/bin/clang', ['-O2', '-o', join(LAB, 'hold'), 'lab/macd/hold.c']) || 'hold built')
+    const rows = []
+    for (const fixed of [false, true]) {
+      process.env.FIXED = fixed ? '1' : '0'
+      const o = phase(fixed ? await bundleProof(true) : proof, 'slowctl')
+      for (const l of o.match(/^SLOW .*$/gm) ?? []) {
+        say(l)
+        rows.push(JSON.parse(l.slice(5)))
+      }
+    }
+    const after = rows.filter((r) => r.fixed)
+    const bad = (f) => after.filter(f).map((r) => `${r.what}, ${r.runtime} ${r.round}`).join('; ')
+    verdict(after.length === 30 && !bad((r) => r.failedMs || !r.terminal), 'fixed: every start gives a working terminal service', bad((r) => r.failedMs || !r.terminal))
+    verdict(after.length === 30 && !bad((r) => r.readyMs > 55_000), 'fixed: within 55 s, before the 60 s limit', `slowest ${Math.max(...after.map((r) => r.readyMs ?? 0))} ms`)
+    verdict(after.length === 30 && !bad((r) => r.daemons20sLater !== 1 || r.sameStillServes !== true), 'fixed: 20 s later exactly one daemon runs and the same terminal answers', bad((r) => r.daemons20sLater !== 1 || r.sameStillServes !== true))
+    verdict(!bad((r) => /never reaches/.test(r.what) && r.countedAgainstBun.length), 'fixed: a Bun that never ran is not counted as failed')
   } else if (what === 'cold') {
     for (let i = 0; i < 12; i++) {
       for (const r of i % 2 ? ['bun-jit', 'node'] : ['node', 'bun-jit']) {

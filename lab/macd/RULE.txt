@@ -90,3 +90,8 @@ STARTFAIL Added before any run, for one real Intel Mac on v1.4.325 whose termina
           with `launchctl bootstrap` held for 14 s, on Node and on Bun. ONE lost live terminal = told to the coordinator at once. Reported: every
           start failure with its log line, how long launchctl took, when a terminal works, and whether the next app start is normal. A held
           launchctl shows what follows from the timeout, never that the user's Mac had one.
+SLOWCTL   Added before any run, for the proposed fix (ask launchd after a launchctl timeout, instead of giving up). The real launcher under the
+          signed v1.4.326 app, macOS 15 Intel and Apple silicon, `launchctl bootstrap` stopped from outside for 14 s: before it reaches launchd,
+          after it did, and with launchd starting the job 1 s and 4 s after the limit. Before the fix one round each, only to compare; with
+          it three rounds each on Node and Bun. ALL of these or no-go: every start gives a working terminal within 55 s; 20 s later exactly
+          one daemon runs and it is the same one; a Bun that never ran is not counted as failed.

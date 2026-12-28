@@ -1,4 +1,5 @@
 // Runs inside a self-signed Orca.app stand-in and drives the real launcher; see run-launchd-daemon-proof.mjs.
+import { proveSlowLaunchctl } from './launchd-slow-launchctl-proof'
 import { getLastMacDaemonForkReason } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-fork-reason'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -268,7 +269,9 @@ async function endYoungDaemons(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  if (phase === 'moves') {
+  if (phase === 'slowctl') {
+    await proveSlowLaunchctl()
+  } else if (phase === 'moves') {
     await moveBunToBun()
   } else if (phase === 'tail') {
     await measureTail()
