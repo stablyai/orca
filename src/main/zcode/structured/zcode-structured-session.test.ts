@@ -209,7 +209,13 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
   it('passes SessionMcpTools bot identity env and loopback NO_PROXY into ZCode launch env', async () => {
     const dir = makeTempDir('orca-zcode-bot-env-')
     const tools = await SessionMcpTools.for(
-      { grant: async () => ({ origin: 'http://127.0.0.1:43210', token: 'bot-secret-token-123' }) },
+      {
+        grant: async () => ({
+          origin: 'http://127.0.0.1:43210',
+          token: 'bot-secret-token-123',
+          identity: 'bot-identity-123'
+        })
+      },
       { bot: { botId: 'bot-1', folder: dir }, agent: 'zcode' },
       { own: [{ name: 'relay-tool', url: 'https://example.test/mcp', credential: 'cred-1' }] }
     )
@@ -230,7 +236,7 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
       {}
     )
 
-    expect(resolved.env[BOT_TOOLS_TOKEN_ENV]).toBe('bot-secret-token-123')
+    expect(resolved.env[BOT_TOOLS_TOKEN_ENV]).toBe('bot-identity-123')
     expect(resolved.env.NO_PROXY).toContain('127.0.0.1')
     expect(resolved.env.no_proxy).toContain('127.0.0.1')
   })
