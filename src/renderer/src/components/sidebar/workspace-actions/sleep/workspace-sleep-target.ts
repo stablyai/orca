@@ -89,7 +89,8 @@ function copyTerminalHosts(
     kind: 'environment',
     environmentId
   }))
-  return own.length === 1 ? [{ kind: 'self' }, ...environments] : [...own, ...environments]
+  const localOnly = own.length === 1 && hosts.includes(LOCAL_EXECUTION_HOST_ID)
+  return localOnly ? [{ kind: 'self' }, ...environments] : [...own, ...environments]
 }
 
 /** Same-id copies share one entry: sleeping one sleeps the whole workspace. */
