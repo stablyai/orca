@@ -70,7 +70,13 @@ export const ORCHESTRATION_WORKER_MOVE_METHODS = [
     params: WorkerMoveParams,
     handler: async (declared, ctx) => {
       const params = { ...declared, from: declared.from ?? ownerMoveCaller(ctx, declared.dispatch) }
+      // A person, checked by ownerMoveCaller; a typed --from must coordinate the Run before anything changes.
+      const authorize = () =>
+        declared.from === undefined
+          ? undefined
+          : requireMoveCallerCoordinates(ctx, params.dispatch, declared.from)
       if (params.lost) {
+        authorize()
         await requireLostSource(ctx, params.dispatch)
         await takeOverStuckReplacement(ctx.runtime, params)
         return moveWorker(params, ctx, 'resuming')
@@ -80,11 +86,7 @@ export const ORCHESTRATION_WORKER_MOVE_METHODS = [
         await import('../../../../../orchestration/fleet-dashboard/queued-moves/queued-move-queue')
       return moveOrQueue(ctx.runtime, params, {
         run: () => moveWorker(params, ctx, 'moving'),
-        // A person, checked by ownerMoveCaller.
-        authorize: () =>
-          declared.from === undefined
-            ? undefined
-            : requireMoveCallerCoordinates(ctx, params.dispatch, declared.from),
+        authorize,
         startRunner: () => startQueuedMoveRunner(ctx.runtime)
       })
     }

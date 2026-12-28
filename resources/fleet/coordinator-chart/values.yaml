@@ -52,6 +52,7 @@ ha:
   # its term once it serves, and only then is it routed; joined hosts refuse a coordinator of an older term.
   # A takeover clears the new leader's userData, so HA requires extraEnv ORCA_SESSION_ARCHIVE_DIR on a volume every
   # replica mounts (extraVolumes): worker turns archived only locally would be lost.
+  # Saved Claude and Codex account logins live in userData and are not handed over: sign them in again after a takeover.
   enabled: false
   replicas: 2
   litestreamImage: litestream/litestream:0.5.18@sha256:513bff62a88fc0c86c73d27333c41c54c89fe890a7c32a551600adff9309b11b
