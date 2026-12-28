@@ -8,6 +8,8 @@ export type WslHookLaunch = {
   revision: number
   claudeProfileHome?: string
   hermesProfile?: string | null
+  /** A shell pin is only a selector. Null explicitly clears the selected account. */
+  codexHomePin?: string | null
   codexHomePath?: string | null
   codexHooksPrepared?: boolean
 }
@@ -45,7 +47,7 @@ function launchKey(launch: WslHookLaunch): string {
     launch.agent,
     launch.claudeProfileHome,
     launch.hermesProfile,
-    launch.codexHomePath
+    launch.codexHomePin === undefined ? launch.codexHomePath : [launch.codexHomePin]
   ])
 }
 

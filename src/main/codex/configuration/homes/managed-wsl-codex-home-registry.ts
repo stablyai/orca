@@ -1,6 +1,12 @@
-import { win32 as pathWin32 } from 'node:path'
-import { foldWslUncPathCaseInsensitiveParts, parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { posix, win32 as pathWin32 } from 'node:path'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import {
+  foldWslUncPathCaseInsensitiveParts,
+  parseWslUncPath,
+  toWindowsWslUncPath
+} from '#shared/file-access/wsl-paths'
 import { wslHookLaunchRevision } from '../../../agent-hooks/installation/agent-hook-launch-state'
+import { getWslManagedHomeIdentity } from '../../../codex-accounts/runtime-home/wsl/wsl-managed-accounts'
 
 type ManagedHome = { runtimeHomePath: string; revision: number }
 const managedHomesByDistro = new Map<string, Map<string, ManagedHome>>()
@@ -64,6 +70,32 @@ export function recordManagedWslCodexHome(distro: string, runtimeHomePath: strin
 
 export function clearManagedWslCodexHomes(): void {
   managedHomesByDistro.clear()
+}
+
+/** A fork may select another account, but only the guest and host settings supply write paths. */
+export function resolvePinnedWslCodexHome(
+  pin: string | null,
+  distro: string,
+  guestHome: string | undefined,
+  accounts: readonly CodexManagedAccount[] | undefined
+): string | null {
+  if (!guestHome) {
+    return null
+  }
+  const system = posix.join(guestHome, '.codex')
+  if (pin === null || pin === system) {
+    return toWindowsWslUncPath(system, distro)
+  }
+  if (!isAbsolutePosixPathWithoutDotSegments(pin)) {
+    return null
+  }
+  for (const account of accounts ?? []) {
+    const home = getWslManagedHomeIdentity(account)
+    if (home?.linuxHomePath === pin && distroKey(home.distro) === distroKey(distro)) {
+      return toWindowsWslUncPath(home.linuxHomePath, distro)
+    }
+  }
+  return null
 }
 
 // Older plain shells also ran preflight. Only a Codex terminal can register a home for it.

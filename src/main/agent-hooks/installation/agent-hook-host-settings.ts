@@ -106,6 +106,9 @@ function serverAgentHookFilter(settings: HookSettings): HookServerStartOptions['
 }
 
 export type PtyHookSelection = {
+  hookAgent?: TuiAgent
+  reuseOmpStatus?: boolean
+  existingOmpExtension?: string
   allowLocalHook?: (agent: TuiAgent) => boolean
 }
 
@@ -117,6 +120,7 @@ export function ptyHookSettings(
   const settings = agentHookHostSettings(getSettings?.(), isWsl)
   const target = launchAgent && normalizeAgentHookWriteTarget(launchAgent)
   const enabled = isAgentStatusHooksEnabled(settings)
+  const reuseOmpStatus = !launchAgent && isAgentStatusHooksEnabledForAgent(settings, 'omp')
   const allowLocalHook = (agent: TuiAgent) =>
     agent === target &&
     !!launchAgent &&
@@ -124,11 +128,14 @@ export function ptyHookSettings(
   return {
     settings,
     enabled,
+    reuseOmpStatus,
     claudeEnabled: allowLocalHook('claude'),
     options() {
       const current = agentHookHostSettings(getSettings?.(), isWsl)
       return {
         agentStatusHooksEnabled: enabled && isAgentStatusHooksEnabled(current),
+        hookAgent: launchAgent,
+        reuseOmpStatus: reuseOmpStatus && isAgentStatusHooksEnabledForAgent(current, 'omp'),
         allowLocalHook,
         disabledTuiAgents: current?.disabledTuiAgents
       }

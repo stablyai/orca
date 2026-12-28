@@ -75,7 +75,7 @@ export function configureLocalPtyProvider(args: {
       ctx?.launchAgent,
       ctx?.command,
       baseEnv,
-      ctx?.shellPath,
+      ctx?.isWsl ? 'wsl.exe' : ctx?.shellPath,
       getSettings
     )
     const hookAgent = hookLaunch?.agent
@@ -87,7 +87,7 @@ export function configureLocalPtyProvider(args: {
       ctx?.codexHomePathOverride
         ? ctx.codexHomePathOverride.value
         : ((await getSelectedCodexHomePath?.(codexSelectionTarget, baseEnv, {
-            launchesCodex: hookAgent === 'codex',
+            launchesCodex: hookAgent === 'codex' && hookLaunch?.codexHome === undefined,
             onWslHooksInstalled: (home) => {
               installedCodexHome = home
             }
@@ -96,7 +96,8 @@ export function configureLocalPtyProvider(args: {
     const skipCodexHomeEnv = ctx?.isWsl === true && !selectedCodexHomePath
     const hooks = ptyHookSettings(getSettings, isWsl, hookAgent)
     const ptySettings = hooks.settings
-    await inheritOmpLaunchEnvironment(baseEnv, {
+    const existingOmpExtension = await inheritOmpLaunchEnvironment(baseEnv, {
+      reuseOmpStatus: hooks.reuseOmpStatus,
       shellPath: ctx?.shellPath,
       explicitEnv: ctx?.explicitEnv,
       isWsl: ctx?.isWsl,
@@ -112,6 +113,7 @@ export function configureLocalPtyProvider(args: {
         distro: ctx?.wslDistro,
         claudeProfileHome: baseEnv[CLAUDE_INJECTED_CONFIG_DIR_ENV],
         hermesProfile: hookLaunch?.hermesProfile,
+        codexHomePin: hookLaunch?.codexHome,
         codexHomePath: selectedCodexHomePath,
         installedCodexHome,
         launchAgent: hookAgent
@@ -157,6 +159,7 @@ export function configureLocalPtyProvider(args: {
       shellPath: ctx?.shellPath,
       isWsl: ctx?.isWsl,
       wslDistro: ctx?.wslDistro ?? null,
+      existingOmpExtension,
       ...hooks.options(),
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       claudeSideloadRefused,

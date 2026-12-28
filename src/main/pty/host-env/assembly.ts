@@ -82,16 +82,20 @@ export function buildPtyHostEnv(
     ...opts,
     launchCommand: command
   })
-  ensureMuseManagedHooksForPty(museConfigHome, opts)
+  // A command-only pane needs the plugin without inheriting the launch plan's account or Git policy.
+  const hookOptions =
+    opts.hookAgent && !opts.launchAgent ? { ...opts, launchAgent: opts.hookAgent } : opts
+  ensureMuseManagedHooksForPty(museConfigHome, hookOptions)
   const claudeAllowed = allowLocalHook?.('claude')
   const viewOptions = claudeAllowed ? opts : { ...opts, agentStatusHooksEnabled: false }
   claude.applyClaudeAgentViewEnv(baseEnv, viewOptions)
-  const piAgentKind = isPiCompatibleAgentType(opts.launchAgent)
-    ? opts.launchAgent
-    : opts.launchAgent === undefined
+  const piAgentKind = isPiCompatibleAgentType(hookOptions.launchAgent)
+    ? hookOptions.launchAgent
+    : hookOptions.launchAgent === undefined
       ? detectExplicitPiAgentKindFromCommand(command)
       : null
   const hasLaunchCommand = Boolean(command?.trim())
+  const reuseOmpStatus = opts.reuseOmpStatus && !opts.launchAgent && !hasLaunchCommand
 
   // Unattended agents must fail instead of waiting on OS credential prompts.
   applyTerminalGitCredentialPromptGuard(baseEnv, {
@@ -112,7 +116,7 @@ export function buildPtyHostEnv(
       ? resolvePiAgentSourceDir(baseEnv, 'prime-agent')
       : resolveScopedPiAgentSourceDir(baseEnv, 'prime-agent')
 
-  const openCodeAgent = applyOpenCodeStatusPluginEnv(id, baseEnv, openCode, opts)
+  const openCodeAgent = applyOpenCodeStatusPluginEnv(id, baseEnv, openCode, hookOptions)
   // Older builds redirected MIMOCODE_HOME; a nested pane must not inherit that overlay.
   restoreOrStripOverlayEnv(baseEnv, {
     primary: 'MIMOCODE_HOME',
@@ -129,7 +133,7 @@ export function buildPtyHostEnv(
   if (
     !opts.isWsl &&
     opts.agentStatusHooksEnabled &&
-    (opts.launchAgent === 'mimo-code' || isMimoLaunchCommand(command))
+    (hookOptions.launchAgent === 'mimo-code' || isMimoLaunchCommand(command))
   ) {
     mimoCodeHookService.carryOverLegacyAuth({ ...process.env, ...baseEnv })
     const overlay = allowLocalHook?.('mimo-code')
@@ -217,6 +221,9 @@ export function buildPtyHostEnv(
       // Keep guarded OMP launches supplied with a fresh config even when its
       // managed status extension is disabled.
       Object.assign(baseEnv, piTitlebarExtensionService.buildFreshOmpEnv())
+      if (reuseOmpStatus && !opts.isWsl && opts.existingOmpExtension) {
+        baseEnv.ORCA_OMP_STATUS_EXTENSION = opts.existingOmpExtension
+      }
     }
 
     if (
@@ -256,7 +263,7 @@ export function buildPtyHostEnv(
       if (guestPiDir) {
         baseEnv.ORCA_PI_SOURCE_AGENT_DIR = guestPiDir
       }
-    } else if (piAgentKind === 'omp' && allowLocalHook?.('omp')) {
+    } else if (reuseOmpStatus || (piAgentKind === 'omp' && allowLocalHook?.('omp'))) {
       const guestOmpExtension = wslHookRelay.getGuestAgentPath(distro, 'omp')
       if (guestOmpExtension) {
         baseEnv.ORCA_OMP_STATUS_EXTENSION = guestOmpExtension

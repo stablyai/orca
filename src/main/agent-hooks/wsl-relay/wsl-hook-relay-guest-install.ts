@@ -14,6 +14,7 @@ import type { installRemoteManagedAgentHooks } from '../installation/remote-mana
 import { requestGuestOpenCodeOverlayDir } from './wsl-guest-plugin-install'
 import { installWslGuestHooks } from './wsl-hook-fs-adapter'
 import { getClaudeWslProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { resolvePinnedWslCodexHome } from '../../codex/configuration/homes/managed-wsl-codex-home-registry'
 import type { WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
 import { wslHookRelayStateKey } from './wsl-hook-relay-state-key'
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
@@ -29,6 +30,21 @@ type GuestInstallDeps = {
   warn: (message: string) => void
 }
 
+function launchCodexHome(
+  launch: WslHookLaunch,
+  state: WslRelayDistroState,
+  settings: ManagedHookDetectionSettings
+) {
+  return launch.codexHomePin === undefined
+    ? launch.codexHomePath
+    : resolvePinnedWslCodexHome(
+        launch.codexHomePin,
+        state.distro,
+        state.guestHome,
+        settings?.codexManagedAccounts
+      )
+}
+
 export function installWslHooksForLaunch(
   deps: GuestInstallDeps,
   state: WslRelayDistroState,
@@ -36,11 +52,12 @@ export function installWslHooksForLaunch(
   onOutcome?: (outcome: WslHookInstallProps) => void
 ): Promise<void> {
   const { agent } = launch
+  const settings = deps.managedHookSettings()
+  const codexHomePath = agent === 'codex' ? launchCodexHome(launch, state, settings) : undefined
   // The relay retries a skipped or failed WSL home preparation, never a successful one.
-  if (agent === 'codex' && (launch.codexHooksPrepared || !launch.codexHomePath)) {
+  if (agent === 'codex' && (launch.codexHooksPrepared || !codexHomePath)) {
     return Promise.resolve()
   }
-  const settings = deps.managedHookSettings()
   if (!isCurrentWslHookLaunch(launch) || !isAgentStatusHooksEnabledForAgent(settings, agent)) {
     state.recentInstalls?.delete(agent)
     return Promise.resolve()
@@ -49,7 +66,7 @@ export function installWslHooksForLaunch(
     JSON.stringify([
       agent,
       launch.revision,
-      agent === 'codex' ? launch.codexHomePath : null,
+      codexHomePath,
       agent === 'claude' ? launch.claudeProfileHome : null,
       agent === 'hermes' ? launch.hermesProfile : null,
       current?.agentCmdOverrides?.[agent],
@@ -78,7 +95,7 @@ export function installWslHooksForLaunch(
       const installed = await installGuestAgent(
         { ...deps, managedHookSettings },
         state,
-        launch,
+        launch.codexHomePin === undefined ? launch : { ...launch, codexHomePath },
         onOutcome
       )
       // Hermes can change its active profile or delete it between launches.
@@ -112,11 +129,17 @@ async function installGuestAgent(
   if (!mux || !guestHome || mux.isDisposed()) {
     return false
   }
-  const shouldContinue = () =>
-    state.mux === mux &&
-    !mux.isDisposed() &&
-    isCurrentWslHookLaunch(launch) &&
-    isAgentStatusHooksEnabledForAgent(deps.managedHookSettings(), agent)
+  const shouldContinue = () => {
+    if (state.mux !== mux || mux.isDisposed() || !isCurrentWslHookLaunch(launch)) {
+      return false
+    }
+    const settings = deps.managedHookSettings()
+    return (
+      isAgentStatusHooksEnabledForAgent(settings, agent) &&
+      (launch.codexHomePin === undefined ||
+        launchCodexHome(launch, state, settings) === codexHomePath)
+    )
+  }
   if (!shouldContinue()) {
     return false
   }

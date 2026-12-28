@@ -25,6 +25,10 @@ const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
     ),
   opencode: OPEN_CODE_TOOLS,
   opencode2: OPEN_CODE_TOOLS,
+  'mimo-code':
+    'acp agent auth console db debug export generate github import llm-server mcp models plug plugin pr providers run serve session stats uninstall upgrade'.split(
+      ' '
+    ),
   pi: 'auth config install list mcp remove uninstall update'.split(' '),
   omp: [
     ...OMP_SUBCOMMANDS,
@@ -70,6 +74,7 @@ const COMMAND_VALUE_OPTIONS: Partial<Record<TuiAgent, readonly string[]>> = {
   claude: ['--resume', '-r', '--worktree', '-w'],
   opencode: OPEN_CODE_VALUES,
   opencode2: OPEN_CODE_VALUES,
+  'mimo-code': OPEN_CODE_VALUES,
   omp: OMP_LAUNCH_VALUE_OPTIONS,
   copilot: ['--model', '--agent', '--resume'],
   pi: ['--mode'],
@@ -168,9 +173,11 @@ const NON_INTERACTIVE_FLAGS: Partial<Record<TuiAgent, readonly string[]>> = {
     '--environment'
   ],
   openclaude: ['-v'],
+  codex: ['-v'],
   hermes: ['-z', '--oneshot', '-Q', '--quiet', '--safe-mode', '--ignore-user-config'],
   opencode: ['-v', '--completions'],
   opencode2: ['-v', '--completions'],
+  'mimo-code': ['-v'],
   kiro: ['--no-interactive', '--list-sessions', '-l', '--sessions', '--delete-session', '-d'],
   amp: ['-x', '--execute'],
   grok: ['-v', '-p', '--single', '--prompt-file', '--prompt-json'],

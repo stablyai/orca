@@ -33,6 +33,7 @@ import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-
 import { resolveLocalWindowsAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { CODEX_NATIVE_BASENAME } from '../../codex/structured/launch/codex-cli-static-wrappers'
+import { resolveLaunchCommandPaneAgent } from '../../runtime/terminal/launch/runtime-agent-launch-resolution'
 import { isHookStartupQuitting, pendingAgentHookBirthProof } from './agent-hook-birth-proof'
 import { captureAgentHookLaunch } from './agent-hook-launch-state'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
@@ -172,7 +173,7 @@ function codexHomeOverride(tokens: string[], end: number, home?: string | null) 
 }
 
 function resolveHookInvocation(
-  planned: TuiAgent,
+  planned: TuiAgent | undefined,
   startup: string,
   env: NodeJS.ProcessEnv | undefined,
   shellPath?: string
@@ -190,7 +191,7 @@ function resolveHookInvocation(
       ? unwrapHermesStartupQuery(launch)
       : undefined
   const invocation =
-    planned === 'omp' && isFreshOmpLaunchCommand(launch)
+    (!planned || planned === 'omp') && isFreshOmpLaunchCommand(launch)
       ? launch
       : foregroundAgentCommand(
           extractAgentLaunchCommand(query ?? unwrapCodexStartupImageCommand(launch)),
@@ -199,20 +200,16 @@ function resolveHookInvocation(
   return { invocation, codexHome }
 }
 
-/** Only an agent pane requests hooks. A plain shell can run arbitrary commands, including CLI probes. */
+/** An explicit terminal create/split command can start an agent without a host launch plan. */
 export function terminalHookLaunch(
-  planned: TuiAgent | undefined,
+  launchAgent: TuiAgent | undefined,
   command: string | undefined,
   env: NodeJS.ProcessEnv | undefined,
   shellPath?: string,
   getSettings?: () => LaunchHookSettings
 ): { agent: TuiAgent; hermesProfile?: string | null; codexHome?: string | null } | undefined {
-  const target = planned && normalizeAgentHookWriteTarget(planned)
-  if (!target || !planned) {
-    return undefined
-  }
   const startup = (
-    isSequencedAgentStartup(command, env)
+    launchAgent && isSequencedAgentStartup(command, env)
       ? env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
       : command
   )?.trim()
@@ -220,7 +217,12 @@ export function terminalHookLaunch(
   if (!startup) {
     return undefined
   }
-  const { invocation, codexHome } = resolveHookInvocation(planned, startup, env, shellPath)
+  const { invocation, codexHome } = resolveHookInvocation(launchAgent, startup, env, shellPath)
+  const planned = launchAgent ?? resolveLaunchCommandPaneAgent(invocation)
+  const target = planned && normalizeAgentHookWriteTarget(planned)
+  if (!planned || !target) {
+    return undefined
+  }
   const tokens = tokenizeCommandLine(invocation)
   const programIndex = envProgramIndex(tokens)
   let words = agentInvocationTokens(tokens, programIndex)

@@ -11,11 +11,33 @@ import {
 import { readHookTrustEntries } from '../../trust/toml/config-toml-trust'
 import {
   clearManagedWslCodexHomes,
-  recordManagedWslCodexHome
+  recordManagedWslCodexHome,
+  resolvePinnedWslCodexHome
 } from '../../configuration/homes/managed-wsl-codex-home-registry'
 import { refreshWslRuntimeUserHooks } from './codex-hook-wsl-runtime'
 import type { CodexWslRuntimeHookInstallPlan } from './codex-wsl-hook-install-plan'
 import { resolveManagedWslCodexShellPreflightTarget } from './managed-wsl-home-shell-preflight'
+
+it('limits WSL fork pins to the guest default or an exact account path in the same distro', () => {
+  const guest = '/home/dev/.local/share/orca/codex-accounts/Work/home'
+  const host = String.raw`\\wsl.localhost\Ubuntu\home\dev\.local\share\orca\codex-accounts\Work\home`
+  const account = {
+    id: 'work',
+    email: 'work@example.invalid',
+    managedHomePath: host,
+    createdAt: 1,
+    updatedAt: 1,
+    lastAuthenticatedAt: 1
+  }
+  const resolve = (pin: string | null, distro = 'Ubuntu') =>
+    resolvePinnedWslCodexHome(pin, distro, '/home/dev', [account])
+  expect(resolve(guest)).toBe(host)
+  expect(resolve(guest, 'Debian')).toBeNull()
+  expect(resolve(guest.toLowerCase())).toBeNull()
+  expect(resolve('/home/dev/unmanaged')).toBeNull()
+  expect(resolvePinnedWslCodexHome(guest, 'Ubuntu', '/home/dev', [])).toBeNull()
+  expect(resolve(null)).toBe(String.raw`\\wsl.localhost\Ubuntu\home\dev\.codex`)
+})
 
 it('rejects a retained WSL shell’s Codex preflight outside the launched account and distro', () => {
   const guest = '/home/dev/.local/share/orca/codex-accounts/Work/home'

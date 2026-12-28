@@ -13,6 +13,7 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
   distro: string | null | undefined
   claudeProfileHome?: string
   hermesProfile?: string | null
+  codexHomePin?: string | null
   codexHomePath?: string | null
   installedCodexHome?: string
   launchAgent?: TuiAgent
@@ -57,11 +58,14 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
           ...(agent === 'hermes' && { hermesProfile: args.hermesProfile }),
           ...(agent === 'claude' &&
             args.claudeProfileHome && { claudeProfileHome: args.claudeProfileHome }),
-          ...(agent === 'codex' && {
-            codexHomePath: args.codexHomePath,
-            codexHooksPrepared:
-              !!args.installedCodexHome && args.installedCodexHome === args.codexHomePath
-          })
+          ...(agent === 'codex' &&
+            (args.codexHomePin !== undefined
+              ? { codexHomePin: args.codexHomePin }
+              : {
+                  codexHomePath: args.codexHomePath,
+                  codexHooksPrepared:
+                    !!args.installedCodexHome && args.installedCodexHome === args.codexHomePath
+                }))
         })
         .then(() =>
           Boolean(

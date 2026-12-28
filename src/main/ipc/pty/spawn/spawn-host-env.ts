@@ -116,7 +116,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
           args.launchAgent,
           args.command,
           args.env,
-          args.shellOverride,
+          isWsl ? 'wsl.exe' : args.shellOverride,
           deps.getSettings
         )
   const agent = hookLaunch?.agent
@@ -164,7 +164,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
   // A fork can pin its own CODEX_HOME or clear both home variables to use the system account.
   let pin: string | null | undefined
-  if (!isWsl && hookAgent === 'codex' && !args.resumeProviderSession) {
+  if (hookAgent === 'codex' && !args.resumeProviderSession) {
     pin = hookLaunch?.codexHome
     if (pin === undefined && CODEX_HOME_ENV_KEYS.every((key) => args.envToDelete?.includes(key))) {
       pin = null
@@ -273,6 +273,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       distro: wslDistro,
       claudeProfileHome: baseEnv?.[CLAUDE_INJECTED_CONFIG_DIR_ENV],
       hermesProfile: hookLaunch?.hermesProfile,
+      codexHomePin: pin,
       codexHomePath: selectedCodexHomePath,
       installedCodexHome,
       launchAgent: hookAgent
@@ -284,7 +285,12 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   // Preserve caller environment for reused renderer/split requests.
   const env = createPtyHostBaseEnv(baseEnv, isWsl)
   try {
-    await inheritOmpLaunchEnvironment(env, { isWsl, launchAgent: args.launchAgent, launchCommand })
+    const existingOmpExtension = await inheritOmpLaunchEnvironment(env, {
+      isWsl,
+      launchAgent: args.launchAgent,
+      launchCommand,
+      reuseOmpStatus: hooks.reuseOmpStatus
+    })
     const { enabled: agentStatusHooksEnabled, claudeEnabled } = hooks
     const [wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] = await Promise.all([
       isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
@@ -312,6 +318,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       shellPath: args.shellOverride,
       isWsl,
       wslDistro,
+      existingOmpExtension,
       ...hooks.options(),
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       claudeSideloadRefused,

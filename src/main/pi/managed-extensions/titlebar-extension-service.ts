@@ -1,7 +1,8 @@
 import { materializeOmpFreshConfig } from '../../../shared/agent-launch/startup/omp-fresh-config'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { lstat, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { createHash } from 'node:crypto'
 import {
@@ -168,6 +169,30 @@ export class PiTitlebarExtensionService {
     return {
       ORCA_OMP_FRESH_CONFIG: materializeOmpFreshConfig(this.ompFallbackDir())
     }
+  }
+
+  /** A typed OMP launch needs --extension. Bare shells may reuse a current copy, never repair it. */
+  async existingOmpStatusExtension(existingAgentDir?: string, configDirName?: string) {
+    const agentDir = existingAgentDir || getDefaultPiAgentDir('omp', configDirName)
+    for (const dir of [join(agentDir, 'extensions'), this.ompFallbackDir()]) {
+      if (!isAbsolute(dir) || dir.startsWith('\\\\')) {
+        continue
+      }
+      const path = join(dir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
+      try {
+        const info = await lstat(path)
+        if (!info.isFile()) {
+          continue
+        }
+        const source = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource('omp'))
+        if (info.size === Buffer.byteLength(source) && (await readFile(path, 'utf8')) === source) {
+          return path
+        }
+      } catch {
+        // Missing or unreadable copies wait for an explicit launch.
+      }
+    }
+    return undefined
   }
 
   buildPtyEnv(
