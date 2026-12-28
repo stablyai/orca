@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { AcpRpcError } from './acp-errors'
 import type { AcpJsonRpcMessage } from './acp-rpc-envelope'
 import type { AcpPeerHandlers } from './acp-json-rpc-peer'
@@ -106,7 +107,7 @@ export class AcpIncomingRequests {
             ? new AcpRpcError(-32800, 'Request cancelled')
             : error instanceof AcpRpcError
               ? error
-              : new AcpRpcError(-32603, error instanceof Error ? error.message : String(error))
+              : new AcpRpcError(-32603, errorMessage(error))
         )
       })
       .finally(() => {

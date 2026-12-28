@@ -1,3 +1,4 @@
+import { isThreadHomeRequestOrGroup } from '../../../../../shared/folder-workspaces/thread-home'
 import type { RuntimeTerminalCreate } from '../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -5,7 +6,10 @@ import type { AgentLaunchWorkspaceFactory } from '../../../../agent-launch/agent
 import type { RpcContext } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
-import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
+import {
+  toAgentLaunchPreferences,
+  toTerminalSessionOptionValues
+} from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
 
 type FolderWorkspaceCreateParams = Extract<
   AgentLaunchParams['target'],
@@ -31,8 +35,14 @@ export function agentLaunchFolderWorkspaceCreator(
   }) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: AgentLaunch validated this payload before selecting its create factory.
     const params = create as FolderWorkspaceCreateParams
+    if (context.clientKind === 'mobile' && isThreadHomeRequestOrGroup(params.projectGroupId)) {
+      throw new Error('folder_workspace_project_group_not_found')
+    }
     let startupTerminalCreation: RuntimeTerminalCreate | undefined
     let promptRodeLaunchCommand = false
+    const startupSessionOptions = startupAgent
+      ? toTerminalSessionOptionValues(options, startupAgent)
+      : undefined
     const result = await context.runtime.createFolderWorkspace({
       ...params,
       signal: context.signal,
@@ -48,6 +58,7 @@ export function agentLaunchFolderWorkspaceCreator(
       startupLaunchPreferences: startupAgent
         ? toAgentLaunchPreferences(options, startupAgent)
         : undefined,
+      ...(startupSessionOptions ? { startupSessionOptions } : {}),
       startupAccountEnv: accountEnv ? { ...accountEnv } : undefined,
       onWorkspaceCreated,
       onStartupTerminalCreated: (terminal) => {

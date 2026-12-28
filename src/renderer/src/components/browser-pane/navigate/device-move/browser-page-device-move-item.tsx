@@ -8,7 +8,6 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import { runtimeHostsPagesOnThisDesktop } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import {
   moveBrowserPageAcrossDevices,

@@ -45,7 +45,7 @@ class TrackedPendingWorktreeRemovals extends WorktreeRemovalReservations {
   }
 }
 
-class TrackedFailedWorktreeRemovals extends Map<string, WorktreeRemovalRecord> {
+class TrackedFailedWorktreeRemovals extends WorktreeRemovalReservations {
   override set(id: string, record: WorktreeRemovalRecord): this {
     super.set(id, record)
     markTableDirty()
@@ -73,7 +73,7 @@ export const recordedWorktreeRemovals = new WeakSet<WorktreeRemovalRecord>()
 export const pendingWorktreeRemovals: WorktreeRemovalReservations =
   new TrackedPendingWorktreeRemovals()
 // Failed leftovers stay visible until gone/replaced or their repo is removed; never retry without a request.
-export const failedWorktreeRemovals: Map<string, WorktreeRemovalRecord> =
+export const failedWorktreeRemovals: WorktreeRemovalReservations =
   new TrackedFailedWorktreeRemovals()
 // In-flight listings retain completed records only until their stale Git read is projected.
 export const finishedWorktreeRemovals = new WeakSet<WorktreeRemovalRecord>()
@@ -145,6 +145,19 @@ export async function worktreeCheckoutExists(worktreePath: string): Promise<bool
 
 export function hasPendingWorktreeRemovals(): boolean {
   return pendingWorktreeRemovals.size > 0
+}
+
+/** A later retry sees an unregistered folder and cannot rediscover the detached branch Git saved. */
+export async function recordWorktreeDetachedBranch(
+  worktreeId: string,
+  branch: WorktreeRemovalRecord['preservedBranch']
+): Promise<void> {
+  const pending = pendingWorktreeRemovals.get(worktreeId)
+  if (pending && branch) {
+    pending.preservedBranch = branch
+    markTableDirty()
+    await persistWorktreeRemovalRecords()
+  }
 }
 
 /** Record the moved-aside trash path on the active removal before recursive deletion begins. */

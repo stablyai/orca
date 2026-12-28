@@ -102,6 +102,7 @@ const REASON_WORDS = {
     workerTaskOpen: causeWords('workerTaskOpen', 'wait', 'waitForWorkerTask'),
     messagesUnsettled: causeWords('messagesUnsettled', 'actFirst', 'settleEarlierMessage'),
     queueTooLarge: causeWords('queueTooLarge', 'actFirst', 'shrinkQueue'),
+    usageLimitReached: { fact: 'usageLimitReached', action: 'wait' },
     // The rewind control words its own refusals; anywhere else says only that it did not happen.
     rewindRefused: codeWords('hostFinding'),
     rewindUnconfirmed: codeWords('hostFinding'),
@@ -119,6 +120,7 @@ const REASON_WORDS = {
     savedConversationMissing: { fact: 'savedConversationMissing', action: 'goElsewhere' },
     claudeBackgroundSessionOwned: { fact: 'claudeBackgroundSessionOwned', action: 'actFirst' },
     notSignedIn: { fact: 'notSignedIn', action: 'actFirst' },
+    antigravityAuthUnreachable: { fact: 'antigravityAuthUnreachable', action: 'retry' },
     cliMissing: { fact: 'cliMissing', action: 'actFirst' },
     historyTooLarge: { fact: 'historyTooLarge', action: 'goElsewhere' },
     managedAccountEnvOverride: { fact: 'managedAccountEnvOverride', action: 'actFirst' },
@@ -138,6 +140,7 @@ const REASON_WORDS = {
     launchPreparationFailed: { fact: 'launchPreparationFailed', action: 'retry' },
     conversationOpenInTerminal: { fact: 'conversationOpenInTerminal', action: 'actFirst' },
     conversationOpenElsewhere: { fact: 'conversationOpenElsewhere', action: 'actFirst' },
+    conversationHeldByOrcaServer: { fact: 'conversationHeldByOrcaServer', action: 'actFirst' },
     attachFailed: codeWords('retry')
   },
   agent_session_ownership_unknown: {

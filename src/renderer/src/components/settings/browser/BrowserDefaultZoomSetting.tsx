@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import {
   BROWSER_PAGE_ZOOM_LEVELS,
   browserPageZoomLevelToPercent,
@@ -19,6 +20,7 @@ export function BrowserDefaultZoomSetting({
   onChange
 }: BrowserDefaultZoomSettingProps): React.JSX.Element {
   const t = useTranslate()
+  const zoomId = useId()
   const selectedZoomLevel = normalizeBrowserPageZoomLevel(value)
 
   return (
@@ -29,10 +31,10 @@ export function BrowserDefaultZoomSetting({
         "Zoom for sites you haven't zoomed."
       )}
       keywords={getBrowserPaneSettingKeywords('defaultZoom')}
-      className="flex items-center justify-between gap-4 py-3"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
     >
-      <div className="space-y-0.5">
-        <Label>
+      <div className="min-w-0 grow basis-44 space-y-0.5">
+        <Label htmlFor={zoomId}>
           {t('auto.components.settings.BrowserDefaultZoomSetting.f3d989184e', 'Default zoom')}
         </Label>
         <p className="text-xs text-muted-foreground">
@@ -43,7 +45,7 @@ export function BrowserDefaultZoomSetting({
         </p>
       </div>
       <Select value={String(selectedZoomLevel)} onValueChange={(next) => onChange(Number(next))}>
-        <SelectTrigger className="h-7 w-28 text-xs">
+        <SelectTrigger id={zoomId} size="sm" className="w-28">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

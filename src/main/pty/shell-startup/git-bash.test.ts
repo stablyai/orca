@@ -1,51 +1,83 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as FsPromises from 'node:fs/promises'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  DeferredLocalPtyLaunchPlan,
+  createLocalPtyLaunchPlan
+} from '../../providers/local-pty/local-pty-launch-plan'
 import {
   isGitBashAvailableAsync,
-  isGitForWindowsBashLauncherPath,
+  isGitForWindowsBashLauncherPathAsync,
   isGitForWindowsBashPath,
+  readCachedGitBashAvailability,
+  refreshGitBashAvailabilityAsync,
   resolveEffectiveWindowsTerminalShellAsync,
-  resolveGitBashPath,
-  setGitBashAvailabilityCacheForTests
+  resolveGitBashPathAsync,
+  seedDefaultGitBashAvailability,
+  setGitBashAvailabilityCacheForTests,
+  warmGitBashAvailabilityCache
 } from './git-bash'
+
+function fsError(code: string): NodeJS.ErrnoException {
+  return Object.assign(new Error(code), { code })
+}
+
+const accessMock = vi.hoisted(() => ({
+  handler: async (_path: string): Promise<void> => {
+    throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+  }
+}))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  return {
+    ...actual,
+    access: vi.fn((path: Parameters<typeof actual.access>[0]) => accessMock.handler(String(path)))
+  }
+})
 
 const SCOOP = 'C:\\Users\\me\\scoop'
 const SCOOP_BASH = `${SCOOP}\\apps\\git\\current\\bin\\bash.exe`
+const DEFAULT_BASH = 'C:\\Program Files\\Git\\bin\\bash.exe'
+const WINDOWS_ENV_KEYS = [
+  'ProgramFiles',
+  'PROGRAMFILES',
+  'ProgramW6432',
+  'PROGRAMW6432',
+  'ProgramFiles(x86)',
+  'PROGRAMFILES(X86)',
+  'LOCALAPPDATA',
+  'LocalAppData',
+  'GIT_INSTALL_ROOT',
+  'Path',
+  'PATH'
+] as const
+
+function stubWindowsEnv(programFiles = 'C:\\Program Files'): void {
+  for (const key of WINDOWS_ENV_KEYS) {
+    vi.stubEnv(key, key === 'ProgramFiles' || key === 'PROGRAMFILES' ? programFiles : '')
+  }
+}
 
 describe('Scoop Git Bash', () => {
-  it('resolves the real launcher from the shims PATH entry, never the shim', () => {
-    const exists = (path: string): boolean =>
-      path === SCOOP_BASH || path === `${SCOOP}\\shims\\bash.exe`
-    expect(
-      resolveGitBashPath({ platform: 'win32', env: { PATH: `${SCOOP}\\shims` }, exists })
-    ).toBe(SCOOP_BASH)
-  })
-
-  it.each([`${SCOOP}\\apps\\git\\2.47.1`, 'D:\\Tools\\apps\\git\\current'])(
-    'resolves and accepts GIT_INSTALL_ROOT %s under any Scoop root',
-    (gitInstallRoot) => {
-      const bash = `${gitInstallRoot}\\bin\\bash.exe`
-      expect(
-        resolveGitBashPath({
-          platform: 'win32',
-          env: { GIT_INSTALL_ROOT: gitInstallRoot },
-          exists: (path) => path === bash
-        })
-      ).toBe(bash)
-      expect(isGitForWindowsBashLauncherPath(bash, { exists: () => false })).toBe(true)
-    }
-  )
-
-  it('treats Scoop Git as Git Bash while still refusing MSYS2 bash', () => {
+  it('treats Scoop Git as Git Bash while still refusing MSYS2 bash', async () => {
     expect(isGitForWindowsBashPath(`${SCOOP}\\apps\\git\\2.47.1\\usr\\bin\\bash.exe`)).toBe(true)
     expect(isGitForWindowsBashPath('C:\\msys64\\usr\\bin\\bash.exe')).toBe(false)
     expect(
-      isGitForWindowsBashLauncherPath('C:\\apps\\git\\usr\\bin\\bash.exe', { exists: () => false })
+      await isGitForWindowsBashLauncherPathAsync('C:\\apps\\git\\usr\\bin\\bash.exe', {
+        pathExists: async () => false
+      })
     ).toBe(false)
   })
 })
 
-describe('Git Bash async availability cache', () => {
+describe('Git Bash async discovery and cache', () => {
   const originalPlatform = process.platform
+
+  beforeEach(() => {
+    accessMock.handler = async () => {
+      throw fsError('ENOENT')
+    }
+  })
 
   afterEach(() => {
     Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
@@ -53,27 +85,61 @@ describe('Git Bash async availability cache', () => {
     vi.unstubAllEnvs()
   })
 
-  it('reuses the warm availability cache for default async probes instead of re-walking disk', async () => {
+  it('never launches a cached Git Bash that was removed or moved', async () => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-    // Empty search roots ensure an uncached disk walk returns false on every OS, including Windows.
-    for (const key of [
-      'ProgramFiles',
-      'PROGRAMFILES',
-      'ProgramW6432',
-      'PROGRAMW6432',
-      'ProgramFiles(x86)',
-      'PROGRAMFILES(X86)',
-      'LOCALAPPDATA',
-      'LocalAppData',
-      'GIT_INSTALL_ROOT',
-      'Path',
-      'PATH'
-    ]) {
-      vi.stubEnv(key, '')
+    stubWindowsEnv()
+    const existing = new Set<string>()
+    accessMock.handler = async (path) => {
+      if (!existing.has(path)) {
+        throw fsError('ENOENT')
+      }
     }
-    setGitBashAvailabilityCacheForTests(true)
 
+    seedDefaultGitBashAvailability(DEFAULT_BASH)
+    const plan = createLocalPtyLaunchPlan(
+      { cols: 80, rows: 24, shellOverride: 'git-bash' },
+      () => ({})
+    )
+    expect(plan).toBeInstanceOf(DeferredLocalPtyLaunchPlan)
+    if (plan instanceof DeferredLocalPtyLaunchPlan) {
+      expect(plan.finish(await plan.pending).shellPath).not.toMatch(/bash/i)
+    }
+
+    seedDefaultGitBashAvailability(DEFAULT_BASH)
+    expect(await resolveEffectiveWindowsTerminalShellAsync('git-bash')).toBe('powershell.exe')
+    expect(readCachedGitBashAvailability()).toBe(false)
+
+    seedDefaultGitBashAvailability(DEFAULT_BASH)
+    vi.stubEnv('GIT_INSTALL_ROOT', `${SCOOP}\\apps\\git\\current`)
+    existing.add(SCOOP_BASH)
+    expect(await resolveGitBashPathAsync()).toBe(SCOOP_BASH)
+  })
+
+  it('prevents a slow stale warm probe from overwriting a newer fresh refresh', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    stubWindowsEnv()
+    let releaseStaleProbe!: () => void
+    const staleGate = new Promise<void>((resolve) => {
+      releaseStaleProbe = resolve
+    })
+    let installed = false
+    accessMock.handler = async (path) => {
+      if (!installed) {
+        await staleGate
+        throw fsError('ENOENT')
+      }
+      if (path !== DEFAULT_BASH) {
+        throw fsError('ENOENT')
+      }
+    }
+
+    const staleWarm = warmGitBashAvailabilityCache()
+    installed = true
+    expect(await refreshGitBashAvailabilityAsync()).toBe(true)
+
+    releaseStaleProbe()
+    expect(await staleWarm).toBe(false)
+    expect(await resolveGitBashPathAsync()).toBe(DEFAULT_BASH)
     expect(await isGitBashAvailableAsync()).toBe(true)
-    expect(await resolveEffectiveWindowsTerminalShellAsync('git-bash')).toBe('git-bash')
   })
 })

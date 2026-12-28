@@ -35,6 +35,8 @@ export type FleetDurableWorker = {
   pendingQuestionId?: string | null
   pendingApproval?: boolean
   terminationReason?: 'operator_close' | 'signaled' | 'exited' | 'unknown' | null
+  /** Its start failed while creating its workspace, with no leftover recorded. */
+  neverAttached?: boolean
   outcome?: FleetWorkerOutcome
   resource: {
     id: string
@@ -80,6 +82,8 @@ export type FleetLiveness =
         | 'unsupervised_settled'
         /** Settled, and its terminal now runs a follow-up that has not released it. */
         | 'handed_on'
+        /** Its start failed before it had a terminal, so no status can ever arrive. */
+        | 'never_attached'
       observedAt?: number
       /** What the host could not verify, when it said. */
       detail?: string
@@ -94,7 +98,7 @@ export type FleetModelWait = { since: number; toolReturnedAt?: number }
 export type FleetSessionObservation =
   /** `activity` is the session's own status row: its turn state and when it last changed. */
   | { status: 'live'; activity?: FleetAgentStatusEvidence }
-  | { status: 'exited'; canResume?: true; evictedIdle?: true }
+  | { status: 'exited'; canResume?: true; evictedIdle?: true; exitedAt?: number }
   | { status: 'unverifiable'; detail: string }
 
 export type FleetResourceProjection =

@@ -140,7 +140,8 @@ const discoveredModel = z.object({
   supportsFastMode: z.boolean().optional(),
   isDefault: z.boolean().optional(),
   contextWindowTokens: z.number().optional(),
-  resolvedModel: z.string().optional()
+  resolvedModel: z.string().optional(),
+  hidden: z.boolean().optional()
 })
 
 const discoveryResult = z.union([
@@ -204,8 +205,9 @@ export function useMobileNativeChatModelDiscovery(args: {
   hostId: string
   worktreeId: string
   enabled: boolean
+  eager: boolean
 }): { models: CatalogModel[] | null; demand: () => void } {
-  const { client, agent, hostId, worktreeId, enabled } = args
+  const { client, agent, hostId, worktreeId, enabled, eager } = args
   const discoveryAgent = agent ? optionCatalogAgent(agent) : null
   const scope = JSON.stringify([hostId, worktreeId, discoveryAgent])
   const subscribe = useCallback(
@@ -231,7 +233,9 @@ export function useMobileNativeChatModelDiscovery(args: {
     )
   }, [client, discoveryAgent, enabled, scope, worktreeId])
   useEffect(() => {
-    demand()
-  }, [demand])
+    if (eager) {
+      demand()
+    }
+  }, [demand, eager])
   return { models: cachedModels, demand }
 }

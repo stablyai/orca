@@ -17,7 +17,8 @@ import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
 } from '../../../shared/worktree/host-qualified-identity'
-import { isRecordedWslMovedRepo } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { mayBeWslMovedRepo } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { isWslMoveProjectSessionFrozen } from '../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { pruneUnreferencedWorktreeIdentityMeta } from '../loading-store/worktree-metadata/worktree-identity-metadata'
 
 export function pruneWorktreeStateForRepo(
@@ -26,6 +27,14 @@ export function pruneWorktreeStateForRepo(
   hostId: ExecutionHostId | null,
   pruneMobileClientTabSelections: (matchesWorktreeId: (worktreeId: string) => boolean) => void
 ): void {
+  // A moved repo's id names its host's live workspaces and its kept chats' metadata; this
+  // desktop's removal (or one the record can't prove unmoved) leaves all of them for the sweep.
+  if (
+    (hostId === null || hostId === LOCAL_EXECUTION_HOST_ID) &&
+    (mayBeWslMovedRepo(id) || isWslMoveProjectSessionFrozen({ repoId: id }))
+  ) {
+    return
+  }
   const prefix = `${id}::`
   // Capture host stamps before deletion or later checks could misclassify SSH rows as local.
   const hostMembership = new Map<string, boolean>()
@@ -105,15 +114,14 @@ export function pruneWorktreeStateForRepo(
   // Host-scoped removal preserves sibling sessions; only full removal may clear all partitions.
   const pruneLegacyLocalSession = hostId === null || hostId === LOCAL_EXECUTION_HOST_ID
   const pruneAllHostPartitions = hostId === null
-  // A moved repo's local chats stay even when the journal cannot prove the move (fail closed).
-  if (pruneLegacyLocalSession && !isRecordedWslMovedRepo(id)) {
+  if (pruneLegacyLocalSession) {
     state.workspaceSession = removeWorkspaceSessionOwners(
       state.workspaceSession,
       withoutWslMoveFrozenOwners(ownerKeysToPrune)
     )!
   }
   if (state.workspaceSessionsByHostId) {
-    let nextByHost = state.workspaceSessionsByHostId
+    let nextByHost: Partial<Record<string, WorkspaceSessionState>> = state.workspaceSessionsByHostId
     for (const [partitionHostId, session] of Object.entries(state.workspaceSessionsByHostId)) {
       if (!pruneAllHostPartitions && partitionHostId !== hostId) {
         continue

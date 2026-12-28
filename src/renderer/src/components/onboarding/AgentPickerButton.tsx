@@ -52,7 +52,9 @@ export function AgentPickerButton({
         <AgentIcon agent={agent.id} size={16} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-foreground">{agent.label}</span>
+        <span className="block wrap-anywhere text-sm font-medium text-foreground">
+          {agent.label}
+        </span>
         {detail ? (
           <span className="mt-0.5 flex min-w-0 items-center gap-1 truncate text-[11px] text-muted-foreground [&_svg]:size-3 [&_svg]:shrink-0">
             {detail}

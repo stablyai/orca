@@ -1,5 +1,4 @@
 import { createContext } from 'react'
-import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import {
   requestVirtualizedScrollAnchorRecord,
   supersedeVirtualizedScrollAnchorRestore
@@ -22,6 +21,7 @@ import {
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { Translate } from '@/i18n/use-translate'
 import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
+import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/workspaces/bot-homes'
 
 export const WORKTREE_CONTEXT_MENU_SCOPE_ATTR = 'data-worktree-context-menu-scope'
 export const WORKTREE_NATIVE_CONTEXT_MENU_ATTR = 'data-worktree-native-context-menu'
@@ -33,27 +33,7 @@ const DELETE_POSITION_RESTORE_STABLE_FRAMES = 6
 // Keep the closing picker mounted through its PopoverContent exit animation.
 export const PARENT_PICKER_EXIT_ANIMATION_MS = 200
 
-// Closed menus reuse empty identities so teardown map churn cannot wake their subscriptions.
-export const EMPTY_TABS_BY_WORKTREE: AppState['tabsByWorktree'] = {}
-export const EMPTY_PTY_IDS_BY_TAB_ID: AppState['ptyIdsByTabId'] = {}
-export const EMPTY_BROWSER_TABS_BY_WORKTREE: AppState['browserTabsByWorktree'] = {}
-export const EMPTY_UNIFIED_TABS_BY_WORKTREE: AppState['unifiedTabsByWorktree'] = {}
-export const EMPTY_AGENT_STATUS_BY_PANE_KEY: AppState['agentStatusByPaneKey'] =
-  acceptedAgentStatuses()
-export const EMPTY_STRUCTURED_CHAT_SLEPT_AT: AppState['structuredChatSleptAtByPaneKey'] = {}
-export const EMPTY_DELETE_STATE_BY_WORKTREE_ID: AppState['deleteStateByWorktreeId'] = {}
-export const EMPTY_WORKTREE_LINEAGE_BY_ID: AppState['worktreeLineageById'] = {}
-export const EMPTY_WORKSPACE_LINEAGE_BY_CHILD_KEY: AppState['workspaceLineageByChildKey'] = {}
-export const EMPTY_CROSS_STORE_LINEAGE_BY_STORE_KEY: AppState['crossStoreLineageByStoreKey'] = {}
 export const EMPTY_CYCLIC_LINEAGE_IDS: ReadonlySet<string> = new Set()
-export const EMPTY_WORKTREES: readonly Worktree[] = []
-export const EMPTY_WORKTREE_MAP: ReadonlyMap<string, Worktree> = new Map()
-export const EMPTY_REPO_MAP: ReadonlyMap<string, Repo> = new Map()
-
-// Return the shared empty reference while closed; open menus read current maps.
-export function selectMenuScopedMap<T>(menuOpen: boolean, live: T, empty: T): T {
-  return menuOpen ? live : empty
-}
 
 // Reveal Developer on Option/Alt at right-click; altKey works across macOS, Windows and Linux.
 export function shouldRevealWorktreeDeveloperMenu(args: {
@@ -78,7 +58,7 @@ export function hasWorktreeParentLink(
     (storeKey !== undefined &&
       crossStoreLineageByStoreKey?.[storeKey]?.[worktreeWorkspaceKey(worktree.id)]) ||
     // A workspace listed under an agent by durable botOwner alone still offers Move to Project.
-    matchBotOwner?.(worktree)
+    (!isTopLevelBotWorkspace(worktree) && matchBotOwner?.(worktree))
   )
 }
 
@@ -110,7 +90,7 @@ export function isOwnedWorktreeContextMenuPortal(
   if (scope?.getAttribute(WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR) !== scopeId) {
     return false
   }
-  const row = closestContextMenuElement(target, '.agent-disclosure-row')
+  const row = closestContextMenuElement(target, '[data-workspace-agent-row]')
   return row !== null && scope.contains(row)
 }
 

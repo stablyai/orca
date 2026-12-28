@@ -38,14 +38,20 @@ export const sha = (s: string) => createHash('sha256').update(s).digest('base64u
 export const b64url = (b: Uint8Array) => Buffer.from(b).toString('base64url')
 export async function waitFor(cond: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms
-  while (Date.now() < end && !cond()) { await sleep(25) }
+  while (Date.now() < end && !cond()) {
+    await sleep(25)
+  }
   return cond()
 }
 
 export const box = nacl.box.keyPair()
 export const host = {
   relayHostId: createHash('sha256').update(box.publicKey).digest('base64url').slice(0, 16),
-  keypair: { publicKey: box.publicKey, secretKey: box.secretKey, publicKeyB64: Buffer.from(box.publicKey).toString('base64') }
+  keypair: {
+    publicKey: box.publicKey,
+    secretKey: box.secretKey,
+    publicKeyB64: Buffer.from(box.publicKey).toString('base64')
+  }
 }
 
 let userKey: KeyLike
@@ -57,7 +63,11 @@ export function setKeys(user: KeyLike, admin: KeyLike): void {
 }
 
 export async function mint(): Promise<string> {
-  return new SignJWT({ purpose: 'host-control', prof: `prof-${USER}`, relayHostId: host.relayHostId })
+  return new SignJWT({
+    purpose: 'host-control',
+    prof: `prof-${USER}`,
+    relayHostId: host.relayHostId
+  })
     .setProtectedHeader({ alg: 'ES256', kid: 'spike' })
     .setSubject(USER)
     .setIssuer(ISSUER)
@@ -91,13 +101,18 @@ export async function heartbeat(): Promise<void> {
     })
   })
     .then(async (r) => {
-      if (!r.ok) { console.log(`heartbeat ${r.status} ${await r.text()}`) }
+      if (!r.ok) {
+        console.log(`heartbeat ${r.status} ${await r.text()}`)
+      }
     })
     .catch((e: Error) => console.log(`heartbeat error ${e.message}`))
 }
 
 export const children: ChildProcess[] = []
-export function relay(role: 'director' | 'cell', extra: Record<string, string> = {}): { child: ChildProcess; log: string[] } {
+export function relay(
+  role: 'director' | 'cell',
+  extra: Record<string, string> = {}
+): { child: ChildProcess; log: string[] } {
   const url = role === 'director' ? DIRECTOR : CELL
   const log: string[] = []
   const child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
@@ -110,7 +125,9 @@ export function relay(role: 'director' | 'cell', extra: Record<string, string> =
       ORCA_RELAY_CELL_URL: url,
       ORCA_RELAY_CELL_ID: role === 'director' ? 'director' : CELL_ID,
       ORCA_RELAY_CELL_CAPACITY: '10',
-      ORCA_RELAY_CELLS_JSON: JSON.stringify(role === 'director' ? [{ id: CELL_ID, url: CELL, capacityRequests: 10 }] : []),
+      ORCA_RELAY_CELLS_JSON: JSON.stringify(
+        role === 'director' ? [{ id: CELL_ID, url: CELL, capacityRequests: 10 }] : []
+      ),
       ORCA_RELAY_ROLE: role,
       ORCA_RELAY_AUTH_ISSUER: ISSUER,
       ORCA_RELAY_JWKS_URL: `${ISSUER}/jwks`,
@@ -126,13 +143,17 @@ export function relay(role: 'director' | 'cell', extra: Record<string, string> =
     },
     stdio: ['ignore', 'pipe', 'pipe']
   })
-  for (const stream of [child.stdout, child.stderr]) { stream?.on('data', (d) => log.push(String(d))) }
+  for (const stream of [child.stdout, child.stderr]) {
+    stream?.on('data', (d) => log.push(String(d)))
+  }
   children.push(child)
   return { child, log }
 }
 
 export async function stop(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null) { return }
+  if (child.exitCode !== null) {
+    return
+  }
   child.kill('SIGKILL')
   await new Promise((r) => child.once('exit', r))
 }
@@ -140,8 +161,13 @@ export async function stop(child: ChildProcess): Promise<void> {
 export async function ready(url: string, log: string[], marker?: string): Promise<void> {
   const end = Date.now() + 30_000
   while (Date.now() < end) {
-    const up = await fetch(`${url}/health`).then((r) => r.ok, () => false)
-    if (up && (!marker || log.join('').includes(marker))) { return }
+    const up = await fetch(`${url}/health`).then(
+      (r) => r.ok,
+      () => false
+    )
+    if (up && (!marker || log.join('').includes(marker))) {
+      return
+    }
     await sleep(200)
   }
   throw new Error(`not ready: ${url}\n${log.join('').slice(-2000)}`)
@@ -187,7 +213,10 @@ export function control(cellUrl: string, epoch: number, jwt: string) {
     onClose: (code) => events.closes.push(code),
     createSocket: (url, token) =>
       new WebSocket(url, {
-        headers: { authorization: `Bearer ${token}`, 'x-orca-host-capabilities': 'pending-conn-details,idle-regional-rehome-v1' },
+        headers: {
+          authorization: `Bearer ${token}`,
+          'x-orca-host-capabilities': 'pending-conn-details,idle-regional-rehome-v1'
+        },
         perMessageDeflate: false,
         maxPayload: 64 * 1024
       })
@@ -197,7 +226,8 @@ export function control(cellUrl: string, epoch: number, jwt: string) {
     events,
     attach(generation: number) {
       transport = new CloudRelayTransport({ cellUrl, relayHostId: host.relayHostId, generation })
-      transport.onMessage(((m: string | Uint8Array, reply: (r: string | Uint8Array) => void) => reply(m)) as never)
+      transport.onMessage(((m: string | Uint8Array, reply: (r: string | Uint8Array) => void) =>
+        reply(m)) as never)
     }
   }
 }
@@ -210,11 +240,17 @@ export async function online(cellUrl: string, epoch: number) {
 }
 
 export async function phone(cellUrl: string, credential: string) {
-  const ws = new WebSocket(`${cellUrl.replace(/^http/, 'ws')}/v1/connect/${host.relayHostId}`, { perMessageDeflate: false })
+  const ws = new WebSocket(`${cellUrl.replace(/^http/, 'ws')}/v1/connect/${host.relayHostId}`, {
+    perMessageDeflate: false
+  })
   const state = { hello: null as Record<string, unknown> | null, closed: null as number | null }
-  ws.on('open', () => ws.send(JSON.stringify({ type: 'relay-auth', v: 1, mode: 'connect', credential })))
+  ws.on('open', () =>
+    ws.send(JSON.stringify({ type: 'relay-auth', v: 1, mode: 'connect', credential }))
+  )
   ws.on('message', (raw) => {
-    if (state.hello === null) { state.hello = JSON.parse(raw.toString()) }
+    if (state.hello === null) {
+      state.hello = JSON.parse(raw.toString())
+    }
   })
   ws.on('close', (code) => (state.closed = code))
   ws.on('error', () => {})
@@ -223,7 +259,11 @@ export async function phone(cellUrl: string, credential: string) {
 }
 
 // Pairs a new phone through an invite and installs its resume token; returns the token.
-export async function pair(c: Awaited<ReturnType<typeof online>>, cellUrl: string, deviceId: string): Promise<string> {
+export async function pair(
+  c: Awaited<ReturnType<typeof online>>,
+  cellUrl: string,
+  deviceId: string
+): Promise<string> {
   const invite = await c.client.createInvite(deviceId)
   const p = await phone(cellUrl, invite.inviteToken)
   const basisConnId = c.events.opens.at(-1)?.connId ?? ''
@@ -239,7 +279,8 @@ export async function pair(c: Awaited<ReturnType<typeof online>>, cellUrl: strin
 }
 
 export const resumed = (p: Awaited<ReturnType<typeof phone>>) =>
-  RelayPhoneHelloSchema.safeParse(p.state.hello).success && p.state.hello?.credentialKind === 'resume'
+  RelayPhoneHelloSchema.safeParse(p.state.hello).success &&
+  p.state.hello?.credentialKind === 'resume'
 
 export async function closeControl(c: Awaited<ReturnType<typeof online>>): Promise<void> {
   c.client.closeNow()

@@ -1,5 +1,5 @@
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 
 export function useBrowserCertificateFailure(pageId: string) {
-  return useAppStoreKey('browserCertificateFailuresByPageId', (byId) => byId[pageId] ?? null)
+  return useAppStoreEntry('browserCertificateFailuresByPageId', pageId, (entry) => entry ?? null)
 }

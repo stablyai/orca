@@ -1,3 +1,5 @@
+import { getCommandTokenPathBasename } from '../../shell/command-resolution/command-token-scanner'
+
 // Share bare-shell detection across runtime/renderer to avoid injecting agent preambles into an ordinary shell.
 const SHELL_NAMES = new Set(
   '|bash|zsh|sh|fish|cmd|cmd.exe|powershell|powershell.exe|pwsh|pwsh.exe|nu|ksh|mksh|dash|ash|tcsh|csh|elvish|xonsh'.split(
@@ -6,18 +8,19 @@ const SHELL_NAMES = new Set(
 )
 const WINDOWS_PROCESS_EXTENSION_RE = /\.(?:exe|cmd|bat|ps1)$/i
 
-export function isShellProcess(processName: string): boolean {
+function processBasename(processName: string): string {
   const normalized = processName
     .trim()
     .replace(/^["']|["']$/g, '')
     .toLowerCase()
-  const basename = normalized.split(/[\\/]/).pop() ?? normalized
+  return getCommandTokenPathBasename(normalized)
+}
+
+export function isShellProcess(processName: string): boolean {
+  const basename = processBasename(processName)
   // node-pty reports Windows shells as bash.exe; strip extensions for the same shell-safe treatment.
-  const basenameWithoutWindowsExtension = basename.replace(WINDOWS_PROCESS_EXTENSION_RE, '')
   return (
-    SHELL_NAMES.has(normalized) ||
-    SHELL_NAMES.has(basename) ||
-    SHELL_NAMES.has(basenameWithoutWindowsExtension)
+    SHELL_NAMES.has(basename) || SHELL_NAMES.has(basename.replace(WINDOWS_PROCESS_EXTENSION_RE, ''))
   )
 }
 
@@ -29,9 +32,9 @@ export function titleShowsNoAgent(title: string, defaultTitle?: string): boolean
   const trimmed = title.trim()
   return (
     trimmed.length > 0 &&
-    (isShellProcess(trimmed) ||
+    (trimmed === defaultTitle?.trim() ||
       MSYS_PROMPT_TITLE_RE.test(trimmed) ||
-      trimmed === defaultTitle?.trim())
+      isShellProcess(trimmed))
   )
 }
 
@@ -42,10 +45,6 @@ export function isPowerShellProcess(processName: string | null | undefined): boo
   if (!processName) {
     return false
   }
-  const normalized = processName
-    .trim()
-    .replace(/^["']|["']$/g, '')
-    .toLowerCase()
-  const basename = normalized.split(/[\\/]/).pop() ?? normalized
+  const basename = processBasename(processName)
   return POWERSHELL_NAMES.has(basename.replace(WINDOWS_PROCESS_EXTENSION_RE, ''))
 }

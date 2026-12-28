@@ -1,5 +1,5 @@
 import { isAgentSettingsRowId } from '../agents/agent-settings-navigation'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { useAppStore } from '../../../store/index'
@@ -32,6 +32,7 @@ const RESOLVED_WRITE_QUEUE = Promise.resolve()
 
 export type SettingsInteractionModel = Pick<
   SettingsStoreModel,
+  | 'activeSectionId'
   | 'closeSettingsPage'
   | 'confirm'
   | 'hasUnsavedBranchPromptChanges'
@@ -59,6 +60,7 @@ function isFullyVisibleIn(target: HTMLElement, container: HTMLElement): boolean 
 
 export function useSettingsInteractionController(model: SettingsInteractionModel) {
   const {
+    activeSectionId,
     closeSettingsPage,
     confirm,
     hasUnsavedBranchPromptChanges,
@@ -89,8 +91,9 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
   const installedFontsLoadedRef = useRef(false)
   const installedFontsLoadPromiseRef = useRef<Promise<void> | null>(null)
   const settingsMountedRef = useRef(true)
-  const pendingNavSectionRef = useRef<string | null>(null)
-  const pendingScrollTargetRef = useRef<string | null>(null)
+  // The reopened section stays pending because a remote group's appears only after its host answers.
+  const pendingNavSectionRef = useRef<string | null>(activeSectionId)
+  const pendingScrollTargetRef = useRef<string | null>(activeSectionId)
   const pendingSubsectionScrollFrameRef = useRef<number | null>(null)
   const pendingScrollTargetWatchRef = useRef<SettingsDeepLinkTargetWatch | null>(null)
   // A deep link that asked for focus: the subsection id, until its reveal starts the focus watch.
@@ -157,6 +160,12 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     cancelPendingSettingsDeepLinkTargetWatch(pendingScrollTargetWatchRef)
     cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
   }, [])
+
+  // A section still waiting for its host outranks the fallback shown meanwhile.
+  const rememberSection = useEffectEvent(() =>
+    useAppStore.getState().setLastSettingsSectionId(pendingNavSectionRef.current ?? activeSectionId)
+  )
+  useEffect(() => () => rememberSection(), [])
 
   useEffect(() => {
     // StrictMode replays mount effects; font requests may still commit while mounted.

@@ -184,6 +184,7 @@ export const ProjectHostSetupUpdate = lazyZodSchema(() =>
     setupId: requiredString('Missing setup ID'),
     hostId: RequestedHostId.optional(),
     updates: z.object({
+      pinFolderProjectId: z.string().trim().min(1).optional(),
       displayName: OptionalString,
       path: OptionalString,
       worktreeBasePath: OptionalPlainString,

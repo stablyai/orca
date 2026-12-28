@@ -2,8 +2,12 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ClaudeManagedAccount } from '../../../../../shared/agent-accounts/managed-account-types'
-import { hasSwitchDestination } from '../../../../../shared/agent-accounts/switch-destination'
+import {
+  hasSwitchDestination,
+  switchDestinationBlock
+} from '../../../../../shared/agent-accounts/switch-destination'
 import { readPausedAccountIds } from '../../../../../shared/settings/paused-accounts'
 import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
@@ -66,7 +70,7 @@ function readLocalClaudeSwitchableEvidence(
   return promise
 }
 
-/** True once local account lists prove 2+ switchable saved accounts for `provider`, one of them an unpaused destination. */
+/** Whether another saved account can take over on this host. */
 export function useLocalSwitchableAccountEvidence({
   enabled,
   provider
@@ -74,26 +78,28 @@ export function useLocalSwitchableAccountEvidence({
   enabled: boolean
   provider: AutomaticAccountSwitchProvider | null
 }): boolean {
-  const claude = useAppStore((s) =>
-    enabled && provider === 'claude' ? s.settings?.claudeManagedAccounts : undefined
+  const claude = useAppStoreKey('settings', (settings) =>
+    enabled && provider === 'claude' ? settings?.claudeManagedAccounts : undefined
   )
-  const codex = useAppStore((s) =>
-    enabled && provider === 'codex' ? s.settings?.codexManagedAccounts : undefined
+  const codex = useAppStoreKey('settings', (settings) =>
+    enabled && provider === 'codex' ? settings?.codexManagedAccounts : undefined
   )
-  const rates = useAppStore((s) => (enabled && provider === 'antigravity' ? s.rateLimits : null))
-  const paused = useAppStore((s) =>
-    enabled && provider ? s.settings?.pausedAccounts?.[provider] : undefined
+  const rates = useAppStoreKey('rateLimits', (rateLimits) =>
+    enabled && provider === 'antigravity' ? rateLimits : null
   )
-  const activeId = useAppStore((s) =>
+  const paused = useAppStoreKey('settings', (settings) =>
+    enabled && provider ? settings?.pausedAccounts?.[provider] : undefined
+  )
+  const activeId = useAppStoreKey('settings', (settings) =>
     !enabled
       ? null
       : provider === 'claude'
-        ? (s.settings?.activeClaudeManagedAccountIdsByRuntime?.host ??
-          s.settings?.activeClaudeManagedAccountId ??
+        ? (settings?.activeClaudeManagedAccountIdsByRuntime?.host ??
+          settings?.activeClaudeManagedAccountId ??
           null)
         : provider === 'codex'
-          ? (s.settings?.activeCodexManagedAccountIdsByRuntime?.host ??
-            s.settings?.activeCodexManagedAccountId ??
+          ? (settings?.activeCodexManagedAccountIdsByRuntime?.host ??
+            settings?.activeCodexManagedAccountId ??
             null)
           : null
   )
@@ -146,10 +152,14 @@ export function useLocalSwitchableAccountEvidence({
     )
   }
   if (provider === 'codex') {
-    return (
-      hasTwo(codex, (a) => a.managedHomeRuntime !== 'wsl') &&
-      hasSwitchDestination(codex ?? [], activeId, pausedIds)
-    )
+    // System default is a source, but never a saved destination.
+    if (activeId !== null) {
+      const source = codex?.find((a) => a.id === activeId)
+      if (!source || switchDestinationBlock(source, pausedIds) === 'other-runtime') {
+        return false
+      }
+    }
+    return hasSwitchDestination(codex ?? [], activeId, pausedIds)
   }
   const ids = cached ?? (loaded !== null && loaded.roster === claude ? loaded.ids : NO_CLAUDE_IDS)
   return ids.length >= 2 && hasSwitchDestination(ids, activeId, pausedIds)

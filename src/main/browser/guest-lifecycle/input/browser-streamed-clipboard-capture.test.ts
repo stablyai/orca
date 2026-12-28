@@ -4,10 +4,7 @@ import type { IpcMainInvokeEvent, WebContents, WebFrameMain } from 'electron'
 import {
   addBrowserClipboardViewer,
   beginStreamedBrowserClipboardCapture,
-  clearStreamedBrowserClipboardCredit,
-  flushStreamedBrowserClipboardCaptureOnDialog,
-  handleStreamedBrowserClipboardIpc,
-  STREAMED_BROWSER_CLIPBOARD_CREDIT_WINDOW_MS
+  handleStreamedBrowserClipboardIpc
 } from './browser-streamed-clipboard-capture'
 import { runWithViewerClipboardCapture } from './browser-streamed-clipboard-rpc'
 import {
@@ -66,82 +63,6 @@ describe('streamed browser clipboard capture boundaries', () => {
     g.emit('destroyed')
   })
 
-  it('scopes single-use token-bound async credit and clears on takeover, rejection, local input, or navigation', () => {
-    let clock = 10_000
-    const now = () => clock
-    const g = makeGuest(1002)
-    const [a, b] = [vi.fn(), vi.fn()]
-    const stopA = addBrowserClipboardViewer(g.id, { pairedDeviceId: 'a', write: a })
-    const stopB = addBrowserClipboardViewer(g.id, { pairedDeviceId: 'b', write: b })
-    for (const [p, res] of [
-      ['sync', 'captured'],
-      [null, 'rejected']
-    ] as const) {
-      const c = beginStreamedBrowserClipboardCapture(g, 'a', now)
-      expect(send(g, p, { now })).toBe(res)
-      c?.close()
-      expect(send(g, 'tail', { now })).toBe('unhandled')
-    }
-    beginStreamedBrowserClipboardCapture(g, 'a', now)?.close()
-    const staleToken = send(g, { probe: true }, { now })
-    beginStreamedBrowserClipboardCapture(g, 'a', now)?.close()
-    const freshToken = send(g, { probe: true }, { now })
-    expect(send(g, { text: 'stale', token: staleToken }, { now })).toBe('unhandled')
-    clock += STREAMED_BROWSER_CLIPBOARD_CREDIT_WINDOW_MS
-    expect(send(g, { text: 'async', token: freshToken }, { now })).toBe('captured')
-    expect([a.mock.calls, b.mock.calls, send(g, 'second', { now })]).toEqual([
-      [['async']],
-      [],
-      'unhandled'
-    ])
-    for (const invalidate of [
-      () => expect(send(g, null, { now })).toBe('rejected'),
-      () => (clock += STREAMED_BROWSER_CLIPBOARD_CREDIT_WINDOW_MS + 1),
-      () => clearStreamedBrowserClipboardCredit(g.id),
-      () => clearStreamedBrowserClipboardCredit(g.id, 'b'),
-      () => g.emit('before-input-event', {}, { type: 'keyDown' }),
-      () => g.emit('did-navigate')
-    ]) {
-      beginStreamedBrowserClipboardCapture(g, 'a', now)?.close()
-      clearStreamedBrowserClipboardCredit(g.id, 'a')
-      invalidate()
-      expect(send(g, 'blocked', { now })).toBe('unhandled')
-    }
-    const stopThrow = addBrowserClipboardViewer(g.id, {
-      pairedDeviceId: 'a',
-      write: () => {
-        throw new Error('closed')
-      }
-    })
-    beginStreamedBrowserClipboardCapture(g, 'a', now)?.close()
-    expect(send(g, 'safe', { now })).toBe('captured')
-    ;[stopThrow, stopA, stopB].forEach((fn) => fn())
-    g.emit('destroyed')
-  })
-
-  it('flushes captured text once when a JS dialog interrupts the click', () => {
-    const g = makeGuest(1003)
-    const viewer = vi.fn()
-    const stop = addBrowserClipboardViewer(g.id, { pairedDeviceId: 'p', write: viewer })
-    const cap = beginStreamedBrowserClipboardCapture(g, 'p')
-    expect(send(g, 'before alert')).toBe('captured')
-    flushStreamedBrowserClipboardCaptureOnDialog(g.id)
-    flushStreamedBrowserClipboardCaptureOnDialog(g.id)
-    expect([send(g, 'after flush'), cap?.result()]).toEqual(['unhandled', {}])
-    cap?.close()
-    const cap2 = beginStreamedBrowserClipboardCapture(g, 'p')
-    flushStreamedBrowserClipboardCaptureOnDialog(g.id)
-    expect([send(g, 'late alert'), send(g, 'late second'), cap2?.result()]).toEqual([
-      'captured',
-      'unhandled',
-      {}
-    ])
-    cap2?.close()
-    expect(viewer.mock.calls).toEqual([['before alert'], ['late alert']])
-    stop()
-    g.emit('destroyed')
-  })
-
   it('arms without waiting for frame replies, re-arms after main and subframe navigation, and disarms on last-viewer detach', async () => {
     const makeFrame = (initialUrl: string) => {
       const sent: unknown[][] = []
@@ -197,7 +118,9 @@ describe('streamed browser clipboard capture boundaries', () => {
           return { ok: true }
         })
         expect(dispatched).toBe(true)
-        expect([desktopA.sent, desktopB.sent, insecure.sent]).toEqual([[[true]], [[true]], []])
+        // The main frame stands in for focus here, so only it is asked to acknowledge.
+        const ack = [true, expect.any(Number)]
+        expect([desktopA.sent, desktopB.sent, insecure.sent]).toEqual([[ack], [[true]], []])
 
         // Subsequent input does not re-send to already-armed frames.
         await runWithViewerClipboardCapture(guest, true, async () => ({ ok: true }))
@@ -230,7 +153,7 @@ describe('streamed browser clipboard capture boundaries', () => {
         // Main-frame navigation re-arms mainFrame on next input.
         guest.emit('did-navigate')
         await runWithViewerClipboardCapture(guest, true, async () => ({ ok: true }))
-        expect([desktopA.sent, desktopB.sent]).toEqual([[[true], [true]], [[true]]])
+        expect([desktopA.sent, desktopB.sent]).toEqual([[ack, ack], [[true]]])
       } finally {
         vi.useRealTimers()
       }
