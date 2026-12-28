@@ -104,6 +104,7 @@ export type BackendBootstrap = {
   pluginShortcuts?: { overrides: Record<string, string[] | undefined>; floating?: boolean }
   orcaRootTrace?: OrcaRootTrace
   desktopLaunchId?: string
+  browserHostClientId?: string
   backendRestarted?: boolean
   restartElevatedTerminals?: boolean
   sshHolds?: unknown

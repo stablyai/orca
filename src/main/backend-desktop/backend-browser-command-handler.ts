@@ -4,6 +4,7 @@ import {
   type BrowserCommandRequest,
   type BrowserCommandReply
 } from '../backend/backend-browser-commands'
+import { hostedPagesChanged } from './backend-hosted-browser-control'
 import { runDesktopBrowserScreencast } from './backend-browser-screencast'
 import { acknowledgeBrowserScreencastFrame } from '../runtime/browser/screencast/browser-screencast-frame-credit'
 import { respondToStreamedBrowserPagePrompt } from '../browser/guest-lifecycle/prompts/browser-page-prompts'
@@ -26,7 +27,63 @@ import { getRuntimeBrowserExtensions } from '../runtime/browser/installation/run
 import { hostIdentity } from '../runtime/rpc/methods/browser/browser-identity-rpc'
 import { loadBrowserHub } from '../browser/hub/browser-hub-loader'
 
+// A removal can arrive while the first start is still loading the hub.
+const openings = new Set<{ id: string }>()
 async function runBrowserService(request: BrowserServiceRequest, signal: AbortSignal) {
+  if (request.service === 'startHost') {
+    const opening = { id: request.args[0].environment.id }
+    openings.add(opening)
+    try {
+      const [host, sockets] = await Promise.all([
+        import('../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'),
+        import('./backend-hosted-browser'),
+        loadBrowserHub()
+      ])
+      signal.throwIfAborted()
+      if (!openings.has(opening)) {
+        throw new Error('browser_client_host_pairing_changed')
+      }
+      return await host.startPairedRuntimeBrowserClientHost({
+        isCurrent: () => openings.has(opening),
+        ...request.args[0],
+        sockets: {
+          ...sockets,
+          hostedPagesChanged,
+          viewHost: request.args[1],
+          viewer: request.args[2]
+        }
+      })
+    } finally {
+      openings.delete(opening)
+    }
+  }
+  if (request.service === 'closeHost' || request.service === 'retireHost') {
+    for (const opening of openings) {
+      if (opening.id === request.args[0]) {
+        openings.delete(opening)
+      }
+    }
+    const { hasLoadedPairedRuntimeBrowserClientHosts } =
+      await import('../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state')
+    if (!hasLoadedPairedRuntimeBrowserClientHosts()) {
+      return false
+    }
+    const host =
+      await import('../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
+    signal.throwIfAborted()
+    const [id, message] = request.args
+    if (request.service === 'retireHost') {
+      await host.retirePairedRuntimeBrowserClientHostEnvironment(
+        id,
+        new Error('Runtime environment transport was invalidated')
+      )
+      return
+    }
+    return host.closePairedRuntimeBrowserClientHostEnvironment(
+      id,
+      message ? new Error(message) : undefined
+    )
+  }
   if (request.service === 'deleteManagedProfile') {
     const [profiles] = await Promise.all([
       import('../browser/sessions/profiles/browser-managed-session-profiles'),

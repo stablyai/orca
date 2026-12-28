@@ -109,6 +109,7 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       pluginShortcuts: BackendPluginShortcutsSchema.partial({ floating: true }).optional(),
       sshHolds: z.unknown().optional(),
       desktopLaunchId: z.string().uuid().optional(),
+      browserHostClientId: z.string().min(1).max(256).optional(),
       backendRestarted: z.boolean().optional(),
       restartElevatedTerminals: z.boolean().optional(),
       preferredSystemLanguages: z.array(z.string().max(64)).max(32).optional(),

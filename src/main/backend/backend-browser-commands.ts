@@ -1,3 +1,8 @@
+import type { BrowserClientHostViewer } from '#shared/browser/client-hosting/browser-client-host-placement'
+import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
+import { BrowserClientHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
+import type { PlacementHost } from '../runtime/environments/browser-hosting/prepare-browser-placement'
 import { startBackendBrowserScreencast } from './backend-browser-screencast'
 import type { ManagedBrowserProfileOwner } from '#shared/browser/profiles/browser-profile-scope'
 import {
@@ -36,6 +41,13 @@ export type BrowserCommandRequest = {
 
 type Extensions = NonNullable<RuntimeBrowserCommandsFactoryOptions['extensions']>
 type BrowserServices = {
+  startHost: (
+    input: Parameters<PlacementHost['startHost']>[0],
+    viewHost: string | undefined,
+    viewer: BrowserClientHostViewer
+  ) => ReturnType<PlacementHost['startHost']>
+  closeHost: (id: string, message?: string) => Promise<boolean>
+  retireHost: (id: string) => Promise<void>
   'browser.pagePromptAnswer': NonNullable<RuntimeBrowserCommandsFactoryOptions['answerPagePrompt']>
   'browser.screencast.ack': (
     subscriptionId: string,
@@ -80,6 +92,31 @@ async function sendBrowserCommand(
     throw new BrowserError(reply.code, reply.message, reply.data)
   }
   return reply.value
+}
+
+export function backendPlacementHost(control: BackendPortRpc, shutdown: AbortSignal) {
+  const call = (request: BrowserServiceRequest) =>
+    sendBrowserCommand(control, BACKEND_BROWSER_COMMAND, request, shutdown)
+  return {
+    startHost: async (input) =>
+      BrowserClientHostLeaseAuthority.parse(
+        await call({
+          service: 'startHost',
+          args: [
+            input,
+            pairedTeammateViewHost(input.environment.id) ?? undefined,
+            sharedHostKey(input.environment.id) ? 'teammate' : 'own-computer'
+          ]
+        })
+      ),
+    closeHost: async (id, error) =>
+      (await call({ service: 'closeHost', args: [id, error?.message] })) === true,
+    retireBrowserClientHost: async (id) => {
+      await call({ service: 'retireHost', args: [id] }).catch((error) => {
+        console.warn('[runtime-environments] browser client host retirement failed:', error)
+      })
+    }
+  } satisfies PlacementHost & { retireBrowserClientHost(id: string): Promise<void> }
 }
 
 export function backendBrowserServices(

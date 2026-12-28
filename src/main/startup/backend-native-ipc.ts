@@ -122,6 +122,7 @@ const DIRECT_NATIVE_CHANNELS = [
   'diagnostics:readFrameWindowState',
   'app:pickFloatingMarkdownDocument',
   'app:pickFloatingWorkspaceDirectory',
+  'runtimeEnvironments:browserClientHostViewer',
   'agentAwake:getStatus',
   'agentAwake:needsScreenOn',
   'app:relaunch',
@@ -365,6 +366,13 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   ipcMain.handle('settings:listFonts', async () =>
     (await import('../window/desktop-integration/system-fonts')).listSystemFontFamilies()
   )
+  registerLazyIpcHandleGroup(['runtimeEnvironments:browserClientHostViewer'], async (ipc) => {
+    const { pairedRuntimeBrowserClientHostViewer } =
+      await import('../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-viewers')
+    ipc.handle('runtimeEnvironments:browserClientHostViewer', (_event, id: unknown) =>
+      typeof id === 'string' ? pairedRuntimeBrowserClientHostViewer(id) : null
+    )
+  })
   registerLazyIpcHandleGroup(NATIVE_MEMORY_IPC_CHANNELS, async (ipc) => {
     const [{ isResourceWindowVisible }, { countHiddenBrowserPages }] = await Promise.all([
       import('../window/visibility/resource-view-admission'),

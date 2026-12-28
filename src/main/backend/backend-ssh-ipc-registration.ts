@@ -1,6 +1,14 @@
 import { BackendServerPreview } from './backend-server-preview'
 import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { registerBackendWslHosts } from './backend-wsl-ipc-registration'
+import { BrowserClientHostPlacementPreparationRequest } from '#shared/browser/client-hosting/browser-client-host-placement'
+import { toBrowserClientHostPrepareIpcError } from '#shared/browser/client-hosting/browser-client-host-prepare-error-code'
+import { isTeammateViewSelector } from '../bots/team-share/teammate-view-caller'
+import { prepareTeammateViewBrowserPlacement } from '../runtime/environments/teammate-view/teammate-view-browser-host'
+import {
+  prepareRuntimeEnvironmentBrowserPlacement,
+  type PlacementHost
+} from '../runtime/environments/browser-hosting/prepare-browser-placement'
 import { backendWindowKeys } from './backend-window-host'
 import { serverSubscriptionControls } from '../ipc/runtime-environments/subscriptions/runtime-environment-binary-payload'
 import type { BackendDocumentDirect } from './backend-document-peers'
@@ -43,6 +51,7 @@ type BackendSshOptions = Pick<
   RegisterBackendIpcRowsOptions,
   'runtime' | 'store' | 'registerCleanup' | 'userDataPath' | 'coreIpcHost' | 'hostSend' | 'callHost'
 > & {
+  placementHost: PlacementHost
   onLaunchHoldsReady: () => void
   abortSignal: AbortSignal
   awaitAfterProfileSave: (pending: Promise<void>) => void
@@ -133,6 +142,30 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
   })
   registerSshBrowseHandler(registrar, () => connectionManager)
   registrar.handle('runtimeEnvironments:retryConnectionsNow', retryConnectionsNow)
+  registrar.handle(
+    'runtimeEnvironments:prepareBrowserClientHostPlacement',
+    async (event, input: unknown) => {
+      try {
+        const args = {
+          ...BrowserClientHostPlacementPreparationRequest.parse(input),
+          enabled: store.getSettings().browserClientHostedRemoteEnabled !== false
+        }
+        return await (isTeammateViewSelector(args.selector)
+          ? prepareTeammateViewBrowserPlacement(
+              args,
+              resolveBackendSenderWindow(event.sender) !== null,
+              options.placementHost
+            )
+          : prepareRuntimeEnvironmentBrowserPlacement(
+              options.userDataPath,
+              args,
+              async () => options.placementHost
+            ))
+      } catch (error) {
+        throw toBrowserClientHostPrepareIpcError(error)
+      }
+    }
+  )
   setRemovedServerStorageRetirement((environmentId, retiring) => {
     void retiring
       .catch(() => {})

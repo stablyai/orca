@@ -35,6 +35,7 @@ export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
   'sharedBotHosts:setSidebarOrder',
   'ssh:browseDir',
   'ssh:submitCredential',
+  'runtimeEnvironments:prepareBrowserClientHostPlacement',
   'runtimeEnvironments:list',
   'runtimeEnvironments:desktopCreatedChatIds',
   'runtimeEnvironments:addFromPairingCode',

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   HOSTED_BROWSER,
   type HostedCall,
+  type HostedPages,
   type HostedEvent
 } from '#shared/backend/backend-hosted-browser'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
@@ -16,6 +17,8 @@ export function hostedBrowserDisconnected(control: BackendPortRpc): void {
     return
   }
   current = undefined
+  clearTimeout(retry)
+  retry = undefined
   const previous = [...listeners.values()]
   listeners.clear()
   for (const listener of previous) {
@@ -28,6 +31,40 @@ export function hostedBrowserReady(control: BackendPortRpc): void {
     hostedBrowserDisconnected(current)
   }
   current = control
+  if (readPages) {
+    publishPages()
+  }
+}
+
+let readPages: (() => HostedPages) | undefined
+let queued = false
+let retry: ReturnType<typeof setTimeout> | undefined
+export function hostedPagesChanged(read: () => HostedPages): void {
+  readPages = read
+  if (!current || queued) {
+    return
+  }
+  queued = true
+  queueMicrotask(() => {
+    queued = false
+    publishPages()
+  })
+}
+
+function publishPages() {
+  const control = current
+  if (!control || !readPages) {
+    return
+  }
+  clearTimeout(retry)
+  retry = undefined
+  void control.call(HOSTED_BROWSER, { op: 'pages', ...readPages() }).catch(() => {
+    // A saturated control port can refuse a publication even while the core stays up.
+    if (current === control && !retry) {
+      retry = setTimeout(publishPages, 1000)
+      retry.unref?.()
+    }
+  })
 }
 
 export function hostedBrowserEvent(control: BackendPortRpc, params: unknown): unknown {

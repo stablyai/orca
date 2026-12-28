@@ -1,6 +1,7 @@
 import {
   HOSTED_BROWSER_EVENT,
   type HostedCall,
+  type HostedPages,
   type HostedEvent,
   type HostedServer
 } from '#shared/backend/backend-hosted-browser'
@@ -22,6 +23,16 @@ import { getRuntimeEnvironmentStatus } from '../runtime/environments/status/runt
 import { answersTeammateViewHere } from '../runtime/environments/teammate-view/teammate-view-channel'
 import { linkTeammateView } from '../runtime/environments/teammate-view/teammate-view-browser-host'
 
+import type { PlacementHost } from '../runtime/environments/browser-hosting/prepare-browser-placement'
+import { reconcileHeldBrowserEnvironments } from '../runtime/environments/saved-runtime-environments'
+
+import {
+  pairedTeammateViewHost,
+  bindPairedTeammateView
+} from '#shared/remote-runtime/pairing/paired-teammate-views'
+import { teammateViewKeyOf } from '#shared/workspace/identity/teammate-view-owner-name'
+import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
+
 type Handle = {
   abort: AbortController
   stop: () => void
@@ -29,7 +40,13 @@ type Handle = {
   route?: PairedRuntimeBrowserNetworkRoute
 }
 
-export function createHostedBrowserSockets(root: string, control: BackendPortRpc) {
+export function createHostedBrowserSockets(
+  root: string,
+  control: BackendPortRpc,
+  closeHost: PlacementHost['closeHost']
+) {
+  let pages = new Map<string, Set<string>>()
+  let clientId: string | null = null
   const handles = new Map<string, Handle>()
   async function close(id: string) {
     const handle = handles.get(id)
@@ -45,7 +62,7 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
 
   async function resolve({ environmentId, pairingRevision }: HostedServer, signal: AbortSignal) {
     const environment = answersTeammateViewHere(environmentId)
-      ? linkTeammateView(environmentId, 'Orca')
+      ? linkTeammateView(environmentId, 'Orca', closeHost)
       : await resolveEnvironment(root, environmentId)
     signal.throwIfAborted()
     if (
@@ -64,7 +81,28 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
 
   async function invoke(params: unknown, signal: AbortSignal) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the desktop control port sends these operations.
-    const call = params as HostedCall
+    const call = params as HostedCall | ({ op: 'pages' } & HostedPages)
+    if (call.op === 'pages') {
+      const next = new Map<string, Set<string>>()
+      let added = false
+      for (const row of call.environments) {
+        const { environmentId, viewHost } = row
+        // A paired view's binding lives only in memory. Restore it before checking for removed servers.
+        if (!pages.has(environmentId)) {
+          added = true
+          if (viewHost && !pairedTeammateViewHost(environmentId) && teamSharingOn()) {
+            bindPairedTeammateView(teammateViewKeyOf(environmentId), viewHost)
+          }
+        }
+        next.set(environmentId, new Set(row.pages))
+      }
+      pages = next
+      clientId = call.clientId
+      if (added) {
+        reconcileHeldBrowserEnvironments()
+      }
+      return
+    }
     const { id } = call
     const current = handles.get(id)
     switch (call.op) {
@@ -217,7 +255,12 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
   }
   return {
     invoke,
+    heldBrowserEnvironments: () => pages.keys(),
+    hostsBrowserPage: (environmentId: string, page: string) =>
+      pages.get(environmentId)?.has(page) ?? false,
+    browserHostClientId: (environmentId: string) => (pages.has(environmentId) ? clientId : null),
     dispose: async () => {
+      pages.clear()
       await Promise.allSettled([...handles.keys()].map(close))
     }
   }

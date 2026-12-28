@@ -1,3 +1,4 @@
+import { peekBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import type { BackendSupervisorOptions } from './backend-supervisor-state'
 import {
   hasPendingElevatedTerminalRestart,
@@ -104,6 +105,7 @@ export function sendBackendBootstrap(
             ? {
                 desktopLaunchId,
                 ...(restartElevatedTerminals ? { restartElevatedTerminals } : {}),
+                browserHostClientId: peekBrowserClientHostId() ?? undefined,
                 sshHolds: backendSshHolds,
                 orcaRootTrace: orcaRootTraceAtEntry(),
                 desktopPid: process.pid,

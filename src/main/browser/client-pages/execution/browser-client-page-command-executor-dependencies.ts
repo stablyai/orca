@@ -31,6 +31,7 @@ export function pageAuthorityIdentity(
 }
 
 export type BrowserClientPageCommandExecutorDependencies = BrowserClientPageAuthorityIdentity & {
+  onHostedPagesChanged?: () => void
   orcaProfileId: string
   /** Environment record that owns this host's partitions for storage lifecycle. */
   storageScope: string
