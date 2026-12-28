@@ -298,11 +298,9 @@ export function registerBunAotRuntimeHandlers(
   }
   state.handlersRegistered = true
   const manager = getOrCreateManager(state, store)
-  let needsInitialStatus = options?.broadcastInitialStatus
-  manager.subscribe((status: BunAotRuntimeStatus) => {
-    needsInitialStatus = false
+  const publish = (status: BunAotRuntimeStatus): void =>
     broadcast(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
-  })
+  manager.subscribe(publish)
   const actions = createBunAotIpcActions({
     state,
     manager,
@@ -314,15 +312,11 @@ export function registerBunAotRuntimeHandlers(
   ipc.handle('app:bunAotRuntime:install', actions.install)
   ipc.handle('app:bunAotRuntime:cancel', actions.cancel)
   ipc.handle('app:bunAotRuntime:remove', actions.remove)
-  // Settings can outlive the core. Progress during the initial read already refreshed it.
-  if (needsInitialStatus) {
+  // Settings can outlive the core.
+  if (options?.broadcastInitialStatus) {
     void actions
       .getStatus()
-      .then((status) => {
-        if (needsInitialStatus) {
-          broadcast(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
-        }
-      })
+      .then(publish)
       .catch((error) => console.warn('[runtime] Could not report initial status', error))
   }
 }

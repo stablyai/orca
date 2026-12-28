@@ -35,21 +35,19 @@ export function BunAotRuntimeExperimentalSetting({
       return
     }
     let active = true
-    let receivedProgress = false
     void runtimeApi
       .getStatus()
       .then((next) => {
-        if (active && !receivedProgress) {
+        if (active) {
           setStatus(next)
         }
       })
       .catch(() => {})
     const unsubscribe = runtimeApi.onProgress((next) => {
       if (active) {
-        receivedProgress = true
         setStatus(next)
         // A replacement core can report an interrupted download. Dismiss without cancelling.
-        if (next.state === 'not-installed') {
+        if (next.state === 'not-installed' && !next.killSwitched) {
           setDialogOpen(false)
         }
       }
