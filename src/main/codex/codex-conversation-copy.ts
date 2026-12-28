@@ -88,7 +88,7 @@ export async function copyCodexConversation(
       AbortSignal.timeout(60_000),
       ...(input.signal ? [input.signal] : [])
     ])
-    const home = requireLegacyAgentSessionAccountHome(record.accountHome).path
+    const home = requireLegacyAgentSessionAccountHome(input.accountHome).path
     const stores = [join(home, 'sessions'), join(home, 'archived_sessions')]
     const legacy = parseAgentJournalItemKey(checkpoint.selectedItemId)?.provider === 'legacy'
     const find = async (id: string) =>
@@ -124,7 +124,7 @@ export async function copyCodexConversation(
         ...invocation,
         resolveLaunchArgs: () => record.launchArgs ?? invocation.resolveLaunchArgs()
       },
-      { timeoutMs: 60_000, signal, experimentalApi: true },
+      { timeoutMs: 60_000, signal, experimentalApi: true, codexHome: home },
       async (rpc, cwd) => {
         starting = false
         let metadata

@@ -155,3 +155,31 @@ describe('forking a reply across an in-chat provider switch', () => {
     expect(copiedNew.adopt?.providerHandle.nativeId).toBe('fixture-native-fork')
   })
 })
+
+it('opens a native Codex fork in the home that holds the latest reply after an account switch', async () => {
+  const original = { variable: 'CODEX_HOME', path: '/private-fixture/original' }
+  rig = await createQueuedMessageTestRig({
+    hostDeps: { resolveWorkspacePath: async () => '/tmp' },
+    attach: { accountHome: original },
+    restartable: true,
+    acquiredAccountHome: () => codexHome,
+    wrapAdapter: (adapter) => ({
+      ...adapter,
+      copyConversation: async ({ accountHome }) => {
+        if (!('path' in accountHome) || accountHome.path !== codexHome.path) {
+          throw new Error('This home has no copy of the latest turn')
+        }
+        return { sessionId: 'fixture-codex-fork' }
+      }
+    })
+  })
+  const turn = await rig.workingSend()
+  const reply = await codexReply(rig, 'latest', 'After switching accounts')
+  await rig.settleAccepted(turn, 'latest')
+
+  const intent = await forkIntent(rig, SESSION, agentJournalItemKey(reply))
+  const child = await openFork(rig, intent)
+  expect(child).toContain('After switching accounts')
+  expect(rig.store.requireWritableRecord(intent.envelope.sessionId).accountHome).toEqual(codexHome)
+  expect(rig.store.requireWritableRecord(SESSION).accountHome).toEqual(original)
+})

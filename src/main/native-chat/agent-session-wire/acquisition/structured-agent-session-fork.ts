@@ -2,6 +2,7 @@ import {
   admitStructuredAgentSessionFork,
   type StructuredAgentSessionForkInput
 } from './structured-agent-session-fork-source'
+import { agentPinsAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { agentSessionJournalProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { normalizeAgentSessionConversationName } from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
@@ -40,7 +41,6 @@ export async function prepareStructuredAgentSessionFork(
     location: input.location,
     provider: input.agent,
     agent: input.agent,
-    accountHome: record.accountHome,
     runtimeKind: 'native' as const,
     options: {
       ...record.options,
@@ -69,12 +69,22 @@ export async function prepareStructuredAgentSessionFork(
     return {
       envelope: input.envelope,
       fork: { ...fork(prepared), conversationName: title },
-      ...inherited
+      ...inherited,
+      accountHome: record.accountHome
     }
   }
   if (!sourceHead || !metadata || !transcriptImport || !providerSessionId) {
     throw new Error('a native fork requires the source conversation')
   }
+  // After a Codex account switch the founding home can hold an older copy of the thread.
+  // The child must resume in the same home where the provider writes the fork.
+  const launchedHome = record.launchedAccount?.accountHome
+  const accountHome =
+    input.agent === 'codex' &&
+    launchedHome &&
+    agentPinsAccountHome(metadata.definition, launchedHome)
+      ? launchedHome
+      : record.accountHome
   const copy = await host.deps.adapter.copyConversation!({
     record,
     checkpoint: selected.checkpoint,
@@ -88,7 +98,7 @@ export async function prepareStructuredAgentSessionFork(
     },
     targetSessionId: input.envelope.sessionId,
     providerSessionId,
-    accountHome: record.accountHome
+    accountHome
   }).catch((error: unknown) => {
     if (isAgentSessionRefusalError(error)) {
       return fail(error)
@@ -153,6 +163,7 @@ export async function prepareStructuredAgentSessionFork(
         : {})
     },
     ...inherited,
+    accountHome,
     adopt: { providerHandle, conversationName: title }
   }
 }
