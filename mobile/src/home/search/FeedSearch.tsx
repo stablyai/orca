@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react-native'
-import { useState, useCallback, useMemo, useEffect, type ReactNode } from 'react'
+import { useState, useCallback, useMemo, useEffect, useRef, type ReactNode } from 'react'
 import { Keyboard, View } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
@@ -14,6 +14,7 @@ import { connectionHostStatus } from '../../query/host-status-query'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 import { createHomeSearch, EMPTY_RESULTS, type HomeSearchWorkspace } from './home-search-model'
 import { MobileHomeFeedSearchResults } from './MobileHomeFeedSearchResults'
+import { savedFormsLackBots } from './saved-forms-lack-bots'
 import { HomeFeedStartSheet } from './HomeFeedStartSheet'
 import { homeSideChatBots, useStartHomeBotSideChat } from '../bots/use-start-home-bot-side-chat'
 
@@ -48,6 +49,7 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
   if (startOpen && !hasBots) {
     setStartOpen(false)
   }
+  const openingRef = useRef(false)
   const formsLackBots = () =>
     clients
       .getAllClients()
@@ -57,6 +59,28 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
             BOTS_IN_LAUNCHER_RUNTIME_CAPABILITY
           ) === false
       )
+  const openNew = async () => {
+    const { onNewWorkspace } = props
+    if (!onNewWorkspace || (hasBots && formsLackBots())) {
+      setStartOpen(true)
+      return
+    }
+    if (!hasBots) {
+      onNewWorkspace()
+      return
+    }
+    if (openingRef.current) {
+      return
+    }
+    openingRef.current = true
+    const lackBots = await savedFormsLackBots(data.sortedHosts.map(({ id }) => id))
+    openingRef.current = false
+    if (lackBots) {
+      setStartOpen(true)
+    } else {
+      onNewWorkspace()
+    }
+  }
   const [debouncedQuery, setDebouncedQuery] = useState('')
   useEffect(() => {
     if (!query.trim()) {
@@ -163,13 +187,7 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
           ? {
               icon: Plus,
               accessibilityLabel: t('home.bottomBar.new', 'New'),
-              onPress: () => {
-                if (props.onNewWorkspace && !(hasBots && formsLackBots())) {
-                  props.onNewWorkspace()
-                } else {
-                  setStartOpen(true)
-                }
-              },
+              onPress: () => void openNew(),
               ...(hasBots
                 ? {
                     onLongPress: () => setStartOpen(true),

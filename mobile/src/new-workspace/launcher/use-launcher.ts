@@ -5,6 +5,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileWorkspaceRepo } from '../creation/forms/new-worktree-modal-types'
 import type { useNewWorkspaceAgentSelection } from '../creation/runtime/use-new-workspace-agent-selection'
+import { launcherBotQuery } from './launcher-bot-query'
 import { launcherPlaceName } from './launcher-places'
 import type { LauncherPickerBack } from './launcher-navigation'
 import type { StartedThread } from './start-launcher-thread'
@@ -67,6 +68,7 @@ export function useLauncher(args: {
   })
   const bots = useLauncherBots({
     enabled: startsThreads,
+    browsing: args.open === 'agent' || launcherBotQuery(args.prompt) !== null,
     client: desktopClient,
     hostId,
     serverClients: args.serverClients,

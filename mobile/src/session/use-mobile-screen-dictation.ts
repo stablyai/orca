@@ -245,9 +245,11 @@ export function useMobileScreenDictation(
       hostId,
       target:
         target?.field === 'chat'
-          ? target.scope === null
-            ? null
-            : { field: 'chat', scope: target.scope, question: target.question }
+          ? route.awayDraft
+            ? { field: 'draft', draft: route.awayDraft }
+            : target.scope === null
+              ? null
+              : { field: 'chat', scope: target.scope, question: target.question }
           : target,
       title: route.title,
       paneKey: route.paneKey,

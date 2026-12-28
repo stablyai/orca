@@ -56,16 +56,26 @@ export function useLauncherModels(args: {
   agents: readonly NewWorktreeAgentOption[]
   selectedAgent: NewWorktreeAgentOption
   createsWorktree: boolean
-  /** Every agent's models are read only while the picker is open; the box needs the picked agent's. */
+  /** Every agent's models are read while the picker is open, and the picked agent's from then on. */
   browsing: boolean
 }) {
   const t = useMobileTranslation()
   const { agents, browsing, createsWorktree, selectedAgent } = args
+  const [held, setHeld] = useState<Picked | null>(null)
+  // Options belong to their agent: one picked another way starts on its own defaults.
+  const picked = held?.agent === selectedAgent.id ? held : null
+  // Nothing shows a model until the picker has been opened.
+  const [browsed, setBrowsed] = useState(false)
+  if (browsing && !browsed) {
+    setBrowsed(true)
+  }
   const listed = useMemo(
     () =>
       // While another project's agents are still being found, the picked one is missing from them.
       (!browsing
-        ? [selectedAgent]
+        ? browsed
+          ? [selectedAgent]
+          : []
         : agents.some(({ id }) => id === selectedAgent.id)
           ? agents
           : [...agents, selectedAgent]
@@ -73,7 +83,7 @@ export function useLauncherModels(args: {
         // The host refuses an OpenCode choice on a launch that also makes the worktree.
         isTuiAgent(id) && !(createsWorktree && id === 'opencode') ? [{ id, label }] : []
       ),
-    [agents, browsing, createsWorktree, selectedAgent]
+    [agents, browsed, browsing, createsWorktree, selectedAgent]
   )
   const ids = useMemo(() => listed.map(({ id }) => id), [listed])
   const hostLists = useHostModelCatalogs({
@@ -95,9 +105,6 @@ export function useLauncherModels(args: {
       }),
     [hostLists, listed]
   )
-  const [held, setHeld] = useState<Picked | null>(null)
-  // Options belong to their agent: one picked another way starts on its own defaults.
-  const picked = held?.agent === selectedAgent.id ? held : null
   const list = lists.find(({ entry }) => entry.agent === selectedAgent.id)
   const listsModel = list?.models.some(({ id }) => id === picked?.model) === true
   // Starting now would drop the pick this computer has yet to confirm.

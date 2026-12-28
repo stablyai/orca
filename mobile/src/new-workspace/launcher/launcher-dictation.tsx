@@ -10,12 +10,14 @@ import { MobileDictationLiveContext } from '../../dictation/mobile-dictation-liv
 import { MobileDictationSetupSheet } from '../../dictation/setup/MobileDictationSetupSheet'
 import { useMobileDictationLive } from '../../dictation/use-mobile-dictation-live'
 import { useBackClaim } from '../../navigation/use-back-claim'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import type { MobileNativeChatMicProps } from '../../session/native-chat/composer/dictation/MobileNativeChatComposerMic'
 import { MobileNativeChatDictationPreviewContext } from '../../session/native-chat/composer/dictation/mobile-native-chat-dictation-preview-context'
 import type { MobileScreenDictationScope } from '../../session/mobile-screen-dictation-scope'
 import { useMobileScreenDictation } from '../../session/use-mobile-screen-dictation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { launcherDraftField } from './use-launcher-draft'
 
 const HOST_NEW_WORKSPACE_ROUTE = '[hostId]/new-workspace'
 const noTerminal = async () => false
@@ -35,6 +37,7 @@ export function useLauncherDictation(args: {
   const { client, setPrompt, onSpoken, setError } = args
   const hostId = args.hostId ?? ''
   const draftScope = `new-workspace:${hostId}`
+  const t = useMobileTranslation()
   const router = useRouteHandoff()
   const [setupShown, setSetupShown] = useState(false)
   const [dictationMode, setDictationMode] = useState<string | undefined>('toggle')
@@ -72,9 +75,10 @@ export function useLauncherDictation(args: {
     {
       key: JSON.stringify(['new-workspace', hostId]),
       name: HOST_NEW_WORKSPACE_ROUTE,
-      title: '',
+      title: t('newWorkspace.launcher.newWorkspace', 'New workspace'),
       paneKey: undefined,
-      href: `/h/${encodeURIComponent(hostId)}/new-workspace`
+      href: `/h/${encodeURIComponent(hostId)}/new-workspace`,
+      awayDraft: launcherDraftField(hostId)
     }
   )
   const { isStarting, isRecording, isProcessing, failure } = screen.dictation

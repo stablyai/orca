@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   buildRetiredWorktreeNamesRefreshKey,
@@ -15,10 +15,16 @@ export function useTakenWorkspaceNames(
     () => existingWorktrees?.map((row) => row.path),
     [existingWorktrees]
   )
-  const refreshKey = useMemo(
+  const pathsKey = useMemo(
     () => buildRetiredWorktreeNamesRefreshKey(existingWorktreePaths),
     [existingWorktreePaths]
   )
+  // The first rows to arrive retire no name; only a later change to them can.
+  const [firstPathsKey, setFirstPathsKey] = useState('')
+  if (!firstPathsKey && pathsKey) {
+    setFirstPathsKey(pathsKey)
+  }
+  const refreshKey = pathsKey === firstPathsKey ? '' : pathsKey
   const retiredWorktreeNames = useRetiredWorktreeNames(client, repoId, refreshKey)
   return { existingWorktreePaths, retiredWorktreeNames }
 }

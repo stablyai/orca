@@ -78,11 +78,18 @@ const launcherBotsQuery = defineHostQuery<{ server: ExecutionHostId }, BotListin
   }
 })
 
-const listings = (results: readonly { data?: BotListing }[]) => results.map(({ data }) => data)
+const listings = (
+  results: readonly { data?: BotListing; isSuccess: boolean; isFetchedAfterMount: boolean }[]
+) => ({
+  answers: results.map(({ data }) => data),
+  allRead: results.every(({ isSuccess, isFetchedAfterMount }) => isSuccess && isFetchedAfterMount)
+})
 
 /** The bots of the paired computer and of the servers it reaches, as something the launcher can talk to instead of an agent. */
 export function useLauncherBots(args: {
   enabled: boolean
+  /** The bots are on screen or being typed; otherwise one read an opening is enough. */
+  browsing: boolean
   client: RpcClient | null
   hostId: string | undefined
   serverClients: ReadonlyMap<ExecutionHostId, RpcClient> | undefined
@@ -95,13 +102,20 @@ export function useLauncherBots(args: {
     const servers: ExecutionHostId[] = [LOCAL_EXECUTION_HOST_ID, ...(serverClients?.keys() ?? [])]
     return servers.map((server) => ({ server }))
   }, [serverClients])
-  const answers = useHostQueries(
+  const [picked, setPicked] = useState<LauncherBot | null>(null)
+  const serversKey = inputs.map(({ server }) => server).join('\n')
+  const [readServers, setReadServers] = useState<string | null>(null)
+  const reads = args.browsing || picked !== null || readServers !== serversKey
+  const { answers, allRead } = useHostQueries(
     launcherBotsQuery,
-    { hostId: hostId ?? '', client: enabled && hostId ? args.client : null },
+    { hostId: hostId ?? '', client: enabled && hostId && reads ? args.client : null },
     HOST_LIST_TARGET,
     inputs,
     listings
   )
+  if (allRead && readServers !== serversKey) {
+    setReadServers(serversKey)
+  }
   // What this page already listed shows while the first read is out.
   const held = useListedHostBots(enabled && hostId ? hostBotsKey(hostId) : null)
   const { bots, answered } = useMemo(() => {
@@ -142,7 +156,6 @@ export function useLauncherBots(args: {
     )
     return { bots: ranked.map(({ bot }): LauncherBot => bot), answered }
   }, [answers, enabled, held, hostId, hostLabelById, inputs, rows])
-  const [picked, setPicked] = useState<LauncherBot | null>(null)
   const listedNow = picked && bots.find(({ key }) => key === picked.key)
   // Its message must never go to a coding agent instead, whatever became of it.
   const missing = picked !== null && !listedNow && answered.has(picked.hostKey)
