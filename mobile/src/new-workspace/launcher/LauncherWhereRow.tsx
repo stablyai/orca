@@ -1,6 +1,7 @@
 import type { ReactNode, RefObject } from 'react'
 import {
   Pressable,
+  StyleSheet,
   Text,
   View,
   type HostInstance,
@@ -8,13 +9,14 @@ import {
   type ViewStyle
 } from 'react-native'
 import { ChevronDown, Settings2 } from 'lucide-react-native'
+import { MESSAGE_PADDING_HORIZONTAL } from '../../components/composer-input/composer-input-styles'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { LauncherBoxModel, LauncherMenu, LauncherMenuAnchors } from './LauncherBox'
 
-/** Under the box: the project, its computer when that isn't obvious, where to start, and the workspace's settings. */
+/** On top of the box: the project, its computer when that isn't obvious, where to start, and the workspace's settings. */
 export function LauncherWhereRow({
   model,
   anchors,
@@ -146,11 +148,15 @@ function WhereLabel({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  // A header ruled off from the task, so the two don't read as one block.
   whereRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xxs,
-    marginTop: spacing.xs
+    gap: spacing.xs,
+    marginBottom: spacing.md,
+    paddingBottom: spacing.xs,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.separator
   },
   // A computer's name makes three labels, too many for one line of a phone.
   whereRowWraps: { flexWrap: 'wrap' },
@@ -170,7 +176,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xsm,
-    paddingHorizontal: spacing.sm,
+    // The first icon lines up with the text below.
+    paddingHorizontal: MESSAGE_PADDING_HORIZONTAL,
     borderRadius: radii.control
   },
   // A short project name stays whole; a long one still leaves room for the workspace.
@@ -180,7 +187,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   whereText: {
     ...type.chatRow,
     flexShrink: 1,
-    color: colors.textPrimary
+    color: colors.textSecondary
   },
   // On the page an icon beside a long label shrinks with it.
   fixed: { flexShrink: 0 },

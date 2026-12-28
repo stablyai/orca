@@ -18,6 +18,7 @@ export function LauncherTextField(props: {
   onTextChange: (text: string) => void
   placeholder: string
   takesText: boolean
+  lines: { min: number; max: number }
   locked: boolean
   dictation: LauncherDictation
   controls: ReactNode
@@ -55,7 +56,8 @@ export function LauncherTextField(props: {
       editable={takesText && !locked}
       placeholder={props.placeholder}
       accessibilityLabel={props.placeholder}
-      lines={{ min: 2, max: 7 }}
+      lines={props.lines}
+      style={styles.unframed}
       hideText={Boolean(preview)}
       overlay={
         preview

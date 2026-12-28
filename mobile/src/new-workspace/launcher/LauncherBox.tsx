@@ -25,12 +25,11 @@ import { LauncherSetupAsk } from './LauncherSetupAsk'
 import { LauncherTags } from './LauncherTags'
 import { LauncherTextField } from './LauncherTextField'
 import { LauncherWhereRow } from './LauncherWhereRow'
+import { MIN_ROOMY_HEIGHT, useLauncherTextLines, WHERE_ROW_HEIGHT } from './use-launcher-text-lines'
 import type { LauncherBot } from './use-launcher-bots'
 
 // Focusing sooner shows a caret without the keyboard, as MobileSearchField found.
 const FOCUS_DELAY_MS = 120
-// On a phone held sideways the keyboard would cover where the task goes.
-const MIN_AUTOFOCUS_HEIGHT = 430
 
 export type LauncherMenu = 'project' | 'place'
 
@@ -92,16 +91,19 @@ export function useLauncherMenu() {
   return { menu, setMenu, menuAnchors: { project, place } satisfies LauncherMenuAnchors }
 }
 
-/** The one box behind every +: what to add and who does it on the left, mic and Start on the right, where it goes underneath. */
+/** The sheet behind every +, itself the box: where it goes on top, the task, then what to add, who does it, mic and Start. */
 export function LauncherBox({
   model,
   anchors,
-  active
+  active,
+  below
 }: {
   model: LauncherBoxModel
   anchors: LauncherMenuAnchors
   /** False while a sheet covers it. */
   active: boolean
+  /** What went wrong or has to happen first; the text gives way to it. */
+  below: ReactNode
 }) {
   const styles = useThemedStyles(launcherStylesSheet)
   const colors = useMobileColors()
@@ -110,8 +112,11 @@ export function LauncherBox({
   const keepsKeyboard = useKeyboardPersistingTaps('handled')
   const { project, place, details, submit, agent, setupAsk } = model
   const locked = submit.busy
+  const [aboveText, setAboveText] = useState<number>(WHERE_ROW_HEIGHT)
+  const [belowText, setBelowText] = useState(0)
+  const lines = useLauncherTextLines(aboveText + belowText)
   // Ready to type on open, and again after a sheet that was opened while typing.
-  const typing = useRef(useWindowDimensions().height >= MIN_AUTOFOCUS_HEIGHT)
+  const typing = useRef(useWindowDimensions().height >= MIN_ROOMY_HEIGHT)
   useEffect(() => {
     if (!active || !typing.current) {
       return
@@ -137,9 +142,15 @@ export function LauncherBox({
   })
   return (
     <View ref={keepsKeyboard}>
-      {model.tags.length > 0 ? (
-        <LauncherTags tags={model.tags} locked={locked} leaving={leaving} />
-      ) : null}
+      <View onLayout={(event) => setAboveText(event.nativeEvent.layout.height)}>
+        {project || place || details ? (
+          <LauncherWhereRow model={model} anchors={anchors} leaving={leaving} />
+        ) : null}
+        {model.tags.length > 0 ? (
+          <LauncherTags tags={model.tags} locked={locked} leaving={leaving} />
+        ) : null}
+        {setupAsk ? <LauncherSetupAsk ask={setupAsk} locked={locked} /> : null}
+      </View>
 
       <LauncherTextField
         inputRef={inputRef}
@@ -147,6 +158,7 @@ export function LauncherBox({
         onTextChange={model.onTextChange}
         placeholder={model.placeholder}
         takesText={model.takesText}
+        lines={lines}
         locked={locked}
         dictation={model.dictation}
         controls={
@@ -207,15 +219,11 @@ export function LauncherBox({
             canSend={submit.enabled}
             sending={submit.busy}
             label={submit.label}
+            onSheet
           />
         }
       />
-
-      {setupAsk ? <LauncherSetupAsk ask={setupAsk} locked={locked} /> : null}
-
-      {project || place || details ? (
-        <LauncherWhereRow model={model} anchors={anchors} leaving={leaving} />
-      ) : null}
+      <View onLayout={(event) => setBelowText(event.nativeEvent.layout.height)}>{below}</View>
     </View>
   )
 }

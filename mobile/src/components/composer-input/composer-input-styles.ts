@@ -181,6 +181,9 @@ export const composerInputStylesSheet = themedStyleSheet((colors) => ({
   sendButtonDisabled: {
     backgroundColor: colors.composerControl
   },
+  sendButtonDisabledOnSheet: {
+    backgroundColor: colors.translucentFill
+  },
   // Save and Cancel hug their translated label and truncate only when the row runs out.
   sendLabelButton: {
     ...labelControl,

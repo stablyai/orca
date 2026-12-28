@@ -1,12 +1,12 @@
 import { radii, spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
+import { MESSAGE_PADDING_HORIZONTAL } from '../../../components/composer-input/composer-input-styles'
 import { LIST_ROW_PADDING } from '../../../components/list/ListGroup'
 
 export const newWorktreeFormStylesSheet = themedStyleSheet((colors) => ({
   header: {
     marginTop: -spacing.xs
   },
-  // About the loaded form's height, so the sheet slides up once instead of growing when projects arrive.
   formPlaceholder: {
     minHeight: 180
   },
@@ -103,9 +103,11 @@ export const newWorktreeFormStylesSheet = themedStyleSheet((colors) => ({
     color: colors.statusRed,
     fontSize: 12
   },
+  // In line with the launcher's text.
+  underTask: { paddingHorizontal: MESSAGE_PADDING_HORIZONTAL },
   notice: {
     fontSize: 13,
-    color: colors.statusAmber,
+    color: colors.statusAmberText,
     paddingHorizontal: LIST_ROW_PADDING,
     marginTop: spacing.sm
   },

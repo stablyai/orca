@@ -18,6 +18,7 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 import type { WorkspaceSshGate } from '../workspace-ssh-gate'
 import { BRANCH_CHOICE_NEEDS_NEWER_HOST } from '../worktree-create-retry'
 import { THREAD_NEEDS_NEWER_HOST } from '../../launcher/start-launcher-thread'
+import { useLauncherOpenHeight } from '../../launcher/use-launcher-text-lines'
 import { useJustUncovered } from '../../../components/bottom-drawer/second-tap-guard'
 import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
 import { NewWorkspaceSshConnectionField } from './NewWorkspaceSshConnectionField'
@@ -46,7 +47,8 @@ export function NewWorktreeFormSheet(props: {
   /** Closing would drop what is being said. */
   listening: boolean
   onClose: () => void
-  children: ReactNode
+  /** The launcher, given what belongs under its toolbar. */
+  children: (below: ReactNode) => ReactNode
 }) {
   const justUncovered = useJustUncovered(props.menuOpen || !props.interactive)
   const fills = props.addFlow !== null && addProjectViewFills(props.addFlow.page)
@@ -78,6 +80,7 @@ export function NewWorktreeFormSheet(props: {
 function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0]) {
   const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
+  const openHeight = useLauncherOpenHeight()
   const messageBot = props.onMessageBot ? (
     <ListGroup style={styles.field}>
       <ListRow
@@ -91,7 +94,7 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
   return (
     <>
       {props.loading ? (
-        <View style={styles.formPlaceholder}>
+        <View style={{ minHeight: openHeight }}>
           <MobileStateView
             loading
             title={t('components.newWorktreeFormSheet.loadingProjects', 'Loading projects…')}
@@ -110,44 +113,47 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
           {messageBot}
         </>
       ) : (
-        <>
-          {props.children}
-          {props.ssh ? (
-            <NewWorkspaceSshConnectionField
-              repoName={props.ssh.repoName}
-              sshGate={props.ssh.gate}
-              onConnect={props.ssh.onConnect}
-            />
-          ) : null}
-          {props.notice ? <Text style={styles.notice}>{props.notice}</Text> : null}
-          {props.error === BRANCH_CHOICE_NEEDS_NEWER_HOST ||
-          props.error === THREAD_NEEDS_NEWER_HOST ? (
-            <ListGroup style={styles.field}>
-              <HostUpdateNotice
-                variant="row"
-                feature={
-                  props.error === THREAD_NEEDS_NEWER_HOST
-                    ? t(
-                        'newWorkspace.launcher.threadNeedsNewerOrca',
-                        'Starting an agent in an existing workspace needs a newer version.'
-                      )
-                    : t(
-                        'components.newWorktreeFormSheet.branchChoiceNeedsNewerOrca',
-                        'Choosing a branch needs a newer version.'
-                      )
-                }
-                {...(props.runTarget &&
-                parseExecutionHostId(props.runTarget.hostId)?.kind === 'runtime'
-                  ? { serverName: props.runTarget.label }
-                  : {})}
+        props.children(
+          <>
+            {props.ssh ? (
+              <NewWorkspaceSshConnectionField
+                repoName={props.ssh.repoName}
+                sshGate={props.ssh.gate}
+                onConnect={props.ssh.onConnect}
               />
-            </ListGroup>
-          ) : props.error ? (
-            <Text style={styles.error} accessibilityRole="alert">
-              {props.error}
-            </Text>
-          ) : null}
-        </>
+            ) : null}
+            {props.notice ? (
+              <Text style={[styles.notice, styles.underTask]}>{props.notice}</Text>
+            ) : null}
+            {props.error === BRANCH_CHOICE_NEEDS_NEWER_HOST ||
+            props.error === THREAD_NEEDS_NEWER_HOST ? (
+              <ListGroup style={styles.field}>
+                <HostUpdateNotice
+                  variant="row"
+                  feature={
+                    props.error === THREAD_NEEDS_NEWER_HOST
+                      ? t(
+                          'newWorkspace.launcher.threadNeedsNewerOrca',
+                          'Starting an agent in an existing workspace needs a newer version.'
+                        )
+                      : t(
+                          'components.newWorktreeFormSheet.branchChoiceNeedsNewerOrca',
+                          'Choosing a branch needs a newer version.'
+                        )
+                  }
+                  {...(props.runTarget &&
+                  parseExecutionHostId(props.runTarget.hostId)?.kind === 'runtime'
+                    ? { serverName: props.runTarget.label }
+                    : {})}
+                />
+              </ListGroup>
+            ) : props.error ? (
+              <Text style={[styles.error, styles.underTask]} accessibilityRole="alert">
+                {props.error}
+              </Text>
+            ) : null}
+          </>
+        )
       )}
     </>
   )

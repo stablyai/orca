@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import type { LauncherBoxModel } from './LauncherBox'
@@ -20,8 +20,10 @@ export function LauncherSetupAsk({
         <Text style={styles.askTitle}>
           {t('newWorkspace.launcher.setupAsk', 'Run the setup script?')}
         </Text>
-        {/* In full: this is what runs on the computer. */}
-        <Text style={styles.askCommand}>{ask.command}</Text>
+        {/* In full: this is what runs on the computer. A long one scrolls, so the task keeps its room. */}
+        <ScrollView style={styles.askCommandFrame} nestedScrollEnabled>
+          <Text style={styles.askCommand}>{ask.command}</Text>
+        </ScrollView>
       </View>
       <View style={styles.askChoices}>
         {(['run', 'skip'] as const).map((decision) => {

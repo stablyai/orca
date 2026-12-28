@@ -401,7 +401,14 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           listening={dictation.busy}
           onClose={onClose}
         >
-          <LauncherBox model={box} anchors={menuAnchors} active={navigation.formSheetInteractive} />
+          {(below) => (
+            <LauncherBox
+              model={box}
+              anchors={menuAnchors}
+              active={navigation.formSheetInteractive}
+              below={below}
+            />
+          )}
         </NewWorktreeFormSheet>
       </LauncherDictationScope>
       <LauncherMenus model={box} anchors={menuAnchors} />

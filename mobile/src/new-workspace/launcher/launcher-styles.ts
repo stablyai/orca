@@ -7,10 +7,15 @@ import { themedStyleSheet } from '../../theme/themed-styles'
 export const launcherStylesSheet = themedStyleSheet((colors) => ({
   // On the page an icon beside a long label shrinks with it.
   fixed: { flexShrink: 0 },
-  mentions: { flex: 1, minWidth: 0 },
+  // The list clips to its own height, so it takes the 44 pt and overhangs the row for its pills.
+  mentions: {
+    flex: 1,
+    minWidth: 0,
+    height: 44,
+    marginVertical: (COMPOSER_CONTROL_SIZE - 44) / 2
+  },
   mentionsContent: { alignItems: 'center', gap: spacing.sm },
-  // The page ignores hitSlop, so each pill sits in a 44 pt target that overhangs the row.
-  mentionTarget: { height: 44, marginVertical: -spacing.sm, justifyContent: 'center' },
+  mentionTarget: { height: 44, justifyContent: 'center' },
   mentionPill: {
     height: COMPOSER_CONTROL_SIZE,
     maxWidth: 180,
@@ -20,14 +25,14 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: spacing.xsm,
     paddingRight: spacing.md,
     borderRadius: radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.separator
+    backgroundColor: colors.translucentFill
   },
   tags: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.xsm,
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.xsm,
+    paddingTop: spacing.xs,
     paddingBottom: spacing.md
   },
   tag: {
@@ -65,13 +70,15 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.composerControl
+    backgroundColor: colors.translucentFill
   },
   dictating: { flex: 1, minWidth: 0 },
   controls: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  // The page ignores hitSlop: each takes a full 44 pt, kept well apart so a thumb hits only one.
-  mic: { flexShrink: 0, width: 44, alignItems: 'center', marginLeft: spacing.md },
-  send: { flexShrink: 0, width: 44, alignItems: 'flex-end', marginLeft: spacing.md },
+  // The sheet is the box, so its text and toolbar sit straight on it.
+  unframed: { borderWidth: 0, borderRadius: 0, padding: 0, backgroundColor: 'transparent' },
+  // The page ignores hitSlop, so the space between keeps a thumb on one of them.
+  mic: { flexShrink: 0, width: 44, alignItems: 'center', marginLeft: spacing.sm },
+  send: { flexShrink: 0, width: 44, alignItems: 'flex-end', marginLeft: -spacing.xs },
   agentIconButton: {
     flexShrink: 0,
     width: COMPOSER_CONTROL_SIZE,
@@ -79,7 +86,7 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.pill,
-    backgroundColor: colors.composerControl
+    backgroundColor: colors.translucentFill
   },
   agentButton: {
     flexShrink: 1,
@@ -91,7 +98,7 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.xsm,
     paddingHorizontal: spacing.md,
     borderRadius: radii.pill,
-    backgroundColor: colors.composerControl
+    backgroundColor: colors.translucentFill
   },
   agentText: { ...type.chatMeta, flexShrink: 1, color: colors.textPrimary },
   agentDetail: { color: colors.textSecondary },
@@ -100,13 +107,14 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingTop: spacing.md,
-    paddingHorizontal: spacing.sm
+    paddingBottom: spacing.md,
+    paddingHorizontal: spacing.xsm
   },
   // Below this the answers drop under the question instead of breaking its words.
   askCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 150, minWidth: 150, gap: spacing.xxs },
   askChoices: { flexDirection: 'row', gap: spacing.sm },
   askTitle: { ...type.chatMeta, color: colors.textPrimary },
+  askCommandFrame: { maxHeight: 60 },
   askCommand: {
     fontFamily: typography.monoFamily,
     fontSize: typography.metaSize,
