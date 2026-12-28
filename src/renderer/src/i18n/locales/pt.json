@@ -10289,7 +10289,7 @@
           "setupTitle": "Checklist de configuração",
           "setupBody": "Conclua as três etapas para usar o Linear com agentes em Tarefas.",
           "setupReady": "Tudo pronto",
-          "setupProgress": "{{done}} de {{total}} pronto(s)",
+          "setupProgress": "Prontas: {{done}} de {{total}}",
           "notesTitle": "Bom saber",
           "notesIntro": "Lembretes rápidos depois que o Linear estiver conectado e a skill instalada.",
           "noteLinkedTitle": "Comece a partir de uma issue do Linear",
@@ -10709,8 +10709,8 @@
           "done": "Concluído"
         },
         "AgentSkillSetupPanel": {
-          "5289300939": "Não instalado",
-          "9fcebceb2a": "Instalado",
+          "5289300939": "Não instalada",
+          "9fcebceb2a": "Instalada",
           "68a468752e": "Verificando...",
           "c689392435": "Verificar novamente",
           "installLabel": "Instalar",
@@ -11037,8 +11037,8 @@
                 "cta": {
                   "skillLabel": "Skill de agente:",
                   "checking": "Verificando...",
-                  "installed": "Instalado",
-                  "notInstalled": "Não instalado",
+                  "installed": "Instalada",
+                  "notInstalled": "Não instalada",
                   "recheck": "Verificar novamente",
                   "copyFailed": "Falha ao copiar o comando.",
                   "copyCommand": "Copiar comando"
@@ -12876,9 +12876,9 @@
         "bundledSkillSetupCopy": {
           "installForAgent": "Instalar para {{value0}}",
           "installForMore": "Instalar para mais {{value0}} agentes",
-          "installedForAgent": "Instalado para {{value0}}",
-          "installedForMore": "Instalado para mais {{value0}} agentes",
-          "installedForAgents": "Instalado para {{value0}} agentes",
+          "installedForAgent": "Instalada para {{value0}}",
+          "installedForMore": "Instalada para mais {{value0}} agentes",
+          "installedForAgents": "Instalada para {{value0}} agentes",
           "replacedWithBackup": "Substituída · Sua cópia foi salva como backup",
           "attentionUnwritable": "Atenção necessária · O Orca não consegue gravar em {{folder}}",
           "attentionBusy": "Atenção necessária · Outra instalação de habilidade ainda está sendo concluída aqui",
@@ -17727,7 +17727,7 @@
           "inspectManagedFailed": "O Orca não conseguiu inspecionar as instalações gerenciadas nesta máquina.",
           "reconnectForVersionHistory": "Reconecte sua conta do Orca para carregar o histórico de versões.",
           "versionHistoryUnavailable": "O histórico de versões não está disponível para esta skill.",
-          "bundleSkillsMissing": "Esta versão não contém nenhuma das skills do pacote instalado.",
+          "bundleSkillsMissing": "Esta versão não contém nenhuma das skills instaladas do pacote.",
           "reconnectBeforeVersionChange": "Reconecte sua conta do Orca antes de alterar versões.",
           "removeFailed": "O Orca não conseguiu remover esta skill com segurança.",
           "agentsLabel": "Agentes",
@@ -17736,9 +17736,9 @@
           "agentsSelected": "Instalando para: {{value0}}",
           "linkHint": "Abrir um link nunca instala nada — você revisa primeiro.",
           "rowNeedsDecision": "Precisa de uma decisão",
-          "rowInstalled": "Já instalado",
+          "rowInstalled": "Já instalada",
           "rowUpdate": "Atualizar",
-          "rowNew": "Novo",
+          "rowNew": "Nova",
           "chooseSkills": "Escolha o que instalar a partir deste link.",
           "singleRunnableWarning": "Esta skill inclui scripts ou arquivos binários.",
           "reviewRunnableFiles": "Inclui scripts ou arquivos binários",
@@ -17843,7 +17843,7 @@
           "verifyingPackage": "Verificando pacote…"
         },
         "count": {
-          "selected": "{{count}} selecionado(s)",
+          "selected": "{{count}} selecionada(s)",
           "delete_one": "Excluir {{count}} skill",
           "delete_other": "Excluir {{count}} skills",
           "delete_many": "Excluir {{count}} skills",
@@ -18030,10 +18030,10 @@
           "notDeletable": "Não excluível"
         },
         "SkillBundleInstallOutcome": {
-          "01c5a12e01": "Instalado",
-          "01c5a12e02": "Atualizado",
-          "01c5a12e03": "Inalterado",
-          "01c5a12e04": "Mantido local",
+          "01c5a12e01": "Instaladas",
+          "01c5a12e02": "Atualizadas",
+          "01c5a12e03": "Inalteradas",
+          "01c5a12e04": "Mantidas localmente",
           "01c5a12e07": "A instalação do pacote precisa de atenção.",
           "01c5a12e08": "Skills instaladas e verificadas.",
           "01c5a12e10": "Precisa tentar novamente",
@@ -18055,7 +18055,7 @@
           "01c5a15e02": "Compartilhar skills",
           "01c5a15e06": "Abra esta skill na máquina que a possui para compartilhá-la.",
           "01c5a15e07": "Instale esta skill antes de compartilhá-la.",
-          "01c5a15e08": "Somente skills de início e de espaço de trabalho podem ser compartilhadas.",
+          "01c5a15e08": "Somente skills da pasta pessoal e de espaço de trabalho podem ser compartilhadas.",
           "01c5a15e09": "Uma skill com este nome já está selecionada de outra origem."
         },
         "SkillFreshnessStatusPill": {
@@ -18108,7 +18108,7 @@
           "binaryFilesDescription": "Inclui recursos opacos e um binário executável."
         },
         "sourceKind": {
-          "home": "Início",
+          "home": "Pasta pessoal",
           "workspace": "Espaço de Trabalho",
           "bundled": "Empacotado",
           "plugin": "Plugin"
@@ -18120,7 +18120,7 @@
         },
         "SkillDetailDialog": {
           "agents": "Agentes",
-          "updated": "Atualizado",
+          "updated": "Atualizada",
           "copy": "Copiar"
         },
         "SkillUpdateRow": {
@@ -18172,7 +18172,7 @@
           "needsAttention": "Precisa de atenção",
           "other": "Outra skill usa este nome",
           "replace": "Substituir",
-          "replacedWithBackup": "Substituído · Sua cópia foi salva como backup",
+          "replacedWithBackup": "Substituída · Sua cópia foi salva como backup",
           "sharedNotCurrent": "A cópia compartilhada não é do Orca",
           "unwritable": "O Orca não consegue gravar nesta pasta",
           "unreadable": "O Orca não consegue ler todos os arquivos",
@@ -18186,8 +18186,8 @@
           "updateAvailable": "Atualização disponível",
           "repairAvailable": "Reparo disponível",
           "installAvailable": "Instalação disponível",
-          "otherBuild": "Instalado por outra versão do Orca",
-          "otherBuildKept": "Mantido: gravado por outra versão do Orca",
+          "otherBuild": "Instalada por outra versão do Orca",
+          "otherBuildKept": "Mantida: gravada por outra versão do Orca",
           "differsFromOrca": "Esta cópia é diferente da do Orca",
           "replaceMovesFolder": "Ao substituir, a pasta inteira, incluindo arquivos extras, é movida para {{folder}}.",
           "replaceMovesFolderOnHost": "Ao substituir, a pasta inteira, incluindo arquivos extras, é movida para {{folder}} em {{host}}.",
@@ -19407,7 +19407,7 @@
             "cd8a3a39d7": "3 commits adiante"
           },
           "AgentCapabilitiesSetupAction": {
-            "b8dc9dd8a2": "Instalado",
+            "b8dc9dd8a2": "Instalada",
             "1b51644c2d": "Permita que os agentes controlem a área de trabalho, movendo o cursor, clicando e digitando em qualquer aplicativo.",
             "362a07517d": "Uso do Computador",
             "5e8fe5a72d": "Dê aos agentes acesso direto ao navegador do Orca para que possam testar páginas, capturar screenshots e agir sobre o que veem.",
@@ -19494,12 +19494,12 @@
             "capability": {
               "setup": {
                 "status": {
-                  "8eccfcb314": "Instalado",
+                  "8eccfcb314": "Instalada",
                   "5c9293e51a": "verificando acesso do app",
                   "aa8e143a2f": "Não foi possível verificar a instalação",
                   "9b33e7fb13": "Verificando instalação",
                   "6d2b0a84e1": "Indisponível nesta build",
-                  "notInstalled": "Não instalado",
+                  "notInstalled": "Não instalada",
                   "needsMacAccess": "Precisa de acesso ao macOS",
                   "requiresOrcaDesktop": "Requer Orca Desktop"
                 }
@@ -24677,8 +24677,8 @@
         "checkingSkills": "Procurando novas habilidades…",
         "loadingSkills": "Carregando skills...",
         "skillsLoaded": "Skills carregadas",
-        "skillsUnavailableHost": "As skills não estão disponíveis para este host",
-        "skillsLoadFailed": "Não foi possível carregar as skills deste host",
+        "skillsUnavailableHost": "Não é possível listar as skills em chats SSH",
+        "skillsLoadFailed": "Não foi possível carregar as skills",
         "retrySkills": "Tentar novamente",
         "skillCommandCollision": "Também é o nome de uma skill - o agente decide",
         "skillMultipleSources": "{{sourceCount}} origens - o agente resolve",
