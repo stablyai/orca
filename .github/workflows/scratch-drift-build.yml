@@ -1,0 +1,75 @@
+# SCRATCH, never merged: packs the Node Linux server of the commits in lab/drift/build.json; see lab/drift/METHOD.md
+name: scratch drift build
+on:
+  push:
+    branches: [nwparker/scratch-drift]
+    paths: [lab/drift/build.json]
+permissions:
+  contents: read
+concurrency: { group: scratch-drift-build, cancel-in-progress: true }
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  ORCAD_OMIT_AGENT_BROWSER: '0'
+jobs:
+  list:
+    runs-on: ubuntu-24.04
+    outputs: { arms: '${{ steps.a.outputs.arms }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - id: a
+        run: echo "arms=$(jq -c . lab/drift/build.json)" >> "$GITHUB_OUTPUT"
+  build:
+    needs: list
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        arch: [arm64, x64]
+        arm: ${{ fromJSON(needs.list.outputs.arms) }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    env: { TARGET: 'linux-${{ matrix.arch }}-glibc', K: '${{ matrix.arm.name }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: '${{ matrix.arm.ref }}' }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, path: lab-src, sparse-checkout: lab }
+      - name: Native helpers (same steps as the publish workflow)
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
+      - name: Build and pack the Node server
+        run: |
+          set -euo pipefail
+          git status --short; L=$RUNNER_TEMP/x D=$RUNNER_TEMP/slot/$K; mkdir -p "$D"; export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          pack() { # pack <name> <runtime>
+            rm -rf out/orca-server; pnpm build:orcad-template --targets "$TARGET"
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime "$2"
+            mkdir -p "$L/$1"; tar xzf out/orca-server/*.tar.gz -C "$L/$1" --strip-components=1
+          }
+          pack node node
+          nv=$(cat "$L/node/orcad/.version") bv=none
+          mv "$L/node/orcad" "$D/orcad-$nv"; mv "$L/node/runtimes" "$D/runtimes"
+          echo "{\"schemaVersion\":1,\"pairs\":[{\"bun\":\"$bv\",\"node\":\"$nv\",\"bunRuntime\":\"1.5.0\"}],\"crashes\":[],\"failed\":null}" > "$D/orcad-runtime-fallback.json"
+          (cd "$D"; sha256sum orcad-*/daemon-entry.js runtimes/*/bin/node; find . -name 'orca-terminal-host*' -type f -exec sha256sum {} +); du -sh "$D"; ls -l "$D"/orcad-*/*.js
+          tar -C "$RUNNER_TEMP/slot" --zstd -cf ~/slot.tar.zst .
+      - uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'drift-${{ matrix.arch }}-${{ matrix.arm.name }}',
+            path: ~/slot.tar.zst,
+            compression-level: 0,
+            retention-days: 14
+          }

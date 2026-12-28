@@ -1,0 +1,71 @@
+# SCRATCH, never merged: lab/drift/METHOD.md. Diagnostic starts and quiet memory; lab/drift/run.json says which servers.
+name: scratch drift
+on:
+  push:
+    branches: [nwparker/scratch-drift]
+    paths: [lab/drift/run.json]
+permissions:
+  contents: read
+  actions: read
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  list:
+    runs-on: ubuntu-24.04
+    outputs: { n: '${{ steps.a.outputs.n }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - id: a
+        run: echo "n=$(jq -c '[range(1; .jobs + 1)]' lab/drift/run.json)" >> "$GITHUB_OUTPUT"
+  measure:
+    needs: list
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        n: ${{ fromJSON(needs.list.outputs.n) }}
+        family: [serve-node, ssh-node]
+        arch: [x64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 240
+    env: { ARCH: '${{ matrix.arch }}', FAMILY: '${{ matrix.family }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - name: Servers, one copy each
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache/CodeQL
+          mkdir -p ~/lab/slots ~/dl; cd ~/lab; cp "$GITHUB_WORKSPACE"/lab/drift/* .
+          jq -r '.builds | to_entries[] | "\(.key) \(.value)"' run.json | while read -r K V; do
+            gh run download -R "$GITHUB_REPOSITORY" "${V#*:}" -n "${V%:*}-$ARCH-$K" -D ~/dl; tar --zstd -xf ~/dl/slot.tar.zst -C slots; rm ~/dl/slot.tar.zst
+          done
+          find slots -maxdepth 1 -type f -exec mv {} . \;; ls client.cjs
+          cp -r --reflink=never slots/rel slots/same
+          if jq -e .published run.json > /dev/null; then
+            D=slots/relpub; mkdir -p $D ~/x ~/rel; gh release download -R "$GITHUB_REPOSITORY" v1.4.324 -p "orca-server-linux-$ARCH.tar.gz" -D ~/rel
+            tar xzf ~/rel/*.tar.gz -C ~/x --strip-components=1; nv=$(cat ~/x/orcad/.version); mv ~/x/orcad $D/orcad-$nv; mv ~/x/runtimes $D/runtimes
+            echo "{\"schemaVersion\":1,\"pairs\":[{\"bun\":\"none\",\"node\":\"$nv\",\"bunRuntime\":\"1.5.0\"}],\"crashes\":[],\"failed\":null}" > $D/orcad-runtime-fallback.json
+          fi
+          for K in $(ls slots); do cp -r --reflink=never slots/$K slots/.$K; rm -r slots/$K; mv slots/.$K slots/$K; done
+          for K in $(ls slots); do N=$(jq -r '.pairs[0].node' slots/$K/orcad-runtime-fallback.json); echo "$K $(ls slots/$K/runtimes) $(cat slots/$K/orcad-$N/*.js | wc -c) $(stat -c %s slots/$K/orcad-$N/orcad.js)"; done
+          sudo sync; echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null; find slots -type f -exec cat {} + > /dev/null; du -sh slots/*; df -h / | tail -1; free -m | head -2
+      - run: |
+          set -euo pipefail
+          cd ~/lab; export ARMS="$(ls slots | paste -sd,)" JOB_N="$FAMILY-$ARCH-${{ matrix.n }}"; O="drift-$JOB_N.jsonl"
+          taskset -c 3 node drift.mjs $(jq .starts run.json) $(jq .rests run.json) "$O" 2>&1 | tee harness.log
+          ! grep -q '"err"' "$O"; grep roundDone "$O" | grep -o '"ms":[0-9]*' | paste -sd' '
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'drift-out-${{ matrix.family }}-${{ matrix.arch }}-${{ matrix.n }}',
+            path: "~/lab/drift-*.jsonl\n~/lab/harness.log",
+            retention-days: 14
+          }
