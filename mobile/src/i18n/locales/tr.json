@@ -197,7 +197,7 @@
       "pasteCodeMessage": "Bilgisayarınızda QR kodunun altında gösterilen kodu kopyalayın.",
       "pasteCodePlaceholder": "orca://pair?code=... veya kodu yapıştırın",
       "pasteCodeTitle": "Eşleştirme kodunu yapıştır",
-      "runtimeAccessLink": "Bu bağlantı başka bir Orca uygulaması için. Bilgisayarınızda Ayarlar → Mobil bölümündeki kodu tarayın veya sunucunuzda orca pair --mobile komutunu çalıştırın.",
+      "runtimeAccessLink": "Bu bağlantı başka bir Orca uygulaması için. Bilgisayarınızdaki Ayarlar → Mobil bölümünde gösterilen kodu tarayın veya sunucunuzda orca pair --mobile komutunu çalıştırın.",
       "couldNotPair": "Eşleştirilemedi",
       "pasteCode": "Kodu yapıştır",
       "retry": "Yeniden deneyin",
@@ -206,7 +206,7 @@
       "allowCamera": "Kameraya izin ver",
       "pointAtCode": "Kamerayı bilgisayarınızdaki Orca'da gösterilen koda yöneltin",
       "scanCode": "Kodu tara",
-      "downloadCodeScanned": "Bu indirme kodu. Bilgisayarınızda Ayarlar → Mobil bölümündeki eşleştirme kodunu tarayın."
+      "downloadCodeScanned": "Bu indirme kodu. Bilgisayarınızdaki Ayarlar → Mobil bölümünde gösterilen eşleştirme kodunu tarayın."
     },
     "terminalSettings": {
       "leaveAppHeading": "Uygulamadan ayrıldığınızda",
@@ -282,7 +282,7 @@
       "keepThisVersionNote": "Güvenlik düzeltmelerini kaçıracaksınız. Size bir hafta sonra hatırlatacağız."
     },
     "pairTitle": "Bilgisayarınızla eşleştirin",
-    "pairDescription": "Bilgisayarınızdaki Orca'da Ayarlar → Mobil bölümüne gidin ve kodu tarayın.",
+    "pairDescription": "Bilgisayarınızdaki Orca’da Ayarlar → Mobil bölümünü açın ve orada gösterilen kodu bu telefonla tarayın.",
     "deleteTitle": "Bu uygulamayı silin",
     "deleteDescription": "Yeni uygulama ajanlarınızı gösterdiğinde. O zamana kadar bunu kullanmaya devam edin.",
     "dataKept": "Ajanlarınız, sohbetleriniz ve çalışma alanlarınız bilgisayarınızda kayıtlı, bu yüzden hepsini yeni uygulamada göreceksiniz.",
@@ -1932,7 +1932,7 @@
       "repair": "Yeniden eşleştir"
     },
     "desktopLinkPairing": {
-      "message": "Bu telefon başka bir Orca uygulaması için olan bir bağlantıyla eşleştirildiğinden sohbetleri gizli. Bilgisayarınızda Ayarlar → Mobil bölümündeki kodla yeniden eşleştirin veya sunucunuzda orca pair --mobile komutunu çalıştırın.",
+      "message": "Bu telefon başka bir Orca uygulamasına ait bir bağlantıyla eşleştirildiğinden sohbetleri gizli. Bilgisayarınızdaki Ayarlar → Mobil bölümünde gösterilen kodla yeniden eşleştirin veya sunucunuzda orca pair --mobile komutunu çalıştırın.",
       "repair": "Yeniden eşleştir",
       "title": "Sohbetler bu telefonda gizli"
     },
@@ -3510,7 +3510,7 @@
       "floatingWorkspace": "Yüzen Çalışma Alanı",
       "hideSidebar": "Kenar çubuğunu gizle",
       "reconnect": "Yeniden bağlan",
-      "offlineSince": "{{time}} tarihinden beri çevrimdışı",
+      "offlineSince": "{{time}} itibarıyla çevrimdışı",
       "notConnected": "Bağlı değil",
       "tasks": "Görevler",
       "automations": "Otomasyonlar",
@@ -5938,7 +5938,7 @@
       "baseNewer_one": "1 daha yeni commit",
       "baseNewer_other": "{{count}} daha yeni commit",
       "updateBranch": "Branch'i güncelle",
-      "back": "Sürüm denetimine dön",
+      "back": "Kaynak kontrolüne dön",
       "title": "Commit'ler",
       "loadMoreFailed": "Commit’leri yeniden yükle",
       "notPushed": "Gönderilmemiş: {{count}}",
@@ -6474,7 +6474,7 @@
     },
     "filterSheet": {
       "issueSource": "Sorun kaynağı",
-      "view": "Görüntüle",
+      "view": "Görünüm",
       "showOnRows": "Satırlarda göster",
       "workspace": "Çalışma alanı",
       "groupBy": "Gruplama ölçütü",
@@ -6844,7 +6844,7 @@
       "noFilterMatches": "Filtrelerle eşleşen çalışma alanı yok",
       "reopen": "Güncellemek için yeniden açın",
       "reopenDetail": "Bu sunucu, çalışma alanlarını bu sayfanın henüz tanımadığı bir biçimde listeliyor.",
-      "loading": "Çalışma alanları bulunuyor…",
+      "loading": "Çalışma alanları yükleniyor…",
       "computerOffline": "Bu bilgisayar çevrimdışı"
     },
     "workspaceListSections": {
@@ -7261,14 +7261,14 @@
             "f8f0f9d8cc": "Ağ sorunu",
             "minimax": {
               "expired": {
-                "label": "Oturum açma süresi doldu",
+                "label": "Oturumun süresi doldu",
                 "apiKey": "MiniMax API anahtarının süresi doldu. Ayarlar bölümünde değiştirin.",
                 "cookie": "MiniMax oturum çerezinin süresi doldu. Ayarlar bölümünde değiştirin."
               }
             },
             "cursor": {
               "expired": {
-                "label": "Oturum açma süresi doldu",
+                "label": "Oturumun süresi doldu",
                 "message": "Orca'nın çalıştığı bilgisayarda bir terminalde cursor-agent login komutunu çalıştırın, ardından kullanım bilgilerini yeniden yüklemeyi deneyin."
               }
             },
@@ -10692,7 +10692,7 @@
   "account": {
     "title": "Hesap",
     "signIn": {
-      "title": "Orca'ya oturum açın",
+      "title": "Orca'da oturum açın",
       "apple": "Apple ile devam et",
       "google": "Google ile devam et",
       "github": "GitHub ile devam et",
@@ -10738,7 +10738,7 @@
       "scan": "QR kodunu tara",
       "or": "veya",
       "title": "Ajanlarınız,\ntelefonunuzda",
-      "message": "Bilgisayarınızdaki Orca'da kodu tarayın veya oturum açın."
+      "message": "Bilgisayarınızdaki Orca'da görünen kodu tarayın veya oturum açın."
     },
     "workEmail": {
       "placeholder": "E-posta",
