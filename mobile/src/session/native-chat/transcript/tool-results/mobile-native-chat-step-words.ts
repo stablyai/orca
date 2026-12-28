@@ -21,7 +21,7 @@ export function mobileNativeChatFirstSentence(text: string): string {
 /** A preview with its sender's name dropped from the front, as mail often opens with its own title. */
 export function mobileNativeChatWithoutLeadingName(preview: string, name: string): string {
   const trimmed = name.trim()
-  if (!trimmed || !preview.toLocaleLowerCase().startsWith(trimmed.toLocaleLowerCase())) {
+  if (!trimmed || !preview.toLowerCase().startsWith(trimmed.toLowerCase())) {
     return preview
   }
   const after = preview.slice(trimmed.length)
