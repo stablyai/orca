@@ -106,3 +106,13 @@ it('keeps the destination of links with an empty label', async () => {
     await markdownToWikiMarkup('see [](https://x.y/a) and [][r] end\n\n[r]: https://x.y/b')
   ).toBe('see [https://x.y/a] and [https://x.y/b] end')
 })
+
+it('does not wrap inline code braces in extra braces beside adjacent text', async () => {
+  expect(
+    await markdownToWikiMarkup(
+      'all `PR`s, `foo`/`bar`, foo`bar`baz, `a}`s, [`PR`s](https://x.y/p), and foo**bar**baz'
+    )
+  ).toBe(
+    'all {{PR}}s, {{foo}}/{{bar}}, foo{{bar}}baz, {{a&#125;}}s, [{{PR}}s|https://x.y/p], and foo{*}bar{*}baz'
+  )
+})

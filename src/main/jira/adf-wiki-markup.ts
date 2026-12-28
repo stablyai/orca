@@ -118,7 +118,9 @@ function styledText(node: AdfRecord, before: string, after: string): string {
     /^[\s.,;:!?()"']|^$/.test(text.slice(end) + after)
   const escaped = escapeText(core)
   const styled = styles.reduce(
-    (body, [open, close]) => (isolated ? `${open}${body}${close}` : `{${open}}${body}{${close}}`),
+    // Why: `{{...}}` is already braced monospace syntax; wrapping it in `{...}` emits broken `{{{}...{}}}`.
+    (body, [open, close]) =>
+      isolated || isCode ? `${open}${body}${close}` : `{${open}}${body}{${close}}`,
     // A closing brace would end `{{code}}` early.
     isCode ? escaped.replaceAll('}', '&#125;') : escaped
   )
