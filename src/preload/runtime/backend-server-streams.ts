@@ -28,6 +28,7 @@ const direct: RuntimeEnvironmentSubscriptionIpc = {
   },
   on(channel, listener) {
     detach = onStream(channel, (event) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the saved server endpoint sends events on this port channel.
       listener(undefined, event as RuntimeEnvironmentSubscriptionEvent)
     )
   },
