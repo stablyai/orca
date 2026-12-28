@@ -162,11 +162,10 @@ export function nextTerminalRecoveryLedger(
   }
 }
 
-/** Who is settling: a split shares one ledger, so a success must name the pane that reported it. */
+/** Split panes share one ledger, so a settlement names its pane. */
 export type TerminalRecoverySettlement = {
-  /** Stable pane key (`session.cacheKey`) of the pane reporting this outcome. */
-  paneKey?: string
-  /** Set only where the pane's in-place owner retry was observed to reopen the pane. */
+  paneKey: string
+  /** The pane's owner Retry reopened it, so it may clear that pane's own failure. */
   ownerRetryConfirmed?: true
 }
 
@@ -181,25 +180,14 @@ export function settledTerminalRecoveryLedger(
   if (!ledger || ledger.generation !== generation || isSupersededLedger(tab, ledger)) {
     return null
   }
-  if (ledger.outcome === 'pending') {
-    return outcome === 'failed' && settlement?.paneKey
-      ? { ...ledger, outcome, failedPaneKey: settlement.paneKey }
-      : { ...ledger, outcome }
-  }
-  // Already settled. The only accepted supersession is the *same* pane's own failure cleared by the
-  // owner retry it armed, confirmed once that retry actually reopened the pane. An ordinary success
-  // (settled before the payload is re-checked), another split's success, a late success, a second
-  // failure or a timeout leaves the ledger alone.
-  if (
-    outcome === 'success' &&
+  const clearsOwnFailure =
     ledger.outcome === 'failed' &&
+    outcome === 'success' &&
     settlement?.ownerRetryConfirmed === true &&
-    settlement.paneKey !== undefined &&
     settlement.paneKey === ledger.failedPaneKey
-  ) {
-    const superseded: TerminalTabRecoveryLedger = { ...ledger, outcome }
-    delete superseded.failedPaneKey
-    return superseded
+  if (ledger.outcome !== 'pending' && !clearsOwnFailure) {
+    return null
   }
-  return null
+  const failedPaneKey = outcome === 'failed' ? settlement?.paneKey : undefined
+  return { ...ledger, outcome, failedPaneKey }
 }

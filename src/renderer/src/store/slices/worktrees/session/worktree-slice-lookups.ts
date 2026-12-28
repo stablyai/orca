@@ -12,8 +12,7 @@ import {
 } from '../../../terminals/pty/terminal-tab-recovery-ledger'
 import type {
   TerminalRecoveryRemountRequest,
-  TerminalRecoveryRemountResult,
-  TerminalRecoverySettlement
+  TerminalRecoveryRemountResult
 } from '../../../terminals/pty/terminal-tab-recovery-ledger'
 import { settleAttentionRemovedBy } from '../../workspace-attention/attention-removal-follow-up'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
@@ -106,7 +105,7 @@ export function createSettleTerminalTabRecovery(
   set: AppStoreSet,
   _get: AppStoreGet
 ): WorktreeSlice['settleTerminalTabRecovery'] {
-  return (tabId, generation, outcome, settlement?: TerminalRecoverySettlement) => {
+  return (tabId, generation, outcome, settlement) => {
     set((s) => {
       const location = locateTerminalTab(s.tabsByWorktree, tabId)
       if (!location) {

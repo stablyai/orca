@@ -38,7 +38,7 @@ export type TerminalTabRecoveryLedger = {
   reason: TerminalPaneRecoveryReason
   /** Capture tab.generation after remount; later authority/retry/activation bumps supersede this ledger without another writer. */
   tabGeneration: number
-  /** Pane whose attempt settled this failure. Splits share one ledger, so only that pane's own retry may clear it. */
+  /** Split panes share one ledger; only this pane's own retry may clear its failure. */
   failedPaneKey?: string
 }
 
