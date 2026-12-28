@@ -52,7 +52,7 @@ it('holds queued notices while the user types or leaves an unsent draft in an ag
     const message = insertDirectRunMessage(db, run.id, 'Do not split user typing')
 
     // User presses first keystroke `h` before the terminal echoes or the emulator catches up.
-    runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'h')
+    runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', 'h')
     runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
     expect(runtime.parts.mail.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
     expect(pointerCount(write)).toBe(0)
