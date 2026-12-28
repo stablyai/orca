@@ -40,13 +40,16 @@ export function beginHugeRepoWarningProbe(
 ): HugeRepoWarningProbe {
   const instanceId = worktree.instanceId ?? ''
   let state = hugeRepoWarningStateByWorktreeId.get(worktree.id)
-  if (!state || state.instanceId !== instanceId) {
+  if (!state || (state.instanceId && instanceId && state.instanceId !== instanceId)) {
     state = { instanceId, lifecycleToken: Symbol(worktree.id), dismissed: false }
+  } else if (instanceId && !state.instanceId) {
+    // Rows can hydrate instanceId after first render; adopt it without resetting live probes.
+    state.instanceId = instanceId
   }
   refreshHugeRepoWarningState(worktree.id, state)
   return {
     worktreeId: worktree.id,
-    instanceId,
+    instanceId: state.instanceId,
     lifecycleToken: state.lifecycleToken
   }
 }
