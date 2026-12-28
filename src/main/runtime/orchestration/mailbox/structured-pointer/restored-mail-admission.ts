@@ -183,8 +183,8 @@ export function canWakeRestartHeldBotChat(
   )
 }
 
-/** Its owner did not stop, clear or cut it, nothing failed or is pending, and it holds only other
- *  agents' mail. */
+/** Its owner did not stop, clear or cut it, nothing is pending or failed but at a usage limit that
+ *  ended, and it holds only other agents' mail. */
 async function botChatMayLiftRestartHold(
   journal: Pick<AgentSessionJournal, 'queuedMessages' | 'reads'>
 ): Promise<boolean> {
@@ -193,7 +193,7 @@ async function botChatMayLiftRestartHold(
     // turn may have been cut without the journal saying so.
     (await holdsOnlyAgentMail(
       journal,
-      (reason) => reason !== 'restarted',
+      (reason, limitEnded) => reason !== 'restarted' && !limitEnded,
       () => true
     )) &&
     (await journal.reads.orcaStopCut().then(

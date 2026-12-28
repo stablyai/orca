@@ -22,6 +22,7 @@ import {
   isWslHostsSettingOn,
   type WslHostsSetting
 } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type { WslBridgeStaysOnReason } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import { createListenerSet } from '#shared/collections/listener-set'
 
 export const WSL_HOSTS_GATED_OFF_MESSAGE = 'WSL hosts are turned off for this launch of Orca.'
@@ -161,7 +162,23 @@ export const WSL_MOVE_ORCHESTRATOR_AUTO_ENV = 'ORCA_WSL_MOVE_AUTO'
 
 /** Whether the orchestrator may start a move on its own now (Stage 2 also needs its rollout). */
 export function wslMoveAutoStartsEnabled(settings: WslHostsSetting | null | undefined): boolean {
-  return process.env[WSL_MOVE_ORCHESTRATOR_AUTO_ENV] !== '0' && wslHostsOptedIn(settings)
+  return wslMoveAutoStartsRefusal(settings) === null
+}
+
+/** What keeps the orchestrator from starting moves here; null when nothing does. */
+export function wslMoveAutoStartsRefusal(
+  settings: WslHostsSetting | null | undefined
+): WslBridgeStaysOnReason | null {
+  if (
+    process.env[WSL_MOVE_ORCHESTRATOR_AUTO_ENV] === '0' ||
+    !isWslHostsInternalGateOpen(process.env)
+  ) {
+    return 'launch_variable'
+  }
+  if (!wslHostsAcceptNewWork()) {
+    return 'policy_block'
+  }
+  return isWslHostsSettingOn(settings) ? null : 'hosts_setting_off'
 }
 
 /** The internal gate itself, less a remote policy block: adding hosts and starting moves need it. */

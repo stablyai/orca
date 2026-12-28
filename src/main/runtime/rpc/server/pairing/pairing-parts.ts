@@ -70,7 +70,9 @@ export function createPairingParts(host: PairingPartsHost) {
     savedSessionOf: (hostId) => runtime.parts.sessions.getWorkspaceSessionForHost(hostId),
     events: runtime.parts.events,
     sidebar: runtime.parts.sidebar,
+    window: runtime.parts.window,
     workers: runtime.parts.workers,
+    workspaces: runtime.parts.workspaces,
     runtime
   })
 
@@ -79,7 +81,7 @@ export function createPairingParts(host: PairingPartsHost) {
     credentials,
     relayPairing,
     sockets,
-    forgetNavigationState: (deviceId) => runtime.forgetClientNavigationState(deviceId),
+    forgetNavigationState: (deviceId) => runtime.parts.tabs.forgetClientNavigationState(deviceId),
     forgetPairedComputer: (device) => {
       settleRemovedClient(device)
       forgetPairedDeviceBrowserTabs(runtime, device.deviceId)
@@ -109,7 +111,7 @@ export function createPairingParts(host: PairingPartsHost) {
     queueRelayDeviceRevoke: credentials.queueRelayRevoke,
     removePhoneCredential: (phone) => phoneCredentials.remove(phone),
     relayDemandChanged: () => relayPairing.demandChanged(),
-    forgetNavigationState: (deviceId) => runtime.forgetClientNavigationState(deviceId),
+    forgetNavigationState: (deviceId) => runtime.parts.tabs.forgetClientNavigationState(deviceId),
     settleRemovedClient
   })
 

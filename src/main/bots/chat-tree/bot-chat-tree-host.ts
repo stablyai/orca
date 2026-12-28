@@ -290,7 +290,7 @@ export function runtimeBotChatTreeHost(
   return {
     ...runtimeBotActivityHost(runtime),
     sessionRecords: async () => {
-      await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
       return readAgentSessionRecordStore()
     },
     db: () => runtime.getOrchestrationDb(),

@@ -29,8 +29,8 @@ export type MobileNativeChatOfflineSend = {
   readonly skills: readonly AgentJournalSkillRef[]
   readonly skillOrigin: string | null
   readonly targetSelection?: StructuredAgentSessionTargetSelection
-  /** Set once it may only go on a tap: its send didn't go through, or Orca closed before it went. */
-  readonly paused?: 'failed' | 'closed'
+  /** Set once it may only go on a tap: its send didn't go through, Orca closed before it went, or an edit was left empty. */
+  readonly paused?: 'failed' | 'closed' | 'edit'
   /** On its way: it keeps its place until the send settles, but takes no new action. */
   readonly sending?: true
   readonly editKey?: string
@@ -188,16 +188,32 @@ type OfflineEditBody = Pick<
 export function finishMobileNativeChatOfflineEdit(
   scope: string,
   editKey: string,
-  body?: OfflineEditBody
+  body: OfflineEditBody | undefined,
+  outcome: 'cancel' | 'leave' | 'save'
 ): boolean {
   const queued = readMobileNativeChatOfflineSends(scope).find((send) => send.editKey === editKey)
   if (!queued) {
     return false
   }
   const { editKey: _editKey, ...send } = queued
+  const paused =
+    outcome === 'save'
+      ? send.paused === 'edit'
+        ? undefined
+        : send.paused
+      : outcome === 'leave' && !body
+        ? (send.paused ?? ('edit' as const))
+        : send.paused
   write(
     scope,
-    (current) => current.map((row) => (row === queued ? { ...send, ...body } : row)),
+    (current) =>
+      current.map((row) => {
+        if (row !== queued) {
+          return row
+        }
+        const { paused: _paused, ...next } = { ...send, ...body }
+        return paused ? { ...next, paused } : next
+      }),
     body !== undefined
   )
   return true
@@ -226,13 +242,19 @@ export function beginMobileNativeChatOfflineSend(
 
 /** A sent message leaves; one that didn't go stays in its place, paused. */
 export function settleMobileNativeChatOfflineSend(scope: string, id: string, sent: boolean): void {
-  write(scope, (current) =>
-    sent
-      ? current.filter((send) => send.id !== id)
-      : current.map(({ sending: _sending, ...send }) =>
-          send.id === id ? { ...send, paused: 'failed' as const } : send
-        )
-  )
+  write(scope, (current) => {
+    const queued = current.find((send) => send.id === id)
+    if (!queued) {
+      return current
+    }
+    if (sent) {
+      return current.filter((send) => send !== queued)
+    }
+    const { sending: _sending, ...failed } = queued
+    return current.map((send) =>
+      send === queued ? { ...failed, paused: 'failed' as const } : send
+    )
+  })
 }
 
 /** Messages saved before Orca closed come back paused: nothing goes out later without a tap. */
@@ -244,8 +266,8 @@ export function restoreMobileNativeChatOfflineSends(
     if (saved.length === 0) {
       return current
     }
-    // Sent before anything queued while they loaded, so they go first.
-    const first = Math.min(nextSeq, ...current.map((send) => send.seq).filter(Number.isFinite))
+    // Live sends start at zero, even in a reopened tab this queue may move to.
+    const first = Math.min(0, ...current.map((send) => send.seq).filter(Number.isFinite))
     const restored = saved.map((send, index) => ({
       ...send,
       images: restoredImages(send.images),

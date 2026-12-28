@@ -210,7 +210,7 @@ export class ElectronServeBrowserProcess {
       typeof original.worktree === 'string'
         ? (await host.resolveBrowserWorkspace(original.worktree)).id
         : undefined
-    const params = buildSidecarRequestParams(original)
+    const params = buildSidecarRequestParams(method, original)
     const requestedPageId = typeof original.page === 'string' ? original.page : undefined
     const requestedIndex = typeof original.index === 'number' ? original.index : undefined
     let rpcMethod = electronSidecarRuntimeMethodName(method)

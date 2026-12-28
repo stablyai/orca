@@ -43,9 +43,11 @@ it("settles a terminal run by how its agent's last turn ended", async () => {
     createRuntimeAutomationRunTerminalObserver(
       {
         getTerminalHandleForPaneKey: () => 'term-1',
-        parts: { input: { waitForTerminal: async () => ({ satisfied: true }) } },
-        readTerminal: async () => ({ tail: ['screen'] }),
-        canOpenRunTerminals: () => true
+        parts: {
+          input: { waitForTerminal: async () => ({ satisfied: true }) },
+          queries: { readTerminal: async () => ({ tail: ['screen'] }) },
+          window: { canOpenRunTerminals: () => true }
+        }
       },
       evidence
     ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })

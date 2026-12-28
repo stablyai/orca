@@ -52,7 +52,8 @@ export function registerNavigationHover(
             sourceText: model.getValue(),
             lineText: model.getLineContent(position.lineNumber),
             lineNumber: position.lineNumber,
-            column: position.column,
+            // Just after the symbol (double-click or right-edge hover), the cursor's own column is the next token, e.g. `(`.
+            column: Math.min(position.column, word.endColumn - 1),
             symbolName: word.word,
             modelInstanceId: getNavigationModelInstanceId(model),
             contentVersion: model.getVersionId(),

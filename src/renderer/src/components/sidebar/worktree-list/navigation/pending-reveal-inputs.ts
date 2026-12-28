@@ -92,7 +92,8 @@ export function expandGroupsForWorktreeReveal(
       workspaceStatuses: args.workspaceStatuses,
       defaultHostId: args.defaultHostId,
       hostScopedGroups,
-      executionHostId
+      executionHostId,
+      unifiedSidebar: args.settings?.experimentalUnifiedSidebar === true
     }
   )
   if (folderGroupKeys.length > 0) {

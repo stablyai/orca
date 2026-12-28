@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { rm } from 'node:fs/promises'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { createAgentModelCatalogService } from '../../native-chat/agent-model-catalog/agent-model-catalog-service'
+import { AgentModelCatalogStore } from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
@@ -95,7 +97,7 @@ async function switchRoom() {
   const power = { on: true }
   const made = setup({
     bots: { assertEnabled() {}, enabled: () => power.on, list: () => [env.bot()] },
-    ensureStructuredAgentSessionHost: async () => {},
+    parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } },
     requireStore: () => ({ getSettings: () => ({}) }),
     listAutomationsForScope: () => ({ automations: [] }),
     listAutomationRunsByAutomation: () => new Map()
@@ -233,14 +235,55 @@ it('moves a room to the saved agent once its running turn ends, queued posts too
   expect(ran[3]).toBe('claude:claude-opus-4-6')
 })
 
+it('lets a later room edit run after a stalled catalog stamp on clear', async () => {
+  const { groups, rig, save, post, settle } = await switchRoom()
+  await save(codex)
+  await post('Read the plan.')
+  await settle(0)
+  const stamping = Promise.withResolvers<void>()
+  const stalled = async () => {
+    stamping.resolve()
+    return Promise.withResolvers<never>().promise
+  }
+  const catalog = createAgentModelCatalogService({
+    store: new AgentModelCatalogStore(),
+    getRecord: (id) => rig.store.getRecord(id) ?? undefined,
+    getConversation: (id) => rig.store.getConversation(id) ?? undefined,
+    drivesRecord: () => true,
+    resolveAccountHome: async () => HOMES.codex,
+    probes: { codex: Object.assign(stalled, { resolve: stalled }) }
+  })
+  rig.host.deps.modelCatalog = catalog
+  onTestFinished(() => catalog.stop())
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  try {
+    const unpinned = { agent: 'codex' } as const
+    const clear = syncBotLaunchOptions(groups.runtime, 'scout', unpinned, codex)
+    await stamping.promise
+    const pin = syncBotLaunchOptions(
+      groups.runtime,
+      'scout',
+      { agent: 'codex', launch: { model: 'gpt-5.3-codex' } },
+      unpinned
+    )
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(await clear).toBe('synced')
+    expect(await pin).toBe('synced')
+    expect(rig.store.getRecord(SEAT)?.options?.model).toBe('gpt-5.3-codex')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('moves a room that was already stuck on the old agent, with no new save', async () => {
-  const { env, ran, post, settle } = await switchRoom()
+  const { env, rig, ran, post, settle } = await switchRoom()
   await post('Read the plan.')
   await settle(0)
   await env.bots.update('scout', codex)
   await post('Carry on.')
   await settle(1)
   expect(ran).toEqual(['claude:claude-sonnet-4-6', 'codex:gpt-5.4'])
+  expect(rig.dispatch.mock.calls[1]![0].executionOptions?.model).toBe('gpt-5.4')
 })
 
 it.each(['idle', 'working'])(

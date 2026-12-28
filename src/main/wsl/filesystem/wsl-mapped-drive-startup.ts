@@ -1,3 +1,4 @@
+import { setWslMovedChatCatalog } from '../host-lifecycle/wsl-moved-chat-scope'
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import type { WslBridgeHoldCatalog } from '../host-lifecycle/wsl-bridge-hold-project-roots'
 import type { MainWslBridgeOfflineLaunch } from '../host-lifecycle/wsl-bridge-offline-main-resolve'
@@ -102,6 +103,7 @@ export async function loadWslMappedDriveStartup(
     }
     // The same saved rows bound the bridge's offline state, in main and in a backend core alike.
     setWslBridgeOfflineProjectRoots(() => wslBridgeOfflineProjectRoots(store))
+    setWslMovedChatCatalog(store)
     setFolderUpgradeBridgeOfflineCheck((path) => wslBridgeOfflineDistroOfPath(path) !== null)
     const { projects, others } = wslMappedDriveLaunchPaths(store)
     await classifyProjectDriveLetters(projects, others)

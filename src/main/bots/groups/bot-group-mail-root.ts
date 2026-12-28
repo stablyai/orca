@@ -12,7 +12,7 @@ import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-s
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import { readMessageSenderDispatch } from '../../runtime/orchestration/db/messages/message-sender-dispatch'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
-import { isBotAnswer } from './bot-group-remote-answers'
+import { isBotAnswer } from '#shared/bots/groups/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { lineageAncestors } from '../items/bot-item-dispatch-facts'
 import { botOfSession } from '../chats/bot-session-tabs'
