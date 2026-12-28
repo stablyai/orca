@@ -31,6 +31,7 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
   // rescan of a long run from every "eyJ" inside it.
   { tag: 'jwt', replace: replaceJwts },
   { tag: 'slack-token', re: /xox[baprsoe]-[A-Za-z0-9-]{10,}/g },
+  { tag: 'slack-token', re: /(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,}/g },
   {
     tag: 'pem',
     // Keep complete blocks independent and remove unfinished secret suffixes.
