@@ -87,12 +87,19 @@ const workspaces = new Map<string, Workspace>()
 // Set by the draft store when it loads; nothing is read or saved before then.
 let source: MobileNativeChatDraftSource | null = null
 
-function markFailedWriteUnsaved(workspace: Workspace, value: unknown): void {
+function markFailedWriteUnsaved(
+  workspace: Workspace,
+  value: unknown,
+  storageUnconfirmed: boolean
+): void {
   const live = rekeyMovedDrafts(workspace.tracker.movedTabs(), parseSavedDrafts(value))
+  const confirmed = storageUnconfirmed
+    ? new Map<string, MobileNativeChatSavedDraft>()
+    : workspace.tracker.current()
   setWorkspaceUnsavedDrafts(
     workspace.hostId,
     workspace.worktreeId,
-    unsavedDraftTabs(live, workspace.tracker.current())
+    unsavedDraftTabs(live, confirmed)
   )
 }
 
@@ -158,11 +165,12 @@ function legacyBackend(key: string, workspace: Workspace): DurableDraftRowBacken
           workspace.tracker.reconcile(readAtSeq, await readLegacySlot(key))
         } catch {
           if (readAtSeq === workspace.tracker.writeSeq()) {
-            markFailedWriteUnsaved(workspace, value)
+            markFailedWriteUnsaved(workspace, value, true)
           }
           return false
         }
       }
+      const hadUnconfirmedWrite = workspace.tracker.hasUnconfirmedWrite()
       const seq = workspace.tracker.beginWrite()
       const { encoded, kept, omittedText, unsavedTabs } = fitSavedDrafts(
         value,
@@ -191,7 +199,7 @@ function legacyBackend(key: string, workspace: Workspace): DurableDraftRowBacken
       } else {
         workspace.tracker.markAmbiguous(seq)
         if (seq === workspace.tracker.writeSeq()) {
-          markFailedWriteUnsaved(workspace, value)
+          markFailedWriteUnsaved(workspace, value, hadUnconfirmedWrite)
         }
       }
       return ok
@@ -246,12 +254,13 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
         const live = await row.read()
         if (!live.ok) {
           if (readAtSeq === workspace.tracker.writeSeq()) {
-            markFailedWriteUnsaved(workspace, value)
+            markFailedWriteUnsaved(workspace, value, true)
           }
           return false
         }
         workspace.tracker.reconcile(readAtSeq, parseSavedDrafts(live.value))
       }
+      const hadUnconfirmedWrite = workspace.tracker.hasUnconfirmedWrite()
       const seq = workspace.tracker.beginWrite()
       const unmigratedLegacy = workspace.unmigratedLegacy
         ? workspace.tracker.rekey(workspace.unmigratedLegacy)
@@ -279,7 +288,7 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
       } else if (!ok) {
         workspace.tracker.markAmbiguous(seq)
         if (seq === workspace.tracker.writeSeq()) {
-          markFailedWriteUnsaved(workspace, value)
+          markFailedWriteUnsaved(workspace, value, hadUnconfirmedWrite)
         }
       }
       return ok
@@ -324,6 +333,7 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
             }
           }
         },
+        readFailed: () => markFailedWriteUnsaved(created, snapshot(created), true),
         restore: (value) => restore(created, value)
       })
     }

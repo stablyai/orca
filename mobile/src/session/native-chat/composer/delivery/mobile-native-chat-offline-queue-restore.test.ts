@@ -38,11 +38,13 @@ const storage = vi.hoisted(
   (): {
     hold: Promise<void> | null
     holdWrite: Promise<void> | null
+    failRead: boolean
     failWrite: boolean
     onWriteStart: (() => void) | null
   } => ({
     hold: null,
     holdWrite: null,
+    failRead: false,
     failWrite: false,
     onWriteStart: null
   })
@@ -57,6 +59,9 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
       ...memory,
       getItem: async (key: string) => {
         await storage.hold
+        if (storage.failRead) {
+          throw new Error('storage read failed')
+        }
         return memory.getItem(key)
       },
       setItem: async (key: string, value: string) => {
@@ -184,6 +189,7 @@ describe('restoring the offline queue after a restart', () => {
     queue = null
     storage.hold = null
     storage.holdWrite = null
+    storage.failRead = false
     storage.failWrite = false
     storage.onWriteStart = null
   })
@@ -504,5 +510,61 @@ describe('restoring the offline queue after a restart', () => {
     await vi.waitFor(() => expect(isMobileNativeChatDraftUnsaved(scopeOf(TAB))).toBe(false))
     const saved = parseSavedDrafts(JSON.parse((await AsyncStorage.getItem(key)) ?? 'null'))
     expect(saved.get(TAB)?.text).toBe('short draft!')
+  })
+
+  it('preserves a saved offline queued send when stale composer text yields to a new sibling draft', async () => {
+    const worktreeId = 'preserve-queued-when-text-yields'
+    const key = `orca:terminalDrafts:host:${worktreeId}`
+    const scopeOf = (id: string) => `host\0${worktreeId}\0${id}`
+    const savedA = randomCjk(41, 10_000)
+    const expandedA = randomCjk(42, 18_000)
+    const newB = randomCjk(43, 10_000)
+    const baseDraft = { skills: [], images: [], files: [], inFlight: [] }
+    await AsyncStorage.setItem(
+      key,
+      JSON.stringify({
+        chatDrafts: {
+          'chat-a': {
+            ...baseDraft,
+            sessionId: 'session-a',
+            text: savedA,
+            queued: [queuedSend('already queued offline')]
+          }
+        }
+      })
+    )
+    await loadMobileNativeChatDrafts('host', worktreeId)
+
+    setMobileNativeChatDraftText(scopeOf('chat-a'), expandedA, 'edit')
+    await vi.waitFor(() => expect(isMobileNativeChatDraftUnsaved(scopeOf('chat-a'))).toBe(true))
+
+    const beforeB = await AsyncStorage.getItem(key)
+    setMobileNativeChatDraftText(scopeOf('chat-b'), newB, 'edit')
+    await vi.waitFor(async () => {
+      const raw = await AsyncStorage.getItem(key)
+      expect(raw).not.toBe(beforeB)
+      const saved = parseSavedDrafts(JSON.parse(raw ?? 'null'))
+      expect(saved.get('chat-b')?.text).toBe(newB)
+      expect(saved.get('chat-a')?.text).toBe('')
+      expect(saved.get('chat-a')?.queued?.map(({ text }) => text)).toEqual([
+        'already queued offline'
+      ])
+    })
+    expect(isMobileNativeChatDraftUnsaved(scopeOf('chat-b'))).toBe(false)
+    expect(isMobileNativeChatDraftUnsaved(scopeOf('chat-a'))).toBe(true)
+  })
+
+  it('flags a typed draft as unsaved when the initial storage read fails and clears it when cleared', async () => {
+    const worktreeId = 'initial-read-failure-warns'
+    const scope = `host\0${worktreeId}\0${TAB}`
+    storage.failRead = true
+    expect(await loadMobileNativeChatDrafts('host', worktreeId)).toBe(false)
+    expect(isMobileNativeChatDraftUnsaved(scope)).toBe(false)
+
+    setMobileNativeChatDraftText(scope, 'draft blocked by failed read', 'edit')
+    await vi.waitFor(() => expect(isMobileNativeChatDraftUnsaved(scope)).toBe(true))
+
+    setMobileNativeChatDraftText(scope, '', 'edit')
+    await vi.waitFor(() => expect(isMobileNativeChatDraftUnsaved(scope)).toBe(false))
   })
 })
