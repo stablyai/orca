@@ -37,6 +37,8 @@ function paragraphsOf(soul: string): string[] {
 export function soulDescription(soul: string): string | null {
   // The starter line keeps the name the bot was created with, so a renamed bot's is matched by shape.
   return (
-    paragraphsOf(soul).find((entry) => !entry.startsWith('#') && !STARTER_LINE.test(entry)) ?? null
+    paragraphsOf(soul).find(
+      (entry) => !/^#{1,6}(?:[ \t]|$)/.test(entry) && !STARTER_LINE.test(entry)
+    ) ?? null
   )
 }
