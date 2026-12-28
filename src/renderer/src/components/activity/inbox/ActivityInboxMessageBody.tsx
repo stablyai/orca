@@ -1,4 +1,4 @@
-// A message's Markdown in full, its links opening as chat's do and its file paths on the computer that holds it.
+// A message's Markdown in full, its links opening as chat's do and its file paths on its workspace's computer.
 import { useRef } from 'react'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { BotItemClampedText } from '@/components/bots/items/comments/BotItemClampedText'
@@ -20,7 +20,7 @@ export function ActivityInboxMessageBody({
 }: {
   text: string
   worktreeId: string | null
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId | null
   markdownClassName?: string
 }): React.JSX.Element {
   const pane = useRef<HTMLDivElement | null>(null)

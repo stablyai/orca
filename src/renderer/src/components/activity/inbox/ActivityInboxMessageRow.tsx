@@ -16,6 +16,7 @@ import type { AgentPaneThread } from '../threads/activity-thread-types'
 import {
   MESSAGE_SOURCE_KEYS,
   selectMessageHostId,
+  selectProvenMessageHostId,
   selectMessageSourceLabel
 } from './activity-inbox-message-source'
 import { activityInboxModelLabel } from './activity-inbox-model-label'
@@ -53,6 +54,12 @@ export function ActivityInboxMessageRow({
       : host.hostId === LOCAL_EXECUTION_HOST_ID
         ? selectMessageHostId(s, worktreeId, thread)
         : host.hostId
+  )
+  // A file opens only on a computer proven to hold it.
+  const fileHostId = useAppStoreFields(MESSAGE_SOURCE_KEYS, (s) =>
+    worktreeId && host.hostId === LOCAL_EXECUTION_HOST_ID
+      ? selectProvenMessageHostId(s, worktreeId, thread)
+      : host.hostId
   )
   const place = useAppStoreFields(MESSAGE_SOURCE_KEYS, (s) =>
     worktreeId && hostId ? selectMessageSourceLabel(s, worktreeId, hostId) : null
@@ -145,7 +152,7 @@ export function ActivityInboxMessageRow({
             <ActivityInboxMessageBody
               text={body}
               worktreeId={worktreeId}
-              hostId={host.hostId}
+              hostId={fileHostId}
               markdownClassName={BODY_CLASS}
             />
           </div>
