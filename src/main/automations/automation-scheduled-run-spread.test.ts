@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { latestAutomationOccurrenceAtOrBefore } from '../../shared/automations/scheduling/automation-schedule-occurrences'
+import { latestAutomationOccurrenceAtOrBefore } from '#shared/automations/scheduling/automation-schedule-occurrences'
 import {
   automationScheduleSpreadMs,
   MAX_SCHEDULE_SPREAD_MS

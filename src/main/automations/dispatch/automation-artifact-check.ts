@@ -1,16 +1,16 @@
 // Runs an automation's opt-in artifact check in its resolved run target after the agent turn,
 // before the result may be delivered. Same command/timeout/result shape as the precheck gate.
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type {
   AutomationDispatchResult,
   AutomationPrecheckResult
-} from '../../../shared/automations/history/automation-run'
-import { isFinalAutomationRunStatus } from '../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
+import { isFinalAutomationRunStatus } from '#shared/automations/history/automation-run'
 import {
   didAutomationPrecheckPass,
   formatAutomationArtifactCheckFailure
-} from '../../../shared/automations/launch/automation-precheck'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/automations/launch/automation-precheck'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
 import { botAutomationPrecheckEnv, type BotPrecheckHomeOf } from './bot-automation-precheck-env'

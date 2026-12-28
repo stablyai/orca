@@ -165,7 +165,9 @@ export const AUTOMATION_RUN_FAILURES_MUTED_CODE = 'consecutiveRunFailures'
 export function isAutomationRunFailuresMutedSkip(
   run: Pick<AutomationRun, 'status' | 'errorCode'>
 ): boolean {
-  return run.status === 'skipped_unavailable' && run.errorCode === 'consecutiveRunFailures'
+  return (
+    run.status === 'skipped_unavailable' && run.errorCode === AUTOMATION_RUN_FAILURES_MUTED_CODE
+  )
 }
 
 /** Newest-first run list → how many dispatch_failed runs sit on top of the last success. Only a

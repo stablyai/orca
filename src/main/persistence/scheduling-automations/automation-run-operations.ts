@@ -12,7 +12,7 @@ import { guardAutomationRunUpdate, resultErrorCodeFields } from './automation-ru
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
 import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import { automationRunLifecycleFields } from '../../../shared/automations/history/automation-run-lifecycle'
+import { automationRunLifecycleFields } from '#shared/automations/history/automation-run-lifecycle'
 import {
   compareAutomationRunsNewestFirst,
   paginateAutomationRuns

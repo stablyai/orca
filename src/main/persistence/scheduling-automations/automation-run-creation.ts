@@ -1,23 +1,23 @@
 import { randomUUID } from 'node:crypto'
-import { onceRunAllowsRetryRow } from '../../../shared/automation-once'
+import { onceRunAllowsRetryRow } from '#shared/automation-once'
 import {
   allowsStartRetry,
   isRetryableStartFailure
-} from '../../../shared/automations/scheduling/automation-start-retry'
+} from '#shared/automations/scheduling/automation-start-retry'
 import {
   isFinalAutomationRunStatus,
   type AutomationRun,
   type AutomationRunStarter,
   type AutomationRunTrigger,
   type ReadonlyAutomationRun
-} from '../../../shared/automations/history/automation-run'
-import { initialAutomationPrecheckState } from '../../../shared/automations/history/automation-run-lifecycle'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import { runHasEvent, type AutomationRunEvent } from '../../../shared/automation-event-triggers'
+} from '#shared/automations/history/automation-run'
+import { initialAutomationPrecheckState } from '#shared/automations/history/automation-run-lifecycle'
+import type { Automation } from '#shared/automations/automation-definition'
+import { runHasEvent, type AutomationRunEvent } from '#shared/automation-event-triggers'
 import {
   nextAutomationRunNumber,
   pruneAutomationRuns
-} from '../../../shared/automations/history/automation-run-retention'
+} from '#shared/automations/history/automation-run-retention'
 import { foldOccurrence } from './automation-run-occurrence-folding'
 import * as runTracker from '../loading-store/automation-state/automation-runs-change-tracker'
 import type { AutomationRunOperations } from './automation-run-operations'

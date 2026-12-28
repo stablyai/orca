@@ -15,7 +15,7 @@ import {
   CONSECUTIVE_AUTOMATION_RUN_FAILURE_LIMIT,
   consecutiveAutomationRunFailures,
   isAutomationRunFailuresMutedSkip
-} from '../../shared/automations/history/automation-run-lifecycle'
+} from '#shared/automations/history/automation-run-lifecycle'
 import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no

@@ -1,6 +1,7 @@
 // Posts a bot run's result where its target says and records how the delivery ended on the
 // completion; shared by the live turn's delivery and an explicit redelivery of a recorded run.
 import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
+import { errorMessage } from '#shared/errors/error-message'
 import type {
   AutomationRun,
   AutomationRunDelivery,
@@ -19,7 +20,10 @@ import { capAnswer } from '../../connector-cloud/connector-snapshot'
 import { resultPlaceValue } from '../../automations/bot-automation-place-refs'
 import * as resultNote from './bot-run-result-note'
 import { BOT_RUN_RESULT_COPY as COPY } from './bot-run-result-note'
-import { BOT_COULD_NOT_FINISH_COPY, notifyBotCouldNotFinish } from '../automations/bot-could-not-finish'
+import {
+  BOT_COULD_NOT_FINISH_COPY,
+  notifyBotCouldNotFinish
+} from '../automations/bot-could-not-finish'
 import type { BotRunCompletion, BotRunDeliveryDependencies, BotRunResult } from './bot-run-results'
 
 /** The run context a result post needs; `ended` is only the live turn's, so a redelivery of a
@@ -61,7 +65,9 @@ function deliveryPostId(
       return automationResultNoteClientMessageId(run.id)
     case 'chat':
       return automationRunOperationId(run, 'run-result')
-    default:
+    case 'owner':
+    case 'channel':
+    case 'linear':
       return run.id
   }
 }
@@ -157,7 +163,7 @@ export async function postBotRunResult(
     error: unknown,
     message?: string
   ): Promise<BotRunCompletion> => {
-    const detail = message ?? (error instanceof Error ? error.message : String(error))
+    const detail = message ?? errorMessage(error)
     console.warn('[bots] run result post outcome is unknown', error)
     if (options?.notify !== false) {
       notifyBotCouldNotFinish(

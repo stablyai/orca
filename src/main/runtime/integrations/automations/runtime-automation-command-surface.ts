@@ -48,7 +48,7 @@ export function installRuntimeAutomations(
     store,
     notifyAutomationsChanged: (payload) => target.notifyAutomationsChanged(payload),
     servesWithoutWindow: () => target.servesWithoutWindow(),
-    // SAFETY: the target is the runtime the surface is installed on.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the target is the runtime the surface is installed on.
     runtime: () => target as unknown as OrcaRuntimeService
   })
   Object.assign(target, {

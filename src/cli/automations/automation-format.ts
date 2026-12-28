@@ -301,5 +301,3 @@ export function formatAutomationRun(
     formatAutomationRunFollowUp(result.run.automationId, target)
   ].join('\n')
 }
-
-export { formatAutomationRuns, formatAutomationRunsPage } from './automation-runs-format'

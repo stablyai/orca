@@ -1,12 +1,12 @@
 // Explicit redelivery of a bot run's recorded result: reposts the stored output under the same
 // idempotency keys, never reruns the agent, and keeps the run's final status (a final run never
 // reopens; delivery.state on the run is the recovery record).
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type {
   AutomationDispatchResult,
   AutomationRun
-} from '../../../shared/automations/history/automation-run'
-import type { Bot } from '../../../shared/bot-types'
+} from '#shared/automations/history/automation-run'
+import type { Bot } from '#shared/bot-types'
 import type { AutomationService } from '../automation-service'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { runtimeBotRunDeliveryDeps } from '../../bots/runs/bot-run-results'

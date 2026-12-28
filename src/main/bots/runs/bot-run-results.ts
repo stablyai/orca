@@ -9,6 +9,7 @@ import type {
   AutomationRun
 } from '../../../shared/automations/history/automation-run'
 import type { Bot } from '../../../shared/bot-types'
+import { errorMessage } from '#shared/errors/error-message'
 import type {
   ConnectorBotPostAnswer,
   ConnectorTurnFor
@@ -184,7 +185,7 @@ export async function deliverBotRunResult(
           stderr: '',
           stdoutTruncated: false,
           stderrTruncated: false,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage(error),
           startedAt: Date.now(),
           completedAt: Date.now()
         }))
