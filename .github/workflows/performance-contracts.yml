@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check compiler lifetime and main-process diagnostics
+run-name: Verify Node fallback sensitivity to run order
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Time main-process checks with the service stopped after import discovery
+    name: Reverse order on Node and pinned Bun without a snapshot
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -32,7 +32,7 @@ jobs:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Compare all seven baselines, time and memory
+      - name: Check timing noise and all seven counts
         shell: bash
         run: |
           set -euo pipefail
@@ -117,7 +117,6 @@ jobs:
           const profile=process.platform==='linux'
           const memo=new Map()
           const cache=join(root,'.git','orca-cache')
-          let snap
           function run(kind,label,command,extra={},failure=false,ci=false){
            const env={...process.env,...extra,...MAIN_BLOCKING_RATCHET_ENV,NO_COLOR:'1'}
            delete env.FORCE_COLOR
@@ -138,26 +137,9 @@ jobs:
            else {memo.set(key,findings);console.log(findings.slice(0,630))}
           }
           try{
-           if(profile){
-            snap=await ratchetTreeEnv(root,31)
-            assert(snap.ORCA_RATCHET_TREE_SNAPSHOT)
-            if(existsSync(cache))renameSync(cache,join(d,'from-setup'))
-            for(const kind of ['before','after']){
-             run(kind,'first',bun,snap)
-             assert(existsSync(join(cache,'static-import-scans')))
-             renameSync(cache,join(d,kind))
-            }
-            for(const kind of ['after','before','before','after']){
-             renameSync(join(d,kind),cache)
-             run(kind,'repeat',bun,snap)
-             renameSync(cache,join(d,kind))
-            }
-            for(const kind of ['after','before'])run(kind,'ci',bun,snap,false,true)
-           }else for(const kind of ['before','after'])run(kind,'direct',bun,{},false,true)
-           if(profile)for(const kind of ['before','after'])run(kind,'node',process.execPath,{},false,true)
-           writeFileSync(change,injected)
-           for(const kind of ['before','after'])run(kind,'violation',bun,{},true,true)
-           console.log('Verified all seven counts and matching failure diagnostics on',process.platform)
+           for(const kind of ['after','before','before','after'])run(kind,'node',process.execPath,{},false,true)
+           for(const kind of ['after','before'])run(kind,'ci',bun,{},false,true)
+           console.log('Verified seven counts in both orders and runtimes')
           } finally {
            writeFileSync(file,after);writeFileSync(change,original)
           }
@@ -169,117 +151,13 @@ jobs:
           from statistics import mean
           rows=list(map(json.loads,(Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()))
           print('| Group | Runner | n | Time s | CPU s | Peak MiB | MiB s | Written MiB | esbuild s | esbuild MiB s |')
-          for label in ('first','repeat','ci','node'):
+          for label in ('node','ci'):
            for kind in ('before','after'):
             a=[r for r in rows if r['kind']==kind and r['label']==label]
-            assert len(a)==(2 if label=='repeat' else 1)
+            assert len(a)==(2 if label=='node' else 1)
             print('|',label,'|',kind,'|',len(a),'|',' | '.join(str(round(mean(r[k] for r in a),3)) for k in ('wall','cpu','pss','memorySeconds','writes','compilerTime','compilerMemory')),'|')
             print('Peaks',label,kind,[t['roles']for t in a])
           PROBE
 
           timeout 970s taskset -c "$cpus" node "$CANDIDATES/compare.mjs"
           python3 "$CANDIDATES/report.py"
-
-  platform:
-    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify main-process diagnostics on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 16
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        os: [windows-2022, macos-15]
-    env:
-      ORCA_BACKGROUND_LAUNCH: '1'
-      GOMAXPROCS: '2'
-      RAYON_NUM_THREADS: '2'
-      ROLLDOWN_WORKER_THREADS: '2'
-      UV_THREADPOOL_SIZE: '2'
-      CARGO_BUILD_JOBS: '2'
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: 4275d743fb6fdd5433828caed0376dfe8b8e536e
-          fetch-depth: 2
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          cache-pnpm-store: 'false'
-          native-runtime: node
-          node-version: '24'
-
-      - name: Compare all counts and an intentional violation
-        shell: bash
-        run: |
-          set -euo pipefail
-          export RUNDIR="$RUNNER_TEMP/stop-esbuild"
-          mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/compare.mjs" <<'PROBE'
-          import {resolve,join} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import {readFileSync,writeFileSync,renameSync,existsSync} from 'node:fs'
-          import {spawnSync,execFileSync} from 'node:child_process'
-          import {strict as assert} from 'node:assert'
-          const root = process.cwd(), d=process.env.RUNDIR
-          const local = (path) => import(pathToFileURL(resolve('config/scripts',path)).href)
-          const {resolvePinnedBunExecutable}=await local('tool-invocation/pinned-bun-executable.mjs')
-          const {ratchetTreeEnv,MAIN_BLOCKING_RATCHET_ENV}=await local('static-analysis/ratchet-runner/run-ratchets.mjs')
-          const bun = resolvePinnedBunExecutable(root)
-          assert(bun,'pinned bun')
-          const file='config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs'
-          const change='src/shared/agent-accounts/claude/claude-system-default-usage.ts'
-          const original=readFileSync(change),after=readFileSync(file),before=execFileSync('git',['show','HEAD^:'+file])
-          const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim()
-          assert.equal(git('diff','--name-only','HEAD^','HEAD'),file)
-          const injected = Buffer.concat([original,Buffer.from("\nimport { readFileSync as devexRead } from 'node:fs'\nexport function devexProbe() {return devexRead('example')}\n")])
-          const profile=process.platform==='linux'
-          const memo=new Map()
-          const cache=join(root,'.git','orca-cache')
-          let snap
-          function run(kind,label,command,extra={},failure=false,ci=false){
-           const env={...process.env,...extra,...MAIN_BLOCKING_RATCHET_ENV,NO_COLOR:'1'}
-           delete env.FORCE_COLOR
-           if(!ci){delete env.CI;delete env.GITHUB_ACTIONS}
-           writeFileSync(file,kind==='before'?before:after)
-           const useMeter=profile&&!failure
-           const args=useMeter?['python3',join(d,'meter.py'),kind,label,command,file]:[command,file]
-           const start=performance.now()
-           const proc=spawnSync(args[0],args.slice(1),{env,encoding:'utf8',timeout:145000,windowsHide:true})
-           const text=(proc.stdout+proc.stderr).replaceAll('\r','').trim()
-           const findings=text.split('\n').filter(s=>!s.startsWith("{'kind': ")).join('\n')
-           console.log('RUN',kind,label,proc.status,Math.round(performance.now()-start),'ms',findings.split('\n').length,'lines')
-           if(proc.error||proc.status!==(failure?1:0)){console.log(text.slice(-1800));throw (proc.error??Error('expected exit status'))}
-           assert.equal((findings.match(/ratchet OK/g)??[]).length,failure?6:7,findings.slice(-1250))
-           if(failure)assert(findings.includes(change+': 1 sync fs call(s), baseline allows 0.'),findings.slice(-1300))
-           const key=failure?'failure':'success'
-           if(memo.has(key))assert.equal(findings,memo.get(key))
-           else {memo.set(key,findings);console.log(findings.slice(0,630))}
-          }
-          try{
-           if(profile){
-            snap=await ratchetTreeEnv(root,31)
-            assert(snap.ORCA_RATCHET_TREE_SNAPSHOT)
-            if(existsSync(cache))renameSync(cache,join(d,'from-setup'))
-            for(const kind of ['before','after']){
-             run(kind,'first',bun,snap)
-             assert(existsSync(join(cache,'static-import-scans')))
-             renameSync(cache,join(d,kind))
-            }
-            for(const kind of ['after','before','before','after']){
-             renameSync(join(d,kind),cache)
-             run(kind,'repeat',bun,snap)
-             renameSync(cache,join(d,kind))
-            }
-            for(const kind of ['after','before'])run(kind,'ci',bun,snap,false,true)
-           }else for(const kind of ['before','after'])run(kind,'direct',bun,{},false,true)
-           if(profile)for(const kind of ['before','after'])run(kind,'node',process.execPath,{},false,true)
-           writeFileSync(change,injected)
-           for(const kind of ['before','after'])run(kind,'violation',bun,{},true,true)
-           console.log('Verified all seven counts and matching failure diagnostics on',process.platform)
-          } finally {
-           writeFileSync(file,after);writeFileSync(change,original)
-          }
-          assert.equal(git('diff','--name-only'),'')
-          PROBE
-          node "$RUNDIR/compare.mjs"
