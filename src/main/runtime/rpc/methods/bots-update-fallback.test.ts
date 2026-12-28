@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import { applyBotUpdates, type BotHostUpdates } from '#shared/rpc-contract/bots-params'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { makeTestBot } from '../../../bots/core/bot.test-fixture'
 import { SCOPE } from '../../../bots/team-share/teammate-tabs.test-support'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
@@ -15,7 +16,8 @@ it('lets the owner’s CLI set a bot’s fallback mode and refuses a teammate', 
         const updates = edit(saved)
         saved = updates ? applyBotUpdates(saved, updates) : saved
         return saved
-      }
+      },
+      workChoices: () => BOT_WORK_CHOICE_DEFAULTS
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset exercised by a fallback-only update.
