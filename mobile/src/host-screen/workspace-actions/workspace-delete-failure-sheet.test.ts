@@ -4,6 +4,10 @@ import { createElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
+import {
+  RpcClientContext,
+  type RpcClientContextValue
+} from '../../transport/connection/rpc-client-context-contract'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { HostScreenOverlays } from '../host-screen-overlays'
@@ -120,6 +124,7 @@ vi.mock('./workspace-status-sheet', () => ({ WorkspaceStatusSheet: () => null })
 
 const PAUSE_MS = 600
 const client = mountFixture<RpcClient>({})
+const otherClient = mountFixture<RpcClient>({})
 const row = (displayName: string, path: string) =>
   mountFixture<Worktree>({
     worktreeId: `repo-1::${path}`,
@@ -133,33 +138,55 @@ const EXITED = { message: 'Archive hook failed', data: { outcome: 'exited', outp
 
 let time = 1_700_000_000_000
 let menuRow: Worktree | null
+let current: RpcClient
+let hidden: boolean
+let openClients: RpcClient[]
 let deletedPaths: string[]
 let failures: ReturnType<typeof useWorktreeDeleteFailure>
 let screen: ReactTestRenderer
 
+const connections = mountFixture<RpcClientContextValue>({
+  getAllClients: () => openClients.map((open) => ({ hostId: 'host', client: open }))
+})
+
 const Screen = () => {
-  failures = useWorktreeDeleteFailure(client)
+  failures = useWorktreeDeleteFailure(current)
   const controller = mountFixture<HostScreenController>({
     actions: {
       ...failures,
       archiveTrustRequest: null,
       deleteDespiteArchiveHookFailure: ({ item }) => deletedPaths.push(item.path)
     },
-    hidden: false,
+    hidden,
     sectionsResult: { repoById: new Map() },
     state: { actionTarget: menuRow, confirmDelete: null, hostLabelById: new Map() }
   })
-  return createElement(HostScreenOverlays, { controller, bottomBarHeight: 0, computer: 'Studio' })
+  // As Home does after a press in a list of one computer: the menu names none, a failure does.
+  return createElement(HostScreenOverlays, {
+    controller,
+    bottomBarHeight: 0,
+    failureComputer: 'Studio'
+  })
 }
+const drawScreen = () =>
+  createElement(RpcClientContext.Provider, { value: connections }, createElement(Screen))
+const redraw = (change: () => void) =>
+  act(() => {
+    change()
+    screen.update(drawScreen())
+  })
 
 const scriptFails = (item: Worktree) =>
   act(() =>
     failures.reportScriptFailure({ rowClient: client, desktopClient: client }, item, EXITED)
   )
 const showMenu = (item: Worktree | null) =>
-  act(() => {
+  redraw(() => {
     menuRow = item
-    screen.update(createElement(Screen))
+  })
+const showComputer = (next: RpcClient) =>
+  redraw(() => {
+    current = next
   })
 const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
 const texts = (): unknown[] =>
@@ -189,9 +216,12 @@ beforeEach(() => {
   phone.ends = []
   phone.spoken = []
   menuRow = null
+  current = client
+  hidden = false
+  openClients = [client]
   deletedPaths = []
   act(() => {
-    screen = create(createElement(Screen))
+    screen = create(drawScreen())
   })
 })
 
@@ -235,25 +265,92 @@ it('shows and speaks the path wherever Delete overrides a script', () => {
   ])
 })
 
+// Data loss: after a wait the path may hold a new workspace, which Delete would remove without its script.
+it.each([
+  [999, true],
+  [1000, false],
+  [1001, false]
+])('after a wait of %i ms, offers Delete: %s', (waited, offersDelete) => {
+  showMenu(row('one', '/w/one'))
+  scriptFails(row('two', '/w/two'))
+  wait(waited - PAUSE_MS)
+  showMenu(null)
+  finishAnimations()
+  wait(PAUSE_MS)
+  expect(titles()).toEqual(['Failed to delete "two"'])
+  expect(texts()).toEqual(
+    expect.arrayContaining(['Studio · /w/two', 'Its archive script failed.', 'Show details'])
+  )
+  expect(texts().includes('Delete')).toBe(offersDelete)
+  act(() => pressOf(offersDelete ? 'Delete' : 'OK')())
+  finishAnimations()
+  expect(titles()).toEqual([])
+  expect(deletedPaths).toEqual(offersDelete ? ['/w/two'] : [])
+})
+
+it('takes Delete from a message that comes back after its screen was hidden', () => {
+  scriptFails(row('one', '/w/one'))
+  expect(texts()).toContain('Delete')
+  redraw(() => {
+    hidden = true
+  })
+  finishAnimations()
+  expect(titles()).toEqual([])
+  wait(1000)
+  redraw(() => {
+    hidden = false
+  })
+  wait(PAUSE_MS)
+  expect(titles()).toEqual(['Failed to delete "one"'])
+  expect(texts()).not.toContain('Delete')
+})
+
+// Race: a refusal can arrive after its connection was replaced, and that client never shows again.
+it('drops the failures of a replaced connection, late ones too, and keeps those of a live one', () => {
+  openClients = [client, otherClient]
+  scriptFails(row('one', '/w/one'))
+  showComputer(otherClient)
+  expect(failures.deleteFailure).toBeNull()
+  showComputer(client)
+  expect(failures.deleteFailure?.item.displayName).toBe('one')
+
+  openClients = [otherClient]
+  showComputer(otherClient)
+  showComputer(client)
+  expect(failures.deleteFailure).toBeNull()
+
+  showComputer(otherClient)
+  scriptFails(row('late', '/w/late'))
+  showComputer(client)
+  expect(failures.deleteFailure).toBeNull()
+})
+
 it('speaks no empty part when the computer gives no reason', () => {
   act(() => failures.reportDeleteFailure(client, row('one', '/w/one'), { message: '' }))
   expect(phone.spoken).toEqual(['Failed to delete "one". Studio · acme · main'])
 })
 
-it('opens a menu at once after a message, but never over one that is up', () => {
+// Data loss: a waiting confirm that rose under a second tap on the closing message could take it on Delete.
+it('opens a menu at once after a message, but one that waited only after the pause', () => {
   scriptFails(row('one', '/w/one'))
   scriptFails(row('two', '/w/two'))
   showMenu(row('three', '/w/three'))
   expect(menus()).toHaveLength(0)
   act(() => pressOf('Cancel')())
-  expect(menus()).toHaveLength(1)
   finishAnimations()
-  wait(PAUSE_MS)
+  wait(PAUSE_MS - 1)
+  expect(menus()).toHaveLength(0)
+  wait(1)
+  expect(menus()).toHaveLength(1)
   expect(titles()).toEqual([])
   showMenu(null)
   finishAnimations()
   wait(PAUSE_MS)
   expect(titles()).toEqual(['Failed to delete "two"'])
+  act(() => pressOf('OK')())
+  finishAnimations()
+  showMenu(row('three', '/w/three'))
+  expect(menus()).toHaveLength(1)
 })
 
 it('closes the update notices of one server together, and keeps those of another', () => {

@@ -41,12 +41,15 @@ export function HostScreenOverlays({
   controller,
   bottomBarHeight,
   computer,
+  failureComputer,
   confirmOnly = false
 }: {
   controller: HostScreenController
   bottomBarHeight: number
   /** Named by a list that mixes computers. */
   computer?: string
+  /** Always named on Home: a message can outlast the list its delete came from. */
+  failureComputer?: string
   /** The confirm opened by itself, so Cancel has no menu to go back to. */
   confirmOnly?: boolean
 }) {
@@ -228,8 +231,8 @@ export function HostScreenOverlays({
           // Delete there overrides one workspace's script, so the path shows which one.
           subjectOf={({ item, script }) =>
             script && item.path
-              ? [computer, item.path].filter(Boolean).join(' · ')
-              : workspaceSubjectLine({ ...item, branch: item.branch || item.path }, computer)
+              ? [failureComputer, item.path].filter(Boolean).join(' · ')
+              : workspaceSubjectLine({ ...item, branch: item.branch || item.path }, failureComputer)
           }
           onDismiss={actions.dismissDeleteFailure}
           onDeleteAnyway={actions.deleteDespiteArchiveHookFailure}

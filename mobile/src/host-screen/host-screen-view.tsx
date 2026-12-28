@@ -154,6 +154,7 @@ export function HostRowSheets(props: {
         controller={controller}
         bottomBarHeight={props.bottomInset}
         computer={press.computer}
+        failureComputer={controller.hostDisplay.title}
         confirmOnly={press.swiped}
       />
       <HostNoticeToast controller={controller} bottomBarHeight={props.bottomInset} />

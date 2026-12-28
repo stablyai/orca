@@ -1,9 +1,10 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import * as z from 'zod'
 import { translate } from '../../i18n/mobile-i18n'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useOptionalRpcClientContext } from '../../transport/connection/rpc-client-context-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { WorktreeKeptCertainty } from './worktree-remove-request'
 
@@ -18,6 +19,8 @@ const scriptFailureSchema = z.object({
 
 export type WorktreeDeleteFailure = {
   id: string
+  /** When it was reported; Delete goes once it has waited. */
+  at: number
   desktopClient: RpcClient
   item: Worktree
   /** Its archive script stopped the delete, so Delete can go on despite it. */
@@ -66,10 +69,11 @@ let lastId = 0
 /** Why deletes stopped, oldest first: each held until dismissed, since a refreshed list proves nothing about why. */
 export function useWorktreeDeleteFailure(client: RpcClient | null) {
   const [failures, setFailures] = useState<readonly WorktreeDeleteFailure[]>([])
-  const add = useCallback((failure: Omit<WorktreeDeleteFailure, 'id'>) => {
+  const add = useCallback((failure: Omit<WorktreeDeleteFailure, 'id' | 'at'>) => {
     // An update notice names no workspace, so one closes all for its server.
     const id = failure.hostUpdate ? `update ${failure.item.hostId}` : String(++lastId)
-    setFailures((all) => [...all, { id, ...failure }])
+    const at = Date.now()
+    setFailures((all) => [...all, { id, at, ...failure }])
   }, [])
   const reportDeleteFailure = useCallback(
     (desktopClient: RpcClient, item: Worktree, cause: DeleteFailureCause) => {
@@ -110,9 +114,16 @@ export function useWorktreeDeleteFailure(client: RpcClient | null) {
       setFailures((all) => all.filter((it) => it.id !== id || it.desktopClient !== desktopClient)),
     []
   )
+  const connections = useOptionalRpcClientContext()
+  // A replaced connection never comes back, so its failures go, late ones too; a hidden computer's stay.
+  useEffect(() => {
+    const isOpen = ({ desktopClient }: WorktreeDeleteFailure) =>
+      !connections || connections.getAllClients().some((entry) => entry.client === desktopClient)
+    setFailures((all) => (all.every(isOpen) ? all : all.filter(isOpen)))
+  }, [client, connections, failures])
   const here = failures.filter((failure) => failure.desktopClient === client)
   return {
-    // It belongs to the desktop it happened on; after a host switch it is gone.
+    // Shown only on the desktop it happened on: hidden after a host switch, back on return.
     deleteFailure: here.find(({ hostUpdate }) => !hostUpdate) ?? null,
     hostUpdateFailure: here.find(({ hostUpdate }) => hostUpdate) ?? null,
     reportDeleteFailure,

@@ -34,6 +34,8 @@ function FailureContent({ failure, subjectOf, onDismiss, onDeleteAnyway }: Props
   const [detailsShown, setDetailsShown] = useState(false)
   // Two presses can land before the sheet redraws; only the first deletes.
   const pressed = useRef(false)
+  // After a wait another workspace may be at this path, so Delete then needs a new press in the list.
+  const [canDelete] = useState(() => script !== undefined && Date.now() - failure.at < 1000)
   const name = item.displayName || item.repo
   const title = failure.kept
     ? t('hostScreen.hostScreenOverlays.workspaceKept', 'Kept "{{name}}"', { name })
@@ -76,10 +78,10 @@ function FailureContent({ failure, subjectOf, onDismiss, onDeleteAnyway }: Props
             </Pressable>
           )
         }
-        confirmLabel={script ? t('common.delete', 'Delete') : t('common.ok', 'OK')}
-        cancelLabel={script ? undefined : null}
-        destructive={script !== undefined}
-        onConfirm={script && deleteAnyway}
+        confirmLabel={canDelete ? t('common.delete', 'Delete') : t('common.ok', 'OK')}
+        cancelLabel={canDelete ? undefined : null}
+        destructive={canDelete}
+        onConfirm={canDelete ? deleteAnyway : undefined}
         onCancel={() => onDismiss(failure)}
       />
     </>
