@@ -1,3 +1,7 @@
+import {
+  createStoreNativeSettingsProjection,
+  type NativeSettingsProjection
+} from '../../core-desktop/native-settings-projection'
 import { ipcMain } from 'electron'
 import { CODEX_CONFIG_SYNC_IPC_CHANNELS } from '#shared/backend/backend-accounts-ipc-channels'
 import { PREFLIGHT_IPC_CHANNELS } from '../../../shared/backend/backend-local-tools-ipc-channels'
@@ -141,8 +145,15 @@ export function registerLazySetupIpcHandlers(
       registerOauthLoopbackHandlers(ipc)
     }
   )
+  registerLazyDashboardHandlers(createStoreNativeSettingsProjection(store), () => keybindings)
+}
+
+export function registerLazyDashboardHandlers(
+  nativeSettings: NativeSettingsProjection,
+  keybindings: () => KeybindingService | undefined
+): void {
   registerLazyIpcHandleGroup(DASHBOARD_POPOUT_IPC_CHANNELS, async (ipc) => {
     const { registerDashboardPopoutHandlers } = await import('../dashboard/dashboard-popout')
-    registerDashboardPopoutHandlers(store, keybindings, ipc)
+    registerDashboardPopoutHandlers(nativeSettings, keybindings, ipc)
   })
 }

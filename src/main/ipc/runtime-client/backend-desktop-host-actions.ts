@@ -279,6 +279,10 @@ export async function handleDesktopHostAction(
     retainBackendSshHolds(parsed.value)
     return null
   }
+  if (parsed.op === 'dashboardPreview') {
+    const { hasDashboardPreview } = await import('../dashboard/dashboard-popout')
+    return hasDashboardPreview(parsed.ptyId)
+  }
   if (parsed.op === 'clearServerStorage') {
     const { retireServerStorage } =
       await import('../runtime-environments/catalog/runtime-environment-catalog-broadcast')
