@@ -99,6 +99,7 @@ export const withoutAgentTags = (text: string): string => text.replace(/<@(?=per
 /** The words of a message with its tags as the agent writes them. `met`: hears of everybody in one. */
 export function readTags(
   { text, tags = [] }: Pick<ChatIncoming, 'text' | 'tags'>,
+  me: string,
   nameOf: NameOf,
   met: (person: Person) => void
 ): string {
@@ -107,7 +108,7 @@ export function readTags(
   for (const { offset, length, person } of tags.toSorted((a, b) => a.offset - b.offset)) {
     const written = text.slice(offset, offset + length)
     const name = shownConnectorName(nameOf(person)) ?? shownConnectorName(written)
-    if (offset >= end && written.length === length && name) {
+    if (person !== me && offset >= end && written.length === length && name) {
       met({ id: person, name })
       read += withoutAgentTags(text.slice(end, offset)) + agentTag(person, name)
       end = offset + length
