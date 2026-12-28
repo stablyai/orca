@@ -36,6 +36,7 @@ export type BackendDesktopCoreClient = {
   prepareRestart(): Promise<void>
   restoreTerminals(step: TerminalRestoreStep, signal: AbortSignal): Promise<void>
   getUpdateBlockers(): Promise<UpdateBlockers>
+  settleCloudSessions(): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
   approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
@@ -103,6 +104,11 @@ export function createBackendDesktopCoreCalls(
     },
     async getUpdateBlockers() {
       return UpdateBlockersSchema.parse(await invoke({ call: 'getUpdateBlockers' }))
+    },
+    async settleCloudSessions() {
+      if ((await invoke({ call: 'settleCloudSessions' })) !== true) {
+        throw new Error('Backend did not confirm session saves.')
+      }
     },
 
     async prepareRestart() {

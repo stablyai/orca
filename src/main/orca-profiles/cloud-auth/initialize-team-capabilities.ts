@@ -1,6 +1,9 @@
 import type { OrcaProfileSummary } from '../../../shared/orca-profiles/orca-profiles'
 import { sessionBelongsToProfile } from '../cloud-session/profile-cloud-session-identity'
-import { readStoredTeamPolicySession } from '../cloud-session/profile-cloud-session-store'
+import {
+  loadDesktopSession,
+  readStoredTeamPolicySession
+} from '../cloud-session/profile-cloud-session-store'
 import { initializeManagedPolicy } from '../managed-policy/managed-policy-state'
 import { initializeActiveTeamProfile } from './active-team-capabilities'
 
@@ -15,7 +18,9 @@ export async function initializeTeamCapabilities(
   if (!profile.cloud) {
     return 'known'
   }
-  const session = await readStoredTeamPolicySession(profile.id, userDataPath)
+  const result = await (loadDesktopSession(profile.id, userDataPath) ??
+    readStoredTeamPolicySession(profile.id, userDataPath))
+  const session = result?.status === 'found' ? result.session : undefined
   finish(session)
   return session && sessionBelongsToProfile(session, profile.cloud) ? 'known' : 'unknown'
 }
