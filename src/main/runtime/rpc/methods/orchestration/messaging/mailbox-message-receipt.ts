@@ -114,7 +114,7 @@ export function finishedDispatchReceipt(
 }
 
 // A check ends the moment it hands over a batch: that batch's receipt is already final.
-export function handsOverBatch(result: unknown): boolean {
+export function handsOverBatch<T>(result: T): result is T & { deliveryAcknowledged: true } {
   return (
     typeof result === 'object' &&
     result !== null &&
