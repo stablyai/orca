@@ -60,17 +60,21 @@ describe('readTextOrFileFlag --<flag>-file saved by a Windows editor', () => {
     }
   })
 
-  it('refuses a UTF-32 file instead of sending NULs between its letters', async () => {
+  it.each([
+    ['UTF-32', 'fffe000041000000', 'UTF-32'],
+    ['Windows-1252 JSON', '5b5b22636166e9225d5d', 'UTF-8'],
+    ['truncated UTF-16LE', 'fffe410042', 'UTF-8']
+  ])('refuses %s rather than sending corrupted text', async (_, hex, hint) => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-body-bom-'))
     try {
       const file = join(dir, 'body.md')
-      await writeFile(file, Buffer.from('fffe000041000000', 'hex'))
+      await writeFile(file, Buffer.from(hex, 'hex'))
 
       await expect(
         readTextOrFileFlag(new Map([['body-file', file]]), dir, 'body', true)
       ).rejects.toMatchObject({
         code: 'invalid_argument',
-        message: expect.stringContaining('UTF-32')
+        message: expect.stringContaining(hint)
       })
     } finally {
       await rm(dir, { recursive: true, force: true })
