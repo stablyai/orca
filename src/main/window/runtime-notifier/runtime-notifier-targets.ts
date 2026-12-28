@@ -62,11 +62,15 @@ export function createRuntimeNotifierTargets(
   ): boolean => sendToWindow(resolveOwnerWindow(ws), channel, payload)
 
   const sendToWorktreeOwner = (worktreeId: string, channel: string, payload?: unknown): boolean =>
-    sendToWorkspaceOwner(runtime.resolveWorkspaceIdentity(worktreeId), channel, payload)
+    sendToWorkspaceOwner(
+      runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId),
+      channel,
+      payload
+    )
 
   /** The workspace's window, and for its sleep the tab windows whose terminals stop with it. */
   const sendWorkspaceSleep = (notice: WorkspaceSleepNotice): boolean => {
-    const ws = runtime.resolveWorkspaceIdentity(notice.worktreeId)
+    const ws = runtime.parts.catalog.resolveWorkspaceIdentity(notice.worktreeId)
     if (notice.phase !== 'failed') {
       const [, ...tabWindows] = runtime.windowOwnership.groups.windowsDrawing(ws)
       for (const windowKey of tabWindows) {
@@ -77,7 +81,7 @@ export function createRuntimeNotifierTargets(
   }
 
   const resolveWindowForWorktree = (worktreeId: string): RuntimeNotifierWindow | null =>
-    resolveOwnerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
+    resolveOwnerWindow(runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId))
 
   // A tab, pane or PTY goes to the window drawing its tab, which in a split workspace may be a tab window.
   const resolveTabOwnerWindow = (
@@ -91,7 +95,7 @@ export function createRuntimeNotifierTargets(
     tabId: string,
     hostId?: ExecutionHostId | null
   ): RuntimeNotifierWindow | null =>
-    resolveTabOwnerWindow(runtime.resolveWorkspaceIdentity(worktreeId, hostId), tabId)
+    resolveTabOwnerWindow(runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, hostId), tabId)
 
   /** A file open in a tab window opens (focuses) there; otherwise in the workspace's window. */
   const sendToWorktreeFileOwner = <
@@ -101,7 +105,7 @@ export function createRuntimeNotifierTargets(
     channel: string,
     payload: P
   ): boolean => {
-    const ws = runtime.resolveWorkspaceIdentity(worktreeId)
+    const ws = runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId)
     const windowKey = runtime.windowOwnership.groups.ownerOfFile(ws, payload)
     return sendToWindow(resolveLiveWindow(windowKey), channel, payload)
   }
@@ -163,7 +167,7 @@ export function createRuntimeNotifierTargets(
     }
     const worktreeId = state.windows.worktreeIdForBrowserPage?.(browserPageId)
     const ws = worktreeId
-      ? runtime.resolveWorkspaceIdentity(worktreeId)
+      ? runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId)
       : runtime.parts.tabs.findWorkspaceForBrowserPage(browserPageId)
     return ws
       ? sendToWindow(

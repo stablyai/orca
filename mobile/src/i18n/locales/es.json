@@ -29,7 +29,7 @@
       "unsureTitle": "No se pudo confirmar la eliminación",
       "unsureMessage": "Comprueba tu conexión a Internet y vuelve a intentarlo o envía un correo a help@stably.ai.",
       "failedTitle": "No se pudo eliminar tu cuenta",
-      "failedMessage": "No se cambió nada. Vuelve a intentarlo o envía un correo a help@stably.ai.",
+      "failedMessage": "Vuelve a intentarlo o envía un correo a help@stably.ai.",
       "failed": "No se pudo eliminar tu cuenta. No se cambió nada. Vuelve a intentarlo o envía un correo a help@stably.ai."
     },
     "noComputer": {
@@ -3254,6 +3254,7 @@
       "retry": "Volver a intentar compartir",
       "savingVideo": "Guardando vídeo…",
       "saveVideoFailed": "No se pudo guardar el vídeo",
+      "videoSaveUnconfirmed": "No se pudo confirmar si el vídeo se guardó. Revisa la galería antes de volver a guardarlo.",
       "videoTooLarge": "Los vídeos de más de 256 MB no se pueden guardar en el teléfono",
       "videoHostOutdated": "Actualiza Orca donde se ejecuta este espacio de trabajo para guardar vídeos"
     },

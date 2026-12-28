@@ -8,9 +8,12 @@ import type {
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { buildNotificationOptions, notificationNeedsSlackReplyCheck } from './notification-options'
 import { translateMain } from '../i18n/main-i18n'
-import { agentPushTurnId } from '../runtime/push/mobile-push-delivery-policy'
+import { PhoneAlertFanout } from '../runtime/push/mobile-push-delivery-policy'
 import { isAgentNeedsInputAlert } from '../../shared/notifications/mobile-push-alert'
-import { reserveNotificationCooldown } from '../../shared/notifications/notification-burst-cooldown'
+import {
+  notificationSlotKey,
+  reserveNotificationCooldown
+} from '#shared/notifications/notification-burst-cooldown'
 import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import {
@@ -68,7 +71,7 @@ export function createNotificationDeliveryService(
   deps: NotificationDeliveryDependencies
 ): NotificationDeliveryService {
   const recentDesktopNotifications = new Map<string, number>()
-  const recentMobileNotifications = new Map<string, number>()
+  const mobileFanout = new PhoneAlertFanout()
 
   // Keyed news is announced once by its producer, so only its own repeat may collapse it.
   const dedupeKeyFor = (request: NotificationDispatchRequest): string =>
@@ -84,7 +87,7 @@ export function createNotificationDeliveryService(
     if (request.attentionKey || !request.paneKey) {
       return reserveNotificationCooldown(recentDesktopNotifications, workspaceKey, now)
     }
-    const paneKey = JSON.stringify([workspaceKey, request.paneKey])
+    const paneKey = notificationSlotKey(workspaceKey, request.paneKey)
     const needsInput = isAgentNeedsInputAlert(request.source, request.agentState)
     const cooldownKey = needsInput ? paneKey : workspaceKey
     if (!reserveNotificationCooldown(recentDesktopNotifications, cooldownKey, now)) {
@@ -195,24 +198,15 @@ export function createNotificationDeliveryService(
 
       // Desktop focus need not silence phones; execution hosts retire their own delivered alerts.
       // A viewed prompt the user already read alerts only this desktop, never phones.
-      if (
+      const mobile =
         !request.mobileDeliveredByHost &&
         !alreadyRead &&
         deps.dispatchMobileNotification &&
         request.source !== 'test' &&
         // Desktop-only: a phone push per finished build would be noise.
         request.source !== 'long-running-command' &&
-        reserveNotificationCooldown(
-          recentMobileNotifications,
-          JSON.stringify([
-            desktopAllowed,
-            request.source,
-            request.agentState,
-            dedupeKeyFor(request)
-          ]),
-          deps.now()
-        )
-      ) {
+        mobileFanout.prepare(dedupeKeyFor(request), request, desktopAllowed, deps.now())
+      if (mobile && deps.dispatchMobileNotification && request.source !== 'long-running-command') {
         const options = readNotificationOptions()
         const mobileWorktreeId = request.worktreeId
           ? unscopeSharedFolderWorkspaceKey(request.worktreeId)
@@ -245,7 +239,7 @@ export function createNotificationDeliveryService(
           ...(request.notificationId ? { notificationId: request.notificationId } : {}),
           // Push needs real agent state to distinguish input/completion and silence running agents.
           ...(request.agentState ? { agentState: request.agentState } : {}),
-          ...(request.agentAttentionAt ? { agentTurnId: agentPushTurnId(request) } : {}),
+          ...mobile,
           ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
           ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})
         })

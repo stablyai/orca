@@ -6,7 +6,10 @@ import { useCallback, useMemo } from 'react'
 import { useMobileNativeChatScopedOpenKeys } from './use-mobile-native-chat-scoped-open-keys'
 import { foldBotTurnNotes } from '../projection/mobile-bot-item-note-turns'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
+import {
+  nativeChatReasoningDisclosureKey,
+  selectNativeChatLiveReasoning
+} from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import {
   mobileLiveLineGate,
   mobileNativeChatLiveLineView
@@ -156,8 +159,8 @@ export function useMobileNativeChatTurnDisclosure({
         stopping,
         activityText: activeActivityText,
         retry: activeRetry,
-        messages: rows,
-        inLiveWorkingTurn
+        reasoning: () =>
+          active?.thinking === true ? selectNativeChatLiveReasoning(rows, inLiveWorkingTurn) : null
       }),
     [
       active,

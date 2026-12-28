@@ -5,7 +5,7 @@ import {
   transformWithPlainSlackMentions
 } from '../../shared/connectors/slack-message-markup'
 import { markdownPlainText } from '../../shared/markdown/markdown-plain-text'
-import { quietBotResultText } from '../../shared/bot-quiet-result'
+import { isExactQuietMarker, quietBotResultText } from '../../shared/bot-quiet-result'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { englishTranslate, type CopyTranslate } from '#shared/i18n/english-translate'
 import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-duration'
@@ -223,7 +223,11 @@ function buildAgentTaskCompleteRichBody(
   }
   const rawReply = args.agentLastAssistantMessage?.trim()
   if (rawReply) {
-    const reply = args.agentBotSession ? quietBotResultText(rawReply).trim() : rawReply
+    const reply = args.agentBotSession
+      ? quietBotResultText(rawReply).trim()
+      : isExactQuietMarker(rawReply)
+        ? ''
+        : rawReply
     if (!reply) {
       return null
     }
