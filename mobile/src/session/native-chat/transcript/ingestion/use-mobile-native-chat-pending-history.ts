@@ -21,20 +21,20 @@ export function useMobileNativeChatPendingHistory(
       return
     }
     const boundaries = nativeChatPendingBoundaries(pending, session.messages)
-    const missing = pending.find(
+    const missing = pending.filter(
       (entry) =>
         entry.delivery === undefined &&
+        (pagesBySend.current.get(entry.id) ?? 0) < NATIVE_CHAT_MAX_FILL_PAGES &&
         (entry.afterEmptyTranscriptSessionId !== undefined ||
           (entry.afterMessageId && boundaries.get(entry.afterMessageId) === null))
     )
-    if (!missing) {
+    if (!missing.length) {
       return
     }
-    const pages = pagesBySend.current.get(missing.id) ?? 0
-    if (pages >= NATIVE_CHAT_MAX_FILL_PAGES) {
-      return
+    // One page searches for every missing send, so it counts against each.
+    for (const { id } of missing) {
+      pagesBySend.current.set(id, (pagesBySend.current.get(id) ?? 0) + 1)
     }
-    pagesBySend.current.set(missing.id, pages + 1)
     session.loadEarlier()
   }, [session, pending])
 }
