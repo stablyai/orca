@@ -1,97 +1,254 @@
 name: Performance contracts
-
+run-name: Compare dev tooling on one ARM runner
 on:
-  schedule:
-    - cron: '15 9 * * *'
   workflow_dispatch:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      # Ready PRs already run every contract on Linux in the full unit suite; this adds macOS and Windows.
-      - 'src/**/*.performance.test.*'
-      - '.github/workflows/performance-contracts.yml'
-      - 'config/vitest.performance.config.ts'
-      - 'config/oxlint-performance-audit.json'
-      - 'config/oxlint-plugins/*performance.mjs'
-      - 'config/oxlint-plugins/quadratic-buffer-concat.mjs'
-      - 'config/scripts/**/*.performance.test.*'
-      - 'tests/tools/**/*.performance.test.*'
 
 permissions:
   contents: read
 
-concurrency:
-  group: performance-contracts-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  contracts:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    name: contracts (${{ matrix.os }} ${{ matrix.shard }}/${{ matrix.shards }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # Unsharded macOS runs hit the 20-minute limit; shards keep each job well under it.
-        include:
-          - { os: ubuntu-latest, shard: 1, shards: 1 }
-          - { os: macos-latest, shard: 1, shards: 3 }
-          - { os: macos-latest, shard: 2, shards: 3 }
-          - { os: macos-latest, shard: 3, shards: 3 }
-          - { os: windows-latest, shard: 1, shards: 3 }
-          - { os: windows-latest, shard: 2, shards: 3 }
-          - { os: windows-latest, shard: 3, shards: 3 }
-    # Operation-count and retention contracts, not wall-clock budgets: use the hosted images the cache warmers seed.
-    runs-on: ${{ fromJSON('{"ubuntu-latest":"ubuntu-24.04","macos-latest":"macos-15","windows-latest":"windows-2022"}')[matrix.os] || matrix.os }}
+  compare:
+    if: github.ref == 'refs/heads/nwparker/devex-ci-measure'
+    name: Isolated source, test launcher and phone compiler measurements
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
-      ORCA_INSTALL_PATHS: |
-        .github/actions
-        config
-        native
-        src/packages
-        src/shared
+      ORCA_BACKGROUND_LAUNCH: '1'
+      GOMAXPROCS: '2'
+      RAYON_NUM_THREADS: '2'
+      UV_THREADPOOL_SIZE: '2'
+      ROLLDOWN_WORKER_THREADS: '2'
+      CARGO_BUILD_JOBS: '2'
+      ORCA_MOBILE_TYPECHECK_COMPILER: bun
     steps:
-      - name: Parallelize Windows checkout
-        if: runner.os == 'Windows'
-        shell: bash
-        run: git config --global checkout.workers 0
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
-      - name: Complete checkout during dependency setup
-        id: full-source
-        if: github.event_name == 'pull_request' && !github.event.repository.private
-        background: true
-        shell: bash
-        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
+
+      - name: Get the three comparison revisions
+        run: |
+          git -c fetch.parallel=1 -c pack.threads=2 fetch --no-tags --depth=1 origin \
+            a1f98a89489ca8598bebaee4ed3a660e54626349 \
+            9e361edfe69ae4f54ac098c957792e85d20dfc9b \
+            148b226759ebf57bf5c713a7dc304f1853da997c
+          echo "CPUS=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")" >> "$GITHUB_ENV"
+
       - uses: ./.github/actions/install-node-dependencies
-      - wait: full-source
-      # Ready PRs already run every performance contract on Linux in the full unit suite; skip duplicate Linux contracts on PRs.
-      - name: Run operation-count and retention contracts
-        if: github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest'
-        env:
-          # Job-local reuse only. Each hosted OS benefited from a different layer.
-          NODE_COMPILE_CACHE: ${{ runner.os == 'macOS' && format('{0}/orca-contracts', runner.temp) || '' }}
-          ORCA_UNIT_MODULE_CACHE_PATH: ${{ runner.os == 'Windows' && format('{0}/vitest-temp', runner.temp) || '' }}
-        run: >-
-          pnpm test:perf:contracts --shard=${{ matrix.shard }}/${{ matrix.shards }}
-          ${{ runner.os == 'macOS' && '--maxWorkers=3' || '' }}
-          --reporter=default --reporter=json --outputFile=performance-contracts.json
-      # Source-only scan: identical on every OS, so run it once.
-      - name: Audit production performance patterns
-        if: always() && matrix.os == 'ubuntu-latest'
-        shell: bash
-        run: pnpm --silent audit:perf > performance-audit.json
-      - uses: actions/upload-artifact@v7
-        if: always() && (github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest')
         with:
-          name: performance-contracts-${{ matrix.os }}-${{ matrix.shard }}-of-${{ matrix.shards }}
-          path: performance-contracts.json
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v7
-        if: always() && matrix.os == 'ubuntu-latest'
+          cache-pnpm-store: 'false'
+          native-runtime: node
+          node-version: '24'
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
-          name: performance-audit
-          path: performance-audit.json
-          if-no-files-found: error
+          bun-version-file: config/.bun-version
+          no-cache: true
+
+      - name: Prepare process and timing probes
+        run: |
+          mkdir -p .tmp/compare
+          cat > .tmp/compare/meter.py <<'PROBE'
+          import resource, subprocess, sys, time
+          from pathlib import Path
+          start=time.monotonic()
+          result=subprocess.run(sys.argv[2:])
+          usage=resource.getrusage(resource.RUSAGE_CHILDREN)
+          Path(sys.argv[1]).write_text(f'{time.monotonic()-start:.5f} {usage.ru_utime} {usage.ru_stime} {usage.ru_maxrss}\n')
+          sys.exit(result.returncode)
+          PROBE
+          cat > .tmp/compare/report.py <<'PROBE'
+          import json, os, sys
+          from pathlib import Path
+          from statistics import mean
+          d=Path('.tmp/compare')
+          def rows(file):
+              return [json.loads(l) for l in (d/file).read_text().splitlines()]
+          def publish(lines):
+              text='\n'.join(lines)+'\n\n'
+              print(text)
+              if 'GITHUB_STEP_SUMMARY' in os.environ:
+                  with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out: out.write(text)
+          def header(name,note):
+              return ['### '+name,'',note,'','| Stage | Wall s | CPU s | Peak RSS MiB |','|---|---:|---:|---:|']
+          def row(label,entries):
+              values=[mean(r[key] for r in entries) for key in ['wall','cpu','rss']]
+              return f'| {label} | {values[0]:.3f} | {values[1]:.3f} | {values[2]:.1f} |'
+          def summarize(name,items,note):
+              lines=header(name,note+' Two samples per revision in reverse order, same runner. Averages shown.')
+              for key in ['before','after']:
+                  values=[r for r in items if r['variant']==key]
+                  assert len(values)==2
+                  lines.append(row(key,values))
+              publish(lines)
+          if sys.argv[1]=='snapshot':
+              entries=rows('snapshots')
+              assert len({(r['n'],r['digest']) for r in entries})==1 and entries[0]['n']>1000
+              summarize('PR #88083 · Snapshot creation',entries,f"Identical reads for {entries[0]['n']:,} files. Setup only.")
+          elif sys.argv[1]=='types':
+              old,new=(json.loads((d/(key+'-types.json')).read_text()) for key in ['before','after'])
+              assert all(old[k]==new[k] for k in ['declarations','phone','tests','digest'])
+              assert len(old['results'])==len(new['results'])==3
+              assert old['results'][2]['n']==new['results'][2]['n']
+              lines=header('PR #88091 · Mobile contract types',f"Same {len(old['tests'])} tests and identical {old['declarations']:,} declarations including {old['phone']} phone declarations. One run per revision on the same checkout.")
+              for i,title in enumerate(['phone','host','strict']):
+                  for rev in [old,new]:
+                      r=rev['results'][i]
+                      lines.append(row(f"{title} {rev['variant']} ({r['n']:,} files)",[r]))
+              publish(lines)
+          elif sys.argv[1]=='launcher':
+              entries=rows('workers')
+              assert len(entries)==5
+              for r,stats in zip(entries,(d/'launcher-times').read_text().splitlines(),strict=True):
+                  wall,user,system,rss=map(float,stats.split())
+                  r.update(wall=wall,cpu=user+system,rss=rss/1024)
+              old=[r for r in entries if r['variant']=='before']
+              new=[r for r in entries if r['variant']=='after']
+              assert all(r['count']>0 for r in old) and all(r['count']==0 for r in new)
+              summarize('PR #88129 · Warm test launcher', entries, f"Same worker probe via the repository wrapper on the hosted runner with CI unset for local cache behavior. During the test, launcher esbuild children went from {mean(r['mib'] for r in old):.1f} MiB anonymous memory and {mean(r['threads'] for r in old):.0f} threads to zero. Peak RSS below is the largest individual process.")
+          PROBE
+          cat > .tmp/compare/snapshot.mjs <<'PROBE'
+          import { createHash } from 'node:crypto'
+          import { execFileSync } from 'node:child_process'
+          import { appendFileSync } from 'node:fs'
+          import { resolve } from 'node:path'
+          const [, , variant] = process.argv
+          const { createTreeSnapshot, openTreeSnapshot } = await import(resolve('.tmp/compare',variant,'tree-snapshot.mjs'))
+          const files = execFileSync('git', ['ls-files','-z'], {encoding:'utf8',maxBuffer:64000000}).split('\0').filter(Boolean)
+          const t = performance.now(), cpu = process.cpuUsage()
+          const env = await createTreeSnapshot(process.cwd(),files)
+          const took = process.cpuUsage(cpu)
+          const wall = (performance.now()-t)/1000
+          const rss = process.resourceUsage().maxRSS/1024
+          Object.assign(process.env,env)
+          const snapshot = openTreeSnapshot(process.cwd())
+          const wanted = files.filter(f=>/\.(?:[cm]?[jt]sx?|json|css|ya?ml|md)$/.test(f))
+          const hash = createHash('sha256')
+          let n = 0
+          for (let i=0;i<wanted.length;i+=2000) {
+            for (const [file,text] of snapshot.read(wanted.slice(i,i+2000))) {
+              n++
+              hash.update(file).update('\0').update(text).update('\0')
+            }
+          }
+          appendFileSync('.tmp/compare/snapshots',JSON.stringify({variant,wall,cpu:(took.user+took.system)/1e6,rss,n,digest:hash.digest('hex')})+'\n')
+          PROBE
+          cat > .tmp/compare/snap.sh <<'PROBE'
+          set -euo pipefail
+          dir=.tmp/compare
+          source_dir=config/scripts/static-analysis/tree-snapshot
+          mkdir -p "$dir"/{before,after}
+          git show "HEAD:$source_dir/tree-snapshot-reader.mjs" > "$dir/before/tree-snapshot-reader.mjs"
+          git show "HEAD:$source_dir/tree-snapshot.mjs" > "$dir/before/tree-snapshot.mjs"
+          git show "9e361edfe69ae4f54ac098c957792e85d20dfc9b:$source_dir/tree-snapshot.mjs" > "$dir/after/tree-snapshot.mjs"
+          for variant in before after after before; do
+            timeout 80s node "$dir/snapshot.mjs" "$variant"
+          done
+          PROBE
+          cat > .tmp/compare/worker.mjs <<'PROBE'
+          import { test, expect } from 'vitest'
+          import { appendFileSync, readFileSync, readdirSync } from 'node:fs'
+          test('observe the launch process during a real worker run',()=>{
+            const pid=process.env.BENCH_PID
+            const task='/proc/'+pid+'/task'
+            expect(readFileSync('/proc/'+pid+'/cmdline','utf8')).toContain('run-vitest.mjs')
+            const ids=new Set()
+            for(const tid of readdirSync(task)){
+              try {
+                const list=readFileSync(task+'/'+tid+'/children','utf8').trim()
+                for(const child of list.split(/\s+/).filter(Boolean)) ids.add(child)
+              } catch {}
+            }
+            let mib=0, threads=0, count=0
+            expect(ids.size).toBeGreaterThan(0)
+            for(const child of ids){
+              try {
+                const status=readFileSync('/proc/'+child+'/status','utf8')
+                if(!/^Name:\s+esbuild$/m.test(status))continue
+                threads+=Number(/^Threads:\s+(\d+)/m.exec(status)[1])
+                mib+=Number(/^RssAnon:\s+(\d+)/m.exec(status)[1])/1024
+                count++
+              } catch(e) { if(e.code !== 'ENOENT') throw e }
+            }
+            expect(process.env.ORCA_BACKGROUND_LAUNCH).toBe('1')
+            appendFileSync('.tmp/compare/workers', JSON.stringify({variant:process.env.BENCH_LABEL,mib,threads,count})+'\n')
+          })
+          PROBE
+          cat > .tmp/compare/launch.sh <<'PROBE'
+          set -euo pipefail
+          dir=.tmp/compare
+          testfile=config/scripts/test-runtime/execution-policy/launcher-measurement.test.mjs
+          launcher=config/scripts/test-runtime/execution-policy/run-vitest.mjs
+          test ! -e "$testfile"
+          cp "$dir/worker.mjs" "$testfile"
+          trap 'unlink "$testfile"; git restore --worktree -- "$launcher"' EXIT
+          for variant in warm before after after before; do
+            if [ "$variant" = after ]; then
+              git show "148b226759ebf57bf5c713a7dc304f1853da997c:$launcher" > "$launcher"
+            else
+              git restore --worktree -- "$launcher"
+            fi
+            BENCH_LABEL=$variant timeout 95s python3 "$dir/meter.py" "$dir/measured" bash -c '
+              unset CI
+              export BENCH_PID=$$
+              exec node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts "$1" --maxWorkers=2' _ "$testfile"
+            cat "$dir/measured" >>"$dir/launcher-times"
+          done
+          PROBE
+          cat > .tmp/compare/mobile.mjs <<'PROBE'
+          import { createHash } from 'node:crypto'
+          import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+          import { resolve,relative } from 'node:path'
+          import { runProcessSync } from '@orca/process-host'
+          const gate=await import(resolve('mobile/scripts/check-node-tests-typecheck.mjs'))
+          const variant=process.argv[2], dir=resolve('.tmp/compare')
+          const results=[], output=resolve(gate.DECLARATION_OUTPUT), hash=createHash('sha256')
+          let declarations=0,phone=0
+          function run(spec) {
+            const timing=resolve(dir,'timing')
+            const res=runProcessSync({...spec,program:'python3',args:[resolve(dir,'meter.py'),timing,spec.program,...spec.args]})
+            const [wall,user,sys,kib]=readFileSync(timing,'utf8').trim().split(/\s+/).map(Number)
+            const pass=gate.parseCompilerPass(res.stdout+'\n'+res.stderr,res.code)
+            if (!pass.ok) throw new Error(JSON.stringify(pass.diagnostics.slice(0,5)))
+            const files=pass.files.sort()
+            for(const file of files) {
+              if(!file.startsWith(output+'/')) continue
+              const name=relative(output,file)
+              hash.update(name).update('\0').update(readFileSync(file)).update('\0')
+              declarations++
+              if(name.startsWith('mobile/'))phone++
+            }
+            results.push({wall,cpu:user+sys,rss:kib/1024,n:files.length})
+            return res
+          }
+          if (existsSync(output)) throw new Error('expected clean output')
+          const checked=gate.runNodeTestsTypecheck({run})
+          if(!checked.ok || !checked.programTestFiles.length || !phone || existsSync(output))throw new Error('incomplete check')
+          writeFileSync(resolve(dir,variant+'-types.json'), JSON.stringify({variant,results,declarations,phone,tests:checked.programTestFiles,digest:hash.digest('hex')}))
+          PROBE
+          cat > .tmp/compare/types.sh <<'PROBE'
+          set -euo pipefail
+          mobile_config=mobile/tsconfig.test.mobile-declarations.json
+          trap 'git restore --worktree -- "$mobile_config"' EXIT
+          git show "a1f98a89489ca8598bebaee4ed3a660e54626349:$mobile_config" > "$mobile_config"
+          timeout 340s node .tmp/compare/mobile.mjs before
+          git restore --worktree -- "$mobile_config"
+          timeout 340s node .tmp/compare/mobile.mjs after
+          PROBE
+
+      - name: Verify snapshot reads and time creation
+        run: |
+          taskset -c "$CPUS" bash .tmp/compare/snap.sh
+          python3 .tmp/compare/report.py snapshot
+
+      - name: Measure launcher overlap and elapsed time
+        run: |
+          taskset -c "$CPUS" bash .tmp/compare/launch.sh
+          python3 .tmp/compare/report.py launcher
+
+      - name: Install mobile type dependencies
+        run: pnpm -C mobile install --frozen-lockfile --ignore-scripts --child-concurrency=2
+
+      - name: Check declarations and measure each contract stage
+        run: |
+          taskset -c "$CPUS" bash .tmp/compare/types.sh
+          python3 .tmp/compare/report.py types
