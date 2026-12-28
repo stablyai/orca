@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import { createOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { readWorkerDock } from '../../orchestration/dock/worker-dock-read'
 import {
@@ -72,13 +72,13 @@ it.each(['acknowledged', 'lost reply', 'new user close', 'overlapping user close
     const pending: string[] = []
     Object.assign(runtime.parts.ptyHost.ptyController!, {
       stopAndWait: (ptyId: string) => {
-        runtime.markPtyStopRequested(ptyId)
+        runtime.parts.ptyHost.markPtyStopRequested(ptyId)
         pending.push(ptyId)
         if (outcome === 'overlapping user close') {
-          runtime.markPtyStopRequested(ptyId, 'operator')
+          runtime.parts.ptyHost.markPtyStopRequested(ptyId, 'operator')
         }
         if (outcome !== 'acknowledged') {
-          runtime.clearPtyStopRequest(ptyId)
+          runtime.parts.ptyHost.clearPtyStopRequest(ptyId)
           return Promise.resolve(false)
         }
         return Promise.resolve(true)
@@ -94,7 +94,7 @@ it.each(['acknowledged', 'lost reply', 'new user close', 'overlapping user close
     )
     for (const ptyId of pending) {
       if (outcome === 'new user close') {
-        runtime.markPtyStopRequested(ptyId)
+        runtime.parts.ptyHost.markPtyStopRequested(ptyId)
       }
       await runtime.parts.exits.onPtyExit(ptyId, 1, 'mailbox-incarnation', {
         cause: { kind: 'operator_close' },
@@ -131,13 +131,13 @@ it.each([
   db.db
     .prepare('UPDATE dispatch_contexts SET creator_orca_session_id = ? WHERE id = ?')
     .run(session, dispatch.id)
-  const failure = runtime
+  const failure = runtime.parts.input
     .waitForTerminal(TERMINAL_HANDLE, { condition: 'tui-idle' })
     .catch((error: unknown) => error)
   if (replaced) {
     runtime.intentionalPtyStops.mark(PTY_ID, 'replaced', 'mailbox-incarnation')
   }
-  runtime.markPtyStopRequested(PTY_ID)
+  runtime.parts.ptyHost.markPtyStopRequested(PTY_ID)
   await runtime.parts.exits.onPtyExit(PTY_ID, 1, 'mailbox-incarnation', { hostExitConfirmed: true })
   await failWorkerStartWithReceipt({
     runtime,

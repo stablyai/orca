@@ -1,3 +1,4 @@
+import type { ClaudeCommandAnswer } from '../turns/claude-replay-turn-resolution'
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type * as SessionAdapter from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudePendingPrompt } from '../permissions/claude-prompt-registry'
@@ -24,6 +25,7 @@ export type ClaudeStructuredSessionEvent =
       clientMessageId?: string
       /** On any other frame: the send the CLI started and has not echoed, whose turn output opens. */
       startedSend?: ClaudeStartedSend
+      commandAnswer?: ClaudeCommandAnswer
       /** The user's new title from Claude's rename command, read when the frame arrived. */
       renamedTo?: string
       /** Host clock at receipt; stamped on turn boundaries only. */

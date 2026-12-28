@@ -19,7 +19,11 @@ import {
   readTerminalTailPreview
 } from './tail/terminal-tail-state'
 import { hasRowsBelowCursor } from './tail/terminal-tail-rows-below'
-import { normalizeTerminalChunk, withoutRowMoves } from './terminal-ansi-normalization'
+import {
+  normalizeTerminalChunk,
+  PENDING_CURSOR_JUMP,
+  withoutRowMoves
+} from './terminal-ansi-normalization'
 
 type OutputChunk = { ptyId: string; data: string; at: number; columns: number | undefined }
 type NormalizedChunk = ReturnType<typeof normalizeTerminalChunk>
@@ -64,17 +68,18 @@ export class TerminalChunkTails {
     }
   }
 
-  /** Bytes are missing: an escape sequence split before the gap must not join what comes after it. */
+  /** Bytes are missing: an escape sequence split before the gap must not join what comes after it,
+   *  and the cursor may have moved. */
   noteGap(ptyId: string): void {
     const pty = this.deps.registry().ensurePtyRecord(ptyId)
     if (pty) {
-      pty.tailPendingAnsi = ''
+      noteCursorLost(pty)
       // Before any output, too: a gap ahead of the reattach fence still rules out its vouch.
       pty.commandPaint ??= new TerminalCommandPaint()
       pty.commandPaint.noteGap()
     }
     for (const leaf of this.deps.records.getLeavesForPty(ptyId)) {
-      leaf.tailPendingAnsi = ''
+      noteCursorLost(leaf)
     }
   }
 
@@ -168,6 +173,14 @@ export class TerminalChunkTails {
       this.deps.records.terminalIdentity.handleTouches.touchInstallPty(ptyId)
     }
     leaf.tailWaitState = waitState
+  }
+}
+
+function noteCursorLost(record: RuntimePtyWorktreeRecord | RuntimeLeafRecord): void {
+  record.tailPendingAnsi = PENDING_CURSOR_JUMP
+  if (record.tailRedrawCursor?.rowsBelow) {
+    const { rowFromEnd, column } = record.tailRedrawCursor
+    record.tailRedrawCursor = { rowFromEnd, column }
   }
 }
 

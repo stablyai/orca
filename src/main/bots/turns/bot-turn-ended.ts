@@ -25,6 +25,7 @@ import { botSessionAgent } from './bot-preamble'
 import { loadedBotGroups } from '../groups/bot-group-runtime-registry'
 import { settleRefusedGroupSwitch } from '../groups/bot-group-stopped-turn'
 import { noteBotGroupMemberReply } from '../groups/bot-group-latest'
+import { markGroupUnread } from '../groups/bot-group-unread'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
 export function botTurnEnded(
@@ -91,14 +92,7 @@ function botTurnReplied(
             return
           }
         }
-        const facts = runtime.parts.sidebar.sidebarFacts
-        if (facts) {
-          return facts.sortStamps.noteWorkspaceNews(key, at)
-        }
-        await runtime.updateFolderWorkspace(id, {
-          isUnread: true,
-          lastActivityAt: Math.max(at, workspace?.lastActivityAt ?? 0)
-        })
+        await markGroupUnread(runtime, id, at)
       },
       () => true
     )

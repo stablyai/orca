@@ -13,6 +13,7 @@ import {
   hasRichMarkdownCommentForRange,
   type RichMarkdownAnnotationTarget
 } from './rich-markdown-review-annotations'
+import { useUnmountedRichMarkdownNote } from './rich-markdown-unmounted-notes'
 import { shouldExpandRichMarkdownReviewRail } from './rich-markdown-review-note-layout'
 import { flushPendingProseMirrorSelection } from './rich-markdown-selection-flush'
 import { useRichMarkdownReviewData } from './useRichMarkdownReviewData'
@@ -34,6 +35,8 @@ type UseRichMarkdownReviewControllerOptions = {
   rootRef: MutableRefObject<HTMLDivElement | null>
   scrollContainerRef: MutableRefObject<HTMLDivElement | null>
   noteSource: WorkspaceResource
+  /** The view's key and the copy its notes belong to, so a kept note waits for that view of that copy. */
+  viewKey: string
   worktreeId: string
   worktreeRoot: string | null
 }
@@ -51,6 +54,7 @@ export function useRichMarkdownReviewController({
   rootRef,
   scrollContainerRef,
   noteSource,
+  viewKey,
   worktreeId,
   worktreeRoot
 }: UseRichMarkdownReviewControllerOptions) {
@@ -127,6 +131,26 @@ export function useRichMarkdownReviewController({
 
   const clearAnnotationTarget = useCallback((): void => setAnnotationTarget(null), [])
 
+  const showAnnotationPopover = useCallback(
+    (editor: Editor | null, target: RichMarkdownAnnotationTarget): void => {
+      highlightActiveAnnotation(editor, target)
+      // Claim the draft before setState so same-tick chords/repeats cannot remount it and discard typing.
+      annotationPopoverRef.current = target
+      // Why: opening a draft should reserve the notes rail immediately; saved notes stay visible.
+      setReviewRailOpen(true)
+      setAnnotationPopover(target)
+      setAnnotationTarget(null)
+    },
+    [setAnnotationPopover, setReviewRailOpen]
+  )
+  const { onBodyChange, reopen, setSaving } = useUnmountedRichMarkdownNote({
+    viewKey,
+    rootRef,
+    popoverRef: annotationPopoverRef,
+    ownerRef: annotationOwnerRef,
+    show: showAnnotationPopover
+  })
+
   const clearTransientReviewState = useCallback((): void => {
     clearAttentionTimers()
     clearReviewCopyTimers()
@@ -174,6 +198,7 @@ export function useRichMarkdownReviewController({
       if (!owner) {
         return
       }
+      setSaving(true)
       const result = await addDiffComment(owner, {
         worktreeId,
         filePath: sourceRelativePath,
@@ -186,7 +211,7 @@ export function useRichMarkdownReviewController({
         selectedText: annotationPopover.selectedText,
         body,
         side: 'modified'
-      })
+      }).finally(() => setSaving(false))
       if (!result) {
         // The draft stays open for retry.
         toast.error(
@@ -223,6 +248,7 @@ export function useRichMarkdownReviewController({
       markdownSourceLineOffset,
       sourceRelativePath,
       setAnnotationPopover,
+      setSaving,
       worktreeId
     ]
   )
@@ -257,17 +283,8 @@ export function useRichMarkdownReviewController({
         setAnnotationTarget(null)
         return false
       }
-      editor?.view.dispatch(
-        editor.state.tr.setMeta(richMarkdownAnnotationHighlightPluginKey, {
-          activeRange: { from: target.from, to: target.to }
-        })
-      )
-      // Claim the draft before setState so same-tick chords/repeats cannot remount it and discard typing.
-      annotationPopoverRef.current = target
-      // Why: opening a draft should reserve the notes rail immediately; saved notes stay visible.
-      setReviewRailOpen(true)
-      setAnnotationPopover(target)
-      setAnnotationTarget(null)
+      onBodyChange('')
+      showAnnotationPopover(editor, target)
       return true
     },
     [
@@ -276,9 +293,9 @@ export function useRichMarkdownReviewController({
       editorRef,
       markdownComments,
       markdownSourceLineOffset,
+      onBodyChange,
       rootRef,
-      setAnnotationPopover,
-      setReviewRailOpen
+      showAnnotationPopover
     ]
   )
 
@@ -307,13 +324,26 @@ export function useRichMarkdownReviewController({
     markdownComments,
     markdownCommentsRef,
     markdownSourceLineOffsetRef,
+    onAnnotationBodyChange: onBodyChange,
     openAnnotationPopover,
+    reopenKeptAnnotation: reopen,
     reviewRailExpanded,
     setAnnotationPopover,
     submitAnnotation,
     syncAnnotationTarget,
     unsentMarkdownReviewScope
   }
+}
+
+function highlightActiveAnnotation(
+  editor: Editor | null,
+  target: RichMarkdownAnnotationTarget
+): void {
+  editor?.view.dispatch(
+    editor.state.tr.setMeta(richMarkdownAnnotationHighlightPluginKey, {
+      activeRange: { from: target.from, to: target.to }
+    })
+  )
 }
 
 function cancelFrame(ref: MutableRefObject<number | null>): void {

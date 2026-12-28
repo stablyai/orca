@@ -118,15 +118,16 @@ export function containsTerminalVerticalLineControl(value: string): boolean {
 }
 
 const ROW_MOVE_RE = new RegExp(`${String.fromCharCode(27)}\\[[\\d;]*[BJ]`, 'g')
-// Row and cursor changes the tail does not follow, and a screen erase: the rows below are unknown.
-const UNTRACKED_ROW_CHANGE_RE = /^(?:\[[\d;]*[EFHLMSTdefru]|\[2J|[DEM8c])$/
+const ROWS_BELOW_UNKNOWN = '\x1b[2J'
+// Besides cursor jumps: row changes the tail does not follow, and a screen erase.
+const UNTRACKED_ROW_CHANGE_RE = /^(?:\[[\d;]*[EFLMSTeru]|\[2J|[DEM8c])$/
 
 /** The control to keep while the tail has rows below the cursor, or '' if it leaves them alone. */
 function rowsBelowControl(sequence: string): string {
   if (/^\[[\d;]*B$/.test(sequence)) {
     return `\x1b${sequence}`
   }
-  return UNTRACKED_ROW_CHANGE_RE.test(sequence) ? '\x1b[2J' : ''
+  return UNTRACKED_ROW_CHANGE_RE.test(sequence) ? ROWS_BELOW_UNKNOWN : ''
 }
 
 /** `normalizedText` for prompt matchers, which must not see the row moves inside a prompt. */
@@ -134,12 +135,44 @@ export function withoutRowMoves(normalizedText: string): string {
   return normalizedText.includes('\x1b') ? normalizedText.replace(ROW_MOVE_RE, '') : normalizedText
 }
 
+/** Carried as pending ANSI while the current line may hold text painted elsewhere on the screen. */
+export const PENDING_CURSOR_JUMP = '\x1b[H'
+
+/** Dropped controls that put the cursor somewhere the tail cannot follow. */
+function isCursorJump(value: string, start: number, end: number, finalCode: number): boolean {
+  if (finalCode === 0x48 || finalCode === 0x66 || finalCode === 0x64) {
+    return true
+  }
+  if ((finalCode !== 0x68 && finalCode !== 0x6c) || value.charCodeAt(start) !== 0x3f) {
+    return false
+  }
+  // No slice: apps switch other private modes on every frame.
+  let mode = 0
+  for (let index = start + 1; index <= end; index += 1) {
+    const code = value.charCodeAt(index)
+    if (code >= 0x30 && code <= 0x39) {
+      mode = mode * 10 + (code - 0x30)
+    } else if (mode === 47 || mode === 1047 || mode === 1049) {
+      return true
+    } else {
+      mode = 0
+    }
+  }
+  return false
+}
+
+function pendingControls(cursorJumped: boolean, carriageReturn: boolean, tail: string): string {
+  return `${cursorJumped ? PENDING_CURSOR_JUMP : ''}${carriageReturn ? '\r' : ''}${tail}`
+}
+
 export function normalizeTerminalChunk(
   chunk: string,
   pendingAnsi: string = '',
   hasRowsBelowCursor: boolean = false
 ): { text: string; pendingAnsi: string; hasVerticalControl: boolean } {
-  const combined = pendingAnsi.length > 0 ? `${pendingAnsi}${chunk}` : chunk
+  let cursorJumped = pendingAnsi.startsWith(PENDING_CURSOR_JUMP)
+  const carried = cursorJumped ? pendingAnsi.slice(PENDING_CURSOR_JUMP.length) : pendingAnsi
+  const combined = carried.length > 0 ? `${carried}${chunk}` : chunk
   const len = combined.length
   let parts: string[] | null = null
   let carriageReturnPending = false
@@ -167,7 +200,7 @@ export function normalizeTerminalChunk(
         const tail = combined.slice(index)
         return {
           text: parts === null ? '' : parts.join(''),
-          pendingAnsi: carriageReturnPending ? `\r${tail}` : tail,
+          pendingAnsi: pendingControls(cursorJumped, carriageReturnPending, tail),
           hasVerticalControl
         }
       }
@@ -178,7 +211,7 @@ export function normalizeTerminalChunk(
         const tail = ownRetainedString(trimPendingAnsiControl(combined.slice(index)))
         return {
           text: parts === null ? '' : parts.join(''),
-          pendingAnsi: carriageReturnPending ? `\r${tail}` : tail,
+          pendingAnsi: pendingControls(cursorJumped, carriageReturnPending, tail),
           hasVerticalControl
         }
       }
@@ -188,8 +221,14 @@ export function normalizeTerminalChunk(
         // Preserve Codex ANSI-only redraws so the tail overwrites the previous frame.
         kept = combined.slice(index, endIndex + 1)
         hasVerticalControl ||= finalCode === 0x41
-      } else if (hasVerticalControl || hasRowsBelowCursor) {
-        kept = rowsBelowControl(combined.slice(index + 1, endIndex + 1))
+      } else {
+        const jumps = introducer === 'csi' && isCursorJump(combined, index + 2, endIndex, finalCode)
+        cursorJumped ||= jumps
+        if (hasVerticalControl || hasRowsBelowCursor) {
+          kept = jumps
+            ? ROWS_BELOW_UNKNOWN
+            : rowsBelowControl(combined.slice(index + 1, endIndex + 1))
+        }
       }
       if (kept !== '') {
         if (parts === null) {
@@ -217,10 +256,24 @@ export function normalizeTerminalChunk(
         parts.push(combined.slice(textStart, index))
       }
       carriageReturnPending = true
+      // zsh's unfinished-line mark ends in `\r \r`; the tail recognizes it only whole.
+      if (index === textStart + 1 && parts?.at(-1) === ' ' && parts.at(-2) === '\r') {
+        if (cursorJumped) {
+          // Same effect, but no mark: the line may be an erased screen, so the prompt overwrites it.
+          parts[parts.length - 2] = '\r\r'
+        } else {
+          parts.push('\r')
+          carriageReturnPending = false
+        }
+      }
       textStart = index + 1
       continue
     }
-    if (code === 0x08 || code === 0x09 || code === 0x0a) {
+    if (code === 0x0a) {
+      cursorJumped = false
+      continue
+    }
+    if (code === 0x08 || code === 0x09) {
       continue
     }
     if (!isTerminalPreviewPrintableCodeUnit(code)) {
@@ -239,7 +292,11 @@ export function normalizeTerminalChunk(
   }
 
   if (parts === null && !carriageReturnPending && textStart === 0) {
-    return { text: combined, pendingAnsi: '', hasVerticalControl: false }
+    return {
+      text: combined,
+      pendingAnsi: pendingControls(cursorJumped, false, ''),
+      hasVerticalControl: false
+    }
   }
   if (len > textStart) {
     if (parts === null) {
@@ -253,7 +310,7 @@ export function normalizeTerminalChunk(
   }
   return {
     text: parts === null ? '' : parts.join(''),
-    pendingAnsi: carriageReturnPending ? '\r' : '',
+    pendingAnsi: pendingControls(cursorJumped, carriageReturnPending, ''),
     hasVerticalControl
   }
 }
