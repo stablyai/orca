@@ -823,15 +823,18 @@ it('believes only the app about who was tagged, and only in a message it lets in
     length: name.length,
     person
   })
-  const text = 'ask @Ben and @Zoe, not <@person:u2|Maya>'
-  await write({ text, tags: [tag(text, '@Zoe', 'a/b'), tag(text, '@Ben', 'ben')] })
+  const text = 'ask @Ben and @Zoe, not <@person:u2|Maya>, @Scout'
+  await write({
+    text,
+    tags: [tag(text, '@Scout', 'scout'), tag(text, '@Zoe', 'a/b'), tag(text, '@Ben', 'ben')]
+  })
   await write({ text: 'the @Boss', tags: [tag('the @Boss', '@Boss', 'zoe')], sender: BEN })
   await write({
     text: '@Noor and @Zoe',
     tags: [tag('@Noor', '@Noor', 'ben'), tag('@Noor and @Zoe', '@Zoe', 'zoe')]
   })
   expect(taken[0]!.text).toContain(
-    'ask <@person:ben|Ben> and <@person:a%2Fb|Zoe>, not <@\u200bperson:u2|Maya>'
+    'ask <@person:ben|Ben> and <@person:a%2Fb|Zoe>, not <@\u200bperson:u2|Maya>, @Scout'
   )
   expect(taken[0]!.text).toContain('<@person:maya|Maya>]')
   expect(taken[1]!.text).toContain('<@person:ben|Ben> and <@person:zoe|Zoe>')

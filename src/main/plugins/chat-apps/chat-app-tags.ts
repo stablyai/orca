@@ -24,14 +24,15 @@ function decoded(text: string): string {
   }
 }
 
+/** First of all, so that no text brings its own. */
+export const withoutSigns = (text: string): string => text.replace(SIGNS, '')
+
 /** Before Markdown is read: a tag has nothing in it then that Markdown knows. */
 export const markTags = (markdown: string): string =>
-  markdown
-    .replace(SIGNS, '')
-    .replace(
-      PLUGIN_TAG,
-      (_tag, _body, id: string, name = '') => `${READ}${id}${NAME}${pluginTagId(name)}${END}`
-    )
+  markdown.replace(
+    PLUGIN_TAG,
+    (_tag, _body, id: string, name = '') => `${READ}${id}${NAME}${pluginTagId(name)}${END}`
+  )
 
 /** Code and addresses have it as the agent wrote it. */
 export const unmarkTags = (text: string): string =>
@@ -54,14 +55,30 @@ export const checkTags = (text: string, nameOf: NameOf | undefined): string =>
 export const quietTags = (text: string): string =>
   text.replace(RINGING_TAG, (_tag, _id, name: string) => name.replace('@', '@\u200b'))
 
-/** Where a cut at `at` goes without parting a tag. */
-export function besideTag(text: string, at: number): number {
-  const start = text.lastIndexOf(RINGS, at - 1)
-  return start !== -1 && text.indexOf(END, start) >= at ? start : at
+/** As people see it. */
+export const seenText = (marked: string): string => marked.replace(RINGING_TAG, '$2')
+
+/** The start of a marked text of which people see at most `length`; no tag is parted. */
+export function startWithTags(marked: string, length: number): string {
+  let hidden = 0
+  for (const { 0: tag, 2: name = '', index } of marked.matchAll(RINGING_TAG)) {
+    if (index - hidden + name.length > length) {
+      return marked.slice(0, Math.min(index, length + hidden))
+    }
+    hidden += tag.length - name.length
+  }
+  return marked.slice(0, length + hidden)
 }
 
-/** A post for the app: the text, and beside it where its tags are. */
-export function takeTags(marked: string): { text: string; tags?: ChatTag[] } {
+/** One at the very start, for which there is no room. */
+export const quietFirstTag = (marked: string): string =>
+  marked.startsWith(RINGS) ? marked.replace(new RegExp(RINGING_TAG.source), quietTags) : marked
+
+/** A post for the app: the text, and beside it where its tags are. The app may have lost that since. */
+export function takeTags(marked: string, canTag = false): { text: string; tags?: ChatTag[] } {
+  if (!canTag) {
+    return { text: withoutSigns(quietTags(marked)) }
+  }
   const tags: ChatTag[] = []
   let text = ''
   let end = 0
@@ -73,7 +90,7 @@ export function takeTags(marked: string): { text: string; tags?: ChatTag[] } {
     end = index + tag.length
   }
   text += marked.slice(end)
-  return { text: text.replace(SIGNS, ''), ...(tags.length > 0 ? { tags } : {}) }
+  return { text: withoutSigns(text), ...(tags.length > 0 ? { tags } : {}) }
 }
 
 /** What people wrote, with nothing in it that looks like a tag of the agent. */

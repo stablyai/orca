@@ -222,7 +222,7 @@ export class ChatAppInbox {
       quoted,
       opening,
       text: readTags(
-        message,
+        { text: message.text, tags: message.tags?.filter((tag) => tag.person !== account.me) },
         (person) => state.nameIn(account.id, chat.id, person),
         (person) => state.metIn(account.id, chat.id, person)
       ).trim(),
