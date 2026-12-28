@@ -83,6 +83,16 @@ export const nativeChatSwitchOutcomeSchema = lazyZodSchema(() =>
     })
     .strict()
 )
+/** First OpenCode late-model wait outcome each UTC day; a fixed eighth of installs, never drawn per event. */
+export const nativeChatLateModelOutcomeSchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent_kind: agentKindSchema,
+      result: z.enum(['recovered', 'not_listed', 'refused_again', 'stopped', 'child_lost']),
+      sample_rate: z.literal(0.125)
+    })
+    .strict()
+)
 export const nativeChatEventSchemas = {
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,
@@ -90,7 +100,8 @@ export const nativeChatEventSchemas = {
   native_chat_prompt_submitted: nativeChatMessageSentSchema,
   native_chat_picker_item_accepted: nativeChatPickerItemAcceptedSchema,
   native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
-  native_chat_switch_outcome: nativeChatSwitchOutcomeSchema
+  native_chat_switch_outcome: nativeChatSwitchOutcomeSchema,
+  native_chat_late_model_outcome: nativeChatLateModelOutcomeSchema
 } as const
 
 export const botItemRestoreOutcomeSchema = lazyZodSchema(() =>

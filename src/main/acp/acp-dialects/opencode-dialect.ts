@@ -94,6 +94,10 @@ function unknownModelOption(error: AcpAgentError): boolean {
   return error.code === -32602 && invalidModelDataSchema.safeParse(error.data).success
 }
 
+function lateModelRefusal(error: AcpAgentError): boolean {
+  return error.code === -32602 && error.message.includes('model not found: ')
+}
+
 // OpenCode 2.x refuses a session/load outside the session's folder with exactly this data.
 const otherFolderRefusalSchema = lazyZodSchema(() =>
   z.strictObject({ sessionId: z.string(), cwd: z.string(), directory: z.string().optional() })
@@ -285,6 +289,7 @@ export const OPENCODE_REACTIVE_ACP_DIALECT: AcpDialect = {
   // A plugin permission hook's `message`.
   permissionContentIsReason: true,
   pinInitialModel: true,
+  lateModelRefusal,
   reactiveWakeups: true,
   // Settle pinned shells on reactive wake until upstream adds completion notices (anomalyco/opencode#67647).
   wakeSettlesBackgroundTasks: true,

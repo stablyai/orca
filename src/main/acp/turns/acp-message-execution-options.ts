@@ -30,6 +30,7 @@ import {
   acpPromptErrorDetail,
   acpSignInRequiredFailure
 } from './acp-prompt-failure'
+import { recordLateModelOutcome } from '../../telemetry/native-chat-late-model-outcome'
 
 export type AcpStaleModelRecycle = {
   /** Claims the one recycle a send's message, or with `model` the chat's model, allows. */
@@ -161,15 +162,34 @@ export async function prepareAcpMessageOptions(
       } else if (write && session.options.adoptSatisfiedWrite(key, value, write)) {
         continue
       } else {
-        await setOption(key, value).catch((error: unknown) =>
-          key === 'model' &&
-          modelCommand &&
-          error instanceof AcpAgentError &&
-          session.spec.dialect.modelCommand?.refusedByOption(error) &&
-          isCurrent()
-            ? modelCommand(value)
-            : Promise.reject(error)
-        )
+        await setOption(key, value).catch(async (error: unknown) => {
+          if (key !== 'model' || !(error instanceof AcpAgentError) || !isCurrent()) {
+            throw error
+          }
+          if (modelCommand && session.spec.dialect.modelCommand?.refusedByOption(error)) {
+            return modelCommand(value)
+          }
+          if (!session.spec.dialect.lateModelRefusal?.(error)) {
+            throw error
+          }
+          const report = (fallback: 'not_listed' | 'refused_again') =>
+            recordLateModelOutcome(
+              session.spec.agent,
+              signal?.aborted ? 'stopped' : !isCurrent() ? 'child_lost' : fallback
+            )
+          if (!(await session.options.whenModelListed(value, signal)) || !isCurrent()) {
+            report('not_listed')
+            throw error
+          }
+          try {
+            const result = await setOption(key, value)
+            recordLateModelOutcome(session.spec.agent, 'recovered')
+            return result
+          } catch (retryError) {
+            report('refused_again')
+            throw retryError
+          }
+        })
       }
     } catch (error) {
       signal?.throwIfAborted()

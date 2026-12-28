@@ -1,4 +1,9 @@
-import { acpEffortOption, acpSelectByCategory, acpWithCurrentMode } from './acp-select-choices'
+import {
+  acpEffortOption,
+  acpSelectByCategory,
+  acpSelectChoices,
+  acpWithCurrentMode
+} from './acp-select-choices'
 import * as menu from './acp-model-menu'
 import { AcpSessionModelListing } from './acp-session-model-listing'
 export type { AcpOptionWrite } from './acp-model-menu'
@@ -22,6 +27,7 @@ import type {
 } from '../generated/acp-protocol.generated'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
+const LATE_MODEL_WAIT_MS = 3_000
 
 export class AcpStructuredOptions {
   constructor(readonly dialect: AcpDialect = {}) {}
@@ -54,6 +60,8 @@ export class AcpStructuredOptions {
 
   // Native controls a withdrawn send stopped waiting for; their call deadline bounds each one.
   private readonly unsettled = new Set<Promise<unknown>>()
+  private openedAt: number | null = null
+  private readonly modelWaiters = new Set<(ended: boolean) => void>()
 
   /** Later controls and prompts wait for it, and its key is re-sent once it settles. */
   holdUntilSettled(native: Promise<unknown>, key: string): void {
@@ -93,6 +101,8 @@ export class AcpStructuredOptions {
     },
     origin: 'new' | 'loaded' = 'loaded'
   ): void {
+    this.endModelWait()
+    this.openedAt = performance.now()
     this.configOptions = response.configOptions ?? []
     this.models = response.models ?? null
     this.modes = this.dialect.interactionModes?.useSetMode ? (response.modes ?? null) : null
@@ -207,6 +217,7 @@ export class AcpStructuredOptions {
     }
     const applied = this.dialect.requiresModelWrite ? this.appliedInput.get('model') : undefined
     this.configOptions = configOptions
+    this.modelWaiters.forEach((wake) => wake(false))
     if (
       applied &&
       this.currentValues().model !== (this.dialect.chatModelIds?.get(applied) ?? applied)
@@ -260,6 +271,50 @@ export class AcpStructuredOptions {
       this.selectorProof = null
       this.appliedInput.delete('model')
     }
+  }
+
+  endModelWait(): void {
+    this.openedAt = null
+    this.modelWaiters.forEach((wake) => wake(true))
+  }
+
+  /** Waits up to 3s from session open for `model` (or its base before `#`) to appear in the model select. */
+  async whenModelListed(model: string, signal?: AbortSignal): Promise<boolean> {
+    if (signal?.aborted || this.listsModel(model)) {
+      return !signal?.aborted
+    }
+    const remaining =
+      this.openedAt === null ? 0 : LATE_MODEL_WAIT_MS - (performance.now() - this.openedAt)
+    if (remaining <= 0) {
+      return false
+    }
+    return new Promise((resolve) => {
+      const finish = (listed: boolean) => {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', onAbort)
+        this.modelWaiters.delete(wake)
+        resolve(listed)
+      }
+      const onAbort = () => finish(false)
+      const wake = (ended: boolean) => {
+        if (ended || this.listsModel(model)) {
+          finish(!ended)
+        }
+      }
+      const timer = setTimeout(() => finish(false), remaining)
+      signal?.addEventListener('abort', onAbort, { once: true })
+      this.modelWaiters.add(wake)
+    })
+  }
+
+  private listsModel(model: string): boolean {
+    const option = this.select('model')
+    const hash = model.indexOf('#')
+    const base = hash > 0 ? model.slice(0, hash) : undefined
+    return (
+      option !== null &&
+      acpSelectChoices(option).some(({ value }) => value === model || value === base)
+    )
   }
 
   adoptModel(modelId: string): void {

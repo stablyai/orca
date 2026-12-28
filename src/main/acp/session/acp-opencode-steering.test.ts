@@ -15,7 +15,28 @@ const SESSION = 'ses_opencode_steering'
 const PROMPT = 'session/prompt'
 const CANCEL = 'session/cancel'
 const STEER = '_session/steering'
+const SET_OPTION = 'session/set_config_option'
 let cleanup = async () => {}
+
+const modelConfig = (models: readonly string[], current = models[0]!) => [
+  {
+    id: 'model',
+    name: 'Model',
+    category: 'model',
+    type: 'select',
+    currentValue: current,
+    options: models.map((value) => ({ value, name: value }))
+  }
+]
+
+const notifyModels = (agent: AcpScriptedAgent, models: readonly string[], current?: string) =>
+  agent.notify('session/update', {
+    sessionId: SESSION,
+    update: {
+      sessionUpdate: 'config_option_update',
+      configOptions: modelConfig(models, current)
+    }
+  })
 
 afterEach(async () => {
   vi.useRealTimers()
@@ -23,7 +44,7 @@ afterEach(async () => {
   cleanup = async () => {}
 })
 
-async function openOpenCodeChat() {
+async function openOpenCodeChat(configOptions?: unknown[]) {
   const spec = acpLaunchSpecFor('opencode')!
   const agent = new AcpScriptedAgent()
   let host: StructuredAgentSessionHost | undefined
@@ -34,7 +55,9 @@ async function openOpenCodeChat() {
       _meta: { steering: { supported: true } }
     })
   )
-  agent.on('session/new', (request) => agent.reply(request, { sessionId: SESSION }))
+  agent.on('session/new', (request) =>
+    agent.reply(request, { sessionId: SESSION, ...(configOptions ? { configOptions } : {}) })
+  )
   const launch = async () => ({
     spec,
     command: spec.command,
@@ -78,11 +101,12 @@ async function openOpenCodeChat() {
   }
   const exchanged = () =>
     agent.frames.filter(({ method }) => [PROMPT, CANCEL, STEER].includes(method ?? ''))
+  const optionWrites = () => agent.frames.filter(({ method }) => method === SET_OPTION)
   const frame = async (index: number) => {
     await vi.waitFor(() => expect(exchanged()).toHaveLength(index + 1))
     return exchanged()[index]!
   }
-  return { rig, agent, adapter, exchanged, frame }
+  return { rig, agent, adapter, exchanged, optionWrites, frame }
 }
 
 it.each(['promptRequired', 'failed', 'rpc-error'])(
@@ -145,4 +169,151 @@ it('holds a slash command for the next prompt while plain text joins the running
   const next = await frame(2)
   expect(next).toMatchObject({ method: PROMPT, params: words('/review src') })
   agent.reply(next, { stopReason: 'end_turn' })
+})
+
+it.each(['after refusal', 'before refusal'] as const)(
+  'retries a refused OpenCode model once listed %s and sends the prompt once',
+  async (order) => {
+    const { rig, agent, optionWrites, exchanged, frame } = await openOpenCodeChat(
+      modelConfig(['anthropic/claude-sonnet-4-5'])
+    )
+    let calls = 0
+    agent.on(SET_OPTION, (request) => {
+      calls += 1
+      if (calls === 1) {
+        if (order === 'before refusal') {
+          notifyModels(agent, ['anthropic/claude-sonnet-4-5', 'fake/m'])
+        }
+        agent.fail(request, -32602, 'Invalid params: model not found: fake/m', {
+          modelId: 'fake/m'
+        })
+        if (order === 'after refusal') {
+          setImmediate(() => notifyModels(agent, ['anthropic/claude-sonnet-4-5', 'fake/m']))
+        }
+        return
+      }
+      agent.reply(request, {
+        configOptions: modelConfig(['anthropic/claude-sonnet-4-5', 'fake/m'], 'fake/m')
+      })
+    })
+
+    expect(
+      await rig.send('Run on fake.', undefined, { carried: { model: 'fake/m' } }).result
+    ).toMatchObject({ ok: true })
+    const prompt = await frame(0)
+    expect(optionWrites()).toHaveLength(2)
+    expect(optionWrites().map(({ params }) => params)).toEqual([
+      { sessionId: SESSION, configId: 'model', value: 'fake/m' },
+      { sessionId: SESSION, configId: 'model', value: 'fake/m' }
+    ])
+    expect(exchanged()).toHaveLength(1)
+    expect(prompt).toMatchObject({
+      method: PROMPT,
+      params: { sessionId: SESSION, prompt: [{ type: 'text', text: 'Run on fake.' }] }
+    })
+    agent.reply(prompt, { stopReason: 'end_turn' })
+  }
+)
+
+it('cancels the late-model wait on Stop and ignores a later model list', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  const { rig, agent, optionWrites, exchanged } = await openOpenCodeChat(
+    modelConfig(['anthropic/claude-sonnet-4-5'])
+  )
+  agent.on(SET_OPTION, (request) =>
+    agent.fail(request, -32602, 'Invalid params: model not found: fake/m', { modelId: 'fake/m' })
+  )
+
+  const sent = rig.send('Stop me.', undefined, { carried: { model: 'fake/m' } })
+  expect(await sent.result).toMatchObject({ ok: true })
+  await vi.waitFor(() => expect(optionWrites()).toHaveLength(1))
+  await vi.advanceTimersByTimeAsync(500)
+  expect((await rig.submission(sent.id))?.dispatchState).toBe('pending')
+
+  expect(await rig.stop()).toMatchObject({ ok: true })
+  notifyModels(agent, ['anthropic/claude-sonnet-4-5', 'fake/m'])
+  await vi.advanceTimersByTimeAsync(3_500)
+  await vi.waitFor(async () =>
+    expect((await rig.submission(sent.id))?.dispatchState).toBe('rejected')
+  )
+  expect((await rig.submission(sent.id))?.rejection?.kind).toBe('cancelled')
+  expect(optionWrites()).toHaveLength(1)
+  expect(exchanged()).toHaveLength(0)
+})
+
+it('surfaces the original refusal after waiting up to 3s when the model never appears', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  const { rig, agent, optionWrites, exchanged } = await openOpenCodeChat(
+    modelConfig(['anthropic/claude-sonnet-4-5'])
+  )
+  agent.on(SET_OPTION, (request) =>
+    agent.fail(request, -32602, 'Invalid params: model not found: fake/missing', {
+      modelId: 'fake/missing'
+    })
+  )
+
+  const sent = rig.send('Missing model.', undefined, { carried: { model: 'fake/missing' } })
+  expect(await sent.result).toMatchObject({ ok: true })
+  await vi.waitFor(() => expect(optionWrites()).toHaveLength(1))
+  await vi.advanceTimersByTimeAsync(2_500)
+  expect((await rig.submission(sent.id))?.dispatchState).toBe('pending')
+
+  await vi.advanceTimersByTimeAsync(600)
+  await vi.waitFor(async () =>
+    expect((await rig.submission(sent.id))?.dispatchState).toBe('rejected')
+  )
+  expect(await rig.submission(sent.id)).toMatchObject({
+    dispatchState: 'rejected',
+    rejection: { kind: 'modelUnavailable' }
+  })
+  expect(optionWrites()).toHaveLength(1)
+  expect(exchanged()).toHaveLength(0)
+})
+
+it('sends an unlisted model without waiting when OpenCode accepts it at once', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  const { rig, agent, optionWrites, exchanged, frame } = await openOpenCodeChat(
+    modelConfig(['anthropic/claude-sonnet-4-5'])
+  )
+  agent.on(SET_OPTION, (request) =>
+    agent.reply(request, {
+      configOptions: modelConfig(['anthropic/claude-sonnet-4-5'], 'custom/gateway')
+    })
+  )
+
+  expect(
+    await rig.send('Custom gateway.', undefined, { carried: { model: 'custom/gateway' } }).result
+  ).toMatchObject({ ok: true })
+  const prompt = await frame(0)
+  expect(optionWrites()).toHaveLength(1)
+  expect(optionWrites()[0]?.params).toEqual({
+    sessionId: SESSION,
+    configId: 'model',
+    value: 'custom/gateway'
+  })
+  expect(exchanged()).toHaveLength(1)
+  agent.reply(prompt, { stopReason: 'end_turn' })
+})
+
+it('ends the late-model wait immediately when the child closes', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  const { rig, agent, optionWrites, exchanged } = await openOpenCodeChat(
+    modelConfig(['anthropic/claude-sonnet-4-5'])
+  )
+  agent.on(SET_OPTION, (request) =>
+    agent.fail(request, -32602, 'Invalid params: model not found: fake/m', { modelId: 'fake/m' })
+  )
+
+  const sent = rig.send('Child dies.', undefined, { carried: { model: 'fake/m' } })
+  expect(await sent.result).toMatchObject({ ok: true })
+  await vi.waitFor(() => expect(optionWrites()).toHaveLength(1))
+  await vi.advanceTimersByTimeAsync(500)
+  expect((await rig.submission(sent.id))?.dispatchState).toBe('pending')
+
+  agent.close()
+  await vi.waitFor(async () =>
+    expect((await rig.submission(sent.id))?.dispatchState).toBe('rejected')
+  )
+  expect(optionWrites()).toHaveLength(1)
+  expect(exchanged()).toHaveLength(0)
 })

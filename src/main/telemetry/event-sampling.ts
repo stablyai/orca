@@ -59,7 +59,7 @@ export function isProtectedMilestoneEvent(name: string): boolean {
 
 // First chat send per client each UTC day stays exact for adoption and active-day counts.
 export type ChatClient = 'desktop' | 'mobile'
-const chatMessageSentDay = new Map<ChatClient | 'switch', number>()
+const chatMessageSentDay = new Map<ChatClient | 'switch' | 'lateModel', number>()
 // Caps `agent_hook_ran_long` at one event per install every two UTC days, seeded once from settings.
 let agentHookRanLongDay: number | null | undefined
 
@@ -252,10 +252,17 @@ export function noteTelemetryEventQueued(
     }
     return
   }
-  if (name !== 'native_chat_message_sent' && name !== 'native_chat_switch_outcome') {
+  const client =
+    name === 'native_chat_message_sent'
+      ? chatClient(props)
+      : name === 'native_chat_switch_outcome'
+        ? 'switch'
+        : name === 'native_chat_late_model_outcome'
+          ? 'lateModel'
+          : null
+  if (!client) {
     return
   }
-  const client = name === 'native_chat_switch_outcome' ? 'switch' : chatClient(props)
   const day = utcDayNumber(now)
   if (chatMessageSentDay.get(client) === day) {
     return
