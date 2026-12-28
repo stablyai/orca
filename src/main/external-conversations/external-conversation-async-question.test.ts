@@ -527,22 +527,6 @@ describe('non-blocking async question state rule', () => {
     })
   })
 
-  it('refuses a queued button answer when an earlier typed message closes the question first', async () => {
-    const r = (active = createRig())
-    await r.startTurn()
-    r.ask('ask-race-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
-    await r.flush()
-
-    const releaseTyped = r.holdNextSend()
-    const typed = r.seam.send(r.host, THREAD, 'typed-m-1', { text: 'Actually go with Blue' })
-    const button = r.seam.answer(r.host, THREAD, 'ask-race-1', '1')
-    releaseTyped()
-
-    expect(await typed).toEqual({ outcome: 'accepted' })
-    expect(await button).toEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
-    expect(r.sentTexts).toEqual(['Ask me a color', 'Actually go with Blue'])
-  })
-
   it('says a question was answered only when somebody wrote words of their own', async () => {
     const telegram = { source: 'telegram' as const, externalId: 'telegram:7001:5001:dm' }
     const lark = { source: 'lark' as const, externalId: 'lark:cli_demo:oc_garden' }
@@ -625,5 +609,21 @@ describe('non-blocking async question state rule', () => {
       await closedAs(lark, viaLark('Forwarded messages.', [{ kind: 'forwarded', text: 'Red' }]))
     ).toEqual(['closed'])
     expect(await closedAs(lark, viaLark(''))).toEqual(['closed'])
+  })
+
+  it('refuses a queued button answer when an earlier typed message closes the question first', async () => {
+    const r = (active = createRig())
+    await r.startTurn()
+    r.ask('ask-race-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+    await r.flush()
+
+    const releaseTyped = r.holdNextSend()
+    const typed = r.seam.send(r.host, THREAD, 'typed-m-1', { text: 'Actually go with Blue' })
+    const button = r.seam.answer(r.host, THREAD, 'ask-race-1', '1')
+    releaseTyped()
+
+    expect(await typed).toEqual({ outcome: 'accepted' })
+    expect(await button).toEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
+    expect(r.sentTexts).toEqual(['Ask me a color', 'Actually go with Blue'])
   })
 })
