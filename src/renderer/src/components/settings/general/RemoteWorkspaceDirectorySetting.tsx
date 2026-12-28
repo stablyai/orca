@@ -153,6 +153,10 @@ export function RemoteWorkspaceDirectorySetting({
             return
           }
           if (e.key === 'Escape') {
+            if (draftValue !== confirmedValue) {
+              // Settings closes on an Escape nothing has handled.
+              e.preventDefault()
+            }
             skipNextBlurCommitRef.current = true
             editedRef.current = false
             setDraft(confirmedValue)
