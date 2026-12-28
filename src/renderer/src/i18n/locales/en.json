@@ -28524,6 +28524,9 @@
       "emptyFolder": "No files in this folder",
       "combinedSearchExplanation": "Search covers files present on disk."
     },
+    "row": {
+      "symbolicLink": "Symbolic link"
+    },
     "trashFailed": {
       "titleRecycleBin": "Couldn't move '{{name}}' to the Recycle Bin. Delete it permanently?",
       "titleTrash": "Couldn't move '{{name}}' to the Trash. Delete it permanently?",

@@ -120,6 +120,7 @@ export function FileExplorerRow({
   const [menuOpen, setMenuOpen] = React.useState(false)
   const hasOpenedMenu = useLatchedOpen(menuOpen)
   const showLoadError = node.isDirectory && isExpanded && !isLoading && loadError !== null
+  const isLinkedFolder = node.isDirectory && node.isSymlink === true
   const rowDropDir = node.isDirectory ? node.path : targetDir
   const { setRowDragNode, handleDragOver, handleDragEnter, handleDragLeave, handleDrop } =
     useFileExplorerRowDrag({
@@ -284,9 +285,21 @@ export function FileExplorerRow({
               {loadError}
             </span>
           ) : null}
+          {isLinkedFolder ? (
+            <Link
+              aria-label={t('fileExplorer.row.symbolicLink', 'Symbolic link')}
+              className="ml-auto size-3 shrink-0 text-muted-foreground"
+              style={
+                isIgnored && !nodeStatus ? { color: 'var(--git-decoration-ignored)' } : undefined
+              }
+            />
+          ) : null}
           {compactSegment && !compactSegment.last ? null : nodeStatus ? (
             <span
-              className="ml-auto shrink-0 text-[10px] font-semibold tracking-wide"
+              className={cn(
+                'shrink-0 text-[10px] font-semibold tracking-wide',
+                !isLinkedFolder && 'ml-auto'
+              )}
               style={{ color: statusColor ?? undefined }}
             >
               {STATUS_LABELS[nodeStatus]}
@@ -297,7 +310,7 @@ export function FileExplorerRow({
                 'auto.components.right.sidebar.FileExplorerRow.e26010014a',
                 'Ignored by .gitignore'
               )}
-              className="ml-auto size-3 shrink-0"
+              className={cn('size-3 shrink-0', !isLinkedFolder && 'ml-auto')}
               style={{ color: 'var(--git-decoration-ignored)' }}
             />
           ) : null}
