@@ -180,10 +180,38 @@ async function savedReviewBase(
   const urls = parseGitRemoteFetchUrls(remotes)
   const names = new Set(urls.keys())
   const primary = deriveOriginStandInRemoteName(remotes) ?? 'origin'
+  const onTarget = async (branch: string) => {
+    const tracking = `refs/remotes/${primary}/${branch}`
+    if (
+      branch === 'HEAD' ||
+      !isSafeGitRefName(tracking) ||
+      resolveConfiguredRemoteBranchName(tracking, names) !== branch
+    ) {
+      return null
+    }
+    const { foundRef, unknown } = await probeFirstExactRef(run, [tracking])
+    if (unknown) {
+      throw new Error('Could not verify the saved review base')
+    }
+    return foundRef
+      ? { refName: primary === 'origin' ? `origin/${branch}` : foundRef, localBranchName: branch }
+      : null
+  }
   for (const ref of saved) {
     const full = ref.startsWith('refs/') ? ref : `refs/remotes/${ref}`
     const tracked = resolveConfiguredRemoteBranchName(full, names)
-    const branch = tracked ?? normalizeHostedReviewBaseRef(ref)
+    const bare = normalizeHostedReviewBaseRef(ref)
+    // The picker saves bare names, even if their first segment also names a remote.
+    if (tracked && bare === ref && !ref.startsWith('refs/')) {
+      const literal = await onTarget(ref)
+      if (literal) {
+        if (ref === head) {
+          continue
+        }
+        return literal
+      }
+    }
+    const branch = tracked ?? bare
     if (!tracked && !ref.startsWith('refs/heads/') && branch !== ref) {
       return null
     }
@@ -200,21 +228,7 @@ async function savedReviewBase(
         return null
       }
     }
-    const tracking = `refs/remotes/${primary}/${branch}`
-    if (
-      branch === 'HEAD' ||
-      !isSafeGitRefName(tracking) ||
-      resolveConfiguredRemoteBranchName(tracking, names) !== branch
-    ) {
-      return null
-    }
-    const { foundRef, unknown } = await probeFirstExactRef(run, [tracking])
-    if (unknown) {
-      throw new Error('Could not verify the saved review base')
-    }
-    return foundRef
-      ? { refName: primary === 'origin' ? `origin/${branch}` : foundRef, localBranchName: branch }
-      : null
+    return onTarget(branch)
   }
   return null
 }

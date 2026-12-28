@@ -359,7 +359,11 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
             <ListRow
               key="base"
               title={t('pullRequest.createSheet.base', 'Base')}
-              value={hostedReviewBaseLabel(fields.base)}
+              value={
+                hasBase
+                  ? hostedReviewBaseLabel(fields.base)
+                  : t('pullRequest.createSheet.searchBranches', 'Search branches')
+              }
               picker
               onPress={() => setPickingBase(true)}
               // Generated text describes the base it was asked about, so the base waits for it.
