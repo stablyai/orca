@@ -127,21 +127,17 @@ declare module 'orca/chat' {
   // Optional parts. Orca does not call these yet. Each adds to the types above; leave out what
   // the app cannot do.
 
-  // A "working" post that turns into the answer.
+  // A "working" post. Orca takes it away when the answer comes.
 
   export interface Connection {
     edit?(at: MessageAt, change: Change, signal: AbortSignal): Promise<Result>
   }
   export interface Change {
     text: string
-    final: boolean
-  } // final: the last change of this post
+  }
   export interface Outgoing {
     working?: true
-  } // edited later; post it without a sound
-  export interface Limits {
-    editsInOrder?: true
-  } // a late edit never lands on a newer one
+  } // edited and removed later; post it without a sound, and return its id
 
   // Take a post away.
 
@@ -203,7 +199,7 @@ declare module 'orca/chat' {
   export interface Chat {
     pressed?(press: Press): Promise<{
       note?: string // only for this person
-      post?: Omit<Change, 'final'> // the new look of the post
+      post?: Change // the new look of the post
       form?: Question[] // show it now
     }>
   }

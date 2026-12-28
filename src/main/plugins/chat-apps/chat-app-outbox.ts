@@ -3,7 +3,11 @@ import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialize
 import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { Bot } from '#shared/bot-types'
 import { parsePluginConversation } from '#shared/connectors/plugin-chat-accounts'
-import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
+import type {
+  ChatMessageAt,
+  ChatOutgoing,
+  ChatSendResult
+} from '#shared/plugins/workers/plugin-chat-protocol'
 import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BotOwnerNoticeCode } from '../../bots/core/bot-owner-notice-copy'
@@ -50,6 +54,10 @@ export type ChatAppOutboxDeps = {
   /** Null while the chats of this computer are not open. */
   journal: () => Promise<DiscardableReplyJournal | null>
   tellOwner: (notice: ChatAppOwnerNotice) => void
+  /** An answer to these messages is out, or will not come. */
+  answered: (externalId: string, deliveryIds: readonly string[]) => void
+  /** What was owed to the account has been tried. */
+  drained: (account: string) => Promise<void>
   now?: () => number
 }
 
@@ -76,6 +84,10 @@ export class ChatAppOutbox {
     this.open.set(account.id, { account, connection })
     this.bindings.bind(account.id, account.binding)
     this.drain(account.id)
+  }
+
+  connectionOf(account: string): PluginChatConnection | undefined {
+    return this.open.get(account)?.connection
   }
 
   disconnected(account: string): void {
@@ -127,6 +139,28 @@ export class ChatAppOutbox {
     return result
   }
 
+  /** The post that is changed while the assistant works; undefined when there is nothing to change. */
+  async working(
+    account: string,
+    externalId: string,
+    text: string,
+    replyTo: string
+  ): Promise<ChatMessageAt | undefined> {
+    const open = this.open.get(account)
+    const post = { ...newPost(text), working: true as const }
+    const options = { replyTo, joins: true as const }
+    const result = open && (await this.send(open, externalId, post, options))
+    if (result?.kind !== 'done' || !result.id) {
+      return undefined
+    }
+    const { chat, kind, id } = parsePluginConversation(externalId)
+    const thread =
+      kind === 'reply'
+        ? this.deps.state.threadOf(account, chat, externalId)
+        : (id ?? threadAround(result))
+    return { chat, message: result.id, ...(thread ? { thread } : {}) }
+  }
+
   /** One pass at a time, so that none sends from what it read before another one was done. */
   private drain(account: string): void {
     this.again.add(account)
@@ -140,6 +174,7 @@ export class ChatAppOutbox {
     while (this.again.delete(account)) {
       try {
         await this.pass(account)
+        await this.deps.drained(account)
       } catch (error) {
         console.warn('[chat-apps] could not read what is to be sent', error)
         this.pause(account, `${account}:`, LATER_MS)
@@ -213,7 +248,8 @@ export class ChatAppOutbox {
         return outcome === 'over'
       },
       undefined,
-      ({ conversation: { externalId }, fill }) => {
+      ({ conversation: { externalId }, fill }, deliveryIds) => {
+        this.deps.answered(externalId, deliveryIds)
         this.deps.state.setPlan(open.account.id, answerKey(externalId, fill.answerDeliveryId), null)
         notifyLocalLeaveLineTaken('plugin', externalId, fill.turnStartedAt)
       }
@@ -350,7 +386,7 @@ export class ChatAppOutbox {
   private async send(
     open: Open,
     externalId: string,
-    post: Pick<ChatOutgoing, 'id' | 'text'>,
+    post: Pick<ChatOutgoing, 'id' | 'text' | 'working'>,
     options: { replyTo?: string; joins?: true; thread?: string; before?: () => Promise<boolean> }
   ): Promise<ChatSendResult | null> {
     const { account, connection } = open
@@ -367,7 +403,8 @@ export class ChatAppOutbox {
       const thread =
         root === undefined ? (id ?? options.thread) : state.threadOf(account.id, chat, externalId)
       const question = kind === 'direct' ? undefined : (replyTo ?? root)
-      const plain = { id: post.id, chat, text: post.text }
+      const { id: postId, text, working } = post
+      const plain = { id: postId, chat, text, ...(working ? { working } : {}) }
       let result = await connection.send({
         ...plain,
         ...(thread ? { thread } : {}),

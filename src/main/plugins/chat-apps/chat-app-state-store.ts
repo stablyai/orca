@@ -1,10 +1,15 @@
 import { join } from 'node:path'
 import { z } from 'zod'
 import { pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
-import type { ChatIncoming, ChatSeen } from '#shared/plugins/workers/plugin-chat-protocol'
+import type {
+  ChatIncoming,
+  ChatMessageAt,
+  ChatSeen
+} from '#shared/plugins/workers/plugin-chat-protocol'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../../bots/core/profile-state-root'
 import { ConnectorStateFile } from '../../local-connectors/connector-state-file'
+import type { PersistedStatusRef } from '../../local-connectors/turn-ui'
 
 const SEEN_MS = 7 * 24 * 60 * 60 * 1_000
 /** For each account, so that a loud room of one pushes nothing out of another. */
@@ -35,6 +40,12 @@ const planSchema = lazyZodSchema(() =>
 /** What is left to send of an answer, first post first. `tried`: it was on its way, and nobody knows
  *  whether it arrived. */
 export type ChatAppPlan = z.infer<typeof planSchema>
+const workingSchema = lazyZodSchema(() =>
+  z.object({
+    statusRef: z.object({ chat: z.string(), thread: z.string().optional(), message: z.string() }),
+    deliveryIds: z.array(z.string())
+  })
+)
 const accountSchema = lazyZodSchema(() =>
   z.object({
     seen: z.array(z.tuple([z.string(), z.number()])),
@@ -44,6 +55,7 @@ const accountSchema = lazyZodSchema(() =>
     threads: z.array(z.tuple([z.string(), z.string()])).default([]),
     plans: z.array(z.tuple([z.string(), planSchema])).default([]),
     questions: z.array(z.tuple([z.string(), z.literal(true)])).default([]),
+    working: z.array(z.tuple([z.string(), workingSchema])).default([]),
     datesPosts: z.boolean().optional(),
     since: z.number().optional(),
     last: z
@@ -71,6 +83,8 @@ class AccountState {
   readonly plans: Map<string, ChatAppPlan>
   /** Posts that showed a question: a reply to a closed one must not become an order. */
   readonly questions: Map<string, true>
+  /** "Working" posts that are still to be taken away, and the questions they are for. */
+  readonly working: Map<string, PersistedStatusRef<ChatMessageAt>>
   /** Whether the app says when a post was sent. */
   datesPosts: boolean | undefined
   /** When the first message that Orca took was written, by the clock of the app. */
@@ -86,6 +100,7 @@ class AccountState {
     this.threads = new Map(saved?.threads)
     this.plans = new Map(saved?.plans)
     this.questions = new Map(saved?.questions)
+    this.working = new Map(saved?.working)
     this.datesPosts = saved?.datesPosts
     this.since = saved?.since
     this.last = new Map(saved?.last)
@@ -100,6 +115,7 @@ class AccountState {
       threads: [...this.threads],
       plans: [...this.plans],
       questions: [...this.questions],
+      working: [...this.working],
       datesPosts: this.datesPosts,
       since: this.since,
       last: [...this.last]
@@ -274,6 +290,21 @@ export class ChatAppStateStore {
       keep(plans, answer, plan, MAX_PLANS)
     } else {
       plans.delete(answer)
+    }
+    this.file.changed()
+  }
+
+  workingPosts(account: string): PersistedStatusRef<ChatMessageAt>[] {
+    return [...(this.accounts.get(account)?.working.values() ?? [])]
+  }
+
+  setWorking(account: string, at: ChatMessageAt, deliveryIds: string[] | null): void {
+    const { working } = this.of(account)
+    const key = messageKey(at.chat, at.message)
+    if (deliveryIds) {
+      keep(working, key, { statusRef: at, deliveryIds }, MAX_PLANS)
+    } else {
+      working.delete(key)
     }
     this.file.changed()
   }

@@ -5,6 +5,7 @@ import type { ConnectorAckReactions } from '../external-conversations/connector-
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { WORKING_TEXT } from '../local-connectors/plan-steps'
 import { LocalTurnUi, type ActiveTurnSlot } from '../local-connectors/turn-ui'
 import type { TelegramConversationTarget } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
@@ -12,7 +13,7 @@ import type { TelegramBotApiClient } from './telegram-bot-api'
 import { buildStopKeyboard, telegramReplyAccount } from './telegram-bridge-delivery'
 import { handleTelegramTurnEndReply } from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
-import { editTelegramStatus, TELEGRAM_WORKING_TEXT } from './telegram-turn-status'
+import { editTelegramStatus } from './telegram-turn-status'
 
 const TYPING_REFRESH_MS = 4_500
 const MAX_UNBOUND_SLOT_TTL_MS = 10 * 60_000
@@ -109,7 +110,7 @@ export function createTelegramTurnUi(p: {
       const msg = await client
         .sendMessage({
           chatId: target.chatId,
-          text: TELEGRAM_WORKING_TEXT,
+          text: WORKING_TEXT,
           messageThreadId: target.threadId,
           replyToMessageId,
           replyMarkup: buildStopKeyboard(s.stopToken),
@@ -121,7 +122,7 @@ export function createTelegramTurnUi(p: {
       }
       const ref = { chatId: target.chatId, messageId: msg.message_id }
       s.statusRef = ref
-      s.meta.shownText = TELEGRAM_WORKING_TEXT
+      s.meta.shownText = WORKING_TEXT
       if (s.active) {
         await stateStore.addMessageToThread(s.accountId, s.externalId, msg.message_id)
       }
@@ -154,23 +155,6 @@ export function createTelegramTurnUi(p: {
         .map((e) => ({ statusRef: e, deliveryIds: e.deliveryIds }))
   })
   return ui
-}
-
-/** Takes these messages off the statuses that show them, closing each left with none; the first one
- *  they were on. A message with no status (closed, or from before a restart) touches no other's. */
-export async function finishTelegramTurns(
-  ui: TelegramTurnUi,
-  externalId: string,
-  deliveryIds: readonly string[]
-): Promise<TelegramTurnSlot | undefined> {
-  const ids = new Set(deliveryIds)
-  const matched = (ui.turns.get(externalId) ?? []).filter((slot) =>
-    slot.deliveryIds.some((id) => ids.has(id))
-  )
-  for (const slot of matched) {
-    await (ui.trimSlotDeliveries(slot, ids) ? ui.persist(slot) : ui.finishSlot(externalId, slot))
-  }
-  return matched[0]
 }
 
 /** Closes admitted slots for one conversation and clears their 👀 without touching newer messages. */
@@ -284,7 +268,7 @@ export async function settleTelegramTurnEnd(params: {
     await params.drainReplies(telegramBotId)
     // While a retry waits, the reply may still be owed, and its retry closes the slot itself.
     if (!retryTimers.has(telegramBotId)) {
-      await finishTelegramTurns(ui, externalId, ended)
+      await ui.finishDeliveries(externalId, ended)
       clearAcks(ended)
     }
     // A message sent during this turn waits for its own, which its Stop and its time limit then follow.
@@ -313,7 +297,7 @@ export async function settleTelegramTurnEnd(params: {
       answerDeliveryId && head.deliveryIds.includes(answerDeliveryId)
         ? [answerDeliveryId]
         : [...head.deliveryIds]
-    await finishTelegramTurns(ui, externalId, headIds)
+    await ui.finishDeliveries(externalId, headIds)
     clearAcks(headIds)
   }
 }

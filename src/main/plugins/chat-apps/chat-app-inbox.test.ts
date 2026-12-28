@@ -586,6 +586,7 @@ async function answerIn(place: string, prompt: object, message: Partial<ChatInco
   const say = vi
     .fn(async () => ({ kind: 'done', id: 'post-1', sentAt: ASKED_AT }))
     .mockResolvedValueOnce({ kind: 'later', id: '', sentAt: 0 })
+  const working = { handle: () => undefined }
   const state = {
     ready: async () => undefined,
     datesAll: () => true,
@@ -594,7 +595,7 @@ async function answerIn(place: string, prompt: object, message: Partial<ChatInco
     wasQuestion: (_account: string, _chat: string, post: string) => post === 'post-1'
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
-  const deps = { seam: () => seam, host: () => ({}), outbox: { say }, state } as never
+  const deps = { seam: () => seam, host: () => ({}), outbox: { say }, state, working } as never
   const questions = new ChatAppQuestions(deps)
   questions.watch()
   await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(1))

@@ -37,7 +37,7 @@ export function installChatAppHost(options: {
     ChatAppConnectionKeeperDeps,
     'botExists' | 'botBeingDeleted' | 'listAccounts' | 'onStateChanged'
   > &
-    Omit<ChatAppInboxDeps, 'state' | 'outbox' | 'questions'> &
+    Omit<ChatAppInboxDeps, 'state' | 'outbox' | 'questions' | 'working'> &
     Pick<ChatAppOutboxDeps, 'tellOwner'>
 }): InstalledChatAppHost {
   const { userDataPath, deps } = options
@@ -63,21 +63,29 @@ export function installChatAppHost(options: {
         { ChatAppInbox },
         { ChatAppOutbox },
         { ChatAppQuestions },
-        { ChatAppStateStore, chatAppStatePath }
+        { ChatAppStateStore, chatAppStatePath },
+        { ChatAppWorkingPosts }
       ] = await Promise.all([
         import('./chat-app-connection-keeper'),
         import('./chat-app-inbox'),
         import('./chat-app-outbox'),
         import('./chat-app-questions'),
-        import('./chat-app-state-store')
+        import('./chat-app-state-store'),
+        import('./chat-app-working-posts')
       ])
       const state = new ChatAppStateStore(chatAppStatePath(userDataPath))
-      const outbox = new ChatAppOutbox({ ...deps, state })
-      const questions = new ChatAppQuestions({ ...deps, state, outbox })
+      const outbox = new ChatAppOutbox({
+        ...deps,
+        state,
+        answered: (externalId, deliveryIds) => working.answered(externalId, deliveryIds),
+        drained: (account) => working.sweep(account)
+      })
+      const working = new ChatAppWorkingPosts({ ...deps, state, outbox })
+      const questions = new ChatAppQuestions({ ...deps, state, outbox, working })
       return new ChatAppConnectionKeeper({
         ...deps,
         store: new ChatAppAccountStore(credentialFilePath()),
-        inbox: new ChatAppInbox({ ...deps, state, outbox, questions }),
+        inbox: new ChatAppInbox({ ...deps, state, outbox, questions, working }),
         outbox,
         clearPluginData
       })

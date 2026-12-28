@@ -29,6 +29,7 @@ import {
 import type { ChatAppOutbox } from './chat-app-outbox'
 import type { ChatAppQuestions } from './chat-app-questions'
 import type { ChatAppStateStore } from './chat-app-state-store'
+import type { ChatAppWorkingPosts } from './chat-app-working-posts'
 
 /** Chats that start at the same time; each may have to start an agent. */
 const MOST_AT_ONCE = 8
@@ -56,6 +57,7 @@ export type ChatAppInboxDeps = {
   journal: () => Promise<DiscardableReplyJournal | null>
   outbox: ChatAppOutbox
   questions: ChatAppQuestions
+  working: ChatAppWorkingPosts
   now?: () => number
 }
 
@@ -207,7 +209,16 @@ export class ChatAppInbox {
       !seam.receipts.known(key, delivery) &&
       (await this.deps.questions.answered(seam, key, delivery, input, message, mayAnswer))
     if (!answered) {
-      await this.deliver(seam, key, bot.id, delivery, input)
+      const taken = seam.receipts.known(key, delivery)
+        ? undefined
+        : this.deps.working.begin(account.id, externalId, delivery, message.id)
+      try {
+        await this.deliver(seam, key, bot.id, delivery, input)
+        taken?.(true)
+      } catch (error) {
+        taken?.(false)
+        throw error
+      }
     }
     if (isGroup && inChain) {
       this.hear(account.id, place, message)
@@ -262,18 +273,20 @@ export class ChatAppInbox {
 
   /** The account is gone. */
   async forget(account: string): Promise<void> {
-    const { state, outbox, questions } = this.deps
+    const { state, outbox, questions, working } = this.deps
     await state.ready()
     state.forget(account)
     this.recent.delete(account)
     this.admission.clearAccount(account)
     questions.forget(account)
+    working.forget(account)
     await outbox.forget(account)
     await state.saved()
   }
 
   close(): void {
     this.deps.questions.close()
+    this.deps.working.forget()
     this.deps.outbox.close()
     this.deps.state.close()
   }

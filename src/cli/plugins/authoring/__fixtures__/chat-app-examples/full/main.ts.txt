@@ -103,7 +103,6 @@ export default function activate(orca: OrcaWorkerApi) {
           text: { max: 16000, rich: ['tables', 'headings'], mentions: true },
           files: { maxBytes: 50_000_000, perPost: 5, withText: 16000 },
           buttons: { max: 5, forms: 5 },
-          editsInOrder: true,
           writesFirst: true,
           onlyFor: true,
           repeatSafeMs: 600_000
