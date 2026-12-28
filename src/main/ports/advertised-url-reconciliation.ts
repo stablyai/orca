@@ -7,6 +7,7 @@ import {
   type CacheKey,
   type ListenerScanState
 } from './advertised-url-parsing'
+import type { CachedAdvertisedUrl } from './advertised-url-cache-update'
 import type { AdvertisedUrl, AdvertisedUrlChangeEvent } from './advertised-url-watcher'
 
 const MAX_ADVERTISED_URL_SCAN_SNAPSHOTS = 512
@@ -69,13 +70,20 @@ export function collectTrackedAdvertisedUrlWorktreeIds(
 
 function shouldEvictAdvertisedUrlAfterScan(args: {
   key: CacheKey
-  entry: AdvertisedUrl
+  entry: CachedAdvertisedUrl
   current: ListenerScanState
   validationBaselines: Map<CacheKey, ListenerScanState>
   startupAbsentAllowances: Set<CacheKey>
 }): boolean {
   const baseline = args.validationBaselines.get(args.key)
   if (args.current.kind === 'absent') {
+    if (args.entry.pendingReprint) {
+      // A reprinted server gets the same one absent scan to bind as a first-time banner.
+      args.entry.pendingReprint = false
+      args.entry.validatedListenerPid = undefined
+      args.startupAbsentAllowances.delete(args.key)
+      return false
+    }
     if (
       args.entry.validatedListenerPid === undefined &&
       baseline?.kind !== 'present' &&
@@ -85,7 +93,9 @@ function shouldEvictAdvertisedUrlAfterScan(args: {
     }
     return true
   }
+  // A reprint can come from a restarted server's new PID; live lookup re-pins it.
   if (
+    !args.entry.pendingReprint &&
     args.entry.validatedListenerPid !== undefined &&
     args.current.pid !== undefined &&
     args.entry.validatedListenerPid !== args.current.pid
@@ -107,7 +117,7 @@ function shouldEvictAdvertisedUrlAfterScan(args: {
 export function evictAdvertisedUrlsAfterScan(args: {
   source: AdvertisedUrlScanSnapshot['source']
   observations: ReadonlyMap<string, ReadonlyMap<number, number | undefined>>
-  cache: Map<CacheKey, AdvertisedUrl>
+  cache: Map<CacheKey, CachedAdvertisedUrl>
   validationBaselines: Map<CacheKey, ListenerScanState>
   startupAbsentAllowances: Set<CacheKey>
 }): AdvertisedUrlChangeEvent[] {
@@ -149,12 +159,12 @@ export function lookupBestAdvertisedUrl(args: {
   worktreeIds: readonly string[]
   port: number
   currentListenerPid?: number
-  cache: Map<CacheKey, AdvertisedUrl>
+  cache: Map<CacheKey, CachedAdvertisedUrl>
   validationBaselines: Map<CacheKey, ListenerScanState>
   startupAbsentAllowances: Set<CacheKey>
   onEvict: (worktreeId: string) => void
 }): AdvertisedUrl | undefined {
-  let best: { worktreeId: string; entry: AdvertisedUrl } | undefined
+  let best: { worktreeId: string; entry: CachedAdvertisedUrl } | undefined
   for (const worktreeId of args.worktreeIds) {
     const key = cacheKey(worktreeId, args.port)
     const candidate = args.cache.get(key)
@@ -164,7 +174,8 @@ export function lookupBestAdvertisedUrl(args: {
     if (
       args.currentListenerPid !== undefined &&
       candidate.validatedListenerPid !== undefined &&
-      candidate.validatedListenerPid !== args.currentListenerPid
+      candidate.validatedListenerPid !== args.currentListenerPid &&
+      !candidate.pendingReprint
     ) {
       args.cache.delete(key)
       args.validationBaselines.delete(key)
@@ -179,9 +190,10 @@ export function lookupBestAdvertisedUrl(args: {
   if (
     best &&
     args.currentListenerPid !== undefined &&
-    best.entry.validatedListenerPid === undefined
+    (best.entry.validatedListenerPid === undefined || best.entry.pendingReprint)
   ) {
     best.entry.validatedListenerPid = args.currentListenerPid
+    best.entry.pendingReprint = false
     args.validationBaselines.delete(cacheKey(best.worktreeId, args.port))
     args.startupAbsentAllowances.delete(cacheKey(best.worktreeId, args.port))
   }
