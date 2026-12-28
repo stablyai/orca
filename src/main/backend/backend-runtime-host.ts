@@ -1,3 +1,4 @@
+import { prepareBackendBunRuntime } from './backend-desktop-groups-ipc-registration'
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
 import * as desktopPairing from './backend-desktop-pairing'
@@ -263,6 +264,10 @@ export async function startDesktopBackendRuntimeHost(args: {
           awaitAfterProfileSave
         })
       },
+      prepareHelperRuntime: (store) =>
+        prepareBackendBunRuntime(store, (path, held) => {
+          void notifyHost({ op: 'bunAotRuntime', path, held })
+        }),
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
         await prepareDesktopBackendSecrets(

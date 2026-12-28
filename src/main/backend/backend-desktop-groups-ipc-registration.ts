@@ -1,3 +1,12 @@
+import { observeInstalledBunAotRuntime } from '#shared/runtime/desktop-bun-aot-runtime'
+import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
+import {
+  registerBunAotRuntimeHandlers,
+  prepareBunAotRuntimeForBoot,
+  startBunAotRuntimeLifecycle
+} from '../ipc/bun-aot-runtime'
+import { scheduleBunAotPolicyLiveUpdates } from '../bun-runtime/bun-aot-runtime-early-safety'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { FloatingTerminalCwdRequest } from '#shared/ui-chrome/ui-chrome-types'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-group'
 import type { Store } from '../persistence/loading-store/store'
@@ -28,6 +37,7 @@ export function registerBackendDesktopGroups({
   runtime: OrcaRuntimeService
 }): () => void {
   registerFloatingWorkspaceReads(store, registrar)
+  registerBunAotRuntimeHandlers(store, registrar, broadcastToAllWindows)
   registerLazyIpcGroup(registrar, ['slackHandOff:redeem'], async (ipc) => {
     const { registerSlackHandOffHandlers } = await import('../ipc/slack-hand-off')
     registerSlackHandOffHandlers(() => runtime.getConnectorCloud(), ipc)
@@ -43,4 +53,20 @@ export function registerBackendDesktopGroups({
     registrar.removeHandler?.('slackHandOff:redeem')
     registrar.removeHandler?.('localhostWorktreeLabels:register')
   }
+}
+
+export async function prepareBackendBunRuntime(
+  store: Store,
+  publish: (path: string | null, held: boolean) => void
+): Promise<void> {
+  const app = getAppEnvironment()
+  scheduleBunAotPolicyLiveUpdates({
+    store,
+    appVersion: app.getVersion(),
+    isPackaged: app.isPackaged(),
+    onWillQuit: (cleanup) => app.onWillQuit(cleanup)
+  })
+  await prepareBunAotRuntimeForBoot(store)
+  app.onWillQuit(observeInstalledBunAotRuntime(publish))
+  await startBunAotRuntimeLifecycle(store)
 }

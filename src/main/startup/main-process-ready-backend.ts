@@ -1,3 +1,7 @@
+import {
+  setInstalledBunAotRuntimePath,
+  setBunAotHelpersHeld
+} from '#shared/runtime/desktop-bun-aot-runtime'
 import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
 import { app, powerMonitor, session, type BrowserWindow } from 'electron'
 import { registerLazyMobileHandlers } from '../ipc/register-lazy-mobile-handlers'
@@ -369,6 +373,10 @@ export async function initializeBackendOwnedMainProcessReady(
   )
   const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
+    if (!connected) {
+      setInstalledBunAotRuntimePath(null)
+      setBunAotHelpersHeld(false)
+    }
     nativeUiWrites.onConnectionChanged(connected)
     backendBrowser.onBackendConnectionChanged(connected)
     notifications.connectionChanged(connected)

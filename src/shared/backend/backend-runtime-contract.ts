@@ -332,6 +332,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
         })
       ])
     }),
+    z.object({ op: z.literal('bunAotRuntime'), path: z.string().nullable(), held: z.boolean() }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
       op: z.literal('window'),

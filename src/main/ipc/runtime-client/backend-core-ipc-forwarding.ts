@@ -116,7 +116,10 @@ export function createBackendCoreIpcForwarder(
         return false
       }
     }
-    if (FULL_TRUST_ACCOUNT_IPC_CHANNELS.has(channel) && !isFullTrustRendererSender(event.sender)) {
+    if (
+      (FULL_TRUST_ACCOUNT_IPC_CHANNELS.has(channel) || channel.startsWith('app:bunAotRuntime:')) &&
+      !isFullTrustRendererSender(event.sender)
+    ) {
       throw new Error(`Core IPC call (${channel}) requires a full Orca window`)
     }
     if (channel === 'workspacePorts:kill') {

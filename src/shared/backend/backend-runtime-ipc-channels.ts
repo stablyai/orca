@@ -87,6 +87,10 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   'app:getFloatingTerminalCwd',
   'app:getFloatingMarkdownDirectory',
   'slackHandOff:redeem',
+  'app:bunAotRuntime:getStatus',
+  'app:bunAotRuntime:install',
+  'app:bunAotRuntime:cancel',
+  'app:bunAotRuntime:remove',
   'localhostWorktreeLabels:register',
   ...BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
   ...BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
@@ -107,6 +111,7 @@ export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNE
 
 /** Allow-listed renderer push channels the backend may ask main to deliver via `runtime-ipc.host`. */
 export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
+  'bun-aot-runtime:progress',
   ...CATALOG_BROADCASTS,
   OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
   'repos:clone-progress',

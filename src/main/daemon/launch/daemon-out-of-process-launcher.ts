@@ -81,6 +81,11 @@ export function createOutOfProcessLauncher(
           { ...leaseBase, connectedClient: reusedClient ?? takeAdoptionClient() ?? undefined }
         )
       try {
+        // A preserved daemon needs no runtime selection. Cold launches need the crash observers too.
+        if (!adoptionIdentity && policy.runtimeReady) {
+          await policy.runtimeReady
+          signal.throwIfAborted()
+        }
         const isTerminalDaemon = policy.entryFileName !== 'daemon-relay-entry.js'
         const crashes = isTerminalDaemon
           ? await watchBunDaemonCrashes(
@@ -225,6 +230,9 @@ export function createOutOfProcessLauncher(
                 pidPath,
                 leaseHandle,
                 launchStaged: async (sPath, tPath, pPath, launchOpts) => {
+                  if (policy.runtimeReady) {
+                    await policy.runtimeReady
+                  }
                   const staged = await spawnDaemonProcess({
                     socketPath: sPath,
                     tokenPath: tPath,
@@ -282,6 +290,10 @@ export function createOutOfProcessLauncher(
         })
         if (preservedHandle) {
           return preservedHandle
+        }
+        if (adoptionIdentity && policy.runtimeReady) {
+          await policy.runtimeReady
+          generation = resolveGeneration()
         }
         await guard.settle()
         if (await crashes?.beforeSpawn(initialOwner)) {

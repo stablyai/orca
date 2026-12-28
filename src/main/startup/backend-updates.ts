@@ -1,3 +1,4 @@
+import { setBunAotRuntimePrestageHandler } from '../bun-runtime/bun-aot-runtime-lifecycle'
 import type { BrowserWindow } from 'electron'
 import type { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { backendRoleMessages } from '../backend-desktop/backend-supervisor-state'
@@ -21,6 +22,7 @@ export function scheduleBackendUpdates(
 ): void {
   const { backend, nativeSettings, nativeUiWrites, backendCheckpoints, snapshotReady } = options
   const core = createBackendDesktopCoreCalls(backend)
+  setBunAotRuntimePrestageHandler((version) => core.prestageBunAotRuntime(version).catch(() => {}))
   scheduleMainWindowAutoUpdaterSetup(window, nativeSettings, {
     whenReady: Promise.all([snapshotReady, whenBackendTeamCapabilitiesReady()]).then(() => {}),
     hasWorkingAgents: () =>

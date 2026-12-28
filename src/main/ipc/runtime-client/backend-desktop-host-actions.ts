@@ -1,3 +1,7 @@
+import {
+  setInstalledBunAotRuntimePath,
+  setBunAotHelpersHeld
+} from '#shared/runtime/desktop-bun-aot-runtime'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
 import { app, BrowserWindow, powerMonitor, session, shell, webContents } from 'electron'
@@ -354,6 +358,11 @@ export async function handleDesktopHostAction(
     settingsSnapshotHandler?.(settings, parsed.updateUi)
     return null
   }
+  if (parsed.op === 'bunAotRuntime') {
+    setBunAotHelpersHeld(parsed.held)
+    setInstalledBunAotRuntimePath(parsed.path)
+    return null
+  }
   if (parsed.op === 'profileSaveDelay') {
     reportProfileStateSaveDelay(parsed.delayed)
     return null
@@ -420,6 +429,7 @@ export function routeBackendHostSend(
     return
   }
   if (
+    parsed.channel === 'bun-aot-runtime:progress' ||
     parsed.channel === CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL ||
     parsed.channel === RATE_LIMIT_UPDATE_CHANNEL
   ) {
