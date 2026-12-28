@@ -115,7 +115,7 @@ export function TaskPageLinearIssueBoard({
         </div>
       ) : null}
 
-      {activeLinearIssueLoading && activeLinearIssues.length === 0 && !linearLoginUnreadable ? (
+      {activeLinearIssueLoading && filteredLinearIssues.length === 0 && !linearLoginUnreadable ? (
         <div className="divide-y divide-border/50">
           {Array.from({
             length: 12

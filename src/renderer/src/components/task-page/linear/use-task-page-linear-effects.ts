@@ -23,6 +23,8 @@ export function useTaskPageLinearEffects(
     | 'linearRequests'
     | 'linearCustomViews'
     | 'linearListPage'
+    | 'linearTeams'
+    | 'linearTeamPicker'
   >
 ) {
   useTaskPageLinearListEffects(groups)

@@ -290,7 +290,9 @@ function useTaskPageGroups(): TaskPageGroups {
     linearProject,
     linearRequests,
     linearCustomViews,
-    linearListPage
+    linearListPage,
+    linearTeams,
+    linearTeamPicker
   })
   useTaskPageJiraListEffects({
     ...source,

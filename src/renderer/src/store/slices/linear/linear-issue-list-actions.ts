@@ -81,12 +81,12 @@ export function createLinearIssueListActions(
     listLinearIssues: (args, options?: LinearFetchOptions) => {
       const scope = getLinearReadScope(get().settings, options?.sourceContext)
       const workspaceId = getSelectedWorkspaceId(get().linearStatus, options)
-      const filter = args.filter ?? 'assigned'
+      const { filter = 'assigned', teamIds } = args
       const limit = clampLinearIssueListLimit(args.limit)
       const attributeFilter = normalizeListAttributeFilter(args.attributeFilter)
       const key = scopedLinearCacheKey(
         scope,
-        linearListCacheKey(workspaceId, filter, limit, attributeFilter)
+        linearListCacheKey(workspaceId, filter, limit, attributeFilter, teamIds)
       )
       return openStoreLinearIssueRead({
         set,
@@ -98,7 +98,7 @@ export function createLinearIssueListActions(
         requests: inflightListRequests,
         cached: get().linearListCache[key],
         dispatch: () =>
-          linearListIssues(scope.settings, filter, limit, workspaceId, attributeFilter)
+          linearListIssues(scope.settings, filter, limit, workspaceId, attributeFilter, teamIds)
             .then((result) =>
               retainFailedWorkspaceIssues(
                 result,
