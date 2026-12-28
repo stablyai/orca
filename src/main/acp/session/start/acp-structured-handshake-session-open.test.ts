@@ -25,7 +25,6 @@ import { initializeAcpStructuredSession } from './acp-structured-handshake'
 import { FakeAcpChild } from '../../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../../process/testing/acp-scripted-agent.test-support'
 import { AcpStructuredLane } from '../../journal/acp-structured-lane'
-import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpStructuredSession } from '../acp-structured-session-contract'
 import { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 import { acpPoisonedSessionItemId } from './acp-session-reopen-failure'
@@ -54,6 +53,7 @@ afterEach(async () => {
 
 async function openAntigravityChat(
   input: {
+    persistedOptions?: Record<string, string>
     poisoned?: boolean
     durablePoisoned?: boolean
     returnOldId?: boolean
@@ -72,7 +72,15 @@ async function openAntigravityChat(
   const savedModel = 'gemini-4-carbon'
   const available = input.modelOffered ? savedModel : 'gemini-4-neon-high'
   const providerSessionId = input.returnOldId ? nativeId : 'replacement-session'
-  const availableModels = [{ modelId: available, name: available }]
+  const { persistedOptions } = input
+  let activeModel = input.currentModelId ?? savedModel
+  let promptModel: string | undefined
+  const availableModels = persistedOptions
+    ? [
+        { modelId: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
+        { modelId: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' }
+      ]
+    : [{ modelId: available, name: available }]
   agent.on('initialize', (frame) =>
     agent.reply(frame, {
       protocolVersion: 1,
@@ -81,7 +89,7 @@ async function openAntigravityChat(
   )
   agent.on('session/resume', (frame) =>
     agent.reply(frame, {
-      models: { currentModelId: input.currentModelId ?? savedModel, availableModels }
+      models: { currentModelId: activeModel, availableModels }
     })
   )
   agent.on('session/new', (frame) =>
@@ -90,29 +98,51 @@ async function openAntigravityChat(
       models: { currentModelId: available, availableModels }
     })
   )
-  agent.on('session/prompt', (frame) =>
-    agent.fail(frame, -32603, 'Internal error', {
-      details: 'INVALID_ARGUMENT (code 400): Corrupted thought signature'
-    })
-  )
+  agent.on('session/set_model', (frame) => {
+    activeModel = (frame.params as { modelId: string }).modelId
+    agent.reply(frame, {})
+  })
+  agent.on('session/prompt', (frame) => {
+    if (persistedOptions) {
+      promptModel = activeModel
+      agent.reply(frame, { stopReason: 'end_turn' })
+    } else {
+      agent.fail(frame, -32603, 'Internal error', {
+        details: 'INVALID_ARGUMENT (code 400): Corrupted thought signature'
+      })
+    }
+  })
   const connection = new FakeAcpChild({ command: 'agy', args: [], cwd, env: {} }, {}, agent)
   const lost: Error[] = []
   const poison = new Set(input.poisoned ? [nativeId] : [])
-  const child = { ended: false, closeRequested: false, journalClosed: null, connection, spec }
-  const options = new AcpStructuredOptions()
+  const options = new AcpStructuredOptions(persistedOptions ? spec.dialect : undefined)
+  const child = {
+    ended: false,
+    closeRequested: false,
+    journalClosed: null,
+    connection,
+    spec,
+    ...(persistedOptions ? { sessionId: 'chat-1', fence: 2, options } : {})
+  }
   let lane: AcpStructuredLane | undefined
   const clear = () => {
     lane?.dispose()
     lane = undefined
   }
   const start = {
-    acquire: { identity: { sessionId: 'chat-1' }, fence: 2, permissionMode: 'own' },
+    acquire: {
+      identity: { sessionId: 'chat-1' },
+      fence: 2,
+      permissionMode: 'own',
+      options: persistedOptions
+    },
     signal: new AbortController().signal,
     deps: { now: () => 42 },
     launch: {
       spec,
       cwd,
       env: {},
+      intendedOptions: persistedOptions,
       ...(input.mcpServers ? { mcpServers: input.mcpServers } : {}),
       ...(input.botScopedMcp ? { botScopedMcp: true as const } : {}),
       resume: {
@@ -156,13 +186,26 @@ async function openAntigravityChat(
       start as unknown as Parameters<typeof initializeAcpStructuredSession>[0]
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the successful handshake installs the turn handler on its child.
-    const turns = (child as unknown as AcpStructuredChild).turns!
+    const session = child as unknown as AcpStructuredSession
+    if (persistedOptions) {
+      const { signal } = start
+      const bound = { agent: spec.agent, timeoutMs: 5_000, signal }
+      await prepareAcpMessageOptions(
+        session,
+        persistedOptions,
+        (key, value) => applyAcpSessionOption(session, { key, value }, bound),
+        () => true,
+        signal
+      )
+    }
+    const turns = session.turns!
     turns.dispatch(
       { clientMessageId: 'send-1', requestedAt: 42, prompt: [{ type: 'text', text: 'Continue' }] },
       'cancel'
     )
     await turns.whenIdle()
     return {
+      promptModel,
       link: opened.link,
       frames: agent.frames,
       lost,
@@ -527,7 +570,7 @@ describe('clearing a pinned bot model', () => {
       publish: () => {},
       publishRecordNotes: () => {}
     }
-    const clear = () =>
+    const clear = (options: Record<string, string> = {}) =>
       applyStructuredAgentSessionLaunchOptionsBatch(
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal host context for launch-options sync.
         context as unknown as Parameters<typeof applyStructuredAgentSessionLaunchOptionsBatch>[0],
@@ -535,132 +578,21 @@ describe('clearing a pinned bot model', () => {
         {
           provider,
           editedKeys: ['model'],
-          options: {},
+          options,
           previousOptions: { ...initialOptions },
           changedBy: { at: 42, via: 'settings' }
         }
       )
-    return { records, sessions: context.sessions, clear }
+    return { records, sessions: context.sessions, deps: context.deps, clear }
   }
 
   async function resumeAndPromptAntigravity(persistedOptions: Record<string, string>) {
-    const spec = ANTIGRAVITY_LAUNCH_SPEC
-    const agent = new AcpScriptedAgent()
-    const cwd = tmpdir()
-    const availableModels = [
-      { modelId: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
-      { modelId: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' }
-    ]
-    let activeModel = 'gemini-2.5-pro'
-    let promptModel: string | undefined
-    agent.on('initialize', (frame) =>
-      agent.reply(frame, {
-        protocolVersion: 1,
-        agentCapabilities: { sessionCapabilities: { resume: {} } }
-      })
-    )
-    agent.on('session/resume', (frame) => {
-      activeModel = 'gemini-2.5-pro'
-      agent.reply(frame, { models: { currentModelId: activeModel, availableModels } })
+    const opened = await openAntigravityChat({
+      persistedOptions,
+      currentModelId: 'gemini-2.5-pro',
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-2.5-flash","mcp":[]}'
     })
-    agent.on('session/set_model', (frame) => {
-      activeModel = (frame.params as { modelId: string }).modelId
-      agent.reply(frame, {})
-    })
-    agent.on('session/prompt', (frame) => {
-      promptModel = activeModel
-      agent.reply(frame, { stopReason: 'end_turn' })
-    })
-    const connection = new FakeAcpChild({ command: 'agy', args: [], cwd, env: {} }, {}, agent)
-    const options = new AcpStructuredOptions(spec.dialect)
-    const child = {
-      sessionId: firstId,
-      fence: 2,
-      ended: false,
-      closeRequested: false,
-      journalClosed: null,
-      connection,
-      spec,
-      options
-    }
-    let lane: AcpStructuredLane | undefined
-    const clearLane = () => {
-      lane?.dispose()
-      lane = undefined
-    }
-    const signal = new AbortController().signal
-    try {
-      await initializeAcpStructuredSession(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: in-memory handshake fixture.
-        {
-          acquire: {
-            identity: { sessionId: firstId },
-            fence: 2,
-            permissionMode: 'own',
-            options: persistedOptions
-          },
-          signal,
-          deps: { now: () => 42 },
-          launch: {
-            spec,
-            cwd,
-            env: {},
-            intendedOptions: persistedOptions,
-            resume: {
-              sessionId: 'earlier-session',
-              key: 'earlier-key',
-              cursor: '{"v":1,"auth":"agy-login","model":"gemini-2.5-flash","mcp":[]}',
-              mayBeUnsaved: async () => false,
-              lossKeys: []
-            }
-          },
-          connection,
-          options,
-          prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
-          child,
-          abandoned: () => false,
-          lanes: {
-            create: (id: string) =>
-              (lane = new AcpStructuredLane({
-                sessionId: firstId,
-                providerSessionId: id,
-                agent: spec.agent,
-                agentName: 'Antigravity',
-                generation: 'generation-2',
-                dialect: spec.dialect,
-                sink: { tryAppendTransition: () => ({ accepted: true }) },
-                logger: { warn: () => {}, error: () => {} },
-                onFailed: () => {},
-                onInputAccepted: () => {}
-              })),
-            clear: clearLane,
-            finishLoad: () => null
-          },
-          onSettled: () => {},
-          onSessionLost: () => {},
-          poisoned: { has: () => false, clear: () => {} }
-        } as unknown as Parameters<typeof initializeAcpStructuredSession>[0]
-      )
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handshake populates turns on child.
-      const session = child as unknown as AcpStructuredSession
-      const bound = { agent: spec.agent, timeoutMs: 5_000, signal }
-      await prepareAcpMessageOptions(
-        session,
-        persistedOptions,
-        (key, value) => applyAcpSessionOption(session, { key, value }, bound),
-        () => true,
-        signal
-      )
-      session.turns!.dispatch(
-        { clientMessageId: 'send-1', requestedAt: 42, prompt: [{ type: 'text', text: 'Next' }] },
-        'cancel'
-      )
-      await session.turns!.whenIdle()
-      return promptModel
-    } finally {
-      clearLane()
-      agent.close()
-    }
+    return opened.promptModel
   }
 
   it('runs the announced default after clearing a pinned Antigravity model, and keeps Flash without a clear', async () => {
@@ -702,7 +634,7 @@ describe('clearing a pinned bot model', () => {
 
   it('keeps each seat’s model and labels together across workspace changes and catalog refreshes', async () => {
     const reads = new Set<string>()
-    const { records, clear } = launchSyncHarness('omp', { model: 'old' }, ({ sessionId }) => {
+    const { records, deps, clear } = launchSyncHarness('omp', { model: 'old' }, ({ sessionId }) => {
       const id = sessionId!
       const result = listing(reads.has(id) ? 'changed' : id)
       reads.add(id)
@@ -710,15 +642,53 @@ describe('clearing a pinned bot model', () => {
       return result
     })
     const first = records.get(firstId)!
+    let lookups = 0
+    deps.launchAccountHome = async () => ({ variable: 'HOME', path: String(++lookups) })
     const location = { ...first.location, workspaceId: 'ws-2' }
     records.set('chat-2', { ...first, sessionId: 'chat-2', location })
     await clear()
+    expect(lookups).toBe(1)
     for (const [id, record] of records) {
       expect.soft(record.options).toEqual({ model: id })
       expect
         .soft(record.pendingModelChange)
         .toMatchObject({ fromModelLabel: `Old ${id}`, toModelLabel: `Default ${id}` })
     }
+  })
+
+  it.each(['codex', 'claude'])(
+    'keeps saved labels when %s cannot resolve a login',
+    async (agent) => {
+      const { records, deps, clear } = launchSyncHarness(agent, { model: 'old' }, () => {
+        const result = listing('new')
+        result.models.push({ id: 'old', label: 'Previous name', isDefault: false, efforts: [] })
+        return result
+      })
+      deps.launchAccountHome = async () => {
+        throw new Error('offline')
+      }
+      await clear(agent === 'codex' ? { model: 'new' } : {})
+      expect(records.get(firstId)?.pendingModelChange).toMatchObject({
+        fromModelLabel: 'Previous name',
+        toModelLabel: 'Default new'
+      })
+    }
+  )
+
+  it('retries a clear when the chat attaches during a failed login read', async () => {
+    const { records, sessions, deps, clear } = launchSyncHarness(
+      'codex',
+      { model: 'old' },
+      ({ records }) => (records?.live ? listing('new') : { origin: 'unknown' })
+    )
+    deps.launchAccountHome = async () => {
+      const lease = agentSessionLeaseFixture({ sessionId: firstId, runtimeFence: 8 })
+      records.set(firstId, { ...records.get(firstId)!, lease })
+      sessions.set(firstId, { child: { accountHome: records.get(firstId)!.accountHome } })
+      throw new Error('offline')
+    }
+    await clear()
+    expect(records.get(firstId)?.options).toEqual({ model: 'new' })
   })
 
   it('uses the running login and otherwise the next launch login', async () => {
