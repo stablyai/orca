@@ -5,6 +5,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { SetupAgentStartupPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { findRepoRowForHostScopedWrite } from '../../persistence/tracking-repos/repo-update-operations'
 import { buildSetupAgentStartupHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
 
 import {
@@ -283,16 +284,23 @@ export function registerRepoUpdateHandler(
         if (isWslMoveSourceHost(args.hostId)) {
           assertWslMoveProjectWritable(store, { repoId: args.repoId })
         }
-        const hookSettings = setupAgentStartupPolicy
-          ? {
-              hookSettings: buildSetupAgentStartupHookSettings(
-                updates.hookSettings ??
-                  store.getRepoForHost(target.id, getRepoExecutionHostId(target))?.hookSettings,
-                setupAgentStartupPolicy
-              )
-            }
-          : {}
-        return store.updateRepo(target, { ...updates, ...hookSettings, ...proven })
+        if (!setupAgentStartupPolicy) {
+          return store.updateRepo(target, { ...updates, ...proven })
+        }
+        // The lookup the write uses: a miss in any other would replace the row's scripts with defaults.
+        const saved = findRepoRowForHostScopedWrite(
+          store.getRepos(),
+          target.id,
+          getRepoExecutionHostId(target)
+        )
+        if (!saved) {
+          return null
+        }
+        const hookSettings = buildSetupAgentStartupHookSettings(
+          updates.hookSettings ?? saved.hookSettings,
+          setupAgentStartupPolicy
+        )
+        return store.updateRepo(target, { ...updates, hookSettings, ...proven })
       }
       let updated: Repo | null
       if (updates.kind === 'git') {

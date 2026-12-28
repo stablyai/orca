@@ -151,7 +151,7 @@ export function createRepoUpdateActions(
       const updateChainKey = getRepoHostIdentityForParts(projectId, ownerHostId)
       const applyRepoUpdate = async () => {
         if (options?.expectedRepo) {
-          // A paired server accepts only a bare repo ID. Refuse ambiguous or replaced registrations.
+          // A paired server takes only a repo ID, no host. Refuse ambiguous or replaced registrations.
           const matches = get().repos.filter((r) =>
             repoMatchesHostIdentity(r, projectId, ownerHostId)
           )
@@ -177,7 +177,7 @@ export function createRepoUpdateActions(
                   await callRuntimeRpc(
                     target,
                     'repo.update',
-                    { repo: projectId, updates: repoUpdateForRuntimeRpc(rowUpdates) },
+                    { repo: `id:${projectId}`, updates: repoUpdateForRuntimeRpc(rowUpdates) },
                     { timeoutMs: 15_000 }
                   )
                 ).repo

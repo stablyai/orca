@@ -82,17 +82,18 @@ it('ends on the last pick when the choice is flipped while an earlier one saves'
 })
 
 it.each(['refuses', 'has-no-row'] as const)(
-  'keeps a failed pick (%s) on its own host and saves it there on the next try',
+  'keeps a pick that fails (%s) after Create on its own host and saves it there when Create needs it',
   async (failure) => {
     const picks = new StartupPolicyPicks()
     const refused = picks.pick(sshKey, 'wait-for-setup')
+    const saveForCreate = picks.pinPick(sshKey)
     await answer(failure)
     expect(await refused).toBe(false)
     expect(picks.get(sshKey)).toBe('wait-for-setup')
     expect(picks.get(localKey)).toBeUndefined()
-    expect(await picks.saveUnsaved(localKey)).toBe(true)
+    expect(await picks.pinPick(localKey)()).toBe(true)
 
-    const retried = picks.saveUnsaved(sshKey)
+    const retried = saveForCreate()
     await answer('saves')
     expect(await retried).toBe(true)
     expect(saved['ssh:box']?.setupAgentStartupPolicy).toBe('wait-for-setup')
@@ -103,6 +104,7 @@ it.each(['refuses', 'has-no-row'] as const)(
 it('forgets a refused pick once its row held that value, so a later change elsewhere stands', async () => {
   const picks = new StartupPolicyPicks()
   const refused = picks.pick(localKey, 'wait-for-setup')
+  const saveForCreate = picks.pinPick(localKey)
   await answer('refuses')
   await refused
   for (const setupAgentStartupPolicy of ['wait-for-setup', 'start-immediately'] as const) {
@@ -111,7 +113,7 @@ it('forgets a refused pick once its row held that value, so a later change elsew
     picks.dropSettled()
   }
   expect(picks.get(localKey)).toBeUndefined()
-  expect(await picks.saveUnsaved(localKey)).toBe(true)
+  expect(await saveForCreate()).toBe(true)
   expect(waiting).toEqual([])
 })
 
@@ -124,4 +126,22 @@ it('keeps a setup script saved elsewhere on an older host that drops the policy-
   expect(await picked).toBe(true)
   expect(saved.local?.scripts.setup).toBe('newer setup')
   expect(saved.local?.setupAgentStartupPolicy).toBe('wait-for-setup')
+})
+
+it("does not save a closed window's refused pick over a newer one", async () => {
+  const closed = new StartupPolicyPicks()
+  const refused = closed.pick(localKey, 'wait-for-setup')
+  const saveForCreate = closed.pinPick(localKey)
+  await answer('refuses')
+  await refused
+
+  const reopened = new StartupPolicyPicks()
+  const refusedAgain = reopened.pick(localKey, 'wait-for-setup')
+  await answer('refuses')
+  await refusedAgain
+  expect(await reopened.pick(localKey, 'start-immediately')).toBe(true)
+
+  expect(await saveForCreate()).toBe(true)
+  expect(waiting).toEqual([])
+  expect(saved.local?.setupAgentStartupPolicy).toBeUndefined()
 })

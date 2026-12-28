@@ -64,7 +64,7 @@ export function useQuickCreationExecution(
       workspaceNameSeed: string,
       workspaceRunContext: WorktreeCreationRequest['workspaceRunContext'],
       repoId: string,
-      startupPolicySave: Promise<boolean>,
+      saveStartupPolicy: () => Promise<boolean>,
       options?: QuickSubmitOptions,
       handoff?: ComposerCreateHandoff,
       memberDraft?: Pick<WorktreeCreationRequest, 'memberBaseBranches' | 'selectedGitMemberIds'>,
@@ -116,7 +116,7 @@ export function useQuickCreationExecution(
         resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote)
 
       const startupPolicySettlement = await settleComposerSubmit(
-        startupPolicySave,
+        saveStartupPolicy(),
         isSubmissionCancelled
       )
 

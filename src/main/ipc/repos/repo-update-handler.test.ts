@@ -25,9 +25,26 @@ const row = (executionHostId: 'local' | 'ssh:box'): Repo => ({
 })
 
 let folder: string
+let store: Store
+
+async function saveStartupPolicy(hostId: string): Promise<void> {
+  let update: IpcHandleListener | undefined
+  registerRepoUpdateHandler(null, store, {
+    handle: (_channel, listener) => {
+      update = listener
+    }
+  })
+  // @ts-expect-error -- the handler never reads its event
+  await update?.(null, {
+    repoId: 'shared-id',
+    hostId,
+    updates: { setupAgentStartupPolicy: 'wait-for-setup' }
+  })
+}
 
 beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), 'orca-repo-update-'))
+  store = createSqliteTestStore(Store, { dataFile: join(folder, 'data.json') })
 })
 afterEach(async () => {
   await closeTestStores()
@@ -37,22 +54,10 @@ afterEach(async () => {
 it.each(['local', 'ssh:box'] as const)(
   'changes only the startup policy of the named row and keeps its scripts (%s)',
   async (hostId) => {
-    const store = createSqliteTestStore(Store, { dataFile: join(folder, 'data.json') })
     store.addRepo(row('local'))
     store.addRepo(row('ssh:box'))
-    let update: IpcHandleListener | undefined
-    registerRepoUpdateHandler(null, store, {
-      handle: (_channel, listener) => {
-        update = listener
-      }
-    })
 
-    // @ts-expect-error -- the handler never reads its event
-    await update?.(null, {
-      repoId: 'shared-id',
-      hostId,
-      updates: { setupAgentStartupPolicy: 'wait-for-setup' }
-    })
+    await saveStartupPolicy(hostId)
 
     const settings = Object.fromEntries(
       store.getRepos().map((repo) => [repo.executionHostId, repo.hookSettings])
@@ -73,3 +78,17 @@ it.each(['local', 'ssh:box'] as const)(
     })
   }
 )
+
+it('keeps the scripts of a row whose saved host is malformed, which counts as local', async () => {
+  // An incomplete host, as an old profile can hold it.
+  store.addRepo({ ...row('local'), executionHostId: 'ssh:' })
+
+  await saveStartupPolicy('local')
+
+  expect(store.getRepos()[0]?.hookSettings).toEqual({
+    mode: 'override',
+    setupRunPolicy: 'ask',
+    setupAgentStartupPolicy: 'wait-for-setup',
+    scripts: { setup: 'local setup', archive: 'local archive' }
+  })
+})

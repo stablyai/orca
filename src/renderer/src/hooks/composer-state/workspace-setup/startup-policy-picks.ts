@@ -25,6 +25,9 @@ async function savePolicyToRow(rowKey: string, policy: SetupAgentStartupPolicy):
   )
 }
 
+/** Each row's newest pick in any composer: a closed one whose Create still runs must not save an older pick. */
+const newestPicks = new Map<string, StartupPolicyPick>()
+
 /** One composer's "wait for setup" picks that are not saved yet, by `getRepoRowIdentity`. */
 export class StartupPolicyPicks {
   private readonly picks = new Map<string, StartupPolicyPick>()
@@ -40,14 +43,19 @@ export class StartupPolicyPicks {
     const earlierSave = this.picks.get(rowKey)?.saving
     const pick: StartupPolicyPick = { policy, saving: null }
     this.picks.set(rowKey, pick)
+    newestPicks.set(rowKey, pick)
     this.listeners.notify()
     return this.save(rowKey, pick, earlierSave)
   }
 
-  /** Waits for the row's running save, or tries a refused pick again. */
-  saveUnsaved(rowKey: string): Promise<boolean> {
+  /** Holds on to the pick shown now; the result waits for its save and, if that was refused, tries once more. */
+  pinPick(rowKey: string): () => Promise<boolean> {
     const pick = this.picks.get(rowKey)
-    return pick ? (pick.saving ?? this.save(rowKey, pick)) : Promise.resolve(true)
+    return async () => {
+      await pick?.saving
+      // Gone once the row holds it; replaced by a newer pick, which has its own save.
+      return !pick || this.picks.get(rowKey) !== pick || this.save(rowKey, pick)
+    }
   }
 
   /** A refused pick stays until its row holds that value, from here or elsewhere, or is gone. */
@@ -69,7 +77,7 @@ export class StartupPolicyPicks {
     const run = async (): Promise<boolean> => {
       await earlierSave
       // A newer pick has its own save.
-      if (this.picks.get(rowKey) !== pick) {
+      if (newestPicks.get(rowKey) !== pick) {
         return true
       }
       const saved = await savePolicyToRow(rowKey, pick.policy)

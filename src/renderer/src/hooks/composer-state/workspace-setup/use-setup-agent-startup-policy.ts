@@ -32,11 +32,11 @@ export function useSetupAgentStartupPolicy(selectedRepo: Repo | undefined) {
     [picks, rowKey]
   )
 
-  const saveUnsavedPolicy = useCallback(() => picks.saveUnsaved(rowKey), [picks, rowKey])
+  const pinPolicy = useCallback(() => picks.pinPick(rowKey), [picks, rowKey])
 
   return {
     policy: pickedPolicy ?? getRepoSetupAgentStartupPolicy(selectedRepo),
     changePolicy,
-    saveUnsavedPolicy
+    pinPolicy
   }
 }
