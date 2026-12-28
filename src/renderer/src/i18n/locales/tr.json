@@ -4894,7 +4894,7 @@
           "museApiKeySignIn": "Muse kullanımı kullanılamıyor. Muse bir abonelikle değil, API anahtarıyla oturum açmış.",
           "museNoAllowance": "Muse kullanımı kullanılamıyor. Bu hesabın Muse abonelik kotası yok.",
           "museAllowanceNotReported": "Muse kullanımı kullanılamıyor. Muse bir abonelik kotası bildirmedi.",
-          "museUsageNotReported": "Muse bu pencerede henüz kullanım bildirmedi. Kullanım, Muse'u bir sonraki kullanımınızdan sonra görünür.",
+          "museUsageNotReported": "Muse bu dönemde henüz kullanım bildirmedi. Kullanım, Muse'u bir sonraki kullanımınızdan sonra görünür.",
           "opencodeGoFailedStatus": "OpenCode Go kullanım isteği başarısız oldu ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go kullanım isteği başarısız oldu (ağ hatası)",
           "opencodeGoFailedErrorName": "OpenCode Go kullanım isteği başarısız oldu ({{errorName}})",
@@ -7898,7 +7898,7 @@
             "6cf9eaed10": "Sıradaki {{value0}} içinde sona eriyor",
             "20ad66aed1": "{{value0}} içinde sona eriyor",
             "0d8d7cfe15": "Claude oturumu bekleniyor",
-            "1804cd8c3f": "Oturum açma yenileniyor",
+            "1804cd8c3f": "Oturum yenileniyor",
             "f8f0f9d8cc": "Ağ sorunu",
             "bf2e739f18": "Oturum açma kullanılamıyor",
             "f8b8dbed85": "Kullanım bilgisi yok",
@@ -7908,7 +7908,7 @@
             "claudeNoUsageFromHost": "{{server}} sunucusundan kullanım bilgisi yok",
             "claudeUnknownOnHost": "{{server}} sunucusundan Claude kullanım bilgisi alınamıyor. Orada oturum açılmamış olabilir veya API anahtarıyla faturalandırma kullanılıyor olabilir.",
             "remoteOwnerSignInSavedHere": "Oturum açma bilgileri yalnızca bu bilgisayarda kayıtlı.",
-            "3d3c9c0c1f": "Claude kullanımı, canlı Claude terminali kimlik bilgilerini döndürdükten sonra yenilenecek.",
+            "3d3c9c0c1f": "Claude kullanımı, açık Claude terminali kimlik bilgilerini yeniledikten sonra yenilenecek.",
             "42fdd4da1d": "Claude oturumu yenileniyor. Ajan oturumları hâlâ açık olabilir.",
             "c06c1d215d": "Ağ isteği başarısız olduğu için Claude kullanımı yenilenemedi.",
             "cabdc2a9e0": "Claude oturum açma kimlik bilgileri okunamadı.",
@@ -7928,7 +7928,7 @@
             "87b5bda4d3_other": "{{value0}} kullanılabilir kredi",
             "minimax": {
               "expired": {
-                "label": "Oturum açma süresi doldu",
+                "label": "Oturumun süresi doldu",
                 "apiKey": "MiniMax API anahtarının süresi doldu. Ayarlar bölümünde değiştirin.",
                 "cookie": "MiniMax oturum çerezinin süresi doldu. Ayarlar bölümünde değiştirin."
               }
@@ -7940,7 +7940,7 @@
             },
             "cursor": {
               "expired": {
-                "label": "Oturum açma süresi doldu",
+                "label": "Oturumun süresi doldu",
                 "message": "Orca'nın çalıştığı bilgisayarda bir terminalde cursor-agent login komutunu çalıştırın, ardından kullanım bilgilerini yeniden yüklemeyi deneyin."
               },
               "plan": "Plan"
@@ -7959,7 +7959,7 @@
             },
             "muse": {
               "notReported": {
-                "label": "Bu pencerede henüz kullanım yok"
+                "label": "Bu dönemde henüz kullanım yok"
               }
             },
             "justNow": "az önce",
@@ -8208,7 +8208,7 @@
           },
           "usageChipTitle": {
             "apiSpendTokens": "tok",
-            "apiSpendTokensToday": "bugün tok",
+            "apiSpendTokensToday": "tok bugün",
             "apiSpendToday": "bugün",
             "apiSpendTokensText": "bugün {{amount}} tok",
             "apiSpendText": "bugün {{amount}}",
@@ -8254,7 +8254,7 @@
           "0f03975d59": "Tur",
           "1afc25eb06": "Model",
           "c17bed0416": "Proje",
-          "01476891c7": "Son etkin",
+          "01476891c7": "Son etkinlik",
           "abfc4a4943": "Önbellek yeniden kullanım oranı:",
           "7e76c84153": "Son oturumlar",
           "f97435845c": "En çok kullanılan proje:",
@@ -8306,7 +8306,7 @@
           "bd0822ca47": "Olay",
           "c2478bcc3c": "Model",
           "1a65900aea": "Proje",
-          "0c36b100be": "Son etkin",
+          "0c36b100be": "Son etkinlik",
           "0bd8655475": "Bu kapsamdaki en son yerel Codex oturumları.",
           "0cb0983c07": "Son oturumlar",
           "829ee743f2": "En çok kullanılan proje:",
@@ -8347,7 +8347,7 @@
           "d416f5cf92": "Olay",
           "08c78441b7": "Model",
           "a4738de041": "Proje",
-          "d97bdf6e27": "Son etkin",
+          "d97bdf6e27": "Son etkinlik",
           "81817a641a": "Bu kapsamdaki en son yerel OpenCode oturumları.",
           "4799177b1c": "Son oturumlar",
           "048ffe4d65": "En çok kullanılan proje:",
@@ -28609,7 +28609,7 @@
       "locationGlobal": "genel",
       "adcHint": "İsteğe bağlı. Orca, gcloud projenizi ve global konumu kullanır. Önce bir kez gcloud auth application-default login komutunu çalıştırın.",
       "apiKeySaveFailed": "Orca anahtarı kaydedemedi. Yeniden deneyin.",
-      "apiKeySaved": "Anahtar bu bilgisayara şifrelenerek kaydedildi.",
+      "apiKeySaved": "Anahtar bu ana makineye şifrelenerek kaydedildi.",
       "apiKeyFromEnvironment": "Ortamınızdaki GEMINI_API_KEY kullanılıyor. Farklı bir anahtar kullanmak için buraya yapıştırın.",
       "apiKeyLabel": "Gemini API anahtarı",
       "apiKeyPlaceholder": "API anahtarınızı yapıştırın",
@@ -28779,7 +28779,7 @@
         "reviewBody_other": "{{count}} Claude oturumu {{next}} hesabına taşınmadı.",
         "reviewBody_one": "{{count}} Claude oturumu {{next}} hesabına taşınmadı.",
         "body_other": "{{count}} Claude oturumu hâlâ {{previous}} hesabında çalışıyor. Yeniden başlatma her konuşmayı {{next}} hesabında sürdürür. Meşgul oturumlar yaptıkları işi keser ve hemen yeniden başlar.",
-        "body_one": "{{count}} Claude oturumu hâlâ {{previous}} hesabında çalışıyor. Yeniden başlatma her konuşmayı {{next}} hesabında sürdürür. Meşgul oturumlar yaptıkları işi keser ve hemen yeniden başlar.",
+        "body_one": "{{count}} Claude oturumu hâlâ {{previous}} hesabında çalışıyor. Yeniden başlatma konuşmayı {{next}} hesabında sürdürür. Meşgul oturumlar yaptıkları işi keser ve hemen yeniden başlar.",
         "reasonSharedSession": "Başka bir bölmede de açık",
         "sharedOne": "Aynı konuşma başka bir bölmede açık olduğu için 1 Claude oturumu {{previous}} üzerinde kalır. Yeniden başlatmak diğer bölmedeki konuşmayı yeniden açabilir.",
         "sharedOther": "Aynı konuşma başka bir bölmede açık olduğu için {{count}} Claude oturumu {{previous}} üzerinde kalır. Yeniden başlatmak diğer bölmedeki konuşmayı yeniden açabilir.",
@@ -35724,7 +35724,7 @@
     "catalogLoadFailed": "{{agent}} modelleri yüklenemedi.",
     "catalogLoading": "Modeller yükleniyor…",
     "catalogSignInToLoad": "Modelleri yüklemek için {{agent}} oturumunuzu açın.",
-    "catalogInstallToLoad": "Modelleri yüklemek için bu bilgisayara {{agent}} kurun.",
+    "catalogInstallToLoad": "Modelleri yüklemek için bu ana makineye {{agent}} kurun.",
     "catalogNotLoaded": "{{agent}} modelleri henüz yüklenmedi.",
     "retryModels": "Yeniden dene",
     "searchAgents": "Ajan ara…",
