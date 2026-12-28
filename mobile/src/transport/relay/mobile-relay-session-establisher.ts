@@ -296,7 +296,12 @@ export class MobileRelaySessionEstablisher {
       if (aborted()) {
         return { ok: false, error: new RelayDialAbortedError() }
       }
-      return { ok: false, error: session.getFailure() ?? toError(error) }
+      const thrown = toError(error)
+      // Preserve a backup socket's typed refusal instead of overwriting it with the stalled primary's failure.
+      return {
+        ok: false,
+        error: isExplicitCredentialRejection(thrown) ? thrown : (session.getFailure() ?? thrown)
+      }
     }
     args.controller.setActiveSession(session)
     if (!args.isForeground()) {

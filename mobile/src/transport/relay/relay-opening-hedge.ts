@@ -1,6 +1,27 @@
 import type { ScheduleTimer } from '../../platform/timer-scheduler'
 import type { MobileRelayRpcSession } from './mobile-relay-rpc-session-contract'
-import { waitForAuthenticated } from './replacement-session-authentication'
+import { isExplicitCredentialRejection } from './relay-credential-eligibility'
+import {
+  ReplacementAuthenticationTimeoutError,
+  waitForAuthenticated
+} from './replacement-session-authentication'
+
+function choosePreferredFailure(primaryError: Error | null, backupError: Error | null): Error {
+  if (backupError && isExplicitCredentialRejection(backupError)) {
+    return backupError
+  }
+  if (primaryError && isExplicitCredentialRejection(primaryError)) {
+    return primaryError
+  }
+  if (
+    backupError &&
+    (!(backupError instanceof ReplacementAuthenticationTimeoutError) || !primaryError) &&
+    (!primaryError || primaryError instanceof ReplacementAuthenticationTimeoutError)
+  ) {
+    return backupError
+  }
+  return primaryError ?? backupError ?? new Error('relay dial failed')
+}
 
 // On cellular, a blackholed initial socket otherwise waits out the full 12 s opening deadline twice (#78722).
 export const RELAY_OPENING_HEDGE_MS = 2_500
@@ -32,6 +53,7 @@ export function waitForRelaySessionWithOpeningHedge(args: {
     let primaryError: Error | null = null
     let backup: MobileRelayRpcSession | null = null
     let backupFailed = false
+    let backupError: Error | null = null
     let hedgeTimer: ReturnType<typeof setTimeout> | null = null
     let unsubStage: (() => void) | null = null
 
@@ -97,10 +119,12 @@ export function waitForRelaySessionWithOpeningHedge(args: {
           () => win(candidate, primary),
           (error: unknown) => {
             backupFailed = true
+            const raw = error instanceof Error ? error : new Error(String(error))
+            const failure = candidate.getFailure() ?? raw
+            backupError = failure
             candidate.close()
-            const err = error instanceof Error ? error : new Error(String(error))
-            if (aborted() || primaryFailed) {
-              fail(primaryError ?? err)
+            if (aborted() || primaryFailed || isExplicitCredentialRejection(failure)) {
+              fail(choosePreferredFailure(primaryError, backupError))
             }
           }
         )
@@ -112,10 +136,11 @@ export function waitForRelaySessionWithOpeningHedge(args: {
       (error: unknown) => {
         clearHedge()
         primaryFailed = true
-        primaryError = error instanceof Error ? error : new Error(String(error))
+        const raw = error instanceof Error ? error : new Error(String(error))
+        primaryError = primary.getFailure() ?? raw
         primary.close()
         if (aborted() || !backup || backupFailed) {
-          fail(primaryError)
+          fail(choosePreferredFailure(primaryError, backupError))
         }
       }
     )
