@@ -227,6 +227,7 @@ export class WorktreeTerminalSleep {
           const failedStop = stopResults[failedStopIndex]
           throw Object.assign(new Error('terminal_worktree_sleep_failed'), {
             ptyId: orderedLivePtyIds[failedStopIndex],
+            stoppedPtyIds: successfulStopPtyIds,
             ...(failedStop.status === 'rejected' ? { cause: failedStop.reason } : {})
           })
         }
@@ -260,14 +261,15 @@ export class WorktreeTerminalSleep {
         })
         throw Object.assign(new Error('terminal_worktree_sleep_failed'), {
           ptyId: orderedLivePtyIds[failedStopIndex],
+          stoppedPtyIds: provenStoppedPtyIds,
           remainingLivePtyIds: [...remainingLivePtyIds].sort(),
           ...(failedStop.status === 'rejected' ? { cause: failedStop.reason } : {})
         })
       }
       if (remainingLivePtyIds.size > 0) {
         return {
-          stopped: successfulStopPtyIds.length,
-          stoppedPtyIds: successfulStopPtyIds,
+          stopped: provenStoppedPtyIds.length,
+          stoppedPtyIds: provenStoppedPtyIds,
           livePtyIds: [...livePtyIds].sort(),
           postStopVerified: false,
           postStopFailure: 'terminal_worktree_sleep_still_live',

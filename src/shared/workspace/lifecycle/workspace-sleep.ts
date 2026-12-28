@@ -15,7 +15,13 @@ export type SleepingAgentWakeRequest = {
 /** A host that runs part of a workspace: this desktop's main, or a paired server. */
 export type WorkspaceSleepHost =
   /** `hostId` picks one of this computer's same-id copies (its own disk, or an SSH place it dials). */
-  { kind: 'self'; hostId?: ExecutionHostId } | { kind: 'environment'; environmentId: string }
+  ({ kind: 'self'; hostId?: ExecutionHostId } | { kind: 'environment'; environmentId: string }) & {
+    /** The checkout the user confirmed; its host refuses one created since at the same path. */
+    instanceId?: string
+  }
+
+/** A host's refusal: its checkout is not the one the sleep names. */
+export const WORKSPACE_REPLACED_ERROR = 'workspace_replaced'
 
 /** A workspace and the terminal/chat hosts resolved by its window. */
 export type WorkspaceSleepTarget = {

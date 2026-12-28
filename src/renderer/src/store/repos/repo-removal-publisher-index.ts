@@ -10,6 +10,7 @@ export type PurgePublisher = {
   id: string
   hostId?: ExecutionHostId
   runtimeOwnerEnvironmentId?: string
+  instanceId?: string
 }
 
 type Publishers = {
