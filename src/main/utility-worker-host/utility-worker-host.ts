@@ -1,6 +1,6 @@
 import type { Worker } from 'node:worker_threads'
 import { app, MessageChannelMain } from 'electron'
-import type { CrashReportBreadcrumbData } from '../../shared/crash-reporting/crash-reporting'
+import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import {
   UtilityWorkerHostCrashLoop,

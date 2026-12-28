@@ -1,7 +1,7 @@
 import type { AgentTeam, AgentTeamsTerminalApi, TeamPane } from './claude-agent-teams-types'
-import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { RuntimeTerminalSplit } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { describeUnconfirmedAgentStop } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   findFallbackTeammatePane,
   paneEnv,

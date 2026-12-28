@@ -1,12 +1,12 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   ManagedHostAgentHookStatus,
   RemoteAgentHookInstallStatus
-} from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { getOrcadSshDeployment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { getOrcadSshDeployment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { errorMessage } from '#shared/errors/error-message'
 import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
 import { connectionManager } from '../../../ssh/application/ssh-application-context'
 

@@ -1,8 +1,8 @@
 import { expect, it, onTestFinished } from 'vitest'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
-import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { projectHostSetupProjectionFromRepos } from '../../../../shared/project/host-setup/project-host-setup-projection'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { projectHostSetupProjectionFromRepos } from '#shared/project/host-setup/project-host-setup-projection'
+import { composeWorktreeId } from '#shared/worktree/id'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import {
   mintStructuredWorkerHandle,

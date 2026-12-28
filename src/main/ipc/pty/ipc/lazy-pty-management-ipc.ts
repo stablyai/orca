@@ -14,6 +14,7 @@ export type LazyDaemonManagementOptions = {
   resetFolderAccess?: (
     identity: DaemonEndpointIdentity | null
   ) => Promise<DaemonFolderAccessResetResult>
+  awaitStartupLaunch?: () => Promise<void>
 }
 
 export function registerLazyDaemonManagementHandlers(
