@@ -33,23 +33,35 @@ export type AppProcessMetric = {
   [key: string]: unknown
 }
 
-/** Anchor to the realm via a literal global property (not a computed Symbol key, which taints globalThis for Bun AOT --trim) so vi.resetModules cannot lose an environment installed before reimport. */
-export const APP_ENVIRONMENT_GLOBAL_KEY = '__orcaHostAppEnvironment' as const
+declare const __ORCA_BUN_AOT__: boolean | undefined
 
-type GlobalWithAppEnvironment = typeof globalThis & {
-  [APP_ENVIRONMENT_GLOBAL_KEY]?: AppEnvironment | null
+/** Anchor to the realm via a global symbol so vi.resetModules and older release checkouts share one slot; under Bun AOT use a literal key so --trim is not tainted. */
+const SLOT = Symbol.for('orca.host.appEnvironment')
+
+type Slot = {
+  [SLOT]?: AppEnvironment | null
+  __orcaHostAppEnvironment?: AppEnvironment | null
 }
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Anchors AppEnvironment on globalThis via a literal property so Bun AOT sees no computed globalThis access.
-const appEnvGlobal = globalThis as GlobalWithAppEnvironment
+function slot(): Slot {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Anchors AppEnvironment on globalThis via either a literal property (Bun AOT) or Symbol.for (Node/tests).
+  return globalThis as unknown as Slot
+}
 
 function read(): AppEnvironment | null {
-  return appEnvGlobal.__orcaHostAppEnvironment ?? null
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    return slot().__orcaHostAppEnvironment ?? null
+  }
+  return slot()[SLOT] ?? null
 }
 
 /** Install the active environment. Each entrypoint calls this once, before any consumer resolves a path. */
 export function setAppEnvironment(environment: AppEnvironment): void {
-  appEnvGlobal.__orcaHostAppEnvironment = environment
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    slot().__orcaHostAppEnvironment = environment
+    return
+  }
+  slot()[SLOT] = environment
 }
 
 /** Let desktop/Node-fork callers check availability when no app root is legitimate and should mean null. */

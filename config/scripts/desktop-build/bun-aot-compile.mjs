@@ -6,7 +6,8 @@ import process from 'node:process'
 
 export const BUN_AOT_COMPILE_RUNNER = join(import.meta.dirname, 'bun-aot-compile.mjs')
 
-// Features verified unused across every Orca Bun AOT runtime (including disk-loaded plugins/workers).
+// Standalone Bun subsystems verified unused across every Orca Bun AOT runtime.
+// Keep low-level Bun primitives (hash, crypto-hasher, alloc-unsafe, cookie, mmap) that Bun's Node-compat shims (`ws`, `node:http`, `node:crypto`) call internally.
 const SHARED_UNUSED_FEATURES = [
   'bundler',
   'test',
@@ -21,8 +22,6 @@ const SHARED_UNUSED_FEATURES = [
   'http3',
   'shadow-realm',
   'module-graph',
-  'mmap',
-  'alloc-unsafe',
   'fs-router',
   'terminal',
   'cron',
@@ -38,10 +37,7 @@ const SHARED_UNUSED_FEATURES = [
   'semver',
   'diff',
   'color',
-  'cookie',
   'csrf',
-  'hash',
-  'crypto-hasher',
   'url-pattern',
   'open-in-editor',
   'dialogs',
