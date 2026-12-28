@@ -39,7 +39,9 @@ async function ask(
 ) {
   let tell!: ConversationWatchListener
   const conversation = { source: 'plugin', externalId: PLACE }
-  const answer = vi.fn(async (..._args: unknown[]) => ({ outcome: 'accepted' }) as object)
+  const answer = vi.fn<(...args: unknown[]) => Promise<object>>(async () => ({
+    outcome: 'accepted'
+  }))
   const seam = {
     watch: (_target: unknown, listener: ConversationWatchListener) => {
       tell = listener
