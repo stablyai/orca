@@ -14,10 +14,10 @@ import {
   followsWorkingFileMove,
   remapOpenEditorTabsForPathChange
 } from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { verifyLatchedMoveDestinations } from '@/hooks/useEditorExternalWatch'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
-import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 import { editorMoveOwnerFromContext } from '@/lib/editor/file-operations/open-editor-move-owner'
 import { documentFolderAccess } from '@/lib/files/access/local-file-access'
 import { contentRekeyOutcome } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
@@ -26,8 +26,6 @@ import type {
   EditorFilePlacement,
   RekeyOpenFilesResult
 } from '@/store/slices/editor/types/open-file-path-rekey'
-
-let moveOperationCounter = 0
 
 function formatRekeyFailureReason(
   reason: Extract<RekeyOpenFilesResult, { ok: false }>['reason']
@@ -51,7 +49,8 @@ export async function executeOpenEditorPathMove(args: {
   documentScoped?: boolean
 }): Promise<void> {
   const { context, fromPath, toPath, worktreeId, worktreePath } = args
-  const operationId = `editor-move-${currentWindowKey()}-${(moveOperationCounter += 1)}`
+  // Unique across windows and reloads: other windows keep their hold under this id.
+  const operationId = createBrowserUuid()
 
   // Scope by host: identical absolute paths on other SSH/runtime/local hosts name untouched files.
   const owner = editorMoveOwnerFromContext(context, worktreeId)
