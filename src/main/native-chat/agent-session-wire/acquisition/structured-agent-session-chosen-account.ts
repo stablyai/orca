@@ -5,7 +5,6 @@ import {
 } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { BotAccountError } from '../../../bots/accounts/bot-account-error'
-import { keptRunningProviderRelayPid } from '../../../provider-relay/app-provider-relays'
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import {
   AgentSessionPreSpawnError,
@@ -40,7 +39,9 @@ const START_NEW_CHAT =
 export async function chosenAccountStart(
   accounts: ChosenSessionAccounts | undefined,
   record: AgentSessionRecord,
-  requested: TargetAccount | undefined
+  requested: TargetAccount | undefined,
+  // Passed in: the journal workers load this module and must not load the relays.
+  keptAgentRunning: () => boolean
 ): Promise<{ target?: TargetAccount } | null> {
   try {
     const chosen = await accounts?.resolve(record)
@@ -53,7 +54,7 @@ export async function chosenAccountStart(
       )
     }
     // A kept agent is already running; its next message is held to the choice before it goes out.
-    if (keptRunningProviderRelayPid(record.sessionId) !== null) {
+    if (keptAgentRunning()) {
       return {}
     }
     if (chosen.moves === 'next-start') {

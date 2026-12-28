@@ -16,7 +16,10 @@ import type {
 } from '../../../../shared/agent-session/agent-session-wire'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { recordStructuredChatAgentStart } from '../../../telemetry/structured-chat-dispatch'
-import { takeProviderRelayRunPlacement } from '../../../provider-relay/app-provider-relays'
+import {
+  keptRunningProviderRelayPid,
+  takeProviderRelayRunPlacement
+} from '../../../provider-relay/app-provider-relays'
 import { takeProviderRelayFrontPin } from '../../../provider-relay/provider-relay-front-pins'
 import { tuiAgentToAgentKind } from '../../../../shared/agent-status/identity/agent-kind'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -86,7 +89,12 @@ export async function acquireOwner(
         message: 'a terminal may still be writing this conversation'
       })
     }
-    const chosen = await chosenAccountStart(input.chosenAccounts, record, input.targetAccount)
+    const chosen = await chosenAccountStart(
+      input.chosenAccounts,
+      record,
+      input.targetAccount,
+      () => keptRunningProviderRelayPid(record.sessionId) !== null
+    )
     // Right before the spawn: a close, Stop or quit that landed during any wait above launches nothing.
     if (input.acquireSignal?.aborted) {
       throw new AgentSessionPreSpawnError(abortSignalReason(input.acquireSignal))
