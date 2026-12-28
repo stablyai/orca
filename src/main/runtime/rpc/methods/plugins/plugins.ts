@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { notShared, defineMethod, type RpcContext } from '../../core'
 import type { PluginFrameEntry } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { listPluginsForClients } from '../../../../plugins/discovery/plugin-client-list'
@@ -141,7 +142,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: PluginSetEnabledParams,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['plugins.setEnabled']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       const applyEnablement = getPluginServiceWritesForRpc()?.applyEnablement
@@ -170,7 +171,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: PluginDevLoadParams,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['plugins.devLoad']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       const result = await loadPluginDevFolder({
@@ -191,7 +192,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: PluginDevUnloadParams,
-    handler: async (params) => {
+    handler: async (params): Promise<RpcResultByMethod['plugins.devUnload']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       return unloadPluginDevFolder({
@@ -210,7 +211,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: PluginSetSystemEnabledParams,
-    handler: async (params) =>
+    handler: async (params): Promise<RpcResultByMethod['plugins.setSystemEnabled']> =>
       handleSetPluginSystemEnabledRpc({
         enabled: params.enabled,
         requireServiceReady: requirePluginServiceReady,
@@ -222,7 +223,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: PluginDevInspectParams,
-    handler: async (params) => {
+    handler: async (params): Promise<RpcResultByMethod['plugins.devInspect']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       const openFrameDevTools = getPluginServiceWritesForRpc()?.openFrameDevTools
@@ -237,7 +238,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async () => {
+    handler: async (): Promise<RpcResultByMethod['plugins.refresh']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       await service.refresh()
@@ -249,7 +250,7 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: PluginRestartParams,
-    handler: async (params) => {
+    handler: async (params): Promise<RpcResultByMethod['plugins.restart']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       const plugin = service.findValidPlugin(params.pluginKey)
@@ -269,12 +270,14 @@ export const PLUGIN_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: PluginGetLogsParams,
-    handler: async (params) => {
+    handler: async (params): Promise<RpcResultByMethod['plugins.getLogs']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       // Why `cursor` even without `after`: `orca plugin dev watch` takes a baseline, then follows.
       const { lines, cursor } = service.getLogsSince(params.pluginKey, params.after)
-      return { pluginKey: params.pluginKey, lines, cursor }
+      return { pluginKey: params.pluginKey, lines, cursor } satisfies Required<
+        RpcResultByMethod['plugins.getLogs']
+      >
     }
   }),
   defineMethod({
