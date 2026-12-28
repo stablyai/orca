@@ -208,7 +208,9 @@ function Preview({
           result.reference.uri !== uri ||
           (previous?.version && previous.version !== result.version)
         ) {
-          throw new Error('The referenced conversation changed.')
+          failure()
+          setView({ action: 'error' })
+          return
         }
         // Revalidate access without disturbing selection or appending a page from another revision.
         if (action === 'ready' && result.version === page?.version) {

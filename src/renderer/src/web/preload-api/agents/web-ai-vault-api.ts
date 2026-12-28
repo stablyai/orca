@@ -3,7 +3,7 @@ import {
   unavailableSessionSearchStatus
 } from '../../../../../shared/ai-vault/search/ai-vault-search-client'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import { parseCreatedConversationReference } from '../../../../../shared/conversation-reference'
+import { parseCreatedConversationReference } from '#shared/conversation-reference'
 import {
   AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
   runtimeAiVaultResumeParams,
