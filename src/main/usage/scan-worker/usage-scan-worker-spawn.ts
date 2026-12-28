@@ -130,7 +130,16 @@ export function splitKiroUsageCacheFileViaWorker(
 
 export async function stopUsageScanWorker(): Promise<void> {
   const clients = [sharedClient, kiroClient].filter((client) => client !== null)
-  sharedClient = null
-  kiroClient = null
-  await settleAllOrThrowFirst(clients.map((client) => client.dispose()))
+  await settleAllOrThrowFirst(
+    clients.map(async (client) => {
+      // Keep failed retirements reachable so the post-drain pass can verify a late exit.
+      await client.dispose()
+      if (client === sharedClient) {
+        sharedClient = null
+      }
+      if (client === kiroClient) {
+        kiroClient = null
+      }
+    })
+  )
 }
