@@ -1,9 +1,10 @@
 import React from 'react'
-import { Loader2, RefreshCw } from 'lucide-react'
+import { Loader2, RefreshCw, Settings2 } from 'lucide-react'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitBranchLineTotal } from '../../../../../../shared/git/status/git-status-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { compareNeedsOtherBase, compareUnavailableMessage } from '../sync/compare-summary'
 import { HeadIdentity } from './head-identity'
 import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { SourceControlHeaderIconButton } from './header-icon-button'
@@ -61,6 +62,8 @@ export function SourceControlBranchContextRow({
   branchLineTotal,
   reviewControl,
   operationRow = null,
+  compareFailureShownBelow = false,
+  onChangeBaseRef,
   onRetry
 }: {
   summary: GitBranchCompareSummary | null
@@ -71,6 +74,9 @@ export function SourceControlBranchContextRow({
   reviewControl?: React.ReactNode
   /** A paused rebase, merge, cherry-pick or revert; it replaces the HEAD row and status line. */
   operationRow?: React.ReactNode
+  /** The file list explains the failed compare, so the header doesn't repeat it. */
+  compareFailureShownBelow?: boolean
+  onChangeBaseRef?: () => void
   onRetry: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -87,6 +93,12 @@ export function SourceControlBranchContextRow({
   const loading = baseLabel != null && (!summary || summary.status === 'loading')
   const failed = baseLabel != null && summary != null && !loading && summary.status !== 'ready'
   const ready = baseLabel != null && summary?.status === 'ready'
+  const failureMessage = failed ? compareUnavailableMessage(summary, t) : null
+  const failureTitle =
+    failed && summary.status === 'error'
+      ? (summary.errorMessage ?? failureMessage ?? undefined)
+      : (failureMessage ?? undefined)
+  const offerChangeBaseRef = failed && compareNeedsOtherBase(summary) && onChangeBaseRef != null
 
   const statusLine = loading ? (
     // aria-busy stays on the compare row, never on the whole header.
@@ -100,17 +112,24 @@ export function SourceControlBranchContextRow({
         )}
       </span>
     </div>
-  ) : failed ? (
+  ) : failed && !compareFailureShownBelow ? (
     <div className="flex min-h-5 min-w-0 items-center gap-1.5">
-      <span className="min-w-0 flex-1 truncate" title={summary?.errorMessage ?? undefined}>
-        {summary?.errorMessage ??
-          t('auto.components.right.sidebar.SourceControl.715d229c86', 'Branch compare unavailable')}
+      <span className="min-w-0 flex-1 truncate" title={failureTitle}>
+        {failureMessage}
       </span>
-      <SourceControlHeaderIconButton
-        icon={RefreshCw}
-        label={t('auto.components.right.sidebar.SourceControl.286dbda4d6', 'Retry')}
-        onClick={onRetry}
-      />
+      {offerChangeBaseRef ? (
+        <SourceControlHeaderIconButton
+          icon={Settings2}
+          label={t('auto.components.right.sidebar.SourceControl.476b77745b', 'Change Base Ref')}
+          onClick={onChangeBaseRef}
+        />
+      ) : (
+        <SourceControlHeaderIconButton
+          icon={RefreshCw}
+          label={t('auto.components.right.sidebar.SourceControl.286dbda4d6', 'Retry')}
+          onClick={onRetry}
+        />
+      )}
     </div>
   ) : ready ? (
     <ReadyStatusLine
