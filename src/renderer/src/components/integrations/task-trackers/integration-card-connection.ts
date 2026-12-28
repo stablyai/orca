@@ -90,6 +90,7 @@ export function linearStatusWithAccess(
     viewer,
     workspaces: linearWorkspacesWith(previous.workspaces, workspace),
     selectedWorkspaceId: workspace.id,
-    activeWorkspaceId: workspace.id
+    activeWorkspaceId: workspace.id,
+    ...(workspace.viaClaude ? { connectionChoice: 'claude' } : {})
   }
 }

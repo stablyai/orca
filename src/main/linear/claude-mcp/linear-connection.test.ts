@@ -21,7 +21,8 @@ import {
 const account = vi.hoisted(() => ({
   hasKey: true,
   disconnect: vi.fn(),
-  getClients: vi.fn()
+  getClients: vi.fn(),
+  testConnection: vi.fn()
 }))
 vi.mock('../../credentials/orca-user-directory', async () => {
   const { mkdtempSync } = await import('node:fs')
@@ -82,15 +83,40 @@ beforeEach(async () => {
   })
   rmSync(file('linear-connection.json'), { force: true })
   await connectViaClaude()
+  // A Claude workspace is saved, but nothing is picked.
+  rmSync(file('linear-connection.json'), { force: true })
   account.hasKey = true
   claude.calls.mockClear()
 })
 
-it('keeps a key ahead of Claude until the user picks', async () => {
-  expect(await getStatus()).toMatchObject({ connectionChoice: null })
-  expect(await shown()).toEqual(['key-org'])
+it('uses only the key or sign-in until the user picks Claude', async () => {
+  account.getClients.mockResolvedValue([])
+  for (const hasKey of [true, false]) {
+    account.hasKey = hasKey
+    expect(await getStatus()).toMatchObject({ connected: hasKey, connectionChoice: null })
+    expect(await shown()).toEqual(hasKey ? ['key-org'] : [])
+    expect(await listTeams()).toEqual([])
+    expect(await updateIssue('issue-1', { priority: 1 })).toMatchObject({
+      error: 'Not connected to Linear'
+    })
+    await testConnection('key-org')
+    expect(account.testConnection).toHaveBeenLastCalledWith('key-org')
+    await disconnect('key-org')
+    expect(account.disconnect).toHaveBeenLastCalledWith('key-org')
+  }
+  expect(claude.calls).not.toHaveBeenCalled()
+  expect(await getStatus()).toMatchObject({ connected: false, connectionChoice: null })
+})
+
+it('picks Claude when the user connects through it', async () => {
   account.hasKey = false
+  await connectViaClaude()
+  expect(await getStatus()).toMatchObject({ connected: true, connectionChoice: 'claude' })
+  // A key that appears later does not take over.
+  account.hasKey = true
   expect(await shown()).toEqual(['claude-org'])
+  await disconnect('claude-org')
+  expect(await getStatus()).toMatchObject({ connected: false, connectionChoice: 'claude' })
 })
 
 it('uses only the picked connection, and never the other when it fails', async () => {
@@ -218,11 +244,13 @@ it('drops a check or read of Claude that is still running when its connection en
     await chooseConnection('claude')
     await connectViaClaude()
     claude.answer = () => new Promise(() => {})
+    claude.calls.mockClear()
     const list = listTeams()
     let started = (): void => {}
     claude.starting = new Promise((resolve) => (started = resolve))
     const connecting = connectViaClaude()
     const rejected = expect(list).rejects.toThrow('Not connected')
+    await vi.waitFor(() => expect(claude.calls).toHaveBeenCalledTimes(2))
     await end()
     started()
     expect(await connecting).toMatchObject({ ok: false })
@@ -240,11 +268,6 @@ it('leaves the last choice standing when changes overlap', async () => {
 })
 
 it('disconnects only the workspace it was asked to', async () => {
-  await disconnect('key-org')
-  expect(account.disconnect).toHaveBeenLastCalledWith('key-org')
-  account.hasKey = false
-  expect(await shown()).toEqual(['claude-org'])
-
   // The key's row was clicked just before another window picked Claude.
   await chooseConnection('claude')
   await disconnect('old-key-org')

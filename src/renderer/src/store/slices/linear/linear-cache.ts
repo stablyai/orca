@@ -157,10 +157,7 @@ export function linearWorkspacesWith(
   previous: readonly LinearWorkspace[] = [],
   added: LinearWorkspace
 ): LinearWorkspace[] {
-  return [
-    ...(added.viaClaude ? [] : previous.filter((item) => item.id !== added.id && !item.viaClaude)),
-    added
-  ]
+  return [...(added.viaClaude ? [] : previous.filter((item) => item.id !== added.id)), added]
 }
 
 function linearWorkspaceSignature(workspace: LinearWorkspace): string {

@@ -27339,7 +27339,8 @@
         "apiKeyScope": "Uses the API key or Linear sign-in saved in Orca.",
         "claudeWorks": "Connected to {{workspace}} through Claude Code.",
         "checkAgain": "Check again",
-        "claudeNotWorking": "Claude cannot reach Linear yet. Orca does not switch to a saved key by itself."
+        "claudeNotWorking": "Claude cannot reach Linear yet. Orca does not switch to a saved key by itself.",
+        "disconnect": "Disconnect"
       },
       "jira": {
         "disconnectFailed": "Couldn't disconnect Jira.",
@@ -30832,7 +30833,6 @@
         "issues_other": "Showing the first {{count}} issues. Search or open Linear for the full set."
       },
       "hostKeyStorage": "This key is stored on {{host}}.",
-      "claudeLabel": "Through Claude Code",
       "claudeConnecting": "Checking Claude Code...",
       "claudeConnect": "Use Claude Code’s connection",
       "claudeConnectHint": "Uses the Linear MCP server set up in Claude Code, so no API key is needed. You can read issues, projects and views, but not change them.",
@@ -30840,7 +30840,8 @@
       "changeConnection": "Change in Settings",
       "claudeNotConnected": "Claude is not connected to Linear",
       "restoredIssueFailed": "Couldn't open {{issue}}.",
-      "restoredIssueMissing": "The current Linear connection cannot find it."
+      "restoredIssueMissing": "The current Linear connection cannot find it.",
+      "cardMoveReadOnly": "Linear issue {{issue}} was not updated: the connection through Claude only reads."
     },
     "jira": {
       "hostTokenStorage": "This token is stored on {{host}}.",

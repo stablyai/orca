@@ -20,7 +20,6 @@ import {
 } from '../accounts/linear-connection-choice'
 import {
   claudeLinearAccess,
-  claudeLinearWorkspace,
   clearClaudeLinearChoice,
   readThroughClaude,
   saveClaudeLinearChoice,
@@ -29,36 +28,22 @@ import {
 } from './claude-linear-source'
 import { CLAUDE_LINEAR_VIEWER_ARGS, parseClaudeLinearViewer } from './claude-linear-output'
 
-// The connection the app shows: the one the user picked, else an API key or login, else Claude's workspace.
-
-const NOT_CONNECTED: LinearConnectionStatus = {
-  connected: false,
-  viewer: null,
-  workspaces: [],
-  activeWorkspaceId: null,
-  selectedWorkspaceId: null
-}
+// The connection the app shows: Claude's workspace once the user picked Claude, else an API key or login.
 
 export async function getStatus(): Promise<LinearConnectionStatus> {
-  const [connectionChoice, choice, workspace] = await Promise.all([
-    savedLinearConnectionChoice(),
-    linearConnectionChoice(),
-    claudeLinearWorkspace()
-  ])
-  const status = {
-    ...(choice === 'claude' ? NOT_CONNECTED : await account.getStatus()),
+  const connectionChoice = await savedLinearConnectionChoice()
+  if (connectionChoice !== 'claude' || isLinearAgentCall()) {
+    return { ...(await account.getStatus()), connectionChoice }
+  }
+  const workspace = await savedClaudeLinearWorkspace()
+  return {
+    connected: workspace !== null,
+    viewer: workspace,
+    workspaces: workspace ? [workspace] : [],
+    activeWorkspaceId: workspace?.id ?? null,
+    selectedWorkspaceId: workspace?.id ?? null,
     connectionChoice
   }
-  return workspace
-    ? {
-        ...status,
-        connected: true,
-        viewer: workspace,
-        workspaces: [workspace],
-        activeWorkspaceId: workspace.id,
-        selectedWorkspaceId: workspace.id
-      }
-    : status
 }
 
 const changes = new Map<'connection', Promise<void>>()
@@ -92,6 +77,7 @@ export async function refuseKeyUnderClaude(): Promise<{ ok: false; error: string
 const notConnected = (): { ok: false; error: string } =>
   taskProviderFailure('linear.notConnected', 'Not connected to Linear')
 
+/** Connecting is also picking Claude, so a saved workspace is never used without that pick. */
 export async function connectViaClaude(): ReturnType<typeof account.connect> {
   const connected = claudeLinearAccess()
   if ((await linearConnectionChoice()) === 'apiKey') {
@@ -108,6 +94,7 @@ export async function connectViaClaude(): ReturnType<typeof account.connect> {
     return await inTurn(async () => {
       throwIfSignalAborted(connected)
       await saveClaudeLinearChoice(workspace)
+      await saveLinearConnectionChoice('claude')
       return { ok: true, viewer: workspace, workspace }
     })
   } catch (error) {
@@ -121,15 +108,13 @@ export async function disconnect(workspaceId?: string): Promise<void> {
     return account.disconnect(workspaceId)
   }
   return inTurn(async () => {
-    const choice = await savedLinearConnectionChoice()
     const ofClaude =
-      choice !== 'apiKey' &&
+      (await savedLinearConnectionChoice()) === 'claude' &&
       (!workspaceId || workspaceId === (await savedClaudeLinearWorkspace())?.id)
     if (ofClaude) {
       await clearClaudeLinearChoice()
       await withdrawClaudeLinearAccess()
-    }
-    if (choice !== 'claude' || !ofClaude) {
+    } else {
       await account.disconnect(workspaceId)
     }
   })
@@ -147,9 +132,8 @@ export async function selectWorkspace(
 export async function testConnection(
   workspaceId?: string
 ): ReturnType<typeof account.testConnection> {
-  const [choice, workspace] = await Promise.all([linearConnectionChoice(), claudeLinearWorkspace()])
-  if (choice !== 'claude') {
-    return workspace ? connectViaClaude() : account.testConnection(workspaceId)
+  if ((await linearConnectionChoice()) !== 'claude') {
+    return account.testConnection(workspaceId)
   }
   // Settings tests on its own when it opens, so this must not connect or move to another workspace.
   try {

@@ -198,6 +198,7 @@ function LinearIntegrationCardView({
           key={hostKey}
           connection={connection}
           claudeCheck={claudeCheck}
+          onDisconnect={(workspaceId) => void handleDisconnect(workspaceId)}
         />
       )}
       {claudePicked ? null : connected ? (
@@ -220,9 +221,6 @@ function LinearIntegrationCardView({
                     <p className="wrap-anywhere text-xs text-muted-foreground">
                       {workspace.displayName}
                       {workspace.email ? ` · ${workspace.email}` : ''}
-                      {workspace.viaClaude
-                        ? ` · ${t('taskProviders.linear.claudeLabel', 'Through Claude Code')}`
-                        : ''}
                     </p>
                   </div>
                   <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">

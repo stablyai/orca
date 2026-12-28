@@ -64,15 +64,27 @@ export function useClaudeLinearCheck(connection: LinearCardConnection): ClaudeLi
     return () => void (tickets.current += 1)
   }, [picked, hostKey])
 
-  return picked ? { ...result, again: () => void run(connection.connectViaClaude) } : null
+  if (!picked) {
+    return null
+  }
+  const again = (): void => void run(connection.connectViaClaude)
+  return result.state === 'ok' && !status.workspaces?.length
+    ? {
+        state: 'error',
+        error: taskProviderErrorMessage({ errorCode: 'linear.notConnected' }),
+        again
+      }
+    : { ...result, again }
 }
 
 export function LinearConnectionChoiceSetting({
   connection,
-  claudeCheck
+  claudeCheck,
+  onDisconnect
 }: {
   connection: LinearCardConnection
   claudeCheck: ClaudeLinearCheck | null
+  onDisconnect: (workspaceId: string) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [saving, setSaving] = useState(false)
@@ -91,10 +103,10 @@ export function LinearConnectionChoiceSetting({
       </p>
     ) : null
   }
-  const shown = status.connectionChoice ?? linearStatusConnection(status)
+  const shown = linearStatusConnection(status)
   const disabled = saving || writeBlockedNote !== null
   const choose = async (choice: LinearConnectionChoice): Promise<void> => {
-    if (choice === status.connectionChoice) {
+    if (choice === shown) {
       return
     }
     setSaving(true)
@@ -194,6 +206,11 @@ export function LinearConnectionChoiceSetting({
           >
             {t('components.integrations.linear.checkAgain', 'Check again')}
           </Button>
+          {workspace ? (
+            <Button variant="outline" size="sm" onClick={() => onDisconnect(workspace.id)}>
+              {t('components.integrations.linear.disconnect', 'Disconnect')}
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </div>

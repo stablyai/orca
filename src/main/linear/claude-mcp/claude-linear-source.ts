@@ -19,8 +19,7 @@ import { taskProviderFailure } from '#shared/work-items/task-provider-failure'
 import { replaceCredentialMetadataFile } from '../../credentials/credential-file-io'
 import { ensureOrcaUserDir, orcaUserDir } from '../../credentials/orca-user-directory'
 import { normalizeWorkspace } from '../accounts/linear-workspace-record'
-import { getStatus } from '../accounts/linear-account-client'
-import { isLinearAgentCall, linearConnectionChoice } from '../accounts/linear-connection-choice'
+import { linearConnectionChoice } from '../accounts/linear-connection-choice'
 import type { LinearListFilter } from '../issues/linear-issue-listing'
 import {
   claudeLinearIssueFilter,
@@ -87,18 +86,6 @@ export async function withdrawClaudeLinearAccess(): Promise<void> {
   closeClaudeLinearSession()
 }
 
-/** The workspace read through Claude, or null for an agent, before the user opts in, or when a key or login is used. */
-export async function claudeLinearWorkspace(): Promise<LinearWorkspace | null> {
-  if (isLinearAgentCall()) {
-    return null
-  }
-  const choice = await linearConnectionChoice()
-  if (choice === 'apiKey' || (choice === null && (await getStatus()).connected)) {
-    return null
-  }
-  return savedClaudeLinearWorkspace()
-}
-
 export type ClaudeLinearScope = {
   workspaceId: LinearWorkspaceSelection | null | undefined
   signal?: AbortSignal
@@ -112,7 +99,8 @@ export async function readThroughClaude<T>(
 ): Promise<T> {
   const connected = claudeLinearAccess()
   const live = signal ? AbortSignal.any([signal, connected]) : connected
-  const workspace = await claudeLinearWorkspace()
+  const workspace =
+    (await linearConnectionChoice()) === 'claude' ? await savedClaudeLinearWorkspace() : null
   if (!workspace || (workspaceId && workspaceId !== 'all' && workspaceId !== workspace.id)) {
     return unused
   }
@@ -128,7 +116,7 @@ export async function readThroughClaude<T>(
 
 /** Why a change was refused when no key or login may send it. */
 export async function linearWriteUnavailable(): Promise<{ ok: false; error: string }> {
-  return (await linearConnectionChoice()) === 'claude' || (await claudeLinearWorkspace())
+  return (await linearConnectionChoice()) === 'claude'
     ? taskProviderFailure('linear.claudeReadOnly', CLAUDE_LINEAR_ERRORS['linear.claudeReadOnly'])
     : taskProviderFailure('linear.notConnected', 'Not connected to Linear')
 }
