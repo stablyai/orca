@@ -44,9 +44,9 @@ export async function setAgentHookRow(
     throw new Error('Invalid agent hook row')
   }
   const retry = (['saved', 'unsaved'] as const).find((name) => name === field(args, 'retry'))
-  const origin = (['master', 'surface'] as const).find((name) => name === field(args, 'origin'))
+  const origin = field(args, 'origin') === 'master' ? 'master' : undefined
   const edit = await saveAgentHookEdit(store, {}, { agents, enabled, origin, retry })
   const statuses = await edit.hookResult
-  // Read afterwards, so an install that a newer choice stopped is not a failure.
-  return failedAgentHooks(store.getSettings(), statuses, { enabled, origin })
+  // A newer choice can supersede this removal.
+  return failedAgentHooks(store.getSettings(), statuses, { enabled })
 }

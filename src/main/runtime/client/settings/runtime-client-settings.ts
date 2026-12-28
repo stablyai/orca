@@ -21,7 +21,6 @@ import { normalizeDefaultWorktreeHostId } from '../../../../shared/execution-hos
 import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { projectChatPreferences } from '../../agent-session/launch/runtime-native-chat-preference-events'
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
-import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import {
   agentLaunchSettingsMutationUpdates,
   projectAgentLaunchSettings,
@@ -143,9 +142,7 @@ export class RuntimeClientSettingsController {
       const saved = await hooks.saveAgentHookEdit(this.store, patch)
       hookReconcile.trackHookSetting(saved.before, saved.result, updates)
       beforeSettings = saved.before
-      if (!hookReconcile.isModeOnlyHookEdit(updates)) {
-        await saved.hookResult
-      }
+      await saved.hookResult
     } else {
       this.store.updateSettings(patch, { notifyListeners: true })
     }
@@ -159,7 +156,7 @@ export class RuntimeClientSettingsController {
     }
     const reconcile = hookReconcile.settingsUpdateHookReconcile(beforeSettings, settings, updates)
     if (reconcile) {
-      await this.reconcileManagedAgentHooks({ hermesOnly: reconcile === 'hermes', heldProof })
+      await this.reconcileManagedAgentHooks(heldProof)
     }
     return projectRuntimeClientSettingsUpdateReply(this.get(), updates)
   }
@@ -195,8 +192,7 @@ export class RuntimeClientSettingsController {
           settings: projectAgentLaunchSettings(applied, process.platform),
           reconcileHooks:
             updates.disabledTuiAgents !== undefined &&
-            !haveSameDisabledTuiAgents(before.disabledTuiAgents, applied.disabledTuiAgents),
-          reconcileHermesHooks: hermesLaunchNeedsPlugin(before, applied)
+            !haveSameDisabledTuiAgents(before.disabledTuiAgents, applied.disabledTuiAgents)
         },
         writtenHostIds: [],
         rollback: () => {
@@ -212,16 +208,15 @@ export class RuntimeClientSettingsController {
         }
       }
     })
-    if (committed.reconcileHooks || committed.reconcileHermesHooks) {
-      void this.reconcileManagedAgentHooks({
-        hermesOnly: !committed.reconcileHooks,
-        heldProof: heldProof ?? hookReconcile.pendingBirthProof()
-      }).catch((error) => {
-        console.error(
-          '[agent-hooks] Failed to reconcile managed hooks after saving launch settings:',
-          error
-        )
-      })
+    if (committed.reconcileHooks) {
+      void this.reconcileManagedAgentHooks(heldProof ?? hookReconcile.pendingBirthProof()).catch(
+        (error) => {
+          console.error(
+            '[agent-hooks] Failed to reconcile managed hooks after saving launch settings:',
+            error
+          )
+        }
+      )
     }
     return committed.settings
   }
@@ -269,18 +264,11 @@ export class RuntimeClientSettingsController {
     }
   }
 
-  /** `hermesOnly` leaves other agents alone; a full reconcile queued after it covers Hermes too. */
-  private reconcileManagedAgentHooks({
-    hermesOnly = false,
-    heldProof = hookReconcile.pendingBirthProof()
-  }: { hermesOnly?: boolean; heldProof?: Promise<void> | null } = {}): Promise<void> {
-    const generation = hermesOnly ? this.reconciliationGeneration : ++this.reconciliationGeneration
+  private reconcileManagedAgentHooks(heldProof: Promise<void> | null): Promise<void> {
+    const generation = ++this.reconciliationGeneration
     const run = () =>
       hookReconcile.runManagedHookReconcile({
-        owner: this,
         store: this.store,
-        hermesOnly,
-        heldProof,
         isCurrent: () => generation === this.reconciliationGeneration
       })
     const reconciliation = this.reconciliationTail.then(() =>

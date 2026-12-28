@@ -180,6 +180,13 @@ export function acpStructuredLaunchPart(
       deps.resolveLaunchArgs,
       cwd
     )
+    if (!kept && !basis.toolFree && spec.sharedToolProcess?.prepareSessionEnv) {
+      await spec.sharedToolProcess.prepareSessionEnv({
+        env,
+        agentVersion: launchedVersion,
+        canPrepare: () => basis.canPrepareSharedTools?.(spec.agent) === true
+      })
+    }
     const inherited = deps.inheritedEnv ?? process.env
     const skill = await skillRoots.loadAcpSkillRoots(spec, deps, {
       sessionId: identity.sessionId,

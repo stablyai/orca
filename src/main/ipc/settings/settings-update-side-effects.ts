@@ -1,4 +1,3 @@
-import { app } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { setMainUiLanguage } from '../../i18n/main-i18n'
@@ -22,13 +21,6 @@ import {
   trackDashboardAndAccountSwitchingUpdate
 } from './shared-settings-side-effects'
 import { haveSameDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
-import {
-  claimHeldHermesRepair,
-  releaseHeldHermesRepair,
-  hermesSettingsNamedProfile,
-  hermesLaunchNeedsPlugin,
-  hermesSettingsHome
-} from '../../hermes/hermes-arguments-profile'
 
 // Electron menus do not react to settings; rebuild appearance checkboxes after writes.
 const APPEARANCE_MENU_KEYS: readonly (keyof GlobalSettings)[] = [
@@ -37,23 +29,6 @@ const APPEARANCE_MENU_KEYS: readonly (keyof GlobalSettings)[] = [
   'showMobileButton',
   'showTitlebarAppName'
 ]
-
-function hermesRepairCurrent(
-  before: GlobalSettings,
-  result: GlobalSettings,
-  latest: GlobalSettings
-): boolean {
-  if (!isAgentStatusHooksEnabledForAgent(latest, 'hermes')) {
-    return false
-  }
-  const home = hermesSettingsHome(latest, '')
-  const profile = hermesSettingsNamedProfile(latest)
-  return (
-    home === hermesSettingsHome(result, '') &&
-    (profile === hermesSettingsNamedProfile(result) ||
-      (profile === null && hermesSettingsHome(before, '') !== home))
-  )
-}
 
 export async function applySettingsUpdateSideEffects(args: {
   store: Store
@@ -88,14 +63,13 @@ export async function applySettingsUpdateSideEffects(args: {
     }
   }
   const hookSettingChanged = needsFullHookReconcile(before, result, sanitizedArgs)
-  const hermesOnly = !hookSettingChanged && hermesLaunchNeedsPlugin(before, result)
   const agentViewRelevant =
     hookSettingChanged ||
     'claudeSubagentNavigationEnabled' in sanitizedArgs ||
     before.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR !==
       result.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
   const birthProof = args.heldProof ?? pendingAgentHookBirthProof()
-  if (birthProof && (agentViewRelevant || hermesOnly)) {
+  if (birthProof && agentViewRelevant) {
     await birthProof
   }
   const admitted = result.agentHookAdmission?.version === 3
@@ -119,35 +93,14 @@ export async function applySettingsUpdateSideEffects(args: {
   const hookDirectionCurrent =
     !birthProof ||
     (latestSettings.agentStatusHooksEnabled === result.agentStatusHooksEnabled &&
-      haveSameDisabledTuiAgents(result.disabledTuiAgents, latestSettings.disabledTuiAgents) &&
-      (!hermesOnly ||
-        (hermesRepairCurrent(before, result, latestSettings) &&
-          (!quittingAfterProof || latestSettings.agentStatusHooksEnabled === false) &&
-          claimHeldHermesRepair(birthProof, store, latestSettings))))
-  if (!args.managedHooksDispatched && (hookSettingChanged || hermesOnly) && hookDirectionCurrent) {
+      haveSameDisabledTuiAgents(result.disabledTuiAgents, latestSettings.disabledTuiAgents))
+  if (!args.managedHooksDispatched && hookSettingChanged && hookDirectionCurrent) {
     try {
-      const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
-        await Promise.all([
-          import('../../agent-hooks/installation/managed-agent-hook-controls'),
-          import('../../agent-hooks/installation/install-telemetry')
-        ])
-      const statuses = await applyAgentStatusHooksEnabled(
-        latestSettings.agentStatusHooksEnabled,
-        latestSettings,
-        {
-          agents: hermesOnly ? ['hermes'] : undefined,
-          cleanupOnly: quittingAfterProof,
-          userInitiated: true,
-          shouldHydrateShellPath: app.isPackaged,
-          onInstallError: recordManagedHookInstallFailure,
-          shouldContinue: (agent) =>
-            ((!birthProof && !admitted) || quittingAfterProof || !isHookStartupQuitting(store)) &&
-            isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
-        }
-      )
-      if (birthProof && hermesOnly) {
-        releaseHeldHermesRepair(birthProof, store, statuses)
-      }
+      const { applyAgentStatusHooksEnabled } =
+        await import('../../agent-hooks/installation/managed-agent-hook-controls')
+      await applyAgentStatusHooksEnabled(latestSettings.agentStatusHooksEnabled, latestSettings, {
+        shouldContinue: (agent) => isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
+      })
     } catch (error) {
       console.warn('[settings] failed to reconcile managed agent hooks:', error)
     }

@@ -21,9 +21,9 @@ export class HookServerRuntimeEnv {
     }
   ) {}
 
-  buildPtyEnv(awaitingHookDecision = false): Record<string, string> {
+  buildPtyEnv(): Record<string, string> {
     const { port, token, env: hookEnv } = this.host.transport()
-    if ((!this.host.statusHooksEnabled() && !awaitingHookDecision) || port <= 0 || !token) {
+    if (!this.host.statusHooksEnabled() || port <= 0 || !token) {
       return {}
     }
     const env: Record<string, string> = {

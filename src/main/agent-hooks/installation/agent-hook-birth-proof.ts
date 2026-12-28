@@ -83,12 +83,7 @@ export function loadAgentHookEdit(
 }
 
 export function editsAgentHooks(edit: object): boolean {
-  return (
-    'agentStatusHooksEnabled' in edit ||
-    'disabledTuiAgents' in edit ||
-    'nativeChatProviders' in edit ||
-    'agentDefaultSurface' in edit
-  )
+  return 'agentStatusHooksEnabled' in edit || 'disabledTuiAgents' in edit
 }
 
 function setupClosed(store: BirthProofStore): boolean {

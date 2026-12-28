@@ -187,13 +187,10 @@ export function ensureMuseManagedHooksForConfigHome(configHome: string): AgentHo
   return museHookService.ensureInstalledForConfigHome(configHome)
 }
 
-export function selectedInstallers(options: {
-  agents?: readonly AgentHookTarget[]
-}): readonly ManagedAgentHookInstaller[] {
-  if (!options.agents) {
-    return MANAGED_AGENT_HOOK_INSTALLERS
-  }
-  const allowed = new Set(options.agents)
+export function selectedInstallers(
+  agents: readonly AgentHookTarget[]
+): readonly ManagedAgentHookInstaller[] {
+  const allowed = new Set(agents)
   return MANAGED_AGENT_HOOK_INSTALLERS.filter(([agent]) => allowed.has(agent))
 }
 

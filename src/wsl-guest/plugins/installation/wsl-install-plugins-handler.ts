@@ -211,7 +211,7 @@ export function createInstallPluginsHandler(
     const promptConfigDirs = [opencodeDir, opencode2Dir].filter(
       (dir): dir is string => typeof dir === 'string'
     )
-    if (promptConfigDirs.length === 0) {
+    if (startupPrompt !== '' && promptConfigDirs.length === 0) {
       promptConfigDirs.push(
         resolveOpenCodeSourceConfigDir(
           Object.fromEntries(
@@ -226,13 +226,15 @@ export function createInstallPluginsHandler(
     const promptInstallResults = promptConfigDirs.map((dir) =>
       pluginOverlay.installOpenCodeStartupPromptPlugin(env, dir)
     )
-    const startupPromptInstalled = promptInstallResults.every(Boolean)
-    const claude = isGuestClaudeSideloadRefused(env)
-      ? null
-      : pluginOverlay.claudeAgentView.materialize(
-          env[WSL_HOOK_RELAY_INSTANCE_ENV] ?? 'wsl-claude',
-          env.CLAUDE_CONFIG_DIR
-        )
+    const startupPromptInstalled = startupPrompt !== '' && promptInstallResults.every(Boolean)
+    // An empty source removes Agent View. Other agents omit the field and must leave Claude alone.
+    const claude =
+      typeof claudeAgentView !== 'string' || isGuestClaudeSideloadRefused(env)
+        ? null
+        : pluginOverlay.claudeAgentView.materialize(
+            env[WSL_HOOK_RELAY_INSTANCE_ENV] ?? 'wsl-claude',
+            env.CLAUDE_CONFIG_DIR
+          )
     return {
       installed: {
         opencodeStartupPrompt: startupPromptInstalled,

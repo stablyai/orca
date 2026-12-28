@@ -24,8 +24,8 @@ it.each([100, 1000])(
     } satisfies NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
     expect(isAgentStatusHooksEnabledForAgent(settings, 'opencode')).toBe(false)
     expect(isAgentStatusHooksEnabledForAgent(settings, 'opencode2')).toBe(false)
-    expect(await installManagedAgentHooks(settings)).toEqual([])
-    expect(await installManagedAgentHooks(settings)).toEqual([])
+    expect(await installManagedAgentHooks(settings, { agents: ['kimi'] })).toEqual([])
+    expect(await installManagedAgentHooks(settings, { agents: ['kimi'] })).toEqual([])
     expect(reads).toBe(size)
   }
 )

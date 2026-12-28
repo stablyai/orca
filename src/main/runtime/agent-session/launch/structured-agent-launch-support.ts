@@ -46,7 +46,7 @@ export type LaunchEnvironmentSettings = Pick<
   | 'httpProxyUrl'
   | 'httpProxyBypassRules'
 > &
-  Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'antigravityChatAuth'>> &
+  StructuredAgentCommandSettings &
   AgentLaunchProfileSettings
 
 /** What the check reads from the runtime asking it. */

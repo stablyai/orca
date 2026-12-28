@@ -33,7 +33,7 @@ export function stopOrcadAgentListeners(server: AgentHookServer): void {
 }
 
 /**
- * Reconcile hooks at startup as well as setting changes so newly managed hosts report status immediately.
+ * Refresh existing scripts here. Each agent installs its hooks at terminal launch.
  * Call `readinessPublished` once readiness is out; work held off the ready path starts then.
  */
 export function startOrcadManagedAgentHooks(
@@ -67,8 +67,7 @@ export function startOrcadManagedAgentHooks(
   void adoptLoginShellAgentHomes().then(() =>
     reconcileStartupManagedAgentHooks({
       getSettings,
-      isQuitting: () => stopping,
-      shouldHydrateShellPath
+      isQuitting: () => stopping
     })
   )
   // Grok's, Cursor's and Droid's own MCP files follow this host's list.

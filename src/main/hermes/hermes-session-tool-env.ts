@@ -4,15 +4,30 @@ import { randomBytes } from 'node:crypto'
 import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
+  PrepareSharedToolProcessSessionEnv,
   PublishSharedToolProcessSessionEnv,
   SharedToolProcessSessionEnvGap
 } from '../runtime/agent-session/environment/shared-tool-process-session-env'
 import { resolveHermesActiveProfileHome } from './hermes-default-home'
 import {
   ensureHermesGatewayPluginCurrent,
+  readManagedPluginInit,
   HERMES_SESSION_ENV_MINIMUM
 } from './hermes-gateway-plugin-currency'
-import { getConfigEnablement, parseHermesConfig } from './hermes-config-yaml'
+import {
+  getConfigEnablement,
+  parseHermesConfig,
+  enablePlugin,
+  updateConfigContent
+} from './hermes-config-yaml'
+import {
+  getConfigPath,
+  getPluginDir,
+  getPluginFilesState,
+  readConfigFile,
+  writeConfigFile,
+  writePluginFiles
+} from './hermes-home-filesystem'
 import { inSessionFileTurn } from './hermes-session-file-queue'
 import { SHARED_TOOL_PROCESS_BOT_FIELD } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
@@ -20,6 +35,8 @@ import { AgentSessionAcquisitionRefusal } from '../native-chat/agent-session-wir
 import { AgentCliInstallationError } from '../native-chat/agent-launch/agent-cli-installation-error'
 import {
   HERMES_PLUGIN_NAME,
+  HERMES_CHAT_PLUGIN_NAME,
+  type HermesPlugin,
   HERMES_SESSION_ENV_DIR,
   HERMES_SESSION_ID_PATTERN
 } from './hermes-managed-plugin-source'
@@ -39,17 +56,17 @@ export const publishHermesSessionToolEnv: PublishSharedToolProcessSessionEnv = a
   }
   const home = await chatProfileHome(env)
   // Without Orca's plugin loaded in this profile nothing reads the file; its tools keep no identity.
-  const installed = home !== null && (await pluginEnabled(home))
+  const plugin = home && (await enabledPlugin(home))
   if (mustReach) {
-    assertBotToolsCanBeReached(installed, agentVersion)
+    assertBotToolsCanBeReached(!!plugin, agentVersion)
   }
-  if (!installed || !home) {
+  if (!plugin || !home) {
     return async () => undefined
   }
   // Every chat heals a gateway that predates this build's plugin; only a bot's refuses to run without
   // it. A Hermes with no per-session env can't load it, so its chats never send a reload.
   const gateway = hasSessionEnv(agentVersion)
-    ? await ensureHermesGatewayPluginCurrent(home)
+    ? await ensureHermesGatewayPluginCurrent(home, plugin)
     : 'stale'
   if (mustReach && gateway !== 'current') {
     throw new AgentSessionAcquisitionRefusal(`${GATEWAY_OUTDATED}.`, 'botToolsGatewayOutdated')
@@ -81,16 +98,29 @@ export const publishHermesSessionToolEnv: PublishSharedToolProcessSessionEnv = a
 /** What keeps a Hermes chat launched with `env` from running Orca commands as itself, or null. */
 export const hermesSessionEnvGap: SharedToolProcessSessionEnvGap = async ({
   env,
-  agentVersion
+  agentVersion,
+  canPrepare
 }) => {
   if (!hasSessionEnv(agentVersion)) {
     return `Hermes ${agentVersion} can't give each chat's tools their own environment (${HERMES_SESSION_ENV_MINIMUM} or newer can)`
   }
   const home = await chatProfileHome(env)
-  if (home === null || !(await pluginEnabled(home))) {
-    return "Orca's agent status hooks for Hermes are off in the Hermes profile its chats run in"
+  const plugin = home && (await enabledPlugin(home))
+  if (!home || !plugin) {
+    if (home && canPrepare) {
+      try {
+        if (chatPluginPlan(home)) {
+          return null
+        }
+      } catch {
+        // An unreadable profile cannot supply Chat identity.
+      }
+    }
+    return 'Orca cannot set up tools for this Hermes profile. Check its plugins and the Hermes setting in Settings → Agents'
   }
-  return (await ensureHermesGatewayPluginCurrent(home)) === 'stale' ? GATEWAY_OUTDATED : null
+  return (await ensureHermesGatewayPluginCurrent(home, plugin)) === 'stale'
+    ? GATEWAY_OUTDATED
+    : null
 }
 
 /** The launch pins HERMES_HOME; a chat on the root follows its active profile, as Hermes does. */
@@ -118,7 +148,7 @@ async function writeStaged(file: string, values: Readonly<Record<string, string 
 function assertBotToolsCanBeReached(installed: boolean, version: string | undefined): void {
   if (!installed) {
     throw new AgentSessionAcquisitionRefusal(
-      "Hermes bots need Orca's agent status hooks for Hermes.",
+      'Enable agent status hooks for Hermes and check the bot’s profile allows Orca’s plugin.',
       'botToolsNeedStatusHooks'
     )
   }
@@ -130,19 +160,83 @@ function assertBotToolsCanBeReached(installed: boolean, version: string | undefi
   }
 }
 
-/** The plugin's files are there and the profile's config.yaml loads it (a disable unloads it). */
-async function pluginEnabled(home: string): Promise<boolean> {
-  const pluginDir = join(home, 'plugins', HERMES_PLUGIN_NAME)
-  const [files, config] = await Promise.all([
-    access(join(pluginDir, '__init__.py')).then(
-      () => true,
-      () => false
-    ),
-    readFile(join(home, 'config.yaml'), 'utf-8').catch(() => null)
-  ])
+async function enabledPlugin(home: string): Promise<HermesPlugin | null> {
+  const config = await readFile(join(home, 'config.yaml'), 'utf-8').catch(() => null)
   const parsed = parseHermesConfig(config)
-  const enablement = parsed.ok ? getConfigEnablement(parsed.config) : null
-  return files && enablement !== null && enablement.enabled && !enablement.disabled
+  if (!parsed.ok) {
+    return null
+  }
+  for (const plugin of [HERMES_PLUGIN_NAME, HERMES_CHAT_PLUGIN_NAME] as const) {
+    const { enabled, disabled } = getConfigEnablement(parsed.config, plugin)
+    if (disabled) {
+      return null
+    }
+    if (enabled) {
+      if (plugin === HERMES_CHAT_PLUGIN_NAME) {
+        return (await readManagedPluginInit(home, plugin)) ? plugin : null
+      }
+      return access(join(getPluginDir(home, plugin), '__init__.py')).then(
+        () => plugin,
+        () => null
+      )
+    }
+  }
+  return null
+}
+
+// Never replace a user plugin, override a disable or repair terminal status from Chat.
+function chatPluginPlan(home: string) {
+  const configPath = getConfigPath(home)
+  const parsed = readConfigFile(configPath)
+  if (!parsed.ok) {
+    return null
+  }
+  const status = getConfigEnablement(parsed.config)
+  const chat = getConfigEnablement(parsed.config, HERMES_CHAT_PLUGIN_NAME)
+  if (
+    (parsed.config.plugins != null && status.detail !== null) ||
+    status.enabled ||
+    status.disabled ||
+    chat.disabled ||
+    getPluginFilesState(getPluginDir(home)).present
+  ) {
+    return null
+  }
+  const dir = getPluginDir(home, HERMES_CHAT_PLUGIN_NAME)
+  const files = getPluginFilesState(dir)
+  if (files.unmanaged || files.error || (files.managed && !chat.enabled)) {
+    return null
+  }
+  const next = updateConfigContent(parsed.content, (config) =>
+    enablePlugin(config, HERMES_CHAT_PLUGIN_NAME)
+  )
+  return next.content === null
+    ? null
+    : { dir, configPath, before: parsed.content, after: next.content }
+}
+
+export const prepareHermesChatTools: PrepareSharedToolProcessSessionEnv = async ({
+  env,
+  agentVersion,
+  canPrepare
+}) => {
+  if (!hasSessionEnv(agentVersion ?? undefined) || !canPrepare()) {
+    return
+  }
+  try {
+    const home = await chatProfileHome(env)
+    if (!home || (await enabledPlugin(home)) || !canPrepare()) {
+      return
+    }
+    const plan = chatPluginPlan(home)
+    if (plan) {
+      writePluginFiles(plan.dir, HERMES_CHAT_PLUGIN_NAME)
+      writeConfigFile(plan.configPath, plan.before, plan.after)
+    }
+  } catch (error) {
+    // A bot still requires the running gateway's proof before any of its tools can run.
+    console.warn('[hermes] could not prepare chat tools:', error)
+  }
 }
 
 /** Each file's latest publication; files are written and removed only in this process. */

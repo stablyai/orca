@@ -1,4 +1,4 @@
-// Perf contract (#56053): switch-on action trace (~1,900 workspaces) showed scheduleCodexHookReconcile ->
+// Perf contract (#56053): switch-on action trace (~1,900 workspaces) showed reconcileCodexHooksForLaunch ->
 // reconcilePass reading and parsing ~/.codex/config.toml on every new terminal (~19-20 ms of main).
 // Guards the settled-home skip and single-snapshot TOML scan so repeat terminals do 0 parses while
 // external edits still trigger repair.
@@ -65,7 +65,7 @@ vi.mock('../../trust/toml/config-toml-hook-trust-blocks', async (importOriginal)
 
 import {
   _internals as reconcileInternals,
-  scheduleCodexHookReconcile,
+  reconcileCodexHooksForLaunch,
   startCodexHooks
 } from './codex-hook-reconcile'
 
@@ -103,8 +103,8 @@ afterEach(() => {
   rmSync(rootDir, { recursive: true, force: true })
 })
 
-describe('codex real-home hook reconciliation per new terminal', () => {
-  it('parses config.toml at startup and after external edits, not on every new terminal', async () => {
+describe('codex real-home hook reconciliation per Codex terminal', () => {
+  it('parses config.toml on the first Codex launch and after external edits, not on every new terminal', async () => {
     const tomlPath = join(rootDir, '.codex', 'config.toml')
     writeFileSync(tomlPath, buildLargeConfigToml(1900), 'utf-8')
 
@@ -114,23 +114,24 @@ describe('codex real-home hook reconciliation per new terminal', () => {
       isEnabled: () => true,
       resolveLaunchHome: () => null
     })
+    await reconcileCodexHooksForLaunch()
     await reconcileInternals.settledForTesting()
 
     // Initial install scans during check, missing-approval check, upsert, post-write stale check, and verification pass.
-    const scansAfterStartupInstall = scanHookTrustBlocksSpy.mock.calls.length
-    expect(scansAfterStartupInstall).toBe(5)
+    const scansAfterFirstLaunch = scanHookTrustBlocksSpy.mock.calls.length
+    expect(scansAfterFirstLaunch).toBe(5)
     expect(readFileSync(tomlPath, 'utf-8')).toContain(testState.hashes.stop)
 
     // Opening 20 new terminals with unchanged files must perform 0 additional TOML scans.
     for (let i = 0; i < 20; i += 1) {
-      scheduleCodexHookReconcile()
+      await reconcileCodexHooksForLaunch()
       await reconcileInternals.settledForTesting()
     }
     expect(scanHookTrustBlocksSpy).toHaveBeenCalledTimes(5)
 
     // External user edit removing the installed approvals triggers one repair + verification pass.
     writeFileSync(tomlPath, buildLargeConfigToml(1900), 'utf-8')
-    scheduleCodexHookReconcile()
+    await reconcileCodexHooksForLaunch()
     await reconcileInternals.settledForTesting()
 
     expect(readFileSync(tomlPath, 'utf-8')).toContain(testState.hashes.stop)
@@ -138,7 +139,7 @@ describe('codex real-home hook reconciliation per new terminal', () => {
 
     // Subsequent 10 new terminals after repair again perform 0 additional TOML scans.
     for (let i = 0; i < 10; i += 1) {
-      scheduleCodexHookReconcile()
+      await reconcileCodexHooksForLaunch()
       await reconcileInternals.settledForTesting()
     }
     expect(scanHookTrustBlocksSpy).toHaveBeenCalledTimes(10)
@@ -154,6 +155,7 @@ describe('codex real-home hook reconciliation per new terminal', () => {
       isEnabled: () => true,
       resolveLaunchHome: () => null
     })
+    await reconcileCodexHooksForLaunch()
     await reconcileInternals.settledForTesting()
 
     // Simulate a returning app launch against the already-installed files by advancing mtime.
@@ -161,12 +163,12 @@ describe('codex real-home hook reconciliation per new terminal', () => {
     utimesSync(tomlPath, future, future)
     scanHookTrustBlocksSpy.mockClear()
 
-    scheduleCodexHookReconcile()
+    await reconcileCodexHooksForLaunch()
     await reconcileInternals.settledForTesting()
     expect(scanHookTrustBlocksSpy).toHaveBeenCalledTimes(1)
 
     for (let i = 0; i < 20; i += 1) {
-      scheduleCodexHookReconcile()
+      await reconcileCodexHooksForLaunch()
       await reconcileInternals.settledForTesting()
     }
     expect(scanHookTrustBlocksSpy).toHaveBeenCalledTimes(1)

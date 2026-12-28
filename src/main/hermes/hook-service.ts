@@ -1,5 +1,6 @@
-import { rmSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { existsSync, rmdirSync, rmSync } from 'node:fs'
+import { errorStatus } from '../agent-hooks/installation/managed-agent-hook-status-report'
+import { dirname, join, resolve } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 
 import type {
@@ -9,11 +10,14 @@ import type {
 
 import {
   type HermesConfig,
+  disablePlugin,
+  updateConfigContent,
   getConfigEnablement,
   installOrcaStatusContent,
   refreshProfileOrcaStatusContent,
   removeOrcaStatusContent
 } from './hermes-config-yaml'
+import { HERMES_CHAT_PLUGIN_NAME } from './hermes-managed-plugin-source'
 import { getHermesHome, resolveHermesActiveProfileHome } from './hermes-default-home'
 import { hermesSettingsHome, hermesSettingsProfileHome } from './hermes-arguments-profile'
 import { ensureHermesGatewayPluginCurrent } from './hermes-gateway-plugin-currency'
@@ -80,36 +84,103 @@ function hermesHomesForSettings(
   }
 }
 
-// Why: each named profile loads plugins and client_env_passthrough from its own home, so a copy there must track Orca's.
-// A failed write must not leave orca-status enabled without its plugin: install writes the plugin
-// before the config, remove takes it out after.
-function updateManagedProfiles(
-  homes: HermesHomes,
-  update: (content: string | null, wanted: boolean) => { content: string | null },
-  plugin: { beforeConfig?: (pluginDir: string) => void; afterConfig?: (pluginDir: string) => void },
-  wanted: ReadonlySet<string> = new Set()
-): void {
-  for (const home of listManagedProfileHomes(homes.roots, wanted)) {
-    // The process's own home takes the full install, not a profile refresh.
-    if (resolve(home) === resolve(homes.processHome)) {
+async function launchHomes(homes: HermesHomes, settings: AgentLaunchProfileSettings) {
+  const launched = await Promise.all([
+    ...[...new Set([homes.processHome, homes.launchHome])].map(resolveHermesActiveProfileHome),
+    hermesSettingsProfileHome(hermesProfileRoot(homes.launchHome), settings)
+  ])
+  return new Set(launched.flatMap((home) => (home ? [home] : [])))
+}
+
+// A profile change can redirect a launch without touching the root config or Orca settings.
+export async function hermesLaunchHookFiles(
+  settings: AgentLaunchProfileSettings
+): Promise<string[]> {
+  const homes = hermesHomesForSettings(settings, getHermesHome())
+  const selected = await launchHomes(homes, settings)
+  selected.add(homes.processHome)
+  return [...selected].flatMap((home) => {
+    const dir = getPluginDir(home)
+    return [getConfigPath(home), join(dir, 'plugin.yaml'), join(dir, '__init__.py')]
+  })
+}
+
+function removePluginFiles(dir: string): void {
+  const files = getPluginFilesState(dir)
+  if (!files.managed) {
+    return
+  }
+  for (const file of files.contents.keys()) {
+    rmSync(file, { force: true })
+  }
+  try {
+    rmdirSync(dir)
+  } catch {
+    // Leave any user files and Python caches in place.
+  }
+}
+
+// A terminal plugin also provides Chat identity. Switch providers in one config edit.
+function commitPluginChange(configPath: string, before: string | null, next: string): void {
+  const dir = getPluginDir(dirname(configPath), HERMES_CHAT_PLUGIN_NAME)
+  const session = getPluginFilesState(dir)
+  if (session.managed) {
+    const edit = updateConfigContent(next, (config) =>
+      disablePlugin(config, HERMES_CHAT_PLUGIN_NAME)
+    )
+    if (edit.content === null) {
+      throw new Error(edit.detail ?? 'Could not replace the Hermes Chat plugin')
+    }
+    next = edit.content
+  }
+  writeConfigFile(configPath, before, next)
+  if (session.managed) {
+    removePluginFiles(dir)
+  }
+}
+
+function installLaunchedProfiles(homes: HermesHomes, launched: ReadonlySet<string>): void {
+  for (const home of launched) {
+    // Never create a missing HERMES_HOME just because the launch env pins it.
+    if (resolve(home) === resolve(homes.processHome) || !existsSync(home)) {
       continue
     }
     try {
       const configPath = getConfigPath(home)
       const parsed = readConfigFile(configPath)
-      const next = parsed.ok ? update(parsed.content, wanted.has(home)) : { content: null }
-      if (!parsed.ok || next.content === null) {
+      if (!parsed.ok) {
         continue
       }
-      const pluginDir = getPluginDir(home)
-      plugin.beforeConfig?.(pluginDir)
-      if (next.content !== parsed.content) {
-        writeConfigFile(configPath, next.content)
+      const next = refreshProfileOrcaStatusContent(parsed.content, true)
+      if (next.content === null) {
+        continue
       }
-      plugin.afterConfig?.(pluginDir)
+      writePluginFiles(getPluginDir(home))
+      commitPluginChange(configPath, parsed.content, next.content)
+      reloadStaleGateway(home)
     } catch (error) {
       console.warn(`[hermes] skipped profile ${home}:`, error)
     }
+  }
+}
+
+function removeProfilePlugins(home: string): void {
+  const configPath = getConfigPath(home)
+  const parsed = readConfigFile(configPath)
+  if (!parsed.ok) {
+    throw new Error(`Could not parse Hermes config.yaml: ${parsed.detail}`)
+  }
+  const status = getPluginFilesState(getPluginDir(home))
+  // Chat alone never adds terminal passthrough names.
+  const next: ReturnType<typeof removeOrcaStatusContent> = status.managed
+    ? removeOrcaStatusContent(parsed.content)
+    : { content: parsed.content ?? '' }
+  if (next.content === null) {
+    throw new Error(`Could not update Hermes config.yaml: ${next.detail ?? 'unknown error'}`)
+  }
+  commitPluginChange(configPath, parsed.content, next.content)
+  if (status.managed) {
+    removePluginFiles(getPluginDir(home))
   }
 }
 
@@ -145,11 +216,7 @@ export class HermesHookService {
   async install(options?: ManagedAgentHookInstallOptions): Promise<AgentHookInstallStatus> {
     const settings = options?.launchSettings ?? {}
     const homes = hermesHomesForSettings(settings, getHermesHome())
-    // A launch runs its home's sticky profile, or the live one its Arguments select.
-    const launchedHomes = await Promise.all([
-      ...[...new Set([homes.processHome, homes.launchHome])].map(resolveHermesActiveProfileHome),
-      hermesSettingsProfileHome(hermesProfileRoot(homes.launchHome), settings)
-    ])
+    const launchedHomes = await launchHomes(homes, settings)
     // A disable that removed the hooks during the await must not be undone by this write.
     if (options?.shouldContinue?.() === false) {
       return this.getStatus()
@@ -192,20 +259,9 @@ export class HermesHookService {
       }
     }
     writePluginFiles()
-    if (next.content !== parsed.content) {
-      writeConfigFile(configPath, next.content)
-    }
+    commitPluginChange(configPath, parsed.content, next.content)
     reloadStaleGateway(dirname(configPath))
-    // A root's chats and bots run its active profile, which loads only its own plugins.
-    updateManagedProfiles(
-      homes,
-      refreshProfileOrcaStatusContent,
-      {
-        beforeConfig: writePluginFiles,
-        afterConfig: (pluginDir) => reloadStaleGateway(dirname(dirname(pluginDir)))
-      },
-      new Set(launchedHomes.flatMap((home) => (home ? [home] : [])))
-    )
+    installLaunchedProfiles(homes, launchedHomes)
     return this.getStatus()
   }
 
@@ -214,43 +270,20 @@ export class HermesHookService {
   }
 
   remove(options?: Pick<ManagedAgentHookInstallOptions, 'launchSettings'>): AgentHookInstallStatus {
-    const configPath = getConfigPath()
-    const parsed = readConfigFile(configPath)
-    if (!parsed.ok) {
-      return {
-        agent: 'hermes',
-        state: 'error',
-        configPath,
-        managedHooksPresent: getPluginFilesState().managed,
-        failureKind: parsed.failureKind,
-        detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
+    const homes = hermesHomesForSettings(options?.launchSettings ?? {}, getHermesHome())
+    let failure: AgentHookInstallStatus | undefined
+    for (const home of listManagedProfileHomes(homes.roots)) {
+      try {
+        removeProfilePlugins(home)
+      } catch (error) {
+        failure ??= {
+          ...errorStatus('hermes', error),
+          configPath: getConfigPath(home),
+          managedHooksPresent: true
+        }
       }
     }
-    const next = removeOrcaStatusContent(parsed.content)
-    if (next.content === null) {
-      return {
-        agent: 'hermes',
-        state: 'error',
-        configPath,
-        managedHooksPresent: getPluginFilesState().managed,
-        detail: `Could not update Hermes config.yaml: ${next.detail ?? 'unknown error'}`
-      }
-    }
-    if (next.content !== parsed.content) {
-      writeConfigFile(configPath, next.content)
-    }
-    const pluginDir = getPluginDir()
-    if (getPluginFilesState(pluginDir).managed) {
-      rmSync(pluginDir, { recursive: true, force: true })
-    }
-    updateManagedProfiles(
-      hermesHomesForSettings(options?.launchSettings ?? {}, getHermesHome()),
-      removeOrcaStatusContent,
-      {
-        afterConfig: (dir) => rmSync(dir, { recursive: true, force: true })
-      }
-    )
-    return this.getStatus()
+    return failure ?? this.getStatus()
   }
 }
 

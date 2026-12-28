@@ -13,7 +13,7 @@ import {
 } from '../../persistence/persistence-test-harness'
 import { setAgentHookRow } from './agent-hook-enable-result'
 import { saveAgentHookEdit } from './agent-hook-settings-transition'
-import * as controls from './managed-agent-hook-controls'
+import { reconcileManagedAgentHooksForLaunch } from './managed-agent-hook-launch-reconcile'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import '../../claude/agent-view/agent-view-service'
 import '../../opencode/status-hooks/hook-service'
@@ -70,15 +70,19 @@ function installedKimiStore() {
   return store
 }
 
-it('leaves the last of quick row clicks on disk in either direction', async () => {
+it('honors rapid opt-outs and defers a re-enable until that agent launches', async () => {
   const store = installedKimiStore()
   store.updateSettings({
     agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['pi'] }
   })
   const click = (enabled: boolean) => setAgentHookRow(store, { agents: ['kimi'], enabled })
   await Promise.all([click(false), click(true)])
+  expect(kimiHookService.getStatus().state).toBe('not_installed')
+  await reconcileManagedAgentHooksForLaunch(() => store.getSettings(), 'kimi')
   expect(kimiHookService.getStatus().state).toBe('installed')
   await Promise.all([click(true), click(false)])
+  await reconcileManagedAgentHooksForLaunch(() => store.getSettings(), 'kimi')
+  expect(isAgentStatusHooksEnabledForAgent(store.getSettings(), 'pi')).toBe(true)
   expect(kimiHookService.getStatus().state).toBe('not_installed')
   expect(isAgentStatusHooksEnabledForAgent(store.getSettings(), 'kimi')).toBe(false)
 })
@@ -96,17 +100,10 @@ it('Try again never turns hooks back on after the user turned them off', async (
   save.reject(new Error('disk I/O error'))
   await expect(lateSave).rejects.toThrow('disk I/O error')
 
-  const install = vi.spyOn(controls, 'installManagedAgentHooks')
-  try {
-    // A failed install's toast from before the off, then the failed save's.
-    for (const retry of ['saved', 'unsaved']) {
-      expect(await setAgentHookRow(store, { ...on, retry })).toEqual([])
-      expect(store.getSettings().agentStatusHooksEnabled).toBe(false)
-      expect(readPersistedState().settings.agentStatusHooksEnabled).toBe(false)
-    }
-    expect(install).not.toHaveBeenCalled()
-  } finally {
-    install.mockRestore()
+  for (const retry of ['saved', 'unsaved']) {
+    expect(await setAgentHookRow(store, { ...on, retry })).toEqual([])
+    expect(store.getSettings().agentStatusHooksEnabled).toBe(false)
+    expect(readPersistedState().settings.agentStatusHooksEnabled).toBe(false)
   }
   expect(kimiHookService.getStatus().state).toBe('not_installed')
 })

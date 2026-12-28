@@ -157,12 +157,16 @@ describe('codex hooks-off launch preparation copy counts', () => {
 
       const gate = suspension()
       refreshReplyGate = gate
-      const firstBurst = Promise.all(Array.from({ length: starts }, () => launch()))
+      const firstBurst = Promise.all(
+        Array.from({ length: starts }, () => launch(undefined, undefined, { launchesCodex: true }))
+      )
       await gate.entered
       expect(copies.total).toBe(1)
 
       writeFileSync(systemToml, 'model = "late"\n')
-      const secondBurst = Promise.all(Array.from({ length: starts }, () => launch()))
+      const secondBurst = Promise.all(
+        Array.from({ length: starts }, () => launch(undefined, undefined, { launchesCodex: true }))
+      )
       gate.release()
 
       await Promise.all([firstBurst, secondBurst])
@@ -226,7 +230,9 @@ describe('codex hooks-off launch preparation copy counts', () => {
         })
       })
 
-      const settled = await Promise.allSettled(Array.from({ length: starts }, () => launch()))
+      const settled = await Promise.allSettled(
+        Array.from({ length: starts }, () => launch(undefined, undefined, { launchesCodex: true }))
+      )
       expect(settled.every((item) => item.status === 'rejected')).toBe(true)
       expect(copies).toEqual({ total: 1, mainThread: 0 })
     }

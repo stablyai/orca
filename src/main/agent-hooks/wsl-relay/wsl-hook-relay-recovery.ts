@@ -4,7 +4,6 @@ export type WslRelayRecoveryState = {
   distro: string
   cooldownUntil: number
   restartTimer?: ReturnType<typeof setTimeout>
-  reinstallTimer?: ReturnType<typeof setTimeout>
 }
 
 export type WslRelayRecoveryIo = {
@@ -40,25 +39,10 @@ export class WslRelayRecovery {
     state.restartTimer.unref?.()
   }
 
-  scheduleOneShotReinstall(state: WslRelayRecoveryState, delayMs: number, run: () => void): void {
-    if (this.io.isDisposed()) {
-      return
-    }
-    state.reinstallTimer = setTimeout(() => {
-      state.reinstallTimer = undefined
-      run()
-    }, delayMs)
-    state.reinstallTimer.unref?.()
-  }
-
   clearTimers(state: WslRelayRecoveryState): void {
     if (state.restartTimer) {
       clearTimeout(state.restartTimer)
       state.restartTimer = undefined
-    }
-    if (state.reinstallTimer) {
-      clearTimeout(state.reinstallTimer)
-      state.reinstallTimer = undefined
     }
   }
 

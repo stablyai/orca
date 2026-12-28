@@ -1,4 +1,3 @@
-import * as hooks from '../../agent-hooks/installation/managed-agent-hook-status-report'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { join } from 'node:path'
 import {
@@ -76,15 +75,10 @@ export class OpenCodeHookService {
     this.configDirGc = new OpenCodeDirGcLifecycle(() => this.getOverlayRoot(), this.pluginFileName)
   }
 
-  clearPty(id: string): void {
-    hooks.waitingPlugins.delete(id)
-  }
-
   installIntoSourceOverlay(
     directory: string,
     sourceConfigDir: string,
-    owner: OpenCodeHookService,
-    managed = false
+    owner: OpenCodeHookService
   ): 'unmatched' | 'installed' | 'failed' {
     if (directory !== owner.getSourceOverlayDir(sourceConfigDir)) {
       return 'unmatched'
@@ -95,55 +89,33 @@ export class OpenCodeHookService {
           throw Object.assign(new Error('Invalid plugin directory'), { path, code: 'ENOTDIR' })
         }
       }
-      this.writePlugin(directory, 'overlay', managed)
+      this.writePlugin(directory, 'overlay')
       owner.configDirGc.reference(directory)
       return 'installed'
-    } catch (error) {
-      if (managed) {
-        throw error
-      }
+    } catch {
       return 'failed'
     }
-  }
-
-  remember(id: string, source: string | undefined, home: string) {
-    const path = source ? this.getSourceOverlayDir(source) : home
-    hooks.rememberPlugin(id, this === openCode2HookService ? 'opencode2' : 'opencode', path, () => {
-      if (!source) {
-        return this.writePlugin(path, 'canonical', true)
-      }
-      if (!existsSync(source)) {
-        return 'missing'
-      }
-      this.installIntoSourceOverlay(path, source, this, true)
-      return undefined
-    })
   }
 
   buildPtyEnv(
     ptyId: string,
     existingConfigDir?: string | undefined,
     defaultConfigDir?: string,
-    mode: 'waiting' | 'managed' | 'legacy' = 'legacy'
+    mode: 'managed' | 'legacy' = 'legacy'
   ): Record<string, string> {
     if (typeof ptyId !== 'string' || !ptyId || ptyId.length > 1024) {
       return existingConfigDir ? { OPENCODE_CONFIG_DIR: existingConfigDir } : {}
     }
 
-    if (mode === 'legacy') {
-      this.refreshLegacySharedPlugin()
-    }
+    this.refreshLegacySharedPlugin(mode === 'managed')
 
-    const prepare = (dir: string, source?: string) => {
-      if (mode === 'waiting') {
-        this.remember(ptyId, source, dir)
-      } else {
-        this.writePlugin(dir, source ? 'overlay' : 'canonical', mode === 'managed')
-      }
-    }
     if (!existingConfigDir || existingConfigDir === this.getSharedConfigDir()) {
       try {
-        prepare(defaultConfigDir ?? resolveOpenCodeConfigDirectory())
+        this.writePlugin(
+          defaultConfigDir ?? resolveOpenCodeConfigDirectory(),
+          'canonical',
+          mode === 'managed'
+        )
       } catch {}
       return {}
     }
@@ -163,7 +135,7 @@ export class OpenCodeHookService {
       if (present) {
         this.mirrorUserConfig(existingConfigDir, overlayDir)
       }
-      prepare(overlayDir, existingConfigDir)
+      this.writePlugin(overlayDir, 'overlay', mode === 'managed')
       this.configDirGc.reference(overlayDir)
       return { OPENCODE_CONFIG_DIR: overlayDir }
     } catch {
@@ -171,13 +143,19 @@ export class OpenCodeHookService {
     }
   }
 
-  private hasPlugin(dir: string) {
+  private hasManagedPlugin(dir: string) {
     const paths = openCodeServerPluginPaths(join(dir, 'plugins'), this.pluginFileName)
-    return Object.values(paths).some((path) => existsSync(path))
+    return Object.values(paths).some((path) => {
+      try {
+        return this.readPlugin(path).includes(OPENCODE_MARKER)
+      } catch {
+        return false
+      }
+    })
   }
 
   // Refresh pre-1.4.209 server-only plugins for future loads; running services may retain cached modules.
-  refreshLegacySharedPlugin(managed = false): void {
+  private refreshLegacySharedPlugin(managed: boolean): void {
     if (this.config.tuiOnlyDirectory) {
       return
     }
@@ -186,7 +164,7 @@ export class OpenCodeHookService {
     const repair = (write: () => void) => writeLegacyOpenCodePluginWithAclRetry(pluginPath, write)
     try {
       if (managed) {
-        if (this.hasPlugin(this.getSharedConfigDir())) {
+        if (this.hasManagedPlugin(this.getSharedConfigDir())) {
           repair(() => this.writePlugin(this.getSharedConfigDir(), 'canonical', true))
         }
         return
@@ -213,19 +191,19 @@ export class OpenCodeHookService {
   }
 
   // Refresh existing installs at startup so OpenCode 2 reloads upgrades before the next pane opens.
-  refreshInstalledPlugins(managed = false): void {
-    this.refreshLegacySharedPlugin(managed)
+  refreshInstalledPlugins(): void {
+    this.refreshLegacySharedPlugin(true)
     const overlayRoot = this.getOverlayRoot()
     const overlays = existsSync(overlayRoot)
       ? readdirSync(overlayRoot).map((name) => join(overlayRoot, name))
       : []
     const configDir = resolveOpenCodeConfigDirectory()
     for (const dir of [configDir, ...overlays]) {
-      if (!this.hasPlugin(dir)) {
+      if (!this.hasManagedPlugin(dir)) {
         continue
       }
       try {
-        this.writePlugin(dir, dir === configDir ? 'canonical' : 'overlay', managed)
+        this.writePlugin(dir, dir === configDir ? 'canonical' : 'overlay', true)
       } catch (error) {
         console.warn('[OpenCode] Failed to refresh status plugin:', dir, error)
       }

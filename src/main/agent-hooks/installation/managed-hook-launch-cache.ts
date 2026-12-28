@@ -1,0 +1,97 @@
+import { stat } from 'node:fs/promises'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
+import type {
+  AgentHookInstallStatus,
+  AgentHookTarget
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import { getConfigPath as claudeConfigPath } from '../../claude/hooks/hook-settings'
+import { hermesLaunchHookFiles } from '../../hermes/hook-service'
+import { lastHookOutcome } from './managed-agent-hook-status-report'
+import { getSharedManagedScriptPath } from './scripts/managed-hook-script-path'
+
+type RecentInstall = { status: AgentHookInstallStatus; stamp: string; until: number }
+type Results = AgentHookInstallStatus[]
+const recent = new WeakMap<AgentLaunchProfileSettings, Map<AgentHookTarget, RecentInstall>>()
+let pending = new WeakMap<AgentLaunchProfileSettings, Map<string, Promise<Results>>>()
+
+export function clearPendingHookInstalls(): void {
+  pending = new WeakMap()
+}
+
+async function installStamp(
+  status: AgentHookInstallStatus,
+  settings: AgentLaunchProfileSettings,
+  claudeHome: () => string | null | undefined
+): Promise<string | null> {
+  try {
+    const paths =
+      status.agent === 'hermes'
+        ? await hermesLaunchHookFiles(settings)
+        : [status.configPath, ...(status.additionalConfigPaths ?? [])]
+    if (status.agent !== 'hermes' && status.agent !== 'amp') {
+      paths.push(getSharedManagedScriptPath(''))
+    }
+    const profile = status.agent === 'claude' && claudeHome()
+    if (profile) {
+      paths.push(claudeConfigPath(undefined, profile))
+    }
+    const files = await Promise.all(paths.map((path) => stat(path)))
+    return JSON.stringify(
+      files.map((f, i) => [paths[i], f.dev, f.ino, f.size, f.ctimeMs, f.mtimeMs])
+    )
+  } catch {
+    return null
+  }
+}
+
+// A failed or skipped launch may share work in flight, but cannot suppress a retry.
+export function reuseTerminalHookInstall({
+  agent,
+  settings,
+  shouldContinue,
+  enqueue,
+  claudeHome,
+  install
+}: {
+  agent: AgentHookTarget
+  settings: AgentLaunchProfileSettings
+  shouldContinue: () => boolean
+  claudeHome: () => string | null | undefined
+  enqueue: (run: () => Promise<Results>, changed: () => boolean) => Promise<Results>
+  install: () => Promise<{ results: Results; profileReady: boolean }>
+}): Promise<Results> {
+  const runs = pending.get(settings) ?? new Map<string, Promise<Results>>()
+  pending.set(settings, runs)
+  return dedupeInFlightRun(runs, agent, () => {
+    let reused = false
+    return enqueue(
+      async () => {
+        const installs = recent.get(settings) ?? new Map<AgentHookTarget, RecentInstall>()
+        const prior = installs.get(agent)
+        if (
+          prior &&
+          prior.until > Date.now() &&
+          lastHookOutcome(agent) === prior.status &&
+          (await installStamp(prior.status, settings, claudeHome)) === prior.stamp &&
+          shouldContinue()
+        ) {
+          reused = true
+          return [prior.status]
+        }
+        installs.delete(agent)
+        const { results, profileReady } = await install()
+        const status = results[0]
+        if (status?.state === 'installed' && profileReady && shouldContinue()) {
+          const stamp = await installStamp(status, settings, claudeHome)
+          if (stamp) {
+            installs.set(agent, { status, stamp, until: Date.now() + 30_000 })
+            recent.set(settings, installs)
+          }
+        }
+        return results
+      },
+      () => !reused
+    )
+  })
+}

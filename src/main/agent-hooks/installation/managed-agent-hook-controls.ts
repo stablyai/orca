@@ -1,3 +1,4 @@
+import { clearPendingHookInstalls, reuseTerminalHookInstall } from './managed-hook-launch-cache'
 import {
   readAgentHookAdmissionPhase,
   type AgentHookWriteTarget
@@ -31,8 +32,6 @@ import {
 } from './managed-agent-hook-registry'
 import { observeRemoveStatus, reportAgentHookFailure } from './agent-hook-failure-sink'
 import {
-  pluginAgents,
-  installPluginAgents,
   clearManagedAgentHookOutcomes,
   errorStatus,
   managedAgentHookEvents,
@@ -46,25 +45,29 @@ type ManagedHookSettings =
       Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>)
   | null
 
-type InstallOptions = {
-  /** Set only for an explicit user action, never for startup reconciliation. */
-  userInitiated?: boolean
-  shouldHydrateShellPath?: boolean
-  onInstallError?: (agent: AgentHookTarget, error: unknown) => void
-  birthProof?: boolean
-  shouldContinue?: (agent: AgentHookWriteTarget) => boolean
+type TargetOptions = {
   agents?: readonly AgentHookWriteTarget[]
-  skipCliCheck?: boolean
-  probeHelper?: boolean
+  shouldContinue?: (agent: AgentHookWriteTarget) => boolean
 }
 
-type ApplyOptions = InstallOptions & {
-  cleanupOnly?: boolean
+type InstallOptions = {
+  agents: readonly AgentHookTarget[]
+  shouldHydrateShellPath?: boolean
+  onInstallError?: (agent: AgentHookTarget, error: unknown) => void
+  shouldContinue?: (agent: AgentHookWriteTarget) => boolean
+  probeHelper?: boolean
+  claudeProfile?: {
+    routedHome(availability: 'identity'): string | null
+    prepareTerminalHooks(): Promise<boolean>
+  }
+}
+
+type ApplyOptions = TargetOptions & {
   /** Off means skip, never remove: another Orca's panes run on these same user-global entries. */
   keepSharedEntries?: boolean | (() => Promise<boolean>)
 }
 
-type RemoveOptions = Pick<InstallOptions, 'agents'> & {
+type RemoveOptions = Pick<TargetOptions, 'agents'> & {
   /** Removes the copies installs made where these launch settings run an agent, too. */
   launchSettings?: NonNullable<ManagedHookSettings>
 }
@@ -73,27 +76,31 @@ let managedWork = Promise.resolve()
 
 // Queue only the outer command. Cleanup must drain earlier writes even if one failed.
 export function serializeManagedAgentHookWork<T>(
-  settings: ManagedHookSettings,
-  run: () => Promise<T>
+  run: () => Promise<T>,
+  changed?: () => boolean
 ): Promise<T> {
-  if (readAgentHookAdmissionPhase(settings) === null) {
-    return run()
+  // A later launch must queue behind an intervening settings edit or removal.
+  if (!changed) {
+    clearPendingHookInstalls()
   }
   const result = managedWork.then(run)
   managedWork = Promise.allSettled([result]).then(() => undefined)
-  void managedWork.then(() => managedAgentHookEvents.emit('changed'))
+  void managedWork.then(() => {
+    if (!changed || changed()) {
+      managedAgentHookEvents.emit('changed')
+    }
+  })
   return result
 }
 
-type RefreshOptions = Pick<InstallOptions, 'agents' | 'shouldContinue'> &
-  ManagedAgentHookScriptRefreshOptions
+type RefreshOptions = TargetOptions & ManagedAgentHookScriptRefreshOptions
 
 // Refresh owned scripts before CLI presence gating; user-wide configs may still invoke them.
 export function refreshManagedAgentHookScripts(
   options: RefreshOptions = {},
   settings: ManagedHookSettings = null
 ): Promise<void> {
-  return serializeManagedAgentHookWork(settings, () => refreshScripts(options, settings))
+  return serializeManagedAgentHookWork(() => refreshScripts(options, settings))
 }
 
 function eligibleForInstall(
@@ -102,9 +109,9 @@ function eligibleForInstall(
   agent: AgentHookWriteTarget
 ): boolean {
   return (
-    readAgentHookAdmissionPhase(settings) === null ||
-    (isAgentStatusHooksEnabledForAgent(settings, agent) &&
-      (options.shouldContinue?.(agent) ?? true))
+    (readAgentHookAdmissionPhase(settings) === null ||
+      isAgentStatusHooksEnabledForAgent(settings, agent)) &&
+    (options.shouldContinue?.(agent) ?? true)
   )
 }
 
@@ -129,44 +136,58 @@ async function refreshScripts(
 }
 
 export function installManagedAgentHooks(
-  settings: ManagedHookSettings = null,
-  options: InstallOptions = {}
+  settings: ManagedHookSettings,
+  options: InstallOptions
 ): Promise<AgentHookInstallStatus[]> {
-  return serializeManagedAgentHookWork(settings, () => installHooks(settings, options))
+  const [agent] = options.agents
+  if (!agent) {
+    return Promise.resolve([])
+  }
+  if (options.agents.length !== 1 || !settings) {
+    return serializeManagedAgentHookWork(() => installHooks(settings, options))
+  }
+  return reuseTerminalHookInstall({
+    agent,
+    settings,
+    shouldContinue: () =>
+      isAgentStatusHooksEnabledForAgent(settings, agent) &&
+      options.shouldContinue?.(agent) !== false,
+    enqueue: serializeManagedAgentHookWork,
+    claudeHome: () => options.claudeProfile?.routedHome('identity'),
+    install: async () => {
+      const results = await installHooks(settings, options)
+      const profileReady =
+        agent !== 'claude' ||
+        !results[0] ||
+        results[0].state === 'skipped' ||
+        options.shouldContinue?.(agent) === false ||
+        (await options.claudeProfile?.prepareTerminalHooks()) !== false
+      return { results, profileReady }
+    }
+  })
 }
 
 async function installHooks(
   settings: ManagedHookSettings,
   options: InstallOptions
 ): Promise<AgentHookInstallStatus[]> {
-  await refreshScripts(options, settings)
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
-  const admitted = readAgentHookAdmissionPhase(settings) !== null
-  const requested = selectedInstallers({ agents: options.agents?.filter(isManagedAgentHookTarget) })
-  const installers = admitted
-    ? requested.filter(
-        ([agent]) => disabled.has(agent) || eligibleForInstall(settings, options, agent)
-      )
-    : requested
+  const installers = selectedInstallers(options.agents).filter(
+    ([agent]) =>
+      disabled.has(agent) ||
+      (isAgentStatusHooksEnabledForAgent(settings, agent) &&
+        options.shouldContinue?.(agent) !== false)
+  )
   const targets = installers.flatMap(([agent]) =>
     disabled.has(agent) ? [] : (getManagedAgentHookTarget(agent) ?? [])
   )
-  const plugins =
-    admitted || options.birthProof
-      ? pluginAgents.filter(
-          (agent) =>
-            (!options.agents || options.agents.includes(agent)) &&
-            isAgentStatusHooksEnabledForAgent(settings, agent)
-        )
-      : []
   let presenceByAgent
   try {
-    presenceByAgent =
-      admitted && !targets.length
-        ? {}
-        : await detectLocalManagedAgentCliPresence(targets, settings, {
-            shouldHydrateShellPath: options.shouldHydrateShellPath
-          })
+    presenceByAgent = !targets.length
+      ? {}
+      : await detectLocalManagedAgentCliPresence(targets, settings, {
+          shouldHydrateShellPath: options.shouldHydrateShellPath
+        })
   } catch (error) {
     if (targets.some((t) => options.shouldContinue?.(t.agent) !== false)) {
       reportAgentHookFailure('setup', 'none', error)
@@ -182,7 +203,7 @@ async function installHooks(
   }
 
   const { shouldContinue } = options
-  const results = installPluginAgents(plugins, shouldContinue)
+  const results: AgentHookInstallStatus[] = []
   for (const entry of installers) {
     const [agent] = entry
     if (disabled.has(agent)) {
@@ -195,7 +216,7 @@ async function installHooks(
       continue
     }
     const presence = presenceByAgent[agent]
-    if (presence?.state !== 'found' && !options.skipCliCheck) {
+    if (presence?.state !== 'found') {
       results.push(
         skippedStatus(
           agent,
@@ -207,12 +228,11 @@ async function installHooks(
     }
     const cliVersion =
       agent === 'claude' ? await probeClaudeHookInstall(presence?.executablePath, options) : null
-    if (admitted && agent === 'claude' && shouldContinue && !shouldContinue(agent)) {
+    if (agent === 'claude' && shouldContinue && !shouldContinue(agent)) {
       continue
     }
     results.push(
       await runInstaller(entry, options.onInstallError, {
-        ...(options.userInitiated !== undefined ? { userInitiated: options.userInitiated } : {}),
         ...(cliVersion ? { cliVersion } : {}),
         ...(shouldContinue ? { shouldContinue: () => shouldContinue(agent) } : {}),
         ...(settings ? { launchSettings: settings } : {})
@@ -226,7 +246,7 @@ async function installHooks(
 export function removeManagedAgentHooks(
   options: RemoveOptions & { keepSharedEntries?: () => Promise<boolean> } = {}
 ): Promise<AgentHookInstallStatus[]> {
-  return serializeManagedAgentHookWork(options.launchSettings ?? null, async () =>
+  return serializeManagedAgentHookWork(async () =>
     options.keepSharedEntries && (await options.keepSharedEntries()) ? [] : removeHooks(options)
   )
 }
@@ -288,7 +308,7 @@ export function applyAgentStatusHooksEnabled(
   settings: ManagedHookSettings = null,
   options: ApplyOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
-  return serializeManagedAgentHookWork(settings, () => applyHooks(enabled, settings, options))
+  return serializeManagedAgentHookWork(() => applyHooks(enabled, settings, options))
 }
 
 async function applyHooks(
@@ -310,14 +330,12 @@ async function applyHooks(
   const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
     .filter(isManagedAgentHookTarget)
     .filter((agent) => !options.agents || options.agents.includes(agent))
-  const installed = options.cleanupOnly || waiting ? [] : await installHooks(settings, options)
+  // Settings only grant permission for the next terminal. Removals take effect immediately.
   const disabledToRemove = options.shouldContinue
     ? disabled.filter((agent) => !options.shouldContinue?.(agent))
     : disabled
   if (disabledToRemove.length === 0 || (await keepSharedEntries())) {
-    return installed
+    return []
   }
-  const statuses = await removeHooks({ agents: disabledToRemove, launchSettings })
-  const removed = new Map(statuses.map((status) => [status.agent, status]))
-  return installed.map((status) => removed.get(status.agent) ?? status)
+  return removeHooks({ agents: disabledToRemove, launchSettings })
 }

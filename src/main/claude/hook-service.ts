@@ -16,6 +16,7 @@ import {
   readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import { errorStatus } from '../agent-hooks/installation/managed-agent-hook-status-report'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import {
   readHooksJsonRemoteWithRaw,
@@ -320,9 +321,7 @@ export class ClaudeHookService {
     }
   }
 
-  remove(): AgentHookInstallStatus {
-    removeClaudeHookPlugin(this.options.agent)
-    const configPath = getConfigPath(this.options.settings)
+  private removeFromConfig(configPath: string): AgentHookInstallStatus | undefined {
     let updated = false
     for (let attempt = 0; !updated && attempt < MAX_SETTINGS_WRITE_ATTEMPTS; attempt++) {
       const { raw, config, unparsable } = readHooksJsonWithRaw(configPath)
@@ -344,13 +343,29 @@ export class ClaudeHookService {
     if (!updated) {
       return this.settingsKeptChanging(configPath)
     }
-    if (this.options.agent === 'claude') {
-      for (const configDir of [
-        undefined,
-        ...listClaudeProfileHomes(getAppEnvironment().getPath('userData'))
-      ]) {
-        removeClaudeAgentView(getConfigPath(this.options.settings, configDir))
+    return undefined
+  }
+
+  remove(): AgentHookInstallStatus {
+    const { agent, settings } = this.options
+    removeClaudeHookPlugin(agent)
+    const profiles =
+      agent === 'claude' ? listClaudeProfileHomes(getAppEnvironment().getPath('userData')) : []
+    let failure: AgentHookInstallStatus | undefined
+    // A malformed profile must not keep the other accounts registered.
+    for (const configDir of [undefined, ...profiles]) {
+      const configPath = getConfigPath(settings, configDir)
+      try {
+        const result = this.removeFromConfig(configPath)
+        failure ??= result
+        if (agent === 'claude') {
+          removeClaudeAgentView(configPath)
+        }
+      } catch (error) {
+        failure ??= errorStatus(agent, error)
       }
+    }
+    if (agent === 'claude') {
       try {
         // Explicit uninstall resets opt-out memory for a future re-enable.
         rmSync(getStatusLineInstallMarkerPath(this.options.settings), { force: true })
@@ -358,7 +373,7 @@ export class ClaudeHookService {
         // Marker cleanup is best-effort.
       }
     }
-    return this.getStatus()
+    return failure ?? this.getStatus()
   }
 }
 

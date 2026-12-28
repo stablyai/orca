@@ -1,6 +1,5 @@
 import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { haveSameDisabledTuiAgents } from '../../shared/agent-launch/catalog/tui-agent-selection'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
   BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
   BACKEND_UI_JIRA_FILTER_IPC_CHANNELS
@@ -9,7 +8,6 @@ import type { BackendCoreIpcHostSendChannel } from '../../shared/backend/backend
 import { persistedUIValuesEqual } from '../../shared/collections/persisted-ui-equality'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { hermesLaunchNeedsPlugin } from '../hermes/hermes-arguments-profile'
 import { setMainUiLanguage } from '../i18n/main-i18n'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { registerOnboardingHandlers } from '../ipc/onboarding'
@@ -74,7 +72,6 @@ async function applyBackendSettingsSideEffects(args: {
         before.agentStatusHooksEnabled !== result.agentStatusHooksEnabled)) ||
     ('disabledTuiAgents' in sanitizedArgs &&
       !haveSameDisabledTuiAgents(before.disabledTuiAgents, result.disabledTuiAgents))
-  const hermesOnly = !hookChanged && hermesLaunchNeedsPlugin(before, result)
   if (
     hookChanged ||
     'claudeSubagentNavigationEnabled' in sanitizedArgs ||
@@ -84,17 +81,10 @@ async function applyBackendSettingsSideEffects(args: {
     const { getClaudeAgentViewService } = await import('../claude/agent-view/agent-view-service')
     await getClaudeAgentViewService().reconcile(result)
   }
-  if (!args.managedHooksDispatched && (hookChanged || hermesOnly)) {
-    const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
-      await Promise.all([
-        import('../agent-hooks/installation/managed-agent-hook-controls'),
-        import('../agent-hooks/installation/install-telemetry')
-      ])
+  if (!args.managedHooksDispatched && hookChanged) {
+    const { applyAgentStatusHooksEnabled } =
+      await import('../agent-hooks/installation/managed-agent-hook-controls')
     await applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
-      agents: hermesOnly ? ['hermes'] : undefined,
-      userInitiated: true,
-      shouldHydrateShellPath: getAppEnvironment().isPackaged(),
-      onInstallError: recordManagedHookInstallFailure,
       shouldContinue: (agent) => isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
     }).catch((err) => console.warn('[settings] failed to reconcile managed agent hooks:', err))
   }

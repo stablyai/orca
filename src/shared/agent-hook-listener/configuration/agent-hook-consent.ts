@@ -40,6 +40,7 @@ export type LocalAgentHookAdmission = {
   version: 3
   phase: AgentHookAdmissionPhase
   selectedHookIds?: AgentHookWriteTarget[]
+  notifiedHookIds?: AgentHookWriteTarget[]
   autoOff?: true
 }
 
@@ -62,8 +63,11 @@ export function parseAgentHookAdmission(
     return undefined
   }
   const admission: LocalAgentHookAdmission = { version: 3, phase }
-  const selected: unknown = Reflect.get(value, 'selectedHookIds')
-  if (selected !== undefined) {
+  for (const key of ['selectedHookIds', 'notifiedHookIds'] as const) {
+    const selected: unknown = Reflect.get(value, key)
+    if (selected === undefined) {
+      continue
+    }
     // A malformed subset must never turn into permission for every agent.
     const ids = new Set<AgentHookWriteTarget>()
     if (Array.isArray(selected)) {
@@ -74,7 +78,7 @@ export function parseAgentHookAdmission(
         }
       }
     }
-    admission.selectedHookIds = [...ids]
+    admission[key] = [...ids]
   }
   if (masterEnabled === false && Reflect.get(value, 'autoOff') === true) {
     admission.autoOff = true

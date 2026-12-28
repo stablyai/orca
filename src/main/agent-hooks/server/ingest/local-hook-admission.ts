@@ -69,24 +69,23 @@ export class LocalHookAdmission {
   }
 
   accepts(source: AgentHookSource, body: unknown, ownerPane?: string): boolean {
-    if (!this.allowLocalHook) {
-      return true
+    return !this.allowLocalHook || !!this.acceptedAgent(source, body, ownerPane)
+  }
+
+  acceptedAgent(
+    source: AgentHookSource,
+    body: unknown,
+    ownerPane?: string
+  ): AgentHookWriteTarget | undefined {
+    if (!this.allowLocalHook && !this.firstLocalHook) {
+      return source
     }
     const paneKey = ownerPane ?? this.hookPaneKey(body)
-    const agent = source === 'claude' ? this.claudeHookAgent(body, paneKey) : source
-    return this.allowLocalHook(agent ?? 'claude', paneKey)
+    const agent = source === 'claude' ? (this.claudeHookAgent(body, paneKey) ?? 'claude') : source
+    return this.allowLocalHook?.(agent, paneKey) === false ? undefined : agent
   }
 
-  /** Tells a new profile, while it still waits, that `agent` reported in the pane. */
   notifyFirstFrom(agent: AgentHookWriteTarget | undefined, paneKey: string): void {
     this.firstLocalHook?.(paneKey, agent)
-  }
-
-  notifyFirst(source: AgentHookSource, body: unknown, paneKey: string): void {
-    if (!this.firstLocalHook) {
-      return
-    }
-    const agent = source === 'claude' ? (this.claudeHookAgent(body, paneKey) ?? 'claude') : source
-    this.firstLocalHook(paneKey, agent)
   }
 }

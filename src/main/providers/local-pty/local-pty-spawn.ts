@@ -1,4 +1,3 @@
-import * as hooks from '../../agent-hooks/installation/managed-agent-hook-status-report'
 import { isHostStoppingOrShuttingDown } from '../../host/host-shutdown-state'
 import {
   isDaemonRestartInFlight,
@@ -109,8 +108,7 @@ export async function spawnLocalPty(
     }
     const vsCodeGitAskpassDead = await isInheritedVsCodeGitAskpassDead()
     throwIfCanceled()
-    const plugins: hooks.PluginPreparation = { files: {} }
-    const envResult = hooks.preparingPlugins.run(plugins, buildLocalPtySpawnEnvironment, {
+    const envResult = buildLocalPtySpawnEnvironment({
       id,
       spawn: args,
       getOptions,
@@ -209,7 +207,6 @@ export async function spawnLocalPty(
         reportsChildExitStatus: spawnResult.reportsChildExitStatus !== false,
         spawnedWslDistro
       })
-      plugins.publish?.(id)
       return { ...session, releaseUsersRecorded: true }
     })
   })

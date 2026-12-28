@@ -1,4 +1,12 @@
+import type { BoundedMap } from '#shared/collections/bounded-map'
+import type { AgentHookWriteTarget } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
+
+export type WslHookLaunch = {
+  agent: AgentHookWriteTarget
+  codexHomePath?: string | null
+  codexHooksPrepared?: boolean
+}
 
 export type WslRelayDistroState = {
   distro: string
@@ -6,7 +14,6 @@ export type WslRelayDistroState = {
   child?: { kill: () => void }
   mux?: SshChannelMultiplexer
   guestHome?: string
-  codexHomePath?: string
   guestEndpointFilePath?: string
   claudeAgentViewDir?: string
   claudeConfigDir?: string
@@ -14,28 +21,23 @@ export type WslRelayDistroState = {
   opencode2OverlayDir?: string
   piAgentDir?: string
   ompStatusExtension?: string
-  launchKinds: Set<'pi' | 'omp'>
   startup?: Promise<void>
   installation?: Promise<void>
+  pendingInstalls?: Map<string, Promise<void>>
+  recentInstalls?: Map<AgentHookWriteTarget, BoundedMap<string, number>>
   failures: number
   cooldownUntil: number
   connectedAt?: number
   restartTimer?: ReturnType<typeof setTimeout>
-  reinstallTimer?: ReturnType<typeof setTimeout>
-  lastInstallAt?: number
-  lastOpenCodeSettings?: string
-  lastAttemptOpenCodeSettings?: string
-  lastInstallMux?: SshChannelMultiplexer
 }
 
 /** The config a relay served, kept across a stopped-distro drop so its restart brings it all back. */
 export type WslRelayRestartSetup = Pick<
   WslRelayDistroState,
-  | 'codexHomePath'
   | 'claudeAgentViewDir'
   | 'claudeConfigDir'
   | 'opencodeOverlayDir'
   | 'opencode2OverlayDir'
   | 'piAgentDir'
   | 'ompStatusExtension'
-> & { launchKinds: readonly ('pi' | 'omp')[] }
+>

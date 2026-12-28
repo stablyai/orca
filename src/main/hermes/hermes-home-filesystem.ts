@@ -9,6 +9,8 @@ import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-
 import {
   HERMES_PLUGIN_MARKER,
   HERMES_PLUGIN_NAME,
+  HERMES_CHAT_PLUGIN_NAME,
+  type HermesPlugin,
   getPluginInitSource,
   getPluginManifest
 } from './hermes-managed-plugin-source'
@@ -19,32 +21,32 @@ export function getConfigPath(home = getHermesHome()): string {
   return join(home, 'config.yaml')
 }
 
-export function getPluginDir(home = getHermesHome()): string {
-  return join(home, 'plugins', HERMES_PLUGIN_NAME)
+export function getPluginDir(
+  home = getHermesHome(),
+  plugin: HermesPlugin = HERMES_PLUGIN_NAME
+): string {
+  return join(home, 'plugins', plugin)
 }
 
-/** Each root and its named profiles (`hermes -p <name>`) that carry an Orca-managed copy of the
- *  plugin, plus the existing `wanted` homes while they carry no copy of their own. */
-export function listManagedProfileHomes(
-  roots: readonly string[],
-  wanted: ReadonlySet<string>
-): string[] {
-  const homes = new Set([
-    ...roots.flatMap((root) => {
-      const profilesDir = join(root, 'profiles')
-      try {
-        return [root, ...readdirSync(profilesDir).map((name) => join(profilesDir, name))]
-      } catch {
-        return [root]
+// Only removal needs to look beyond the profile being launched.
+export function listManagedProfileHomes(roots: readonly string[]): string[] {
+  const homes = new Set<string>()
+  for (const root of roots) {
+    homes.add(root)
+    const profiles = join(root, 'profiles')
+    try {
+      for (const name of readdirSync(profiles)) {
+        homes.add(join(profiles, name))
       }
-    }),
-    ...wanted
-  ])
-  // A HERMES_HOME pinned to a missing folder must not get a Hermes home created there.
-  return [...homes].filter((home) => {
-    const files = getPluginFilesState(getPluginDir(home))
-    return files.managed || (wanted.has(home) && !files.present && existsSync(home))
-  })
+    } catch {
+      // Named profiles are optional.
+    }
+  }
+  return [...homes].filter(
+    (home) =>
+      getPluginFilesState(getPluginDir(home)).managed ||
+      getPluginFilesState(getPluginDir(home, HERMES_CHAT_PLUGIN_NAME)).managed
+  )
 }
 
 function getManifestPath(pluginDir: string): string {
@@ -56,18 +58,29 @@ function getInitPath(pluginDir: string): string {
 }
 
 type ConfigFileReadResult =
-  | { ok: true; config: HermesConfig; content: string }
+  | { ok: true; config: HermesConfig; content: string | null }
   | Extract<ConfigParseResult, { ok: false }>
 
 export function readConfigFile(configPath: string): ConfigFileReadResult {
   const readPath = resolveHooksJsonWritePath(configPath)
-  const content = existsSync(readPath) ? readFileSync(readPath, 'utf-8') : ''
+  const content = existsSync(readPath) ? readFileSync(readPath, 'utf-8') : null
   const parsed = parseHermesConfig(content)
   return parsed.ok ? { ...parsed, content } : parsed
 }
 
-export function writeConfigFile(configPath: string, content: string): void {
-  writeHooksJson(configPath, {}, { serialized: content, preserveMode: true, defaultMode: 0o600 })
+export function writeConfigFile(configPath: string, before: string | null, content: string): void {
+  if ((before ?? '') === content) {
+    return
+  }
+  if (
+    !writeHooksJson(
+      configPath,
+      {},
+      { serialized: content, computedFrom: before, preserveMode: true, defaultMode: 0o600 }
+    )
+  ) {
+    throw new Error(`Hermes config changed during setup: ${configPath}`)
+  }
 }
 
 export const UNMANAGED_HERMES_PLUGIN_DETAIL =
@@ -129,15 +142,18 @@ export function getPluginFilesState(pluginDir = getPluginDir()): {
   }
 }
 
-export function writePluginFiles(pluginDir = getPluginDir()): void {
+export function writePluginFiles(
+  pluginDir = getPluginDir(),
+  plugin: HermesPlugin = HERMES_PLUGIN_NAME
+): void {
   const state = getPluginFilesState(pluginDir)
   if (state.unmanaged || state.error) {
     throw new Error(state.detail ?? UNMANAGED_HERMES_PLUGIN_DETAIL)
   }
   mkdirSync(pluginDir, { recursive: true })
   for (const [filePath, contents] of [
-    [getManifestPath(pluginDir), getPluginManifest()],
-    [getInitPath(pluginDir), getPluginInitSource()]
+    [getManifestPath(pluginDir), getPluginManifest(plugin)],
+    [getInitPath(pluginDir), getPluginInitSource(plugin)]
   ] as const) {
     if (state.contents.get(filePath) === contents) {
       continue

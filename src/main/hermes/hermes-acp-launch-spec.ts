@@ -233,6 +233,8 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
   // Tools run in the profile's gateway, which outlives the chat that started it and serves the rest.
   sharedToolProcess: {
     // Loaded with the first Hermes chat; the boot-time launch registry only holds the spec.
+    prepareSessionEnv: async (input) =>
+      (await import('./hermes-session-tool-env')).prepareHermesChatTools(input),
     publishSessionEnv: async (input) =>
       (await import('./hermes-session-tool-env')).publishHermesSessionToolEnv(input),
     sessionEnvGap: async (input) =>

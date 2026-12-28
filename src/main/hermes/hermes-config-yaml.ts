@@ -11,7 +11,7 @@ import {
   RUNTIME_SOURCE_INCARNATION_ENV,
   RUNTIME_SOURCE_PROFILE_PATH_ENV
 } from '#shared/remote-runtime/host-catalog/runtime-source-env'
-import { HERMES_PLUGIN_NAME } from './hermes-managed-plugin-source'
+import { HERMES_PLUGIN_NAME, type HermesPlugin } from './hermes-managed-plugin-source'
 import { updateHermesPluginDocument } from './hermes-config-document'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { errorMessage } from '#shared/errors/error-message'
@@ -81,26 +81,30 @@ export function parseHermesConfig(content: string | null): ConfigParseResult {
   }
 }
 
-export function enablePlugin(config: HermesConfig): HermesConfig {
+export function enablePlugin(
+  config: HermesConfig,
+  plugin: HermesPlugin = HERMES_PLUGIN_NAME
+): HermesConfig {
   const next: HermesConfig = { ...config }
   const plugins = isPlainRecord(next.plugins) ? { ...next.plugins } : {}
   const enabled = asStringArray(plugins.enabled) ?? []
   const disabled = asStringArray(plugins.disabled)
-  plugins.enabled = enabled.includes(HERMES_PLUGIN_NAME)
-    ? enabled
-    : [...enabled, HERMES_PLUGIN_NAME]
+  plugins.enabled = enabled.includes(plugin) ? enabled : [...enabled, plugin]
   if (disabled === null) {
     // Match Hermes' loader: malformed disabled lists behave as empty.
     plugins.disabled = []
-  } else if (disabled.includes(HERMES_PLUGIN_NAME)) {
-    const filtered = disabled.filter((name) => name !== HERMES_PLUGIN_NAME)
+  } else if (disabled.includes(plugin)) {
+    const filtered = disabled.filter((name) => name !== plugin)
     plugins.disabled = filtered
   }
   next.plugins = plugins
   return next
 }
 
-export function disablePlugin(config: HermesConfig): HermesConfig {
+export function disablePlugin(
+  config: HermesConfig,
+  plugin: HermesPlugin = HERMES_PLUGIN_NAME
+): HermesConfig {
   const next: HermesConfig = { ...config }
   if (!isPlainRecord(next.plugins)) {
     return next
@@ -108,7 +112,7 @@ export function disablePlugin(config: HermesConfig): HermesConfig {
   const plugins = { ...next.plugins }
   const enabled = asStringArray(plugins.enabled)
   if (enabled !== null && Array.isArray(plugins.enabled)) {
-    plugins.enabled = enabled.filter((name) => name !== HERMES_PLUGIN_NAME)
+    plugins.enabled = enabled.filter((name) => name !== plugin)
   }
   next.plugins = plugins
   return next
@@ -180,7 +184,10 @@ export function removeOrcaStatusContent(content: string | null) {
   return updateWithPluginFallback(content, removeOrcaStatusConfig, disablePlugin)
 }
 
-export function getConfigEnablement(config: HermesConfig): {
+export function getConfigEnablement(
+  config: HermesConfig,
+  plugin: HermesPlugin = HERMES_PLUGIN_NAME
+): {
   enabled: boolean
   disabled: boolean
   detail: string | null
@@ -197,8 +204,8 @@ export function getConfigEnablement(config: HermesConfig): {
     return { enabled: false, disabled: false, detail: 'plugins.disabled is not a string list' }
   }
   return {
-    enabled: enabled.includes(HERMES_PLUGIN_NAME),
-    disabled: disabled.includes(HERMES_PLUGIN_NAME),
+    enabled: enabled.includes(plugin),
+    disabled: disabled.includes(plugin),
     detail: null
   }
 }

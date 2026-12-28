@@ -288,8 +288,20 @@ export class ClaudeProfileRouter {
     })
   }
 
-  resumeDeferredHooks(): void {
-    this.setup.resumeDeferredHooks()
+  async prepareTerminalHooks(): Promise<boolean> {
+    const profile = this.routedProfile()
+    if (!profile) {
+      return true
+    }
+    const report = await this.setup.setUp(profile, true).catch((error: unknown) => {
+      console.warn('[claude-profile] Terminal hook setup failed:', error)
+      return null
+    })
+    return (
+      report?.surfaces.hooks === 'merged' &&
+      !report.warnings.length &&
+      this.routedProfile()?.home === profile.home
+    )
   }
 
   launchEnv(): ClaudeEnvPatch {

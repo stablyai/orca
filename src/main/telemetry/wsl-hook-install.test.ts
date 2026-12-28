@@ -97,7 +97,7 @@ describe('WSL hook installation telemetry', () => {
     expect(telemetryEventSampleRate('wsl_hook_install', {}, 0, () => undefined)).toBe(0.1)
   })
 
-  it('reports installer_threw and rethrows, calls installHooks for empty remoteAgents, and isolates throwing reporters', async () => {
+  it('keeps installer failures distinct from reporter failures for a scoped guest launch', async () => {
     const makeMux = (agents: string[]): SshChannelMultiplexer => {
       const stub = {
         isDisposed: () => false,
@@ -111,7 +111,8 @@ describe('WSL hook installation telemetry', () => {
     const outcomes: unknown[] = []
     await expect(
       installWslGuestHooks({
-        mux: makeMux(['claude']),
+        agent: 'claude',
+        mux: makeMux(['claude', 'codex']),
         guestHome: '/home/u',
         codexHomePath: null,
         distro: 'Ubuntu',
@@ -136,7 +137,8 @@ describe('WSL hook installation telemetry', () => {
 
     await expect(
       installWslGuestHooks({
-        mux: makeMux(['codex', 'claude', 'antigravity', 'gemini']),
+        agent: 'codex',
+        mux: makeMux(['codex', 'claude']),
         guestHome: '/home/u',
         codexHomePath: '/mnt/c/codex',
         distro: 'Ubuntu',
@@ -149,47 +151,12 @@ describe('WSL hook installation telemetry', () => {
           managedHooksPresent: true,
           detail: null
         }),
-        installHooks: async () => {
-          throw boom
-        },
-        onOutcome: (o) => outcomes.push(o)
-      })
-    ).rejects.toBe(boom)
-    expect(outcomes.slice(1)).toEqual([
-      {
-        result: 'partial',
-        reason: 'installer_threw',
-        installed_count: 1,
-        failed_count: 3,
-        codex: 'installed',
-        claude: 'no_status',
-        antigravity: 'no_status'
-      }
-    ])
-
-    const seenAgents: unknown[] = []
-    await expect(
-      installWslGuestHooks({
-        mux: makeMux(['codex']),
-        guestHome: '/home/u',
-        codexHomePath: '/mnt/c/codex',
-        distro: 'Ubuntu',
-        settings: null,
-        warn: vi.fn(),
-        installCodex: async () => ({
-          agent: 'codex',
-          state: 'installed',
-          configPath: '',
-          managedHooksPresent: true,
-          detail: null
-        }),
-        installHooks: async (_sftp, _home, opts) => (seenAgents.push(opts?.agents), []),
+        installHooks: async () => [],
         onOutcome: () => {
           throw new Error('telemetry boom')
         }
       })
-    ).resolves.toBeUndefined()
-    expect(seenAgents).toEqual([[]])
+    ).resolves.toBe(true)
 
     const emitted: unknown[] = []
     const mgr = new WslHookRelayManager({
@@ -277,7 +244,7 @@ describe('WSL hook installation telemetry', () => {
     })
 
     try {
-      await mgr.ensureForDistro('Ubuntu')
+      await mgr.ensureForDistro('Ubuntu', { agent: 'claude' })
 
       expect(emitted).toEqual([
         {

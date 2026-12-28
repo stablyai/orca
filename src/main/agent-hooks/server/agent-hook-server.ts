@@ -62,8 +62,8 @@ export class AgentHookServer {
 
   whenRestoredOwnersChecked = () => this.parts.owner.whenRestoredOwnersChecked()
 
-  buildPtyEnv(awaitingHookDecision = false): Record<string, string> {
-    return this.parts.runtimeEnv.buildPtyEnv(awaitingHookDecision)
+  buildPtyEnv(): Record<string, string> {
+    return this.parts.runtimeEnv.buildPtyEnv()
   }
 
   get endpointFilePath(): string | null {

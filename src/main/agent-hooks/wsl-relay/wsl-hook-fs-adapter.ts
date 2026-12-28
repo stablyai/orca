@@ -13,7 +13,10 @@ import {
   type WslFsResult,
   type WslFsStat
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type {
+  AgentHookInstallStatus,
+  AgentHookTarget
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type {
   WslHookAgentOutcome,
   WslHookInstallProps
@@ -24,6 +27,8 @@ const FAILURE_KINDS = new Set<WslHookAgentOutcome>(['parse', 'read', 'write', 'r
 
 export async function installWslGuestHooks(options: {
   mux: SshChannelMultiplexer
+  agent: AgentHookTarget
+  shouldContinue?: () => boolean
   guestHome: string
   codexHomePath: string | null
   distro: string
@@ -33,7 +38,7 @@ export async function installWslGuestHooks(options: {
   /** Canonical runtime-host installer for redirected Codex homes. */
   installCodex: (runtimeHomePath: string, distro: string) => Promise<AgentHookInstallStatus | null>
   onOutcome?: (outcome: WslHookInstallProps) => void
-}): Promise<void> {
+}): Promise<boolean> {
   const { mux, guestHome, codexHomePath, distro, installHooks, settings, warn, installCodex } =
     options
   const emit = (outcome: WslHookInstallProps) => {
@@ -41,15 +46,17 @@ export async function installWslGuestHooks(options: {
       options.onOutcome?.(outcome)
     } catch {}
   }
-  let agents
+  let available: boolean
   let claudeVersion: string | null = null
   try {
     const detected = readManagedHookDetectionResult(
       await mux.request('preflight.detectAgents', {
-        commands: buildManagedHookDetectionCommands(settings, 'linux')
+        commands: buildManagedHookDetectionCommands(settings, 'linux').filter(
+          (command) => command.id === options.agent
+        )
       })
     )
-    agents = detected.agents
+    available = detected.agents.includes(options.agent)
     claudeVersion = detected.claudeVersion
   } catch (error) {
     warn(`[agent-hooks] WSL agent detection for '${distro}' failed: ${errorMessage(error)}`)
@@ -59,10 +66,10 @@ export async function installWslGuestHooks(options: {
       installed_count: 0,
       failed_count: 0
     })
-    return
+    return false
   }
-  if (agents.length === 0) {
-    return
+  if (!available || options.shouldContinue?.() === false) {
+    return false
   }
   const out: WslHookInstallProps = { result: 'installed', installed_count: 0, failed_count: 0 }
   const note = (agent: string, outcome: WslHookAgentOutcome, ok: boolean) => {
@@ -95,7 +102,10 @@ export async function installWslGuestHooks(options: {
           : 'failed'
     return { ...out, result: res, ...(reason ? { reason } : {}) }
   }
-  if (agents.includes('codex') && codexHomePath) {
+  if (options.agent === 'codex') {
+    if (!codexHomePath) {
+      return false
+    }
     try {
       const status = await installCodex(codexHomePath, distro)
       if (status?.state === 'error') {
@@ -112,46 +122,33 @@ export async function installWslGuestHooks(options: {
       warn(`[agent-hooks] WSL Codex hook install for '${distro}' failed: ${errorMessage(error)}`)
       note('codex', 'error_without_code', false)
     }
-  }
-  // Redirected Codex homes use the canonical runtime writer; the relay adapter handles other agents.
-  const remoteAgents = agents.filter((agent) => agent !== 'codex')
-  const noteMissingRemoteAgents = (seen?: Set<string>) => {
-    for (const a of remoteAgents) {
-      if (!seen?.has(a)) {
-        note(a, 'no_status', false)
+  } else {
+    let result: AgentHookInstallStatus | undefined
+    try {
+      const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
+        agents: [options.agent],
+        ...(claudeVersion ? { claudeVersion } : {}),
+        spoolClaudeToolEvents: true
+      })
+      result = results.find((status) => status.agent === options.agent)
+    } catch (error) {
+      note(options.agent, 'no_status', false)
+      emit(finalize('installer_threw'))
+      throw error
+    }
+    if (result) {
+      noteStatus(result)
+      if (result.state === 'error') {
+        warn(`[agent-hooks] WSL hook install for '${distro}': ${options.agent} failed`)
       }
+    } else {
+      note(options.agent, 'no_status', false)
     }
-  }
-  let results: AgentHookInstallStatus[]
-  try {
-    results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
-      agents: remoteAgents,
-      ...(claudeVersion ? { claudeVersion } : {}),
-      spoolClaudeToolEvents: true
-    })
-  } catch (error) {
-    noteMissingRemoteAgents()
-    emit(finalize('installer_threw'))
-    throw error
-  }
-  let failed = 0
-  const seen = new Set<string>()
-  for (const s of results) {
-    seen.add(s.agent)
-    if (s.state === 'error') {
-      failed++
-    }
-    noteStatus(s)
-  }
-  noteMissingRemoteAgents(seen)
-  if (failed > 0) {
-    warn(
-      `[agent-hooks] WSL hook install for '${distro}': ${failed}/${results.length} agents failed`
-    )
   }
   if (out.installed_count + out.failed_count > 0) {
     emit(finalize(out.failed_count > 0 ? 'agent_failed' : undefined))
   }
+  return out.installed_count > 0 && out.failed_count === 0
 }
 
 type SftpCallback<T = void> = (err: Error | null, value?: T) => void

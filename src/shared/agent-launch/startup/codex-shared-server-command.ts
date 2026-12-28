@@ -26,6 +26,7 @@ const NON_TUI_SUBCOMMANDS: ReadonlySet<string> = new Set([
   'login',
   'logout',
   'mcp',
+  'mcp-server',
   'plugin',
   'app-server',
   'remote-control',
@@ -42,6 +43,7 @@ const NON_TUI_SUBCOMMANDS: ReadonlySet<string> = new Set([
   'archive',
   'delete',
   'migrate-rollouts',
+  'migrate-nfs-db',
   'unarchive',
   'cloud',
   'cloud-tasks',
@@ -51,6 +53,31 @@ const NON_TUI_SUBCOMMANDS: ReadonlySet<string> = new Set([
   'features',
   'tcp-tunnel',
   'help'
+])
+
+// A profile, model or directory named e.g. 'review' is still a value.
+const VALUE_FLAGS = new Set([
+  '-c',
+  '--config',
+  '--enable',
+  '--disable',
+  '--remote',
+  '--remote-auth-token-env',
+  '--env',
+  '-i',
+  '--image',
+  '-m',
+  '--model',
+  '--local-provider',
+  '-p',
+  '--profile',
+  '-s',
+  '--sandbox',
+  '-C',
+  '--cd',
+  '--add-dir',
+  '-a',
+  '--ask-for-approval'
 ])
 
 // Flags that never take a value, so the word after one is still the first positional.
@@ -87,10 +114,17 @@ export function codexCommandLineJoinsSharedServer(commandLine: string): boolean 
   if (!separatorIsCertain && allArgs.some(isEmbeddedFlag)) {
     return false
   }
+  return codexArgsStartTui(args)
+}
+
+export function codexArgsStartTui(args: readonly string[]): boolean {
   // Why only the first positional: clap reads a subcommand there, and later words are prompt text.
   for (let index = 0; index < args.length; index += 1) {
     const word = args[index]
     if (word.startsWith('-')) {
+      if (VALUE_FLAGS.has(word)) {
+        index++
+      }
       continue
     }
     if (NON_TUI_SUBCOMMANDS.has(word)) {

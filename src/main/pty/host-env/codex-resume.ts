@@ -38,10 +38,8 @@ export type PrepareCodexResumeHomeArgs = {
   accountRestart?: Parameters<PrepareCodexSessionResume>[0]['accountRestart']
 }
 
-export function shouldSkipCodexResumePrep(args: {
+export function isPtyReattach(args: {
   preAdopted: boolean
-  launchAgent?: TuiAgent
-  resumeProviderSession?: AgentProviderSessionMetadata
   attachOnlyView?: boolean
   reattachCandidate?: boolean
   sessionId?: string
@@ -50,12 +48,7 @@ export function shouldSkipCodexResumePrep(args: {
     probePtyLiveness?: (id: string) => Promise<boolean | null>
   }
 }): boolean | Promise<boolean> {
-  if (
-    args.preAdopted ||
-    args.attachOnlyView ||
-    args.launchAgent !== 'codex' ||
-    !args.resumeProviderSession
-  ) {
+  if (args.preAdopted || args.attachOnlyView) {
     return true
   }
   if (!args.reattachCandidate || !args.sessionId) {

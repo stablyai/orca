@@ -30,7 +30,6 @@ export function AgentStatusHooksSetting({
 }): React.JSX.Element {
   const t = useTranslate()
   const enabled = settings.agentStatusHooksEnabled !== false
-  // Only a profile born on this desktop edits hooks per agent; every other profile keeps main's one switch.
   const perAgent = readAgentHookAdmission(settings) !== undefined && !isPairedWebClientWindow()
   const listed = enabled && perAgent
   const [open, setOpen] = useState(false)
@@ -174,8 +173,10 @@ function AgentHookRows({
           key={entry.id}
           agent={entry.id}
           label={entry.label}
-          // An agent with no file to read shows its saved choice.
-          on={present.get(entry.id) ?? isAgentStatusHooksEnabledForAgent(settings, entry.id)}
+          // Permission applies on next launch. A failed removal remains actionable.
+          on={
+            present.get(entry.id) === true || isAgentStatusHooksEnabledForAgent(settings, entry.id)
+          }
           settle={settle}
         />
       ))}

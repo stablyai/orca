@@ -6,10 +6,6 @@ function enabled(settings: ManagedHookDetectionSettings, agent: 'opencode' | 'op
   return isAgentStatusHooksEnabledForAgent(settings, agent)
 }
 
-export function openCodePluginSettingsKey(settings: ManagedHookDetectionSettings): string {
-  return `${enabled(settings, 'opencode')}:${enabled(settings, 'opencode2')}:${isAgentStatusHooksEnabledForAgent(settings, 'claude') && settings?.claudeSubagentNavigationEnabled !== false}`
-}
-
 export function selectOpenCodePluginSources(
   sources: PluginSources,
   settings: ManagedHookDetectionSettings

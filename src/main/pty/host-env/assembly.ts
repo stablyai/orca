@@ -22,7 +22,6 @@ import { getManagedWslCliDir, getWslCliCommandName } from '../../cli/wsl/wsl-man
 import { stripLegacyTerminalShimEnv } from '../shell-startup/legacy-terminal-shim-dir'
 import { mergePersistedWindowsPath } from '../environment/windows-environment-path'
 import { resolveCodexShellLaunchPreflightCommand } from '../shell-startup/codex-shell-launch-preflight'
-import { scheduleCodexHookReconcile } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { buildLaunchProxyEnv } from '../../../shared/network/network-proxy'
 import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { PtyHookSelection } from '../../agent-hooks/installation/agent-hook-host-settings'
@@ -55,7 +54,7 @@ function ensureMuseManagedHooksForPty(
     !museConfigHome ||
     !opts.agentStatusHooksEnabled ||
     !isTuiAgentEnabled('muse', opts.disabledTuiAgents) ||
-    opts.allowLocalHook?.('muse') === false
+    !opts.allowLocalHook?.('muse')
   ) {
     return
   }
@@ -76,22 +75,21 @@ export function buildPtyHostEnv(
   Object.assign(baseEnv, buildLaunchProxyEnv(opts.networkProxySettings, opts.explicitEnv))
 
   const { allowLocalHook, disabledTuiAgents } = opts
-  const openCode = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath, allowLocalHook)
+  const openCode = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath)
   const command = resolveSetupAgentSequenceLaunchCommand(baseEnv, opts.launchCommand)
   const { museConfigHome } = applyManagedDataAccountEnvironment(baseEnv, {
     ...opts,
     launchCommand: command
   })
   ensureMuseManagedHooksForPty(museConfigHome, opts)
-  const claudeAllowed = allowLocalHook?.('claude') !== false || opts.awaitingHookDecision
+  const claudeAllowed = allowLocalHook?.('claude')
   const viewOptions = claudeAllowed ? opts : { ...opts, agentStatusHooksEnabled: false }
   claude.applyClaudeAgentViewEnv(baseEnv, viewOptions)
-  const explicitPiAgentKind = isPiCompatibleAgentType(opts.launchAgent)
+  const piAgentKind = isPiCompatibleAgentType(opts.launchAgent)
     ? opts.launchAgent
     : opts.launchAgent === undefined
       ? detectExplicitPiAgentKindFromCommand(command)
       : null
-  const piAgentKind = explicitPiAgentKind ?? 'pi'
   const hasLaunchCommand = Boolean(command?.trim())
 
   // Unattended agents must fail instead of waiting on OS credential prompts.
@@ -113,7 +111,7 @@ export function buildPtyHostEnv(
       ? resolvePiAgentSourceDir(baseEnv, 'prime-agent')
       : resolveScopedPiAgentSourceDir(baseEnv, 'prime-agent')
 
-  const openCodeAgent = applyOpenCodeStatusPluginEnv(id, baseEnv, openCode, opts, command)
+  const openCodeAgent = applyOpenCodeStatusPluginEnv(id, baseEnv, openCode, opts)
   // Older builds redirected MIMOCODE_HOME; a nested pane must not inherit that overlay.
   restoreOrStripOverlayEnv(baseEnv, {
     primary: 'MIMOCODE_HOME',
@@ -127,12 +125,15 @@ export function buildPtyHostEnv(
     preserveExplicitPrimary: true
   })
   const mimoSourceConfigDir = resolveMimocodeSourceConfigDir(baseEnv)
-  if (opts.agentStatusHooksEnabled && isMimoLaunchCommand(command)) {
+  if (
+    !opts.isWsl &&
+    opts.agentStatusHooksEnabled &&
+    (opts.launchAgent === 'mimo-code' || isMimoLaunchCommand(command))
+  ) {
     mimoCodeHookService.carryOverLegacyAuth({ ...process.env, ...baseEnv })
-    const overlay =
-      (allowLocalHook?.('mimo-code') ?? true)
-        ? mimoCodeHookService.buildPtyEnv(id, mimoSourceConfigDir).MIMOCODE_CONFIG_DIR
-        : undefined
+    const overlay = allowLocalHook?.('mimo-code')
+      ? mimoCodeHookService.buildPtyEnv(id, mimoSourceConfigDir).MIMOCODE_CONFIG_DIR
+      : undefined
     if (overlay && overlay !== mimoSourceConfigDir) {
       baseEnv.MIMOCODE_CONFIG_DIR = overlay
       baseEnv.ORCA_MIMOCODE_CONFIG_DIR = overlay
@@ -151,25 +152,22 @@ export function buildPtyHostEnv(
     opts.isWsl && opts.agentStatusHooksEnabled
       ? (opts.wslHookRelay ?? getLoadedWslHookRelayManager())
       : null
-  if (opts.agentStatusHooksEnabled || opts.awaitingHookDecision) {
-    Object.assign(baseEnv, agentHookServer.buildPtyEnv(opts.awaitingHookDecision))
+  if (opts.agentStatusHooksEnabled) {
+    Object.assign(baseEnv, agentHookServer.buildPtyEnv())
     if (claudeAllowed) {
       claude.applyClaudeHookPluginEnv(baseEnv, opts)
     }
     if (wslHookRelay) {
       // Windows loopback is outside WSL's NAT namespace; use the guest relay endpoint.
       const distro = opts.wslDistro ?? null
-      const wslLaunchKind =
-        explicitPiAgentKind === 'pi' || explicitPiAgentKind === 'omp'
-          ? explicitPiAgentKind
-          : undefined
-      wslHookRelay.ensureForDistro(distro, opts.selectedCodexHomePath, wslLaunchKind)
+      void wslHookRelay.ensureForDistro(distro)
       const guestEndpoint = wslHookRelay.getGuestEndpointFilePath(distro)
       if (guestEndpoint) {
         baseEnv.ORCA_AGENT_HOOK_ENDPOINT = guestEndpoint
       }
-      const guestOptions = { ...opts, ...opts.wslClaudePreparation }
-      claude.applyWslClaudeAgentViewEnv(baseEnv, guestOptions, wslHookRelay, distro)
+      if (claudeAllowed) {
+        claude.applyWslClaudeAgentViewEnv(baseEnv, opts, wslHookRelay, distro)
+      }
       // OpenCode must load status hooks from its guest-resident overlay.
       const opencodeOverlayDir = openCodeAgent
         ? wslHookRelay.getOpenCodeOverlayDir(distro, openCodeAgent)
@@ -188,36 +186,29 @@ export function buildPtyHostEnv(
   }
 
   // Preserve the user's Pi config/session root; install only Orca-owned extension files.
-  const locate = (agent: 'pi' | 'omp') => opts.awaitingHookDecision && !allowLocalHook?.(agent)
-  if (opts.agentStatusHooksEnabled || opts.awaitingHookDecision) {
+  if (opts.agentStatusHooksEnabled) {
     clearPiAgentShadowEnv(baseEnv, 'pi')
     clearPiAgentShadowEnv(baseEnv, 'omp')
     clearPiAgentShadowEnv(baseEnv, 'prime-agent')
-    // Bare shells must not create agent homes; use existing Pi/OMP directories or userData for OMP status (#10196).
-    if (piAgentKind === 'pi' && isTuiAgentEnabled('pi', disabledTuiAgents)) {
-      const piEnv = piTitlebarExtensionService.buildPtyEnv(id, preexistingPiAgentDir, 'pi', {
-        waiting: opts.pendingPlugins || locate('pi'),
-        materializeDefaultHome: explicitPiAgentKind === 'pi',
-        includeStatusExtension: allowLocalHook?.('pi'),
-        cliOnPath: opts.pendingPlugins || opts.agentsOnPath?.has('pi') === true
-      })
+    if (
+      piAgentKind === 'pi' &&
+      !opts.isWsl &&
+      allowLocalHook?.('pi') &&
+      isTuiAgentEnabled('pi', disabledTuiAgents)
+    ) {
+      const piEnv = piTitlebarExtensionService.buildPtyEnv(id, preexistingPiAgentDir, 'pi')
       Object.assign(baseEnv, piEnv)
       exposePiManagedExtensionEnv(baseEnv, 'pi', piEnv)
     }
 
-    if (shouldPrepareOmpShadow && isTuiAgentEnabled('omp', disabledTuiAgents)) {
+    if (
+      piAgentKind === 'omp' &&
+      !opts.isWsl &&
+      allowLocalHook?.('omp') &&
+      isTuiAgentEnabled('omp', disabledTuiAgents)
+    ) {
       const ompEnv = piTitlebarExtensionService.buildPtyEnv(id, preexistingOmpAgentDir, 'omp', {
-        waiting: locate('omp'),
-        materializeDefaultHome: explicitPiAgentKind === 'omp',
-        includeStatusExtension: allowLocalHook?.('omp'),
-        bareWslShell: opts.isWsl && explicitPiAgentKind !== 'omp',
-        cliOnPath: opts.agentsOnPath?.has('omp') === true,
-        // WSL loads the host-rooted managed extension through drvfs; guest storage stays separate.
-        ...(opts.isWsl
-          ? { configDirName: '.omp' }
-          : baseEnv.PI_CONFIG_DIR !== undefined
-            ? { configDirName: baseEnv.PI_CONFIG_DIR }
-            : {})
+        configDirName: baseEnv.PI_CONFIG_DIR
       })
       Object.assign(baseEnv, ompEnv)
       exposePiManagedExtensionEnv(baseEnv, 'omp', ompEnv)
@@ -231,13 +222,12 @@ export function buildPtyHostEnv(
       piAgentKind === 'prime-agent' &&
       !opts.isWsl &&
       isTuiAgentEnabled('prime-agent', disabledTuiAgents) &&
-      allowLocalHook?.('prime-agent') !== false
+      allowLocalHook?.('prime-agent')
     ) {
       const primeEnv = piTitlebarExtensionService.buildPtyEnv(
         id,
         preexistingPrimeAgentDir,
-        'prime-agent',
-        { materializeDefaultHome: explicitPiAgentKind === 'prime-agent' }
+        'prime-agent'
       )
       Object.assign(baseEnv, primeEnv)
       exposePiManagedExtensionEnv(baseEnv, 'prime-agent', primeEnv)
@@ -260,12 +250,12 @@ export function buildPtyHostEnv(
 
   if (wslHookRelay) {
     const distro = opts.wslDistro ?? null
-    if (explicitPiAgentKind === 'pi') {
+    if (piAgentKind === 'pi' && allowLocalHook?.('pi')) {
       const guestPiDir = wslHookRelay.getGuestAgentPath(distro, 'pi')
       if (guestPiDir) {
         baseEnv.ORCA_PI_SOURCE_AGENT_DIR = guestPiDir
       }
-    } else if (explicitPiAgentKind === 'omp') {
+    } else if (piAgentKind === 'omp' && allowLocalHook?.('omp')) {
       const guestOmpExtension = wslHookRelay.getGuestAgentPath(distro, 'omp')
       if (guestOmpExtension) {
         baseEnv.ORCA_OMP_STATUS_EXTENSION = guestOmpExtension
@@ -286,7 +276,7 @@ export function buildPtyHostEnv(
       hooksEnabled:
         opts.agentStatusHooksEnabled &&
         isTuiAgentEnabled('codex', disabledTuiAgents) &&
-        (opts.isWsl || (allowLocalHook?.('codex') ?? true)),
+        (allowLocalHook?.('codex') ?? opts.launchAgent === 'codex'),
       isPackaged: opts.isPackaged,
       isWsl: opts.isWsl,
       managedHomePath: opts.selectedCodexHomePath,
@@ -302,11 +292,6 @@ export function buildPtyHostEnv(
     delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
   } else {
     delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
-  }
-
-  if (!opts.isWsl && (allowLocalHook?.('codex') ?? true)) {
-    // Native panes may run Codex later by typing it; recheck hooks against any updated Codex install.
-    scheduleCodexHookReconcile()
   }
 
   // An inherited WSL CLI path belongs to another launch.

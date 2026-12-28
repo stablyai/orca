@@ -211,7 +211,7 @@ describe('Windows hook post program placement', () => {
       resolveCodexAccountHomes: () => [home],
       resolveCodexLaunchHome: () => home
     })
-    return reconciliation.settledForTesting()
+    return codexHookService.reconcileHooks()
   }
 
   it('never places the Windows post helper with hooks off, without an agent, or from the refresh pass', async () => {
@@ -249,8 +249,7 @@ describe('Windows hook post program placement', () => {
                 agentStatusHooksEnabled: false,
                 agentCmdOverrides: { kimi: kimiCmd }
               }),
-              isQuitting: () => false,
-              shouldHydrateShellPath: false
+              isQuitting: () => false
             })
         ],
         [

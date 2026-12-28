@@ -1,5 +1,3 @@
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { AsyncLocalStorage } from 'node:async_hooks'
 import { EventEmitter } from 'node:events'
 import type {
   AgentHookInstallStatus,
@@ -13,7 +11,6 @@ import { fileErrorPath } from '../../filesystem/file-write-error'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { reportAgentHookFailure } from './agent-hook-failure-sink'
 
 type HookReportSettings = Partial<
   Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookAdmission'>
@@ -45,7 +42,7 @@ export function clearManagedAgentHookOutcomes(
   }
 }
 
-/** Merge live disk hook status with settings and startup skip outcomes so `skipped` stays observable. */
+/** Merge live disk hook status with settings and launch skip outcomes so `skipped` stays observable. */
 export function mergeManagedAgentHookReport(
   live: readonly AgentHookInstallStatus[],
   settings: HookReportSettings = null
@@ -124,74 +121,4 @@ export function skippedStatus(
     detail,
     skipReason
   }
-}
-
-export const pluginAgents = ['opencode', 'opencode2', 'pi', 'omp'] as const
-type Agent = (typeof pluginAgents)[number]
-type Write = (report: (error: unknown) => void) => void | 'missing'
-type PluginFile = { path: string; write: Write }
-export type PluginFiles = Partial<Record<Agent, PluginFile>> & {
-  omp?: PluginFile & { fallback?: PluginFile }
-  probing?: Promise<ReadonlySet<TuiAgent>>
-}
-export const waitingPlugins = new Map<string, PluginFiles>()
-// A preflight may be cancelled or lose its id to another spawn.
-export type PluginPreparation = { files: PluginFiles; publish?: (id: string) => void }
-export const preparingPlugins = new AsyncLocalStorage<PluginPreparation>()
-
-export function rememberPlugin(id: string, agent: Agent, path: string, write: Write) {
-  const pending = preparingPlugins.getStore()
-  const files = pending?.files ?? waitingPlugins.get(id) ?? {}
-  files[agent] = { path, write }
-  if (!pending) {
-    waitingPlugins.set(id, files)
-  }
-}
-
-export function installPluginAgents(agents: readonly Agent[], allowed?: (agent: Agent) => boolean) {
-  const results: AgentHookInstallStatus[] = []
-  for (const agent of agents) {
-    const installed = new Map<string, boolean>()
-    let failure: AgentHookInstallStatus | undefined
-    let missing = false
-    for (const [id, files] of waitingPlugins) {
-      const target = files[agent]
-      if (!target || (files.probing && agent !== 'omp') || allowed?.(agent) === false) {
-        continue
-      }
-      const fallback = agent === 'omp' ? files.omp?.fallback : undefined
-      for (const { path, write } of fallback ? [fallback, target] : [target]) {
-        if (installed.has(path)) {
-          continue
-        }
-        installed.set(path, true)
-        const report = (error: unknown) => {
-          installed.set(path, false)
-          failure ??= { ...errorStatus(agent, error), failureKind: 'write' }
-        }
-        try {
-          if (write(report) === 'missing') {
-            missing = true
-            installed.set(path, false)
-          }
-        } catch (error) {
-          report(error)
-        }
-      }
-      if (installed.get(target.path) && (!fallback || installed.get(fallback.path))) {
-        delete files[agent]
-        if (!Object.keys(files).length) {
-          waitingPlugins.delete(id)
-        }
-      }
-    }
-    const success = { agent, managedHooksPresent: true, configPath: '', detail: null }
-    if (failure && allowed?.(agent) !== false) {
-      reportAgentHookFailure('setup', agent, failure)
-    }
-    if (failure || (installed.size && !missing)) {
-      results.push(failure ?? { ...success, state: 'installed' })
-    }
-  }
-  return results
 }

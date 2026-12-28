@@ -1,11 +1,11 @@
-import { mkdir, readdir, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { getAgentLaunchExecutableName } from '../../../shared/agent-launch/startup/agent-command-line-intent'
+import { normalizeAgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -14,7 +14,7 @@ import { hasSavedHostClaudeAccount } from '../../claude-accounts/selection/runti
 import { claudeProfileHomeAccountId } from '../../claude-accounts/profiles/claude-profile-paths'
 import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import { reconcileClaudeAgentViewConfig } from './agent-view-config'
-import { claudeAgentViewPluginDir, ensureClaudeAgentViewPluginAsync } from './agent-view-plugin'
+import { ensureClaudeAgentViewPluginAsync } from './agent-view-plugin'
 import { getManagedAgentHookTarget } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import { detectLocalManagedAgentCliPresence } from '../../agent-hooks/installation/local-agent-cli-presence'
 
@@ -72,11 +72,12 @@ export class ClaudeAgentViewService {
     }
   ) {}
 
-  reconcile(settings: NavigationSettings): Promise<void> {
+  reconcile(settings: NavigationSettings, terminalLaunch = false): Promise<void> {
     const admission = settings.agentHookAdmission
     const navigation = settings.claudeSubagentNavigationEnabled !== false
     const enabled = navigation && isAgentStatusHooksEnabledForAgent(settings, 'claude')
     if (
+      (enabled && !terminalLaunch) ||
       pendingAgentHookBirthProof() ||
       (admission?.version === 3 &&
         navigation &&
@@ -155,48 +156,24 @@ export class ClaudeAgentViewService {
   }
 
   async readyForLaunch(args: {
-    awaitingHookDecision?: boolean
     settings?: NavigationSettings
     isWsl?: boolean
     launchAgent?: TuiAgent
-    launchCommand?: string
   }): Promise<void> {
     if (
-      args.awaitingHookDecision &&
-      args.settings?.claudeSubagentNavigationEnabled !== false &&
-      !args.settings?.disabledTuiAgents?.includes('claude')
-    ) {
-      const generation = this.generation
-      const root = claudeAgentViewPluginDir(this.userDataPath)
-      try {
-        await mkdir(root, { recursive: true })
-        const allowed = isAgentStatusHooksEnabledForAgent(args.settings, 'claude')
-        const usable = allowed || !(await readdir(root)).length
-        if (generation === this.generation) {
-          this.pluginRoot = usable ? root : undefined
-        }
-      } catch {
-        // A missing directory would show a plugin error in Claude.
-      }
-    }
-    if (
       args.settings?.claudeSubagentNavigationEnabled === false ||
-      !isAgentStatusHooksEnabledForAgent(args.settings, 'claude') ||
       args.isWsl ||
-      (args.launchAgent
-        ? args.launchAgent !== 'claude'
-        : getAgentLaunchExecutableName(args.launchCommand) !== 'claude')
+      !args.launchAgent ||
+      normalizeAgentHookWriteTarget(args.launchAgent) !== 'claude' ||
+      !isAgentStatusHooksEnabledForAgent(args.settings, args.launchAgent)
     ) {
       return
     }
-    await withTimeout(this.tail, 200, undefined)
+    await withTimeout(this.reconcile(args.settings ?? {}, true), 200, undefined)
   }
 
-  read(
-    configDir = this.defaultConfig,
-    awaiting = false
-  ): { pluginDir: string; configDir: string } | undefined {
-    return this.pluginRoot && (awaiting || this.configs.has(resolve(configDir)))
+  read(configDir = this.defaultConfig): { pluginDir: string; configDir: string } | undefined {
+    return this.pluginRoot && this.configs.has(resolve(configDir))
       ? { pluginDir: this.pluginRoot, configDir }
       : undefined
   }

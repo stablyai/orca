@@ -31,7 +31,7 @@ export function applyClaudeAgentViewEnv(
   delete env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
   delete env.ORCA_CLAUDE_CONFIG_DIR
   if (
-    (!opts.agentStatusHooksEnabled && !opts.awaitingHookDecision) ||
+    !opts.agentStatusHooksEnabled ||
     opts.claudeSubagentNavigationEnabled === false ||
     opts.claudeSideloadRefused === true ||
     !isTuiAgentEnabled('claude', opts.disabledTuiAgents) ||
@@ -39,10 +39,7 @@ export function applyClaudeAgentViewEnv(
   ) {
     return
   }
-  const cached = getClaudeAgentViewService(opts.userDataPath).read(
-    env.CLAUDE_CONFIG_DIR,
-    opts.awaitingHookDecision
-  )
+  const cached = getClaudeAgentViewService(opts.userDataPath).read(env.CLAUDE_CONFIG_DIR)
   if (!cached) {
     return
   }

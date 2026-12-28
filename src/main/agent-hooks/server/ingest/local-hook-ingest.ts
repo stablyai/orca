@@ -15,7 +15,7 @@ import type { NormalizedLocalHook } from './normalized-local-hook'
 export class LocalHookIngest {
   constructor(
     private readonly parts: {
-      localHooks: Pick<LocalHookAdmission, 'accepts' | 'notifyFirst'>
+      localHooks: Pick<LocalHookAdmission, 'acceptedAgent' | 'notifyFirstFrom'>
       normalizer: Pick<LocalHookNormalizer, 'normalize'>
       paneGate: Pick<PaneStatusGate, 'decideLocalHook' | 'restartRetired'>
       ownerChecks: Pick<HookOwnerChecks, 'readsRootEvidence'>
@@ -29,7 +29,8 @@ export class LocalHookIngest {
 
   /** Normalizes and applies one local hook; returns the row that owns its tool call, if any. */
   ingest(source: AgentHookSource, aliasedBody: unknown): NormalizedLocalHook['event'] {
-    if (!this.parts.localHooks.accepts(source, aliasedBody)) {
+    const agent = this.parts.localHooks.acceptedAgent(source, aliasedBody)
+    if (!agent) {
       return null
     }
     const normalized = this.parts.normalizer.normalize(source, aliasedBody)
@@ -70,7 +71,7 @@ export class LocalHookIngest {
       if (enriched) {
         this.parts.presence.checkAfterHook(event, enriched)
         this.parts.transcriptPolls.schedule(source, aliasedBody, enriched)
-        this.parts.localHooks.notifyFirst(source, aliasedBody, enriched.paneKey)
+        this.parts.localHooks.notifyFirstFrom(agent, enriched.paneKey)
       }
       return event
     }

@@ -1,3 +1,4 @@
+import { reconcileManagedAgentHooksForLaunch } from './managed-agent-hook-launch-reconcile'
 import {
   chmodSync,
   existsSync,
@@ -19,7 +20,6 @@ import type { AgentHookTarget } from '#shared/agent-hook-listener/configuration/
 import { runCodexHookPassRequest } from '../../codex/hooks/installation/codex-hook-pass-worker'
 import { prepareCodexPinnedLaunchHome } from '../../codex/history/resume/codex-pinned-launch-home-preparation'
 import * as codexConfigMirror from '../../codex/configuration/settings/codex-config-mirror'
-import { claudeHookService } from '../../claude/hook-service'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
 import type { TargetAccount } from '../../runtime/agent-session/launch/structured-agent-account-route'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
@@ -162,14 +162,11 @@ describe('managed hook selection', () => {
   }
 
   it('drains started work before removal and releases the queue on failure', async () => {
-    const gate = suspension()
-    vi.spyOn(claudeHookService, 'refreshManagedScripts').mockImplementationOnce(gate.pause)
     const settings = { ...allSelected, agentCmdOverrides: overrides }
     const install = installManagedAgentHooks(settings, { agents: ['claude', 'kimi'] })
-    await gate.entered
     const remove = applyAgentStatusHooksEnabled(false, settings, { agents: ['kimi'] })
-    gate.release()
-    await Promise.all([install, remove])
+    const [installed] = await Promise.all([install, remove])
+    expect(installed.find((status) => status.agent === 'kimi')?.state).toBe('installed')
     const config = join(testHome, '.kimi-code', 'config.toml')
     const contents = existsSync(config) ? readFileSync(config, 'utf8') : ''
     expect(contents).not.toContain('orca-managed-kimi-hooks')
@@ -257,6 +254,21 @@ describe('managed hook selection', () => {
     writeFileSync(systemHooks, codexStopHook('keep-me'))
     let settings = { ...allSelected, agentStatusHooksEnabled: true }
     await startAccount(runtimeHomePath, () => settings)
+    const launch = createCodexRuntimeHomeLaunchPreparation({
+      getRuntimeHome: () => ({ prepareForCodexLaunchAsync: async () => runtimeHomePath }),
+      getSettings: () => ({ ...getDefaultSettings(testHome), ...settings })
+    })
+    await launch()
+    await reconcileManagedAgentHooksForLaunch(
+      () => ({ ...settings, agentCmdOverrides: overrides }),
+      'kimi'
+    )
+    expect(readFileSync(join(testHome, '.kimi-code', 'config.toml'), 'utf8')).toContain(
+      'orca-managed-kimi-hooks'
+    )
+    expect(readFileSync(systemHooks, 'utf8')).toBe(codexStopHook('keep-me'))
+    expect(existsSync(runtimeHooks)).toBe(false)
+    await launch(undefined, undefined, { launchesCodex: true })
     expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
     settings = { ...settings, agentStatusHooksEnabled: false }
     const [status] = await applyAgentStatusHooksEnabled(false, settings, { agents: ['codex'] })
@@ -353,7 +365,7 @@ describe('managed hook selection', () => {
       ensureSocketGuard: () => {}
     }
 
-    await launchSelected()
+    await launchSelected(undefined, undefined, { launchesCodex: true })
     await prepareCodexPinnedLaunchHome(pinnedDeps, pinnedHomePath, systemHomePath)
     for (const home of [selectedHomePath, pinnedHomePath]) {
       expect(readFileSync(join(home, 'config.toml'), 'utf8')).toContain('model = "old"')
@@ -365,7 +377,7 @@ describe('managed hook selection', () => {
     rmSync(systemHooks)
     mkdirSync(systemHooks)
 
-    await launchSelected()
+    await launchSelected(undefined, undefined, { launchesCodex: true })
     await prepareCodexPinnedLaunchHome(pinnedDeps, pinnedHomePath, systemHomePath)
     for (const home of [selectedHomePath, pinnedHomePath]) {
       expect(readFileSync(join(home, 'config.toml'), 'utf8')).toContain('model = "new"')
@@ -408,11 +420,11 @@ describe('managed hook selection', () => {
 
     const gate = suspension()
     refreshReplyGate = gate
-    const firstStart = launch()
+    const firstStart = launch(undefined, undefined, { launchesCodex: true })
     await gate.entered
 
     writeFileSync(systemToml, 'model = "late"\n')
-    const secondStart = launch()
+    const secondStart = launch(undefined, undefined, { launchesCodex: true })
     gate.release()
 
     await Promise.all([firstStart, secondStart])
@@ -517,7 +529,9 @@ describe('managed hook selection', () => {
       })
     })
 
-    await expect(launch()).rejects.toThrow('forced settings failure')
+    await expect(launch(undefined, undefined, { launchesCodex: true })).rejects.toThrow(
+      'forced settings failure'
+    )
     const runtimeHooks = readFileSync(join(runtimeHomePath, 'hooks.json'), 'utf8')
     expect(runtimeHooks).not.toContain(managedScriptFileName('codex'))
     expect(runtimeHooks).toContain('echo keep-user')

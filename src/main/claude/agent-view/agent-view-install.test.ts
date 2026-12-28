@@ -212,14 +212,14 @@ it('never recreates a removed account home across Agent View off/on while keepin
     disabledTuiAgents: []
   })
 
-  await service.reconcile(settings(true))
+  await service.reconcile(settings(true), true)
   expect(existsSync(join(removed, 'orca-agent-view.json'))).toBe(true)
   expect(existsSync(join(orphan, 'orca-agent-view.json'))).toBe(true)
 
   rmSync(join(userData, 'claude-profiles', 'removed'), { recursive: true, force: true })
   await service.reconcile(settings(false))
   expect(existsSync(removed)).toBe(false)
-  await service.reconcile(settings(true))
+  await service.reconcile(settings(true), true)
   expect(existsSync(removed)).toBe(false)
   expect(claudeAgentViewChord(readFileSync(join(external, 'keybindings.json'), 'utf8'))).toBe(
     'ctrl+alt+g'
@@ -302,7 +302,7 @@ it('keeps a working account across a transient empty listing while creating new 
 
   await service.reconcile(settings(false))
   emptyOnce = true
-  await service.reconcile(settings(true))
+  await service.reconcile(settings(true), true)
   expect(existsSync(join(working, 'orca-agent-view.json'))).toBe(true)
   expect(claudeAgentViewChord(readFileSync(join(working, 'keybindings.json'), 'utf8'))).toBe(
     'ctrl+alt+g'
@@ -333,11 +333,14 @@ it('does not recreate an account home removed after listing and before writing',
     claudeOnPath: async () => true
   })
 
-  await service.reconcile({
-    claudeSubagentNavigationEnabled: true,
-    agentStatusHooksEnabled: true,
-    disabledTuiAgents: []
-  })
+  await service.reconcile(
+    {
+      claudeSubagentNavigationEnabled: true,
+      agentStatusHooksEnabled: true,
+      disabledTuiAgents: []
+    },
+    true
+  )
   expect(existsSync(raced)).toBe(false)
   expect(existsSync(join(working, 'orca-agent-view.json'))).toBe(true)
 })

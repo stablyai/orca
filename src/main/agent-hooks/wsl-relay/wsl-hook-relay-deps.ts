@@ -1,3 +1,4 @@
+import type { AgentHookWriteTarget } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import { CLAUDE_AGENT_VIEW_MOD_SOURCE } from '../../claude/agent-view/agent-view-mod-source'
 import { bindRemoteClaudeInterruptReconciliation } from '../transport/ssh-agent-hook-interrupt-reconciliation'
 import { createHash } from 'node:crypto'
@@ -51,9 +52,6 @@ export const NO_NODE_COOLDOWN_MS = 10 * 60_000
 export const RUNNING_TEARDOWN_COOLDOWN_MS = 10_000
 // Only stable uptime resets failures; rapid connect/crash loops must keep escalating cooldown.
 export const STABLE_UPTIME_MS = 2 * 60_000
-// Retry idempotent installs after launch creates configs; the one-shot covers single-spawn sessions.
-export const REINSTALL_MIN_INTERVAL_MS = 30_000
-export const REINSTALL_ONE_SHOT_DELAY_MS = 60_000
 
 export type WslHookRelayManagerDeps = {
   platform: () => NodeJS.Platform
@@ -86,7 +84,7 @@ export type WslHookRelayManagerDeps = {
   installCodex: (runtimeHomePath: string, distro: string) => Promise<AgentHookInstallStatus | null>
   managedHookSettings: () => ManagedHookDetectionSettings
   /** Update guest plugins without redeploying the relay bundle. */
-  pluginSources: () => PluginSources
+  pluginSources: (agent: AgentHookWriteTarget) => PluginSources
   warn: (message: string) => void
   transientRetryDelayMs: number
   /** Live bridge terminals per distro; a relay idles out only when its distro has none. */
@@ -166,13 +164,22 @@ export const defaultWslHookRelayDeps: WslHookRelayManagerDeps = {
     })
   },
   managedHookSettings: () => null,
-  pluginSources: () => ({
-    claudeAgentViewSource: CLAUDE_AGENT_VIEW_MOD_SOURCE,
-    opencodePluginSource: getOpenCodePluginSource(),
-    opencode2PluginSource: getOpenCode2PluginSource(),
-    piExtensionSource: getPiAgentStatusExtensionSource('pi'),
-    ompExtensionSource: getPiAgentStatusExtensionSource('omp')
-  }),
+  pluginSources: (agent) => {
+    switch (agent) {
+      case 'claude':
+        return { claudeAgentViewSource: CLAUDE_AGENT_VIEW_MOD_SOURCE }
+      case 'opencode':
+        return { opencodePluginSource: getOpenCodePluginSource() }
+      case 'opencode2':
+        return { opencode2PluginSource: getOpenCode2PluginSource() }
+      case 'pi':
+        return { piExtensionSource: getPiAgentStatusExtensionSource('pi') }
+      case 'omp':
+        return { ompExtensionSource: getPiAgentStatusExtensionSource('omp') }
+      default:
+        return {}
+    }
+  },
   warn: (message) => console.warn(message),
   transientRetryDelayMs: WSL_RELAY_TRANSIENT_RETRY_DELAY_MS,
   reportHookInstall: (outcome) => {

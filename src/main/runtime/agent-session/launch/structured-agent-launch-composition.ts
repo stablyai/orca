@@ -1,5 +1,7 @@
 // Compose shared admission, cwd, environment, visuals and child sealing; agent parts add only agent-specific inputs and never set cwd/sealed env.
 
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { StructuredLaunchRequest } from './structured-agent-account-route'
 import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
@@ -103,6 +105,8 @@ export type StructuredAgentLaunchBasis = Pick<
   /** After launch, when the agent turned the linked skill roots down. */
   linkedSkillsRefused(linkedSkills: string | null): void
   commandSettings(): StructuredAgentCommandSettings
+  /** Recheck permission after resolving a shared gateway's profile. */
+  canPrepareSharedTools?: (agent: TuiAgent) => boolean
   /** After a missing program, refresh both environment reads together; absent means no retry. */
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
   /** The permission mode the host decided this start runs with; absent asks. */
@@ -241,6 +245,9 @@ async function composedPart<L>(
     linkedSkillsRefused: (linkedSkills) =>
       sources.reportLinkedSkills?.(record.sessionId, linkedSkills),
     commandSettings: once(() => sources.resolveCommandSettings?.() ?? {}),
+    canPrepareSharedTools: (agent) =>
+      !!sources.resolveCommandSettings &&
+      isAgentStatusHooksEnabledForAgent(sources.resolveCommandSettings(), agent),
     ...(refresh
       ? {
           refreshAfterMissingProgram: async (askedAt) => {

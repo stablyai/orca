@@ -1,13 +1,14 @@
+import type { WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
+import type { AgentHookWriteTarget } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
 import { AGENT_HOOK_INSTALL_PLUGINS_METHOD } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { selectOpenCodePluginSources } from '../installation/opencode-plugin-settings'
 import type { ManagedHookDetectionSettings } from '../installation/managed-hook-detection-commands'
-import type { PluginSources } from '../../../wsl-guest/plugins/installation/plugin-sources'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 import { errorMessage } from '../../../shared/errors/error-message'
 
 type GuestPluginInstallDeps = {
-  pluginSources: () => PluginSources
+  pluginSources: WslHookRelayManagerDeps['pluginSources']
   managedHookSettings?: () => ManagedHookDetectionSettings
   warn: (message: string) => void
 }
@@ -30,12 +31,21 @@ export async function requestGuestOpenCodeOverlayDir(
   mux: SshChannelMultiplexer,
   deps: GuestPluginInstallDeps,
   distro: string,
-  launchKind?: 'pi' | 'omp'
+  agent: AgentHookWriteTarget
 ): Promise<GuestOverlayResult> {
   try {
+    const sources = selectOpenCodePluginSources(
+      deps.pluginSources(agent),
+      deps.managedHookSettings?.() ?? null
+    )
     const res = await mux.request(AGENT_HOOK_INSTALL_PLUGINS_METHOD, {
-      ...selectOpenCodePluginSources(deps.pluginSources(), deps.managedHookSettings?.() ?? null),
-      ...(launchKind ? { launchKind } : {})
+      ...(agent === 'claude' && { claudeAgentViewSource: sources.claudeAgentViewSource }),
+      opencodePluginSource: agent === 'opencode' ? sources.opencodePluginSource : '',
+      opencode2PluginSource: agent === 'opencode2' ? sources.opencode2PluginSource : '',
+      opencodeStartupPromptSource:
+        agent === 'opencode' || agent === 'opencode2' ? sources.opencodeStartupPromptSource : '',
+      ...(agent === 'pi' && { launchKind: agent, piExtensionSource: sources.piExtensionSource }),
+      ...(agent === 'omp' && { launchKind: agent, ompExtensionSource: sources.ompExtensionSource })
     })
     const overlayDirs: Record<string, unknown> =
       isPlainRecord(res) && isPlainRecord(res.overlayDirs) ? res.overlayDirs : {}

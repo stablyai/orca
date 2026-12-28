@@ -12,7 +12,8 @@ import { inSessionFileTurn } from './hermes-session-file-queue'
 import {
   getPluginInitSource,
   getPluginManifest,
-  HERMES_PLUGIN_GENERATION,
+  hermesPluginGeneration,
+  type HermesPlugin,
   HERMES_PLUGIN_LOADED_PREFIX,
   HERMES_PLUGIN_MARKER,
   HERMES_PLUGIN_NAME,
@@ -35,29 +36,33 @@ const reloaded = new Set<string>()
 
 /** Reloads the serving gateway's plugins, once per gateway, when it runs an older plugin than this
  *  build's. Concurrent checks of one home share an answer. */
-export function ensureHermesGatewayPluginCurrent(home: string): Promise<HermesGatewayPluginState> {
-  const pending = checks.get(home)
+export function ensureHermesGatewayPluginCurrent(
+  home: string,
+  plugin: HermesPlugin = HERMES_PLUGIN_NAME
+): Promise<HermesGatewayPluginState> {
+  const key = `${home}\0${plugin}`
+  const pending = checks.get(key)
   if (pending) {
     return pending
   }
-  const check = checkGateway(home).finally(() => checks.delete(home))
-  checks.set(home, check)
+  const check = checkGateway(home, plugin).finally(() => checks.delete(key))
+  checks.set(key, check)
   return check
 }
 
-async function checkGateway(home: string): Promise<HermesGatewayPluginState> {
+async function checkGateway(home: string, plugin: HermesPlugin): Promise<HermesGatewayPluginState> {
   const gateway = await servingGateway(home)
   if (!gateway) {
     return 'noGateway'
   }
   // Why: under host isolation the profile's plugin loads in a child, whose mark names the gateway it serves.
-  if (await runsCurrentPlugin(home, gateway.pid)) {
+  if (await runsCurrentPlugin(home, gateway.pid, plugin)) {
     return 'current'
   }
   // A reload loads what is on disk: an older Orca's copy there (this build's install may not
   // have run yet) is replaced first, and a plugin Orca doesn't manage is never reloaded.
-  const key = `${home}\0${gateway.pid}`
-  if (reloaded.has(key) || !(await pluginFilesCurrent(home))) {
+  const key = `${home}\0${gateway.pid}\0${plugin}`
+  if (reloaded.has(key) || !(await pluginFilesCurrent(home, plugin))) {
     return 'stale'
   }
   // A gateway running a Hermes without per-session env can't mark itself however often it reloads.
@@ -70,7 +75,7 @@ async function checkGateway(home: string): Promise<HermesGatewayPluginState> {
   if (await reloadGatewayPlugins(home)) {
     reloaded.add(key)
   }
-  return (await runsCurrentPlugin(home, gateway.pid)) ? 'current' : 'stale'
+  return (await runsCurrentPlugin(home, gateway.pid, plugin)) ? 'current' : 'stale'
 }
 
 /** The profile's own gateway, else the root's when it serves its profiles from there: by its pid
@@ -147,7 +152,11 @@ function parseLoadedMarkIds(suffix: string): { servedPid: number; writerPid: num
 }
 
 /** Also drops the marks of processes that ended and old closed-bot marks, so they don't pile up. */
-async function runsCurrentPlugin(home: string, gatewayPid: number): Promise<boolean> {
+async function runsCurrentPlugin(
+  home: string,
+  gatewayPid: number,
+  plugin: HermesPlugin
+): Promise<boolean> {
   const dir = join(home, HERMES_SESSION_ENV_DIR)
   const names = await readdir(dir).catch((): string[] => [])
   let current = false
@@ -166,7 +175,7 @@ async function runsCurrentPlugin(home: string, gatewayPid: number): Promise<bool
       continue
     }
     const generation = await readFile(join(dir, name), 'utf-8').catch(() => null)
-    if (generation?.trim() === HERMES_PLUGIN_GENERATION) {
+    if (generation?.trim() === hermesPluginGeneration(plugin)) {
       current = true
     }
   }
@@ -196,21 +205,32 @@ async function dropOldClosedBotMark(file: string): Promise<void> {
   })
 }
 
-async function pluginFilesCurrent(home: string): Promise<boolean> {
-  const dir = join(home, 'plugins', HERMES_PLUGIN_NAME)
+export async function readManagedPluginInit(
+  home: string,
+  plugin: HermesPlugin
+): Promise<string | null> {
+  const dir = join(home, 'plugins', plugin)
   const [manifest, init] = await Promise.all(
     ['plugin.yaml', '__init__.py'].map((name) =>
       readFile(join(dir, name), 'utf-8').catch(() => null)
     )
   )
   // Orca owns the plugin only when both files say so (as getPluginFilesState decides).
-  if (!manifest?.includes(HERMES_PLUGIN_MARKER) || !init?.includes(HERMES_PLUGIN_MARKER)) {
+  return manifest?.includes(HERMES_PLUGIN_MARKER) && init?.includes(HERMES_PLUGIN_MARKER)
+    ? init
+    : null
+}
+
+async function pluginFilesCurrent(home: string, plugin: HermesPlugin): Promise<boolean> {
+  const init = await readManagedPluginInit(home, plugin)
+  if (!init) {
     return false
   }
-  if (!init.includes(HERMES_PLUGIN_GENERATION)) {
+  if (!init.includes(hermesPluginGeneration(plugin))) {
+    const dir = join(home, 'plugins', plugin)
     for (const [name, contents] of [
-      ['plugin.yaml', getPluginManifest()],
-      ['__init__.py', getPluginInitSource()]
+      ['plugin.yaml', getPluginManifest(plugin)],
+      ['__init__.py', getPluginInitSource(plugin)]
     ] as const) {
       // Replaced whole, so a reload never loads a half-written plugin.
       const filePath = join(dir, name)

@@ -9,10 +9,6 @@ import {
 } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
 import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import { structuredAgentConfiguredArgs } from '../native-chat/agent-launch/structured-agent-configured-args'
-import {
-  isAgentStatusHooksEnabledForAgent,
-  type AgentStatusHooksSettings
-} from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { errorMessage } from '#shared/errors/error-message'
 
 // Resolves repeat on every chat start and catalog read; one line per problem is enough.
@@ -50,7 +46,7 @@ export async function liveHermesProfileHome(root: string, profile: string): Prom
 }
 
 /** The named profile these settings' Hermes Arguments run, if any. */
-export function hermesSettingsNamedProfile(settings: AgentLaunchProfileSettings): string | null {
+function hermesSettingsNamedProfile(settings: AgentLaunchProfileSettings): string | null {
   const profile = hermesArgumentsProfile(() => structuredAgentConfiguredArgs('hermes', settings))
   return profile === 'default' ? null : profile
 }
@@ -69,24 +65,6 @@ export function hermesSettingsHome(
   return resolveAbsoluteDirOverride(hermesLaunchEnvHome(settings), processHome)
 }
 
-/** Whether a settings save moved Hermes' launches to a home or named profile that must now get
- *  Orca's plugin, or its chats there lose it. */
-export function hermesLaunchNeedsPlugin(
-  before: AgentLaunchProfileSettings,
-  after: AgentLaunchProfileSettings & NonNullable<AgentStatusHooksSettings>
-): boolean {
-  const argsChanged = before.agentDefaultArgs?.hermes !== after.agentDefaultArgs?.hermes
-  const envChanged = before.agentDefaultEnv?.hermes !== after.agentDefaultEnv?.hermes
-  if ((!argsChanged && !envChanged) || !isAgentStatusHooksEnabledForAgent(after, 'hermes')) {
-    return false
-  }
-  if (envChanged && hermesLaunchEnvHome(before) !== hermesLaunchEnvHome(after)) {
-    return true
-  }
-  const profile = hermesSettingsNamedProfile(after)
-  return argsChanged && profile !== null && profile !== hermesSettingsNamedProfile(before)
-}
-
 /** The named profile home under `root` these settings' Hermes Arguments run, if any. */
 export async function hermesSettingsProfileHome(
   root: string,
@@ -94,37 +72,4 @@ export async function hermesSettingsProfileHome(
 ): Promise<string | null> {
   const profile = hermesSettingsNamedProfile(settings)
   return profile ? liveHermesProfileHome(root, profile) : null
-}
-
-type HermesTarget = { home: string; profile: string | null }
-const heldRepairs = new WeakMap<Promise<void>, WeakMap<object, HermesTarget>>()
-
-export function claimHeldHermesRepair(
-  proof: Promise<void>,
-  owner: object,
-  settings: AgentLaunchProfileSettings
-): boolean {
-  const repairs = heldRepairs.get(proof) ?? new WeakMap<object, HermesTarget>()
-  heldRepairs.set(proof, repairs)
-  const previous = repairs.get(owner)
-  const home = hermesSettingsHome(settings, '')
-  const profile = hermesSettingsNamedProfile(settings)
-  if (previous?.home === home && previous.profile === profile) {
-    return false
-  }
-  repairs.set(owner, { home, profile })
-  return true
-}
-
-/** Forget a held claim whose install failed, so the same target can be repaired again. */
-export function releaseHeldHermesRepair(
-  proof: Promise<void>,
-  owner: object,
-  statuses: readonly { agent: string; state: string }[]
-): void {
-  // Only a failed write is retried; a skip (no CLI, unknown presence) would just repeat discovery.
-  const hermes = statuses.find((status) => status.agent === 'hermes')
-  if (hermes && (hermes.state === 'error' || hermes.state === 'partial')) {
-    heldRepairs.get(proof)?.delete(owner)
-  }
 }

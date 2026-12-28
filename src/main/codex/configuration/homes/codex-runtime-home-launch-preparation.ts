@@ -2,10 +2,7 @@ import type { TargetAccount } from '../../../runtime/agent-session/launch/struct
 import type { NamedLaunchOptions } from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
 import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { agentHookHostSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
-import {
-  isHookStartupQuitting,
-  pendingAgentHookBirthProof
-} from '../../../agent-hooks/installation/agent-hook-birth-proof'
+import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { readAgentHookAdmissionPhase } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { CodexHomeLaunchContext } from '../../../pty/host-env/types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
@@ -27,7 +24,6 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
     | null
   getSettings: () => GlobalSettings | undefined
 }) {
-  const deferredHomes = new Set<string>()
   return async (
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
@@ -141,25 +137,6 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       const settings = getSettings()
       const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
       const hooksEnabled = isAgentStatusHooksEnabledForAgent(settings, 'codex')
-      if (birthProof && !launchesCodex && runtimeHomePath && !deferredHomes.has(runtimeHomePath)) {
-        // A saved decision owns managed repair. Only legacy homes missed their hook pass.
-        const home = runtimeHomePath
-        deferredHomes.add(home)
-        const eligible = () =>
-          !isHookStartupQuitting() &&
-          readAgentHookAdmissionPhase(getSettings()) === null &&
-          isHooksEnabled()
-        void birthProof
-          .then(async () => {
-            deferredHomes.delete(home)
-            if (eligible()) {
-              await codexHookService.prepareRuntimeHomeForLaunch(home, hookTarget, eligible, false)
-            }
-          })
-          .catch((error) =>
-            console.warn('[codex-hook-service] deferred runtime hooks failed', error)
-          )
-      }
       try {
         // Not a user act here: a passive restore or remount reaches this too (#35813), so a
         // stopped distro skips the install; the hook relay installs once the distro runs.
@@ -169,8 +146,16 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           isHooksEnabled,
           launchesCodex,
           mirrorHomes ? configPreparation : undefined,
-          !hooksEnabled && (!!birthProof || readAgentHookAdmissionPhase(settings) === 'waiting')
+          !launchesCodex || readAgentHookAdmissionPhase(settings) === 'waiting'
         )
+        if (
+          hookTarget?.runtime === 'wsl' &&
+          runtimeHomePath &&
+          hooksEnabled &&
+          status.state === 'installed'
+        ) {
+          launchContext?.onWslHooksInstalled?.(runtimeHomePath)
+        }
         if (status.state === 'error') {
           console.warn(
             `[codex-hook-service] failed to ${hooksEnabled ? 'refresh' : 'refresh user'} runtime hooks before launch`,

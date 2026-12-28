@@ -26,13 +26,22 @@ export type PublishSharedToolProcessSessionEnv = (input: {
 /** What keeps a new session launched with `env` from giving its tools their own environment, said
  *  as a reason; null when nothing does. */
 export type SharedToolProcessSessionEnvGap = (input: {
+  canPrepare?: boolean
   env: Readonly<Record<string, string>>
   /** The installed program's version, when known. */
   agentVersion?: string
 }) => Promise<string | null>
 
+export type PrepareSharedToolProcessSessionEnv = (input: {
+  env: Readonly<Record<string, string>>
+  agentVersion: string | null
+  canPrepare: () => boolean
+}) => Promise<void>
+
 export type SharedToolProcessConfig = {
   publishSessionEnv: PublishSharedToolProcessSessionEnv
+  /** Only during a fresh Chat launch, never for catalog reads or session restoration. */
+  prepareSessionEnv?: PrepareSharedToolProcessSessionEnv
   /** Read before a chat that must run Orca commands as itself starts. */
   sessionEnvGap: SharedToolProcessSessionEnvGap
   /** Publishes per-chat inline visuals env and prompt instructions through the shared tool process. */
