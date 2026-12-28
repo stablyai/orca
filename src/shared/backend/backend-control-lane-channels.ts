@@ -1,3 +1,4 @@
+import { NOTIFICATION_FACTS } from './backend-notifications'
 import { BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS } from './backend-desktop-state-ipc-channels'
 import { BACKEND_NATIVE_CHAT_IPC_NOTIFY_CHANNELS } from './backend-native-chat-ipc-channels'
 import { BACKEND_WINDOW_RELAY_NOTIFY_CHANNELS } from './backend-window-relay-channel-names'
@@ -14,6 +15,7 @@ export const BACKEND_RUNTIME_CONTROL_INVOKE_CHANNELS = [
   ...BACKEND_CATALOG_EDIT_IPC_INVOKE_CHANNELS,
   'runtime:syncWindowGraph',
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
+  NOTIFICATION_FACTS,
   BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
 ] as const

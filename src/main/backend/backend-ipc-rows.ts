@@ -1,4 +1,5 @@
 import type { BackendWindowRestore } from '#shared/backend/backend-window-host-contract'
+import { installBackendNotifications } from './backend-notifications'
 import type {
   BackendCoreIpcHostSendChannel,
   BackendRuntimeCoreIpcHostParams
@@ -138,6 +139,7 @@ export async function registerBackendIpcRows(
     })
   )
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
+  registerCleanup(installBackendNotifications(ipcOptions, notifyHost))
   const windowHost = installBackendWindowHost({
     windowRestore: options.windowRestore,
     ...ipcOptions,

@@ -211,6 +211,12 @@ export async function handleDesktopHostAction(
     onJiraGrants?.(parsed.grants)
     return null
   }
+  if (parsed.op === 'notificationEvent') {
+    const { receiveNotificationEvent } =
+      await import('../notifications/backend-notification-bridge')
+    receiveNotificationEvent(parsed.event)
+    return null
+  }
   if (parsed.op === 'settingsSnapshot') {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend pushes its GlobalSettings snapshot over the private control channel.
     settingsSnapshotHandler?.(parsed.settings as unknown as Readonly<GlobalSettings>)

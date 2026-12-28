@@ -1,3 +1,4 @@
+import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
 import { app, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-control-lane'
@@ -197,8 +198,10 @@ export async function initializeBackendOwnedMainProcessReady(
   })
   readWindowRestore = windowHostBridge.readWindowRestore
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
+  const notifications = registerBackendNotifications(nativeSettings, backend)
   setDesktopSettingsSnapshotHandler((next) => {
     nativeSettings.applySettings(next)
+    notifications.settingsReady()
     backendBrowser.onSettingsSnapshot(next)
   })
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
@@ -288,6 +291,7 @@ export async function initializeBackendOwnedMainProcessReady(
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
     nativeUiWrites.onConnectionChanged(connected)
     backendBrowser.onBackendConnectionChanged(connected)
+    notifications.connectionChanged(connected)
     visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))
     windowGraphLifecycle.connectionChanged(connected)
     windowHostBridge.onBackendConnectionChanged(connected, incarnation)
@@ -331,6 +335,7 @@ export async function initializeBackendOwnedMainProcessReady(
     currentBackendIncarnation = null
     setBackendMainWindowLoadedListener(null)
     backendBrowser.dispose()
+    notifications.dispose()
     disposePowerSignals()
     disposeWslSignals()
     disposeUiChromeBridge()
@@ -371,5 +376,6 @@ export async function initializeBackendOwnedMainProcessReady(
   if (mainWinResult.status === 'rejected') {
     throw mainWinResult.reason
   }
+  notifications.windowReady(mainWinResult.value)
   void windowHostBridge.restoreStartupWindows(mainWinResult.value, windowListReady)
 }

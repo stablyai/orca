@@ -1,4 +1,5 @@
 import { BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL } from './backend-telemetry-ipc-channels'
+import { NOTIFICATION_PHONE } from './backend-notifications'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
@@ -23,6 +24,7 @@ export const BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL = 'system:resume' as const
 
 export const BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS = [
   ...BACKEND_RENDERER_NOTIFY_CHANNELS,
+  NOTIFICATION_PHONE,
   'window:visibility',
   BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL,
   BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
