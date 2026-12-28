@@ -22,8 +22,9 @@ export function useImeTextFieldProps<T extends HTMLInputElement | HTMLTextAreaEl
       props.onCompositionStart?.(event)
     },
     onCompositionEnd(event) {
-      ime.setComposing(false)
+      const replayChord = ime.onCompositionEnd(event)
       props.onCompositionEnd?.(event)
+      replayChord?.()
     },
     onBlur(event) {
       ime.reset()

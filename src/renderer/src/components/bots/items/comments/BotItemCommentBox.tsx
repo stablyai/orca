@@ -4,6 +4,7 @@
 // adds a line; images paste, drop or attach as thumbnails with an "Image #N" pill at the caret, other
 // files as `@path` pills. Uploads go to the item's chat on the bot's host, which then holds them as its own.
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { flushSync } from 'react-dom'
 import { ArrowUp } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -333,11 +334,16 @@ function BotItemCommentField({
     }
   })
   const editorCompositionStart = useLatestHandler(() => ime.setComposing(true))
-  const editorCompositionEnd = useLatestHandler(() => {
-    ime.setComposing(false)
+  const editorCompositionEnd = useLatestHandler((event: React.CompositionEvent<HTMLDivElement>) => {
+    const replayChord = ime.onCompositionEnd(event)
     if (input.current) {
-      events.onImeSettled(input.current)
+      if (replayChord) {
+        flushSync(() => events.onImeSettled(input.current!))
+      } else {
+        events.onImeSettled(input.current)
+      }
     }
+    replayChord?.()
   })
   const editorBlur = useLatestHandler(() => {
     const composing = ime.isComposing()

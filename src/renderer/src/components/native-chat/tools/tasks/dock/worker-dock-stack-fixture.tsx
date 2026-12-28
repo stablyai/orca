@@ -134,7 +134,13 @@ export function FindBar({
 }
 
 const noop = () => {}
-const ime = { isComposing: () => false, ownsKeyDown: () => false, reset: noop, setComposing: noop }
+const ime = {
+  isComposing: () => false,
+  ownsKeyDown: () => false,
+  onCompositionEnd: () => undefined,
+  reset: noop,
+  setComposing: noop
+}
 
 /** The real message box, so row edges are measured against what a chat draws. */
 export function RealComposer() {
