@@ -1,4 +1,4 @@
-import { lstat, readdir, stat } from 'node:fs/promises'
+import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { claudeTranscriptConfigDir } from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import { isClaudeSessionId } from '#shared/agent-hook-listener/claude-job-state'
@@ -11,6 +11,13 @@ import {
 import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { claudeProjectsHostDirs } from '../../../ai-vault/discovery/session-scanner-roots'
+import { readUserClaudeConfigDir } from '../../../claude-accounts/profiles/claude-profile-paths'
+import {
+  getClaudeObservedConfigDirs,
+  getClaudeProfileRouter
+} from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import type { PtySpawnLaunchOptionsInput } from './spawn-options-assembly'
 
 type NeverPromptedResumeInput = Pick<
@@ -98,9 +105,9 @@ async function transcriptProvenAbsent(sessionId: string, transcriptPath: string)
     if ((await readdir(recordedDir)).length === 0 || !(await isMissing(transcriptPath))) {
       return false
     }
-    const { claudeProjectsDirs } = await import('../../../native-chat/session-file-resolver')
-    for (const projectsDir of new Set([recordedDir, ...claudeProjectsDirs()])) {
-      if (!(await holdsNoTranscript(projectsDir, `${sessionId}.jsonl`))) {
+    const scanned = new Set<string>()
+    for (const projectsDir of new Set([recordedDir, ...(await knownProjectsDirs())])) {
+      if (!(await holdsNoTranscript(projectsDir, `${sessionId}.jsonl`, scanned))) {
         return false
       }
     }
@@ -110,14 +117,39 @@ async function transcriptProvenAbsent(sessionId: string, transcriptPath: string)
   }
 }
 
-/** Unlike the id lookup, follows linked buckets and throws for any it cannot read. */
-async function holdsNoTranscript(projectsDir: string, fileName: string): Promise<boolean> {
+/** Unlike claudeProfileHistoryDirs, keeps the homes it would drop as linked or offline. */
+async function knownProjectsDirs(): Promise<string[]> {
+  const homes = [
+    readUserClaudeConfigDir(await resolveLoginShellEnvironment()),
+    ...(getClaudeObservedConfigDirs()?.list() ?? []),
+    ...((await getClaudeProfileRouter()?.accountHomesAsync({ strictErrors: true })) ?? [])
+  ]
+  return [
+    ...claudeProjectsHostDirs(),
+    ...homes.flatMap((home) => (home ? [join(home, 'projects')] : []))
+  ]
+}
+
+/** Unlike the id lookup, follows links and throws for any folder it cannot read. */
+async function holdsNoTranscript(
+  projectsDir: string,
+  fileName: string,
+  scanned: Set<string>
+): Promise<boolean> {
   if (isWslUncPath(projectsDir)) {
     return false
   }
   if (await isMissing(projectsDir)) {
-    return (await stat(dirname(projectsDir))).isDirectory()
+    const home = dirname(projectsDir)
+    // A deleted home holds nothing; one whose parent is gone too can be an unmounted disk.
+    return (await stat((await isMissing(home)) ? dirname(home) : home)).isDirectory()
   }
+  // Accounts can link one shared projects folder.
+  const target = await realpath(projectsDir)
+  if (scanned.has(target)) {
+    return true
+  }
+  scanned.add(target)
   for (const entry of await readdir(projectsDir, { withFileTypes: true })) {
     if (entry.isFile()) {
       continue

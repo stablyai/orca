@@ -39,7 +39,7 @@ import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-f
 import type { WslTranscriptFsError } from './transcript-filesystem/wsl-transcript-fs-error'
 
 // Read shared discovery roots per call; preference order prevents cross-account matches.
-export function claudeProjectsDirs(): string[] {
+function claudeProjectsDirs(): string[] {
   return uniqueDirs([...claudeProjectsHostDirs(), ...claudeProfileHistoryDirs('projects')])
 }
 

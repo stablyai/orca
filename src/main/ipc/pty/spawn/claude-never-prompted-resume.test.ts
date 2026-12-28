@@ -2,12 +2,20 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { ClaudeObservedConfigDirs } from '../../../claude-accounts/profiles/routing/claude-observed-config-dirs'
+import { installClaudeObservedConfigDirs } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { withClaudeNeverPromptedFreshStart } from './claude-never-prompted-resume'
+
+// The real one starts the user's login shell.
+vi.mock('../../../shell-environment/login-shell-environment', () => ({
+  resolveLoginShellEnvironment: async () => ({ CLAUDE_CONFIG_DIR: exported })
+}))
 
 const ID = '0b8a6f1e-3c2d-4e5f-9a7b-1c2d3e4f5a6b'
 const COMMAND = `claude '--effort' 'high' '--resume' '${ID}'`
 
 let home: string
+let exported: string | undefined
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'orca never prompted-'))
@@ -20,6 +28,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs()
+  installClaudeObservedConfigDirs(undefined)
+  exported = undefined
   rmSync(home, { recursive: true, force: true })
 })
 
@@ -124,5 +134,42 @@ it.skipIf(process.platform === 'win32')(
     rmSync(work, { recursive: true })
     symlinkSync(join(home, 'unmounted'), work)
     expect(await restore()).toEqual(kept)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'keeps the resume while any other known Claude home is linked to the transcript or offline',
+  async () => {
+    const kept = { command: COMMAND, resumeArgvDropped: false }
+    const other = join(home, 'disk', 'claude')
+    const target = join(home, 'target')
+    const observed = join(home, 'observed.json')
+    writeFileSync(observed, JSON.stringify([other]))
+    const observe = () =>
+      installClaudeObservedConfigDirs(new ClaudeObservedConfigDirs(observed, () => ({})))
+    const exportIt = () => {
+      installClaudeObservedConfigDirs(undefined)
+      exported = other
+    }
+
+    for (const know of [observe, exportIt]) {
+      know()
+      expect(await restore()).toEqual(kept)
+
+      mkdirSync(join(home, 'disk'))
+      expect((await restore()).resumeArgvDropped).toBe(true)
+
+      mkdirSync(other)
+      symlinkSync(target, join(other, 'projects'))
+      expect(await restore()).toEqual(kept)
+
+      mkdirSync(join(target, '-repo'), { recursive: true })
+      expect((await restore()).resumeArgvDropped).toBe(true)
+      writeFileSync(join(target, '-repo', `${ID}.jsonl`), '')
+      expect(await restore()).toEqual(kept)
+
+      rmSync(join(home, 'disk'), { recursive: true })
+      rmSync(target, { recursive: true })
+    }
   }
 )
