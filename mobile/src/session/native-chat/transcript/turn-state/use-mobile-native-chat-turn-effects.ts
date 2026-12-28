@@ -52,7 +52,7 @@ export function useMobileNativeChatTurnEffects(
         inLiveWorkingTurn,
         isWorking,
         // Outside a bot's chat a hidden marker leaves them to the reply above it.
-        botAnswers ? undefined : (index) => undrawn.has(index)
+        botAnswers || undrawn.size === 0 ? undefined : (index) => undrawn.has(index)
       ),
     [botAnswers, undrawn, isWorking, rows, turnKeys, inLiveWorkingTurn]
   )

@@ -20,7 +20,7 @@ export function useMobileNativeChatQuietAnswers({
   enabled,
   rows,
   turnKeys,
-  changedTurns,
+  turnDiffs,
   inLiveWorkingTurn,
   stepTurn,
   receipts
@@ -28,14 +28,15 @@ export function useMobileNativeChatQuietAnswers({
   enabled: boolean
   rows: readonly NativeChatMessage[]
   turnKeys: readonly (string | undefined)[]
-  changedTurns: ReadonlyMap<string, unknown>
+  /** By the row each draws under. */
+  turnDiffs: ReadonlyMap<string, unknown>
   inLiveWorkingTurn: (index: number) => boolean
   stepTurn: ((index: number) => boolean) | undefined
   receipts?: ReadonlyMap<string, unknown> | null
 }): {
   automationTurns: ReadonlySet<string>
   actingTurns: ReadonlySet<string>
-  keptRows: ReadonlySet<number>
+  markerAnswers: ReadonlyMap<number, number>
   /** Reply boundaries still separate the live line from the preceding run. */
   undrawnContent: ReadonlySet<number>
   undrawnRows: ReadonlySet<number>
@@ -46,10 +47,14 @@ export function useMobileNativeChatQuietAnswers({
     [rows, turnKeys]
   )
   const quietAnswers = useMemo(
-    () => nativeChatQuietAnswers(rows, turnKeys, { changedTurns, botAnswers }),
-    [botAnswers, changedTurns, rows, turnKeys]
+    () =>
+      nativeChatQuietAnswers(rows, turnKeys, {
+        changedFiles: (_, message) => turnDiffs.has(message.id),
+        botAnswers
+      }),
+    [botAnswers, rows, turnDiffs, turnKeys]
   )
-  const { actingTurns, keptRows } = quietAnswers
+  const { actingTurns, markerAnswers } = quietAnswers
   const isLatest = useMobileNativeChatLatestTask()
   const toldRows = useMemo(() => {
     if (!enabled || !isLatest || !stepTurn) {
@@ -106,7 +111,7 @@ export function useMobileNativeChatQuietAnswers({
   }, [rows, undrawnContent])
   // One object across renders, so rows that read it keep their memoized props.
   return useMemo(
-    () => ({ automationTurns, actingTurns, keptRows, undrawnContent, undrawnRows }),
-    [actingTurns, automationTurns, keptRows, undrawnContent, undrawnRows]
+    () => ({ automationTurns, actingTurns, markerAnswers, undrawnContent, undrawnRows }),
+    [actingTurns, automationTurns, markerAnswers, undrawnContent, undrawnRows]
   )
 }

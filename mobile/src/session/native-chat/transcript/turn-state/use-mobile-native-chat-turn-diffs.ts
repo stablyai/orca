@@ -28,7 +28,6 @@ export function useMobileNativeChatTurnDiffs(
     hostWorking
   }: { liveTurnKey: string | undefined; isWorking: boolean; hostWorking: boolean | undefined }
 ): {
-  changedTurns: ReadonlyMap<string, NativeChatTurnDiff>
   turnDiffs: ReadonlyMap<string, NativeChatTurnDiff>
   drawnDiffs: ReadonlyMap<string, NativeChatTurnDiff>
 } {
@@ -65,6 +64,6 @@ export function useMobileNativeChatTurnDiffs(
         drawnDiffs.set(rowId, diff)
       }
     }
-    return { changedTurns: diffsByTurn, turnDiffs, drawnDiffs }
+    return { turnDiffs, drawnDiffs }
   }, [aggregation, unsettledTurnKey])
 }

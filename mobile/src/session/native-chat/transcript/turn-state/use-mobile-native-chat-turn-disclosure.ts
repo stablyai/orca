@@ -97,7 +97,7 @@ export function useMobileNativeChatTurnDisclosure({
     turnKeys,
     completedByTurn
   )
-  const { changedTurns, turnDiffs, drawnDiffs } = useMobileNativeChatTurnDiffs(
+  const { turnDiffs, drawnDiffs } = useMobileNativeChatTurnDiffs(
     rows,
     enabled,
     showsTurnDiffs,
@@ -140,7 +140,7 @@ export function useMobileNativeChatTurnDisclosure({
     enabled,
     rows,
     turnKeys,
-    changedTurns,
+    turnDiffs,
     inLiveWorkingTurn,
     receipts,
     // The live bar remains for one render while local timing settles.
@@ -184,7 +184,7 @@ export function useMobileNativeChatTurnDisclosure({
       rows,
       turnKeys,
       receipts,
-      keptRows: answers.keptRows,
+      markerAnswers: answers.markerAnswers,
       completedByTurn,
       expandedTurnKeys: expandedTurnIds,
       liveReasoningId,
@@ -237,8 +237,9 @@ export function useMobileNativeChatTurnDisclosure({
           : null
       const turnSummary =
         turnStatus?.workedSeconds != null && turnKey ? turnSummaries.get(turnKey) : undefined
+      const turnDiff = drawnDiffs.get(message.id)
       return {
-        turnDiff: drawnDiffs.get(message.id),
+        turnDiff,
         ...effectProps(index, message.id),
         turnStatus,
         ...(turnSummary ? { turnSummary } : {}),
@@ -253,7 +254,8 @@ export function useMobileNativeChatTurnDisclosure({
         ...(turnKey !== undefined && answers.automationTurns.has(turnKey)
           ? { inAutomationTurn: true as const }
           : {}),
-        ...(turnKey !== undefined && answers.actingTurns.has(turnKey)
+        // A chat without turn records knows a changed file only by the card under the row.
+        ...(turnDiff !== undefined || (turnKey !== undefined && answers.actingTurns.has(turnKey))
           ? { inActingTurn: true as const }
           : {}),
         // A bot's answer that drew only its marker keeps just its turn's bar, as a folded row does.

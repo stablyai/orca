@@ -10,6 +10,7 @@ import {
   nativeChatQuietTurns,
   nativeChatUndrawnQuietAnswers
 } from './native-chat/transcript/turns/native-chat-quiet-turns'
+import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from './agent-session/journal/agent-session-reply-boundary'
 import { assistantReplyProse } from './agent-session/view/messages/agent-session-conversation-outline'
 
 it('reads a message as only the marker however the model dressed it', () => {
@@ -227,31 +228,43 @@ describe('outside a bot chat', () => {
     expect(quiet.turns.size).toBe(0)
   })
 
-  it('keeps the answer a closed turn gave before a hidden marker', () => {
-    const say = (id: string, ...blocks: NativeChatMessage['blocks']): NativeChatMessage => ({
-      id,
-      role: 'assistant',
-      blocks,
-      timestamp: 0,
-      source: 'transcript'
+  it('keeps the answer each reply of a closed turn gave before a hidden marker', () => {
+    const say = (
+      id: string,
+      blocks: NativeChatMessage['blocks'],
+      role: NativeChatMessage['role'] = 'assistant'
+    ): NativeChatMessage => ({ id, role, blocks, timestamp: 0, source: 'transcript' })
+    const boundary = {
+      type: 'text',
+      text: '',
+      providerFrame: {
+        ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+        payload: { head: '', byteLength: 0, digest: '', truncated: false }
+      }
+    } as const
+    const rows = [
+      say('file', [
+        { type: 'text', text: 'NO_REPLY.md' },
+        { type: 'tool-call', name: 'TaskStop', input: {}, state: 'completed' }
+      ]),
+      say('marker-1', [{ type: 'text', text: 'NO_REPLY' }]),
+      say('wakeup', [boundary], 'system'),
+      say('picture', [{ type: 'image-ref', path: '/chart.png' }]),
+      say('marker-2', [{ type: 'text', text: 'NO_REPLY' }])
+    ]
+    const keys = rows.map(() => 't')
+    const quiet = nativeChatQuietAnswers(rows, keys, {})
+    const turns = { ...quiet, automationTurns: new Set<string>(), working: () => false }
+    const undrawn = nativeChatUndrawnQuietAnswers(rows, keys, turns)
+    const { foldedRows } = nativeChatTurnFold({
+      rows: rows.map((row) => nativeChatTurnFoldRow(row, 't', undefined)),
+      markerAnswers: quiet.markerAnswers,
+      settledTurnKeys: new Set(['t']),
+      expandedTurnKeys: new Set()
     })
-    const stop = { type: 'tool-call', name: 'TaskStop', input: {}, state: 'completed' } as const
-    const shown = (...answer: NativeChatMessage['blocks']): string[] => {
-      const rows = [say('answer', ...answer), say('marker', { type: 'text', text: 'NO_REPLY' })]
-      const keys = rows.map(() => 't')
-      const quiet = nativeChatQuietAnswers(rows, keys, {})
-      const turns = { ...quiet, automationTurns: new Set<string>(), working: () => false }
-      const undrawn = nativeChatUndrawnQuietAnswers(rows, keys, turns)
-      const { foldedRows } = nativeChatTurnFold({
-        rows: rows.map((row) => nativeChatTurnFoldRow(row, 't', undefined)),
-        keptRows: quiet.keptRows,
-        settledTurnKeys: new Set(['t']),
-        expandedTurnKeys: new Set()
-      })
-      return rows.flatMap(({ id }, at) => (undrawn.has(at) || foldedRows.has(at) ? [] : [id]))
-    }
-    expect(shown({ type: 'text', text: 'NO_REPLY.md' }, stop)).toEqual(['answer'])
-    expect(shown({ type: 'image-ref', path: '/chart.png' })).toEqual(['answer'])
+    expect(
+      rows.flatMap(({ id }, at) => (undrawn.has(at) || foldedRows.has(at) ? [] : [id]))
+    ).toEqual(['file', 'wakeup', 'picture'])
   })
 
   it('never drops an answer whose turn is unknown for a later one', () => {

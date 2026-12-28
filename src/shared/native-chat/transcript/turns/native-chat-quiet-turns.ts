@@ -81,7 +81,6 @@ function readQuietTurnRow(message: NativeChatMessage): QuietTurnRow {
 }
 
 type MarkerPredecessor = 'prose' | 'teardown' | 'work'
-type MarkerReport = { result?: MarkerPredecessor; inspected: number }
 const reports = new WeakMap<
   NativeChatMessage,
   { preceding: readonly WeakRef<NativeChatMessage>[]; result: MarkerPredecessor | undefined }
@@ -91,13 +90,9 @@ const reports = new WeakMap<
 export function nativeChatReportBeforeMarker(
   newestFirst: readonly NativeChatMessage[]
 ): MarkerPredecessor | undefined {
-  return cachedReportBeforeMarker(newestFirst).result
-}
-
-function cachedReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): MarkerReport {
   const newest = newestFirst[0]
   if (!newest) {
-    return { inspected: 0 }
+    return undefined
   }
   const cached = reports.get(newest)
   if (
@@ -106,76 +101,93 @@ function cachedReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): Ma
     (cached.result !== undefined || cached.preceding.length === newestFirst.length - 1) &&
     cached.preceding.every((ref, index) => ref.deref() === newestFirst[index + 1])
   ) {
-    return { result: cached.result, inspected: cached.preceding.length + 1 }
+    return cached.result
   }
-  const report = readReportBeforeMarker(newestFirst)
+  const { result, inspected } = readReportBeforeMarker(newestFirst)
   reports.set(newest, {
-    preceding: newestFirst.slice(1, report.inspected).map((row) => new WeakRef(row)),
-    result: report.result
+    preceding: newestFirst.slice(1, inspected).map((row) => new WeakRef(row)),
+    result
   })
-  return report
+  return result
 }
 
 function readReportBeforeMarker(
   newestFirst: readonly NativeChatMessage[],
   isMarker = isQuietBotResult
-): MarkerReport {
+): {
+  result?: MarkerPredecessor
+  inspected: number
+} {
   let teardown: TaskTeardownSuffix | undefined
   for (const [index, row] of newestFirst.entries()) {
-    const inspected = index + 1
-    let pairing: NativeChatToolPairing | undefined
-    // Tool folding appends calls to the assistant row; follow block order backward.
-    for (let at = row.blocks.length - 1; at >= 0; at -= 1) {
-      const block = row.blocks[at]
-      if (block?.type === 'tool-call') {
-        const completedResult =
-          block.state === undefined && block.endedAs === undefined && block.callId
-            ? () => {
-                const result = (pairing ??= pairNativeChatToolResults(row.blocks)).resultByCall.get(
-                  block
-                )
-                return result?.callId === block.callId && result?.isError !== true
-              }
-            : undefined
-        teardown = extendTaskTeardown(teardown, block, completedResult)
-        if (!teardown) {
-          return { result: 'work', inspected }
-        }
-      } else if (
-        (block?.type === 'text' && block.text.trim() && !isMarker(block.text)) ||
-        // Outside a bot's chat a picture answers as words do; one the agent only looked at doesn't.
-        (block?.type === 'image-ref' &&
-          isMarker !== isQuietBotResult &&
-          !row.blocks.some(isImageOperation))
-      ) {
-        const result = teardown?.kind === 'lookup' ? 'work' : teardown ? 'teardown' : 'prose'
-        return { result, inspected }
-      }
+    const before = nativeChatBeforeMarker(row, teardown, isMarker)
+    if (typeof before === 'string') {
+      return { result: before, inspected: index + 1 }
     }
+    teardown = before
   }
   return { inspected: newestFirst.length }
 }
 
-/** The answer given before a marker, reading each reply-boundary-delimited step newest-first. */
-export function nativeChatTurnReportBeforeMarker(
+/** Reads one more row back from a marker: what stands before it, or the teardown calls read so far
+ *  (`teardown` for the rows after this one) while nothing decides that. */
+export function nativeChatBeforeMarker(
+  row: NativeChatMessage,
+  teardown: TaskTeardownSuffix | undefined,
+  isMarker: (text: string) => boolean
+): MarkerPredecessor | TaskTeardownSuffix | undefined {
+  let pairing: NativeChatToolPairing | undefined
+  // Tool folding appends calls to the assistant row; follow block order backward.
+  for (let at = row.blocks.length - 1; at >= 0; at -= 1) {
+    const block = row.blocks[at]
+    if (block?.type === 'tool-call') {
+      const completedResult =
+        block.state === undefined && block.endedAs === undefined && block.callId
+          ? () => {
+              const result = (pairing ??= pairNativeChatToolResults(row.blocks)).resultByCall.get(
+                block
+              )
+              return result?.callId === block.callId && result?.isError !== true
+            }
+          : undefined
+      teardown = extendTaskTeardown(teardown, block, completedResult)
+      if (!teardown) {
+        return 'work'
+      }
+    } else if (
+      (block?.type === 'text' && block.text.trim() && !isMarker(block.text)) ||
+      // Outside a bot's chat a picture answers as words do; one the agent only looked at doesn't.
+      (block?.type === 'image-ref' &&
+        isMarker !== isQuietBotResult &&
+        !row.blocks.some(isImageOperation))
+    ) {
+      return teardown?.kind === 'lookup' ? 'work' : teardown ? 'teardown' : 'prose'
+    }
+  }
+  return teardown
+}
+
+/** Checks each reply-boundary-delimited step newest-first using the shared single-step cache. */
+function turnHasReportBeforeMarker(
   newestFirst: readonly NativeChatMessage[],
-  isMarker = isQuietBotResult
-): NativeChatMessage | undefined {
+  isMarker: (text: string) => boolean
+): boolean {
   let step: NativeChatMessage[] = []
-  const checkStep = (): NativeChatMessage | undefined => {
-    const { result, inspected } =
+  const checkStep = (): boolean => {
+    if (step.length === 0) {
+      return false
+    }
+    const report =
       isMarker === isQuietBotResult
-        ? cachedReportBeforeMarker(step)
-        : readReportBeforeMarker(step, isMarker)
-    const report = result === 'prose' || result === 'teardown' ? step[inspected - 1] : undefined
+        ? nativeChatReportBeforeMarker(step)
+        : readReportBeforeMarker(step, isMarker).result
     step = []
-    return report
+    return report === 'prose' || report === 'teardown'
   }
   for (const row of newestFirst) {
     if (isAgentSessionReplyBoundary(row)) {
-      const report = checkStep()
-      if (report) {
-        return report
+      if (checkStep()) {
+        return true
       }
     } else {
       step.push(row)
@@ -262,7 +274,7 @@ export function nativeChatQuietTurns(
     }
   }
   for (const [key, turnRows] of byTurn) {
-    if (nativeChatTurnReportBeforeMarker(turnRows, isMarker)) {
+    if (turnHasReportBeforeMarker(turnRows, isMarker)) {
       turns.delete(key)
     }
   }
@@ -377,7 +389,7 @@ function undrawnMarkerAnswers(
       const turnKey = turnKeys[index]
       const answers =
         !turns.working(index) &&
-        !turns.answeredRows.has(index) &&
+        !turns.markerAnswers.has(index) &&
         (!turns.botAnswers || lastByTurn.get(turnKey) === index)
       const nothingToReport = quietBotSaysNothingToReport({
         inAutomationTurn: turnKey !== undefined && turns.automationTurns.has(turnKey),

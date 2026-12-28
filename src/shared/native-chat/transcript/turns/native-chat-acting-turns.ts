@@ -2,7 +2,8 @@ import type { NativeChatMessage } from '../../native-chat-types'
 import { isExactQuietMarker, isQuietBotResult } from '../../../bot-quiet-result'
 import { isAgentSessionReplyBoundary } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
-import { nativeChatTurnReportBeforeMarker } from './native-chat-quiet-turns'
+import type { TaskTeardownSuffix } from '../../../agent-session/requests/turn-reply-task-teardown'
+import { nativeChatBeforeMarker } from './native-chat-quiet-turns'
 import { nativeChatBotMessageCardOf } from '../../bot-cards/native-chat-bot-card-kind'
 
 // The orca and gh invocations that post where someone else reads them.
@@ -50,10 +51,9 @@ export type NativeChatQuietAnswers = {
    *  a file or an item, started a worker, saved an automation or posted to a source. Its quiet
    *  result there is not "nothing to report". */
   actingTurns: ReadonlySet<string>
-  /** Outside a bot's chat, the markers under an answer to the same message that stays in view. */
-  answeredRows: ReadonlySet<number>
-  /** Those answers, which a closed turn keeps in view. */
-  keptRows: ReadonlySet<number>
+  /** Outside a bot's chat, each marker an answer to the same message hides, and that answer's row,
+   *  which a closed turn keeps in view. */
+  markerAnswers: ReadonlyMap<number, number>
   botAnswers: boolean
 }
 
@@ -61,11 +61,11 @@ export function nativeChatQuietAnswers(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
   {
-    changedTurns,
+    changedFiles,
     botAnswers = false
   }: {
-    /** The turns that draw their changed files. */
-    changedTurns?: Pick<ReadonlyMap<string, unknown>, 'has'>
+    /** Whether the row's turn draws its changed files; one yes among its rows will do. */
+    changedFiles?: (turnKey: string, message: NativeChatMessage) => boolean
     botAnswers?: boolean
   }
 ): NativeChatQuietAnswers {
@@ -79,20 +79,17 @@ export function nativeChatQuietAnswers(
   )
   const markerTurns = new Set(markerRows.flatMap((index) => turnKeys[index] ?? []))
   const actingTurns = new Set<string>()
-  const answeredRows = new Set<number>()
-  const keptRows = new Set<number>()
-  /** Per turn, the rows from a marker back to the person's message before it. */
+  const markerAnswers = new Map<number, number>()
+  /** Per turn, back to the person's message: the markers still looking for the answer before them,
+   *  what stands between, and the newest answer found. */
   const steps = new Map<
     string,
-    { markers: number[]; indices: number[]; newestFirst: NativeChatMessage[] }
+    { waiting: number[]; between: TaskTeardownSuffix | 'work' | undefined; answer?: number }
   >()
   const endStep = (key: string): void => {
-    const step = steps.get(key)
-    // Words that work followed fold away with it.
-    const report = step && nativeChatTurnReportBeforeMarker(step.newestFirst, isMarker)
-    if (step && report) {
-      keptRows.add(step.indices[step.newestFirst.indexOf(report)]!)
-      step.markers.forEach((index) => answeredRows.add(index))
+    const { waiting = [], answer } = steps.get(key) ?? {}
+    if (answer !== undefined) {
+      waiting.forEach((marker) => markerAnswers.set(marker, answer))
     }
     steps.delete(key)
   }
@@ -103,7 +100,7 @@ export function nativeChatQuietAnswers(
     if (key === undefined || !markerTurns.has(key)) {
       continue
     }
-    if (changedTurns?.has(key) || rowActs(message) || (botAnswers && rowSays(message))) {
+    if (changedFiles?.(key, message) || rowActs(message) || (botAnswers && rowSays(message))) {
       actingTurns.add(key)
     }
     if (botAnswers) {
@@ -111,17 +108,36 @@ export function nativeChatQuietAnswers(
     }
     if (message.role === 'user' && message.from === undefined) {
       endStep(key)
-    } else if (markers.has(index) && !steps.has(key)) {
-      steps.set(key, { markers: [index], indices: [index], newestFirst: [message] })
-    } else if (message.role === 'assistant' || isAgentSessionReplyBoundary(message)) {
-      const step = steps.get(key)
-      step?.newestFirst.push(message)
-      step?.indices.push(index)
-      if (markers.has(index)) {
-        step?.markers.push(index)
+      continue
+    }
+    let step = steps.get(key)
+    if (step && isAgentSessionReplyBoundary(message)) {
+      step.between = undefined
+    }
+    if (message.role !== 'assistant') {
+      continue
+    }
+    if (markers.has(index)) {
+      if (!step) {
+        step = { waiting: [], between: undefined }
+        steps.set(key, step)
       }
+      step.waiting.push(index)
+      step.between = undefined
+    }
+    // Words that work followed fold away with it.
+    if (!step?.waiting.length || step.between === 'work') {
+      continue
+    }
+    const before = nativeChatBeforeMarker(message, step.between, isMarker)
+    if (before === 'prose' || before === 'teardown') {
+      step.waiting.forEach((marker) => markerAnswers.set(marker, index))
+      step.waiting = []
+      step.answer ??= index
+    } else {
+      step.between = before
     }
   }
   Array.from(steps.keys()).forEach(endStep)
-  return { markerRows, actingTurns, answeredRows, keptRows, botAnswers }
+  return { markerRows, actingTurns, markerAnswers, botAnswers }
 }

@@ -179,11 +179,11 @@ export function buildNativeChatTranscript(
   unsettleNativeChatLeavingTurns(settledTurnKeys, leaving)
   const automationTurns = nativeChatAutomationTurnKeys(messages, turnKeys)
   const quietAnswers = nativeChatQuietAnswers(messages, turnKeys, {
-    changedTurns: turnDiffs,
+    changedFiles: (turnKey) => turnDiffs.has(turnKey),
     // Find shows a bot's replies as stored, so only the exact marker is replaced.
     botAnswers: input.botAnswers && !input.unfoldBotUpdates
   })
-  const { actingTurns, keptRows } = quietAnswers
+  const { actingTurns, markerAnswers } = quietAnswers
   const working = input.isWorking || input.lifecycleWorking
   const unsettledTurnKey = nativeChatUnsettledTurnKey(liveTurnKey, working, input.queueSendsNext)
   const workingRows = messages.map((message, index) =>
@@ -216,7 +216,7 @@ export function buildNativeChatTranscript(
   )
   const { foldedRows, foldableTurnKeys } = nativeChatTurnFold({
     rows: foldRows,
-    keptRows,
+    markerAnswers,
     settledTurnKeys,
     expandedTurnKeys
   })
