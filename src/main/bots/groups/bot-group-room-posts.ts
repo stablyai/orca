@@ -7,6 +7,7 @@ import {
   BOT_GROUP_ROOM_LIMITS,
   type BotGroupActor,
   type BotGroupMarksPage,
+  type BotGroupPostMark,
   type BotGroupPostView,
   type BotGroupSearchHit
 } from '#shared/bots/groups/bot-group-room-marks'
@@ -15,7 +16,7 @@ import { blankMarkdown } from '#shared/markdown/blank-markdown'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 import { botGroupMessageSummary } from './bot-group-attachments'
-import { leadingWithinReply } from './bot-group-reply-budget'
+import { BOT_GROUP_REPLY_BUDGET, leadingWithinReply } from './bot-group-reply-budget'
 import { deliverTurn, GroupPostUnscheduledError } from './bot-group-delivery'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { assertGroupPostRequest, type BotGroupPostRequest } from './bot-group-post-request'
@@ -258,12 +259,42 @@ export function groupMarksPage(
   after = ''
 ): BotGroupMarksPage {
   const { marks: store } = groups.db.botGroups
-  const listed = store.listBotGroupMarks(groupId, threadId)
-  const rest = (threadId ? listed : store.withBotGroupThreads(groups.store.get(groupId), listed))
-    .filter(({ postId }) => postId > after)
-    .sort((left, right) => (left.postId < right.postId ? -1 : 1))
-  const marks = leadingWithinReply(rest)
-  return { marks, ...(marks.length < rest.length ? { next: marks.at(-1)?.postId } : {}) }
+  const reactions = store.listBotGroupReactions(groupId, threadId, after)
+  const editBytes = store.listBotGroupEditSizes(groupId, threadId, after)
+  const threads = new Map(
+    (threadId ? [] : (groups.store.get(groupId).threads ?? [])).flatMap(({ id, rootPostId }) =>
+      rootPostId && rootPostId > after ? [[rootPostId, id]] : []
+    )
+  )
+  const postIds = [...new Set([...reactions.keys(), ...editBytes.keys(), ...threads.keys()])].sort()
+  // Only words that can fit are read; what they take in the reply is measured below.
+  let bytes = 0
+  const end = postIds.findIndex((postId, index) => {
+    bytes += editBytes.get(postId) ?? 0
+    return index > 0 && bytes > BOT_GROUP_REPLY_BUDGET
+  })
+  const near = end === -1 ? postIds : postIds.slice(0, end)
+  const edits = store.readBotGroupEdits(near.filter((postId) => editBytes.has(postId)))
+  const marks = leadingWithinReply(
+    near.map((postId): BotGroupPostMark => {
+      const edit = edits.get(postId)
+      const opened = threads.get(postId)
+      return {
+        postId,
+        reactions: reactions.get(postId) ?? [],
+        ...(edit ? { edit } : {}),
+        ...(opened
+          ? {
+              thread: {
+                threadId: opened,
+                replies: store.countBotGroupThreadPosts(groupId, opened)
+              }
+            }
+          : {})
+      }
+    })
+  )
+  return { marks, ...(marks.length < postIds.length ? { next: marks.at(-1)?.postId } : {}) }
 }
 
 /** What each message shows, by its place in the room. */
@@ -272,22 +303,23 @@ export function viewGroupPosts(
   place: BotGroupPlace,
   messages: readonly BotGroupMessage[]
 ): { sequence: number; posts: BotGroupPostView[] }[] {
-  const marks = new Map(
-    groups.db.botGroups.marks
-      .listBotGroupMarks(place.groupId, place.threadId)
-      .map((mark) => [mark.postId, mark] as const)
+  const { marks } = groups.db.botGroups
+  const reactions = marks.listBotGroupReactions(place.groupId, place.threadId)
+  const edits = marks.readBotGroupEdits(
+    messages.flatMap(({ id, turns }) => [id, ...turns.map(({ operationId }) => operationId)])
   )
   const view = (postId: string, author: BotGroupActor, text: string, at: number) => {
-    const mark = marks.get(postId)
+    const edit = edits.get(postId)
+    const left = reactions.get(postId)
     return {
       postId,
       author,
-      text: mark?.edit?.text ?? text,
+      text: edit?.text ?? text,
       at,
-      ...(mark?.edit ? { edited: true as const } : {}),
-      ...(mark?.reactions.length
+      ...(edit ? { edited: true as const } : {}),
+      ...(left?.length
         ? {
-            reactions: mark.reactions.map(({ emoji, by }) => ({
+            reactions: left.map(({ emoji, by }) => ({
               emoji,
               by: by.map((actor) => actor.name)
             }))

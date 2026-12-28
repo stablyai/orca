@@ -6,7 +6,6 @@ import type {
   BotGroupPostMark,
   BotGroupScheduledPost
 } from '#shared/bots/groups/bot-group-room-marks'
-import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { BOT_QUIET_MARKER, isQuietBotResult } from '#shared/bot-quiet-result'
 
 /** The owner's rows are stored under a name no bot id can take. */
@@ -65,21 +64,22 @@ const foldedText = (text: string) => text.normalize('NFC').toLowerCase()
 export class BotGroupMarkStore {
   constructor(private readonly db: Database.Database) {}
 
-  listBotGroupMarks(groupId: string, threadId: string | undefined): BotGroupPostMark[] {
-    const room = [groupId, threadId ?? ''] as const
-    const marks = new Map<string, BotGroupPostMark>()
-    const markOf = (postId: string) => {
-      const mark = marks.get(postId) ?? { postId, reactions: [] }
-      marks.set(postId, mark)
-      return mark
-    }
+  /** Reactions on the room's posts, of those after `after` by id. */
+  listBotGroupReactions(
+    groupId: string,
+    threadId: string | undefined,
+    after = ''
+  ): Map<string, BotGroupPostMark['reactions']> {
+    const byPost = new Map<string, BotGroupPostMark['reactions']>()
     for (const row of this.db
       .prepare(
         `SELECT post_id, actor_id, actor_name, emoji FROM bot_group_reactions
-         WHERE group_id = ? AND thread_id = ? ORDER BY rowid`
+         WHERE group_id = ? AND thread_id = ? AND post_id > ? ORDER BY rowid`
       )
-      .all(...room)) {
-      const { reactions } = markOf(String(row.post_id))
+      .all(groupId, threadId ?? '', after)) {
+      const postId = String(row.post_id)
+      const reactions = byPost.get(postId) ?? []
+      byPost.set(postId, reactions)
       const emoji = String(row.emoji)
       const by = actorOf(row.actor_id, row.actor_name)
       const listed = reactions.find((reaction) => reaction.emoji === emoji)
@@ -89,48 +89,50 @@ export class BotGroupMarkStore {
         reactions.push({ emoji, by: [by] })
       }
     }
-    for (const row of this.db
-      .prepare(
-        'SELECT post_id, text, edited_at FROM bot_group_edits WHERE group_id = ? AND thread_id = ?'
-      )
-      .all(...room)) {
-      markOf(String(row.post_id)).edit = { text: String(row.text), at: Number(row.edited_at) }
-    }
-    return [...marks.values()]
+    return byPost
   }
 
-  /** The original room's marks, with each thread that was opened from one of its posts. */
-  withBotGroupThreads(
-    group: Pick<BotGroup, 'id' | 'threads'>,
-    marks: readonly BotGroupPostMark[]
-  ): BotGroupPostMark[] {
-    const byPost = new Map(marks.map((mark) => [mark.postId, mark]))
+  /** The size of each edit in the room after `after` by post id, without reading its words. */
+  listBotGroupEditSizes(
+    groupId: string,
+    threadId: string | undefined,
+    after: string
+  ): Map<string, number> {
+    return new Map(
+      this.db
+        .prepare(
+          `SELECT post_id, octet_length(text) AS bytes FROM bot_group_edits
+           WHERE group_id = ? AND thread_id = ? AND post_id > ?`
+        )
+        .all(groupId, threadId ?? '', after)
+        .map((row) => [String(row.post_id), Number(row.bytes)])
+    )
+  }
+
+  /** How many posts and replies a thread shows. */
+  countBotGroupThreadPosts(groupId: string, threadId: string): number {
     const ofThread = `FROM bot_group_messages INDEXED BY bot_group_messages_thread
        WHERE group_id = ? AND coalesce(json_extract(record, '$.threadId'), '') = ?`
-    const count = this.db.prepare(
-      `SELECT coalesce(sum(
+    const shown = this.db
+      .prepare(
+        `SELECT coalesce(sum(
          (json_extract(record, '$.author.kind') = 'owner' OR json_extract(record, '$.posted') IS 1) +
          (SELECT count(*) FROM json_each(record, '$.turns') t
           WHERE instr(json_extract(t.value, '$.reply'), '${BOT_QUIET_MARKER}') = 0)
        ), 0) AS n ${ofThread}`
-    )
+      )
+      .get(groupId, threadId)
     // Only these can be quiet, which hides a reply from the room and so from its count.
-    const marked = this.db.prepare(
-      `SELECT json_extract(t.value, '$.reply') AS reply
+    const marked = this.db
+      .prepare(
+        `SELECT json_extract(t.value, '$.reply') AS reply
        FROM (SELECT record ${ofThread}), json_each(record, '$.turns') t
        WHERE instr(json_extract(t.value, '$.reply'), '${BOT_QUIET_MARKER}') > 0`
+      )
+      .all(groupId, threadId)
+    return (
+      Number(shown?.n ?? 0) + marked.filter((row) => !isQuietBotResult(String(row.reply))).length
     )
-    for (const { id: threadId, rootPostId } of group.threads ?? []) {
-      if (rootPostId) {
-        const replies =
-          Number(count.get(group.id, threadId)?.n ?? 0) +
-          marked.all(group.id, threadId).filter((row) => !isQuietBotResult(String(row.reply)))
-            .length
-        const mark = byPost.get(rootPostId) ?? { postId: rootPostId, reactions: [] }
-        byPost.set(rootPostId, { ...mark, thread: { threadId, replies } })
-      }
-    }
-    return [...byPost.values()]
   }
 
   readBotGroupEdits(postIds: readonly string[]): Map<string, { text: string; at: number }> {
