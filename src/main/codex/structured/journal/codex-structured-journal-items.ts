@@ -1,5 +1,6 @@
 import { CodexTurnOrdinals } from './codex-turn-ordinals'
 import { CodexOpenTextItems } from './codex-open-text-items'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { codexJournalItem } from '../items/codex-structured-item-translation'
 import {
@@ -142,10 +143,13 @@ export class CodexJournalItems {
     const translated = withCodexItemLifecycle(
       codexCompletedItem(
         codexJournalItem(item, this.helperName, active?.item),
-        active,
+        item.type === 'agentMessage' || item.type === 'reasoning'
+          ? this.openWords(event, turnId, item, identity)
+          : active,
         this.streams
       ),
-      lifecycle
+      lifecycle,
+      source === 'live' && event.method === 'item/completed' ? receivedAt : undefined
     )
     const command = readCodexJournalString(item, 'command')
     if (command) {
@@ -199,6 +203,26 @@ export class CodexJournalItems {
       this.track(event.threadId, turnId, item, identity, receivedAt, true)
     }
     return { handled: true, admission: CODEX_JOURNAL_ADMITTED }
+  }
+
+  /** The reply or thought this completion ends, also when Codex sent only its pieces and never its start. */
+  private openWords(
+    { method, threadId }: CodexJournalItemNotification,
+    turnId: string | null,
+    item: CodexThreadItem,
+    identity: AgentJournalItemIdentity
+  ): CodexActiveJournalItem | undefined {
+    // Without its stream only the first words are at hand; the saved row can hold more.
+    const written = this.streams.identity(threadId, item.id)
+    if (
+      method !== 'item/completed' ||
+      !written ||
+      agentJournalItemKey(written) !== agentJournalItemKey(identity)
+    ) {
+      return undefined
+    }
+    const active = this.activeItems.get(codexStructuredItemKey(threadId, item.id))
+    return active ?? { threadId, turnId, identity, item }
   }
 
   dispose(): void {

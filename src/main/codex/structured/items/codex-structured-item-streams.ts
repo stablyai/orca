@@ -314,6 +314,7 @@ export function createCodexStructuredItemStreams(
       producers.clear()
       pendingPatches.clear()
     },
+    identity: (threadId, itemId) => states.get(codexStructuredItemKey(threadId, itemId))?.identity,
     snapshot: (threadId, itemId) => coalescer.snapshot(codexStructuredItemKey(threadId, itemId))
   }
 }
