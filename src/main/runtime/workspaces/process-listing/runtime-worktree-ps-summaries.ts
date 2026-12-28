@@ -81,6 +81,9 @@ export function buildRuntimeWorktreePsSummaries(args: {
           state: cachedPR.state,
           title: cachedPR.title,
           url: cachedPR.url,
+          ...(cachedPR.headSha ? { headSha: cachedPR.headSha } : {}),
+          updatedAt: cachedPR.updatedAt,
+          mergeable: cachedPR.mergeable,
           checksStatus: cachedPR.checksStatus,
           ...(cachedPR.checksSummary ? { checksSummary: cachedPR.checksSummary } : {})
         }
