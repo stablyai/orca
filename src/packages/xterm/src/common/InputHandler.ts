@@ -5,7 +5,7 @@
  */
 
 import { IInputHandler, IDisposable, IWindowOptions, IColorEvent, IParseStack, ColorIndex, ColorRequestType, SpecialColorIndex } from './Types';
-import { IAttributeData, IBuffer } from './buffer/Types';
+import { IAttributeData, IBuffer, IBufferLine, ICellData } from './buffer/Types';
 import { C0, C1 } from './data/EscapeSequences';
 import { CHARSETS, DEFAULT_CHARSET } from './data/Charsets';
 import { isFastPathOn } from './fast/FastPath';
@@ -1246,23 +1246,33 @@ export class InputHandler extends Disposable implements IInputHandler {
    * The cell gets replaced with the eraseChar of the terminal.
    * @param y The row index relative to the viewport.
    * @param start The start x index of the range to be erased.
-   * @param end The end x index of the range to be erased (exclusive).
+   * @param end The exclusive end column, or undefined to erase through the right edge.
    * @param clearWrap clear the isWrapped flag
    * @param respectProtect Whether to respect the protection attribute (DECSCA).
    */
-  private _eraseInBufferLine(y: number, start: number, end: number, clearWrap: boolean = false, respectProtect: boolean = false): void {
+  private _eraseInBufferLine(y: number, start: number, end: number | undefined, clearWrap: boolean = false, respectProtect: boolean = false): void {
     const line = this._activeBuffer.lines.get(this._activeBuffer.ybase + y);
     if (!line) {
       return;
     }
-    line.replaceCells(
-      start,
-      end,
-      this._activeBuffer.getNullCell(this._eraseAttrData()),
-      respectProtect
-    );
+    const blank = this._activeBuffer.getNullCell(this._eraseAttrData());
+    if (end === undefined) {
+      end = this._bufferService.cols;
+      if (start < end) {
+        this._trimErasedColumns(line, blank, respectProtect);
+      }
+    }
+    line.replaceCells(start, end, blank, respectProtect);
     if (clearWrap) {
       this._activeBuffer.setWrapped(this._activeBuffer.ybase + y, false);
+    }
+  }
+
+  // Orca: alternate rows retain hidden columns on shrink. Discard them only on an erase through the edge.
+  public _trimErasedColumns(line: IBufferLine, blank: ICellData, respectProtect: boolean): void {
+    const cols = this._bufferService.cols;
+    if (line.length > cols && !respectProtect && this._activeBuffer === this._bufferService.buffers.alt) {
+      line.resize(cols, blank);
     }
   }
 
@@ -1274,7 +1284,9 @@ export class InputHandler extends Disposable implements IInputHandler {
   private _resetBufferLine(y: number, respectProtect: boolean = false): void {
     const line = this._activeBuffer.lines.get(this._activeBuffer.ybase + y);
     if (line) {
-      line.fill(this._activeBuffer.getNullCell(this._eraseAttrData()), respectProtect);
+      const blank = this._activeBuffer.getNullCell(this._eraseAttrData());
+      this._trimErasedColumns(line, blank, respectProtect);
+      line.fill(blank, respectProtect);
       this._bufferService.buffer.clearMarkers(this._activeBuffer.ybase + y);
       this._activeBuffer.setWrapped(this._activeBuffer.ybase + y, false);
     }
@@ -1311,7 +1323,7 @@ export class InputHandler extends Disposable implements IInputHandler {
       case 0:
         j = this._activeBuffer.y;
         this._dirtyRowTracker.markDirty(j);
-        this._eraseInBufferLine(j++, this._activeBuffer.x, this._bufferService.cols, this._activeBuffer.x === 0, respectProtect);
+        this._eraseInBufferLine(j++, this._activeBuffer.x, undefined, this._activeBuffer.x === 0, respectProtect);
         for (; j < this._bufferService.rows; j++) {
           this._resetBufferLine(j, respectProtect);
         }
@@ -1400,13 +1412,13 @@ export class InputHandler extends Disposable implements IInputHandler {
     this._restrictCursor(this._bufferService.cols);
     switch (params.params[0]) {
       case 0:
-        this._eraseInBufferLine(this._activeBuffer.y, this._activeBuffer.x, this._bufferService.cols, this._activeBuffer.x === 0, respectProtect);
+        this._eraseInBufferLine(this._activeBuffer.y, this._activeBuffer.x, undefined, this._activeBuffer.x === 0, respectProtect);
         break;
       case 1:
         this._eraseInBufferLine(this._activeBuffer.y, 0, this._activeBuffer.x + 1, false, respectProtect);
         break;
       case 2:
-        this._eraseInBufferLine(this._activeBuffer.y, 0, this._bufferService.cols, true, respectProtect);
+        this._eraseInBufferLine(this._activeBuffer.y, 0, undefined, true, respectProtect);
         break;
     }
     this._dirtyRowTracker.markDirty(this._activeBuffer.y);

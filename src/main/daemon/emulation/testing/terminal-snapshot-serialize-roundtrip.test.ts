@@ -79,6 +79,27 @@ describe('SGR intensity round-trip (addon patch)', () => {
   })
 })
 
+it('keeps a narrow alternate screen erase and deletion intact when the pane widens', async () => {
+  const { terminal, addon } = createTerminal(10, 3)
+  try {
+    await write(terminal, '\x1b[?1049hOld status\r\nOld prompt\r\nKeep this')
+    terminal.resize(5, 3)
+    await write(terminal, '\x1b[HNew\x1b[K\r\n\x1b[41m\x1b[2K\x1b[44m\x1b[P\x1b[m')
+    terminal.resize(10, 3)
+    const restored = await replay(addon.serialize(), 10, 3)
+    try {
+      expect(visibleText(restored)).toEqual(['New', '', 'Keep this'])
+      expect(cellAt(restored, 1, 3).getBgColor()).toBe(1)
+      expect(cellAt(restored, 1, 4).getBgColor()).toBe(4)
+      expect(cellAt(restored, 1, 5).isBgDefault()).toBe(true)
+    } finally {
+      restored.dispose()
+    }
+  } finally {
+    terminal.dispose()
+  }
+})
+
 it('keeps the linked prompt when narrowing splits a line across the scrollback limit', async () => {
   const emulator = new HeadlessEmulator({ cols: 8, rows: 2, scrollback: 1 })
   const uri = 'https://example.org/open'
