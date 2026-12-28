@@ -186,6 +186,15 @@ export function applyOpenFileToState(
   const activeResult =
     options?.selection === 'none' ? {} : buildEditorActiveResult(s, placementId, id)
   if (existing) {
+    if (options?.reuseAcrossGroups && file.mode === 'edit' && !linkIntent) {
+      // Use the resolved file id so aliases share a view but another runtime's file does not.
+      const views = s.unifiedTabsByWorktree[placementId]?.filter(
+        (tab) => tab.contentType === 'editor' && tab.entityId === id
+      )
+      if (views?.length && !views.some((tab) => tab.groupId === targetGroupId)) {
+        scratch.editorItemTargetGroupId = views[0].groupId
+      }
+    }
     const refreshed = refreshExistingOpenFile({
       existing,
       file:
