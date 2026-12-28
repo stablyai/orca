@@ -17,6 +17,7 @@ export function useComposerAsyncState(
   >
 ) {
   const {
+    initialBaseBranch,
     initialBaseBranchStartPoint,
     initialChoices,
     initialGitHubWorkItem,
@@ -82,7 +83,10 @@ export function useComposerAsyncState(
       getInitialGitHubPrStartPointSelection({ ...review, item: initialGitHubWorkItem }) ??
       getInitialGitLabMrStartPointSelection({
         ...review,
-        baseWasPicked: Boolean(initialBaseBranchStartPoint ?? initialChoices?.branchIntent)
+        baseWasPicked: Boolean(
+          initialBaseBranch && (initialBaseBranchStartPoint ?? initialChoices?.branchIntent)
+        ),
+        mustResolve: initialChoices !== undefined && !initialBaseBranch
       })
     )
   })

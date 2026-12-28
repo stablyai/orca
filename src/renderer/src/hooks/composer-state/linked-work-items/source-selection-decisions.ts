@@ -37,6 +37,8 @@ export type SmartGitLabMrStartPointSelection = {
   kind: 'gitlab-mr'
   repoId: string
   item: GitLabMrReference
+  /** The form shows this MR without the checkout it had, so Create must not start from another branch. */
+  mustResolve?: boolean
   pending?: Promise<GitLabMrStartPoint>
 }
 

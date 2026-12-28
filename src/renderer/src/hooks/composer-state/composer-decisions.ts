@@ -136,29 +136,37 @@ export function getInitialGitHubPrStartPointSelection({
   }
 }
 
-/** A reopened form's MR link, unless its base was picked from a branch list instead. */
+/** An opened form's MR link, unless its base was picked by hand instead. */
 export function getInitialGitLabMrStartPointSelection({
   linkedWorkItem,
   repoId,
-  baseWasPicked
+  baseWasPicked,
+  mustResolve
 }: {
   linkedWorkItem: LinkedWorkItemSummary | null | undefined
   repoId: string | null | undefined
   baseWasPicked: boolean
+  mustResolve: boolean
 }): SmartGitLabMrStartPointSelection | null {
   return linkedWorkItem?.type === 'mr' && repoId && !baseWasPicked
-    ? { kind: 'gitlab-mr', repoId, item: { number: linkedWorkItem.number } }
+    ? { kind: 'gitlab-mr', repoId, item: { number: linkedWorkItem.number }, mustResolve }
     : null
 }
 
 /** The same review on another project copy, without what its lookup found on the previous one. */
 export function retargetReviewStartPointSelection(
   selection: SmartGitHubPrStartPointSelection | SmartGitLabMrStartPointSelection,
-  repoId: string
+  repoId: string,
+  hadStartPoint: boolean
 ): SmartGitHubPrStartPointSelection | SmartGitLabMrStartPointSelection {
   return selection.kind === 'github-pr'
     ? { kind: selection.kind, repoId, item: selection.item }
-    : { kind: selection.kind, repoId, item: selection.item }
+    : {
+        kind: selection.kind,
+        repoId,
+        item: selection.item,
+        mustResolve: selection.mustResolve || hadStartPoint || selection.pending !== undefined
+      }
 }
 
 export function getMatchingLinkedTaskSourceContext(

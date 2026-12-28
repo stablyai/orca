@@ -115,7 +115,8 @@ export function useTargetChangeActions(
       const source = smartSourceSelectionRef.current
       const review = source?.kind === 'github-submit-lookup' ? null : source
       if (options.preserveStartFrom) {
-        smartSourceSelectionRef.current = review && retargetReviewStartPointSelection(review, value)
+        smartSourceSelectionRef.current =
+          review && retargetReviewStartPointSelection(review, value, Boolean(baseBranch))
       }
       // Why: the same remote name can be another fork there, so Create looks the review up again.
       if (options.preserveStartFrom && review) {

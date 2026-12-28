@@ -347,22 +347,64 @@ it('drops what a merge request lookup found on one host when another host is pic
 
   act(() => reopened.card().onProjectHostSetupChange?.('setup-ssh:box'))
   await pass(10)
-  act(() => reopened.card().onCreate())
+  expect(reopened.card()).toMatchObject({ linkedWorkItem: { number: 9 }, baseBranch: undefined })
+  // Never the default branch under the merge request's name: Create stops, and a retry asks again.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    act(() => reopened.card().onCreate())
+    await pass(10)
+    lookups.shift()!.fail()
+    await pass(100)
+    expect(reopened.card()).toMatchObject({
+      creating: false,
+      createError: { message: 'timed out' }
+    })
+    expect(requests()).toEqual([])
+  }
+  // A form reopened without a checkout stops too.
+  const reopenedAgain = await reopenAfterFailedCreate(reopened)
+  act(() => reopenedAgain.card().onCreate())
   await pass(10)
-  lookups.splice(0).forEach(({ fail }) => fail())
+  lookups.shift()!.fail()
+  await pass(100)
+  expect(requests()).toEqual([])
+
+  act(() => reopenedAgain.card().onCreate())
+  await pass(10)
+  lookups.shift()!.answer({ baseBranch: 'origin/topic', branchNameOverride: 'topic' })
   await pass(100)
   const [created] = Object.values(store().pendingWorktreeCreations)
   expect(created?.request).toMatchObject({
     workspaceRunContext: { hostId: 'ssh:box' },
-    linkedGitLabMR: 9
+    linkedGitLabMR: 9,
+    baseBranch: 'origin/topic',
+    branchNameOverride: 'topic'
   })
-  for (const found of [
-    'baseBranch',
-    'compareBaseRef',
-    'branchNameOverride',
-    'pushTarget'
-  ] as const) {
-    expect(created?.request[found]).toBeUndefined()
+  expect(created?.request.compareBaseRef).toBeUndefined()
+  expect(created?.request.pushTarget).toBeUndefined()
+})
+
+it('creates without a merge request whose lookup never answered, or once it is removed', async () => {
+  addTwinCopies()
+  for (const removed of [false, true]) {
+    store().openModal('new-workspace-composer', onThisComputer)
+    const form = openForm()
+    await pass(10)
+    act(() => form.card().onQuickAgentChange(null))
+    act(() => form.card().onSmartGitLabItemSelect(mergeRequest))
+    if (removed) {
+      act(() => form.card().onProjectHostSetupChange?.('setup-ssh:box'))
+      act(() => form.card().onClearSmartNameSelection())
+      act(() => form.card().onNameValueChange('cart'))
+    }
+    lookups.shift()!.fail()
+    await pass(10)
+    act(() => form.card().onCreate())
+    await pass(10)
+    lookups.splice(0).forEach(({ fail }) => fail())
+    await pass(100)
+    expect(requests()).toHaveLength(1)
+    form.close()
+    useAppStore.setState({ pendingWorktreeCreations: {} })
   }
 })
 
@@ -371,6 +413,7 @@ it('ignores a late merge request answer from the host that was left', async () =
   store().openModal('new-workspace-composer', onThisComputer)
   const form = openForm()
   await pass(10)
+  act(() => form.card().onQuickAgentChange(null))
   act(() => form.card().onSmartGitLabItemSelect(mergeRequest))
   act(() => form.card().onProjectHostSetupChange?.('setup-ssh:box'))
   lookups.shift()!.answer({ baseBranch: 'upstream/topic' })
@@ -380,6 +423,13 @@ it('ignores a late merge request answer from the host that was left', async () =
     linkedWorkItem: { number: 9 }
   })
   expect(form.card().baseBranch).toBeUndefined()
+
+  act(() => form.card().onProjectHostSetupChange?.('setup-local'))
+  act(() => form.card().onCreate())
+  await pass(10)
+  lookups.shift()!.fail()
+  await pass(100)
+  expect(form.card().createError).toMatchObject({ message: 'timed out' })
 })
 
 it('drops what Create found for a typed pull request number when another host is picked', async () => {
@@ -412,6 +462,12 @@ it('drops what Create found for a typed pull request number when another host is
     }
     expect(form.card().selectedRepoExecutionHostId).toBe('ssh:box')
     expect(form.card().baseBranch).toBeUndefined()
+    act(() => form.card().onCreate())
+    await pass(10)
+    lookups.splice(0).forEach(({ fail }) => fail())
+    await pass(100)
+    expect(form.card().createError).toMatchObject({ message: 'timed out' })
+    expect(requests()).toEqual([])
     form.close()
   }
 })
