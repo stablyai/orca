@@ -57,6 +57,15 @@ export type ClaudeChildEnvSources = StructuredAgentCommand & {
   inheritedEnv: Record<string, string>
 }
 
+/** The home the child runs with, which `~/` in the Command and Arguments settings means. */
+export function claudeChildHomePath({
+  inheritedEnv,
+  overlay
+}: Pick<ClaudeChildEnvSources, 'inheritedEnv' | 'overlay'>): string | undefined {
+  const env = overlayEnvironmentVariables(inheritedEnv, overlay, process.platform)
+  return env.HOME ?? env.USERPROFILE
+}
+
 export function resolveClaudeChildEnvSources(deps: ClaudeEnvDeps): Promise<ClaudeChildEnvSources> {
   return resolveAgainAfterRefreshOnMissingProgram(
     () => readClaudeChildEnvSources(deps),
@@ -92,7 +101,7 @@ async function readClaudeChildEnvSources(deps: ClaudeEnvDeps): Promise<ClaudeChi
   const options = {
     pathEnv:
       readWindowsDiscoveryPath(effectiveEnv) ?? effectiveEnv.PATH ?? effectiveEnv.Path ?? null,
-    homePath: effectiveEnv.HOME ?? effectiveEnv.USERPROFILE,
+    homePath: claudeChildHomePath({ inheritedEnv, overlay }),
     ...(signal ? { signal } : {})
   }
   const invocation = deps.resolveCommand
