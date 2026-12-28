@@ -33,7 +33,6 @@ import {
   type BackendChildMessage
 } from './backend-desktop-capabilities'
 import { sendBackendBootstrap } from './backend-bootstrap'
-import { CORE_V8_FLAGS, coreCompileCacheEnv } from '../startup/main-compile-cache'
 import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import {
   backendRoleMessages,
@@ -95,8 +94,15 @@ function forkBackend(role: BackendSupervisorRole, startedAt: number) {
     : utilityProcess.fork(entry, [], {
         serviceName: BACKEND_UTILITY_PROCESS_NAME,
         // Cap V8 young-gen semi-spaces via --js-flags (Electron utilityProcess ignores bare V8 flags): 4 MB for usage, 8 MB for runtime (matches ORCAD_RUNTIME_V8_FLAGS).
-        execArgv: [role === 'usage' ? '--js-flags=--max-semi-space-size=4' : CORE_V8_FLAGS],
-        ...(role === 'runtime' ? coreCompileCacheEnv() : withInheritedWorkerCompileCacheEnv()),
+        execArgv: [
+          role === 'usage'
+            ? '--js-flags=--max-semi-space-size=4'
+            : '--js-flags=--max-semi-space-size=8'
+        ],
+        ...withInheritedWorkerCompileCacheEnv(
+          process.env,
+          role === 'runtime' ? { portable: true } : undefined
+        ),
         stdio: ['ignore', 'ignore', 'pipe']
       })
   return { child, bridge, healthProbe }

@@ -319,7 +319,7 @@ function runGenerationProcess(
   })
 }
 
-function validateAndLockCompileCache(cacheDir, { platform, arch }, core = false) {
+function validateAndLockCompileCache(cacheDir, { platform, arch }) {
   if (!existsSync(cacheDir)) {
     throw new Error(`[generate-node-compile-cache] missing cache directory: ${cacheDir}`)
   }
@@ -327,8 +327,10 @@ function validateAndLockCompileCache(cacheDir, { platform, arch }, core = false)
   if (!entries.some((entry) => entry.isFile() && entry.name === READY_MARKER)) {
     throw new Error(`[generate-node-compile-cache] missing ${READY_MARKER} marker in ${cacheDir}`)
   }
-  const needsManifest = core || platform === 'darwin'
-  if (needsManifest && !entries.some((entry) => entry.isFile() && entry.name === MANIFEST_FILE)) {
+  if (
+    platform === 'darwin' &&
+    !entries.some((entry) => entry.isFile() && entry.name === MANIFEST_FILE)
+  ) {
     throw new Error(`[generate-node-compile-cache] missing ${MANIFEST_FILE} in ${cacheDir}`)
   }
   const tagDirs = entries.filter(
@@ -344,8 +346,7 @@ function validateAndLockCompileCache(cacheDir, { platform, arch }, core = false)
     (entry) =>
       entry.name !== READY_MARKER &&
       entry.name !== tagName &&
-      !(!core && entry.isDirectory() && entry.name === 'core') &&
-      !(needsManifest && entry.name === MANIFEST_FILE)
+      !(platform === 'darwin' && entry.name === MANIFEST_FILE)
   )
   if (unexpectedRoot.length > 0) {
     throw new Error(
@@ -480,7 +481,6 @@ async function generateNodeCompileCache({
       }
     }
 
-    validateAndLockCompileCache(join(cacheDir, 'core'), { platform, arch }, true)
     const result = validateAndLockCompileCache(cacheDir, { platform, arch })
     console.log(
       `[generate-node-compile-cache] OK — generated ${result.entryCount} entries in ${cacheDir} (${result.tagDirName})`
