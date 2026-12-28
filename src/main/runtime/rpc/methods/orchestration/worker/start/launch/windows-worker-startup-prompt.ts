@@ -11,6 +11,7 @@ import {
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { WorkspaceLookupsPart } from '../../../../../../workspaces/catalog/workspace-lookups-part'
 import { localOrchestrationCliCommand } from '../../../../../../orchestration/workers/launch/orchestration-cli-command'
 import {
   agentLaunchProjectRuntime,
@@ -18,8 +19,12 @@ import {
 } from '../../../../../../terminal/launch/agent-launch-scope-runtime'
 import type { WorkerWorktreeCreationTarget } from '../placement/worker-worktree-creation'
 
+type StartupPromptRuntime = Pick<OrcaRuntimeService, 'requireStore' | 'showRepo'> & {
+  parts: { catalog: Pick<WorkspaceLookupsPart, 'showManagedWorktree'> }
+}
+
 export async function resolveWorkerPlacementStartupPrompt(args: {
-  runtime: Pick<OrcaRuntimeService, 'requireStore' | 'showManagedWorktree' | 'showRepo'>
+  runtime: StartupPromptRuntime
   dispatchId: string
   agent: TuiAgent | undefined
   mode: AgentLaunchModeReceipt
@@ -43,7 +48,7 @@ export async function resolveWorkerPlacementStartupPrompt(args: {
 
 /** Resolve the single-line brief pointer for fresh native-Windows terminal starts of argv/flag-capable agents other than Codex. */
 export async function resolveWindowsWorkerStartupPrompt(args: {
-  runtime: Pick<OrcaRuntimeService, 'requireStore' | 'showManagedWorktree' | 'showRepo'>
+  runtime: StartupPromptRuntime
   dispatchId: string
   agent: TuiAgent | undefined
   mode: AgentLaunchModeReceipt
@@ -82,7 +87,7 @@ export async function resolveWindowsWorkerStartupPrompt(args: {
 }
 
 async function isNativeWindowsTerminalLaunchTarget(args: {
-  runtime: Pick<OrcaRuntimeService, 'requireStore' | 'showManagedWorktree' | 'showRepo'>
+  runtime: StartupPromptRuntime
   agent: TuiAgent
   resolvedWorktree: { id: string; repoId: string } | undefined
   creationTarget: WorkerWorktreeCreationTarget | undefined
@@ -128,8 +133,8 @@ async function isNativeWindowsTerminalLaunchTarget(args: {
   const worktreePath =
     folderWorkspace?.folderPath ??
     splitWorktreeIdForFilesystem(args.resolvedWorktree.id)?.worktreePath ??
-    (await args.runtime
-      .showManagedWorktree?.(`id:${args.resolvedWorktree.id}`)
+    (await args.runtime.parts.catalog
+      .showManagedWorktree(`id:${args.resolvedWorktree.id}`)
       .then((worktree) => worktree.path)
       .catch(() => undefined))
   const connectionId =

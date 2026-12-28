@@ -2,6 +2,7 @@ import type { TerminalDocumentScope } from '../document-scope'
 import { notify } from '../host-bridge/host-notify'
 import { cancelSelect } from './selection-mode'
 import { repositionOverlay } from './selection-overlay'
+import { applyXtermSelection, selectionColumnsChanged } from './selection-range'
 
 export function startSelectionMenuButtons(scope: TerminalDocumentScope) {
   scope.btnCopy!.addEventListener('click', function (e) {
@@ -9,6 +10,11 @@ export function startSelectionMenuButtons(scope: TerminalDocumentScope) {
     e.stopPropagation()
     if (!scope.term) {
       return
+    }
+    // Copy can arrive between a row overwrite and the next observer frame.
+    if (selectionColumnsChanged(scope)) {
+      applyXtermSelection(scope)
+      repositionOverlay(scope)
     }
     const text = scope.term.getSelection ? scope.term.getSelection() : ''
     if (text && text.length > 0) {

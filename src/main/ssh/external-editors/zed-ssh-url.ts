@@ -47,8 +47,10 @@ export function resolveZedSshUrl(target: SshTarget, remotePath: string): ZedSshU
   }
   const username = configBacked ? '' : target.username.trim()
   const userInfo = username ? `${encodeURIComponent(username)}@` : ''
-  // Keep :22 for manual targets so a matching ssh config Port cannot redirect them.
-  const port = configBacked ? '' : `:${target.port}`
+  // An unedited 22 follows ssh config, but Zed looks up the address, so a different alias keeps :22.
+  const inheritsConfigPort =
+    target.port === 22 && !target.portPinned && (target.configHost || target.host) === target.host
+  const port = configBacked || inheritsConfigPort ? '' : `:${target.port}`
   const path = remotePath.split('/').map(encodeURIComponent).join('/')
   return { ok: true, url: `ssh://${userInfo}${host}${port}${path}` }
 }
