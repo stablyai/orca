@@ -93,6 +93,9 @@ it('keeps typed links and the surrounding text when other input rules run', () =
   expect(savedAfterTyping('See [the _id](docs/user_id.md) here.')).toBe(
     'See [the \\_id](docs/user_id.md) here.'
   )
+  expect(savedAfterTyping('`see [a](u)` C:\\`see [b](u)` and [docs](u) z')).toBe(
+    '`see [a](u)` C:\\\\`see [b](u)` and [docs](u) z'
+  )
   expect(savedAfterTyping('[!](a)[b](v) x')).toBe('[!](a)\\[b\\](v) x')
   expect(savedAfterTyping('See [docs](u) and [$x$](v) after')).toBe(
     'See [docs](u) and \\[$x$\\](v) after'

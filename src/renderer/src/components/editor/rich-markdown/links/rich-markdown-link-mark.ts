@@ -159,6 +159,8 @@ function typedLinkRule(editor: Editor, type: MarkType, rule: InputRule): InputRu
         before.endsWith('[') ||
         // Brackets inside an open $$ belong to the formula.
         /\$\$[^$]*$/.test(before) ||
+        // Tiptap skips an escaped backtick here, but its code shortcut does not.
+        /\\`[^`]*$/.test(before) ||
         OPEN_DESTINATION.test(before.slice(-MAX_TYPED_LINK)) ||
         // A block shortcut can consume Enter before it inserts a newline.
         /^\s*(?:[-+]|#{1,6}|\*{1,3}|_{1,3}|~{1,2}|~~~[a-z]*)$/.test(before + match.replaceWith)
