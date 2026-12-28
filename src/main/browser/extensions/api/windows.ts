@@ -153,9 +153,9 @@ export function registerWindowsNamespace(): void {
       getAll: defineBrowserExtensionMethod(
         z.tuple([queryOptionsSchema.optional()]),
         (caller, options) =>
-          listBrowserExtensionWindows(caller.session)
-            .filter((entry) => !options?.windowTypes || options.windowTypes.includes(entry.type))
-            .map((entry) => describe(caller, entry, options))
+          listBrowserExtensionWindows(caller.session, options?.windowTypes).map((entry) =>
+            describe(caller, entry, options)
+          )
       ),
       get: defineBrowserExtensionMethod(
         z.tuple([windowIdSchema, queryOptionsSchema.optional()]),
