@@ -101,7 +101,7 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
 
 export const APP_UPDATE_OUTCOME_STAGES = ['download', 'install'] as const
 export const APP_UPDATE_OUTCOME_TRIGGERS = ['background', 'manual', 'quit', 'team'] as const
-export const APP_UPDATE_OUTCOME_RESULTS = ['succeeded', 'failed', 'deferred'] as const
+export const APP_UPDATE_OUTCOME_RESULTS = ['succeeded', 'handoff', 'failed', 'deferred'] as const
 export const APP_UPDATE_OUTCOME_REASONS = [
   'none',
   'download_stalled',

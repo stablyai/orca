@@ -15,5 +15,9 @@ export function bindUpdaterTelemetrySession(trackEvent: TrackUpdaterEvent | null
 }
 
 export function recordAppUpdateOutcome(outcome: AppUpdateOutcome): boolean {
-  return boundTrack?.('app_update_outcome', outcome) ?? false
+  try {
+    return boundTrack?.('app_update_outcome', outcome) ?? false
+  } catch {
+    return false
+  }
 }

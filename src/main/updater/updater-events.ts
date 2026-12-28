@@ -61,6 +61,9 @@ export function registerAutoUpdaterHandlers({
   sendCheckFailureStatus,
   sendErrorStatus,
   sendStatus,
+  hasActiveDownloadAttempt,
+  publishDownloadProgress,
+  handleDownloadErrorEvent,
   publishUpdateOffer,
   scheduleAutomaticUpdateCheck,
   shouldSuppressMissingManifestPrereleaseFallbackEvent,
@@ -237,17 +240,16 @@ export function registerAutoUpdaterHandlers({
   })
 
   autoUpdater.on('download-progress', (progress) => {
+    if (!hasActiveDownloadAttempt()) {
+      return
+    }
     clearBackgroundCheckLaunchPending()
     const version = getPendingInstallVersion()
     linuxPackageRecovery.clearTrackedLinuxPackageArtifactForOtherVersion(version)
     if (progress.delta <= 0 && progress.transferred <= 0) {
       return
     }
-    sendStatus({
-      state: 'downloading',
-      percent: Math.round(progress.percent),
-      version
-    })
+    publishDownloadProgress(version, Math.round(progress.percent), progress.transferred)
   })
 
   autoUpdater.on('update-downloaded', (info) => {
@@ -324,8 +326,7 @@ export function registerAutoUpdaterHandlers({
       void sendCheckFailureStatus(message, wasUserInitiated || undefined, 'event', err)
       return
     }
-    if (current.state === 'downloading' && current.automaticDownload) {
-      // Automatic background downloads fall back to 'available' in download()'s catch without surfacing 'error'.
+    if (handleDownloadErrorEvent(err)) {
       return
     }
     sendErrorStatus(message, wasUserInitiated || undefined)

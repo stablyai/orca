@@ -32,6 +32,7 @@ export class UpdateCheckMonitors {
       checks: UpdateChecks
       teamRules: TeamUpdateRules
       nudges: UpdateNudgeCampaign
+      invalidateActiveDownload?: () => void
     }
   ) {}
 
@@ -123,8 +124,11 @@ export class UpdateCheckMonitors {
         status.current.state === 'downloading' ||
         (status.current.state === 'downloaded' &&
           !schedule.isTeamPolicyCheckPending &&
-          nudges.getPendingId() === null)
+          !nudges.isAwaitingOutcome)
       ) {
+        return
+      }
+      if (!schedule.isTeamPolicyCheckPending && schedule.isRetryBackoffActive()) {
         return
       }
       if (dailyCheckDelayMs(settings.lastCheckAt()) === 0) {
@@ -138,10 +142,12 @@ export class UpdateCheckMonitors {
   }
 
   applyTeamPolicyChange(next: TeamUpdatePolicy | undefined): void {
-    const { settings, status, schedule, results, checks, teamRules } = this.updater
+    const { settings, status, schedule, results, checks, teamRules, invalidateActiveDownload } =
+      this.updater
     if (isTeamUpdatesDisabled(next, app.getVersion())) {
       schedule.clear()
       results.cancelBackgroundCheck({ includeUserInitiated: true })
+      invalidateActiveDownload?.()
       if (
         status.current.state === 'available' ||
         status.current.state === 'downloading' ||

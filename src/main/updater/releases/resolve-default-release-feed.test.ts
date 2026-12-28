@@ -1,17 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
+import type * as ReleaseReadiness from './updater-release-readiness'
 
-const { fetchLatestStableReleaseTagMock, fetchNewerReleaseTagsWithReadinessMock } = vi.hoisted(
-  () => ({
-    fetchLatestStableReleaseTagMock: vi.fn(),
-    fetchNewerReleaseTagsWithReadinessMock: vi.fn()
-  })
-)
+const { requestReleaseHeadMock, getPlatformManifestStatusMock, fetchReleaseFeedTagsMock } =
+  vi.hoisted(() => ({
+    requestReleaseHeadMock: vi.fn(),
+    getPlatformManifestStatusMock:
+      vi.fn<(tag: string) => Promise<ReleaseReadiness.PlatformManifestStatus>>(),
+    fetchReleaseFeedTagsMock: vi.fn()
+  }))
 
-vi.mock('./updater-latest-stable-release', () => ({
-  fetchLatestStableReleaseTag: fetchLatestStableReleaseTagMock
-}))
-vi.mock('./updater-prerelease-feed', () => ({
-  fetchNewerReleaseTagsWithReadiness: fetchNewerReleaseTagsWithReadinessMock
+vi.mock('./updater-release-readiness', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReleaseReadiness>()
+  return {
+    ...actual,
+    requestReleaseHead: requestReleaseHeadMock,
+    getPlatformManifestStatus: getPlatformManifestStatusMock
+  }
+})
+vi.mock('./updater-release-feed-fetch', () => ({
+  fetchReleaseFeedTags: fetchReleaseFeedTagsMock
 }))
 
 import { resolveDefaultReleaseFeed } from './resolve-default-release-feed'
@@ -31,17 +39,31 @@ const baseParams = {
 
 describe('resolveDefaultReleaseFeed HEAD /releases/latest fast-path', () => {
   it('returns not-available without fetching releases.atom when latest tag is current or older', async () => {
-    fetchLatestStableReleaseTagMock.mockResolvedValue({ tag: 'v1.5.0' })
+    requestReleaseHeadMock.mockResolvedValue({
+      statusCode: 302,
+      redirectUrl: 'https://github.com/stablyai/orca/releases/tag/v1.5.0'
+    })
+    getPlatformManifestStatusMock.mockResolvedValue({
+      readiness: 'ready',
+      daemonProtocolVersion: PROTOCOL_VERSION
+    })
 
     const result = await resolveDefaultReleaseFeed(baseParams)
 
     expect(result).toEqual({ kind: 'not-available', delayedUpdate: null })
-    expect(fetchLatestStableReleaseTagMock).toHaveBeenCalledTimes(1)
-    expect(fetchNewerReleaseTagsWithReadinessMock).not.toHaveBeenCalled()
+    expect(requestReleaseHeadMock).toHaveBeenCalledTimes(1)
+    expect(fetchReleaseFeedTagsMock).not.toHaveBeenCalled()
   })
 
   it('returns ready without fetching releases.atom when latest tag is newer and manifest-ready', async () => {
-    fetchLatestStableReleaseTagMock.mockResolvedValue({ tag: 'v1.6.0' })
+    requestReleaseHeadMock.mockResolvedValue({
+      statusCode: 302,
+      redirectUrl: 'https://github.com/stablyai/orca/releases/tag/v1.6.0'
+    })
+    getPlatformManifestStatusMock.mockResolvedValue({
+      readiness: 'ready',
+      daemonProtocolVersion: PROTOCOL_VERSION
+    })
 
     const result = await resolveDefaultReleaseFeed(baseParams)
 
@@ -55,16 +77,23 @@ describe('resolveDefaultReleaseFeed HEAD /releases/latest fast-path', () => {
       lastGoodTag: null,
       source: 'newer'
     })
-    expect(fetchNewerReleaseTagsWithReadinessMock).not.toHaveBeenCalled()
+    expect(fetchReleaseFeedTagsMock).not.toHaveBeenCalled()
   })
 
-  it('falls through to releases.atom when latest tag is not ready or probe misses', async () => {
-    fetchLatestStableReleaseTagMock.mockResolvedValueOnce({ tag: null, notReadyTag: 'v1.6.0' })
-    fetchNewerReleaseTagsWithReadinessMock.mockResolvedValueOnce({
-      tags: [],
-      state: 'not-ready',
-      lastGoodTag: 'v1.5.1'
+  it('reuses a single-resolution manifest probe on not-ready fallthrough and probes fresh on the next check', async () => {
+    requestReleaseHeadMock.mockResolvedValue({
+      statusCode: 302,
+      redirectUrl: 'https://github.com/stablyai/orca/releases/tag/v1.6.0'
     })
+    fetchReleaseFeedTagsMock.mockResolvedValue([
+      { tag: 'v1.6.0', version: '1.6.0', releasedAt: null },
+      { tag: 'v1.5.1', version: '1.5.1', releasedAt: null }
+    ])
+    getPlatformManifestStatusMock.mockImplementation(async (tag) =>
+      tag === 'v1.6.0'
+        ? { readiness: 'not-ready', daemonProtocolVersion: null }
+        : { readiness: 'ready', daemonProtocolVersion: PROTOCOL_VERSION }
+    )
 
     const lastGood = await resolveDefaultReleaseFeed(baseParams)
     expect(lastGood).toMatchObject({
@@ -73,19 +102,55 @@ describe('resolveDefaultReleaseFeed HEAD /releases/latest fast-path', () => {
       lastGoodTag: 'v1.5.1',
       source: 'last-good'
     })
+    // v1.6.0 was probed once in the fast path and reused during releases.atom selection.
+    expect(
+      getPlatformManifestStatusMock.mock.calls.filter(([tag]) => tag === 'v1.6.0')
+    ).toHaveLength(1)
+    expect(
+      getPlatformManifestStatusMock.mock.calls.filter(([tag]) => tag === 'v1.5.1')
+    ).toHaveLength(1)
 
-    fetchLatestStableReleaseTagMock.mockResolvedValueOnce({ tag: null })
-    fetchNewerReleaseTagsWithReadinessMock.mockResolvedValueOnce({
-      tags: ['v1.6.0'],
-      state: 'ready'
+    // Next resolution creates a fresh cache and picks up v1.6.0 once ready.
+    getPlatformManifestStatusMock.mockResolvedValue({
+      readiness: 'ready',
+      daemonProtocolVersion: PROTOCOL_VERSION
     })
-
     const recovered = await resolveDefaultReleaseFeed(baseParams)
     expect(recovered).toMatchObject({
       kind: 'ready',
       tags: ['v1.6.0'],
       source: 'newer'
     })
-    expect(fetchNewerReleaseTagsWithReadinessMock).toHaveBeenCalledTimes(2)
+    expect(
+      getPlatformManifestStatusMock.mock.calls.filter(([tag]) => tag === 'v1.6.0')
+    ).toHaveLength(2)
+  })
+
+  it('falls through to releases.atom when latest stable tag is held for daemon protocol so a compatible intermediate release is offered', async () => {
+    requestReleaseHeadMock.mockResolvedValue({
+      statusCode: 302,
+      redirectUrl: 'https://github.com/stablyai/orca/releases/tag/v1.7.0'
+    })
+    fetchReleaseFeedTagsMock.mockResolvedValue([
+      { tag: 'v1.7.0', version: '1.7.0', releasedAt: null },
+      { tag: 'v1.6.0', version: '1.6.0', releasedAt: null }
+    ])
+    getPlatformManifestStatusMock.mockImplementation(async (tag) =>
+      tag === 'v1.7.0'
+        ? { readiness: 'ready', daemonProtocolVersion: PROTOCOL_VERSION - 1 }
+        : { readiness: 'ready', daemonProtocolVersion: PROTOCOL_VERSION }
+    )
+
+    const result = await resolveDefaultReleaseFeed(baseParams)
+
+    expect(result).toMatchObject({
+      kind: 'ready',
+      url: 'https://github.com/stablyai/orca/releases/download/v1.6.0',
+      tags: ['v1.6.0'],
+      source: 'newer'
+    })
+    expect(
+      getPlatformManifestStatusMock.mock.calls.filter(([tag]) => tag === 'v1.7.0')
+    ).toHaveLength(1)
   })
 })

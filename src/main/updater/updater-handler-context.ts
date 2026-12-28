@@ -46,6 +46,9 @@ export type UpdaterHandlerContext = {
   ) => Promise<void>
   sendErrorStatus: (failure: string | UpdaterCodedMessage, userInitiated?: boolean) => void
   sendStatus: (status: UpdateStatus) => void
+  hasActiveDownloadAttempt: () => boolean
+  publishDownloadProgress: (version: string, percent: number, transferred: number) => void
+  handleDownloadErrorEvent: (error: unknown) => boolean
   publishUpdateOffer: (
     status: UpdateStatus,
     options: { eligible: boolean; backgroundCheck: boolean }
@@ -123,6 +126,10 @@ export function createUpdaterHandlerContext(
       failures.report(message, userInitiated, source, sourceError),
     sendErrorStatus: (failure, userInitiated) => status.sendError(failure, userInitiated),
     sendStatus: (next) => downloads.publishProgress(next),
+    hasActiveDownloadAttempt: () => downloads.hasActiveDownloadAttempt(),
+    publishDownloadProgress: (version, percent, transferred) =>
+      downloads.publishDownloadProgress(version, percent, transferred),
+    handleDownloadErrorEvent: (error) => downloads.handleDownloadErrorEvent(error),
     publishUpdateOffer: (offer, options) => downloads.publishOffer(offer, options),
     scheduleAutomaticUpdateCheck: (delayMs) => schedule.scheduleIn(delayMs),
     shouldSuppressMissingManifestPrereleaseFallbackEvent: (message, error) =>

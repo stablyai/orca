@@ -241,7 +241,7 @@ export class UpdateInstaller {
         // Keep activate blocked after commit; unstaged macOS installs remain recoverable on late native errors.
         if (process.platform !== 'darwin' || isMacInstallerReady()) {
           handoff.commit()
-          this.recordOutcome('succeeded', 'none')
+          this.recordOutcome('handoff', 'none')
         }
       })
     } catch (error) {
@@ -296,7 +296,7 @@ export class UpdateInstaller {
     handoff.clearMacStagingTimer()
     // Commit before fallible cleanup inside Squirrel's event so the watchdog and native quit listener still run.
     handoff.commit()
-    this.recordOutcome('succeeded', 'none')
+    this.recordOutcome('handoff', 'none')
     recordUpdaterLifecycle('macos_deferred_staging_committed', {
       version: status.pendingInstallVersion() || null
     })

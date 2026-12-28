@@ -2,13 +2,32 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChangelogData } from '#shared/updater/update-status-types'
 import type { AppUpdateOutcome } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
 
-const { downloadUpdateMock } = vi.hoisted(() => ({
-  downloadUpdateMock: vi.fn<(token?: { cancelled?: boolean }) => Promise<string[]>>()
-}))
+const { downloadUpdateMock, fakeAutoUpdater } = await vi.hoisted(async () => {
+  const { EventEmitter } = await import('node:events')
+  const mock = vi.fn<(token?: { cancelled?: boolean }) => Promise<string[]>>()
+  const emitter = new EventEmitter()
+  return {
+    downloadUpdateMock: mock,
+    fakeAutoUpdater: Object.assign(emitter, {
+      autoInstallOnAppQuit: false,
+      downloadUpdate: mock
+    })
+  }
+})
 
-vi.mock('electron', () => ({
-  app: { isPackaged: true, getVersion: () => '1.5.0' }
-}))
+vi.mock('electron', async () => {
+  const { EventEmitter } = await import('node:events')
+  return {
+    app: {
+      isPackaged: true,
+      getVersion: () => '1.5.0',
+      on: vi.fn(),
+      prependListener: vi.fn()
+    },
+    autoUpdater: new EventEmitter(),
+    powerMonitor: { on: vi.fn() }
+  }
+})
 vi.mock('../../bun-runtime/bun-aot-runtime-lifecycle', () => ({
   prestageBunAotRuntimeForUpdate: vi.fn(() => Promise.resolve())
 }))
@@ -22,19 +41,20 @@ vi.mock('../mac-install/updater-mac-install', () => ({
   beginMacUpdateDownload: vi.fn(),
   isMacInstallerReady: () => false,
   isMacInstallRequested: () => false,
-  abandonDeferredMacInstall: vi.fn()
+  abandonDeferredMacInstall: vi.fn(),
+  registerMacUpdaterEvents: vi.fn(),
+  resetMacInstallState: vi.fn()
 }))
 vi.mock('./electron-updater-proxy-session', () => ({
   prepareElectronUpdaterProxySession: vi.fn()
 }))
 vi.mock('../electron-updater-loader', () => ({
-  loadElectronAutoUpdater: () => ({
-    autoInstallOnAppQuit: false,
-    downloadUpdate: downloadUpdateMock
-  })
+  loadElectronAutoUpdater: () => fakeAutoUpdater
 }))
 
 import { createUpdaterCollaborators } from '../updater-collaborators'
+import { registerAutoUpdaterHandlers } from '../updater-events'
+import { createUpdaterHandlerContext } from '../updater-handler-context'
 import { AUTO_DOWNLOAD_STALL_TIMEOUT_MS, setUpdaterOutcomeSink } from './updater-state'
 
 const SAMPLE_CHANGELOG: ChangelogData = {
@@ -47,18 +67,26 @@ const SAMPLE_CHANGELOG: ChangelogData = {
 }
 
 function makeDownloadsHarness(
-  downloadUpdateImpl: (token?: { cancelled?: boolean }) => Promise<string[]>
+  downloadUpdateImpl: (token?: { cancelled?: boolean }) => Promise<string[]>,
+  options?: { withHandlers?: boolean }
 ) {
+  fakeAutoUpdater.removeAllListeners()
+  fakeAutoUpdater.autoInstallOnAppQuit = false
   downloadUpdateMock.mockReset().mockImplementation(downloadUpdateImpl)
   const updater = createUpdaterCollaborators()
   updater.settings.connect({ getAutomaticUpdateMode: () => 'auto' })
   updater.quitTimeInstall.setSupported(true)
+  if (options?.withHandlers) {
+    const autoUpdater = updater.feed.autoUpdater()
+    registerAutoUpdaterHandlers(createUpdaterHandlerContext(autoUpdater, updater))
+  }
   const installRequestSpy = vi.spyOn(updater.installs, 'request')
   const sendErrorSpy = vi.spyOn(updater.status, 'sendError')
   return { updater, installRequestSpy, sendErrorSpy }
 }
 
 afterEach(() => {
+  fakeAutoUpdater.removeAllListeners()
   setUpdaterOutcomeSink(null)
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -94,11 +122,12 @@ describe('UpdateDownloads background download lifecycle', () => {
     updater.downloads.dispose()
   })
 
-  it('caps automatic background download failures at 2 per version and falls back to available', async () => {
+  it('caps automatic download failures at 2 for the active version and resets when version changes or succeeds', async () => {
     const outcomes: AppUpdateOutcome[] = []
     setUpdaterOutcomeSink((o) => outcomes.push(o))
+    let shouldFail = true
     const { updater, sendErrorSpy } = makeDownloadsHarness(() =>
-      Promise.reject(new Error('network reset'))
+      shouldFail ? Promise.reject(new Error('network reset')) : Promise.resolve([])
     )
 
     updater.available.offer('1.6.0')
@@ -121,18 +150,43 @@ describe('UpdateDownloads background download lifecycle', () => {
     expect(
       outcomes.filter((o) => o.result === 'failed' && o.reason === 'download_error')
     ).toHaveLength(2)
+
+    // Advancing to a new version replaces the single active-offer retry record.
+    updater.available.offer('1.7.0')
+    updater.downloads.publishOffer(
+      { state: 'available', version: '1.7.0', changelog: SAMPLE_CHANGELOG },
+      { eligible: true, backgroundCheck: true }
+    )
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(downloadUpdateMock).toHaveBeenCalledTimes(3)
+
+    // Returning to an earlier version after advancing has no stale retained failure entry.
+    shouldFail = false
+    updater.available.offer('1.6.0')
+    updater.downloads.publishOffer(
+      { state: 'available', version: '1.6.0', changelog: SAMPLE_CHANGELOG },
+      { eligible: true, backgroundCheck: true }
+    )
+    await Promise.resolve()
+    expect(downloadUpdateMock).toHaveBeenCalledTimes(4)
+    updater.downloads.publishProgress({ state: 'downloaded', version: '1.6.0' })
+    expect(updater.status.current.state).toBe('downloaded')
     updater.downloads.dispose()
   })
 
-  it('times out a stalled background download after 5 minutes of inactivity and resets on progress', () => {
+  it('requires strictly increasing transferred bytes to reset the stall timer and isolates late progress', () => {
     vi.useFakeTimers()
     const outcomes: AppUpdateOutcome[] = []
     setUpdaterOutcomeSink((o) => outcomes.push(o))
     let observedToken: { cancelled?: boolean } | undefined
-    const { updater } = makeDownloadsHarness((token) => {
-      observedToken = token
-      return new Promise(() => {})
-    })
+    const { updater } = makeDownloadsHarness(
+      (token) => {
+        observedToken = token
+        return new Promise(() => {})
+      },
+      { withHandlers: true }
+    )
 
     updater.available.offer('1.6.0')
     updater.downloads.publishOffer(
@@ -140,13 +194,14 @@ describe('UpdateDownloads background download lifecycle', () => {
       { eligible: true, backgroundCheck: true }
     )
 
-    // Progress at 4 min resets the 5-min stall clock.
+    // Strict increase in transferred bytes at 4 min resets the 5-min stall clock.
     vi.advanceTimersByTime(AUTO_DOWNLOAD_STALL_TIMEOUT_MS - 60_000)
-    updater.downloads.publishProgress({ state: 'downloading', percent: 25, version: '1.6.0' })
+    fakeAutoUpdater.emit('download-progress', { delta: 1024, transferred: 1024, percent: 25 })
     vi.advanceTimersByTime(AUTO_DOWNLOAD_STALL_TIMEOUT_MS - 60_000)
     expect(updater.status.current.state).toBe('downloading')
 
-    // 5 full minutes with no progress triggers stall timeout and fallback to available.
+    // Repeated identical transferred byte count must NOT reset the stall timer.
+    fakeAutoUpdater.emit('download-progress', { delta: 0, transferred: 1024, percent: 25 })
     vi.advanceTimersByTime(60_000)
     expect(observedToken?.cancelled).toBe(true)
     expect(updater.status.current).toEqual({
@@ -160,6 +215,166 @@ describe('UpdateDownloads background download lifecycle', () => {
       result: 'failed',
       reason: 'download_stalled'
     })
+
+    // Late progress after timeout must not move 'available' back to 'downloading'.
+    fakeAutoUpdater.emit('download-progress', { delta: 512, transferred: 1536, percent: 40 })
+    expect(updater.status.current.state).toBe('available')
+    updater.downloads.dispose()
+  })
+
+  it('guards manual Retry with a stall watchdog while a prior stalled transfer is still settling', async () => {
+    vi.useFakeTimers()
+    const outcomes: AppUpdateOutcome[] = []
+    setUpdaterOutcomeSink((o) => outcomes.push(o))
+    let rejectFirst!: (err: Error) => void
+    let callCount = 0
+    const { updater } = makeDownloadsHarness(
+      () => {
+        callCount += 1
+        if (callCount === 1) {
+          return new Promise<string[]>((_resolve, reject) => {
+            rejectFirst = reject
+          })
+        }
+        return new Promise<string[]>(() => {})
+      },
+      { withHandlers: true }
+    )
+
+    updater.available.offer('1.6.0')
+    updater.downloads.publishOffer(
+      { state: 'available', version: '1.6.0', changelog: SAMPLE_CHANGELOG },
+      { eligible: true, backgroundCheck: true }
+    )
+
+    // First automatic attempt stalls while its underlying promise stays pending.
+    vi.advanceTimersByTime(AUTO_DOWNLOAD_STALL_TIMEOUT_MS)
+    expect(updater.status.current.state).toBe('available')
+
+    // Manual retry waits for the prior transfer to settle and isolates its late events.
+    updater.downloads.download(false)
+    expect(updater.status.current.state).toBe('downloading')
+    expect(downloadUpdateMock).toHaveBeenCalledTimes(1)
+    fakeAutoUpdater.emit('download-progress', { delta: 512, transferred: 512, percent: 50 })
+    expect(updater.status.current).toMatchObject({ state: 'downloading', percent: 0 })
+
+    // Once the cancelled first transfer settles, manual retry launches a fresh transfer with a watchdog.
+    rejectFirst(new Error('cancelled'))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(downloadUpdateMock).toHaveBeenCalledTimes(2)
+
+    // If the fresh manual retry also stalls, its watchdog settles it cleanly instead of hanging forever.
+    vi.advanceTimersByTime(AUTO_DOWNLOAD_STALL_TIMEOUT_MS)
+    expect(updater.status.current.state).toBe('error')
+    expect(outcomes).toContainEqual({
+      stage: 'download',
+      trigger: 'manual',
+      result: 'failed',
+      reason: 'download_stalled'
+    })
+    updater.downloads.dispose()
+  })
+
+  it('invalidates active download timers and prevents stale restores after team policy withdrawal', async () => {
+    vi.useFakeTimers()
+    const outcomes: AppUpdateOutcome[] = []
+    setUpdaterOutcomeSink((o) => outcomes.push(o))
+    let rejectDownload!: (err: Error) => void
+    let disableUpdates = false
+    const { updater } = makeDownloadsHarness(
+      () =>
+        new Promise<string[]>((_resolve, reject) => {
+          rejectDownload = reject
+        }),
+      { withHandlers: true }
+    )
+    updater.settings.connect({
+      getAutomaticUpdateMode: () => 'auto',
+      getTeamUpdatePolicy: () =>
+        disableUpdates ? { disableUpdates: true, orgIds: ['org-1'] } : undefined
+    })
+
+    updater.available.offer('1.6.0')
+    updater.downloads.publishOffer(
+      { state: 'available', version: '1.6.0', changelog: SAMPLE_CHANGELOG },
+      { eligible: true, backgroundCheck: true }
+    )
+    expect(updater.status.current.state).toBe('downloading')
+
+    // Policy disables updates while the automatic download is in flight.
+    disableUpdates = true
+    updater.monitors.applyTeamPolicyChange({ disableUpdates: true, orgIds: ['org-1'] })
+    expect(updater.status.current).toMatchObject({
+      state: 'error',
+      messageCode: 'teamUpdatePolicy'
+    })
+
+    // Advancing past the stall window, rejecting the old promise, and emitting late progress must not restore 'available'.
+    vi.advanceTimersByTime(AUTO_DOWNLOAD_STALL_TIMEOUT_MS + 1000)
+    rejectDownload(new Error('aborted'))
+    await Promise.resolve()
+    await Promise.resolve()
+    fakeAutoUpdater.emit('download-progress', { delta: 512, transferred: 512, percent: 50 })
+
+    expect(updater.status.current).toMatchObject({
+      state: 'error',
+      messageCode: 'teamUpdatePolicy'
+    })
+    expect(outcomes).toHaveLength(0)
+
+    // Re-enabling policy lets a subsequent allowed offer download normally.
+    disableUpdates = false
+    downloadUpdateMock.mockResolvedValueOnce([])
+    updater.available.offer('1.7.0')
+    updater.downloads.publishOffer(
+      { state: 'available', version: '1.7.0', changelog: SAMPLE_CHANGELOG },
+      { eligible: true, backgroundCheck: true }
+    )
+    expect(updater.status.current).toMatchObject({ state: 'downloading', version: '1.7.0' })
+    updater.downloads.dispose()
+  })
+
+  it('settles macOS late event-only Squirrel errors after downloadUpdate resolves without sticking at 100%', async () => {
+    const outcomes: AppUpdateOutcome[] = []
+    setUpdaterOutcomeSink((o) => outcomes.push(o))
+    const { updater, sendErrorSpy } = makeDownloadsHarness(() => Promise.resolve([]), {
+      withHandlers: true
+    })
+
+    updater.available.offer('1.6.0')
+    updater.downloads.publishOffer(
+      { state: 'available', version: '1.6.0', changelog: SAMPLE_CHANGELOG },
+      { eligible: true, backgroundCheck: true }
+    )
+    // MacUpdater resolves downloadUpdate on HTTP finish while Squirrel is still validating the ZIP.
+    await Promise.resolve()
+    updater.macStaging.start('1.6.0')
+    updater.downloads.publishProgress({ state: 'downloading', percent: 100, version: '1.6.0' })
+    expect(updater.status.current).toMatchObject({
+      state: 'downloading',
+      percent: 100,
+      version: '1.6.0'
+    })
+
+    // Squirrel fails validation asynchronously and MacUpdater re-emits 'error' without rejecting any promise.
+    updater.macStaging.finish()
+    fakeAutoUpdater.emit('error', new Error('Code signature validation failed'))
+
+    expect(sendErrorSpy).not.toHaveBeenCalled()
+    expect(updater.status.current).toEqual({
+      state: 'available',
+      version: '1.6.0',
+      changelog: SAMPLE_CHANGELOG
+    })
+    expect(outcomes).toEqual([
+      {
+        stage: 'download',
+        trigger: 'background',
+        result: 'failed',
+        reason: 'download_error'
+      }
+    ])
     updater.downloads.dispose()
   })
 })

@@ -41,7 +41,8 @@ vi.mock('#shared/app-lifecycle/app-environment', () => ({
 
 import { appOpenedSettingProps } from './app-opened-setting-props'
 import { initTelemetry, shutdownTelemetry } from './client'
-import { recordUpdaterOutcome } from '../updater/lifecycle/updater-state'
+import { bindUpdaterTelemetrySession, recordAppUpdateOutcome } from './updater-telemetry'
+import { recordUpdaterOutcome, setUpdaterOutcomeSink } from '../updater/lifecycle/updater-state'
 import { reportUpdateBlockedMarker } from '../updater/update-blocked-marker'
 
 const tempDirs: string[] = []
@@ -132,5 +133,42 @@ describe('updater telemetry', () => {
     })
     expect(events[0]?.properties).not.toHaveProperty('imageName')
     expect(events[0]?.properties).not.toHaveProperty('pid')
+  })
+
+  it('accepts handoff install outcomes and isolates throwing telemetry sinks', () => {
+    expect(
+      eventSchemas.app_update_outcome.safeParse({
+        stage: 'install',
+        trigger: 'quit',
+        result: 'handoff',
+        reason: 'none'
+      }).success
+    ).toBe(true)
+
+    setUpdaterOutcomeSink(() => {
+      throw new Error('sink exploded')
+    })
+    expect(() =>
+      recordUpdaterOutcome({
+        stage: 'download',
+        trigger: 'background',
+        result: 'succeeded',
+        reason: 'none'
+      })
+    ).not.toThrow()
+    setUpdaterOutcomeSink(null)
+
+    bindUpdaterTelemetrySession(() => {
+      throw new Error('tracker exploded')
+    })
+    expect(
+      recordAppUpdateOutcome({
+        stage: 'install',
+        trigger: 'manual',
+        result: 'handoff',
+        reason: 'none'
+      })
+    ).toBe(false)
+    bindUpdaterTelemetrySession(null)
   })
 })

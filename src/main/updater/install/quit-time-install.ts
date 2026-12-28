@@ -1,4 +1,4 @@
-import { access, constants, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { win32 } from 'node:path'
 import { getQuitInstallMarkerPath } from '#shared/remote-runtime/bootstrap/quit-install-marker'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
@@ -9,13 +9,63 @@ import type { UpdaterSettings } from '../lifecycle/updater-settings'
 import { recordUpdaterOutcome } from '../lifecycle/updater-state'
 import type { UpdateFeed } from '../releases/update-feed'
 
-async function probeDirectoryWritable(directory: string): Promise<boolean> {
-  try {
-    await access(directory, constants.W_OK)
-    return true
-  } catch {
+const WINDOWS_PROTECTED_ENV_KEYS = [
+  ['ProgramFiles', 'PROGRAMFILES'],
+  ['ProgramFiles(x86)', 'PROGRAMFILES(X86)'],
+  ['ProgramW6432', 'PROGRAMW6432']
+] as const
+
+function readEnvValue(env: NodeJS.ProcessEnv, keys: readonly string[]): string | undefined {
+  for (const key of keys) {
+    const value = env[key]?.trim()
+    if (value) {
+      return value
+    }
+  }
+  return undefined
+}
+
+function normalizeWindowsPath(value: string): string {
+  const trimmed = value.trim()
+  if (!trimmed || /^[a-z]:$/i.test(trimmed)) {
+    return trimmed.toLowerCase()
+  }
+  return win32.normalize(trimmed).replace(/\\+$/, '').toLowerCase()
+}
+
+function isWithinWindowsDirectory(directory: string, root: string): boolean {
+  const normalizedDirectory = normalizeWindowsPath(directory)
+  const normalizedRoot = normalizeWindowsPath(root)
+  if (!normalizedDirectory || !normalizedRoot) {
     return false
   }
+  return (
+    normalizedDirectory === normalizedRoot || normalizedDirectory.startsWith(`${normalizedRoot}\\`)
+  )
+}
+
+function protectedWindowsInstallRoots(env: NodeJS.ProcessEnv): string[] {
+  const roots = WINDOWS_PROTECTED_ENV_KEYS.map((keys) => readEnvValue(env, keys)).filter(
+    (root): root is string => Boolean(root)
+  )
+  if (roots.length > 0) {
+    return roots
+  }
+  const systemDrive = readEnvValue(env, ['SystemDrive', 'SYSTEMDRIVE']) || 'C:'
+  return [`${systemDrive}\\Program Files`, `${systemDrive}\\Program Files (x86)`]
+}
+
+/** Synchronous, zero-write check: per-machine Program Files installs require elevation on quit. */
+export function isWindowsProtectedInstallDirectory(
+  execPath: string,
+  env: NodeJS.ProcessEnv = process.env,
+  installDirectory?: string
+): boolean {
+  const roots = protectedWindowsInstallRoots(env)
+  const directories = [win32.dirname(execPath), ...(installDirectory ? [installDirectory] : [])]
+  return directories.some((directory) =>
+    roots.some((root) => isWithinWindowsDirectory(directory, root))
+  )
 }
 
 /** Whether a download installs when Orca quits normally, or waits for a restart someone asked for. */
@@ -27,7 +77,8 @@ export class QuitTimeInstall {
   private isMacStagingHeldForTeam = false
   private readonly platform: NodeJS.Platform
   private readonly execPath: string
-  private readonly checkDirWritable: (directory: string) => Promise<boolean>
+  private readonly env: NodeJS.ProcessEnv
+  private installDirectory: string | undefined
 
   constructor(
     private readonly updater: {
@@ -37,38 +88,39 @@ export class QuitTimeInstall {
       teamRules: TeamUpdateRules
       platform?: NodeJS.Platform
       execPath?: string
-      checkDirWritable?: (directory: string) => Promise<boolean>
+      env?: NodeJS.ProcessEnv
+      installDirectory?: string
     }
   ) {
     this.platform = updater.platform ?? process.platform
     this.execPath = updater.execPath ?? process.execPath
-    this.checkDirWritable = updater.checkDirWritable ?? probeDirectoryWritable
-    // Fail closed on Windows until install-directory writability is confirmed so per-machine installs never UAC on quit.
-    this.installDirWritable = this.platform !== 'win32'
+    this.env = updater.env ?? process.env
+    this.installDirectory = updater.installDirectory
+    this.installDirWritable = this.computeInstallDirWritable()
+  }
+
+  private computeInstallDirWritable(): boolean {
+    if (this.platform !== 'win32') {
+      return true
+    }
+    return !isWindowsProtectedInstallDirectory(this.execPath, this.env, this.installDirectory)
   }
 
   get isSupported(): boolean {
     return this.supported
   }
 
-  setSupported(supported: boolean): void {
-    this.supported = supported
-    if (supported && this.platform === 'win32') {
-      void this.refreshInstallDirWritable()
-    }
+  get isInstallDirWritable(): boolean {
+    return this.installDirWritable
   }
 
-  async refreshInstallDirWritable(): Promise<boolean> {
-    if (this.platform !== 'win32') {
-      this.installDirWritable = true
-      return true
-    }
-    const writable = await this.checkDirWritable(win32.dirname(this.execPath))
-    this.installDirWritable = writable
-    if (this.supported) {
-      this.applyTeamPolicy()
-    }
-    return writable
+  setSupported(supported: boolean): void {
+    this.supported = supported
+  }
+
+  setInstallDirectory(installDirectory: string | undefined): void {
+    this.installDirectory = installDirectory
+    this.installDirWritable = this.computeInstallDirWritable()
   }
 
   // These downloads reach Squirrel inside quitAndInstall, after the final policy check.
@@ -139,7 +191,7 @@ export class QuitTimeInstall {
     if (!installsOnQuit && !isMacInstallerReady()) {
       return
     }
-    recordUpdaterOutcome({ stage: 'install', trigger: 'quit', result: 'succeeded', reason: 'none' })
+    recordUpdaterOutcome({ stage: 'install', trigger: 'quit', result: 'handoff', reason: 'none' })
     try {
       await writeFile(getQuitInstallMarkerPath(getCanonicalUserDataPath()), String(process.pid))
     } catch (error) {

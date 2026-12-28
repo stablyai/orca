@@ -61,6 +61,7 @@ export class AvailableUpdate {
     this.offeredReleaseUrl = null
     this.automaticOfferVersion = null
     this.automaticDownloadVersion = null
+    this.downloadInFlight = false
   }
 
   isInstallable(): boolean {
