@@ -1,8 +1,8 @@
 // The ? must end a word, so "a ? b : c" stays whole; the detail keeps its first line's indentation.
 const LEADING_QUESTION =
   /^([^\n]{0,159}?[^\s\\][?？])(?:(?:[ \t]*\r?\n)+|[ \t]+|(?<=？)(?![?？!！」』”’）)]))(?=\s*\S)([\s\S]*)$/
-// Splitting inside a link, code span, emphasis or list would break its markdown.
-const MARKDOWN_SYNTAX = /[`[\]*_<>|~]|^(?:#|[-+]\s|\d+[.)]\s)/
+// Splitting inside a link, code span, formula, emphasis or list would break its markdown.
+const MARKDOWN_SYNTAX = /[`$[\]*_<>|~]|^(?:#|[-+]\s|\d+[.)]\s)/
 const OPEN_PARENTHESIS = /[(（][^)）]*$/
 const URL_AT_END = /:\/\/\S*$/
 const SETEXT_UNDERLINE = /^\s*(?:=+|-+)\s*(?:\n|$)/
