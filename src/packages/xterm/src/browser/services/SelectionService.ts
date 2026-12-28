@@ -234,8 +234,9 @@ export class SelectionService extends Disposable implements ISelectionService {
       const endCol = start[0] < end[0] ? end[0] : start[0];
       for (let i = start[1]; i <= end[1]; i++) {
         const line = buffer.lines.get(i);
+        const length = line?.getTrimmedLength() ?? 0;
         const lineText = this.blockColumns?.(i, startCol, endCol)
-          ?.filter(x => line && x < line.getTrimmedLength() && line.getWidth(x) !== 0)
+          ?.filter(x => x < length && line?.getWidth(x) !== 0)
           .map(x => buffer.translateBufferLineToString(i, false, x, x + 1)).join('')
           ?? buffer.translateBufferLineToString(i, true, startCol, endCol);
         result.push(lineText);
@@ -395,6 +396,7 @@ export class SelectionService extends Disposable implements ISelectionService {
     this._model.clearSelection();
     start = Math.max(start, 0);
     end = Math.min(end, this._bufferService.buffer.lines.length - 1);
+    this._activeSelectionMode = SelectionMode.NORMAL;
     this._model.selectionStart = [0, start];
     this._model.selectionEnd = [this._bufferService.cols, end];
     this.refresh();
@@ -839,6 +841,7 @@ export class SelectionService extends Disposable implements ISelectionService {
   public setSelection(col: number, row: number, length: number): void {
     this._model.clearSelection();
     this._removeMouseDownListeners();
+    this._activeSelectionMode = SelectionMode.NORMAL;
     this._model.selectionStart = [col, row];
     this._model.selectionStartLength = length;
     this.refresh();
@@ -848,6 +851,7 @@ export class SelectionService extends Disposable implements ISelectionService {
   public rightClickSelect(ev: MouseEvent): void {
     if (!this._isClickInSelection(ev)) {
       if (this._selectWordAtCursor(ev, false)) {
+        this._activeSelectionMode = SelectionMode.NORMAL;
         this._model.isRightClickWord = true;
         this.refresh(true);
       }

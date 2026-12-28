@@ -28,7 +28,7 @@ export function installBidiMouse(core: ITerminal, service: IMouseCoordsService |
   }
   const getCoords = service.getCoords;
   const getMouseReportCoords = service.getMouseReportCoords;
-  let pressed: { edge: number, row: number, anchor: number } | undefined;
+  let pressed: { edge: number, row: number, anchor: number, layout: string } | undefined;
   service.getCoords = (event: { clientX: number, clientY: number, type?: string, detail?: number, button?: number }, element, cols, rows, isSelection) => {
     const coords = getCoords.call(service, event, element, cols, rows, isSelection);
     if (isSelection && event.type === 'mousedown') {
@@ -44,8 +44,10 @@ export function installBidiMouse(core: ITerminal, service: IMouseCoordsService |
       return [logical + 1, coords[1]];
     }
     const selection = (core as any)._selectionService;
+    // Dragging and Shift-click continue the selection there is, whatever keys are held now.
+    const extending = event.type === 'mousemove' || (event.type === 'mousedown' && event.button === 0 && (event as MouseEvent).shiftKey && selection?._enabled);
     // A block selection is a rectangle on screen; its columns are mapped per row when drawn and copied.
-    if (event.type === 'mousemove' ? selection?._activeSelectionMode === SelectionMode.COLUMN : event.detail !== 2 && selection?.shouldColumnSelect(event)) {
+    if (extending ? selection?._activeSelectionMode === SelectionMode.COLUMN : event.detail !== 2 && selection?.shouldColumnSelect(event)) {
       return coords;
     }
     // Selecting a word needs the cell under the pointer, not its nearer edge.
@@ -60,7 +62,7 @@ export function installBidiMouse(core: ITerminal, service: IMouseCoordsService |
       const side = bidi.segments.find(([left, right]) => at === left || at === right);
       return side ? side[at === side[0] ? 3 : 2] : positionAtEdge(bidi, at, inside);
     };
-    if (event.type === 'mousemove' && pressed?.row === row && anchor?.[1] === row && anchor[0] === pressed.anchor && selection._activeSelectionMode === SelectionMode.NORMAL) {
+    if (event.type === 'mousemove' && pressed?.row === row && anchor?.[1] === row && anchor[0] === pressed.anchor && pressed.layout === bidi.toLogical.join() && selection._activeSelectionMode === SelectionMode.NORMAL) {
       // A drag that leaves the text sideways takes the rest of the line on that side.
       const [segment] = bidi.segments;
       if (bidi.segments.length === 1 && pressed.edge >= segment[0] && pressed.edge <= segment[1]) {
@@ -78,7 +80,7 @@ export function installBidiMouse(core: ITerminal, service: IMouseCoordsService |
     }
     const position = toPosition(edge, cell[0] - 1);
     if (event.type === 'mousedown') {
-      pressed = { edge, row, anchor: position };
+      pressed = { edge, row, anchor: position, layout: bidi.toLogical.join() };
     }
     return [position + 1, coords[1]];
   };
@@ -101,11 +103,25 @@ export function installBidiMouse(core: ITerminal, service: IMouseCoordsService |
     };
   }
   const selectionService = (core as any)._selectionService;
+  // A block over reordered rows means other cells once the mapping comes or goes.
+  const clearReorderedBlock = (): void => {
+    const [start, end] = [selectionService._model.finalSelectionStart, selectionService._model.finalSelectionEnd];
+    if (selectionService._activeSelectionMode !== SelectionMode.COLUMN || !start || !end) {
+      return;
+    }
+    for (let row = start[1]; row <= end[1]; row++) {
+      if (selectionService.blockColumns(row, 0, 1)) {
+        selectionService.clearSelection();
+        return;
+      }
+    }
+  };
   if (selectionService) {
     selectionService.blockColumns = (row: number, start: number, end: number): number[] | undefined => {
       const bidi = bidiRowInViewport(core, row - core.buffer.ydisp, core.cols);
       return bidi && Array.from(bidi.toLogical.slice(start, end)).sort((a, b) => a - b);
     };
+    clearReorderedBlock();
   }
   return {
     dispose: () => {
@@ -113,6 +129,7 @@ export function installBidiMouse(core: ITerminal, service: IMouseCoordsService |
         renderService.screenSpan = undefined;
       }
       if (selectionService) {
+        clearReorderedBlock();
         selectionService.blockColumns = undefined;
       }
       service.getCoords = getCoords;
