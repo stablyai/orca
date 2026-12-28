@@ -146,6 +146,10 @@ export function sendTerminalOscColorQueryReplies(
   return sendTerminalOscColorQueryRepliesForColors(data, terminal.options.theme ?? {}, sendInput)
 }
 
+export function terminalColorSchemeReply(terminal: Pick<Terminal, 'options'>): string {
+  return terminalThemeColorSchemeReport(terminal.options.theme)
+}
+
 function sendTerminalOscColorQueryRepliesForSlots(
   slots: readonly TerminalOscColorQuerySlot[],
   terminal: Pick<Terminal, 'options'>,
@@ -273,7 +277,7 @@ export function installTerminalCapabilityReplyHandlers(
           return false
         }
         if (!deps.isReplaying()) {
-          deps.sendInput(terminalThemeColorSchemeReport(deps.terminal.options.theme))
+          deps.sendInput(terminalColorSchemeReply(deps.terminal))
         }
         return true
       })
