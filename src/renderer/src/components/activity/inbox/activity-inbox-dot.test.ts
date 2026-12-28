@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { useAppStore } from '@/store'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
@@ -23,6 +23,7 @@ import {
 } from '../threads/use-agent-pane-thread-store-data'
 import { readActivityInboxAttention } from './use-activity-inbox-dot'
 
+const START = 1_700_000_000_000
 const ENVIRONMENT = 'env-1'
 const HOST = toRuntimeExecutionHostId(ENVIRONMENT)
 const WORKTREE = `${TEST_REPO.id}::/repo1/deleted`
@@ -34,23 +35,28 @@ const TAB = makeStructuredChatTab({
 })
 const CHAT = structuredTabPaneKey({ ...TAB, contentType: 'agent-session' })
 
-function report(state: 'done' | 'waiting'): void {
-  const now = Date.now()
+beforeEach(() => {
+  vi.useFakeTimers({ now: START })
+  return () => vi.useRealTimers()
+})
+
+function report(state: 'done' | 'waiting', at: number): void {
+  vi.setSystemTime(at)
   useAppStore
     .getState()
     .setAgentStatus(
       CHAT,
       { state, prompt: 'task', agentType: 'codex' },
       'Codex',
-      { updatedAt: now, stateStartedAt: now },
+      { updatedAt: at, stateStartedAt: at },
       { worktreeId: WORKTREE }
     )
 }
 
-function shown() {
+function shown(now: number) {
   const state = useAppStore.getState()
   const { events } = buildActivityEvents(
-    activityEventsArgsFromStoreData(selectAllAgentPaneThreadStoreData(state), new Map(), Date.now())
+    activityEventsArgsFromStoreData(selectAllAgentPaneThreadStoreData(state), new Map(), now)
   )
   return {
     listed: events.length,
@@ -69,9 +75,9 @@ it('lights the dot and the badge only for chats of a deleted checkout that the l
     runtimeEnvironments: [runtime],
     unifiedTabsByWorktree: { [WORKTREE]: [TAB] }
   })
-  report('done')
+  report('done', START)
   // The catalog has not loaded, so nothing proves the checkout is gone.
-  expect(shown()).toEqual({ listed: 1, dot: true, unread: 1 })
+  expect(shown(START)).toEqual({ listed: 1, dot: true, unread: 1 })
 
   useAppStore.setState({
     detectedWorktreesByRepo: {
@@ -94,11 +100,11 @@ it('lights the dot and the badge only for chats of a deleted checkout that the l
       }
     }
   })
-  expect(shown()).toEqual({ listed: 0, dot: false, unread: 0 })
+  expect(shown(START)).toEqual({ listed: 0, dot: false, unread: 0 })
 
-  report('waiting')
+  report('waiting', START + 1)
   expect(readActivityInboxAttention(useAppStore.getState())).toBe(true)
-  report('done')
+  report('done', START + 2)
   expect(readActivityInboxAttention(useAppStore.getState())).toBe(false)
 
   // A reconnect writes nothing to the store, yet the old listing stops proving absence.
@@ -110,5 +116,5 @@ it('lights the dot and the badge only for chats of a deleted checkout that the l
   advanceRuntimeEnvironmentConnectionGeneration(ENVIRONMENT)
   expect(check.revision(state)).not.toBe(scanned)
   // The question and both outcomes.
-  expect(shown()).toEqual({ listed: 3, dot: true, unread: 3 })
+  expect(shown(START + 2)).toEqual({ listed: 3, dot: true, unread: 3 })
 })
