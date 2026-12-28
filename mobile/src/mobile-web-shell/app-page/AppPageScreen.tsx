@@ -103,7 +103,7 @@ export function AppPageScreen({
   const colorScheme = useMobileColorScheme()
   const uiLocale = useMobileUiLocale()
   const keyboardInset = Math.max(0, useKeyboardOcclusion())
-  const fold = usePageFoldDivision()
+  const fold = usePageFoldDivision(generation.routeGrants)
   // The page stays mounted under a pushed screen, and only the app knows when it is back in view.
   // A launch that reopens a chat mounts Home already covered.
   const focused = useIsFocused()

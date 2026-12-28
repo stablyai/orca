@@ -23,6 +23,8 @@ export const MOBILE_WEB_APP_PAGE_ROUTES = [
       'native.media.release',
       'native.link.open',
       'native.a11y.announce',
+      // The tab bar stands in the iPhone Duo's side strip.
+      'sideStrip',
       DIRECT_PAIRINGS_GRANT
     ]
   },

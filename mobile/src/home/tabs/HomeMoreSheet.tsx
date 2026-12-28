@@ -65,8 +65,14 @@ export function HomeMoreSheet({
   showArtifacts,
   onOpen,
   onClose,
-  onAfterClose
-}: SheetProps & { visible: boolean; onAfterClose: () => void }) {
+  onAfterClose,
+  onRail
+}: SheetProps & {
+  visible: boolean
+  onAfterClose: () => void
+  /** Home's tabs stand in the side strip, in view beside the sheet. */
+  onRail: boolean
+}) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   // Keep badge updates and late availability replies from rebuilding gestures mid-drag.
@@ -86,15 +92,17 @@ export function HomeMoreSheet({
       contentScrollable={false}
       dragContentToDismiss={false}
       footer={
-        <PreviewTabBar
-          ref={previewRef}
-          order={order}
-          active={active}
-          bottomInset={bottomInset}
-          badges={badges}
-          onOpen={onOpen}
-          onClose={onClose}
-        />
+        onRail ? undefined : (
+          <PreviewTabBar
+            ref={previewRef}
+            order={order}
+            active={active}
+            bottomInset={bottomInset}
+            badges={badges}
+            onOpen={onOpen}
+            onClose={onClose}
+          />
+        )
       }
     >
       <View style={styles.shrink}>
