@@ -6,6 +6,7 @@ import {
 } from '../../markdown/native-chat-reply-reveals'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type { NativeChatTranscriptRowContext } from '../rows/NativeChatTranscriptRow'
+import { isNativeChatThoughtHeadline } from '#shared/native-chat/tools/native-chat-live-step'
 import { useContext, useId } from 'react'
 import { cn } from '@/lib/class-names'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -264,7 +265,9 @@ export function NativeChatTurnActivityLine({
       </div>
     )
   }
-  const thinking = resolved.source === 'status' && resolved.key !== 'stopping'
+  const headline =
+    resolved.source === 'activity' && isNativeChatThoughtHeadline(line.thinking, resolved.text)
+  const thinking = headline || (resolved.source === 'status' && resolved.key !== 'stopping')
   const joinsAbove =
     above?.kind === 'message' && (above.status !== undefined || above.message.role !== 'user')
   const waits = line.waitingFor === null && (thinking || resolved.source === 'activity')
@@ -273,17 +276,21 @@ export function NativeChatTurnActivityLine({
   if (textsAppearing > 0 && waits && !open) {
     return null
   }
+  const clock = thinking ? (
+    <NativeChatThinkingLabel
+      startedAt={line.startedAt ?? null}
+      endedAt={line.endedAt}
+      thoughtId={line.reasoning?.rowIds?.at(-1)}
+      headed={headline}
+    />
+  ) : null
   const shimmeringLabel = (
     <span id={labelId} className="relative min-w-0 truncate tabular-nums text-muted-foreground">
-      {thinking ? (
+      {thinking && !headline ? (
         <>
           {/* Announced once: the visible words change every second. */}
           <span className="sr-only">{label}</span>
-          <NativeChatThinkingLabel
-            startedAt={line.startedAt ?? null}
-            endedAt={line.endedAt}
-            thoughtId={line.reasoning?.rowIds?.at(-1)}
-          />
+          {clock}
         </>
       ) : (
         <>
@@ -329,6 +336,7 @@ export function NativeChatTurnActivityLine({
         ) : (
           shimmeringLabel
         )}
+        {headline ? clock : null}
         {reasoning ? (
           <>
             <NativeChatTimelineRightSlot kind="chevron" open={open} className="ms-0 size-3.5" />

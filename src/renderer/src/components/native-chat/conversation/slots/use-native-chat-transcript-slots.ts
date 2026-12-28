@@ -12,6 +12,7 @@ import {
 } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
 import { useShallow } from '@/store/shallow'
 import {
+  isNativeChatThoughtHeadline,
   nativeChatLiveLineYields,
   nativeChatLiveTail,
   type NativeChatLiveTail
@@ -188,12 +189,16 @@ export function useNativeChatTranscriptSlots(
       )
     return working ? nativeChatLiveTail(structureRows, inLiveTurn) : NOT_WORKING
   }, [structureRows, turnKeys, liveTurnKey, working, unresolvedRowIds])
+  const newest = liveTail.kind === 'quiet' ? liveTail.thoughts.at(-1) : undefined
+  const thinking = newest !== undefined && structureRows[newest]!.state !== 'completed'
   const liveStep = useNativeChatLiveStep(liveTail, {
     transcriptKey: input.transcriptKey,
     liveTurnKey,
     journalItems: input.journalItems,
     hostClockOffsetMs: input.hostClockOffsetMs,
-    heldUp: retry !== null || Boolean(activityText),
+    heldUp:
+      retry !== null ||
+      (Boolean(activityText) && !isNativeChatThoughtHeadline(thinking, activityText)),
     readCurrent: input.readCurrent
   })
   const { startedAt, shownPauses } = liveStep
@@ -205,7 +210,6 @@ export function useNativeChatTranscriptSlots(
       ? liveTail.thoughts.filter((index) => sharesClock(structureRows[index]!))
       : NO_THOUGHTS
   }, [liveTail, shownPauses, startedAt, structureRows])
-  const thinking = pause.length > 0 && structureRows[pause.at(-1)!]!.state !== 'completed'
   const draws = tailRow === 'activity' && !nativeChatLiveLineYields({ ...line, thinking }, liveTail)
   // Their words can grow between saves; nothing else of the transcript is read here.
   const thoughtRows = pause.length > 0 ? messages : NO_ROWS
@@ -238,12 +242,13 @@ export function useNativeChatTranscriptSlots(
       thoughtRows
     ]
   )
-  // An ended turn held open until it folds keeps the line it last showed: its finished reply reads as quiet.
+  // An ended turn's bar says how it ended, so its line goes at once; one that fades out takes it along.
   const held = input.turnEnded ? turnWatch.read() : null
-  const liveLine = !input.turnEnded ? stepLine : held && held.key === liveTurnKey ? held.line : null
+  const lastLine = !input.turnEnded ? stepLine : held && held.key === liveTurnKey ? held.line : null
+  const liveLine = input.turnEnded ? null : stepLine
   const liveThoughtIds = useShallow(
     (shown: NativeChatLiveLine | null) => shown?.reasoning?.rowIds ?? NO_THOUGHT_IDS
-  )(liveLine)
+  )(lastLine)
   const [leavingTurns, setLeavingTurns] = useState(NO_LEAVING_TURNS)
   const buildInput = useMemo(
     () => ({
@@ -317,7 +322,7 @@ export function useNativeChatTranscriptSlots(
   useNativeChatQuietTurnLeave({
     quietTurnKeys,
     liveTurnKey,
-    liveLine,
+    liveLine: lastLine,
     watch: turnWatch,
     working: isWorking || lifecycleWorking,
     leaving: leavingTurns,

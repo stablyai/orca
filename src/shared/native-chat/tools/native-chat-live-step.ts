@@ -143,6 +143,16 @@ function isWaitActivity(text: string): boolean {
   return /^Waiting( for \d|$)/.test(text)
 }
 
+/** Activity words beside an open thought are its headline, unless they say what holds up the turn. */
+export function isNativeChatThoughtHeadline(
+  thinking: boolean,
+  text: string | null | undefined
+): text is string {
+  return (
+    thinking && Boolean(text) && text !== NATIVE_CHAT_COMPACTING_ACTIVITY && !isWaitActivity(text!)
+  )
+}
+
 /** Codex leaves an item's words up after it ends, and each item draws a row of its own: only what
  *  holds up the turn, or the headline of a thought still open, says anything more. `thinking` walks
  *  the turn, so it is asked only where the answer matters. */
