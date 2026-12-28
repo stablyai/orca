@@ -155,6 +155,14 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     const result = await applyBrowserTabProps(client, target.page, target.worktree, {
       ...(color !== undefined ? { color } : {}),
       ...(pinned !== undefined ? { isPinned: pinned } : {})
+    }).catch((error: unknown) => {
+      if (isDesktopLayoutOwnedRefusal(error)) {
+        throw appendErrorMessage(
+          error,
+          "\nSet the tab's color or pin from the desktop tab bar while a desktop window owns the layout."
+        )
+      }
+      throw error
     })
     printBrowserResult(result, json, () => `Updated tab ${target.page}`)
   },
@@ -199,7 +207,10 @@ function withCreatedTabReceipt(
   const pinnedFlag = options.pinned !== undefined ? ` --pinned ${options.pinned}` : ''
   const serverFlag = options.serverFlag ? ` ${options.serverFlag}` : ''
   const recoveryCommand = `orca browser tab set${serverFlag} --page ${quoteCliCommandArgument(browserPageId)}${colorFlag}${pinnedFlag}`
-  const message = `${error instanceof Error ? error.message : String(error)}\nThe tab was created as ${browserPageId}; set its properties with \`${recoveryCommand}\`.`
+  const guidance = isDesktopLayoutOwnedRefusal(error)
+    ? 'a desktop window owns its layout, so set its color or pin from the desktop tab bar.'
+    : `set its properties with \`${recoveryCommand}\`.`
+  const message = `${error instanceof Error ? error.message : String(error)}\nThe tab was created as ${browserPageId}; ${guidance}`
   if (!(error instanceof Error)) {
     return new RuntimeClientError('runtime_error', message)
   }
@@ -207,6 +218,25 @@ function withCreatedTabReceipt(
   error.message = message
   if (error instanceof RuntimeRpcFailureError) {
     error.response.error.message = message
+  }
+  return error
+}
+
+const DESKTOP_LAYOUT_OWNERSHIP_MESSAGE =
+  'Tab color, pin, and view mode edits are unavailable while a desktop window owns the layout'
+
+function isDesktopLayoutOwnedRefusal(error: unknown): boolean {
+  return error instanceof Error && error.message.includes(DESKTOP_LAYOUT_OWNERSHIP_MESSAGE)
+}
+
+function appendErrorMessage(error: unknown, suffix: string): Error {
+  if (!(error instanceof Error)) {
+    return new RuntimeClientError('runtime_error', `${String(error)}${suffix}`)
+  }
+  // Amend in place so the runtime failure envelope and its runtime identity stay intact.
+  error.message += suffix
+  if (error instanceof RuntimeRpcFailureError) {
+    error.response.error.message = error.message
   }
   return error
 }

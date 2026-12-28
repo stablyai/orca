@@ -200,6 +200,43 @@ describe('browser tab color and pin CLI', () => {
     expect((error as Error).message).not.toContain('top-secret')
   })
 
+  it('directs desktop-owned property refusals to the desktop tab bar instead of retrying tab set', async () => {
+    const calls: RpcCall[] = []
+    const desktopRefusal = () =>
+      new RuntimeRpcFailureError({
+        id: 'rpc-2',
+        ok: false,
+        error: {
+          code: 'runtime_error',
+          message:
+            'Tab color, pin, and view mode edits are unavailable while a desktop window owns the layout'
+        },
+        _meta: { runtimeId: 'rt-9' }
+      })
+    const createError = await runCli(
+      ['browser', 'tab', 'create', '--worktree', 'wt-1', '--color', 'red'],
+      calls,
+      { failProps: desktopRefusal() }
+    ).catch((caught: unknown) => caught)
+    expect(createError).toBeInstanceOf(RuntimeRpcFailureError)
+    expect((createError as Error).message).toContain('The tab was created as page-1')
+    expect((createError as Error).message).toContain('desktop tab bar')
+    expect((createError as Error).message).not.toContain('orca browser tab set')
+    expect((createError as RuntimeRpcFailureError).response.error.message).toContain(
+      'desktop tab bar'
+    )
+
+    const setCalls: RpcCall[] = []
+    const setError = await runCli(
+      ['browser', 'tab', 'set', '--page', 'page-1', '--color', 'red'],
+      setCalls,
+      { failProps: desktopRefusal() }
+    ).catch((caught: unknown) => caught)
+    expect(setError).toBeInstanceOf(RuntimeRpcFailureError)
+    expect((setError as Error).message).toContain('desktop tab bar')
+    expect((setError as RuntimeRpcFailureError).response.error.message).toContain('desktop tab bar')
+  })
+
   it('keeps the runtime failure envelope when reporting the created page', async () => {
     const calls: RpcCall[] = []
     const failure = new RuntimeRpcFailureError({

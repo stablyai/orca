@@ -1,5 +1,6 @@
 import { browserUnavailableError } from '../installation/runtime-browser-commands-factory'
 import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import { BrowserError } from '../../../browser/browser-error'
 import type {
@@ -87,9 +88,12 @@ export class BrowserClientPageQueries {
           active: clientPageActive ? false : tab.active
         }))
       : []
-    const barEntries = indexBrowserTabBarEntries(
-      params.tabBar ?? this.host.readBrowserTabBar?.(workspaceId) ?? []
-    )
+    const barEntries = indexBrowserTabBarEntries([
+      ...(params.tabBar ?? this.host.readBrowserTabBar?.(workspaceId) ?? []),
+      ...(named && isPersonWorkspaceKey(named.workspaceId)
+        ? (this.host.readBrowserTabBarForList?.(named.workspaceId) ?? [])
+        : [])
+    ])
     const tabs = [
       ...engineTabs,
       ...pages.map((page) =>
