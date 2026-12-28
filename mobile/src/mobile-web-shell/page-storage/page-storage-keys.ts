@@ -40,6 +40,7 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   /** Predictive local echo mode and style, so an open terminal follows Settings. */
   'orca:terminalPredictiveEchoMode',
   'orca:terminalPredictiveEchoStyle',
+  'orca:terminalDimDirListingSizes',
   /** Per-page browser view mode choices from other pages, so mounted pages merge current choices. */
   'orca:browserViewModes',
   /** Groups left on Everywhere from other pages, so an open page adds to the current list. */
@@ -77,6 +78,7 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   /** Predictive local echo mode and predicted text style. */
   'orca:terminalPredictiveEchoMode',
   'orca:terminalPredictiveEchoStyle',
+  'orca:terminalDimDirListingSizes',
   /** Explicit per-page Desktop site / Mobile view choices in the browser pane. */
   'orca:browserViewModes',
   /** Recently `@`-mentioned bots on this device, shared by chat and item comment boxes. */
@@ -103,6 +105,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:terminal-direction-pad',
   'orca:terminalPredictiveEchoMode',
   'orca:terminalPredictiveEchoStyle',
+  'orca:terminalDimDirListingSizes',
   'orca:browserViewModes',
   'orca:nativeChat:recentMentions',
   'orca:hiddenTaskSources',

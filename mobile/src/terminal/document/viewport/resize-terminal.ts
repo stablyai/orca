@@ -1,10 +1,12 @@
 import type { TerminalDocumentScope } from '../document-scope'
+import { scheduleSizeDimRefresh } from '../dir-listing-size-dim'
 
 export function resizeTerminal(scope: TerminalDocumentScope, cols: number, rows: number) {
   const term = scope.term
   if (!term) {
     return
   }
+  scheduleSizeDimRefresh(scope)
   if (cols === term.cols) {
     term.resize(cols, rows)
     return

@@ -499,6 +499,8 @@
       "predictiveEchoAlwaysDetail": "Predict typing once the prompt confirms echo.",
       "predictiveEchoStyleUnderline": "Underline",
       "predictiveEchoStyleDim": "Dim",
+      "dimFileSizes": "Dim file sizes",
+      "dimFileSizesFooter": "Fades sizes like 1.4K at the end of file listings. Copied text is unchanged.",
       "predictiveEchoStyleNone": "None",
       "typingHeading": "Typing",
       "predictiveEchoFooter": "Shows typing before the host replies.",
