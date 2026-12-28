@@ -153,6 +153,16 @@ async function linkRebuildableFolder(
     statSafe(fs.stat(target)),
     statSafe(fs.lstat(link))
   ])
+  // The link still points at the fallback when agy's app data folder appeared since the last start.
+  if (folder.keepSlotFiles && targetStat?.isDirectory() && slotStat?.isSymbolicLink()) {
+    const [linkedReal, targetReal] = await Promise.all([
+      statSafe(fs.realpath(link)),
+      fs.realpath(target)
+    ])
+    if (linkedReal && linkedReal !== targetReal) {
+      await copyMissingEntries(link, target)
+    }
+  }
   let backup: string | null = null
   if (targetStat?.isDirectory() && slotStat?.isDirectory() && !slotStat.isSymbolicLink()) {
     const [slotReal, targetReal] = await Promise.all([

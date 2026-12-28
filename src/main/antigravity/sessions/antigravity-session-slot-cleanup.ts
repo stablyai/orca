@@ -57,11 +57,18 @@ export function stripAntigravitySessionSlotDir(
     if (!names) {
       return false
     }
+    // Secrets go first so a locked or unreadable folder still leaves no credentials behind.
     const hasLoginToken = names.some(isAgyLoginArtifactFileName)
+    if (hasLoginToken) {
+      await removeAgyLoginFromAppDataDir(slotDir, userHome)
+    }
     // Only strip mcp_oauth_tokens.json when linked to canonical; preserve standalone slot-local copies.
     const mcpPath = join(slotDir, MCP_TOKENS_FILE)
     const mcpStat = names.includes(MCP_TOKENS_FILE) ? await lstatSafe(mcpPath) : null
     const stripMcp = Boolean(mcpStat && (mcpStat.isSymbolicLink() || mcpStat.nlink > 1))
+    if (stripMcp) {
+      await fs.rm(mcpPath, { force: true, maxRetries: 3 })
+    }
     // Strip slot-local copies from older builds or link fallbacks, keeping shared links and any
     // real directory that the shared folder aliases into.
     const rebuildable: string[] = []
@@ -83,20 +90,10 @@ export function stripAntigravitySessionSlotDir(
         rebuildable.push(path)
       }
     }
-    if (!hasLoginToken && !stripMcp && rebuildable.length === 0) {
-      return false
-    }
-    // Secrets go first so a locked bin/ on Windows still leaves no credentials behind.
-    if (hasLoginToken) {
-      await removeAgyLoginFromAppDataDir(slotDir, userHome)
-    }
-    if (stripMcp) {
-      await fs.rm(mcpPath, { force: true, maxRetries: 3 })
-    }
     for (const path of rebuildable) {
       await fs.rm(path, { recursive: true, force: true, maxRetries: 3 })
     }
-    return true
+    return hasLoginToken || stripMcp || rebuildable.length > 0
   })
 }
 

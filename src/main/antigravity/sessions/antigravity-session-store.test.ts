@@ -514,8 +514,6 @@ describe('antigravity per-chat session store', () => {
   it('shares one bin across chats, keeps launchers a chat registered itself, and never empties it', async () => {
     const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-bin-')
     const sharedBin = join(canonical, 'bin')
-    await mkdir(sharedBin, { recursive: true })
-    await writeFile(join(sharedBin, 'gh.cmd'), 'shared gh')
     const prepare = (sessionId: string) =>
       prepareAntigravitySessionStore({
         dataDirectory: dataDir,
@@ -528,6 +526,14 @@ describe('antigravity per-chat session store', () => {
         clearOverrideAuthState: false
       })
 
+    // A launcher registered before agy has its own app data folder survives that folder appearing.
+    const { slotDir: earlySlot } = await prepare('chat-early')
+    await writeFile(join(earlySlot, 'bin', 'early.cmd'), 'early launcher')
+    await mkdir(sharedBin, { recursive: true })
+    await writeFile(join(sharedBin, 'gh.cmd'), 'shared gh')
+    await prepare('chat-early')
+    expect(await readFile(join(sharedBin, 'early.cmd'), 'utf8')).toBe('early launcher')
+
     // A slot from before bin was shared holds a real folder, partly the same as the shared one.
     const slotBin = join(antigravitySessionSlotDir(dataDir, 'chat-old'), 'bin')
     await mkdir(slotBin, { recursive: true })
@@ -539,7 +545,7 @@ describe('antigravity per-chat session store', () => {
     await prepare('chat-new')
 
     const expectSharedBinIntact = async () => {
-      expect((await readdir(sharedBin)).sort()).toEqual(['gh.cmd', 'sheets.cmd'])
+      expect((await readdir(sharedBin)).sort()).toEqual(['early.cmd', 'gh.cmd', 'sheets.cmd'])
       expect(await readFile(join(sharedBin, 'gh.cmd'), 'utf8')).toBe('shared gh')
       expect(await readFile(join(sharedBin, 'sheets.cmd'), 'utf8')).toBe('own launcher')
     }
