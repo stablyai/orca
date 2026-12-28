@@ -31,7 +31,7 @@ describe('summarizeMcpServer', () => {
       command: 'npx',
       env: {
         GITHUB_PAT: 'github_pat_11ABCDEFG0123456789_examplevalue',
-        GITLAB_PAT: 'glpat-a1b2c3d4e5f6g7h8i9j0k1',
+        GITLAB_PAT: 'glpat-abcdefghij123456789-',
         AWS_ACCESS_KEY_ID: 'AKIAIOSFODNN7EXAMPLE',
         AWS_TEMP_KEY_ID: 'ASIAIOSFODNN7EXAMPLE',
         GH_LABEL: 'github_pat_short',
