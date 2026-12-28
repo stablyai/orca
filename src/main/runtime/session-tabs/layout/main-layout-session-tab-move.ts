@@ -64,11 +64,13 @@ export class MainLayoutTabMoves {
     if (!translation.ok) {
       throw new Error(translation.code)
     }
+    let skippedSplit = false
     for (const command of translation.commands) {
       if (command.type !== 'moveTab' && command.type !== 'splitGroup') {
         throw new Error('invalid_params')
       }
       if (command.type === 'splitGroup' && isSplitNoOp(workspace, command)) {
+        skippedSplit = true
         continue
       }
       const reply = await this.host.applyLayoutCommand(command)
@@ -79,7 +81,7 @@ export class MainLayoutTabMoves {
         this.selectSplitTab(worktreeId, workspace, command.tabId)
       }
     }
-    return { moved: true }
+    return move.kind === 'split' ? { moved: true, noOp: skippedSplit } : { moved: true }
   }
 
   /** As the window's drop: the split tab is selected, and its new group is the active one. */
