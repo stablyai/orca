@@ -87,7 +87,8 @@ export function BotToolAppRow({
   const signInAction = useBotToolSignInAction(bot, tool, problem)
   const { started } = signInAction
   const isTeammate = Boolean(bot.shareViewer)
-  const keyFix = useBotToolKeyFix(tool, busy || isTeammate)
+  const rawKeyFix = useBotToolKeyFix(tool, busy)
+  const keyFix = isTeammate ? null : rawKeyFix
   const problemText = botToolProblemText(problem, t)
   // Orca's own sentence is the row's line; the mono body is for host text only.
   const reasonLine =
