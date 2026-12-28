@@ -47,8 +47,8 @@ export type RpcSendInput<Schema> =
                   ? z.output<Schema>
                   : never
 
-/** Their schema reads missing params as `{}`, which its type cannot say. */
-type ParamsMayBeMissing = 'status.get'
+/** The host reads missing params as `{}`, which their schema's type cannot say. */
+type ParamsMayBeMissing = 'automation.list' | 'status.get'
 
 /** The params a client may send for `Method`; `void` for the methods that take none. */
 export type RpcSendParams<Method extends RpcMethodName> =
