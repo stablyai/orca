@@ -130,7 +130,7 @@ export function createOpenConflictReview(
       // Conflict files need backing editor tabs for save/close. The review stays selected: main draws a
       // new tab later, so selecting it would leave the review after the activation below.
       noteUserFilePick(conflictFileId)
-      intent.finish(() =>
+      const conflictTabId = intent.finish(() =>
         openWorkspaceEditorItem(
           get(),
           conflictFileId,
@@ -143,6 +143,8 @@ export function createOpenConflictReview(
         )
       )
       if (reviewTab) {
+        // The next preview would replace this file's tab and empty the review.
+        get().makePreviewFilePermanent(conflictFileId, conflictTabId ?? undefined)
         get().activateTab?.(reviewTab.id)
       }
     },
