@@ -1,5 +1,7 @@
 // What every `bots.items.*` write shares: the item a number names, its links as typed refs, and the
 // item it answers with.
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
 import type { Bot } from '../../../../../../shared/bot-types'
 import {
@@ -57,8 +59,17 @@ export function writerOf(params: { callerSessionId?: string }, context: RpcConte
   return itemsWriter(sessionId, context)
 }
 
+/** By how that bot asks its owner; the default's for a caller that is none. */
+export const lostItemOf = ({ runtime }: Pick<RpcContext, 'runtime'>, bot: Bot | null): string =>
+  botWorkChoiceTexts(runtime.bots.workChoices(bot)).questions.lostItem
+
 /** The item a number (as the CLI shows it) or uid names on this host. */
-export async function resolveItem(store: BotItemsRemote, ref: string): Promise<BotItemRecord> {
+export async function resolveItem(
+  store: BotItemsRemote,
+  ref: string,
+  /** What an asking bot does about one nothing made (`lostItemOf`). */
+  lostItem = () => botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS).questions.lostItem
+): Promise<BotItemRecord> {
   const trimmed = ref.trim()
   const item = /^\d+$/.test(trimmed)
     ? await store.byNumber(Number(trimmed))
@@ -68,7 +79,7 @@ export async function resolveItem(store: BotItemsRemote, ref: string): Promise<B
       'not_found',
       /^\d+$/.test(trimmed)
         ? `No item ${trimmed} on this computer. \`orca bot item list --all\` lists them.`
-        : `Item ${trimmed} was never made: a request named it, but making it failed. If it is still wanted, add it with \`orca bot item add\`.`
+        : `Item ${trimmed} was never made: a request named it, but making it failed. ${lostItem()}`
     )
   }
   return item

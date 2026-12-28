@@ -25,12 +25,14 @@ import {
   isLocalWslMoveRow,
   shouldDropWslMoveProjectUpdate
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 
 export function registerFolderWorkspaceHandlers(
   mainWindow: BrowserWindow | null,
   store: Store,
-  runtime: Pick<OrcaRuntimeService, 'deleteFolderWorkspace' | 'createFolderWorkspace'> &
-    Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>,
+  runtime: Pick<OrcaRuntimeService, 'deleteFolderWorkspace' | 'createFolderWorkspace'> & {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'> }
+  },
   ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('folderWorkspaces:list', (): FolderWorkspace[] => visibleFolderWorkspaces(store))
@@ -137,7 +139,7 @@ export function registerFolderWorkspaceHandlers(
       // Runtime owns teardown of PTYs, browsers and sessions, plus success notifications.
       const { assertNotBotGroupHomeFolderWorkspace } =
         await import('../../bots/groups/bot-group-runtime')
-      assertNotBotGroupHomeFolderWorkspace(runtime, args.folderWorkspaceId)
+      assertNotBotGroupHomeFolderWorkspace(runtime.parts.orchestration, args.folderWorkspaceId)
       return runtime.deleteFolderWorkspace(args.folderWorkspaceId, args)
     }
   )
