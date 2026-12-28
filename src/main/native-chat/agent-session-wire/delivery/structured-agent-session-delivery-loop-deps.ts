@@ -27,6 +27,7 @@ import type {
 export type StructuredAgentSessionDeliveryLoopDeps = {
   startFlights?: Pick<StructuredAgentSessionStartFlights, 'get' | 'has'>
   activityChanged?: (sessionId: string) => void
+  onWake?: (sessionId: string) => void
   onParked?: (sessionId: string) => void
   deliveryOrder: StructuredAgentSessionDeliveryOrder
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
@@ -59,8 +60,14 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   stopPermissionTransitionChild?: (
     sessionId: string,
     evictedBy: StructuredAgentSessionEvictedBy,
-    next: AgentJournalSubmission
+    next: AgentJournalSubmission,
+    onlyIf?: () => boolean
   ) => Promise<void>
+  /** Versioned wake barrier for continuations waiting on background work before replacement. */
+  permissionReplacementWait?: {
+    version: (sessionId: string) => number
+    wait: (sessionId: string, sinceVersion: number, signal?: AbortSignal) => Promise<void>
+  }
   retainedWork?: (sessionId: string, continuingId: string) => Promise<boolean>
   /** `due`: this chat's tools changed since its child launched and it owes no work (see
    *  `launchToolsRefreshDue`), so the input needs a child that has them; `pending`: it does, but
