@@ -12,7 +12,7 @@ type DocumentChanges = {
   ranges: (DocumentRange & { slice: Slice })[]
   /** Nodes whose content stays or is in `ranges`; `node` has the new attributes. */
   attributes: (DocumentRange & { node: PmNode })[]
-  /** Where a change made here may be the same one: changed text, edges of changed blocks. */
+  /** Where a change made here may be the same one: changed text, edges of changed blocks, nodes with new attributes. */
   touched: DocumentRange[]
 }
 
@@ -21,6 +21,8 @@ type SiblingRun = { isMatch: boolean; old: readonly PmNode[]; next: readonly PmN
 
 // Past this many, everything from the first to the last changed sibling counts as one range.
 const MAX_CHANGED_SIBLINGS = 100
+// Each step copies the siblings around it; past this many, replacing the document is cheaper.
+const MAX_STEPS = 100
 
 /**
  * Loads `markdown` by replacing only what differs, so undo steps and nodes elsewhere survive.
@@ -43,9 +45,11 @@ export function replaceChangedRichMarkdown(
   } else if (scaffold) {
     changes.ranges.push({ from: current.content.size, to: doc.content.size, slice: Slice.empty })
   }
-  const transaction = wouldUndoTwice(state, changes)
-    ? replaceDocument(state, target)
-    : changesTransaction(state, target, changes)
+  const isTooMany = changes.ranges.length + changes.attributes.length > MAX_STEPS
+  const transaction =
+    isTooMany || wouldUndoTwice(state, changes)
+      ? replaceDocument(state, target)
+      : changesTransaction(state, target, changes)
   // Exclude other views’ edits/reloads from this view’s undo so it cannot revert or resurrect their text.
   editor.view.dispatch(
     transaction
@@ -151,6 +155,7 @@ function documentChanges(current: PmNode, loaded: PmNode): DocumentChanges {
       } else {
         if (!old.sameMarkup(next)) {
           changes.attributes.push({ from: pos, to: pos + old.nodeSize, node: next })
+          changes.touched.push({ from: pos, to: pos })
         }
         compareContent(old, next, pos + 1, nextPos + 1)
       }

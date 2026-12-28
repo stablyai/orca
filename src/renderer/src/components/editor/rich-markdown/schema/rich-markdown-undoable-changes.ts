@@ -1,7 +1,7 @@
 import { Extension } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
-import type { StepMap } from '@tiptap/pm/transform'
+import { AddMarkStep, AttrStep, RemoveMarkStep, StepMap, type Step } from '@tiptap/pm/transform'
 
 export type DocumentRange = { from: number; to: number }
 
@@ -21,14 +21,14 @@ export const RichMarkdownUndoableChanges = Extension.create({
           init: () => [],
           apply: (transaction, changes) => {
             const isUndoable = isInHistory(transaction)
-            return transaction.mapping.maps.reduce(
-              (mapped, map, index) =>
+            return transaction.steps.reduce(
+              (mapped, step, index) =>
                 isUndoable
-                  ? withChangesOf(map, mapped, {
+                  ? withChangesOf(step, mapped, {
                       before: transaction.docs[index],
                       after: transaction.docs[index + 1] ?? transaction.doc
                     })
-                  : withoutReplaced(map, mapped),
+                  : withoutReplaced(step.getMap(), mapped),
               changes
             )
           }
@@ -49,22 +49,38 @@ function isInHistory(transaction: Transaction): boolean {
 
 // Text typed at an earlier change joins its range: once that is undone, both are one position again.
 function withChangesOf(
-  map: StepMap,
+  step: Step,
   changes: readonly DocumentRange[],
   { before, after }: { before: PmNode; after: PmNode }
 ): DocumentRange[] {
+  const map = step.getMap()
   let ranges = changes.map(({ from, to }) => ({ from: map.map(from, -1), to: map.map(to, 1) }))
-  map.forEach((oldFrom, oldTo, newFrom, newTo) => {
-    const start = before.resolve(oldFrom)
-    const removesBlockEdge = oldTo > (start.parent.inlineContent ? start.end() : oldFrom)
-    const changed = { from: newFrom, to: newTo }
-    const { from, to } = removesBlockEdge ? withNearestTexts(after, changed) : changed
+  const add = ({ from, to }: DocumentRange): void => {
     const isBeside = (range: DocumentRange): boolean => range.from <= to && range.to >= from
     const joined = ranges.filter(isBeside)
     ranges = ranges.filter((range) => !isBeside(range))
     ranges.push(enclosingRange([...joined, { from, to }]))
+  }
+  if (map === StepMap.empty) {
+    add(markupRange(step, after))
+  }
+  map.forEach((oldFrom, oldTo, newFrom, newTo) => {
+    const start = before.resolve(oldFrom)
+    const removesBlockEdge = oldTo > (start.parent.inlineContent ? start.end() : oldFrom)
+    const changed = { from: newFrom, to: newTo }
+    add(removesBlockEdge ? withNearestTexts(after, changed) : changed)
   })
   return ranges.length > MAX_CHANGES ? [enclosingRange(ranges)] : ranges
+}
+
+// Marks and attributes move nothing, so the step map does not say where they changed.
+function markupRange(step: Step, doc: PmNode): DocumentRange {
+  if (step instanceof AddMarkStep || step instanceof RemoveMarkStep) {
+    return { from: step.from, to: step.to }
+  }
+  return step instanceof AttrStep
+    ? { from: step.pos, to: step.pos + 1 }
+    : { from: 0, to: doc.content.size }
 }
 
 // A file cannot tell a deleted block from the end of the text before it, joined with the next one.

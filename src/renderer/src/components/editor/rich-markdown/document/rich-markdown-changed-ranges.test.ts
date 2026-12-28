@@ -56,6 +56,29 @@ it.each([
   editor.destroy()
 })
 
+it('does not take back a newer link inside text whose link was removed here', () => {
+  const editor = openNote('see [the old phrase](http://a.com) end')
+  const from = positionOf(editor, 'the old phrase')
+  const to = from + 'the old phrase'.length
+  editor.view.dispatch(editor.state.tr.removeMark(from, to, editor.schema.marks.link))
+  const changed = 'see the [old](http://b.com) phrase end'
+  replaceChangedRichMarkdown(editor, changed)
+  editor.commands.undo()
+  expect(editor.getMarkdown()).toBe(changed)
+  editor.destroy()
+})
+
+it('does not take back a newer heading level', () => {
+  const editor = openNote('top\n\n# title\n\nend')
+  const before = positionOf(editor, 'title') - 1
+  editor.view.dispatch(editor.state.tr.setNodeMarkup(before, undefined, { level: 2 }))
+  const changed = 'top\n\n### title\n\nend'
+  replaceChangedRichMarkdown(editor, changed)
+  editor.commands.undo()
+  expect(editor.getMarkdown()).toBe(changed)
+  editor.destroy()
+})
+
 it('still undoes a deletion after the file changed elsewhere', () => {
   const editor = openNote('alpha bravo charlie')
   deleteText(editor, 'bravo ')
