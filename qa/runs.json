@@ -1,1 +1,26 @@
-[]
+[
+  {
+    "name": "cand-update",
+    "sha": "f81c126874a5beedb13d9765e603e75d45c286e8"
+  },
+  {
+    "name": "cand-auto",
+    "sha": "f81c126874a5beedb13d9765e603e75d45c286e8"
+  },
+  {
+    "name": "cand-chatmove",
+    "sha": "f81c126874a5beedb13d9765e603e75d45c286e8"
+  },
+  {
+    "name": "cand-text-quit",
+    "sha": "f81c126874a5beedb13d9765e603e75d45c286e8"
+  },
+  {
+    "name": "cand-online",
+    "sha": "f81c126874a5beedb13d9765e603e75d45c286e8"
+  },
+  {
+    "name": "cand-held-host",
+    "sha": "f81c126874a5beedb13d9765e603e75d45c286e8"
+  }
+]
