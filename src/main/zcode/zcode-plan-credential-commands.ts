@@ -12,7 +12,7 @@ import {
   savedCredentialUnreadable
 } from '../credentials/saved-credential-readability'
 import { hasZcodeCliPlanCredentials } from '../rate-limits/providers/zcode/zcode-usage-credentials'
-import { refreshAfterCredentialChange } from '../rate-limits/service/credential-change-rate-limit-refresh'
+import { refreshAfterCredentialChange } from '../credentials/credential-change-rate-limit-refresh'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
 import type { ZcodePlanCredentialsStatus } from '../../shared/agent-accounts/usage-credentials/zcode-plan-sites'

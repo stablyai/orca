@@ -12,7 +12,6 @@ const store = createEncryptedApiKeyFileStoreAsync({
 })
 
 export const getOllamaCloudApiKeyPath = () => store.envelopeFile().path
-export const hasOllamaCloudApiKey = store.hasCached
 export const hasOllamaCloudApiKeyAsync = store.has
 export const getOllamaCloudApiKeyProtection = store.protection
 export const saveOllamaCloudApiKey = store.save

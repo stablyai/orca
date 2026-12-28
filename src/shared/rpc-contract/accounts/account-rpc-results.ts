@@ -27,7 +27,7 @@ type AccountsSnapshot = {
   opencode?: ManagedDataAccountsState
   devin?: ManagedDataAccountsState
   muse?: ManagedDataAccountsState
-  rateLimits: RateLimitState
+  rateLimits: Omit<RateLimitState, 'ollama'> & { ollama?: RateLimitState['ollama'] }
 }
 
 export type AccountRpcResults = {

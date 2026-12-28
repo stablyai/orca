@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import type {
@@ -7,8 +7,8 @@ import type {
   ProviderRateLimits,
   RateLimitWindow,
   OllamaUsageTotals
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { OLLAMA_CLOUD_BASE_URL } from '../../../../shared/ollama-cloud'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { OLLAMA_CLOUD_BASE_URL } from '#shared/ollama-cloud'
 
 /** Ollama cloud usage API: https://docs.ollama.com/api/balance.md, https://docs.ollama.com/api/cloud-usage.md */
 const BALANCE_URL = `${OLLAMA_CLOUD_BASE_URL}/api/balance`
@@ -141,21 +141,6 @@ export function parseOllamaBalanceResponse(payload: unknown): OllamaBalanceWindo
       resetsAt: null
     }
   }
-}
-
-export function parseOllamaUsageResponse(payload: unknown): OllamaUsageTotals {
-  const parsed = UsageResponseSchema.safeParse(payload)
-  if (!parsed.success) {
-    return {
-      spentUsd: null,
-      requestCount: null,
-      inputTokens: null,
-      cachedInputTokens: null,
-      outputTokens: null,
-      purchasedBalanceUsd: null
-    }
-  }
-  return usageTotalsFromParsed(parsed.data.totals)
 }
 
 function failed(

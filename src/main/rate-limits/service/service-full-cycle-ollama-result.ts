@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
 import { applyStalePolicy } from './service-result-policy'
 import {

@@ -1,4 +1,5 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import type {
   RateLimitState,
@@ -10,7 +11,10 @@ import {
   readAccountUsageDelta,
   readAccountsRosterRevision
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
-import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
+import {
+  normalizeProviderAccountsSnapshot,
+  type ProviderAccountsSnapshot
+} from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import {
@@ -28,7 +32,7 @@ export function fetchAccountsSnapshot(
   refreshProvider?: ExplicitUsageRefreshProvider,
   displayedAccounts?: readonly RuntimeTargetUsageProvider[]
 ): Promise<ProviderAccountsSnapshot> {
-  return callRuntimeResult<ProviderAccountsSnapshot>(
+  return callRuntimeResult<RpcResultByMethod['accounts.list']>(
     'accounts.list',
     {
       refreshUsage,
@@ -36,7 +40,7 @@ export function fetchAccountsSnapshot(
       ...(displayedAccounts?.length ? { displayedAccounts } : {})
     },
     ACCOUNTS_REFRESH_TIMEOUT_MS
-  )
+  ).then(normalizeProviderAccountsSnapshot)
 }
 
 const listeners = new Set<(state: RateLimitState) => void>()

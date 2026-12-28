@@ -12,6 +12,7 @@ import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
+  normalizeProviderAccountsSnapshot,
   readPausedAccounts,
   type ProviderAccountsHandlers,
   type ProviderAccountsSnapshot,
@@ -20,6 +21,7 @@ import {
 import { translate } from '@/i18n/i18n'
 
 export type { ProviderAccountsSnapshot } from './provider-accounts-stream-payload'
+export { normalizeProviderAccountsSnapshot } from './provider-accounts-stream-payload'
 
 const REMOTE_ACCOUNTS_FIRST_SNAPSHOT_TIMEOUT_MS = 15_000
 // Selection applies before slow usage refreshes; allow time so broken auth does not report an already-applied switch as failed.
@@ -160,7 +162,7 @@ export function watchProviderAccounts(
           }
           if ((message.type === 'ready' || message.type === 'snapshot') && message.snapshot) {
             receivedReady ||= message.type === 'ready'
-            latest = message.snapshot
+            latest = normalizeProviderAccountsSnapshot(message.snapshot)
             rosterRevision = readAccountsRosterRevision(message)
             handlers.onSnapshot(
               latest,

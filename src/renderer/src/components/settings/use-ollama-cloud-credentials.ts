@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import type { OllamaCloudCredentialsStatus } from '../../../../shared/ollama-cloud'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '#shared/errors/error-message'
+import type { OllamaCloudCredentialsStatus } from '#shared/ollama-cloud'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   callOllamaCloudCredentials,
   UsageCredentialsHostOutdatedError

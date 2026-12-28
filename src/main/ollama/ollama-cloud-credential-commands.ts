@@ -11,11 +11,13 @@ import {
   refuseCredentialSealedElsewhere,
   savedCredentialUnreadableAsync
 } from '../credentials/saved-credential-readability'
-import { refreshAfterCredentialChange } from '../ipc/accounts/credential-change-rate-limit-refresh'
-import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
-import type { OllamaCloudCredentialsStatus } from '../../shared/ollama-cloud'
+import { refreshAfterCredentialChange } from '../credentials/credential-change-rate-limit-refresh'
+import type { OllamaCloudCredentialsStatus } from '#shared/ollama-cloud'
 
-type UsageRefresher = Pick<RateLimitService, 'refresh' | 'invalidateOllamaCredentialState'>
+type UsageRefresher = {
+  refresh: () => Promise<unknown>
+  invalidateOllamaCredentialState: () => void
+}
 
 export async function getOllamaCloudCredentialsStatus(): Promise<OllamaCloudCredentialsStatus> {
   const apiKeyConfigured = await hasOllamaCloudApiKeyAsync()

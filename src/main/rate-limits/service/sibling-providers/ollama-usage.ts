@@ -1,6 +1,6 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { providerDisabledUsageSnapshot } from '../disabled-usage-snapshot'
-import { prepareOllamaResultPromise } from '../../../ollama/ollama-usage-cycle-preparation'
+import { prepareOllamaResultPromise } from '../../providers/ollama/ollama-usage-cycle-preparation'
 import {
   settleSiblingProviderResult,
   type SettledProviderResult

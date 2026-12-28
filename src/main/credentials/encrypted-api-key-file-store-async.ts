@@ -3,8 +3,8 @@ import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { BigIntStats } from 'node:fs'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
-import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-at-rest-protection'
+import { getSecretStore } from '#shared/secure-storage/secret-store'
+import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
 import { fileStatSignature } from '../filesystem/file-stat-signature'
 
 const UNSUPPORTED_DIRECTORY_FSYNC_CODES = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP'])

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { getSecretStore, type SecretStore } from '../../shared/secure-storage/secret-store'
-import { isFileMissing } from '../../shared/errors/errno-code'
 
 export type SavedCredentialUnreadable =
   /** Desktop safeStorage and orcad host keys cannot decrypt each other's files in ~/.orca. */

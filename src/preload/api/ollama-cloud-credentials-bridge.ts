@@ -1,6 +1,6 @@
 import { ipcRenderer } from 'electron'
 import type { PreloadApi } from '../api-types'
-import type { OllamaCloudCredentialsStatus } from '../../shared/ollama-cloud'
+import type { OllamaCloudCredentialsStatus } from '#shared/ollama-cloud'
 
 export const ollamaCloudCredentialsApi = {
   getStatus: (): Promise<OllamaCloudCredentialsStatus> =>

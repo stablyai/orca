@@ -161,6 +161,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.ollamaCloudCredentialsStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_, { runtime }) => {
       runtime.requireUsageRateLimits()
@@ -171,6 +172,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.ollamaCloudSaveApiKey',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: UsageCredentialApiKeyParams,
     handler: async ({ apiKey }, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
@@ -181,6 +183,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.ollamaCloudClearApiKey',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()

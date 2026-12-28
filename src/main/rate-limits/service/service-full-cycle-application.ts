@@ -30,7 +30,6 @@ export class FullUsageCycle {
     const museBeforeFetch = readings.current.muse
     const museEnabled = gate.isEnabled('muse')
     const museProviderSignal = gate.signal('muse')
-    const museGeneration = this.deps.muse.generation
     const museCycle = new AbortController()
     const museResultPromise = startMuseUsageFetch({
       signal: AbortSignal.any([signal, museProviderSignal, museCycle.signal]),

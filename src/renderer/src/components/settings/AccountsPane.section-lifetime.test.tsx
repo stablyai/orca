@@ -2,10 +2,10 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { TooltipProvider } from '../ui/tooltip'
 import { AccountsPane } from './accounts/AccountsPane'
-import { LOCAL_SETTINGS_HOST_SCOPE } from './host-scope/settings-host-scope'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
 
 const fake = vi.hoisted(() => ({
   query: '',
@@ -120,9 +120,6 @@ vi.mock('@/runtime/provider-accounts/observations/runtime-provider-accounts-clie
   selectCodexProviderAccount: fake.write,
   removeClaudeProviderAccount: fake.write,
   removeCodexProviderAccount: fake.write
-}))
-vi.mock('./accounts/accounts-pane-ollama-section', () => ({
-  renderOllamaAccountsSection: () => null
 }))
 function accountsPaneElement(props: Parameters<typeof AccountsPane>[0]): ReactElement {
   return (

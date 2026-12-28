@@ -1,4 +1,4 @@
-import type { OllamaCloudCredentialsStatus } from '../../shared/ollama-cloud'
+import type { OllamaCloudCredentialsStatus } from '#shared/ollama-cloud'
 
 export type OllamaCloudCredentialsApi = {
   getStatus: () => Promise<OllamaCloudCredentialsStatus>
