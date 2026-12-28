@@ -61,8 +61,8 @@ export class UpdateNudgeCampaign {
     ) {
       return
     }
-    if (publishingWindow) {
-      // A temporary last-good result must not consume the newest-release campaign.
+    if (publishingWindow || (state === 'error' && this.activeId !== null)) {
+      // A last-good result or failed check is no outcome; keep the campaign pending for the retry.
       this.deferUntilRetry()
       return
     }
