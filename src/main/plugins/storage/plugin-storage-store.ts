@@ -1,5 +1,7 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync, renameSync, statSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { isUnreadableError, writeSecureFile } from '../../../shared/secure-storage/secure-file'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
 import {
@@ -12,6 +14,10 @@ import type { PluginJsonValue } from '../../../shared/plugins/workers/plugin-hos
 // Keep plugin data/settings in separate qualified-key files (adapted from community PR #5801).
 
 const UNREADABLE_STORE_ERROR = 'storage file exists but could not be read; refusing to overwrite it'
+
+export function corruptStoreBackupPath(filePath: string): string {
+  return `${filePath}.corrupt-${Date.now()}-${randomUUID().slice(0, 8)}`
+}
 
 export function pluginDataDir(pluginsDataDir: string, qualifiedKey: string): string {
   if (!isQualifiedPluginKey(qualifiedKey)) {
@@ -35,26 +41,45 @@ export class PluginKvStore {
 
   /** Null means unreadable, never empty. */
   private read(): Record<string, PluginJsonValue> | null {
+    let parsed: PluginJsonValue
+    let reason: string | null = null
     try {
-      if (!existsSync(this.filePath)) {
-        return {}
-      }
       if (statSync(this.filePath).size > PLUGIN_STORAGE_TOTAL_MAX_BYTES) {
         // Oversize is as unprovable as a read denial: the keys beyond the cap are still in the file.
         return null
       }
-      const parsed: PluginJsonValue = JSON.parse(readFileSync(this.filePath, 'utf8'))
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        return parsed
-      }
+      parsed = JSON.parse(readFileSync(this.filePath, 'utf8'))
     } catch (error) {
+      if (isFileMissing(error)) {
+        return {}
+      }
       // Read denial cannot prove corruption; rewriting an empty store would discard existing keys.
       if (isUnreadableError(error)) {
         return null
       }
-      // Corrupt files reset to empty rather than wedging the plugin.
+      reason = 'invalid JSON'
+      parsed = null
     }
-    return {}
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed
+    }
+    if (reason === null) {
+      reason = 'root is not an object'
+    }
+    // Set aside corrupt data so the plugin starts empty without losing the bytes.
+    try {
+      renameSync(this.filePath, corruptStoreBackupPath(this.filePath))
+      console.warn('[plugins] set aside a corrupt plugin store', this.filePath, reason)
+      return {}
+    } catch (moveError) {
+      console.warn(
+        '[plugins] failed to set aside a corrupt plugin store',
+        this.filePath,
+        reason,
+        moveError
+      )
+      return null
+    }
   }
 
   get(key: string): PluginJsonValue | undefined {

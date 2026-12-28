@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync, renameSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { guardedSafeStorage as safeStorage } from '../../host/safe-storage-availability'
 import {
   assessSecretProtection,
@@ -10,7 +11,7 @@ import {
   PLUGIN_STORAGE_KEY_LIMIT,
   PLUGIN_STORAGE_TOTAL_MAX_BYTES
 } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
-import { pluginDataDir } from './plugin-storage-store'
+import { corruptStoreBackupPath, pluginDataDir } from './plugin-storage-store'
 
 // SafeStorage vault writes fail without OS encryption; never fall back to plaintext.
 
@@ -18,6 +19,22 @@ type PersistedSecretsFile = {
   version: 1
   format: 'electron-safe-storage-v1'
   ciphertexts: Record<string, string>
+}
+
+function isPersistedSecretsFile(value: unknown): value is PersistedSecretsFile {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    'version' in value &&
+    value.version === 1 &&
+    'format' in value &&
+    value.format === 'electron-safe-storage-v1' &&
+    'ciphertexts' in value &&
+    value.ciphertexts !== null &&
+    typeof value.ciphertexts === 'object' &&
+    !Array.isArray(value.ciphertexts)
+  )
 }
 
 export type PluginSecretsResult<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -43,33 +60,51 @@ export class PluginSecretsStore {
       format: 'electron-safe-storage-v1',
       ciphertexts: {}
     }
+    let parsed: unknown
+    let reason: string | null = null
     try {
-      if (!existsSync(this.filePath)) {
-        return empty
-      }
       if (statSync(this.filePath).size > PLUGIN_STORAGE_TOTAL_MAX_BYTES) {
         // Oversize is as unprovable as a read denial: the keys beyond the cap are still in the file.
         return null
       }
-      const parsed = JSON.parse(readFileSync(this.filePath, 'utf8')) as PersistedSecretsFile
-      if (
-        parsed &&
-        parsed.version === 1 &&
-        parsed.format === 'electron-safe-storage-v1' &&
-        parsed.ciphertexts &&
-        typeof parsed.ciphertexts === 'object' &&
-        !Array.isArray(parsed.ciphertexts)
-      ) {
-        return parsed
-      }
+      parsed = JSON.parse(readFileSync(this.filePath, 'utf8'))
     } catch (error) {
+      if (isFileMissing(error)) {
+        return empty
+      }
       // Read denial cannot prove emptiness; replacing the vault would silently drop every other secret.
       if (isUnreadableError(error)) {
         return null
       }
-      // Corrupt vaults read as empty; set() rewrites a valid file.
+      reason = 'invalid JSON'
+      parsed = null
     }
-    return empty
+    if (isPersistedSecretsFile(parsed)) {
+      return parsed
+    }
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      if ('version' in parsed && typeof parsed.version === 'number' && parsed.version > 1) {
+        // Preserve vaults written by newer Orca versions during a downgrade.
+        return null
+      }
+      reason = 'invalid vault schema'
+    } else if (reason === null) {
+      reason = 'root is not an object'
+    }
+    // Set aside corrupt data so the plugin starts empty without losing the bytes.
+    try {
+      renameSync(this.filePath, corruptStoreBackupPath(this.filePath))
+      console.warn('[plugins] set aside a corrupt plugin store', this.filePath, reason)
+      return empty
+    } catch (moveError) {
+      console.warn(
+        '[plugins] failed to set aside a corrupt plugin store',
+        this.filePath,
+        reason,
+        moveError
+      )
+      return null
+    }
   }
 
   get(key: string): PluginSecretsResult<string | null> {
