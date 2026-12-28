@@ -178,11 +178,7 @@ export async function preloadHostModelCatalogSnapshots(
     agents.map((agent) => {
       const key = snapshotKey(hostKey, agent)
       const answersAtSend = chatAnswers.get(key) ?? 0
-      return callStructuredAgentSession<AgentSessionModelCatalogResult>(
-        target,
-        'agentSession.modelCatalog',
-        { agent, ...options }
-      )
+      return callStructuredAgentSession(target, 'agentSession.modelCatalog', { agent, ...options })
         .then((catalog) => {
           if (
             generations.get(hostKey) === generation &&
