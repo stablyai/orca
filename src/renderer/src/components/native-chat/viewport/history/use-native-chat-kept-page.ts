@@ -1,44 +1,41 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
-import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import { MAX_RETAINED_OWN_ITEMS } from '#shared/agent-session/view/structured-agent-session-item-retention'
-import { nativeChatSlotOldestSequence } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import type { NativeChatTranscriptWindow } from '../virtualization/native-chat-transcript-window-types'
 
-type KeptPage = {
+type LeftPage = {
   slots: readonly NativeChatTranscriptSlot[]
   journalItems: readonly AgentJournalRenderItem[] | undefined
-  /** First slot of the page to keep, or -1 when less than that is loaded. */
-  startIndex: number
+  committedRowSizes: NativeChatTranscriptWindow['committedRowSizes']
   readerAtEnd: () => boolean
 }
 
-/** Own rows from the page's first slot to the newest; everything loaded when no slot bounds it. */
-function keptPageOwnRows({ slots, journalItems = [], startIndex }: KeptPage): number {
-  let from: number | undefined
-  for (let index = startIndex; index >= 0 && from === undefined; index -= 1) {
-    from = nativeChatSlotOldestSequence(slots[index], journalItems)
-  }
-  let own = 0
-  for (
-    let index = journalItems.length - 1;
-    index >= 0 && own < MAX_RETAINED_OWN_ITEMS;
-    index -= 1
-  ) {
-    const item = journalItems[index]!
-    if (from !== undefined && item.sequence < from) {
-      break
+/** Where the last two screens start: the page shown, and one more so a taller window still opens full. */
+function pageStartSequence({ slots, journalItems, committedRowSizes }: LeftPage): number {
+  const { height, gap, sizes } = committedRowSizes()
+  let room = height * 2
+  // Each slot stands for a row, so a walk past the retained rows could not keep more.
+  const oldest = Math.max(0, slots.length - MAX_RETAINED_OWN_ITEMS)
+  for (let index = slots.length - 1; index >= oldest; index -= 1) {
+    const slot = slots[index]!
+    room -= (sizes.get(index) ?? slot.estimatedHeight) + gap
+    // An image strip is placed by its last view and a subagent's header by none; start at the row before.
+    if (room <= 0 && slot.kind === 'message' && !slot.imageViewIds) {
+      const first = slot.message.mergedEvents?.at(-1) ?? slot.message
+      if (first.journalPosition) {
+        return first.journalPosition.sequence
+      }
     }
-    own += isRootAgentJournalItem(item) ? 1 : 0
   }
-  return own
+  return journalItems?.[0]?.sequence ?? 0
 }
 
-/** Leaving at the end tells the chat's reader how many rows its page takes, so a reopen starts full. */
+/** Leaving at the end tells the chat's reader where its page starts, so a reopen starts full. */
 export function useNativeChatKeptPage(
-  keepOwnRows: ((count: number) => void) | undefined,
+  keepPageFrom: ((sequence: number | null) => void) | undefined,
   isVisible: boolean,
-  page: KeptPage
+  page: LeftPage
 ): void {
   const committed = useRef(page)
   useLayoutEffect(() => {
@@ -46,10 +43,10 @@ export function useNativeChatKeptPage(
   })
   // Layout cleanup runs before the reader's passive release, and on a slot swap still sees the outgoing page.
   useLayoutEffect(() => {
-    if (!isVisible || !keepOwnRows) {
+    if (!isVisible || !keepPageFrom) {
       return
     }
     return () =>
-      keepOwnRows(committed.current.readerAtEnd() ? keptPageOwnRows(committed.current) : 0)
-  }, [isVisible, keepOwnRows])
+      keepPageFrom(committed.current.readerAtEnd() ? pageStartSequence(committed.current) : null)
+  }, [isVisible, keepPageFrom])
 }

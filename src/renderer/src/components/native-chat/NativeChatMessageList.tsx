@@ -277,9 +277,9 @@ export function NativeChatMessageList({
     transcriptScroll
   // A subagent's view and an older window are not the newest page of the chat.
   useNativeChatKeptPage(
-    subagentId === null && !session.returnToLive ? session.keepOwnRows : undefined,
+    subagentId === null && !session.returnToLive ? session.keepPageFrom : undefined,
     isVisible,
-    { slots, journalItems, startIndex: transcriptWindow.lastPageStartIndex, readerAtEnd }
+    { slots, journalItems, committedRowSizes: transcriptWindow.committedRowSizes, readerAtEnd }
   )
   const toolRunScroll = useToolRunScroll(scrollRef, isVisible, transcriptWindow, transcriptScroll)
   const olderHistory = useNativeChatOlderHistoryAutoload({

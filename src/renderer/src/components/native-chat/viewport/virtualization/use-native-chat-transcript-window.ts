@@ -27,6 +27,7 @@ import {
   useNativeChatRetiredMeasurements
 } from './use-native-chat-retired-measurements'
 import {
+  committedNativeChatRowSizes,
   useNativeChatWindowRange,
   measureNativeChatRowElement,
   syncVirtualizerKeptRowSizesOnSwap,
@@ -304,18 +305,12 @@ export function useNativeChatTranscriptWindow({
     return geometry
   }, [])
 
-  // The page a reader at the end sees, and one screen more so a taller window still opens full.
-  const lastPageStart =
-    virtualizer.getTotalSize() - 2 * (virtualizer.scrollRect?.height ?? Number.POSITIVE_INFINITY)
   return {
     newKeys,
     virtualItems,
     visibleRange: virtualizer.range,
     totalSize: virtualizer.getTotalSize(),
-    lastPageStartIndex:
-      lastPageStart > 0
-        ? (virtualizer.getVirtualItemForOffset(lastPageStart + scrollMargin)?.index ?? -1)
-        : -1,
+    committedRowSizes: useCallback(() => committedNativeChatRowSizes(virtualizer), [virtualizer]),
     scrollMargin,
     sizerRef,
     measureRow: useNativeChatRowMeasure(virtualizer, isVisible),

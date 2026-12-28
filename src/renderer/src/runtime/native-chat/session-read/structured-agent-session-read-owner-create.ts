@@ -12,7 +12,7 @@ import {
   createStructuredAgentSessionReadSnapshotStore
 } from './structured-agent-session-read-snapshot-store'
 import { NATIVE_CHAT_INITIAL_LIMIT } from './native-chat-pagination'
-import { MAX_RETAINED_OWN_ITEMS } from '#shared/agent-session/view/structured-agent-session-item-retention'
+import { ownItemLimitFrom } from '#shared/agent-session/view/structured-agent-session-item-retention'
 import { hasExcessStructuredAgentSessionHistory } from '../../../../../shared/agent-session/view/live-read/structured-agent-session-history-retention'
 import type {
   StructuredAgentSessionReadOwner,
@@ -39,8 +39,6 @@ export function createReadOwner(
   let disposed = false
   let parked = false
   let preserveInitialPage = initialSnapshot?.preserveInitialPage ?? false
-  // What a release keeps: the initial window, or the page last left when folding made it take more rows.
-  let releasedOwnLimit = NATIVE_CHAT_INITIAL_LIMIT
   // Only a chat a transcript showed is worth keeping for a fast reopen; prompt and tool-step readers aren't.
   let shownAsTranscript = initialSnapshot?.state.epoch !== null && initialSnapshot !== undefined
   const store = createStructuredAgentSessionReadSnapshotStore({
@@ -55,6 +53,14 @@ export function createReadOwner(
     store,
     flushPending: () => transport.flushPending()
   })
+  // A page left at the end can take more rows than the initial window when folded; a journal reset ends it.
+  let leftPage: { epoch: string | null; sequence: number } | null = null
+  const releasedOwnLimit = (): number => {
+    const { epoch, items } = getWorkingSnapshot().state
+    return leftPage?.epoch === epoch
+      ? Math.max(NATIVE_CHAT_INITIAL_LIMIT, ownItemLimitFrom(items, leftPage.sequence))
+      : NATIVE_CHAT_INITIAL_LIMIT
+  }
   const activity = createStructuredAgentSessionReadActivity(
     () => !disposed,
     () => getWorkingSnapshot().state,
@@ -87,7 +93,7 @@ export function createReadOwner(
       const keepWarm = !disposed && shownAsTranscript && getWorkingSnapshot().state.epoch !== null
       if (keepWarm) {
         // Kept without a reader: only the page last shown, so each kept chat stays small.
-        trimUnusedHistory(releasedOwnLimit)
+        trimUnusedHistory(releasedOwnLimit())
       }
       forgetStructuredReadOwner(key, owner, keepWarm)
     }
@@ -154,7 +160,7 @@ export function createReadOwner(
       return
     }
     if (isUnused()) {
-      trimUnusedHistory(releasedOwnLimit)
+      trimUnusedHistory(releasedOwnLimit())
     } else if (!getWorkingSnapshot().initialHistoryAutoLoad) {
       trimUnusedHistory()
     }
@@ -263,25 +269,24 @@ export function createReadOwner(
           trimUnusedHistory()
         }
       ),
-    keepOwnRows: (count) =>
+    keepPageFrom: (sequence) =>
       fwd.whenActiveVoid(
-        (c) => c.keepOwnRows(count),
+        (c) => c.keepPageFrom(sequence),
         () => {
-          releasedOwnLimit = Math.min(
-            Math.max(count, NATIVE_CHAT_INITIAL_LIMIT),
-            MAX_RETAINED_OWN_ITEMS
-          )
+          // The page's epoch is the published one, which a staged reset can already be past.
+          const { epoch } = store.getSnapshot().state
+          leftPage = sequence === null ? null : { epoch, sequence }
         }
       ),
     // Match trimStructuredAgentSessionHistory so shallow chats with child rows never displace deep parked chats.
     isParked: () =>
       parked &&
-      hasExcessStructuredAgentSessionHistory(getWorkingSnapshot().state, releasedOwnLimit),
+      hasExcessStructuredAgentSessionHistory(getWorkingSnapshot().state, releasedOwnLimit()),
     trimReleasedHistory: () => {
       if (!disposed) {
         parked = false
         if (isUnused()) {
-          trimUnusedHistory(releasedOwnLimit)
+          trimUnusedHistory(releasedOwnLimit())
         }
       }
     },

@@ -40,6 +40,24 @@ export function trimRetainedItems(
   return start === 0 ? items : items.slice(start)
 }
 
+/** The own-row limit whose window, 4 rows per own one, holds every row from `sequence` on, up to the cap. */
+export function ownItemLimitFrom(
+  items: readonly AgentJournalRenderItem[],
+  sequence: number
+): number {
+  let own = 0
+  let total = 0
+  while (total < Math.min(items.length, MAX_RETAINED_ITEMS) && own < MAX_RETAINED_OWN_ITEMS) {
+    const item = items[items.length - 1 - total]!
+    if (item.sequence < sequence) {
+      break
+    }
+    total += 1
+    own += isRootAgentJournalItem(item) ? 1 : 0
+  }
+  return Math.max(own, Math.ceil(total / 4))
+}
+
 function retainedStart(
   items: readonly AgentJournalRenderItem[],
   ownLimit: number,
