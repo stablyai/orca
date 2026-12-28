@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '../../../../store/index'
 
 import { serializeTerminalLayout } from '@/lib/terminal/layout/terminal-layout-dom-serialization'
+import { shouldEqualizeTerminalSplits } from '@/lib/terminal/layout/terminal-split-preference'
 import { mergeCapturedLeafState } from '@/lib/terminal/layout/merge-captured-leaf-state'
 import {
   hasPendingPaneStart,
@@ -120,7 +121,12 @@ export function useTerminalPaneLayoutPersistence({
     const hostRetiredLeafIds = hostRetiredLeafIdsRef.current
     if (hostRetiredLeafIds.size > 0) {
       // Why: never retire the last pane here; the host drops a whole tab by itself.
-      layout = retireLeavesFromTerminalLayout(layout, hostRetiredLeafIds) ?? layout
+      layout =
+        retireLeavesFromTerminalLayout(
+          layout,
+          hostRetiredLeafIds,
+          shouldEqualizeTerminalSplits()
+        ) ?? layout
     }
     setTabLayout(tabId, layout)
     const hasRemotePane = Object.values(mergedPtyIds).some(
