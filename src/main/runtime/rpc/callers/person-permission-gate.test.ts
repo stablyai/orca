@@ -1,5 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationLaunchSetup } from '#shared/automations/launch/automation-launch-types'
+import { launchAutomationChatAgent } from '../../../automations/launch/automation-chat-agent-launch'
+import { createAutomationLaunchGate } from '../../../automations/launch/automation-launch-gate'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { RpcDispatcher } from '../dispatcher'
 import { AGENT_LAUNCH_METHODS } from '../methods/agent-launch/agent-launch'
@@ -15,12 +18,13 @@ const start = vi.fn(() => {
   throw new Error('started')
 })
 
-/** What the call answers: the first host effect of every method here is `start`. */
-async function call(method: string, params: object, caller: 'local-cli' | 'desktop' = 'local-cli') {
-  const runtime = {
+/** The first host effect of every call here is `start`. */
+function makeRuntime(): OrcaRuntimeService {
+  const unrouted = async () => ({ handled: false })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these calls read only the fields below before they start anything.
+  return {
     getRuntimeId: () => 'test-runtime',
     requireStore: () => ({ getSettings: () => ({}) }),
-    callerTabLists: { holderOf: async () => undefined },
     showAutomation: () => ({ id: 'a1', agentId: 'claude', ...saved }),
     automationOwnerPrecondition: () => null,
     showTerminalWorkspaceLaunchScope: start,
@@ -28,16 +32,24 @@ async function call(method: string, params: object, caller: 'local-cli' | 'deskt
     createAutomation: start,
     updateAutomation: start,
     updateClientSettings: start,
+    openedAgentSessionRecordStore: start,
+    openAgentSessionRecordStore: () => Promise.reject(new Error('no records')),
     parts: {
+      tabs: { callerTabLists: { holderOf: async () => undefined } },
+      browser: {
+        browserRpcRouting: { routeToClientPages: unrouted, routeToDesktopBridge: unrouted }
+      },
       commands: { clientSettings: { mutateAgentLaunch: start, update: start } },
       layout: { answerLayoutWrite: (run: () => unknown) => run() },
       launches: { createAgentSession: start, ensureAgentSession: start },
       workspaceCreation: { dedupeWorktreeCreate: start }
     }
-  }
+  } as unknown as OrcaRuntimeService
+}
+
+async function call(method: string, params: object, caller: 'local-cli' | 'desktop' = 'local-cli') {
   const dispatcher = new RpcDispatcher({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these methods read only the fields above before they start anything.
-    runtime: runtime as unknown as OrcaRuntimeService,
+    runtime: makeRuntime(),
     methods: [
       ...AGENT_LAUNCH_METHODS,
       ...AGENT_SESSION_METHODS,
@@ -58,7 +70,7 @@ async function call(method: string, params: object, caller: 'local-cli' | 'deskt
 const REFUSED = /^Only a person using Orca desktop or mobile can /
 const FULL = { permissionMode: 'full-access' }
 const BYPASS = '--dangerously-skip-permissions'
-const operationId = `${Date.now()}-${'0'.repeat(32)}`
+const operationId = `1798000000000-${'0'.repeat(32)}`
 const launch = { agent: 'claude', target: { kind: 'existing', worktree: 'id:w1' } }
 const worktree = { repo: 'id:r1', name: 'probe', startupAgent: 'claude' }
 const folder = { projectGroupId: 'g1', name: 'probe', startupAgent: 'claude' }
@@ -180,4 +192,44 @@ it('raises the default permission or starts a chat above it only for a person', 
   }
   const availability = { type: 'availability', agent: 'claude', enabled: true }
   expect(await call('settings.mutateAgentLaunch', availability)).toBe('started')
+})
+
+it('leaves the saved permission of an automation run to the run', async () => {
+  const saved: Automation = {
+    ...automation,
+    id: 'a1',
+    agentId: 'claude',
+    precheck: null,
+    projectId: 'r1',
+    executionTargetType: 'local',
+    executionTargetId: 'local',
+    schedulerOwner: 'local_host_service',
+    workspaceMode: 'existing',
+    workspaceId: 'r1::wt1',
+    baseBranch: null,
+    reuseSession: false,
+    timezone: 'UTC',
+    enabled: true,
+    nextRunAt: 1,
+    missedRunPolicy: 'run_once_within_grace',
+    missedRunGraceMinutes: 15,
+    createdAt: 1,
+    updatedAt: 1,
+    surface: 'chat',
+    launchPreferences: { permissionMode: 'full-access' }
+  }
+  const launched = launchAutomationChatAgent(makeRuntime(), {
+    automation: saved,
+    run: { id: 'run-1', title: 'Probe', scheduledFor: 1, createdAt: 1_798_000_000_000 },
+    target: {
+      ok: true,
+      cwd: '/repo',
+      repo: { id: 'r1', path: '/repo', displayName: 'r1', badgeColor: '#fff', addedAt: 1 }
+    },
+    runs: [],
+    gate: createAutomationLaunchGate(() => true)
+  })
+  await expect(launched).rejects.toThrow("could not confirm this run's prompt")
+  // The run reached its launch, which only a check below the RPC methods would stop.
+  expect(start).toHaveBeenCalledTimes(1)
 })
