@@ -27,14 +27,14 @@ async function measureDatabaseFiles(dbPath: string): Promise<number | null> {
   return mainBytes + walBytes
 }
 
-/** O(1) async stat of the active chat journal and its WAL; never opens or locks SQLite. */
+/** O(1) async stat of both chat journals and their WALs; never opens or locks SQLite. */
 export async function readOrcaChatHistoryDiskUsage(
   stateDirectory: string
 ): Promise<OrcaChatHistoryDiskUsage> {
-  const domainBytes = await measureDatabaseFiles(journalDomainDatabasePath(stateDirectory))
-  if (domainBytes !== null) {
-    return { bytes: domainBytes }
-  }
-  const legacyBytes = await measureDatabaseFiles(journalDatabasePath(stateDirectory))
-  return { bytes: legacyBytes ?? 0 }
+  // The pre-migration journal keeps every unconverted transcript until legacy retirement deletes it.
+  const [domainBytes, legacyBytes] = await Promise.all([
+    measureDatabaseFiles(journalDomainDatabasePath(stateDirectory)),
+    measureDatabaseFiles(journalDatabasePath(stateDirectory))
+  ])
+  return { bytes: (domainBytes ?? 0) + (legacyBytes ?? 0) }
 }
