@@ -43,6 +43,7 @@ import {
   requestDesktopBrowserBridgeReconcile,
   setDesktopBrowserBridgeHostStopped
 } from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
+import { serializeSshTargetConnectionSettings } from '#shared/remote-runtime/ssh/ssh-target-connection-settings'
 import { isRemoteCliControlAllowed } from '../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
 
 // Add/import can re-adopt orphaned workspaces; report them so the renderer refreshes repo ownership.
@@ -164,9 +165,16 @@ function addSshTarget(input: SshTargetCreateInput): SshTargetAddResult {
   return { target, repoReadoptions }
 }
 
-function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget | null {
+function updateSshTarget(id: string, input: SshTargetUpdateInput): SshTarget | null {
   assertNotRuntimeOwned(id, 'edited')
   const before = getSshTargetRegistryStore()!.getTarget(id)
+  const { expectedConnectionSettings, ...updates } = input
+  if (
+    expectedConnectionSettings !== undefined &&
+    (!before || serializeSshTargetConnectionSettings(before) !== expectedConnectionSettings)
+  ) {
+    throw new Error('SSH connection changed; refresh and try again')
+  }
   // The fence and generation are stripped, so a managed host keeps its server binding.
   const updated = getSshTargetRegistryStore()!.updateTarget(
     id,

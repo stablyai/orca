@@ -124,7 +124,10 @@ export type SshTargetCreateInput = Omit<
   | 'managedServerRemoved'
 >
 /** Main works out `hostPinned` itself when an update changes Host. */
-export type SshTargetUpdateInput = Partial<Omit<SshTargetCreateInput, 'hostPinned'>>
+export type SshTargetUpdateInput = Partial<Omit<SshTargetCreateInput, 'hostPinned'>> & {
+  /** Desktop save precondition only. Never persisted. */
+  expectedConnectionSettings?: string
+}
 
 /** Public target identity and observed host metadata safe to mirror to a paired client. */
 export type SshTargetSummary = Pick<SshTarget, 'id' | 'label' | 'generation'> & {

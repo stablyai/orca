@@ -71,9 +71,16 @@ export function buildSshTargetSavePayload(
     allowRemoteCliControl: form.allowRemoteCliControl
   }
 
+  const grant =
+    form.allowRemoteCliControl &&
+    openedForm?.allowRemoteCliControl === false &&
+    openedForm.connectionAtOpen
+      ? { expectedConnectionSettings: openedForm.connectionAtOpen }
+      : {}
+
   // A config refresh can replace the entire connection while a label edit is open.
   if (openedForm && !isSshTargetConnectionDirty(form, openedForm)) {
-    const updates: SshTargetUpdateInput = { source: 'manual' }
+    const updates: SshTargetUpdateInput = { source: 'manual', ...grant }
     if (form.label !== openedForm.label) {
       updates.label = target.label
     }
@@ -95,6 +102,7 @@ export function buildSshTargetSavePayload(
       target,
       updates: {
         ...updatesWithoutPort,
+        ...grant,
         // A config sync can change the saved port while the form is open.
         ...(portEdited ? { port } : {}),
         // Partial updates need explicit undefined to clear fields inherited from SSH config.

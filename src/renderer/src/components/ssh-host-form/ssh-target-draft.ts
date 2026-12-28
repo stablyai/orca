@@ -1,3 +1,4 @@
+import { serializeSshTargetConnectionSettings } from '#shared/remote-runtime/ssh/ssh-target-connection-settings'
 import type {
   SshConfigHostResolution,
   SshTarget
@@ -5,6 +6,7 @@ import type {
 import { isRemoteCliControlAllowed } from '../../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
 
 export type EditingTarget = {
+  connectionAtOpen?: string
   label: string
   configHost: string
   /** HostName the picked SSH config alias resolved to; unset when no alias was picked. */
@@ -43,6 +45,7 @@ export function getEditingTargetForSshTarget(target: SshTarget): EditingTarget {
   const configHost = target.configHost && target.configHost !== target.host ? target.configHost : ''
   return {
     label: target.label,
+    connectionAtOpen: serializeSshTargetConnectionSettings(target),
     configHost,
     host: target.host,
     port: String(target.port),
