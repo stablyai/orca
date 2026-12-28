@@ -2,7 +2,7 @@
  * Boot seam for the legacy relay bridge: the registry loads only when a host connects or a bridged
  * pane is used, and gets the installed host as it does. COMPAT(legacy-relay-bridge): revisit 2027-01-15.
  */
-import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import { listedAppPtyIds, listedLeasesByRelayId } from './legacy-relay-bridge-leases'
 import type * as LegacyRelayBridgeRegistry from './legacy-relay-bridge-registry'
 

@@ -23,19 +23,33 @@ function needsRepairWorker(path: string): boolean {
   if (path === ':memory:' || !existsSync(path)) {
     return false
   }
-  let db: SyncDatabase | undefined
+  return !readCache(path, (db) =>
+    Boolean(
+      db
+        .prepare(`SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = ?
+          AND NOT EXISTS(SELECT 1 FROM cjk_unchecked_messages)
+          AND NOT EXISTS(SELECT 1 FROM cjk_rebuild_sessions)`)
+        .get(String(CJK_SEARCH_FILES_VERSION))
+    )
+  )
+}
+
+function hasCurrentSchema(db: SyncDatabase): boolean {
+  const version = db.prepare("SELECT value FROM meta WHERE key='schema_version'").get()
+  return version?.value === String(SESSION_SEARCH_SCHEMA_VERSION)
+}
+
+function readCache(path: string, check: (db: SyncDatabase) => boolean): boolean {
   try {
-    db = new SyncDatabase(path, { readonly: true, fileMustExist: true, timeout: 0 })
-    return !db
-      .prepare(`SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '${CJK_SEARCH_FILES_VERSION}'
-        AND NOT EXISTS(SELECT 1 FROM cjk_unchecked_messages)
-        AND NOT EXISTS(SELECT 1 FROM cjk_rebuild_sessions)`)
-      .get()
+    const db = new SyncDatabase(path, { readonly: true, fileMustExist: true, timeout: 0 })
+    try {
+      return check(db)
+    } finally {
+      db.close()
+    }
   } catch {
-    // Legacy databases lack the tracking tables. The worker owns migration and recovery.
-    return true
-  } finally {
-    db?.close()
+    // An unavailable or legacy cache cannot prove it is safe to read.
+    return false
   }
 }
 
@@ -98,8 +112,7 @@ async function purgeExistingCache(
   }
   const db = new SyncDatabase(path, { fileMustExist: true, timeout: 0 })
   try {
-    const version = db.prepare("SELECT value FROM meta WHERE key='schema_version'").get()
-    if (version?.value === String(SESSION_SEARCH_SCHEMA_VERSION)) {
+    if (hasCurrentSchema(db)) {
       if (sweep.cutoff !== null) {
         await deleteExpiredSearchFiles(db, sweep.cutoff, stopped)
       }
@@ -118,7 +131,7 @@ export const createScannerSearchStore: SessionSearchStoreFactory = ({
   onError,
   onInvalidated
 }) => {
-  // Consumers keep the same store for the life of the indexer. A v8 writer
+  // Consumers keep the same store for the life of the indexer. A pre-CJK writer
   // can leave new work after construction, even between two scan passes.
   const direct = new SessionSearchDirectStore(databasePath, onError, onInvalidated)
   let active: SessionSearchManagedStore = direct
@@ -168,15 +181,12 @@ export const createScannerSearchStore: SessionSearchStoreFactory = ({
     } catch (error) {
       // Only startup can mount the independent reader in degraded mode.
       // A failed sweep or purge must propagate so the full pass gets retried.
-      if (
-        phase === 'initialize' &&
-        !closed &&
-        active !== direct &&
-        !active.acceptingReads &&
-        existsSync(databasePath)
-      ) {
-        onError(error)
-        return
+      if (phase === 'initialize' && !closed && active !== direct && !active.acceptingReads) {
+        await active.retired()
+        if (!closed && readCache(databasePath, hasCurrentSchema)) {
+          onError(error)
+          return
+        }
       }
       throw error
     }

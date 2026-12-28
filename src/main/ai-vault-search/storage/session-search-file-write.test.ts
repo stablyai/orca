@@ -5,6 +5,7 @@ import { isolatedScanRoots } from '../../ai-vault/scanner-fixtures/session-scann
 import { SessionSearchDirectoryListings } from '../discovery/session-search-directory-listings'
 import { runSessionSearchPass } from '../indexing/session-search-pass'
 import { SessionSearchWorkerStore } from '../worker/session-search-worker-store'
+import { SESSION_SEARCH_SCHEMA_VERSION } from './session-search-schema'
 import { createScannerSearchStore } from './session-search-scanner-store'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { resetTranscriptConsumersForTests } from '../../ai-vault/transcripts/session-transcript-consumers'
@@ -326,6 +327,10 @@ it('purges expired rows on a scheduled sweep even when the repair worker stays o
     })
   try {
     const mtime = syntheticCandidate().file.mtimeMs
+    const setVersion = index.db.prepare("UPDATE meta SET value=? WHERE key='schema_version'")
+    setVersion.run(String(SESSION_SEARCH_SCHEMA_VERSION - 1))
+    await expect(writer.prepare('initialize')).rejects.toBe(unavailable)
+    setVersion.run(String(SESSION_SEARCH_SCHEMA_VERSION))
     await writer.prepare('initialize')
     writer.setRetentionCutoffMs(mtime)
     await expect(sweep()).rejects.toBe(unavailable)
@@ -334,7 +339,7 @@ it('purges expired rows on a scheduled sweep even when the repair worker stays o
     index.db.exec("UPDATE meta SET value='future' WHERE key='schema_version'")
     await expect(sweep()).rejects.toBe(unavailable)
     expect(matches(index.db, 'messages_fts', 'expiredtail')).toBe(2)
-    index.db.exec("UPDATE meta SET value='8' WHERE key='schema_version'")
+    setVersion.run(String(SESSION_SEARCH_SCHEMA_VERSION))
     await expect(sweep(AbortSignal.abort())).rejects.toBe(unavailable)
     expect(matches(index.db, 'messages_fts', 'expiredtail')).toBe(2)
     await expect(sweep()).rejects.toBe(unavailable)

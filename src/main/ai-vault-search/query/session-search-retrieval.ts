@@ -42,6 +42,7 @@ export const SESSION_COLUMN_LIST = (
     'branch',
     'created_at',
     'updated_at',
+    'subagent_source',
     'message_count',
     'resume_command',
     'content_hash',

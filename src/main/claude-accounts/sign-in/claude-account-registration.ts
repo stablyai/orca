@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './claude-account-folder'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { isClaudeFolderLoginForAccount } from '../selection/observed-claude-managed-login'
 import { claudeGlobalConfigCandidates } from '../../claude/configuration/claude-folder-trust-file'
 import type {
@@ -121,7 +122,7 @@ export class ClaudeAccountRegistration {
     notSignedInMessage = CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE
   ): Promise<ClaudeRateLimitAccountsState> {
     const { store, rateLimits, runtimeAuth, selection } = this.deps
-    const saved = selection.findAccount(signIn.accountId)
+    let saved = selection.findAccount(signIn.accountId)
     const target = saved ? getClaudeSelectionTargetForAccount(saved) : signInTarget(signIn)
     const staged = this.stagedReauths.get(signIn.accountId)
     // A saved account never signs in directly to its real folder; missing staging means no active login.
@@ -153,6 +154,8 @@ export class ClaudeAccountRegistration {
       })
       throw new Error(notSignedInMessage)
     }
+    // A start may have learned the account's user while the login was read.
+    saved &&= selection.findAccount(signIn.accountId) ?? saved
     const accounts = store.getSettings().claudeManagedAccounts
     const scope = {
       managedAuthRuntime: target.runtime ?? 'host',
@@ -173,20 +176,22 @@ export class ClaudeAccountRegistration {
           )
         })
         invalidateClaudeLoginRenewalChecks()
-        if (duplicate) {
-          throw signInError(
-            `You signed in as ${describeLogin(login)}, which another Claude account already uses. Sign in again as ${describeLogin(saved)}.`,
-            'refused'
-          )
+        if (describeLogin(login) === describeLogin(saved)) {
+          throw new Error(notSignedInMessage)
         }
-        throw signInError(
-          `You signed in as ${describeLogin(login)}, not ${describeLogin(saved)}. Sign in again as ${describeLogin(saved)}, or add it as a new account.`,
-          'refused'
+        throw Object.assign(
+          new HostCopyError(duplicate ? 'claudeLoginAlreadyUsed' : 'claudeLoginMismatch', {
+            login: describeLogin(login),
+            account: describeLogin(saved)
+          }),
+          { signInOutcome: 'refused' }
         )
       }
     } else if (findDuplicate()) {
       await runtimeAuth.removeAccountFolder(signIn.accountId, target)
-      throw signInError('This Claude account is already added.', 'refused')
+      throw Object.assign(new HostCopyError('claudeAccountAlreadyAdded'), {
+        signInOutcome: 'refused'
+      })
     }
     if (staged) {
       const realStateFile = await claudeStateFileAsync(staged.real.readPath)
@@ -221,6 +226,7 @@ export class ClaudeAccountRegistration {
           email: login.email,
           organizationUuid: login.organizationUuid,
           organizationName: login.organizationName,
+          claudeUser: login.claudeUser,
           managedAuthPath: realFolder.readPath,
           ...scope,
           wslLinuxAuthPath: target.runtime === 'wsl' ? realFolder.configDir : null,

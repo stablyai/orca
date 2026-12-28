@@ -21,8 +21,10 @@ import {
   stopAwaitingGitHub,
   subscribeBotGitHub
 } from './bot-github-state'
+import { setPendingGitHubAccess } from './bot-github-pending-access'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
 import { cancelConnectorConnect, startConnectorConnect } from './connector-connect-state'
+import type { ConnectorBrowser } from './connector-page-browser-policy'
 import {
   GITHUB_INSTALL_STORAGE_KEY as STORAGE_KEY,
   noteGitHubInstallStarted
@@ -157,6 +159,7 @@ export function followGitHubInstall(): void {
 
 /** Opens (or brings back) the setup dialog for `bot`; another bot's setup in progress ends. */
 export function openGitHubInstall(bot: BotRef & { name: string; github: unknown }): void {
+  setPendingGitHubAccess(null)
   if (record && record.bot.id === bot.id && record.bot.hostId === bot.hostId) {
     update({ surface: 'dialog', botName: bot.name })
     return
@@ -183,13 +186,15 @@ export function addGitHubAccount(bot: BotRef & { name: string; github: unknown }
 
 /** More GitHub access for a bot already on GitHub (Add org): the same sign-in, then GitHub's install
  *  page only if the login picked can't reach `workspace`, or none is named. `onOlderHost`: the host
- *  can't, so the setup closes for the install page alone. */
+ *  can't, so the setup closes for the install page alone. `destination`: the browser picked. */
 export function addGitHubAccess(
   bot: BotRef & { name: string; github: unknown },
   workspace: string | undefined,
-  onOlderHost: () => void
+  onOlderHost: () => void,
+  destination?: ConnectorBrowser
 ): void {
   signInToGitHub(bot, {
+    destination,
     addAccess: workspace && GITHUB_LOGIN_PATTERN.test(workspace) ? { workspace } : {},
     onOlderHost: () => {
       closeGitHubInstall()
@@ -200,7 +205,10 @@ export function addGitHubAccess(
 
 function signInToGitHub(
   bot: BotRef & { name: string; github: unknown },
-  options: Pick<Parameters<typeof startConnectorConnect>[2] & object, 'addAccess' | 'onOlderHost'>
+  options: Pick<
+    Parameters<typeof startConnectorConnect>[2] & object,
+    'addAccess' | 'onOlderHost' | 'destination'
+  >
 ): void {
   openGitHubInstall(bot)
   update({ turnedOn: bot.github !== null })
@@ -223,6 +231,7 @@ export function gitHubSetupOwner(bot: BotRef): string {
 }
 
 export function minimizeGitHubInstall(): void {
+  setPendingGitHubAccess(null)
   update({ surface: 'pill' })
 }
 
@@ -256,6 +265,7 @@ export function markGitHubTurnedOn(): void {
 
 /** Close, ✕ or Done: stops following GitHub and forgets the setup. */
 export function closeGitHubInstall(): void {
+  setPendingGitHubAccess(null)
   if (!record) {
     return
   }
@@ -330,6 +340,7 @@ export function resumeGitHubInstall(): void {
 
 /** Tests only: forget everything this module holds. */
 export function resetGitHubInstallForTests(): void {
+  setPendingGitHubAccess(null)
   endWait()
   record = null
   resumed = false

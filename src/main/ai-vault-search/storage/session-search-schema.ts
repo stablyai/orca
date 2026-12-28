@@ -2,7 +2,6 @@ import { removeTree } from '../../../shared/file-write/windows-transient-lock-re
 import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { openVersionedCacheDatabase } from '../../sqlite/versioned-cache-database'
-import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { MAX_TEXT_TASK_REQUEST_MESSAGES } from '../../ai-vault/parsing/text-task-request-sessions'
 import { hasCjk } from './session-search-cjk'
 import { PARTIAL_FILE_CURSOR } from './session-search-file-cursor'
@@ -13,7 +12,7 @@ import { TEXT_TASK_PROMPT_OPENINGS } from '../../../shared/text-generation/text-
 // Cache transcript content verbatim; outbound snippet policy belongs at the transport boundary.
 
 // Bump to discard and rebuild this transcript-derived cache.
-export const SESSION_SEARCH_SCHEMA_VERSION = 8
+export const SESSION_SEARCH_SCHEMA_VERSION = 9
 export const CJK_SEARCH_FILES_VERSION = 4
 
 // Keep paths and C++ intact; omit # so #123 also matches 123.
@@ -36,6 +35,7 @@ CREATE TABLE IF NOT EXISTS sessions(
   created_at TEXT,
   updated_at TEXT,
   message_count INTEGER NOT NULL DEFAULT 0,
+  subagent_source TEXT,
   resume_command TEXT NOT NULL,
   -- Chained digest of the first N messages; only uncapped digests identify a whole transcript.
   content_hash TEXT,
@@ -244,7 +244,7 @@ INSERT OR REPLACE INTO cjk_rebuild_sessions(id)
 DELETE FROM cjk_unchecked_messages;
 `
 
-// A v8 writer can run after a downgrade. Its insert leaves a ticket; current writers
+// A pre-CJK writer can run after a downgrade. Its insert leaves a ticket; current writers
 // clear theirs only after writing both the original text and its shadow.
 const CJK_SEARCH_REPAIR_SQL = `
 BEGIN IMMEDIATE;
@@ -299,31 +299,8 @@ export function openSessionSearchDatabase(path: string): SyncDatabase {
         PRAGMA analysis_limit = 400;
         PRAGMA optimize = 0x10002;
       `)
-      addSessionSearchPrefixHashColumn(db)
     }
   })
-}
-
-/** Version 8 indexes predate the column; check under the write lock only when missing. */
-export function addSessionSearchPrefixHashColumn(db: SyncDatabase): void {
-  const tableInfo = db.prepare('PRAGMA table_info(files)')
-  const hasColumn = (): boolean =>
-    tableInfo.all().some((column) => asRecord(column)?.name === 'prefix_hash')
-  if (hasColumn()) {
-    return
-  }
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    if (!hasColumn()) {
-      db.exec('ALTER TABLE files ADD COLUMN prefix_hash TEXT')
-    }
-    db.exec('COMMIT')
-  } catch (error) {
-    if (db.isTransaction) {
-      db.exec('ROLLBACK')
-    }
-    throw error
-  }
 }
 
 /** Async lock retries keep scanner/server deadlines responsive after all workers have retired. */

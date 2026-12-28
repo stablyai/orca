@@ -588,7 +588,7 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
         '/nul-user',
         '/zh.jsonl'
       ])
-      // A v8 rollback must still see all complete file cursors until the new rows commit.
+      // A same-schema rollback must still see all complete file cursors until the new rows commit.
       expect(db.prepare('SELECT path, byte_offset FROM files ORDER BY path').all()).toEqual([
         { path: '/en.jsonl', byte_offset: 100 },
         { path: '/ja.jsonl', byte_offset: 100 },
@@ -615,7 +615,7 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
       expect(db.prepare('SELECT DISTINCT byte_offset FROM files').all()).toEqual([
         { byte_offset: 250 }
       ])
-      // A downgraded writer still inserts plain v8 rows without clearing the repair marker.
+      // A downgraded writer still inserts rows without CJK shadows without clearing the repair marker.
       const legacy = db
         .prepare("INSERT INTO messages(session_row_id,role) VALUES (1,'user')")
         .run().lastInsertRowid

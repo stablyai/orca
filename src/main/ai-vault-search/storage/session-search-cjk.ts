@@ -1,4 +1,4 @@
-import { codePointWidthAt } from '../../../shared/text/surrogate-safe-text-slice'
+import { codePointWidthAt } from '#shared/text/surrogate-safe-text-slice'
 
 // CJK bigram + boundary-preserving shadow tokenization so unicode61 FTS5 matches substrings across Chinese, Japanese, and Korean.
 

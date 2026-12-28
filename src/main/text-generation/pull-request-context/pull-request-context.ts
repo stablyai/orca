@@ -1,8 +1,8 @@
-import type { PullRequestDraftContext } from '../../../shared/source-control/ai/generation/pull-request-generation'
-import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
-import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream-ref'
-import { isSafeReviewHeadFetchRemote } from '../../../shared/worktree/hosted-review/review-head-tracking-ref'
-import { ReviewDraftContextError } from '../../../shared/source-control/ai/generation/review-draft-context-error'
+import type { PullRequestDraftContext } from '#shared/source-control/ai/generation/pull-request-generation'
+import { fetchDespiteSubmoduleFailure } from '#shared/git/fetch/git-fetch-submodule-failure'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
+import { isSafeReviewHeadFetchRemote } from '#shared/worktree/hosted-review/review-head-tracking-ref'
+import { ReviewDraftContextError } from '#shared/source-control/ai/generation/review-draft-context-error'
 import {
   canQueryRemoteBaseRefs,
   getPullRequestRemoteRefState,
