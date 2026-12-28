@@ -17610,7 +17610,10 @@
             "generateCommitFailed": "Commit mesajı oluşturulamadı",
             "loadCommitsFailed": "Commit’ler yüklenemedi",
             "createPrIntentAutostashConflict": "Commit edilmemiş değişiklikleriniz güncellenen branch ile çakışıyor. Çakışmaları giderin, ardından PR Oluştur'u tekrar deneyin.",
-            "pullAutostashConflict": "Pull tamamlandı. Commit edilmemiş değişiklikleriniz temiz biçimde yeniden uygulanamadı; stash içinde saklandı."
+            "pullAutostashConflict": "Pull tamamlandı. Commit edilmemiş değişiklikleriniz temiz biçimde yeniden uygulanamadı; stash içinde saklandı.",
+            "compareUnavailableWith": "{{ref}} ile karşılaştırılamıyor",
+            "compareBaseNotFound": "{{ref}} bulunamadı",
+            "compareUnbornHead": "Bu branch'te henüz commit yok"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "Seçilen ajan başlatılamadı.",
@@ -25673,7 +25676,8 @@
       },
       "needsYou": {
         "tag": "Sizden işlem bekliyor",
-        "answered": "Yanıtlandı"
+        "answered": "Yanıtlandı",
+        "count": "Sizden işlem bekliyor · {{count}}"
       },
       "botFold": {
         "count": "{{count}} güncelleme",
@@ -33711,6 +33715,10 @@
       "toolCodexNoSignInPage": "Codex, {{name}} için bir oturum açma sayfası vermedi.",
       "toolClaudeSignInFailed": "Claude, {{name}} için oturum açmayı başlatamadı.",
       "toolClaudeNoSignInPage": "Claude, {{name}} için bir oturum açma sayfası açmadı.",
+      "toolsChanged": "Bu düzenleyici açıldıktan sonra araçlar değişti. Kaydetmeden önce düzenleyiciyi kapatıp yeniden açın.",
+      "mcpServerGone": "Bu MCP sunucusu artık bu ana makinede yok.",
+      "mcpServerNameTaken": "Bu ana makinede zaten {{name}} adlı bir MCP sunucusu var.",
+      "mcpServerStale": "Düzenleyici açıldıktan sonra bu MCP sunucusu değişti. Kaydetmeden önce yeniden açın.",
       "groupMessageIdReused": "Mesaj kimliği zaten kullanıldı.",
       "groupChangedBeforeSend": "Grup değişti. Göndermeden önce mevcut üyeleri gözden geçirin.",
       "groupEmptyBeforeSend": "Tüm botlar bu gruptan ayrıldı. Göndermeden önce bir bot ekleyin.",
@@ -34005,7 +34013,8 @@
         "noKeyring": "Bu bilgisayarda sistem anahtar zinciri yok, bu nedenle Orca burada bir oturum açma bilgisini kaydedemez.",
         "denied": "Erişime izin verilmedi.",
         "expired": "Oturum açmanın süresi doldu. Yeniden deneyin.",
-        "couldNotSignIn": "Oturum açılamadı. Yeniden deneyin."
+        "couldNotSignIn": "Oturum açılamadı. Yeniden deneyin.",
+        "forServer": "{{server}}: {{message}}"
       },
       "lostLogin": "Kayıtlı oturum açma bilgisi veya anahtar eksik"
     },
@@ -36805,7 +36814,7 @@
     "location": "Yeni ileti dizisi konumu…",
     "search": "Çalışma alanı ara…",
     "noMatch": "Eşleşen çalışma alanı yok",
-    "home": "Ana sayfa",
+    "home": "Proje yok",
     "currentLabel": "Geçerli",
     "noResume": "Bu terminal ajanı sürdürülebilecek bir konuşma sağlamadı.",
     "findOlder": "Tüm oturum geçmişi aransın mı?",
@@ -36814,8 +36823,8 @@
     "missing": "Bu konuşma oturum geçmişinde kullanılamıyor.",
     "unavailable": "Bu çalışma alanı kullanılamıyor. Başka bir çalışma alanı seçin.",
     "loading": "Ayarların yüklenmesini bekleyip tekrar deneyin.",
-    "host": "Bu sunucuda ana sayfa kullanılamıyor. İleti dizisini açık bir çalışma alanında başlatın.",
-    "homeError": "Ana sayfa açılamadı.",
+    "host": "Bu sunucuda projesiz ileti dizileri kullanılamıyor. İleti dizisini açık bir çalışma alanında başlatın.",
+    "homeError": "Projesiz ileti dizisi başlatılamadı.",
     "noAgent": "İleti dizisi başlatmak için Ayarlar’dan kullanılabilir bir varsayılan ajan seçin.",
     "moved": "Çalışma alanının sunucusu değişti. Tekrar deneyin.",
     "display": "İleti dizisi görünümü",
