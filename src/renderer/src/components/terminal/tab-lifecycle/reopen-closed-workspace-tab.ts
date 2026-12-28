@@ -46,7 +46,7 @@ export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void 
 
 export function reopenPickedClosedTab(worktreeId: string, tab: RecentlyClosedTab): void {
   if (tab.kind === 'chat') {
-    reopenPickedClosedChat(worktreeId, tab.closed)
+    reopenPickedClosedChat(worktreeId, tab.closed.sessionId)
     return
   }
   takeReopenTurn(() => {
@@ -55,12 +55,14 @@ export function reopenPickedClosedTab(worktreeId: string, tab: RecentlyClosedTab
 }
 
 /** Keeps the chat listed until it is back or gone. */
-function reopenPickedClosedChat(worktreeId: string, chat: ClosedChatTabSnapshot): void {
+function reopenPickedClosedChat(worktreeId: string, sessionId: string): void {
   takeReopenTurn(async () => {
     await pendingAsks(worktreeId, 'open')
-    // An earlier turn may have reopened it, and the user moved its tab since.
-    const listed = useAppStore.getState().recentlyClosedChatTabsByWorktree[worktreeId]
-    if (!listed?.some((entry) => entry.sessionId === chat.sessionId)) {
+    // Read now: it may have been reopened, or closed again from another place, since the pick.
+    const chat = useAppStore
+      .getState()
+      .recentlyClosedChatTabsByWorktree[worktreeId]?.find((entry) => entry.sessionId === sessionId)
+    if (!chat) {
       return
     }
     const { reopenClosedChatTab } = await import('./reopen-closed-chat-tab')
@@ -69,7 +71,7 @@ function reopenPickedClosedChat(worktreeId: string, chat: ClosedChatTabSnapshot)
       toast.error(structuredSessionOpenFeedbackText.gone())
     }
     if (outcome === 'gone' || outcome === 'opened') {
-      useAppStore.getState().dropClosedChatTab(worktreeId, chat.sessionId)
+      useAppStore.getState().dropClosedChatTab(worktreeId, sessionId)
     }
   })
 }
