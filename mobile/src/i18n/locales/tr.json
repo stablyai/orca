@@ -507,7 +507,8 @@
       "sendQueueHint": "Geçerli tur bittikten sonra çalışır",
       "sendSteerHint": "Ajanın şu anda yaptığı işe katılır",
       "promptSuggestionHint": "Öneriyi kabul etmek için sağa kaydırın",
-      "acceptPromptSuggestion": "Öneriyi kabul et"
+      "acceptPromptSuggestion": "Öneriyi kabul et",
+      "draftNotSaved": "Taslak kaydedilemedi. Uygulamayı kapatırsanız kaybolabilir."
     },
     "contextUsage": {
       "title": "Bağlam",
@@ -3102,6 +3103,7 @@
       "retry": "Paylaşmayı yeniden dene",
       "savingVideo": "Video kaydediliyor…",
       "saveVideoFailed": "Video kaydedilemedi",
+      "videoSaveUnconfirmed": "Videonun kaydedilip kaydedilmediği doğrulanamadı. Yeniden kaydetmeden önce galerinizi kontrol edin.",
       "videoTooLarge": "256 MB’tan büyük videolar telefona kaydedilemez",
       "videoHostOutdated": "Video kaydetmek için bu çalışma alanının çalıştığı yerde Orca’yı güncelleyin"
     },
