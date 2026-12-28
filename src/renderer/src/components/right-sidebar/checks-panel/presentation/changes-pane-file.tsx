@@ -22,21 +22,12 @@ export function ChangedFileIcon({ file }: { file: ChangedFile }): React.JSX.Elem
   )
 }
 
-export function ChangedFileStatus({
-  file,
-  className
-}: {
-  file: ChangedFile
-  className?: string
-}): React.JSX.Element {
+export function ChangedFileStatus({ file }: { file: ChangedFile }): React.JSX.Element {
   const { status } = asBranchEntry(file)
   const color = status === 'added' || status === 'deleted' ? STATUS_COLORS[status] : undefined
   return (
     <span
-      className={cn(
-        'w-4 shrink-0 text-center text-xs leading-5 font-semibold text-muted-foreground',
-        className
-      )}
+      className="w-4 shrink-0 text-center text-xs leading-5 font-semibold text-muted-foreground"
       style={{ color }}
     >
       {STATUS_LABELS[status]}
@@ -108,7 +99,6 @@ export const ChangesPaneFile = memo(function ChangesPaneFile({
   const name = basename(path)
   const title = oldPath && oldPath !== path ? `${oldPath} → ${path}` : path
   const viewed = githubFile ? isPRFileViewed(githubFile) : false
-  const hasViewedBox = Boolean(githubFile && onViewed)
   const Chevron = folded ? ChevronRight : ChevronDown
   return (
     <section id={id} className="border-b border-border">
@@ -159,15 +149,14 @@ export const ChangesPaneFile = memo(function ChangesPaneFile({
           <FolderHint path={path} />
         </span>
         <DiffLineCounts added={added} removed={removed} size="sm" />
-        {/* The narrowest pane keeps the name readable; the icon's color still tells the status. */}
-        <ChangedFileStatus file={file} className={cn(hasViewedBox && '@max-[240px]:hidden')} />
-        {hasViewedBox ? (
+        <ChangedFileStatus file={file} />
+        {githubFile && onViewed ? (
           <PRViewedCheckbox
             compact
             checked={viewed}
             pending={viewedPending}
             filePath={path}
-            onToggle={() => onViewed?.(path, !viewed)}
+            onToggle={() => onViewed(path, !viewed)}
           />
         ) : null}
       </div>

@@ -198,7 +198,7 @@ export function ChangesPane(props: ChangesPaneProps): React.JSX.Element {
     <section
       ref={setPane}
       aria-label={t('pullRequestSidebar.changes', 'Changes')}
-      className="@container flex h-full min-h-0 flex-col text-foreground"
+      className="flex h-full min-h-0 flex-col text-foreground"
       onKeyDownCapture={ignoreHeldKey}
     >
       {files && files.length > 0 ? (
