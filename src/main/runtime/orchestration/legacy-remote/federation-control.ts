@@ -251,7 +251,8 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         source: params.source,
         cursor: params.cursor,
         limit: params.limit,
-        prefetchedArchive: snapshot.archive
+        prefetchedArchive: snapshot.archive,
+        prefetchedStructuredIdentity: snapshot.structuredIdentity
       }
       let output = null
       if (resource && ['releasing', 'unknown', 'released'].includes(resource.release_state)) {

@@ -96,7 +96,8 @@ async function attachCheckoutIdentity(
       recordedInstanceId: resource.worktree_instance_id,
       recordedCreatedAt: resource.created_at,
       workspace
-    })
+    }),
+    ...(resource.worktree_instance_id ? { worktreeInstanceId: resource.worktree_instance_id } : {})
   }
 }
 

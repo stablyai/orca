@@ -11,6 +11,8 @@ import {
 import { readBotWorkerArchive } from './worker-archive-read'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { ORCHESTRATION_FEDERATION_CONTROL_METHODS } from '../../../../orchestration/legacy-remote/federation-control'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
+import { readFederationArchiveSnapshot } from '../../../../orchestration/db/archives/federation-archive-read-snapshot'
 import { openClosedWorkerTerminal } from '../../orchestration/worker/follow-up/closed-worker-terminal'
 import type { AgentSessionRecordReader } from '../../../../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 
@@ -20,6 +22,19 @@ const fixtures: WorkerReleaseFixture[] = []
 function setup() {
   const fixture = createWorkerReleaseFixture()
   fixtures.push(fixture)
+  const reader = orchestrationReader()
+  const originalRead = reader.read.bind(reader)
+  vi.spyOn(reader, 'read').mockImplementation(async (conn, read, args) => {
+    if (read === 'federationArchiveReadSnapshot') {
+      return readFederationArchiveSnapshot(
+        conn,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test forwards reader args matching federationArchiveReadSnapshot.
+        args as { dispatchId: string; callerFingerprint: string }
+      )
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: passthrough forwards the caller's original reader read/args pair.
+    return originalRead(conn, read as never, args as never)
+  })
   return fixture
 }
 

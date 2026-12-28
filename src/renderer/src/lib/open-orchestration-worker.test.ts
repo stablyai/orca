@@ -537,4 +537,55 @@ describe('openOrchestrationWorker read-only archive guard (#88729)', () => {
     expect(openOrchestrationDispatchMock).toHaveBeenCalledTimes(1)
     expect(previews).toHaveLength(0)
   })
+
+  it('follows a direct terminal answer from a paired Bot home when foreign alias matches pinned fingerprint', async () => {
+    const previews: BotWorkerArchiveModalRequest[] = []
+    useAppStore.setState({
+      runtimeEnvironments: [
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seeds only environment id, name, and peerFingerprint fields read by pinned resolver.
+        { id: 'env-bot-home', name: 'Bot Home', peerFingerprint: 'fp-bot-home' } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seeds only environment id, name, and peerFingerprint fields read by pinned resolver.
+        { id: 'env-exec-host', name: 'Exec Box', peerFingerprint: 'fp-exec-host' } as never
+      ]
+    })
+    callRuntimeRpcMock
+      .mockResolvedValueOnce({
+        location: {
+          kind: 'terminal',
+          handle: 'term-direct-foreign-alias',
+          environmentId: 'alias-known-only-to-bot-home',
+          peerFingerprint: 'fp-exec-host'
+        }
+      })
+      .mockResolvedValueOnce({ peerFingerprint: 'fp-local' })
+    focusTerminalMock.mockResolvedValue(true)
+
+    const opened = await openOrchestrationWorker(
+      {
+        dispatchId: 'disp-direct-alias',
+        title: 'Direct paired terminal',
+        worktreeId: 'repo::/remote/direct',
+        chatSessionId: null,
+        host: 'remote',
+        hostEnvironmentId: 'env-exec-host'
+      },
+      { kind: 'environment', environmentId: 'env-bot-home' },
+      undefined,
+      {
+        botId: 'bot-a',
+        isLive: true,
+        expectedHostId: 'runtime:env-exec-host',
+        openPreview: (request) => previews.push(request)
+      }
+    )
+
+    expect(opened).toBe(true)
+    expect(focusTerminalMock).toHaveBeenCalledWith(
+      'term-direct-foreign-alias',
+      'env-exec-host',
+      expect.objectContaining({ gone: expect.any(Function) }),
+      undefined
+    )
+    expect(previews).toHaveLength(0)
+  })
 })

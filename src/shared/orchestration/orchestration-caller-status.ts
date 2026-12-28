@@ -46,4 +46,6 @@ export type OrchestrationPartyLocationResult = {
   pairedServerFingerprint?: string
   /** Execution-host checkout identity verdict for the dispatch/worktree; avoids renderer clock guessing. */
   checkoutIdentity?: 'exact' | 'replaced' | 'gone' | 'ambiguous'
+  /** Durable execution-host worktree instanceId when recorded, forwarded to final reveal/resume checks. */
+  worktreeInstanceId?: string
 }

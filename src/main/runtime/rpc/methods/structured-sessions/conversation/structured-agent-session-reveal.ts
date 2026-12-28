@@ -108,6 +108,14 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         workspace = await ctx.runtime.parts.chats.prepareStructuredAgentSessionRevealWorkspace(
           record.location
         )
+        if (params.expectedWorktreeInstanceId) {
+          const shown = await ctx.runtime.parts.catalog
+            .showManagedTerminalWorkspace(`id:${revealed.workspaceId}`)
+            .catch(() => null)
+          if (!shown || shown.instanceId !== params.expectedWorktreeInstanceId) {
+            throw new StructuredWorkspaceUnavailable('obsolete')
+          }
+        }
         const location = JSON.stringify(record.location)
         const current = () => {
           const now = host.deps.store.getConversation(revealed.sessionId)

@@ -119,7 +119,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
       }
       const effects: FederationEffect[] = []
       let failedStage = createsWorktree ? 'worktree_create' : 'worktree_resolve'
-      let worktree
+      let worktree: { id: string; instanceId?: string } | undefined
       let terminalHandle = params.terminal
       let terminalCreation: RuntimeTerminalCreate | undefined
       let warning: string | undefined
@@ -202,6 +202,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           db,
           dispatchId: params.dispatchId,
           worktreeId: worktree.id,
+          worktreeInstanceId: worktree.instanceId ?? null,
           terminalHandle,
           terminalCreation,
           setup,
@@ -238,6 +239,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           db,
           dispatchId: params.dispatchId,
           worktreeId: worktree.id,
+          worktreeInstanceId: worktree.instanceId ?? null,
           terminalHandle,
           setup,
           effects,

@@ -85,6 +85,7 @@ export async function revealStructuredSession(target: {
   signal?: AbortSignal
   admissionSignal?: AbortSignal
   beforeSend?: () => void
+  expectedWorktreeInstanceId?: string
 }): Promise<StructuredSessionRevealOutcome> {
   const closeIntentCutoff = captureWebSessionCloseIntentSequence()
   const host =
@@ -123,7 +124,10 @@ export async function revealStructuredSession(target: {
       // A shared agent's host moves only the asking window, never its owner's.
       {
         sessionId: target.sessionId,
-        ...(answersAsTeammateDevice(host) && { navigation: 'caller' })
+        ...(answersAsTeammateDevice(host) && { navigation: 'caller' }),
+        ...(target.expectedWorktreeInstanceId
+          ? { expectedWorktreeInstanceId: target.expectedWorktreeInstanceId }
+          : {})
       },
       {
         timeoutMs: STRUCTURED_SESSION_RESTORE_TIMEOUT_MS,

@@ -12,6 +12,7 @@ import type {
   WorkerTerminalResourceRow
 } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { structuredWorkerAgent } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import type { StructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import type { WorkerOutputReference } from '../../../../../orchestration/workers/archives/worker-output-archive'
 import {
   createWorkerOutputSourceIdentity,
@@ -37,6 +38,7 @@ export type ReleasedWorkerReadArgs = {
   limit?: number
   /** Process evidence is separate from the fact that the worker was released. */
   liveness?: PtyLivenessVerdict['status']
+  prefetchedStructuredIdentity?: StructuredWorkerIdentity | null
 }
 
 /** Output a reference points at, whether a release row stored it or saved state derived it. */
@@ -135,7 +137,10 @@ async function readReleasedChatHistory(
   args: ReleasedWorkerReadArgs,
   reference: WorkerOutputReference
 ): Promise<OrchestrationWorkerReadResult> {
-  const identity = resolveStructuredWorkerForDispatch(args.db, args.dispatchId)
+  const identity =
+    args.prefetchedStructuredIdentity !== undefined
+      ? args.prefetchedStructuredIdentity
+      : resolveStructuredWorkerForDispatch(args.db, args.dispatchId)
   if (!identity) {
     throw outputUnavailable(args.dispatchId, 'its chat is no longer recorded')
   }

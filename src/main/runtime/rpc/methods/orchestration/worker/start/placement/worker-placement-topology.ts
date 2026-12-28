@@ -265,6 +265,7 @@ export function createWorkerTerminalBinder(args: {
     db: OrchestrationDb
     dispatchId: string
     worktreeId: string
+    worktreeInstanceId?: string | null
     terminalHandle: string
     setup: WorkerSetupReceipt
     effects: WorkerEffect[]
@@ -283,7 +284,8 @@ export function createWorkerTerminalBinder(args: {
   /** The process a reused terminal ran when this start took it; only that one may be bound. */
   reusedProcess?: AgentPromptExpectedBinding
 }): () => void {
-  const { db, dispatchId, worktreeId, terminalHandle, setup, effects } = args.setupStage
+  const { db, dispatchId, worktreeId, worktreeInstanceId, terminalHandle, setup, effects } =
+    args.setupStage
   let bound = false
   return () => {
     if (bound) {
@@ -300,6 +302,7 @@ export function createWorkerTerminalBinder(args: {
         handle: terminalHandle,
         ...(args.authority ?? requireWorkerAuthority(args.runtime, terminalHandle)),
         worktreeId,
+        worktreeInstanceId: worktreeInstanceId ?? null,
         effects,
         setupState: setup.state,
         // A reused terminal is taken as its brief is typed: a restart from here on may have cut that.

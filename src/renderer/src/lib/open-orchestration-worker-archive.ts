@@ -1,4 +1,6 @@
 import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
+import { defaultDeps } from '@/lib/agent-session/open/open-existing-structured-session'
+import { revealStructuredSession } from '@/lib/agent-session/open/structured-session-restore'
 import {
   activateAiVaultStructuredSession,
   structuredSessionOpenFeedback
@@ -114,19 +116,41 @@ function openStructuredChatWithFallback(args: {
   openTarget: RuntimeClientTarget
   retry: () => Promise<boolean>
   fallback: () => boolean
+  expectedWorktreeInstanceId?: string | null
   signal?: AbortSignal
 }): Promise<boolean> {
+  const feedback = {
+    ...structuredSessionOpenFeedback,
+    workspaceMissing: args.fallback,
+    terminalGone: args.fallback,
+    gone: args.fallback
+  }
+  const expectedInstanceId = args.expectedWorktreeInstanceId ?? undefined
+  const baseDeps = args.signal ? { ...defaultDeps, ...sessionOpenDeps(args.signal) } : defaultDeps
+  const deps =
+    expectedInstanceId && args.openTarget.kind === 'local'
+      ? {
+          ...baseDeps,
+          ...feedback,
+          reveal: (target: {
+            worktreeId: string
+            sessionId: string
+            target?: RuntimeClientTarget
+          }) =>
+            revealStructuredSession({
+              ...target,
+              expectedWorktreeInstanceId: expectedInstanceId
+            })
+        }
+      : args.signal
+        ? { ...baseDeps, ...feedback }
+        : undefined
   return activateAiVaultStructuredSession(
     { structuredSession: { workspaceId: args.workspaceId, sessionId: args.sessionId } },
     {
-      ...(args.signal ? { deps: sessionOpenDeps(args.signal) } : {}),
+      ...(deps ? { deps } : {}),
       retry: args.retry,
-      feedback: {
-        ...structuredSessionOpenFeedback,
-        workspaceMissing: args.fallback,
-        terminalGone: args.fallback,
-        gone: args.fallback
-      }
+      feedback
     },
     args.openTarget
   )
@@ -195,17 +219,41 @@ async function resolvePinnedRedirectTarget(args: {
   return matched ? { kind: 'environment', environmentId: matched.id } : null
 }
 
-function pinnedEnvironmentForFingerprint(
-  environmentId: string,
-  peerFingerprint: string | undefined
-): string | null {
-  if (!peerFingerprint) {
-    return null
+async function focusLocatedTerminal(args: {
+  location: { handle: string; environmentId?: string; peerFingerprint?: string }
+  originTarget: RuntimeClientTarget
+  title: string
+  inferredHostId: ExecutionHostId | null
+  openPreview: (inferredHostId?: ExecutionHostId | null) => boolean
+  signal?: AbortSignal
+}): Promise<boolean> {
+  const { location, originTarget } = args
+  let targetEnvId: string | null
+  if (location.environmentId) {
+    const resolved = await resolvePinnedRedirectTarget({
+      originTarget,
+      pairedEnvId: location.environmentId,
+      pairedServerFingerprint: location.peerFingerprint
+    })
+    if (args.signal?.aborted) {
+      return false
+    }
+    if (!resolved) {
+      return args.openPreview(args.inferredHostId)
+    }
+    targetEnvId = resolved.kind === 'environment' ? resolved.environmentId : null
+  } else {
+    targetEnvId = originTarget.kind === 'environment' ? originTarget.environmentId : null
   }
-  const matched = (useAppStore.getState().runtimeEnvironments ?? []).find(
-    (candidate) => candidate.id === environmentId && candidate.peerFingerprint === peerFingerprint
+  return focusTerminal(
+    location.handle,
+    targetEnvId,
+    {
+      gone: () => args.openPreview(args.inferredHostId),
+      lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, args.title)
+    },
+    args.signal
   )
-  return matched ? matched.id : null
 }
 
 async function openPairedServerRedirect(args: {
@@ -253,26 +301,14 @@ async function openPairedServerRedirect(args: {
     return false
   }
   if (redirected.location?.kind === 'terminal') {
-    const targetEnvId = redirected.location.environmentId
-      ? pinnedEnvironmentForFingerprint(
-          redirected.location.environmentId,
-          redirected.location.peerFingerprint
-        )
-      : resolvedTarget.kind === 'environment'
-        ? resolvedTarget.environmentId
-        : null
-    if (redirected.location.environmentId && !targetEnvId) {
-      return openPreview(args.inferredHostId)
-    }
-    return focusTerminal(
-      redirected.location.handle,
-      targetEnvId,
-      {
-        gone: () => openPreview(args.inferredHostId),
-        lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, worker.title)
-      },
-      args.signal
-    )
+    return focusLocatedTerminal({
+      location: redirected.location,
+      originTarget: resolvedTarget,
+      title: worker.title,
+      inferredHostId: args.inferredHostId,
+      openPreview,
+      signal: args.signal
+    })
   }
   if (redirected.location?.kind === 'chat') {
     const chatVerdict = resolveLocalChatVerdict({
@@ -287,6 +323,8 @@ async function openPairedServerRedirect(args: {
         openTarget: resolvedTarget,
         retry: args.retry,
         fallback: () => openPreview(args.inferredHostId),
+        expectedWorktreeInstanceId:
+          redirected.worktreeInstanceId ?? archivedPreview.worktreeInstanceId,
         signal: args.signal
       })
     }
@@ -359,26 +397,14 @@ export async function openOrchestrationWorkerWithArchivePreview(args: {
       ? LOCAL_EXECUTION_HOST_ID
       : null
   if (located.location?.kind === 'terminal') {
-    const envId = located.location.environmentId
-      ? pinnedEnvironmentForFingerprint(
-          located.location.environmentId,
-          located.location.peerFingerprint
-        )
-      : target.kind === 'environment'
-        ? target.environmentId
-        : null
-    if (located.location.environmentId && !envId) {
-      return openPreview(inferredHostId)
-    }
-    return focusTerminal(
-      located.location.handle,
-      envId,
-      {
-        gone: () => openPreview(inferredHostId),
-        lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, worker.title)
-      },
+    return focusLocatedTerminal({
+      location: located.location,
+      originTarget: target,
+      title: worker.title,
+      inferredHostId,
+      openPreview,
       signal
-    )
+    })
   }
   if (located.location?.kind === 'chat') {
     const chatVerdict = resolveLocalChatVerdict({
@@ -395,6 +421,7 @@ export async function openOrchestrationWorkerWithArchivePreview(args: {
       openTarget: target,
       retry: args.retry,
       fallback: () => openPreview(inferredHostId),
+      expectedWorktreeInstanceId: located.worktreeInstanceId ?? archivedPreview.worktreeInstanceId,
       signal
     })
   }

@@ -47,7 +47,8 @@ export const CommandsParams = lazyZodSchema(() =>
 export const RevealParams = lazyZodSchema(() =>
   OptionsParams.extend({
     botLinkTarget: BotLinkOpenTargetSchema.optional(),
-    navigation: z.literal('caller').optional()
+    navigation: z.literal('caller').optional(),
+    expectedWorktreeInstanceId: z.string().min(1).max(256).optional()
   }).strict()
 )
 

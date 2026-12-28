@@ -26,6 +26,7 @@ import {
   decodeWorkerOutputCursor,
   encodeWorkerOutputCursor
 } from '../../../../../orchestration/workers/transcripts/worker-output-cursor'
+import type { StructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import type { WorkerStructuredJournalArchive } from '../../../../../orchestration/workers/archives/structured-worker-journal-archive'
 import { readArchivedStructuredJournal } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 
@@ -99,6 +100,7 @@ export async function readArchivedWorkerOutput(args: {
   /** Process evidence is separate from the fact that output was archived. */
   liveness?: PtyLivenessVerdict['status']
   prefetchedArchive?: WorkerTerminalArchiveRow | null
+  prefetchedStructuredIdentity?: StructuredWorkerIdentity | null
 }): Promise<OrchestrationWorkerReadResult> {
   const archive =
     args.prefetchedArchive !== undefined

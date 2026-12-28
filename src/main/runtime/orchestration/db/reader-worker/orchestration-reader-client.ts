@@ -34,7 +34,6 @@ import {
 import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
-import { readFederationArchiveSnapshot } from '../archives/federation-archive-read-snapshot'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReadName,
@@ -105,8 +104,9 @@ const IN_PLACE: {
   automationRunsDailyOutcomes: () => {
     throw new Error('automationRunsDailyOutcomes must run on the reader worker thread')
   },
-  federationArchiveReadSnapshot: (connection, args) =>
-    readFederationArchiveSnapshot(connection, args)
+  federationArchiveReadSnapshot: () => {
+    throw new Error('federationArchiveReadSnapshot must run on the reader worker thread')
+  }
 }
 
 /** The file a connection reads; empty for an in-memory database. */

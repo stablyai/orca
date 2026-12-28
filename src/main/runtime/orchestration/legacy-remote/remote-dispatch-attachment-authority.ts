@@ -10,6 +10,7 @@ export class RemoteAttachmentAuthorityStore extends OrchestrationStore {
     paneKey: string
     processIncarnation: string
     worktreeId: string
+    worktreeInstanceId?: string | null
     terminalHandle: string
     setupState: string
     effects: unknown[]
@@ -115,6 +116,7 @@ export class RemoteAttachmentAuthorityStore extends OrchestrationStore {
             this.orchestration.workerTerminals.createWorkerTerminalResourceStatement({
               dispatchId: params.dispatchId,
               worktreeId: params.worktreeId,
+              worktreeInstanceId: params.worktreeInstanceId ?? null,
               terminalHandle: params.terminalHandle,
               paneKey: params.paneKey,
               processIncarnation: params.processIncarnation,
@@ -159,6 +161,7 @@ export class RemoteAttachmentAuthorityStore extends OrchestrationStore {
     paneKey: string
     processIncarnation: string
     worktreeId: string
+    worktreeInstanceId?: string | null
     hostScope?: string | null
   }): void {
     this.db.exec('BEGIN IMMEDIATE')
@@ -176,6 +179,7 @@ export class RemoteAttachmentAuthorityStore extends OrchestrationStore {
         this.orchestration.workerTerminals.createWorkerTerminalResourceStatement({
           dispatchId: params.dispatchId,
           worktreeId: params.worktreeId,
+          worktreeInstanceId: params.worktreeInstanceId ?? null,
           terminalHandle: params.handle,
           paneKey: params.paneKey,
           processIncarnation: params.processIncarnation,

@@ -15,7 +15,10 @@ import {
   WORKER_TERMINAL_RESOURCE_COLUMN_LIST
 } from '../row-column-lists'
 import { sessionIdFromStructuredWorkerIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
+import type { StructuredWorkerIdentity } from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { chatAssigneeSessionId } from '../../workers/lifecycle/chat-assignee'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
+import { parseWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 
 export type FederationArchiveReadSnapshot =
   | { kind: 'not_found' }
@@ -33,6 +36,7 @@ export type FederationArchiveReadSnapshot =
       archive: WorkerTerminalArchiveRow | null
       neverStartedWithoutOutput: boolean
       candidateSessionIds: string[]
+      structuredIdentity: StructuredWorkerIdentity | null
     }
 
 function addCandidate(out: Set<string>, sessionId: string | null | undefined): void {
@@ -54,6 +58,49 @@ function readArchiveRow(
     )
     .get(dispatchId) as WorkerTerminalArchiveRow | undefined
   return row ?? null
+}
+
+function readStructuredIdentityForHandle(
+  db: OrchestrationDbConnection['db'],
+  handle: string | null | undefined,
+  preloadedResource: WorkerTerminalResourceRow | null
+): StructuredWorkerIdentity | null {
+  if (!handle || !isStructuredWorkerHandle(handle)) {
+    return null
+  }
+  const row =
+    preloadedResource?.terminal_handle === handle
+      ? preloadedResource
+      : (() => {
+          const found = db
+            .prepare(
+              `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST}
+                 FROM worker_terminal_resources
+                WHERE terminal_handle = ?
+                ORDER BY rowid DESC
+                LIMIT 1`
+            )
+            .get(handle)
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column list matches WorkerTerminalResourceRow.
+          return (found as WorkerTerminalResourceRow | undefined) ?? null
+        })()
+  if (!row?.pane_key || !row.process_incarnation || !row.worktree_id) {
+    return null
+  }
+  const sessionId = sessionIdFromStructuredWorkerIncarnation(row.process_incarnation)
+  const hostScope = parseWorkerTerminalHostScope(row.host_scope)
+  if (!sessionId || !hostScope || hostScope.kind !== 'local') {
+    return null
+  }
+  return {
+    handle: row.terminal_handle,
+    sessionId,
+    agent: null,
+    paneKey: row.pane_key,
+    processIncarnation: row.process_incarnation,
+    worktreeId: row.worktree_id,
+    hostScope
+  }
 }
 
 function addResourceCandidates(
@@ -188,6 +235,7 @@ export function readFederationArchiveSnapshot(
   addCandidate(candidates, chatAssigneeSessionId(dispatch.assignee_handle ?? null))
   addCandidate(candidates, sessionIdFromStructuredWorkerIncarnation(dispatch.process_incarnation))
   addResourceCandidates(candidates, db, worker, dispatch, resource)
+  const structuredHandle = worker?.agent_terminal_handle ?? dispatch.assignee_handle
   return {
     kind: 'peer_dispatch',
     dispatch,
@@ -195,6 +243,7 @@ export function readFederationArchiveSnapshot(
     resource,
     archive: readArchiveRow(db, args.dispatchId),
     neverStartedWithoutOutput: failedStartWithoutOutput(db, worker, dispatch),
-    candidateSessionIds: [...candidates]
+    candidateSessionIds: [...candidates],
+    structuredIdentity: readStructuredIdentityForHandle(db, structuredHandle, resource)
   }
 }
