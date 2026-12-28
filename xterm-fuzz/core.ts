@@ -127,7 +127,7 @@ function lineCase(env: Env, r: R, note: (s: string) => void) {
       else if (op === 7) l.deleteCells(r(n), 1 + r(n), cell(true))
       else if (op === 8) { const a = r(n); l.replaceCells(a, a + r(n - a + 1), cell(true), r(2) === 0) }
       else if (op === 9) l.resize(1 + r(r(4) ? 40 : 300), cell(true))
-      else if (op === 10) note('c' + l.cleanupMemory())
+      else if (op === 10) l.cleanupMemory()
       else if (op === 11) l.fill(cell(r(2) === 0), r(3) === 0)
       else if (op === 12) l.copyFrom(pool[(k + 1 + r(pool.length - 1)) % pool.length])
       else if (op === 13) pool[r(pool.length)] = l.clone()

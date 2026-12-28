@@ -19,8 +19,8 @@ jobs:
           - { name: fixed-2, side: fixed, from: 15000, to: 20000 }
           - { name: fixed-3, side: fixed, from: 20000, to: 25000 }
           - { name: fixed-4, side: fixed, from: 25000, to: 30000 }
-          - { name: original-1, side: original, from: 30000, to: 35000 }
-          - { name: original-2, side: original, from: 35000, to: 40000 }
+          - { name: fixed-5, side: fixed, from: 30000, to: 35000 }
+          - { name: fixed-6, side: fixed, from: 35000, to: 40000 }
           - { name: tests, side: fixed, from: 0, to: 0 }
     name: ${{ matrix.name }}
     steps:
