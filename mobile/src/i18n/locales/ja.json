@@ -1582,7 +1582,7 @@
       "meta_other": "直近 {{count}} 回の見回りに失敗しました"
     },
     "sharedHeld": {
-      "waiting": "{{owner}} さんのコンピューターの接続を待っています",
+      "waiting": "{{owner}} さんのコンピュータの接続待ち",
       "notSent": "未送信",
       "notHeld": "再送信できませんでした",
       "waitingShort": "待機中",
