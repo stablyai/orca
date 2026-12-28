@@ -450,10 +450,12 @@ export function selectImportedFallbackProject(
     return jsFile ? isJs : !isJs
   })
   const pool = preferred.length > 0 ? preferred : deepest
-  const withAliases = pool.filter(
-    (project) =>
-      (project.rules.length > 0 || project.hasExplicitBaseUrl) &&
-      hasSupportedExtension(normalized, isJsEnabled(project.scope))
-  )
-  return withAliases.length === 1 ? withAliases[0] : undefined
+  if (pool.length !== 1) {
+    return undefined
+  }
+  const [candidate] = pool
+  return (candidate.rules.length > 0 || candidate.hasExplicitBaseUrl) &&
+    hasSupportedExtension(normalized, isJsEnabled(candidate.scope))
+    ? candidate
+    : undefined
 }

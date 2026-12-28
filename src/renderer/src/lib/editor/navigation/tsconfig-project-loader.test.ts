@@ -732,6 +732,25 @@ describe('tsconfig project loader invariants', () => {
       p in ambigFiles ? { content: ambigFiles[p] } : null
     )
     expect(buildTsconfigAliasCandidates('@/x', ambig, 'src/shared.ts')).toEqual([])
+
+    clearTsconfigPathsCache()
+    const competingFiles: Record<string, string> = {
+      '/competing/tsconfig.json': `{
+        "files": [],
+        "references": [{ "path": "./tsconfig.a.json" }, { "path": "./tsconfig.b.json" }]
+      }`,
+      '/competing/tsconfig.a.json': `{
+        "files": ["src/a.ts"],
+        "compilerOptions": { "baseUrl": "./a" }
+      }`,
+      '/competing/tsconfig.b.json': `{
+        "files": ["src/b.ts"]
+      }`
+    }
+    const competing = await loadWorktreeTsconfigPaths('/competing', async (p) =>
+      p in competingFiles ? { content: competingFiles[p] } : null
+    )
+    expect(buildTsconfigAliasCandidates('pkg', competing, 'src/helper.ts')).toEqual([])
   })
 
   it('folds ownership case for Windows roots while preserving POSIX and WSL case sensitivity', async () => {
