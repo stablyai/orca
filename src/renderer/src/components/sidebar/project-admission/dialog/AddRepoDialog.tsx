@@ -24,6 +24,7 @@ import { useAddRepoEntryStepState, useApplyEntryRequest } from './use-add-repo-e
 import { useAddRepoWindowsDriveRefusal } from '../host-selection/use-add-repo-windows-drive-refusal'
 import { useAddRepoWslHostOffer } from '../host-selection/use-add-repo-wsl-host-offer'
 import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
+import { usePickedFolderHostSelection } from '../host-selection/use-picked-folder-host-selection'
 import { appStoreActions } from '@/store/actions'
 
 export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps) {
@@ -157,6 +158,11 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
   })
 
   const suppressStartStep = modalPaths.entryRequest?.kind === 'picked-local-paths'
+  const selectorHostSelection = usePickedFolderHostSelection(
+    hostSelection,
+    hosted ? modalPaths.entryRequest : null,
+    closeModal
+  )
   const wslHostOffer = useAddRepoWslHostOffer(isOpen, hostSelection, modalPaths.droppedHostPath)
   const { handleBrowse, resetLocalFolderFlow, handleAddLocalPath } = useAddRepoLocalFolderFlow({
     isOpen,
@@ -343,7 +349,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         isCreating={createRepo.isCreating}
         hostSelector={
           <AddRepoHostSelectorSlot
-            hostSelection={hostSelection}
+            hostSelection={selectorHostSelection}
             onManageHosts={handleManageHosts}
           />
         }
