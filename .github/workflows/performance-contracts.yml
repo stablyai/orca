@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare the Electron check with package code generation removed
+run-name: Compare Android checks on independent runners and verify cleanup
 on:
   workflow_dispatch:
 
@@ -7,11 +7,11 @@ permissions:
   contents: read
 
 jobs:
-  compare:
+  android:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Electron imports on one runner
+    name: Android wrapper lifecycle with simulated SDK tools
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 12
+    timeout-minutes: 10
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       GOMAXPROCS: '2'
@@ -25,230 +25,330 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 672a050a8d415d7e7f9cceec4b3316289dda9bb0
-          fetch-depth: 3
-      - uses: ./.github/actions/install-node-dependencies
+          ref: 532b2c5f75a8fc8bcf615d81408d2ad7ddf0951e
+      - uses: actions/setup-node@v6
         with:
-          cache-pnpm-store: 'false'
-          native-runtime: none
           node-version: '24'
-      - name: Measure CI and warm scans and compare imports in Node and Bun
+          package-manager-cache: false
+      - uses: ./.github/actions/setup-pnpm
+        with:
+          package-json-file: mobile/package.json
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Verify instance identity, command status and cleanup failures without a guest
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 672a050a8d415d7e7f9cceec4b3316289dda9bb0
-          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          export RUNDIR="$RUNNER_TEMP/check-runner"
+          test "$(git rev-parse HEAD)" = 532b2c5f75a8fc8bcf615d81408d2ad7ddf0951e
+          export TMPDIR="$RUNNER_TEMP"
+          export RUNDIR="$RUNNER_TEMP/probes"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/meter.py" <<'PROBE'
-          import json, os, resource, subprocess, sys, time
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          cat > "$RUNDIR/probe21.py" <<'PROBE'
+          import os,subprocess as sp,time,signal,sys,tempfile
           from pathlib import Path
-          def tree_pss(pid):
-              result=0
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024
-
-          import ctypes
-          # Capture esbuild CPU even if the client exits before its service is reaped.
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          peak=0;syscr=0
-          t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              peak=max(peak,tree_pss(proc.pid))
-              try:
-                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
-              except (OSError,IndexError,ValueError):pass
-              time.sleep(.024)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
-          print(row,flush=True)
-          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
-          PROBE
-          cat > "$RUNDIR/report.py" <<'PROBE'
-          import json,os
-          from statistics import mean
+          mobile=Path.cwd()/'mobile'
+          assert (mobile/'scripts/android-check.mjs').is_file()
+          command=['node','--import','tsx','--conditions=orca-source','scripts/android-check.mjs']
+          if 'pnpm' in sys.argv: command=['pnpm','android:check']
+          with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'],prefix='sdk spaces ') as home:
+           sdk=Path(home)
+           def write(file,code):
+            file=sdk/file
+            file.parent.mkdir(exist_ok=True,parents=True)
+            file.write_text('#!'+sys.executable+'\n'+"""
+          import os,socket,sys,time,signal
           from pathlib import Path
-          rows=[json.loads(s) for s in (Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()]
-          lines=['### Electron import check on one Linux machine','','| Mode | Runs | Wall s | CPU s | Process RSS MiB | Tree peak MiB | Read calls |','|---|---:|---:|---:|---:|---:|---:|']
-          for mode in ['ci','warm']:
-           for v in ['before','after']:
-            subset=[r for r in rows if r['label']==v and r['kind']==mode]
-            assert len(subset)==(3 if mode=='warm' else 2)
-            t,cpu,rss,pss,reads=[mean(r[k] for r in subset) for k in ('wall','cpu','rss','pss','reads')]
-            lines.append(f'| {v} {mode} | {len(subset)} | {t:.3f} | {cpu:.3f} | {rss:.1f} | {pss:.1f} | {reads:.0f} |')
-          lines+=['','Same two CPUs with the repo Bun. Compared in before, after, after, before order with an additional before/after warm pair. The warm runs use the developer cache. The graphs, package metadata, external edges, diagnostic output and Node/Bun examples matched in both versions. Read calls are sampled from the command’s Linux syscr counter. Tree peak samples proportional anonymous memory, shared memory and swap. CPU includes children.','']
-          report='\n'.join(lines)
-          print(report)
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(report+'\n')
+          mode=os.environ['PROBE_MODE']
+          root=Path(os.environ['ANDROID_HOME'])
+          args=sys.argv[1:]
+          def mark(name): (root/name).write_text(str(os.getpid()))
+          """+code)
+            file.chmod(0o700)
+           write('emulator/emulator',"""
+          assert all(x in args for x in ['-no-window','-no-audio','-no-snapshot','-no-metrics','-read-only','-idle-grpc-timeout'])
+          assert '-cores' not in args and '-memory' not in args
+          assert args[args.index('-avd')+1]=='Fake AVD'
+          assert not os.read(0,1024)
+          from uuid import UUID
+          id=args[args.index('-id')+1]
+          assert str(UUID(id,version=4))==id
+          (root/'owned').write_text(id)
+          mark('vm')
+          if mode=='early':sys.exit(0)
+          if mode=='no-report':time.sleep(21)
+          port=int(args[args.index('-report-console')+1].split(':')[-1])
+          for report in [b'not a serial',b'99891',b'5570']:
+           with socket.create_connection(('127.0.0.1',port),timeout=3) as c:
+            c.sendall(report[:2]);c.sendall(report[2:])
+          if mode=='early-boot':time.sleep(.24);sys.exit(0)
+          if mode=='early-check':
+           for _ in range(100):
+            if (root/'check').exists():break
+            time.sleep(.02)
+           sys.exit(17)
+          if mode in ('stuck','repeat'):signal.signal(signal.SIGTERM, signal.SIG_IGN)
+          time.sleep(22)
+          """)
+           write('platform-tools/adb',"""
+          if args[:2]==['-s','emulator-5570']:
+           if args[2:] == ['wait-for-device','emu','avd','id']:
+            mark('name')
+            print('33333333-2222-4111-8111-333333333333' if mode=='wrong-device' else (root/'owned').read_text())
+            print('OK')
+           else:
+            assert args[2]=='shell' and 'sys.boot_completed' in args[3]
+            mark('boot')
+            if mode in ('early-boot','no-boot'):time.sleep(17)
+            if mode=='boot-failure':sys.exit(12)
+            mark('ready')
+          else:
+           assert os.environ['ANDROID_SERIAL']=='emulator-5570'
+           assert (root/'ready').exists()
+           if mode=='batch':
+            assert args[:2]==['shell','-n']
+            with (root/'batch').open('a') as output:print(' '.join(args),file=output)
+           else:
+            assert args==['shell','--help','path with spaces','x && exit 7','$HOME','--','-h'],args
+           if mode=='grandchild':signal.signal(signal.SIGTERM,signal.SIG_IGN)
+           mark('check')
+           if mode=='nonzero':sys.exit(47)
+           if mode in ('cancel','check-timeout','early-check','tree','repeat','grandchild'):time.sleep(17)
+          """)
+           modes=['success','nonzero','absent-check','empty','early','wrong-device','boot-failure','early-boot','early-check','no-report','no-boot','check-timeout','cancel','batch','stuck','tree','unverified','repeat','grandchild','hung','missing-vm']
+           if 'pnpm' in sys.argv:modes=['success','nonzero','batch']
+           if 'isolated' in sys.argv:modes=['hung']
+           for mode in modes:
+            for name in ['vm','boot','name','ready','check','batch']:(sdk/name).unlink(missing_ok=True)
+            check=['adb','shell','--help','path with spaces','x && exit 7','$HOME','--','-h']
+            stdin=''
+            if mode=='empty':check=[]
+            if mode=='absent-check':check=['absent-fake-8862']
+            if mode=='missing-vm':(sdk/'emulator/emulator').unlink()
+            if mode=='batch':
+             check=['sh','-eu']
+             stdin='adb shell -n getprop ro.build.version.sdk\nadb shell -n wm size\n'
+            if mode in ('tree','grandchild'):check=['sh','-c','"$@"; echo check-finished','probe',*check]
+            seconds=2 if mode in ('no-boot','no-report','check-timeout','grandchild') else 8
+            env={**os.environ,'ANDROID_HOME':home,'PATH':str(sdk/'platform-tools')+os.pathsep+os.environ['PATH'],'ANDROID_SERIAL':'someone-else','PROBE_MODE':mode}
+            start=time.monotonic()
+            actual=command if mode not in ('unverified','hung') else ['node','--import',Path(__file__).with_name('missing-confirmation.mjs' if mode=='unverified' else 'hung-proof.mjs').as_uri(),*command[1:]]
+            p=sp.Popen([*actual,'Fake AVD','--seconds',str(seconds),'--',*check],cwd=mobile,stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,env=env)
+            try:
+             if mode in ('cancel','tree','repeat'):
+              while not (sdk/'check').exists() and time.monotonic()-start<5 and p.poll() is None:time.sleep(.02)
+              assert (sdk/'check').exists()
+              if mode=='repeat':
+               p.send_signal(signal.SIGINT);time.sleep(.22);p.send_signal(signal.SIGINT)
+              else:p.send_signal(signal.SIGTERM)
+             out=p.communicate(input=stdin,timeout=42 if mode=='hung' else 14)[0]
+             expected={'success':0,'nonzero':47,'batch':0,'stuck':0}.get(mode,1)
+             assert p.returncode==expected,(mode,p.returncode,out[-420:])
+             assert (sdk/'check').exists()==(mode in ('success','nonzero','early-check','check-timeout','cancel','batch','tree','stuck','unverified','repeat','grandchild','hung')),(mode,out[-420:])
+             if mode=='hung':assert 'Could not confirm shutdown. A child may still be running.' in out, out[-220:]
+             if mode=='unverified':assert 'Could not confirm shutdown of' in out, out[-220:]
+             if mode=='wrong-device':assert not (sdk/'boot').exists() and 'does not match the emulator' in out
+             if mode=='batch':assert (sdk/'batch').read_text()==stdin.replace('adb ','')
+             if mode=='empty':assert not (sdk/'vm').exists()
+             alive=[]
+             for name in ('vm','name','boot','check'):
+              if not (sdk/name).exists():continue
+              pid=int((sdk/name).read_text())
+              try:os.kill(pid,0)
+              except ProcessLookupError:continue
+              if Path('/proc',str(pid),'status').exists() and 'Z (zombie)' in Path('/proc',str(pid),'status').read_text():continue
+              alive.append(name)
+             assert not alive,(mode,alive,out[-260:])
+             print('PASS lifecycle',mode,p.returncode,round(time.monotonic()-start,2),'s',flush=True)
+            finally:
+             if p.poll() is None:p.terminate();p.wait(timeout=12)
           PROBE
-          cat > "$RUNDIR/edge.mjs" <<'PROBE'
-          import {resolve,join,relative} from 'node:path'
-          import {mkdtempSync,rmSync,writeFileSync,mkdirSync} from 'node:fs'
-          import {pathToFileURL} from 'node:url'
-          import {strict as assert} from 'node:assert'
-          const dir='config/scripts/static-analysis/process-boundaries/'
-          const {collectElectronImporters}=await import(pathToFileURL(resolve(dir+'check-runtime-electron-ratchet.mjs')).href)
-          const root=mkdtempSync(resolve('out/verify-import-boundary-'))
-          const files={
-           'entry.ts':"import './st';export {ok} from './parent';import './t'; import './unused'; import './native.cjs';import './sub/e'; import './resolve';import './dead'; import './absent';",
-           'st.ts':"export { app } from 'electron'",
-           't.ts':"import type { BrowserWindow } from 'electron'; export type T=BrowserWindow",
-           'unused.ts':"import { BrowserWindow } from 'electron'; export const count = 4",
-           'sub/tsconfig.json':'{}',
-           'sub/e.ts':"export const load=() => import('electron/renderer')",
-           'parent.ts':"export const ok=()=>import('./deep')",
-           'deep.ts':"import { BrowserWindow } from 'electron/main';export function create(){return BrowserWindow}",
-           'native.cjs':"module.exports = require('electron')",
-           'resolve.ts':"export const x = require.resolve('electron')",
-           'dead.ts':"if(false)require('electron')"
-          }
-          try{
-           for(const [file,source] of Object.entries(files)){
-            const p=join(root,file)
-            mkdirSync(resolve(p,'..'),{recursive:true})
-            writeFileSync(p,source)
-           }
-           const read = async()=> (await collectElectronImporters([join(root,'entry.ts')])).map(f=>relative(root,f))
-           await assert.rejects(read,/absent|resolve|not found/i)
-           writeFileSync(join(root,'absent.ts'),"export const ok=true")
-           const first=await read()
-           assert.deepEqual(first,['deep.ts','native.cjs','resolve.ts','st.ts','sub/e.ts','unused.ts'])
-           writeFileSync(join(root,'st.ts'),"export const app=0;")
-           writeFileSync(join(root,'t.ts'),"export function app(){return require('electron')}")
-           const second=await read()
-           assert.deepEqual(second,['deep.ts','native.cjs','resolve.ts','sub/e.ts','t.ts','unused.ts'])
-           console.log('PASS scanned source and esbuild fallback',JSON.stringify([first,second]))
-          }finally{rmSync(root,{recursive:true,force:true})}
+          cat > "$RUNDIR/missing-confirmation.mjs" <<'PROBE'
+          import { registerHooks } from 'node:module'
+          registerHooks({
+            resolve(specifier, context, next) {
+              if (specifier !== '@orca/process-host') return next(specifier,context)
+              const {url} = next(specifier,context)
+              const code = 'import {runProcess as real} from '+JSON.stringify(url)+';'+
+                'export function runProcess(spec){ if(spec.program.endsWith("/emulator") || spec.program.endsWith("\\\\emulator.exe")){ delete spec.onTreeTerminationVerified; } return real(spec) }'
+              return {shortCircuit:true,url:'data:text/javascript,'+encodeURIComponent(code)}
+            }
+          })
           PROBE
-          cat > "$RUNDIR/graph.mjs" <<'PROBE'
-          import {relative,resolve} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import {createHash} from 'node:crypto'
-          const root=process.cwd(),dir='config/scripts/static-analysis/process-boundaries/'
-          const load=(file)=>import(pathToFileURL(resolve(dir+file)).href)
-          const {defaultEntryPoints}=await load('check-runtime-electron-ratchet.mjs')
-          const {collectImportGraph}=await load('main-blocking-import-graph.mjs')
-          const entries=defaultEntryPoints().map(file=>relative(root,file))
-          const externals=[]
-          const onExternalImport=(...v)=>externals.push(v)
-          const options=process.argv[2]==='before'?[undefined,onExternalImport]:[{onExternalImport}]
-          const graph=await collectImportGraph(root,entries,...options)
-          const digest=createHash('sha256').update(JSON.stringify([[...graph].sort(),externals.sort()])).digest('hex')
-          console.log('PASS graph',entries.length,graph.size,externals.length,digest)
-          PROBE
-          cat > "$RUNDIR/instrument.py" <<'PROBE'
-          from pathlib import Path
-          f=Path('config/scripts/static-analysis/process-boundaries/check-runtime-electron-ratchet.mjs')
-          script=f.read_text()
-          instrument="""  const inputs = Object.entries(result.metafile.inputs)
-              .map(([name, record])=>[name, record.bytes, record.format, (record.imports??[]).map(edge=>[edge.path,edge.kind,edge.external,edge.original])])
-              .sort(([a],[b])=>a<b?-1:a>b?1:0)
-            const bytes = result.outputFiles.reduce((total,f)=>total+f.contents.byteLength,0)
-            const output=JSON.stringify(inputs)
-            console.log('BUNDLE',inputs.length,'modules',bytes,'generated bytes', (await import('node:crypto')).createHash('sha256').update(output).digest('hex'))
-            if(process.env.PROBE_INPUTS)(await import('node:fs')).writeFileSync(process.env.PROBE_INPUTS,output)
-            return Object.entries(result.metafile.inputs)"""
-          out=script.replace('  return Object.entries(result.metafile.inputs)',instrument)
-          assert out!=script
-          f.write_text(out)
-          PROBE
-          cat > "$RUNDIR/pkg.mjs" <<'PROBE'
-          import {resolve,join,relative} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import {mkdtempSync,rmSync,writeFileSync,mkdirSync} from 'node:fs'
-          import {strict as assert} from 'node:assert'
-          const dir='config/scripts/static-analysis/process-boundaries/'
-          const {collectElectronImporters}=await import(pathToFileURL(resolve(dir+'check-runtime-electron-ratchet.mjs')).href)
-          const root=mkdtempSync(resolve('out/indirect-import-check-'))
-          const write=(p,text)=>{const file=join(root,p);mkdirSync(resolve(file,'..'),{recursive:true});writeFileSync(file,text)}
-          const name='orca-verify-import-shape'
-          const base='node_modules/'+name+'/'
-          try {
-           write('package.json',JSON.stringify({dependencies:{[name]:'1.0.0'}}))
-           write(base+'package.json',JSON.stringify({name,version:'1.0.0',exports:{'.':{import:'./module.mjs',require:'./common.cjs'},'./invalid':'./invalid.mjs'}}))
-           write('entry.ts',"import '"+name+"';import './loader.cjs'")
-           write('loader.cjs',"module.exports = require('"+name+"')")
-           write(base+'module.mjs',"export * from './nested/indirect.mjs'")
-           write(base+'nested/indirect.mjs',"export const loader = () => import('electron/main')")
-           write(base+'common.cjs',"module.exports = require('./nested/indirect.cjs')")
-           write(base+'nested/indirect.cjs',"module.exports = require('electron')")
-           const read=async()=> (await collectElectronImporters([join(root,'entry.ts')])).map(f=>relative(root,f))
-           const all=await read()
-           assert.deepEqual(all,[base+'nested/indirect.cjs',base+'nested/indirect.mjs'])
-           write(base+'nested/indirect.mjs','export const loader = 42')
-           assert.deepEqual(await read(),[base+'nested/indirect.cjs'])
-           write(base+'nested/indirect.cjs','module.exports = 7')
-           assert.deepEqual(await read(),[])
-           write('entry.ts',"import '"+name+"/invalid'")
-           write(base+'invalid.mjs',"import './missing.js'")
-           await assert.rejects(read,/resolve|missing|not found/i)
-           console.log('PASS nested package',JSON.stringify(all),'and invalid package edge')
-          } finally { rmSync(root,{force:true,recursive:true}) }
+          cat > "$RUNDIR/hung-proof.mjs" <<'PROBE'
+          import { registerHooks } from 'node:module'
+          registerHooks({
+            resolve(specifier, context, next) {
+              if (specifier !== '@orca/process-host') return next(specifier,context)
+              const {url} = next(specifier,context)
+              const code = 'import {runProcess as real} from '+JSON.stringify(url)+';'+
+                'export function runProcess(spec){ if(spec.program.endsWith("/emulator") || spec.program.endsWith("\\\\emulator.exe")){ return real(spec).then(()=>new Promise(()=>{})); } return real(spec) }'
+              return {shortCircuit:true,url:'data:text/javascript,'+encodeURIComponent(code)}
+            }
+          })
           PROBE
 
-          mkdir -p out
-          dir=config/scripts/static-analysis/process-boundaries
-          files=("$dir/check-runtime-electron-ratchet.mjs" "$dir/main-blocking-import-graph.mjs")
-          test "$(git diff --name-only HEAD~2 HEAD | wc -l)" = 2
-          trap 'git restore --source=HEAD --worktree -- "${files[@]}"' EXIT
-          for entry in before-1 after-1 after-2 before-2 before-3 after-3; do
-            version=${entry%-*}
-            source=HEAD
-            if [[ "$version" == before ]]; then source=HEAD~2; fi
-            git restore --source="$source" --worktree -- "${files[@]}"
-            for mode in ci warm;do
-              if [[ "$entry" == *-3 && "$mode" == ci ]]; then continue; fi
-              envargs=()
-              if [[ "$mode" == warm ]];then
-                envargs=(-u CI)
-                if [[ "$entry" == before-1 ]];then
-                  timeout 60s taskset -c "$cpus" env -u CI node_modules/.bin/bun "${files[0]}"
-                fi
-              fi
-              output="$RUNDIR/$mode-$entry"
-              timeout 80s taskset -c "$cpus" env "${envargs[@]}" python3 "$RUNDIR/meter.py" "$mode" "$version" node_modules/.bin/bun "${files[0]}" > "$output" || { tail -14 "$output";exit 1; }
-              tail -1 "$output"
-              sed '$d' "$output" > "$output.out"
-              cmp "$RUNDIR/ci-before-1.out" "$output.out"
-            done
-            if [[ "$entry" == *-1 ]]; then
-              for runtime in node node_modules/.bin/bun; do
-                timeout 44s taskset -c "$cpus" "$runtime" "$RUNDIR/pkg.mjs" | tee "$RUNDIR/pkg-$version-$(basename "$runtime")"
-                timeout 44s taskset -c "$cpus" "$runtime" "$RUNDIR/edge.mjs" | tee "$RUNDIR/edge-$version-$(basename "$runtime")"
-              done
-              timeout 54s taskset -c "$cpus" node_modules/.bin/bun "$RUNDIR/graph.mjs" "$version" | tee "$RUNDIR/graph-$version"
-              python3 "$RUNDIR/instrument.py" "$RUNDIR"
-              timeout 70s taskset -c "$cpus" env -u CI PROBE_INPUTS="$RUNDIR/$version.inputs" node_modules/.bin/bun "${files[0]}"
+          timeout 132s taskset -c "$cpus" python3 "$RUNDIR/probe21.py"
+          timeout 55s taskset -c "$cpus" python3 "$RUNDIR/probe21.py" pnpm
+  emulator:
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        mode: [api, grouped, size]
+    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Android boot for ${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      GOMAXPROCS: '2'
+      RAYON_NUM_THREADS: '2'
+      UV_THREADPOOL_SIZE: '2'
+      ROLLDOWN_WORKER_THREADS: '2'
+      CARGO_BUILD_JOBS: '2'
+      ORCA_MOBILE_TYPECHECK_COMPILER: bun
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+          ref: 532b2c5f75a8fc8bcf615d81408d2ad7ddf0951e
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: ./.github/actions/setup-pnpm
+        with:
+          package-json-file: mobile/package.json
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Time one fresh Android boot and verify its cleanup
+        env:
+          MODE: ${{ matrix.mode }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export STUDY="$RUNNER_TEMP/avd-check"
+          mkdir -p "$STUDY" "$STUDY/tmp" "$STUDY/.android/avd"
+          export TMPDIR="$STUDY/tmp"
+          export ANDROID_AVD_HOME="$STUDY/.android/avd"
+          export QT_QPA_PLATFORM=offscreen LP_NUM_THREADS=2
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          test "$(git rev-parse HEAD)" = 532b2c5f75a8fc8bcf615d81408d2ad7ddf0951e
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          test -c /dev/kvm
+          if ! test -w /dev/kvm; then
+            test "$RUNNER_ENVIRONMENT" = github-hosted
+            sudo setfacl -m "u:$USER:rw" /dev/kvm
+            trap 'sudo setfacl -x "u:$USER" /dev/kvm' EXIT
+          fi
+          test -w /dev/kvm
+          if ! command -v emulator; then
+            timeout 158s sdkmanager 'emulator' < /dev/null > "$STUDY/emulator.log" 2>&1 || { tail -c 500 "$STUDY/emulator.log"; exit 1; }
+          fi
+          emulator -no-window -no-audio -version | sed -n '1,12p'
+          emulator -accel-check
+          image=
+          for n in 36; do
+            if [[ -s "$ANDROID_HOME/system-images/android-$n/google_apis/x86_64/system.img" ]]; then
+              image="system-images;android-$n;google_apis;x86_64"
+              break
             fi
           done
-          cmp "$RUNDIR/before.inputs" "$RUNDIR/after.inputs"
-          cmp "$RUNDIR/graph-before" "$RUNDIR/graph-after"
-          for runtime in node bun;do
-            cmp "$RUNDIR/pkg-before-$runtime" "$RUNDIR/pkg-after-$runtime"
-            cmp "$RUNDIR/edge-before-$runtime" "$RUNDIR/edge-after-$runtime"
-          done
-          git restore --source=HEAD --worktree -- "${files[@]}"
-          git diff --exit-code -- "${files[@]}"
-          echo 'PASS byte-for-byte CLI, package inputs, full graph and failure cases'
-          python3 "$RUNDIR/report.py"
+          if [[ -z "$image" ]]; then
+            image='system-images;android-36;google_apis;x86_64'
+            timeout 380s sdkmanager "$image" < /dev/null > "$STUDY/install.log" 2>&1 || { tail -c 500 "$STUDY/install.log"; exit 1; }
+          fi
+          echo "Using $image"
+          echo "no" | timeout 60s avdmanager create avd -n OrcaCheck -k "$image"
+          python3 - "$ANDROID_AVD_HOME/OrcaCheck.avd/config.ini" <<'ENDAVD'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          d={'hw.cpu.ncore':'2','hw.ramSize':'2048','hw.lcd.density':'240','hw.lcd.width':'540','hw.lcd.height':'960','hw.gpu.enabled':'yes','hw.gpu.mode':'swiftshader','hw.camera.front':'none','hw.camera.back':'none','hw.sdCard':'no'}
+          rows=[line for line in p.read_text().splitlines() if line.partition('=')[0].strip() not in d]
+          p.write_text('\n'.join(rows+[f'{k}={v}' for k,v in d.items()])+'\n')
+          ENDAVD
+          cat > "$STUDY/measure.py" <<'PROBE'
+          from pathlib import Path
+          import os, sys, subprocess as sp, time, re, resource, json, signal
+          base=Path(os.environ['STUDY'])
+          vm='OrcaCheck'
+          mode=sys.argv[1]
+          runAll=True
+          results=[]
+          mobile=Path.cwd()/'mobile' if runAll else Path.cwd()
+          command=['pnpm','android:check'] if runAll else ['node','--import','tsx','--conditions=orca-source','scripts/android-check.mjs']
+          def vms():
+           data=[]
+           for p in Path('/proc').glob('[0-9]*/comm'):
+            try:
+             if not p.read_bytes().startswith(b'qemu-system'):continue
+             if vm.encode() not in (p.parent/'cmdline').read_bytes().split(b'\0'):continue
+             status=(p.parent/'status').read_text()
+             mem=sum(int(x) for x in re.findall(r'^(?:VmSwap|RssAnon):\s+(\d+)',status,re.M))//1024
+             data.append((p.parent.name,mem))
+            except OSError:pass
+           return data
+          def cpu():
+           r=resource.getrusage(resource.RUSAGE_CHILDREN)
+           return r.ru_utime+r.ru_stime
+          def check(tag,checks):
+           assert not vms()
+           path=base/(tag+'.vm.log')
+           start=time.monotonic()
+           c=cpu();peak=0;volume=0;last=start
+           with path.open('w') as f:
+            child=sp.Popen([*command,vm,'--seconds','245','--','sh','-eu'],cwd=mobile,stdout=f,stderr=f,stdin=sp.PIPE,text=True,env={**os.environ,'ANDROID_SERIAL':'unrelated-device'})
+            try:
+             child.stdin.write('set -eu\n'+''.join(cmd+'\n'for cmd in checks));child.stdin.close()
+             report=0
+             while child.poll() is None:
+              now=time.monotonic();elapsed=now-start
+              assert elapsed<285
+              mem=sum(m for _,m in vms())
+              volume+=(now-last)*mem;last=now
+              peak=max(peak,mem)
+              if elapsed>=report:
+               print('Watching',tag,round(elapsed,1),'s',mem,'MiB',flush=True);report=elapsed+15
+              time.sleep(.35)
+            finally:
+             if child.poll() is None:
+              child.terminate()
+              child.wait(timeout=34)
+           end=time.monotonic()
+           out=path.read_text(errors='replace').replace('\r','')
+           if child.returncode!=0:print('Last VM errors',*[line[:105]for line in out.splitlines() if 'ERROR' in line or '[android:check]' in line][-4:])
+           assert child.returncode==0,child.returncode
+           assert 'Android serial: emulator-' in out
+           markers=[line for line in out.splitlines() if line.startswith('PROOF-')]
+           assert len(markers)==len(checks),markers
+           assert not vms(),vms()
+           r=[tag,round(end-start,2),round(cpu()-c,2),peak,round(volume/1024,1)]
+           print('PASS device',*r,'s wall and CPU, peak MiB, GiB-seconds; remaining instances 0',markers,flush=True)
+           results.append(r)
+           return markers
+          def stop(p):
+           if p.poll() is None:
+            p.terminate()
+            try:p.wait(timeout=4)
+            except sp.TimeoutExpired:p.kill();p.wait(timeout=3)
+          with (base/'verify.adb').open('wb') as log:
+           adb=sp.Popen(['adb','nodaemon','server'],stdout=log,stderr=log)
+           try:
+            time.sleep(.35)
+            assert adb.poll() is None
+            one='v=$(adb shell -n getprop ro.build.version.sdk); test -n "$v"; echo "PROOF-API $v"'
+            two='v=$(adb shell -n wm size); test -n "$v"; echo "PROOF-SIZE $v"'
+            cmds={'api':[one],'size':[two],'grouped':[one,two]}
+            marks=check(mode,cmds[mode])
+            if mode!='size':assert marks[0]=='PROOF-API 36', marks
+            if mode!='api':assert any(line.startswith('PROOF-SIZE Physical size: ') for line in marks),marks
+            with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
+             print('### Android emulator lifetime, one boot on a fresh runner\n\n| Checks | Wall s | CPU s | Peak MiB | GiB-seconds |\n|---|---:|---:|---:|---:|',file=out)
+             print('| '+' | '.join(map(str,results[0]))+' |',file=out)
+             print('\n'+' and '.join(marks)+'. Memory is sampled anonymous memory plus swap for the owned emulator. No emulator left running. Setup, dependency installation and image downloads excluded.',file=out)
+           finally:stop(adb)
+          PROBE
+
+          timeout --kill-after=38s 330s taskset -c "$cpus" python3 "$STUDY/measure.py" "$MODE"
+          git diff --exit-code -- mobile/scripts/android-check.mjs mobile/package.json mobile/README.md
