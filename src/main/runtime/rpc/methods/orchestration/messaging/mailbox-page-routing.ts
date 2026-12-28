@@ -4,7 +4,9 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 
 export async function routeAllMailboxPages(
   routePage: () => { routedCount: number; hasMore: boolean },
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** Throws when the reader was replaced during a yield, so no later page routes for it. */
+  revalidate?: () => void
 ): Promise<void> {
   while (true) {
     if (signal?.aborted) {
@@ -18,10 +20,15 @@ export async function routeAllMailboxPages(
     if (signal?.aborted) {
       throw new OrchestrationError('request_aborted', 'Mailbox routing was cancelled.')
     }
+    revalidate?.()
   }
 }
 
-export function createDirectMailSnapshotRouter(db: OrchestrationDb, signal?: AbortSignal) {
+export function createDirectMailSnapshotRouter(
+  db: OrchestrationDb,
+  signal?: AbortSignal,
+  revalidate?: () => void
+) {
   return async (
     runId: string,
     directHandle: string,
@@ -33,7 +40,7 @@ export function createDirectMailSnapshotRouter(db: OrchestrationDb, signal?: Abo
       directHandle
     )
     if (throughSequence !== undefined) {
-      await routeAllMailboxPages(() => routePage(throughSequence), signal)
+      await routeAllMailboxPages(() => routePage(throughSequence), signal, revalidate)
     }
   }
 }
