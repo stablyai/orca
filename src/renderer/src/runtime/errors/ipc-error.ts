@@ -8,6 +8,7 @@ import {
   OPENCODE_MODEL_VERSION_REFUSAL,
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../../shared/agent-launch/choices/opencode-model-refusals'
+import { PARTIAL_WORKTREE_REMOVAL_WARNING } from '#shared/worktree/removal/removal'
 import { wslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 // Unanchored so caller-owned context around an Electron wrapper survives; strips bare class names from empty Error().
@@ -26,6 +27,17 @@ const FOLDER_INACCESSIBLE_REFUSAL =
 /** True when the message starts with the wrapper ipcRenderer.invoke adds when a main handler throws. */
 export function isIpcInvokeRejection(message: string): boolean {
   return IPC_INVOKE_REJECTION.test(message)
+}
+
+export function localizeWorktreeRemovalWarning(error: string, t: Translate = translate): string {
+  if (!error.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)) {
+    return error
+  }
+  const warning = t(
+    'auto.components.sidebar.delete.worktree.toast.partialRemoval',
+    'Orca moved this checkout aside and may already have deleted some files.'
+  )
+  return warning + error.slice(PARTIAL_WORKTREE_REMOVAL_WARNING.length)
 }
 
 export function unwrapIpcErrorMessage(

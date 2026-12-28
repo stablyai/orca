@@ -19,7 +19,7 @@ import {
   refreshWslMappedDriveFromGate
 } from './wsl-mapped-drive-gate-checks'
 import { blockedWslDistroForPath, type BlockedWslDistro } from './wsl-path-blocked-distro'
-import { localGitRuntimeDistro } from '../../git/command-runner/host-routing/local-git-runtime-route'
+import { localGitRuntimeDistro } from '../../git/command-runner/host-routing/local-git-runtime-router'
 import {
   assertWslBridgePathOnline,
   WslBridgeOfflineError
@@ -66,6 +66,12 @@ export class WslDistroUnverifiableError extends Error {
     super(wslDistroUnverifiableMessage(distro))
     this.name = 'WslDistroUnverifiableError'
   }
+}
+
+export function isWslDistroRefusal(
+  error: unknown
+): error is WslDistroStoppedError | WslDistroUnverifiableError {
+  return error instanceof WslDistroStoppedError || error instanceof WslDistroUnverifiableError
 }
 
 /**

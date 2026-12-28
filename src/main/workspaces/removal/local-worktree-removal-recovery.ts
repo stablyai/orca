@@ -28,9 +28,9 @@ import {
   assertWorktreeDoesNotContainRegisteredWorktree,
   isWorktreePathMissing
 } from './worktree-removal-safety'
-import { inspectFinderCleanupRoot, removeHostTree } from '../../filesystem/host-tree-removal'
+import { inspectFinderCleanupRoot } from '../../filesystem/host-tree-removal'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import { renameDirectoryToWorktreeTrash } from './worktree-trash-rename'
+import { removeWorktreeTrashPath, renameDirectoryToWorktreeTrash } from './worktree-trash-rename'
 import { assertRemainingMarkerBelongsToRepoWorktree } from './local-worktree-leftover-marker-proof'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 
@@ -258,10 +258,7 @@ export async function recoverPartialLocalWorktreeRemoval(
           })
           if (trashPath) {
             await args.onTrashed?.(trashPath)
-            await removeHostTree(trashPath, {
-              signal: args.signal,
-              identifyBlockingProcesses: true
-            })
+            await removeWorktreeTrashPath(trashPath, args.signal)
           }
         } else {
           await removeLocalWorktreePath(

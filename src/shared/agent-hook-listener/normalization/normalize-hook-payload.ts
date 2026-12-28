@@ -256,7 +256,9 @@ export function normalizeHookPayload(
     envelope: record,
     extractedPrompt,
     previousOpenCodeMainAgent: options.previousOpenCodeMainAgent,
-    antigravityTranscriptOrigin
+    antigravityTranscriptOrigin,
+    bindingStatusByPaneKey: options.bindingStatusByPaneKey,
+    incomingProcess: agentProcess
   })
   const turnlessPost = readTurnlessPost(source, eventName, hookPayloadRecord, {
     hasProviderSession: providerSession !== null,

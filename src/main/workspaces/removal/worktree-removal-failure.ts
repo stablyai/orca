@@ -25,6 +25,10 @@ export async function failureLeftByGit(
   recovery?: WorktreeRemovalRecord
 ): Promise<WorktreeRemovalFailure | undefined> {
   const message = errorMessage(error)
+  // A retry targets the trash sibling. The original path may already hold another checkout.
+  if (record.trashPath) {
+    return { message, failedAt: Date.now() }
+  }
   const failure = {
     message: message.replace(
       /(?:, then| and) delete again\.$/,
@@ -35,9 +39,6 @@ export async function failureLeftByGit(
   }
   if (error instanceof FinderCleanupIdentityRefusal) {
     return { ...failure, finderIdentityRefused: true }
-  }
-  if (record.trashPath) {
-    return failure
   }
   if (error instanceof CheckoutIdentityRefusal) {
     return undefined

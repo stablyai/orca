@@ -4,6 +4,7 @@ import {
   prepareWslLinkedWorktreeGitRouting,
   usesHostGitForWslLinkedWorktree
 } from './wsl-linked-worktree-git-routing'
+import { withWslWindowsCheckoutGitConfig } from './wsl-windows-checkout-git-config'
 import { pendingWslWindowsCheckoutGitConfig } from './wsl-windows-checkout-git-probe'
 import { settleWslAutomountRoot } from '../../../wsl/filesystem/wsl-automount-root'
 import { admitWslGit } from './local-git-runtime-route'
@@ -41,4 +42,18 @@ export function pendingWslDriveCheckoutGitRouting(
     }
     await pendingWslWindowsCheckoutGitConfig(args, options)
   })()
+}
+
+/** Whether Orca injects `core.checkStat=minimal` here, judged from the routing settled so far. */
+export function runsMinimalStat(
+  args: string[],
+  worktreePath: string,
+  options: { wslDistro?: string }
+): boolean {
+  if (usesHostGitForWslLinkedWorktree(worktreePath, options.wslDistro)) {
+    return false
+  }
+  return withWslWindowsCheckoutGitConfig(args, worktreePath, options.wslDistro).includes(
+    'core.checkStat=minimal'
+  )
 }

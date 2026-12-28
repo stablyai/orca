@@ -5,11 +5,6 @@ import {
   readWorkspaceSetupInspection,
   getComposerSetupInspectionCommit
 } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
-import {
-  filterEnabledTuiAgents,
-  isTuiAgentEnabled
-} from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { isConnectingSshStatus } from '@/ssh/ssh-connection-recoverability'
@@ -24,14 +19,9 @@ import { getRepoExecutionHostId } from '../../../../../shared/execution-host/exe
 export function useHostRuntimeEffects(
   groups: Pick<
     ComposerGroups,
-    | 'composerTargetStore'
-    | 'runtimeTargetSelection'
-    | 'workspaceIdentityState'
-    | 'asyncComposerState'
-    | 'providerRuntimeSync'
+    'runtimeTargetSelection' | 'workspaceIdentityState' | 'asyncComposerState' | 'setupHookCheck'
   >
 ) {
-  const { newWorkspaceDraft, settings } = groups.composerTargetStore
   const {
     folderTargetConnectionId,
     repoId,
@@ -46,53 +36,32 @@ export function useHostRuntimeEffects(
     ensureDetectedAgents,
     ensureRemoteDetectedAgents,
     ensureRuntimeDetectedAgents,
-    fallbackDefaultAgent,
     isRemote,
-    runtimeEnvironmentId,
-    setTuiAgent,
-    tuiAgent
+    runtimeEnvironmentId
   } = groups.workspaceIdentityState
   const { selectedRepoConnectionIdRef } = groups.asyncComposerState
-  const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.providerRuntimeSync
+  const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.setupHookCheck
 
-  // Detect agents on the selected repo’s host when it changes; local inventory is store-deduplicated.
   useEffect(() => {
     if (isRemote && selectedRepoSshStatus !== 'connected') {
       return
     }
-    let cancelled = false
-    const detect = isRemote
-      ? ensureRemoteDetectedAgents(connectionId!)
-      : runtimeEnvironmentId
-        ? ensureRuntimeDetectedAgents(runtimeEnvironmentId)
-        : ensureDetectedAgents()
-    void detect.then((ids) => {
-      if (cancelled) {
-        return
-      }
-      const enabledIds = filterEnabledTuiAgents(ids, disabledTuiAgents)
-      if (!newWorkspaceDraft?.agent && !settings?.defaultTuiAgent && enabledIds.length > 0) {
-        const firstInCatalogOrder = getAgentCatalog().find((a) => enabledIds.includes(a.id))
-        if (firstInCatalogOrder) {
-          setTuiAgent(firstInCatalogOrder.id)
-        }
-      } else if (!isTuiAgentEnabled(tuiAgent, disabledTuiAgents)) {
-        const firstEnabledDetected = getAgentCatalog().find((a) => enabledIds.includes(a.id))
-        setTuiAgent(firstEnabledDetected?.id ?? fallbackDefaultAgent)
-      }
-    })
-    return () => {
-      cancelled = true
+    if (isRemote) {
+      void ensureRemoteDetectedAgents(connectionId!)
+    } else if (runtimeEnvironmentId) {
+      void ensureRuntimeDetectedAgents(runtimeEnvironmentId)
+    } else {
+      void ensureDetectedAgents()
     }
-    // Why: deps narrowed to host identity (connectionId/runtimeEnvironmentId); detection is a best-effort PATH snapshot, so draft/settings are excluded.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     connectionId,
-    runtimeEnvironmentId,
+    disabledTuiAgents, // a change re-asks a host that reported no agents
+    ensureDetectedAgents,
+    ensureRemoteDetectedAgents,
+    ensureRuntimeDetectedAgents,
     isRemote,
-    selectedRepoSshStatus,
-    disabledTuiAgents,
-    setTuiAgent
+    runtimeEnvironmentId,
+    selectedRepoSshStatus
   ])
 
   useEffect(() => {

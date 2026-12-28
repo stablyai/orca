@@ -298,7 +298,8 @@ export async function retryFailedRemovalUnlessRegistered(
   registeredWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
   localOptions: LocalProjectWorktreeGitOptions,
   retry: () => Promise<RemoveWorktreeResult> | undefined,
-  force?: boolean
+  force?: boolean,
+  beforeRetry?: () => Promise<void>
 ): Promise<boolean> {
   const isRegistered = registeredWorktrees.some((worktree) =>
     areWorktreePathsEqual(worktree.path, worktreePath)
@@ -338,6 +339,10 @@ export async function retryFailedRemovalUnlessRegistered(
       }
       throw error
     }
+  }
+  // Once a retry is journaled, startup can resume it without the cleanup caller's veto.
+  if (failed && beforeRetry) {
+    await beforeRetry()
   }
   if (retry() === undefined) {
     return false
