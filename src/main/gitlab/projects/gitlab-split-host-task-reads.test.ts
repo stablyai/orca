@@ -19,6 +19,7 @@ import {
   fetchMRReviewers
 } from '../merge-requests/mr-reviewers-and-approvals'
 import { retryJob } from '../pipelines/pipeline-job-mutations'
+import { listAssignableUsers } from './project-label-and-member-lookup'
 import { getWorkItemDetails } from '../work-items/work-item-details'
 import { _resetKnownHostsCache, getGlabKnownHosts } from './gitlab-known-host-probe'
 import { getProjectRef } from './gitlab-project-ref-resolution'
@@ -53,6 +54,8 @@ type GlabFixture = {
   sshPort?: number
   /** Served projects whose reads fail with a 502. */
   failingProjects?: string[]
+  /** API paths whose reads fail with a 502. */
+  failingApiEndpoints?: string[]
 }
 
 let repoPath: string
@@ -161,6 +164,9 @@ function mockGlab(fixture: GlabFixture): void {
         : remote(path)
       return reply(JSON.stringify({ id: 5, path_with_namespace: path, ssh_url_to_repo: sshUrl }))
     }
+    if (fixture.failingApiEndpoints?.includes(endpoint.split('?')[0])) {
+      throw new Error('glab: 502 Bad Gateway (HTTP 502)')
+    }
     if (method === 'POST ' && endpoint.endsWith('/issues')) {
       return reply(JSON.stringify({ iid: 44, web_url: 'https://gitlab.example.test/issues/44' }))
     }
@@ -257,6 +263,18 @@ it('sends merge request review reads and writes to the verified API host', async
     `api projects/demo%2Fsample/merge_requests/43/approval_state @${apiHost}`,
     `api projects/demo%2Fsample/merge_requests/43/diffs @${apiHost}`
   ])
+})
+
+it('does not turn a failed GitLab reviewer lookup into an empty list', async () => {
+  addRemote('origin', remote('demo/sample'))
+  mockGlab({
+    sshHosts: { [apiHost]: sshHost },
+    projects: { [apiHost]: ['demo/sample'] },
+    failingApiEndpoints: ['projects/demo%2Fsample/members/all']
+  })
+
+  await expect(listAssignableUsers(repoPath)).rejects.toThrow('Failed to load GitLab reviewers')
+  expect(calls).toContain(`api projects/demo%2Fsample/members/all @${apiHost}`)
 })
 
 it('leaves a host without an ssh_host to cwd inference, which knows its port', async () => {

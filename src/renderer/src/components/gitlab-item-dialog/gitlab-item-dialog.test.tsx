@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
 import GitLabItemDialog from './GitLabItemDialog'
 
@@ -13,6 +14,7 @@ const api = vi.hoisted(() => ({
   updateMRReviewers: vi.fn()
 }))
 vi.mock('@/runtime/repository-gitlab/gitlab-owner-api', () => ({ gitLabApiFor: () => api }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
 afterEach(() => {
   cleanup()
@@ -112,4 +114,18 @@ it('adds and removes a reviewer without touching the ones a teammate changed mea
   api.workItemDetails.mockResolvedValue(null)
   await click('Remove reviewer dan')
   expect(api.updateMRReviewers).toHaveBeenCalledTimes(2)
+})
+
+it('shows an error when GitLab cannot load reviewer options', async () => {
+  api.workItemDetails.mockResolvedValue({
+    item: mergeRequest(1),
+    body: '',
+    comments: [],
+    reviewers: []
+  })
+  api.listAssignableUsers.mockRejectedValue(new Error('members unavailable'))
+  render(dialog(mergeRequest(1)))
+  const manage = await screen.findByRole('button', { name: 'Manage' })
+  await act(async () => fireEvent.click(manage))
+  expect(toast.error).toHaveBeenCalledWith('members unavailable')
 })

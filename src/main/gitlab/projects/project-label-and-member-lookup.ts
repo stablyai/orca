@@ -71,8 +71,8 @@ export async function listAssignableUsers(
       localGitOptions
     )
     return members.map(mapGitLabUser).filter((user): user is GitLabAssignableUser => user !== null)
-  } catch {
-    return []
+  } catch (error) {
+    throw new Error('Failed to load GitLab reviewers', { cause: error })
   } finally {
     release()
   }
