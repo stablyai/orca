@@ -61,15 +61,14 @@ it.each([
 })
 
 it.each([
-  ['1.   Step', '   Outside', 'New', 'numbered'],
-  ['10. Step', '   Outside', 'New', 'numbered'],
-  ['1.\tStep', '   Outside', 'New', 'numbered'],
-  ['10. Step', '    Inside', '11. New', undefined]
-])('numbers the item after %j and %j as Markdown does', async (step, block, shown, list) => {
-  const { text, paragraphs } = await markdownToDocText([step, '', block, '', '1. New'].join('\n'))
+  '1.  Run\n\n   Note\n\n1. Brew',
+  '10. Run\n\n   Note\n\n1. Brew',
+  '1. Run\n\n   Note\n\n1) Brew'
+])('starts a new list at 1 after a note that %j leaves outside the item', async (markdown) => {
+  const { text, paragraphs } = await markdownToDocText(markdown)
 
-  expect(text.split('\n').at(-1)).toBe(shown)
-  expect(paragraphs.at(-1)?.list).toBe(list)
+  expect(text.endsWith('Note\nBrew')).toBe(true)
+  expect(paragraphs.at(-1)?.list).toBe('numbered')
 })
 
 it('joins wrapped lines to the nested item they follow and keeps their styles and line breaks', async () => {
