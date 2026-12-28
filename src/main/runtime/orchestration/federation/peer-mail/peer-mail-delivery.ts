@@ -17,6 +17,7 @@ import type { BotRequestAsker } from '../../../../../shared/bots/access/bot-acts
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
 import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { AgentMailPart } from '../../mailbox/agent-mail-part'
@@ -27,8 +28,9 @@ import { generateId } from '../../db/generated-id'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 
-export type PeerMailRuntime = Pick<OrcaRuntimeService, 'getTerminalHandleForPaneKey' | 'bots'> & {
+export type PeerMailRuntime = Pick<OrcaRuntimeService, 'bots'> & {
   parts: {
+    records: Pick<TerminalRecordsPart, 'getTerminalHandleForPaneKey'>
     host: Pick<RuntimeHostPart, 'getRuntimeId' | 'readMachineName'>
     orchestration: Pick<
       RuntimeOrchestrationPart,
@@ -270,7 +272,7 @@ export function peerMailLocalRecipient(
 ): string {
   const party = conversation.local_party ?? ''
   const reminted = conversation.local_pane_key
-    ? runtime.getTerminalHandleForPaneKey(conversation.local_pane_key)
+    ? runtime.parts.records.getTerminalHandleForPaneKey(conversation.local_pane_key)
     : null
   return reminted ?? party
 }
