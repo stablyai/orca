@@ -36,7 +36,7 @@ export function installBackendWorktreeWatchers(
 ) {
   let live = false
   let visible = false
-  let focusedWindows = new Set<number>()
+  let lastFocusRank = -1
   let battery = true
   let closing = Promise.resolve()
   let disposed = false
@@ -100,11 +100,17 @@ export function installBackendWorktreeWatchers(
         notifyMainWindowHidden()
       }
     }
-    const focused = next.windows.filter((row) => row.focused).map((row) => row.windowId)
-    if (next.focused && (!focused.length || focused.some((id) => !focusedWindows.has(id)))) {
+    // The queue can fold a blur and return into a single focused table.
+    let focusRank = -1
+    for (const row of next.windows) {
+      if (row.focused) {
+        focusRank = Math.max(focusRank, row.focusRank ?? row.windowId)
+      }
+    }
+    if (next.focused && (focusRank === -1 || focusRank !== lastFocusRank)) {
       notifyMainWindowFocused()
     }
-    focusedWindows = new Set(focused)
+    lastFocusRank = focusRank
     if (closed) {
       closing = Promise.all([closing, disposeWorktreeBaseDirectoryWatchers()]).then(() => {})
     }

@@ -640,7 +640,15 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     const windowSurface: { current: Parameters<typeof terminalHost.setWindowSurface>[0] } = {
       current: null
     }
+    let focusReturned = false
+    const onFocus = () => {
+      focusReturned = true
+    }
     const relays = installBackendWindowRelays({
+      syncLimitsWindows(main) {
+        main?.removeListener?.('focus', onFocus)
+        main?.on?.('focus', onFocus)
+      },
       runtime,
       coreIpcHost: coreHost,
       callHost,
@@ -744,10 +752,16 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
 
       // First row with loading=false after a reloadStarted recorded in pendingReload must not stay blocked.
       const drainForOpen = await fillQueue()
+      focusReturned = false
+      mainWin.win.setFocused(false)
+      mainWin.win.emit('blur')
+      mainWin.win.setFocused(true)
+      mainWin.win.emit('focus')
       const secondWin = makeFakeWindow(42, 'workspace', 'win-second')
       await Promise.resolve()
       await Promise.resolve()
       await drainForOpen()
+      expect(focusReturned).toBe(true)
 
       secondWin.webContents.emit(
         'did-start-navigation',
