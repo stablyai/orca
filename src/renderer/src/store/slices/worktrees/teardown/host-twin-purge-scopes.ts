@@ -61,11 +61,7 @@ function purgedPublisherMatcher(
 }
 
 /** Hosts named by restored ownership or live/stamped surfaces under a folder workspace. */
-function collectFolderSurfaceOwners(
-  s: AppState,
-  workspaceId: string,
-  browserPages: boolean
-): ExecutionHostId[] {
+function collectFolderSurfaceOwners(s: AppState, workspaceId: string): ExecutionHostId[] {
   const hosts = new Set<ExecutionHostId>()
   const add = (hostId: string | null | undefined): void => {
     const parsed = parseExecutionHostId(hostId)
@@ -75,9 +71,6 @@ function collectFolderSurfaceOwners(
   }
   add(s.restoredRuntimeHostIdByWorkspaceSessionKey?.[workspaceId])
   for (const tab of s.unifiedTabsByWorktree?.[workspaceId] ?? []) {
-    if (tab.contentType === 'browser' && !browserPages) {
-      continue
-    }
     const pages =
       tab.contentType === 'browser' ? (s.browserPagesByWorkspace?.[tab.entityId] ?? []) : []
     if (
@@ -101,7 +94,7 @@ function collectFolderSurfaceOwners(
       }
     }
   }
-  for (const workspace of browserPages ? (s.browserTabsByWorktree?.[workspaceId] ?? []) : []) {
+  for (const workspace of s.browserTabsByWorktree?.[workspaceId] ?? []) {
     for (const page of s.browserPagesByWorkspace?.[workspace.id] ?? []) {
       const envId = getBrowserPageRemoteOwnerEnvironmentId(s, page)
       if (envId) {
@@ -123,8 +116,7 @@ function collectFolderSurfaceOwners(
 function resolvePurgedPublishers(
   s: AppState,
   workspaceId: string,
-  purgedHosts: ReadonlySet<ExecutionHostId>,
-  browserPages = true
+  purgedHosts: ReadonlySet<ExecutionHostId>
 ): { survivors: ExecutionHostId[]; attributedHostIds: Map<ExecutionHostId, ExecutionHostId> } {
   const scope = parseWorkspaceKey(workspaceId)
   const attributedHostIds = new Map([...purgedHosts].map((hostId) => [hostId, hostId]))
@@ -143,7 +135,7 @@ function resolvePurgedPublishers(
       })
     // Why surface owners during purge: a surviving host's folder row may not have hydrated yet.
     if (purgedHosts.size > 0) {
-      hosts.push(...collectFolderSurfaceOwners(s, workspaceId, browserPages))
+      hosts.push(...collectFolderSurfaceOwners(s, workspaceId))
     }
     return {
       survivors: [...new Set(hosts)].filter((hostId) => !purgedHosts.has(hostId)),
@@ -195,19 +187,6 @@ export function workspaceSurvivingHosts(
   purgedHosts: ReadonlySet<ExecutionHostId>
 ): ExecutionHostId[] {
   return resolvePurgedPublishers(s, workspaceId, purgedHosts).survivors
-}
-
-/** The hosts with a copy of this workspace besides `selected`. A page only shows a file, so it is no
- *  copy, and this computer lists every copy it has, so its surfaces alone are none either. */
-export function workspaceOtherCopyHosts(
-  s: AppState,
-  workspaceId: string,
-  selected: ReadonlySet<ExecutionHostId>
-): ExecutionHostId[] {
-  const listed = new Set(workspacePublishingHosts(s, workspaceId))
-  return resolvePurgedPublishers(s, workspaceId, selected, false).survivors.filter(
-    (hostId) => listed.has(hostId) || parseExecutionHostId(hostId)?.kind === 'runtime'
-  )
 }
 
 /** Per attributed host, its twin ids with the hosts that still publish them. */

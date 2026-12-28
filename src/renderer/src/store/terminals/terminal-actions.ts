@@ -1,6 +1,5 @@
 import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { TerminalState } from './terminal-state'
-import type { WorkspaceSleepHost } from '#shared/workspace/lifecycle/workspace-sleep'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TabSplitTarget } from '../slices/tabs/tabs-slice-contract'
 import type {
@@ -44,11 +43,7 @@ import type {
 /** Main's answer to a sleep it ran; on success, the wake records it keeps (null: another host's). */
 export type HostTerminalStop =
   | { failed: false; records: readonly SleepingAgentSessionRecord[] | null }
-  | {
-      failed: true
-      stoppedPtyIds: readonly string[]
-      stoppedHosts?: readonly WorkspaceSleepHost[]
-    }
+  | { failed: true; stoppedPtyIds: readonly string[] }
 
 export type RetainedTerminalWorkspace = 'shared' | 'replaced'
 

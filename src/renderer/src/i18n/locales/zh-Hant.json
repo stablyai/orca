@@ -10008,6 +10008,9 @@
               "chat": {
                 "partial": "主機無法確認聊天是否已停止。其他面板可能已關閉；請檢查連線後再試一次。"
               },
+              "copy": {
+                "running": "工作區可能仍在 {{hosts}} 上執行。"
+              },
               "vm": {
                 "running": "工作區的終端機已停止，但所在的機器無法暫停，仍在執行。"
               }
@@ -14186,7 +14189,7 @@
               "newProjectsKeyword": "新專案",
               "activeServerKeyword": "使用中的伺服器",
               "addShareDefault": "新增遠端 Orca 伺服器、共用這臺電腦，或選擇新專案的開啟位置。",
-              "shareComputerKeyword": "共用這臺電腦",
+              "shareComputerKeyword": "共用此電腦",
               "accessLinkKeyword": "存取連結",
               "installKeyword": "安裝伺服器",
               "24cc0a2244": "遠端 Orca 伺服器"
@@ -25675,7 +25678,8 @@
       },
       "needsYou": {
         "tag": "需要你",
-        "answered": "已回答"
+        "answered": "已回答",
+        "count": "需要你 · {{count}}"
       },
       "botFold": {
         "count": "{{count}} 則更新",

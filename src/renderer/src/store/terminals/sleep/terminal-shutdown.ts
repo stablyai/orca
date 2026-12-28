@@ -13,23 +13,6 @@ import { createTerminalShutdownGuardController } from './terminal-shutdown-guard
 import { commitTerminalShutdownState } from './terminal-shutdown-state'
 import { recordPaneSleepThroughLayoutOwner } from './terminal-sleep-layout-owner'
 import type { AppStoreGet, AppStoreSet } from '../../types'
-import type { WorkspaceSleepHost } from '#shared/workspace/lifecycle/workspace-sleep'
-import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  toRuntimeExecutionHostId
-} from '#shared/execution-host/execution-host'
-
-function ranOnAnyHost(ptyId: string, hosts: readonly WorkspaceSleepHost[] = []): boolean {
-  const ptyHost = getPtyExecutionHost(ptyId)
-  const remote = ptyHost === 'foreign' || parseExecutionHostId(ptyHost)?.kind === 'runtime'
-  return hosts.some((host) =>
-    host.kind === 'environment'
-      ? ptyHost === toRuntimeExecutionHostId(host.environmentId)
-      : !remote && (!host.hostId || host.hostId === (ptyHost ?? LOCAL_EXECUTION_HOST_ID))
-  )
-}
 
 export function createTerminalShutdownActions(
   set: AppStoreSet,
@@ -111,12 +94,7 @@ export function createTerminalShutdownActions(
             // Main stops a sleep's terminals; its answer settles the guards installed above.
             const stop = await hostStop
             if (stop.failed) {
-              guards.settlePartialRendererStop([
-                ...new Set([
-                  ...stop.stoppedPtyIds,
-                  ...rendererShutdownPtyIds.filter((id) => ranOnAnyHost(id, stop.stoppedHosts))
-                ])
-              ])
+              guards.settlePartialRendererStop([...stop.stoppedPtyIds])
               throw new Error('host_terminal_stop_failed')
             }
             sleepingAgentSessionRecords = Object.fromEntries(

@@ -27,8 +27,10 @@ export const WORKSPACE_REPLACED_ERROR = 'workspace_replaced'
 export type WorkspaceSleepTarget = {
   worktreeId: string
   terminalHost: WorkspaceSleepHost
-  /** The hosts of the same-id copies the user agreed to sleep too; all must stop their terminals. */
+  /** The same-id copies the user agreed to sleep too: stopped after `terminalHost`, each on its own. */
   twinTerminalHosts?: WorkspaceSleepHost[]
+  /** No copy is open, so none leads: `terminalHost` is stopped like the others. */
+  noCopyOpen?: boolean
   /** Every host whose chats this workspace may run; none for a directly dialed SSH place. */
   chatHosts: WorkspaceSleepHost[]
 }
@@ -52,7 +54,7 @@ export type WorkspaceSleepOutcome = {
   worktreeId: string
   /** Why the workspace was kept open: the terminal stop's error message. */
   failure?: string
-  /** With `failure`, and several copies: the hosts whose terminals may still run. */
+  /** Copies that may still run although the workspace sleeps. */
   unstoppedHosts?: WorkspaceSleepHost[]
   /** The terminals and chats slept, but the workspace's VM could not be suspended and still runs. */
   vmSuspendFailure?: string
@@ -70,10 +72,8 @@ export type WorkspaceSleepNotice =
       worktreeId: string
       phase: 'ended'
       projectMovePauseId?: string
-      /** The terminals main proved stopped, as the window's PTY ids; null when unknown. */
+      /** The terminals main proved stopped, as the window's PTY ids; null when the stop failed. */
       stoppedPtyIds: string[] | null
-      /** On a failed sleep, the hosts that did prove all their terminals stopped. */
-      stoppedHosts?: WorkspaceSleepHost[]
       slept: boolean
       /** The agents main recorded for wake, which the window reads; null when another host keeps them. */
       records: SleepingAgentSessionRecord[] | null

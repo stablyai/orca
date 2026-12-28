@@ -9036,6 +9036,9 @@
               "chat": {
                 "partial": "El host no pudo confirmar que el chat se haya detenido. Es posible que se hayan cerrado otros paneles; comprueba la conexión y vuelve a intentarlo."
               },
+              "copy": {
+                "running": "Es posible que el espacio de trabajo siga ejecutándose en {{hosts}}."
+              },
               "vm": {
                 "running": "Los terminales del espacio de trabajo se detuvieron, pero su máquina no pudo suspenderse y sigue funcionando."
               }

@@ -12,13 +12,13 @@ import type {
   WorkspaceSleepHost,
   WorkspaceSleepTarget
 } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
-import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { namedHostForOwnerRef, resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import { worktreePurgePublishers } from '@/store/repos/repo-removal-publisher-index'
 import {
-  workspaceOtherCopyHosts,
-  workspacePublishingHosts
+  workspacePublishingHosts,
+  workspaceSurvivingHosts
 } from '@/store/slices/worktrees/teardown/host-twin-purge-scopes'
 import { resolveTerminalTeardownOwner } from '@/store/terminals/sleep/terminal-teardown-owner'
 import type { AppState } from '@/store/types'
@@ -123,14 +123,13 @@ function sleepHostOf(target: RuntimeClientTarget): WorkspaceSleepHost {
     : { kind: 'environment', environmentId: target.environmentId }
 }
 
-/** Who stops each copy's terminals, this computer first; null when a copy's host is contested. */
+/** Who stops each copy's terminals, in order; null when a copy's host is contested. */
 function copyTerminalHosts(
   state: AppState,
   workspaceId: string,
   copies: readonly SleepCopy[]
 ): WorkspaceSleepHost[] | null {
-  const own: WorkspaceSleepHost[] = []
-  const environments = new Map<string, WorkspaceSleepHost>()
+  const hosts = new Map<string, WorkspaceSleepHost>()
   for (const { hostId, instanceId } of copies) {
     const match = resolveOwner(state, { workspaceId, hostId })
     if (match.kind !== 'resolved') {
@@ -140,21 +139,20 @@ function copyTerminalHosts(
     const checkout = instanceId ? { instanceId } : {}
     if (endpoint.kind === 'environment') {
       const { environmentId } = endpoint
-      environments.set(environmentId, { kind: 'environment', environmentId, ...checkout })
+      hosts.set(environmentId, { kind: 'environment', environmentId, ...checkout })
     } else {
-      own.push({
+      hosts.set(hostId, {
         kind: 'self',
-        // The only copy here needs no name when it is this computer's own disk.
         ...(hostId === LOCAL_EXECUTION_HOST_ID ? {} : { hostId }),
         ...checkout
       })
     }
   }
-  // Beside another copy here, this computer's own disk must be named too.
-  const named = own.map((host): WorkspaceSleepHost =>
-    own.length > 1 && host.kind === 'self' ? { hostId: LOCAL_EXECUTION_HOST_ID, ...host } : host
+  // This computer's own disk needs a name only beside another copy here.
+  const named = [...hosts.values()].filter(({ kind }) => kind === 'self').length > 1
+  return [...hosts.values()].map((host) =>
+    named && host.kind === 'self' ? { hostId: LOCAL_EXECUTION_HOST_ID, ...host } : host
   )
-  return [...named, ...environments.values()]
 }
 
 /** Same-id copies share one entry: sleeping one sleeps the whole workspace. */
@@ -171,7 +169,15 @@ export function planWorkspaceSleep(
       // A picked row was listed, so it was removed if only other copies are listed now. A listing
       // that names no copy at all proves nothing: its host may just be unreachable.
       ...[...picked].filter((host) => listed.size === 0 || listed.has(host)),
-      ...workspaceOtherCopyHosts(state, worktreeId, picked).sort()
+      // Only what a host lists: an open file or page is no copy. A host the window cannot route to
+      // is not asked, so it must not be promised either.
+      ...workspaceSurvivingHosts(state, worktreeId, picked)
+        .filter(
+          (hostId) =>
+            listed.has(hostId) &&
+            resolveOwner(state, { workspaceId: worktreeId, hostId }).kind === 'resolved'
+        )
+        .sort()
     ]
     const copies = hosts.map((hostId): SleepCopy => ({
       worktreeId,
@@ -213,10 +219,19 @@ export function workspaceSleepTarget(
         ).values()
       ].map(sleepHostOf)
   if (!local && (byCopy || copies.length > 1)) {
-    // Sleeping one copy sleeps them all, so no single terminal owner can answer for the rest.
-    const [terminalHost, ...twinTerminalHosts] = copyTerminalHosts(state, worktreeId, copies) ?? []
+    // The open copy leads: it sleeps as if it were alone, whatever the others answer.
+    const openHost = namedHostForOwnerRef(state, { workspaceId: worktreeId })
+    const open = copies.filter(({ hostId }) => hostId === openHost)
+    const ordered = [...open, ...copies.filter((copy) => !open.includes(copy))]
+    const [terminalHost, ...twinTerminalHosts] = copyTerminalHosts(state, worktreeId, ordered) ?? []
     return terminalHost
-      ? { worktreeId, terminalHost, twinTerminalHosts, chatHosts }
+      ? {
+          worktreeId,
+          terminalHost,
+          twinTerminalHosts,
+          ...(state.activeWorktreeId === worktreeId ? {} : { noCopyOpen: true }),
+          chatHosts
+        }
       : { refused: 'ambiguous_terminal_owner' }
   }
   const ptyIds = (state.tabsByWorktree[worktreeId] ?? []).flatMap(

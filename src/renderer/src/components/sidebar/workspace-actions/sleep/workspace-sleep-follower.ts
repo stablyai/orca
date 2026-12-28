@@ -33,8 +33,6 @@ type FollowedSleep = {
   selectionBeforeSleep: WorkspaceSelection | null
   /** By tab, the panes this sleep put to sleep in a tab window, which keeps showing them. */
   paneKeysInView: Map<string, string[]>
-  /** The tabs with a live terminal when the sleep began, and their generation then. */
-  runningTabs: Map<string, number>
 }
 
 const followed = new Map<string, FollowedSleep>()
@@ -95,44 +93,6 @@ function forgetSleepOfLeavingTabs(
   })
 }
 
-function runningTabGenerations(worktreeId: string): Map<string, number> {
-  const { tabsByWorktree, ptyIdsByTabId } = useAppStore.getState()
-  return new Map(
-    (tabsByWorktree[worktreeId] ?? [])
-      .filter((tab) => tabHasLivePty(ptyIdsByTabId, tab.id))
-      .map((tab) => [tab.id, tab.generation ?? 0])
-  )
-}
-
-/**
- * A shown workspace starts its stopped tabs again, however the sleep ended: activating it while they
- * were still listed as running did not, nor does it when others still run. Not a split tab with a pane
- * that still runs: a remount restarts all panes, and a host does not reattach one it tried to stop.
- * Only tabs this sleep stopped, since one that had ended before must stay ended; `allDead` lifts that.
- */
-function remountStoppedTabs(
-  worktreeId: string,
-  running: ReadonlyMap<string, number> | undefined,
-  allDead: boolean
-): void {
-  if (!isTabWindow() && useAppStore.getState().activeWorktreeId !== worktreeId) {
-    return
-  }
-  useAppStore.setState((current) => {
-    const isWakeable = (tab: { id: string; generation?: number }): boolean =>
-      !tabHasLivePty(current.ptyIdsByTabId, tab.id) &&
-      // A newer generation was remounted already.
-      (allDead || running?.get(tab.id) === (tab.generation ?? 0))
-    if (!(current.tabsByWorktree[worktreeId] ?? []).some(isWakeable)) {
-      return current
-    }
-    return markWorktreeTabsForActivationSpawn(current, worktreeId, {
-      isWakeable,
-      bumpGeneration: true
-    })
-  })
-}
-
 /** On main’s started notice, guard panes before exits; on ended, commit teardown or restore failed sleeps. */
 export function followWorkspaceSleep(
   notice: WorkspaceSleepNotice,
@@ -152,7 +112,6 @@ export function followWorkspaceSleep(
     previous?.settle({ failed: true, stoppedPtyIds: [] })
     const state = useAppStore.getState()
     const wasActive = !staysShown && state.activeWorktreeId === worktreeId
-    const runningTabs = runningTabGenerations(worktreeId)
     const selectionBeforeSleep = wasActive ? captureWorkspaceSelection(state) : null
     // Why first: clearing the active workspace unmounts its panes, whose exits must not stamp activity.
     markWorktreeSleepIntent(worktreeId)
@@ -189,7 +148,6 @@ export function followWorkspaceSleep(
       teardown,
       selectionBeforeSleep,
       paneKeysInView,
-      runningTabs,
       stopWatchingReopen: staysShown ? () => {} : watchReopenDuringSleep(worktreeId)
     })
     return
@@ -200,15 +158,28 @@ export function followWorkspaceSleep(
   entry?.settle(
     notice.slept
       ? { failed: false, records: notice.records }
-      : {
-          failed: true,
-          stoppedPtyIds: notice.stoppedPtyIds ?? [],
-          stoppedHosts: notice.stoppedHosts
-        }
+      : { failed: true, stoppedPtyIds: notice.stoppedPtyIds ?? [] }
   )
   return (entry?.teardown ?? Promise.resolve(null)).then((error) => {
     const state = useAppStore.getState()
     const reopened = !staysShown && state.activeWorktreeId === worktreeId
+    if (staysShown || (notice.slept && reopened)) {
+      // Reopened before the sleep committed: its activation saw terminals still listed, so remount dead tabs now.
+      // A tab window does so after a failed sleep too: no reselection revives the terminals that did stop.
+      useAppStore.setState((current) => {
+        const isWakeable = (tab: { id: string }): boolean =>
+          !tabHasLivePty(current.ptyIdsByTabId, tab.id) &&
+          // Only a tab this sleep stopped: one that had ended before it must not start again.
+          (!staysShown || entry?.paneKeysInView.has(tab.id) === true)
+        if (!(current.tabsByWorktree[worktreeId] ?? []).some(isWakeable)) {
+          return current
+        }
+        return markWorktreeTabsForActivationSpawn(current, worktreeId, {
+          isWakeable,
+          bumpGeneration: true
+        })
+      })
+    }
     if (!notice.slept) {
       entry?.paneKeysInView.forEach((paneKeys) => paneKeys.forEach(clearPaneSleepingInView))
     }
@@ -220,7 +191,6 @@ export function followWorkspaceSleep(
     if (!notice.slept && entry?.selectionBeforeSleep && state.activeWorktreeId === null) {
       restoreWorkspaceSelection(state, entry.selectionBeforeSleep)
     }
-    remountStoppedTabs(worktreeId, entry?.runningTabs, notice.slept && reopened)
     if (error && options.reportTeardownFailure) {
       throw error
     }
