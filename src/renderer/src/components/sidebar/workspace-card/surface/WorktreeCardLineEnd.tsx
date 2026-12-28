@@ -20,12 +20,80 @@ import { WorktreeCardVmStateBadge } from './WorktreeCardVmStateBadge'
 
 export { worktreeLineMark }
 
+type WorktreeCardLineEndCard = Pick<
+  WorktreeCardController,
+  | 'worktree'
+  | 'visibleCardTitle'
+  | 'windowMarkerOwnerKey'
+  | 'lineageChildCount'
+  | 'lineageCollapsed'
+  | 'onLineageToggle'
+  | 'showDeleteQuickAction'
+>
+
+function WorktreeCardLineEndState({
+  endMark,
+  workingOnIcon,
+  label,
+  markId,
+  status
+}: {
+  endMark: ReturnType<typeof worktreeLineMark>
+  workingOnIcon: boolean
+  label: string | null
+  markId: string
+  status: TitleStatus
+}): React.JSX.Element | null {
+  if (endMark && label) {
+    return (
+      <span
+        id={markId}
+        role="img"
+        aria-label={label}
+        title={label}
+        data-worktree-card-slot={endMark}
+        className={CARD_TIME_SLOT_CLASS_NAME}
+      >
+        {endMark === 'monitoring' ? (
+          <Activity
+            className="size-3 text-agent-working-text"
+            strokeWidth={2.4}
+            aria-hidden="true"
+          />
+        ) : (
+          <BotRowMarkGlyph mark={endMark === 'page-prompt' ? 'permission' : endMark} />
+        )}
+      </span>
+    )
+  }
+  if (workingOnIcon && label) {
+    return (
+      <span id={markId} className="sr-only">
+        {label}
+      </span>
+    )
+  }
+  if (status.vmState && status.showStatus) {
+    return (
+      <WorktreeCardVmStateBadge
+        state={status.vmState}
+        failure={status.vmFailure}
+        className="size-3.5 p-0"
+      />
+    )
+  }
+  if (status.offline) {
+    return <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
+  }
+  return null
+}
+
 /** The end of a one-line card: its state, else its time; a card with children folds with the chevron over it. */
 export function WorktreeCardLineEnd({
   card,
   status
 }: {
-  card: WorktreeCardController
+  card: WorktreeCardLineEndCard
   status: TitleStatus
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -52,10 +120,10 @@ export function WorktreeCardLineEnd({
   const workingOnIcon = workingPlacement === 'project' || workingPlacement === 'agent'
   const endMark = workingOnIcon ? null : mark
   const label =
-    endMark === 'page-prompt'
+    mark === 'page-prompt'
       ? t('browserTab.pendingPrompt', 'Page is waiting for a response')
-      : endMark && getWorktreeStatusLabel(endMark)
-  const foldDescribedBy = [showCount && countId, endMark && markId].filter(Boolean).join(' ')
+      : mark && getWorktreeStatusLabel(mark)
+  const foldDescribedBy = [showCount && countId, mark && label && markId].filter(Boolean).join(' ')
   // Open in another window: only its end-slot state shows, before the window icon.
   if (card.windowMarkerOwnerKey && !endMark) {
     return null
@@ -85,34 +153,13 @@ export function WorktreeCardLineEnd({
         </span>
       ) : null}
       <span className={stateShown ? slotClassName : 'sr-only'}>
-        {endMark && label ? (
-          <span
-            id={markId}
-            role="img"
-            aria-label={label}
-            title={label}
-            data-worktree-card-slot={endMark}
-            className={CARD_TIME_SLOT_CLASS_NAME}
-          >
-            {endMark === 'monitoring' ? (
-              <Activity
-                className="size-3 text-agent-working-text"
-                strokeWidth={2.4}
-                aria-hidden="true"
-              />
-            ) : (
-              <BotRowMarkGlyph mark={endMark === 'page-prompt' ? 'permission' : endMark} />
-            )}
-          </span>
-        ) : status.vmState && status.showStatus ? (
-          <WorktreeCardVmStateBadge
-            state={status.vmState}
-            failure={status.vmFailure}
-            className="size-3.5 p-0"
-          />
-        ) : status.offline ? (
-          <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
-        ) : null}
+        <WorktreeCardLineEndState
+          endMark={endMark}
+          workingOnIcon={workingOnIcon}
+          label={label}
+          markId={markId}
+          status={status}
+        />
       </span>
       {!stateShown && time ? <span className={slotClassName}>{time}</span> : null}
       {!stateShown && !time && card.showDeleteQuickAction && !card.windowMarkerOwnerKey ? (
