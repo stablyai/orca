@@ -4,7 +4,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import type { StatusBarItem } from '#shared/ui-chrome/ui-chrome-types'
-import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitState
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   getStatusBarUsageWindowPreference,
   isStatusBarUsageWindowProvider,
@@ -12,6 +15,7 @@ import {
 } from '#shared/status-bar/status-bar-usage-window-preference'
 import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 import { buildUsageWindowOptions } from '../../status-bar/usage/usage-window-option-labels'
+import { SettingsRow } from '../form-controls/SettingsFormControls'
 
 const RATE_LIMIT_FIELD: Partial<Record<StatusBarItem, keyof RateLimitState>> = {
   claude: 'claude',
@@ -30,14 +34,24 @@ const RATE_LIMIT_FIELD: Partial<Record<StatusBarItem, keyof RateLimitState>> = {
   'mistral-vibe': 'mistralVibe'
 }
 
-export function StatusBarWindowSelect({ item }: { item: StatusBarItem }): React.JSX.Element | null {
+export function getStatusBarItemProviderLimits(
+  rateLimits: RateLimitState,
+  item: StatusBarItem
+): ProviderRateLimits | null {
+  const field = RATE_LIMIT_FIELD[item]
+  const value = field ? rateLimits[field] : undefined
+  return value !== null && typeof value === 'object' && 'session' in value ? value : null
+}
+
+export function StatusBarWindowSelect({
+  item,
+  limits
+}: {
+  item: StatusBarItem
+  limits: ProviderRateLimits | null
+}): React.JSX.Element | null {
   const t = useTranslate()
   const overrides = useAppStoreKey('statusBarUsageWindowOverrides')
-  const limits = useAppStoreKey('rateLimits', (rateLimits) => {
-    const field = RATE_LIMIT_FIELD[item]
-    const value = field ? rateLimits[field] : undefined
-    return value !== null && typeof value === 'object' && 'session' in value ? value : null
-  })
   if (!isStatusBarUsageWindowProvider(item)) {
     return null
   }
@@ -48,33 +62,38 @@ export function StatusBarWindowSelect({ item }: { item: StatusBarItem }): React.
   }
 
   return (
-    <Select
-      value={current}
-      onValueChange={(next) => {
-        appStoreActions.setStatusBarUsageWindowOverrides(
-          setStatusBarUsageWindowPreference(overrides, item, next)
-        )
-      }}
-    >
-      <SelectTrigger
-        size="sm"
-        density="compact"
-        className="w-36"
-        aria-label={t(
-          'auto.components.settings.StatusBarWindowSelect.ariaLabel',
-          '{{agent}} status bar window',
-          { agent: getProviderDisplayName(item) }
-        )}
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <SettingsRow
+      label={getProviderDisplayName(item)}
+      control={
+        <Select
+          value={current}
+          onValueChange={(next) => {
+            appStoreActions.setStatusBarUsageWindowOverrides(
+              setStatusBarUsageWindowPreference(overrides, item, next)
+            )
+          }}
+        >
+          <SelectTrigger
+            size="sm"
+            density="compact"
+            className="w-36"
+            aria-label={t(
+              'auto.components.settings.StatusBarWindowSelect.ariaLabel',
+              '{{agent}} status bar window',
+              { agent: getProviderDisplayName(item) }
+            )}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+    />
   )
 }

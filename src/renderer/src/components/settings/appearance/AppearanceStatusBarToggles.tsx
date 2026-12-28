@@ -5,12 +5,17 @@ import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-li
 import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getStatusBarUsageWindowPreference } from '#shared/status-bar/status-bar-usage-window-preference'
 import { Checkbox } from '../../ui/checkbox'
 import { ProviderIcon } from '../../status-bar/usage/provider-usage-labels'
+import { useOwnerUsageRateLimits } from '../../status-bar/usage/use-owner-usage-rate-limits'
+import { useUsageMachine } from '../../status-bar/usage/use-usage-host-options'
+import { buildUsageWindowOptions } from '../../status-bar/usage/usage-window-option-labels'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { StatusBarToggleEntry } from './status-bar-toggle-entry'
-import { StatusBarWindowSelect } from './StatusBarWindowSelect'
+import { StatusBarWindowSelect, getStatusBarItemProviderLimits } from './StatusBarWindowSelect'
 
 export type UsageStatusBarProvider = ProviderRateLimits['provider']
 export type UsageStatusBarToggleEntry = StatusBarToggleEntry & { id: UsageStatusBarProvider }
@@ -160,16 +165,26 @@ export function AppearanceStatusBarWindowSelects({
 }: {
   providers: readonly UsageStatusBarToggleEntry[]
 }): React.JSX.Element | null {
-  if (providers.length === 0) {
+  const t = useTranslate()
+  const overrides = useAppStoreKey('statusBarUsageWindowOverrides')
+  const localRateLimits = useAppStoreKey('rateLimits')
+  const usageMachine = useUsageMachine()
+  const { rateLimits } = useOwnerUsageRateLimits(localRateLimits, usageMachine.pickedHostId)
+  const selectable = providers.filter((toggle) => {
+    const limits = getStatusBarItemProviderLimits(rateLimits, toggle.id)
+    const current = getStatusBarUsageWindowPreference(overrides, toggle.id)
+    return buildUsageWindowOptions(limits, t, current).length > 1
+  })
+  if (selectable.length === 0) {
     return null
   }
   return (
     <>
-      {providers.map((toggle) => (
-        <SettingsRow
+      {selectable.map((toggle) => (
+        <StatusBarWindowSelect
           key={toggle.id}
-          label={getProviderDisplayName(toggle.id)}
-          control={<StatusBarWindowSelect item={toggle.id} />}
+          item={toggle.id}
+          limits={getStatusBarItemProviderLimits(rateLimits, toggle.id)}
         />
       ))}
     </>

@@ -72,6 +72,10 @@ const StatusBarUsageWindowOverrides = lazyZodSchema(() =>
   })
 )
 
+const StatusBarUsageWindowOverridesPatch = lazyZodSchema(() =>
+  z.record(z.string(), z.string().max(200).nullable())
+)
+
 const OptionalBoolean = lazyZodSchema(() => z.boolean().optional())
 
 export const ClientUiStatusBarFields = {
@@ -106,5 +110,8 @@ export const ClientUiStatusBarFields = {
   usagePercentageDisplay: lazyZodSchema(() => z.enum(['used', 'remaining']).optional()),
   statusBarUsageMode: lazyZodSchema(() => z.enum(['verbose', 'compact']).optional()),
   statusBarUsageFormat: lazyZodSchema(() => StatusBarUsageFormat.optional()),
-  statusBarUsageWindowOverrides: lazyZodSchema(() => StatusBarUsageWindowOverrides.optional())
+  statusBarUsageWindowOverrides: lazyZodSchema(() => StatusBarUsageWindowOverrides.optional()),
+  statusBarUsageWindowOverridesPatch: lazyZodSchema(() =>
+    StatusBarUsageWindowOverridesPatch.optional()
+  )
 }

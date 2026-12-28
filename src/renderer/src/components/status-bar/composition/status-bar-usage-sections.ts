@@ -96,23 +96,18 @@ export function getPinnedUsageSection(
   }
   const { window } = resolved
   if (resolved.kind === 'fableWeekly') {
-    return {
-      key: 'pinned:fableWeekly',
-      window,
-      label: t('auto.components.status.bar.StatusBar.a79c64f87e', 'Fable')
-    }
+    const label = t('auto.components.status.bar.StatusBar.a79c64f87e', 'Fable')
+    return { key: 'pinned:fableWeekly', window, label, windowLabel: label }
   }
   if (resolved.kind === 'bucket') {
     const label = shortUsageLabel(p, { label: resolved.bucketName ?? '', window }, false, t)
-    return { key: `pinned:${preference}`, window, label, labelFirst: true }
+    return { key: `pinned:${preference}`, window, label, labelFirst: true, windowLabel: label }
   }
+  const windowLabel =
+    formatHeadlineWindowLabel(p, window, t) ?? formatWindowLabel(window.windowMinutes)
   const label =
-    mode === 'compact'
-      ? ''
-      : now === undefined
-        ? formatWindowLabel(window.windowMinutes)
-        : formatSectionWindowLabel(window, t, now)
-  return { key: `pinned:${preference}`, window, label, labelFirst: false }
+    mode === 'compact' || now === undefined ? windowLabel : formatSectionWindowLabel(window, t, now)
+  return { key: `pinned:${preference}`, window, label, labelFirst: false, windowLabel }
 }
 
 function formatSectionWindowLabel(window: RateLimitWindow, t: Translate, now: number): string {

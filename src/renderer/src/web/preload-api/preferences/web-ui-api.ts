@@ -4,7 +4,11 @@ import { savePastedTextAsWebAgentSessionAttachment } from '../agents/web-pasted-
 import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
 import { createWebStatusBarCompat, webStatusBarHostKey } from './web-status-bar-compat'
 import { createWebPinWrites } from './web-pin-writes'
-import { sendNewHostUiKeysApart, type UIUpdates } from './web-new-host-ui-keys'
+import {
+  sendNewHostUiKeysApart,
+  type HostUiUpdatePayload,
+  type UIUpdates
+} from './web-new-host-ui-keys'
 import { createWebJiraFilterStateApi } from '../jira/web-jira-filter-state-api'
 import { WEB_PENDING_LINK_API } from './web-pending-link-api'
 import { createWebUiNativeWindowApi } from './web-ui-native-window'
@@ -51,7 +55,7 @@ export function createWebUiApi(): WebUiApi {
     explorerRoots.prepare(environmentId, hostUpdates)
     return { environmentId, hostKey: activeHostKey(), hostUpdates }
   }
-  const sendHostUiSet = (hostKey: string | undefined, hostUpdates: UIUpdates) =>
+  const sendHostUiSet = (hostKey: string | undefined, hostUpdates: HostUiUpdatePayload) =>
     sendNewHostUiKeysApart(hostUpdates, (updates) =>
       statusBarCompat.send(hostKey, updates, {
         sendRpc: (payload) => callRuntimeResult<{ ui?: PairedUiState }>('ui.set', payload, 15_000),

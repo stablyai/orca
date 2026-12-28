@@ -5,14 +5,31 @@ import type {
 import {
   applyStatusBarUsageWindowOverridesPatch,
   diffStatusBarUsageWindowOverrides,
-  normalizeStatusBarUsageWindowOverrides
+  normalizeStatusBarUsageWindowOverrides,
+  toStatusBarUsageWindowOverridesWirePatch
 } from '#shared/status-bar/status-bar-usage-window-preference'
 import type { PairedUiState } from '#shared/remote-runtime/pairing/pairing-local-ui-fields'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
+import type { HostUiUpdatePayload } from './web-new-host-ui-keys'
 
 type UIUpdates = Parameters<PreloadApi['ui']['set']>[0]
+
+function overridesFromSetResponse(response: unknown): StatusBarUsageWindowOverrides | undefined {
+  if (!response || typeof response !== 'object' || !('ui' in response)) {
+    return undefined
+  }
+  const ui = response.ui
+  if (!ui || typeof ui !== 'object' || !('statusBarUsageWindowOverrides' in ui)) {
+    return undefined
+  }
+  const overrides = ui.statusBarUsageWindowOverrides
+  return overrides && typeof overrides === 'object'
+    ? normalizeStatusBarUsageWindowOverrides(overrides)
+    : undefined
+}
 
 /**
  * Keeps paired-web pin writes on the active host's own pin map: after a host switch the store still
@@ -24,11 +41,12 @@ export function createWebPinWrites(deps: {
   activeHostKey: () => string | undefined
   initialOverrides: StatusBarUsageWindowOverrides | undefined
   persistLocalUpdates: (updates: UIUpdates) => PersistedUIState
-  sendHostUiSet: (hostKey: string | undefined, updates: UIUpdates) => Promise<unknown>
+  sendHostUiSet: (hostKey: string | undefined, updates: HostUiUpdatePayload) => Promise<unknown>
 }) {
   const listeners = new Set<(ui: PersistedUIState) => void>()
   const queues = new Map<string | undefined, Promise<void>>()
   const unsentPatchesByHost = new Map<string | undefined, StatusBarUsageWindowOverridesPatch>()
+  const wholeMapHosts = new Set<string | undefined>()
   const writeGenerationByHost = new Map<string | undefined, number>()
   const persistPins = (statusBarUsageWindowOverrides: StatusBarUsageWindowOverrides) =>
     deps.persistLocalUpdates({ statusBarUsageWindowOverrides })
@@ -70,13 +88,38 @@ export function createWebPinWrites(deps: {
         return
       }
       const merged = applyStatusBarUsageWindowOverridesPatch(hostOverrides, effectivePatch)
-      await deps.sendHostUiSet(hostKey, { statusBarUsageWindowOverrides: merged })
+      const writeWholeMap = async (): Promise<StatusBarUsageWindowOverrides> => {
+        const response = await deps.sendHostUiSet(hostKey, {
+          statusBarUsageWindowOverrides: merged
+        })
+        return overridesFromSetResponse(response) ?? merged
+      }
+      let committed: StatusBarUsageWindowOverrides
+      if (wholeMapHosts.has(hostKey)) {
+        committed = await writeWholeMap()
+      } else {
+        try {
+          // Host merges per key atomically so a second client cannot be overwritten by a stale whole map.
+          const response = await deps.sendHostUiSet(hostKey, {
+            statusBarUsageWindowOverridesPatch:
+              toStatusBarUsageWindowOverridesWirePatch(effectivePatch)
+          })
+          committed = overridesFromSetResponse(response) ?? merged
+        } catch (error) {
+          if (!hasRuntimeRpcErrorCode(error, 'invalid_argument')) {
+            throw error
+          }
+          // Older hosts reject the unknown patch key; fall back to whole-map writes for this host.
+          wholeMapHosts.add(hostKey)
+          committed = await writeWholeMap()
+        }
+      }
       unsentPatchesByHost.delete(hostKey)
       // Do not publish an older merge over newer queued selections for this host or after switching hosts.
       if (deps.activeHostKey() === hostKey && generationForHost(hostKey) === generation) {
-        lastRendered = merged
+        lastRendered = committed
         lastRenderedHostKey = hostKey
-        const snapshot = persistPins(merged)
+        const snapshot = persistPins(committed)
         for (const listener of listeners) {
           listener(snapshot)
         }

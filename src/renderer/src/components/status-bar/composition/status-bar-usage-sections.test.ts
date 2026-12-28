@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { getPinnedUsageSection, getStatusBarUsageSections } from './status-bar-usage-sections'
+import { formatUsageChipTitle } from '../usage/usage-chip-title'
+import { translate } from '@/i18n/i18n'
 
 describe('getStatusBarUsageSections window pins', () => {
   const claude: ProviderRateLimits = {
@@ -35,7 +37,21 @@ describe('getStatusBarUsageSections window pins', () => {
       true,
       'session'
     )
-    expect(pinnedCompact.map((s) => [s.window.usedPercent, s.label])).toEqual([[20, '']])
+    expect(pinnedCompact.map((s) => [s.window.usedPercent, s.label, s.windowLabel])).toEqual([
+      [20, '5h', '5h']
+    ])
+    const pinnedWeeklyCompact = getStatusBarUsageSections(
+      claude,
+      'compact',
+      undefined,
+      undefined,
+      true,
+      'weekly'
+    )[0]
+    expect(pinnedWeeklyCompact?.windowLabel).toBe('wk')
+    expect(formatUsageChipTitle(claude, pinnedWeeklyCompact, 'used', translate)).toBe(
+      'Claude wk 80% used'
+    )
   })
 
   it('shows reset countdown in the verbose footer pin without duplicating it in roster rows', () => {
@@ -54,7 +70,7 @@ describe('getStatusBarUsageSections window pins', () => {
     expect(getPinnedUsageSection(withReset, 'weekly', t)?.label).toBe('wk')
     expect(getPinnedUsageSection(withReset, 'weekly', t, 'verbose')?.label).toBe('wk')
     expect(getStatusBarUsageSections(withReset, 'compact', t, now, true, 'weekly')[0]?.label).toBe(
-      ''
+      'wk'
     )
   })
 

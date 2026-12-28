@@ -48,8 +48,10 @@ function testEnvironment(id: string): StoredWebRuntimeEnvironment {
 }
 
 function createPinHostHarness(
-  initialPins: Record<string, StatusBarUsageWindowOverrides | undefined>
+  initialPins: Record<string, StatusBarUsageWindowOverrides | undefined>,
+  options: { patchCapable?: boolean } = {}
 ) {
+  const patchCapable = options.patchCapable ?? true
   const pins = { ...initialPins }
   const uiSetPayloads: { hostId: string | undefined; payload: Record<string, unknown> }[] = []
   const getGates = new Map<string, Promise<void>[]>()
@@ -72,6 +74,11 @@ function createPinHostHarness(
     }
     if (method === 'ui.set') {
       const payload = isRecord(params) ? { ...params } : {}
+      if (!patchCapable && payload.statusBarUsageWindowOverridesPatch !== undefined) {
+        throw Object.assign(new Error('Unrecognized key statusBarUsageWindowOverridesPatch'), {
+          code: 'invalid_argument'
+        })
+      }
       if (hostId) {
         const gate = setGates.get(hostId)?.shift()
         if (gate) {
@@ -84,6 +91,18 @@ function createPinHostHarness(
       uiSetPayloads.push({ hostId, payload })
       if (hostId && payload.statusBarUsageWindowOverrides !== undefined) {
         pins[hostId] = normalizeStatusBarUsageWindowOverrides(payload.statusBarUsageWindowOverrides)
+      } else if (hostId && isRecord(payload.statusBarUsageWindowOverridesPatch)) {
+        const next: Record<string, unknown> = { ...pins[hostId] }
+        for (const [provider, value] of Object.entries(
+          payload.statusBarUsageWindowOverridesPatch
+        )) {
+          if (typeof value === 'string') {
+            next[provider] = value
+          } else if (value === null) {
+            delete next[provider]
+          }
+        }
+        pins[hostId] = normalizeStatusBarUsageWindowOverrides(next)
       }
       const currentPins = hostId ? pins[hostId] : undefined
       return {
@@ -210,12 +229,8 @@ it('does not publish an earlier merge over newer queued selections', async () =>
     })
     // Host writes stay strictly in queue order.
     expect(
-      runtime.uiSetPayloads.map((entry) => entry.payload.statusBarUsageWindowOverrides)
-    ).toEqual([
-      { claude: 'weekly' },
-      { claude: 'weekly', codex: 'monthly' },
-      { claude: 'weekly', codex: 'monthly', kimi: 'session' }
-    ])
+      runtime.uiSetPayloads.map((entry) => entry.payload.statusBarUsageWindowOverridesPatch)
+    ).toEqual([{ claude: 'weekly' }, { codex: 'monthly' }, { kimi: 'session' }])
   } finally {
     unsubscribe()
   }
@@ -615,8 +630,7 @@ it('does not copy previous host pins onto a new host before the pin map refreshe
       })
     })
     const pinWrites = runtime.uiSetPayloads.filter((entry) => entry.hostId === 'host-b')
-    expect(pinWrites.at(-1)?.payload.statusBarUsageWindowOverrides).toEqual({
-      gemini: 'session',
+    expect(pinWrites.at(-1)?.payload.statusBarUsageWindowOverridesPatch).toEqual({
       kimi: 'fableWeekly'
     })
   } finally {
@@ -681,4 +695,58 @@ it('keeps pins browser-local when the paired host predates pin map persistence',
   const reloadedUi = createWebUiApi()
   expect((await reloadedUi.get()).statusBarUsageWindowOverrides).toEqual({ claude: 'weekly' })
   expect(runtime.uiSetPayloads).toHaveLength(0)
+})
+
+it('merges concurrent clients pin deltas atomically on hosts supporting pin patches', async () => {
+  const runtime = createPinHostHarness({ 'host-a': { gemini: 'session' } })
+  webRuntimeState.activeEnvironment = testEnvironment('host-a')
+  const clientA = createWebUiApi()
+  const clientB = createWebUiApi()
+  await Promise.all([clientA.get(), clientB.get()])
+
+  // Hold client A's ui.set after its pre-write read; client B writes Codex while A is in flight.
+  const releaseSetA = runtime.deferSet('host-a')
+  const writeA = clientA.set({
+    statusBarUsageWindowOverrides: { gemini: 'session', claude: 'weekly' }
+  })
+  await vi.waitFor(() =>
+    expect(runtime.getStartedForHost.filter((id) => id === 'host-a')).toHaveLength(3)
+  )
+  await clientB.set({ statusBarUsageWindowOverrides: { gemini: 'session', codex: 'monthly' } })
+  releaseSetA()
+  await writeA
+
+  expect(runtime.pins['host-a']).toEqual({
+    gemini: 'session',
+    claude: 'weekly',
+    codex: 'monthly'
+  })
+  const pinWrites = runtime.uiSetPayloads.filter(
+    (entry) => entry.payload.statusBarUsageWindowOverridesPatch !== undefined
+  )
+  expect(pinWrites.map((entry) => entry.payload.statusBarUsageWindowOverridesPatch)).toEqual(
+    expect.arrayContaining([{ claude: 'weekly' }, { codex: 'monthly' }])
+  )
+  expect(pinWrites).toHaveLength(2)
+  expect(
+    pinWrites.every((entry) => entry.payload.statusBarUsageWindowOverrides === undefined)
+  ).toBe(true)
+})
+
+it('falls back to whole-map writes on hosts rejecting the pin patch key without resending it', async () => {
+  const runtime = createPinHostHarness({ 'host-a': { claude: 'weekly' } }, { patchCapable: false })
+  webRuntimeState.activeEnvironment = testEnvironment('host-a')
+  const ui = createWebUiApi()
+  await ui.get()
+
+  await ui.set({ statusBarUsageWindowOverrides: { claude: 'weekly', codex: 'monthly' } })
+  expect(runtime.pins['host-a']).toEqual({ claude: 'weekly', codex: 'monthly' })
+  await ui.set({ statusBarUsageWindowOverrides: { codex: 'monthly', kimi: 'session' } })
+  expect(runtime.pins['host-a']).toEqual({ codex: 'monthly', kimi: 'session' })
+
+  // First write attempted the patch once (rejected before recording); later writes skip it entirely.
+  expect(runtime.uiSetPayloads.map((entry) => entry.payload)).toEqual([
+    { statusBarUsageWindowOverrides: { claude: 'weekly', codex: 'monthly' } },
+    { statusBarUsageWindowOverrides: { codex: 'monthly', kimi: 'session' } }
+  ])
 })

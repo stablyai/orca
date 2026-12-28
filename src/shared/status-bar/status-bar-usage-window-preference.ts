@@ -130,6 +130,23 @@ export type StatusBarUsageWindowOverridesPatch = Partial<
   Record<StatusBarUsageWindowProvider, string | undefined>
 >
 
+/** Wire-safe pin patch for `ui.set`: JSON drops `undefined`, so `null` clears a provider. */
+export type StatusBarUsageWindowOverridesWirePatch = Partial<
+  Record<StatusBarUsageWindowProvider, string | null>
+>
+
+export function toStatusBarUsageWindowOverridesWirePatch(
+  patch: StatusBarUsageWindowOverridesPatch
+): StatusBarUsageWindowOverridesWirePatch {
+  const wire: StatusBarUsageWindowOverridesWirePatch = {}
+  for (const provider of STATUS_BAR_USAGE_WINDOW_PROVIDERS) {
+    if (provider in patch) {
+      wire[provider] = patch[provider] ?? null
+    }
+  }
+  return wire
+}
+
 export function diffStatusBarUsageWindowOverrides(
   base: StatusBarUsageWindowOverrides | null | undefined,
   next: StatusBarUsageWindowOverrides | null | undefined
@@ -149,16 +166,22 @@ export function diffStatusBarUsageWindowOverrides(
 
 export function applyStatusBarUsageWindowOverridesPatch(
   base: StatusBarUsageWindowOverrides | null | undefined,
-  patch: StatusBarUsageWindowOverridesPatch
+  patch: Partial<Record<StatusBarUsageWindowProvider, string | null | undefined>> | null | undefined
 ): StatusBarUsageWindowOverrides {
   const result = normalizeStatusBarUsageWindowOverrides(base)
+  if (!patch || typeof patch !== 'object') {
+    return result
+  }
   for (const provider of STATUS_BAR_USAGE_WINDOW_PROVIDERS) {
     if (!(provider in patch)) {
       continue
     }
     const value = patch[provider]
+    if (value !== undefined && value !== null && typeof value !== 'string') {
+      continue
+    }
     const normalized =
-      value === undefined
+      value == null
         ? DEFAULT_STATUS_BAR_USAGE_WINDOW_PREFERENCE
         : normalizeStatusBarUsageWindowPreference(value)
     if (normalized === DEFAULT_STATUS_BAR_USAGE_WINDOW_PREFERENCE) {
