@@ -7,7 +7,6 @@ import {
 
 const reads: ReadonlySet<string> = new Set<RpcMethodName>([
   'status.get',
-  'agentSession.history',
   'agentSession.currentRequests',
   'agentSession.conversationOutline'
 ])
