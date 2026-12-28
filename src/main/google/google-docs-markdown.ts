@@ -147,6 +147,22 @@ function startsTable(header = '', next = ''): boolean {
   return header.includes('|') && TABLE_DELIMITER.test(next.trim())
 }
 
+// A blank line, quote, heading, list item or rule.
+const TABLE_END = /^(?:$|>|#{1,6}\s|(?:[-*+]|\d+[.)])(?:\s|$)|([-*_])[ \t]*(?:\1[ \t]*){2,}$)/
+
+function isInTable(wasInTable: boolean, trimmed: string, above?: string): boolean {
+  return startsTable(above, trimmed) || (wasInTable && !TABLE_END.test(trimmed))
+}
+
+/** Whether a `===` or `---` line may make this line a heading: not a quote or a short table row. */
+function isUnderlinable(trimmed: string, inTable: boolean, above = ''): boolean {
+  return (
+    !trimmed.startsWith('>') &&
+    !TABLE_DELIMITER.test(above) &&
+    !(inTable && !above.trim().startsWith('|'))
+  )
+}
+
 /** Where a line's indentation ends, up to `limit` columns, with tabs at stops of four. */
 function indentation(line: string, limit = Infinity): { at: number; column: number } {
   let at = 0
@@ -229,12 +245,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
     const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
-    const rule = /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed)
-    if (startsTable(lines[index - 1], trimmed)) {
-      inTable = true
-    } else if (!trimmed || heading || item || rule || trimmed.startsWith('>')) {
-      inTable = false
-    }
+    inTable = isInTable(inTable, trimmed, lines[index - 1])
     const tableRow = trimmed.startsWith('|') || (inTable && trimmed.includes('|'))
     const underline = index > frontMatterEnd && /^ {0,3}(?:(=+)|-+)[ \t]*$/.exec(line)
     if (
@@ -247,7 +258,11 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     ) {
       pending.style = { heading: underline[1] ? 1 : 2 }
       open = false
-    } else if (!trimmed || rule || TABLE_DELIMITER.test(trimmed)) {
+    } else if (
+      !trimmed ||
+      /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed) ||
+      TABLE_DELIMITER.test(trimmed)
+    ) {
       open = false
     } else if (heading) {
       // The optional closing run of #s is syntax; `C#` and `\#` stay text.
@@ -283,12 +298,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     } else {
       push(trimmed.replace(/^>\s?/, ''))
       open = tableRow ? false : 'paragraph'
-      const above = lines[index - 1]?.trim() ?? ''
-      // A short row under a table row without outer pipes is still a row, not a heading.
-      underlinable =
-        !trimmed.startsWith('>') &&
-        !TABLE_DELIMITER.test(above) &&
-        !(inTable && !above.startsWith('|'))
+      underlinable = isUnderlinable(trimmed, inTable, lines[index - 1])
     }
     // An unindented block that is no list item ends the list.
     if (!item && /^\S/.test(line)) {
