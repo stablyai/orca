@@ -21,6 +21,32 @@ type SettingsDeps = {
 
 export class LarkOwnerDmSettingsController {
   constructor(private readonly deps: SettingsDeps) {}
+  captureCardUpdate = (
+    appId: string,
+    actorOpenId: string,
+    isGroup: boolean,
+    wasOwner = false
+  ): (() => boolean) => {
+    const app = this.deps.getApp(appId)
+    if (!app) {
+      return () => false
+    }
+    if (isGroup || (!wasOwner && app.ownerOpenId !== actorOpenId)) {
+      return () => true
+    }
+    return () => {
+      const live = this.deps.getApp(appId)
+      return Boolean(
+        live &&
+        live.installationId === app.installationId &&
+        live.botId === app.botId &&
+        live.region === app.region &&
+        live.ownerOpenId === actorOpenId &&
+        live.ownerDmBindingId === app.ownerDmBindingId
+      )
+    }
+  }
+
   conversationAllowed(externalId: string): boolean {
     const parsed = parseLarkConversationExternalId(externalId)
     const key = parsed && readLarkOwnerDmContainer(parsed.containerId)

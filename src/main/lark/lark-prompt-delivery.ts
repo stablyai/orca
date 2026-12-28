@@ -1,3 +1,4 @@
+import { withLarkOutboundGuard } from './lark-outbound-guard'
 // Prompt card posting (with text fallback on send error) and resolved-card patching for LarkBridge.
 import { randomUUID } from 'node:crypto'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
@@ -158,7 +159,8 @@ export async function patchResolvedLarkPromptCard(
   client: LarkRestClient | null | undefined,
   prompt: LarkPendingPrompt,
   optionId: string,
-  actorName: string | null | undefined
+  actorName: string | null | undefined,
+  canUpdateCard: () => boolean = () => true
 ): Promise<void> {
   const option = prompt.options?.find((opt) => opt.id === optionId)
   const resolved = buildResolvedPromptCard({
@@ -167,7 +169,9 @@ export async function patchResolvedLarkPromptCard(
       larkAnswerLine(label, actorName)
     )
   })
-  await client?.patchCardMessage(prompt.openMessageId, resolved).catch((error: unknown) => {
+  await withLarkOutboundGuard(canUpdateCard, async () => {
+    await client?.patchCardMessage(prompt.openMessageId, resolved)
+  }).catch((error: unknown) => {
     console.warn('[lark-bridge] failed to patch resolved prompt card', {
       appId: prompt.appId,
       promptId: prompt.promptId,
@@ -267,6 +271,7 @@ export async function answerLarkPrompt(input: {
   actorOpenId: string
   role?: 'owner' | 'member'
   bindingId?: string
+  canUpdateCard?: () => boolean
 }): Promise<boolean> {
   const { seam, prompt, optionId, actorOpenId, role, bindingId, router } = input
   const cardKey = `${prompt.appId}:${prompt.openMessageId}`
@@ -315,7 +320,7 @@ export async function answerLarkPrompt(input: {
     if (prompt.answeredByMessage) {
       noteLarkRequest(prompt.externalId, deliveryId)
     }
-    void patchResolvedLarkPromptCard(input.client, prompt, optionId, name)
+    void patchResolvedLarkPromptCard(input.client, prompt, optionId, name, input.canUpdateCard)
     return true
   } finally {
     inFlight.delete(cardKey)

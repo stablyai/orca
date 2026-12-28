@@ -293,7 +293,13 @@ export class LarkBridge {
       router: this.deps.getRouter(),
       prompt,
       optionId,
-      actorOpenId: actor
+      actorOpenId: actor,
+      canUpdateCard: this.deps.captureCardUpdatePermission?.(
+        prompt.appId,
+        actor,
+        prompt.isGroup === true,
+        meta?.role === 'owner'
+      )
     })
 
   cancelConversation(appId: string, extId: string, msgId?: string, turnId?: number) {

@@ -10,6 +10,12 @@ import type { LarkOwnerDmRoute } from './lark-owner-dm-route'
 import type { LarkRoutedMessage } from './lark-router-types'
 
 export type LarkBridgeDeps = {
+  captureCardUpdatePermission?: (
+    appId: string,
+    actorOpenId: string,
+    isGroup: boolean,
+    wasOwner?: boolean
+  ) => () => boolean
   resolveOwnerDm?: (routed: LarkRoutedMessage) => LarkOwnerDmRoute | null
   ownerDmReady?: (appId: string) => boolean
   connectionCurrent?: (appId: string) => boolean

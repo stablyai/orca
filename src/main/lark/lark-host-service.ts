@@ -146,6 +146,7 @@ export class LarkHostService {
       ownerDmReady: this.ownerRecovery.ready,
       connectionCurrent: (id) => !this.closed && this.isEnabled() && this.clients.has(id),
       conversationAllowed: (id) => this.ownerSettings.conversationAllowed(id),
+      captureCardUpdatePermission: this.ownerSettings.captureCardUpdate,
       seam: deps.seam,
       host: deps.host,
       stateStore: this.stateStore,
