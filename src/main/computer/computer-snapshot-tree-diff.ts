@@ -111,6 +111,10 @@ export class ComputerTreeBaselines {
 
   apply<T extends ComputerSnapshotResult>(params: Record<string, unknown>, result: T): T {
     const { snapshot } = result
+    // Subtree reads omit the rest of the window, so keep the full-window baseline untouched.
+    if (snapshot.rootElementIndex !== undefined) {
+      return result
+    }
     const key = baselineKey(params, snapshot.app.pid)
     const windowKey = snapshotWindowKey(snapshot.window)
     this.prune()
