@@ -37898,6 +37898,16 @@
     "statusRefreshFailed": "Couldn't refresh status",
     "writePermissionDenied": "You don't have permission to change this {{review}}.",
     "writeUnreachable": "Can't reach {{host}}.",
-    "writeFailureDetails": "Details"
+    "writeFailureDetails": "Details",
+    "branchNotCheckedOut": "This branch isn't checked out here.",
+    "convertToDraft": "Convert to draft",
+    "fixChecks": "Fix checks",
+    "inMergeQueue": "In merge queue",
+    "leaveQueue": "Leave queue",
+    "moreConflictingFiles": "+{{count}} more",
+    "queued": "Queued",
+    "readyForReview": "Ready for review",
+    "resolveComments": "Resolve comments",
+    "resolveConflicts": "Resolve conflicts"
   }
 }
