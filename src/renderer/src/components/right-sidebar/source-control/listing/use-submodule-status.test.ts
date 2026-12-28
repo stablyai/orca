@@ -96,6 +96,32 @@ it('keeps a deleted or restored submodule conflict out of the parent conflict se
   expect(useAppStore.getState().trackedConflictPathsByWorktree).toEqual({})
 })
 
+it('edits new submodule Markdown files and keeps the source path for unstaged renames', ({
+  onTestFinished
+}) => {
+  const state = useAppStore.getState()
+  onTestFinished(() => useAppStore.setState(state))
+  const openChild = (entry: GitStatusEntry) =>
+    openUncommittedEntry(state, 'wt', '/repo', buildSubmoduleChildEntry('vendor', entry), {
+      preview: false
+    })
+
+  openChild({ path: 'notes.md', area: 'untracked', status: 'untracked' })
+  openChild({ path: 'guide.md', area: 'unstaged', status: 'added' })
+  openChild({ path: 'new.txt', oldPath: 'old.txt', area: 'unstaged', status: 'renamed' })
+
+  expect(useAppStore.getState().openFiles).toMatchObject([
+    { mode: 'edit', relativePath: 'vendor/notes.md' },
+    { mode: 'edit', relativePath: 'vendor/guide.md' },
+    {
+      mode: 'diff',
+      diffSource: 'unstaged',
+      relativePath: 'vendor/new.txt',
+      branchOldPath: 'vendor/old.txt'
+    }
+  ])
+})
+
 it('ends on the inner files read after the last equal parent status', async () => {
   const first = Promise.withResolvers<GitStatusResult>()
   readSubmodule.mockReturnValueOnce(first.promise)

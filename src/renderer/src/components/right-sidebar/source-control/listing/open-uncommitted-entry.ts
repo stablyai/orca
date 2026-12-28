@@ -1,8 +1,8 @@
 import { toast } from 'sonner'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import { stagedRenameSource } from '../../../../../../shared/git/status/git-status-staged-rename-source'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import { stagedRenameSource } from '#shared/git/status/git-status-staged-rename-source'
 import type { AppState } from '@/store/types'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { translate } from '@/i18n/i18n'
 import { joinGitFilePath } from '@/lib/path'
 
@@ -23,8 +23,8 @@ export function openUncommittedEntry(
     })
 
   // Parent conflict tracking cannot resolve files inside a submodule.
-  if (entry.submoduleRoot) {
-    if (entry.conflictStatus && entry.status === 'deleted') {
+  if (entry.submoduleRoot && entry.conflictKind && entry.conflictStatus) {
+    if (entry.status === 'deleted') {
       toast.info(
         translate(
           'auto.components.editor.ConflictComponents.da539359b6',
@@ -61,5 +61,7 @@ export function openUncommittedEntry(
     )
     return
   }
-  openDiff(stagedRenameSource(entry))
+  openDiff(
+    entry.submoduleRoot && entry.status === 'renamed' ? entry.oldPath : stagedRenameSource(entry)
+  )
 }
