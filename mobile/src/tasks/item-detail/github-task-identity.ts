@@ -29,6 +29,18 @@ export function taskItemIdentity(item: ActionableTaskItem): string {
   return item.provider === 'github' ? `github:${githubTaskKey(item.source)}` : item.key
 }
 
+/** Whether two items are one issue or PR; the project board and the lists give it different keys. */
+export function isSameTaskItem(left: TaskItem | null | undefined, right: TaskItem): boolean {
+  if (left?.provider === 'github' && right.provider === 'github') {
+    const { repoId, url } = right.source
+    // The web address names host, repo, kind and number, and stays the same for a renamed repo.
+    if (left.source.url && url) {
+      return left.source.repoId === repoId && left.source.url === url
+    }
+  }
+  return left?.key === right.key
+}
+
 export function requireGitHubTaskTarget(source: GitHubWorkItem) {
   const target = resolveGitHubWorkItemTarget(source)
   if (!target || !matchesGitHubWorkItemTarget(source, target)) {

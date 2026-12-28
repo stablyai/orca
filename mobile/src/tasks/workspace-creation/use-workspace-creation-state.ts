@@ -26,6 +26,7 @@ export function useWorkspaceCreationState() {
   const [orcaYamlTrustPrompt, setOrcaYamlTrustPrompt] = useState<OrcaYamlTrustPrompt | null>(null)
   const repoPickerHandoff = useBottomDrawerFollowUp(() => setWorkspaceRepoPickerItem(null))
 
+  const closeOrcaYamlTrustPrompt = useCallback(() => setOrcaYamlTrustPrompt(null), [])
   const closeWorkspaceCreation = useCallback((): void => {
     setWorkspaceRepoPickerItem(null)
     updateForm(CLOSED_WORKSPACE_FORM)
@@ -55,6 +56,7 @@ export function useWorkspaceCreationState() {
     setCreatingKey,
     orcaYamlTrustPrompt,
     setOrcaYamlTrustPrompt,
+    closeOrcaYamlTrustPrompt,
     closeWorkspaceCreation
   }
 }

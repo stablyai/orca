@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './mobile-tasks-error-text'
 import type { ScrollViewInstance } from 'react-native'
 import { ScrollView, Text, View } from 'react-native'
@@ -33,6 +33,7 @@ import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion
 import { stylesSheet as legacyStylesSheet } from '../mobile-tasks-legacy-styles'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/ListGroup'
+import { RouteBackActiveContext } from '../../navigation/route-shown'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
@@ -184,6 +185,11 @@ function DetailNavBar({
   const t = useMobileTranslation()
   const anchor = useRef(null)
   const [open, setOpen] = useState(false)
+  const isTopRoute = useContext(RouteBackActiveContext)
+  // The menu is drawn above every screen, so a session opening over this page closes it.
+  if (open && !isTopRoute) {
+    setOpen(false)
+  }
   const stateActions = mobileTasksItemMenuActions(model)
   return (
     <>
