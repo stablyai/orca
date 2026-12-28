@@ -36,6 +36,14 @@ export function McpAppLogo({ slug }: { slug: string }) {
   if (slug === 'github' || slug === 'linear') {
     return <MobileConnectorLogo source={slug} size={LOGO} />
   }
+  if (slug === 'atomicmail') {
+    return (
+      <Image
+        source={require('../../../src/shared/connector-brands/atomicmail.png')}
+        style={styles.logo}
+      />
+    )
+  }
   return <Image source={{ uri: composioLogoUrl(slug) }} style={styles.logo} />
 }
 

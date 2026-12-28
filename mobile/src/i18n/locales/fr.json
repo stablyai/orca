@@ -9646,6 +9646,7 @@
         "airtable": "Interroger et modifier les bases, tables et enregistrements",
         "todoist": "Ajouter, trier et terminer des tâches",
         "zapier": "Lancer des actions dans les apps configurées dans Zapier",
+        "atomicmail": "Rechercher des e-mails, en envoyer et y répondre",
         "granola": "Rechercher dans les notes et transcriptions de réunion",
         "intercom": "Rechercher conversations, contacts et articles"
       },

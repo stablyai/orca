@@ -291,6 +291,14 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     category: 'mail'
   },
   {
+    id: 'atomicmail',
+    name: 'Atomic Mail',
+    line: 'Search your inbox, send email and reply',
+    url: 'https://mcp.atomicmail.ai/mcp',
+    signIn: 'browser',
+    category: 'mail'
+  },
+  {
     id: 'intercom',
     name: 'Intercom',
     line: 'Search conversations, contacts and articles',

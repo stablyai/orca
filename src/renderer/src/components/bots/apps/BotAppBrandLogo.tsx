@@ -3,6 +3,7 @@
 import React, { useContext, type ComponentType } from 'react'
 import airtableLogo from '@/assets/connector-brands/airtable.svg'
 import atlassianLogo from '@/assets/connector-brands/atlassian.svg'
+import atomicmailLogo from '../../../../../shared/connector-brands/atomicmail.png'
 import clickupLogo from '@/assets/connector-brands/clickup.svg'
 import cloudflareLogo from '@/assets/connector-brands/cloudflare.svg'
 import context7Logo from '@/assets/connector-brands/context7.svg'
@@ -81,6 +82,7 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   todoist: { logo: todoistLogo },
   zapier: { logo: zapierLogo },
   granola: { logo: granolaLogo, darkLogo: granolaDarkLogo },
+  atomicmail: { logo: atomicmailLogo },
   intercom: { logo: intercomLogo, whiteMark: true },
   playwright: { logo: playwrightLogo }
 }
