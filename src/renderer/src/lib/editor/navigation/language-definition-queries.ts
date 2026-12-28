@@ -1,3 +1,28 @@
+const OBJECT_PATTERN_NAMES = `(object_pattern [
+  (shorthand_property_identifier_pattern) @name
+  (object_assignment_pattern left: (shorthand_property_identifier_pattern) @name)
+  (pair_pattern value: (identifier) @name)
+  (pair_pattern value: (assignment_pattern left: (identifier) @name))
+  (rest_pattern (identifier) @name)
+])`
+
+const ARRAY_PATTERN_NAMES = `(array_pattern [
+  (identifier) @name
+  (assignment_pattern left: (identifier) @name)
+  (rest_pattern (identifier) @name)
+])`
+
+// Queries cannot recurse, so names are found up to one pattern inside another.
+const DESTRUCTURED_NAMES = [OBJECT_PATTERN_NAMES, ARRAY_PATTERN_NAMES]
+  .flatMap((names) => [
+    `(variable_declarator name: ${names})`,
+    ...[names, `(assignment_pattern left: ${names})`].flatMap((nested) => [
+      `(variable_declarator name: (object_pattern (pair_pattern value: ${nested})))`,
+      `(variable_declarator name: (array_pattern ${nested}))`
+    ])
+  ])
+  .join('\n  ')
+
 export const TS_COMMON_DEFINITIONS = `
   (function_declaration name: (identifier) @name)
   (generator_function_declaration name: (identifier) @name)
@@ -19,13 +44,7 @@ export const TS_COMMON_DEFINITIONS = `
   (required_parameter [(accessibility_modifier) (override_modifier) "readonly"] pattern: (identifier) @name)
   (optional_parameter [(accessibility_modifier) (override_modifier) "readonly"] pattern: (identifier) @name)
   (variable_declarator name: (identifier) @name)
-  (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
-  (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @name)))
-  (variable_declarator name: (object_pattern (rest_pattern (identifier) @name)))
-  (variable_declarator name: (object_pattern (object_assignment_pattern left: (shorthand_property_identifier_pattern) @name)))
-  (variable_declarator name: (array_pattern (identifier) @name))
-  (variable_declarator name: (array_pattern (rest_pattern (identifier) @name)))
-  (variable_declarator name: (array_pattern (assignment_pattern left: (identifier) @name)))
+  ${DESTRUCTURED_NAMES}
   (ambient_declaration (function_signature name: (identifier) @name))
   (ambient_declaration (statement_block (function_signature name: (identifier) @name)))
   (ambient_declaration (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
@@ -48,13 +67,7 @@ export const JS_DEFINITIONS = `
   (field_definition property: (property_identifier) @name)
   (field_definition property: (private_property_identifier) @name)
   (variable_declarator name: (identifier) @name)
-  (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
-  (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @name)))
-  (variable_declarator name: (object_pattern (rest_pattern (identifier) @name)))
-  (variable_declarator name: (object_pattern (object_assignment_pattern left: (shorthand_property_identifier_pattern) @name)))
-  (variable_declarator name: (array_pattern (identifier) @name))
-  (variable_declarator name: (array_pattern (rest_pattern (identifier) @name)))
-  (variable_declarator name: (array_pattern (assignment_pattern left: (identifier) @name)))
+  ${DESTRUCTURED_NAMES}
   (assignment_expression
     left: (member_expression
       object: [(identifier) (member_expression)] @_exports

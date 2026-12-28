@@ -61,7 +61,12 @@ function startFollowUp(requested: LaunchPreferences, effective = OPUS_MAX) {
   return startChatWorker(requested, effective, startChatWorker(NOTHING_REQUESTED, effective).id)
 }
 
-const NO_LAUNCHER = { workers: { resolveOrchestrationAgentLauncher: () => undefined } }
+const NO_LAUNCHER = {
+  orchestration: {
+    resolveOrchestrationWorkerServer: () => Promise.reject(new Error('no paired server'))
+  },
+  workers: { resolveOrchestrationAgentLauncher: () => undefined }
+}
 
 function retryDefaults(prior: { id: string; task_id: string }, flags: RetryFlags = {}) {
   return withRetryWorkerLaunchDefaults({ parts: NO_LAUNCHER }, db, prior.task_id, {
@@ -158,7 +163,12 @@ describe('withRetryWorkerLaunchDefaults', () => {
       const prior = startChatWorker(pinned, NOTHING_REQUESTED)
       await expect(
         withRetryWorkerLaunchDefaults(
-          { parts: { workers: { resolveOrchestrationAgentLauncher: () => 'claude' } } },
+          {
+            parts: {
+              ...NO_LAUNCHER,
+              workers: { resolveOrchestrationAgentLauncher: () => 'claude' }
+            }
+          },
           db,
           prior.task_id,
           { retryOf: prior.id, worktree: 'current', agent: 'my-claude' }

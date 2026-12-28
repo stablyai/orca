@@ -1,7 +1,6 @@
 import { getOptionalStringFlag } from '../arguments/flags'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { CLAUDE_LAUNCH_ACCOUNT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/account-runtime-capabilities'
 
 /**
@@ -28,7 +27,7 @@ export async function readClaudeLaunchAccountFlag(
   if (agent !== 'claude') {
     throw new RuntimeClientError('invalid_argument', '--account requires --agent claude.')
   }
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   if (!status.result.capabilities?.includes(CLAUDE_LAUNCH_ACCOUNT_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',

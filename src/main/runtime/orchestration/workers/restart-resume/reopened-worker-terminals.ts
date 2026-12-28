@@ -1,5 +1,6 @@
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '#shared/orchestration/orchestration-timing-budgets'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { SessionTabClosingPart } from '../../../session-lifecycle/close/session-tab-closing-part'
 import type { TerminalInputPart } from '../../../terminal/input/terminal-input-part'
@@ -12,14 +13,14 @@ import type { TerminalWorkerRestartResumeDeps } from './terminal-worker-restart-
 
 type ReopenedWorkerRuntime = Pick<
   OrcaRuntimeService,
-  | 'getOrchestrationDispatchAuthority'
-  | 'getTerminalPaneKey'
-  | 'getTerminalProcessIncarnation'
-  | 'getTerminalHandleForPaneKey'
-  | 'getExistingOrchestrationDb'
+  'getTerminalPaneKey' | 'getTerminalProcessIncarnation' | 'getTerminalHandleForPaneKey'
 > &
   Pick<LaunchedAgentReadinessRuntime, 'parts'> & {
     parts: {
+      orchestration: Pick<
+        RuntimeOrchestrationPart,
+        'getOrchestrationDispatchAuthority' | 'getExistingOrchestrationDb'
+      >
       agents: Pick<PaneAgentsPart, 'getAgentStatusRowsForPane'>
       input: Pick<TerminalInputPart, 'sendTerminalAgentPrompt'>
       tabClose: Pick<SessionTabClosingPart, 'closeTerminal'>
@@ -44,7 +45,7 @@ export function reopenedWorkerTerminals(
   mobileTerminals: Pick<MobileTerminals, 'resumeAgentSessionInWorkspace'>
 ): Pick<TerminalWorkerRestartResumeDeps, TerminalSteps> {
   return {
-    getDb: () => runtime.getExistingOrchestrationDb(),
+    getDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
     closeTerminal: (handle) => runtime.parts.tabClose.closeTerminal(handle),
     setTimer: startUnrefTimeout,
     // Why the origin start's account: another account lacks the conversation, and an in-place
@@ -54,7 +55,7 @@ export function reopenedWorkerTerminals(
         import('../../../rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement'),
         import('../../../rpc/methods/orchestration/worker/follow-up/worker-earlier-work')
       ])
-      const db = runtime.getExistingOrchestrationDb()
+      const db = runtime.parts.orchestration.getExistingOrchestrationDb()
       const origin =
         db?.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.origin_dispatch_id
       return reopenWorkerTerminal(
@@ -66,7 +67,7 @@ export function reopenedWorkerTerminals(
       )
     },
     terminalAuthority: (handle) => {
-      const authority = runtime.getOrchestrationDispatchAuthority(handle)
+      const authority = runtime.parts.orchestration.getOrchestrationDispatchAuthority(handle)
       const paneKey = authority?.paneKey ?? runtime.getTerminalPaneKey(handle)
       const processIncarnation =
         authority?.processIncarnation ?? runtime.getTerminalProcessIncarnation(handle)
