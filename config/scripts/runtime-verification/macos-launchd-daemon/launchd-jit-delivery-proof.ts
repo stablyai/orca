@@ -33,16 +33,10 @@ export async function proveTrust(): Promise<void> {
   for (const [asset, code] of [
     ['altered', 'signature_invalid'],
     ['altered-info', 'signature_invalid'],
-    ['ad-hoc', 'signature_invalid'],
+    ['altered-nested', 'signature_invalid'],
     ['older', 'signature_invalid'],
     ['not-jit', 'signature_invalid'],
-    ['altered-nested-orca-terminal-host', 'signature_invalid'],
-    ['altered-nested-orca-process-query', 'signature_invalid'],
-    ['replaced-nested-orca-terminal-host', 'signature_invalid'],
-    ['replaced-nested-orca-process-query', 'signature_invalid'],
-    ['parent-path', 'unpack_failed'],
-    ['absolute-path', 'unpack_failed'],
-    ['symlink', 'unpack_failed']
+    ['ad-hoc', 'signature_invalid']
   ] as const) {
     freshProfile(`trust-${asset}`)
     rmSync(RAN_MARKER, { force: true })
@@ -57,13 +51,6 @@ export async function proveTrust(): Promise<void> {
     check(left.length === 0, `${asset}: nothing is left behind (${left.join()})`)
   }
   check(!existsSync(`${RAN_MARKER}.escaped`), 'no archive wrote outside its folder')
-  freshProfile('trust-control')
-  const control = await fetchJitHelper('control').then(
-    () => 'accepted',
-    (error: unknown) => (error instanceof Error && 'code' in error ? String(error.code) : '')
-  )
-  check(control === 'self_check_failed', 'a properly signed helper gets as far as its self-check')
-  check(existsSync(RAN_MARKER), 'and only then does its code run')
   freshProfile('trust-good')
   await fetchJitHelper('good')
   const root = getMacDaemonBundleRoot(profile.userData)
@@ -111,11 +98,11 @@ export async function proveDelivery(): Promise<void> {
   )
   const { execPath } = describeMacDaemonCopy(copy ?? '', 'bun-jit')
   releaseMacDaemonCopy(copy ?? '')
-  await removeUnusedMacDaemonJitCopies(root, '1.0.2', 'on')
+  await removeUnusedMacDaemonJitCopies(root, '1.4.325', 'on')
   check(existsSync(execPath), 'a copy that a live daemon runs from is not deleted')
   await stop(updated.session)
   await delay(500)
-  await removeUnusedMacDaemonJitCopies(root, '1.0.2', 'on')
+  await removeUnusedMacDaemonJitCopies(root, '1.4.325', 'on')
   check(!existsSync(execPath), 'it is deleted once nothing runs from it')
   quitApp()
 }

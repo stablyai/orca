@@ -96,7 +96,7 @@ export async function proveOneStrike(kind: 'exits' | 'hangs' | 'planted'): Promi
   const second = await launch()
   await proveIdentity(second.session, 'node')
   await stop(second.session)
-  await startApp('1.0.2')
+  await startApp('1.4.325')
   check(daemonJitSelection() === 'on', 'the next app version tries it again')
   quitApp()
   report[`strike-${kind}`] = { refusedAfterMs, firstMs: first.readyMs, secondMs: second.readyMs }

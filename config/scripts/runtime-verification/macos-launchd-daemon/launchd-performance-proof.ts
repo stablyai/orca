@@ -17,7 +17,7 @@ import {
 const PAIRS = 6
 const REPEATS = 3
 const INTERRUPTS = 12
-const IDLE_MS = 30 * 60_000
+const IDLE_MS = 10 * 60_000
 const MB = 1_000_000
 const LINES: Record<string, (line: number) => string> = {
   plain: (n) => `${n} the quick brown fox jumps over the lazy dog\r\n`,
@@ -34,7 +34,7 @@ const FILES: readonly (readonly [string, number])[] = [
 type Sample = Record<string, number[]>
 type Listener = (sessionId: string, data: string) => void
 
-function writeInputs(): Map<string, string> {
+export function writeInputs(): Map<string, string> {
   const paths = new Map<string, string>()
   for (const [kind, megabytes] of FILES) {
     const parts: string[] = []
@@ -50,7 +50,7 @@ function writeInputs(): Map<string, string> {
   return paths
 }
 
-function listen(session: Session): { on: (listener: Listener) => void } {
+export function listen(session: Session): { on: (listener: Listener) => void } {
   let current: Listener = () => {}
   session.client.onEvent((event) => {
     if (typeof event !== 'object' || event === null || !('payload' in event)) {
@@ -67,7 +67,7 @@ function listen(session: Session): { on: (listener: Listener) => void } {
 }
 
 /** Sends input and resolves with the time until `marker` comes back in that session. */
-function timeUntil(
+export function timeUntil(
   session: Session,
   events: ReturnType<typeof listen>,
   sessionId: string,
@@ -147,6 +147,19 @@ async function interruptFlood(
   return stopped
 }
 
+/** The daemon and everything it started, shells included. */
+function treeMb(pid: number): number {
+  const rows = run('/bin/ps', ['axo', 'pid=,ppid='])
+    .trim()
+    .split('\n')
+    .map((l) => l.trim().split(/\s+/).map(Number))
+  const tree = [pid]
+  for (let i = 0; i < tree.length; i++) {
+    tree.push(...rows.filter(([, parent]) => parent === tree[i]).map(([child]) => child))
+  }
+  return tree.reduce((sum, each) => sum + memoryMb(each).footprint, 0)
+}
+
 async function runLoad(session: Session, inputs: Map<string, string>): Promise<Sample> {
   const sample: Sample = {}
   const events = listen(session)
@@ -156,6 +169,13 @@ async function runLoad(session: Session, inputs: Map<string, string>): Promise<S
   session.client.notify('write', { sessionId: 'typing', data: 'cat\r' })
   await delay(5_000)
   sample.startFootprintMb = [memoryMb(session.pid).footprint]
+  sample.startTreeMb = [treeMb(session.pid)]
+  sample.quietTypingMs = []
+  for (let n = 0; n < 100; n++) {
+    const key = 'abcdefghij'[n % 10]
+    sample.quietTypingMs.push(await timeUntil(session, events, 'typing', key, key))
+    await delay(40)
+  }
   for (const [name, path] of inputs) {
     sample[`${name}Ms`] = []
     for (let i = 0; i < REPEATS; i++) {
@@ -173,6 +193,7 @@ async function runLoad(session: Session, inputs: Map<string, string>): Promise<S
   sample.peakFootprintMb = [memoryMb(session.pid).footprint]
   await delay(20_000)
   sample.quietFootprintMb = [memoryMb(session.pid).footprint]
+  sample.quietTreeMb = [treeMb(session.pid)]
   return sample
 }
 

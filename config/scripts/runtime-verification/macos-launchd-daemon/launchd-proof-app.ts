@@ -51,8 +51,8 @@ import {
 export const [appPath = '', phase = 'lifecycle', reportPath = ''] = process.argv.slice(2)
 export const resourcesPath = join(appPath, 'Contents', 'Resources')
 /** The app being updated, and the version whose JIT helper the release assets hold. */
-export const INSTALLED_VERSION = '1.0.0'
-export const JIT_VERSION = '1.0.1'
+export const INSTALLED_VERSION = '1.4.323'
+export const JIT_VERSION = '1.4.324'
 const assets = process.env.ORCA_PROOF_ASSETS ?? ''
 export const report: Record<string, unknown> = {}
 export const fallbacks: string[] = []
@@ -66,11 +66,18 @@ export function quitApp(): void {
   }
 }
 
-Object.assign(process, {
+const appProcess = {
   resourcesPath,
   type: 'browser',
   getSystemVersion: () => run('/usr/bin/sw_vers', ['-productVersion'])
-})
+}
+for (const [key, value] of Object.entries(appProcess)) {
+  const present: unknown = Reflect.get(process, key)
+  // The released binary in Node mode already has its own, read-only.
+  if (present !== value && typeof present !== 'function' && !Reflect.set(process, key, value)) {
+    throw new Error(`process.${key} is ${String(present)}, wanted ${String(value)}`)
+  }
+}
 setAppEnvironment({
   getPath: (name) => (name === 'userData' ? profile.userData : homedir()),
   getAppPath: () => join(resourcesPath, 'app.asar'),
