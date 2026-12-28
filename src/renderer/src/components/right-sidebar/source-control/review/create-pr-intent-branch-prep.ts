@@ -44,7 +44,7 @@ export async function runCreatePrIntentBranchPrep({
     return false
   }
 
-  if (!snapshot.memberProof) {
+  if (!snapshot.memberProof && snapshot.entries.some(isStageableStatusEntry)) {
     const { worktreeId, worktreePath, target: repoTarget, connectionId } = operationTarget
     try {
       // The pull request must hold the edits on screen, as with the Stage buttons.
@@ -58,8 +58,7 @@ export async function runCreatePrIntentBranchPrep({
       }
       return false
     }
-    // A save can change what Git lists, such as an edited `.gitignore`.
-    if (abortIfStale() || !(await refreshIntentSnapshot())) {
+    if (abortIfStale() || !(await refreshIntentSnapshot('save'))) {
       return false
     }
   }
