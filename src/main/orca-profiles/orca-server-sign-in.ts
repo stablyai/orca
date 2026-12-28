@@ -119,7 +119,10 @@ export class OrcaServerSignIn {
     if (pending) {
       await this.flows.cancel(pending.owner, pending.flowId)
     }
-    await this.deps.account.signOut()
+    const result = await this.deps.account.signOut()
+    if (result.status === 'account-changed') {
+      throw new Error('The Orca profile changed. Open the intended profile and retry sign-out.')
+    }
     console.info('[orca-account] Signed out')
     return this.publish()
   }

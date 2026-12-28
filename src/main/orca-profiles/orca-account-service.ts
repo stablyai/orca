@@ -13,6 +13,7 @@ import type {
   SignOutCurrentOrcaProfileArgs,
   SignOutCurrentOrcaProfileResult
 } from '../../shared/orca-profiles/orca-profiles'
+import { isHostShuttingDown } from '../host/host-shutdown-state'
 import { accountSessionGeneration } from './cloud-session/profile-cloud-session-owner'
 import type { OrcaAccountAvatarSession } from './orca-account-avatar'
 import { getProfileUserDataPath } from './profile-storage-paths'
@@ -232,6 +233,9 @@ export class OrcaAccountService {
   }
 
   async signOut(args?: SignOutCurrentOrcaProfileArgs): Promise<SignOutCurrentOrcaProfileResult> {
+    if (isHostShuttingDown()) {
+      throw new Error('Orca is shutting down. Retry sign-out after restarting Orca.')
+    }
     // The destination profile may already be on disk while the old window is still open.
     if (args || this.accountBoundLinks) {
       const auth = this.getAuthStatus()
