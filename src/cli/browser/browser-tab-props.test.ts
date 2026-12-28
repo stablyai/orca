@@ -154,11 +154,50 @@ describe('browser tab color and pin CLI', () => {
 
   it('reports the created page when applying properties fails', async () => {
     const calls: RpcCall[] = []
-    await expect(
-      runCli(['browser', 'tab', 'create', '--worktree', 'wt-1', '--color', 'red'], calls, {
-        failProps: true
-      })
-    ).rejects.toThrow('The tab was created as page-1')
+    const error = await runCli(
+      [
+        'browser',
+        'tab',
+        'create',
+        '--worktree',
+        'wt-1',
+        '--color',
+        'red',
+        '--pinned',
+        '--environment',
+        'prod'
+      ],
+      calls,
+      { failProps: true }
+    ).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toContain('The tab was created as page-1')
+    expect((error as Error).message).toContain(
+      'browser tab set --environment prod --page page-1 --color'
+    )
+    expect((error as Error).message).toContain('#ef4444')
+    expect((error as Error).message).toContain('--pinned true')
+  })
+
+  it('never echoes a pairing code in the recovery command', async () => {
+    const calls: RpcCall[] = []
+    const error = await runCli(
+      [
+        'browser',
+        'tab',
+        'create',
+        '--worktree',
+        'wt-1',
+        '--color',
+        'red',
+        '--pairing-code',
+        'top-secret'
+      ],
+      calls,
+      { failProps: true }
+    ).catch((caught: unknown) => caught)
+    expect((error as Error).message).toContain('browser tab set --pairing-code <same code>')
+    expect((error as Error).message).not.toContain('top-secret')
   })
 
   it('keeps the runtime failure envelope when reporting the created page', async () => {
@@ -179,8 +218,14 @@ describe('browser tab color and pin CLI', () => {
     expect((error as RuntimeRpcFailureError).response.id).toBe('rpc-1')
     expect((error as RuntimeRpcFailureError).response._meta?.runtimeId).toBe('rt-9')
     expect((error as RuntimeRpcFailureError).message).toContain('The tab was created as page-1')
+    expect((error as RuntimeRpcFailureError).message).toContain(
+      'orca browser tab set --page page-1 --color'
+    )
     expect((error as RuntimeRpcFailureError).response.error.message).toContain(
       'The tab was created as page-1'
+    )
+    expect((error as RuntimeRpcFailureError).response.error.message).toContain(
+      'orca browser tab set --page page-1 --color'
     )
   })
 

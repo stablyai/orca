@@ -154,6 +154,31 @@ export function readBrowserTabBarForList(
   return snapshot ? [...extractSnapshotBrowserTabBarEntries(snapshot).result] : []
 }
 
+/** Collapse duplicate rows without letting an inventory-only row erase tab identity or props. */
+export function indexBrowserTabBarEntries(
+  entries: readonly BrowserTabBarEntry[]
+): Map<string, BrowserTabBarEntry> {
+  const byPage = new Map<string, BrowserTabBarEntry>()
+  for (const entry of entries) {
+    const existing = byPage.get(entry.browserPageId)
+    if (!existing) {
+      byPage.set(entry.browserPageId, entry)
+      continue
+    }
+    const unifiedTabId = entry.unifiedTabId ?? existing.unifiedTabId
+    const color = entry.color !== undefined ? entry.color : existing.color
+    const isPinned = entry.isPinned !== undefined ? entry.isPinned : existing.isPinned
+    byPage.set(entry.browserPageId, {
+      ...existing,
+      ...entry,
+      ...(unifiedTabId ? { unifiedTabId } : {}),
+      ...(color !== undefined ? { color } : {}),
+      ...(isPinned !== undefined ? { isPinned } : {})
+    })
+  }
+  return byPage
+}
+
 /**
  * Lists the tab bar's tabs first, live pages where loaded and the bar's record otherwise, then live
  * pages the bar does not show yet (just created, or a tab's other pages), then client-hosted pages.
@@ -210,17 +235,10 @@ export function mergeBrowserTabListing(input: {
     .filter((tab) => !listed.has(tab.browserPageId))
     .map((tab) => ({ ...tab, loaded: true }))
   // A client row wins over the tab-bar entry for the same page while preserving its workspace tab id.
-  const barTabIds = new Map<string, string>()
-  const barTabsByPage = new Map<string, BrowserTabBarEntry>()
-  for (const entry of input.tabBar) {
-    barTabsByPage.set(entry.browserPageId, entry)
-    if (entry.unifiedTabId) {
-      barTabIds.set(entry.browserPageId, entry.unifiedTabId)
-    }
-  }
+  const barTabsByPage = indexBrowserTabBarEntries(input.tabBar)
   const clients = input.clientTabs.map((tab) => {
-    const unifiedTabId = tab.unifiedTabId ?? barTabIds.get(tab.browserPageId)
     const entry = barTabsByPage.get(tab.browserPageId)
+    const unifiedTabId = tab.unifiedTabId ?? entry?.unifiedTabId
     return {
       ...tab,
       ...(unifiedTabId ? { unifiedTabId } : {}),

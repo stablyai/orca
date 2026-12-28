@@ -10,6 +10,7 @@ import type {
 } from '#shared/browser/runtime/runtime-browser-contracts'
 import { publishSwitchedBrowserSessionTab } from '../tabs/browser-tab-create-publication'
 import {
+  indexBrowserTabBarEntries,
   resolveBrowserPageIdFromTabBar,
   type BrowserTabBarEntry
 } from '../tabs/browser-tab-listing'
@@ -86,7 +87,7 @@ export class BrowserClientPageQueries {
           active: clientPageActive ? false : tab.active
         }))
       : []
-    const barEntries = tabBarEntriesByPage(
+    const barEntries = indexBrowserTabBarEntries(
       params.tabBar ?? this.host.readBrowserTabBar?.(workspaceId) ?? []
     )
     const tabs = [
@@ -238,16 +239,6 @@ export class BrowserClientPageQueries {
     )
     return { switched, browserPageId: result.browserPageId }
   }
-}
-
-function tabBarEntriesByPage(
-  entries: readonly BrowserTabBarEntry[]
-): Map<string, BrowserTabBarEntry> {
-  const byPage = new Map<string, BrowserTabBarEntry>()
-  for (const entry of entries) {
-    byPage.set(entry.browserPageId, entry)
-  }
-  return byPage
 }
 
 function clientPageTabRow(

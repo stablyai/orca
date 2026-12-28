@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { withOwnListTabBarProps } from './browser-own-list-tab-props'
-import { readBrowserTabBarForList } from './browser-tab-listing'
+import {
+  indexBrowserTabBarEntries,
+  mergeBrowserTabListing,
+  readBrowserTabBarForList
+} from './browser-tab-listing'
 
 const LIST = 'person:list-1'
 const PAGE_ID = 'page-1'
@@ -86,6 +90,43 @@ describe('teammate own-list browser tabs', () => {
           }
         ]
       )
+    ).toEqual([
+      expect.objectContaining({
+        browserPageId: PAGE_ID,
+        unifiedTabId: TAB_ID,
+        color: '#ef4444',
+        isPinned: true
+      })
+    ])
+  })
+
+  it('keeps tab identity and props when duplicate page rows include an inventory-only entry', () => {
+    const inventoryOnly = {
+      browserPageId: PAGE_ID,
+      worktreeId: LIST,
+      title: 'Example',
+      url: 'https://example.com',
+      loadError: null,
+      certificateFailure: null,
+      profileId: 'default'
+    }
+    const tabBar = [
+      { ...inventoryOnly, unifiedTabId: TAB_ID, color: '#ef4444', isPinned: true },
+      inventoryOnly
+    ]
+
+    expect(indexBrowserTabBarEntries(tabBar).get(PAGE_ID)).toMatchObject({
+      unifiedTabId: TAB_ID,
+      color: '#ef4444',
+      isPinned: true
+    })
+    expect(
+      mergeBrowserTabListing({
+        tabBar,
+        liveTabs: [],
+        clientTabs: [rawTab],
+        routedPageId: null
+      })
     ).toEqual([
       expect.objectContaining({
         browserPageId: PAGE_ID,

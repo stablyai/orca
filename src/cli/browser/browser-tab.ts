@@ -11,6 +11,8 @@ import {
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
 import { isBrowserTabSplitDirection } from '../../shared/browser/workspaces/browser-tab-split-direction'
@@ -126,7 +128,11 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
           ...(pinned !== undefined ? { isPinned: pinned } : {})
         })
       } catch (error) {
-        throw withCreatedTabReceipt(error, result.result.browserPageId)
+        throw withCreatedTabReceipt(error, result.result.browserPageId, {
+          color,
+          pinned,
+          serverFlag: followUpServerFlag(flags)
+        })
       }
     }
     printBrowserResult(result, json, (v) => `Created tab ${v.browserPageId}`)
@@ -181,8 +187,19 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
   }
 }
 
-function withCreatedTabReceipt(error: unknown, browserPageId: string): Error {
-  const message = `${error instanceof Error ? error.message : String(error)}\nThe tab was created as ${browserPageId}; set its properties with \`orca browser tab set --page ${browserPageId}\`.`
+function withCreatedTabReceipt(
+  error: unknown,
+  browserPageId: string,
+  options: { color?: string | null; pinned?: boolean; serverFlag?: string }
+): Error {
+  const colorFlag =
+    options.color !== undefined
+      ? ` --color ${options.color === null ? 'none' : quoteCliCommandArgument(options.color)}`
+      : ''
+  const pinnedFlag = options.pinned !== undefined ? ` --pinned ${options.pinned}` : ''
+  const serverFlag = options.serverFlag ? ` ${options.serverFlag}` : ''
+  const recoveryCommand = `orca browser tab set${serverFlag} --page ${quoteCliCommandArgument(browserPageId)}${colorFlag}${pinnedFlag}`
+  const message = `${error instanceof Error ? error.message : String(error)}\nThe tab was created as ${browserPageId}; set its properties with \`${recoveryCommand}\`.`
   if (!(error instanceof Error)) {
     return new RuntimeClientError('runtime_error', message)
   }
