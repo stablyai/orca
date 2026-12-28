@@ -125,53 +125,56 @@ export function NativeChatQueueHeader({
             ) : null}
           </button>
         )}
-        {sendAll ? (
-          <Button
-            type="button"
-            variant="chat-tool"
-            size="xs"
-            className={cn('shrink-0', hasBatchAndPause && 'ml-auto')}
-            disabled={Boolean(batchReason) || queuePending !== null}
-            aria-describedby={batchReason ? reasonId : undefined}
-            onClick={sendAll.onPress}
-          >
-            <NativeChatPendingIcon pending={batchPending} className="size-3">
-              <Send className="size-3" />
-            </NativeChatPendingIcon>
-            {t('components.native-chat.queuedMessages.sendAll', 'Send all')}
-          </Button>
-        ) : null}
-        {clearable ? (
-          // Each greys during the other: a Resume would send the cards a Clear is deleting.
-          <Button
-            type="button"
-            variant="chat-tool"
-            size="xs"
-            disabled={!clearCapable || queuePending !== null}
-            title={clearLabel}
-            onClick={onClearAll}
-          >
-            <NativeChatPendingIcon pending={queuePending === 'clear'} className="size-3">
-              <Trash2 className="size-3" />
-            </NativeChatPendingIcon>
-            {/* On one line with Resume in a narrow chat, only the icon, so the reason and count fit. */}
-            <span className={cn(resumes && !sendAll && '@max-[22rem]:sr-only')}>{clearLabel}</span>
-          </Button>
-        ) : null}
-        {resumes ? (
-          <Button
-            type="button"
-            variant="default"
-            size="xs"
-            disabled={queuePending !== null}
-            onClick={onResume}
-          >
-            <NativeChatPendingIcon pending={queuePending === 'resume'} className="size-3">
-              <Play className="size-3" />
-            </NativeChatPendingIcon>
-            {t('components.native-chat.queuedMessages.resume', 'Resume')}
-          </Button>
-        ) : null}
+        {/* One group, so buttons wrap together. Clear all is last, so it never slides into Resume's place. */}
+        <div className="ml-auto flex flex-wrap justify-end gap-1 empty:hidden">
+          {resumes ? (
+            <Button
+              type="button"
+              variant="default"
+              size="xs"
+              disabled={queuePending !== null}
+              onClick={onResume}
+            >
+              <NativeChatPendingIcon pending={queuePending === 'resume'} className="size-3">
+                <Play className="size-3" />
+              </NativeChatPendingIcon>
+              {t('components.native-chat.queuedMessages.resume', 'Resume')}
+            </Button>
+          ) : null}
+          {sendAll ? (
+            <Button
+              type="button"
+              variant="chat-tool"
+              size="xs"
+              className="shrink-0"
+              disabled={Boolean(batchReason) || queuePending !== null}
+              aria-describedby={batchReason ? reasonId : undefined}
+              onClick={sendAll.onPress}
+            >
+              <NativeChatPendingIcon pending={batchPending} className="size-3">
+                <Send className="size-3" />
+              </NativeChatPendingIcon>
+              {t('components.native-chat.queuedMessages.sendAll', 'Send all')}
+            </Button>
+          ) : null}
+          {clearable ? (
+            // Each greys during the other: a Resume would send the cards a Clear is deleting.
+            <Button
+              type="button"
+              variant="chat-tool"
+              size="xs"
+              disabled={!clearCapable || queuePending !== null}
+              title={clearLabel}
+              onClick={onClearAll}
+            >
+              <NativeChatPendingIcon pending={queuePending === 'clear'} className="size-3">
+                <Trash2 className="size-3" />
+              </NativeChatPendingIcon>
+              {/* Icon only in any narrow chat: growing when Resume goes would cover its place. */}
+              <span className="@max-[22rem]:sr-only">{clearLabel}</span>
+            </Button>
+          ) : null}
+        </div>
       </div>
       {batchReason ? (
         <p id={reasonId} className={cn('px-3 text-xs text-muted-foreground', !expanded && 'pb-1')}>
