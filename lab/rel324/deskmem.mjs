@@ -3,13 +3,14 @@ import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import * as d from './drive.mjs'
 const { step, run, sleep, must } = d, med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1]
+const quiet = (ms) => sleep(process.env.TRIAL ? ms / 10 : ms)
 const read = (label, n) => { d.sh('sync'); const r = spawnSync('python3', ['-I', `${d.HERE}/../mem/smaps.py`, 'orca'], { encoding: 'utf8', maxBuffer: 1 << 28 }); fs.writeFileSync(`${d.OUT}/smaps-${label}.json`, r.stdout); n[label] = { daemon: d.brief().daemon, mb: d.daemon().list[0]?.mb } }
 const output = async () => { const t = Date.now(); await run('seq 1 1000000', 60000); return Date.now() - t }
 const F = { fatal: true }
 d.profile(); d.policy(d.ARM)
 await step('five terminals', async (n) => { await d.start(); await d.openProject(); await d.term().waitFor({ timeout: 30000 }); await sleep(2500); await d.clear(); n.daemon = d.wantArm(d.ARM); while ((await d.tabs().count()) < 5) await d.newTerminal(); await run('true') }, F)
 await step('memory', async (n) => {
-  await sleep(60000); read('idle', n); n.out = [await output(), await output(), await output()]; await sleep(60000); read('work', n)
+  await quiet(60000); read('idle', n); await quiet(330000); read('idle390', n); n.out = [await output(), await output(), await output()]; await quiet(10000); read('work10', n); await quiet(50000); read('work', n); await quiet(330000); read('work390', n)
   await d.quit(); await sleep(30000); read('closed', n); await d.start(); await d.openProject(); await d.term().waitFor({ timeout: 30000 }); await sleep(5000); await d.clear(); d.wantArm(d.ARM)
 }, F)
 await step('limits', async (n) => {

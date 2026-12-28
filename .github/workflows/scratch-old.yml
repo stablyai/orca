@@ -1,0 +1,45 @@
+# SCRATCH, never merged: lab/mem/METHOD.md, RELEASED
+name: scratch old
+on:
+  push:
+    branches: [nwparker/scratch-adhoc-release]
+    paths: [lab/old/run.json]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', OLD: 1.4.324, NEW: 1.4.325-adhoc.20261228004214, SERVERS: '52197932752', GH_TOKEN: '${{ github.token }}' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { j: '${{ steps.m.outputs.j }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "j=$(jq -c . lab/old/run.json)" >> "$GITHUB_OUTPUT"
+  one:
+    needs: plan
+    strategy: { fail-fast: false, max-parallel: '${{ fromJSON(needs.plan.outputs.j).parallel }}', matrix: { job: '${{ fromJSON(needs.plan.outputs.j).jobs }}' } }
+    name: old ${{ matrix.job.kinds }} ${{ matrix.job.arch }} ${{ matrix.job.round }}
+    runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 240
+    env: { ARCH: '${{ matrix.job.arch }}', ROUND: '${{ matrix.job.round }}', KINDS: '${{ matrix.job.kinds }}', TRIAL: '${{ matrix.job.trial }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - run: |
+          set -euo pipefail
+          D=$([ $ARCH = arm64 ] && echo arm64 || echo amd64); mkdir -p ~/out ~/rel
+          gh release download v$OLD -R stablyai/orca -p "orca-ide_${OLD}_$D.deb" -D ~/pkg
+          gh release download v$NEW -R stablyai/orca-adhoc -p "orca-ide_${NEW}_$D.deb" -D ~/pkg
+          gh run download $SERVERS -R "$GITHUB_REPOSITORY" -n server-$ARCH -D ~/rel; (cd ~/rel; head -n 1 *.sha256 | sha256sum --check --strict)
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox iptables zstd ~/pkg/orca-ide_${NEW}_$D.deb > ~/out/apt.log 2>&1
+          sudo mkdir -p /pkg; for v in $OLD $NEW; do sudo dpkg-deb -x ~/pkg/orca-ide_${v}_$D.deb /tmp/x; sudo mv /tmp/x/opt/Orca /pkg/$v; sudo rm -rf /tmp/x; sudo chown root:root /pkg/$v/chrome-sandbox; sudo chmod 4755 /pkg/$v/chrome-sandbox; done
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo loginctl enable-linger runner; sleep 3
+          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/ui
+          for d in ui rel324; do (cd lab/$d; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1); done
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - run: |
+          red=0; for k in $KINDS; do KIND=$k bash lab/old/one.sh || red=1; done; exit $red
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'old-${{ matrix.job.arch }}-${{ matrix.job.round }}-${{ strategy.job-index }}', path: ~/out, retention-days: 14 }

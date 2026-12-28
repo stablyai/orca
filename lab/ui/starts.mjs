@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { spawnSync, execFileSync } from 'node:child_process'
 import { bunMode, daemonMode, OUT, UD, HOME, log, step, start, quit, api, rpc, until, must, sleep, hx, hostUp, sshWorks, drop, hostState, slots, policy, serveRelease, results } from './lib.mjs'
 import * as ui from './ui.mjs'
+const quiet = (ms) => sleep(process.env.TRIAL ? ms / 10 : ms)
 const ON = { killSwitch: false, rolloutPercent: 0 }
 const read = (label, n) => {
   hx('h1', 'sync', { user: 'root' })
@@ -51,12 +52,12 @@ await step('setup', async (n) => {
 const docker4g = () => spawnSync('docker', ['update', '--memory', '4g', '--memory-swap', '4g', 'h1'])
 const phases = async (tag) => {
   await step(`${tag}: idle and work`, async (n) => {
-    await sleep(30000); read(`${tag}-idle30`, n); await sleep(90000); read(`${tag}-idle120`, n); await sleep(270000); read(`${tag}-idle390`, n)
+    await quiet(30000); read(`${tag}-idle30`, n); await quiet(90000); read(`${tag}-idle120`, n); await quiet(270000); read(`${tag}-idle390`, n)
     n.outputMs = []; for (let i = 0; i < 3; i++) n.outputMs.push(await calm(n))
     await ui.run('h1', 'cd ~/demo; for i in $(seq 40); do echo $i >> rows.txt; git status -s; done; git diff | head -50'); await calls()
-    await sleep(10000); read(`${tag}-work10`, n); await sleep(110000); read(`${tag}-work120`, n); await sleep(270000); read(`${tag}-work390`, n)
+    await quiet(10000); read(`${tag}-work10`, n); await quiet(110000); read(`${tag}-work120`, n); await quiet(270000); read(`${tag}-work390`, n)
     // The server looks again only after 2, 4, 8 or 15 minutes of rest, so one much later reading.
-    if (tag === 'later') { await sleep(780000); read(`${tag}-work1170`, n) }
+    if (tag === 'later') { await quiet(780000); read(`${tag}-work1170`, n) }
     right(); n.start = cache()
   }, F)
   await limits(`${tag}: limits`)

@@ -46,3 +46,14 @@ QUIET    A Node server returns unused memory by itself (#79078, in both builds) 
 
 EXTRA    Written before any reading of rounds 1-6 was looked at; only the red steps were. The frozen flood (known, #85932 / #85934, on Node and Bun alike) and the app's stop after three kills by my own limits lost whole steps, mostly later starts of Node.
          Rounds 7-12, both chips, same steps and rules: a frozen flood is repeated in a new terminal (counted), and the host restarts only after the app's 10 minutes. All complete readings of rounds 1-12 count, none is dropped for its value.
+
+RELEASED, written before any run of this part. Adds the last release (v1.4.324) and the desktop's steady state; lab/old/run.json.
+         SSH: setup `node-324` is the published v1.4.324 app with its own Node server, launched by that app (no malloc setting, since #85833 came later; the idle trim #79078 is in it). Checked in /proc/PID/environ. It runs the STARTS
+         steps and rules unchanged, beside a `node` session of today's main on the same runner, in rotated order. 6 clean runners on x64 and 6 on arm64. The `node` sessions must agree with those of rounds 1-12 within 8 % on own memory
+         (medians) and one limit step on need; only then are node-324 and the Bun setups of rounds 1-12 compared across runners.
+         DESKTOP: 6 clean runners on x64 and 6 on arm64, four sessions each in rotated order: node, bun (main), node-324, node2 (main again, the control). 5 terminals, app open: 60 s and 6.5 min idle; 10 s, 60 s and 6.5 min after work
+         (3 x seq 1 1000000); 30 s after the app is closed; then NEED of the daemon's own scope as before. Steady is the 6.5 min reading and decides; the rounds before only had 60 s ones. Each daemon's environment is stored.
+         WORTH IT for the desktop daemon: its need and its own steady memory are both lower than Node's in every runner or all but one, on that chip, and the whole app's PSS is not higher by more than that.
+         Round 0 is a trial with waits cut to a tenth (TRIAL=1). It only checks the scripts; its numbers are not used.
+#88510   The draft gives Node servers no malloc setting but one trim at start-up, and Linux Node daemons always the setting. Not built here. Its server lies between node-324 (no setting, idle trim) and node; its daemon beside a Bun
+         server is the daemon read beside a Node server (has the setting). The conclusion is said to hold under #88510 only if it holds against both ends.
