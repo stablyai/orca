@@ -103,6 +103,8 @@ export function structuredAgentSessionOptionAvailability(
 export type StructuredAgentSessionOptionWriteOptions = {
   requireConfirmed?: boolean
   onUnconfirmed?: () => void
+  /** Queued and held writes can settle after setOption returns. */
+  onIssued?: (result: Promise<SelectionOutcome>) => void
 }
 
 /** One action transaction over the existing finite operation controller. */
@@ -194,6 +196,9 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
       }
       if (context.hold) {
         const held = context.hold(id, encoded, view)
+        if (held) {
+          options?.onIssued?.(held)
+        }
         // Held picks precede any presentation scope, so every refusal reports.
         void held?.then((outcome) => settled(outcome, outcome.kind === 'refused'))
         return held !== null
@@ -219,6 +224,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         },
         pick?.adoptModelAsLaunchDefault === false ? false : undefined
       )
+      options?.onIssued?.(operation.result)
       context.flush(isCurrent)
       if (context.queues) {
         queued.set(operation, controller)
