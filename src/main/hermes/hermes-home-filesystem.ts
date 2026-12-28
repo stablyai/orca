@@ -9,7 +9,6 @@ import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-
 import {
   HERMES_PLUGIN_MARKER,
   HERMES_PLUGIN_NAME,
-  HERMES_CHAT_PLUGIN_NAME,
   type HermesPlugin,
   getPluginInitSource,
   getPluginManifest
@@ -29,7 +28,7 @@ export function getPluginDir(
 }
 
 // Only removal needs to look beyond the profile being launched.
-export function listManagedProfileHomes(roots: readonly string[]): string[] {
+export function listHermesProfileHomes(roots: readonly string[]): string[] {
   const homes = new Set<string>()
   for (const root of roots) {
     homes.add(root)
@@ -42,11 +41,7 @@ export function listManagedProfileHomes(roots: readonly string[]): string[] {
       // Named profiles are optional.
     }
   }
-  return [...homes].filter(
-    (home) =>
-      getPluginFilesState(getPluginDir(home)).managed ||
-      getPluginFilesState(getPluginDir(home, HERMES_CHAT_PLUGIN_NAME)).managed
-  )
+  return [...homes]
 }
 
 function getManifestPath(pluginDir: string): string {

@@ -79,12 +79,14 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
 }) {
   function prepareCodexPinnedLaunchHome(
     home: string,
-    systemHomePath: string = getSystemCodexHomePath()
+    systemHomePath: string = getSystemCodexHomePath(),
+    prepareStatusHooks = true
   ): Promise<void> {
     return prepareCodexPinnedLaunchHomeWithDeps(
       { ...deps, ensureSocketGuard: ensureCodexDaemonSocketGuard },
       home,
-      systemHomePath
+      systemHomePath,
+      prepareStatusHooks
     )
   }
 
@@ -189,7 +191,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
             }
             // The old PTY is already stopped: resume in its eligible original account home instead of stranding the pane.
             keptOldAccount = true
-            await prepareCodexPinnedLaunchHome(oldHome, systemHomePath)
+            await prepareCodexPinnedLaunchHome(oldHome, systemHomePath, args.prepareStatusHooks)
             return oldHome
           }
         }
@@ -269,7 +271,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           }
           requireEligibleAutomaticAccount = true
         }
-        await prepareCodexPinnedLaunchHome(resumeHome, systemHomePath)
+        await prepareCodexPinnedLaunchHome(resumeHome, systemHomePath, args.prepareStatusHooks)
         if (requireEligibleAutomaticAccount || requireCrossHomeSharing) {
           assertAutomaticOwnerEligible(resumeHome)
         }

@@ -146,7 +146,11 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           isHooksEnabled,
           launchesCodex,
           mirrorHomes ? configPreparation : undefined,
-          !launchesCodex || readAgentHookAdmissionPhase(settings) === 'waiting'
+          (birthProof && !launchesCodex) || readAgentHookAdmissionPhase(settings) === 'waiting'
+            ? true
+            : launchesCodex
+              ? false
+              : 'user-hooks'
         )
         if (
           hookTarget?.runtime === 'wsl' &&

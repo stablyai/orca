@@ -4,11 +4,19 @@ import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/c
 import { isManagedAgentHookTarget } from '#shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { AGENT_PROMPT_FLAGS } from '#shared/agent-launch/catalog/agent-prompt-flags'
-import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import {
+  getTuiAgentDetectCommands,
+  TUI_AGENT_CONFIG
+} from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   extractAgentLaunchCommand,
   recognizeAgentLaunchCommand
 } from '#shared/agent-launch/startup/agent-command-line-intent'
+import {
+  findAgentExecutableIndex,
+  isAgentExecutableToken
+} from '#shared/agent-launch/startup/agent-executable-args'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { unwrapAgentCommandSlice } from '#shared/agent-launch/startup/agent-command-setup-prefix'
 import { codexArgsStartTui } from '#shared/agent-launch/startup/codex-shared-server-command'
 import { unwrapCodexStartupImageCommand } from '#shared/agent-launch/startup/codex-startup-image-command'
@@ -32,6 +40,8 @@ import { findOptionOccurrence } from '#shared/cli/command-option-occurrence'
 import { resolveLocalWindowsAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isHookStartupQuitting, pendingAgentHookBirthProof } from './agent-hook-birth-proof'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { pendingLoginShellAgentHomes } from './agent-home-login-shell'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
@@ -139,24 +149,57 @@ function isAgentToolCommand(agent: TuiAgent, args: readonly string[]): boolean {
   return false
 }
 
-function agentInvocationTokens(command: string): string[] {
+function agentInvocationTokens(
+  command: string,
+  agent: TuiAgent,
+  shell: AgentStartupShell
+): string[] {
   const tokens = tokenizeCommandLine(command)
   let index = envProgramIndex(tokens)
   if (tokens[index] === 'command' || tokens[index] === 'exec') {
     index++
   }
-  const name = getCommandTokenPathBasename(tokens[index] ?? '')
-    .toLowerCase()
-    .replace(/\.(exe|cmd)$/, '')
+  const nameAt = (i: number) =>
+    getCommandTokenPathBasename(tokens[i] ?? '')
+      .toLowerCase()
+      .replace(/\.(exe|cmd|bat|ps1)$/, '')
+  const name = nameAt(index)
   if (name === 'npx' || name === 'bunx') {
     index++
     if (tokens[index] === '-y' || tokens[index] === '--yes') {
       index++
     }
+  } else if (name === 'direnv' && tokens[index + 1] === 'exec') {
+    index += 3
+  } else if (['npm', 'pnpm', 'yarn', 'bun', 'mise', 'uv'].includes(name)) {
+    const runner = tokens.findIndex(
+      (token, i) => i > index && ['exec', 'dlx', 'x', 'run'].includes(token)
+    )
+    if (runner !== -1) {
+      index = runner + 1
+    }
+  }
+  if (tokens[index] === '--') {
+    index++
   }
   const program = tokens.slice(index)
-  const entry = scanInterpreterArgv(program, name)
-  return entry && 'index' in entry ? program.slice(entry.index) : program
+  const entry = scanInterpreterArgv(program, nameAt(index))
+  if (entry) {
+    return 'index' in entry ? program.slice(entry.index) : program
+  }
+  // A wrapper's separator (mise exec node@24 -- codex) does not end the agent's options.
+  if (!recognizeAgentProcess(program[0])) {
+    const names = getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
+    const executable = findAgentExecutableIndex(
+      program,
+      shell,
+      (token) => isAgentExecutableToken(token, names) || !!recognizeAgentProcess(token)
+    )
+    if (executable >= 0) {
+      return program.slice(executable)
+    }
+  }
+  return program
 }
 
 function launchesInteractiveSession(agent: TuiAgent, words: string[]): boolean {
@@ -254,7 +297,7 @@ export function terminalHookAgent(
   const invocation = unwrapCodexStartupImageCommand(
     extractAgentLaunchCommand(startup.slice(start, end))
   )
-  const words = agentInvocationTokens(invocation)
+  const words = agentInvocationTokens(invocation, target, shell)
   const program =
     recognizeAgentLaunchCommand(invocation, { includeHeadlessOneShot: true })?.agent ??
     recognizeAgentProcess(words[0])?.agent
@@ -273,6 +316,9 @@ async function installForTerminal(
   agent: AgentHookTarget
 ): Promise<void> {
   try {
+    if (agent === 'grok' || agent === 'kiro') {
+      await pendingLoginShellAgentHomes()
+    }
     const { installManagedAgentHooks } = await import('./managed-agent-hook-controls')
     const settings = getSettings()
     if (!settings) {
@@ -305,5 +351,6 @@ export async function reconcileManagedAgentHooksForLaunch(
   if (!isAgentStatusHooksEnabledForAgent(getSettings(), launchAgent)) {
     return
   }
-  await installForTerminal(getSettings, agent)
+  // A slow CLI or profile check can finish after launch, still serialized with any later opt-out.
+  await withTimeout(installForTerminal(getSettings, agent), 3_000, undefined)
 }

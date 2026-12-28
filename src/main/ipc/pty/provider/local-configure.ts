@@ -104,11 +104,13 @@ export function configureLocalPtyProvider(args: {
         launchAgent: hookAgent
       })
     }
-    await getClaudeAgentViewService().readyForLaunch({
-      settings: ptySettings,
-      isWsl: ctx?.isWsl,
-      launchAgent: hookAgent
-    })
+    if (!ctx?.codexHomePathOverride) {
+      await getClaudeAgentViewService().readyForLaunch({
+        settings: ptySettings,
+        isWsl: ctx?.isWsl,
+        launchAgent: hookAgent
+      })
+    }
     const { enabled: agentStatusHooksEnabled, claudeEnabled } = hooks
     const [wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] = await Promise.all([
       ctx?.isWsl === true && agentStatusHooksEnabled

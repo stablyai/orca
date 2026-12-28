@@ -169,7 +169,7 @@ export class ClaudeAgentViewService {
     ) {
       return
     }
-    await withTimeout(this.reconcile(args.settings ?? {}, true), 200, undefined)
+    await withTimeout(this.reconcile(args.settings ?? {}, true), 3_000, undefined)
   }
 
   read(configDir = this.defaultConfig): { pluginDir: string; configDir: string } | undefined {

@@ -45,10 +45,22 @@ function resolveLoginShell(): string {
   return candidate
 }
 
+let loginHomesReady: Promise<void> | undefined
+
+export function pendingLoginShellAgentHomes(): Promise<void> | undefined {
+  return loginHomesReady
+}
+
 /** SSH hosts may lack profile-only agent homes; adopt them before installers choose paths. */
-export async function adoptLoginShellAgentHomes(
-  env: NodeJS.ProcessEnv = process.env
-): Promise<void> {
+export function adoptLoginShellAgentHomes(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  const ready = resolveAgentHomes(env)
+  if (env === process.env) {
+    loginHomesReady = ready
+  }
+  return ready
+}
+
+async function resolveAgentHomes(env: NodeJS.ProcessEnv): Promise<void> {
   if (process.platform === 'win32') {
     return
   }

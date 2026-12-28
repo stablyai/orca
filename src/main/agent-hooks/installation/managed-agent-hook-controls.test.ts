@@ -267,7 +267,9 @@ describe('managed hook selection', () => {
       'orca-managed-kimi-hooks'
     )
     expect(readFileSync(systemHooks, 'utf8')).toBe(codexStopHook('keep-me'))
-    expect(existsSync(runtimeHooks)).toBe(false)
+    expect(JSON.parse(readFileSync(runtimeHooks, 'utf8'))).toEqual(
+      JSON.parse(codexStopHook('keep-me'))
+    )
     await launch(undefined, undefined, { launchesCodex: true })
     expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
     settings = { ...settings, agentStatusHooksEnabled: false }

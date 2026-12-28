@@ -82,18 +82,22 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     args.isDaemonHostSpawn && !sessionId
       ? undefined
       : terminalHookAgent(args.launchAgent, args.command, args.env, args.shellOverride)
-  const reattach = agent && isPtyReattach(args)
-  const hookAgent = (reattach instanceof Promise ? await reattach : reattach) ? undefined : agent
+  const reattach = (agent || args.launchAgent === 'codex') && isPtyReattach(args)
+  const attaching = reattach instanceof Promise ? await reattach : reattach
+  const hookAgent = attaching ? undefined : agent
+  // A headless command or an unfamiliar wrapper still needs the right account and resume guard.
+  const launchesCodex = args.launchAgent === 'codex' && !attaching
   if (hookAgent && !isWsl) {
     await pendingAgentHookBirthProof()
     await prepareLocalHookChoice(hookAgent)
   }
-  const skipResumePrep = hookAgent !== 'codex' || !args.resumeProviderSession
+  const skipResumePrep = !launchesCodex || !args.resumeProviderSession
   const codexResumePreparation = skipResumePrep
     ? null
     : deps.prepareCodexResumeHome({
         launchAgent: args.launchAgent,
         providerSession: args.resumeProviderSession,
+        prepareStatusHooks: hookAgent === 'codex',
         target,
         // Client-supplied CODEX_HOME can bypass host resume preparation.
         launchEnv: args.env,
@@ -107,13 +111,12 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const codexResumeHome = codexResumeLaunch.codexResumeHome
   const launchCommand = codexResumeLaunch.command
   const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
-  const launchesCodex = hookAgent === 'codex'
   let installedCodexHome: string | undefined
   const selectLaunchCodexHome = async (
     unavailableManagedHomePath?: string
   ): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, {
-      launchesCodex,
+      launchesCodex: hookAgent === 'codex',
       unavailableManagedHomePath,
       onWslHooksInstalled: (home) => {
         installedCodexHome = home
@@ -156,8 +159,15 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     await ensureCodexStateDbBackfillRecoveryStarted(selectedCodexHomePath)
   }
   args.mark?.('codex_home')
-  if (hookAgent && !isWsl && deps.getSettings) {
-    await reconcileManagedAgentHooksForLaunch(deps.getSettings, hookAgent)
+  if (hookAgent && !isWsl) {
+    await Promise.all([
+      deps.getSettings && reconcileManagedAgentHooksForLaunch(deps.getSettings, hookAgent),
+      (hookAgent === 'claude' || hookAgent === 'claude-agent-teams') &&
+        getClaudeAgentViewService().readyForLaunch({
+          settings: deps.getSettings?.(),
+          launchAgent: hookAgent
+        })
+    ])
   }
   const skipCodexHomeEnv = args.isDaemonHostSpawn && isWsl && !selectedCodexHomePath
   const hooks = ptyHookSettings(
@@ -204,11 +214,6 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const env = createPtyHostBaseEnv(baseEnv, isWsl)
   try {
     await inheritOmpLaunchEnvironment(env, { isWsl, launchAgent: args.launchAgent, launchCommand })
-    await getClaudeAgentViewService().readyForLaunch({
-      settings: ptySettings,
-      isWsl,
-      launchAgent: hookAgent
-    })
     const { enabled: agentStatusHooksEnabled, claudeEnabled } = hooks
     const [wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] = await Promise.all([
       isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),

@@ -46,7 +46,8 @@ type PinnedHomeDeps = {
 export async function prepareCodexPinnedLaunchHome(
   deps: PinnedHomeDeps,
   home: string,
-  systemHomePath: string = getSystemCodexHomePath()
+  systemHomePath: string = getSystemCodexHomePath(),
+  prepareStatusHooks = true
 ): Promise<void> {
   const birthProof = pendingAgentHookBirthProof()
   if (birthProof) {
@@ -59,17 +60,23 @@ export async function prepareCodexPinnedLaunchHome(
   const enabled = isAgentStatusHooksEnabledForAgent(settings, 'codex')
   try {
     if (isSystemHome) {
-      await reconcileCodexHooksForLaunch()
-    } else if (enabled) {
+      if (prepareStatusHooks) {
+        await reconcileCodexHooksForLaunch()
+      }
+    } else if (enabled && prepareStatusHooks) {
       await codexHookService.installForLaunchPrep(home, true, isHooksEnabled)
     } else {
       await codexHookService.prepareRuntimeHomeForLaunch(
         home,
         undefined,
         isHooksEnabled,
-        true,
+        prepareStatusHooks,
         createCodexConfigMirrorOnce({ runtimeHomePath: home, systemHomePath }),
         readAgentHookAdmissionPhase(settings) === 'waiting'
+          ? true
+          : prepareStatusHooks
+            ? false
+            : 'user-hooks'
       )
     }
   } catch (error) {

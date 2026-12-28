@@ -25,7 +25,7 @@ import {
   getConfigPath,
   getPluginDir,
   getPluginFilesState,
-  listManagedProfileHomes,
+  listHermesProfileHomes,
   readConfigFile,
   writeConfigFile,
   writePluginFiles
@@ -107,7 +107,7 @@ export async function hermesLaunchHookFiles(
 
 function removePluginFiles(dir: string): void {
   const files = getPluginFilesState(dir)
-  if (!files.managed) {
+  if (files.error || files.unmanaged) {
     return
   }
   for (const file of files.contents.keys()) {
@@ -124,7 +124,8 @@ function removePluginFiles(dir: string): void {
 function commitPluginChange(configPath: string, before: string | null, next: string): void {
   const dir = getPluginDir(dirname(configPath), HERMES_CHAT_PLUGIN_NAME)
   const session = getPluginFilesState(dir)
-  if (session.managed) {
+  const ownedChat = session.managed || (!session.present && session.contents.size > 0)
+  if (ownedChat || (!session.present && next.includes(HERMES_CHAT_PLUGIN_NAME))) {
     const edit = updateConfigContent(next, (config) =>
       disablePlugin(config, HERMES_CHAT_PLUGIN_NAME)
     )
@@ -134,7 +135,7 @@ function commitPluginChange(configPath: string, before: string | null, next: str
     next = edit.content
   }
   writeConfigFile(configPath, before, next)
-  if (session.managed) {
+  if (ownedChat) {
     removePluginFiles(dir)
   }
 }
@@ -165,21 +166,37 @@ function installLaunchedProfiles(homes: HermesHomes, launched: ReadonlySet<strin
 }
 
 function removeProfilePlugins(home: string): void {
+  const status = getPluginFilesState(getPluginDir(home))
+  const chat = getPluginFilesState(getPluginDir(home, HERMES_CHAT_PLUGIN_NAME))
   const configPath = getConfigPath(home)
   const parsed = readConfigFile(configPath)
   if (!parsed.ok) {
+    if (!status.managed && !chat.managed) {
+      return
+    }
     throw new Error(`Could not parse Hermes config.yaml: ${parsed.detail}`)
   }
-  const status = getPluginFilesState(getPluginDir(home))
+  // A missing plugin can still have a stale registration. Never disable a user-owned copy.
+  const removeStatus =
+    status.managed ||
+    (!status.present && (status.contents.size > 0 || getConfigEnablement(parsed.config).enabled))
+  const removeChat =
+    chat.managed ||
+    (!chat.present &&
+      (chat.contents.size > 0 ||
+        getConfigEnablement(parsed.config, HERMES_CHAT_PLUGIN_NAME).enabled))
+  if (!removeStatus && !removeChat) {
+    return
+  }
   // Chat alone never adds terminal passthrough names.
-  const next: ReturnType<typeof removeOrcaStatusContent> = status.managed
+  const next: ReturnType<typeof removeOrcaStatusContent> = removeStatus
     ? removeOrcaStatusContent(parsed.content)
     : { content: parsed.content ?? '' }
   if (next.content === null) {
     throw new Error(`Could not update Hermes config.yaml: ${next.detail ?? 'unknown error'}`)
   }
   commitPluginChange(configPath, parsed.content, next.content)
-  if (status.managed) {
+  if (removeStatus && status.contents.size > 0) {
     removePluginFiles(getPluginDir(home))
   }
 }
@@ -272,7 +289,7 @@ export class HermesHookService {
   remove(options?: Pick<ManagedAgentHookInstallOptions, 'launchSettings'>): AgentHookInstallStatus {
     const homes = hermesHomesForSettings(options?.launchSettings ?? {}, getHermesHome())
     let failure: AgentHookInstallStatus | undefined
-    for (const home of listManagedProfileHomes(homes.roots)) {
+    for (const home of listHermesProfileHomes(homes.roots)) {
       try {
         removeProfilePlugins(home)
       } catch (error) {

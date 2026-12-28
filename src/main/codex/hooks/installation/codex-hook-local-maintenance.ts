@@ -29,12 +29,23 @@ export async function refreshCodexRuntimeUserHooksExclusively(
   runtimeHomePath: string,
   getStatus: (runtimeHomePath: string) => AgentHookInstallStatus,
   onComplete?: () => void,
-  configPreparation?: CodexLaunchConfigPreparation
+  configPreparation?: CodexLaunchConfigPreparation,
+  preserveStatus = false
 ): Promise<AgentHookInstallStatus> {
   const effects = await runCodexHookPassEffectsOffMain(
-    { mode: 'refresh', runtimeHomePath, launch: !!configPreparation },
+    { mode: 'refresh', runtimeHomePath, launch: !!configPreparation, preserveStatus },
     configPreparation
   )
+  if (preserveStatus) {
+    // A user-only mirror must not migrate or remove status entries in any other home.
+    if (effects.kind === 'status') {
+      return effects.status
+    }
+    if (effects.complete) {
+      onComplete?.()
+    }
+    return getStatus(runtimeHomePath)
+  }
   return finishCodexHookPass(runtimeHomePath, effects, getStatus, onComplete)
 }
 
