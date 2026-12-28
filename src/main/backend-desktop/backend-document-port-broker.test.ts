@@ -441,7 +441,7 @@ it.each([
   expect(received).toEqual([])
 })
 
-it('refuses disconnected input and old delivery reports and probes only outstanding work', async () => {
+function mockPtyPorts() {
   vi.resetModules()
   vi.useFakeTimers()
   const pair = createMockPortPair()
@@ -460,6 +460,43 @@ it('refuses disconnected input and old delivery reports and probes only outstand
       incarnation: current === pair ? 'one' : 'two'
     })
   }))
+  return {
+    pair,
+    replacement,
+    ipc,
+    replace: () => {
+      current = replacement
+    }
+  }
+}
+
+it('blocks a broken preview command and reports the next loss without a full terminal stream', async () => {
+  const { pair, replacement, ipc, replace } = mockPtyPorts()
+  try {
+    const { terminalPreviewApi } =
+      await import('../../preload/api/terminal/terminal-preview-bridge')
+    const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
+    const off = terminalPreviewApi.onData(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    replace()
+    ipc.emit('backend:connectionChanged', {}, { connected: false })
+    expect(ptyApi.refuseUnboundInput?.('t', 'missing')).toBe(true)
+    ipc.emit('backend:connectionChanged', {}, { connected: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ptyApi.refuseLineSuffix?.('t', 'suffix')).toBe(true)
+    expect(ptyApi.refuseLineSuffix?.('t', '\r')).toBe(true)
+    ipc.emit('backend:connectionChanged', {}, { connected: false })
+    expect(ptyApi.refuseUnboundInput?.('t', 'second')).toBe(true)
+    off()
+  } finally {
+    pair.backendSide.close()
+    replacement.backendSide.close()
+    vi.useRealTimers()
+  }
+})
+
+it('refuses disconnected input and old delivery reports and probes only outstanding work', async () => {
+  const { pair, replacement, ipc, replace } = mockPtyPorts()
   try {
     const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
     const frames: unknown[] = []
@@ -505,7 +542,7 @@ it('refuses disconnected input and old delivery reports and probes only outstand
     })
     await vi.advanceTimersByTimeAsync(0)
     expect(refused).toEqual(['a', 'moved'])
-    current = replacement
+    replace()
     const replay: unknown[] = []
     replacement.backendSide.toBackendPort().onMessage((frame) => replay.push(frame))
     pair.backendSide.close()
