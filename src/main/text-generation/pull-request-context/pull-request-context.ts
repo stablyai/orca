@@ -111,21 +111,24 @@ function parseRemoteRef(ref: string, remotes: string[]): RemoteBranch | null {
   }
 }
 
-function resolveComparisonBase(
+type ComparisonBase = {
+  comparisonBase: string
+  fetchTarget: RemoteBranch | null
+}
+
+/** Preferred bases in resolution order, so a remote that lacks the branch yields to the next. */
+function resolveComparisonBases(
   base: string,
   state: PullRequestRemoteRefState,
   localRef: string | null
-): {
-  comparisonBase: string
-  fetchTarget: RemoteBranch | null
-} {
+): ComparisonBase[] {
   if (!localRef) {
     const qualifiedBase = parseRemoteBranch(base, state.remotes)
     if (qualifiedBase) {
-      return { comparisonBase: qualifiedBase.ref, fetchTarget: qualifiedBase }
+      return [{ comparisonBase: qualifiedBase.ref, fetchTarget: qualifiedBase }]
     }
     if (state.refs.includes(base)) {
-      return { comparisonBase: base, fetchTarget: parseRemoteRef(base, state.remotes) }
+      return [{ comparisonBase: base, fetchTarget: parseRemoteRef(base, state.remotes) }]
     }
   }
 
@@ -140,14 +143,14 @@ function resolveComparisonBase(
     }
   }
 
-  const preferredRemoteRefs = [`origin/${base}`, `upstream/${base}`]
-  for (const ref of preferredRemoteRefs) {
+  const candidates: ComparisonBase[] = []
+  for (const ref of [`origin/${base}`, `upstream/${base}`]) {
     const comparison = compareRemote(ref)
     if (
       state.refs.includes(ref) ||
       (!localRef && comparison.fetchTarget && state.remotes.includes(comparison.fetchTarget.remote))
     ) {
-      return comparison
+      candidates.push(comparison)
     }
   }
 
@@ -155,10 +158,11 @@ function resolveComparisonBase(
     ? []
     : state.refs.filter((ref) => ref.endsWith(`/${base}`))
   if (matchingRefs.length === 1) {
-    return compareRemote(matchingRefs[0])
+    candidates.push(compareRemote(matchingRefs[0]))
   }
 
-  return { comparisonBase: localRef ?? base, fetchTarget: null }
+  candidates.push({ comparisonBase: localRef ?? base, fetchTarget: null })
+  return candidates
 }
 
 async function fetchComparisonBase(execGit: GitExec, target: RemoteBranch | null): Promise<void> {
@@ -202,13 +206,33 @@ async function preparePullRequestBranch(
     MAX_PULL_REQUEST_CONTEXT_BYTES,
     isLocalRef
   )
-  const { comparisonBase, fetchTarget } = isTrackingRef
-    ? { comparisonBase: base, fetchTarget: parseRemoteBranch(selector, state.remotes) }
-    : resolveComparisonBase(selector, state, isLocalRef ? base : null)
+  const candidates: ComparisonBase[] = isTrackingRef
+    ? [{ comparisonBase: base, fetchTarget: parseRemoteBranch(selector, state.remotes) }]
+    : resolveComparisonBases(selector, state, isLocalRef ? base : null)
   // Fetch only selected base; unrelated stale contributor remotes must not block generation.
-  await fetchComparisonBase(execGit, fetchTarget)
+  let selected = candidates[0]
+  let fetchError: unknown
+  for (const candidate of candidates) {
+    if (!candidate.fetchTarget) {
+      if (fetchError === undefined) {
+        selected = candidate
+      }
+      break
+    }
+    try {
+      await fetchComparisonBase(execGit, candidate.fetchTarget)
+      selected = candidate
+      fetchError = undefined
+      break
+    } catch (error) {
+      fetchError ??= error
+    }
+  }
+  if (fetchError !== undefined) {
+    throw fetchError
+  }
   return {
-    comparisonBase,
+    comparisonBase: selected.comparisonBase,
     // Generation must be read-only: rebase can mutate the live app worktree and trigger Electron/Vite reload.
     branchChanged: false
   }
