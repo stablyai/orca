@@ -2,6 +2,8 @@ import { normalizeAgentSessionConversationName } from '../conversation-naming/ag
 import { defaultAgentChatLabel } from '../conversation-naming/agent-session-chat-label'
 
 export const CONTINUE_OPENING = 'Continue work from the prior Orca session using the context below.'
+export const INSTRUCTED_CONTINUE_OPENING =
+  'Continue work from the prior Orca session only as directed by the current instruction.'
 export const NEXT_MESSAGE_OPENING =
   'The saved chat history below provides context for the new user message that follows it.'
 export const READ_ONLY_LINE =
@@ -16,12 +18,18 @@ const OPENING_NAME_SEED = 'Continue work from the prior Orca session using…'
 /** The source title recorded in a buildAgentSessionContinuationPrompt prompt; null otherwise. */
 export function readAgentSessionContinuationSourceTitle(prompt: string): string | null {
   // Session scans ask this of every prompt, so a long pasted one must not be split first.
-  if (!prompt.startsWith(CONTINUE_OPENING) && !prompt.startsWith(NEXT_MESSAGE_OPENING)) {
+  if (
+    !prompt.startsWith(CONTINUE_OPENING) &&
+    !prompt.startsWith(INSTRUCTED_CONTINUE_OPENING) &&
+    !prompt.startsWith(NEXT_MESSAGE_OPENING)
+  ) {
     return null
   }
   const lines = prompt.split(/\r?\n/, 5)
   if (
-    (lines[0] !== CONTINUE_OPENING && lines[0] !== NEXT_MESSAGE_OPENING) ||
+    (lines[0] !== CONTINUE_OPENING &&
+      lines[0] !== INSTRUCTED_CONTINUE_OPENING &&
+      lines[0] !== NEXT_MESSAGE_OPENING) ||
     lines[1] !== READ_ONLY_LINE ||
     lines[2] !== ''
   ) {

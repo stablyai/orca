@@ -3,6 +3,11 @@ import {
   buildAgentSessionContinuationPrompt,
   type AgentSessionContinuationSource
 } from './agent-session-continuation'
+import {
+  CONTINUE_OPENING,
+  INSTRUCTED_CONTINUE_OPENING,
+  readAgentSessionContinuationSourceTitle
+} from './agent-session-continuation-source-title'
 
 const source: AgentSessionContinuationSource = {
   sourceAgent: 'claude',
@@ -54,6 +59,47 @@ describe('buildAgentSessionContinuationPrompt instruction', () => {
     }
 
     expect(prompt).not.toContain('Inspect the current repository state')
+    expect(prompt).not.toContain('so use these recent chat messages')
     expect(prompt).toContain('Start by following the current instruction above.')
+  })
+
+  it('keeps transcript reading and continuation subordinate to the instruction', () => {
+    const prompt = buildAgentSessionContinuationPrompt(
+      {
+        ...source,
+        transcriptPath: '/tmp/saved-chat.jsonl',
+        transcriptTruncated: true
+      },
+      'full',
+      { instruction: 'Respond with READY only. Do not read files or continue the previous task.' }
+    )
+    if (!prompt) {
+      throw new Error('Expected a continuation prompt')
+    }
+
+    expect(prompt.startsWith(INSTRUCTED_CONTINUE_OPENING)).toBe(true)
+    expect(prompt).not.toContain(CONTINUE_OPENING)
+    expect(prompt).not.toContain('Read the recent saved chat history excerpt')
+    expect(readAgentSessionContinuationSourceTitle(prompt)).toBe('Fix stale cache')
+  })
+
+  it('does not tell a focused handoff to read an omitted transcript excerpt', () => {
+    const prompt = buildAgentSessionContinuationPrompt(
+      {
+        ...source,
+        transcriptPath: '/tmp/saved-chat.jsonl',
+        transcriptTruncated: true
+      },
+      'focused',
+      { instruction: 'Summarize the excerpt only. Do not read files.' }
+    )
+    if (!prompt) {
+      throw new Error('Expected a continuation prompt')
+    }
+
+    expect(prompt).not.toContain('Read it to recover details omitted above')
+    expect(prompt).toContain(
+      'A truncated recent saved chat history excerpt is available at this path'
+    )
   })
 })
