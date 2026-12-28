@@ -9,12 +9,13 @@ import { useAppStore } from '@/store/index'
 import { getGitHubPRCacheKey } from '../../../../../../shared/github/cache/github-cache-key'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
+import { findCheckRunDetailsOwner } from '@/store/slices/editor/checks/check-run-details-owner'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type {
   PRCheckDetail,
   PRCheckRunDetails
 } from '../../../../../../shared/github/checks/check-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
@@ -41,16 +42,27 @@ export function isCheckRunDetailsFixCandidate(
   return getBrokenChecks([resolveCheckRunDetailsFixCheck(check, details)]).length > 0
 }
 
+/** The copy the tab was opened for; another computer's copy can share the workspace id. */
+export function resolveCheckRunDetailsFixOwner(worktreeId: string, tabId?: string) {
+  const store = useAppStore.getState()
+  const file = tabId ? store.openFiles.find((candidate) => candidate.id === tabId) : undefined
+  const owner = file ? findCheckRunDetailsOwner(store, file) : null
+  const hostId = owner ? worktreeOwnerHostIds(owner.worktree)[0] : undefined
+  const worktree = hostId
+    ? store.getKnownWorktreeById(worktreeId, hostId)
+    : findFirstIndexedWorktree(selectWorktreesByRepo(store), worktreeId)
+  const repo =
+    owner?.repo ?? store.repos.find((candidate) => candidate.id === worktree?.repoId) ?? null
+  return { worktree: worktree ?? null, repo, hostId }
+}
+
 export function resolveHostedReviewForCheckRunDetailsFix(
-  worktreeId: string
+  worktreeId: string,
+  tabId?: string
 ): HostedReviewInfo | null {
   const store = useAppStore.getState()
-  const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(store), worktreeId)
-  if (!worktree) {
-    return null
-  }
-  const repo = store.repos.find((candidate) => candidate.id === worktree.repoId) ?? null
-  if (!repo) {
+  const { worktree, repo } = resolveCheckRunDetailsFixOwner(worktreeId, tabId)
+  if (!worktree || !repo) {
     return null
   }
   const identity = getWorktreeGitIdentityDisplay(worktree)
@@ -94,10 +106,11 @@ export function resolveHostedReviewForCheckRunDetailsFix(
 
 export function buildCheckRunDetailsFixBasePrompt(args: {
   worktreeId: string
+  tabId?: string
   check: PRCheckDetail
   details: PRCheckRunDetails | null
 }): string | null {
-  const review = resolveHostedReviewForCheckRunDetailsFix(args.worktreeId)
+  const review = resolveHostedReviewForCheckRunDetailsFix(args.worktreeId, args.tabId)
   if (!review) {
     return null
   }
@@ -120,7 +133,8 @@ export function buildCheckRunDetailsFixBasePrompt(args: {
 
 export function getCheckRunDetailsFixDisabledReason(
   worktreeId: string | null,
-  t: Translate = translate
+  t: Translate = translate,
+  tabId?: string
 ): string | undefined {
   if (!worktreeId) {
     return t(
@@ -128,38 +142,24 @@ export function getCheckRunDetailsFixDisabledReason(
       'Select a workspace before launching an AI action.'
     )
   }
-  const store = useAppStore.getState()
-  const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(store), worktreeId)
+  const { worktree, repo } = resolveCheckRunDetailsFixOwner(worktreeId, tabId)
   if (!worktree) {
     return t(
       'auto.components.editor.check.run.details.fix.with.ai.1a8c4e2b90',
       'Select a workspace before launching an AI action.'
     )
   }
-  const repo = store.repos.find((candidate) => candidate.id === worktree.repoId) ?? null
   if (!repo) {
     return t(
       'auto.components.editor.check.run.details.fix.with.ai.4f2d9a8c17',
       'Select a repository before launching an AI action.'
     )
   }
-  if (!resolveHostedReviewForCheckRunDetailsFix(worktreeId)) {
+  if (!resolveHostedReviewForCheckRunDetailsFix(worktreeId, tabId)) {
     return t(
       'auto.components.editor.check.run.details.fix.with.ai.7c3e1b5d42',
       'Open a PR or MR before launching an AI fix.'
     )
   }
   return undefined
-}
-
-export function resolveCheckRunDetailsFixRepo(worktreeId: string | null): Repo | null {
-  if (!worktreeId) {
-    return null
-  }
-  const store = useAppStore.getState()
-  const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(store), worktreeId)
-  if (!worktree) {
-    return null
-  }
-  return store.repos.find((candidate) => candidate.id === worktree.repoId) ?? null
 }

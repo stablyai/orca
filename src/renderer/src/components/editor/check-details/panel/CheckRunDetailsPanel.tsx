@@ -123,6 +123,7 @@ export function CheckRunDetailsPanel({
     fixWithAI
   } = useCheckRunDetailsFixWithAI({
     worktreeId,
+    tabId,
     check,
     details
   })
