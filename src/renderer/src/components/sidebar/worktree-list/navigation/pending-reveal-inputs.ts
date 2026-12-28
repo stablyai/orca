@@ -112,19 +112,15 @@ function getCollapsedRevealGroupKeys(
     : []
 }
 
-/** False when the row stays inside a section the person folded. */
-export function expandGroupsForWorktreeReveal(
+/** The groups to unfold, or null when the row stays inside a section the person folded. */
+export function getGroupsToUnfoldForReveal(
   args: PendingSidebarRevealArgs,
   request: PendingSidebarWorktreeReveal
-): boolean {
+): string[] | null {
   const groupKeys = getCollapsedRevealGroupKeys(args, request)
   const sectionFolded =
     !selectSidebarProjectsShown(useAppStore.getState()) || groupKeys.some(isPinnedSectionGroupKey)
-  if (staysInFoldedSection(request, sectionFolded)) {
-    return false
-  }
-  groupKeys.forEach(args.toggleGroup)
-  return true
+  return staysInFoldedSection(request, sectionFolded) ? null : groupKeys
 }
 
 /** A bot's home or worker line is the Bots section's row, never this list's: a reveal of it here

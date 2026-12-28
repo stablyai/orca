@@ -1,3 +1,5 @@
+import { useAppStore } from '@/store'
+import { selectSidebarProjectsShown } from './sidebar-keyboard-cycle-state'
 import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui/ui-slice-contract-core'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -108,7 +110,11 @@ export function unfoldProjectsSectionForReveal(args: {
   collapsedGroups: ReadonlySet<string>
   toggleGroup: (key: string) => void
 }): boolean {
-  if (!args.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)) {
+  // Alone in the sidebar, Projects is open whatever fold is saved, and that fold is kept.
+  if (
+    !args.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY) ||
+    selectSidebarProjectsShown(useAppStore.getState())
+  ) {
     return false
   }
   args.toggleGroup(PROJECTS_SECTION_GROUP_KEY)

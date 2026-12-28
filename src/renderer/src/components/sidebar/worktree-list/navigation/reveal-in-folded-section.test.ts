@@ -4,6 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { WorktreeItemRow } from '../listing/renderable-rows'
 import type { PendingSidebarRevealArgs } from './pending-reveal-inputs'
 import { usePendingSidebarReveal } from './use-pending-reveal'
@@ -11,6 +13,7 @@ import { usePendingSidebarReveal } from './use-pending-reveal'
 const initial = useAppStore.getState()
 const worktree = makeWorktree({ id: 'recipes::/recipes/soups', repoId: 'recipes' })
 
+const scroller = document.createElement('div')
 const row: WorktreeItemRow = {
   type: 'item',
   rowKey: worktree.id,
@@ -39,7 +42,7 @@ function useFoldedProjectsList(): void {
     agentSendTargetWorktreeId: null,
     renderRows: [row],
     virtualizer: null,
-    scrollRef: { current: null },
+    scrollRef: { current: scroller },
     worktrees: [worktree],
     folderWorkspaces: [],
     repoMap: new Map(),
@@ -68,12 +71,36 @@ afterEach(() => {
 })
 
 it.each([
-  { how: 'opening a workspace', options: {}, folded: ['projects-section'] },
-  { how: 'asking to see it', options: { unfoldSection: true }, folded: [] }
-])('leaves folded $folded after $how', ({ options, folded }) => {
+  {
+    how: 'opening a workspace',
+    options: {},
+    bots: true,
+    folded: ['projects-section'],
+    moves: false
+  },
+  {
+    how: 'asking to see it',
+    options: { unfoldSection: true },
+    bots: true,
+    folded: [],
+    moves: true
+  },
+  {
+    how: 'opening it in a list that stands alone',
+    options: {},
+    bots: false,
+    folded: ['projects-section'],
+    moves: true
+  }
+])('leaves folded $folded after $how', ({ options, bots, folded, moves }) => {
   vi.stubGlobal('api', { ui: { set: async () => {} } })
-  useAppStore.setState({ collapsedGroups: new Set(['projects-section']) })
+  const settings = { ...getDefaultSettings('/home/maya'), showBotsSection: bots }
+  useAppStore.setState({ settings, collapsedGroups: new Set(['projects-section']) })
+  const dropped = vi.fn()
+  scroller.addEventListener(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT, dropped, { once: true })
   useAppStore.getState().revealWorktreeInSidebar(worktree.id, options)
   renderHook(useFoldedProjectsList)
   expect([...useAppStore.getState().collapsedGroups]).toEqual(folded)
+  expect(dropped.mock.calls.length > 0).toBe(moves)
+  scroller.removeEventListener(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT, dropped)
 })

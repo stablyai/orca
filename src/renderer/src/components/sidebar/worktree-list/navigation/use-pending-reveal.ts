@@ -16,7 +16,7 @@ import {
 } from './mounted-row-reveal'
 import { unfoldProjectsSectionForReveal } from './reveal-ancestors'
 import {
-  expandGroupsForWorktreeReveal,
+  getGroupsToUnfoldForReveal,
   isPendingBotsReveal,
   isPendingRevealOwnedOutsideProjects,
   MAX_REVEAL_RETRIES,
@@ -103,17 +103,21 @@ export function usePendingSidebarReveal(
     }
     const current = argsRef.current
     if ('worktreeId' in request) {
-      supersedeVirtualizedScrollAnchorRestore(current.scrollRef.current)
-      if (
-        !request.rowKey &&
-        !request.keepFolds &&
-        current.agentSendTargetWorktreeId !== request.worktreeId &&
-        !isPendingRevealOwnedOutsideProjects(request) &&
-        !expandGroupsForWorktreeReveal(current, request)
-      ) {
+      const forSendTarget = current.agentSendTargetWorktreeId === request.worktreeId
+      const listedHere = forSendTarget || !isPendingRevealOwnedOutsideProjects(request)
+      const groupKeys =
+        listedHere && !forSendTarget && !request.rowKey && !request.keepFolds
+          ? getGroupsToUnfoldForReveal(current, request)
+          : []
+      if (!groupKeys) {
         clearPendingRevealWorktreeId(request)
         return
       }
+      // Only a reveal that moves this list may drop the place it holds.
+      if (listedHere) {
+        supersedeVirtualizedScrollAnchorRestore(current.scrollRef.current)
+      }
+      groupKeys.forEach(current.toggleGroup)
     } else if (!preparePendingSidebarRowReveal(current, request)) {
       return
     }
