@@ -59,7 +59,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   onSeeAllAsks: () => void
   /** Home's bots, to group each bot's asks on one line. */
   bots: readonly HomeBotRow[]
-  /** Freeze relative row order while the user scrolls or resumes the app. */
+  /** Freeze relative row order while the user scrolls. */
   holdOrder?: boolean
 }) {
   const t = useMobileTranslation()

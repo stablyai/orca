@@ -54,7 +54,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   askingBotIds: ReadonlySet<string>
   /** Invites sit above the list. */
   underInvites: boolean
-  /** Freeze relative row order while the user scrolls or resumes the app. */
+  /** Freeze relative row order while the user scrolls. */
   holdOrder?: boolean
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {

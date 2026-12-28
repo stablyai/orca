@@ -1,380 +1,194 @@
-import { useCallback, useEffect, useMemo, useReducer, useState } from 'react'
-import { AppState } from 'react-native'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
-// Tail hold after scrolling stops so a tap right after a fling never hits a shifted row.
-const ORDER_HOLD_SCROLL_TAIL_MS = 800
-// Hold window after returning from background while fresh server payloads settle.
-const ORDER_HOLD_APP_RESUME_MS = 2_000
-// Bounded safety caps in case a platform gesture swallows an end callback (e.g. Android ACTION_CANCEL
-// skipping onScrollEndDrag or tap-to-stop fling cancelling momentum without onMomentumScrollEnd).
-const ORDER_HOLD_MAX_DRAG_MS = 10_000
-const ORDER_HOLD_MAX_MOMENTUM_MS = 4_000
+/** Short settle tail after scroll ends so a tap landing right after a flick still hits its row. */
+const ORDER_HOLD_TAIL_MS = 800
 
-export type OrderHoldSignals = Readonly<{
-  dragToken: number
-  momentumToken: number
-  scrollTailActive: boolean
-  resumeHoldToken: number
-}>
-
-export type OrderHoldEvent =
-  | 'dragStart'
-  | 'dragEnd'
-  | 'touchStart'
-  | 'touchCancel'
-  | 'dragTimeout'
-  | 'momentumStart'
-  | 'momentumEnd'
-  | 'momentumTimeout'
-  | 'tailTimeout'
-  | 'appBackground'
-  | 'appResume'
-  | 'resumeTimeout'
-  | 'deactivate'
-
-export const INITIAL_ORDER_HOLD_SIGNALS: OrderHoldSignals = {
-  dragToken: 0,
-  momentumToken: 0,
-  scrollTailActive: false,
-  resumeHoldToken: 0
-}
-
-export function isOrderHoldScrolling(signals: OrderHoldSignals): boolean {
-  return signals.dragToken > 0 || signals.momentumToken > 0
-}
-
-export function isOrderHoldActive(active: boolean, signals: OrderHoldSignals): boolean {
-  return (
-    active &&
-    (isOrderHoldScrolling(signals) || signals.scrollTailActive || signals.resumeHoldToken > 0)
-  )
+export type OrderHoldScrollProps = {
+  onScrollBeginDrag: () => void
+  onScrollEndDrag: () => void
+  onMomentumScrollBegin: () => void
+  onMomentumScrollEnd: () => void
+  onTouchStart: () => void
+  onTouchCancel: () => void
 }
 
 /**
- * Pure state machine for scroll/resume order-hold signals.
- * Guarantees every hold path is bounded and clears stale scroll state on backgrounding or tap-to-stop.
+ * Hold a scrollable list's row order while the user drags or flings it, plus a short settle tail.
  */
-export function transitionOrderHoldSignals(
-  state: OrderHoldSignals,
-  event: OrderHoldEvent
-): OrderHoldSignals {
-  switch (event) {
-    case 'dragStart':
-      return {
-        ...state,
-        dragToken: state.dragToken + 1,
-        momentumToken: 0,
-        scrollTailActive: true
-      }
-    case 'dragEnd':
-    case 'touchCancel':
-    case 'dragTimeout':
-      if (state.dragToken === 0) {
-        return state
-      }
-      return {
-        ...state,
-        dragToken: 0
-      }
-    case 'touchStart':
-      // Touching a decelerating list stops momentum (and Android cancels momentum without firing
-      // onMomentumScrollEnd); release momentum while preserving scrollTailActive to protect the tap.
-      if (state.momentumToken === 0) {
-        return state
-      }
-      return {
-        ...state,
-        momentumToken: 0,
-        scrollTailActive: true
-      }
-    case 'momentumStart':
-      return {
-        ...state,
-        momentumToken: state.momentumToken + 1,
-        scrollTailActive: true
-      }
-    case 'momentumEnd':
-    case 'momentumTimeout':
-      if (state.momentumToken === 0) {
-        return state
-      }
-      return {
-        ...state,
-        momentumToken: 0
-      }
-    case 'tailTimeout':
-      if (!state.scrollTailActive || isOrderHoldScrolling(state)) {
-        return state
-      }
-      return {
-        ...state,
-        scrollTailActive: false
-      }
-    case 'appBackground':
-    case 'deactivate':
-      if (
-        state.dragToken === 0 &&
-        state.momentumToken === 0 &&
-        !state.scrollTailActive &&
-        state.resumeHoldToken === 0
-      ) {
-        return state
-      }
-      return INITIAL_ORDER_HOLD_SIGNALS
-    case 'appResume':
-      return {
-        dragToken: 0,
-        momentumToken: 0,
-        scrollTailActive: false,
-        resumeHoldToken: state.resumeHoldToken + 1
-      }
-    case 'resumeTimeout':
-      if (state.resumeHoldToken === 0) {
-        return state
-      }
-      return {
-        ...state,
-        resumeHoldToken: 0
-      }
-  }
-}
-
-function stringArraysEqual(a: readonly string[] | null, b: readonly string[] | null): boolean {
-  if (a === b) {
-    return true
-  }
-  if (!a || !b || a.length !== b.length) {
-    return false
-  }
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) {
-      return false
-    }
-  }
-  return true
-}
-
-/**
- * Pure order reconciliation:
- * - When `heldKeys` is null (unlocked), returns `items` unchanged.
- * - When locked, preserves the relative order of surviving `heldKeys` while swapping in the latest
- *   item objects (so text/status updates remain live), drops disappeared items, and appends any
- *   newly arrived items to the tail until the hold releases.
- */
-export function reconcileHeldOrder<T>(
-  items: readonly T[],
-  keyOf: (item: T) => string,
-  heldKeys: readonly string[] | null
-): readonly T[] {
-  if (heldKeys === null || items.length === 0) {
-    return items
-  }
-  const byKey = new Map<string, T>()
-  for (const item of items) {
-    const key = keyOf(item)
-    if (!byKey.has(key)) {
-      byKey.set(key, item)
-    }
-  }
-
-  const ordered: T[] = []
-  const emitted = new Set<string>()
-  for (const key of heldKeys) {
-    const current = byKey.get(key)
-    if (current !== undefined && !emitted.has(key)) {
-      ordered.push(current)
-      emitted.add(key)
-    }
-  }
-  for (const item of items) {
-    const key = keyOf(item)
-    if (!emitted.has(key)) {
-      ordered.push(item)
-      emitted.add(key)
-    }
-  }
-  return ordered
-}
-
-/**
- * Computes the next held-key snapshot when `holding` is active or released.
- * Pruning vanished keys ensures disappeared rows do not claim stale slots, while appending new keys
- * keeps newly arriving rows stable at the tail for the remainder of the hold.
- */
-export function nextHeldKeysSnapshot<T>(
-  prevHeldKeys: readonly string[] | null,
-  items: readonly T[],
-  keyOf: (item: T) => string,
+export function useOrderHold(active: boolean): {
   holding: boolean
-): readonly string[] | null {
-  if (!holding) {
-    return null
+  scrollProps: OrderHoldScrollProps
+} {
+  const [holding, setHolding] = useState(false)
+  const draggingRef = useRef(false)
+  const momentumRef = useRef(false)
+  const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  if (!active && holding) {
+    setHolding(false)
   }
-  const currentKeys = items.map(keyOf)
-  if (prevHeldKeys === null || prevHeldKeys.length === 0) {
-    return currentKeys
-  }
-  const present = new Set(currentKeys)
-  const next: string[] = []
-  const seen = new Set<string>()
-  for (const key of prevHeldKeys) {
-    if (present.has(key) && !seen.has(key)) {
-      next.push(key)
-      seen.add(key)
-    }
-  }
-  for (const key of currentKeys) {
-    if (!seen.has(key)) {
-      next.push(key)
-      seen.add(key)
-    }
-  }
-  return stringArraysEqual(prevHeldKeys, next) ? prevHeldKeys : next
-}
-
-/**
- * Tracks active ScrollView interaction (+800ms tail after drag/momentum ends) and a 2000ms window
- * after returning from background so lists can freeze relative row order while the user is reading
- * or about to tap. Includes bounded safety watchdogs and background resets so missed native end
- * callbacks can never leave a list wedged.
- */
-export function useOrderHold(active: boolean) {
-  const [signals, dispatch] = useReducer(transitionOrderHoldSignals, INITIAL_ORDER_HOLD_SIGNALS)
-
-  const onScrollBeginDrag = useCallback(() => {
-    dispatch('dragStart')
-  }, [])
-
-  const onScrollEndDrag = useCallback(() => {
-    dispatch('dragEnd')
-  }, [])
-
-  const onTouchStart = useCallback(() => {
-    dispatch('touchStart')
-  }, [])
-
-  const onTouchCancel = useCallback(() => {
-    dispatch('touchCancel')
-  }, [])
-
-  const onMomentumScrollBegin = useCallback(() => {
-    dispatch('momentumStart')
-  }, [])
-
-  const onMomentumScrollEnd = useCallback(() => {
-    dispatch('momentumEnd')
-  }, [])
-
-  const scrolling = isOrderHoldScrolling(signals)
-
-  useEffect(() => {
-    if (!active || signals.dragToken === 0) {
-      return undefined
-    }
-    const timer = setTimeout(() => {
-      dispatch('dragTimeout')
-    }, ORDER_HOLD_MAX_DRAG_MS)
-    return () => clearTimeout(timer)
-  }, [active, signals.dragToken])
-
-  useEffect(() => {
-    if (!active || signals.momentumToken === 0) {
-      return undefined
-    }
-    const timer = setTimeout(() => {
-      dispatch('momentumTimeout')
-    }, ORDER_HOLD_MAX_MOMENTUM_MS)
-    return () => clearTimeout(timer)
-  }, [active, signals.momentumToken])
-
-  useEffect(() => {
-    if (!active || scrolling || !signals.scrollTailActive) {
-      return undefined
-    }
-    const timer = setTimeout(() => {
-      dispatch('tailTimeout')
-    }, ORDER_HOLD_SCROLL_TAIL_MS)
-    return () => clearTimeout(timer)
-  }, [active, scrolling, signals.scrollTailActive])
-
-  useEffect(() => {
-    if (!active || signals.resumeHoldToken === 0) {
-      return undefined
-    }
-    const timer = setTimeout(() => {
-      dispatch('resumeTimeout')
-    }, ORDER_HOLD_APP_RESUME_MS)
-    return () => clearTimeout(timer)
-  }, [active, signals.resumeHoldToken])
 
   useEffect(() => {
     if (!active) {
-      dispatch('deactivate')
-      return undefined
-    }
-    let prevAppState: string = AppState.currentState ?? 'active'
-    const subscription = AppState.addEventListener('change', (nextState) => {
-      const wasBackground = prevAppState !== 'active'
-      prevAppState = nextState
-      if (nextState !== 'active') {
-        dispatch('appBackground')
-      } else if (wasBackground) {
-        dispatch('appResume')
+      if (releaseTimerRef.current !== null) {
+        clearTimeout(releaseTimerRef.current)
+        releaseTimerRef.current = null
       }
-    })
-    return () => {
-      subscription.remove()
-      dispatch('deactivate')
+      draggingRef.current = false
+      momentumRef.current = false
     }
   }, [active])
 
-  const scrollProps = useMemo(
-    () => ({
-      onScrollBeginDrag,
-      onScrollEndDrag,
-      onTouchStart,
-      onTouchCancel,
-      onMomentumScrollBegin,
-      onMomentumScrollEnd
-    }),
-    [
-      onScrollBeginDrag,
-      onScrollEndDrag,
-      onTouchStart,
-      onTouchCancel,
-      onMomentumScrollBegin,
-      onMomentumScrollEnd
-    ]
-  )
+  useEffect(() => {
+    return () => {
+      if (releaseTimerRef.current !== null) {
+        clearTimeout(releaseTimerRef.current)
+        releaseTimerRef.current = null
+      }
+    }
+  }, [])
 
-  return {
-    holding: isOrderHoldActive(active, signals),
-    scrollProps
+  const scrollProps = useMemo<OrderHoldScrollProps>(() => {
+    const clearReleaseTimer = () => {
+      if (releaseTimerRef.current !== null) {
+        clearTimeout(releaseTimerRef.current)
+        releaseTimerRef.current = null
+      }
+    }
+
+    const scheduleRelease = () => {
+      clearReleaseTimer()
+      releaseTimerRef.current = setTimeout(() => {
+        releaseTimerRef.current = null
+        draggingRef.current = false
+        momentumRef.current = false
+        setHolding(false)
+      }, ORDER_HOLD_TAIL_MS)
+    }
+
+    return {
+      onScrollBeginDrag: () => {
+        clearReleaseTimer()
+        draggingRef.current = true
+        momentumRef.current = false
+        setHolding(true)
+      },
+      onScrollEndDrag: () => {
+        draggingRef.current = false
+        if (!momentumRef.current) {
+          scheduleRelease()
+        }
+      },
+      onMomentumScrollBegin: () => {
+        clearReleaseTimer()
+        momentumRef.current = true
+        setHolding(true)
+      },
+      onMomentumScrollEnd: () => {
+        momentumRef.current = false
+        if (!draggingRef.current) {
+          scheduleRelease()
+        }
+      },
+      onTouchStart: () => {
+        // Android tap-to-stop interrupts fling without firing onMomentumScrollEnd.
+        if (momentumRef.current && !draggingRef.current) {
+          momentumRef.current = false
+          scheduleRelease()
+        }
+      },
+      onTouchCancel: () => {
+        if (draggingRef.current) {
+          draggingRef.current = false
+          if (!momentumRef.current) {
+            scheduleRelease()
+          }
+        }
+      }
+    }
+  }, [])
+
+  return { holding: active && holding, scrollProps }
+}
+
+/** While held, keep existing positions, drop departed rows, and insert arrivals at their live positions (same as desktop `held-order.ts`). */
+function mergeHeldOrder(held: string[], next: readonly string[]): string[] {
+  const positions = new Map<string, number>()
+  next.forEach((id, index) => positions.set(id, index))
+  const kept = held.filter((id) => positions.has(id))
+  if (kept.length === held.length && kept.length === next.length) {
+    return held
   }
+  const heldIds = new Set(held)
+  if (positions.size !== next.length || heldIds.size !== held.length) {
+    next.forEach((id, index) => {
+      if (!heldIds.has(id)) {
+        kept.splice(index === 0 ? 0 : kept.indexOf(next[index - 1]) + 1, 0, id)
+      }
+    })
+    return kept.length === held.length && kept.every((id, index) => id === held[index])
+      ? held
+      : kept
+  }
+
+  const merged: string[] = []
+  const appendArrivals = (start: number): void => {
+    for (let i = start; i < next.length && !heldIds.has(next[i]); i++) {
+      merged.push(next[i])
+    }
+  }
+  appendArrivals(0)
+  for (const id of kept) {
+    merged.push(id)
+    const position = positions.get(id)
+    if (position !== undefined) {
+      appendArrivals(position + 1)
+    }
+  }
+  return merged
 }
 
 /**
- * Temporarily freezes relative row ordering while `holding` is true, keeping row content updates
- * live, dropping removed rows, and appending newly arrived rows to the tail until release.
+ * Keep items in their held visual order while `holdOrder` is true, while still reflecting
+ * fresh item content, removing departed items, and inserting newly arrived items at their live positions.
  */
 export function useHeldListOrder<T>(
   items: readonly T[],
-  keyOf: (item: T) => string,
-  holding: boolean
+  getKey: (item: T) => string,
+  holdOrder: boolean
 ): readonly T[] {
-  const [heldKeys, setHeldKeys] = useState<readonly string[] | null>(null)
-
-  const computedHeldKeys = useMemo(
-    () => nextHeldKeysSnapshot(heldKeys, items, keyOf, holding),
-    [heldKeys, items, keyOf, holding]
+  const [heldKeys, setHeldKeys] = useState<string[] | null>(null)
+  const liveKeys = useMemo(() => items.map(getKey), [items, getKey])
+  const nextHeldKeys = useMemo(
+    () => (holdOrder ? (heldKeys === null ? liveKeys : mergeHeldOrder(heldKeys, liveKeys)) : null),
+    [holdOrder, heldKeys, liveKeys]
   )
 
-  if (!stringArraysEqual(heldKeys, computedHeldKeys)) {
-    setHeldKeys(computedHeldKeys)
+  if (nextHeldKeys !== heldKeys) {
+    setHeldKeys(nextHeldKeys)
   }
 
-  return useMemo(
-    () => reconcileHeldOrder(items, keyOf, computedHeldKeys),
-    [items, keyOf, computedHeldKeys]
-  )
+  return useMemo(() => {
+    if (nextHeldKeys === null) {
+      return items
+    }
+    if (
+      nextHeldKeys.length === liveKeys.length &&
+      nextHeldKeys.every((key, index) => key === liveKeys[index])
+    ) {
+      return items
+    }
+    const byKey = new Map<string, T>()
+    for (const item of items) {
+      byKey.set(getKey(item), item)
+    }
+    const ordered: T[] = []
+    for (const key of nextHeldKeys) {
+      const item = byKey.get(key)
+      if (item !== undefined) {
+        ordered.push(item)
+      }
+    }
+    return ordered
+  }, [items, getKey, liveKeys, nextHeldKeys])
 }
