@@ -9,6 +9,7 @@ import {
 } from '#shared/plugins/frames/plugin-protocol'
 import {
   CHAT_CALL_TIMEOUT_MS,
+  CHAT_DOWNLOAD_TIMEOUT_MS,
   CHAT_CLOSE_TIMEOUT_MS,
   CHAT_CONNECT_TIMEOUT_MS,
   CHAT_HOST_METHODS,
@@ -77,6 +78,13 @@ export type PluginChatConnection = ChatConnected & {
   edit(at: ChatMessageAt, change: { text: string }): Promise<ChatSendResult>
   remove(at: ChatMessageAt): Promise<ChatSendResult>
   busy(at: ChatMessageAt, on: boolean): Promise<ChatSendResult>
+  /** Writes the file to `path`. */
+  download(file: {
+    id: string
+    at: ChatMessageAt
+    path: string
+    maxBytes: number
+  }): Promise<ChatSendResult>
   /** Resolves once nothing of the connection is left: the plugin closed it or its process has
    *  ended, and `received` is done here. */
   close(): Promise<void>
@@ -248,6 +256,7 @@ export function createPluginWorkerChatConnections(
           edit: (at, change) => call(live, 'edit', at, change),
           remove: (at) => call(live, 'remove', at),
           busy: (at, on) => call(live, 'busy', at, on),
+          download: (file) => call(live, 'download', file),
           close: () => close(live)
         }
       } catch (error) {
@@ -384,9 +393,10 @@ function createPostCalls(deps: {
       return { kind: 'later' }
     }
     const params = { connection: live.id, args }
+    const timeoutMs = name === 'download' ? CHAT_DOWNLOAD_TIMEOUT_MS : CHAT_CALL_TIMEOUT_MS
     try {
       return readChatSendResult(
-        await posts.track(request(name, params, CHAT_CALL_TIMEOUT_MS, live.gone.signal))
+        await posts.track(request(name, params, timeoutMs, live.gone.signal))
       )
     } catch (error) {
       log('warn', `${live.input.app}: ${name} failed: ${live.ownerText(errorMessage(error))}`)

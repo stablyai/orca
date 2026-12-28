@@ -761,6 +761,13 @@ it('gives the start of a thread also with a reply to a later post of it', async 
   expect(taken[2]!.text).toContain('The printer is broken')
 })
 
+it('names the quoted file of somebody who may not ask, and never fetches it', async () => {
+  world.plugin.can = ['download']
+  await startOrca()
+  await write({ replyTo: { id: 'r1', sender: BEN, files: [{ id: 'f1', name: 'a.png' }] } })
+  expect(taken[0]!.text).toContain('[file: a.png, not attached: its sender may not ask here]')
+})
+
 it('goes on treating a group as one when it is called a direct chat later', async () => {
   await startOrca()
   await write({ addressed: 'nobody' })

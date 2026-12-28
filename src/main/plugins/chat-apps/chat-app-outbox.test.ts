@@ -71,6 +71,7 @@ function startOrca(max = 4_000) {
     edit: async () => ({ kind: 'unknown' }),
     remove: async () => ({ kind: 'unknown' }),
     busy: async () => ({ kind: 'unknown' }),
+    download: async () => ({ kind: 'unknown' }),
     close: async () => undefined,
     send: async (message) => {
       asked.push(message)
