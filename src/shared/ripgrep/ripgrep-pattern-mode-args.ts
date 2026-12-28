@@ -38,8 +38,11 @@ const LINE_FEED_ESCAPE = /\\(?:n|c[jJ]|012|o\{0*12\}|x0[aA]|x\{0*[aA]\}|N\{U\+0*
 // (?s) only exists to let . match a line break.
 const DOT_MATCHES_LINE_BREAK = /\(\?[a-zA-Z]*s[a-zA-Z]*(?:-[a-zA-Z]*)?[:)]/y
 const ANY_CHARACTER_CLASS = /\[(?:\\s\\S|\\S\\s|\\w\\W|\\W\\w|\\d\\D|\\D\\d)\]/y
-// PCRE2 over a whole file can hit its match limit or the search timeout.
-const BACKTRACKING_ONLY = /\\[1-9gk]|\(\?(?:<?[=!]|P=)/y
+// Backtracking over a whole file can time out, and a greedy class returns the whole file as one record.
+const TOO_COSTLY_ACROSS_LINES = new RegExp(
+  String.raw`\\[1-9gk]|\(\?(?:<?[=!]|P=|>)|${ANY_CHARACTER_CLASS.source}(?:[*+]|\{\d+,\})(?!\?)`,
+  'y'
+)
 
 // PCRE2 reads \Q...\E as literal text; a POSIX class ends with a `]` of its own.
 const QUOTED_TEXT = /\\Q[^]*?(?:\\E|$)/y
@@ -55,7 +58,7 @@ function multilineRegex(query: string): string | null {
   let pattern = ''
   let namesLineBreak = false
   let hasAnyCharacterClass = false
-  let needsBacktracking = false
+  let tooCostlyAcrossLines = false
   let classStart = -1
   let negatedClass = false
   let previousToken = ''
@@ -86,7 +89,7 @@ function multilineRegex(query: string): string | null {
         (token === '(' && matchAt(DOT_MATCHES_LINE_BREAK, query, index) !== undefined)
       hasAnyCharacterClass ||=
         token === '[' && matchAt(ANY_CHARACTER_CLASS, query, index) !== undefined
-      needsBacktracking ||= matchAt(BACKTRACKING_ONLY, query, tokenStart) !== undefined
+      tooCostlyAcrossLines ||= matchAt(TOO_COSTLY_ACROSS_LINES, query, tokenStart) !== undefined
       if (token === '[') {
         negatedClass = query[index + 1] === '^'
         // A `]` that comes first is a member, not the end.
@@ -97,5 +100,5 @@ function multilineRegex(query: string): string | null {
     }
     previousToken = token
   }
-  return namesLineBreak || (hasAnyCharacterClass && !needsBacktracking) ? pattern : null
+  return namesLineBreak || (hasAnyCharacterClass && !tooCostlyAcrossLines) ? pattern : null
 }
