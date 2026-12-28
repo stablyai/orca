@@ -79,7 +79,9 @@ export async function chooseWorkerFollowUpPlacement(
   assertWorkerFollowUpUnclaimed(db, latest.id)
   // A tab that appears during lookup may belong to the user; only a previously open tab can be reused.
   const wasOpen = structured && !released(found) && chatTabOpen(db, found)
-  const workspace = await runtime.showManagedTerminalWorkspace(`id:${worktreeId}`).catch(() => null)
+  const workspace = await runtime.parts.catalog
+    .showManagedTerminalWorkspace(`id:${worktreeId}`)
+    .catch(() => null)
   if (!workspace) {
     throw new OrchestrationError(
       'worker_workspace_gone',

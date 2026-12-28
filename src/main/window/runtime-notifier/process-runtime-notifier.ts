@@ -81,7 +81,7 @@ export function ensureProcessRuntimeNotifier(
       providesInitialSurface,
       context
     ) => {
-      const ws = runtime.resolveWorkspaceIdentity(worktreeId, context?.hostId)
+      const ws = runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, context?.hostId)
       const ownerKey = runtime.windowOwnership.ownerOf(ws)
       if (context?.fromCreate) {
         const originWindowKey = context.creatorWindowKey ?? MAIN_WINDOW_KEY

@@ -89,20 +89,22 @@ function makeHarness(options: {
   }))
   let live = options.live ?? true
   const runtime = {
-    resolveManagedTerminalWorkspaceTarget: async () => ({
-      scope: { folderWorkspace: null },
-      managedWorktree: {
-        id: 'r1::wt1',
-        repoId: 'r1',
-        path: repo.path,
-        hostId: 'local',
-        displayName: 'wt1'
-      }
-    }),
     getTerminalHandleForPaneKey: () => (live ? 'term-1' : null),
     getTerminalPtyIdForHandle: () => (live ? 'pty-1' : null),
     getTerminalWorktreeIdForHandle: () => 'r1::wt1',
     parts: {
+      catalog: {
+        resolveManagedTerminalWorkspaceTarget: async () => ({
+          scope: { folderWorkspace: null },
+          managedWorktree: {
+            id: 'r1::wt1',
+            repoId: 'r1',
+            path: repo.path,
+            hostId: 'local',
+            displayName: 'wt1'
+          }
+        })
+      },
       agents: {
         getAgentStatusRowsForPane: () => options.rows ?? [],
         readLaunchedAgentForeground: vi.fn(async () => options.foreground ?? 'agent'),
