@@ -37,7 +37,5 @@ export type ChatAppSayOptions = {
   joins?: true
   /** The chat with the question; the owner hears if it may not have arrived. */
   asksIn?: string
-  /** With everything in it, for somebody who decides on it. */
-  asWritten?: boolean
   buttons?: ChatButton[]
 }

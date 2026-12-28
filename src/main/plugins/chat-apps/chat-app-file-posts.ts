@@ -42,6 +42,19 @@ export function postAt(
   return { chat, message, ...(thread ? { thread } : {}) }
 }
 
+/** Where a post with buttons went; without `message` while the app has not named it. */
+export type PressedPlace = Partial<ChatMessageAt> & { chat: string }
+
+/** False when a press names another place than the one the button went to. */
+export function isPressedAt(sent: PressedPlace, { chat, message, thread }: ChatMessageAt): boolean {
+  const inThread = threadAround({ id: message, thread })
+  return (
+    sent.chat === chat &&
+    (sent.message ?? message) === message &&
+    (!inThread || !sent.thread || sent.thread === inThread)
+  )
+}
+
 /** The conversation the files go to. */
 export type ChatAppFilePlace = {
   isOpen: () => boolean

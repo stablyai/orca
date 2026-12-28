@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ChatPress, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
-import { formatConnectorApprovalSummary } from '../../external-conversations/external-conversation-approval-summary'
+import { PROMPT_CUT_LINE } from '../../external-conversations/cut-prompt-text'
+import { journalTruncationMarker } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { ChatAppPresses } from './chat-app-presses'
 import { ChatAppQuestions } from './chat-app-questions'
 
@@ -50,8 +51,9 @@ async function ask(
   {
     most = 5,
     prompt = DRINK,
-    place = PLACE
-  }: { most?: number; prompt?: object; place?: string } = {}
+    place = PLACE,
+    longest = 60
+  }: { most?: number; prompt?: object; place?: string; longest?: number } = {}
 ) {
   let tell!: ConversationWatchListener
   const conversation = { source: 'plugin', externalId: place }
@@ -65,28 +67,30 @@ async function ask(
     },
     linkedChat: () => null,
     promptShown: vi.fn(),
+    receipts: {
+      known: () => false,
+      run: (_key: unknown, _id: string, _way: string, _words: string[], go: () => unknown) => go()
+    },
     answer
   }
   const say = vi.fn(
-    async (
-      _account: string,
-      _place: string,
-      text: string,
-      { buttons }: { buttons?: unknown; asWritten?: boolean }
-    ) => ({
+    async (_account: string, _place: string, text: string, { buttons }: { buttons?: unknown }) => ({
       ...(await sent(buttons)),
       text,
       sentTo: 't1'
     })
   )
   const edit = vi.fn(async (..._args: unknown[]) => ({ kind: 'done' }))
-  const live = { can: ['edit'], limits: { text: { max: 60 }, buttons: { max: most } }, edit }
-  const outbox = { say, connectionOf: () => live }
+  const live = { can: ['edit'], limits: { text: { max: longest }, buttons: { max: most } }, edit }
+  let open = live
+  const outbox = { say, connectionOf: () => open }
+  const reconnect = () => (open = { ...live })
   const state = {
     ready: async () => undefined,
     datesAll: () => true,
     asked: () => undefined,
-    saved: async () => undefined
+    saved: async () => undefined,
+    wasQuestion: () => true
   }
   const bot = makeTestBot({
     id: 'bot-1',
@@ -102,6 +106,7 @@ async function ask(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what a question reads of the event.
   const news = (more: object) => tell({ kind: 'prompt', conversation, prompt, ...more } as never)
   news({})
+  await vi.waitFor(() => expect(say).toHaveBeenCalled())
   await vi.advanceTimersByTimeAsync(0)
   const ids = () => {
     const { buttons } = say.mock.calls[0]![3]
@@ -116,7 +121,13 @@ async function ask(
       sender: NOOR,
       ...more
     })
-  return { answer, say, edit, seam, news, press }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an answer in words reads only what follows.
+  const answered = questions.answered.bind(questions) as (...of: unknown[]) => Promise<boolean>
+  const type = (text: string) => {
+    const message = { text, chat: { id: 'room' }, sender: NOOR, replyTo: { id: 'post-1' } }
+    return answered(seam, conversation, 'd1', {}, message, true)
+  }
+  return { answer, say, edit, seam, news, press, type, presses, bot, reconnect }
 }
 
 it('answers with the pressed choice once, and shows whose it was', async () => {
@@ -132,7 +143,10 @@ it('answers with the pressed choice once, and shows whose it was', async () => {
   expect(answer.mock.calls[0]!.slice(2, 4)).toEqual(['p1', { optionId: 'b' }])
   // The chat app brings the press again, and somebody else presses the old post.
   expect(await press()).toEqual(said)
-  expect(await press({ id: 'k2' })).toEqual({ note: expect.stringContaining('no longer') })
+  expect(await press({ id: 'k2' })).toEqual({
+    note: expect.stringContaining('no longer'),
+    post: { buttons: [] }
+  })
   expect(answer).toHaveBeenCalledOnce()
 })
 
@@ -142,8 +156,7 @@ it.each([
   ['another program', { sender: { id: 'noor', bot: true } }, account],
   ['another chat', { at: { chat: 'other', message: 'post-1' } }, account],
   ['another post', { at: { chat: 'room', message: 'post-2' } }, account],
-  ['an old button', { button: 'abc-1' }, account],
-  ['no choice', { button: 'x' }, account],
+  ['another thread', { at: { chat: 'room', message: 'post-1', thread: 't2' } }, account],
   ['another account', {}, { ...account, id: 'acme.my-app/my-app/other/scout' }]
 ])('takes no press of %s', async (_who, more, on) => {
   const { answer, press } = await ask()
@@ -160,7 +173,7 @@ it('never shows a yes before Orca has it, and closes the post later when that ta
   await vi.advanceTimersByTimeAsync(1_000)
   expect(await press({ id: 'k2' })).toEqual({ note: expect.stringContaining('already') })
   await vi.advanceTimersByTimeAsync(1_000)
-  expect(await first).toEqual({})
+  expect(await first).toEqual({ note: expect.stringContaining('not confirmed') })
   expect(edit).not.toHaveBeenCalled()
   taken.resolve({ outcome: 'accepted' })
   await vi.advanceTimersByTimeAsync(0)
@@ -170,7 +183,7 @@ it('never shows a yes before Orca has it, and closes the post later when that ta
 it('keeps the buttons when Orca could not take the answer', async () => {
   const { answer, press } = await ask()
   answer.mockResolvedValueOnce({ outcome: 'unknown', reason: 'writer_failed' })
-  expect(await press()).toEqual({ note: expect.stringContaining('Check the question in Orca') })
+  expect(await press()).toEqual({ note: expect.stringContaining('Check in Orca') })
   answer.mockRejectedValueOnce(new Error('disk is full'))
   expect(await press({ id: 'k2' })).toEqual({ note: expect.stringContaining('Check') })
   expect(await press({ id: 'k3' })).toHaveProperty('post')
@@ -194,7 +207,7 @@ it('takes the buttons away when the question is answered in Orca', async () => {
     { text: 'Tea or coffee?\n\n✓ Selected: Tea in Orca', buttons: [] }
   ])
   expect(say).toHaveBeenCalledOnce()
-  expect(await press()).toEqual({ note: expect.stringContaining('no longer') })
+  expect(await press()).toMatchObject({ note: expect.stringContaining('no longer') })
   expect(answer).not.toHaveBeenCalled()
 })
 
@@ -210,9 +223,8 @@ it('asks in words when the buttons do not fit or the app refuses them', async ()
 
 it('shows all of what is to be allowed, and takes the press only of who may', async () => {
   const { say, press, answer } = await ask(undefined, { prompt: APPROVAL })
-  const [, , text, { buttons, asWritten }] = say.mock.calls[0]!
-  expect(text).toBe('Bash\n\nrm a <!-- and b --> for @maya')
-  expect(asWritten).toBe(true)
+  const [, , text, { buttons }] = say.mock.calls[0]!
+  expect(text).toBe('```\nBash\n\nrm a <!-- and b --> for @maya\n```')
   expect(buttons).toMatchObject([
     { label: 'Allow', style: 'good' },
     { label: 'Deny', style: 'bad' }
@@ -223,15 +235,41 @@ it('shows all of what is to be allowed, and takes the press only of who may', as
   expect(answer.mock.calls[0]!.slice(2, 4)).toEqual(['p1', { optionId: 'no' }])
 })
 
-it('leaves an approval to Orca when the app cannot show every button', async () => {
+it('names on the post what a button may cut, and leaves it to Orca without room for the buttons', async () => {
+  const cut = `Always allow ${'x'.repeat(40)}`
+  for (const [option, line] of [
+    [{ label: cut }, cut],
+    [{ label: 'Always', description: '*.log*' }, 'Always: *.log*']
+  ] as const) {
+    const prompt = { ...APPROVAL, options: [{ id: 'yes', ...option }] }
+    const { say } = await ask(undefined, { prompt, longest: 200 })
+    expect(say.mock.calls[0]![2]).toContain(`\n\n• ${line}\n\`\`\``)
+  }
   const { say } = await ask(undefined, { prompt: APPROVAL, most: 1 })
-  expect(say.mock.calls[0]![2]).toMatch(/Answer in Orca/)
-  expect(say.mock.calls[0]![2]).not.toContain('Allow')
-  // Such as an approval that names a command only on its button.
-  const label = `Always allow ${'x'.repeat(40)}`
-  const long = { ...APPROVAL, options: [{ id: 'yes', label }] }
-  const shown = await ask(undefined, { prompt: long })
-  expect(shown.say.mock.calls[0]![2]).toContain(`• ${label}`)
+  expect(say.mock.calls[0]![2]).toMatch(/\n```\n\nAnswer in Orca/)
+  expect(say.mock.calls[0]![3].buttons).toBeUndefined()
+})
+
+it.each([
+  ['is too long for one post', { summary: `echo ${'x'.repeat(200)}; rm -rf .` }],
+  ['was cut before', { summary: `rm -rf .${PROMPT_CUT_LINE}` }],
+  [
+    'has a choice that was cut',
+    { options: [{ id: 'y', label: `A${journalTruncationMarker(9, '')}` }] }
+  ],
+  ['has a hidden sign', { summary: 'rm \u202etxt.a' }],
+  ['has a hidden sign on a button', { options: [{ id: 'y', label: 'A\u202ellow' }] }],
+  ['has a sign that Orca itself uses', { tool: 'rm \ufdd0' }]
+])('leaves an approval to Orca that %s, and says so in one line', async (_what, more) => {
+  const { say } = await ask(undefined, { prompt: { ...APPROVAL, ...more }, longest: 200 })
+  expect(say.mock.calls).toEqual([
+    [
+      ACCOUNT,
+      PLACE,
+      expect.stringMatching(/^This needs your approval.*\n\nAnswer in Orca/),
+      { asksIn: undefined, joins: true }
+    ]
+  ])
 })
 
 it('hides what Orca itself asks from a group, buttons too', async () => {
@@ -243,26 +281,80 @@ it('hides what Orca itself asks from a group, buttons too', async () => {
   expect(direct.say.mock.calls[0]![3].buttons).toHaveLength(2)
 })
 
-it.each([
-  ['a command that is also the description', { description: 'rm *.log *', detail: 'rm *.log *' }],
-  ['a command without a detail', { description: 'rm *.log *', detail: null }],
-  ['a command inside the description', { description: 'Run rm *.log *', detail: 'rm *.log *' }]
-])('shows every sign of %s', (_what, body) => {
-  const approval = {
-    kind: 'approval' as const,
-    title: 'Run a command?',
-    options: [],
-    resolution: {
-      state: 'pending' as const,
-      selectedOptionId: null,
-      resolvedBy: null,
-      resolvedAt: null
-    },
-    ...body
+it('takes only a button that it sent, and none after the app refused them', async () => {
+  const { answer, press, say } = await ask()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as the questions made them.
+  const [{ id }] = say.mock.calls[0]![3].buttons as [{ id: string }]
+  const [token] = id.split('-')
+  for (const button of [`${token}-`, `${id}-1`, `${token}-2`]) {
+    expect(await press({ button, id: button })).toEqual({ note: expect.any(String) })
   }
-  const options = { markdown: true, exact: true }
-  // Outside a block an app would take the stars for italics and hide them.
-  expect(formatConnectorApprovalSummary(approval, 'Run a command?', options)).toMatch(
-    /```\nrm \*\.log \*\n```$/
+  // One of before a restart loses its dead buttons, and keeps its words.
+  expect(await press({ button: 'abc-1', id: 'old' })).toMatchObject({ post: { buttons: [] } })
+  expect(answer).not.toHaveBeenCalled()
+  const refuses = await ask((buttons) =>
+    buttons ? { kind: 'never', why: 'refused' } : { kind: 'done', id: 'post-1' }
   )
+  expect(await refuses.press()).not.toHaveProperty('post')
+  expect(refuses.answer).not.toHaveBeenCalled()
+})
+
+it('lets no late press speak over the one who was faster', async () => {
+  const { answer, press, news, edit } = await ask()
+  const taken = Promise.withResolvers<object>()
+  answer.mockReturnValue(taken.promise)
+  const late = press()
+  news({ answered: true, answeredWith: 'Tea' })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(edit).toHaveBeenCalledOnce()
+  taken.resolve({ outcome: 'refused', reason: 'prompt_not_pending' })
+  expect(await late).toEqual({ note: expect.stringContaining('no longer') })
+})
+
+it('gives nobody the answer to the press of somebody else, and forgets an account', async () => {
+  const { press, presses } = await ask()
+  await press()
+  expect(await press({ sender: { id: 'maya' } })).toEqual({ note: expect.any(String) })
+  expect(await press({ at: { chat: 'room', thread: 't1', message: 'post-2' } })).toEqual({
+    note: expect.any(String)
+  })
+  presses.forget(ACCOUNT)
+  expect(await press()).toMatchObject({ note: expect.stringContaining('no longer') })
+})
+
+it('looks again who presses when it had to wait for the post', async () => {
+  for (const change of ['member', 'connection'] as const) {
+    const sent = Promise.withResolvers<ChatSendResult>()
+    const { press, bot, reconnect, answer } = await ask(() => sent.promise)
+    const early = press({ sender: { id: 'maya' } })
+    if (change === 'member') {
+      bot.members = []
+    } else {
+      reconnect()
+    }
+    sent.resolve({ kind: 'done', id: 'post-1' })
+    expect(await early).toEqual({ note: expect.any(String) })
+    expect(answer).not.toHaveBeenCalled()
+  }
+})
+
+it('stays within the limit of the app, however long the choice and the name are', async () => {
+  const label = 'Always the same as the last time'
+  const { press } = await ask(undefined, {
+    prompt: { ...DRINK, options: [DRINK.options[0], { id: 'b', label }] }
+  })
+  const { post } = await press({ sender: { id: 'noor', name: 'Noor Lindgren of Acme' } })
+  expect(post!.text!.length).toBeLessThanOrEqual(60)
+  expect(post!.text).toContain('✓ Selected')
+})
+
+it('takes no press while the same question is answered in words', async () => {
+  const { answer, press, type } = await ask()
+  const taken = Promise.withResolvers<object>()
+  answer.mockReturnValue(taken.promise)
+  const typed = type('Tea')
+  expect(await press()).toEqual({ note: expect.stringContaining('already') })
+  taken.resolve({ outcome: 'accepted' })
+  expect(await typed).toBe(true)
+  expect(answer).toHaveBeenCalledOnce()
 })

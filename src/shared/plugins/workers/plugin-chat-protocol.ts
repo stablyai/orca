@@ -166,8 +166,8 @@ export const readChatPress = (press: unknown): ChatPress => pressSchema.parse(pr
 export const chatPressedParamsSchema = lazyZodSchema(() =>
   z.object({ connection: connectionId(), press: pressSchema })
 )
-/** `note`: only for who pressed. `post`: the new look of the post. */
-export type ChatPressed = { note?: string; post?: ChatChange }
+/** `note`: only for who pressed. `post`: the new look of the post; without a text it keeps its own. */
+export type ChatPressed = { note?: string; post?: Partial<ChatChange> }
 
 export const chatRefusedParamsSchema = lazyZodSchema(() =>
   z.object({ connection: connectionId(), refusal: refusalSchema })
