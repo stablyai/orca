@@ -58,6 +58,23 @@ export function assertWorktreeFilteredWorkerList(
   }
 }
 
+// A continuation's total includes preceding pages. Only the first page can prove
+// by itself that the runtime omitted rows without offering a way to retrieve them.
+export function assertWorkspaceWorkerPage(
+  result: Pick<WorkerListResult, 'workers' | 'page'>,
+  worktreeId: string,
+  cursor?: string
+): void {
+  assertWorktreeFilteredWorkerList(result.workers, worktreeId)
+  const { page, workers } = result
+  if (!page || (page.hasMore ? !page.nextCursor : !cursor && page.total !== workers.length)) {
+    throw new RuntimeClientError(
+      'worker_inventory_incomplete',
+      'The workspace worker inventory is incomplete. Narrow the list with --run or --on.'
+    )
+  }
+}
+
 // Paired workers only appear on the first page. A local cursor cannot recover
 // omitted remote rows, so never pick a dispatch from a partial inventory.
 export function nextWorkspaceWorkerCursor(

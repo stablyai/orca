@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { OrchestrationError } from '../../orchestration-error'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import {
   countRemoteDispatches,
@@ -204,6 +205,13 @@ export async function withRemoteWorkerRows<Page extends WorkerListPage>(
       limit: Math.max(0, maxRows)
     }).map(async (record) => await remoteWorkerListRow(record, name))
   )
+  // A local cursor never carries paired rows, even if more local pages follow.
+  if (params.worktreeId && rows.length < total) {
+    throw new OrchestrationError(
+      'worker_inventory_incomplete',
+      'The workspace worker inventory is incomplete. Narrow the list with --run or --on.'
+    )
+  }
   const warnings =
     rows.length < total
       ? [

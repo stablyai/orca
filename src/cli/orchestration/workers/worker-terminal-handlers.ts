@@ -20,7 +20,7 @@ import { formatWorkerRelease } from './worker-output'
 import { formatWorkerListScope, resolveWorkerListRunScope } from './worker-list-run-scope'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
-  assertWorktreeFilteredWorkerList,
+  assertWorkspaceWorkerPage,
   resolveOptionalOrchestrationWorktreeId,
   workerListRunScopeForWorktree
 } from './worker-worktree-selection'
@@ -168,7 +168,7 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
       }
     )
     if (worktreeId) {
-      assertWorktreeFilteredWorkerList(result.result.workers, worktreeId)
+      assertWorkspaceWorkerPage(result.result, worktreeId, cursor)
     }
     if (requiresCurrentListSemantics && !result.result.page) {
       throw new RuntimeClientError(

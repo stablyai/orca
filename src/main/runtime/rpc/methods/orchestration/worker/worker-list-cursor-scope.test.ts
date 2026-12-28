@@ -81,3 +81,27 @@ it('rejects a worker-list cursor reused with a different workspace and keeps sam
   )
   expect(continued.workers.map((worker) => worker.dispatchId)).toEqual([b1])
 })
+
+it('refuses irretrievable paired rows only for workspace-scoped inventories', async () => {
+  const insert = db.db.prepare(
+    `INSERT INTO remote_dispatches
+       (dispatch_id, conversation_id, run_id, environment_id, task_id, worktree_id)
+     VALUES (?, 'conversation', 'run', 'server', ?, 'wt-b')`
+  )
+  insert.run('remote1', 'task1')
+  insert.run('remote2', 'task2')
+  const runtime = makeRuntimeStub()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: workerList only reads the runtime from this context.
+  const context = { runtime } as Parameters<typeof ORCHESTRATION_WORKER_LIST_METHOD.handler>[1]
+  const list = ORCHESTRATION_WORKER_LIST_METHOD.handler
+  const unfiltered = await list({ paginate: true, limit: 1 }, context)
+  expect(unfiltered.page.total).toBe(2)
+  expect(unfiltered.workers.map((row) => row.dispatchId)).toEqual(['remote2'])
+  await expect(
+    list({ paginate: true, limit: 1, worktreeId: 'wt-b' }, context)
+  ).rejects.toMatchObject({
+    code: 'worker_inventory_incomplete'
+  })
+  const complete = await list({ paginate: true, limit: 2, worktreeId: 'wt-b' }, context)
+  expect(complete.workers.map((row) => row.dispatchId)).toEqual(['remote2', 'remote1'])
+})

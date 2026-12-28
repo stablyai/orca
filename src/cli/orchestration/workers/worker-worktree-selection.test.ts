@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   resolveOrchestrationWorktreeId,
+  assertWorkspaceWorkerPage,
   assertWorkerShowTarget,
   nextWorkspaceWorkerCursor,
   assertWorktreeFilteredWorkerList,
@@ -114,6 +115,28 @@ describe('worker worktree selection', () => {
     assertWorktreeFilteredWorkerList([paired], 'wt-1')
     expect(resolveWorkerShowDispatchFromList([paired], 'wt-1')).toBe('d')
     expect(() => assertWorktreeFilteredWorkerList([paired], 'wt-other')).toThrow(RuntimeClientError)
+  })
+
+  it('rejects missing workers without mistaking a cursor continuation for a complete list', () => {
+    const workers: WorkerListResult['workers'] = [
+      {
+        dispatchId: 'd1',
+        taskId: 't',
+        runId: 'r',
+        workerState: 'ready',
+        dispatchStatus: 'running',
+        agentTerminalHandle: null,
+        terminalState: null,
+        worktreeId: 'wt-1'
+      }
+    ]
+    const page = { total: 2, hasMore: false, nextCursor: null }
+    expect(() => assertWorkspaceWorkerPage({ workers, page }, 'wt-1')).toThrow(/incomplete/)
+    assertWorkspaceWorkerPage(
+      { workers, page: { ...page, hasMore: true, nextCursor: 'p2' } },
+      'wt-1'
+    )
+    assertWorkspaceWorkerPage({ workers, page }, 'wt-1', 'p2')
   })
 
   it('requires the complete paired and local inventory before choosing a dispatch', () => {
