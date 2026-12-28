@@ -162,8 +162,8 @@ function opensHtmlBlock(content: string): boolean {
   return leadingIndentWidth(content) < 4 && HTML_BLOCK_OPEN.test(content.trimStart())
 }
 
-// Indented code, display math, or an empty heading or list marker.
-const ENDS_TABLE = /^(?: {4}| {0,3}(?:\t|\$\$[^|]*$|(?:#{1,6}|[-*+]|\d{1,9}[.)])[ \t]*$))/
+// Indented code (a tab before a row may be list indent), display math, or an empty heading or list marker.
+const ENDS_TABLE = /^(?: {4}| {0,3}(?:\t[^|]*$|\$\$[^|]*$|(?:#{1,6}|[-*+]|\d{1,9}[.)])[ \t]*$))/
 
 // A footnote definition, or a line holding just one tag.
 const ENDS_TABLE_AS_GFM = /^ {0,3}(?:\[\^[^\]\s]+\]:|<\/?[a-z][a-z\d-]*(?:\s[^<>|]*)?\/?>[ \t]*$)/i
@@ -251,7 +251,7 @@ function readItemBlocks(
     }
     const next = removeIndentation(lines[index + 1] ?? '', width)
     const startsBlock = !fence && !lazy && startsItemBlock(content, next, true)
-    if (!fence && !table && isTableSeparator(content, next)) {
+    if (!fence && !table && !isBlockStart(content) && isTableSeparator(content, next)) {
       table = true
       delimiterAt = index + 1
     } else {
