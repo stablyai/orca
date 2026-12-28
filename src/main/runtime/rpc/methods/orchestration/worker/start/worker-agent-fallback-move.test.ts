@@ -312,6 +312,36 @@ describe('worker fallback agents', () => {
     expect(fixture.db.dispatches.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
   })
 
+  it('starts no backup while a helper’s stop is unconfirmed, and tells the coordinator', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
+    const listHelpers = fixture.db.workerStops.listHelperDispatchIds.bind(fixture.db.workerStops)
+    vi.spyOn(fixture.db.workerStops, 'listHelperDispatchIds').mockImplementation((creator) =>
+      creator === first.dispatchId ? ['helper-unreachable'] : listHelpers(creator)
+    )
+    const terminals = vi.mocked(fixture.runtime.parts.launches.createTerminal)
+    const startsBefore = terminals.mock.calls.length
+    const report = vi.fn(() => true)
+    await moveWorkerToFallbackAgent(fixture.runtime, {
+      ...plan,
+      report,
+      deliver: (write) => write()
+    })
+    expect(fixture.db.workerDispatches.getWorkerDispatch(first.dispatchId)?.state).toBe('stopped')
+    expect(terminals.mock.calls.length).toBe(startsBefore)
+    expect(fixture.db.dispatches.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
+    const escalation = fixture.db.inbox.getMessageById(
+      stopReportId(first.dispatchId, 'agent-fallback-helpers')
+    )
+    expect(escalation?.body).toContain('helper-unreachable: unconfirmed')
+    expect(escalation?.body).toContain(`--retry-of ${first.dispatchId}`)
+    expect(report).not.toHaveBeenCalled()
+  })
+
   it('escalates with the failed fallback Dispatch to retry, and starts no later agent', async () => {
     const fixture = createWorkerReleaseFixture()
     db = fixture.db
