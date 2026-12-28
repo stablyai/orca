@@ -5,7 +5,9 @@ import type { OwnerMessageAuthor } from '../../../orchestration/db/owner-message
 import type { RpcContext } from '../../core'
 
 type AuthorAgent = Pick<OwnerMessage, 'agent' | 'model'>
-type StatusRow = ReturnType<RpcContext['runtime']['getAgentStatusRowsForPane']>[number]
+type StatusRow = ReturnType<
+  RpcContext['runtime']['parts']['agents']['getAgentStatusRowsForPane']
+>[number]
 
 const freshness = (row: StatusRow): number => row.evidenceObservedAt ?? row.receivedAt
 
@@ -20,7 +22,7 @@ function chatAuthorAgentOf(orcaSessionId: string): AuthorAgent {
 /** A terminal agent's type and model from the pane's freshest status row. */
 function paneAuthorAgentOf(runtime: RpcContext['runtime'], paneKey: string): AuthorAgent {
   let freshest: StatusRow | null = null
-  for (const row of runtime.getAgentStatusRowsForPane(paneKey)) {
+  for (const row of runtime.parts.agents.getAgentStatusRowsForPane(paneKey)) {
     if (!freshest || freshness(row) > freshness(freshest)) {
       freshest = row
     }

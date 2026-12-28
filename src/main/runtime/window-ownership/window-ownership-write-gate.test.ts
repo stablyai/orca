@@ -285,11 +285,13 @@ describe('multi-window ownership write gates and writer attribution', () => {
           ownerOfTab: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY
         }
       },
-      resolveWorkspaceIdentity: (key: string) =>
-        key === SHARED_BOT_FOLDER
-          ? workspaceIdentityOf(SHARED_BOT_HOST, key)
-          : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
       parts: {
+        catalog: {
+          resolveWorkspaceIdentity: (key: string) =>
+            key === SHARED_BOT_FOLDER
+              ? workspaceIdentityOf(SHARED_BOT_HOST, key)
+              : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key)
+        },
         layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
         tabClose: { closeTerminalSurfaceFromRenderer: closeSurfaceMock }
       }

@@ -126,6 +126,7 @@ export type RuntimeNotifier = {
       leafId?: string
       splitFromLeafId?: string
       splitDirection?: 'horizontal' | 'vertical'
+      equalizeSplit?: boolean
       splitTelemetrySource?: TerminalPaneSplitSource
       focus?: boolean
       expectedProcessIdentity?: {
@@ -160,6 +161,7 @@ export type RuntimeNotifier = {
     paneRuntimeId: number,
     opts: Omit<RendererTerminalSplitRequest, 'tabId' | 'paneRuntimeId'> & { worktreeId: string }
   ): void
+  terminalSplitEqualized?(worktreeId: string, tabId: string): void
   /** `recordInteraction: false` marks a title the host applied, not one the user typed. Tab acts
    *  name their tab's workspace, which the window guard reads (window-relay-guard.ts). */
   renameTerminal(
@@ -209,7 +211,7 @@ export type RuntimeNotifier = {
   /** Closes the whole tab. */
   closeTerminal(tabId: string, worktreeId: string): void
   /** Drops one split pane main already closed; never closes its tab. */
-  closeTerminalPane?(tabId: string, leafId: string, worktreeId: string): void
+  closeTerminalPane?(tabId: string, leafId: string, worktreeId: string, equalize?: boolean): void
   closeTerminalTab?(
     tabId: string,
     worktreeId: string,
