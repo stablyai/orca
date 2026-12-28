@@ -1,4 +1,4 @@
-// The CLI version each model on Orca's list needs, read from Orca's repo at most hourly.
+// The CLI version each model on Orca's list needs, read from Orca's repo at most once a minute.
 
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
@@ -23,6 +23,7 @@ const LIST_URL =
 const LIST_TIMEOUT_MS = 10_000
 const LIST_MAX_BYTES = 2 * 1024 * 1024
 const ON_DEMAND_TTL_MS = 5 * 60_000
+const BACKGROUND_TTL_MS = 60_000
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 
@@ -103,6 +104,19 @@ const readPublishedList = createAgentCliCachedLookup('model list', fetchList)
 /** The list as last read, without asking for it. */
 export const knownModelRequirements = (): AgentCliModelRequirementList =>
   readPublishedList.last() ?? BUNDLED_LIST
+
+let asked = { wall: -Infinity, steady: -Infinity }
+
+/** Reads the list again when it is over a minute old, for whoever asks next; nothing waits on it. */
+export function refreshModelRequirementsInBackground(): void {
+  const now = { wall: Date.now(), steady: performance.now() }
+  // Either clock may stand still, the wall clock when set back and the steady one in sleep.
+  if (Math.max(now.wall - asked.wall, now.steady - asked.steady) < BACKGROUND_TTL_MS) {
+    return
+  }
+  asked = now
+  void readPublishedList({ onDemandTtlMs: BACKGROUND_TTL_MS })
+}
 
 /** The published list, else the one this build shipped with. */
 async function currentList(): Promise<AgentCliModelRequirementList> {
