@@ -101,6 +101,8 @@ export type WorkspaceCardFacts = {
     deleteQuickAction: boolean
     /** A one-line row under a bot, which names its project at the row's end. */
     compactLine: boolean
+    /** Unified sidebar: this card has rows of its own under its agents. */
+    listsThreads?: boolean
     /** A line on another paired server than its bot's: that server's name, in place of the host mark. */
     lineHostLabel: string | null
     /** Non-null when this row is a marker pointing at another window owning the workspace. */

@@ -24,8 +24,6 @@ import {
   type PointerCoordinates
 } from './tab-drag-pointer-constraints'
 
-export { shouldActivateTabDragFromDistanceSample }
-
 export type TabDragPointerSensorOptions = PointerSensorOptions & {
   onWindowDrop?: (event: PointerEvent, data: unknown) => boolean
   onPointerMove?: (event: PointerEvent, data: unknown, start: PointerCoordinates) => void

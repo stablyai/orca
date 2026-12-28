@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { CLAUDE_AUTH_ENV_VARS } from '../../runtime-auth/environment'
 import { ClaudeProfileSurfaceError } from '../claude-profile-report'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const PRIVATE_SETTINGS_KEYS = new Set(
   [

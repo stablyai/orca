@@ -2,16 +2,16 @@
 // chats its records name and the Dispatches they started. The index keeps one per bot between reads;
 // a full build from every record is the same function, and the index's oracle.
 import { teammateHomeTitlesBySession } from '../../runtime/agent-session/records/agent-session-record-home-names'
-import { botChatPreviewText } from '../../../shared/bots/bot-chat-preview-text'
+import { botChatPreviewText } from '../../../shared/bots/chats/bot-chat-preview-text'
 import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { defaultAgentChatLabel } from '../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Bot } from '../../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
-import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
-import { HOME_CHAT_TITLE } from '../../../shared/bots/bot-chat-tree-model'
-import { botHomeRoots, botHomes, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
+import type { BotChatTreeChat } from '../../../shared/bots/chat-tree/bot-chat-tree'
+import { HOME_CHAT_TITLE } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
+import { botHomeRoots, botHomes, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import {
   CONNECTOR_SOURCE_NAMES,
   type ExternalConversationLink
@@ -33,11 +33,14 @@ import {
   readSessionParties,
   type SessionPartyReader
 } from '../../runtime/orchestration/addressing/session-party-reader'
-import { botChatRecordEmpty, botChatRecordRow } from '../../runtime/rpc/methods/bots-chats'
-import { automationRuns, type BotActivityHost } from '../bot-activity-host'
+import {
+  botChatRecordEmpty,
+  botChatRecordRow
+} from '../../runtime/rpc/methods/bots/chats/chat-list'
+import { automationRuns, type BotActivityHost } from '../work/bot-activity-host'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import type { BotBackgroundRuns } from '../automations/bot-background-run-records'
-import { BotDispatchPlacement } from '../bot-chat-dispatches'
+import { BotDispatchPlacement } from '../work/bot-chat-dispatches'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { terminalRunChatId } from './bot-chat-tree-rows'
 import {

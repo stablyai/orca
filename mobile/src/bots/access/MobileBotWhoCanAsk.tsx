@@ -1,8 +1,8 @@
-import type { BotAccessCopyId } from '../../../../src/shared/bots/bot-access-copy'
+import type { BotAccessCopyId } from '../../../../src/shared/bots/access/bot-access-copy'
 import {
   botAccessAdvice,
   botStartingPermission
-} from '../../../../src/shared/bots/bot-access-reach'
+} from '../../../../src/shared/bots/access/bot-access-reach'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'

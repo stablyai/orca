@@ -4,8 +4,8 @@ import {
   type OrchestrationEntryCaller
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
-import type { BotRequestAsker } from '../../../../../../shared/bots/bot-acts-for'
-import { parseBotAddress } from '../../../../../../shared/bot-roster'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { parseBotAddress } from '#shared/bot-roster'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { readActingSender } from './bot-recipient'
 import { mayNameSession } from './session-recipient'
@@ -29,7 +29,7 @@ export async function peerMailSendingAskers(
   }
   const acting = await readActingSender(
     runtime,
-    runtime.getOrchestrationDb(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     sessionCallerOf(orchestrationCaller)?.sessionId,
     {
       sender: orchestrationCallerIdentity(runtime, {

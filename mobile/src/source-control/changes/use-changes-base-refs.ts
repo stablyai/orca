@@ -81,7 +81,8 @@ export function useChangesBaseRefs({
   baseReview: SourceControlReviewBase | null
 } {
   const status = statusRead?.kind === 'ready' ? statusRead.status : null
-  const upstreamName = status?.upstreamStatus?.upstreamName ?? null
+  const upstreamStatus = status?.upstreamStatus
+  const upstreamName = upstreamStatus?.hasUpstream ? (upstreamStatus.upstreamName ?? null) : null
   const compare = useMemo(
     (): MobileBranchCompareTarget => ({ compareAgainstUpstream, upstreamName, review }),
     [compareAgainstUpstream, upstreamName, review]

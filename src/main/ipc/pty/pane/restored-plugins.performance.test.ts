@@ -2,8 +2,8 @@ import { existsSync, mkdtempDisposableSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import * as presence from '../../../agent-hooks/installation/local-agent-cli-presence'
 import * as controls from '../../../agent-hooks/installation/managed-agent-hook-controls'
@@ -57,7 +57,7 @@ it.each([30, 300])(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only settings and binding persistence are needed for adoption.
     const store = {
       getSettings: () => settings,
-      persistPtyBinding: async () => true
+      parts: { ptyBindings: { persistPtyBinding: async () => true } }
     } as unknown as Store
     const adopt = (id: string) =>
       completePaneAdoption({

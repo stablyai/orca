@@ -13,7 +13,6 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import {
   clearActiveWorkspaceFileDragForTest,
-  encodeWorkspaceFilePaths,
   getOrIssueWorkspaceFileDragToken,
   hasActiveWorkspaceFileDragToken,
   hasValidWorkspaceFileDragToken,
@@ -26,8 +25,6 @@ import {
 
 export {
   clearActiveWorkspaceFileDragForTest,
-  encodeWorkspaceFilePaths,
-  WORKSPACE_FILE_PATH_MIME,
   WORKSPACE_FILE_PATHS_MIME,
   writeWorkspaceFileDragPaths
 }
@@ -48,9 +45,9 @@ export function isResolvedWorkspaceFileDragExecutionHost(
   return !isUnresolvedOwnerHostId(executionHostId)
 }
 
-export type WorkspaceFileDragRejectionReason = 'paths-too-large' | 'too-many-paths'
+type WorkspaceFileDragRejectionReason = 'paths-too-large' | 'too-many-paths'
 
-export type WorkspaceFileDragPathsReadResult =
+type WorkspaceFileDragPathsReadResult =
   | { byteLength: number; pathCount: number; paths: string[]; status: 'accepted' }
   | {
       byteLength: number

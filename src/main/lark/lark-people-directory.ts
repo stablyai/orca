@@ -3,7 +3,7 @@ import type {
   ConnectorLarkGroup,
   ConnectorLarkPerson,
   ConnectorLarkPeopleResult
-} from '../../shared/connector-bot-lark-contract'
+} from '#shared/connector-bot-lark-contract'
 import type { LarkHostService } from './lark-host-service'
 import { listLarkChatMemberPage, type LarkChatClient } from './lark-chat-members'
 import type { LarkRestClient } from './lark-rest-client'
@@ -194,7 +194,7 @@ export async function listLarkDirectory(
     groups,
     groupsComplete: dir?.groupsComplete ?? false,
     groupsCutShort: dir?.groupsCutShort ?? false,
-    complete: dir?.complete ?? true
+    complete: dir?.complete ?? false
   }
 }
 

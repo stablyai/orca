@@ -22,7 +22,7 @@ function isRefusedBrowser(error: unknown): boolean {
 const getPairingQR: MobileApi['getPairingQR'] = async (args) => {
   let offer: PairedDesktopMobileOfferResult
   try {
-    // The server advertises the address it listens on; a browser cannot pick another.
+    // Only the server chooses the address advertised to the phone.
     offer = await callRuntimeResult<PairedDesktopMobileOfferResult>(
       PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
       {

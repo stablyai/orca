@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   closeTestStores,
   createStore,
@@ -71,7 +71,7 @@ describe('worktree metadata saved under another Unicode spelling of a listed pat
 
   it('re-keys saved NFD metadata and sessions over the scan stamp at the listed NFC path', async () => {
     const { store: written, repo } = setup()
-    written.setWorkspaceSession(sessionWithTabIn(nfdId))
+    written.parts.sessionSnapshots.setWorkspaceSession(sessionWithTabIn(nfdId))
     // What the runtime scan join writes for a listed checkout without metadata.
     written.setWorktreeMeta(local(nfcId), {})
     const store = await reload(written)
@@ -91,7 +91,10 @@ describe('worktree metadata saved under another Unicode spelling of a listed pat
 
   it.each<[string, (store: Store) => void]>([
     ['metadata', (store) => store.setWorktreeMeta(local(nfcId), { displayName: 'Current task' })],
-    ['a saved session', (store) => store.setWorkspaceSession(sessionWithTabIn(nfcId))],
+    [
+      'a saved session',
+      (store) => store.parts.sessionSnapshots.setWorkspaceSession(sessionWithTabIn(nfcId))
+    ],
     [
       'a workspace-only parent link',
       (store) =>
@@ -118,7 +121,7 @@ describe('worktree metadata saved under another Unicode spelling of a listed pat
     ]
   ])('leaves both spellings untouched when the NFC id already holds %s', (_, seed) => {
     const { store, repo } = setup()
-    store.setWorkspaceSession(sessionWithTabIn(nfdId))
+    store.parts.sessionSnapshots.setWorkspaceSession(sessionWithTabIn(nfdId))
     seed(store)
     const before = {
       nfc: store.getWorktreeMetaForHost(nfcId, 'local'),

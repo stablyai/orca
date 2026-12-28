@@ -6,11 +6,14 @@ import { registerLazySettingsImportAndAppIconHandlers } from './lazy-settings-im
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { normalizeComputerAwakeMode } from '../../../shared/app-lifecycle/computer-awake-mode'
 import { applyAutomaticUpdatesSetting } from '../../updater/updater-service-slot'
-import { readSettingsWithRuntimeEnvironmentPreference } from '../runtime-environments/catalog/runtime-environment-preference'
-import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
-import { withEffectiveSharedCodexServersSetting } from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
+import { readSettingsWithRuntimeEnvironmentPreference } from '../../runtime/environments/catalog/runtime-environment-preference'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { registerSettingsGetSyncHandler } from './settings-get-sync-handler'
-import { registerSharedSettingsHandlers, settingsChangedPayload } from './shared-settings-handlers'
+import {
+  registerSharedSettingsHandlers,
+  settingsChangedPayload,
+  windowSettings
+} from './shared-settings-handlers'
 import {
   onSettingsFileApplied,
   onSettingsFileStatusChanged,
@@ -84,9 +87,7 @@ export function registerSettingsHandlers(
 
   // PTYs can bind before hydration; transport authority selection needs persisted settings synchronously.
   registerSettingsGetSyncHandler(async () =>
-    withEffectiveSharedCodexServersSetting(
-      await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
-    )
+    windowSettings(await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot()))
   )
 
   ipcMain.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {

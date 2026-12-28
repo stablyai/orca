@@ -2,7 +2,7 @@
 import '../emulation/xterm-env-polyfill'
 import { describe, expect, it } from 'vitest'
 import { Session } from './session'
-import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 const marker = (status: number | string): string => `\x1b]777;orca-shell-exit:${status}\x07`
 

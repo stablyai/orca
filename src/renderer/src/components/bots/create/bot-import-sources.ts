@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { BotImportSource } from '../../../../../shared/bots/bot-import'
+import type { BotImportSource } from '../../../../../shared/bots/create/bot-import'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 export type BotImportSourcesRead =
@@ -11,11 +11,7 @@ export type BotImportSourcesRead =
   | { status: 'failed' }
 
 export async function readBotImportSources(hostId: ExecutionHostId): Promise<BotImportSource[]> {
-  const { sources } = await callRuntimeRpc<{ sources: BotImportSource[] }>(
-    botHostTarget(hostId),
-    'bots.import.sources',
-    {}
-  )
+  const { sources } = await callRuntimeRpc(botHostTarget(hostId), 'bots.import.sources', {})
   return sources
 }
 

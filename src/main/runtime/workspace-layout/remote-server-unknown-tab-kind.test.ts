@@ -2,12 +2,12 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { LAYOUT_CACHE_ORACLE_ENV } from '../../../shared/workspace-layout/layout-cache-oracle-diff'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { LAYOUT_CACHE_ORACLE_ENV } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
   RemoteServerDesktopOverlayStore
@@ -199,10 +199,11 @@ describe('unknown server tab kinds (forward compatibility)', () => {
       rawLastSeenBefore
     )
     expect(
-      JSON.parse(readFileSync(join(dir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')).servers[
-        ENV_ID
-      ].byWindow
-    ).toEqual(JSON.parse(rawOverlayBefore).servers[ENV_ID].byWindow)
+      Object.values(
+        JSON.parse(readFileSync(join(dir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8'))
+          .servers[ENV_ID].byWindow
+      )
+    ).toEqual(Object.values(JSON.parse(rawOverlayBefore).servers[ENV_ID].byWindow))
 
     // After restart, workspace B's unsaved draft and raw last-seen data survive intact.
     const restarted = new RemoteServerPureClientPartitions()

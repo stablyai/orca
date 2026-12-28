@@ -31,6 +31,7 @@ export {
   finishHeld,
   quiesceTabs,
   reportQuiesceTabsFailure,
+  reportTabsMoveFailure,
   type GroupTransferContext,
   type HeldInput,
   type QuiesceTabsFailure

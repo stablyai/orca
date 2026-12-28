@@ -123,6 +123,7 @@ type RichMarkdownEditorSurfaceProps = {
   onCloseSlashMenu: () => void
   onCloseDocLinkMenu: () => void
   onOpenAnnotationPopover: () => void
+  onAnnotationBodyChange: (body: string) => void
   onCancelAnnotationPopover: () => void
   onSubmitAnnotation: (body: string) => Promise<void>
   onCopyReviewNotes: () => void
@@ -186,6 +187,7 @@ export function RichMarkdownEditorSurface({
   onCloseSlashMenu,
   onCloseDocLinkMenu,
   onOpenAnnotationPopover,
+  onAnnotationBodyChange,
   onCancelAnnotationPopover,
   onSubmitAnnotation,
   onCopyReviewNotes,
@@ -232,7 +234,8 @@ export function RichMarkdownEditorSurface({
           <div
             ref={scrollContainerCallbackRef}
             // Image layout must not anchor-scroll over the restored tab position.
-            className="relative h-full overflow-auto scrollbar-editor [overflow-anchor:none]"
+            // A zero translation reduces KaTeX hit testing without forcing a compositor layer.
+            className="relative h-full overflow-auto scrollbar-editor has-[.katex]:translate-0 [overflow-anchor:none]"
             onMouseDown={(event) => {
               focusRichMarkdownEditorFromSearch(event.nativeEvent, editor?.view ?? null)
               if (!shouldFocusEmptyEditorFromSurfaceClick(event, editor)) {
@@ -338,6 +341,7 @@ export function RichMarkdownEditorSurface({
         <RichMarkdownAnnotationOverlay
           target={annotationTarget}
           popover={annotationPopover}
+          onBodyChange={onAnnotationBodyChange}
           markdownSourceLineOffset={markdownSourceLineOffset}
           onOpenPopover={onOpenAnnotationPopover}
           onCancelPopover={onCancelAnnotationPopover}

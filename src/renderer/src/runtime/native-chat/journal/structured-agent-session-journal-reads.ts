@@ -3,7 +3,6 @@ import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionConversationOutline } from '../../../../../shared/agent-session/view/messages/agent-session-conversation-outline'
 import { structuredAgentSessionHostSupports } from '../host-capabilities/structured-agent-session-host-support'
-import type { AgentSessionItemResult } from '../../../../../shared/agent-session/view/agent-session-item-result'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
 /** Null when the host predates the outline, without calling it. A failed read
@@ -20,11 +19,7 @@ export async function readStructuredAgentSessionConversationOutline(
   ) {
     return null
   }
-  return callRuntimeRpc<AgentSessionConversationOutline>(
-    target,
-    'agentSession.conversationOutline',
-    { sessionId }
-  )
+  return callRuntimeRpc(target, 'agentSession.conversationOutline', { sessionId })
 }
 
 /** One item whole, as the host keeps it; null when the host no longer has it. Call only after
@@ -34,7 +29,7 @@ export async function readStructuredAgentSessionItem(
   sessionId: string,
   itemId: string
 ): Promise<AgentJournalRenderItem | null> {
-  const result = await callRuntimeRpc<AgentSessionItemResult>(target, 'agentSession.item', {
+  const result = await callRuntimeRpc(target, 'agentSession.item', {
     sessionId,
     itemId
   })
@@ -46,10 +41,6 @@ export async function readLocalFailureLaunchedAccountId(
   sessionId: string,
   itemId: string
 ): Promise<string | null> {
-  const result = await callRuntimeRpc<AgentSessionItemResult>(
-    { kind: 'local' },
-    'agentSession.item',
-    { sessionId, itemId }
-  )
+  const result = await callRuntimeRpc({ kind: 'local' }, 'agentSession.item', { sessionId, itemId })
   return result?.launchedAccountId ?? null
 }

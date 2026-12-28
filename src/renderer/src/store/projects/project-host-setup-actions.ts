@@ -213,13 +213,11 @@ export function createProjectHostSetupActions(
             repo && !projectHostSetups.some((setup) => setup.projectId === result.project.id)
               ? s.projects.filter((project) => project.id !== result.project.id)
               : s.projects
-          const survivingRepoIds = new Set(repos.map((r) => r.id))
-          const removedRepoIds = s.repos.filter((r) => !survivingRepoIds.has(r.id)).map((r) => r.id)
           return {
             repos,
             projects,
             projectHostSetups,
-            ...omitSparsePresetsForRepos(s, removedRepoIds)
+            ...omitSparsePresetsForRepos(s, repos)
           }
         })
         return { ...result, repo }
@@ -251,7 +249,7 @@ export function createProjectHostSetupActions(
                 displayName: args.displayName
               })
             : (
-                await callRuntimeRpc<{ repo: Repo }>(
+                await callRuntimeRpc(
                   target,
                   'repo.clone',
                   {

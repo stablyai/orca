@@ -16,7 +16,7 @@ import {
   botToolDraftInput,
   draftFromServer,
   type BotToolDraft
-} from '../../../../../shared/bots/bot-tool-draft'
+} from '../../../../../shared/bots/tools/bot-tool-draft'
 import {
   readMcpServerDetails,
   updateMcpServer,
@@ -101,7 +101,7 @@ export function McpServerLaunchGroup({
     return () => {
       live = false
     }
-  }, [target, id, platform, revision, server.detail, server.name])
+  }, [target, id, platform, revision, server.detail, server.name, server.revision?.digest])
 
   const groupTitle =
     server.transport === 'command'

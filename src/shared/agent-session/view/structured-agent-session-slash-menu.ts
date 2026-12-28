@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_FALLBACK_SLASH_COMMANDS } from '../../native-chat/input/commands/antigravity-slash-command-descriptions'
 import { getTextDrivenNativeChatCommands } from '../../native-chat/input/commands/native-chat-agent-profiles'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import {
@@ -105,7 +106,14 @@ export function structuredSessionSlashCommands(
     )
   ]
   if (reported === undefined) {
-    return hostOwned
+    if (menuAgent !== 'antigravity') {
+      return hostOwned
+    }
+    const offered = new Set(hostOwned.map(({ name }) => name))
+    return [
+      ...hostOwned,
+      ...ANTIGRAVITY_FALLBACK_SLASH_COMMANDS.filter(({ name }) => !offered.has(name))
+    ]
   }
   const offered = new Set(hostOwned.map(({ name }) => name))
   return [

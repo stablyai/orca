@@ -1,8 +1,11 @@
 import { useAppStore } from '@/store'
 import { i18n, loadRendererUiLanguage } from '@/i18n/i18n'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { BOT_TEMPLATES } from '../../../../../shared/bots/bot-templates'
-import { BOT_PURPOSE_MAX_LENGTH, templateProposal } from '../../../../../shared/bots/bot-proposal'
+import { BOT_TEMPLATES } from '../../../../../shared/bots/create/bot-templates'
+import {
+  BOT_PURPOSE_MAX_LENGTH,
+  templateProposal
+} from '../../../../../shared/bots/create/bot-proposal'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   LONG_FIXTURE_COMPUTER,

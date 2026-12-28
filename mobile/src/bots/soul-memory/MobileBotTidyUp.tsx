@@ -9,7 +9,7 @@ import {
   type BotTidyUp,
   type BotTidyUpView,
   type TidyUpEvery
-} from '../../../../src/shared/bots/bot-tidy-up'
+} from '../../../../src/shared/bots/soul-memory/bot-tidy-up'
 import { useAutomationSheet } from '../../automations/AutomationSheets'
 import { PickerRow } from '../../automations/BotAutomationWhenRows'
 import { ListRow } from '../../components/list/ListGroup'

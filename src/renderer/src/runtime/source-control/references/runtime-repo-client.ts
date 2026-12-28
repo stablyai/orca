@@ -30,7 +30,7 @@ export async function getRuntimeRepoBaseRefDefault(
   if (target.kind !== 'environment') {
     return window.api.repos.getBaseRefDefault({ repoId, hostId, ...wake })
   }
-  return callRuntimeRpc<BaseRefDefaultResult>(
+  return callRuntimeRpc(
     target,
     'repo.baseRefDefault',
     { repo: repoId, ...wake },
@@ -76,7 +76,7 @@ export async function searchRuntimeRepoBaseRefs(
       ...(options.wakeWslDistro ? { wakeWslDistro: true } : {})
     })
   }
-  const result = await callRuntimeRpc<{ refs: string[]; truncated: boolean }>(
+  const result = await callRuntimeRpc(
     target,
     'repo.searchRefs',
     { repo: repoId, query, limit },
@@ -105,10 +105,11 @@ export async function searchRuntimeRepoBaseRefDetails(
       hostId
     })
   }
-  const result = await callRuntimeRpc<{
-    refs: string[]
-    refDetails?: BaseRefSearchResult[]
-    truncated: boolean
-  }>(target, 'repo.searchRefs', { repo: repoId, query, limit }, { timeoutMs: 15_000 })
+  const result = await callRuntimeRpc(
+    target,
+    'repo.searchRefs',
+    { repo: repoId, query, limit },
+    { timeoutMs: 15_000 }
+  )
   return result.refDetails ?? result.refs.map(legacyBaseRefSearchResult)
 }

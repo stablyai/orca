@@ -1,25 +1,29 @@
 // Whom a bot conversation acts for, as every check reads it: Orca's record, less the unknown causer an
 // event run recorded before runs acted for their creator alone, when its automation proves that safe.
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { actsForOwner, type BotRequestAsker } from '../../../shared/bots/bot-acts-for'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { actsForOwner, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { BotConversationActsFor } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
-import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import type { Bot } from '../../../shared/bot-types'
-import type { AutomationBotTarget } from '../../../shared/automation-bot-target'
+import type { Bot } from '#shared/bot-types'
+import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import {
   automationHomeOf,
   botHomeOpenable,
   botHomePlaceholderAccount,
   type BotHomeOf
-} from '../../../shared/bots/bot-home-of'
+} from '#shared/bots/chats/bot-home-of'
 import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { chatWorkPerson } from '../team-share/chat-work-person'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 
 export type BotConversationActsForSources = {
-  getOrchestrationDb: () => OrchestrationDb
-  /** Readers use this: no database yet reads as one with no records, and never creates one. */
-  getExistingOrchestrationDb: () => OrchestrationDb | null
+  parts: {
+    /** Readers use the existing one: no database yet reads as one with no records, and never creates one. */
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'getOrchestrationDb' | 'getExistingOrchestrationDb'
+    >
+  }
   listAutomationRuns: () => readonly AutomationRun[]
   /** Throws when the automation is gone. */
   showAutomation: (id: string) => Automation
@@ -31,19 +35,21 @@ const isUnknown = (asker: BotRequestAsker) => asker.kind === 'unknown'
 export function readBotConversationActsFor(
   sources: BotConversationActsForSources,
   root: string,
-  db = sources.getExistingOrchestrationDb()
+  db = sources.parts.orchestration.getExistingOrchestrationDb()
 ): BotConversationActsFor | undefined {
   return readBotConversationActsForMany(sources, [root], db).get(root)
 }
 
-/** Many roots' records in one database read; one without a record is absent. */
+/** Work-person reads omit owner-only records. All other reads keep the full stamp. */
 export function readBotConversationActsForMany(
   sources: BotConversationActsForSources,
   roots: readonly string[],
-  db = sources.getExistingOrchestrationDb()
+  db = sources.parts.orchestration.getExistingOrchestrationDb(),
+  purpose?: 'work-person'
 ): Map<string, BotConversationActsFor> {
   const recorded =
-    db?.listBotConversationActsFor(roots) ?? new Map<string, BotConversationActsFor>()
+    db?.botConversationActsFor.listBotConversationActsFor(roots, purpose) ??
+    new Map<string, BotConversationActsFor>()
   for (const [root, record] of recorded) {
     recorded.set(root, withoutLegacyRunUnknown(sources, root, record))
   }

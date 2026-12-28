@@ -5,7 +5,7 @@ import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presen
 import {
   handOverWorkspace,
   type HandOverOutcome
-} from '../../../../src/shared/bots/hand-over-workspace'
+} from '../../../../src/shared/bots/work/hand-over-workspace'
 import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'

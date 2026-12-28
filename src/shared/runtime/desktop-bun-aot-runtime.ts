@@ -95,12 +95,12 @@ export function resolveStagedHelperBunAotRuntimePath(helper: BunAotStagedHelper)
 }
 
 export const DAEMON_JIT_HELPERS: Partial<Record<NodeJS.Platform, BunAotStagedHelper>> = {
-  linux: 'linux-daemon-v2',
-  darwin: 'macos-daemon-v2',
-  win32: 'windows-daemon-v2'
+  linux: 'linux-daemon-v4',
+  darwin: 'macos-daemon-v4',
+  win32: 'windows-daemon-v4'
 }
 
-/** The daemon-only runtime with a JIT, which only Macs download. */
+/** The daemon-only AOT runtime, which only Macs download. */
 export const DAEMON_JIT_RUNTIME_NAME = 'orca-daemon-runtime'
 
 export function resolveDaemonJitRuntimePath(env: NodeJS.ProcessEnv = process.env): string | null {

@@ -1,10 +1,7 @@
 // STA-34740 (#81506): ordinary reports paid a second SQL read to expand absent handover notices.
 import { expect, it, vi } from 'vitest'
-import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import {
-  countIo,
-  expectIoAtScale
-} from '../../../../../../shared/testing/operation-count.test-support'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { requestIdsOfMail } from './bot-request-record'
 
@@ -13,7 +10,7 @@ it('classifies a worker report in one read regardless of mailbox size', async ()
   const db = new OrchestrationDb(':memory:')
   const io = countIo()
   try {
-    const runId = db.createRun({
+    const runId = db.runs.createRun({
       objective: 'reports',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
@@ -24,7 +21,7 @@ it('classifies a worker report in one read regardless of mailbox size', async ()
       (size) => {
         let id = ''
         for (let i = 0; i < size; i++) {
-          id = db.insertMessage({
+          id = db.messages.insertMessage({
             from: 'term_worker',
             to: 'orca_session_id:chat',
             subject: 'done',

@@ -3,7 +3,7 @@ import { waitForAgentPromptPromise } from './agent-prompt-signals'
 import type { RuntimeTerminalPromptSubmitHold } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
-import { readSubmitHoldOnScreen } from './agent-prompt-submit-hold'
+import { readPastedPromptSubmitHold, type PastedAgentPrompt } from './agent-prompt-submit-hold'
 import {
   isAntigravityEmulatorComposerEmpty,
   isAntigravityProviderComposerEmpty
@@ -56,16 +56,13 @@ export class AgentPromptSubmitHolds {
       await write.beforeWrite()
       return { held: null, checkNow: null, screen: null }
     }
-    const prompt = options.promptForSchedule
-    // The composer may show the typed lead line ahead of the pasted brief.
-    const briefDrafts =
-      prompt === undefined
-        ? []
-        : options.leadLine
-          ? [prompt, `${options.leadLine} ${prompt}`]
-          : [prompt]
+    const pasted = {
+      prompt: options.promptForSchedule,
+      leadLine: options.leadLine,
+      workerBrief: options.workerBrief
+    }
     const { held, screen } = await waitForAgentPromptPromise(
-      this.read(handle, ptyId, write.permissionBaseline, briefDrafts),
+      this.read(handle, ptyId, write.permissionBaseline, pasted),
       write.signal
     )
     if (held) {
@@ -76,7 +73,7 @@ export class AgentPromptSubmitHolds {
       held: null,
       screen,
       checkNow: (current) =>
-        this.readNow(handle, ptyId, write.permissionBaseline, briefDrafts, write.pastedAt, current)
+        this.readNow(ptyId, write.permissionBaseline, pasted, write.pastedAt, current)
     }
   }
 
@@ -86,7 +83,7 @@ export class AgentPromptSubmitHolds {
     handle: string,
     ptyId: string,
     permissionBaseline: AgentPromptActivity,
-    briefDrafts: readonly string[]
+    pasted: PastedAgentPrompt
   ): Promise<{
     held: RuntimeTerminalPromptSubmitHold | null
     screen: RuntimeVisibleTerminalState | null
@@ -98,9 +95,13 @@ export class AgentPromptSubmitHolds {
     }
     const resolvedScreen = screen ?? null
     return {
-      held:
-        (resolvedScreen ? readSubmitHoldOnScreen(resolvedScreen, briefDrafts) : null) ??
-        this.readPermission(handle, ptyId, permissionBaseline),
+      held: readPastedPromptSubmitHold(
+        this.host.getPaneAgent(ptyId),
+        resolvedScreen,
+        pasted,
+        readPermissionSignal(permissionBaseline, this.host.getActivity(handle, ptyId)),
+        resolvedScreen !== null
+      ),
       screen: resolvedScreen
     }
   }
@@ -147,33 +148,34 @@ export class AgentPromptSubmitHolds {
   /** The same check with no await before Enter, on the live grid, plus input someone else typed
    *  since the paste, which Enter would submit along with the brief. */
   private readNow(
-    handle: string,
     ptyId: string,
     permissionBaseline: AgentPromptActivity,
-    briefDrafts: readonly string[],
+    pasted: PastedAgentPrompt,
     pastedAt: number,
-    currentActivity?: AgentPromptActivity
+    currentActivity: AgentPromptActivity
   ): RuntimeTerminalPromptSubmitHold | null {
     const typedAt = this.runFacts.readLastTypedInputAt(ptyId)
     if (typedAt !== null && typedAt >= pastedAt) {
       return 'terminal-input'
     }
     const state = this.screens.wholeModel(ptyId)
-    return (
-      (state
-        ? readSubmitHoldOnScreen(projectTerminalVisibleLines(state.emulator), briefDrafts)
-        : null) ?? this.readPermission(handle, ptyId, permissionBaseline, currentActivity)
+    return readPastedPromptSubmitHold(
+      this.host.getPaneAgent(ptyId),
+      state && projectTerminalVisibleLines(state.emulator),
+      pasted,
+      readPermissionSignal(permissionBaseline, currentActivity),
+      this.screens.caughtUpModel(ptyId) !== null
     )
   }
+}
 
-  private readPermission(
-    handle: string,
-    ptyId: string,
-    permissionBaseline: AgentPromptActivity,
-    currentActivity = this.host.getActivity(handle, ptyId)
-  ): RuntimeTerminalPromptSubmitHold | null {
-    return isAgentPromptPermissionBlocked(permissionBaseline, currentActivity)
-      ? 'agent-approval-prompt'
-      : null
+/** `settled`: a permission signal since the baseline that the current status no longer shows. */
+function readPermissionSignal(
+  baseline: AgentPromptActivity,
+  current: AgentPromptActivity
+): 'none' | 'settled' | 'live' {
+  if (!isAgentPromptPermissionBlocked(baseline, current)) {
+    return 'none'
   }
+  return current.status === 'permission' ? 'live' : 'settled'
 }

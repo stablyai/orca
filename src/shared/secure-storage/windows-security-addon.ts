@@ -16,6 +16,7 @@ export type RawWindowsSecurityBinding = Omit<
   | 'hasNativeExport'
   | 'compareAndWriteGenericCredential'
   | 'driveConnectionsAsync'
+  | 'processResourcesAsync'
   | 'dpapiUnprotectData'
   | 'dpapiProtectData'
 > &
@@ -25,6 +26,7 @@ export type RawWindowsSecurityBinding = Omit<
       | 'hasNativeExport'
       | 'compareAndWriteGenericCredential'
       | 'driveConnectionsAsync'
+      | 'processResourcesAsync'
       | 'dpapiUnprotectData'
       | 'dpapiProtectData'
     >
@@ -216,6 +218,8 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
       clearStdHandleInheritance: () => raw.clearStdHandleInheritance(),
       spawnDetachedIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
         raw.spawnDetachedIsolated(file, commandLine, cwd, environmentBlock, onExit),
+      spawnDetachedAppIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
+        raw.spawnDetachedAppIsolated(file, commandLine, cwd, environmentBlock, onExit),
       isolatedSpawnBreaksAwayFromJob: () => raw.isolatedSpawnBreaksAwayFromJob(),
       tcpClientOwnerAsync: (clientHost, clientPort, serverHost, serverPort) =>
         raw.tcpClientOwnerAsync(clientHost, clientPort, serverHost, serverPort),
@@ -224,6 +228,12 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
           throw new Error('driveConnectionsAsync is unavailable in windows-security')
         }
         return raw.driveConnectionsAsync(letters)
+      },
+      processResourcesAsync: async () => {
+        if (typeof raw.processResourcesAsync !== 'function') {
+          throw new Error('processResourcesAsync is unavailable in windows-security')
+        }
+        return raw.processResourcesAsync()
       },
       // hasNativeExport catches a stale PACKAGE binary too: index.js always defines the forwarder,
       // so a plain typeof check would pass and the native call would throw a bare TypeError instead.

@@ -7,8 +7,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   resetWindowsSecurityLoadForTests,
   setWindowsSecurityForTests
-} from '../../../shared/secure-storage/windows-security-addon'
-import { createFakeWindowsSecurity } from '../../../shared/secure-storage/windows-security-addon.test-fixture'
+} from '#shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '#shared/secure-storage/windows-security-addon.test-fixture'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 import type * as FolderTarget from './rewind-checkpoint-folder-target'
@@ -225,7 +225,7 @@ it.each([
   ['a folder through subst, on an older checkpoint', null, 'C:\\repos', 'folder-changed'],
   ['a local disk, on an older checkpoint', null, 'Q:', null]
 ])('restores by where the letter leads: %s', async (_case, before, now, refusal) => {
-  vi.stubGlobal('process', { ...process, platform: 'win32' })
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
   const read = (answer: string | null) => {
     setWindowsSecurityForTests({
       ...createFakeWindowsSecurity(),

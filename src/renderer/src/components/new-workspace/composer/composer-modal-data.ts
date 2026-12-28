@@ -12,7 +12,19 @@ import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../..
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
-import type { BaseBranchStartPoint } from '@/hooks/composer-state/workspace-target/target-store-model'
+import type { BaseBranchStartPoint } from '@/hooks/composer-state/workspace-target/composer-target-store'
+import type { ComposerChoices } from '@/hooks/composer-state/composer-choices'
+import type { StartPageContactPick } from '@/lib/workspace/creation/start-page-contact-pick'
+import type { SavedMemberBranches } from '@/lib/workspace/creation/composer-member-base-branches-draft'
+import type { quickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-workspace-agent-selection'
+
+/** A picked agent as a draft keeps it: what its launch needs, without the menu it was picked from. */
+export type ComposerAgentPick = {
+  agent: TuiAgent | null
+  surface?: AgentLaunchSurface
+  draft?: AgentPickerDraft
+  launch?: ReturnType<typeof quickWorkspacePickerInputs>
+}
 
 export type ComposerModalData = {
   recovery?: {
@@ -25,6 +37,28 @@ export type ComposerModalData = {
   }
   directSetup?: DirectWorkItemSetupRequest
   prefilledName?: string
+  /** Unified sidebar only: the task typed for the agent. */
+  initialPrompt?: string
+  /** Unified sidebar only: opens as a new workspace, whatever the project has. */
+  startsWorkspace?: boolean
+  /** Unified sidebar only: generic New / Cmd+N may reopen any unsent draft while defaulting fresh pages to a workspace. */
+  reopenAnyDraft?: boolean
+  /** Unified sidebar only: a create failed after its form had closed, so this one brings it back. */
+  reopened?: boolean
+  /** Unified sidebar only: a draft's own choices, for when it is opened again. */
+  resumed?: {
+    places: Readonly<Record<string, string | null>>
+    command: string
+    projectless: boolean
+    /** The bot or group it was written to, in place of a project and an agent. */
+    contact?: StartPageContactPick
+    choices?: ComposerChoices
+    /** Absent while the default agent was good enough. */
+    agent?: ComposerAgentPick
+    members?: SavedMemberBranches
+    /** The name the page opened with, which nobody typed. */
+    openedName?: string
+  }
   /** Shortcodes in `prefilledName` the user typed before the emoji dataset loaded. */
   prefilledNameShortcodes?: PendingWorkspaceEmojiShortcodes
   initialRepoId?: string
@@ -46,6 +80,30 @@ export type ComposerModalData = {
   telemetrySource?: WorkspaceCreateTelemetrySource
   contextualTourSource?: string
   setupGuideTourRequestId?: string
+}
+
+/** The user already filled this form once: a create failed and Reopen brought it back. */
+export function isReopenedCreate(modalData: ComposerModalData): boolean {
+  return Boolean(modalData.reopened || (modalData.recovery && !modalData.resumed))
+}
+
+/** The opener asked for a new workspace: an issue, a lane, a parent. */
+export function asksForNewWorkspace(modalData: ComposerModalData): boolean {
+  if (modalData.resumed?.choices) {
+    // What its form was filled with since says nothing about the opener.
+    return modalData.startsWorkspace === true
+  }
+  return Boolean(
+    isReopenedCreate(modalData) ||
+    modalData.startsWorkspace ||
+    modalData.linkedWorkItem ||
+    modalData.initialGitHubWorkItem ||
+    modalData.prefilledName ||
+    modalData.initialBaseBranch ||
+    modalData.initialParentWorktreeId ||
+    modalData.initialWorkspaceStatus ||
+    modalData.initialEphemeralVmRecipeId
+  )
 }
 
 export function hasComposerModalUnsavedDraft(

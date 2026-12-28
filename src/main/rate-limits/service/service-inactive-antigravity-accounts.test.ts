@@ -3,13 +3,13 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import {
   AntigravityAccountService,
   type AntigravityCredentialBackend
-} from '../../antigravity/native-account-service'
+} from '../../antigravity/accounts/native-account-service'
 import type {
   AntigravityAccountStore,
   AntigravityAccountVault,
   StoredAntigravityAccount
-} from '../../antigravity/native-account-store'
-import { parseAntigravityNativeCredential } from '../../antigravity/native-credential-codec'
+} from '../../antigravity/accounts/native-account-store'
+import { parseAntigravityNativeCredential } from '../../antigravity/credentials/native-credential-codec'
 import { createAntigravityAccountUsageRecorderForService } from '../providers/antigravity/antigravity-account-usage'
 import { fetchInactiveAntigravityAccountUsage } from '../providers/antigravity/antigravity-inactive-account-usage'
 import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'

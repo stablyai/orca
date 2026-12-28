@@ -23,6 +23,7 @@ import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { useMobileBotWebhookSettings } from '../webhooks/MobileBotWebhooks'
 import { MobileBotConnectorsAddPage } from './MobileBotConnectorsAddPage'
 import { connectorPageDepth, connectorPageLevel, type ConnectorPage } from './connector-pages'
+import { useTeammateConnection } from './use-teammate-connection'
 import type { SettingsFeature } from '../settings/MobileBotSettingsRoot'
 import { MobileBotConnectorAccountPage } from './MobileBotConnectorAccountPages'
 import { usePhoneGoogleStatus } from './phone-google-accounts'
@@ -37,7 +38,7 @@ import { MobileBotWhoCanAskPage } from '../access/MobileBotWhoCanAskPage'
 import { connectorNames, connectorRows } from './connector-entry-rows'
 import { MobileBotSlackPage } from './MobileBotSlackPage'
 import { MobileBotSlackSetup } from './MobileBotSlackSetup'
-import { otherSlackTeams } from '../../../../src/shared/bots/bot-slack-setup-teams'
+import { otherSlackTeams } from '../../../../src/shared/bots/connectors/bot-slack-setup-teams'
 import { usePhoneBotSlack } from './use-phone-bot-slack'
 import { MobileBotConnectorToolPages } from './MobileBotConnectorToolPages'
 import { useBotToolsPage } from '../tools/use-bot-tools-page'
@@ -114,6 +115,7 @@ function ConnectorsPage(
   const t = useMobileTranslation()
   const { bot, reads, hostKey } = props.routeBot
   const [page, setPage] = useState<Page>(props.initialPage ?? { kind: 'list' })
+  const setConnection = useTeammateConnection(props)
   const chatApps = useRouteCapability(BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY)
   const iMessage = usePhoneIMessage(props.client, hostKey, chatApps, reads)
   const list = () => setPage({ kind: 'list' })
@@ -254,6 +256,7 @@ function ConnectorsPage(
           banner={props.banner}
           showToast={props.showToast}
           save={props.save}
+          setConnection={setConnection}
           removeMember={(member) => void props.save(memberRemoval(member))}
           onAskInChat={props.onAskInChat}
           linear={linear}
@@ -297,6 +300,7 @@ function ConnectorsPage(
       online: props.online,
       setPage,
       save: props.online ? props.save : null,
+      setConnection,
       t,
       colors
     })

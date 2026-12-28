@@ -5,7 +5,7 @@ import {
   webhookAdapterGeneratesSecret,
   webhookAdapterName,
   webhookAdapterTakesPastedSecret
-} from '../../../../src/shared/bots/webhook-card-view'
+} from '../../../../src/shared/bots/connectors/webhook-card-view'
 import {
   WEBHOOK_ADAPTERS,
   type WebhookAdapterId

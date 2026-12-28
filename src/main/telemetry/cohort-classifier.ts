@@ -19,7 +19,7 @@ export function getCohortAtEmit(): { nth_repo_added: number | undefined } {
     return { nth_repo_added: undefined }
   }
   try {
-    const length = storeRef.getRepoCount()
+    const length = storeRef.parts.projects.getRepoCount()
     return { nth_repo_added: length }
   } catch (err) {
     warnOnce(errorMessage(err))

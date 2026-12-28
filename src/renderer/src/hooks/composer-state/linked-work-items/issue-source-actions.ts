@@ -1,36 +1,4 @@
-import type { ComposerModel } from '../composer-model'
-
-type IssueSourceActionsInput = Pick<
-  ComposerModel,
-  | 'baseBranch'
-  | 'baseBranchNamesWorkspace'
-  | 'branchAutoNameRef'
-  | 'isProjectGroupTarget'
-  | 'lastAutoNameRef'
-  | 'lastAutoNoteRef'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'noteRef'
-  | 'setBaseBranch'
-  | 'setBranchNameOverride'
-  | 'setBranchNameOverridePreservesNameEdits'
-  | 'setCompareBaseRef'
-  | 'setForkPushWarning'
-  | 'setLinkedGitLabIssue'
-  | 'setLinkedGitLabMR'
-  | 'setLinkedIssue'
-  | 'setLinkedPR'
-  | 'setLinkedTaskSourceContext'
-  | 'setLinkedWorkItem'
-  | 'setName'
-  | 'setNote'
-  | 'setPushTarget'
-  | 'setReuseEligibleBranch'
-  | 'setReuseSelectedBranch'
-  | 'setStartFromResetHint'
-  | 'smartSourceSelectionRef'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback, useMemo } from 'react'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
@@ -43,7 +11,7 @@ import {
 import {
   getLinkedItemDisplayName,
   getSmartNameSelection as getFolderSmartNameSelection
-} from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+} from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
 import {
   getLinearIssueWorkspaceName,
@@ -54,20 +22,24 @@ import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspa
 import type {
   JiraIssueSelectOptions,
   SmartWorkspaceNameSelection
-} from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 
-export function useIssueSourceActions(input: IssueSourceActionsInput) {
+export function useIssueSourceActions(
+  groups: Pick<
+    ComposerGroups,
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+  >
+) {
+  const { isProjectGroupTarget } = groups.runtimeTargetSelection
+  const { linkedWorkItem, name, setLinkedTaskSourceContext, setLinkedWorkItem, setName, setNote } =
+    groups.sourceContextState
   const {
     baseBranch,
     baseBranchNamesWorkspace,
-    branchAutoNameRef,
-    isProjectGroupTarget,
-    lastAutoNameRef,
-    lastAutoNoteRef,
-    linkedWorkItem,
-    name,
-    noteRef,
     setBaseBranch,
     setBranchNameOverride,
     setBranchNameOverridePreservesNameEdits,
@@ -77,16 +49,13 @@ export function useIssueSourceActions(input: IssueSourceActionsInput) {
     setLinkedGitLabMR,
     setLinkedIssue,
     setLinkedPR,
-    setLinkedTaskSourceContext,
-    setLinkedWorkItem,
-    setName,
-    setNote,
     setPushTarget,
     setReuseEligibleBranch,
     setReuseSelectedBranch,
-    setStartFromResetHint,
-    smartSourceSelectionRef
-  } = input
+    setStartFromResetHint
+  } = groups.workspaceIdentityState
+  const { branchAutoNameRef, lastAutoNameRef, lastAutoNoteRef, noteRef, smartSourceSelectionRef } =
+    groups.asyncComposerState
 
   const handleSmartLinearIssueSelect = useCallback(
     (issue: LinearIssue): void => {

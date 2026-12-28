@@ -1,5 +1,6 @@
 import type { SshTarget, SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
-import type { SshConnection, SshCachedCredentials } from './ssh-connection'
+import type { SshCachedCredentials } from '../authentication/ssh-sign-in'
+import type { SshConnection } from './ssh-connection'
 import type { SshConnectionCallbacks } from './ssh-connection-callbacks'
 import { recordSshConnectionOpened, recordSshConnectionReused } from './ssh-connection-attribution'
 import {
@@ -19,6 +20,7 @@ function signInEndpoint(target: SshTarget): string {
     configHost,
     host,
     port,
+    target.portPinned,
     username,
     targetIdentityFiles(target),
     proxyCommand,
@@ -185,9 +187,10 @@ export class SshConnectionManager {
     )
   }
 
+  /** Background redial after a wake; one that failed on a declined sign-in waits for the user. */
   async reconnect(targetId: string): Promise<void> {
     const conn = this.connections.get(targetId)
-    if (!conn) {
+    if (!conn || (conn.getState().status === 'auth-failed' && isSshCredentialDeclined(targetId))) {
       return
     }
     await conn.reconnect()

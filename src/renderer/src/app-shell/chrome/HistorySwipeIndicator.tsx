@@ -3,8 +3,8 @@ import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useAppStore } from '@/store'
-import { webviewRegistry } from '@/components/browser-pane/host-guest/webview-registry'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
+import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import {
   canGoBackWorktreeHistory,
   canGoForwardWorktreeHistory
@@ -40,7 +40,7 @@ function readBounds(browserPageId: string | null): Bounds {
 }
 
 function getAppHistoryAvailability(state = useAppStore.getState()): HistorySwipeAvailability {
-  if (selectWorktreeCreationSurfaceShown(state) || !canNavigateWorktreeHistory(state)) {
+  if (selectPendingCreationShown(state) || !canNavigateWorktreeHistory(state)) {
     return { back: false, forward: false }
   }
   return {
@@ -56,6 +56,7 @@ function didAvailabilityInputsChange(
   return (
     next.activeView !== prev.activeView ||
     next.activeModal !== prev.activeModal ||
+    next.startPages !== prev.startPages ||
     next.activePendingCreationId !== prev.activePendingCreationId ||
     next.pendingWorktreeCreations !== prev.pendingWorktreeCreations ||
     next.worktreeNavHistory !== prev.worktreeNavHistory ||

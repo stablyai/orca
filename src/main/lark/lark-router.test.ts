@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { LarkAppCredential } from './lark-credential-store'
 import {
   DEFAULT_PAIRING_CODE_TTL_MS,
@@ -70,6 +70,7 @@ describe('LarkRouter', () => {
       stateStore,
       getApp: (id) => apps.find((a) => a.appId === id) ?? null,
       getBot: (id) => (id === bot.id ? bot : null),
+      isMessageGone: async (ev) => ev.messageId === 'om_grp_recalled',
       onAuthorizedMessage: async (msg) => void routed.push(msg),
       sendNotice: async (app, ev, text) =>
         void notices.push({ appId: app.appId, sender: ev.senderOpenId, text }),
@@ -160,7 +161,7 @@ describe('LarkRouter', () => {
       {
         appId: APP_A,
         sender: 'ou_stranger',
-        text: 'Only the owner or invited people can ask Scout.'
+        text: 'Only the bot’s owner and people they added can ask Scout. Ask the owner to add you.'
       }
     ])
   })
@@ -312,7 +313,11 @@ describe('LarkRouter', () => {
       actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
     })
     expect(strangerStop).toEqual({
-      toast: { type: 'warning', content: 'Only authorized members can stop Scout.' }
+      toast: {
+        type: 'warning',
+        content:
+          'Only the bot’s owner and people they added can stop this. Ask the owner to add you.'
+      }
     })
     expect(stops).toHaveLength(0)
 
@@ -404,7 +409,7 @@ describe('LarkRouter', () => {
     })
     expect(routed).toHaveLength(1)
 
-    await router.handleMessage({
+    const followup = {
       appId: APP_A,
       messageId: 'om_grp_followup',
       chatId: 'oc_grp_allowed',
@@ -416,7 +421,11 @@ describe('LarkRouter', () => {
       senderOpenId: 'ou_group_only_nora',
       senderType: 'user',
       mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
-    })
+    }
+    // A recalled @mention wakes nobody and leaves the buffered line for the next one.
+    await router.handleMessage({ ...followup, messageId: 'om_grp_recalled' })
+    expect(routed).toHaveLength(1)
+    await router.handleMessage(followup)
     expect(routed).toHaveLength(2)
     expect(routed[1]).toMatchObject({
       role: 'member',
@@ -467,7 +476,7 @@ describe('LarkRouter', () => {
     expect(notices).toContainEqual({
       appId: APP_A,
       sender: 'ou_group_only_nora',
-      text: 'Only the owner or invited people can ask Scout.'
+      text: 'Only the bot’s owner and people they added can ask Scout. Ask the owner to add you.'
     })
 
     // 5) Approval and Stop card actions are refused for group-only members, allowed for owner/invited person.
@@ -512,7 +521,11 @@ describe('LarkRouter', () => {
       }
     })
     expect(groupStop).toEqual({
-      toast: { type: 'warning', content: 'Only authorized members can stop Scout.' }
+      toast: {
+        type: 'warning',
+        content:
+          'Only the bot’s owner and people they added can stop this. Ask the owner to add you.'
+      }
     })
     expect(stops).toHaveLength(0)
 
@@ -524,7 +537,10 @@ describe('LarkRouter', () => {
       actionValue: { action: 'answer', optionId: 'allow' }
     })
     expect(groupApprove).toEqual({
-      toast: { type: 'warning', content: 'Only authorized members can answer Scout.' }
+      toast: {
+        type: 'warning',
+        content: 'Only the bot’s owner and people they added can answer. Ask the owner to add you.'
+      }
     })
     expect(answers).toHaveLength(0)
 

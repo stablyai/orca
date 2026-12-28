@@ -1,7 +1,7 @@
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { createPtyWriteInput } from './write-input'
+import { createPtyWriteInput } from '../delivery/write-input'
 import { installPtyTerminalAttentionIpcHandler } from './terminal-attention'
 import { observeTerminalUserInput } from '../../../telemetry/protected-milestones'
 import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
@@ -100,7 +100,12 @@ export function installPtyWriteIpcHandlers(deps: {
       if (!runtime) {
         return { allowed: true, text: args.data, enter }
       }
-      return runtime.evaluateLaunchDraftPluginHook(args.id, args.data, args.inputKind, enter)
+      return runtime.parts.input.evaluateLaunchDraftPluginHook(
+        args.id,
+        args.data,
+        args.inputKind,
+        enter
+      )
     }
   )
 
@@ -114,10 +119,10 @@ export function installPtyWriteIpcHandlers(deps: {
     const claim = (
       prior
         ? prior.then(
-            () => runtime.claimRemoteDesktopHost(args.id, args.cols, args.rows),
-            () => runtime.claimRemoteDesktopHost(args.id, args.cols, args.rows)
+            () => runtime.parts.views.claimRemoteDesktopHost(args.id, args.cols, args.rows),
+            () => runtime.parts.views.claimRemoteDesktopHost(args.id, args.cols, args.rows)
           )
-        : runtime.claimRemoteDesktopHost(args.id, args.cols, args.rows)
+        : runtime.parts.views.claimRemoteDesktopHost(args.id, args.cols, args.rows)
     ).catch((error) => {
       // Claim failure drops gated input; surface it instead of failing silently.
       console.error('[pty] remote desktop host claim failed; gated input will be discarded', error)

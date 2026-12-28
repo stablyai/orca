@@ -1,7 +1,4 @@
-import type {
-  RuntimeTerminalListResultWithoutPreview,
-  RuntimeTerminalSummaryWithoutPreview
-} from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalSummaryWithoutPreview } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { toHostSessionTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
@@ -72,7 +69,7 @@ export async function findActiveRuntimeTerminal(
     beforeSend?: () => void
   } = {}
 ): Promise<RuntimeTerminalSummaryWithoutPreview | null> {
-  const { terminals } = await callRuntimeRpc<RuntimeTerminalListResultWithoutPreview>(
+  const { terminals } = await callRuntimeRpc(
     runtimeTarget,
     'terminal.list',
     // Why: worktree ids can look like branch names or paths; keep the lookup unambiguous.

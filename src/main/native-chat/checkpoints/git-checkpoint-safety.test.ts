@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { captureGitCheckpoint } from './git-checkpoint-capture'
 import { resolveContainedHostTarget } from './git-checkpoint-file-identity'
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
@@ -15,6 +15,7 @@ const execFileAsync = promisify(execFile)
 const cleanupDirs: string[] = []
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await Promise.all(
     cleanupDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true }).catch(() => {}))
   )
@@ -32,6 +33,12 @@ async function git(cwd: string, args: string[]): Promise<string> {
     }
   })
   return stdout.trim()
+}
+
+/** Capture records untracked nested repositories only when no LFS filter is configured. */
+function isolateProcessGitConfig(): void {
+  vi.stubEnv('GIT_CONFIG_GLOBAL', process.platform === 'win32' ? 'NUL' : '/dev/null')
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
 }
 
 async function createTempRepo(): Promise<string> {
@@ -616,5 +623,82 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     )
     expect(await pathExists(path.join(noAttrRepo, 'drop.txt'))).toBe(false)
     expect(await readFile(filterLogPath, 'utf8')).toBe('')
+  })
+
+  it('leaves a nested worktree of the same repository untouched on restore', async () => {
+    isolateProcessGitConfig()
+    const repo = await createTempRepo()
+    await writeFile(path.join(repo, 'app.txt'), 'v1\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'init'])
+    const nested = path.join(repo, '.claude', 'worktrees', 'feature')
+    // A global ignore of .claude/ would keep the worktree out of the checkpoint.
+    await git(repo, ['config', 'core.excludesFile', path.join(repo, '.git', 'no-excludes')])
+    await git(repo, ['worktree', 'add', '-q', '-b', 'feature', nested])
+    await writeFile(path.join(nested, 'app.txt'), 'feature-edit\n', 'utf8')
+    await writeFile(path.join(nested, 'draft.txt'), 'feature-draft\n', 'utf8')
+
+    const ref = 'refs/orca/checkpoints/s1/nested-worktree'
+    await captureGitCheckpoint({ cwd: repo }, ref)
+    expect(await git(repo, ['ls-tree', ref, '.claude/worktrees/feature'])).toMatch(/^160000 /)
+    await writeFile(path.join(repo, 'app.txt'), 'v2\n', 'utf8')
+
+    const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'nested-worktree')
+    expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup })).toBe(true)
+    await backup.cleanup()
+
+    expect(await readFile(path.join(repo, 'app.txt'), 'utf8')).toBe('v1\n')
+    expect(await readFile(path.join(nested, 'app.txt'), 'utf8')).toBe('feature-edit\n')
+    expect(await readFile(path.join(nested, 'draft.txt'), 'utf8')).toBe('feature-draft\n')
+  })
+
+  it('captures a submodule checked out on a branch with parentheses in its name', async () => {
+    isolateProcessGitConfig()
+    const source = await createTempRepo()
+    await writeFile(path.join(source, 'lib.txt'), 'v1\n', 'utf8')
+    await git(source, ['add', '.'])
+    await git(source, ['commit', '-m', 'init'])
+    const repo = await createTempRepo()
+    await git(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'sub'])
+    await git(repo, ['commit', '-m', 'add submodule'])
+    const sub = path.join(repo, 'sub')
+    await git(sub, ['checkout', '-q', '-b', 'fix(ui)'])
+    // A commit only this branch holds, so `submodule status` describes the submodule by it.
+    await git(sub, ['commit', '-q', '--allow-empty', '-m', 'on branch'])
+    await writeFile(path.join(sub, 'lib.txt'), 'draft\n', 'utf8')
+
+    const ref = 'refs/orca/checkpoints/s1/submodule-paren-branch'
+    await captureGitCheckpoint({ cwd: repo }, ref)
+
+    expect(await git(sub, ['show', `${ref}:lib.txt`])).toBe('draft')
+  })
+
+  it('restores a submodule but leaves its worktree elsewhere in the workspace untouched', async () => {
+    isolateProcessGitConfig()
+    const source = await createTempRepo()
+    await writeFile(path.join(source, 'lib.txt'), 'v1\n', 'utf8')
+    await git(source, ['add', '.'])
+    await git(source, ['commit', '-m', 'init'])
+    const repo = await createTempRepo()
+    await git(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'sub'])
+    await git(repo, ['commit', '-m', 'add submodule'])
+    const sub = path.join(repo, 'sub')
+    const nested = path.join(repo, 'sub-worktree')
+    await git(sub, ['worktree', 'add', '-q', '-b', 'feature', nested])
+    await writeFile(path.join(nested, 'lib.txt'), 'feature-edit\n', 'utf8')
+    await writeFile(path.join(nested, 'draft.txt'), 'feature-draft\n', 'utf8')
+
+    const ref = 'refs/orca/checkpoints/s1/submodule-worktree'
+    await captureGitCheckpoint({ cwd: repo }, ref)
+    expect(await git(repo, ['ls-tree', ref, 'sub-worktree'])).toMatch(/^160000 /)
+    await writeFile(path.join(sub, 'lib.txt'), 'v2\n', 'utf8')
+
+    const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'submodule-worktree')
+    expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup })).toBe(true)
+    await backup.cleanup()
+
+    expect(await readFile(path.join(sub, 'lib.txt'), 'utf8')).toBe('v1\n')
+    expect(await readFile(path.join(nested, 'lib.txt'), 'utf8')).toBe('feature-edit\n')
+    expect(await readFile(path.join(nested, 'draft.txt'), 'utf8')).toBe('feature-draft\n')
   })
 })

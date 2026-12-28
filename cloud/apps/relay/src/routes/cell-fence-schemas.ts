@@ -23,9 +23,7 @@ const CellFenceAttemptBaseShape = {
   terraformStateSerial: z.number().int().nonnegative().safe(),
   terraformStateObjectGeneration: z.string().regex(/^[1-9][0-9]{0,30}$/),
   terraformStateObjectSha256: z.string().regex(/^[a-f0-9]{64}$/),
-  requestReason: z
-    .string()
-    .regex(/^orca-relay-fence\/[0-9a-f]{8}-[0-9a-f-]{27}$/)
+  requestReason: z.string().regex(/^orca-relay-fence\/[0-9a-f]{8}-[0-9a-f-]{27}$/)
 } as const
 
 const CellFenceAttemptEvidenceShape = {

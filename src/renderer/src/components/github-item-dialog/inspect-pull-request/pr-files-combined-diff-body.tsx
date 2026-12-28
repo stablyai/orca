@@ -9,6 +9,7 @@ import type { editor as monacoEditor } from 'monaco-editor'
 import { DiffSectionItem } from '@/components/editor/diff/sections/DiffSectionItem'
 import type { DiffSectionItemProps } from '@/components/editor/diff/sections/diff-section-item-props'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 import type { DecoratedDiffComment } from '@/components/diff-comments/decorated-diff-comment'
 import { CombinedDiffFileTree } from '../../editor/combined-diff/browse-files/combined-diff-file-tree'
 import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
@@ -22,13 +23,13 @@ export function PRFilesCombinedDiffBody({
   files,
   repoPath,
   repoId,
+  draftScope,
   prNumber,
   fileTreeCollapsed,
   allSectionsCollapsed,
   sideBySide,
   setFileTreeCollapsed,
   setAllSectionsCollapsed,
-  setSideBySide,
   entries,
   sectionIndexByKey,
   activeTreeSectionKey,
@@ -56,13 +57,13 @@ export function PRFilesCombinedDiffBody({
   files: GitHubPRFile[]
   repoPath: string
   repoId: string
+  draftScope: string
   prNumber: number
   fileTreeCollapsed: boolean
   allSectionsCollapsed: boolean
   sideBySide: boolean
   setFileTreeCollapsed: (next: boolean) => void
   setAllSectionsCollapsed: (next: boolean) => void
-  setSideBySide: React.Dispatch<React.SetStateAction<boolean>>
   entries: GitBranchChangeEntry[]
   sectionIndexByKey: Map<string, number>
   activeTreeSectionKey: string | null
@@ -100,7 +101,11 @@ export function PRFilesCombinedDiffBody({
         sideBySide={sideBySide}
         onShowFileTree={() => setFileTreeCollapsed(false)}
         onToggleAllCollapsed={() => setAllSectionsCollapsed(!allSectionsCollapsed)}
-        onToggleSideBySide={() => setSideBySide((prev) => !prev)}
+        onToggleSideBySide={() =>
+          void appStoreActions.updateSettings({
+            diffDefaultView: sideBySide ? 'inline' : 'side-by-side'
+          })
+        }
       />
       <div className="flex min-h-0 flex-1">
         <CombinedDiffFileTree
@@ -153,6 +158,7 @@ export function PRFilesCombinedDiffBody({
                     )}
                     renderHeaderTrailingContent={renderViewedCheckbox}
                     imageUploadAddress={imageUploadAddress}
+                    draftScope={draftScope}
                     onAddLineComment={handleAddLineComment}
                     addLineCommentLabel={t(
                       'auto.components.GitHubItemDialog.bf43425540',

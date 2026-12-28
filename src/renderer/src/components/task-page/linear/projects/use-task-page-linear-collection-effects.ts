@@ -1,3 +1,5 @@
+import type { TaskPageGroups } from '../../task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { observeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import { linearIssueReadError } from '@/lib/work-items/linear/linear-read-error'
 import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
@@ -6,33 +8,40 @@ import {
   updateRetainedTaskPageLinearIssues
 } from '../issues/task-page-linear-cache-selectors'
 import { translate } from '@/i18n/i18n'
-import type { TaskPageLinearInOrcaEffectsModel } from '../issues/use-task-page-linear-in-orca-effects'
 import { useEffect, useEffectEvent } from 'react'
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
 import { useTaskSearchDebouncedApply } from '../../use-task-search-debounced-apply'
 import { clampLinearIssueListLimit } from '../../../../../../shared/linear/issue-read-limits'
-import { useTaskPageLinearCustomViewEffects } from '../views/use-task-page-linear-custom-view-effects'
 
-export function useTaskPageLinearCollectionEffectsPrelude(model: TaskPageLinearInOrcaEffectsModel) {
+export function useTaskPageLinearCollectionEffects(
+  groups: Pick<
+    TaskPageGroups,
+    | 'providerStatus'
+    | 'accountScope'
+    | 'sourceState'
+    | 'sourceHosts'
+    | 'resumeState'
+    | 'linearProjectList'
+    | 'linearView'
+    | 'linearProject'
+    | 'linearCustomViews'
+  >
+) {
+  const { linearConnected } = groups.providerStatus
+  const { selectedLinearWorkspaceId } = groups.accountScope
+  const { taskSource } = groups.sourceState
+  const { linearTaskSourceContext } = groups.sourceHosts
+  const { taskResumeApplied } = groups.resumeState
   const {
-    setTaskResumeState,
-    getCachedLinearProjects,
-    listLinearProjectsFromStore,
-    fetchLinearProject,
-    listLinearProjectIssues,
-    linearConnected,
-    selectedLinearWorkspaceId,
-    taskSource,
-    linearTaskSourceContext,
-    taskResumeApplied,
-    linearMode,
-    linearRefreshNonce,
     linearProjectSearchInput,
     appliedLinearProjectSearch,
     setAppliedLinearProjectSearch,
     setLinearProjectsResult,
     setLinearProjectsLoading,
-    setLinearProjectsError,
+    setLinearProjectsError
+  } = groups.linearProjectList
+  const { linearMode, linearRefreshNonce } = groups.linearView
+  const {
     selectedLinearProject,
     setSelectedLinearProject,
     setSelectedLinearProjectDetail,
@@ -47,9 +56,16 @@ export function useTaskPageLinearCollectionEffectsPrelude(model: TaskPageLinearI
     },
     linearProjectIssueLimit,
     setLinearProjectIssuesLoading,
-    setLinearProjectIssuesError,
-    setLinearProjectParentView
-  } = model
+    setLinearProjectIssuesError
+  } = groups.linearProject
+  const { setLinearProjectParentView } = groups.linearCustomViews
+  const {
+    setTaskResumeState,
+    getCachedLinearProjects,
+    listLinearProjects: listLinearProjectsFromStore,
+    fetchLinearProject,
+    listLinearProjectIssues
+  } = appStoreActions
   useTaskSearchDebouncedApply(
     linearProjectSearchInput,
     taskResumeApplied,
@@ -228,12 +244,4 @@ export function useTaskPageLinearCollectionEffectsPrelude(model: TaskPageLinearI
     setLinearProjectIssuesResult,
     setLinearProjectIssuesLoading
   ])
-  return model
 }
-export function useTaskPageLinearCollectionEffects(model: TaskPageLinearInOrcaEffectsModel) {
-  const preludeModel = useTaskPageLinearCollectionEffectsPrelude(model)
-  return useTaskPageLinearCustomViewEffects(preludeModel)
-}
-export type TaskPageLinearCollectionEffectsModel = ReturnType<
-  typeof useTaskPageLinearCollectionEffects
->

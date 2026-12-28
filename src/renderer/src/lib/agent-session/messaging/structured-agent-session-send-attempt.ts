@@ -3,6 +3,7 @@ import type { AgentJournalSubmission } from '../../../../../shared/agent-session
 import type {
   AgentSessionHistoryResult,
   AgentSessionMutationResult,
+  AgentSessionQueuedSendReceipt,
   AgentSessionSendResult
 } from '../../../../../shared/agent-session/agent-session-wire'
 import {
@@ -33,7 +34,7 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
-import { SHARED_BOT_HOST_ERRORS } from '../../../../../shared/bots/shared-bot-hosts'
+import { SHARED_BOT_HOST_ERRORS } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 // Only agentSession.send mutates; stops during earlier local/read-only work prove the request never went out.
 
 const fences = new Map<string, number>()
@@ -76,6 +77,7 @@ export type StructuredAgentSessionSendAttempt =
       kind: 'answered'
       evidence: StructuredAgentSessionSendEvidence
       submission: AgentJournalSubmission | null
+      queuedState: AgentSessionQueuedSendReceipt['state'] | null
       cursor: AgentJournalCursor | null
       /** The refusal a thrown answer carried: what the host said, though it proves nothing. */
       thrownRefusal: AgentSessionWriteFailure | null
@@ -216,6 +218,7 @@ export async function attemptStructuredAgentSessionSend(args: {
     kind: 'answered',
     evidence: structuredAgentSessionSendEvidence(answer),
     submission: value && 'submission' in value ? value.submission : null,
+    queuedState: value && 'queued' in value ? value.queued.state : null,
     cursor: answer.kind === 'result' && answer.result.ok ? answer.result.cursor : null,
     thrownRefusal:
       answer.kind === 'thrown' && readAgentSessionErrorRefusal(answer.error)

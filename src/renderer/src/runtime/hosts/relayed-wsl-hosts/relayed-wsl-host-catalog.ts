@@ -18,8 +18,6 @@ import {
   type RelayedWslHostStatusStore
 } from './relayed-wsl-host-statuses'
 
-export { loadableRelayedWslHostIds } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-
 type HostRead = Promise<readonly RelayedWslHostView[]>
 
 /** Per paired machine, so one machine's failed list keeps what was last read there. Concurrent

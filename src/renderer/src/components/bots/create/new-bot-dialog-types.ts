@@ -1,9 +1,9 @@
 import type * as React from 'react'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotAgentSetup } from '../../../../../shared/bots/bot-agent-setup'
-import type { BotProposal } from '../../../../../shared/bots/bot-proposal'
+import type { BotAgentSetup } from '../../../../../shared/bots/settings/bot-agent-setup'
+import type { BotProposal } from '../../../../../shared/bots/create/bot-proposal'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { BotOfferDialogAcceptance } from '../use-bot-offer-host-choice'
+import type { BotOfferDialogAcceptance } from '../requests/use-bot-offer-host-choice'
 import type { NewBotShareSource } from '../sharing/new-bot-from-share'
 
 export type NewBotDialogProps = {
@@ -34,6 +34,8 @@ export type NewBotDialogProps = {
   returnFocusTo?: React.RefObject<HTMLElement | null>
   /** Offers bringing a bot over from another app instead, when this is the owner's first bot. */
   onImport?: () => void
+  /** Opens Bot templates in place of the plain open, so its bot goes where this one would have. */
+  onTemplates?: () => void
   /** The computers it may go on; every one by default. */
   hosts?: readonly ExecutionHostId[]
   /** The proposing bot's computer, picked first. Made on another, the workspaces it named stay behind. */

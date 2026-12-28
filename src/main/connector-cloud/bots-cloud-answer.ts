@@ -1,5 +1,5 @@
 // A connector call's result as a bot setup surface reads it: the cloud's code, or why there is none.
-import { slackCloudFailure, type BotSlackResult } from '../../shared/connector-bot-slack-contract'
+import { slackCloudFailure, type BotSlackResult } from '#shared/connector-bot-slack-contract'
 import type { ConnectorResult } from './connector-cloud-request'
 
 export function botsCloudAnswer<T>(result: ConnectorResult<T>): BotSlackResult<T> {

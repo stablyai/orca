@@ -10,11 +10,14 @@ import {
   resolveWorkerStartReadinessTimeoutMs
 } from '../../../shared/orchestration/orchestration-timing-budgets'
 import { MAX_TIMER_DELAY_MS } from '../../../shared/concurrency/timer-delay'
+import { FILE_DOWNLOAD_TIMEOUT_MS } from '../../../shared/tool-output-limits'
 import { RuntimeClientError } from './types'
 
 const LONG_POLL_CLIENT_GRACE_MS = 10_000
 // The budget desktop and mobile give the same clone.
 const PROJECT_CLONE_TIMEOUT_MS = 10 * 60_000
+// The host looks the file up before the download's own budget starts.
+const GOOGLE_DOWNLOAD_TIMEOUT_MS = FILE_DOWNLOAD_TIMEOUT_MS + 60_000
 
 /** Give server-side waits time to finish before the client transport times out. */
 export function resolveRuntimeMethodTimeoutMs(
@@ -57,9 +60,26 @@ export function resolveRemoteReplyTimeoutMs(
   timeoutMs: number,
   explicit?: { timeoutMs?: number }
 ): number | undefined {
-  return method === 'projectHostSetup.clone' && explicit?.timeoutMs === undefined
-    ? Math.max(PROJECT_CLONE_TIMEOUT_MS, timeoutMs)
+  const replyTimeoutMs =
+    method === 'projectHostSetup.clone' ? PROJECT_CLONE_TIMEOUT_MS : googleDownloadTimeoutMs(method)
+  return replyTimeoutMs > 0 && explicit?.timeoutMs === undefined
+    ? Math.max(replyTimeoutMs, timeoutMs)
     : undefined
+}
+
+/** This computer's reply limit; a local connection opens or fails at once, so it needs no other. */
+export function resolveLocalReplyTimeoutMs(
+  method: string,
+  timeoutMs: number,
+  explicit?: { timeoutMs?: number }
+): number {
+  return explicit?.timeoutMs ?? Math.max(googleDownloadTimeoutMs(method), timeoutMs)
+}
+
+function googleDownloadTimeoutMs(method: string): number {
+  return method === 'google.gmail.attachment' || method === 'google.drive.download'
+    ? GOOGLE_DOWNLOAD_TIMEOUT_MS
+    : 0
 }
 
 export function isWaitingCheck(params: unknown): boolean {

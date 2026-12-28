@@ -5,6 +5,11 @@ import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identi
 import { isTeamBrowserAgentCookieAccessBlocked } from '../../browser-team-policy'
 import { assertAgentBrowserPassthroughStaysOnPage } from '../protocol/agent-browser-passthrough-arguments'
 import {
+  BATCH_OPTIONS,
+  hasMetaExitFlag,
+  parseBatchStepTokens
+} from '../observation/agent-browser-passthrough-frame-scope'
+import {
   resolveCallerPassthroughPaths,
   type AgentBrowserPassthroughCaller
 } from '../protocol/agent-browser-passthrough-paths'
@@ -85,7 +90,21 @@ const ELEMENT_FIRST_COMMANDS = new Set([
 ])
 
 // Free text such as `keyboard type e2` is not a ref; explicit `@e2`/`ref=e2` are refs anywhere.
-function passthroughElementArgs([command, ...operands]: string[]): string[] {
+function passthroughElementArgs([command, ...operands]: readonly string[]): string[] {
+  if (command === 'batch') {
+    const elements: string[] = []
+    for (const step of operands) {
+      if (BATCH_OPTIONS.has(step)) {
+        continue
+      }
+      const stepArgs = parseBatchStepTokens(step)
+      if (stepArgs[0] === 'snapshot' && !hasMetaExitFlag(stepArgs)) {
+        break
+      }
+      elements.push(...passthroughElementArgs(stepArgs))
+    }
+    return elements
+  }
   const explicit = operands.filter((arg) => arg.startsWith('@') || arg.startsWith('ref='))
   const firstPositional = operands.find((arg) => !arg.startsWith('-'))
   return command && ELEMENT_FIRST_COMMANDS.has(command) && firstPositional

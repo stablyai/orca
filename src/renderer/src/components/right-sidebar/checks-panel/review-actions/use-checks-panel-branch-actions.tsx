@@ -1,43 +1,24 @@
 import { useCallback, useRef } from 'react'
 
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
+import { appStoreActions } from '@/store/actions'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useStateByKey } from '@/hooks/use-state-by-key'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-type ChecksPanelBranchActionsInput = Pick<
-  ChecksPanelControllerState,
-  | 'activeConnectionId'
-  | 'activeWorktree'
-  | 'activeWorktreeId'
-  | 'fetchUpstreamStatus'
-  | 'isPublishingBranch'
-  | 'isRemoteOperationActive'
-  | 'ownerTarget'
-  | 'pullBranch'
-  | 'pushBranch'
-  | 'setGitStatusRefreshNonce'
-  | 'setIsPublishingBranch'
-  | 'syncBranch'
-> &
-  Pick<ChecksPanelContextState, 'worktreeActionKey'>
-
-export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput) {
+export function useChecksPanelBranchActions({
+  workspace,
+  gitStatus,
+  review
+}: Pick<ChecksPanelGroups, 'workspace' | 'gitStatus' | 'review'>) {
+  const { activeConnectionId, activeWorktree, activeWorktreeId, ownerTarget } = workspace
   const {
-    activeConnectionId,
-    activeWorktree,
-    activeWorktreeId,
-    fetchUpstreamStatus,
     isPublishingBranch,
     isRemoteOperationActive,
-    ownerTarget,
-    pullBranch,
-    pushBranch,
     setGitStatusRefreshNonce,
-    setIsPublishingBranch,
-    syncBranch,
-    worktreeActionKey
-  } = model
+    setIsPublishingBranch
+  } = gitStatus
+  const { fetchUpstreamStatus, pullBranch, pushBranch, syncBranch } = appStoreActions
+  const { worktreeActionKey } = review
   const [isSyncingBranch, setIsSyncingBranch] = useStateByKey<boolean>(worktreeActionKey, false)
   const [isForcePushingBranch, setIsForcePushingBranch] = useStateByKey<boolean>(
     worktreeActionKey,

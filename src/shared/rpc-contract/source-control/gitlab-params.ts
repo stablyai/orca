@@ -7,6 +7,7 @@ import {
   ClientWriteId,
   requiredString
 } from '../rpc-param-primitives'
+import { FullGitObjectId } from './git-params'
 
 export const RepoSelector = lazyZodSchema(() =>
   z.object({
@@ -131,11 +132,15 @@ export const UpdateMrReviewers = lazyZodSchema(() =>
   })
 )
 
+/** `expectedHeadSha`: the MR head the client reviewed; older hosts drop it and merge unfenced. */
 export const MergeMr = lazyZodSchema(() =>
   RepoSelector.extend({
     iid: z.number().int().positive(),
     method: z.enum(['merge', 'squash', 'rebase']).optional(),
-    projectRef: GitLabProjectRef
+    projectRef: GitLabProjectRef,
+    expectedHeadSha: FullGitObjectId.transform((sha) => sha.toLowerCase())
+      .nullable()
+      .optional()
   })
 )
 

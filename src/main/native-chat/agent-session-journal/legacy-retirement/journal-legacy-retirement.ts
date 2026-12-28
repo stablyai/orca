@@ -30,7 +30,7 @@ import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import type { JournalSqlConversions } from '../conversion/journal-sql-conversions'
 import { JournalLegacyProof, type LegacyProofObservation } from './journal-legacy-proof'
 import * as legacy from './journal-legacy-retirement-held'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type DeleteAttempt = { step: NonNullable<LegacyJournalRetirementOutcome['delete_step']> }
 

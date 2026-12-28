@@ -17,6 +17,7 @@ export function imageSourcePathFromText(text: string): string | null {
 }
 
 const imageSourcePaths = new WeakMap<NativeChatMessage['blocks'], string[]>()
+const normalizedUserTexts = new WeakMap<NativeChatMessage['blocks'], string>()
 const imagePromptMarkers = new WeakMap<NativeChatMessage['blocks'], boolean>()
 
 /** Source paths only from all-text turns whose every block is an image-source marker. Claude groups multi-image pastes into one turn;
@@ -80,12 +81,17 @@ export function normalizedNativeChatUserMessageText(message: NativeChatMessage):
   if (message.role !== 'user') {
     return null
   }
+  const cached = normalizedUserTexts.get(message.blocks)
+  if (cached !== undefined) {
+    return cached || null
+  }
   const normalized = normalizeNativeChatUserText(
     message.blocks
       .filter(isTextBlock)
       .map((block) => unwrapClaudePastedContent(block.text))
       .join(' ')
   )
+  normalizedUserTexts.set(message.blocks, normalized)
   return normalized || null
 }
 
@@ -212,7 +218,17 @@ function imageTranscriptUnitAt(
 export function normalizeImageTranscriptMessages(
   messages: readonly NativeChatMessage[]
 ): NativeChatMessage[] {
-  const rows = nativeChatImageTranscriptUnits(messages).flatMap(normalizeImageTranscriptUnit)
+  const rows: NativeChatMessage[] = []
+  for (const unit of nativeChatImageTranscriptUnits(messages)) {
+    const first = unit[0]!
+    if (unit.length === 1 && first.role !== 'user') {
+      rows.push(first)
+    } else {
+      for (const row of normalizeImageTranscriptUnit(unit)) {
+        rows.push(row)
+      }
+    }
+  }
   return rows.length === messages.length && rows.every((row, index) => row === messages[index])
     ? (messages as NativeChatMessage[])
     : rows

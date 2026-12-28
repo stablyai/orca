@@ -16,7 +16,7 @@ import {
   googleSetupWaitingCard
 } from '../../shared/google/google-setup-waiting-card'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { writeInChatThrough } from '../bots/bot-chat-status-line'
+import { writeInChatThrough } from '../bots/chats/bot-chat-status-line'
 import { writeReservedSetupCards } from './google-setup-card-delivery'
 import { googleSetupRuns } from './google-setup-runs'
 

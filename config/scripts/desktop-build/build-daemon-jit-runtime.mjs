@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Compile `orca-daemon-runtime`: only the terminal daemon, with bytecode and Bun's JIT. `--aot` binaries
-// have no JIT, which makes xterm's untyped parser 2-3x slower on heavy output.
+// Compile `orca-daemon-runtime`: only the terminal daemon, with Bun AOT. "JIT" in these names is historical.
 import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -40,7 +39,7 @@ const compiled = compileWithBun(
     '--compile',
     '--minify',
     '--trim',
-    '--bytecode',
+    '--aot',
     '--format=esm',
     ...BUN_AOT_TYPED_SOURCE_ARGS,
     '--no-compile-autoload-dotenv',

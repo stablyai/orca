@@ -13,6 +13,7 @@ import {
   deriveWorkerOutputReferenceFromSavedState,
   releaseCommitFieldsForCapturedArchive
 } from '../archives/worker-output-archive'
+import { isEndedByStop, isStopTurnUnproven } from '../../db/worker-dispatch/worker-stop-turn-proof'
 import { bounceUnreadWorkerMail } from '../reports/unread-worker-mail-bounce'
 
 type WorkerState = WorkerDispatchRow['state'] | undefined
@@ -33,11 +34,16 @@ export type TerminalWorkerExit = {
   /** The ended process; another one in the same pane is another worker life. */
   processIncarnation: string | null
   error: string
-  options: Parameters<OrchestrationDb['failDispatch']>[2]
+  options: Parameters<OrchestrationDb['dispatchCompletion']['failDispatch']>[2]
   processExited: boolean
   /** True only when OS/host/provider confirmed process death (never synthetic failed-stop exits). */
   processDeathCertified?: boolean
   gone: Omit<WorkerGone, 'from'>
+}
+
+type TerminalWorkerExitDeps = WorkerTurnStopReportDeps & {
+  /** Closes what the worker opened, once its exit settled the coordinator's stop. */
+  closeStoppedWorkerTerminals?: (dispatchId: string) => void
 }
 
 /** A terminal worker ended or was lost: its Dispatch fails and it owes the coordinator a report.
@@ -46,32 +52,32 @@ export function observeTerminalWorkerExit(
   db: OrchestrationDb,
   runtimeId: string,
   exit: TerminalWorkerExit,
-  deps: WorkerTurnStopReportDeps
+  deps: TerminalWorkerExitDeps
 ): boolean {
   // Pane identity survives handle reminting.
-  const dispatch = db.getActiveDispatchForTerminal(exit.handle, exit.paneKey)
-  if (!dispatch) {
-    if (exit.processExited && exit.processDeathCertified === true && exit.processIncarnation) {
-      releaseExitedStoppedOrAbandonedWorkerTerminal(db, exit.processIncarnation, deps.notify)
-    }
-    return false
+  const dispatch = db.dispatchLookup.getActiveDispatchForTerminal(exit.handle, exit.paneKey)
+  if (dispatch) {
+    observeWorkerEnd(
+      db,
+      runtimeId,
+      dispatch,
+      { ...exit, fence: exit.processIncarnation ?? exit.handle, from: exit.handle },
+      deps
+    )
   }
-  observeWorkerEnd(
-    db,
-    runtimeId,
-    dispatch,
-    { ...exit, fence: exit.processIncarnation ?? exit.handle, from: exit.handle },
-    deps
-  )
-  return true
+  if (exit.processExited && exit.processDeathCertified === true && exit.processIncarnation) {
+    releaseExitedStoppedOrAbandonedWorkerTerminal(db, exit.processIncarnation, deps)
+  }
+  return dispatch !== undefined
 }
 
 function releaseExitedStoppedOrAbandonedWorkerTerminal(
   db: OrchestrationDb,
   processIncarnation: string,
-  notify: WorkerTurnStopReportDeps['notify']
+  deps: TerminalWorkerExitDeps
 ): void {
-  const resource = db.getWorkerTerminalResourceByProcessIncarnation?.(processIncarnation)
+  const resource =
+    db.workerTerminals.getWorkerTerminalResourceByProcessIncarnation(processIncarnation)
   if (
     !resource ||
     resource.ownership_state !== 'owned' ||
@@ -83,11 +89,11 @@ function releaseExitedStoppedOrAbandonedWorkerTerminal(
   ) {
     return
   }
-  const owner = db.getWorkerDispatch?.(resource.owner_dispatch_id)
+  const owner = db.workerDispatches.getWorkerDispatch(resource.owner_dispatch_id)
   if (owner?.state !== 'stopped' && owner?.state !== 'abandoned') {
     return
   }
-  const settled = db.settleDeadWorkerTerminalRelease?.({
+  const settled = db.terminalReleases.settleDeadWorkerTerminalRelease({
     requestingDispatchId: resource.owner_dispatch_id,
     resourceId: resource.id,
     processIncarnation,
@@ -98,11 +104,17 @@ function releaseExitedStoppedOrAbandonedWorkerTerminal(
       )
   })
   if (settled?.disposition === 'released') {
-    notify(`dispatch:${resource.owner_dispatch_id}`, 'status')
+    deps.notify(`dispatch:${resource.owner_dispatch_id}`, 'status')
+    if (isEndedByStop(owner)) {
+      deps.closeStoppedWorkerTerminals?.(resource.owner_dispatch_id)
+    }
   }
 }
 
-export type WorkerEnd = Pick<TerminalWorkerExit, 'error' | 'options' | 'processExited' | 'gone'> & {
+export type WorkerEnd = Pick<
+  TerminalWorkerExit,
+  'error' | 'options' | 'processExited' | 'processDeathCertified' | 'gone'
+> & {
   /** The process or provider that ended. */
   fence: string
   from: string
@@ -118,19 +130,28 @@ export function observeWorkerEnd(
   deps: WorkerTurnStopReportDeps
 ): void {
   // Only this runtime's in-flight stop claims the outcome; durable stopping rows from a crashed runtime cannot absorb later failures.
-  const state = db.getWorkerDispatch?.(dispatch.id)
-  if (state?.state === 'stopping' && state.runtime_epoch === runtimeId) {
-    if (end.processExited) {
-      db.settleWorkerStop(dispatch.id)
+  const state = db.workerDispatches.getWorkerDispatch(dispatch.id)
+  const stopInFlight = state?.state === 'stopping' && state.runtime_epoch === runtimeId
+  // An unproven turn keeps its stop's outcome whenever the exit arrives, even one that leaves the pane open.
+  const claimsAnyExit = stopInFlight || (state !== undefined && isStopTurnUnproven(state))
+  const stopRequested = isWorkerStopRequested(state?.state)
+  // An earlier stop is proven only by its own process's certified death, which any other end may not be.
+  const stopProven =
+    stopRequested && end.processDeathCertified && end.fence === dispatch.process_incarnation
+  if (claimsAnyExit || stopProven) {
+    if (end.processExited || !stopInFlight) {
+      // The certified exit releases an earlier stop's terminal itself, keeping the worker's output.
+      const processExited = claimsAnyExit && end.processExited
+      db.workerStops.settleWorkerStop(dispatch.id, { error: end.error, processExited })
       bounceUnreadWorkerMail(db, dispatch.id, 'worker was stopped', deps.notify, 'stopped')
     }
     deps.usageLimitStall?.release(dispatch.id)
     return
   }
   const bounceKind = end.gone.closedBy ? 'closed' : 'ended'
-  // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch as failed, but sends no mail.
-  if (isWorkerStopRequested(state?.state)) {
-    db.failDispatch(dispatch.id, end.error, end.options)
+  // Any other end of an earlier stop settles the Dispatch as failed, but sends no mail.
+  if (stopRequested) {
+    db.dispatchCompletion.failDispatch(dispatch.id, end.error, end.options)
     bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, bounceKind)
     deps.usageLimitStall?.release(dispatch.id)
     return
@@ -146,7 +167,11 @@ export function observeWorkerEnd(
         legacyStopKey: 'gone',
         gone: { from: end.from, ...end.gone },
         settle: () => {
-          const settled = db.failDispatch(dispatch.id, end.error, end.options)?.status
+          const settled = db.dispatchCompletion.failDispatch(
+            dispatch.id,
+            end.error,
+            end.options
+          )?.status
           return settled === 'failed' || settled === 'circuit_broken' ? settled : undefined
         }
       },
@@ -175,8 +200,10 @@ export function armPendingGoneReportRetry(
       return false
     }
     return (
-      db.getDispatchContextById(dispatchId) !== undefined ||
-      isPotentiallyLiveRemoteAttachment(db.getRemoteDispatchAttachment(dispatchId))
+      db.dispatches.getDispatchContextById(dispatchId) !== undefined ||
+      isPotentiallyLiveRemoteAttachment(
+        db.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
+      )
     )
   }
   // A failing read must not lose the retry: each try reads again and backs off.
@@ -202,12 +229,12 @@ export function observeRemoteWorkerExit(
   exit: Pick<TerminalWorkerExit, 'handle' | 'processIncarnation' | 'gone'> & { paneKey: string },
   deps: WorkerTurnStopReportDeps
 ): void {
-  const attachment = db.findActiveRemoteAttachmentForPane(exit.paneKey)
+  const attachment = db.remoteStops.findActiveRemoteAttachmentForPane(exit.paneKey)
   // The coordinator's own worker-stop closes the terminal before it settles the attachment.
   if (
     !attachment ||
     isWorkerStopRequested(attachment.state) ||
-    !db.isRemoteAttachmentProcessCurrent({
+    !db.remoteAuthority.isRemoteAttachmentProcessCurrent({
       dispatchId: attachment.dispatch_id,
       paneKey: exit.paneKey,
       processIncarnation: exit.processIncarnation

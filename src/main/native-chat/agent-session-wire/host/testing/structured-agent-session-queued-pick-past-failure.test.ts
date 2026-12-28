@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,
@@ -16,7 +16,7 @@ import {
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
 vi.mock(
-  '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
   () => ({ isAgentSessionProviderSwitchReleased: () => true })
 )
 
@@ -100,7 +100,7 @@ async function claudeChat(supportsTurnInterrupt = true): Promise<QueuedMessageTe
 
 /** Waits for the queue's next drain step, and any delivery it starts, to finish. */
 function drained(current: QueuedMessageTestRig): Promise<void> {
-  return current.host.wakeQueuedMessages.andDeliver(SESSION)
+  return current.host.queued.refresh.andDeliver(SESSION)
 }
 
 /** The sends handed to the provider that carry `text`. */

@@ -1,8 +1,5 @@
-import type { AgentStatusPayload } from '../../shared/agent-status/contracts/agent-status-types'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../shared/window-ownership/window-claims'
+import type { AgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import {
   savedWorkspaceCatalog,
   WORKTREE_METADATA_DOMAINS

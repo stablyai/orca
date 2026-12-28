@@ -165,6 +165,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             comments: details.comments ?? [],
             labels: details.item?.labels ?? actionItem.source.labels,
             assignees: details.assignees ?? [],
+            ...(details.headSha ? { headSha: details.headSha } : {}),
             pipelineJobs: details.pipelineJobs ?? []
           })
           const checksSummary = buildGitLabCheckSummary(

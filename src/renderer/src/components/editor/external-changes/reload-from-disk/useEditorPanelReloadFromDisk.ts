@@ -12,7 +12,10 @@ import { reloadEditorFileFromDisk } from './editor-reload-from-disk'
 import { isEditorReloadEligible } from './editor-reload-tab-state'
 import { runEditorReloadFromDisk, type EditorReloadUi } from './editor-reload-from-disk-feedback'
 import { isEditorReloadInFlight, watchExplicitReloads } from './editor-reload-in-flight'
-import { isLocalFileWatchPaused, useLocalFileWatchPaused } from './editor-watch-pause-store'
+import {
+  isLocalFileWatchPaused,
+  useLocalFileWatchPaused
+} from '@/lib/editor/external-changes/editor-watch-pause-store'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import {
   isUnwatchedWslHostDrivePath,

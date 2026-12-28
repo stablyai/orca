@@ -26,6 +26,8 @@ export type PullRequestDraftContext = {
 export type PullRequestLinkedIssue = {
   provider: Exclude<HostedReviewProvider, 'unsupported'>
   number: number
+  /** GitLab project path, set when a bare `#number` would name another project's issue. */
+  project?: string
   title: string
   description: string
 }
@@ -48,7 +50,8 @@ const PROVIDER_LABELS: Record<HostedReviewProvider, string> = {
 
 function issueReferences(issue: PullRequestLinkedIssue): { complete: string; partial: string } {
   if (issue.provider === 'gitlab') {
-    return { complete: `Closes #${issue.number}`, partial: `Related to #${issue.number}` }
+    const reference = issueIdentifier(issue)
+    return { complete: `Closes ${reference}`, partial: `Related to ${reference}` }
   }
   if (issue.provider === 'azure-devops') {
     return { complete: `Fixes AB#${issue.number}`, partial: `AB#${issue.number}` }
@@ -57,7 +60,9 @@ function issueReferences(issue: PullRequestLinkedIssue): { complete: string; par
 }
 
 function issueIdentifier(issue: PullRequestLinkedIssue): string {
-  return issue.provider === 'azure-devops' ? `AB#${issue.number}` : `#${issue.number}`
+  return issue.provider === 'azure-devops'
+    ? `AB#${issue.number}`
+    : `${issue.project ?? ''}#${issue.number}`
 }
 
 export function buildPullRequestFieldsPrompt(

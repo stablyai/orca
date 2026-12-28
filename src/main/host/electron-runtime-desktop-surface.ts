@@ -20,7 +20,7 @@ import {
   macosPaneNotificationGroup,
   removeMacosPaneNotifications
 } from '../ipc/notifications/macos-notification-center'
-import { botItemUidOfPaneKey } from '../../shared/bots/bot-notification-pane-keys'
+import { botItemUidOfPaneKey } from '../../shared/bots/chats/bot-notification-pane-keys'
 import {
   type OwnerNoticeClickTarget,
   dismissWorkspaceOverlaysIn,

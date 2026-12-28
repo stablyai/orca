@@ -1,6 +1,10 @@
 import React, { useId } from 'react'
 import { Activity } from 'lucide-react'
-import { BotRowChevron, BotRowMarkGlyph, type BotRowMark } from '@/components/bots/BotRowText'
+import {
+  BotRowChevron,
+  BotRowMarkGlyph,
+  type BotRowMark
+} from '@/components/bots/sidebar/rows/BotRowText'
 import { workerDockWorkerCount } from '@/components/native-chat/tools/tasks/dock/worker-dock-labels'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
@@ -112,8 +116,8 @@ export function WorktreeCardLineEnd({
       </span>
       {!stateShown && time ? <span className={slotClassName}>{time}</span> : null}
       {!stateShown && !time && card.showDeleteQuickAction && !card.windowMarkerOwnerKey ? (
-        // Room for the delete button, on the same hover and focus that show it.
-        <span className="hidden w-5.5 group-focus-within/worktree-card:block group-hover/worktree-card:block" />
+        // Keep the delete button's slot reserved so hover does not shift or re-truncate the title.
+        <span aria-hidden="true" className="block w-5.5 shrink-0" />
       ) : null}
       {fold ? (
         <span className="absolute right-0 flex can-hover:opacity-0 row-end-active:opacity-100">

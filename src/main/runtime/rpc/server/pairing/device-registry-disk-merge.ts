@@ -26,7 +26,8 @@ const TORN_READ_RETRY_MS = 25
  * - rows that appeared on disk since are kept, unless this process ever removed them: `removed`
  *   holds those ids, so a stale writer putting a revoked row back can't get it adopted;
  * - a sighting never goes backwards, so a stale writer cannot turn a paired row back into an
- *   unscanned (expirable, rotatable) offer.
+ *   unscanned (expirable, rotatable) offer. Only a date still to come, from a clock that was
+ *   ahead, gives way to a real sighting.
  */
 export function mergeDeviceRegistrySave(
   before: readonly DeviceEntry[],
@@ -47,9 +48,12 @@ export function mergeDeviceRegistrySave(
 }
 
 function withLatestSighting(device: DeviceEntry, diskLastSeenAt: number | undefined): DeviceEntry {
-  return diskLastSeenAt !== undefined && diskLastSeenAt > device.lastSeenAt
-    ? { ...device, lastSeenAt: diskLastSeenAt }
-    : device
+  if (diskLastSeenAt === undefined || diskLastSeenAt <= device.lastSeenAt) {
+    return device
+  }
+  return device.lastSeenAt > 0 && diskLastSeenAt > Date.now()
+    ? device
+    : { ...device, lastSeenAt: diskLastSeenAt }
 }
 
 /**

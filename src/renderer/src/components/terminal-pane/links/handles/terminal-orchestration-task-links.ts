@@ -56,9 +56,7 @@ export async function focusRuntimeOrchestrationTask(
   const target = environmentId
     ? ({ kind: 'environment', environmentId } as const)
     : ({ kind: 'local' } as const)
-  const result = await callRuntimeRpc<{
-    dispatch: { assignee_handle?: string | null } | null
-  }>(target, 'orchestration.dispatchShow', { task: taskId })
+  const result = await callRuntimeRpc(target, 'orchestration.dispatchShow', { task: taskId })
   const terminal = result.dispatch?.assignee_handle?.trim()
   if (!terminal) {
     throw new Error(`No dispatched terminal for orchestration task ${taskId}`)

@@ -2,6 +2,7 @@ import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
 import { useShallow } from '@/store/shallow'
 import { useNativeChatDeliveryProjection } from './session/terminal/delivery/use-native-chat-delivery-projection'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
 import { useNativeChatLaunchDraftSignal } from './drafts/use-native-chat-launch-draft-adoption'
@@ -19,7 +20,7 @@ import { NativeChatComposer } from './composer/NativeChatComposer'
 import { NativeChatComposerTrayStack } from './composer/tray/NativeChatComposerTrayStack'
 import { useNativeChatCanSend } from './host-access/use-native-chat-can-send'
 import { NativeChatInteractiveCard } from './prompts/NativeChatInteractiveCard'
-import type { NativeChatComposerHandle } from './composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { approvalHoldsComposer } from '../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { nativeChatAskRequiresTerminal } from '../../../../shared/native-chat/native-chat-agent-support'
 import { useNativeChatTerminalPromptCard } from './prompts/use-native-chat-interactive-prompt-card'
@@ -54,6 +55,8 @@ import { NativeChatMarkdownImageOwnerContext } from './media/images/native-chat-
 import { useRecheckNativeChatFileLinksWhenTurnEnds } from './links/actions/use-native-chat-file-link-existence'
 import { useNativeChatLocalCommandAnswer } from './session/options/terminal/use-native-chat-local-command-answer'
 import { appStoreActions } from '@/store/actions'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 export function NativeChatResolvedView({
   paneKey,
@@ -130,10 +133,12 @@ export function NativeChatResolvedView({
   )
   const delivery = useNativeChatPendingDelivery({
     paneKey,
+    terminalTabId,
     agent,
     session,
     composerRef,
-    workingEpoch: sendWorkingEpoch
+    workingEpoch: sendWorkingEpoch,
+    turnEpoch
   })
   const { pending, record, clear } = delivery
   // Slash commands are local session-scoped feedback, not user turns; cap and cache their markers.
@@ -153,12 +158,13 @@ export function NativeChatResolvedView({
     clearNativeChatLaunchPrompt(terminalTabId)
   }, [clearNativeChatLaunchPrompt, paneLaunchPrompt, session.messages, terminalTabId])
   const onOptimisticSend = useNativeChatOptimisticSend(record, setWorkingInterrupted)
-  const onSlashCommand = useCallback(
-    (command: string, output?: string) => {
-      setCommandMarkers(appendCommandMarkerCache(commandMarkerScope, command, Date.now(), output))
-    },
-    [commandMarkerScope]
-  )
+  // Why stable: a per-frame identity would rebuild the session-options surface on every transcript update.
+  const onSlashCommand = useLatestHandler((command: string, output?: string) => {
+    const { messages, readPhase } = session
+    const remote = Boolean(runtimeEnvironmentId) || isWebClientLocation()
+    const transcript = { messages, readPhase, remote }
+    setCommandMarkers(appendCommandMarkerCache(commandMarkerScope, command, transcript, output))
+  })
 
   const { launchPromptMessage, sessionAfterCommandBoundaries } = useNativeChatDeliveryProjection(
     paneLaunchPrompt,
@@ -327,32 +333,41 @@ export function NativeChatResolvedView({
         <NativeChatDock active={isVisible}>
           {/* A collapsed card stays mounted but hidden, so a partly answered question survives. */}
           {mountedPromptCard ? (
-            <div
-              data-native-chat-dock-contents
-              hidden={collapsedCard !== null}
-              inert={collapsedCard !== null}
-              className="contents"
-            >
-              <NativeChatInteractiveCard
-                key={actionKey}
-                card={mountedPromptCard}
-                send={interactiveSend}
-                requiresTerminal={nativeChatAskRequiresTerminal(agent)}
-                onAnswerInTerminal={onSwitchToTerminal}
-                onDismiss={promptCardPresentation.dismiss}
-                onCollapse={
-                  mountedPromptCard?.kind === 'approval' &&
-                  approvalHoldsComposer(mountedPromptCard.approval)
-                    ? undefined
-                    : promptCardPresentation.collapse
-                }
-                shouldFocus={shownPromptCard !== null && isVisible && isFocusedGroup}
-                answerInputRef={questionAnswerInputRef}
-              />
+            <div data-native-chat-dock-contents className="contents">
+              <Collapse
+                open={collapsedCard === null}
+                keepMounted
+                flexColumn
+                className="min-h-0 shrink"
+              >
+                <NativeChatInteractiveCard
+                  key={actionKey}
+                  card={mountedPromptCard}
+                  send={interactiveSend}
+                  requiresTerminal={nativeChatAskRequiresTerminal(agent)}
+                  onAnswerInTerminal={onSwitchToTerminal}
+                  onDismiss={promptCardPresentation.dismiss}
+                  onCollapse={
+                    mountedPromptCard.kind === 'approval' &&
+                    approvalHoldsComposer(mountedPromptCard.approval)
+                      ? undefined
+                      : promptCardPresentation.collapse
+                  }
+                  shouldFocus={shownPromptCard !== null && isVisible && isFocusedGroup}
+                  answerInputRef={questionAnswerInputRef}
+                />
+              </Collapse>
             </div>
           ) : null}
-          {collapsedCard ? (
-            <NativeChatPromptStrip card={collapsedCard} onExpand={promptCardPresentation.expand} />
+          {mountedPromptCard ? (
+            <div data-native-chat-dock-contents className="contents">
+              <Collapse open={collapsedCard !== null} className="shrink-0">
+                <NativeChatPromptStrip
+                  card={collapsedCard ?? mountedPromptCard}
+                  onExpand={promptCardPresentation.expand}
+                />
+              </Collapse>
+            </div>
           ) : null}
           <NativeChatComposerTrayStack />
           {/* Honor mobile PTY ownership; retain the hidden composer’s state but detach its ref from typing, paste and focus routes. */}
@@ -376,7 +391,8 @@ export function NativeChatResolvedView({
               onOptimisticSendCanceled={delivery.cancel}
               optimisticSendOutcome={{
                 reject: delivery.reject,
-                holdUnconfirmed: delivery.holdUnconfirmed
+                holdUnconfirmed: delivery.holdUnconfirmed,
+                returnToComposer: delivery.returnToComposer
               }}
               onSlashCommand={onSlashCommand}
               onSubmitted={revealLatest}

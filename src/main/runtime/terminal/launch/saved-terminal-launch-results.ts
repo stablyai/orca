@@ -1,8 +1,8 @@
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 import {
   terminalLaunchFacts,
   type TerminalLaunchResult
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
 export type SavedTerminalLaunchResultsHost = {

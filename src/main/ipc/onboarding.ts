@@ -14,13 +14,13 @@ import { recordAgentHookSetupEnded } from '../telemetry/agent-hook-telemetry'
 export function registerOnboardingHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   let firstSetupRecorded: boolean | null = null
 
-  ipc.handle('onboarding:get', (): OnboardingState => store.getOnboarding())
+  ipc.handle('onboarding:get', (): OnboardingState => store.parts.preferences.getOnboarding())
   // Sanitize untyped IPC keys and values before persisting onboarding state.
   ipc.handle('onboarding:update', (_event, updates: unknown): OnboardingState => {
-    const wasClosed = store.getOnboarding().closedAt != null
+    const wasClosed = store.parts.preferences.getOnboarding().closedAt != null
     firstSetupRecorded ??= wasClosed
     const wasWaiting = readAgentHookAdmissionPhase(store.getSettings()) === 'waiting'
-    const state = store.updateOnboarding(sanitizeOnboardingUpdate(updates))
+    const state = store.parts.preferences.updateOnboarding(sanitizeOnboardingUpdate(updates))
     const pending = advanceAgentHookAdmission(store) ?? pendingAgentHookBirthProof()
     if (
       !wasClosed &&
@@ -42,6 +42,8 @@ export function registerOnboardingHandlers(store: Store, ipc: IpcHandleRegistrar
   })
   // 'none' skips the tip this launch without marking it seen, so it returns once consent resolves.
   ipc.handle('onboarding:getChatUiLaunchTipVariant', (): ChatUiLaunchTipVariant =>
-    isChatUiLaunchTipDeferredForConsent() ? 'none' : store.getChatUiLaunchTipVariant()
+    isChatUiLaunchTipDeferredForConsent()
+      ? 'none'
+      : store.parts.preferences.getChatUiLaunchTipVariant()
   )
 }

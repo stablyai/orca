@@ -36,7 +36,7 @@ diff --git a/lib/index.js b/lib/index.js
 index e586cd6..458e087 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -6,12 +6,28 @@
+@@ -6,12 +6,29 @@
  Object.defineProperty(exports, "__esModule", { value: true });
  exports.getAllProcesses = exports.getProcessTree = exports.getProcessCpuUsage = exports.getProcessList = exports.filterProcessList = exports.buildProcessTree = exports.ProcessDataFlag = void 0;
  const util_1 = require("util");
@@ -47,6 +47,7 @@ index e586cd6..458e087 100644
 +exports.getProcessCreationTime = native === undefined ? undefined : native.getProcessCreationTime;
 +exports.getSnapshotProcessCreationTime = native === undefined ? undefined : native.getSnapshotProcessCreationTime;
 +exports.terminateProcessByIdentity = native === undefined ? undefined : native.terminateProcessByIdentity;
++exports.holdParentProcess = native === undefined ? undefined : native.holdParentProcess;
 +exports.supportedProcessDataFlags = native === undefined ? undefined : native.supportedProcessDataFlags;
 +exports.createKillOnCloseJob = native === undefined ? undefined : native.createKillOnCloseJob;
 +exports.assignProcessToJob = native === undefined ? undefined : native.assignProcessToJob;
@@ -66,7 +67,7 @@ index e586cd6..458e087 100644
  })(ProcessDataFlag = exports.ProcessDataFlag || (exports.ProcessDataFlag = {}));
  // requestInProgress is used for any function that uses CreateToolhelp32Snapshot, as multiple calls
  // to this cannot be done at the same time.
-@@ -66,11 +81,12 @@
+@@ -66,11 +82,12 @@
      // • the properties are inlined/splatted
      // • the 'ppid' field is omitted
      // • the depth of the tree is limited by `maxDepth`
@@ -84,7 +85,7 @@ diff --git a/lib/index.ts b/lib/index.ts
 index 7b53aad..10f51c3 100644
 --- a/lib/index.ts
 +++ b/lib/index.ts
-@@ -5,13 +5,34 @@
+@@ -5,13 +5,36 @@
  
  import { promisify } from 'util';
  
@@ -96,6 +97,8 @@ index 7b53aad..10f51c3 100644
 +/** Reads the system process snapshot instead of opening the process, which other accounts' processes deny. */
 +export const getSnapshotProcessCreationTime: ((pid: number) => number | undefined) | undefined = native?.getSnapshotProcessCreationTime;
 +export const terminateProcessByIdentity: ((pid: number, creationTimeMs: number) => boolean) | undefined = native?.terminateProcessByIdentity;
++/** Keeps a handle to this process's parent until exit, so Windows cannot reuse its pid; false when it could not. */
++export const holdParentProcess: ((parentPid: number) => boolean) | undefined = native?.holdParentProcess;
 +/** The flag bits this compiled addon reports; undefined off win32. */
 +export const supportedProcessDataFlags: number | undefined = native?.supportedProcessDataFlags;
 +/** A kill-on-close job, without breakaway unless asked; undefined off win32 or in an addon built before it. */
@@ -121,7 +124,7 @@ index 7b53aad..10f51c3 100644
  }
  
  type RequestCallback = (processList: IProcessInfo[]) => void;
-@@ -81,11 +101,12 @@
+@@ -81,11 +103,12 @@
    // • the properties are inlined/splatted
    // • the 'ppid' field is omitted
    // • the depth of the tree is limited by `maxDepth`
@@ -148,7 +151,7 @@ index 5253960..da7acb8 100644
  
  void GetProcessList(const Napi::CallbackInfo& args) {
    Napi::Env env(args.Env());
-@@ -50,9 +52,54 @@
+@@ -50,9 +52,55 @@
    worker->Queue();
  }
  
@@ -184,6 +187,7 @@ index 5253960..da7acb8 100644
 +  exports.Set("getSnapshotProcessCreationTime",
 +              Napi::Function::New(env, ReadSnapshotProcessCreationTime));
 +  exports.Set("terminateProcessByIdentity", Napi::Function::New(env, TerminateProcessByIdentity));
++  exports.Set("holdParentProcess", Napi::Function::New(env, HoldParentProcess));
    exports.Set("getProcessList", Napi::Function::New(env, GetProcessList));
    exports.Set("getProcessCpuUsage", Napi::Function::New(env, GetProcessCpuUsage));
 +  exports.Set("spawnOutsideJob", Napi::Function::New(env, SpawnOutsideJob));
@@ -640,7 +644,7 @@ new file mode 100644
 index 0000000..77778b2
 --- /dev/null
 +++ b/src/process_job.cc
-@@ -0,0 +1,591 @@
+@@ -0,0 +1,615 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +//
 +// Job membership survives a parent's exit and jobs nest (Windows 8+), so every
@@ -1232,12 +1236,36 @@ index 0000000..77778b2
 +  CloseHandle(process);
 +  return Napi::Boolean::New(env, terminated);
 +}
++
++// holdParentProcess(parentPid): boolean.
++// Tree kills find children by parent pid, so once Windows reuses a dead parent's pid, ending the
++// new holder's tree ends this process too. A pid stays taken while a handle to its process is open.
++Napi::Value HoldParentProcess(const Napi::CallbackInfo& args) {
++  // Kept until this process exits.
++  static HANDLE parent = nullptr;
++  if (parent == nullptr && args.Length() == 1 && args[0].IsNumber()) {
++    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
++                                 args[0].As<Napi::Number>().Uint32Value());
++    if (process != nullptr) {
++      FILETIME parent_created{}, created{}, exited{}, kernel{}, user{};
++      // One created after this process already took the pid over from the parent.
++      if (GetProcessTimes(process, &parent_created, &exited, &kernel, &user) &&
++          GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user) &&
++          CompareFileTime(&parent_created, &created) <= 0) {
++        parent = process;
++      } else {
++        CloseHandle(process);
++      }
++    }
++  }
++  return Napi::Boolean::New(args.Env(), parent != nullptr);
++}
 diff --git a/src/process_job.h b/src/process_job.h
 new file mode 100644
 index 0000000..e93d028
 --- /dev/null
 +++ b/src/process_job.h
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,20 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +
 +#ifndef SRC_PROCESS_JOB_H_
@@ -1255,6 +1283,7 @@ index 0000000..e93d028
 +Napi::Value ResumeSpawned(const Napi::CallbackInfo& args);
 +Napi::Value TerminateSpawned(const Napi::CallbackInfo& args);
 +Napi::Value TerminateProcessByIdentity(const Napi::CallbackInfo& args);
++Napi::Value HoldParentProcess(const Napi::CallbackInfo& args);
 +
 +#endif  // SRC_PROCESS_JOB_H_
 diff --git a/src/process_launch.cc b/src/process_launch.cc
@@ -1453,7 +1482,7 @@ diff --git a/typings/windows-process-tree.d.ts b/typings/windows-process-tree.d.
 index 70e242b..bea544b 100644
 --- a/typings/windows-process-tree.d.ts
 +++ b/typings/windows-process-tree.d.ts
-@@ -7,9 +7,29 @@
+@@ -7,9 +7,31 @@
    export enum ProcessDataFlag {
      None = 0,
      Memory = 1,
@@ -1472,6 +1501,8 @@ index 70e242b..bea544b 100644
 +  /** Reads the system process snapshot instead of opening the process, which other accounts' processes deny. */
 +  export const getSnapshotProcessCreationTime: ((pid: number) => number | undefined) | undefined;
 +  export const terminateProcessByIdentity: ((pid: number, creationTimeMs: number) => boolean) | undefined;
++  /** Keeps a handle to this process's parent until exit, so Windows cannot reuse its pid; false when it could not. */
++  export const holdParentProcess: ((parentPid: number) => boolean) | undefined;
 +
 +  /** A kill-on-close job, without breakaway unless asked; null when Windows refused it. */
 +  export const createKillOnCloseJob: ((allowBreakaway?: boolean) => unknown) | undefined;
@@ -1484,7 +1515,7 @@ index 70e242b..bea544b 100644
    export interface IProcessInfo {
      pid: number;
      ppid: number;
-@@ -24,6 +43,9 @@
+@@ -24,6 +45,9 @@
       * The string returned is at most 512 chars, strings exceeding this length are truncated.
       */
      commandLine?: string;
@@ -1494,7 +1525,7 @@ index 70e242b..bea544b 100644
    }
  
    export interface IProcessCpuInfo extends IProcessInfo {
-@@ -35,6 +57,7 @@
+@@ -35,6 +59,7 @@
      name: string;
      memory?: number;
      commandLine?: string;

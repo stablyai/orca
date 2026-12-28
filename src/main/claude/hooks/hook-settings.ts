@@ -57,8 +57,8 @@ export const OPENCLAUDE_HOOK_SETTINGS: ClaudeCompatibleHookSettings = {
   usesWindowsCompatLauncher: false
 }
 
-/** Exec form (`args`) needs Claude support; `guarded` names the cmd.exe form earlier builds wrote. */
-export type NativeHookFormOptions = { execForm?: boolean; guarded?: boolean }
+/** Exec form (`args`) needs Claude support; `guarded` names the cmd.exe form earlier builds wrote; `posixOnly` drops the Windows branch. */
+export type ManagedHookFormOptions = { execForm?: boolean; guarded?: boolean; posixOnly?: boolean }
 
 export function getConfigPath(settings = CLAUDE_HOOK_SETTINGS, configDir?: string): string {
   return join(configDir ?? hookDefaultConfigDir(settings), 'settings.json')
@@ -108,16 +108,20 @@ function getScriptBaseName(scriptPath: string): string {
 
 export function getManagedCommand(
   scriptPath: string,
-  options: { neutralJsonWhenMissing?: boolean } = {}
+  options: { neutralJsonWhenMissing?: boolean; posixOnly?: boolean } = {}
 ): string {
   return wrapRuntimeHomeHookCommand(getScriptBaseName(scriptPath), options)
 }
 
 // Claude adds the full PostCompact command to the model's context after compaction.
-export function getRemoteManagedEventCommand(eventName: string, scriptPath: string): string {
+export function getRemoteManagedEventCommand(
+  eventName: string,
+  scriptPath: string,
+  posixOnly = false
+): string {
   return eventName === 'PostCompact'
     ? wrapRuntimeHomePosixHookCommand(getScriptBaseName(scriptPath))
-    : getRemoteManagedCommand(scriptPath)
+    : getManagedCommand(scriptPath, { neutralJsonWhenMissing: true, posixOnly })
 }
 
 // Importers can paste the command unquoted into PowerShell; skip direct form for folder chars that split or break it.
@@ -127,7 +131,7 @@ export function getManagedLifecycleHook(
   scriptPath: string,
   settings = CLAUDE_HOOK_SETTINGS,
   nativeHookPath: string | null = null,
-  options: NativeHookFormOptions = {}
+  options: ManagedHookFormOptions = {}
 ): HookCommandConfig {
   if (process.platform !== 'win32' || !settings.usesWindowsCompatLauncher) {
     return buildManagedCommandHook(getManagedCommand(scriptPath, { neutralJsonWhenMissing: true }))
@@ -220,10 +224,6 @@ export function findManagedEventHookForms(
     }
   }
   return { missing, matchedForms }
-}
-
-export function getRemoteManagedCommand(scriptPath: string): string {
-  return getManagedCommand(scriptPath, { neutralJsonWhenMissing: true })
 }
 
 export function applyManagedHooks(

@@ -8,9 +8,9 @@ import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeStructuredAgentSessionTurnCompletions } from '../requests/structured-agent-session-subscriptions'
 
-export type StructuredAgentSessionTurnCompletionListener = (edge: AgentSessionAttentionEdge) => void
+type StructuredAgentSessionTurnCompletionListener = (edge: AgentSessionAttentionEdge) => void
 
-export type StructuredAgentSessionTurnCompletionFeedOwner = {
+type StructuredAgentSessionTurnCompletionFeedOwner = {
   activate: () => () => void
   subscribe: (listener: StructuredAgentSessionTurnCompletionListener) => () => void
 }
@@ -25,7 +25,7 @@ type OwnedTurnCompletionFeed = StructuredAgentSessionTurnCompletionFeedOwner & {
 
 const owners = new Map<string, OwnedTurnCompletionFeed>()
 
-export function structuredAgentSessionTurnCompletionFeedKey(target: RuntimeClientTarget): string {
+function structuredAgentSessionTurnCompletionFeedKey(target: RuntimeClientTarget): string {
   return target.kind === 'local' ? 'local' : `environment:${target.environmentId}`
 }
 
@@ -247,12 +247,4 @@ export function getStructuredAgentSessionTurnCompletionFeed(
     activate: () => acquire().activate(),
     subscribe: (listener) => acquire().subscribe(listener)
   }
-}
-
-export function resetStructuredAgentSessionTurnCompletionFeedsForTests(): void {
-  // Stop subscription/reconnect before dropping map or unheld streams leak into the next test.
-  for (const owner of owners.values()) {
-    owner.stop()
-  }
-  owners.clear()
 }

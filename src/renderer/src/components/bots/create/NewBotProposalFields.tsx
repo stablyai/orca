@@ -5,7 +5,7 @@ import { GitBranch } from 'lucide-react'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { BARE_LINE_CLASS } from './new-bot-bare-fields'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotProposal } from '../../../../../shared/bots/bot-proposal'
+import type { BotProposal } from '../../../../../shared/bots/create/bot-proposal'
 
 export type NewBotProposalDraft = Pick<BotProposal, 'watches' | 'does' | 'reports'>
 

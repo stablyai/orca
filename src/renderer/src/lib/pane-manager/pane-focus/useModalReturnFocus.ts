@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react'
 
-import { takesTyping } from '@/components/languages/focus-return'
+import { takesTyping } from '@/lib/text-input/focus/takes-typing'
 import { isTerminalImeInputContextRefocusPending } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { useAppStore } from '../../../store/index'
-import { focusTerminalTabSurface } from '../../../components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from './focus-terminal-tab-surface'
 import {
   ORCA_BROWSER_FOCUS_REQUEST_EVENT,
   queueBrowserFocusRequest,
@@ -27,8 +27,9 @@ export function useModalReturnFocus(
     /**
      * Return to the opening element while it exists; store state cannot see floating panels or chat tabs.
      * `if-takes-typing` does so only for a text field.
+     * `only` never guesses another editor when the opening element is gone.
      */
-    preferCapturedElement?: boolean | 'if-takes-typing'
+    preferCapturedElement?: boolean | 'if-takes-typing' | 'only'
   } = {}
 ): {
   captureReturnFocus: () => void
@@ -187,10 +188,16 @@ export function useModalReturnFocus(
         cancelFrames()
         focusTerminalTabSurface(action.tabId, action.leafId)
       } else if (action.kind === 'editor') {
-        focusEditorSurface()
+        if (preferCapturedElement !== 'only') {
+          focusEditorSurface()
+        }
       } else if (action.kind === 'simulator') {
         focusSimulatorSurface()
-      } else if (action.kind === 'surface' && preferCapturedElement !== true) {
+      } else if (
+        action.kind === 'surface' &&
+        preferCapturedElement !== true &&
+        preferCapturedElement !== 'only'
+      ) {
         focusFallbackSurface()
       }
       capturedElementRef.current = null

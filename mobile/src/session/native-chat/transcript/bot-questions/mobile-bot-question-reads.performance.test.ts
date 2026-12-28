@@ -2,8 +2,8 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, it, vi } from 'vitest'
-import type { BotItemShowRead } from '../../../../../../src/shared/bots/bot-item-schema'
-import type { BotItem, BotItemEvent } from '../../../../../../src/shared/bots/bot-items'
+import type { BotItemShowRead } from '../../../../../../src/shared/bots/items/bot-item-schema'
+import type { BotItem, BotItemEvent } from '../../../../../../src/shared/bots/items/bot-items'
 import {
   countIo,
   expectIoAtScale

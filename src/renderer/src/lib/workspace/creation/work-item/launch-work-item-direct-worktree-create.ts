@@ -1,6 +1,10 @@
 import { pickApprovedSetupHashes } from '../../../../../../shared/worktree/creation/approved-setup-hashes'
+import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { GitHubPrStartPoint } from '../../../../../../shared/worktree/types'
+import type {
+  GitHubPrStartPoint,
+  GitLabMrStartPoint
+} from '../../../../../../shared/worktree/types'
 import type { WorkspaceSource } from '../../../../../../shared/workspace/creation/workspace-source'
 import type { SetupDecision } from '../../../../../../shared/worktree/create-types'
 import type { AppState } from '@/store/types'
@@ -19,10 +23,11 @@ export function createDirectWorkItemWorktree(args: {
   readonly item: LaunchableWorkItem
   readonly itemType: LaunchableWorkItem['type']
   readonly itemNumber: number | null
-  readonly prStart?: GitHubPrStartPoint
+  readonly reviewStart?: GitHubPrStartPoint | GitLabMrStartPoint
   readonly executionHostId?: ExecutionHostId
+  readonly agent: TuiAgent | null
 }) {
-  const { store, item, itemType, itemNumber, prStart } = args
+  const { store, item, itemType, itemNumber, reviewStart } = args
   return store.createWorktree({
     repoId: args.repoId,
     name: args.workspaceName,
@@ -32,16 +37,17 @@ export function createDirectWorkItemWorktree(args: {
     displayName: args.displayName,
     linkedIssue: itemType === 'issue' && itemNumber ? itemNumber : undefined,
     linkedPR: itemType === 'pr' && itemNumber ? itemNumber : undefined,
-    pushTarget: prStart?.pushTarget,
+    pushTarget: reviewStart?.pushTarget,
     linkedLinearIssue: item.linearIdentifier,
-    branchNameOverride: prStart?.branchNameOverride,
+    branchNameOverride: reviewStart?.branchNameOverride,
     linkedGitLabMR: itemType === 'mr' && itemNumber ? itemNumber : undefined,
     linkedGitLabIssue: gitLabIssueNumber({ ...item, type: itemType, number: itemNumber }),
     linkedLinearIssueWorkspaceId: item.linearWorkspaceId,
     linkedLinearIssueOrganizationUrlKey: item.linearOrganizationUrlKey,
-    compareBaseRef: prStart?.compareBaseRef,
+    compareBaseRef: reviewStart?.compareBaseRef,
     options: {
       executionHostId: args.executionHostId,
+      ...(args.agent ? { agentStartedLater: args.agent } : {}),
       ...pickApprovedSetupHashes(args.confirmedSetup)
     }
   })

@@ -3,7 +3,7 @@ import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } fr
 import { isSafeDescendCandidate } from '../../pty/scrollback/overlay-mirror'
 import type { OpenCodeOverlayManifest } from './opencode-overlay-manifest'
 import { sourceOverlayDirName } from './overlay-dir-names'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type SourceDirectoryPresence = 'present' | 'absent' | 'unverifiable'
 

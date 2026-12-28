@@ -1,6 +1,10 @@
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../../folder-workspaces/folder-workspace-host-id'
 import type { WorkspaceStatusDefinition } from '../../worktree/types'
 import {
@@ -22,10 +26,26 @@ export function getRenderableFolderWorkspaces(
   folderWorkspaces: readonly FolderWorkspace[],
   projectGroups: readonly ProjectGroup[]
 ): RenderableFolderWorkspace[] {
-  const projectGroupsById = new Map(projectGroups.map((group) => [group.id, group]))
+  const projectGroupsById = new Map<string, ProjectGroup>()
+  const runtimeGroupsByHostAndId = new Map<string, ProjectGroup>()
+  for (const group of projectGroups) {
+    const hostId = getRepoExecutionHostId(group)
+    if (parseExecutionHostId(hostId)?.kind === 'runtime') {
+      runtimeGroupsByHostAndId.set(`${hostId}\0${group.id}`, group)
+      if (!projectGroupsById.has(group.id)) {
+        projectGroupsById.set(group.id, group)
+      }
+    } else {
+      projectGroupsById.set(group.id, group)
+    }
+  }
   const renderable: RenderableFolderWorkspace[] = []
   for (const folderWorkspace of folderWorkspaces) {
-    const projectGroup = projectGroupsById.get(folderWorkspace.projectGroupId)
+    const folderHost = parseExecutionHostId(folderWorkspace.executionHostId)
+    const projectGroup =
+      folderHost?.kind === 'runtime'
+        ? runtimeGroupsByHostAndId.get(`${folderHost.id}\0${folderWorkspace.projectGroupId}`)
+        : projectGroupsById.get(folderWorkspace.projectGroupId)
     // A group filtered out for host visibility legitimately hides its workspaces.
     if (!projectGroup) {
       continue

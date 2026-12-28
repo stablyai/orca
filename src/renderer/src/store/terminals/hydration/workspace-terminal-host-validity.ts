@@ -144,15 +144,24 @@ export function resolveHydratedActiveWorkspace(params: {
   } = params
   const claimed = currentWindowWorkspaceRef()
   // A shared agent's Home restores on its live share's host, healing a save from an ended share.
-  const resolveSessionHostId = (worktreeId: string | null): ExecutionHostId | null =>
-    worktreeId
-      ? (agentHomeHostId(worktreeId, {
-          current: sessionExecutionHostId,
-          rows: hostValidity.hydratedFolderWorkspaces
-        }) ??
-        sessionExecutionHostId ??
-        null)
+  const resolveSessionHostId = (worktreeId: string | null): ExecutionHostId | null => {
+    if (!worktreeId) {
+      return null
+    }
+    const host =
+      agentHomeHostId(worktreeId, {
+        current: sessionExecutionHostId,
+        rows: hostValidity.hydratedFolderWorkspaces
+      }) ?? sessionExecutionHostId
+    if (host) {
+      return host
+    }
+    const scope = parseWorkspaceKey(worktreeId)
+    return scope?.type === 'folder' &&
+      !hostValidity.hydratedFolderWorkspaces.some((w) => w.id === scope.folderWorkspaceId)
+      ? (hostValidity.runtimeHostIdByWorkspaceSessionKey?.[worktreeId] ?? null)
       : null
+  }
 
   if (isTabWindow()) {
     // Keep tab windows tied to their group claim; never inherit main's active workspace.

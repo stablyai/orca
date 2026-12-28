@@ -50,7 +50,7 @@ export type WindowLayoutCommand =
       /** A pane the window already split under its own id. */
       newLeafId?: string
     }
-  | { type: 'closePane'; tabId: string; leafId: string }
+  | { type: 'closePane'; tabId: string; leafId: string; equalize?: boolean }
   | { type: 'renamePane'; tabId: string; leafId: string; title: string | null }
   | { type: 'equalizePanes'; tabId: string }
   | { type: 'movePane'; tabId: string; leafId: string; targetLeafId: string; side: PaneSide }
@@ -229,7 +229,7 @@ export function sendLayoutApply(
   const tabHold = tabHolds.length > 0 ? holdDrawnTabs(tabHolds) : null
   const { replied, release } = releaseLayoutApplyHolds(command.type, [hold, tabHold])
   const target: RuntimeClientTarget = server
-    ? server.viaDesktopMain
+    ? server.desktopMainWorkspace
       ? { kind: 'local' }
       : { kind: 'environment', environmentId: server.route.environmentId }
     : { kind: 'local' }
@@ -261,7 +261,7 @@ export function sendLayoutApply(
   }
   callLayoutApply(
     target,
-    worktreeId,
+    server?.desktopMainWorkspace ?? worktreeId,
     server?.command ?? translateLocalGroupRatios(worktreeId, command),
     answer,
     () => {
@@ -324,10 +324,11 @@ const keepWindowCopy = (): void => {}
 export function recordLayoutApply(
   state: Parameters<typeof sendLayoutApply>[0],
   worktreeId: string,
-  command: WindowLayoutCommand
+  command: WindowLayoutCommand,
+  apply: LayoutApplyHandlers['apply'] = keepWindowCopy
 ): void {
   sendLayoutApply(state, worktreeId, command, {
-    apply: keepWindowCopy,
+    apply,
     asToday: keepWindowCopy,
     drawn: true
   })

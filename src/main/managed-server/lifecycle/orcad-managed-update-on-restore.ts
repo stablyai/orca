@@ -1,15 +1,20 @@
 // Restored tunnels bypass SSH connect; perform its update check once per server/session in the background.
-import type {
-  SshManagedServerUpdateNote,
-  SshTarget
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshManagedServerUpdateNote, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import {
   checkManagedServerUpdate,
   type ManagedServerUpdateDeps
 } from '../../ssh/host-server/managed-server-update-check'
+import {
+  recheckFencedManagedServer,
+  scheduleManagedServerFenceRecheck
+} from '../../ssh/host-server/managed-server-fence-recheck'
+import type { OrcadManagedServing } from './orcad-managed-serving'
 
 export type ManagedOrcadRestoreUpdateDeps = ManagedServerUpdateDeps & {
   target: (environmentId: string) => SshTarget | null
+  ensureServing: (environmentId: string) => Promise<OrcadManagedServing>
+  /** False once the host disconnected or another server took its place. */
+  stillConnected: (target: SshTarget, environmentId: string) => boolean
   publish: (
     target: SshTarget,
     environmentId: string,
@@ -43,7 +48,21 @@ export function updateManagedOrcadOnRestore(
   return checkManagedServerUpdate(target, environmentId, deps, () =>
     deps.publish(target, environmentId, 'updating')
   ).then(
-    ({ note }) => deps.publish(target, environmentId, 'settled', note),
+    ({ note, fenceBusy, interrupted }) => {
+      deps.publish(target, environmentId, 'settled', note)
+      if (fenceBusy || interrupted) {
+        scheduleManagedServerFenceRecheck(target.id, {
+          stillCurrent: () => deps.stillConnected(target, environmentId),
+          recheck: () => recheckFencedManagedServer(target, environmentId, deps),
+          publish: ({ update, serving }) => {
+            // The next call reports a server that stopped.
+            if (!serving) {
+              deps.publish(target, environmentId, 'settled', update)
+            }
+          }
+        })
+      }
+    },
     (error: unknown) => {
       console.warn('[ssh] Update check on tunnel restore failed:', error)
     }

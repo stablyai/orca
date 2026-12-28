@@ -24,6 +24,8 @@ const SOURCE_LABELS = {
   github: 'github',
   slack: 'slack',
   linear: 'linear',
+  lark: 'lark',
+  telegram: 'telegram',
   webhook: 'webhook',
   gmail: 'gmail',
   calendar: 'calendar'
@@ -91,11 +93,6 @@ function eventWord(event: AutomationRunMessageEvent, say: SayAutomationRun): str
   return event.replayed ? lowerFirst(word) : word
 }
 
-/** "#41812" from "stablyai/orca#41812"; any other place as it is. */
-function shortPlace(place: string): string {
-  return /#\d+$/.exec(place)?.[0] ?? place
-}
-
 function eventPhrase(
   event: AutomationRunMessageEvent,
   where: string | undefined,
@@ -106,7 +103,7 @@ function eventPhrase(
   if (event.source === 'webhook' || !where) {
     return what
   }
-  if (event.source === 'slack') {
+  if (event.source === 'slack' || event.source === 'lark' || event.source === 'telegram') {
     return say('whatIn', { what, where })
   }
   return say(joined === 'facts' || DONE_ON.has(whatKey(event)) ? 'whatOn' : 'whatAt', {
@@ -117,7 +114,11 @@ function eventPhrase(
 
 // Acronyms ("CI", "PR") and words next to a caseless script ("Issue 作成") keep their capitals.
 export function lowerFirst(text: string): string {
-  return /^\p{Lu}{2}|\p{Lo}/u.test(text) ? text : text.charAt(0).toLocaleLowerCase() + text.slice(1)
+  if (/^\p{Lu}{2}|\p{Lo}/u.test(text)) {
+    return text
+  }
+  // 'İ'.toLowerCase() leaves a stray combining dot.
+  return (text.startsWith('İ') ? 'i' : text.charAt(0).toLowerCase()) + text.slice(1)
 }
 
 // A run later than its spread and one tick (the computer slept) says when it was due.
@@ -137,34 +138,6 @@ export type AutomationRunWording = {
   say: SayAutomationRun
   formatTime: (at: number) => string
   schedule: string
-}
-
-/** Why it ran, in a few words; its own slot, so it survives when the name truncates. */
-export function automationRunReason(
-  run: AutomationRunMessage,
-  state: AutomationRunRowState,
-  ranAt: number | null,
-  { say, formatTime, schedule }: AutomationRunWording
-): string {
-  if (state === 'not-started') {
-    return say('couldNotStart')
-  }
-  if (state === 'queued') {
-    return say('queued')
-  }
-  if (run.wait?.kind === 'deadline') {
-    return say('deadlineReached')
-  }
-  if (run.event) {
-    const phrase = eventPhrase(
-      run.event,
-      run.event.place && shortPlace(run.event.place),
-      say,
-      'reason'
-    )
-    return run.event.replayed ? say('reused', { what: phrase }) : phrase
-  }
-  return ranLate(run, ranAt) ? say('due', { time: formatTime(run.scheduledFor) }) : schedule
 }
 
 /** Orca's own line about what happened, where and when. */

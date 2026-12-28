@@ -21,7 +21,7 @@ import {
 import {
   isSettledWrite,
   type WriteSettlement
-} from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 const DEFAULT_POINTER_ENTER_DELAY_MS = 500
 
@@ -84,8 +84,11 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
   flight.stagedMessageIds = args.messages.map((message) => message.id)
   try {
     if (
-      !db.stageMailboxPointerEnter(flight.stagedMessageIds, reservationTarget) ||
-      !db.markMailboxPointerWriteAttempted(flight.stagedMessageIds, reservationTarget)
+      !db.mailboxPointers.stageMailboxPointerEnter(flight.stagedMessageIds, reservationTarget) ||
+      !db.mailboxPointers.markMailboxPointerWriteAttempted(
+        flight.stagedMessageIds,
+        reservationTarget
+      )
     ) {
       args.settle(ptyId, flight)
       // A reservation conflict must still drain parks left by earlier flights.
@@ -159,7 +162,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
     }
     const db = args.deps.getDb()
     if (settlement.outcome === 'refused') {
-      db?.markAsUndelivered(flight.stagedMessageIds)
+      db?.inbox.markAsUndelivered(flight.stagedMessageIds)
       if (args.state.clearWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)) {
         // A delivery parked behind this watermark has to drain now that it is gone.
         args.redrive(args.mailboxHandle)
@@ -186,6 +189,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           verifyDeferredPointerInComposer: args.deps.verifyDeferredPointerInComposer,
           armDeliveryRecheck: args.deps.armDeliveryRecheck,
           writePty: args.deps.writePty,
+          readSubmitInput: args.deps.readSubmitInput,
           armSubmitCheck: args.deps.armSubmitCheck,
           reportHeldNotice: args.deps.reportHeldNotice,
           settle: args.settle,

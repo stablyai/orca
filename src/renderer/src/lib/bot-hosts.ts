@@ -6,7 +6,7 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { RpcMethodName } from '../../../shared/rpc-contract/rpc-params-catalog.generated'
-import { botHostKey } from '../../../shared/bots/bot-host-key'
+import { botHostKey } from '../../../shared/bots/hosts/bot-host-key'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { readLiveBotHostIds } from './bot-catalog-snapshot'

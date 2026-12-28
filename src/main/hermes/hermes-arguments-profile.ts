@@ -1,19 +1,19 @@
 // The profile a Hermes agent's Arguments select (`-p`/`--profile`), which its terminal runs, so
 // Orca's chats and its plugin follow it too.
 import { join } from 'node:path'
-import { parseHermesProfileFlag } from '../../shared/agent-launch/startup/hermes-profile'
-import { hermesProfileIsLive } from '../../shared/hermes/hermes-active-profile-home'
+import { parseHermesProfileFlag } from '#shared/agent-launch/startup/hermes-profile'
+import { hermesProfileIsLive } from '#shared/hermes/hermes-active-profile-home'
 import {
   resolveTuiAgentLaunchEnv,
   type AgentLaunchProfileSettings
-} from '../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
+} from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import { structuredAgentConfiguredArgs } from '../native-chat/agent-launch/structured-agent-configured-args'
 import {
   isAgentStatusHooksEnabledForAgent,
   type AgentStatusHooksSettings
-} from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Resolves repeat on every chat start and catalog read; one line per problem is enough.
 const warned = new Set<string>()

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { escapeRegex } from '../../../../../shared/text/regex-escaping'
 import {
   buildRelativeImportCandidates,
   extractImportSpecifierAtColumn,
@@ -11,7 +12,9 @@ import {
   resolveSymbolDefinitions,
   type DefinitionSearchHost
 } from './symbol-definition-resolver'
+import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
 import { findDefinitionsInText } from './tree-sitter-runtime'
+import { searchWorkspaceSymbols } from './workspace-symbol-resolver'
 
 const LANGUAGE_FIXTURES: Record<
   TreeSitterGrammarId,
@@ -199,6 +202,22 @@ describe('import-path-resolver', () => {
     const longComment = `// ${'import '.repeat(5000)}`
     expect(extractImportSpecifierAtColumn(longComment, 100, 'ecmascript')).toBeNull()
   })
+
+  it('reads `type` as a name unless it modifies another name', () => {
+    const cases = [
+      ['{ type }', 'type', 'type'],
+      ['{ type\n  as t }', 't', 'type'],
+      ['{ type as as t }', 't', 'as'],
+      ['{ type Foo as Bar }', 'Bar', 'Foo']
+    ]
+    for (const [clause, localName, importedName] of cases) {
+      const source = `import ${clause} from './schema'`
+      expect(findLocalSymbolImport(source, localName, 'ecmascript'), clause).toEqual({
+        specifier: './schema',
+        importedName
+      })
+    }
+  })
 })
 
 describe('destructured bindings, default imports, shadowing, and cache safety', () => {
@@ -334,4 +353,241 @@ describe('concurrency, cancellation, and size bounds', () => {
     const hits = await resolveSymbolDefinitions(baseReq, host)
     expect(hits.map((h) => h.relativePath)).toEqual(['src/good.ts'])
   })
+})
+
+it('finds a declaration when the uses of its name alone fill the search cap', async () => {
+  const uses = 'shop.Save(); Order.find; list.save!; $el(1);\n'.repeat(400)
+  const files: Record<string, string> = {
+    '/repo/a.cs': uses,
+    '/repo/a.js': uses,
+    '/repo/a.rb': uses,
+    '/repo/a.ts': `class Lane {\n  isDisposed(): boolean {\n  }\n}\n${'lane.isDisposed()\n'.repeat(400)}`,
+    '/repo/z.cs': 'class Shop\n{\n  public async Task<int> Save(int id)\n  {\n  }\n}\n',
+    '/repo/z.js': 'export const $el = 1\n',
+    '/repo/z.rb': 'class Shop::Order\n  def self.find(id) = id\n  def save! = 1\nend\n',
+    '/repo/z.ts': 'export const isDisposed = false\n'
+  }
+  for (let index = 0; index < 20; index++) {
+    files[`/repo/longer-${index}.ts`] = `export function indexForKey${index}(): void {}\n`
+  }
+  files['/repo/nested.ts'] =
+    'function build() {\n  const indexFor = (a: string) => {\n    return a\n  }\n}\n'
+  for (let index = 0; index < 20; index++) {
+    files[`/repo/page-${index}.tsx`] = 'export default withAuth(Page)\n'
+    files[`/repo/spec-${index}.rb`] = 'travel_to(date) { go }\n'
+    files[`/repo/job-${index}.py`] = 'async with open_db() as db:\n    pass\n'
+    files[`/repo/cart-${index}.cc`] = 'void add() {\n  const Basket basket;\n}\n'
+    files[`/repo/local-${index}.ts`] = 'function run() {\n  let indexFor: Index\n}\n'
+    files[`/repo/use-${index}.rs`] = 'fn f() {\n    let x = Frame::MAX_LEN;\n}\n'
+  }
+  files['/repo/with-auth.tsx'] = 'export function withAuth(page: Page) {}\n'
+  files['/repo/time.rb'] = 'def travel_to(date)\nend\n'
+  files['/repo/store.py'] = 'def open_db():\n    pass\n'
+  files['/repo/shop.h'] = 'class Basket {\n};\n'
+  files['/repo/z.rs'] = 'impl Frame {\n    const MAX_LEN: usize = 3;\n}\n'
+  const host: DefinitionSearchHost = {
+    searchFiles: async ({ query, useRegex, caseSensitive, maxResults = 0 }) => {
+      const pattern = new RegExp(useRegex ? query : escapeRegex(query), caseSensitive ? '' : 'i')
+      const lines = Object.entries(files).flatMap(([filePath, text]) =>
+        text.split('\n').map((lineContent, index) => ({ filePath, lineContent, line: index + 1 }))
+      )
+      const hits = lines.filter((line) => pattern.test(line.lineContent)).slice(0, maxResults)
+      return {
+        files: Object.keys(files).flatMap((filePath) => {
+          const matches = hits
+            .filter((hit) => hit.filePath === filePath)
+            .map(({ line, lineContent }) => ({ line, lineContent, column: 1, matchLength: 1 }))
+          return matches.length > 0
+            ? [{ filePath, relativePath: filePath.slice('/repo/'.length), matches }]
+            : []
+        }),
+        totalMatches: hits.length,
+        truncated: hits.length === maxResults
+      }
+    },
+    readFile: async (filePath) => ({ content: files[filePath] }),
+    pathsExist: async (paths) => paths.map(() => false)
+  }
+
+  const declarations: [string, string, number][] = [
+    ['Save', 'z.cs', 3],
+    ['Order', 'z.rb', 1],
+    ['find', 'z.rb', 2],
+    ['save!', 'z.rb', 3],
+    ['$el', 'z.js', 1],
+    // The uses include the declaration itself, and z.ts declares the same name.
+    ['isDisposed', 'a.ts', 2]
+  ]
+  for (const [symbolName, relativePath, line] of declarations) {
+    const [symbol] = await searchWorkspaceSymbols(
+      { worktreePath: '/repo', query: symbolName },
+      host
+    )
+    expect(symbol).toMatchObject({ name: symbolName, relativePath, line })
+
+    const caller = `caller${relativePath.slice(1)}`
+    const definitions = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: `/repo/${caller}`,
+        relativePath: caller,
+        languageId: '',
+        sourceText: '',
+        lineText: '',
+        lineNumber: 1,
+        column: 1,
+        symbolName
+      },
+      host
+    )
+    expect(definitions).toMatchObject([{ relativePath, line }])
+  }
+
+  // Below the cap, but more files match each name than are parsed.
+  const belowCap: [string, string, number][] = [
+    ['indexFor', 'nested.ts', 2],
+    ['withAuth', 'with-auth.tsx', 1],
+    ['travel_to', 'time.rb', 1],
+    ['open_db', 'store.py', 1],
+    ['Basket', 'shop.h', 1],
+    ['MAX_LEN', 'z.rs', 2]
+  ]
+  for (const [query, relativePath, line] of belowCap) {
+    const [symbol] = await searchWorkspaceSymbols({ worktreePath: '/repo', query }, host)
+    expect(symbol).toMatchObject({ name: query, relativePath, line })
+  }
+})
+
+it('resolves a Go package qualifier through imports and scope instead of the caller package', async () => {
+  const caller = `package api
+import "errors"
+import (
+	st "shop/store"
+	"shop/store"
+	"shop/yaml/v3"
+	"shop/go-weird/v9"
+	. "shop/dot"
+	_ "shop/blank"
+)
+type box struct{}
+func (box) New() int { return 1 }
+func a() { _ = store.New() }
+func b() { _ = st.New() }
+func c() { _ = yaml.New() }
+func d() { _ = weird.New() }
+func e() { _ = errors.New("x") }
+func f() { store := store.New(); _ = store }
+func g(store box) { _ = store.New() }
+func h() { store := box{}; _ = store.New() }
+func i() { for _, store := range []box{} { _ = store.New() } }
+func j() { _ = logger.New() }
+func k(b box) { _ = b.New() }
+func l() { _ = New() }
+func m(store box, n store.New) {}
+`
+  const files: Record<string, string> = {
+    '/repo/api/caller.go': caller,
+    '/repo/api/logger.go': 'package api\nvar logger box\n',
+    '/repo/api/server.go': 'package api\nfunc New() int { return 2 }\n',
+    '/repo/api/globals.go': 'package api\nvar spare lamp\nfunc (lamp) weird() {}\n',
+    // The import path does not spell `misc`, so nothing here says whether `spare` is a package.
+    '/repo/api/odd.go':
+      'package api\nimport "shop/odd"\ntype lamp struct{}\nfunc (lamp) New() int { return 7 }\nvar _ = misc.Value\nvar _ = spare.New()\n',
+    '/repo/go-weird/v9/weird.go': 'package weird\nfunc New() int { return 3 }\n',
+    '/repo/store/store.go': 'package store\n// New opens it.\nfunc New() int { return 4 }\n',
+    '/repo/store/store_test.go':
+      'package store_test\nimport "shop/store"\nfunc New() int { return 5 }\nvar _ = store.New()\n',
+    '/repo/yaml/v3/yaml.go': 'package yaml\nfunc New() int { return 6 }\n',
+    '/repo/cb/cb.go':
+      'package cb\n// extern int New();\nimport "C"\n//export New\nfunc New() int { return 8 }\nvar _ = C.New()\n',
+    // `shop/cache` may be the module root or a nested folder, so both stay on offer.
+    '/repo/cmd/main.go': 'package main\nimport "shop/cache"\nvar _ = cache.New()\n',
+    // `v2` is a sibling's variable; `v1` is only a method and a local there, so it is the import.
+    '/repo/ver/caller.go':
+      'package ver\nimport (\n\t"shop/disk/v2"\n\t"shop/core/v1"\n)\nvar _ = v2.New()\nvar _ = v1.New()\n',
+    '/repo/ver/disk.go':
+      'package ver\ntype box struct{}\nvar v2 box\nfunc (box) New() int { return 12 }\nfunc (box) v1() { var v1 box; _ = v1 }\n',
+    '/repo/disk/v2/disk.go': 'package disk\nfunc New() int { return 13 }\n',
+    '/repo/core/v1/core.go': 'package v1\n\nfunc New() int { return 14 }\n',
+    '/repo/cache.go': 'package cache\nfunc New() int { return 10 }\n',
+    '/repo/internal/cache/cache.go': 'package cache\n\nfunc New() int { return 11 }\n',
+    // More packages near the caller than the resolver reads.
+    ...Object.fromEntries(
+      Array.from({ length: 30 }, (_, i) => [
+        `/repo/api/p${i}/p.go`,
+        `package p${i}\nfunc New() int { return 9 }\n`
+      ])
+    )
+  }
+  const host: DefinitionSearchHost = {
+    searchFiles: async ({ query }) => {
+      const hits = Object.keys(files).filter((filePath) => files[filePath].includes(query))
+      return {
+        files: hits.map((filePath) => ({
+          filePath,
+          relativePath: filePath.slice('/repo/'.length),
+          matches: []
+        })),
+        totalMatches: hits.length,
+        truncated: false
+      }
+    },
+    readFile: async (filePath) => ({ content: files[filePath] }),
+    pathsExist: async (paths) => paths.map((path) => path in files),
+    listDir: async (dirPath) =>
+      Object.keys(files)
+        .filter((path) => path.slice(0, path.lastIndexOf('/')) === dirPath)
+        .map((path) => ({ name: path.slice(path.lastIndexOf('/') + 1), isDirectory: false }))
+  }
+  const requestNewOnLine = (relativePath: string, lineNumber: number) => {
+    const sourceText = files[`/repo/${relativePath}`]
+    const lineText = sourceText.split('\n')[lineNumber - 1]
+    return {
+      worktreePath: '/repo',
+      filePath: `/repo/${relativePath}`,
+      relativePath,
+      languageId: 'go',
+      sourceText,
+      lineText,
+      lineNumber,
+      column: lineText.lastIndexOf('New') + 1,
+      symbolName: 'New'
+    }
+  }
+
+  const expected: [string, number, string[]][] = [
+    ['api/caller.go', 13, ['store/store.go:3']],
+    ['api/caller.go', 14, ['store/store.go:3']],
+    ['api/caller.go', 15, ['yaml/v3/yaml.go:2']],
+    ['api/caller.go', 16, ['go-weird/v9/weird.go:2']],
+    ['api/caller.go', 17, []],
+    ['api/caller.go', 18, ['store/store.go:3']],
+    ['api/caller.go', 25, ['store/store.go:3']],
+    ['store/store_test.go', 4, ['store/store.go:3']],
+    ['cmd/main.go', 3, ['internal/cache/cache.go:3', 'cache.go:2']],
+    ['ver/caller.go', 6, ['ver/disk.go:4']],
+    ['ver/caller.go', 7, ['core/v1/core.go:3']],
+    // cgo's `C` also reaches the caller's own exported functions.
+    ['cb/cb.go', 6, ['cb/cb.go:5']],
+    // Values, including ones that shadow the import, keep the caller's own method.
+    ['api/caller.go', 19, ['api/caller.go:12']],
+    ['api/caller.go', 20, ['api/caller.go:12']],
+    ['api/caller.go', 21, ['api/caller.go:12']],
+    ['api/caller.go', 22, ['api/caller.go:12']],
+    ['api/caller.go', 23, ['api/caller.go:12']],
+    ['api/caller.go', 24, ['api/caller.go:12']],
+    ['api/odd.go', 6, ['api/odd.go:4']]
+  ]
+  const actual: typeof expected = []
+  for (const [relativePath, line] of expected) {
+    const targets = await resolveSymbolDefinitions(requestNewOnLine(relativePath, line), host)
+    actual.push([relativePath, line, targets.map((t) => `${t.relativePath}:${t.line}`)])
+  }
+  expect(actual).toEqual(expected)
+
+  const hoverNewOnLine = (relativePath: string, line: number) =>
+    resolveSymbolHoverPreview(requestNewOnLine(relativePath, line), host, () => 'go')
+  expect(await hoverNewOnLine('api/caller.go', 13)).toBeNull()
+  expect((await hoverNewOnLine('api/caller.go', 19))?.locationLabel).toBe('api/caller.go:12')
+  expect((await hoverNewOnLine('api/odd.go', 6))?.locationLabel).toBe('api/odd.go:4')
 })

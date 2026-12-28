@@ -25,9 +25,23 @@ function usesGlobalVirtualStore({ env = process.env } = {}) {
   return env[GLOBAL_VIRTUAL_STORE_ENV] !== '0'
 }
 
+const VENDORED_XTERM = 'src/packages/xterm/addons/*'
+
+/** pnpm ignores a patch for a workspace package. Mobile still patches xterm's npm build. */
+function assertNoVendoredXtermPatch({ patchedDependencies, workspacePackagePatterns }) {
+  const patched = Object.keys(patchedDependencies ?? {}).filter((key) => key.startsWith('@xterm/'))
+  if (patched.length > 0 && workspacePackagePatterns?.includes(VENDORED_XTERM)) {
+    throw new Error(
+      `Remove the pnpm patch for ${patched.join(', ')}. ` +
+        'Orca builds xterm from src/packages/xterm: edit the source there instead.'
+    )
+  }
+}
+
 module.exports = {
   hooks: {
     updateConfig(config) {
+      assertNoVendoredXtermPatch(config)
       // Why here and not pnpm-workspace.yaml: pnpm exec derives NODE_PATH from the file setting,
       // which put the root node_modules on every CI child's NODE_PATH even with the store off.
       config.enableGlobalVirtualStore = usesGlobalVirtualStore()

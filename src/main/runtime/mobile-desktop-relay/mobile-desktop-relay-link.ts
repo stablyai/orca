@@ -18,6 +18,7 @@ import { PendingRelayedGenerationRegistry } from './relay-generation-cancellatio
 import { RelayedPhoneReplies } from './relayed-phone-frames'
 import { phoneWakeFor } from '../../wsl/host-lifecycle/wsl-host-phone-reach'
 import { RELAYED_WSL_WAKE_BUDGET_MS } from '../../../shared/remote-runtime/relay/relayed-wsl-wake-budget'
+import { relayRefusalCode } from './relayed-access-refusal'
 
 export type OpenedRelayLink = {
   socket: RemoteRuntimePassthroughSocket
@@ -87,13 +88,13 @@ export class RelayLink {
   }
 
   endRequests(error: RemoteRuntimeClientError | null): void {
-    for (const [id, { redemption }] of this.replies.takeOpenRequests()) {
+    for (const [id, { redemption, method }] of this.replies.takeOpenRequests()) {
       if (!error) {
         continue
       }
       const reply = () => {
         const target = redemption?.forwarded === false ? this.environmentId : undefined
-        this.phone.reply(failure(id, error.code, error.message, target))
+        this.phone.reply(failure(id, relayRefusalCode(error, method), error.message, target))
       }
       // Queue overflow can close the link inside send. Wait for its admission verdict.
       if (redemption?.forwarded === false) {

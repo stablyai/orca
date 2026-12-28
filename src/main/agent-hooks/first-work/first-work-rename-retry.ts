@@ -33,6 +33,7 @@ import {
   type NativeFirstMessageReads
 } from './first-work-native-first-message'
 import {
+  lastFirstWorkAgent,
   runningFirstWorkAttempt,
   startFirstWorkAttempt,
   type FirstWorkAttempt
@@ -48,6 +49,8 @@ export type FirstWorkRetryDeps = FirstWorkBranchRenameDeps & {
   /** When this workspace incarnation was created; messages before it never qualify. */
   getWorkspaceCreatedAt: (worktreeId: string) => number | undefined
   getBaseRef: (worktreeId: string) => string | undefined
+  /** Names the workspace's agent after a restart, when no attempt is remembered. */
+  getCreatedWithAgent: (worktreeId: string) => string | undefined
   nativeReads: (worktreeId: string) => NativeFirstMessageReads
   runGit?: Parameters<typeof readBranchChangesForNaming>[0]['runGit']
 }
@@ -98,7 +101,8 @@ export async function retryFirstWorkRename(
             deps,
             attempt
           ),
-        deps
+        deps,
+        lastFirstWorkAgent(worktreeId, incarnation) ?? deps.getCreatedWithAgent(worktreeId)
       ).promise
   )
 }

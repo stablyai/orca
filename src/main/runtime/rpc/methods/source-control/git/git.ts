@@ -1,6 +1,6 @@
 import { GIT_STATUS_METHODS } from './git-status-methods'
 import { GIT_COMMIT_ACTION_METHODS } from './git-commit-action-methods'
-import { defineMethod } from '../../../core'
+import { defineMethod, notShared } from '../../../core'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { GIT_LOCAL_BASE_BRANCH_SYNC_METHODS } from './git-local-base-branch-sync-methods'
 import { GIT_COMMIT_MESSAGE_GENERATION_METHODS } from './git-commit-message-generation-methods'
@@ -36,23 +36,23 @@ export const GIT_METHODS = [
   ...GIT_LOCAL_BASE_BRANCH_SYNC_METHODS,
   defineMethod({
     name: 'git.checkIgnored',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitCheckIgnored,
     handler: async (params, { runtime }) =>
       runtime.checkRuntimeGitIgnoredPaths(params.worktree, params.paths)
   }),
   defineMethod({
     name: 'git.refs',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitRefs,
     handler: async (params, { runtime }) => runtime.getRuntimeGitRefs(params.worktree, params.query)
   }),
   defineMethod({
     name: 'git.history',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitHistory,
     handler: async (params, { runtime }) =>
       runtime.getRuntimeGitHistory(
@@ -71,15 +71,15 @@ export const GIT_METHODS = [
   }),
   defineMethod({
     name: 'git.mutationInFlight',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeSelector,
     handler: async (params, { runtime }) => runtime.getRuntimeGitMutationInFlight(params.worktree)
   }),
   defineGitUserActMethod({
     name: 'git.abortMerge',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitAbortOperation,
     handler: async (params, { runtime }) =>
       runtime.abortRuntimeGitMerge(params.worktree, {
@@ -88,15 +88,15 @@ export const GIT_METHODS = [
   }),
   defineGitUserActMethod({
     name: 'git.completeMerge',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeSelector,
     handler: async (params, { runtime }) => runtime.completeRuntimeGitMerge(params.worktree)
   }),
   defineGitUserActMethod({
     name: 'git.abortRebase',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitAbortOperation,
     handler: async (params, { runtime }) =>
       runtime.abortRuntimeGitRebase(params.worktree, {
@@ -105,8 +105,8 @@ export const GIT_METHODS = [
   }),
   defineMethod({
     name: 'git.continueRebase',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitContinueRebase,
     handler: async (params, { runtime }) => {
       const run = () =>
@@ -121,24 +121,24 @@ export const GIT_METHODS = [
   }),
   defineMethod({
     name: 'git.rebaseAutoStash',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeSelector,
     handler: async (params, { runtime }) => runtime.readRuntimeGitRebaseAutoStash(params.worktree)
   }),
   ...GIT_COMMIT_ACTION_METHODS,
   defineGitUserActMethod({
     name: 'git.checkout',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitCheckout,
     handler: async (params, { runtime }) =>
       runtime.checkoutRuntimeGitBranch(params.worktree, params.branch, params.detached)
   }),
   defineMethod({
     name: 'git.localBranches',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitLocalBranches,
     handler: async (params, { runtime }) =>
       runtime.listRuntimeGitLocalBranches(params.worktree, params.wakeWslDistro === true)
@@ -147,16 +147,16 @@ export const GIT_METHODS = [
   ...GIT_DIFF_METHODS,
   defineMethod({
     name: 'git.branchCompare',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitBranchCompare,
     handler: async (params, { runtime }) =>
       runtime.getRuntimeGitBranchCompare(params.worktree, params.baseRef, params.admissionTier)
   }),
   defineMethod({
     name: 'git.commitCompare',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitCommitCompare,
     handler: async (params, { runtime }) =>
       runtime.getRuntimeGitCommitCompare(
@@ -167,8 +167,8 @@ export const GIT_METHODS = [
   }),
   defineGitUserActMethod({
     name: 'git.fetch',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitTargetedRemote,
     handler: async (params, { runtime }) =>
       runtime.fetchRuntimeGit(params.worktree, params.pushTarget, params.forSync)
@@ -176,8 +176,8 @@ export const GIT_METHODS = [
   // Not a user act: safe-auto fork sync sends this on every catalog load.
   defineMethod({
     name: 'git.forkSync',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitForkSync,
     handler: async (params, { runtime }) =>
       runtime.syncRuntimeGitForkDefaultBranch(
@@ -188,16 +188,16 @@ export const GIT_METHODS = [
   }),
   defineGitUserActMethod({
     name: 'git.pull',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitTargetedRemote,
     handler: async (params, { runtime }) =>
       runtime.pullRuntimeGit(params.worktree, params.pushTarget, params.afterFetch)
   }),
   defineGitUserActMethod({
     name: 'git.fastForward',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitTargetedRemote,
     handler: async (params, { runtime }) =>
       params.pushTarget === undefined
@@ -206,16 +206,16 @@ export const GIT_METHODS = [
   }),
   defineGitUserActMethod({
     name: 'git.rebaseFromBase',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitRebaseFromBase,
     handler: async (params, { runtime }) =>
       runtime.rebaseRuntimeGitFromBase(params.worktree, params.baseRef)
   }),
   defineGitUserActMethod({
     name: 'git.push',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitPush,
     handler: async (params, { runtime }) =>
       runtime.pushRuntimeGit(
@@ -227,8 +227,8 @@ export const GIT_METHODS = [
   }),
   defineGitUserActMethod({
     name: 'git.commit',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitCommit,
     handler: (params, context) =>
       rememberClientWrite('git.commit', params.clientWriteId, context, () =>
@@ -238,56 +238,56 @@ export const GIT_METHODS = [
   ...GIT_COMMIT_MESSAGE_GENERATION_METHODS,
   defineGitUserActMethod({
     name: 'git.stage',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitFilePath,
     handler: async (params, { runtime }) =>
       runtime.stageRuntimeGitPath(params.worktree, params.filePath)
   }),
   defineGitUserActMethod({
     name: 'git.bulkStage',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitBulkStage,
     handler: async (params, { runtime }) =>
       runtime.bulkStageRuntimeGitPaths(params.worktree, params.filePaths, params.scope)
   }),
   defineGitUserActMethod({
     name: 'git.resolveConflict',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitResolveConflict,
     handler: async (params, { runtime }) =>
       runtime.resolveRuntimeGitConflict(params.worktree, params.filePath, params.resolution)
   }),
   defineGitUserActMethod({
     name: 'git.unstage',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitFilePath,
     handler: async (params, { runtime }) =>
       runtime.unstageRuntimeGitPath(params.worktree, params.filePath)
   }),
   defineGitUserActMethod({
     name: 'git.bulkUnstage',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitBulkPaths,
     handler: async (params, { runtime }) =>
       runtime.bulkUnstageRuntimeGitPaths(params.worktree, params.filePaths)
   }),
   defineGitUserActMethod({
     name: 'git.discard',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitFilePath,
     handler: async (params, { runtime }) =>
       runtime.discardRuntimeGitPath(params.worktree, params.filePath)
   }),
   defineGitUserActMethod({
     name: 'git.bulkDiscard',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitBulkDiscard,
     handler: async (params, { runtime }) =>
       runtime.bulkDiscardRuntimeGitPaths(params.worktree, params.filePaths, params.stagedPaths)

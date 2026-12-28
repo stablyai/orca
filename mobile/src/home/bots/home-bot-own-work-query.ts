@@ -1,10 +1,10 @@
-import type { BotOthersWork } from '../../../../src/shared/bots/bot-others-work'
-import type { BotRowLineChat } from '../../../../src/shared/bots/bot-row-line'
+import type { BotOthersWork } from '../../../../src/shared/bots/sharing/bot-others-work'
+import type { BotRowLineChat } from '../../../../src/shared/bots/sidebar/bot-row-line'
 import {
   botChangeConcerns,
   readBotChangeScope,
   type BotChangeInterest
-} from '../../../../src/shared/bots/bot-change-scope'
+} from '../../../../src/shared/bots/core/bot-change-scope'
 import { botOwnChatsRead } from '../../bots/core/host-bots-operations'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'

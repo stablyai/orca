@@ -6,7 +6,7 @@ import {
   withBotOfferAnswer,
   type BotOfferAnswer,
   type BotOfferAnswerUpdate
-} from '../../../../shared/bots/bot-offer-answers'
+} from '../../../../shared/bots/requests/bot-offer-answers'
 import { runtimeHostStatusFailure } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import {
   RuntimeConnectionChangedBeforeSendError,
@@ -89,7 +89,7 @@ vi.mock('@/lib/bot-hosts', () => ({
     return { sent: true }
   }
 }))
-vi.mock('../bots/bot-host-capability', () => ({ botHostTakes: () => true }))
+vi.mock('../bots/hosts/bot-host-capability', () => ({ botHostTakes: () => true }))
 vi.mock('sonner', () => ({
   toast: {
     error: (message: string) => {
