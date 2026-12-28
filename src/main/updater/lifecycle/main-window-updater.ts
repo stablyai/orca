@@ -48,7 +48,8 @@ export async function ensureAutoUpdaterConfigured(): Promise<void> {
 
 type UpdaterSetupHooks = {
   whenReady?: Promise<void>
-  onBeforeUpdateQuit?: UpdaterSetupOptions['onBeforeQuit']
+  createBackendCheck?: UpdaterSetupOptions['createBackendCheck']
+  onBeforeUpdateQuit?: () => void | Promise<void>
   onBeforeUpdateQuitFailure?: PreQuitCleanupFailureMode
   updateInstallMode?: UpdateInstallMode
   isServeMode?: boolean
@@ -69,9 +70,10 @@ function buildUpdaterSetupOptions(
   return {
     getMainWindow: mainWindow,
     getLastUpdateCheckAt: () => nativeSettings.getUI().lastUpdateCheckAt,
+    createBackendCheck: options?.createBackendCheck,
     onBeforeQuit: async () => {
       try {
-        return await options?.onBeforeUpdateQuit?.()
+        await options?.onBeforeUpdateQuit?.()
       } finally {
         await nativeSettings.requestCoreWrite({ kind: 'flush-pending' })
       }

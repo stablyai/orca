@@ -26,7 +26,7 @@ import type { UpdateFeed } from '../releases/update-feed'
 import { failServeUpdateHandoff, requestServeUpdateHandoff } from '../serve-update-handoff'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import type { InstallHandoff } from './install-handoff'
-import type { InstallPreparation, PreparedUpdate } from './install-preparation'
+import type { InstallBlockers, InstallPreparation } from './install-preparation'
 import { preflightMacInstall } from './mac-install-preflight'
 import type { QuitTimeInstall } from './quit-time-install'
 import type { RequiredTeamRestart } from './required-team-restart'
@@ -65,20 +65,13 @@ export class UpdateInstaller {
     handoff.clearRequestTimer()
 
     const pendingVersion = status.pendingInstallVersion()
-    let backend: PreparedUpdate | void
-    let preparingProfile = false
-    const canProceed = (): boolean => {
-      if (backend) {
-        preparingProfile = true
-        backend.assertConnected()
-        preparingProfile = false
-      }
+    const canProceed = (blockers?: InstallBlockers): boolean => {
       if (isCurrentTeamRestart && !isCurrentTeamRestart()) {
         preparation.cancelAutomaticInstall(pendingVersion)
         status.notifyWindow('updater:quitAndInstallAborted')
         return false
       }
-      return preparation.canProceed(pendingVersion, trigger, backend)
+      return preparation.canProceed(pendingVersion, trigger, blockers)
     }
     if (preparation.deferUnsupervisedServe('install', pendingVersion)) {
       return
@@ -113,8 +106,20 @@ export class UpdateInstaller {
     }
     check.stop()
     handoff.begin()
+    let preparingProfile = false
 
     try {
+      const backend = preparation.createBackendCheck?.()
+      if (backend) {
+        preparingProfile = true
+        backend.assertConnected()
+        const blockers = await backend.read()
+        backend.assertConnected()
+        if (!handoff.isInProgress || !canProceed(blockers)) {
+          return
+        }
+        preparingProfile = false
+      }
       status.send(
         { state: 'downloaded', version: pendingVersion, installing: true },
         { force: true }
@@ -135,10 +140,9 @@ export class UpdateInstaller {
         })
         span.addEvent('pre_quit_cleanup_start')
         preparingProfile = true
-        backend = await preparation.runBeforeQuitCleanup()
-        if (backend && !canProceed()) {
-          return
-        }
+        backend?.assertConnected()
+        await preparation.runBeforeQuitCleanup()
+        backend?.assertConnected()
         preparingProfile = false
         span.addEvent('pre_quit_cleanup_done')
         if (trigger !== 'manual' && !(await preparation.prepareRenderer(pendingVersion))) {
@@ -150,14 +154,19 @@ export class UpdateInstaller {
         await commitServeSupervisorPark(() => getMacUpdateRunningInstances())
         // Deferred staging begins inside the native install call below.
         await (quitTimeInstall.isMacStagingDeferred() ? prepareRestart() : null)
+        let blockers: InstallBlockers | undefined
+        if (backend && handoff.isInProgress) {
+          preparingProfile = true
+          backend.assertConnected()
+          blockers = await backend.read()
+          backend.assertConnected()
+          preparingProfile = false
+        }
         recordUpdaterLifecycle('quit_and_install_invoking_native', {
           version: pendingVersion || null
         })
         // Recovery may have cleared the handoff; never invoke installation afterward.
-        if (!handoff.isInProgress) {
-          return
-        }
-        if (!canProceed()) {
+        if (!handoff.isInProgress || !canProceed(blockers)) {
           return
         }
         if (

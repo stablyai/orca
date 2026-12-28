@@ -29,7 +29,7 @@ export function scheduleBackendUpdates(
         () => true
       ),
     onBeforeUpdateQuitFailure: 'abort',
-    onBeforeUpdateQuit: async () => {
+    createBackendCheck: () => {
       const { incarnation } = backend.getConnectionState()
       const assertConnected = (): void => {
         const current = backend.getConnectionState()
@@ -37,13 +37,12 @@ export function scheduleBackendUpdates(
           throw new Error(backendRoleMessages('runtime').disconnected)
         }
       }
-      assertConnected()
-      if (!(await backendCheckpoints.awaitPending()).ok) {
-        throw new Error('Backend did not confirm the saved window state.')
-      }
+      return { read: core.getUpdateBlockers, assertConnected }
+    },
+    onBeforeUpdateQuit: async () => {
+      // The result includes past failures, even for closed windows. This restart requires its own save.
+      await backendCheckpoints.awaitPending()
       await nativeUiWrites.prepareRestart()
-      const { runningWork, wslMove } = await core.getUpdateBlockers()
-      return { runningWork, wslMove, assertConnected }
     }
   })
 }

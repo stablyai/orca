@@ -16,14 +16,16 @@ import { prepareRendererForUpdate } from '../../window/renderer-relays/native-un
 import type { InstallHandoff } from './install-handoff'
 import type { RequiredTeamRestart } from './required-team-restart'
 
-export type PreparedUpdate = Pick<UpdateBlockers, 'runningWork' | 'wslMove'> & {
+export type InstallBlockers = Pick<UpdateBlockers, 'runningWork' | 'wslMove'>
+export type BackendInstallCheck = {
+  read(): Promise<InstallBlockers>
   assertConnected(): void
 }
-export type BeforeUpdateQuit = () => void | Promise<void | PreparedUpdate>
 
 /** What must hold, and be saved, before a restart may reach the native installer. */
 export class InstallPreparation {
-  private beforeQuit: BeforeUpdateQuit | null = null
+  createBackendCheck?: () => BackendInstallCheck
+  private beforeQuit: (() => void | Promise<void>) | null = null
   private beforeQuitFailure: PreQuitCleanupFailureMode = 'continue'
   private lastDeferredVersion = {
     download: null as string | null,
@@ -41,9 +43,11 @@ export class InstallPreparation {
   ) {}
 
   connect(options: {
-    onBeforeQuit?: BeforeUpdateQuit
+    createBackendCheck?: () => BackendInstallCheck
+    onBeforeQuit?: () => void | Promise<void>
     onBeforeQuitFailure?: PreQuitCleanupFailureMode
   }): void {
+    this.createBackendCheck = options.createBackendCheck
     this.beforeQuit = options.onBeforeQuit ?? null
     this.beforeQuitFailure = options.onBeforeQuitFailure ?? 'continue'
     this.lastDeferredVersion = { download: null, install: null }
@@ -70,11 +74,7 @@ export class InstallPreparation {
     return true
   }
 
-  canProceed(
-    version: string,
-    trigger: UpdateInstallTrigger,
-    backend?: PreparedUpdate | void
-  ): boolean {
+  canProceed(version: string, trigger: UpdateInstallTrigger, backend?: InstallBlockers): boolean {
     const { settings, status, teamRules, handoff, requiredRestart } = this.updater
     if (teamRules.hold(version) || (trigger === 'team-policy' && !teamRules.requires(version))) {
       handoff.reset()
@@ -136,7 +136,7 @@ export class InstallPreparation {
     return true
   }
 
-  async runBeforeQuitCleanup(): Promise<void | PreparedUpdate> {
+  async runBeforeQuitCleanup(): Promise<void> {
     if (!this.beforeQuit) {
       return
     }
@@ -169,23 +169,22 @@ export class InstallPreparation {
     })
 
     try {
-      const result = await Promise.race([cleanup, timeoutResult])
-      if (result !== 'timeout') {
-        return result
-      }
-      recordUpdaterLifecycle(
-        'pre_quit_cleanup_timeout',
-        { timeoutMs },
-        {
-          level: 'warn',
-          message:
-            this.beforeQuitFailure === 'abort'
-              ? `Pre-quit cleanup exceeded ${timeoutMs}ms; aborting update install`
-              : `Pre-quit cleanup exceeded ${timeoutMs}ms; continuing update install`
+      const result = await Promise.race([cleanup.then(() => 'done' as const), timeoutResult])
+      if (result === 'timeout') {
+        recordUpdaterLifecycle(
+          'pre_quit_cleanup_timeout',
+          { timeoutMs },
+          {
+            level: 'warn',
+            message:
+              this.beforeQuitFailure === 'abort'
+                ? `Pre-quit cleanup exceeded ${timeoutMs}ms; aborting update install`
+                : `Pre-quit cleanup exceeded ${timeoutMs}ms; continuing update install`
+          }
+        )
+        if (this.beforeQuitFailure === 'abort') {
+          throw new Error(`Pre-quit cleanup exceeded ${timeoutMs}ms before update install`)
         }
-      )
-      if (this.beforeQuitFailure === 'abort') {
-        throw new Error(`Pre-quit cleanup exceeded ${timeoutMs}ms before update install`)
       }
     } finally {
       if (timeout) {
