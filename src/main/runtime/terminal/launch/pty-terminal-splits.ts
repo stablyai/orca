@@ -30,6 +30,7 @@ const REJECTED_SPLIT_PTY_STOP_TIMEOUT_MS = 2_000
 
 export type TerminalSplitOptions = Pick<TerminalCreateOptions, 'terminalImageViewerSupported'> & {
   direction?: 'horizontal' | 'vertical'
+  equalize?: boolean
   command?: string
   env?: Record<string, string>
   envToDelete?: string[]
@@ -128,6 +129,8 @@ export class PtyTerminalSplits {
       leafId,
       persistHostSessionBinding: true,
       ...teammateTerminalStart(list),
+      equalize: opts.equalize,
+      ...(opts.equalize ? { splitRollback: {} } : {}),
       placement: runtimeSplitPlacement(parsedPaneKey.leafId, direction),
       // Views mounting the pane from main's frame attach, never spawn.
       ...this.starts.paneStarts.spawnArgs({}),
@@ -186,6 +189,7 @@ export class PtyTerminalSplits {
         leafId,
         splitFromLeafId: parsedPaneKey.leafId,
         splitDirection: direction,
+        equalizeSplit: opts.equalize,
         splitTelemetrySource: opts.telemetrySource
       })
     }
@@ -220,7 +224,7 @@ export class PtyTerminalSplits {
           leafId,
           title: null,
           activate: opts.activate !== false,
-          split: { splitFromLeafId: parsedPaneKey.leafId, direction }
+          split: { splitFromLeafId: parsedPaneKey.leafId, direction, equalize: opts.equalize }
         })
       }
     } catch (error) {
