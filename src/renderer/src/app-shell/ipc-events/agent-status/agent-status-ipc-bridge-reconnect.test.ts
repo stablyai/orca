@@ -1,3 +1,9 @@
+import { applyWebSessionTabsStorePatch } from '@/runtime/web-session-tabs-sync/snapshots/store-patch'
+import { createWebSessionTabsSnapshotPatch } from '@/runtime/web-session-tabs-sync/snapshots/snapshot-api'
+import {
+  ENV,
+  makeSnapshot
+} from '@/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
 import { failedTerminalTurn } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 const dispatched = vi.hoisted(
@@ -36,7 +42,7 @@ import {
   transferAgentPaneAuthorityAlias
 } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
 import {
-  observeAgentHookCompletionForNotification,
+  dispatchSwitchFailure,
   resetAgentHookCompletionNotificationCoordinators
 } from '../../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { registerAgentStatusIpcBridge } from './agent-status-ipc-bridge'
@@ -270,22 +276,83 @@ describe('agent-status-ipc-bridge missed panes', () => {
     useAppStore.setState(initial)
   })
 
+  const failedTurn = (paneKey: string, end = T + 100) => ({
+    paneKey,
+    worktreeId: 'wt-m',
+    stateStartedAt: end,
+    receivedAt: end,
+    reason: 'Limit'
+  })
+
+  it('alerts on reconnect only when the paired window missed the release', () => {
+    const env = setupBridge()
+    try {
+      for (const online of [true, false]) {
+        const parentTabId = online ? 'online' : 'offline'
+        const leafId = leaf(3)
+        const paneKey = makePaneKey(`web-terminal-${parentTabId}`, leafId)
+        const failure = failedTurn(paneKey)
+        const { worktreeId, stateStartedAt: end } = failure
+        const mirror = (version: number) => {
+          const held = version === 2
+          const row = makeRow(paneKey, 'working')
+          const snapshot = makeSnapshot(
+            [
+              {
+                id: `${parentTabId}::${leafId}`,
+                parentTabId,
+                leafId,
+                type: 'terminal',
+                title: 'Claude',
+                isActive: true,
+                status: 'ready',
+                terminal: parentTabId,
+                turnCompletedAt: version > 1 ? end : undefined,
+                agentStatus: {
+                  ...row,
+                  stateHistory: [],
+                  updatedAt: version > 1 ? end : T,
+                  terminalTitle: 'Claude',
+                  mainAgent: version > 1 ? failedTerminalTurn(failure).mainAgent : undefined,
+                  switchAlertAt: held ? end : undefined
+                }
+              }
+            ],
+            { worktree: worktreeId, snapshotVersion: version }
+          )
+          applyWebSessionTabsStorePatch(
+            createWebSessionTabsSnapshotPatch(snapshot, ENV),
+            { frames: [] },
+            snapshot,
+            version < 3
+          )
+        }
+        mirror(1)
+        mirror(2)
+        vi.advanceTimersByTime(7000)
+        expect(dispatched).toEqual([])
+        if (online) {
+          dispatchSwitchFailure(failure, 'remote:host@@online')
+          expect(dispatched.splice(0).map((alert) => alert.paneKey)).toEqual([paneKey])
+        }
+        mirror(3)
+        mirror(4)
+        vi.advanceTimersByTime(2000)
+        expect(dispatched.map((alert) => alert.paneKey)).toEqual(online ? [] : [paneKey])
+      }
+    } finally {
+      env.done()
+    }
+  })
+
   it('keeps a released failure quiet when a parked mirror later sees the command end', () => {
     const env = setupBridge()
     const paneKey = makePaneKey('parked', leaf(1))
-    const worktreeId = 'wt-m'
     try {
       setTabs(['parked'])
       env.push(makeRow(paneKey, 'working'))
-      const payload = failedTerminalTurn({
-        paneKey,
-        worktreeId,
-        stateStartedAt: T,
-        turnEndedAt: T + 100,
-        receivedAt: T + 100,
-        reason: 'Limit'
-      })
-      observeAgentHookCompletionForNotification({ paneKey, worktreeId, payload, seedOnly: true })
+      dispatchSwitchFailure(failedTurn(paneKey), 'remote:host@@parked')
+      expect(dispatched.splice(0).map((alert) => alert.paneKey)).toEqual([paneKey])
       vi.advanceTimersByTime(60_000)
       env.push({ ...makeRow(paneKey, 'done', T + 60_000), turnCompletedAt: T + 100 })
       vi.advanceTimersByTime(2000)

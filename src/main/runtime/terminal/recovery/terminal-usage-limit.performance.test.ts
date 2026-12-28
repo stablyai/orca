@@ -18,10 +18,9 @@ import {
 
 import { TerminalAgentPhonePush } from '../../push/notifications/terminal-agent-phone-push'
 import { sendAgentStatusToFullWindows } from '../../../startup/main-window/main-window-agent-status'
-import {
-  failedTerminalTurn,
-  type RuntimeClientEvent,
-  type TerminalSwitchFailure
+import type {
+  RuntimeClientEvent,
+  TerminalSwitchFailure
 } from '#shared/remote-runtime/session-graph/runtime-client-events'
 
 const routes = vi.hoisted(() => ({
@@ -44,10 +43,8 @@ vi.mock('../../../startup/main-process-state', () => ({ mainProcessState: { core
 vi.mock('../../../agent-hooks/server/agent-hook-server', () => ({}))
 vi.mock('../../../window/window-title-status', () => ({}))
 vi.mock('@/components/terminal-pane/notifications/dispatch-terminal-notification', () => ({
-  dispatchSwitchFailure: (failure: TerminalSwitchFailure) => {
-    routes.order.push(failure.paneKey)
-    return failedTerminalTurn(failure)
-  }
+  dispatchTerminalNotification: (_id: string, event: { paneKey: string }) =>
+    routes.order.push(event.paneKey)
 }))
 vi.mock('@/app-shell/ipc-events/runtime-events/runtime-client-events-sync', () => ({
   createRuntimeClientEventsSync: ({ onEvent }: { onEvent: typeof routes.paired }) => {

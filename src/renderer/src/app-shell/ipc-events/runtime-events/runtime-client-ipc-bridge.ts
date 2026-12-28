@@ -1,5 +1,4 @@
-import { observeAgentHookCompletionForNotification as observeHookCompletion } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
-import { dispatchSwitchFailure } from '@/components/terminal-pane/notifications/dispatch-terminal-notification'
+import { dispatchSwitchFailure } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import {
   registerLinearLinkedIssueRefresh,
   refreshDefaultLinkedLinearIssue
@@ -159,8 +158,7 @@ export function registerRuntimeClientIpcBridge(
       const valid = typeof failure.reason === 'string' && Number.isFinite(failure.stateStartedAt)
       if (ptyId && valid && failure.worktreeId === worktreeId) {
         const paneKey = toClientPaneKey(failure.paneKey)
-        const payload = dispatchSwitchFailure({ ...failure, paneKey, ownerWindowClosed: undefined })
-        observeHookCompletion({ paneKey, worktreeId, payload, ptyId, seedOnly: true })
+        dispatchSwitchFailure({ ...failure, paneKey, ownerWindowClosed: undefined }, ptyId)
       }
       return
     }

@@ -53,6 +53,7 @@ export function agentStatusEntryEqual(
     a.stateStartedAt === b.stateStartedAt &&
     a.turnStartedAt === b.turnStartedAt &&
     a.turnEndedAt === b.turnEndedAt &&
+    a.switchAlertAt === b.switchAlertAt &&
     a.turnEndDisposition === b.turnEndDisposition &&
     a.agentType === b.agentType &&
     a.paneKey === b.paneKey &&

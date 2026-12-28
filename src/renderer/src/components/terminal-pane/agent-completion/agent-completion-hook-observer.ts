@@ -74,6 +74,14 @@ export function createAgentCompletionHookObserver({
   recordWorkingBoundary,
   dropPendingTitle
 }: HookObserverOptions) {
+  function releasedFailure(row: AgentCompletionStatusSnapshot): boolean {
+    const lead = row.mainAgent
+    return (
+      lead?.outcome === 'failure' &&
+      turnCompletedAtAlreadyHandled(row.turnCompletedAt ?? row.turnEndedAt ?? lead.stateStartedAt)
+    )
+  }
+
   function observeHookStatus(payload: AgentCompletionStatusSnapshot): void {
     recordPaneActivity()
     if (isRecognizedAgentType(payload.agentType)) {
@@ -81,6 +89,10 @@ export function createAgentCompletionHookObserver({
     }
     if (!isAttentionHookState(payload.state)) {
       leaveQuietAttention()
+    }
+    if (payload.switchAlertAt !== undefined || releasedFailure(payload)) {
+      options.dispatchHookLifecycle?.(payload)
+      return
     }
     if (payload.state === 'working') {
       const turnCompletedAt = isFiniteNumber(payload.turnCompletedAt)
@@ -215,7 +227,7 @@ export function createAgentCompletionHookObserver({
     observeHookStatus,
     seedHookStatus: (payload: AgentCompletionStatusSnapshot) => {
       const { turnCompletedAt, ...unstampedPayload } = payload
-      if (isFiniteNumber(turnCompletedAt)) {
+      if (isFiniteNumber(turnCompletedAt) && payload.switchAlertAt === undefined) {
         rememberHandledTurnCompletedAt(turnCompletedAt)
       }
       // A parked mirror already alerted on release. Keep the stamp without replaying a synthetic done.

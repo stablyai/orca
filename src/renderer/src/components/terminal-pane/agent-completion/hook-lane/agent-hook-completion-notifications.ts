@@ -1,3 +1,7 @@
+import {
+  failedTerminalTurn,
+  type TerminalSwitchFailure
+} from '#shared/remote-runtime/session-graph/runtime-client-events'
 import { paneIsPlaced, paneCanReceiveHookCompletion } from './agent-hook-completion-pane-lifetime'
 import { useAppStore } from '@/store'
 import { createAgentCompletionCoordinator } from '@/components/terminal-pane/agent-completion/agent-completion-coordinator'
@@ -200,6 +204,19 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
         ? useAppStore.getState().agentStatusByPaneKey.has(paneKey)
         : paneIsPlaced(paneKey)
   })
+}
+
+export function dispatchSwitchFailure(failure: TerminalSwitchFailure, ptyId?: string) {
+  const payload = failedTerminalTurn(failure)
+  const { worktreeId, paneKey, ownerWindowClosed } = failure
+  const binding = { paneKey, ownerWindowClosed, agentStatusSnapshot: payload }
+  dispatchTerminalNotification(worktreeId, { source: 'agent-task-complete', ...binding })
+  if (ptyId) {
+    const seed = { paneKey, worktreeId, payload, ptyId, seedOnly: true }
+    observeAgentHookCompletionForNotification(seed)
+  } else {
+    coordinatorsByPaneKey.get(paneKey)?.coordinator.seedHookStatus(payload)
+  }
 }
 
 export function observeAgentHookCompletionForNotification({
