@@ -347,6 +347,7 @@ export function useBotChatItems(
       if (!live || document.visibilityState !== 'visible') {
         return
       }
+      const age = Date.now() - lastLandedAt
       if (deferred) {
         passive = true
         const parts = deferred instanceof Set ? [...deferred] : null
@@ -357,7 +358,7 @@ export function useBotChatItems(
         readBotHostState(hostId) === 'live' &&
         !reading &&
         !waiting &&
-        (missed || Date.now() - lastLandedAt >= ITEMS_REVALIDATE_ON_RETURN_MS)
+        (missed || age < 0 || age >= ITEMS_REVALIDATE_ON_RETURN_MS)
       ) {
         load('background')
       }

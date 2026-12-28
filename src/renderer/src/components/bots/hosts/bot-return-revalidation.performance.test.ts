@@ -129,24 +129,20 @@ describe('bot return revalidation perf contract', () => {
           await returnToPanel('visibility', 5000)
           await returnToPanel('resume', 15000)
         }
-
         setVisibility('hidden')
         await returnToPanel('focus', 60_000)
         await returnToPanel('resume')
         setVisibility('visible')
         await advance(600_000)
-
         expect(calledBots).toEqual(Array(5).fill(visibleBot.id))
       },
       { n: 10, ceiling: { fs: 0, rpc: 5, sql: 0 }, io, cleanup: () => cleanup() }
     )
     expect(activeResumeCallbacks.size).toBe(0)
-    const count = (calls: readonly unknown[][], event: string) =>
-      calls.filter(([type]) => type === event).length
-    expect(count(docAdd.mock.calls, 'visibilitychange')).toBe(
-      count(docRemove.mock.calls, 'visibilitychange')
-    )
-    expect(count(winAdd.mock.calls, 'focus')).toBe(count(winRemove.mock.calls, 'focus'))
+    const count = (spy: { mock: { calls: unknown[][] } }, event: string) =>
+      spy.mock.calls.filter(([type]) => type === event).length
+    expect(count(docAdd, 'visibilitychange')).toBe(count(docRemove, 'visibilitychange'))
+    expect(count(winAdd, 'focus')).toBe(count(winRemove, 'focus'))
   })
 
   it('recovers immediately on missed notice after effect re-run while hidden and on refreshFailed', async () => {
@@ -190,14 +186,12 @@ describe('bot return revalidation perf contract', () => {
     unmount()
     expect(activeResumeCallbacks.size).toBe(0)
   })
-
   function notice(bot: Bot, uid?: string) {
     const itemUids = uid ? { [bot.id]: [uid] } : undefined
     act(() =>
       emitBotsChangedWindowEvent(bot.hostId, { botIds: [bot.id], kinds: ['items'], itemUids })
     )
   }
-
   it('keeps a hidden notice for b through a queued partial read of a', async () => {
     const bot = makeBot('partial', LOCAL_EXECUTION_HOST_ID)
     const reads: string[] = []
@@ -231,10 +225,9 @@ describe('bot return revalidation perf contract', () => {
     await expectIoAtScale(
       async (size) => {
         fail = false
-        const views = Array.from({ length: size }, (_, i) => {
-          const bot = makeBot(`inbox-${size}-${i}`, remoteHostId)
-          return renderHook(() => useBotNeedsYouItems(bot, false))
-        })
+        const views = Array.from({ length: size }, (_, i) =>
+          renderHook(() => useBotNeedsYouItems(makeBot(`inbox-${size}-${i}`, remoteHostId), false))
+        )
         const bot = makeBot('offline', offline)
         const panel = renderHook(() => useBotItems(bot))
         const filtered = renderHook(() => useBotChatItems(bot, ['chat']))
@@ -309,11 +302,9 @@ describe('bot return revalidation perf contract', () => {
     const read = () => view.result.current.read
     expect(read()?.items).toHaveLength(depth)
     expect(calls.every((call) => call === 'interactive')).toBe(true)
-    calls.length = 0
-    scopedCalls.length = 0
+    calls.length = scopedCalls.length = 0
     return { data, calls, reads: whole ? calls : scopedCalls, read, bot, view, head }
   }
-
   it.each([false, true])(
     'checks only the selected list across five returns, advancing seen mark = %s',
     async (move) => {
@@ -328,9 +319,7 @@ describe('bot return revalidation perf contract', () => {
         async ({ read, calls, data }) => {
           const before = read()
           for (let i = 1; i <= 5; i++) {
-            if (move) {
-              data.seenEventId = `e${i}`
-            }
+            data.seenEventId = move ? `e${i}` : data.seenEventId
             await returnToPanel('focus', 30_000)
             expect(calls).toHaveLength(i)
             expect(read()?.seenEventId).toBe(data.seenEventId)
@@ -378,7 +367,6 @@ describe('bot return revalidation perf contract', () => {
       expect(calls).not.toContain('interactive')
     }
   )
-
   for (const hidden of [1000, 60_000]) {
     for (const mode of ['whole', 'chat', 'chat-only', 'whole-fail', 'chat-fail']) {
       it.each([10, 100])(`holds ${mode} pages for ${hidden} ms at %i pages`, async (pages) => {
@@ -443,7 +431,6 @@ describe('bot return revalidation perf contract', () => {
       expect(read()?.items.at(-2)?.title).toBe(data.title)
     })
   }
-
   it('checks only the head on mount and timer but refreshes an unnamed worker change', async () => {
     const { bot, data, calls, read } = await loadedList(3, remoteHostId, true)
     const handedPairedWorkspaces = [{ environmentId: 'env', worktreeId: 'wt' }]
@@ -460,7 +447,6 @@ describe('bot return revalidation perf contract', () => {
     expect(calls).toHaveLength(3)
     expect(read()?.items.at(-2)?.links[0]).toMatchObject({ state: 'completed' })
   })
-
   for (const mode of ['scoped', 'linked', 'unlinked', 'queued', 'queued-unlinked']) {
     it.each([10, 100])(`recovers hidden workers (${mode}) at %i pages`, async (pages) => {
       const whole = mode !== 'scoped'
@@ -500,7 +486,6 @@ describe('bot return revalidation perf contract', () => {
       expect(read()).toBe(fresh)
     })
   }
-
   it('leaves no catch-up tags when cycling through direct hosts', async () => {
     rpcHandler = async () => ({ items: [], counts: {} })
     for (const size of [10, 100]) {
@@ -515,7 +500,6 @@ describe('bot return revalidation perf contract', () => {
       }
     }
   })
-
   it('keeps a stopped relay passive during same-host activation but lets Retry wake it', async () => {
     const id = 'relayed-wsl:win:wsl%3Aubuntu'
     const bot = makeBot('relay', toRuntimeExecutionHostId(id))
@@ -550,5 +534,15 @@ describe('bot return revalidation perf contract', () => {
     await advance(500)
     expect(requests[1]).toEqual({ background: false, wake: true })
     expect(view.result.current.refreshFailed).toBe(false)
+  })
+  it('revalidates default and filtered lists after a backward clock jump', async () => {
+    for (const whole of [true, false]) {
+      const { calls, view } = await loadedList(1, remoteHostId, whole)
+      vi.setSystemTime(Date.now() - 1)
+      await returnToPanel(whole ? 'focus' : 'resume')
+      await advance(600)
+      expect(calls).toEqual([whole ? 'whole' : 'chat'])
+      view.unmount()
+    }
   })
 })

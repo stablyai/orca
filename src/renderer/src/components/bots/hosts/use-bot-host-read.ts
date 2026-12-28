@@ -231,13 +231,13 @@ export function watchBotHostRead<T>(
     if (document.visibilityState !== 'visible') {
       return
     }
+    const age = Date.now() - read.lastLandedAt(entryKey)
     if (
       read.hasMissed(entryKey) ||
       (watchReturn &&
         readBotHostState(hostId) === 'live' &&
         !read.reading(entryKey) &&
-        (read.refreshFailed(entryKey) ||
-          Date.now() - read.lastLandedAt(entryKey) >= revalidateOnReturnMs))
+        (read.refreshFailed(entryKey) || age < 0 || age >= revalidateOnReturnMs))
     ) {
       read.request(ref, 'background')
     }
