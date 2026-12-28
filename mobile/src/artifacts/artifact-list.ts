@@ -25,7 +25,10 @@ const item = z
       shareUrl,
       title,
       updated: Date.parse(artifact.updatedAt) || 0,
-      searchText: [title, artifact.originalFileName].join('\n').toLowerCase()
+      searchText: [title, artifact.originalFileName, artifact.slug, artifact.sourceContentType]
+        .filter(Boolean)
+        .join('\n')
+        .toLowerCase()
     }
   })
 
