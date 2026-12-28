@@ -2,7 +2,7 @@ import { botToolDetail, type BotToolProblem, type BotToolServer } from '#shared/
 import { isCredentialName } from '#shared/observability/credential-assignment-redaction'
 import { redactString } from '#shared/observability/redactor'
 
-const URL_USERINFO = /(:\/\/)[^/@\s]+@/g
+const URL_USERINFO = /([A-Za-z][A-Za-z0-9+.-]*:\/\/)(?:[^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)@/gi
 
 const redactText = (value: string): string =>
   redactString(value).replace(URL_USERINFO, '$1[redacted]@')
