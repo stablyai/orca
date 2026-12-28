@@ -1,3 +1,4 @@
+import { agentCopySettingsRuntime } from '../../../../../../agent-session/installation/structured-agent-copy-launch-resolver'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
@@ -47,6 +48,7 @@ export async function preflightWorkerLaunchMode(
     await preflightWorkerAgentOnHost({
       runtime: args.runtime,
       agent: args.agent,
+      agentCopy: args.resolvedLaunch.launch.preferences?.agentCopy,
       resolvedWorktree: args.resolvedWorktree,
       creationTarget: args.creationTarget,
       terminal: args.params.terminal,
@@ -98,6 +100,7 @@ export async function preflightWorkerAgentOnHost(args: {
   runtime: PreflightRuntime
   mode: WorkerStartModeReceipt
   agent: TuiAgent | undefined
+  agentCopy?: string
   resolvedWorktree?: { id: string; repoId: string }
   creationTarget?: { repoSelector: string }
   /** `--terminal` hands the task to an agent already running there. */
@@ -106,11 +109,17 @@ export async function preflightWorkerAgentOnHost(args: {
   const { runtime, agent, creationTarget } = args
   const place = args.resolvedWorktree ? { worktreeId: args.resolvedWorktree.id } : creationTarget
   // The chat check adds "new enough" for chats; a too-old CLI falls back or refuses there.
-  const mode = await resolveWorkerStartModeOnHost(runtime, args.mode, place, agent)
+  const mode = await resolveWorkerStartModeOnHost(
+    runtime,
+    args.mode,
+    place && { ...place, agentCopy: args.agentCopy },
+    agent
+  )
   const repoSelector = creationTarget?.repoSelector ?? args.resolvedWorktree?.repoId
   // Installed is checked for every mode: a chat check alone never proves the CLI is there.
   await refuseUninstalledWorkerAgent(runtime, {
     agent,
+    agentCopy: args.agentCopy,
     repoSelector,
     terminal: args.terminal,
     mode: mode.mode
@@ -125,6 +134,7 @@ export async function refuseUninstalledWorkerAgent(
     Partial<Pick<OrcaRuntimeService, 'requireStore'>>,
   target: {
     agent: TuiAgent | undefined
+    agentCopy?: string
     repoSelector: string | undefined
     terminal?: string
     mode?: 'structured' | 'terminal'
@@ -148,9 +158,15 @@ export async function refuseUninstalledWorkerAgent(
   if (
     localChatHost &&
     typeof requireStore === 'function' &&
-    (await structuredAgentChatProgramInstalled(agent, {
-      requireStore: () => requireStore.call(runtime)
-    }))
+    (await structuredAgentChatProgramInstalled(
+      agent,
+      agentCopySettingsRuntime(
+        {
+          requireStore: () => requireStore.call(runtime)
+        },
+        target.agentCopy
+      )
+    ))
   ) {
     return
   }

@@ -1,3 +1,4 @@
+import { agentCopyIdFromLaunchOptions } from '#shared/agent-launch/catalog/agent-copies'
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { decideAgentLaunchIntentMode } from './agent-launch-intent-mode'
 /** Structured launches create the workspace without an agent, then ask its host for chat support.
@@ -159,7 +160,10 @@ export async function openAgentLaunch(
         : await resolveAgentLaunchModeOnHost(
             runtime,
             preflight,
-            { worktreeId: placed.worktreeId },
+            {
+              worktreeId: placed.worktreeId,
+              agentCopy: agentCopyIdFromLaunchOptions(intent.sessionOptions, intent.chatOptions)
+            },
             intent.agent,
             vocabulary,
             settlement
