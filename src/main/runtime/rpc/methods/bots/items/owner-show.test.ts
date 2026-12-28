@@ -34,6 +34,7 @@ import { noClientBrowserPages } from '../../../testing/no-client-browser-pages.t
 
 const AGENT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
 const BOT: Bot = makeTestBot({ id: 'bot-1' })
+const FIXED_NOW = 1_800_000_000_000
 
 const stores: BotItemsStore[] = []
 const tempDirs: string[] = []
@@ -364,7 +365,7 @@ describe('bots.items.owner.show', () => {
     const reader = inProcessWorker<BotsDbWorkerRequest>(async (request) => {
       readerOps.push(request.op)
       await readerGates.shift()
-      return handleBotsDbRequest(request, Date.now(), { readOnly: true })
+      return handleBotsDbRequest(request, FIXED_NOW, { readOnly: true })
     })
     const client = new BotsDbWorkerClient(writer.factory, undefined, undefined, reader.factory)
     cleanups.push(() => client.dispose())

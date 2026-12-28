@@ -20,6 +20,7 @@ import {
   handleOrchestrationRead
 } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-entry'
 import type { OrchestrationReaderRequest } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-protocol'
+import { readDispatchWorkers } from '../../runtime/rpc/methods/orchestration/worker/session-workers-method'
 import { BotsDbWorkerClient } from '../db-worker/bots-db-worker-client'
 import { closeBotsDbStores, handleBotsDbRequest } from '../db-worker/bots-db-worker-entry'
 import type { BotsDbWorkerRequest } from '../db-worker/bots-db-worker-protocol'
@@ -28,6 +29,10 @@ import { botItemViewsFromRows, ownerShowBotItem } from './bot-item-views'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import { BotItemsStore } from './bot-items-store'
 
+// Pre-load the lazy module readWorkers imports so cold Vitest transforms do not trip OWNER_DETAIL_DEADLINE_MS.
+void readDispatchWorkers
+const FIXED_NOW = 1_800_000_000_000
+const TEST_DETAIL_DEADLINE_MS = 60_000
 const dirs: string[] = []
 const cleanups: (() => void)[] = []
 
@@ -196,6 +201,15 @@ function observeQueueWithdrawal(queueContainer: unknown): {
   }
 }
 
+function makeLinkJoin(workRuntime: BotWorkRuntime): BotItemLinkJoin {
+  const linkJoin = new BotItemLinkJoin(workRuntime, () => ({ pr: {}, issue: {} }))
+  const origReadLinkedWorkers = linkJoin.readLinkedWorkers.bind(linkJoin)
+  vi.spyOn(linkJoin, 'readLinkedWorkers').mockImplementation((refs, options) =>
+    origReadLinkedWorkers(refs, { ...options, deadlineMs: TEST_DETAIL_DEADLINE_MS })
+  )
+  return linkJoin
+}
+
 it.each([10, 100])(
   'produces 0 obsolete follow-up joins and retains 0 flights, listeners, or queued reads across %i cancelled shows',
   async (count) => {
@@ -228,7 +242,7 @@ it.each([10, 100])(
     const dbReader = inProcessWorker<BotsDbWorkerRequest>(async (req) => {
       dbReaderOps.push(req.op)
       await dbReaderGates.shift()
-      return handleBotsDbRequest(req, Date.now(), { readOnly: true })
+      return handleBotsDbRequest(req, FIXED_NOW, { readOnly: true })
     })
     const dbClient = new BotsDbWorkerClient(
       dbWriter.factory,
@@ -302,7 +316,7 @@ it.each([10, 100])(
       getOrchestrationDb: () => orchDb,
       getOrchestrationFleetAgentStatusSnapshot: () => []
     } as unknown as BotWorkRuntime
-    const linkJoin = new BotItemLinkJoin(workRuntime, () => ({ pr: {}, issue: {} }))
+    const linkJoin = makeLinkJoin(workRuntime)
     const deps = {
       join: linkJoin,
       bots: () => [],
@@ -334,6 +348,7 @@ it.each([10, 100])(
       ownerShowBotItem(deps, items, showQuery(uids[i % itemCount]!), {
         orchestrationDb: () => orchDb,
         orchestrationReader: orchClient,
+        commentMailDeadlineMs: TEST_DETAIL_DEADLINE_MS,
         signal: controller.signal
       })
     )
@@ -375,6 +390,7 @@ it.each([10, 100])(
       ownerShowBotItem(deps, items, showQuery(uids[i % itemCount]!), {
         orchestrationDb: () => orchDb,
         orchestrationReader: orchClient,
+        commentMailDeadlineMs: TEST_DETAIL_DEADLINE_MS,
         signal: controller.signal
       })
     )
@@ -427,7 +443,8 @@ it.each([10, 100])(
     orchReaderOps.length = 0
     const live = await ownerShowBotItem(deps, items, showQuery(uids[0]!), {
       orchestrationDb: () => orchDb,
-      orchestrationReader: orchClient
+      orchestrationReader: orchClient,
+      commentMailDeadlineMs: TEST_DETAIL_DEADLINE_MS
     })
     expect(live.item?.uid).toBe(uids[0])
     expect(live.workersTimedOut).toBeUndefined()
@@ -472,7 +489,7 @@ it.each([10, 100])(
     const dbReader = inProcessWorker<BotsDbWorkerRequest>(async (req) => {
       dbReaderOps.push(req.op)
       await dbReaderGates.shift()
-      return handleBotsDbRequest(req, Date.now(), { readOnly: true })
+      return handleBotsDbRequest(req, FIXED_NOW, { readOnly: true })
     })
     const dbClient = new BotsDbWorkerClient(
       dbWriter.factory,
@@ -516,7 +533,7 @@ it.each([10, 100])(
       getOrchestrationDb: () => orchDb,
       getOrchestrationFleetAgentStatusSnapshot: () => []
     } as unknown as BotWorkRuntime
-    const linkJoin = new BotItemLinkJoin(workRuntime, () => ({ pr: {}, issue: {} }))
+    const linkJoin = makeLinkJoin(workRuntime)
     const deps = {
       join: linkJoin,
       bots: () => [],
@@ -594,7 +611,8 @@ it.each([10, 100])(
 
     const live = await ownerShowBotItem(deps, items, showQuery, {
       orchestrationDb: () => orchDb,
-      orchestrationReader: orchClient
+      orchestrationReader: orchClient,
+      commentMailDeadlineMs: TEST_DETAIL_DEADLINE_MS
     })
     expect(live.item?.uid).toBe(uid)
     expect(live.item?.links[0]).toMatchObject({
