@@ -31,10 +31,15 @@ async function measureDatabaseFiles(dbPath: string): Promise<number | null> {
 export async function readOrcaChatHistoryDiskUsage(
   stateDirectory: string
 ): Promise<OrcaChatHistoryDiskUsage> {
-  // The pre-migration journal keeps every unconverted transcript until legacy retirement deletes it.
-  const [domainBytes, legacyBytes] = await Promise.all([
-    measureDatabaseFiles(journalDomainDatabasePath(stateDirectory)),
-    measureDatabaseFiles(journalDatabasePath(stateDirectory))
-  ])
-  return { bytes: (domainBytes ?? 0) + (legacyBytes ?? 0) }
+  const domainBytes = await measureDatabaseFiles(journalDomainDatabasePath(stateDirectory))
+  const legacyBytes = await measureDatabaseFiles(journalDatabasePath(stateDirectory)).catch(
+    (error: unknown) => {
+      if (domainBytes === null) {
+        throw error
+      }
+      return null
+    }
+  )
+  // Saved chats are copied, not moved, so a sum would count each copied chat twice.
+  return { bytes: Math.max(domainBytes ?? 0, legacyBytes ?? 0) }
 }
