@@ -29,6 +29,11 @@ it('keeps a literal stat filename alongside the possible rename destination', ()
   expect(renamed(' rename docs/notes.md => guide book.md (100%)')).toEqual([
     ['guide book.md', 25, 38]
   ])
+  expect(renamed(' ~/old => dst/new.ts  | 0')).toEqual([
+    ['./~/old => dst/new.ts', 1, 20],
+    ['dst/new.ts', 10, 20]
+  ])
+  expect(renamed(' rename old.md => ~/new.md (100%)')).toEqual([['./~/new.md', 18, 26]])
   expect(renamed(' a => b => c.ts | 0')).toEqual([])
   expect(renamed(' create mode 100644 a => b.ts')).toEqual([])
   expect(renamed(' src/{my file.ts => new file.ts}  | 0')).toEqual([['src/new file.ts', 1, 32]])

@@ -94,6 +94,11 @@ function isUntabbedNumstatRow(lineText: string): boolean {
   )
 }
 
+// Git prints a directory named "~" literally, even when the shell would expand it.
+function gitPathText(path: string): string {
+  return /^~[\\/]/.test(path) ? `./${path}` : path
+}
+
 /** A complete path printed by Git, including the destination of an unshortened rename. */
 export function detectGitSinglePathLinks(lineText: string): ParsedTerminalFileLink[] {
   if (isUntabbedNumstatRow(lineText)) {
@@ -107,7 +112,7 @@ export function detectGitSinglePathLinks(lineText: string): ParsedTerminalFileLi
   const link = (offset: number): ParsedTerminalFileLink => {
     const pathText = field.slice(offset)
     return {
-      pathText,
+      pathText: gitPathText(pathText),
       line: null,
       column: null,
       startIndex: start + offset,
@@ -165,7 +170,7 @@ export function detectGitBraceRenameLinks(lineText: string): ParsedTerminalFileL
   }
   return [
     {
-      pathText,
+      pathText: gitPathText(pathText),
       line: null,
       column: null,
       startIndex: start,
