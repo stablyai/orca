@@ -1,3 +1,4 @@
+import type { DesktopChatSnapshot } from '#shared/agent-conversations/desktop-chat-snapshot'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
@@ -30,6 +31,15 @@ import {
 
 export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
   'agent list': async ({ flags, client, cwd, json }) => {
+    if (flags.has('cached-from')) {
+      if (flags.has('worktree') || flags.has('state')) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          '--cached-from cannot be combined with --worktree or --state.'
+        )
+      }
+      return printDesktopSnapshot(client, flags, json)
+    }
     const state = getOptionalStringFlag(flags, 'state')
     if (state !== undefined && !AGENT_STATUS_STATES.some((known) => known === state)) {
       throw new RuntimeClientError(
@@ -68,12 +78,56 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
         `--limit can be at most ${AGENT_READ_MAX_LIMIT}.`
       )
     }
+    const id = normalizeAgentReference(getRequiredStringFlag(flags, 'id'))
+    if (flags.has('cached-from')) {
+      return printDesktopSnapshot(client, flags, json, id, limit)
+    }
     const result = await callAgentMethod<AgentReadResult>(client, 'agent.read', {
-      id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),
+      id,
       ...(limit !== undefined ? { limit } : {})
     })
     printResult(result, json, formatAgentRead)
   }
+}
+
+async function printDesktopSnapshot(
+  client: RuntimeClient,
+  flags: Map<string, string | boolean>,
+  json: boolean,
+  id?: string,
+  limit?: number
+): Promise<void> {
+  if (client.isRemote) {
+    throw new RuntimeClientError('invalid_argument', 'Use --environment local with --cached-from.')
+  }
+  const environment = getRequiredStringFlag(flags, 'cached-from')
+  const result = await client.call<DesktopChatSnapshot>('agent.desktopSnapshot', {
+    environment,
+    id,
+    limit
+  })
+  printResult(result, json, (snapshot) => {
+    const lines = [
+      `Partial desktop snapshot of ${snapshot.environmentId}. Remote activity is unknown.`
+    ]
+    for (const row of snapshot.agents) {
+      lines.push(
+        `${ORCA_SESSION_ADDRESS_PREFIX}${row.orcaSessionId} · ${row.agent ?? 'chat'} · ${row.worktreeId}`
+      )
+      if (!row.readable) {
+        lines.push('[No messages cached]')
+      }
+      for (const entry of row.entries ?? []) {
+        lines.push(
+          `${entry.role}${entry.incomplete ? ' [incomplete]' : ''}: ${entry.text}${entry.shortened ? ' [shortened]' : ''}`
+        )
+      }
+    }
+    if (!snapshot.agents.length) {
+      lines.push('No open chats found for this pairing.')
+    }
+    return lines.join('\n')
+  })
 }
 
 async function callAgentMethod<TResult>(client: RuntimeClient, method: string, params: unknown) {

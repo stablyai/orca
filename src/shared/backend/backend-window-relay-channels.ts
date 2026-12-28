@@ -44,6 +44,7 @@ export const BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS = [
   'ui:emulatorAutoAttach',
   'emulator:pane-focus',
   'emulator:session-ended',
+  'nativeChat:requestSnapshot',
   'terminal:requestTabMount',
   'terminal:requestTabCreate',
   'ui:publishAgentLaunchTab',
@@ -60,6 +61,7 @@ export const BACKEND_WINDOW_RELAY_HOST_SEND_CHANNELS = [
 ] as const
 
 export const BACKEND_WINDOW_RELAY_NOTIFY_CHANNELS = [
+  'nativeChat:snapshotReply',
   'terminal:tabCreateReply',
   'agentLaunch:tabPublishReply',
   'ui:terminalPaneRevealReply',
