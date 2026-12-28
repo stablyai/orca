@@ -166,7 +166,13 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     acceptAppInactive: appPresence.acceptAppInactive,
     acceptAppResumed: appPresence.acceptAppResumed,
     acceptConnectorReturn: emitPageConnectorReturn,
-    acceptTerminalKey: (key, inputOwner) => terminalKeys.accept(key, inputOwner)
+    acceptTerminalKey: (key, inputOwner) => terminalKeys.accept(key, inputOwner),
+    // A swipe the page follows ends here instead of in a `back` frame; a committed one goes Back the same way.
+    acceptBackSwipe: (swipe) => {
+      if (swipe.phase === 'end' && swipe.commit) {
+        back.press()
+      }
+    }
   })
 
   function receive(json: string): void {

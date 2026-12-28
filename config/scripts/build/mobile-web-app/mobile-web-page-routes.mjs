@@ -5,6 +5,8 @@
 const DEVICE_STORE_GRANT = 'native.store.rows'
 // Every route lists relayed servers; with this a page hides those the phone pairs with directly.
 const DIRECT_PAIRINGS_GRANT = 'native.pairings.installations'
+// Every route follows the iOS edge swipe and goes Back itself; an older or Android shell sends `back`.
+const BACK_SWIPE_PROGRESS_GRANT = 'backSwipeProgress'
 
 const DECLARED_PAGE_ROUTES = [
   // Home needs navigate/storage for session hops and app pins; shared protocol-wall Update action needs externalLink. Wide ownsHostArea permits sidebar.
@@ -207,5 +209,9 @@ const DECLARED_PAGE_ROUTES = [
 
 export const MOBILE_WEB_PAGE_ROUTES = DECLARED_PAGE_ROUTES.map((route) => ({
   ...route,
-  optionalGrants: [...(route.optionalGrants ?? []), DIRECT_PAIRINGS_GRANT]
+  optionalGrants: [
+    ...(route.optionalGrants ?? []),
+    DIRECT_PAIRINGS_GRANT,
+    BACK_SWIPE_PROGRESS_GRANT
+  ]
 }))
