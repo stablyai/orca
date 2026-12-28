@@ -38,4 +38,6 @@ export type StructuredAgentSessionAdapterPermission = {
     mode: AgentChatPermissionChoice
     signal?: AbortSignal
   }): Promise<boolean>
+  /** True when the live owner actually implements `settlePermissionTransition` (routers expose the wrapper unconditionally). */
+  settlesPermissionTransition?(sessionId: string): boolean
 }
