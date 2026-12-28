@@ -8760,7 +8760,9 @@
         "later": "Mais tarde hoje",
         "monday": "Segunda-feira",
         "week": "Em uma semana",
-        "inHours": "Em {{count}} horas"
+        "inHours_one": "Em {{count}} hora",
+        "inHours_other": "Em {{count}} horas",
+        "inHours_many": "Em {{count}} horas"
       },
       "readFailedTitle": "Não foi possível carregar os itens",
       "readFailedClosedPage": "Não foi possível ler mais itens fechados.",
