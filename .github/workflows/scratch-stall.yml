@@ -22,7 +22,7 @@ jobs:
     name: stall ${{ matrix.arch }} ${{ matrix.round }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 200
-    env: { ARCH: '${{ matrix.arch }}', ROUND: '${{ matrix.round }}' }
+    env: { FLOODS: '250', ARCH: '${{ matrix.arch }}', ROUND: '${{ matrix.round }}' }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }

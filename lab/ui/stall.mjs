@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/curly, eslint/no-unused-vars, eslint/max-lines -- throwaway lab script, never merged */
 /* Does a flood of output ever stop for good? One setup (MODE) on one new host, no memory limit. */
 import fs from 'node:fs'
 import { spawnSync, execFileSync } from 'node:child_process'
@@ -54,13 +55,16 @@ await step('floods', async (n) => {
     if (ok) { n.ms.push(Date.now() - t); if (i % 5 === 4) await calls(20); continue }
     const e = { i, last: (await ui.screen()).trim().split('\n').slice(-2) }; n.stalls.push(e)
     e.host = hx('h1', `for p in $(pgrep -x seq); do echo "seq $p $(cut -d' ' -f3 /proc/$p/stat) $(cat /proc/$p/wchan)"; done; ss -tnp 2>/dev/null | head -12; ps -eo pid,pcpu,stat,wchan:20,args | grep -E 'orcad|node|terminal-host' | grep -v grep | cut -c1-160`, { user: 'root', ok: false })
+    // What the server itself holds, before anything touches the terminal: complete there means the end got lost on the way to the app.
+    const held = async () => { const o = []; for (const t of (await rpc(ui.id('h1'), 'terminal.list', {}, 10000)).terminals ?? []) { const h = t.handle ?? t.terminal ?? t.id; const r = await rpc(ui.id('h1'), 'terminal.read', { terminal: h, screen: true }, 10000).catch((x) => ({ error: String(x.message).slice(0, 200) })); o.push([h, JSON.stringify(r).slice(-420)]) } return o }
+    e.held = await held().catch((x) => String(x.message).slice(0, 200))
     e.app = fs.readFileSync(`${OUT}/app-1.log`, 'utf8').split('\n').slice(-25).map((l) => l.slice(0, 240))
     await sleep(15000); e.after60 = (await ui.screen()).trim().split('\n').at(-1)
     await ui.tabs().nth(0).click(); await sleep(2000); await ui.tabs().nth(2).click(); await sleep(3000); e.afterTabSwitch = (await ui.screen()).trim().split('\n').at(-1)
     e.recovered = await ui.see(new RegExp(`done-${id}-42`), 10000).then(() => true, () => false)
-    if (!e.recovered) { await ui.type('', true); await sleep(3000); e.afterEnter = (await ui.screen()).trim().split('\n').at(-1); await ui.disconnect('h1').catch(() => {}); await ui.connect('h1').catch(() => {}); await sleep(5000); e.afterReconnect = (await ui.screen()).trim().split('\n').at(-1) }
+    if (!e.recovered) { await ui.type('', true); await sleep(3000); e.afterEnter = (await ui.screen()).trim().split('\n').at(-1); e.afterEnterScreen = (await ui.screen()).trim().split('\n').slice(-14); await sleep(15000); e.laterScreen = (await ui.screen()).trim().split('\n').slice(-6); e.heldLater = await held().catch((x) => String(x.message).slice(0, 200)); await ui.disconnect('h1').catch(() => {}); await ui.connect('h1').catch(() => {}); await sleep(5000); e.afterReconnect = (await ui.screen()).trim().split('\n').at(-1) }
     log('STALL', JSON.stringify(e))
-    if (n.stalls.length >= 3) break
+    if (n.stalls.length >= 8) break
   }
   const a = [...n.ms].sort((x, y) => x - y); n.median = a[a.length >> 1]; n.max = a.at(-1); n.rounds = n.ms.length + n.stalls.length; n.ms = undefined
 })
