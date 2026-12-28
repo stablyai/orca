@@ -83,7 +83,12 @@ export function beginItemChatFollow(
 ): ItemChatFollow | undefined {
   pending?.cancel()
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
-  if (bot.shareViewer || isSharedBotPlaceholder(bot) || (!activity && !shownChatTab(home))) {
+  if (
+    useAppStore.getState().settings?.botItemFollowChat === false ||
+    bot.shareViewer ||
+    isSharedBotPlaceholder(bot) ||
+    (!activity && !shownChatTab(home))
+  ) {
     return undefined
   }
   const revision = botThreadOpenRevision()

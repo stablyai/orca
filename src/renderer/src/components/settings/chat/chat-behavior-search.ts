@@ -7,6 +7,7 @@ import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from './native-chat-resume-sett
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from './native-chat-usage-limit-continue-setting-target'
 import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { getChatBehaviorCompactionEntries } from './chat-behavior-compaction-search'
+import { botsSearchKeywords } from '../workspace-cleanup/workspace-cleanup-settings-search'
 
 export const getChatBehaviorTitle = (t: Translate = translate): string =>
   t('components.settings.nativeChat.behaviorTitle', 'Behavior')
@@ -125,6 +126,15 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     keywords: searchKeywords([
       ['components.settings.nativeChat.markNewMessagesSearchUnread', 'unread']
     ])
+  },
+  botItemFollowChat: {
+    targetSectionId: 'chat-bot-item-follow-chat',
+    title: translate('settings.bots.followItemChat', 'Open the asking chat with Needs you items'),
+    description: translate(
+      'settings.bots.followItemChatDescription',
+      'When you open a Needs you item, also switch to the chat that asked it.'
+    ),
+    keywords: botsSearchKeywords()
   },
   linkPreviews: {
     targetSectionId: 'chat-link-previews',

@@ -2578,6 +2578,8 @@
       "defaultSaveFailed": "Couldn’t save this setting for your bots.",
       "trackTasksDescription": "Bots list them under Needs you and In progress. When off, they are only in the chat.",
       "onlyForBot": "Only for {{name}}",
+      "followItemChat": "Open the asking chat with Needs you items",
+      "followItemChatDescription": "When you open a Needs you item, also switch to the chat that asked it.",
       "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}."
     },
     "windowMaterial": {

@@ -74,6 +74,7 @@ export function ChatBehaviorSetting({
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
+    entries.botItemFollowChat,
     entries.linkPreviews,
     entries.bareGitHubReferences,
     entries.composerSpellcheck,
@@ -90,6 +91,7 @@ export function ChatBehaviorSetting({
   const queueFollowUps = nativeChatQueueFollowUps(settings)
   const scrollToLatestOnSend = nativeChatScrollsToLatestOnSend(settings)
   const markNewMessages = nativeChatMarksNewMessages(settings)
+  const botItemFollowChat = settings.botItemFollowChat !== false
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
   const linksBareGitHubReferences = settings.nativeChatLinkBareGitHubReferences !== false
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
@@ -283,6 +285,20 @@ export function ChatBehaviorSetting({
           checked={markNewMessages}
           ariaLabel={entries.markNewMessages.title}
           onChange={() => updateSettings({ nativeChatMarkNewMessages: !markNewMessages })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.botItemFollowChat}
+        id={entries.botItemFollowChat.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.botItemFollowChat.title}
+          description={entries.botItemFollowChat.description}
+          checked={botItemFollowChat}
+          ariaLabel={entries.botItemFollowChat.title}
+          onChange={() => updateSettings({ botItemFollowChat: !botItemFollowChat })}
         />
       </SearchableSetting>
       <SearchableSetting
