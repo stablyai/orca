@@ -13,16 +13,20 @@ import { HOME_PAGE_ENABLED, prepareNextHomePage } from './home-launch'
 // Past the first reads of whatever screen the connection serves.
 const SETTLE_MS = 3_000
 
+// The page in view may still be drawing, or a computer may not have answered.
+const AGAIN_MS = 30_000
+const MAX_AGAIN = 3
+
 // The connection each computer last answered over: updating Orca there always makes a new one.
 const askedOver = new WeakMap<RpcClient, string>()
 
-function settling(run: () => void): { settle: () => void; stop: () => void } {
+function settling(run: () => void): { settle: (after?: number) => void; stop: () => void } {
   let timer: ReturnType<typeof setTimeout> | undefined
   const stop = (): void => clearTimeout(timer)
   return {
-    settle: () => {
+    settle: (after = SETTLE_MS) => {
       stop()
-      timer = setTimeout(run, SETTLE_MS)
+      timer = setTimeout(run, after)
     },
     stop
   }
@@ -66,8 +70,9 @@ export function useNextHomePage(): readonly string[] | null {
       return
     }
     let looking = new AbortController()
-    const look = async (): Promise<void> => {
-      const sources = hostIds.flatMap((hostId): (AppPageSource & { epoch: string })[] => {
+    let again = 0
+    const unasked = () =>
+      hostIds.flatMap((hostId): (AppPageSource & { epoch: string })[] => {
         const client = connections.getExistingClient(hostId)
         const epoch = client === null ? '' : hostConnectionEpoch(client)
         return client !== null &&
@@ -76,9 +81,14 @@ export function useNextHomePage(): readonly string[] | null {
           ? [{ hostId, client, epoch }]
           : []
       })
+    const look = async (): Promise<void> => {
+      const { signal } = looking
       // Stopped halfway, the files that landed are kept and the next look asks again for the rest.
-      if (sources.length > 0 && (await prepareNextHomePage(sources, looking.signal))) {
-        sources.forEach(({ client, epoch }) => askedOver.set(client, epoch))
+      const asked = await prepareNextHomePage(unasked, signal)
+      asked?.forEach(({ client, epoch }) => askedOver.set(client, epoch))
+      if (!signal.aborted && again < MAX_AGAIN && unasked().length > 0) {
+        again += 1
+        settle(AGAIN_MS)
       }
     }
     const { settle, stop } = settling(() => void look())
