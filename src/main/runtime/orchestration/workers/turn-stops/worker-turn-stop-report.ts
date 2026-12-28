@@ -151,13 +151,15 @@ export type WorkerTurnStopReportDeps = {
   usageLimitStall?: UsageLimitStallTimers
   /** True when Orca takes this stop over by starting the Task on the worker's next fallback agent;
    *  `report` sends the usual report instead, when that move cannot happen. `stored` runs once the
-   *  move's mail is written, so the stop stays pending on disk until then. */
+   *  move's mail is written, so the stop stays pending on disk until then. `generation` is the
+   *  presence generation the stop is written under, when its row is not written yet. */
   agentFallback?: (
     db: OrchestrationDb,
     dispatch: DispatchContextRow,
     stop: WorkerTurnStop,
     report: () => boolean,
-    stored: () => void
+    stored: () => void,
+    generation?: number
   ) => boolean
 }
 
@@ -215,7 +217,8 @@ export function sendWorkerReport(
   stop: WorkerTurnStop,
   id: string,
   deps: WorkerTurnStopReportDeps,
-  stored: () => void = () => {}
+  stored: () => void = () => {},
+  generation?: number
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
   if (
@@ -225,7 +228,8 @@ export function sendWorkerReport(
       target.dispatch,
       stop,
       () => sendWorkerReport(db, target, stop, id, { ...deps, agentFallback: undefined }),
-      stored
+      stored,
+      generation
     )
   ) {
     return true

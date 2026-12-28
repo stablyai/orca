@@ -4,6 +4,7 @@ import type { OrchestrationSessionCaller } from '../../../../../orchestration/ad
 import { resolveOrcaSessionParty } from '../../../../../orchestration/addressing/orchestration-party'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { DispatchContextRow } from '../../../../../orchestration/db/orchestration-records'
+import { readWorkerPresence } from '../../../../../orchestration/db/worker-presence/worker-presence-store'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { dispatchReportMailbox } from '../../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import { escalateWorkerFailure } from '../../../../../orchestration/workers/reports/worker-failure-escalation'
@@ -36,9 +37,14 @@ export async function moveWorkerToFallbackAgent(
   const { dispatch, stop } = move
   const from = creatorAddress(dispatch)
   const db = runtime.getOrchestrationDb()
-  // The move runs later than the stop it answers: a worker stopped or settled since stays put.
+  // The move runs later than the stop it answers: a worker stopped, settled or resumed since stays put.
   const current = db.dispatches.getDispatchContextById(dispatch.id)
-  if (!from || !current || !planWorkerAgentFallback(db, current, stop)) {
+  if (
+    !from ||
+    !current ||
+    (readWorkerPresence(db, dispatch.id)?.generation ?? null) !== move.presenceGeneration ||
+    !planWorkerAgentFallback(db, current, stop)
+  ) {
     move.report()
     return
   }

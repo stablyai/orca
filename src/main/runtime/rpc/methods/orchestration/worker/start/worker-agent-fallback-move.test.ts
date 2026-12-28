@@ -10,6 +10,11 @@ import {
   workerAgentFallbackHandOff,
   WorkerAgentFallbackHandoffs
 } from '../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
+import {
+  nextWorkerPresence,
+  readWorkerPresence,
+  writeWorkerPresence
+} from '../../../../../orchestration/db/worker-presence/worker-presence-store'
 import { moveWorkerToFallbackAgent } from './worker-agent-fallback-move'
 import { stopWorkerAndHelpers } from '../worker-stop'
 import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
@@ -293,6 +298,26 @@ describe('worker fallback agents', () => {
     })
   })
 
+  it('refuses a start whose alias resolves to an agent without the requested model', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    vi.spyOn(fixture.runtime.parts.workers, 'resolveOrchestrationAgentLauncher').mockImplementation(
+      (selector: string) => (selector === 'mygemini' ? 'gemini' : undefined)
+    )
+    const task = fixture.db.tasks.createTask({ spec: 'fallback task', runId: fixture.activeRunId })
+    await expect(
+      fixture.call('orchestration.workerStart', {
+        task: task.id,
+        from: 'term_coord',
+        agent: 'codex',
+        fallbackAgents: ['mygemini'],
+        fallbackEntries: [{ agent: 'mygemini', model: 'opus' }]
+      })
+    ).rejects.toThrow('Fallback agent "mygemini:opus" cannot start')
+    expect(fixture.db.dispatches.getDispatchContext(task.id)).toBeUndefined()
+  })
+
   it('leaves a worker someone else stopped before the move began where it is', async () => {
     const fixture = createWorkerReleaseFixture()
     db = fixture.db
@@ -309,6 +334,33 @@ describe('worker fallback agents', () => {
       deliver: (write) => write()
     })
     expect(report).toHaveBeenCalledTimes(1)
+    expect(fixture.db.dispatches.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
+  })
+
+  it('leaves a worker that resumed after its stop running, and stops nothing', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
+    expect(plan).not.toBeNull()
+    const resumed = nextWorkerPresence(readWorkerPresence(fixture.db, first.dispatchId), {
+      presence: 'working',
+      fence: null,
+      report: null
+    })
+    writeWorkerPresence(fixture.db, first.dispatchId, resumed)
+    const report = vi.fn(() => true)
+    await moveWorkerToFallbackAgent(fixture.runtime, {
+      ...plan,
+      report,
+      deliver: (write) => write()
+    })
+    expect(report).toHaveBeenCalledTimes(1)
+    expect(fixture.db.workerDispatches.getWorkerDispatch(first.dispatchId)?.state).not.toBe(
+      'stopped'
+    )
     expect(fixture.db.dispatches.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
   })
 
