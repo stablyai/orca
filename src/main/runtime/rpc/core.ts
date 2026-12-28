@@ -257,6 +257,9 @@ export type RpcContext = {
   }
   // A top-level runtime-paired desktop only: mint phone offers on this host and manage phones it added.
   pairedDesktopMobileOffers?: PairedDesktopMobileOffersRpcContext
+  /** Resolves when the caller's connection has room for more, or that is no longer wanted; absent off a
+   *  paired socket. */
+  waitForOutboundRoom?: (wanted: () => boolean) => Promise<void>
   // Binary terminal transport is absent on Unix and non-E2EE WebSocket paths.
   sendBinary?: RpcBinarySender
   // Register only handler-owned stream ids; binary frames arrive outside JSON-RPC.

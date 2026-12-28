@@ -1,8 +1,6 @@
 // Where each saved chat lives and when it was last active, folded from one host's naming frames.
-import type {
-  AgentSessionChatPlaces,
-  AgentSessionStatusEvent
-} from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusEvent } from '#shared/agent-session/agent-session-wire'
+import { createStructuredAgentSessionStatusDispatch } from './structured-agent-session-status-dispatch'
 
 /** Shared by its chats, so none keeps its own workspace string; gone with the last of them. */
 type PlacedWorkspace = { id: string; chats: number }
@@ -42,68 +40,107 @@ function put(
   return true
 }
 
-/** One pass over a paired host's unchecked frame; null when any of it is malformed. */
-function readFrame({ workspaces, positions }: AgentSessionChatPlaces, notes: unknown) {
-  if (
-    !(Array.isArray(notes) && Array.isArray(positions) && Array.isArray(workspaces)) ||
-    positions.length !== notes.length * 2 ||
-    !workspaces.every((id) => typeof id === 'string' && id)
-  ) {
-    return null
-  }
-  const places: StructuredAgentSessionChatPlaces = { workspaces: new Map(), byId: new Map() }
-  const excluded: string[] = []
-  for (let i = 0; i < notes.length; i += 1) {
-    const id: unknown = notes[i]?.sessionId
-    const index = positions[i * 2]!
-    const updatedAt = positions[i * 2 + 1]!
-    const known = Number.isInteger(index) && index >= -1 && index < workspaces.length
-    if (typeof id !== 'string' || !id || !known || !Number.isFinite(updatedAt)) {
-      return null
-    }
-    if (index === -1) {
-      excluded.push(id)
-    } else {
-      put(places, id, workspaces[index]!, updatedAt)
-    }
-  }
-  return { places, excluded }
-}
+const emptyPlaces = (): StructuredAgentSessionChatPlaces => ({
+  workspaces: new Map(),
+  byId: new Map()
+})
 
-/** The places after `event`: another object when the whole host changed, null when it sends none.
- *  `changed` collects chats that arrived, left or moved. */
-export function applyStructuredAgentSessionChatPlaces(
-  places: StructuredAgentSessionChatPlaces | null,
+const LIST_PARTS: unknown[] = ['only', 'first', 'middle', 'last']
+
+/** Writes `event` into `table`, adding the chats that arrived, left or moved to `changed`; false when a
+ *  paired host's unchecked frame is malformed, by then perhaps half written. */
+function change(
+  table: StructuredAgentSessionChatPlaces,
   event: AgentSessionStatusEvent,
-  changed: string[]
-): StructuredAgentSessionChatPlaces | null {
-  if (event.type === 'snapshot' && event.namingActiveSessionIds !== undefined) {
-    if (!event.chatPlaces) {
-      return null
+  changed?: string[]
+): boolean {
+  if (event.type === 'snapshot' && event.chatPlaces) {
+    const { workspaces, positions } = event.chatPlaces
+    const notes: unknown = event.conversationNames ?? []
+    if (
+      !(Array.isArray(notes) && Array.isArray(positions) && Array.isArray(workspaces)) ||
+      positions.length !== notes.length * 2 ||
+      !workspaces.every((id) => typeof id === 'string' && id)
+    ) {
+      return false
     }
-    const { replace } = event.chatPlaces
-    const frame = readFrame(event.chatPlaces, event.conversationNames ?? [])
-    if (replace === true) {
-      return frame && frame.places
-    }
-    if (places && frame && replace === undefined) {
-      for (const [id, { workspace, updatedAt }] of frame.places.byId) {
-        if (put(places, id, workspace.id, updatedAt)) {
-          changed.push(id)
-        }
+    for (let i = 0; i < notes.length; i += 1) {
+      const id: unknown = notes[i]?.sessionId
+      const index = positions[i * 2]!
+      const updatedAt = positions[i * 2 + 1]!
+      const known = Number.isInteger(index) && index >= -1 && index < workspaces.length
+      if (typeof id !== 'string' || !id || !known || !Number.isFinite(updatedAt)) {
+        return false
       }
-      changed.push(...frame.excluded.filter((id) => drop(places, id)))
+      if (index === -1 ? drop(table, id) : put(table, id, workspaces[index]!, updatedAt)) {
+        changed?.push(id)
+      }
     }
-  } else if (places && event.type === 'status') {
+  } else if (event.type === 'status') {
     const { sessionId, workspaceId, updatedAt } = event.session
     const valid = typeof workspaceId === 'string' && workspaceId && Number.isFinite(updatedAt)
     // Only naming frames admit a chat, so a late status never brings back a deleted one.
-    if (valid && places.byId.has(sessionId) && put(places, sessionId, workspaceId, updatedAt)) {
-      changed.push(sessionId)
+    if (valid && table.byId.has(sessionId) && put(table, sessionId, workspaceId, updatedAt)) {
+      changed?.push(sessionId)
     }
-  } else if (places && event.type === 'removed' && Array.isArray(event.deletedSessionIds)) {
+  } else if (event.type === 'removed' && Array.isArray(event.deletedSessionIds)) {
     const deleted = new Set(event.deletedSessionIds)
-    changed.push(...event.sessionIds.filter((id) => deleted.has(id) && drop(places, id)))
+    for (const id of event.sessionIds) {
+      if (deleted.has(id) && drop(table, id)) {
+        changed?.push(id)
+      }
+    }
   }
-  return places
+  return true
+}
+
+/** One host's places. A part of an opening list writes only to `incoming`, which its last part shows;
+ *  every other event changes both. */
+export function createStructuredAgentSessionChatPlaces() {
+  const dispatch = createStructuredAgentSessionStatusDispatch()
+  let visible: StructuredAgentSessionChatPlaces | null = null
+  let incoming: StructuredAgentSessionChatPlaces | null = null
+  let runtime: string | undefined
+  const show = (next: StructuredAgentSessionChatPlaces | null): void => {
+    const replaced = visible !== next
+    visible = next
+    incoming = null
+    if (replaced) {
+      dispatch.emit(null)
+    }
+  }
+  return {
+    get: () => visible,
+    subscribe: dispatch.subscribe,
+    clear: (): void => show(null),
+    cutList: (): void => void (incoming = null),
+    /** After the names, whose changed chats are `renamed`, so one wake covers both. */
+    apply: (event: AgentSessionStatusEvent, renamed: string[], runtimeId = runtime): void => {
+      const naming = event.type === 'snapshot' && event.namingActiveSessionIds !== undefined
+      const part = naming ? event.chatPlaces?.part : undefined
+      if (runtimeId !== runtime || (naming && !event.chatPlaces)) {
+        runtime = runtimeId
+        show(null)
+      }
+      if (part !== undefined) {
+        incoming = part === 'first' || part === 'only' ? emptyPlaces() : incoming
+        if (incoming && !(LIST_PARTS.includes(part) && change(incoming, event))) {
+          show(null)
+        } else if (incoming && (part === 'last' || part === 'only')) {
+          show(incoming)
+          return
+        }
+      } else if (!naming || change(emptyPlaces(), event)) {
+        if (visible) {
+          change(visible, event, renamed)
+        }
+        if (incoming) {
+          change(incoming, event)
+        }
+      }
+      if (visible && renamed.length > 0) {
+        dispatch.emit(renamed)
+      }
+    }
+  }
 }

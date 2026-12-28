@@ -124,7 +124,11 @@ export function MobileHomeAgentsTab(props: {
   // Bulk actions reach every row the list holds, never only the shown slice.
   const listed = useMemo(() => agentListRowsIn(list.sections), [list.sections])
   const unreadRows = useMemo(() => listed.filter((row) => row.unread === true), [listed])
-  const clearableRows = useMemo(() => listed.filter((row) => row.clearable), [listed])
+  // A read coordinator can be visible solely to group its unread workers.
+  const clearableRows = useMemo(
+    () => (view.unreadOnly ? unreadRows : listed).filter((row) => row.clearable),
+    [listed, unreadRows, view.unreadOnly]
+  )
   const clearFinished = () => props.handlers.onClear(clearableRows)
   // The Done heading's Clear reaches Done and Idle; a failed agent under Failed stays.
   const doneClearable = useMemo(

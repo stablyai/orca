@@ -144,7 +144,9 @@ function forEachChangedNamingNote(
 }
 
 /** In-place update for live status feeds holding tens of thousands of historical names: mutates only
- *  changed entries so a single rename never clones the whole Map. Returns true when any entry changed. */
+ *  changed entries so a single rename never clones the whole Map. Returns true when any entry changed.
+ *  Stream order is title order; metadata never asserts a turn or live observation. Each frame replaces
+ *  its chat's entry whole, so an older host's frame leaves no stale fork mark behind. */
 export function applyAgentSessionConversationNames(
   names: Map<string, AgentSessionConversationName>,
   event: AgentSessionStatusEvent,
@@ -161,22 +163,4 @@ export function applyAgentSessionConversationNames(
     }
   )
   return changed
-}
-
-/** Stream order is title order; metadata never asserts a turn or live observation. Each frame
- *  replaces its chat's entry whole, so an older host's frame leaves no stale fork mark behind. */
-export function foldAgentSessionConversationNames(
-  names: AgentSessionConversationNames,
-  event: AgentSessionStatusEvent
-): AgentSessionConversationNames {
-  let next: Map<string, AgentSessionConversationName> | undefined
-  forEachChangedNamingNote(
-    (sessionId) => (next ?? names).get(sessionId),
-    event,
-    (note) => {
-      next ??= new Map(names)
-      next.set(note.sessionId, note)
-    }
-  )
-  return next ?? names
 }

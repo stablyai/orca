@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
 import { RELAY_FOREGROUND_HEDGE_MS } from '../relay/mobile-relay-background-grace'
+import { RELAY_OPENING_HEDGE_MS } from '../relay/relay-opening-hedge'
 import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
 import type { MobileEndpointSupervisorDependencies } from './mobile-endpoint-supervisor-contract'
 import type { MobileRelayRpcSession } from '../relay/mobile-relay-rpc-session-contract'
@@ -235,6 +236,42 @@ describe('foreground relay hedge and direct probe preemption', () => {
       await vi.advanceTimersByTimeAsync(0)
       expect(openRelay).toHaveBeenCalledTimes(2)
       expect(openRelay.mock.calls[1]?.[1].version).toBe(3)
+    } finally {
+      supervisor.stop()
+    }
+  })
+
+  it('hedges a stalled opening relay socket after RELAY_OPENING_HEDGE_MS and closes the loser', async () => {
+    vi.useFakeTimers()
+    const logical = new FakeLogicalClient('reconnecting', 'lan')
+    const stalledPrimary = new FakeRelaySession('connecting')
+    const fastBackup = new FakeRelaySession('connecting')
+    const openRelay = vi
+      .fn<MobileEndpointSupervisorDependencies['openRelay']>()
+      .mockReturnValueOnce(stalledPrimary)
+      .mockReturnValueOnce(fastBackup)
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({ openRelay, directUnavailable: true })
+    )
+    const started = supervisor.start()
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(openRelay).toHaveBeenCalledTimes(1)
+
+      // Primary remains stuck in opening past RELAY_OPENING_HEDGE_MS -> backup socket opens in parallel.
+      await vi.advanceTimersByTimeAsync(RELAY_OPENING_HEDGE_MS)
+      expect(openRelay).toHaveBeenCalledTimes(2)
+
+      fastBackup.publishState('connected')
+      await vi.advanceTimersByTimeAsync(0)
+      await started
+
+      expect(stalledPrimary.close).toHaveBeenCalled()
+      expect(logical.getActivePath()).toBe('relay')
+      expect(logical.getState()).toBe('connected')
     } finally {
       supervisor.stop()
     }

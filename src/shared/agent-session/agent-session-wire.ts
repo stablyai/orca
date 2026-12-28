@@ -315,6 +315,8 @@ export type AgentSessionStatusSummary = {
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
+  /** When a person last sent this chat a message, queued ones included. Older hosts omit it. */
+  personSentAt?: number
 } & AgentSessionHostExecutionFields &
   AgentSessionStatusPermissionFields
 
@@ -332,8 +334,9 @@ export type AgentSessionChatPlaces = {
   /** Two numbers per note, in order: index into `workspaces` (-1: no place), then `updatedAt`.
    *  Flat because the preload bridge copies every nested array on its own. */
   positions: number[]
-  /** A subscription's first naming frame, also a replayed one: these are all the places there are. */
-  replace?: true
+  /** Which part of a subscription's opening list this is; once the last is in, the list stands for all
+   *  the places there are. Absent on a change sent at any other time, also between two parts. */
+  part?: 'only' | 'first' | 'middle' | 'last'
 }
 
 /** Retain projections after child eviction; idle remains idle. Tabs decide list membership, never this feed. */
