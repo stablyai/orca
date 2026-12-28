@@ -20,7 +20,7 @@ export async function reconcileBotBudgetUnsupportedWork(
   const store = await runtime.openAgentSessionRecordStore()
   const sources = new Set(await store.botBudgets.activeSources(botId))
   const ownerReads = new Map<string, Promise<string[]>>()
-  const db = runtime.getExistingOrchestrationDbForReceipts()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   if (db) {
     const work = await orchestrationReader().read(db, 'botBudgetWork', { sourceIds: [...sources] })
     for (const attempt of work.remoteAttempts) {

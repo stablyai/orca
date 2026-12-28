@@ -37,6 +37,7 @@ it('durably replays a pre-effect budget refusal after policy changes and reopeni
         bots: { list: () => bots },
         requireStore: () => ({ getSettings: () => ({}), getBots: () => bots }),
         parts: {
+          orchestration: { getExistingOrchestrationDbForReceipts: () => null },
           catalog: {
             showTerminalWorkspaceLaunchScope: async () => ({
               id: workspace,
@@ -47,8 +48,7 @@ it('durably replays a pre-effect budget refusal after policy changes and reopeni
           tabs: { callerTabLists: { holderOf: async () => 'headless' } }
         },
         openedAgentSessionRecordStore: () => store,
-        openAgentSessionRecordStore: async () => store,
-        getExistingOrchestrationDbForReceipts: () => undefined
+        openAgentSessionRecordStore: async () => store
       }
     } as unknown as RpcContext
     const operationId = `${now}-0123456789abcdef0123456789abcdef`

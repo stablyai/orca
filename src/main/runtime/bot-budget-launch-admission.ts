@@ -27,7 +27,7 @@ function traceBotBudgetLaunchOrigins(
   runtime: OrcaRuntimeService,
   scope: BotBudgetLaunchScope
 ): { sessions: Set<string>; workspaces: Set<string> } {
-  const db = runtime.getExistingOrchestrationDbForReceipts()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   const sessions = new Set(scope.sessionIds)
   const workspaces = new Set(scope.workspaceIds)
   if (scope.caller?.workspaceId) {
@@ -84,7 +84,7 @@ function traceDispatchLineage(
   sessions: Set<string>,
   workspaces: Set<string>
 ): void {
-  const db = runtime.getExistingOrchestrationDbForReceipts()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   const pending = [...dispatchIds]
   const seen = new Set<string>()
   for (const id of pending) {
@@ -249,7 +249,7 @@ export async function refreshBotBudgetDispatchCoverage(
     return
   }
   const observedAt = Date.now()
-  const db = runtime.getExistingOrchestrationDbForReceipts()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   const dispatch = db?.dispatches.getDispatchContextById(dispatchId)
   if (!db || !dispatch) {
     return

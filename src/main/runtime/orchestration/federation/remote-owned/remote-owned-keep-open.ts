@@ -10,7 +10,7 @@ export function remoteOwnedKeepOpen(
   creatorDispatchId?: string
 ) {
   return coordinatorKeepOpenByDefault(
-    runtime.getOrchestrationDb(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     worktree,
     {
       orcaSessionId: coordinator?.orcaSessionId ?? null,

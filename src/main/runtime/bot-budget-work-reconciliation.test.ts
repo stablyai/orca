@@ -84,7 +84,7 @@ it('charges a remote start until it is refused, and never one refused while its 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: with no workspaces, reconciliation reads only these members.
   const runtime = {
     openAgentSessionRecordStore: async () => store,
-    getExistingOrchestrationDbForReceipts: () => db,
+    parts: { orchestration: { getExistingOrchestrationDbForReceipts: () => db } },
     bots: { list: () => [{ id: 'bot' }] },
     lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
     requireStore: () => ({ getAllWorktreeMeta: () => ({}) })

@@ -59,32 +59,37 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
       const first = f.reserve()
       let wireSends = 0
       const runtime: RemoteOwnedRuntime = {
-        getOrchestrationDb: () => f.db,
-        resolveOrchestrationWorkerServer: async () => f.server,
         readMachineName: () => 'home',
         getRuntimeId: () => 'runtime',
-        parts: { mail: { notifyMessageArrived: () => {} } },
-        callOrchestrationWorkerServer: async (
-          _id,
-          _method,
-          _params,
-          _timeout,
-          _envelope,
-          options
-        ) => {
-          const guard = await options!.prepareGuard!(f.connection)
-          const second = f.reserve()
-          second.claimSend()
-          f.release(second.sendAttempt)
-          expect(getRemotePlacement(f.db, 'task')).toBeUndefined()
-          if (typeof guard === 'function') {
-            guard()
-          } else {
-            guard.validate()
-            guard.beforeSend?.()
+        parts: {
+          mail: { notifyMessageArrived: () => {} },
+          orchestration: {
+            coordinatorApprovalsEnabled: () => false,
+            getOrchestrationDb: () => f.db,
+            resolveOrchestrationWorkerServer: async () => f.server,
+            callOrchestrationWorkerServer: async (
+              _id,
+              _method,
+              _params,
+              _timeout,
+              _envelope,
+              options
+            ) => {
+              const guard = await options!.prepareGuard!(f.connection)
+              const second = f.reserve()
+              second.claimSend()
+              f.release(second.sendAttempt)
+              expect(getRemotePlacement(f.db, 'task')).toBeUndefined()
+              if (typeof guard === 'function') {
+                guard()
+              } else {
+                guard.validate()
+                guard.beforeSend?.()
+              }
+              wireSends++
+              return {}
+            }
           }
-          wireSends++
-          return {}
         }
       }
       await expect(

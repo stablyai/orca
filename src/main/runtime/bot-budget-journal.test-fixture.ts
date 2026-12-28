@@ -14,7 +14,7 @@ export function installBotBudgetJournalFixture(
   getConversation: AgentSessionRecordStore['getConversation'] = (id) =>
     getStructuredAgentSessionHost()?.deps.store.getConversation(id) ?? null
 ): void {
-  const db = runtime.getOrchestrationDb().db
+  const db = runtime.parts.orchestration.getOrchestrationDb().db
   ensureJournalBotBudgetSchema(db, 0)
   const botBudgets = new JournalSqlBotBudgets({
     maintain: async (command) => {
