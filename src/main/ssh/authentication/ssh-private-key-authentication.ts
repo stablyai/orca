@@ -25,7 +25,8 @@ function authMethodName(attempt: AuthenticationType | AnyAuthMethod): Authentica
 function buildAuthQueue(
   config: ConnectConfig,
   keys: PrivateKeyFile[],
-  onAgentSign: AgentSignObserver
+  onAgentSign: AgentSignObserver,
+  offerAgent: boolean
 ): (AuthenticationType | AnyAuthMethod)[] {
   const username = config.username ?? ''
   const queue: (AuthenticationType | AnyAuthMethod)[] = [{ type: 'none', username }]
@@ -40,7 +41,7 @@ function buildAuthQueue(
       passphrase: config.passphrase
     })
   }
-  if (config.agent) {
+  if (config.agent && offerAgent) {
     queue.push({
       type: 'agent',
       username,
@@ -57,8 +58,9 @@ export function configurePrivateKeyAuthentication(
   config: ConnectConfig,
   keys: PrivateKeyFile[],
   passphraseKeyPath?: string,
-  options: { deferKeyboardInteractive?: () => boolean } = {}
+  options: { deferKeyboardInteractive?: () => boolean; offerAgent?: boolean } = {}
 ): void {
+  const { offerAgent = true } = options
   const firstKey = keys[0]
   if (firstKey) {
     config.privateKey = firstKey.contents
@@ -100,7 +102,7 @@ export function configurePrivateKeyAuthentication(
     }
     if (authsLeft == null) {
       agentSigned = false
-      queue = buildAuthQueue(config, keys, onAgentSign)
+      queue = buildAuthQueue(config, keys, onAgentSign, offerAgent)
       partialSuccessStagesLeft = MAX_PARTIAL_SUCCESS_STAGES
     } else if (partialSuccess && partialSuccessStagesLeft > 0) {
       // A stage was accepted and the host now demands another method. Restart from a fresh queue
@@ -108,7 +110,7 @@ export function configurePrivateKeyAuthentication(
       // exhausts MaxAuthTries before the challenge is ever shown.
       partialSuccessStagesLeft -= 1
       const offered = Array.isArray(authsLeft) ? authsLeft : []
-      queue = buildAuthQueue(config, keys, onAgentSign).filter((attempt) => {
+      queue = buildAuthQueue(config, keys, onAgentSign, offerAgent).filter((attempt) => {
         const method = authMethodName(attempt)
         return method !== 'none' && offered.includes(method)
       })

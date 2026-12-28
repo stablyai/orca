@@ -320,7 +320,10 @@ async function connectWithHeldBackKeys(
   }
   const keyConfig = buildKeylessConfig(host, resolved)
   keyConfig.tryKeyboard = false
-  configurePrivateKeyAuthentication(keyConfig, keys)
+  // The agent is here for forwarding only; its sign-in already failed.
+  keyConfig.agent = config.agent
+  keyConfig.agentForward = config.agentForward
+  configurePrivateKeyAuthentication(keyConfig, keys, undefined, { offerAgent: false })
   return !(await connectOrContinue(host, keyConfig, effectiveProxy))
 }
 

@@ -460,6 +460,7 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
               'hostname 127.0.0.1',
               `port ${port}`,
               'user dev',
+              'forwardagent yes',
               `identityagent ${withAgent.identityAgent}`,
               `identityfile ${join(fakeHome, 'plain_key')}`,
               `identityfile ${defaultKeyPath}`
@@ -468,6 +469,7 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
         }
       )
       expect(accepted).toHaveLength(1)
+      expect(accepted[0]).toMatchObject({ agent: withAgent.identityAgent, agentForward: true })
       expect(prompts).toEqual([])
     } finally {
       rmSync(defaultKeyPath, { force: true })
