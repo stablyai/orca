@@ -28987,7 +28987,7 @@
       "batchRow": "<branch/>: <reason/>"
     },
     "reviewKeptBranches": "Korunan branch'leri incele",
-    "reviewKeptBranchesWarning": "Bir branch'i silmek birleştirilmemiş commit'leri kaybettirebilir.",
+    "reviewKeptBranchesWarning": "Bir branch'i silmek merge edilmemiş commit'lerin kaybolmasına neden olabilir.",
     "protectedBranchLabel": "Korumalı",
     "unverifiedBranchLabel": "Varsayılan bilinmiyor",
     "protectedBranchDescription": "Bu branch korunuyor.",
