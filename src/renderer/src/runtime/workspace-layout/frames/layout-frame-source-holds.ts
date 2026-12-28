@@ -68,12 +68,14 @@ export function isShownInAnotherWindow(
   hostId: ExecutionHostId | null,
   isFileElsewhere?: boolean
 ): boolean {
+  // Main's word on the file: a popped-out group's window owns no workspace, and a frame tells of a tab's move first.
+  if (isFileElsewhere !== undefined) {
+    return isFileElsewhere
+  }
   const { splitByWorkspace } = getWindowOwnershipSnapshot()
   return (
     // Until it knows the owners, a second window counts every workspace as not its own.
     (hasWindowOwnershipSnapshotHydrated() && !isWorkspaceOwnedByThisWindow(key, hostId)) ||
-    // Frames tell of a tab's move to another window before the ownership does.
-    (isFileElsewhere ??
-      Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(key, hostId)]?.length))
+    Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(key, hostId)]?.length)
   )
 }

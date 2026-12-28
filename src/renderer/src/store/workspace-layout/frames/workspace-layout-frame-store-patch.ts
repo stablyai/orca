@@ -10,6 +10,7 @@ import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layou
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import {
+  draftOfClosedTab,
   textOfClosedTab,
   unseenMovedText,
   movedDraft
@@ -219,7 +220,10 @@ export function buildLayoutFrameStorePatch(
     const recover = text !== undefined && !drawn && !leftThisWindow(file)
     if (recover) {
       const drafts = (patch.strandedEditorDrafts ??= { ...state.strandedEditorDrafts })
-      drafts[file.worktreeId] = [...(drafts[file.worktreeId] ?? []), movedDraft(file, text)]
+      drafts[file.worktreeId] = [
+        ...(drafts[file.worktreeId] ?? []),
+        movedText === undefined ? draftOfClosedTab(file, text) : movedDraft(file, text)
+      ]
     }
     if (drawn || (!wasShown && !recover)) {
       if (file.isUntitled === true && built.openFiles.length > 0) {
