@@ -21,6 +21,7 @@ import { OrcadInstanceLockError } from '../orcad/instance-lock/orcad-data-root-p
 import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
 import { clearWindowsStdHandleInheritance } from '../startup/windows-startup/windows-std-handle-inheritance'
 import { installWindowsIsolatedSpawner } from '../startup/windows-startup/windows-isolated-spawner'
+import { scheduleCompileCacheRelease } from '../startup/compile-cache-release'
 import { dropE2eSpawnLogOutsideE2e } from '../startup/testing/e2e-spawn-log-env'
 import { ignoreInheritedWslHostsGateState } from '../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import { errorMessage } from '../../shared/errors/error-message'
@@ -272,6 +273,9 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
     incarnation,
     build: config.build
   })
+  if (isRuntime && process.versions.electron) {
+    scheduleCompileCacheRelease({ signal: abort.signal })
+  }
 }
 
 parent.on('message', (event) => {
