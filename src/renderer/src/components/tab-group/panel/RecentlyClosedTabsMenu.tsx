@@ -36,7 +36,11 @@ function closedTabKey(tab: RecentlyClosedTab): string {
   }
 }
 
-function closedTabLabel(tab: RecentlyClosedTab, t: Translate): string {
+function closedTabLabel(
+  tab: RecentlyClosedTab,
+  t: Translate,
+  fileLabel: 'fileName' | 'relativePath' = 'fileName'
+): string {
   switch (tab.kind) {
     case 'chat':
     case 'terminal':
@@ -46,7 +50,7 @@ function closedTabLabel(tab: RecentlyClosedTab, t: Translate): string {
     case 'editor':
       return getEditorDisplayLabel(
         { ...tab.closed, id: tab.closed.reopenId ?? '', isDirty: false },
-        'fileName',
+        fileLabel,
         t
       )
   }
@@ -91,14 +95,19 @@ export function RecentlyClosedTabsMenu({
         <History className="size-4" />
         {t('recentlyClosedTabs.title', 'Recently Closed')}
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent className="w-72 max-w-[calc(100vw-1rem)]">
+      <DropdownMenuSubContent scrollable className="w-72 max-w-[calc(100vw-1rem)]">
         {tabs.map((tab) => (
           <DropdownMenuItem
             key={closedTabKey(tab)}
             onSelect={() => reopenPickedClosedTab(worktreeId, tab)}
           >
             <ClosedTabIcon tab={tab} />
-            <span className="min-w-0 flex-1 truncate">{closedTabLabel(tab, t)}</span>
+            <span
+              className="min-w-0 flex-1 truncate"
+              title={closedTabLabel(tab, t, 'relativePath')}
+            >
+              {closedTabLabel(tab, t)}
+            </span>
             <span className="shrink-0 text-xs text-muted-foreground">
               {formatUiShortTimeAgo(tab.closed.closedAt, intlLocale)}
             </span>

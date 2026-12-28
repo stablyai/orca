@@ -40,7 +40,8 @@ export function useRecentlyClosedTabs(worktreeId: string, enabled = true): Recen
       'recentlyClosedTerminalTabsByWorktree',
       'recentlyClosedBrowserTabsByWorktree',
       'recentlyClosedEditorTabsByWorktree',
-      'unifiedTabsByWorktree'
+      'unifiedTabsByWorktree',
+      'openFiles'
     ],
     selector,
     NONE

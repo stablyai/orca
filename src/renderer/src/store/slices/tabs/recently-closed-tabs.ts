@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import { clientRunsWorkspace } from '@/lib/workspace/ownership/resolve-owner'
 import type { AppState } from '../../types'
 import type { ClosedChatTabSnapshot } from './recently-closed-chat-tabs'
 import type { RecentlyClosedTab } from './recently-closed-tab-list'
@@ -129,7 +130,8 @@ export const createRecentlyClosedTabsSlice: StateCreator<
           : state.recentlyClosedEditorTabsByWorktree
       )[worktreeId] ?? []
     const index = stack.indexOf(tab.closed)
-    if (index === -1) {
+    // The workspace can change hosts while the pick waits its turn.
+    if (index === -1 || !clientRunsWorkspace(state, worktreeId)) {
       return
     }
     let kindIndex = 0

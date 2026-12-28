@@ -3,6 +3,8 @@ import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/work
 import type { ClosedTerminalTabSnapshot } from '@/store/terminals/tabs/recently-closed-terminal-tabs'
 import type { AppState } from '../../types'
 import type { ClosedBrowserWorkspaceSnapshot } from '../browser/browser-slice-contract'
+import { isSameEditorOwner } from '../editor/file-ids/editor-file-ids'
+import { workspaceEditorFiles } from '../editor/tabs/workspace-editor-files'
 import type { ClosedEditorTabSnapshot } from '../editor/types/open-file'
 import type { ClosedChatTabSnapshot } from './recently-closed-chat-tabs'
 
@@ -19,6 +21,7 @@ type RecentlyClosedTabListState = Pick<
   | 'recentlyClosedBrowserTabsByWorktree'
   | 'recentlyClosedEditorTabsByWorktree'
   | 'unifiedTabsByWorktree'
+  | 'openFiles'
 > &
   WorktreeOperationRouteState
 
@@ -52,8 +55,20 @@ export function listRecentlyClosedTabs(
     for (const closed of state.recentlyClosedBrowserTabsByWorktree[worktreeId] ?? []) {
       tabs.push({ kind: 'browser', closed })
     }
+    const openFiles = workspaceEditorFiles(
+      state.openFiles,
+      state.unifiedTabsByWorktree[worktreeId]
+    ).filter((file) => file.mode === 'edit')
     for (const closed of state.recentlyClosedEditorTabsByWorktree[worktreeId] ?? []) {
-      if (isNew(closed.reopenId)) {
+      // A file also open in another workspace comes back under a different id.
+      const isOpen =
+        closed.mode === 'edit' &&
+        openFiles.some(
+          (file) =>
+            file.filePath === closed.filePath &&
+            isSameEditorOwner(file, closed.worktreeId, closed.runtimeEnvironmentId)
+        )
+      if (!isOpen && isNew(closed.reopenId)) {
         tabs.push({ kind: 'editor', closed })
       }
     }
