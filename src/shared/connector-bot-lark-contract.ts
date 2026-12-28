@@ -170,6 +170,8 @@ export type ConnectorLarkPeopleResult = {
   complete?: boolean
   /** Whether a typed name searches the company; absent when Feishu/Lark didn't say, or an older host. */
   findsColleagues?: boolean
+  /** The company search didn't answer: only people the bot knows are here. */
+  searchFailed?: true
 }
 /** Whether the app may hear other apps in groups; absent when Feishu/Lark didn't say. */
 export type ConnectorLarkHearsAppsResult = { hearsApps?: boolean }

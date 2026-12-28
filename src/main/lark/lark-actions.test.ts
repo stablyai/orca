@@ -10,6 +10,7 @@ import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { handleLarkAttach } from './lark-action-attach'
 import { LarkApiError } from './lark-http-transport'
 import { LarkRestClient, type LarkListedMessage } from './lark-rest-client'
+import { larkPeopleFound } from '#shared/bots/access/bot-people-found'
 import { invalidateLarkDirectory, listLarkCandidatePeople } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 import { larkChatActions } from './lark-actions'
@@ -514,6 +515,13 @@ describe('Feishu / Lark local actions', () => {
 
     const found = await larkChatActions.act({ verb: 'find', ref: 'Priya', args: {} }, context)
     expect(found).toMatchObject({ ok: true, result: { matches: [] } })
+  })
+
+  it('tells a found namesake apart from the person who can already ask', () => {
+    const found = { people: [{ openId: 'ou_new_222222', name: 'Priya' }] }
+    const listed = [{ id: 'ou_old_111111', name: 'priya ', source: 'lark' as const }]
+    expect(larkPeopleFound(found, listed).members[0]?.name).toBe('Priya (ou_…222222)')
+    expect(larkPeopleFound(found, []).members[0]?.name).toBe('Priya')
   })
 
   it('marks the Lark directory incomplete when the app has no REST client', async () => {

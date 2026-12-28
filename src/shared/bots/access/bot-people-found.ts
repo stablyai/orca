@@ -4,10 +4,7 @@ import type {
   ConnectorDiscordPeopleResponse,
   ConnectorDiscordRole
 } from '../../connector-bot-discord-contract'
-import type {
-  ConnectorLarkGroup,
-  ConnectorLarkPeopleResult
-} from '../../connector-bot-lark-contract'
+import type { ConnectorLarkPeopleResult } from '../../connector-bot-lark-contract'
 import type { ConnectorTelegramPeopleResult } from '../../connector-bot-telegram-contract'
 
 export type BotPersonFound = {
@@ -28,6 +25,8 @@ export type BotPeopleFound = {
   complete: boolean
   /** Whether the app may search the whole company by name; absent when that isn't known. */
   findsColleagues?: boolean
+  /** Part of the search didn't answer, so `members` is only what else was found. */
+  searchFailed?: true
 }
 
 export const telegramPeopleFound = ({ people }: ConnectorTelegramPeopleResult): BotPeopleFound => ({
@@ -72,26 +71,44 @@ export function discordPeopleFound(
   }
 }
 
-/** Two groups can share a name; the ends of its Chat ID, as its own settings show it, say which this is. */
-const larkGroupName = ({ chatId, name, nameShared }: ConnectorLarkGroup): string =>
-  name && nameShared ? `${name.trim()} (${chatId.slice(0, 3)}…${chatId.slice(-6)})` : name || chatId
+/** Two groups, or two people, can share a name; the ends of the id say which this is. */
+const larkName = (id: string, name: string, shared = false): string =>
+  name && shared ? `${name.trim()} (${id.slice(0, 3)}…${id.slice(-6)})` : name || id
 
-export const larkPeopleFound = (found: ConnectorLarkPeopleResult): BotPeopleFound => ({
-  members: [
-    ...(found.groups ?? []).map((group) => ({
-      id: group.chatId,
-      name: larkGroupName(group),
-      group: true as const
-    })),
-    ...found.people.map((person) => ({
-      id: person.openId,
-      name: person.name || person.openId,
-      ...(person.app ? { app: true as const } : {})
-    }))
-  ],
-  complete: found.complete ?? true,
-  ...(found.findsColleagues !== undefined ? { findsColleagues: found.findsColleagues } : {})
-})
+const nameKey = (name: string): string => name.trim().normalize('NFKC').toLowerCase()
+
+/** `listed`: who can already ask, so a found namesake of theirs is told apart too. */
+export const larkPeopleFound = (
+  found: ConnectorLarkPeopleResult,
+  listed: readonly BotMember[]
+): BotPeopleFound => {
+  const idByName = new Map<string, string>()
+  const shared = new Set<string>()
+  for (const { id, name } of [...listed, ...found.people.map((p) => ({ ...p, id: p.openId }))]) {
+    const key = nameKey(name)
+    if ((idByName.get(key) ?? id) !== id) {
+      shared.add(key)
+    }
+    idByName.set(key, id)
+  }
+  return {
+    members: [
+      ...(found.groups ?? []).map((group) => ({
+        id: group.chatId,
+        name: larkName(group.chatId, group.name, group.nameShared),
+        group: true as const
+      })),
+      ...found.people.map((person) => ({
+        id: person.openId,
+        name: larkName(person.openId, person.name, shared.has(nameKey(person.name))),
+        ...(person.app ? { app: true as const } : {})
+      }))
+    ],
+    complete: found.complete ?? true,
+    ...(found.findsColleagues !== undefined ? { findsColleagues: found.findsColleagues } : {}),
+    ...(found.searchFailed ? { searchFailed: true as const } : {})
+  }
+}
 
 /** A found person as the bot saves them: their picture is kept, their handle isn't. */
 export const foundAsMember = (

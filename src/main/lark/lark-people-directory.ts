@@ -222,6 +222,7 @@ export async function listLarkCandidatePeople(
     groups,
     // Untyped, the list holds only who the bot knows, so it says to search by name.
     complete: complete && !found?.hasMore && !(found?.allowed && !typed),
-    ...(found?.allowed !== undefined ? { findsColleagues: found.allowed } : {})
+    ...(found?.allowed !== undefined ? { findsColleagues: found.allowed } : {}),
+    ...(found && !found.people ? { searchFailed: true as const } : {})
   }
 }

@@ -105,7 +105,7 @@ export function MobileBotWhoCanAskPicker(props: {
         key={member.id}
         leading={<MobileWhoCanAskMemberFace member={member} />}
         title={whoCanAskName(member)}
-        wrapTitle={member.kind === 'group'}
+        wrapTitle={member.source === 'lark'}
         subtitle={handleLine(member.name, handle)}
         selected={on}
         accessibilityRole="checkbox"
@@ -128,13 +128,18 @@ export function MobileBotWhoCanAskPicker(props: {
   // Ticked people the current search no longer shows stay on top, so what's added is on screen.
   const offScreen = picked.filter((member) => !addable.some((person) => person.id === member.id))
 
-  const people = idle ? (
-    <MobileStateView title={idle.title} message={idle.detail} />
-  ) : search.status === 'failed' ? (
+  const findsColleagues = search.status === 'ready' && search.found.findsColleagues === true
+  const partFailed = search.status === 'ready' && search.found.searchFailed === true
+  const searchError =
+    search.status === 'failed' ? search.error : partFailed ? connector.errorMessage('') : null
+  const failedView = searchError ? (
     <MobileStateView
-      title={search.error}
+      title={searchError}
       action={{ label: t('bots.whoCanAsk.retry', 'Try again'), onPress: retry }}
     />
+  ) : null
+  const people = idle ? (
+    <MobileStateView title={idle.title} message={idle.detail} />
   ) : search.status === 'loading' ? (
     <MobileStateView loading title={t('bots.whoCanAsk.searching', 'Searching…')} />
   ) : addable.length > 0 ? (
@@ -142,8 +147,11 @@ export function MobileBotWhoCanAskPicker(props: {
       {connector.rolesHeading ? pickGroup(connector.rolesHeading, roles) : null}
       {connector.groupsHeading ? pickGroup(connector.groupsHeading, groups) : null}
       {pickGroup(connector.peopleHeading, individuals)}
+      {failedView}
     </>
-  ) : needle === '' && connector.emptyHint ? (
+  ) : failedView ? (
+    failedView
+  ) : needle === '' && connector.emptyHint && !findsColleagues ? (
     <NoMatch {...connector.emptyHint} />
   ) : found.length > 0 ? (
     <MobileStateView title={t('bots.whoCanAsk.allAdded', 'They can already ask')} />
@@ -155,7 +163,7 @@ export function MobileBotWhoCanAskPicker(props: {
     ? t('bots.whoCanAsk.cap', '{{count}} people is the most here.', {
         count: Math.min(connector.max, BOT_MAX_MEMBERS - props.members.length + added.size)
       })
-    : search.status === 'ready' && !idle && !search.found.complete
+    : search.status === 'ready' && !idle && !partFailed && !search.found.complete
       ? t('bots.whoCanAsk.incomplete', 'Not everyone is listed. Search by name to find someone.')
       : null
 

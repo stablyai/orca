@@ -198,7 +198,7 @@ export function BotPeopleChips({
             />
           </span>
           <span
-            title={member.kind === 'group' ? memberName(member) : undefined}
+            title={member.source === 'lark' ? memberName(member) : undefined}
             className={
               member.kind === 'role' && roleMeta?.(member.id)?.deleted
                 ? 'truncate text-muted-foreground line-through'
