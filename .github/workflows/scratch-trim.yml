@@ -1,0 +1,74 @@
+# SCRATCH, never merged: lab/trim/RULE.md. Trial (one round of each kind, shape only), the judged run, or the check job.
+name: scratch trim
+on:
+  push:
+    branches: [nwparker/scratch-trim-trial, nwparker/scratch-trim-go]
+permissions:
+  contents: read
+  actions: read
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  GH_TOKEN: ${{ github.token }}
+  BUILD_RUN: '52242163430'
+  GO: ${{ github.ref_name == 'nwparker/scratch-trim-go' }}
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      max-parallel: 18
+      matrix:
+        n: ${{ fromJSON(github.ref_name == 'nwparker/scratch-trim-go' && '[1,2,3,4,5,6]' || '[0]') }}
+        group: [ssh-node/x64, ssh-node/arm64, serve-node/x64, serve-node/arm64, ssh-bun/x64]
+    runs-on: ${{ endsWith(matrix.group, 'arm64') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 200
+    env: { ARCH: "${{ endsWith(matrix.group, 'arm64') && 'arm64' || 'x64' }}" }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - name: Servers, one copy each
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD_RUN" -n "trim-server-$ARCH" -D ~/dl; tar -C ~ --zstd -xf ~/dl/lab.tar.zst; rm -r ~/dl
+          cp lab/trim/* ~/lab/; cd ~/lab; cp -r --reflink=never slots/rel slots/same; sudo sync; find slots -type f -exec cat {} + > /dev/null; du -sh slots/*
+      - run: |
+          set -euo pipefail
+          cd ~/lab; G='${{ matrix.group }}'; export FAMILY=${G%/*} JOB_N="$G-${{ matrix.n }}"; O="trim-$FAMILY-$ARCH-${{ matrix.n }}.jsonl"; echo "NAME=${O%.jsonl}" >> "$GITHUB_ENV"
+          if [ "$GO" = true ]; then N='12 2 15'; else N='2 1 2'; fi
+          taskset -c 3 node trim.mjs $N "$O" 2>&1 | tee harness.log
+          python3 -I judge.py --shape $N 1 "$O"
+          python3 -I -c "import json,sys; [print(r['v'],r['tuned'],r['cached']) for r in map(json.loads,open(sys.argv[1])) if r['op']=='up' and r['r']<2]" "$O"
+          grep roundDone "$O" | grep -o '"ms":[0-9]*' | paste -sd' '
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: '${{ env.NAME }}',
+            path: "~/lab/trim-*.jsonl\n~/lab/harness.log",
+            retention-days: 14
+          }
+  check:
+    if: github.ref_name == 'nwparker/scratch-trim-trial'
+    strategy: { fail-fast: false, matrix: { arch: [x64, arm64] } }
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    env: { ARCH: '${{ matrix.arch }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - name: Servers, one copy each
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD_RUN" -n "trim-server-$ARCH" -D ~/dl; tar -C ~ --zstd -xf ~/dl/lab.tar.zst; rm -r ~/dl
+          cp lab/trim/* ~/lab/; cd ~/lab; cp -r --reflink=never slots/rel slots/same; sudo sync; find slots -type f -exec cat {} + > /dev/null; du -sh slots/*
+      - run: |
+          set -euo pipefail
+          cd ~/lab; gcc -shared -fPIC -O2 -o trimlog.so trimlog.c -ldl
+          rm -r slots/same; cp -r slots/fix slots/old; for f in $(find slots/old -name pty.node); do grep -q trimMalloc "$f"; sed -i 's/trimMalloc/trimMallox/' "$f"; done
+          export CHECK=1 ARMS=rel,fix,old FAMILY=ssh-node EXTRA_ENV="{\"LD_PRELOAD\":\"$PWD/trimlog.so\",\"TRIM_LOG\":\"$PWD/trims.txt\"}"
+          taskset -c 3 node trim.mjs 60 0 0 check.jsonl; python3 -I check.py trims.txt check.jsonl
