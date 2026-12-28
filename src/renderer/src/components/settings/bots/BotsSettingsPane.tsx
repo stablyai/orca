@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { botQueueFollowUps } from '../../../../../shared/bots/settings/bot-follow-up-behavior'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { hostLookAroundDefault } from '#shared/bots/look-around/bot-look-around'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -83,6 +84,19 @@ export function BotsSettingsPane({
             checked={botQueueFollowUps(settings)}
             onChange={() =>
               updateSettings({ botFollowUps: botQueueFollowUps(settings) ? 'steer' : 'queue' })
+            }
+          />
+        ) : null}
+        {enabled ? (
+          <SettingsSwitchRow
+            label={t('settings.bots.lookAroundDefault', 'Look around by default')}
+            description={t(
+              'settings.bots.lookAroundDefaultDescription',
+              'Let bots on this computer check connected apps and projects for suggested next steps. New and existing bots follow this unless they have their own setting.'
+            )}
+            checked={hostLookAroundDefault(settings).on}
+            onChange={() =>
+              updateSettings({ botLookAroundDefault: !hostLookAroundDefault(settings).on })
             }
           />
         ) : null}
