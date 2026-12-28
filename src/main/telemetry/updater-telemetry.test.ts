@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
@@ -63,7 +63,27 @@ function makeStore(optedIn: boolean, extra?: Partial<GlobalSettings>): Store {
   return stub as unknown as Store
 }
 
+const TELEMETRY_OVERRIDE_ENV_VARS = [
+  'DO_NOT_TRACK',
+  'ORCA_TELEMETRY_DISABLED',
+  'CI',
+  'GITHUB_ACTIONS',
+  'GITLAB_CI',
+  'CIRCLECI',
+  'TRAVIS',
+  'BUILDKITE',
+  'JENKINS_URL',
+  'TEAMCITY_VERSION'
+] as const
+
+beforeEach(() => {
+  for (const envVar of TELEMETRY_OVERRIDE_ENV_VARS) {
+    vi.stubEnv(envVar, '')
+  }
+})
+
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await shutdownTelemetry()
   captured.length = 0
   for (const dir of tempDirs.splice(0)) {

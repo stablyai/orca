@@ -168,8 +168,16 @@ export class UpdateDownloads {
       }
       return
     }
-    if ((download.state === 'idle' || download.state === 'not-available') && this.activeDownload) {
-      this.invalidateActiveAttempt()
+    if (this.activeDownload) {
+      if (download.state === 'error' && download.recovery?.kind === 'linux-package-install') {
+        this.clearActiveDownload(this.activeDownload)
+      } else if (
+        download.state === 'idle' ||
+        download.state === 'not-available' ||
+        download.state === 'error'
+      ) {
+        this.invalidateActiveAttempt()
+      }
     }
     status.send(download)
   }

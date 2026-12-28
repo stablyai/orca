@@ -490,4 +490,58 @@ describe('UpdateDownloads background download lifecycle', () => {
     ])
     updater.downloads.dispose()
   })
+
+  it('clears the active download and stall watchdog when a Linux .deb/.rpm manual-install status finishes', async () => {
+    vi.useFakeTimers()
+    const outcomes: AppUpdateOutcome[] = []
+    setUpdaterOutcomeSink((o) => outcomes.push(o))
+    let observedToken: { cancelled?: boolean } | undefined
+    const { updater, sendErrorSpy } = makeDownloadsHarness(
+      (token) => {
+        observedToken = token
+        return Promise.resolve([])
+      },
+      { withHandlers: true }
+    )
+
+    updater.available.offer('1.6.0')
+    updater.status.send({ state: 'available', version: '1.6.0', changelog: SAMPLE_CHANGELOG })
+    updater.downloads.download(false)
+    await Promise.resolve()
+    expect(updater.downloads.hasActiveDownloadAttempt()).toBe(true)
+    expect(vi.getTimerCount()).toBe(1)
+
+    const manualInstallStatus = {
+      state: 'error' as const,
+      message: 'Install the downloaded package manually.',
+      messageCode: 'linuxPackageManualInstall',
+      recovery: {
+        kind: 'linux-package-install' as const,
+        packageType: 'deb' as const,
+        reason: 'manual-install-required' as const,
+        version: '1.6.0'
+      }
+    }
+    let activeDuringSend: boolean | undefined
+    const sendSpy = vi.spyOn(updater.status, 'send').mockImplementationOnce((next, opts) => {
+      activeDuringSend = updater.downloads.hasActiveDownloadAttempt()
+      return Object.getPrototypeOf(updater.status).send.call(updater.status, next, opts)
+    })
+
+    updater.downloads.publishProgress(manualInstallStatus)
+
+    expect(sendSpy).toHaveBeenCalledWith(manualInstallStatus)
+    expect(activeDuringSend).toBe(false)
+    expect(updater.downloads.hasActiveDownloadAttempt()).toBe(false)
+    expect(observedToken?.cancelled).not.toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(updater.status.current).toEqual(manualInstallStatus)
+
+    vi.advanceTimersByTime(AUTO_DOWNLOAD_STALL_TIMEOUT_MS + 60_000)
+
+    expect(updater.status.current).toEqual(manualInstallStatus)
+    expect(sendErrorSpy).not.toHaveBeenCalled()
+    expect(outcomes).toHaveLength(0)
+    updater.downloads.dispose()
+  })
 })
