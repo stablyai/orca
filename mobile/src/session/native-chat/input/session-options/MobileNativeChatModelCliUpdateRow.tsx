@@ -58,7 +58,13 @@ export function MobileNativeChatModelCliUpdateRow(props: {
     subtitle: reason ? `${requires}\n${reason}` : requires,
     subtitleLines: 7
   }
-  if (action?.kind === 'copy') {
+  if (facts.phase === 'running') {
+    variant = {
+      accessible: true,
+      accessibilityLabel: `${title}, ${t('host.updates.updating', 'Updating…')}`,
+      accessory: <ActivityIndicator size="small" color={colors.textSecondary} />
+    }
+  } else if (action?.kind === 'copy') {
     const { command } = action
     variant = { ...accent, value: t('common.copy', 'Copy'), onPress: () => props.onCopy(command) }
     if (copied === command) {
@@ -70,12 +76,6 @@ export function MobileNativeChatModelCliUpdateRow(props: {
     const { url } = action
     variant = { ...accent, value: t('common.open', 'Open'), onPress: () => openExternalLink(url) }
     variant.accessibilityRole = 'link'
-  } else if (action && facts.phase === 'running') {
-    variant = {
-      accessible: true,
-      accessibilityLabel: `${title}, ${t('host.updates.updating', 'Updating…')}`,
-      accessory: <ActivityIndicator size="small" color={colors.textSecondary} />
-    }
   } else if (action && facts.phase === 'failed') {
     variant = {
       subtitle: t('host.updates.updateFailed', 'Update failed'),

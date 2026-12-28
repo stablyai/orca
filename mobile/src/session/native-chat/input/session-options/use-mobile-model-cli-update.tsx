@@ -7,7 +7,8 @@ import {
 import {
   AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS,
   agentCliUpdateBusy,
-  agentCliUpdateOfferedRow
+  agentCliUpdateOfferedRow,
+  type AgentCliUpdateRun
 } from '../../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import { parseExecutionHostId } from '../../../../../../src/shared/execution-host/execution-host'
 import type { SessionOptionsSurface } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
@@ -18,7 +19,8 @@ import {
 import { agentCliUpdatesCheck } from '../../../../host-screen/identity/updates/agent-cli-update-operations'
 import {
   HostAgentCliUpdateFailureSheet,
-  hostAgentCliUpdateFailure
+  hostAgentCliUpdateFailure,
+  type HostAgentCliUpdateFailure
 } from '../../../../host-screen/identity/updates/HostAgentCliUpdateFailureSheet'
 import {
   runHostAgentCliUpdate,
@@ -130,6 +132,29 @@ function useModelCliAnswer(
   return { answer, refused, confirmed }
 }
 
+/**
+ * Whether another version is installed than the list was read from, whoever updated it. An update keeps
+ * its row until its models are listed; a command the computer withdrew goes at once.
+ */
+function landingOf(
+  held: ModelCliAnswer,
+  { answer, refused, confirmed }: ReturnType<typeof useModelCliAnswer>,
+  run: AgentCliUpdateRun | null,
+  updated: boolean
+): 'awaits-list' | 'withdrawn' | null {
+  const installed = installedVersion(answer)
+  const runnable = held.offer?.runnable === true
+  const landed = confirmed
+    ? installed
+      ? installed !== installedVersion(held)
+      : answer?.current || !run || !runnable
+    : refused && updated
+  if (!landed) {
+    return null
+  }
+  return runnable && (installed || answer?.current || updated) ? 'awaits-list' : 'withdrawn'
+}
+
 /** What is known of that CLI, and what became of its update. */
 function useModelCliState(
   own: ReturnType<typeof useOwnModelCli>,
@@ -139,23 +164,19 @@ function useModelCliState(
   const host = useHostAgentCliUpdates(cli && runKey)
   const run = (cli && host.runs[cli]) || null
   const busy = agentCliUpdateBusy({ run })
-  const { answer, refused, confirmed } = useModelCliAnswer(own, busy)
+  const reading = useModelCliAnswer(own, busy)
+  const { answer, refused, confirmed } = reading
   // The last answer that held: greyed until it is confirmed again, and what an update is told by.
   const [kept, setHeld] = useState<ModelCliAnswer | null>(null)
   const held = kept?.agent === cli ? kept : null
   const updated = cli !== null && !run && host.updated?.[cli] === true
   const installed = installedVersion(answer)
-  // Another version is installed than the list was read from, whoever updated it.
-  const landed =
-    held !== null &&
-    !busy &&
-    (confirmed
-      ? installed
-        ? installed !== installedVersion(held)
-        : answer?.current || !run
-      : refused && updated)
+  const landing = held && !busy ? landingOf(held, reading, run, updated) : null
+  const landed = landing !== null
   if (answer && confirmed && installed && !landed && held !== answer) {
     setHeld(answer)
+  } else if (held && landing === 'withdrawn' && installedVersion(held)) {
+    setHeld({ ...held, offer: undefined, channelLag: undefined })
   }
   useEffect(() => {
     if (landed) {
@@ -166,12 +187,13 @@ function useModelCliState(
   const known = held ?? (run && answer)
   const offer = known?.offer ?? (run && host.updates.find((entry) => entry.agent === cli)) ?? null
   const live =
-    cli && (run || landed || !refused)
+    cli && (landed ? landing === 'awaits-list' : run || !refused)
       ? agentCliUpdateOfferedRow({ agent: cli, update: offer, run })
       : null
-  const shown = live && modelCliUpdateFacts({ ...live, channelLag: known?.channelLag })
-  const landing = landed || (updated && !confirmed)
-  const facts = shown && landing ? { ...shown, phase: 'running' as const } : shown
+  const channelLag = (confirmed ? answer : known)?.channelLag
+  const shown = live && modelCliUpdateFacts({ ...live, channelLag })
+  const settling = landed || (updated && !confirmed)
+  const facts = shown && settling ? { ...shown, phase: 'running' as const } : shown
   return { facts, live, confirmed, offered: answer?.offer }
 }
 
@@ -200,7 +222,13 @@ export function useMobileModelCliUpdate(args: {
     [listsModels, choices]
   )
   // iOS presents one sheet at a time, so the failure shows once the picker has closed, and the reverse.
-  const [failure, setFailure] = useState<ReturnType<typeof hostAgentCliUpdateFailure>>(null)
+  const [failed, setFailed] = useState<{
+    view: HostAgentCliUpdateFailure
+    run: AgentCliUpdateRun | null
+    runKey: string
+    release: string | undefined
+    hostName: string
+  } | null>(null)
   const [failureShown, setFailureShown] = useState(false)
   const retried = useRef(false)
   const shownRef = useRef(false)
@@ -228,6 +256,20 @@ export function useMobileModelCliUpdate(args: {
   const hostName =
     notice.hostName || server?.name?.trim() || t('chat.pairedServerAsk.thisServer', 'this server')
   const retryable = offered?.runnable === true
+  // The picker can move on under the sheet, which then only shows what its own run printed.
+  const sameFailure =
+    failed !== null &&
+    failed.runKey === runKey &&
+    failed.view.agent === cli &&
+    failed.run === live?.run &&
+    failed.release === offered?.latestVersion
+  const openFailure = (): void => {
+    const view = hostAgentCliUpdateFailure(live ?? undefined)
+    if (view && live) {
+      const release = live.update?.latestVersion
+      setFailed({ view, run: live.run, runKey, release, hostName })
+    }
+  }
   return {
     /** Under the models `query` leaves, or null while they need no newer CLI. */
     row: (search: string): React.JSX.Element | null => {
@@ -237,27 +279,29 @@ export function useMobileModelCliUpdate(args: {
           {...{ match, facts, hostName, online, confirmed, retryable, copiedText }}
           onStart={start}
           onCopy={copy}
-          onOpenFailure={() => setFailure(hostAgentCliUpdateFailure(live ?? undefined))}
+          onOpenFailure={openFailure}
         />
       ) : null
     },
     /** The picker keeps its page but steps aside for the failure sheet. */
-    coversPicker: failure !== null,
+    coversPicker: failed !== null,
     /** Call once the picker has closed; true when the failure sheet takes its place. */
     followsPicker: (): boolean => {
-      setFailureShown(failure !== null)
-      return failure !== null
+      setFailureShown(failed !== null)
+      return failed !== null
     },
     sheet: (
       <>
         {copyAnnouncement}
         <HostAgentCliUpdateFailureSheet
-          failure={failure && failureShown ? { ...failure, retryable } : null}
-          hostName={hostName}
+          failure={
+            failed && failureShown ? { ...failed.view, retryable: retryable && sameFailure } : null
+          }
+          hostName={failed?.hostName ?? hostName}
           online={confirmed}
           onClose={() => setFailureShown(false)}
           onAfterClose={() => {
-            setFailure(null)
+            setFailed(null)
             if (!retried.current) {
               onDismissed()
             }
