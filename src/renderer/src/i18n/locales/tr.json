@@ -1320,7 +1320,7 @@
         "closeLocalSessions": "Çalışmanızı kaydedin, tüm yerel terminal oturumlarını kapatın ve ardından Orca'dan çıkın.",
         "launchStandard": "Orca'yı Windows Başlat menüsünden normal şekilde açın.",
         "launchAdministrator": "Windows Başlat menüsünde Orca'ya sağ tıklayın ve Yönetici olarak çalıştır'ı seçin. Windows istemini her zamanki hesabınızla onaylayın.",
-        "retainedTerminalPermissions": "Yeni terminaller hâlâ önceki izinleri kullanıyorsa Oturumları Yönet'i açıp “Daemon'ı yeniden başlat” düğmesini seçin. Bu işlem yerel terminalleri kapatır ve bu terminallerde çalışan komutları durdurur.",
+        "retainedTerminalPermissions": "Yeni terminaller hâlâ önceki izinleri kullanıyorsa Oturumları Yönet'i açıp “Daemon'ı yeniden başlat” düğmesini seçin. Bu işlem yerel terminalleri ve içlerinde çalışan komutları kapatır.",
         "administratorDocumentation": "Kılavuzu okuyun",
         "cancelAdministratorRestart": "İptal",
         "closeAdministratorHelp": "Kapat",
@@ -11034,7 +11034,7 @@
           "9895ed44de": "Computer Use'u Aç"
         },
         "BrowserUseEnableSwitch": {
-          "ce4d6f80d8": "Ajan için Browser Use'u etkinleştir"
+          "ce4d6f80d8": "Ajan Tarayıcı Kullanımını Etkinleştir"
         },
         "BrowserUseExamples": {
           "1188e56af4": "Örnek istemi kopyala",
@@ -11054,7 +11054,7 @@
           "0462565413": "Yeniden içe aktar",
           "finishSteps": "Kodlama ajanlarının oturum açtığınız hesaplarla bu tarayıcıyı kullanmasına izin verin. Aşağıdaki adımları tamamlayın.",
           "b3e79d1c51": "Tarayıcı Çerezlerini İçe Aktar",
-          "507fdae102": "Ajan için Browser Use",
+          "507fdae102": "Ajan Tarayıcı Kullanımı",
           "4451b3c0a6": "Browser Use Becerisini Yükle"
         },
         "BrowserUseSkillStep": {
@@ -19347,7 +19347,7 @@
             "1b51644c2d": "Ajanların masaüstünü kontrol etmesine izin verin; herhangi bir uygulamada imleci hareket ettirebilir, tıklayabilir ve yazabilirler.",
             "362a07517d": "Bilgisayar Kullanımı",
             "5e8fe5a72d": "Ajanlara Orca'nın tarayıcısına doğrudan erişim verin; böylece sayfaları test edebilir, ekran görüntüsü alabilir ve gördükleri üzerinde işlem yapabilirler.",
-            "e638da007a": "Ajan için Browser Use",
+            "e638da007a": "Ajan Tarayıcı Kullanımı",
             "c61c91e642": "Büyük, çok adımlı görevlerin tamamlanmaya devam etmesi için ajanların Orca üzerinden koordinasyon sağlamasına izin verin.",
             "ac07f8887f": "Ajan Orkestrasyonu",
             "e9eb197e12": "Bilgisayar Kullanımı izinleri açıldı",
