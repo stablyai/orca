@@ -12,7 +12,7 @@ function matchesQuery(name: string, query: string): boolean {
 
 export function SkillSharedLinksView({
   query,
-  shares: { shares, loading, error, busyShareIds, revoke, refresh },
+  shares: { shares, loading, error, busyShareIds, revoke, refresh, packageDeleted },
   bounded = false
 }: {
   query: string
@@ -89,7 +89,7 @@ export function SkillSharedLinksView({
             share={share}
             busy={busyShareIds.has(share.id)}
             onRevoke={() => void revoke(share)}
-            onDeleted={refresh}
+            onDeleted={() => packageDeleted(share.packageId)}
           />
         ))}
       </ul>
