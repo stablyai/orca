@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import { parseHostedRemote } from '../../git/remotes/hosted-remote-url'
 import { sshUrlPort } from '../../git/remotes/ssh-alias-remote'
 import {
@@ -83,6 +84,33 @@ describe('parseGitHubOwnerRepo', () => {
       path: 'stablyai/orca',
       provider: 'github'
     })
+  })
+
+  it('supports bracketed SCP remotes with ports and IPv6 hosts across identity, alias, port, and hosted-URL parsing', () => {
+    const direct = 'git@[ssh.github.com:443]:stablyai/orca.git'
+    const bracketedUser = '[git@ssh.github.com:443]:stablyai/orca.git'
+    const userless = '[ssh.github.com:443]:stablyai/orca.git'
+    const aliased = 'git@[GitHub-Work:2222]:stablyai/orca.git'
+
+    for (const remote of [direct, bracketedUser, userless]) {
+      expect(parseGitHubOwnerRepo(remote), remote).toEqual({ owner: 'stablyai', repo: 'orca' })
+      expect(remoteUrlUsesSshTransport(remote), remote).toBe(true)
+      expect(sshUrlPort(remote), remote).toBe(443)
+      expect(normalizeGitRemoteUrl(remote), remote).toBe('ssh.github.com/stablyai/orca')
+      expect(parseHostedRemote(remote), remote).toEqual({
+        host: 'github.com',
+        path: 'stablyai/orca',
+        provider: 'github'
+      })
+    }
+    expect(remoteUrlUsesSshTransport(aliased)).toBe(true)
+    expect(rawSshTransportHost(aliased)).toBe('GitHub-Work')
+    expect(gitHubSshConfigHostAlias(aliased)).toBe('GitHub-Work')
+    expect(sshUrlPort(aliased)).toBe(2222)
+    expect(sshUrlPort('git@[2001:db8::1]:stablyai/orca.git')).toBeUndefined()
+
+    expect(parseGitHubRemoteIdentity('git@[ssh.github.com:bad]:stablyai/orca.git')).toBeNull()
+    expect(parseGitHubRemoteIdentity('git@[ssh.github.com/sub]:stablyai/orca.git')).toBeNull()
   })
 })
 

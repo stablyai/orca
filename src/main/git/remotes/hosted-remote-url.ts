@@ -2,6 +2,7 @@ import {
   foldWwwHostAlias,
   normalizeForgeWebHost
 } from '../../../shared/git/remotes/git-remote-host-alias'
+import { parseScpRemoteUrl } from '../../../shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
 import { decodeURIComponentOrOriginal } from '../../../shared/text/lenient-uri-decoding'
 
@@ -63,13 +64,11 @@ export function parseHostedRemote(remoteUrl: string, sshHostname?: string): Host
     return host && path ? { ...host, path } : null
   }
 
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
-    const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+)$/)
-    if (scpLike) {
-      const hosted = providerForHost(sshHostname ?? scpLike[1])
-      const path = cleanRemotePath(scpLike[2])
-      return hosted && path ? { host: hosted.host, path, provider: hosted.provider } : null
-    }
+  const scp = parseScpRemoteUrl(trimmed)
+  if (scp) {
+    const hosted = providerForHost(sshHostname ?? scp.host)
+    const path = cleanRemotePath(scp.path)
+    return hosted && path ? { host: hosted.host, path, provider: hosted.provider } : null
   }
 
   try {

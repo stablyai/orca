@@ -64,16 +64,86 @@ function normalizeRemoteHost(host: string): string {
   return normalizeBitbucketRemoteHost(host)
 }
 
-/** Git also accepts `[host]` and `[host:port]`; every form gets the key of its ssh:// URL. */
+/** Git also accepts `[host]`, `[host:port]`, and `[user@host:port]`; every form gets the key of its ssh:// URL. */
 export function unwrapBracketedScpHost(host: string): string {
   if (!host.startsWith('[')) {
     return host
   }
+  const withoutUser = host.replace(/^\[[^@\s:/\\]+@/, '[')
   try {
-    return new URL(`ssh://${host}`).hostname
+    return new URL(`ssh://${withoutUser}`).hostname
   } catch {
-    return host.replace(/^\[|(?::\d+)?\]$/g, '')
+    return withoutUser.replace(/^\[|(?::\d+)?\]$/g, '')
   }
+}
+
+export type ParsedScpRemote = {
+  user: string | null
+  host: string
+  port?: number
+  path: string
+}
+
+function parseBracketedScpHostAndPort(inner: string): { host: string; port?: number } | null {
+  if (!inner.includes(':')) {
+    return { host: inner }
+  }
+  try {
+    const parsed = new URL(`ssh://[${inner}]`)
+    if (parsed.hostname.startsWith('[')) {
+      return { host: parsed.hostname }
+    }
+  } catch {
+    // Non-IPv6 bracketed authorities carry `host:port`, such as `[ssh.github.com:443]`.
+  }
+  const portMatch = /^([^:\s/\\]+):(\d+)$/.exec(inner)
+  if (!portMatch) {
+    return null
+  }
+  const port = Number(portMatch[2])
+  return port >= 1 && port <= 65_535 ? { host: portMatch[1], port } : null
+}
+
+/** Parses Git's SCP-like SSH remotes, including bracketed `[host:port]`, `[user@host:port]`, and IPv6 `[addr]` forms. */
+export function parseScpRemoteUrl(
+  remoteUrl: string,
+  { allowSpacesInPath = false }: { allowSpacesInPath?: boolean } = {}
+): ParsedScpRemote | null {
+  const trimmed = remoteUrl.trim()
+  if (!trimmed || /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) || isLocalFilesystemRemote(trimmed)) {
+    return null
+  }
+  const bracketedUser = /^([^@\s:/\\]+)@\[([^\]\s/\\]+)\]:(?!\/\/|:)(.+)$/.exec(trimmed)
+  const bracketed = bracketedUser
+    ? null
+    : /^\[(?:([^@\s:/\\]+)@)?([^\]\s/\\]+)\]:(?!\/\/|:)(.+)$/.exec(trimmed)
+  let user: string | null
+  let host: string
+  let port: number | undefined
+  let path: string
+  if (bracketedUser || bracketed) {
+    const match = (bracketedUser ?? bracketed)!
+    const parsed = parseBracketedScpHostAndPort(match[2])
+    if (!parsed) {
+      return null
+    }
+    user = match[1] ?? null
+    host = parsed.host
+    port = parsed.port
+    path = match[3]
+  } else {
+    const plain = /^(?:([^@\s:/\\]+)@)?([^@\s:/\\]+):(?!\/\/|:)(.+)$/.exec(trimmed)
+    if (!plain) {
+      return null
+    }
+    user = plain[1] ?? null
+    host = plain[2]
+    path = plain[3]
+  }
+  if (!allowSpacesInPath && /\s/.test(path)) {
+    return null
+  }
+  return { user, host, ...(port !== undefined ? { port } : {}), path }
 }
 
 export function isLocalFilesystemRemote(remoteUrl: string): boolean {
@@ -111,12 +181,10 @@ export function normalizeGitRemoteUrl(
     return null
   }
 
-  const scpMatch = trimmed.includes('://')
-    ? null
-    : /^([^@\s:]+@)?(\[[^\]\s]+\]|[^:\s]+):(.+)$/.exec(trimmed)
-  if (scpMatch) {
-    const host = normalizeRemoteHost(unwrapBracketedScpHost(scpMatch[2] ?? ''))
-    const path = normalizeRemotePath(scpMatch[3] ?? '')
+  const scp = parseScpRemoteUrl(trimmed, { allowSpacesInPath: true })
+  if (scp) {
+    const host = normalizeRemoteHost(scp.host)
+    const path = normalizeRemotePath(scp.path)
     return host && path ? `${host}/${path}` : null
   }
 
