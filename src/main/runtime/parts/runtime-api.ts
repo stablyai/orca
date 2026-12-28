@@ -2,14 +2,9 @@ import { RUNTIME_WINDOW_API } from '../window-ownership/runtime-window-contract'
 import { RUNTIME_HOST_API } from '../construction/runtime-host-contract'
 import { RUNTIME_ORCHESTRATION_API } from '../orchestration/runtime-orchestration-contract'
 import { TERMINAL_RECORDS_API } from '../terminal/records/terminal-records-contract'
-import { WORKSPACE_LOOKUPS_API } from '../workspaces/catalog/workspace-lookups-contract'
-import { PTY_HOST_API } from '../terminal/lifecycle/pty-host-contract'
-import { PANE_AGENTS_API } from '../agent-session/status/pane-agents-contract'
 import { RUNTIME_BOTS_API } from '../agent-session/runtime-bots-contract'
 import { AGENT_MAIL_API } from '../orchestration/mailbox/agent-mail-contract'
-import { SESSION_TAB_LISTS_API } from '../session-tabs/publication/session-tab-lists-contract'
 import { STRUCTURED_CHAT_HOST_API } from '../session-tabs/chat/structured-chat-host-contract'
-import { RUNTIME_WORKSPACES_API } from '../workspaces/runtime-workspaces-contract'
 import type { RuntimeParts } from './runtime-part-list'
 
 /** What each part still offers by name on the service, for callers that do not name the part yet. */
@@ -18,14 +13,9 @@ export const RUNTIME_API = {
   host: RUNTIME_HOST_API,
   orchestration: RUNTIME_ORCHESTRATION_API,
   records: TERMINAL_RECORDS_API,
-  catalog: WORKSPACE_LOOKUPS_API,
-  ptyHost: PTY_HOST_API,
-  agents: PANE_AGENTS_API,
   bots: RUNTIME_BOTS_API,
   mail: AGENT_MAIL_API,
-  tabs: SESSION_TAB_LISTS_API,
-  chatHost: STRUCTURED_CHAT_HOST_API,
-  workspaces: RUNTIME_WORKSPACES_API
+  chatHost: STRUCTURED_CHAT_HOST_API
 } as const satisfies { [Name in keyof RuntimeParts]?: readonly (keyof RuntimeParts[Name])[] }
 
 type Offered = {

@@ -18,12 +18,11 @@ type DiffOperation =
 
 const EXACT_DIFF_CELL_LIMIT = 160_000
 
-function splitContentLines(value: string | undefined): string[] {
+function splitContentLines(value: string | undefined, separator: RegExp | string): string[] {
   if (!value) {
     return []
   }
-  // Git counts lines by LF only, so a lone CR ends a line only in files without LF.
-  const lines = value.split(value.includes('\n') ? /\r?\n/ : '\r')
+  const lines = value.split(separator)
   return lines.at(-1) === '' ? lines.slice(0, -1) : lines
 }
 
@@ -115,8 +114,11 @@ export function buildGitHubPrFileDiffPreview(
   modifiedContent: string | undefined,
   maxLines = Number.POSITIVE_INFINITY
 ): GitHubPrFileDiffPreview {
-  const originalLines = splitContentLines(originalContent)
-  const modifiedLines = splitContentLines(modifiedContent)
+  // Git counts lines by LF only, so a lone CR ends a line only when neither side has LF.
+  const hasLf = originalContent?.includes('\n') || modifiedContent?.includes('\n')
+  const separator = hasLf ? /\r?\n/ : '\r'
+  const originalLines = splitContentLines(originalContent, separator)
+  const modifiedLines = splitContentLines(modifiedContent, separator)
   let prefixLength = 0
   while (
     prefixLength < originalLines.length &&
