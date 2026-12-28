@@ -134,10 +134,7 @@ function buildKeylessConfig(
  * ssh2 moves to the next method right after an agent error, marking the challenge offered on a dead socket.
  */
 function didAgentAbortKeyboardInteractive(config: ConnectConfig, error: Error): boolean {
-  return (
-    (isAgentError(error) || !didOfferKeyboardInteractive(config)) &&
-    doesHostStillListKeyboardInteractive(config)
-  )
+  return isAgentError(error) && doesHostStillListKeyboardInteractive(config)
 }
 
 type NoAgentFallbackOutcome =
