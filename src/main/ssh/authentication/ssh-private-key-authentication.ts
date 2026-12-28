@@ -6,6 +6,7 @@ const passphraseKeyPaths = new WeakMap<ConnectConfig, string>()
 const deferredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const offeredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const passwordListedByHost = new WeakSet<ConnectConfig>()
+const passwordRefusedByHost = new WeakSet<ConnectConfig>()
 const agentSignObservers = new WeakMap<ConnectConfig, AgentSignObserver>()
 const firstMethodsListedByHost = new WeakMap<ConnectConfig, readonly string[]>()
 const lastMethodsListedByHost = new WeakMap<ConnectConfig, readonly string[]>()
@@ -73,6 +74,7 @@ export function configurePrivateKeyAuthentication(
   let queue: (AuthenticationType | AnyAuthMethod)[] = []
   let partialSuccessStagesLeft = MAX_PARTIAL_SUCCESS_STAGES
   let agentSigned = false
+  let passwordSent = false
   const onAgentSign: AgentSignObserver = (withdraw) => {
     agentSigned = true
     return agentSignObservers.get(config)?.(withdraw) ?? (() => {})
@@ -87,6 +89,9 @@ export function configurePrivateKeyAuthentication(
       if (!firstMethodsListedByHost.has(config)) {
         firstMethodsListedByHost.set(config, authsLeft)
       }
+    }
+    if (passwordSent && authsLeft != null && !partialSuccess) {
+      passwordRefusedByHost.add(config)
     }
     if (authsLeft == null) {
       agentSigned = false
@@ -133,6 +138,7 @@ export function configurePrivateKeyAuthentication(
     if (attempt === 'keyboard-interactive') {
       offeredKeyboardInteractive.add(config)
     }
+    passwordSent = attempt !== undefined && authMethodName(attempt) === 'password'
     next((attempt ?? false) as Parameters<NextAuthHandler>[0])
   }
 }
@@ -158,6 +164,11 @@ export function didOfferKeyboardInteractive(config: ConnectConfig): boolean {
 /** True once the host dialled with this config listed password among the methods it accepts. */
 export function didHostListPassword(config: ConnectConfig): boolean {
   return passwordListedByHost.has(config)
+}
+
+/** True once the host refused the password dialled with this config; one accepted as a first factor is not refused. */
+export function didHostRefusePassword(config: ConnectConfig): boolean {
+  return passwordRefusedByHost.has(config)
 }
 
 /** True when the host still accepted keyboard-interactive at its last reply; an accepted challenge drops off the list. */

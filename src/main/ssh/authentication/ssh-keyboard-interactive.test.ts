@@ -3,7 +3,12 @@ import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Server, type KeyboardAuthContext } from 'ssh2'
+import {
+  Server,
+  type AuthenticationType,
+  type KeyboardAuthContext,
+  type PasswordAuthContext
+} from 'ssh2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SshConnection } from '../connection/ssh-connection'
 
@@ -23,6 +28,8 @@ describe('keyboard-interactive password handling', () => {
   let home: string
   let server: Server
   let signIn: (ask: (prompt: string) => Promise<string>) => Promise<boolean>
+  let checkPassword: (context: PasswordAuthContext) => void
+  let listedMethods: AuthenticationType[]
   let userAnswers: string[]
   let prompts: string[]
   let connection: SshConnection
@@ -33,15 +40,21 @@ describe('keyboard-interactive password handling', () => {
     vi.stubEnv('USERPROFILE', home)
     vi.stubEnv('SSH_AUTH_SOCK', '')
     prompts = []
+    listedMethods = ['keyboard-interactive']
+    checkPassword = (context) => context.reject(listedMethods)
     server = new Server({ hostKeys: [hostKey] }, (client) => {
       client.on('error', () => {})
       client.on('authentication', (context) => {
+        if (context.method === 'password') {
+          checkPassword(context)
+          return
+        }
         if (context.method !== 'keyboard-interactive') {
-          context.reject(['keyboard-interactive'])
+          context.reject(listedMethods)
           return
         }
         void signIn((prompt) => askClient(context, prompt)).then((accepted) =>
-          accepted ? context.accept() : context.reject(['keyboard-interactive'])
+          accepted ? context.accept() : context.reject(listedMethods)
         )
       })
     })
@@ -162,5 +175,42 @@ describe('keyboard-interactive password handling', () => {
     await connection.reconnect()
     expect(received).toEqual(['new'])
     expect(prompts).toEqual([prompt.trim()])
+  })
+
+  it.each([
+    ['asks again for a saved password the host refused', false, ['login password', 'Code:']],
+    ['reuses a saved password the host accepted as a first step', true, ['Code:']]
+  ])('without an SSH agent, %s', async (_name, stillValid, expectedPrompts) => {
+    signIn = async (ask) => (await ask('Password: ')) === 'old'
+    userAnswers = ['old']
+    await connection.connect()
+
+    vi.stubEnv(
+      'SSH_AUTH_SOCK',
+      process.platform === 'win32'
+        ? `\\\\.\\pipe\\orca-missing-agent-${process.pid}`
+        : join(home, 'missing-agent.sock')
+    )
+    listedMethods = ['publickey', 'password', 'keyboard-interactive']
+    const password = stillValid ? 'old' : 'new'
+    const refused: string[] = []
+    const isRight = (value: string): boolean => {
+      if (value !== password) {
+        refused.push(value)
+      }
+      return value === password
+    }
+    checkPassword = (context) =>
+      isRight(context.password)
+        ? context.reject(['publickey', 'keyboard-interactive'], true)
+        : context.reject(listedMethods)
+    signIn = async (ask) => isRight(await ask('Password: ')) && (await ask('Code: ')) === '123456'
+    prompts = []
+    userAnswers = stillValid ? ['123456'] : ['new', '123456']
+    await connection.reconnect()
+
+    expect(connection.getState().status).toBe('connected')
+    expect(refused).toEqual(stillValid ? [] : ['old'])
+    expect(prompts).toEqual(expectedPrompts)
   })
 })

@@ -23,6 +23,7 @@ import {
   didHostListAuthMethods,
   didHostListOnlyGssapi,
   didHostListPassword,
+  didHostRefusePassword,
   didOfferKeyboardInteractive,
   doesHostStillListKeyboardInteractive,
   getPassphrasePrivateKeyPath,
@@ -50,6 +51,8 @@ export type Ssh2CredentialFallbackHost = {
   /** Caches a typed passphrase, unproven until the host accepts it; null forgets one that failed to open the key. */
   setCachedPassphrase: (value: string | null) => void
   setCachedPassword: (value: string) => void
+  /** The host refused the cached password, so its next password question goes to the user. */
+  markCachedPasswordRefused: () => void
   isKeyboardInteractiveCancelled: () => boolean
   isCurrentAttempt: () => boolean
   connect: (config: ConnectConfig) => Promise<void>
@@ -160,6 +163,11 @@ async function tryNoAgentFallback(
       passphrasePromptHandled: false
     }
   }
+  const passwordRefused =
+    didAgentAbortKeyboardInteractive(config, authError) && didHostRefusePassword(config)
+  if (passwordRefused) {
+    host.markCachedPasswordRefused()
+  }
   if (config.privateKey) {
     // An explicit unencrypted key already ran on `config`; if a missing agent then aborted before
     // keyboard-interactive could run, offer the host's challenge without the agent or rejected key.
@@ -193,7 +201,7 @@ async function tryNoAgentFallback(
     keyConfig.passphrase = cachedPassphrase
   }
   const cachedPassword = host.cachedPassword()
-  if (cachedPassword) {
+  if (cachedPassword && !passwordRefused) {
     keyConfig.password = cachedPassword
   }
   let nextError = authError

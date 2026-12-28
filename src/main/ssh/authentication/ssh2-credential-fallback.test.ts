@@ -175,6 +175,7 @@ async function connectWithPrompts(
         setCachedPassword: (value) => {
           password = value
         },
+        markCachedPasswordRefused: () => {},
         isKeyboardInteractiveCancelled: () => false,
         isCurrentAttempt: () => true,
         connect,
