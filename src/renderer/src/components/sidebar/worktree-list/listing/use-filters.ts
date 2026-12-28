@@ -3,7 +3,10 @@ import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ow
 import { useAppStore } from '@/store'
 import { revealHostInHostFilter } from '../controls/host-filter-reveal'
 import { revealRepoInProjectFilter } from '@/lib/workspace/sidebar-visibility/project-filter-reveal'
-import { sidebarWorkspaceRowFilters } from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
+import {
+  selectSidebarFilterState,
+  sidebarWorkspaceRowFilters
+} from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 import { useSidebarListFilters } from './use-sidebar-list-filters'
 import type { AppState } from '@/store/types'
 import {
@@ -127,7 +130,9 @@ export function useSidebarWorktreeFilters() {
         targetHostId
       }
       for (const key of activeWorkspaceRowFilterKeys(
-        sidebarWorkspaceRowFilters(state, { ignoreProjectAndHost: projectScoped })
+        sidebarWorkspaceRowFilters(selectSidebarFilterState(state), {
+          ignoreProjectAndHost: projectScoped
+        })
       )) {
         REVEAL_WORKSPACE[key](context)
       }

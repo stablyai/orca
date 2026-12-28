@@ -46,6 +46,7 @@ import {
   filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import { selectSidebarFilterState } from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 import { shouldFiltersHideAllRows } from './sidebar-empty-state-gate'
 import { visibleSidebarFolders } from './use-host-visible-scope'
 import { folderWorkspacesForRows } from './rank-folder-workspaces'
@@ -99,9 +100,10 @@ export function computeRenderedSidebarRows(
   const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
   const pinnedDisplayPolicy = getPinnedWorktreeDisplayPolicy(state.settings)
   const projection = getProjectHostSetupProjectionFromState(state)
+  const { visibleWorkspaceHostIds, workspaceHostScope } = selectSidebarFilterState(state)
   const visibleHostIdSet = projectWindowScope
     ? null
-    : getVisibleSidebarHostIdSet(state.visibleWorkspaceHostIds, state.workspaceHostScope)
+    : getVisibleSidebarHostIdSet(visibleWorkspaceHostIds, workspaceHostScope)
   const allProjectGroups = state.projectGroups ?? []
   const effectiveRepos = projectWindowScope
     ? filterReposForProjectWindow(state.repos, projectWindowScope)
@@ -298,8 +300,8 @@ export function computeRenderedSidebarRows(
           )
         },
         {
-          workspaceHostScope: state.workspaceHostScope,
-          visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
+          workspaceHostScope,
+          visibleWorkspaceHostIds,
           defaultHostId,
           localHostLabel: getLocalExecutionHostLabel()
         },

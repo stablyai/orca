@@ -8981,6 +8981,7 @@
           "addWslHostDetailNative": "在 WSL 2 发行版内运行 Orca 服务器。"
         },
         "sidebarHostOptions": {
+          "remote": "远端",
           "3e102f111c": "所有主机",
           "hosts": "主机",
           "visibleHosts_other": "{{count}} 个主机",

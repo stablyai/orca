@@ -52,6 +52,9 @@ export type UISlicePreferences = {
   setShowSleepingWorkspaces: (v: boolean) => void
   workspaceHostScope: WorkspaceHostScope
   setWorkspaceHostScope: (scope: WorkspaceHostScope) => void
+  /** Window-only Projects filter. Undefined follows the saved menu, null explicitly shows all. */
+  sidebarHostOverride?: VisibleWorkspaceHostIds
+  setSidebarHostOverride: (ids: VisibleWorkspaceHostIds) => void
   visibleWorkspaceHostIds: VisibleWorkspaceHostIds
   setVisibleWorkspaceHostIds: (ids: VisibleWorkspaceHostIds) => void
   workspaceHostOrder: WorkspaceHostOrder
