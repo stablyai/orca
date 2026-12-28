@@ -341,6 +341,20 @@ Use this for routing only. A child process can inherit the same session context.
 
 `orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
 
+### Bot tools over MCP
+
+`orca mcp serve` offers bot tools to any MCP client over stdio. Register it with an agent:
+
+```bash
+claude mcp add orca -- orca mcp serve
+codex mcp add orca -- orca mcp serve
+```
+
+- `list_bots` returns each bot's ID, name, purpose, agent and picture, and its sidebar folder when the desktop has shared its folders with that host. `self: true` marks the bot whose chat asked.
+- `rename_bot` takes `bot` (an ID or a unique name) and `name`. It changes only the display name: the ID, home folder and chats stay. It refuses a blank name, a name another bot has, an unknown bot, and a name that matches more than one bot.
+
+The tools act on the host selected by the current runtime; add `--environment <selector>` after `serve` for a paired server. They have the permissions the `orca` CLI has there, so an agent that can run `rename_bot` can rename any bot on that host.
+
 ## Chats
 
 ```bash

@@ -15,6 +15,19 @@ export const MCP_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca mcp list --json']
   },
   {
+    path: ['mcp', 'serve'],
+    summary: "Offer Orca's bot tools to an agent as an MCP server over stdio",
+    rootHelp: { section: 'MCP servers' },
+    usage: 'orca mcp serve [--environment <selector>]',
+    allowedFlags: CLI_GLOBAL_FLAGS.filter((flag) => flag !== 'json'),
+    notes: [
+      'An MCP client starts this command and talks to it over stdin and stdout; it runs until the client closes stdin.',
+      'Tools: list_bots, and rename_bot, which changes only the display name.',
+      'The tools act on the selected Orca host, with the permissions the orca CLI has there.'
+    ],
+    examples: ['claude mcp add orca -- orca mcp serve', 'codex mcp add orca -- orca mcp serve']
+  },
+  {
     path: ['mcp', 'connect'],
     summary: "Run one of this host's MCP servers over stdio for an agent's own MCP config",
     usage: 'orca mcp connect <id> --agent <agent> [--workspace <id> | --outside-workspace]',

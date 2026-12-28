@@ -117,6 +117,20 @@ describe('teammate offer answer', () => {
       .parse(await r.call('mate-desk', 'bots.list', undefined))
     expect(afterGoogle.bots[0]?.offerAnswers).toEqual([{ cardId: 'offer-card-1', dismissed: true }])
 
+    // They may rename the bot shared with them, and no other.
+    await r.call('mate-desk', 'bots.update', {
+      botId: TEAMMATE.botId,
+      updates: { name: 'Renamed by a teammate' }
+    })
+    const otherRename = await r.send('mate-desk', 'bots.update', {
+      botId: 'other-bot',
+      updates: { name: 'Taken over' }
+    })
+    expect(otherRename).toMatchObject({ ok: false, error: { code: 'not_found' } })
+    expect(r.profile.getBots().find((entry) => entry.id === TEAMMATE.botId)?.name).toBe(
+      'Renamed by a teammate'
+    )
+
     // Non-decline bots.offer.answer is refused at the server.
     const acceptAnswer = await r.send('mate-desk', 'bots.offer.answer', {
       botId: TEAMMATE.botId,

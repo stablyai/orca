@@ -55,6 +55,8 @@ export type BotsListAnswer = {
   connectorNeedsSignIn?: boolean
   connectorStatus?: ConnectorCloudStatus
   botsEnabled?: boolean
+  // Read loosely: a paired host of another version may send anything.
+  botSidebarFolders?: unknown
   githubEvents2?: boolean
   githubWorkflows?: boolean
   githubCiFinished?: boolean

@@ -214,6 +214,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('../computer/computer.js')).COMPUTER_HANDLERS
   },
   {
+    name: 'mcp-serve',
+    keys: ['mcp serve'],
+    load: async () => (await import('../mcp/mcp-serve.js')).MCP_SERVE_HANDLERS
+  },
+  {
     name: 'mcp-list',
     keys: ['mcp list'],
     load: async () => (await import('../mcp/mcp-list.js')).MCP_LIST_HANDLERS
