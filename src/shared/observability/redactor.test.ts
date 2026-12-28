@@ -308,9 +308,11 @@ describe('redactor — server-mode path redaction', () => {
 
   it('redacts quoted and escaped-space file:// URLs whole without touching bare prose', () => {
     const input =
-      'open "file:///Users/alice/My Projects/secret-repo/a.log", \'FILE:///C:/Users/alice/My Docs/b.log\', `file:///Users/alice/My Notes/c.log` and file:///Users/alice/My\\ Docs/d.log'
+      'open "file:///Users/alice/My Projects/secret-repo/a.log", \'FILE:///C:/Users/alice/My Docs/b.log\', `file:///Users/alice/My Notes/c.log`, file:///Users/alice/My\\ Docs/d.log and log_file:///Users/alice/a.log'
     const once = redactString(input, 'server')
-    expect(once).toBe('open [redacted:path], [redacted:path], [redacted:path] and [redacted:path]')
+    expect(once).toBe(
+      'open [redacted:path], [redacted:path], [redacted:path], [redacted:path] and log_[redacted:path]'
+    )
     expect(redactString(once, 'server')).toBe(once)
 
     const prose = 'use the file:// scheme for local paths'
