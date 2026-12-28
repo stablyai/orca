@@ -49,6 +49,7 @@ export class InterruptInference {
       isStopping: (paneKey: string) => boolean | undefined
       inferQuestionAnswered: (request: AgentQuestionAnsweredInferenceRequest) => boolean
       claimedRunRestedWithoutResult: (paneKey: string) => boolean
+      landHeldStop: (paneKey: string) => boolean
       restate: AgentStatusApplier['restate']
     }
   ) {
@@ -202,6 +203,10 @@ export class InterruptInference {
           this.state.claudeActiveSessionCronPaneKeys.has(existing.paneKey)))
     // Ctrl+C at an idle main prompt cannot cancel child work; older peers use the child-evidence guard.
     if (payload.mainAgent ? payload.mainAgent.state !== 'working' : childWorkEvidenced) {
+      return false
+    }
+    // The turn had ended; the interrupt only cut its Stop hooks short.
+    if (this.host.landHeldStop(existing.paneKey)) {
       return false
     }
     const inferred = this.settleTurnWithoutStop(existing, 'cancellation')

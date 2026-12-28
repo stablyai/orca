@@ -1,4 +1,5 @@
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 
 type WorktreeCardTitleDisplayInput = {
   storedDisplayName: string | null | undefined
@@ -53,7 +54,7 @@ export function getWorktreeCardTitleDisplay({
     return visibleStoredDisplayName
   }
 
-  // Prefer confirmed task/review subjects; branch identity remains available in details.
+  // Prefer confirmed task and review subjects over generated branch titles.
   return (
     normalizeTitle(linearIssueTitle) ??
     normalizeTitle(jiraIssueTitle) ??
@@ -61,4 +62,13 @@ export function getWorktreeCardTitleDisplay({
     normalizeTitle(reviewTitle) ??
     (normalizedStoredDisplayName ? visibleStoredDisplayName : '')
   )
+}
+
+/** A worker's latest instruction may differ from the task shown in the sidebar. */
+export function lineIdentityNotes({
+  visibleCardTitle: title,
+  lineTask
+}: Pick<WorktreeCardController, 'visibleCardTitle' | 'lineTask'>): string[] {
+  const task = lineTask?.latest ?? lineTask?.title
+  return task && task !== title ? [task] : []
 }

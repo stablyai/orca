@@ -4,7 +4,7 @@ import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-c
 import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { recordFreshLaunch } from './launch-evidence'
+import { isLaunchGone, recordFreshLaunch } from './launch-evidence'
 import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import {
   resolveLaunchCommandPaneAgent,
@@ -85,7 +85,9 @@ export function recordTerminalLaunchMetadata(
     const nextIncarnation =
       nextToken && !pty.launchIncarnationId ? pty.incarnationId : pty.launchIncarnationId
     writeLaunchIdentity(pty, nextToken, nextIncarnation)
-    pty.launchAgent ??= result.launchAgent ?? null
+    if (!isLaunchGone(pty)) {
+      pty.launchAgent ??= result.launchAgent ?? null
+    }
     return null
   }
   pty.launchConfig = launch.launchConfig ? copyLaunchConfig(launch.launchConfig) : null

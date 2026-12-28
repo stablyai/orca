@@ -3,7 +3,7 @@ import type { DesktopCore } from './desktop-core'
 import type { DesktopCoreProfile } from './desktop-core-startup-failure'
 import type { NamedQuitTeardown } from '../startup/quit/quit-teardown-deadline'
 import { settleWithinMs } from '../startup/quit/quit-teardown-deadline'
-import { markHostShuttingDown } from '../startup/quit/host-shutdown-state'
+import { markHostShuttingDown } from '../host/host-shutdown-state'
 import { killAllPty } from '../providers/pty/kill-all'
 import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
 import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
@@ -42,6 +42,8 @@ export type DesktopCoreShutdownNative = {
   retireBrowserClientHosts(): NamedQuitTeardown[]
   /** Dev-parent death leaves its temporary profile ownerless, so the daemon is shut down instead. */
   isDevParentShutdown(): boolean
+  /** `orca open` must be able to read it once the runtime metadata is gone. */
+  installOnQuitRecorded: Promise<void>
 }
 
 function stopPluginsAndSessions(
@@ -146,14 +148,14 @@ export function beginDesktopCoreShutdown(
   native: DesktopCoreShutdownNative
 ): NamedQuitTeardown[] {
   const runtime = core.runtime
-  runtime?.flushBrowserMetadataChanges()
+  runtime?.parts.browser.flushBrowserMetadataChanges()
   // Include pane grids still inside their write burst in final save.
-  const paneGridFlush = runtime?.flushPaneGrids() ?? null
+  const paneGridFlush = runtime?.parts.views.flushPaneGrids() ?? null
   // Before the daemon detaches: the next run reads quiet agents' retained frames from it.
-  const paintLedgerSave = runtime?.saveReattachedPaintLedger() ?? null
+  const paintLedgerSave = runtime?.parts.output.saveReattachedPaintLedger() ?? null
   // A renderer can veto before-quit; push must survive until quit is committed.
   markHostShuttingDown()
-  runtime?.stopRestoredMailRedrive()
+  runtime?.parts.mail.stopRestoredMailRedrive()
   const profileCheckpoint = core.checkpointProfile(profile.store, () => paneGridFlush)
   const removalShutdown = worktreeRemovalLifetime.close()
   const removalQuiescence = removalShutdown.then(
@@ -197,7 +199,8 @@ export function beginDesktopCoreShutdown(
   const botSlackIconRecordsFlush =
     runtime?.bots.slackIcons.shownRecords.finalSave() ?? Promise.resolve()
   const browserJoins = native.retireBrowsers()
-  const emulatorShutdown = runtime?.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve()
+  const emulatorShutdown =
+    runtime?.parts.browser.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve()
   const finalStore = profile.store
   const beginSshShutdownAndFinalSave = (removalStopped: boolean) => {
     // Mark SSH leases detached synchronously immediately before final flush; no await may separate mutation from save.
@@ -250,6 +253,7 @@ export function beginDesktopCoreShutdown(
     ? core.runtimeRpc
         .stop()
         .then(() => awaitRuntimeFileWatcherUnsubscribes())
+        .then(() => native.installOnQuitRecorded)
         .then(() => {
           if (ownedRuntimeId) {
             // Match the runtime writer's canonical metadata path, not late app.getPath.

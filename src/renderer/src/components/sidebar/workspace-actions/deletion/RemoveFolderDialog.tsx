@@ -17,12 +17,16 @@ import {
   isRuntimeOwnedSshTargetId,
   normalizeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { countOpenRepoChatTabs, countOpenRepoTerminalTabs } from '@/store/repos/repo-worktree-ids'
+import { countOpenChatTabs, countOpenTerminalTabs } from '@/store/repos/repo-worktree-ids'
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
+import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
 import { projectRemovalTargets } from './removal-unsaved-files'
+import { useRemovalLostTextLines, useRemovedTwinEntityIds } from './use-removal-lost-texts'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { removeWslMoveLeftOutFolder } from '@/components/wsl-move/wsl-move-left-out-project'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -35,6 +39,7 @@ import {
 
 // NUL cannot occur in project names, so translated name-token splitting is unambiguous.
 const NAME_TOKEN = '\u0000'
+const NO_TARGETS: readonly WorktreePurgeTarget[] = []
 
 const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const t = useTranslate()
@@ -46,6 +51,9 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
 
   const isOpen = activeModal === 'confirm-remove-folder'
   const repoId = typeof modalData.repoId === 'string' ? modalData.repoId : ''
+  /** An offline WSL folder workspace, removed instead of a project. */
+  const folderWorkspaceId =
+    typeof modalData.folderWorkspaceId === 'string' ? modalData.folderWorkspaceId : null
   const displayName = typeof modalData.displayName === 'string' ? modalData.displayName : ''
   const hostId =
     typeof modalData.hostId === 'string' ? normalizeExecutionHostId(modalData.hostId) : null
@@ -85,11 +93,20 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const detectedWorktreesByRepo = useAppStore((s) => selectDetectedWorktreesByRepo(s))
   const unsavedTargets = useMemo(
     () =>
-      projectRemovalTargets(
-        { worktreesByRepo, detectedWorktreesByRepo },
-        repoId ? [{ repoId, hostId }] : []
-      ),
-    [detectedWorktreesByRepo, hostId, repoId, worktreesByRepo]
+      folderWorkspaceId
+        ? [{ id: folderWorkspaceKey(folderWorkspaceId), hostId: hostId ?? undefined }]
+        : projectRemovalTargets(
+            { worktreesByRepo, detectedWorktreesByRepo },
+            repoId ? [{ repoId, hostId }] : []
+          ),
+    [detectedWorktreesByRepo, folderWorkspaceId, hostId, repoId, worktreesByRepo]
+  )
+  const projectTargets = folderWorkspaceId ? NO_TARGETS : unsavedTargets
+  const removedTwinIds = useRemovedTwinEntityIds(projectTargets)
+  const lostTextLines = useRemovalLostTextLines(
+    unsavedTargets,
+    repoId ? [{ repoId, hostId }] : undefined,
+    removedTwinIds
   )
 
   // The main checkout is the project itself; every other row on this host leaves Orca with it (#17645).
@@ -115,7 +132,13 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
         )
 
   const openTerminalCount = useAppStore((s) =>
-    repoId && hostId ? countOpenRepoTerminalTabs(s, repoId, hostId) : 0
+    hostId
+      ? countOpenTerminalTabs(
+          s,
+          unsavedTargets.map(({ id }) => id),
+          removedTwinIds
+        )
+      : 0
   )
   const openTerminalWarning =
     openTerminalCount === 0
@@ -129,14 +152,24 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
           }
         )
 
-  const openChatCount = useAppStoreFields(
-    ['worktreesByRepo', 'detectedWorktreesByRepo', 'unifiedTabsByWorktree'],
-    (s) => (alsoOnWslHost && repoId && hostId ? countOpenRepoChatTabs(s, repoId, hostId) : 0)
+  const openChatCount = useAppStoreFields(['unifiedTabsByWorktree'], (s) =>
+    hostId
+      ? countOpenChatTabs(
+          s,
+          unsavedTargets.map(({ id }) => id),
+          removedTwinIds
+        )
+      : 0
   )
 
   // Translate the whole sentence for reorderable locales, then restore emphasis at the name sentinel.
-  const description =
-    onRecipeVmServer || isRuntimeOwnedSshTargetId(sshConnectionId)
+  const description = folderWorkspaceId
+    ? t(
+        'wslMove.leftOut.removeFolderConfirm',
+        'This only removes {{name}} from Orca on this computer. Its files stay where they are, and its group’s Archive script doesn’t run.',
+        { name: NAME_TOKEN }
+      )
+    : onRecipeVmServer || isRuntimeOwnedSshTargetId(sshConnectionId)
       ? t(
           'auto.components.sidebar.RemoveFolderDialog.removeDescriptionVmRecipe',
           'This removes {{name}} from Orca. Its VM recipe determines whether the environment and its files are permanently deleted.',
@@ -157,7 +190,13 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
 
   const handleConfirm = useCallback(() => {
     // Require the opener’s host so same-ID rows on other hosts cannot be removed.
-    if (repoId && hostId) {
+    if (folderWorkspaceId) {
+      void removeWslMoveLeftOutFolder(
+        folderWorkspaceId,
+        displayName,
+        confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
+      )
+    } else if (repoId && hostId) {
       void removeProject(repoId, {
         hostId,
         errorFeedback: 'toast',
@@ -165,7 +204,7 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
       })
     }
     closeModal()
-  }, [closeModal, hostId, removeProject, repoId, unsavedTargets])
+  }, [closeModal, displayName, folderWorkspaceId, hostId, removeProject, repoId, unsavedTargets])
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
@@ -181,7 +220,9 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
       <DialogContent surface="security" className="max-w-sm sm:max-w-sm" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle className="text-sm">
-            {t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')}
+            {folderWorkspaceId
+              ? t('auto.components.sidebar.WorktreeContextMenu.250de158fd', 'Remove Workspace')
+              : t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')}
           </DialogTitle>
           <DialogDescription className="text-xs">
             {descriptionBeforeName}
@@ -199,6 +240,11 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
               {wslMoveOpenChatsClose(openChatCount, t)}
             </p>
           ) : null}
+          {lostTextLines.map((line) => (
+            <p key={line} className="text-xs font-medium wrap-anywhere text-foreground">
+              {line}
+            </p>
+          ))}
           {alsoOnWslHost ? (
             <p className="text-xs text-muted-foreground">
               {wslMoveRemoveLeavesHistory(alsoOnWslHost, t)}

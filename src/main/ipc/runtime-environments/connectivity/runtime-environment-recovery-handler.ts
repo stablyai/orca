@@ -1,9 +1,9 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { reverifyStartedBrowserWebRtcPolicies } from '../../../browser/hub/browser-hub-loader'
-import { retryRemoteRuntimeSharedControlConnectionsNow } from '../connections/runtime-environment-request-connections'
-import { closeAllIdleReadSockets } from '../connections/runtime-environment-reused-reads'
-import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
+import { retryRemoteRuntimeSharedControlConnectionsNow } from '../../../runtime/environments/connections/runtime-environment-request-connections'
+import { closeAllIdleReadSockets } from '../../../runtime/environments/connections/runtime-environment-reused-reads'
+import { clearRelayDialHolds } from '../../../runtime/environments/connections/runtime-environment-relay-link'
 import { retrySshConnectionsAfterNetworkReturn } from '../../ssh/ssh-host-sleep-reconnect'
 
 const RETRY_CONNECTIONS_NOW_CHANNEL = 'runtimeEnvironments:retryConnectionsNow'

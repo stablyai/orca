@@ -1,6 +1,6 @@
 import { orderedAntigravityVault } from './native-account-order'
-import type { AntigravityAccountState } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { AntigravityAccountState } from '#shared/agent-accounts/antigravity/antigravity-account-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   parseAntigravityNativeCredential,
   resolveAntigravityLoginEmail,

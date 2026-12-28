@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerTurnStopReportDeps } from '../turn-stops/worker-turn-stop-report'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import {
   deriveWorkerOutputReferenceFromSavedState,
   releaseCommitFieldsForCapturedArchive

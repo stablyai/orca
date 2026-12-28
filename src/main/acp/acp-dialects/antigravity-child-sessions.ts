@@ -1,10 +1,10 @@
 // Map local Antigravity subagent and Swarm worker reports onto Orca's shared child-session path.
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '../../../shared/agent-status/child-work/agent-status-child-work'
-import { normalizeChildWorkText } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
-import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '#shared/agent-status/child-work/agent-status-child-work'
+import { normalizeChildWorkText } from '#shared/agent-status/child-work/agent-status-child-work-value-guards'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import { readAcpSessionEvent } from '../protocol/acp-session-events'
 import type { AcpDialectNotification } from './acp-dialect'
 

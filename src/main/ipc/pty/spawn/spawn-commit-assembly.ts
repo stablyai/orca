@@ -126,12 +126,12 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
   const { state } = input
   const { result } = state
   const runtime = state.deps.runtime
-  admitPtySpawnOwnership(runtime, result)
+  admitPtySpawnOwnership(runtime?.parts.registry, result)
   if (input.nativeWindowsConptySpawn) {
     markNativeWindowsConptyPty(result.id)
   }
   // Seed before the first disk await so live output appends to the restored history.
-  seedHeadlessTerminalFromSpawnResult(runtime, result)
+  seedHeadlessTerminalFromSpawnResult(runtime?.parts.screens, result)
   seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
   const providerReattachLaunchIdentity = admitProviderReattachLaunchIdentity(result)
   if (input.adoptedAgentSession) {
@@ -150,6 +150,16 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
     codexResumeUnavailable: state.codexResumeUnavailable,
     codexResumeArgvDropped: input.resumeArgvDropped
   })
+  if (
+    input.preAllocatedHandle &&
+    !result.isReattach &&
+    !state.stablePaneOwner?.handle &&
+    runtime?.parts.resume.sleptAgents.isHandleTaken(input.preAllocatedHandle) === false
+  ) {
+    // Saving the binding shows the pane, so a reader would issue it a handle that registration replaces.
+    // A name already in use waits for the save: a discarded process must not end its Dispatch.
+    runtime.registerPreAllocatedHandleForPty(result.id, input.preAllocatedHandle)
+  }
   if (input.paneBinding) {
     // A command can exit while its binding saves: its run must already read as this fresh start.
     // Publication records it again; the same incarnation makes that a no-op.
@@ -201,7 +211,7 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
         }
         terminalStartFailure = readTerminalStartFailure(error)
       })
-      runtime?.cancelPendingPtyRegistration?.(
+      runtime?.parts.registry.cancelPendingPtyRegistration(
         result.id,
         result.incarnationId,
         state.pendingRegistrationClaim
@@ -214,7 +224,7 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
       }
     }
   } else if (state.pendingRegistrationPtyId) {
-    runtime?.cancelPendingPtyRegistration?.(
+    runtime?.parts.registry.cancelPendingPtyRegistration(
       state.pendingRegistrationPtyId,
       result.incarnationId,
       state.pendingRegistrationClaim
@@ -271,10 +281,12 @@ async function commitAdoptedAgentSession(
     result: adoptedResult,
     requested: { cols: state.args.cols, rows: state.args.rows },
     cachedBeforeAttach: state.provisionalPtySize?.cachedBeforeAttach,
-    reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
+    screens: runtime?.parts.screens
   })
   if (!state.args.connectionId && state.codexSelectionTarget.runtime !== 'wsl') {
-    runtime?.reconcileHydratedTerminalLimit?.(makePaneKey(surface.tabId, surface.leafId))
+    runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(
+      makePaneKey(surface.tabId, surface.leafId)
+    )
   }
   return {
     kind: 'adopted',

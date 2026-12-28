@@ -1,19 +1,16 @@
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import {
-  aiVaultHistoryAgents,
-  isAiVaultAgent
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { aiVaultHistoryAgents, isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   aiVaultSessionAfterResumePreparation,
   aiVaultTerminalResumeRequest,
   aiVaultTerminalResumeResult,
   type AiVaultPrepareSessionResumeArgs,
   type AiVaultPrepareSessionResumeResult
-} from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { ProviderSession } from '../../../../shared/rpc-contract/terminal/agent-session-params'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { ProviderSession } from '#shared/rpc-contract/terminal/agent-session-params'
 import { codexHomeRolloutRelativePath } from '../../../codex/history/resume/codex-rollout-layout'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'

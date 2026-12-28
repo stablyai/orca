@@ -22,6 +22,7 @@ const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = n
   'providerSafetyStopped',
   'providerResponseFailed',
   'permissionCheckUnavailable',
+  'contextFull',
   'hostDiskFull',
   'sessionRestoredWithHistory',
   'sessionReplacedForMcpServers'

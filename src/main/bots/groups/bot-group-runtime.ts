@@ -83,7 +83,10 @@ export function listLocalBotGroupsForOwnership(
     return []
   }
   try {
-    if (!botGroupRuntimes.has(runtime) && !runtime.getExistingOrchestrationDb?.()) {
+    if (
+      !botGroupRuntimes.has(runtime) &&
+      !runtime.parts.orchestration.getExistingOrchestrationDb()
+    ) {
       return []
     }
     return runtimeBotGroups(runtime).ownershipGroupRefs()
@@ -174,12 +177,13 @@ export class BotGroupRuntime {
 
   constructor(
     readonly runtime: OrcaRuntimeService,
-    readonly db = runtime.getOrchestrationDb()
+    readonly db = runtime.parts.orchestration.getOrchestrationDb()
   ) {
     this.store = new BotGroupStore(db)
   }
 
-  readonly ownsDatabase = () => !this.db.isClosed && this.runtime.getOrchestrationDb() === this.db
+  readonly ownsDatabase = () =>
+    !this.db.isClosed && this.runtime.parts.orchestration.getOrchestrationDb() === this.db
 
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */
   changed(groupId?: string): void {
@@ -315,8 +319,12 @@ export class BotGroupRuntime {
   captureLiveOperation = async (sessionId: string) =>
     (await liveGroupOperation(this, sessionId))?.operationId ?? null
   answerTurn = (sessionId: string, text: string) => groupAnswerTurn(this, sessionId, text)
-  noteMailed = (sent: GroupTurnOperation | null | undefined, botId: string) =>
+  noteMailed = (sent: GroupTurnOperation | null | undefined, botId: string, messageId: string) => {
     noteGroupTurnMailed(this, sent, botId)
+    if (sent) {
+      this.store.bindPeerMail(messageId, sent.operationId)
+    }
+  }
   saveAnswer = (turn: GroupAnswerTurn, text: string) => saveGroupPeerAnswer(this, turn, text)
   recordWorker = (operation: string | null, dispatchId: string) =>
     recordGroupWorker(this, operation, dispatchId)

@@ -1,5 +1,5 @@
 // Records a worker a bot started, under the conversation or chat its turn came from.
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { botOfHome } from '../workspaces/bot-home-membership'
 import type { BotTurnAddress, BotWorkRecord } from './bot-work-record'
 import type { BotWorkHost } from './bot-work-store'

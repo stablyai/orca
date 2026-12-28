@@ -261,6 +261,16 @@ export function handleFakeHistoryHttp(params: {
     params.sendJson(params.res, 200, { code: 0, msg: 'success', data: { scopes } })
     return true
   }
+  const chatId = /^\/open-apis\/im\/v1\/chats\/([^/]+)$/.exec(params.path)?.[1]
+  if (chatId && params.method === 'GET') {
+    const chat = params.app.chats?.find((entry) => entry.chatId === chatId)
+    params.sendJson(
+      params.res,
+      chat ? 200 : 400,
+      chat ? { code: 0, data: { name: chat.name } } : { code: 232011, msg: 'not in chat' }
+    )
+    return true
+  }
   const membersMatch = /^\/open-apis\/im\/v1\/chats\/([^/]+)\/members(\/list)?$/.exec(params.path)
   if (membersMatch && params.method === 'GET') {
     handleFakeChatMembers({

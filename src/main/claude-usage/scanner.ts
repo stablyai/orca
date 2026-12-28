@@ -18,7 +18,7 @@ import {
 } from './usage-aggregation'
 import {
   CLAUDE_USAGE_PROJECTION_VERSION,
-  getClaudeUsageProjectionTimeZoneKey,
+  CLAUDE_USAGE_UNSPLIT_PROJECTION_VERSION,
   projectClaudeUsageScanFile
 } from './transcript-usage-projection'
 import { reconcileDeferredClaudeTokenMaxima } from './deferred-token-maxima'
@@ -27,6 +27,7 @@ import {
   type ClaudeUsageVerifiedSources
 } from './persisted-projection-validation'
 
+import { getUsageTimeZoneKey } from '../usage/reporting/range-query/usage-calendar-range'
 import {
   createUsageScanCheckpointClock,
   UsageScanReadBudget,
@@ -56,7 +57,8 @@ async function planClaudeUsageFile(
     Array.isArray(previous.dailyAggregates) &&
     Array.isArray(previous.ownedDedupeKeys) &&
     typeof previous.hasDeferredClaims === 'boolean' &&
-    previous.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION &&
+    (previous.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION ||
+      previous.projectionVersion === CLAUDE_USAGE_UNSPLIT_PROJECTION_VERSION) &&
     previous.projectionTimeZone === timeZone
   const previousId = previous?.physicalFileId ?? previous?.parseResumeState?.physicalFileId
   const reusable = Boolean(
@@ -68,16 +70,16 @@ async function planClaudeUsageFile(
     (previous.ctimeMs === undefined || previous.ctimeMs === fileInfo.ctimeMs) &&
     (!previousId || !fileInfo.physicalFileId || previousId === fileInfo.physicalFileId)
   )
+  const current = validProjection && previous.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION
   const resume =
-    !reusable && validProjection && fileInfo.size > previous.size && resumable.has(previous)
-      ? previous.parseResumeState
+    !reusable && current && fileInfo.size > previous.size && resumable.has(previous)
+      ? (previous.parseResumeState ?? null)
       : null
-  const resumeState = resume && previous?.parseResumeState ? previous.parseResumeState : null
   return {
     previous,
     reusable,
-    resume: resumeState,
-    readBytes: reusable ? 0 : fileInfo.size - (resumeState?.parsedBytes ?? 0)
+    resume,
+    readBytes: reusable ? 0 : fileInfo.size - (resume?.parsedBytes ?? 0)
   }
 }
 
@@ -98,7 +100,7 @@ export async function scanClaudeUsageFiles(
   dailyAggregates: ClaudeUsageDailyAggregate[]
 }> {
   const files = await listClaudeTranscriptFiles(profileDirs)
-  const timeZone = getClaudeUsageProjectionTimeZoneKey()
+  const timeZone = getUsageTimeZoneKey()
   const normalized = normalizeClaudeUsageSourceFiles(previousProcessedFiles, verifiedSources)
   previousProcessedFiles = normalized.processedFiles
   const previousByPath = new Map(previousProcessedFiles.map((file) => [file.path, file]))

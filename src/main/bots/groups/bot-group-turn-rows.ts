@@ -1,13 +1,14 @@
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { quietBotResultText } from '../../../shared/bot-quiet-result'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { quietBotResultText } from '#shared/bot-quiet-result'
 import {
   botGroupCompletedText,
   isBotGroupMemberSession,
+  MOVED_GROUP_TURN,
   type BotGroupMessage,
   type BotGroupTurn
-} from '../../../shared/bots/groups/bot-group'
-import { botGroupTurnEndFields } from '../../../shared/bots/groups/bot-group-turn-end'
-import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/bots/groups/bot-group'
+import { botGroupTurnEndFields } from '#shared/bots/groups/bot-group-turn-end'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { botChatReads } from '../chats/bot-chat-reads'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -16,8 +17,8 @@ const BOT_GROUP_PAGE_REPLY_LIMIT = 4_000
 
 /** Keep archived journals behind turnRows while preserving old records' reply and end summaries. */
 function presentBotGroupPageTurn({ frozenItems, ...turn }: BotGroupTurn): BotGroupTurn {
-  const lifecycle = frozenItems?.find((item) => item.body.kind === 'turn')?.body
-  if (frozenItems && lifecycle?.kind === 'turn' && lifecycle.state !== 'running') {
+  const lifecycle = frozenItems?.find((item) => item.body.kind === 'turn')
+  if (frozenItems && lifecycle?.body.kind === 'turn' && lifecycle.body.state !== 'running') {
     const end = botGroupTurnEndFields(lifecycle)
     if (turn.reply === undefined) {
       turn.reply = botGroupCompletedText(frozenItems)
@@ -28,6 +29,12 @@ function presentBotGroupPageTurn({ frozenItems, ...turn }: BotGroupTurn): BotGro
     if (turn.durationMs === undefined && end.durationMs !== undefined) {
       turn.durationMs = end.durationMs
     }
+    if (turn.endedAt === undefined && end.endedAt !== undefined) {
+      turn.endedAt = end.endedAt
+    }
+  }
+  if (turn.operationId.endsWith(MOVED_GROUP_TURN)) {
+    turn.operationId = turn.operationId.slice(0, -MOVED_GROUP_TURN.length)
   }
   if (typeof turn.reply !== 'string') {
     return turn
@@ -42,7 +49,16 @@ export function presentBotGroupPageMessage({
   mailFollowUp: _mailFollowUp,
   ...message
 }: BotGroupMessage): BotGroupMessage {
-  return { ...message, turns: message.turns.map(presentBotGroupPageTurn) }
+  const {
+    rootRequestId: _root,
+    rootSequence: _sequence,
+    parentOperationIds: _parents,
+    ...standing
+  } = message
+  return {
+    ...(message.serves ? standing : message),
+    turns: message.turns.map(presentBotGroupPageTurn)
+  }
 }
 
 /** One turn's journal rows, resolved through the room's stored operation rather than a client sessionId. */

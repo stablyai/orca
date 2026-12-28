@@ -30,7 +30,7 @@ function excludedNonHomeRoots(
   nonHomeRoots: readonly string[],
   rootOf: (sessionId: string) => string
 ): Set<string> {
-  const rows = runtime
+  const rows = runtime.parts.orchestration
     .getOrchestrationDb()
     .db.prepare(
       'SELECT DISTINCT assignee_orca_session_id FROM dispatch_contexts WHERE assignee_orca_session_id IN (SELECT value FROM json_each(?))'
@@ -54,7 +54,9 @@ function excludedNonHomeRoots(
   }
   const own = new Set(ownIds)
   const recorded = own.size
-    ? runtime.getOrchestrationDb().botConversationActsFor.listBotConversationActsFor(nonHomeRoots)
+    ? runtime.parts.orchestration
+        .getOrchestrationDb()
+        .botConversationActsFor.listBotConversationActsFor(nonHomeRoots)
     : []
   for (const [root, { automationId }] of recorded) {
     if (automationId && own.has(automationId)) {
@@ -92,6 +94,17 @@ async function syncGroupSeats(
       editedKeys,
       ...(changedBy ? { changedBy } : {})
     })
+  }
+  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  // A paused bot's queued post would fail for good if its queue looked now.
+  if (previousSetup?.agent === committed.agent || bot?.paused || !runtime.bots.enabled()) {
+    return
+  }
+  // A post held by the old agent's usage limit can start on the new one now.
+  for (const id of seatIds) {
+    if (host.hasSession(id) && host.deps.store.getRecord(id)?.provider !== committed.agent) {
+      host.queued.refresh(id)
+    }
   }
 }
 

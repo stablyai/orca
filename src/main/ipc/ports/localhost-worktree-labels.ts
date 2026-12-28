@@ -6,7 +6,7 @@ import {
   normalizeLocalhostHostname,
   type LocalhostWorktreeLabelResult,
   type LocalhostWorktreeLabelRoute
-} from '../../../shared/workspace/ports/localhost-worktree-labels'
+} from '#shared/workspace/ports/localhost-worktree-labels'
 import type { Store } from '../../persistence/loading-store/store'
 import { localhostWorktreeLabelProxy } from '../../ports/workspace-labels/localhost-worktree-label-proxy'
 import {

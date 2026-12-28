@@ -15,7 +15,7 @@ import {
 import { getCommitMessageModelDiscoveryHostKey } from '../../../../shared/source-control/ai/generation/commit-message-host-key'
 import { getPullRequestDraftContext } from '../../../text-generation/pull-request-context/pull-request-context'
 import { prepareLocalCommitMessageAgentEnv } from '../../../text-generation/execution/commit-message-agent-environment'
-import { SSH_HOST_NOT_SERVED_MESSAGE } from '../../../providers/ssh-host-not-served-error'
+import { sshHostNotServedMessage } from '../../../providers/ssh-host-not-served-error'
 import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
@@ -81,7 +81,7 @@ export function registerFilesystemGitPullRequestGenerationHandlers(
         }
       }
       if (args.connectionId) {
-        return { success: false, error: SSH_HOST_NOT_SERVED_MESSAGE }
+        return { success: false, error: sshHostNotServedMessage(args.connectionId) }
       }
 
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)

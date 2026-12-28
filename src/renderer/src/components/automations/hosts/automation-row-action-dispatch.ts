@@ -220,7 +220,7 @@ export async function dispatchAutomationRunHistory(
 export async function dispatchAutomationRunHistoryPage(
   context: AutomationDispatchContext,
   row: AutomationDispatchRow,
-  options: { limit?: number; cursor?: string },
+  options: { limit?: number; cursor?: string; omitOutput?: boolean },
   legacy: () => Promise<AutomationRunsPage>,
   authority: AutomationAuthorityRef = context.authority
 ): Promise<AutomationDispatchResult<AutomationRunsPage>> {

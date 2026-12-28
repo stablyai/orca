@@ -1,5 +1,9 @@
 /** Stores mail to a bot with Orca's record of the request beside it, after the checks pass. */
 
+import type {
+  OrchestrationSendResult,
+  OrchestrationUnsentResult
+} from '#shared/orchestration/mailbox/orchestration-send-result'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import { loadGroupMember } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
@@ -34,8 +38,8 @@ import {
   type ActingMail
 } from './bot-recipient'
 import { exposeMessage } from './mailbox-message-receipt'
-import { botChatMailReachNow } from '../../bots-chats'
-import { resolveItem } from '../../bots-items-write-support'
+import { botChatMailReachNow } from '../../bots/chats/chat-reach'
+import { resolveItem } from '../../bots/items/write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import { botRequestChain, botRequestSendKey } from './bot-request-chain'
 import { answersRequest, askedInConversation, botRequestSender } from './bot-request-record'
@@ -45,6 +49,8 @@ import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-deleg
 import { statusNoteInstead } from './bot-status-note'
 import { assertOwnGroupSeat, groupRequestChat } from './bot-group-request-chat'
 import type { SendBotRequestArgs, SendParamsInput } from './bot-request-send-args'
+
+export type BotSendReceipt = OrchestrationSendResult | OrchestrationUnsentResult
 
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
 export async function sendToBot(
@@ -64,9 +70,9 @@ export async function sendToBot(
       SendBotRequestArgs,
       'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'chatPicked' | 'homeOnceClosed'
     >
-): Promise<{ receipt: unknown; nudge: () => void } | null> {
+): Promise<{ receipt: BotSendReceipt; nudge: () => void } | null> {
   const { runtime } = context
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const reach = botAddressReach(runtime, db, mail.to, mail.sender)
   const found = await receivingBot(runtime, reach, mail.to)
   if (!found) {
@@ -102,7 +108,7 @@ export async function sendToBot(
 }
 
 /** Every refusal, from the first check to a blocked admission, leaves the owner's card. */
-async function sendBotRequest(args: SendBotRequestArgs): Promise<unknown> {
+async function sendBotRequest(args: SendBotRequestArgs): Promise<BotSendReceipt> {
   const asked = askedInConversation(args.runtime, args.acting)
   const card = ownerChatCard(args.acting, args.receiving, args.params, asked)
   try {
@@ -117,7 +123,7 @@ async function admitBotRequestMail(
   args: SendBotRequestArgs,
   card: ReturnType<typeof ownerChatCard>,
   asked: Pick<BotRequestRecord, 'askedInConversation'>
-): Promise<unknown> {
+): Promise<BotSendReceipt> {
   const { runtime, db, params, receiving, acting, teammate } = args
   const chain = botRequestChain(db, acting.sessionId, acting.turn)
   const inGroup = isBotGroupMemberSession(acting.sessionId)
@@ -199,14 +205,16 @@ async function admitBotRequestMail(
   }
   const blockedReceipt = (
     blocked: Exclude<BotRequestAdmission, { kind: 'sent' }>
-  ): { sent: false; receipt: unknown } => {
+  ): { sent: false; receipt: BotSendReceipt } => {
     const earlier = db.inbox.getMessageById(blocked.messageId)
     return {
       sent: false,
       receipt: {
         ...(earlier ? { message: exposeMessage(earlier) } : {}),
         duplicate: true,
-        next: `${target.name} already has this request, so no second message was sent.`
+        next: earlier
+          ? `${target.name} already has this request, so no second message was sent.`
+          : `Orca cannot confirm that ${target.name} received the first request. Check that send's own result and your mail for a reply before deciding whether to ask again.`
       }
     }
   }
@@ -216,14 +224,20 @@ async function admitBotRequestMail(
   if (blocked) {
     return blockedReceipt(blocked).receipt
   }
-  // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
   const questionLinked =
     record.fromBotId !== null &&
     record.fromBotId === record.toBotId &&
     record.purpose === 'handoff' &&
     record.answersRequest !== undefined &&
     db.botRequests.getBotRequest(record.answersRequest)?.purpose === 'question'
-  const payload = botRequestPayload(record, messageId, args.from, args.images, questionLinked)
+  const payload = botRequestPayload(
+    record,
+    messageId,
+    args.from,
+    args.images,
+    questionLinked,
+    params.payload
+  )
   const request = {
     ...key,
     fromBotId: record.fromBotId,
@@ -271,7 +285,7 @@ async function admitBotRequestMail(
       return blockedReceipt(admission)
     }
     const { message } = admission
-    room?.groups.noteMailed(groupScope, target.id)
+    room?.groups.noteMailed(groupScope, target.id, message.id)
     card.write({ messageId: message.id })
     const sent = recordReceiptForPostCommitNudge(
       args.recordMutationReceipt,
@@ -279,7 +293,7 @@ async function admitBotRequestMail(
         message: exposeMessage(message),
         next: heldChatSentNext(record, held, questionLinked)
       },
-      () => runtime.notifyMessageArrived(message.to_handle, message.type)
+      () => runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
     )
     if (args.held) {
       args.held.push(sent.nudge)
@@ -301,7 +315,14 @@ async function admitBotRequestMail(
     })
   }
   if (groupScope) {
-    return admit(sessionAddress(groupScope.target.sessionId)).receipt
+    const { sessionId } = groupScope.target
+    const { sent, receipt } = admit(sessionAddress(sessionId))
+    // Read only after the receiver is woken, so never for a caller that wakes it later; an unreadable
+    // chat keeps the text above.
+    const held = sent && !args.held ? await failureHeldChat(runtime, sessionId, false) : null
+    return held && typeof receipt === 'object'
+      ? { ...receipt, next: heldChatSentNext(record, held, questionLinked) }
+      : receipt
   }
   // Whoever the sending turn acts for, the request lands where it was addressed; its record says who asked.
   if (receiving.newChat) {

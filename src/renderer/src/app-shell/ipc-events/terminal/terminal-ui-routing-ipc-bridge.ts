@@ -1,6 +1,7 @@
 import type { SplitTerminalPaneDetail } from '@/constants/terminal'
 import type { RendererTerminalSplitRequest } from '../../../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
+import { notifyEqualizedTerminalSplit } from '@/lib/terminal/layout/terminal-split-preference'
 import {
   dispatchTerminalPaneSplitRequest,
   queueTerminalPaneSplitRequest
@@ -22,6 +23,7 @@ import { roomTab, roomTabIsElsewhere } from '@/lib/bot-group-catalog'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { botGroupRoomOfRow } from '@/lib/bot-group-room-history'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import {
   findTabByChatPaneKey,
   findTabByIdOrChatAlias,
@@ -167,6 +169,7 @@ export function routeRuntimeTerminalSplitRequest(request: RendererTerminalSplitR
     command: request.command,
     ...(request.env ? { env: request.env } : {}),
     sourceLeafId: request.sourceLeafId,
+    equalize: request.equalize,
     telemetrySource: request.telemetrySource,
     newLeafId: request.newLeafId,
     ...(request.activate === false ? { activate: false } : {})
@@ -199,6 +202,9 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
   )
 
   // Why: during an in-place renderer reload an older preload can linger; keep these listeners additive at that seam.
+  if (window.api.ui.onTerminalSplitEqualized) {
+    unsubs.push(window.api.ui.onTerminalSplitEqualized(notifyEqualizedTerminalSplit))
+  }
   if (window.api.ui.onSetPaneTitle) {
     unsubs.push(window.api.ui.onSetPaneTitle(applyRuntimePaneTitle))
   }
@@ -236,7 +242,8 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
   )
 
   unsubs.push(
-    window.api.ui.onFocusEditorTab(({ tabId, worktreeId, paneKey, userInitiated, inPlace }) => {
+    window.api.ui.onFocusEditorTab((request) => {
+      const { tabId, worktreeId, paneKey, userInitiated, inPlace } = request
       const localTabId = resolveWindowTabIdForHostTab(worktreeId, tabId)
       const store = useAppStore.getState()
       const tab = paneKey
@@ -251,28 +258,30 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
       if (
         !userInitiated &&
         tab?.contentType === 'agent-session' &&
-        store.activeWorktreeId !== worktreeId
+        (store.activeWorktreeId !== worktreeId || selectStartPageShown(store))
       ) {
         return
       }
+      const chatSessionId =
+        request.roomMemberSessionId ??
+        (userInitiated && !tab ? structuredAgentSessionIdOfTab(tabId) : null)
+      if (chatSessionId && (isBotGroupMemberSession(chatSessionId) || isBotPage(worktreeId))) {
+        // A bot's thread or run chat, or a bot group member (whose group's folder is no bot's home),
+        // opens the way Session History opens one.
+        void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
+          .then(async ({ activateAiVaultStructuredSession }) => {
+            const session = {
+              structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
+            }
+            // Only a notification click names the pane.
+            if ((await activateAiVaultStructuredSession(session)) && paneKey) {
+              showLatestInFrontRoom(session)
+            }
+          })
+          .catch(() => {})
+        return
+      }
       if (!tab) {
-        const chatSessionId = userInitiated ? structuredAgentSessionIdOfTab(tabId) : null
-        if (chatSessionId && (isBotGroupMemberSession(chatSessionId) || isBotPage(worktreeId))) {
-          // A bot's thread or run chat, or a bot group member (whose group's folder is no bot's home),
-          // has no tab here; it opens the way Session History opens one.
-          void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
-            .then(async ({ activateAiVaultStructuredSession }) => {
-              const session = {
-                structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
-              }
-              // Only a notification click names the pane.
-              if ((await activateAiVaultStructuredSession(session)) && paneKey) {
-                showLatestInFrontRoom(session)
-              }
-            })
-            .catch(() => {})
-          return
-        }
         if (userInitiated && isStructuredAgentSessionHostTabId(tabId)) {
           focusChatWhenListed(worktreeId, tabId)
           return

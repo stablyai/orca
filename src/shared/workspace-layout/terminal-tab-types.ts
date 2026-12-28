@@ -38,6 +38,8 @@ export type TerminalTabRecoveryLedger = {
   reason: TerminalPaneRecoveryReason
   /** Capture tab.generation after remount; later authority/retry/activation bumps supersede this ledger without another writer. */
   tabGeneration: number
+  /** Split panes share one ledger; only this pane's own retry may clear its failure. */
+  failedPaneKey?: string
 }
 
 export type TerminalTab = {
@@ -79,8 +81,9 @@ export type TerminalTab = {
   /** Navigation-driven remounts must not bump workspace activity/sortEpoch and reorder the sidebar on click.
    * Transient handoff consumed by PTY lifecycle; split layouts count multiple pending spawns. Never persist. */
   pendingActivationSpawn?: boolean | number
-  /** Saved bindings identify restored panes; host retirement must match that identity. Transient until PTY binding. */
-  restoredFromSession?: true
+  /** Saved bindings identify restored panes; host retirement must match that identity. Transient until PTY binding.
+   * `server`: a paired server's saved session held this tab, so its saved PTY ids may be that server's own. */
+  restoredFromSession?: true | 'server'
   /** Never persist in-flight recovery: stale ledgers would refuse valid post-restart recovery. Sanitize like pendingActivationSpawn. */
   recovery?: TerminalTabRecoveryLedger
 }

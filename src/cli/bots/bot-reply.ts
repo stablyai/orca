@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { readCallerPaneKey } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { hasHtmlFenceCandidate } from '../../shared/markdown/html-document-fences'
 import {
@@ -15,6 +14,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { replyCaller, type ReplyCaller } from './bot-reply-caller'
 import { readReplyNotes } from './bot-reply-notes'
 import { readReplyChoices } from './bot-reply-choices'
 import { readReplyCard } from './bot-reply-card'
@@ -48,24 +48,6 @@ const FILE_REPLY_TIMEOUT_MS = 600_000
 // A host that can't post for anyone: connectors off or signed out.
 const REPLY_UNAVAILABLE_CODES = new Set(['connector_not_connected', 'connectors_disabled'])
 
-type ReplyCaller = { paneKey: string } | { sessionId: string }
-
-function replyCaller(): ReplyCaller {
-  const paneKey = readCallerPaneKey(process.env)
-  // A native chat's agent has no pane; its session id names the chat.
-  const sessionId = readInjectedAgentSessionId()
-  if (paneKey) {
-    return { paneKey }
-  }
-  if (sessionId) {
-    return { sessionId }
-  }
-  throw new RuntimeClientError(
-    'invalid_argument',
-    'Run this from an agent a Slack, GitHub or Linear message woke; this is not an Orca agent pane or chat.'
-  )
-}
-
 function refusalOf(error: unknown): never {
   if (error instanceof RuntimeClientError && REPLY_UNAVAILABLE_CODES.has(error.code)) {
     throw new RuntimeClientError('not_a_cloud_conversation', CONNECTOR_REPLY_UNAVAILABLE)
@@ -85,12 +67,13 @@ type ActResponse =
 async function replyAct(
   client: HandlerContext['client'],
   sessionId: string,
-  args: ConnectorActionArgs
+  args: ConnectorActionArgs,
+  localPath?: string
 ): Promise<RuntimeRpcSuccess<ActionResult & { place?: string }>> {
   const answer = await client
     .call<ActResponse>(
       'connector.act',
-      { sessionId, verb: 'reply', args },
+      { sessionId, verb: 'reply', args, ...(localPath ? { localPath } : {}) },
       { timeoutMs: REPLY_TIMEOUT_MS }
     )
     .catch(refusalOf)
@@ -153,7 +136,7 @@ async function stageReplyFiles(
   const staged: string[] = []
   for (const file of files) {
     const postId = newPostId()
-    const slot = await replyAct(client, sessionId, { ...uploadArgs(file), postId })
+    const slot = await replyAct(client, sessionId, { ...uploadArgs(file), postId }, file.path)
     if (!slot.result.upload) {
       throw new RuntimeClientError(
         'cloud_lacks_direct_files',

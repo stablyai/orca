@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import { link, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
+import type { BigIntStats } from 'node:fs'
+import { link, lstat, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { FileWriteRefusedError } from '#shared/file-write/file-write-disk-precondition'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { changeMacosFileFlags } from '../../../filesystem/macos-file-flags'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import { linkWithoutReplacing } from '../../../filesystem/link-without-replacing'
 
 export function decodeDownloadedFileContent(content: string, encoding: 'utf8' | 'base64'): Buffer {
   return encoding === 'base64' ? Buffer.from(content, 'base64') : Buffer.from(content, 'utf8')
@@ -29,18 +32,30 @@ export async function cleanupLocalTransferPath(filePath: string | null): Promise
   await rm(filePath, { force: true }).catch(() => {})
 }
 
+export type DownloadDestinationVersion = { fileIds: string; content: string }
+
+// No ctime: tags, chmod and sync tools change it without touching the content.
+function destinationVersionOf(entry: BigIntStats, file: BigIntStats): DownloadDestinationVersion {
+  return {
+    fileIds: [entry.dev, entry.ino, file.dev, file.ino].join(':'),
+    content: [entry.size, entry.mtimeNs, file.size, file.mtimeNs].join(':')
+  }
+}
+
+/** What is at the destination now, for a symlink both the link and its target; null when the name is free. */
 export async function inspectDownloadDestination(
   destinationPath: string
-): Promise<{ existed: boolean }> {
+): Promise<DownloadDestinationVersion | null> {
   try {
-    const destinationStat = await stat(destinationPath)
-    if (destinationStat.isDirectory()) {
+    const entry = await lstat(destinationPath, { bigint: true })
+    const file = entry.isSymbolicLink() ? await stat(destinationPath, { bigint: true }) : entry
+    if (file.isDirectory()) {
       throw new Error('Cannot download to a directory')
     }
-    return { existed: true }
+    return destinationVersionOf(entry, file)
   } catch (error) {
     if (isENOENT(error)) {
-      return { existed: false }
+      return null
     }
     throw error
   }
@@ -58,12 +73,28 @@ export async function assertDestinationStillUnclaimed(destinationPath: string): 
   throw new Error('Destination file appeared before download completed')
 }
 
+/** Refuses when another save took the name; a volume without hard links can only check first. */
+async function moveWithoutReplacing(from: string, to: string): Promise<void> {
+  let linked: boolean
+  try {
+    linked = await linkWithoutReplacing(from, to)
+  } catch {
+    await assertDestinationStillUnclaimed(to)
+    await rename(from, to)
+    return
+  }
+  if (!linked) {
+    throw new FileWriteRefusedError()
+  }
+  await cleanupLocalTransferPath(from)
+}
+
 export async function promoteDownloadedFile(
   tempPath: string,
   destinationPath: string,
-  destinationExisted: boolean
+  destinationVersion: DownloadDestinationVersion | null
 ): Promise<void> {
-  if (!destinationExisted) {
+  if (destinationVersion === null) {
     try {
       // Unlike rename, link fails when another save took the name first.
       await link(tempPath, destinationPath)
@@ -77,20 +108,38 @@ export async function promoteDownloadedFile(
     return
   }
 
+  const current = await inspectDownloadDestination(destinationPath)
+  if (
+    current?.fileIds !== destinationVersion.fileIds ||
+    current.content !== destinationVersion.content
+  ) {
+    throw new FileWriteRefusedError()
+  }
   const backupPath = createSiblingTransferPath(destinationPath, 'backup')
-  let backupCreated = false
+  await rename(destinationPath, backupPath)
   try {
-    await rename(destinationPath, backupPath)
-    backupCreated = true
-    await rename(tempPath, destinationPath)
-    await cleanupLocalTransferPath(backupPath)
-    await showSavedFileInFinder(destinationPath)
+    // An editor can save between the check and the move. FAT volumes can change a file's ID on rename.
+    const moved = await inspectDownloadDestination(backupPath)
+    if (moved?.content !== destinationVersion.content) {
+      throw new FileWriteRefusedError()
+    }
+    await moveWithoutReplacing(tempPath, destinationPath)
   } catch (error) {
-    if (backupCreated) {
-      await rename(backupPath, destinationPath).catch(() => {})
+    try {
+      await moveWithoutReplacing(backupPath, destinationPath)
+    } catch (restoreError) {
+      console.warn(`[downloads] Kept the previous file at ${backupPath}:`, restoreError)
     }
     throw error
   }
+  await showSavedFileInFinder(destinationPath)
+  // A writer with an open handle can still update the old file while we claim the name.
+  const latest = await inspectDownloadDestination(backupPath).catch(() => null)
+  if (latest?.content !== destinationVersion.content) {
+    console.warn(`[downloads] Skipped cleanup of a changed or unreadable backup at ${backupPath}`)
+    return
+  }
+  await cleanupLocalTransferPath(backupPath)
 }
 
 const COPY_FALLBACK_CHUNK_BYTES = 1024 * 1024

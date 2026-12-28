@@ -7,7 +7,7 @@ import {
   isENOENT
 } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { realFolderUnderRoot } from '../../filesystem/real-folder-under-root'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const SENSITIVE_SEGMENTS = new Set(['.git', '.ssh'])
 const ALLOWED_EDIT_TOOLS = new Set(['write_file', 'patch'])

@@ -1,7 +1,7 @@
 // Main-owned starts retain a failed pane with its reason, even when failure preceded layout persistence.
 import { allocateTerminalPaneIdentity } from '../identity/runtime-terminal-pane-identity'
 import { PaneOwnerContentionError } from '../../../ipc/pty/pane/pane-spawn-operation'
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import { paneStartFailure } from '../surface/pane-start-statuses'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'

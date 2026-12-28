@@ -130,14 +130,16 @@ export function recordLarkSendOutcome(
     (existing) =>
       existing.installationId === app.installationId &&
       (next ? existing.canSendReplies === false : existing.canSendReplies !== false)
-  ).finally(() => {
-    const remaining = (inFlightOutcomeWrites.get(app.appId) ?? 1) - 1
-    if (remaining <= 0) {
-      inFlightOutcomeWrites.delete(app.appId)
-    } else {
-      inFlightOutcomeWrites.set(app.appId, remaining)
-    }
-  })
+  )
+    .catch(() => undefined)
+    .finally(() => {
+      const remaining = (inFlightOutcomeWrites.get(app.appId) ?? 1) - 1
+      if (remaining <= 0) {
+        inFlightOutcomeWrites.delete(app.appId)
+      } else {
+        inFlightOutcomeWrites.set(app.appId, remaining)
+      }
+    })
 }
 
 export async function runLarkOutboxSend(ctx: {

@@ -45,7 +45,11 @@ export async function sendStructuredAgentSessionForClient(
     userSend: true,
     queuedImageCards: readsQueuedImageCards(context)
   })
-  recordMobileChatSend(context.clientKind, host.sessionAgent(params.envelope.sessionId), result)
+  recordMobileChatSend(
+    context.clientKind,
+    host.reads.sessionAgent(params.envelope.sessionId),
+    result
+  )
   if (result.ok && !result.replayed) {
     noteDesktopBrowserBridgeInputRequester(
       context.runtime,

@@ -11,6 +11,7 @@ import {
   useSyncExternalStore
 } from 'react'
 import { createKeyedUpdateListeners } from '../../../../host-screen/identity/updates/keyed-update-listeners'
+import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
 export const mobileNativeChatCardKey = (row: string, card: string): string => `card:${row}:${card}`
 
@@ -133,8 +134,6 @@ export function useMobileNativeChatCardRow(
   return useMemo(() => ({ at, mounted, drawn }), [at, drawn])
 }
 
-const NEVER = (): (() => void) => () => {}
-
 /** Whether this card's button is the filled one. True outside a chat, where a card is alone. */
 export function useMobileNativeChatNewestCard(
   cards: MobileNativeChatOpenCards | undefined,
@@ -167,7 +166,9 @@ export function useMobileNativeChatNewestCard(
   )
   const subscribe = useCallback(
     (listener: () => void) =>
-      waits && cards && key !== undefined ? cards.subscribeKey(key, listener) : NEVER(),
+      waits && cards && key !== undefined
+        ? cards.subscribeKey(key, listener)
+        : subscribeToNothing(),
     [cards, key, waits]
   )
   return useSyncExternalStore(subscribe, read, read)

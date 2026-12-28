@@ -1,5 +1,5 @@
-import type { SessionReadTerminalScrollbackResult } from '../../../../shared/rpc-contract/session-tabs/session-terminal-scrollback-params'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { SessionReadTerminalScrollbackResult } from '#shared/rpc-contract/session-tabs/session-terminal-scrollback-params'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
   readHostTerminalScrollback,
@@ -20,7 +20,7 @@ export class RuntimeClientScrollback {
     request: HostTerminalScrollbackReadRequest
   ): Promise<SessionReadTerminalScrollbackResult> {
     const store = this.host.getStore()
-    const sessions = store?.parts?.sessions
+    const sessions = store?.parts.sessions
     const readSnapshot = sessions?.readTerminalScrollbackSnapshotAsync
     const statSnapshotSize = sessions?.statTerminalScrollbackSnapshotSize
     if (!store || !readSnapshot || !statSnapshotSize) {

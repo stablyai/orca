@@ -1,7 +1,7 @@
 // Stage 2's own moves sleep the user's terminals: they wait for the user to be away, spend an
 // attempt only when they paused terminals, and stop for good after a few or on a duplicate path.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, moved, stateOf, type Fake } from './wsl-move-orchestrator.test-support'
 import type { WslMovePresence } from './wsl-move-orchestrator-ports'
@@ -121,5 +121,40 @@ describe("Stage 2's own moves", () => {
     await orchestrator.trigger('Ubuntu', 'connect')
     await ports.advance(7 * DAY)
     expect(ports.start).toHaveBeenCalledTimes(3)
+  })
+
+  it('try a first undone pause again after 2 minutes, a later one after 6 hours', async () => {
+    away = true
+    vi.mocked(ports.start).mockResolvedValue(pauseFailed)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await ports.advance(2 * 60_000)
+    expect(ports.start).toHaveBeenCalledTimes(2)
+    expect(orchestrator.list()[0]?.attempts).toBe(2)
+    await ports.advance(2 * 60_000)
+    expect(ports.start).toHaveBeenCalledTimes(2)
+    await ports.advance(6 * 60 * 60_000)
+    expect(ports.start).toHaveBeenCalledTimes(3)
+  })
+
+  it('wait half an hour after a run that threw once it had paused: nothing proves it undone', async () => {
+    away = true
+    vi.mocked(ports.start).mockResolvedValue({ ...pauseFailed, detail: 'threw-after-pause' })
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await ports.advance(2 * 60_000)
+    expect(ports.start).toHaveBeenCalledTimes(1)
+  })
+
+  it('look again every minute while a terminal is still starting, and spend no attempt', async () => {
+    away = true
+    vi.mocked(ports.start).mockResolvedValue({
+      outcome: 'refused',
+      code: 'wsl_move_terminals_blocked',
+      blockers: [{ kind: 'unverifiable', ids: ['repo-1::/r'], actions: ['wait'] }]
+    })
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await ports.advance(60_000)
+    await ports.advance(60_000)
+    expect(ports.start).toHaveBeenCalledTimes(3)
+    expect(orchestrator.list()[0]?.attempts).toBe(0)
   })
 })

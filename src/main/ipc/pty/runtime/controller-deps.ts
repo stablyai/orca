@@ -1,4 +1,4 @@
-import type { PtyRendererDelivery } from '../session'
+import type { PtyRendererDelivery } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -11,9 +11,10 @@ import type {
   PrepareCodexSessionResume
 } from '../../../pty/host-env/types'
 
-import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../ipc/spawn-types'
+import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../spawn/spawn-types'
 import type { finishPtyShutdown } from '../provider/liveness'
 import type { ResolvedPtyHost } from '../../../providers/pty/registry'
+import type { PtyStartAdmission } from '../../../pty/host-env/spawn-cwd'
 import type { PtySpawnCodexResumeDeps } from '../spawn/spawn-host-env-types'
 
 export type PtyRuntimeControllerDeps = PtySpawnCodexResumeDeps & {
@@ -28,7 +29,7 @@ export type PtyRuntimeControllerDeps = PtySpawnCodexResumeDeps & {
     cwd?: string,
     passiveWslRestore?: boolean,
     connectionId?: string | null
-  ) => Promise<void> | void
+  ) => Promise<PtyStartAdmission> | void
   resolvePtySpawnStartupCwd: (
     worktreeId: string | undefined,
     cwd: string | undefined,
@@ -62,6 +63,11 @@ export type PtyRuntimeControllerDeps = PtySpawnCodexResumeDeps & {
   options?: {
     onCodexHomePtySpawned?: (args: CodexHomePtySpawnedLifecycleArgs) => void
     prepareCodexSessionResume?: PrepareCodexSessionResume
+    onRuntimePtyAttached?: (
+      id: string,
+      incarnationId: string | undefined,
+      provider: IPtyProvider
+    ) => void
   }
   trustedTerminalHandleEnv: Set<string>
   retiredRejectedPtyIds: Map<string, NodeJS.Timeout>

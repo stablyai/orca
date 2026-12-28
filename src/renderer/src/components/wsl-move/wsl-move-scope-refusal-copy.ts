@@ -69,6 +69,11 @@ export function wslMoveScopeRefusalReason(
       )
     case 'outside-workspace-tabs':
       return outsideWorkspaceTabsReason(refused.outsideWorkspaces ?? [], t)
+    case 'folder-not-in-distro':
+      return t(
+        'wslMove.scopeRefused.folderNotInDistro',
+        'Its folder isn’t in this distro, so it stays on this computer.'
+      )
     default:
       return t('wslMove.scopeRefused.other', 'It cannot move.')
   }

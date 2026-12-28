@@ -11,19 +11,26 @@ export const DATA_ACCOUNT_METHODS = [
   defineMethod({
     name: 'accounts.listData',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_, { runtime }) => runtime.getDataAccountsSnapshot()
   }),
   defineMethod({
     name: 'accounts.addDataFromHome',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AddDataAccountParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
         throw new Error('Adding accounts is only available on the Orca host runtime.')
       }
-      const { provider, sourceDataHome, label } = params
-      const state = await runtime.addDataAccountFromHome(provider, sourceDataHome, label)
+      const { provider, sourceDataHome, sourceConfigHome, label } = params
+      const state = await runtime.addDataAccountFromHome(
+        provider,
+        sourceDataHome,
+        label,
+        sourceConfigHome
+      )
       const settings = runtime.peekStore()?.getSettings()
       if (settings && provider === 'opencode') {
         // A native chat can use the account before a terminal launch puts its server plugin in place.
@@ -37,6 +44,8 @@ export const DATA_ACCOUNT_METHODS = [
   defineMethod({
     name: 'accounts.selectData',
     ...notShared('accounts-admin'),
+    // OpenCode and Devin profiles, listed in the same accounts.list snapshot.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: SelectDataAccountParams,
     handler: async (params, { runtime }) => {
       const state = await runtime.selectDataAccount(params.provider, params.accountId)
@@ -52,6 +61,7 @@ export const DATA_ACCOUNT_METHODS = [
   defineMethod({
     name: 'accounts.removeData',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RemoveDataAccountParams,
     handler: async (params, { runtime }) =>
       runtime.removeDataAccount(params.provider, params.accountId)

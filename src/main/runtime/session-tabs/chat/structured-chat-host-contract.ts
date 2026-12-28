@@ -41,6 +41,11 @@ export type StructuredChatHost = {
   supportsAutomationChat: AutomationChatSupport
 }
 
+/** A runtime that can start the chat host, for helpers that need no more of it. */
+export type ChatHostRuntime = {
+  parts: { chatHost: Pick<StructuredChatHost, 'ensureStructuredAgentSessionHost'> }
+}
+
 export type StructuredChatHostDeps = {
   host: RuntimeHost
   orchestration: RuntimeOrchestration
@@ -66,17 +71,3 @@ export type StructuredChatHostDeps = {
   >
   usageLimits: Late<AgentUsageLimits, 'usageLimitAutoContinueHostDeps'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const STRUCTURED_CHAT_HOST_API = [
-  'ensureStructuredAgentSessionHost',
-  'getStructuredAgentCliSourceRoute',
-  'getStructuredAgentSessionCreateSupport',
-  'resolveStructuredAgentAccountHome',
-  'resolveStructuredAgentSessionCreateIntent',
-  'structuredAgentModelCatalog',
-  'structuredAgentSessionLaunchSeedOptions',
-  'structuredResumeCheck',
-  'structuredSessionLocations',
-  'supportsAutomationChat'
-] as const

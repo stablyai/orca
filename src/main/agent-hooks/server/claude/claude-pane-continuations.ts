@@ -1,7 +1,12 @@
-import { ClaudeSessionContinuationTracker } from '#shared/agent-hook-listener/claude-session-continuation'
+import { randomUUID } from 'node:crypto'
+import {
+  ClaudeSessionContinuationTracker,
+  heldByAnotherPane
+} from '#shared/agent-hook-listener/claude-session-continuation'
 import { endedPresenceOf } from '../exits/agent-exit-evidence'
 import type { AgentExits } from '../exits/agent-exits'
 import type { AgentStatusApplier } from '../ingest/agent-status-applier'
+import type { PaneKeyAliases } from '../panes/pane-key-aliases'
 import type { TerminalPaneHost } from '../panes/terminal-pane-host'
 import type { HookStatusRows } from '../rows/hook-status-rows'
 import { retainedProviderSessionRow } from '../rows/retained-provider-session-row'
@@ -22,6 +27,7 @@ export class ClaudePaneContinuations {
   constructor(
     private readonly parts: {
       rows: HookStatusRows
+      aliases: Pick<PaneKeyAliases, 'resolve'>
       run: Pick<HookServerRun, 'hooksFence'>
       terminals: Pick<TerminalPaneHost, 'lifecycle'>
       exits: Pick<AgentExits, 'forget'>
@@ -41,6 +47,35 @@ export class ClaudePaneContinuations {
       paneKey,
       current,
       (event) => this.parts.apply(event, { origin: 'process' })
+    )
+  }
+
+  /** Whether this pane's last reported conversation is this one, or continued in it. Read-only, and
+   *  true after the pane's agent exited: Claude sends a session to the background by ending it. */
+  async paneConversationCameFrom(postedPaneKey: string, conversationId: string): Promise<boolean> {
+    const paneKey = this.parts.aliases.resolve(postedPaneKey)
+    const rows = this.parts.rows.state.lastStatusByPaneKey
+    const row = rows.get(paneKey)
+    const session = row?.providerSession
+    if (!session) {
+      return false
+    }
+    if (session.id === conversationId) {
+      return true
+    }
+    // A WSL or SSH row's transcript path names a file on another machine.
+    if (row.connectionId !== null || row.payload.agentType !== 'claude') {
+      return false
+    }
+    const current = (): boolean => {
+      const shown = rows.get(paneKey)?.providerSession?.id
+      // `follow` may move the row to this conversation during the read.
+      return shown === session.id || shown === conversationId
+    }
+    // Reads sharing a key cancel each other, and parallel commands ask about one pane.
+    const next = await this.tracker.resolve(session, current, randomUUID())
+    return (
+      next?.id === conversationId && current() && !heldByAnotherPane(rows, paneKey, conversationId)
     )
   }
 

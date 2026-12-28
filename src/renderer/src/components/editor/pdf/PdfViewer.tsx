@@ -91,7 +91,7 @@ function PdfDocumentViewer({
     reset: resetFormEditing
   } = usePdfFormEditing(editFileId, rootRef, loaderRef)
   const [pdfError, setPdfError] = useState<string | null>(null)
-  const [findOpen, setFindOpen] = useState(false)
+  const [findFocusRequest, setFindFocusRequest] = useState<number | null>(null)
   const [scale, setScale] = useState(1)
   const keybindings = useAppStoreKey('keybindings')
   const findShortcutLabel = useShortcutLabel('editor.find')
@@ -153,7 +153,7 @@ function PdfDocumentViewer({
               setEventBus(null)
               findControllerRef.current = null
               pdfViewerRef.current = null
-              setFindOpen(false)
+              setFindFocusRequest(null)
             }
           )
           return formDraft?.detach()
@@ -183,7 +183,8 @@ function PdfDocumentViewer({
 
   const closeFindBar = useCallback(() => {
     eventBus?.dispatch('findbarclose', { source: null })
-    setFindOpen(false)
+    setFindFocusRequest(null)
+    containerRef.current?.focus({ preventScroll: true })
   }, [eventBus])
 
   const stepZoom = useCallback(
@@ -193,8 +194,11 @@ function PdfDocumentViewer({
         return
       }
       const next = stepPdfScalePreference(viewer.currentScale, direction, SCALE_BOUNDS)
-      viewer.currentScale = next.scale
-      recordScalePreference(next.preference)
+      if (next === null) {
+        return
+      }
+      viewer.currentScale = next
+      recordScalePreference(next)
     },
     [recordScalePreference]
   )
@@ -221,7 +225,7 @@ function PdfDocumentViewer({
     )
   }, [isCommandOwner, stepZoom, zoomReset])
 
-  const openFind = useCallback(() => setFindOpen(true), [])
+  const openFind = useCallback(() => setFindFocusRequest((request) => (request ?? 0) + 1), [])
   usePdfViewerFindShortcut({ rootRef, ownsCommands: isCommandOwner, keybindings, openFind })
 
   const zoomPercent = Math.round(scale * 100)
@@ -229,7 +233,7 @@ function PdfDocumentViewer({
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col">
       <div className="relative flex flex-1 flex-col overflow-hidden">
-        <PdfFind isOpen={findOpen} onClose={closeFindBar} eventBus={eventBus} />
+        <PdfFind focusRequest={findFocusRequest} onClose={closeFindBar} eventBus={eventBus} />
         {/* PDFViewer needs absolute positioning; isolate pdf.js DOM from Preflight with all:revert, then apply layout on the inner container. */}
         <div style={{ all: 'revert' }}>
           <div
@@ -291,7 +295,7 @@ function PdfDocumentViewer({
         <button
           type="button"
           className="rounded p-1 hover:bg-accent hover:text-foreground"
-          onClick={() => setFindOpen(true)}
+          onClick={openFind}
           title={t('auto.components.editor.PdfViewer.069ff59932', 'Find in PDF ({{value0}})', {
             value0: findShortcutLabel
           })}

@@ -14,17 +14,24 @@ let composingElement: EventTarget | null = null
 // Overlapping guards share the first user element; later activeElement values may belong to agent-focused guests.
 let inFlight = 0
 let userElement: Element | null = null
+// The guarded guests and the user's element: the only places agent input sends focus.
+const agentFocusTargets = new Set<EventTarget>()
 
 function settle(): void {
   inFlight -= 1
   if (inFlight === 0) {
     userElement = null
+    agentFocusTargets.clear()
   }
 }
 
 /** Agent input bounces window blur/focus through its guest while a guard is open; the user did not leave the window. */
 export function isAgentInputMovingFocus(): boolean {
   return inFlight > 0
+}
+
+export function isAgentInputFocusTarget(target: EventTarget | null): boolean {
+  return target !== null && agentFocusTargets.has(target)
 }
 
 function isUserComposing(): boolean {
@@ -94,8 +101,12 @@ function guardUserFocus(browserPageId: string, token: string): void {
       return
     }
     userElement = document.activeElement
+    if (userElement) {
+      agentFocusTargets.add(userElement)
+    }
   }
   inFlight += 1
+  agentFocusTargets.add(webview)
   const previous = userElement
   const restore = (): void => {
     if (document.activeElement !== webview) {

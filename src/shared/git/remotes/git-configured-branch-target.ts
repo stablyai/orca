@@ -82,7 +82,7 @@ async function readRemoteUrls(
   }
 }
 
-async function readLiveRemoteDefaultBranch(
+export async function readLiveRemoteDefaultBranch(
   runGit: GitCommandRunner,
   repository: string
 ): Promise<string | null> {
@@ -293,7 +293,9 @@ export async function getConfiguredBranchRemoteUpstream(
   const remoteName = isUrlValuedRemote(remote) ? await findRemoteNameForUrl(runGit, remote) : remote
   if (
     !remoteName ||
-    gitRefTargetsBranchOnRemote(baseRef, remoteName, branchName) ||
+    // A branch opened from its own remote branch has that branch as both base and upstream.
+    (branchName !== currentBranchName &&
+      gitRefTargetsBranchOnRemote(baseRef, remoteName, branchName)) ||
     !(await remoteTrackingRefExists(remoteName, branchName))
   ) {
     return null

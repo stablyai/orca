@@ -2,19 +2,25 @@
 // project its sign-ins were made in, until that project's key confirms it's gone; so a bot deleted
 // while the key was unusable, or before switching projects, is cleaned up later. A project is named
 // by its key's fingerprint, so a regenerated key looks like another project: every key removes what
-// it can see of a listed bot, and only its own project's key, or one shown to reach it, drops it.
+// it can see of a listed bot, and only its own project's key, or one shown to reach it, drops it. A
+// bot listed without a project stays listed, and each key cleans it up once.
 import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { composioUserOfBot } from '../../shared/composio/composio-apps'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { composioUserOfBot } from '#shared/composio/composio-apps'
 import type { ComposioApi } from './composio-api'
 import { composioKeyEnvelopeFile } from './composio-key-store'
 import { ComposioSavedFile } from './composio-saved-file'
 
-/** The bot, and its project named by its key's fingerprint; null when no key was known. */
+/** The bot, and its project named by its key's fingerprint; null when no key was known.
+ *  `tried` names the keys that already removed all they could see of a bot without a project. */
 const Entry = lazyZodSchema(() =>
-  z.object({ botId: z.string().min(1), project: z.string().nullable() })
+  z.object({
+    botId: z.string().min(1),
+    project: z.string().nullable(),
+    tried: z.array(z.string()).optional()
+  })
 )
 type Entry = z.infer<typeof Entry>
 const PendingFile = lazyZodSchema(() => z.object({ bots: z.array(Entry) }))
@@ -71,23 +77,32 @@ export class ComposioCleanup {
   async drain(api: ComposioApi, key: string, live: (botId: string) => boolean): Promise<void> {
     const project = composioProjectOf(key)
     const done = new Set<string>()
+    const tried = new Set<string>()
     for (const entry of await this.pending()) {
-      if (live(entry.botId)) {
+      if (live(entry.botId) || (entry.project === null && entry.tried?.includes(project))) {
         continue
       }
       try {
         await removeComposioUser(api, composioUserOfBot(entry.botId))
-        if (entry.project === null || entry.project === project) {
+        if (entry.project === project) {
           done.add(entry.botId)
+        } else if (entry.project === null) {
+          tried.add(entry.botId)
         }
       } catch (error) {
         console.warn('[composio] cleaning up a deleted bot failed; trying again later', error)
       }
     }
     // From the list as it is now, so a bot listed during the pass stays for the next one.
-    if (done.size > 0) {
+    if (done.size > 0 || tried.size > 0) {
       await this.saved.update(({ bots }) => ({
-        bots: bots.filter((entry) => !done.has(entry.botId))
+        bots: bots
+          .filter((entry) => !done.has(entry.botId))
+          .map((entry) =>
+            tried.has(entry.botId)
+              ? { ...entry, tried: [...new Set(entry.tried).add(project)] }
+              : entry
+          )
       }))
     }
   }

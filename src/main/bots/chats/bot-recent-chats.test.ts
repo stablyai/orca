@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../runtime/rpc/methods/bots-chats', () => ({ readBotChats: vi.fn() }))
+vi.mock('../../runtime/rpc/methods/bots/chats/chat-list', () => ({ readBotChats: vi.fn() }))
 vi.mock('../chat-tree/bot-chat-tree-host', () => ({ readSharedBotChatTreeParts: vi.fn() }))
 import {
   botRecentChatsSection,

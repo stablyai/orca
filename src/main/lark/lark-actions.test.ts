@@ -1,12 +1,16 @@
+import { once } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
+import { handleLarkAttach } from './lark-action-attach'
 import { LarkApiError } from './lark-http-transport'
-import type { LarkListedMessage } from './lark-rest-client'
-import { invalidateLarkDirectory } from './lark-people-directory'
+import { LarkRestClient, type LarkListedMessage } from './lark-rest-client'
+import { invalidateLarkDirectory, listLarkCandidatePeople } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 import { larkChatActions } from './lark-actions'
 import { normalizeLarkEmoji } from './lark-emoji'
@@ -143,6 +147,39 @@ afterEach(() => {
 })
 
 describe('Feishu / Lark local actions', () => {
+  it('keeps inline and standalone mentions of the reading bot, filling in a missing name', async () => {
+    const { context, client } = makeFakeRig()
+    const mention = { key: '@_user_1', openId: BOT_OPEN_ID }
+    client.listMessages.mockResolvedValueOnce({
+      items: [
+        {
+          messageId: 'om_ping',
+          msgType: 'text',
+          bodyContent: JSON.stringify({ text: '@_user_1' }),
+          mentions: [mention]
+        },
+        {
+          messageId: 'om_ask',
+          msgType: 'text',
+          bodyContent: JSON.stringify({ text: 'Please ask @_user_1 before release' }),
+          mentions: [{ ...mention, name: 'Release Scout' }]
+        }
+      ],
+      hasMore: false
+    })
+
+    const read = await larkChatActions.act(
+      { verb: 'read', ref: `lark:${APP_ID}:${CHAT_ID}`, args: {} },
+      context
+    )
+    expect(read).toMatchObject({
+      ok: true,
+      result: {
+        messages: [{ text: 'Please ask @Release Scout before release' }, { text: '@Scout' }]
+      }
+    })
+  })
+
   it('enforces own-message-only on edit and delete and supports emoji add/remove', async () => {
     const { context, client } = makeFakeRig()
     expect(normalizeLarkEmoji('👍')).toBe('THUMBSUP')
@@ -322,6 +359,61 @@ describe('Feishu / Lark local actions', () => {
     expect(client.replyMessage).not.toHaveBeenCalled()
   })
 
+  it('reports a failed file upload after Lark confirms the comment', async () => {
+    let commentPosted = false
+    const server = createServer((req, res) => {
+      req.resume()
+      if (req.url === '/open-apis/auth/v3/tenant_access_token/internal') {
+        res.end(JSON.stringify({ code: 0, tenant_access_token: 'tok_attach', expire: 7200 }))
+      } else if (
+        req.url === '/open-apis/im/v1/messages?receive_id_type=chat_id' &&
+        !commentPosted
+      ) {
+        commentPosted = true
+        res.end(JSON.stringify({ code: 0, data: { message_id: 'om_comment', chat_id: CHAT_ID } }))
+      } else if (req.url === '/open-apis/im/v1/files' && commentPosted) {
+        res.writeHead(503).end()
+      } else {
+        res.writeHead(404).end()
+      }
+    })
+    onTestFinished(() => server[Symbol.asyncDispose]())
+    await once(server.listen(0, '127.0.0.1'), 'listening')
+    const address = server.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('Expected a TCP address')
+    }
+    const client = new LarkRestClient({
+      appId: APP_ID,
+      appSecret: 'sec_attach',
+      region: 'lark',
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      fetchImpl: fetch
+    })
+    const stateStore = new LarkStateStore(':memory:')
+    onTestFinished(() => stateStore.close())
+    const dir = mkdtempSync(join(tmpdir(), 'lark-attach-pdf-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const filePath = join(dir, 'report.pdf')
+    writeFileSync(filePath, '%PDF-1.4\n%%EOF\n')
+    const bot = makeTestBot({ larkApps: [{ appId: APP_ID, region: 'lark' }] })
+
+    const result = await handleLarkAttach(
+      {
+        stateStore,
+        getRestClient: (id) => (id === APP_ID ? client : null),
+        listAppStates: async () => []
+      },
+      { kind: 'chat', appId: APP_ID, chatId: CHAT_ID },
+      'Ops Group',
+      { filePath, text: 'Here is the report', postId: 'upload-503' },
+      { bot, runtime: {}, wakingTarget: null }
+    )
+
+    expect(client.lastErrors()).toMatchObject([{ path: '/open-apis/im/v1/files', httpStatus: 503 }])
+    expect(result).toMatchObject({ ok: false, refusal: 'refused' })
+  })
+
   it('falls back from image to file only on upload/4xx and returns post_uncertain on 5xx/timeout', async () => {
     const { context, client } = makeFakeRig()
     const dir = mkdtempSync(join(tmpdir(), 'lark-attach-img-'))
@@ -394,5 +486,23 @@ describe('Feishu / Lark local actions', () => {
     if (!commentTimeout.ok) {
       expect(commentTimeout.message).not.toContain('Nothing sent')
     }
+  })
+
+  it('marks the Lark directory incomplete when the app has no REST client', async () => {
+    const { host, context } = makeFakeRig()
+    host.getRestClient = () => null
+
+    const candidates = await listLarkCandidatePeople(host, APP_ID, [], '')
+    expect(candidates.complete).toBe(false)
+    expect(candidates.groups).toEqual([])
+    expect(candidates.people).toEqual([{ openId: 'ou_nora', name: 'Nora' }])
+
+    const found = await larkChatActions.act({ verb: 'find', ref: '', args: {} }, context)
+    expect(found).toMatchObject({
+      ok: true,
+      result: {
+        note: expect.stringContaining('some groups or members could not be loaded')
+      }
+    })
   })
 })

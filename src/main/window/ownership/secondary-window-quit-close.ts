@@ -1,5 +1,5 @@
 import { ipcMain, type BrowserWindow, type Event, type IpcMainEvent } from 'electron'
-import { QUIT_RENDERER_ACK_TIMEOUT_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
+import { QUIT_RENDERER_ACK_TIMEOUT_MS } from '#shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { resolveWindowCloseAction } from '../main-window/window-close-decision'
 import { createQuitRendererAckWatchdog, quitAttemptCoordinator } from '../quit-attempt-coordinator'
 import {
