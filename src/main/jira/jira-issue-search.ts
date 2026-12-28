@@ -185,11 +185,10 @@ async function searchIssuesForClient(
         throw new Error('Jira returned an invalid issue page.')
       }
       const items = result.issues ?? []
+      const isOtherServerPage =
+        isServer && result.startAt !== undefined && result.startAt !== startAt
       if (isServer) {
-        if (result.startAt !== undefined && result.startAt !== startAt) {
-          if (!hasFirstPage) {
-            throw new Error('Jira returned an invalid issue page.')
-          }
+        if (isOtherServerPage && hasFirstPage) {
           return issues
         }
         const first = asIdentifier(items[0]?.key) || asIdentifier(items[0]?.id)
@@ -206,7 +205,7 @@ async function searchIssuesForClient(
         return issues.slice(0, limit)
       }
       if (isServer) {
-        if (!shouldFetchNextPage(result, startAt, items, maxResults)) {
+        if (isOtherServerPage || !shouldFetchNextPage(result, startAt, items, maxResults)) {
           return issues
         }
         continue
