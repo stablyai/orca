@@ -147,6 +147,44 @@ function acceptedSubmissions(h: ReturnType<typeof openHarness>): AgentJournalSub
   })
 }
 
+function sendText(h: ReturnType<typeof openHarness>, clientMessageId: string, text: string) {
+  return h.adapter.dispatch({
+    sessionId: 'chat-1',
+    clientMessageId,
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+    fence: 1
+  })
+}
+
+function emitEcho(h: ReturnType<typeof openHarness>, at: number, uuid: string, text: string) {
+  h.emit(at, {
+    type: 'user',
+    uuid,
+    isReplay: true,
+    message: { role: 'user', content: [{ type: 'text', text }] }
+  })
+}
+
+/** A provider cycle whose first output precedes the echo of the send that opened it. */
+function emitCycleEchoedAfterOutput(
+  h: ReturnType<typeof openHarness>,
+  cycle: { at: number; id: string; reply: string; promptUuid: string; prompt: string }
+) {
+  const { at, id, reply } = cycle
+  h.emit(at, { type: 'system', subtype: 'init', uuid: `init-${id}` })
+  h.emit(at + 1, {
+    type: 'stream_event',
+    uuid: `se-${id}`,
+    event: { type: 'message_start', message: { id: `msg_${id}`, role: 'assistant', content: [] } }
+  })
+  h.emit(at + 2, {
+    type: 'assistant',
+    uuid: `asst-${id}`,
+    message: { id: `msg_${id}`, role: 'assistant', content: [{ type: 'text', text: reply }] }
+  })
+  emitEcho(h, at + 3, cycle.promptUuid, cycle.prompt)
+}
+
 it.each([
   { cli: 'reports command_lifecycle', lifecycle: true },
   { cli: 'never reports command_lifecycle', lifecycle: false }
@@ -155,46 +193,20 @@ it.each([
   async ({ lifecycle }) => {
     const h = openHarness()
     await h.startSession()
-    const send = (clientMessageId: string, text: string) =>
-      h.adapter.dispatch({
-        sessionId: 'chat-1',
-        clientMessageId,
-        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
-        fence: 1
-      })
-    await send('opener', 'What changed?')
+    await sendText(h, 'opener', 'What changed?')
     const openerUuid = sentUuid(h.sent[0])
     if (lifecycle) {
       h.emit(10_755, { type: 'command_lifecycle', command_uuid: openerUuid, state: 'started' })
     }
-    h.emit(10_770, { type: 'system', subtype: 'init', uuid: 'init-1' })
-    h.emit(11_873, {
-      type: 'stream_event',
-      uuid: 'se-1',
-      event: { type: 'message_start', message: { id: 'msg_1', role: 'assistant', content: [] } }
+    emitCycleEchoedAfterOutput(h, {
+      at: 11_872,
+      id: '1',
+      reply: 'One room reply',
+      promptUuid: openerUuid,
+      prompt: 'What changed?'
     })
-    h.emit(11_874, {
-      type: 'assistant',
-      uuid: 'asst-1',
-      message: {
-        id: 'msg_1',
-        role: 'assistant',
-        content: [{ type: 'text', text: 'One room reply' }]
-      }
-    })
-    h.emit(11_875, {
-      type: 'user',
-      uuid: openerUuid,
-      isReplay: true,
-      message: { role: 'user', content: [{ type: 'text', text: 'What changed?' }] }
-    })
-    await send('follow-up', 'Include details')
-    h.emit(11_876, {
-      type: 'user',
-      uuid: sentUuid(h.sent[1]),
-      isReplay: true,
-      message: { role: 'user', content: [{ type: 'text', text: 'Include details' }] }
-    })
+    await sendText(h, 'follow-up', 'Include details')
+    emitEcho(h, 11_876, sentUuid(h.sent[1]), 'Include details')
     h.emit(11_877, {
       type: 'result',
       subtype: 'success',
@@ -214,16 +226,44 @@ it.each([
   }
 )
 
+it('credits a mid-turn send with the cycle it opens when the CLI never reports command_lifecycle', async () => {
+  const h = openHarness()
+  await h.startSession()
+  await sendText(h, 'opener', 'What changed?')
+  emitCycleEchoedAfterOutput(h, {
+    at: 1,
+    id: '1',
+    reply: 'First reply',
+    promptUuid: sentUuid(h.sent[0]),
+    prompt: 'What changed?'
+  })
+  await sendText(h, 'follow-up', 'Include details')
+  expect(h.sent[1]).toMatchObject({ priority: 'now' })
+  h.emit(5, { type: 'result', subtype: 'success', is_error: false, uuid: 'res-1' })
+  emitCycleEchoedAfterOutput(h, {
+    at: 6,
+    id: '2',
+    reply: 'Second reply',
+    promptUuid: sentUuid(h.sent[1]),
+    prompt: 'Include details'
+  })
+  h.emit(10, { type: 'result', subtype: 'success', is_error: false, uuid: 'res-2' })
+
+  expect(h.finalTurns()).toMatchObject([{ state: 'completed' }, { state: 'completed' }])
+  const submissions = acceptedSubmissions(h)
+  const snapshot = { items: [...h.itemsById.values()], submissions }
+  expect(botGroupCompletedText(botGroupTurnItems(snapshot, 'follow-up'))).toBe('Second reply')
+  expect(submissions).toMatchObject([
+    { clientMessageId: 'opener', answeredInTurn: { via: 'start' } },
+    { clientMessageId: 'follow-up', answeredInTurn: { via: 'start' } }
+  ])
+})
+
 it('never credits a turn Claude opened itself to a send that waited through it', async () => {
   const h = openHarness()
   await h.startSession()
   h.emit(1, { type: 'system', subtype: 'init', uuid: 'init-1' })
-  await h.adapter.dispatch({
-    sessionId: 'chat-1',
-    clientMessageId: 'waiting',
-    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Status?' }] },
-    fence: 1
-  })
+  await sendText(h, 'waiting', 'Status?')
   h.emit(2, {
     type: 'stream_event',
     uuid: 'wake-1',
@@ -243,12 +283,7 @@ it('never credits a turn Claude opened itself to a send that waited through it',
       content: [{ type: 'tool_result', tool_use_id: 'tool-1', content: 'done' }]
     }
   })
-  h.emit(5, {
-    type: 'user',
-    uuid: sentUuid(h.sent[0]),
-    isReplay: true,
-    message: { role: 'user', content: [{ type: 'text', text: 'Status?' }] }
-  })
+  emitEcho(h, 5, sentUuid(h.sent[0]), 'Status?')
   h.emit(6, { type: 'result', subtype: 'success', is_error: false, uuid: 'res-1' })
 
   const submissions = acceptedSubmissions(h)
