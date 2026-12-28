@@ -68,13 +68,16 @@ export function isActivityInboxToDo(thread: AgentPaneThread): boolean {
   )
 }
 
-/** Whether what a to-do waits for is an answer to a question, not a permission or a restart. */
+/** Whether an ask waits for an answer to a question, not a permission or a restart, even once its agent went quiet. */
 export function isActivityInboxQuestion(thread: AgentPaneThread): boolean {
-  // A chat reads as waiting only while questions alone hold it; an approval makes it blocked.
-  if (chatPaneKeySessionId(thread.paneKey) !== null) {
-    return thread.currentAgentState === 'waiting'
+  if (activityInboxKind(thread) !== 'ask') {
+    return false
   }
-  const entry = thread.currentAgentEntry
+  const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
+  // A chat's own agent waits only while questions alone hold it; the row also waits for a child's permission.
+  if (chatPaneKeySessionId(thread.paneKey) !== null) {
+    return entry?.mainAgent?.state === 'waiting'
+  }
   return parseAskFromStatus(entry?.interactivePrompt, entry?.toolName) !== null
 }
 

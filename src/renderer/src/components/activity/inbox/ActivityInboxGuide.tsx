@@ -24,7 +24,7 @@ export function ActivityInboxGuide({ onClose }: { onClose: () => void }): React.
     >
       <span className="flex h-5 items-center gap-1.5 pr-6 text-[11px] leading-4 text-muted-foreground">
         <OrcaLogoSettingsIcon className="size-4 shrink-0" />
-        <span className="font-medium text-foreground/80">Orca</span>
+        <span className="font-medium text-foreground/80">{t('auto.App.5096cbbc86', 'Orca')}</span>
       </span>
       <span className="text-[13px] font-medium leading-5 text-foreground">
         {t('activityInbox.guide.title', 'Agents can leave you messages here')}

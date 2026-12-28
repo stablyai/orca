@@ -41,7 +41,7 @@ function agentEntryOf(thread: AgentPaneThread, bots: readonly Bot[]): CachedAgen
       ask: kind === 'ask',
       read: !thread.unread,
       ...(todo ? { todo: true as const } : {}),
-      ...(todo && isActivityInboxQuestion(thread) ? { question: true as const } : {}),
+      ...(isActivityInboxQuestion(thread) ? { question: true as const } : {}),
       bot: botOfWorkspace(state, bots, thread.worktree)
     }
   }
