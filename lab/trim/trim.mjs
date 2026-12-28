@@ -102,7 +102,8 @@ async function boot(v) {
     ORCA_BACKGROUND_LAUNCH: '1',
     ORCA_TELEMETRY_DISABLED: '1',
     DO_NOT_TRACK: '1',
-    ...(process.env.EXTRA_ENV ? JSON.parse(process.env.EXTRA_ENV) : {})
+    ...(process.env.EXTRA_ENV ? JSON.parse(process.env.EXTRA_ENV) : {}),
+    ...(v === 'old' ? { NODE_OPTIONS: `--require ${join(W, 'notrim.cjs')}` } : {})
   }
   const version = NODE ? P.node : P.bun,
     slot = join(L, `orcad-${version}`),

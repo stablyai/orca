@@ -69,6 +69,6 @@ jobs:
       - run: |
           set -euo pipefail
           cd ~/lab; gcc -shared -fPIC -O2 -o trimlog.so trimlog.c -ldl
-          rm -r slots/same; cp -r slots/fix slots/old; for f in $(find slots/old -name pty.node); do grep -q trimMalloc "$f"; sed -i 's/trimMalloc/trimMallox/' "$f"; done
+          rm -r slots/same; cp -r slots/fix slots/old
           export CHECK=1 ARMS=rel,fix,old FAMILY=ssh-node EXTRA_ENV="{\"LD_PRELOAD\":\"$PWD/trimlog.so\",\"TRIM_LOG\":\"$PWD/trims.txt\"}"
           taskset -c 3 node trim.mjs 60 0 0 check.jsonl; python3 -I check.py trims.txt check.jsonl
