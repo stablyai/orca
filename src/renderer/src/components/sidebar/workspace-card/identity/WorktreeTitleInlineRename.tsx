@@ -33,6 +33,8 @@ type WorktreeTitleInlineRenameProps = {
   displayName: string
   /** The name editing starts from, when the title shows something else. */
   renameFrom?: string
+  /** The id of what else the title says on focus, such as a mark beside it. */
+  describedBy?: string
   disabled?: boolean
   showUnreadEmphasis?: boolean
   dimReadTitle?: boolean
@@ -55,6 +57,7 @@ type WorktreeTitleInlineRenameProps = {
 export function WorktreeTitleInlineRename({
   displayName,
   renameFrom = displayName,
+  describedBy,
   disabled = false,
   showUnreadEmphasis = false,
   dimReadTitle = false,
@@ -248,6 +251,7 @@ export function WorktreeTitleInlineRename({
         className
       )}
       data-worktree-title-inline-rename=""
+      aria-describedby={describedBy}
       onDoubleClick={startRename}
       tabIndex={disabled ? undefined : 0}
     >

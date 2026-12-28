@@ -1,4 +1,4 @@
-import { useContext, type PointerEventHandler } from 'react'
+import { useContext, useId, type PointerEventHandler } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -144,6 +144,8 @@ export function BotFolderRow({
   const menu = useContext(FolderMenuContext)
   const { folder, members } = row
   const own = menu?.pins?.own
+  const pinned = own?.has(row.id)
+  const pinId = useId()
   const separate = own ? members.filter(({ id }) => own.has(id)) : []
   const asking = separate.length ? members.filter(({ id }) => !own?.has(id)) : members
   // Open or folded, so its controls keep their place as it folds.
@@ -247,13 +249,14 @@ export function BotFolderRow({
                   // A read bot's grey, and an unread one's weight.
                   unread ? 'font-semibold text-foreground' : 'font-normal text-foreground/80'
                 )}
+                aria-describedby={pinned ? pinId : undefined}
                 aria-expanded={!folder.folded}
                 onKeyDown={(event) => movePinByKey(event, menu?.pins ?? null, row.id)}
               >
                 {folder.name}
                 {unread && <span className="sr-only">{t('bots.chats.unread', 'Unread')}</span>}
               </button>
-              <BotPinnedMark id={row.id} />
+              {pinned && <BotPinnedMark labelId={pinId} />}
             </BotRowText>
           </div>
         </ContextMenuTrigger>

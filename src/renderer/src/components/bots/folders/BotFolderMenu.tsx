@@ -240,16 +240,17 @@ export function PinItem({ id, Item }: { id: string; Item: React.ElementType }) {
   ) : null
 }
 
-/** Right after a pinned row's name. */
-export function BotPinnedMark({ id }: { id: string }) {
-  const pinned = useContext(FolderMenuContext)?.pins?.own?.has(id)
+export function useIsBotPinned(id: string): boolean {
+  return useContext(FolderMenuContext)?.pins?.own?.has(id) === true
+}
+
+/** Right after a pinned row's name, whose focus stop is described by `labelId`. */
+export function BotPinnedMark({ labelId }: { labelId: string }) {
   const t = useTranslate()
-  if (!pinned) {
-    return null
-  }
   const label = t('bots.pins.pinned', 'Pinned')
   return (
     <span
+      id={labelId}
       role="img"
       aria-label={label}
       title={label}

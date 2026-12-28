@@ -18,7 +18,7 @@ import {
   useBotAvatarBadgeSleeping
 } from '../../avatars/bot-avatar-status-badge'
 import { BotBatchContextMenuContent } from '../ordering/BotBatchContextMenu'
-import { BotPinnedMark } from '../../folders/BotFolderMenu'
+import { BotPinnedMark, useIsBotPinned } from '../../folders/BotFolderMenu'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
 import { BOT_ROW_END_CLASS_NAME, BotRowText, type BotRowFold } from './BotRowText'
 import type {
@@ -167,6 +167,8 @@ export function BotSidebarRow({
   const badgeStatus =
     status !== null && botStatusNeedsAttention(status) ? status : (foldedStatus ?? status)
   const statusId = useId()
+  const pinned = useIsBotPinned(entryKey)
+  const pinId = useId()
   const badge = {
     status: badgeStatus,
     sleeping: useBotAvatarBadgeSleeping(workspaceId, badgeStatus, hostId, windowMarkerKey),
@@ -277,6 +279,7 @@ export function BotSidebarRow({
                 >
                   <WorktreeTitleInlineRename
                     displayName={name}
+                    describedBy={pinned ? pinId : undefined}
                     showUnreadEmphasis={isUnread}
                     dimReadTitle={!isWindowMarker}
                     className="text-[13px] leading-5"
@@ -303,7 +306,7 @@ export function BotSidebarRow({
                   {renaming ? null : (
                     <>
                       {nameMark}
-                      <BotPinnedMark id={entryKey} />
+                      {pinned && <BotPinnedMark labelId={pinId} />}
                       <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
                     </>
                   )}
