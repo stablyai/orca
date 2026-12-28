@@ -16,6 +16,8 @@ export type WslMoveRewriteScope = {
   /** A worktree id, workspace key or host-qualified identity of a moved project. */
   inScope: (owner: string) => boolean
   repoInScope: (repoId: string) => boolean
+  /** A project group the move copied to the host under its own id; the local one may stay too. */
+  groupInScope: (groupId: string) => boolean
   /** Of a folder saved under several spellings, the one Orca lists. */
   isShownWorktree: (worktreeId: string) => boolean
   /** The host's id for a moved worktree id; anything else is returned unchanged. */
@@ -29,6 +31,9 @@ export function wslMoveRewriteScope(context: WslMoveDesktopRewriteContext): WslM
   const scope = wslMoveCutoverScope(context.cutover)
   const repoIds = new Set(scope.repoIds)
   const folderWorkspaceIds = new Set(scope.folderWorkspaceIds)
+  const groupIds = new Set(
+    context.cutover.manifest?.payload.projectGroups?.map((group) => group.id)
+  )
   const driveFolders = new Set(context.cutover.driveFolders?.map(({ folder }) => folder))
   return {
     inScope: (owner) => {
@@ -40,6 +45,7 @@ export function wslMoveRewriteScope(context: WslMoveDesktopRewriteContext): WslM
       return folderWorkspaceIds.has(id) || repoIds.has(getRepoIdFromWorktreeId(id))
     },
     repoInScope: (repoId) => repoIds.has(repoId),
+    groupInScope: (groupId) => groupIds.has(groupId),
     isShownWorktree: (worktreeId) => {
       const path = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
       return (

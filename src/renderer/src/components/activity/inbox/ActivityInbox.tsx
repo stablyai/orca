@@ -438,11 +438,8 @@ export default function ActivityInbox({
               hasRows && filtersApplied
                 ? () => {
                     clearFilters()
-                    // A search with no match hides that the hidden sources would leave nothing either.
-                    if (
-                      sourceFilter.narrowed ||
-                      sourceFilter.apply(orderedEntries, activityEntryOrigin).length === 0
-                    ) {
+                    // The hidden sources are kept unless they alone leave nothing to show.
+                    if (sourceFilter.apply(orderedEntries, activityEntryOrigin).length === 0) {
                       sourceFilter.showAll()
                     }
                   }
