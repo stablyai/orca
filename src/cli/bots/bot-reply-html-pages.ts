@@ -2,13 +2,30 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { splitSlackHtmlReply } from '../../shared/connectors/slack-html-reply'
+import { htmlStartTagEnd } from '../../shared/text/html-start-tag-end'
 import { decodeHtmlEntities } from '../../shared/text/html-entities'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { LocalFile } from '../slack/slack-action-files'
 
+// A quoted attribute may contain > and title text may contain a literal <.
+function pageTitle(document: string): string {
+  const opening = /<title(?=[\t\n\f\r >])/i.exec(document)
+  if (!opening) {
+    return ''
+  }
+  const end = htmlStartTagEnd(document, opening.index + opening[0].length)
+  if (end === -1) {
+    return ''
+  }
+  const closing = /<\/title[\t\n\f\r ]*>/gi
+  closing.lastIndex = end + 1
+  const match = closing.exec(document)
+  return match ? document.slice(end + 1, match.index) : ''
+}
+
 /** A page's file name from its title, never one an earlier page in the reply took. */
 function htmlFileName(document: string, taken: Set<string>): string {
-  const title = /<title[^>]*>([^<]*)<\/title>/i.exec(document)?.[1] ?? ''
+  const title = pageTitle(document)
   const slug = sliceAtCodeUnitLimit(
     decodeHtmlEntities(title)
       .normalize('NFKC')

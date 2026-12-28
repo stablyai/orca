@@ -49,3 +49,14 @@ it('names a page from its title text, not from the character references that spe
     sent: ['q-a-bob-s-café-plan.html']
   })
 })
+
+it('uses the title text around comparison signs and quoted tag delimiters', async () => {
+  const text =
+    '```html\n<html><head><title data-test="a > b">Budget < $500</title  ></head></html>\n```'
+  const stage = async (files: LocalFile[]) => files.map((file) => file.name)
+
+  await expect(replyWithHtmlPages(text, stage, async (names) => names)).resolves.toStrictEqual({
+    files: 1,
+    sent: ['budget-500.html']
+  })
+})
