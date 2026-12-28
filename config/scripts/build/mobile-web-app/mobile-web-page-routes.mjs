@@ -6,6 +6,9 @@ const DEVICE_STORE_GRANT = 'native.store.rows'
 // Every route lists relayed servers; with this a page hides those the phone pairs with directly.
 const DIRECT_PAIRINGS_GRANT = 'native.pairings.installations'
 
+/** The app's own screens, over every paired computer. Only a signed page draws them. */
+export const MOBILE_WEB_APP_PAGE_ROUTES = []
+
 const DECLARED_PAGE_ROUTES = [
   // Home needs navigate/storage for session hops and app pins; shared protocol-wall Update action needs externalLink. Wide ownsHostArea permits sidebar.
   // New bot's import copies the message for the old bot; Shared links' Copy link writes and From a link's Paste reads.

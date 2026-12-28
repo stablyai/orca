@@ -35,7 +35,7 @@ export function localWorkerStartReceipt(
     console.warn('[orchestration] item fallback note failed', error)
   })
   const next = withKeepOpenDefault(runtime, params.worktree, withWorkerStartNext(receipt))
-  const started = withTerminalUsage(runtime, start.withLink(start.withRun(next)))
+  const started = withTerminalUsage(runtime.parts.records, start.withLink(start.withRun(next)))
   carryArchivedResumeSession(db, started, start.archived.archivedResume)
   return checked && started && typeof started === 'object'
     ? { ...started, linkedItem: checked.linkedItem }

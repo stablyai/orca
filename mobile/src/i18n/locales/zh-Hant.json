@@ -8562,7 +8562,8 @@
         "later": "今天稍後",
         "monday": "週一",
         "week": "一週後",
-        "inHours": "{{count}} 小時後"
+        "inHours_one": "{{count}} 小時後",
+        "inHours_other": "{{count}} 小時後"
       },
       "readFailedTitle": "無法載入項目",
       "readFailedClosedPage": "無法讀取更多已關閉的項目。",

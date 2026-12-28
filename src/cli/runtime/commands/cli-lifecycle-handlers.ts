@@ -13,7 +13,6 @@ import { getServeSuperviseValidationError } from '../serve/supervision/serve-sup
 import { getOptionalServePort } from './serve-port-flag'
 import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
 import { getServeOptionValidationError } from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
-import type { ClaimResult } from '../../../shared/window-ownership/window-ownership-contracts'
 import { resolveOpenNewWindowClaim } from '../../windows/open-new-window-target'
 import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
 
@@ -112,7 +111,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       await client.openOrca()
     }
     const { claim, label } = await resolveOpenNewWindowClaim({ flags, client, cwd })
-    const claimed = await client.call<ClaimResult>('window.claim', {
+    const claimed = await client.call('window.claim', {
       item: claim,
       target: 'new-window',
       select: true

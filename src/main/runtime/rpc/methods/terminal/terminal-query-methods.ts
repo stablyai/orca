@@ -25,6 +25,7 @@ import {
   TerminalResolvePane,
   TerminalSetPaneTitle
 } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const TERMINAL_QUERY_METHODS = [
   defineMethod({
@@ -128,7 +129,7 @@ export const TERMINAL_QUERY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalRecoverPane,
-    handler: async (params, { runtime }) => ({
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['terminal.recoverPane']> => ({
       terminal: await runtime.parts.queries.terminalPaneRecovery.recover(
         params.paneKey,
         params.worktreeId,
@@ -159,7 +160,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
-      identity: runtime.resolveTerminalIdentity(params.terminal)
+      identity: runtime.parts.records.resolveTerminalIdentity(params.terminal)
     })
   }),
   defineMethod({

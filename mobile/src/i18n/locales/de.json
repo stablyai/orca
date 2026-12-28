@@ -8571,7 +8571,8 @@
         "later": "Später heute",
         "monday": "Montag",
         "week": "In einer Woche",
-        "inHours": "In {{count}} Stunden"
+        "inHours_one": "In {{count}} Stunde",
+        "inHours_other": "In {{count}} Stunden"
       },
       "readFailedTitle": "Einträge konnten nicht geladen werden",
       "readFailedClosedPage": "Weitere geschlossene Elemente konnten nicht gelesen werden.",
@@ -8921,7 +8922,7 @@
       "failed": "Einrichtung konnte nicht abgeschlossen werden",
       "tryAgain": "Erneut versuchen",
       "reading": "Dein Bot lernt deine Arbeitsumgebung kennen…",
-      "read": "Dein Bot lernt deine Arbeitsumgebung kennen",
+      "read": "Arbeitsumgebung",
       "namesMore": "{{names}} und {{count}} weitere",
       "projectsReading": "Projekte: Ich sehe mir an, was du in Orca hast…",
       "projectsDone": "Deine Projekte angesehen",
