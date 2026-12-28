@@ -34,7 +34,7 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
             }
           )
         : assertLegacyAiVaultResumeCommandAllowed(params.command, () =>
-            runtime.ensureStructuredAgentSessionHost()
+            runtime.parts.chatHost.ensureStructuredAgentSessionHost()
           ))
     }
     return runtime.parts.mobileTerminals.createMobileSessionTerminal(params.worktree, {

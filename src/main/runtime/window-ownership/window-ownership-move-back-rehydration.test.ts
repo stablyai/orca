@@ -319,8 +319,8 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
 
     const mainEvent = registerWindow('main', MAIN_WINDOW_KEY, 501)
     const runtime = {
-      windowOwnership: ownership,
       parts: {
+        window: { windowOwnership: ownership },
         catalog: {
           resolveWorkspaceIdentity: (key: string) =>
             key === SHARED_BOT_FOLDER
