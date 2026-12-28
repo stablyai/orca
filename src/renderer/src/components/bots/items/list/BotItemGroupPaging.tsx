@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,37 +10,66 @@ import {
 import { shownRowCount } from '../../../../../../shared/list-overflow'
 import { botErrorMessage } from '../../core/bot-presentation'
 
-/** How many of a group's rows show, back to the preview once `folded` turns true (in any window). */
+// Rows shown per group opened with Show more, until Orca restarts: opening an item unmounts the list.
+const openedGroups = new Map<string, number>()
+
+const previewOf = (memoryKey: string, atLeast: number) => {
+  const opened = openedGroups.get(memoryKey)
+  return { memoryKey, shown: Math.max(atLeast, opened ?? 0), opened: opened !== undefined }
+}
+
+/** How many of a group's rows show: as many as Show more last opened, back to the preview once
+ *  `folded` turns true (in any window). `initialShown` rows show without counting as opened. */
 export function useBotItemGroupPaging({
   initialShown,
   loaded,
   total,
   onReadMore,
-  folded
+  folded,
+  memoryKey
 }: {
   initialShown: number
   loaded: number
   total: number
   onReadMore: (() => Promise<unknown>) | null
   folded: boolean
+  memoryKey: string
 }): {
   listed: number
+  expanded: boolean
   moreReady: boolean
   showMore: () => void
-  resetPreview: () => void
+  setExpanded: (expanded: boolean) => void
 } {
-  const [preview, setPreview] = useState({ shown: initialShown })
+  const [preview, setPreview] = useState(() => previewOf(memoryKey, initialShown))
   const [reading, setReading] = useState(false)
   const [wasFolded, setWasFolded] = useState(folded)
-  const resetPreview = (): void => setPreview({ shown: BOT_ITEM_GROUP_ROWS })
+  const setExpanded = (expanded: boolean): void =>
+    setPreview({
+      memoryKey,
+      shown: expanded ? Infinity : BOT_ITEM_GROUP_ROWS,
+      opened: expanded
+    })
+  if (preview.memoryKey !== memoryKey) {
+    setPreview(previewOf(memoryKey, BOT_ITEM_GROUP_ROWS))
+  }
   if (folded !== wasFolded) {
     setWasFolded(folded)
     if (folded) {
-      resetPreview()
+      setExpanded(false)
     }
   }
-  const { shown } = preview
-  const listed = Math.min(loaded, shownRowCount(total, shown))
+  const { shown, opened } = preview
+  const expanded = shown > BOT_ITEM_GROUP_ROWS
+  useEffect(() => {
+    if (preview.opened) {
+      openedGroups.set(preview.memoryKey, preview.shown)
+    } else {
+      openedGroups.delete(preview.memoryKey)
+    }
+  }, [preview])
+  // Only a group with more on its host opens in parts.
+  const listed = opened && total <= loaded ? loaded : Math.min(loaded, shownRowCount(total, shown))
   const moreReady = !reading && (onReadMore !== null || listed < loaded)
   const showMore = async (): Promise<void> => {
     if (!moreReady) {
@@ -58,9 +87,11 @@ export function useBotItemGroupPaging({
       setReading(false)
     }
     // A reset made while the page loaded wins.
-    setPreview((current) => (current === preview ? { shown: next.shown } : current))
+    setPreview((current) =>
+      current === preview ? { memoryKey, shown: next.shown, opened: true } : current
+    )
   }
-  return { listed, moreReady, showMore: () => void showMore(), resetPreview }
+  return { listed, expanded, moreReady, showMore: () => void showMore(), setExpanded }
 }
 
 export function BotItemGroupPaging({
@@ -82,18 +113,18 @@ export function BotItemGroupPaging({
     return null
   }
   const moreLabel = t('bots.items.group.showMore', 'Show {{count}} more', { count: more })
+  const fewerLabel = onFewer ? t('bots.items.group.showFewer', 'Show fewer') : null
   if (!closed) {
     return (
       <button
         type="button"
         className="self-start py-0.5 pl-8 pr-2 text-xs text-muted-foreground hover:text-foreground"
-        onClick={onMore}
+        onClick={more > 0 ? onMore : (onFewer ?? undefined)}
       >
-        {moreLabel}
+        {more > 0 ? moreLabel : fewerLabel}
       </button>
     )
   }
-  const fewerLabel = onFewer ? t('bots.items.group.showFewer', 'Show fewer') : null
   return (
     <div className="flex flex-wrap gap-x-1 pl-7">
       <Button

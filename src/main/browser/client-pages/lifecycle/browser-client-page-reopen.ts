@@ -41,6 +41,7 @@ export function startFreedPageReopen(input: {
     })
     .catch((error) => {
       if (
+        !page.retiring &&
         input.reopening.get(input.browserPageId) === nav &&
         input.pages.get(input.browserPageId) === input.page &&
         input.page.generation === input.freed.inventory.pageHostGeneration

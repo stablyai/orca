@@ -7,6 +7,7 @@ import {
 } from '../../../host-instance-identity'
 import { publishHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeBrowserPart } from '../../../browser/runtime-browser-part'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
@@ -25,8 +26,11 @@ import { loadOrCreateE2EEKeypair, type E2EEKeypair } from './e2ee-keypair'
 type HostPairingIdentityDeps = {
   userDataPath: string
   enableWebSocket: boolean
-  runtime: Pick<OrcaRuntimeService, 'bots' | 'phoneAccess' | 'getRuntimeId'> & {
-    parts: { browser: Pick<RuntimeBrowserPart, 'republishClientHostedBrowserRows'> }
+  runtime: Pick<OrcaRuntimeService, 'bots' | 'phoneAccess'> & {
+    parts: {
+      host: Pick<RuntimeHostPart, 'getRuntimeId'>
+      browser: Pick<RuntimeBrowserPart, 'republishClientHostedBrowserRows'>
+    }
   }
   pairedDevicesChanged: (change: PairedDevicesChange) => void
 }
@@ -74,12 +78,12 @@ export class HostPairingIdentity {
 
   publishDescriptor(descriptor: RuntimeHostDescriptor | null): void {
     this.descriptor = descriptor
-    publishHostDescriptor(this.deps.runtime.getRuntimeId(), descriptor)
+    publishHostDescriptor(this.deps.runtime.parts.host.getRuntimeId(), descriptor)
   }
 
   withdrawDescriptor(): void {
     if (this.descriptor) {
-      publishHostDescriptor(this.deps.runtime.getRuntimeId(), null)
+      publishHostDescriptor(this.deps.runtime.parts.host.getRuntimeId(), null)
     }
   }
 

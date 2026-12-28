@@ -14,7 +14,7 @@ import type { FederatedDispatchObservationFence } from '../legacy-remote/federat
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { FederatedDispatchRow } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../runtime-orchestration-part'
 import { resolvePinnedFederatedServer } from './pinned-federated-server'
 import { applyConfirmedFederatedReleaseHomeProjection } from './federated-worker-release'
 
@@ -42,10 +42,14 @@ export type FederatedFleetHostError = {
 }
 
 /** What a snapshot read needs of the runtime: the paired servers and a call to one. */
-export type FederatedFleetRuntime = Pick<
-  OrcaRuntimeService,
-  'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
->
+export type FederatedFleetRuntime = {
+  parts: {
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+    >
+  }
+}
 
 export async function readFederatedFleetSnapshots(args: {
   runtime: FederatedFleetRuntime
@@ -102,7 +106,7 @@ export async function readFederatedFleetSnapshots(args: {
         return { observations: [], error: error('home_budget_exhausted') }
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callOrchestrationWorkerServer returns the federationFleetSnapshot response shape.
-      const snapshot = (await args.runtime.callOrchestrationWorkerServer(
+      const snapshot = (await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
         server.environmentId,
         'orchestration.federationFleetSnapshot',
         { dispatchIds, ...(args.includeModelWait ? { includeModelWait: true } : {}) },

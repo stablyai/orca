@@ -66,12 +66,12 @@ import { keepsAbsentBindingForSwap } from '../spawn/spawn-absent-binding-swap'
 export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): void {
   const { runtime, adoptStablePane, requestSerializedBuffer } = deps
 
-  observeInProcessWorkerExits(runtime)
+  observeInProcessWorkerExits(runtime?.parts.ptyHost)
   // As pty:spawn does: a local start waits out startup and any daemon restart, so it reaches the new daemon.
   const awaitLocalPtyStartup = async (connectionId: string | null | undefined): Promise<void> => {
     await deps.getLocalPtyStartupPromise(getConnectionExecutionHostId(connectionId))
   }
-  runtime?.setPtyController({
+  runtime?.parts.ptyHost.setPtyController({
     claimStablePaneCreate: (args) => {
       const paneKey = makePaneKey(args.tabId, args.leafId)
       const ownerKey = makePaneSpawnReservationKey(args.worktreeId, args.connectionId, paneKey)
