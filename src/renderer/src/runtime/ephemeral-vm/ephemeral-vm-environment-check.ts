@@ -44,7 +44,7 @@ async function runVmEnvironmentCheck(
 ): Promise<EnvironmentDoctorResult> {
   const signal = beginVmEnvironmentCheckRun(creationId)
   try {
-    return await callRuntimeRpc<EnvironmentDoctorResult>(
+    return await callRuntimeRpc(
       { kind: 'environment', environmentId },
       ENVIRONMENT_DOCTOR_METHOD,
       { path },
