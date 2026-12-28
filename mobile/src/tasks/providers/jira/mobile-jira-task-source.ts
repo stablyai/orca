@@ -7,6 +7,7 @@ import {
   searchJiraIssuesByInput,
   type JiraInputSearchResult
 } from '../../../../../src/shared/jira/jira-issue-input-search'
+import { buildJiraTextMatchJql } from '../../../../../src/shared/jira/jira-search-input-jql'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { toJiraDetailComments } from './jira-mobile-issue-read'
 import {
@@ -46,6 +47,19 @@ export async function fetchJiraTaskIssues(
       })
     )
   ]
+  // The Issues tab lists one state, so text matches in the other must not use up the limit.
+  const searchInput = async (jql: string) => {
+    if (jql !== buildJiraTextMatchJql(query)) {
+      return search(jql)
+    }
+    const state = args.filter === 'done' ? 'statusCategory = Done' : 'statusCategory != Done'
+    return search(`${state} AND ${jql}`).catch((error: unknown) => {
+      if (error instanceof Error && error.message.includes('statusCategory')) {
+        return search(jql)
+      }
+      throw error
+    })
+  }
   if (!query && args.filter === 'done') {
     const issues = await search(DONE_JQL[0]).catch(async (error: unknown) => {
       if (error instanceof Error && error.message.includes('statusCategory')) {
@@ -56,7 +70,7 @@ export async function fetchJiraTaskIssues(
     return { issues, jqlRejection: null }
   }
   const { issues, jqlRejection } = query
-    ? await searchJiraIssuesByInput(query, search)
+    ? await searchJiraIssuesByInput(query, searchInput)
     : {
         issues: jiraIssueListRead.interpret(
           await jiraIssueListRead.request(client, {
