@@ -4349,6 +4349,10 @@
       "copyAndStartNewChat": "Copy & start new chat"
     },
     "notice": {
+      "modelRequiresCliVersion": "{{model}} requires {{cli}} {{minVersion}} or later.",
+      "modelRequiresNewerCli": "{{model}} requires a newer {{cli}}.",
+      "cliUpdatedSendAgain": "{{cli}} updated. Send again.",
+      "cliUpdatedNewChat": "{{cli}} updated. Start a new chat to use the new version.",
       "stoppedManually": "Stopped manually",
       "compaction": "Context compacted",
       "idleCompaction": "Context compacted while idle",

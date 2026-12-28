@@ -1,3 +1,4 @@
+import type { ClaudeLaunchedCli } from '../launch/claude-launched-cli'
 import type { ClaudeAccountOverrideNotice } from '../startup/claude-account-override-notice'
 import type { ClaudeFullAccessRefusalNotice } from '../permissions/claude-full-access-refusal-notice'
 import type { ClaudeBackgroundTaskRow } from '../../background-tasks/claude-background-task-row-lifecycle'
@@ -40,6 +41,8 @@ export type ClaudeJournalTranslatorDeps = {
   model?: () => string | undefined
   /** True when Claude routes via a custom endpoint, 3P provider, or external credential. */
   externalAuth?: () => boolean
+  /** The Claude Code this chat runs; absent for an imported transcript. */
+  launchedCli?: () => ClaudeLaunchedCli | undefined
   goalBackgroundWork?: () => ClaudeGoalBackgroundWork
   /** The agent was handed to the terminal host at quit: its open tasks aren't settled. */
   handedOff?: () => boolean
@@ -93,6 +96,9 @@ export type ClaudeJournalTranslator = {
   readonly contextActivity: number
   /** The Claude CLI version named by the latest root init, if any. */
   readonly cliVersion: string | null
+  /** This process refused a model because its Claude Code is too old. */
+  readonly refusedForVersion: boolean
+  readonly launchedCli?: () => ClaudeLaunchedCli | undefined
   /** True when the session or its root init uses non-first-party/external auth. */
   usesExternalAuth?: () => boolean
   markContextActivity: () => void

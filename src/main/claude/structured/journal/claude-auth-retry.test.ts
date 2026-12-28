@@ -7,7 +7,12 @@ import { createClaudeJournalTranslator } from './claude-structured-journal-trans
 
 const SESSION = 'claude-session-1'
 
-function claudeChat(options?: { externalAuth?: () => boolean }) {
+function claudeChat(
+  options?: Pick<
+    Parameters<typeof createClaudeJournalTranslator>[0],
+    'externalAuth' | 'launchedCli'
+  >
+) {
   const items: AgentJournalRenderItem[] = []
   const journal = createClaudeJournalTranslator({
     sink: {
@@ -23,7 +28,7 @@ function claudeChat(options?: { externalAuth?: () => boolean }) {
       appendTombstone: () => {},
       publish: () => {}
     },
-    ...(options?.externalAuth ? { externalAuth: options.externalAuth } : {})
+    ...options
   })
   const send = (message: Record<string, unknown>, startsTurn?: true) =>
     journal.handle({
@@ -145,4 +150,52 @@ it('classifies HTTP 403, subagent 403, and transcript camelCase apiErrorStatus 4
   expect(failureTexts(items)[0]).toContain('API Error: 403 ChatGPT')
   expect(failureTexts(items).every((text) => !text.includes('claude auth login'))).toBe(true)
   expect(turnOutcome(items)).toBe('failure')
+})
+
+it("never tells people to update Orca's own Claude, or for a refusal that is not about the version", () => {
+  // As Claude Code 2.1.278 answered for a model that needs 2.1.280.
+  const tooOld = {
+    error: 'invalid_request',
+    text: "API Error: 400 Claude Code 2.1.278 does not support this model; version 2.1.280 or newer is required. Run 'claude update', or update the Claude desktop app, then try again."
+  }
+  const denied = {
+    error: 'model_not_found',
+    text: "There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it."
+  }
+  const refusal = (managed: boolean, { error, text }: typeof tooOld) => {
+    const { items, send } = claudeChat({ launchedCli: () => ({ command: '/claude', managed }) })
+    send({
+      type: 'system',
+      subtype: 'init',
+      model: 'claude-opus-5-5[1m]',
+      claude_code_version: '2.1.278'
+    })
+    send({
+      type: 'assistant',
+      uuid: 'refused',
+      error,
+      message: { role: 'assistant', model: '<synthetic>', content: [{ type: 'text', text }] }
+    })
+    return items.map((item) => item.body).filter((body) => body.kind === 'status')
+  }
+  expect(refusal(false, tooOld)).toEqual([
+    {
+      kind: 'status',
+      tone: 'error',
+      text: 'Opus 5.5 requires Claude Code 2.1.280 or later.',
+      failure: {
+        kind: 'modelUnavailable',
+        cliTooOld: { model: 'Opus 5.5', agent: 'claude', minVersion: '2.1.280' }
+      }
+    }
+  ])
+  expect(refusal(true, tooOld)).toEqual([
+    {
+      kind: 'status',
+      tone: 'error',
+      text: "Claude couldn't use Opus 5.5. Pick another model and send again.",
+      failure: { kind: 'modelUnavailable', cliTooOld: { model: 'Opus 5.5' } }
+    }
+  ])
+  expect(JSON.stringify(refusal(false, denied))).not.toContain('cliTooOld')
 })

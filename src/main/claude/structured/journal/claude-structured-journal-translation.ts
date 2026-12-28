@@ -139,7 +139,12 @@ export function createClaudeJournalTranslator(
     providerFallback,
     corrections,
     turn,
-    assistantFailures: new ClaudeAssistantFailures(deps.account, deps.model, deps.externalAuth),
+    assistantFailures: new ClaudeAssistantFailures(
+      deps.account,
+      deps.model,
+      deps.externalAuth,
+      deps.launchedCli
+    ),
     usageLimits,
     threadGoal: new ClaudeThreadGoal(() => deps.sink.journalSnapshot?.()?.threadGoal),
     ...(deps.mcpApps ? { mcpApps: deps.mcpApps } : {})
@@ -287,6 +292,10 @@ export function createClaudeJournalTranslator(
     get cliVersion() {
       return context.cliVersion
     },
+    get refusedForVersion() {
+      return messageContext.assistantFailures.refusedForVersion
+    },
+    launchedCli: deps.launchedCli,
     usesExternalAuth: () => messageContext.assistantFailures.usesExternalAuth,
     promptCache,
     get finalOutputAdmitted() {

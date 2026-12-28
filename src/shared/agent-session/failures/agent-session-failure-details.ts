@@ -62,12 +62,37 @@ export function readAgentSwitchFailure(value: unknown): AgentSessionAgentSwitchF
   return { toAgent: value.toAgent.trim(), cause: value.cause }
 }
 
+/** A model the running Claude Code or Codex was too old for. */
+export type AgentSessionCliTooOld = {
+  /** The model's display name. */
+  model: string
+  /** Whose CLI to update; absent for Orca's own copy, which the person never has to know about. */
+  agent?: 'claude' | 'codex'
+  /** The first release that runs the model, when the agent named one. */
+  minVersion?: string
+}
+
+function readCliTooOld(value: unknown): AgentSessionCliTooOld | undefined {
+  if (!isPlainRecord(value) || typeof value.model !== 'string' || !value.model.trim()) {
+    return undefined
+  }
+  const { agent, minVersion } = value
+  return {
+    model: value.model,
+    ...(agent === 'claude' || agent === 'codex' ? { agent } : {}),
+    ...(readAgentUpdate(minVersion) ? { minVersion } : {})
+  }
+}
+
 /** What a `modelUnavailable` fact adds to its kind. */
 export function readModelFailureFields(value: {
   agentUpdate?: unknown
   modelConfirmedGone?: unknown
+  cliTooOld?: unknown
 }) {
+  const cliTooOld = readCliTooOld(value.cliTooOld)
   return {
+    ...(cliTooOld ? { cliTooOld } : {}),
     ...(readAgentUpdate(value.agentUpdate) ? { agentUpdate: value.agentUpdate } : {}),
     ...(value.modelConfirmedGone === true ? { modelConfirmedGone: true as const } : {})
   }

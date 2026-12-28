@@ -3,7 +3,8 @@ import {
   readAttachmentProblem,
   readModelFailureFields,
   type AgentSessionAgentSwitchFailure,
-  type AgentSessionAttachmentProblem
+  type AgentSessionAttachmentProblem,
+  type AgentSessionCliTooOld
 } from './agent-session-failure-details'
 import type { AgentSessionAccountKind } from './agent-session-availability'
 import {
@@ -211,6 +212,8 @@ export type AgentSessionFailureFact = AgentSessionWslOfflineField & {
   agentUpdate?: string
   /** On `modelUnavailable`: the agent said it has no such model. Absent, the model may still work. */
   modelConfirmedGone?: true
+  /** On `modelUnavailable`: the agent refused the model because its CLI is too old. */
+  cliTooOld?: AgentSessionCliTooOld
   /** On `agentSwitchFailed`: the target agent and why the switch could not run. */
   agentSwitch?: AgentSessionAgentSwitchFailure
   /** On `providerRejected`: classified before truncation as Google's exact 403 prediction denial. */

@@ -10,6 +10,7 @@ import type { ClaudeStreamJsonConnection } from '../../claude-stream-json-connec
 import type { ClaudeJournalTranslator } from './claude-journal-translator-contract'
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
 import { ClaudeMcpAppCapture } from '../mcp-apps/claude-mcp-apps'
+import { claudeLaunchedCli } from '../launch/claude-launched-cli'
 import type { ClaudeInitProof } from '../startup/claude-structured-init-proof'
 import { claimClaudeFullAccessRefusalNotice } from '../permissions/claude-full-access-refusal-notice'
 import type { ClaudeJournalBoundDelivery } from './claude-journal-bound-delivery'
@@ -34,6 +35,7 @@ export function createClaudeSessionJournalTranslator(
         sink,
         delivery: attempt.delivery,
         account: () => attempt.launch?.account,
+        launchedCli: () => attempt.launch && claudeLaunchedCli(attempt.launch),
         externalAuth: () => currentSession()?.usesExternalAuth === true,
         model: () => {
           const session = currentSession()

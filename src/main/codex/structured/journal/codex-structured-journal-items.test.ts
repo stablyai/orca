@@ -219,3 +219,49 @@ it('says the context is full only once compacting has failed too', () => {
   send('turn/started', { turnId: 'turn-3', turn: { id: 'turn-3' } })
   expect(refuse('turn-3')).toBe(full)
 })
+
+it('tells only people with their own Codex to update, and only when the version is refused', () => {
+  const refusal = (ownCli: boolean, message: string) => {
+    const rows: unknown[] = []
+    const translator = createCodexJournalTranslator({
+      ownCli: () => ownCli,
+      sink: {
+        appendItem: (_identity, body) => {
+          if (body.kind === 'status') {
+            rows.push(body)
+          }
+        },
+        appendTombstone: () => {},
+        publish: () => {}
+      }
+    })
+    const send = (method: string, params: Record<string, unknown>) =>
+      translator.handle({ type: 'notification', sessionId: 's', threadId: 't', method, params })
+    send('turn/started', { threadId: 't', turn: { id: 'turn-1' } })
+    const error = { message, codexErrorInfo: 'badRequest' }
+    send('error', { threadId: 't', turnId: 'turn-1', error, willRetry: false })
+    translator.flush()
+    return rows
+  }
+  const tooOld =
+    '{"type":"error","status":400,"error":{"message":"The \'gpt-6.3-astra\' model requires a newer version of Codex. Please upgrade to the latest app or CLI and try again."}}'
+  const denied =
+    "The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account."
+  expect(refusal(true, tooOld)).toEqual([
+    {
+      kind: 'status',
+      tone: 'error',
+      text: 'GPT-6.3 Astra requires a newer Codex CLI.',
+      failure: { kind: 'modelUnavailable', cliTooOld: { model: 'GPT-6.3 Astra', agent: 'codex' } }
+    }
+  ])
+  expect(refusal(false, tooOld)).toEqual([
+    {
+      kind: 'status',
+      tone: 'error',
+      text: "Codex couldn't use GPT-6.3 Astra. Pick another model and send again.",
+      failure: { kind: 'modelUnavailable', cliTooOld: { model: 'GPT-6.3 Astra' } }
+    }
+  ])
+  expect(JSON.stringify(refusal(true, denied))).not.toContain('cliTooOld')
+})
