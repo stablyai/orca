@@ -6,6 +6,7 @@ import {
   isBackendRuntimeControlInvokeChannel
 } from '../../../shared/backend/backend-control-lane'
 import { BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-accounts-ipc-channels'
+import { BACKEND_LIMITS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-limits-ipc-channels'
 import { BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
@@ -46,7 +47,10 @@ const PORT_DISCONNECTED_MESSAGE = 'Orca disconnected. Try again after it reconne
 const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
   BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
 )
-const FULL_TRUST_ACCOUNT_IPC_CHANNELS = new Set<string>(BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS)
+const FULL_TRUST_ACCOUNT_IPC_CHANNELS = new Set<string>([
+  ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
+  ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS
+])
 
 function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInvokeChannel) {
   if (channel.startsWith('worktrees:')) {

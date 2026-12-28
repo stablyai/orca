@@ -11,6 +11,7 @@ const {
   trashItem,
   openExternal,
   sendToAllFullWindows,
+  sendToMainWindow,
   ipcRendererListeners,
   ipcRendererInvoke
 } = vi.hoisted(() => {
@@ -29,6 +30,7 @@ const {
     trashItem: vi.fn(async (_path: string) => {}),
     openExternal: vi.fn(async (_url: string) => {}),
     sendToAllFullWindows: vi.fn(),
+    sendToMainWindow: vi.fn(),
     ipcRendererListeners: new Map<string, (...args: unknown[]) => void>(),
     ipcRendererInvoke: vi.fn<(channel: string, args: unknown) => Promise<unknown>>()
   }
@@ -42,7 +44,8 @@ vi.mock('../../../shared/backend/desktop-core-owner-switch', async (importOrigin
 
 vi.mock('../../window/app-window-routing', async (importOriginal) => ({
   ...(await importOriginal<typeof AppWindowRouting>()),
-  sendToAllFullWindows
+  sendToAllFullWindows,
+  sendToMainWindow
 }))
 
 vi.mock('electron', () => ({
@@ -385,5 +388,202 @@ describe('backend core IPC forwarding and host', () => {
       signInLink: validCodexUrl
     })
     expect(openExternal).toHaveBeenCalledWith(validCodexUrl)
+  })
+
+  it('restricts rate-limit calls and pushes to full/main windows and tracks per-window visibility', async () => {
+    const { RATE_LIMIT_IPC_CHANNELS, RATE_LIMIT_UPDATE_CHANNEL, RATE_LIMIT_USAGE_UPDATE_CHANNEL } =
+      await import('#shared/backend/backend-limits-ipc-channels')
+    const { createBackendCoreIpcHost } = await import('../../backend/backend-core-ipc-host')
+    const { createBackendStatusBarVisibility, registerBackendLimitsIpcHandlers } =
+      await import('../../backend/backend-limits-ipc-registration')
+
+    const callRuntimeControl = vi.fn(async () => ({ claude: null }))
+    const forwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
+    )
+    forwarder.register()
+    const fullSender = createFakeSender(201)
+    const companionSender = createFakeSender(202)
+    const fakeWindow = (sender: ReturnType<typeof createFakeSender>) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: App window registry only reads id, webContents, and lifecycle hooks.
+      ({
+        id: sender.id,
+        webContents: sender,
+        isDestroyed: () => false,
+        isFocused: () => false,
+        on: vi.fn(),
+        once: vi.fn()
+      }) as unknown as Electron.BrowserWindow
+    registerAppWindow(fakeWindow(fullSender), { kind: 'main', restore: 'none' })
+    registerAppWindow(fakeWindow(companionSender), { kind: 'dashboard', restore: 'none' })
+
+    expect(RATE_LIMIT_IPC_CHANNELS).toHaveLength(20)
+    await expect(
+      ipcHandles.get('rateLimits:get')!({
+        sender: companionSender,
+        senderFrame: companionSender.mainFrame
+      })
+    ).rejects.toThrow('full Orca window')
+    expect(callRuntimeControl).not.toHaveBeenCalled()
+    await expect(
+      ipcHandles.get('rateLimits:get')!({
+        sender: fullSender,
+        senderFrame: fullSender.mainFrame
+      })
+    ).resolves.toEqual({ claude: null })
+
+    const broadcastToWindows = vi.fn()
+    routeBackendHostSend(
+      { op: 'send', senderId: null, channel: RATE_LIMIT_UPDATE_CHANNEL, args: [{ claude: null }] },
+      { broadcastToWindows, noteAiVaultScanProgress: () => {}, translatePRRefreshEvent: (r) => r }
+    )
+    expect(sendToAllFullWindows).toHaveBeenCalledWith(RATE_LIMIT_UPDATE_CHANNEL, { claude: null })
+    routeBackendHostSend(
+      { op: 'send', senderId: 201, channel: RATE_LIMIT_USAGE_UPDATE_CHANNEL, args: [[]] },
+      { broadcastToWindows, noteAiVaultScanProgress: () => {}, translatePRRefreshEvent: (r) => r }
+    )
+    expect(sendToMainWindow).toHaveBeenCalledWith(RATE_LIMIT_USAGE_UPDATE_CHANNEL, [])
+    expect(broadcastToWindows).not.toHaveBeenCalled()
+    forwarder.dispose()
+
+    const statusBar = createBackendStatusBarVisibility()
+    expect(statusBar.source.isAnyVisible(true)).toBe(true)
+    expect(statusBar.source.isAnyVisible(false)).toBe(false)
+    const statusChanges = vi.fn()
+    statusBar.source.onChanged(statusChanges)
+
+    const captured: {
+      window: {
+        isDestroyed(): boolean
+        isVisible(): boolean
+        isMinimized(): boolean
+        isFocused(): boolean
+        on(event: string, fn: () => void): void
+        webContents: { send(channel: string, ...args: unknown[]): void }
+      } | null
+      publishState: ((state: unknown) => void) | null
+    } = { window: null, publishState: null }
+    const events: string[] = []
+    const hostSend = vi.fn()
+    const coreHost = createBackendCoreIpcHost()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test only exercises registration and visibility transitions with minimal stubs.
+    const testOptions = {
+      registrar: coreHost.registrar,
+      store: { getSettings: () => ({}) },
+      services: {
+        accountServices: {
+          codexAccounts: {},
+          claudeAccounts: {},
+          rateLimits: {
+            attach: (
+              win: NonNullable<typeof captured.window>,
+              publish: NonNullable<typeof captured.publishState>
+            ) => {
+              captured.window = win
+              captured.publishState = publish
+              for (const ev of ['show', 'restore', 'focus', 'blur', 'hide', 'minimize', 'closed']) {
+                win.on(ev, () => events.push(ev))
+              }
+            }
+          }
+        }
+      },
+      hostSend,
+      applyStatusBarVisibility: statusBar.apply
+    } as unknown as Parameters<typeof registerBackendLimitsIpcHandlers>[0]
+    const dispose = registerBackendLimitsIpcHandlers(testOptions)
+
+    coreHost.notify({
+      channel: 'window:visibility',
+      senderId: 0,
+      args: [
+        {
+          live: true,
+          visible: true,
+          focused: true,
+          battery: false,
+          statusBarVisible: { whenMainVisible: true, whenMainHidden: true },
+          windows: [
+            {
+              windowKey: 'main',
+              kind: 'main',
+              rendererId: 201,
+              windowId: 1,
+              crashed: false,
+              focused: false,
+              visible: false,
+              minimized: false,
+              loading: false
+            },
+            {
+              windowKey: 'project-1',
+              kind: 'project',
+              rendererId: 203,
+              windowId: 2,
+              crashed: false,
+              focused: true,
+              visible: true,
+              minimized: false,
+              loading: false
+            }
+          ]
+        }
+      ]
+    })
+
+    expect(statusBar.source.isAnyVisible(false)).toBe(true)
+    expect(statusChanges).toHaveBeenCalledTimes(1)
+    expect(captured.window).not.toBeNull()
+    expect(captured.window!.isVisible()).toBe(false)
+    expect(captured.window!.isMinimized()).toBe(false)
+    expect(captured.window!.isFocused()).toBe(false)
+
+    captured.publishState?.({ claude: null })
+    expect(hostSend).toHaveBeenCalledWith(null, RATE_LIMIT_UPDATE_CHANNEL, [{ claude: null }])
+    captured.window!.webContents.send(RATE_LIMIT_USAGE_UPDATE_CHANNEL, [{ provider: 'claude' }])
+    expect(hostSend).toHaveBeenCalledWith(201, RATE_LIMIT_USAGE_UPDATE_CHANNEL, [
+      [{ provider: 'claude' }]
+    ])
+
+    // Show + focus main, then minimize, then close main.
+    const notifyMain = (visible: boolean, minimized: boolean, focused: boolean) =>
+      coreHost.notify({
+        channel: 'window:visibility',
+        senderId: 0,
+        args: [
+          {
+            live: true,
+            visible: true,
+            focused,
+            battery: false,
+            windows: [
+              {
+                windowKey: 'main',
+                kind: 'main',
+                rendererId: 201,
+                windowId: 1,
+                crashed: false,
+                focused,
+                visible,
+                minimized,
+                loading: false
+              }
+            ]
+          }
+        ]
+      })
+    notifyMain(true, false, true)
+    notifyMain(true, true, false)
+    notifyMain(true, false, false)
+    notifyMain(true, false, true)
+    notifyMain(true, false, false)
+    expect(events).toEqual(['show', 'minimize', 'restore', 'focus', 'blur'])
+
+    dispose()
+    expect(events).toEqual(['show', 'minimize', 'restore', 'focus', 'blur', 'closed'])
+    expect(captured.window!.isDestroyed()).toBe(true)
+    statusBar.dispose()
+    coreHost.dispose()
   })
 })
