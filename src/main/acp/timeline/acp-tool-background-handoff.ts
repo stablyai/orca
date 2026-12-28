@@ -39,7 +39,7 @@ export class AcpToolBackgroundHandoff {
   private readonly aliases = new AcpBackgroundTaskAliases()
   private readonly agentKills = new PendingAgentTaskKills()
 
-  /** Record the background task a call closed as launched continues as. */
+  /** Record the background task that continues a call closed as launched. */
   handoff(
     callId: string,
     body: AgentJournalToolCallItem,
