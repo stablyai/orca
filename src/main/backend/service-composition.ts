@@ -16,7 +16,7 @@ export class BackendServiceLifetime {
     this.cleanups.push(cleanup)
   }
 
-  stop(): Promise<void> {
+  stop(onCleanupFailure?: () => void): Promise<void> {
     this.stopping ??= Promise.resolve().then(async () => {
       const errors: unknown[] = []
       for (const cleanup of this.cleanups.splice(0).toReversed()) {
@@ -24,6 +24,8 @@ export class BackendServiceLifetime {
           await cleanup({ failed: errors.length > 0 })
         } catch (error) {
           errors.push(error)
+          // A later cleanup can block until the host's shutdown deadline.
+          onCleanupFailure?.()
         }
       }
       if (errors.length === 1) {
