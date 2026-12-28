@@ -202,6 +202,9 @@ export class BotLookAroundRunner {
   /** The bot as it is now still has this slot due: on, not paused, able to look, and owed the
    *  slot, judged without the look being admitted. */
   private mayStart(botId: string, sessionId: string, slot: number): boolean {
+    if (this.deps.newWorkPaused?.()) {
+      return false
+    }
     const bot = this.deps.bots().find((entry) => entry.id === botId)
     if (!bot || !botLookAround(bot).on || bot.paused || !lookAroundSupported(bot.agent)) {
       return false

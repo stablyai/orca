@@ -35,9 +35,11 @@ export function assertTakesNewWork(runtime: OrcaRuntimeService): void {
 }
 
 export async function pauseNewWork(runtime: OrcaRuntimeService): Promise<NewWorkPauseStatus> {
-  if (pausedAt(runtime) === null) {
-    const at = Date.now()
-    await savePause(runtime, at)
+  const before = pausedAt(runtime)
+  const at = before ?? Date.now()
+  // Saved again when repeated: the pause it sees may not be on disk yet.
+  await savePause(runtime, at)
+  if (before === null) {
     announceWhenQuiet(runtime, at)
   }
   return readNewWorkPause(runtime)

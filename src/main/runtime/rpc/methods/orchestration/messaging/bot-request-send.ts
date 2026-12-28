@@ -238,6 +238,7 @@ async function admitBotRequestMail(
     depth: record.depth,
     record: JSON.stringify(record)
   }
+  const paused = () => isNewWorkPaused(runtime.peekStore()?.getSettings?.())
   /** `reserved`: the request's place is already held, so only its mail is stored. */
   /** `held`: the chat a failed turn holds that this request queues in, named to the sender. */
   const admit = (address: string, reserved = false, held?: HeldChat | null) => {
@@ -285,7 +286,7 @@ async function admitBotRequestMail(
       args.recordMutationReceipt,
       {
         message: exposeMessage(message),
-        next: isNewWorkPaused(runtime.peekStore()?.getSettings?.())
+        next: paused()
           ? describeMailboxDeliveryHold(target.name, { kind: 'host-paused' })
           : heldChatSentNext(record, held, questionLinked)
       },
@@ -315,7 +316,8 @@ async function admitBotRequestMail(
     const { sent, receipt } = admit(sessionAddress(sessionId))
     // Read only after the receiver is woken, so never for a caller that wakes it later; an unreadable
     // chat keeps the text above.
-    const held = sent && !args.held ? await failureHeldChat(runtime, sessionId, false) : null
+    const held =
+      sent && !args.held && !paused() ? await failureHeldChat(runtime, sessionId, false) : null
     return held && typeof receipt === 'object'
       ? { ...receipt, next: heldChatSentNext(record, held, questionLinked) }
       : receipt

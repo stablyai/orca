@@ -91,6 +91,7 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
       )
     },
     power: systemBackgroundRunPower(),
+    newWorkPaused: () => isNewWorkPaused(runtime.requireStore().getSettings()),
     now: Date.now
   })
   runners.set(runtime, runner)
