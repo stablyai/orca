@@ -262,6 +262,7 @@ export function settleStructuredAgentSessionSendsFromJournal(
       finish(entry, 'recorded', undefined, 'queued')
     } else if (
       entry.phase === 'recorded' &&
+      entry.recordedDisposition !== 'queued' &&
       structuredAgentSessionReadCoversSend(cursor, entry.recordedCursor)
     ) {
       finish(entry, 'recorded', undefined, entry.recordedDisposition)

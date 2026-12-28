@@ -32,7 +32,8 @@ import {
   getStructuredAgentSessionPendingSends,
   getStructuredAgentSessionSendNotice,
   holdStructuredAgentSessionSends,
-  structuredAgentSessionSendOut
+  structuredAgentSessionSendOut,
+  subscribeToStructuredAgentSessionPendingSends
 } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
@@ -143,6 +144,62 @@ describe('structured agent session message sender', () => {
     await flush()
     expect(phases()).toEqual(['b:sending'])
     expect(calls).toHaveLength(2)
+  })
+
+  it('keeps a recorded queued send across journal cursor reads until the host publishes or withdraws it', async () => {
+    const unsubscribe = subscribeToStructuredAgentSessionPendingSends(SESSION, () => {})
+    try {
+      const calls = deferredCalls()
+      const queued = send('queued answer', { delivery: 'queue-if-active' })
+      await flush()
+      calls[0]!.resolve({
+        ok: true,
+        replayed: false,
+        fence: 4,
+        cursor: { epoch: 'e', sequence: 4 },
+        value: {
+          clientMessageId: queued.clientMessageId,
+          queued: { messageId: queued.clientMessageId, position: 1, state: 'waiting' }
+        }
+      })
+      expect(await queued.settlement).toEqual({ outcome: 'recorded', disposition: 'queued' })
+
+      // Queuing does not advance the journal, so a read at or past the reply cursor must not evict the local card before queuedMessages arrives.
+      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], { epoch: 'e', sequence: 4 })
+      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], { epoch: 'e', sequence: 5 })
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toMatchObject([
+        {
+          clientMessageId: queued.clientMessageId,
+          phase: 'recorded',
+          recordedDisposition: 'queued'
+        }
+      ])
+
+      // Once the host publishes the queued card, the local echo clears.
+      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [queued.clientMessageId], {
+        epoch: 'e',
+        sequence: 5
+      })
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
+
+      // A replayed queued reply whose card was already withdrawn must not linger as a ghost card.
+      const withdrawn = send('withdrawn replay', { delivery: 'queue-if-active' })
+      await flush()
+      calls[1]!.resolve({
+        ok: true,
+        replayed: true,
+        fence: 4,
+        cursor: { epoch: 'e', sequence: 5 },
+        value: {
+          clientMessageId: withdrawn.clientMessageId,
+          queued: { messageId: withdrawn.clientMessageId, position: 0, state: 'withdrawn' }
+        }
+      })
+      expect(await withdrawn.settlement).toEqual({ outcome: 'recorded', disposition: 'queued' })
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
+    } finally {
+      unsubscribe()
+    }
   })
 
   it('retains an ordinary bubble when its request threw, and never sends it again', async () => {

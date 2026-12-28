@@ -1,3 +1,4 @@
+import type { AgentSessionQueuedSendReceipt } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalCursor } from '../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -211,13 +212,20 @@ export function settleRecorded(
   entry: StructuredAgentSessionPendingSend,
   submission: AgentJournalSubmission | null,
   from: 'reply' | 'journal',
-  cursor?: AgentJournalCursor | null
+  cursor?: AgentJournalCursor | null,
+  queuedState?: AgentSessionQueuedSendReceipt['state'] | null
 ): void {
   const disposition: StructuredAgentSessionSendDisposition = submission ? 'dispatched' : 'queued'
-  // Stop-withdrawn messages stay in host history; otherwise retain recorded echoes until rows catch up with replies.
+  // Stop-withdrawn messages stay in host history; queued replies outside waiting/returned are already gone from the queue list.
+  const keepQueued =
+    queuedState === undefined ||
+    queuedState === null ||
+    queuedState === 'waiting' ||
+    queuedState === 'returned'
   const keep =
     from === 'reply' &&
     !(submission && dispatchWasWithdrawn(submission)) &&
+    (submission !== null || keepQueued) &&
     structuredAgentSessionSendsWatched(entry.sessionId)
   finish(
     entry,
@@ -227,7 +235,8 @@ export function settleRecorded(
           phase: 'recorded',
           recordedDisposition: disposition,
           issued: true,
-          ...(cursor ? { recordedCursor: cursor } : {})
+          // Journal cursors only cover dispatched rows, never the separate queued-messages list.
+          ...(disposition === 'dispatched' && cursor ? { recordedCursor: cursor } : {})
         }
       : undefined,
     disposition
