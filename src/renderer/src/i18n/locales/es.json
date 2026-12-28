@@ -22740,8 +22740,8 @@
           "medium": "Medio",
           "xhigh": "Muy alto"
         },
-        "sessionAttachmentsFailed": "No se pudo abrir el chat de {{agent}}. Usa «Reintentar» en el chat y vuelve a adjuntar los archivos.",
-        "sessionAttachmentsStarting": "El chat de {{agent}} aún se está abriendo. Espera a que se abra y vuelve a adjuntar los archivos.",
+        "sessionAttachmentsFailed": "No se pudo abrir el chat de {{agent}}. Pulsa Reintentar en el chat y vuelve a enviar el mensaje.",
+        "sessionAttachmentsStarting": "El chat de {{agent}} aún se está abriendo. Vuelve a enviar el mensaje cuando se abra.",
         "moreControls": "Más controles de chat",
         "exitPlanMode": "Salir del modo de planificación",
         "permissionAppliesNextMessage": "{{saved}} se aplica a tu próximo mensaje; actualmente se usa {{active}}",
