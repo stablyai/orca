@@ -21,12 +21,17 @@ const DEV_BOX = 'Host dev-box\n  HostName 192.0.2.10\n  Port 2222\n'
 const REFUSED = { ok: false, reason: 'ssh-alias-required', host: '192.0.2.10', port: 2222 }
 
 it('lets Zed inherit the configured SSH port unless the manual port is explicit', () => {
-  const target = { ...MANUAL, port: 22 }
+  const target = { ...MANUAL, configHost: MANUAL.host, port: 22 }
   expect(resolveZedSshUrl(target, '/srv/app')).toEqual({
     ok: true,
     url: 'ssh://alice@192.0.2.10/srv/app'
   })
   expect(resolveZedSshUrl({ ...target, portPinned: true }, '/srv/app')).toEqual({
+    ok: true,
+    url: 'ssh://alice@192.0.2.10:22/srv/app'
+  })
+  // Orca looks up the alias's port, Zed the address's.
+  expect(resolveZedSshUrl({ ...target, configHost: 'dev-box' }, '/srv/app')).toEqual({
     ok: true,
     url: 'ssh://alice@192.0.2.10:22/srv/app'
   })
