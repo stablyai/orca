@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { preflightProfileStateRuntime } from '../../persistence/profile-state/startup/profile-state-runtime-preflight'
 import {
+  ORCAD_ARTIFACTS_ALTERED_MESSAGE,
   ORCAD_RECORD_STARTUP_QUALIFICATION_ENV,
   ORCAD_STARTUP_PREFLIGHT_FLAG,
   ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS,
@@ -157,7 +158,7 @@ export async function runOrcadProfilePreflight(
     try {
       artifactVersion = await readOrcadArtifactIdentity(directory)
     } catch (cause) {
-      throw new OrcadBundledRuntimeError('The bundled Orca artifacts are incomplete or altered', {
+      throw new OrcadBundledRuntimeError(ORCAD_ARTIFACTS_ALTERED_MESSAGE, {
         cause
       })
     }
