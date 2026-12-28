@@ -15,6 +15,7 @@ import { watchLinkedBotWorkspaces } from './bot-chat-workspace-changes'
 import { readSharedBotChatTreeParts } from './chat-tree/bot-chat-tree-host'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { resolveOrcaSessionParty } from '../runtime/orchestration/addressing/orchestration-party'
+import { loadOrchestrationDbClass } from '../runtime/orchestration/db/orchestration-db-class'
 import { BOT_RPC_METHODS } from '../runtime/rpc/methods/bot-rpc-methods'
 import {
   folderWorkspaceKey,
@@ -53,6 +54,7 @@ it('invalidates linked instances once per removal batch and preserves same-locat
 })
 
 it('projects only the assigned folder instance and keeps a later assignment when the old chat unlinks', async () => {
+  await loadOrchestrationDbClass()
   const first = 'design-notes'
   const second = 'release-notes'
   const { runtime, profile, folderId, groupId } = await openAuthorityRuntime(
