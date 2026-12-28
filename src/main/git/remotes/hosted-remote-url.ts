@@ -2,7 +2,7 @@ import {
   foldWwwHostAlias,
   normalizeForgeWebHost
 } from '../../../shared/git/remotes/git-remote-host-alias'
-import { parseScpRemoteUrl } from '../../../shared/git/remotes/git-remote-identity'
+import { parseScpRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
 import { decodeURIComponentOrOriginal } from '../../../shared/text/lenient-uri-decoding'
 

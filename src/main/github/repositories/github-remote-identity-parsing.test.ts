@@ -112,6 +112,18 @@ describe('parseGitHubOwnerRepo', () => {
     expect(parseGitHubRemoteIdentity('git@[ssh.github.com:bad]:stablyai/orca.git')).toBeNull()
     expect(parseGitHubRemoteIdentity('git@[ssh.github.com/sub]:stablyai/orca.git')).toBeNull()
   })
+
+  it('reads the host after the last @, as ssh does, and keeps domain users', () => {
+    expect(normalizeGitRemoteUrl('CORP\\me@gitlab.example:team/repo')).toBe(
+      'gitlab.example/team/repo'
+    )
+    expect(normalizeGitRemoteUrl('me@corp.com@gitlab.com:team/repo')).toBe('gitlab.com/team/repo')
+    expect(parseGitHubOwnerRepo('github.com@evil.example:stablyai/orca')).toBeNull()
+    expect(parseGitHubOwnerRepo('[git@github.com@evil.example:22]:stablyai/orca')).toBeNull()
+    expect(rawSshTransportHost('git@ssh.dev.azure.com:v3/acme/My Project/App')).toBe(
+      'ssh.dev.azure.com'
+    )
+  })
 })
 
 describe('scp-style remotes without a user', () => {

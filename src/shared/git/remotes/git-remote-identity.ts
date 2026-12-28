@@ -113,10 +113,10 @@ export function parseScpRemoteUrl(
   if (!trimmed || /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) || isLocalFilesystemRemote(trimmed)) {
     return null
   }
-  const bracketedUser = /^([^@\s:/\\]+)@\[([^\]\s/\\]+)\]:(?!\/\/|:)(.+)$/.exec(trimmed)
+  const bracketedUser = /^([^\s:/[\]]+)@\[([^\]\s/\\]+)\]:(?!\/\/|:)(.+)$/.exec(trimmed)
   const bracketed = bracketedUser
     ? null
-    : /^\[(?:([^@\s:/\\]+)@)?([^\]\s/\\]+)\]:(?!\/\/|:)(.+)$/.exec(trimmed)
+    : /^\[(?:([^\s:/[\]]+)@)?([^@\]\s/\\]+)\]:(?!\/\/|:)(.+)$/.exec(trimmed)
   let user: string | null
   let host: string
   let port: number | undefined
@@ -132,7 +132,7 @@ export function parseScpRemoteUrl(
     port = parsed.port
     path = match[3]
   } else {
-    const plain = /^(?:([^@\s:/\\]+)@)?([^@\s:/\\]+):(?!\/\/|:)(.+)$/.exec(trimmed)
+    const plain = /^(?:([^\s:/[\]]+)@)?([^@[\s:/\\]+):(?!\/\/|:)(.+)$/.exec(trimmed)
     if (!plain) {
       return null
     }

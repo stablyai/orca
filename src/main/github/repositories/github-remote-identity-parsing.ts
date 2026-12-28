@@ -65,7 +65,8 @@ export function userlessScpHost(remoteUrl: string): string | null {
 /** SSH transport host as written, preserving SCP alias case. */
 export function rawSshTransportHost(remoteUrl: string): string | null {
   const trimmed = remoteUrl.trim()
-  const scpHost = parseUserScpRemote(trimmed)?.host ?? userlessGitHubScpRemote(trimmed)?.host
+  const scp = parseScpRemoteUrl(trimmed, { allowSpacesInPath: true })
+  const scpHost = scp?.user ? scp.host : userlessGitHubScpRemote(trimmed)?.host
   if (scpHost) {
     return scpHost
   }
