@@ -1,4 +1,4 @@
-// LAB ONLY. node perf.mjs <rounds> <out.jsonl> <arm,arm,...>   every round starts every server afresh, then goes through the work in several passes
+// LAB ONLY. node perf.mjs <kind:rounds,...> <out.jsonl> <arm,arm,...>   kinds: type, work, chat1, chat5; every round starts every server afresh
 import { spawn, execFileSync } from 'node:child_process'
 import {
   mkdirSync,
@@ -7,14 +7,18 @@ import {
   readdirSync,
   existsSync,
   rmSync,
-  appendFileSync
+  appendFileSync,
+  chmodSync
 } from 'node:fs'
 import { join } from 'node:path'
 import { createConnection } from 'node:net'
 import { createRequire } from 'node:module'
+import { randomUUID } from 'node:crypto'
 const W = import.meta.dirname,
-  C = createRequire(import.meta.url)('./client.cjs')
-const ROUNDS = Number(process.argv[2]),
+  C = createRequire(import.meta.url)('./client.cjs'),
+  Q = createRequire(import.meta.url)('./params.cjs'),
+  INTEL = process.arch === 'x64'
+const PLAN = process.argv[2].split(',').map((x) => [x.split(':')[0], Number(x.split(':')[1])]),
   OUT = process.argv[3],
   V = process.argv[4].split(',')
 // One read per call: footprint, its peak and resident size in bytes, CPU in ms.
@@ -35,16 +39,17 @@ const childrenOf = (pid) => {
   return found
 }
 const ARMS = {
-  nodeA: { slot: 'bun', node: true },
-  nodeB: { slot: 'bun', node: true },
-  nodeC: { slot: 'bun', node: true },
+  old: { slot: 'old', node: true },
+  mainA: { slot: 'bun', node: true },
+  mainB: { slot: 'bun', node: true },
   bun: { slot: 'bun' }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   root = join(W, 'runs/perf'),
-  S = {}
+  S = {},
+  VERSIONS = JSON.parse(readFileSync(join(W, 'slots/versions.json')))
 rmSync(root, { recursive: true, force: true })
-async function boot(v, only) {
+async function boot(v, only, chat) {
   const h = join(root, v, 'h'),
     u = join(root, v, 'u'),
     repo = join(root, v, 'repo')
@@ -52,7 +57,8 @@ async function boot(v, only) {
   for (const d of [h, u, repo]) {
     mkdirSync(d, { recursive: true })
   }
-  writeFileSync(join(h, '.bash_profile'), "PS1='@@P> '\n")
+  const PATH = chat ? `${join(root, v, 'bin')}:/usr/bin:/bin` : '/usr/bin:/bin'
+  writeFileSync(join(h, '.bash_profile'), `export PATH='${PATH}'\nPS1='@@P> '\n`)
   writeFileSync(join(repo, 'a.txt'), 'x\n')
   if (first) {
     execFileSync(
@@ -66,7 +72,7 @@ async function boot(v, only) {
   }
   const A = ARMS[v],
     L = join(W, 'slots', A.slot),
-    P = JSON.parse(readFileSync(join(L, 'orcad-runtime-fallback.json'))).pairs[0],
+    P = VERSIONS[A.slot],
     node = join(
       L,
       'runtimes',
@@ -77,7 +83,7 @@ async function boot(v, only) {
     HOME: h,
     USER: 'bench',
     SHELL: '/bin/bash',
-    PATH: '/usr/bin:/bin',
+    PATH,
     LANG: 'en_US.UTF-8',
     BASH_SILENCE_DEPRECATION_WARNING: '1',
     TERM: 'xterm-256color',
@@ -167,6 +173,7 @@ async function boot(v, only) {
   }
   const x = (S[v] = {
     v,
+    home: h,
     start,
     fr: {},
     daemon,
@@ -186,6 +193,10 @@ async function boot(v, only) {
       }
     }
   })
+  if (chat) {
+    x.repo = repo
+    return x
+  }
   await rpc('repo.add', { path: repo })
   x.sel = `id:${(await rpc('worktree.list', {})).worktrees.find((q) => (q.path ?? '').includes(repo)).id}`
   const streams = new Map()
@@ -405,7 +416,7 @@ const ONCE = {
     }
     return { a: await typing(x.t2, 10) }
   },
-  typingQuiet: async (x) => ({ a: await typing(x.t2, 20) }),
+  typingQuiet: async (x) => ({ a: await typing(x.t2, 60) }),
   // The server looks at a waiting terminal every 2 s from the moment the wait arrives. `a` is how late its answer is after that look.
   detect: async (x) => {
     const a = [],
@@ -485,34 +496,192 @@ for (const v of V) {
   await boot(v, true)
 }
 await reap()
-{
-  const L = join(W, 'slots/bun'),
-    P = JSON.parse(readFileSync(join(L, 'orcad-runtime-fallback.json'))).pairs[0],
+for (const slot of new Set(V.map((v) => ARMS[v].slot))) {
+  const L = join(W, 'slots', slot),
+    P = VERSIONS[slot],
     files = readdirSync(join(L, `orcad-${P.node}`, '.orcad-compile-cache'), { recursive: true })
-  console.log('compile cache files', files.length)
+  console.log(slot, 'compile cache files', files.length)
   if (files.length < 3) {
     throw new Error('the Node server has no compile cache')
   }
 }
+const TYPE_OPS = Object.fromEntries(['typingFlood', 'ctrlC'].map((k) => [k, OPS[k]])),
+  WORK_OPS = Object.fromEntries(['output10', 'colour', 'agent'].map((k) => [k, OPS[k]]))
+const chatText = (t) => ({ kind: 'message', role: 'user', blocks: [{ type: 'text', text: t }] })
+const turns = (x) => {
+  try {
+    return readFileSync(join(x.home, 'kiro.log'), 'utf8').split('TURN complete 2000').length - 1
+  } catch {
+    return 0
+  }
+}
+const waitTurns = async (x, want) => {
+  for (let i = 0; i < 240 && turns(x) < want; i++) {
+    await sleep(500)
+  }
+  if (turns(x) < want) {
+    console.log('STUCK', x.v, readFileSync(join(x.home, 'kiro.log'), 'utf8').slice(-3000))
+    throw new Error(`${turns(x)} of ${want} chat turns in 120 s`)
+  }
+}
+// Chats made before a restart, all used again after it, then left alone for five minutes.
+const chatRound = async (r, count) => {
+  const op = `chat${count}`,
+    order = orderFor(op),
+    fine = [],
+    ids = {}
+  const attempt = async (v, f) => {
+    try {
+      await f()
+      return true
+    } catch (e) {
+      console.log('CHAT FAILED', r, op, v, e.message)
+      put({ r, op, v, err: e.message.slice(0, 300) })
+      return false
+    }
+  }
+  for (const v of order) {
+    const bin = join(root, v, 'bin')
+    mkdirSync(bin, { recursive: true })
+    const L = join(W, 'slots/bun/runtimes'),
+      node = join(L, readdirSync(L).find((d) => d.startsWith('node-')), 'bin/node')
+    // The same Node runs the stand-in agent beside every server.
+    writeFileSync(join(bin, 'kiro-cli'), readFileSync(join(W, 'kiro-cli'), 'utf8').replace(/^#!.*/, `#!${node}`))
+    chmodSync(join(bin, 'kiro-cli'), 0o755)
+    const ok = await attempt(v, async () => {
+      const x = await boot(v, false, true)
+      await x.rpc('settings.update', { nativeChatResumeWorkOnRestart: true })
+      await x.rpc('repo.add', { path: x.repo })
+      const wt = (await x.rpc('worktree.list', {})).worktrees.find((q) => (q.path ?? '').includes(x.repo)).id
+      ids[v] = []
+      for (let i = 0; i < count; i++) {
+        const sessionId = randomUUID()
+        const made = await x.rpc(
+          'agentSession.create',
+          Q.structuredAgentSessionCreateParams({
+            sessionId,
+            worktree: `id:${wt}`,
+            agent: 'kiro',
+            randomUuid: randomUUID,
+            firstMessage: { clientMessageId: randomUUID(), body: chatText('count please') }
+          })
+        )
+        if (!made.ok) {
+          throw new Error(`chat not made ${JSON.stringify(made).slice(0, 200)}`)
+        }
+        ids[v].push(sessionId)
+      }
+      await waitTurns(x, count)
+      await sleep(3000)
+      const gone = new Promise((done) => x.c.once('exit', () => done(true)))
+      x.c.kill('SIGTERM')
+      if (!(await Promise.race([gone, sleep(20000)]))) {
+        throw new Error('server did not stop in 20 s')
+      }
+      await boot(v, false, true)
+    })
+    if (ok) {
+      fine.push(v)
+    }
+  }
+  await sleep(15000)
+  const loaded = []
+  for (const v of fine) {
+    const x = S[v]
+    const ok = await attempt(v, async () => {
+      for (const sessionId of ids[v]) {
+        let sent
+        for (let k = 0; k < 5 && !sent?.ok; k++) {
+          const h = await x.rpc('agentSession.history', { sessionId, direction: 'tail' })
+          sent = await x.rpc(
+            'agentSession.send',
+            Q.structuredAgentSessionMessageSendMutation({
+              sessionId,
+              clientOperationId: Q.createStructuredAgentSessionOperationId(randomUUID),
+              expectedRuntimeFence: (h.page ?? h).fence ?? h.fence ?? 1,
+              body: chatText('and again')
+            })
+          )
+          if (!sent.ok) {
+            await sleep(2000)
+          }
+        }
+        if (!sent.ok) {
+          throw new Error(`message not taken ${JSON.stringify(sent).slice(0, 200)}`)
+        }
+      }
+      await waitTurns(x, count * 2)
+    })
+    if (ok) {
+      loaded.push(v)
+    }
+  }
+  const quietFrom = performance.now()
+  await sleep(2000)
+  for (const v of loaded) {
+    put({ r, op: `${op}Loaded`, v, ...S[v].mem(), order })
+  }
+  await sleep(300000)
+  const quiet = Math.round((performance.now() - quietFrom) / 1000)
+  for (const v of loaded) {
+    if (S[v].c.exitCode !== null || turns(S[v]) !== count * 2) {
+      put({ r, op, v, err: `server ended or chats moved while quiet (${turns(S[v])} turns)` })
+      continue
+    }
+    put({ r, op, v, ...S[v].mem(), quiet, order })
+  }
+  // Only to explain a difference: which part of the resident size macOS could drop.
+  for (const v of loaded) {
+    let detail
+    try {
+      detail = execFileSync('/usr/bin/footprint', [String(S[v].c.pid)], { encoding: 'utf8', timeout: 30000 }).slice(0, 6000)
+    } catch (e) {
+      detail = `none: ${e.message.slice(0, 200)}`
+    }
+    put({ r, op: `${op}Detail`, v, detail })
+  }
+}
+const starts = async (r) => {
+  const times = INTEL ? 1 : 3
+  for (let i = 0; i < times; i++) {
+    const order = orderFor('start')
+    for (const v of order) {
+      const first = await boot(v, true)
+      await sleep(300)
+      const last = i === times - 1,
+        again = last ? (await boot(v)).start : await boot(v, true)
+      put({ r, op: 'startFirst', v, a: [first], order })
+      put({ r, op: 'startAgain', v, a: [again], order })
+      if (!last) {
+        try {
+          execFileSync('/usr/bin/pkill', ['-9', '-f', `${join(root, v)}/`])
+        } catch {}
+        await sleep(300)
+        rmSync(join(root, v), { recursive: true, force: true, maxRetries: 5 })
+      }
+    }
+  }
+}
+// Kinds are spread evenly over the job, so a busy hour on the Mac cannot hit only one of them.
+const total = PLAN.reduce((t, [, k]) => t + k, 0),
+  kinds = PLAN.flatMap(([kind, k]) => Array.from({ length: k }, (_, i) => [(i + 0.5) / k, kind]))
+    .toSorted((a, b) => a[0] - b[0])
+    .map((x) => x[1])
+if (process.env.TRIAL) {
+  // One of each first, so a harness fault shows early.
+  const lead = PLAN.map(([kind]) => kind)
+  for (const kind of lead) {
+    kinds.splice(kinds.indexOf(kind), 1)
+  }
+  kinds.unshift(...lead)
+}
 let code = 0,
   r = 0,
   bad = 0
-for (; r < ROUNDS && !code; r++) {
-  const began = Date.now()
+for (; r < total && !code; r++) {
+  const began = Date.now(),
+    kind = kinds[r]
   try {
-    const startOrder = orderFor('start')
-    for (const v of startOrder) {
-      const first = await boot(v, true)
-      await sleep(300)
-      const x = await boot(v)
-      put({ r, op: 'startFirst', v, a: [first], order: startOrder })
-      put({ r, op: 'startAgain', v, a: [x.start], order: startOrder })
-    }
-    await sleep(+(process.env.SETTLE_MS ?? 25000))
-    const idleOrder = orderFor('idle')
-    for (const v of idleOrder) {
-      put({ r, op: 'idle', v, ...S[v].mem(), order: idleOrder })
-    }
     const step = async (op, f, p) => {
       const order = orderFor(op)
       for (const v of order) {
@@ -528,41 +697,59 @@ for (; r < ROUNDS && !code; r++) {
         }
         await sleep(150)
         const c1 = x.cpu()
-        put({
-          r,
-          p,
-          op,
-          v,
-          ...res,
-          order,
-          cpu: c1[0] - c0[0],
-          dcpu: c1[1] - c0[1],
-          ms: Math.round(performance.now() - t0)
-        })
+        put({ r, kind, p, op, v, ...res, order, cpu: c1[0] - c0[0], dcpu: c1[1] - c0[1], ms: Math.round(performance.now() - t0) })
       }
     }
-    await step('warm', ONCE.warm, 0)
-    // Six passes, so each operation meets every order of the servers once in a round.
-    for (let p = 0; p < 6; p++) {
-      for (const [op, f] of shuffle(Object.entries(OPS))) {
-        await step(op, f, p)
+    if (kind.startsWith('chat')) {
+      await chatRound(r, Number(kind.slice(4)))
+    } else if (kind === 'type') {
+      await starts(r)
+      await sleep(5000)
+      await step('warm', ONCE.warm, 0)
+      for (let p = 0; p < 6; p++) {
+        for (const [op, f] of shuffle(Object.entries(TYPE_OPS))) {
+          if (op !== 'ctrlC' || p < (INTEL ? 2 : 6)) {
+            await step(op, f, p)
+          }
+        }
       }
-    }
-    await step('typingQuiet', ONCE.typingQuiet, 0)
-    await step('detect', ONCE.detect, 0)
-    const afterOrder = orderFor('after')
-    for (const v of afterOrder) {
-      put({ r, op: 'after', v, ...S[v].mem(), order: afterOrder })
+      await step('typingQuiet', ONCE.typingQuiet, 0)
+    } else if (kind === 'work') {
+      for (const v of orderFor('boot')) {
+        await boot(v)
+      }
+      await sleep(25000)
+      const idleOrder = orderFor('idle')
+      for (const v of idleOrder) {
+        put({ r, op: 'idle', v, ...S[v].mem(), order: idleOrder })
+      }
+      await step('warm', ONCE.warm, 0)
+      for (let p = 0; p < 6; p++) {
+        for (const [op, f] of shuffle(Object.entries(WORK_OPS))) {
+          await step(op, f, p)
+        }
+      }
+      await step('detect', ONCE.detect, 0)
+      const afterOrder = orderFor('after')
+      for (const v of afterOrder) {
+        put({ r, op: 'after', v, ...S[v].mem(), order: afterOrder })
+      }
+    } else {
+      throw new Error(`no round of kind ${kind}`)
     }
   } catch (e) {
-    console.log('ROUND FAILED', r, e.stack)
+    console.log('ROUND FAILED', r, kind, e.stack)
     put({ r, op: 'round', v: 'all', err: e.message.slice(0, 300) })
     if (++bad > 3) {
       code = 1
     }
   }
   await reap()
-  console.log('round', r, 'took', Math.round((Date.now() - began) / 1000), 's')
+  console.log('round', r, kind, 'took', Math.round((Date.now() - began) / 1000), 's')
+  if (process.env.TRIAL && r < PLAN.length && readFileSync(OUT, 'utf8').includes('"err":')) {
+    console.log('TRIAL STOPPED: an operation failed in the first rounds')
+    code = 1
+  }
 }
 console.log('rounds', r)
 process.exit(code)

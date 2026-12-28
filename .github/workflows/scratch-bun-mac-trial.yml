@@ -1,0 +1,94 @@
+# SCRATCH, never merged: the v1.4.324 server for Macs, then one trial job for each chip. Nothing here counts.
+name: scratch bun mac trial
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-measure2]
+    paths: [.github/workflows/scratch-bun-mac-trial.yml]
+permissions: { contents: read, actions: read }
+concurrency: { group: scratch-bun-mac-trial, cancel-in-progress: true }
+env:
+  {
+    ORCA_BACKGROUND_LAUNCH: '1',
+    ORCA_TELEMETRY_DISABLED: '1',
+    DO_NOT_TRACK: '1',
+    BUILDS: '52216939472'
+  }
+jobs:
+  turn-arm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps: &turn
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/perf }
+      # Long enough for the Mac job before this one to show up in the count.
+      - run: bash lab/perf/turn.sh 90
+        env: { GH_TOKEN: '${{ github.token }}' }
+  old-arm:
+    needs: turn-arm
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps: &oldsteps
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: d785a30f152398afcc3be6f59f7c3c41b3a38d4c }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build the Node server of v1.4.324
+        run: |
+          set -euo pipefail
+          T=$(node -p '`darwin-${process.arch}`'); (cd native && rustup toolchain install)
+          [ "$(node -p 'require("./package.json").version')" = 1.4.324 ]
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$T" --host-compiler
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=$T
+          pnpm build:orcad-template --targets "$T"
+          git diff --exit-code -- src config native
+          O=$RUNNER_TEMP/old; mkdir "$O"
+          node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$T" --expected-runtime node --out-dir "$RUNNER_TEMP/p"
+          mv "$RUNNER_TEMP"/p/orca-server-$T.tar.gz "$O/"; git rev-parse HEAD > "$O/COMMIT"; cd "$O"; shasum -a 256 *.tar.gz | tee SHA256; cat COMMIT
+      - uses: actions/upload-artifact@v7
+        with: { name: 'old-${{ runner.arch }}', path: '${{ runner.temp }}/old', retention-days: 30 }
+  turn-intel: { needs: turn-arm, runs-on: ubuntu-24.04, timeout-minutes: 355, steps: *turn }
+  old-intel:
+    needs: turn-intel
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps: *oldsteps
+  turn-trial-arm: { needs: [turn-intel, old-arm], runs-on: ubuntu-24.04, timeout-minutes: 355, steps: *turn }
+  trial-arm:
+    needs: turn-trial-arm
+    runs-on: macos-15
+    timeout-minutes: 340
+    steps: &trialsteps
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with:
+          name: clean-${{ runner.arch }}
+          path: ${{ runner.temp }}
+          run-id: ${{ env.BUILDS }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with: { name: 'old-${{ runner.arch }}', path: '${{ runner.temp }}/old' }
+      - name: Trial
+        env: { JOB_N: 'trial-${{ runner.arch }}', TRIAL: '1' }
+        run: |
+          set -euo pipefail
+          zstd -dc "$RUNNER_TEMP/clean.tar.zst" | tar -C "$HOME" -xf -; rm "$RUNNER_TEMP/clean.tar.zst"; mv "$RUNNER_TEMP/old" ~/lab/old
+          grep -q ^89c70355bc0 ~/lab/COMMIT; grep -q ^d785a30f152 ~/lab/old/COMMIT; (cd ~/lab && shasum -a 256 -c SHA256); (cd ~/lab/old && shasum -a 256 -c SHA256)
+          bash lab/perf/slots.sh "$(node -p process.arch)" "$HOME/lab"; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers
+          cp lab/perf/trial.py ~/lab/; cd ~/lab && node perf.mjs type:6,work:6,chat1:6,chat5:6 result.jsonl old,mainA,mainB,bun
+          sysctl vm.swapusage; memory_pressure | tail -1; python3 -I trial.py result.jsonl; ! grep -q '"err":' result.jsonl
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'trial-${{ runner.arch }}', path: ~/lab/result.jsonl, retention-days: 30 }
+  turn-trial-intel: { needs: [turn-trial-arm, old-intel], runs-on: ubuntu-24.04, timeout-minutes: 355, steps: *turn }
+  trial-intel:
+    needs: turn-trial-intel
+    runs-on: macos-15-intel
+    timeout-minutes: 350
+    steps: *trialsteps
