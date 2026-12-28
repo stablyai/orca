@@ -2,7 +2,8 @@ import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition,
   Worktree
-} from '../../../../../../shared/worktree/types'
+} from '#shared/worktree/types'
+import type { DraggedWorktreeCopies } from '../drag/dragged-worktree-copies'
 
 export const DONE_WORKSPACE_STATUS_ID: WorkspaceStatus = 'completed'
 
@@ -31,22 +32,23 @@ export function resolveDoneWorkspaceStatusId(
 }
 
 export function applyWorkspaceStatusShortcut(args: {
-  targets: readonly Pick<Worktree, 'id'>[]
+  targets: readonly Pick<Worktree, 'id' | 'hostId'>[]
   statusId: WorkspaceStatus
-  onMoveWorktreeToStatus: (worktreeId: string, status: WorkspaceStatus) => void
-  onMoveWorktreesToStatus: (worktreeIds: readonly string[], status: WorkspaceStatus) => void
+  onMoveWorktreesToStatus: (
+    worktreeIds: readonly string[],
+    status: WorkspaceStatus,
+    draggedCopies?: DraggedWorktreeCopies
+  ) => void
 }): boolean {
-  const { targets, statusId, onMoveWorktreeToStatus, onMoveWorktreesToStatus } = args
+  const { targets, statusId, onMoveWorktreesToStatus } = args
   if (targets.length === 0) {
     return false
   }
-  if (targets.length === 1) {
-    onMoveWorktreeToStatus(targets[0].id, statusId)
-    return true
-  }
+  const draggedCopies: DraggedWorktreeCopies = targets.map(({ id, hostId }) => ({ id, hostId }))
   onMoveWorktreesToStatus(
     targets.map((worktree) => worktree.id),
-    statusId
+    statusId,
+    draggedCopies
   )
   return true
 }

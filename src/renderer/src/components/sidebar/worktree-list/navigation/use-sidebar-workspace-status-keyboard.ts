@@ -1,9 +1,11 @@
 import { useCallback, useState } from 'react'
 import type React from 'react'
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
-import type { KeybindingOverrides } from '../../../../../../shared/keybindings/types'
-import type { WorkspaceStatus, Worktree } from '../../../../../../shared/worktree/types'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
+import type { WorkspaceStatus, Worktree } from '#shared/worktree/types'
+import { createKeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import type { DraggedWorktreeCopies } from '../drag/dragged-worktree-copies'
 import { useContextWorkspaceStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import {
   applyWorkspaceStatusShortcut,
@@ -15,17 +17,17 @@ export function useSidebarWorkspaceStatusKeyboard(args: {
   keybindings: KeybindingOverrides
   selectedWorktrees: readonly Worktree[]
   focusedWorktree: Worktree | null | undefined
-  onMoveWorktreeToStatus: (worktreeId: string, status: WorkspaceStatus) => void
-  onMoveWorktreesToStatus: (worktreeIds: readonly string[], status: WorkspaceStatus) => void
+  onMoveWorktreesToStatus: (
+    worktreeIds: readonly string[],
+    status: WorkspaceStatus,
+    draggedCopies?: DraggedWorktreeCopies
+  ) => void
 }) {
-  const {
-    keybindings,
-    selectedWorktrees,
-    focusedWorktree,
-    onMoveWorktreeToStatus,
-    onMoveWorktreesToStatus
-  } = args
+  const { keybindings, selectedWorktrees, focusedWorktree, onMoveWorktreesToStatus } = args
   const [pickerTargets, setPickerTargets] = useState<readonly Worktree[] | null>(null)
+  const [{ readKeyDown, readKeyUp, reset: resetStatusGesture }] = useState(
+    createKeyboardDoubleTapReader
+  )
   const activeTargets =
     pickerTargets ?? resolveSidebarStatusShortcutTargets({ selectedWorktrees, focusedWorktree })
   const { workspaceStatuses, statusesForWorktree } = useContextWorkspaceStatuses(activeTargets)
@@ -33,10 +35,17 @@ export function useSidebarWorkspaceStatusKeyboard(args: {
   const handleStatusKeyDown = useCallback(
     (e: React.KeyboardEvent): boolean => {
       const platform = getShortcutPlatform()
-      const matchesDone = keybindingMatchesAction('workspace.moveToDone', e, platform, keybindings)
+      const detected = readKeyDown(e.nativeEvent)
+      const input = detected ? { doubleTapModifier: detected.modifier } : e
+      const matchesDone = keybindingMatchesAction(
+        'workspace.moveToDone',
+        input,
+        platform,
+        keybindings
+      )
       const matchesStatus = keybindingMatchesAction(
         'workspace.moveToStatus',
-        e,
+        input,
         platform,
         keybindings
       )
@@ -63,7 +72,6 @@ export function useSidebarWorkspaceStatusKeyboard(args: {
         applyWorkspaceStatusShortcut({
           targets,
           statusId: doneStatus,
-          onMoveWorktreeToStatus,
           onMoveWorktreesToStatus
         })
         return true
@@ -72,13 +80,24 @@ export function useSidebarWorkspaceStatusKeyboard(args: {
       return true
     },
     [
+      readKeyDown,
       keybindings,
       selectedWorktrees,
       focusedWorktree,
       workspaceStatuses,
-      onMoveWorktreeToStatus,
       onMoveWorktreesToStatus
     ]
+  )
+
+  const handleStatusKeyUp = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.target !== e.currentTarget) {
+        resetStatusGesture()
+        return
+      }
+      readKeyUp(e.nativeEvent)
+    },
+    [readKeyUp, resetStatusGesture]
   )
 
   const onPickerOpenChange = useCallback((open: boolean) => {
@@ -95,15 +114,16 @@ export function useSidebarWorkspaceStatusKeyboard(args: {
       applyWorkspaceStatusShortcut({
         targets: pickerTargets,
         statusId,
-        onMoveWorktreeToStatus,
         onMoveWorktreesToStatus
       })
     },
-    [pickerTargets, onMoveWorktreeToStatus, onMoveWorktreesToStatus]
+    [pickerTargets, onMoveWorktreesToStatus]
   )
 
   return {
     handleStatusKeyDown,
+    handleStatusKeyUp,
+    resetStatusGesture,
     statusPicker: {
       open: pickerTargets !== null && pickerTargets.length > 0,
       onOpenChange: onPickerOpenChange,

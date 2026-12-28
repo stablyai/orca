@@ -37,13 +37,13 @@ export function useWorktreeViewportKeyboardNavigation(args: {
           repoMap: props.repoMap
         })
     })
-  const { handleStatusKeyDown, statusPicker } = useSidebarWorkspaceStatusKeyboard({
-    keybindings,
-    selectedWorktrees: props.selectedWorktrees,
-    focusedWorktree: props.focusedWorktree,
-    onMoveWorktreeToStatus: props.onMoveWorktreeToStatus,
-    onMoveWorktreesToStatus: props.onMoveWorktreesToStatus
-  })
+  const { handleStatusKeyDown, handleStatusKeyUp, resetStatusGesture, statusPicker } =
+    useSidebarWorkspaceStatusKeyboard({
+      keybindings,
+      selectedWorktrees: props.selectedWorktrees,
+      focusedWorktree: props.focusedWorktree,
+      onMoveWorktreesToStatus: props.onMoveWorktreesToStatus
+    })
   useLayoutEffect(() => {
     setViewport({
       rows: props.rows,
@@ -53,15 +53,17 @@ export function useWorktreeViewportKeyboardNavigation(args: {
       onKeyboardSelect: props.onKeyboardSelect,
       focusedWorktree: props.focusedWorktree,
       focusedWorkspaceExecutionHostId: props.focusedWorkspaceExecutionHostId,
-      resetDeleteGesture
+      resetDeleteGesture,
+      resetStatusGesture
     })
     return () => setViewport(null)
-  }, [setViewport, props, scrollRef, markDirectScrollInput, resetDeleteGesture])
+  }, [setViewport, props, scrollRef, markDirectScrollInput, resetDeleteGesture, resetStatusGesture])
 
   const handleContainerKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       if (textInputOwnsComposition(e.nativeEvent)) {
         resetDeleteGesture()
+        resetStatusGesture()
         return
       }
       if (
@@ -98,27 +100,37 @@ export function useWorktreeViewportKeyboardNavigation(args: {
       handleDeleteKeyDown,
       handleStatusKeyDown,
       resetDeleteGesture,
+      resetStatusGesture,
       navigateWorktree,
       markDirectScrollInput
     ]
   )
 
+  const handleCombinedContainerKeyUp = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      handleContainerKeyUp(e)
+      handleStatusKeyUp(e)
+    },
+    [handleContainerKeyUp, handleStatusKeyUp]
+  )
+
   const handleContainerBlur = useCallback(
     (event: React.FocusEvent<HTMLDivElement>) => {
       resetDeleteGesture()
+      resetStatusGesture()
       handleSidebarListBlur(event)
     },
-    [resetDeleteGesture]
+    [resetDeleteGesture, resetStatusGesture]
   )
   const containerProps = useMemo(
     () => ({
       onKeyDown: handleContainerKeyDown,
-      onKeyUp: handleContainerKeyUp,
+      onKeyUp: handleCombinedContainerKeyUp,
       onFocus: handleSidebarListFocus,
       onBlur: handleContainerBlur,
       onPointerDownCapture: handleSidebarListPointerDownCapture
     }),
-    [handleContainerKeyDown, handleContainerKeyUp, handleContainerBlur]
+    [handleContainerKeyDown, handleCombinedContainerKeyUp, handleContainerBlur]
   )
   return {
     containerProps,

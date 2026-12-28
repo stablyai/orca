@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { WorkspaceStatusDefinition } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatusDefinition } from '#shared/worktree/types'
 import {
   applyWorkspaceStatusShortcut,
   resolveDoneWorkspaceStatusId,
@@ -8,8 +8,8 @@ import {
 
 describe('sidebar-workspace-status-shortcut', () => {
   it('prefers selectedWorktrees and falls back to focusedWorktree', () => {
-    const a = { id: 'wt-a' }
-    const b = { id: 'wt-b' }
+    const a = { id: 'wt-a', hostId: 'local' }
+    const b = { id: 'wt-b', hostId: 'remote-1' }
     expect(
       resolveSidebarStatusShortcutTargets({ selectedWorktrees: [a, b], focusedWorktree: a })
     ).toEqual([a, b])
@@ -36,42 +36,41 @@ describe('sidebar-workspace-status-shortcut', () => {
     expect(resolveDoneWorkspaceStatusId([{ id: 'open', label: 'Open' }])).toBeNull()
   })
 
-  it('routes single target to moveWorktreeToStatus and multiple targets to moveWorktreesToStatus', () => {
-    const a = { id: 'wt-a' }
-    const b = { id: 'wt-b' }
-    const single = vi.fn()
-    const batch = vi.fn()
+  it('passes host-qualified draggedCopies to moveWorktreesToStatus for single and batch targets', () => {
+    const localCopy = { id: 'wt-a', hostId: 'local' }
+    const remoteCopy = { id: 'wt-a', hostId: 'ssh-host' }
+    const moveWorktreesToStatus = vi.fn()
 
     expect(
       applyWorkspaceStatusShortcut({
         targets: [],
         statusId: 'completed',
-        onMoveWorktreeToStatus: single,
-        onMoveWorktreesToStatus: batch
+        onMoveWorktreesToStatus: moveWorktreesToStatus
       })
     ).toBe(false)
-    expect(single).not.toHaveBeenCalled()
-    expect(batch).not.toHaveBeenCalled()
+    expect(moveWorktreesToStatus).not.toHaveBeenCalled()
 
     expect(
       applyWorkspaceStatusShortcut({
-        targets: [a],
+        targets: [remoteCopy],
         statusId: 'completed',
-        onMoveWorktreeToStatus: single,
-        onMoveWorktreesToStatus: batch
+        onMoveWorktreesToStatus: moveWorktreesToStatus
       })
     ).toBe(true)
-    expect(single).toHaveBeenCalledWith('wt-a', 'completed')
-    expect(batch).not.toHaveBeenCalled()
+    expect(moveWorktreesToStatus).toHaveBeenCalledWith(['wt-a'], 'completed', [
+      { id: 'wt-a', hostId: 'ssh-host' }
+    ])
 
     expect(
       applyWorkspaceStatusShortcut({
-        targets: [a, b],
+        targets: [localCopy, remoteCopy],
         statusId: 'in-review',
-        onMoveWorktreeToStatus: single,
-        onMoveWorktreesToStatus: batch
+        onMoveWorktreesToStatus: moveWorktreesToStatus
       })
     ).toBe(true)
-    expect(batch).toHaveBeenCalledWith(['wt-a', 'wt-b'], 'in-review')
+    expect(moveWorktreesToStatus).toHaveBeenCalledWith(['wt-a', 'wt-a'], 'in-review', [
+      { id: 'wt-a', hostId: 'local' },
+      { id: 'wt-a', hostId: 'ssh-host' }
+    ])
   })
 })

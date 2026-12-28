@@ -8,8 +8,8 @@ import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition,
   Worktree
-} from '../../../../../../shared/worktree/types'
-import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
+} from '#shared/worktree/types'
+import { getWorkspaceStatus } from '#shared/workspace/status/workspace-statuses'
 import { getWorkspaceStatusVisualMeta } from '../../workspace-status/presentation/workspace-status'
 import { translateWorkspaceBoardStatusLabel } from '../../workspace-status/presentation/workspace-board-status-label'
 
@@ -88,7 +88,8 @@ export function WorktreeStatusShortcutPicker({
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (workspaceStatuses.length === 0) {
+      const target = event.target instanceof HTMLElement ? event.target : null
+      if (workspaceStatuses.length === 0 || !target?.closest('[role="listbox"]')) {
         return
       }
       if (event.key === 'ArrowDown' || event.key === 'j') {

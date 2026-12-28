@@ -258,7 +258,7 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     title: 'Move Workspace to Done',
     group: 'Global',
     scope: 'worktreeList',
-    conflictGroups: ['global', 'worktreeList'],
+    conflictGroups: ['global', 'tabs', 'worktreeList'],
     searchKeywords: [
       'shortcut',
       'workspace',
@@ -280,7 +280,7 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     title: 'Move Workspace to Status…',
     group: 'Global',
     scope: 'worktreeList',
-    conflictGroups: ['global', 'worktreeList'],
+    conflictGroups: ['global', 'tabs', 'worktreeList'],
     searchKeywords: [
       'shortcut',
       'workspace',
