@@ -49,13 +49,21 @@ function setup() {
   const store: SshConnectionStore = Object.create(SshConnectionStore.prototype)
   vi.spyOn(store, 'getTarget').mockReturnValue(target)
   const opened: number[] = []
+  const openedIds: string[] = []
+  const unexpectedCloseById = new Map<string, () => void>()
   const forwards = new SshPortForwardManager({}, [
     {
       canHandle: () => true,
-      start: async (_, { id, connectionId, localPort, remoteHost, remotePort }) => {
+      start: async (
+        _,
+        { id, connectionId, localPort, remoteHost, remotePort, onUnexpectedClose }
+      ) => {
         opened.push(remotePort)
+        openedIds.push(id)
+        const entry = { id, connectionId, localPort, remoteHost, remotePort }
+        unexpectedCloseById.set(id, () => onUnexpectedClose(entry, 'error'))
         return {
-          entry: { id, connectionId, localPort, remoteHost, remotePort },
+          entry,
           close: async () => {},
           dispose: () => {}
         }
@@ -65,13 +73,16 @@ function setup() {
   const startServer = vi.fn(async () => {})
   const ensureServing = vi.fn(async () => ({ state: 'serving' as const }))
   const verifyIdentity = vi.fn(async (): Promise<OrcadTunnelIdentity> => ({ verdict: 'verified' }))
+  const resolveRemotePort = vi.fn(async () => 6768)
+  const readPublishedPort = vi.fn<() => Promise<number | null>>(async () => 6768)
   const tunnels = new OrcadManagedTunnelManager({
     getConnectionManager: () => connections,
     getTargetStore: () => store,
     forwardManager: forwards,
     ensureServing,
     targeting: {
-      resolveRemotePort: async () => 6768,
+      resolveRemotePort,
+      readPublishedPort,
       verifyIdentity,
       wakeStoppedServer: startServer
     }
@@ -79,14 +90,19 @@ function setup() {
   return {
     rebuild: () => tunnels.rebuildOverLiveSsh(environment, async () => environment),
     ensure: () => tunnels.ensure(environment),
+    forwards,
     opened,
+    openedIds,
+    closeForwardUnexpectedly: (id: string) => unexpectedCloseById.get(id)?.(),
     signIn,
     startServer,
     ensureServing,
     live,
     getClient,
     generation,
-    verifyIdentity
+    verifyIdentity,
+    resolveRemotePort,
+    readPublishedPort
   }
 }
 
@@ -148,4 +164,39 @@ it('does not wait on a build whose own identity check may be waiting on the redi
   identity.resolve({ verdict: 'verified' })
   await requested
   expect(opened).toEqual([6768])
+})
+
+it('rebinds over the same live SSH connection when the server moves to a fallback port', async () => {
+  const { rebuild, opened, signIn, startServer, resolveRemotePort, readPublishedPort } = setup()
+  await rebuild()
+  expect(opened).toEqual([6768])
+
+  // Server restarted on a fallback port (e.g. WSL2 mirrored mode where 6768 is held by Windows desktop).
+  // Even if resolveRemotePort falls back to the stale persisted port, the discovered port wins.
+  readPublishedPort.mockResolvedValue(6801)
+  resolveRemotePort.mockResolvedValue(6768)
+  await rebuild()
+  expect(opened).toEqual([6768, 6801])
+
+  // Subsequent redials while still on 6801 or when the published port is unreadable do not churn the tunnel.
+  await rebuild()
+  readPublishedPort.mockResolvedValue(null)
+  await rebuild()
+  expect(opened).toEqual([6768, 6801])
+  expect(signIn).not.toHaveBeenCalled()
+  expect(startServer).not.toHaveBeenCalled()
+})
+
+it('rebuilds when the matched tunnel closes while reading the published port', async () => {
+  const { rebuild, closeForwardUnexpectedly, opened, openedIds, readPublishedPort } = setup()
+  await rebuild()
+  expect(opened).toEqual([6768])
+
+  readPublishedPort.mockImplementationOnce(async () => {
+    closeForwardUnexpectedly(openedIds[0])
+    return 6768
+  })
+  await rebuild()
+
+  expect(opened).toEqual([6768, 6768])
 })

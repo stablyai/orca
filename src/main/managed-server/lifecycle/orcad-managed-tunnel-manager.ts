@@ -336,8 +336,31 @@ export class OrcadManagedTunnelManager {
     }
     const transportGeneration = connection.getConnectGeneration()
     const active = this.active.get(environment.id)
-    if (activeTunnelMatches(active, { connection, transportGeneration, target, deployment })) {
-      return
+    let discoveredRemotePort: number | undefined
+    if (
+      active &&
+      activeTunnelMatches(active, { connection, transportGeneration, target, deployment })
+    ) {
+      if (!liveConnection || !this.targeting.readPublishedPort) {
+        return
+      }
+      const publishedPort = await this.targeting.readPublishedPort({
+        environment,
+        target,
+        connection
+      })
+      if (!(await stillOwned())() || connection.getConnectGeneration() !== transportGeneration) {
+        throw supersededTunnelError()
+      }
+      if (
+        this.active.get(environment.id) === active &&
+        (publishedPort === null || publishedPort === active.remotePort)
+      ) {
+        return
+      }
+      if (publishedPort !== null) {
+        discoveredRemotePort = publishedPort
+      }
     }
     const checks = await environmentForwardChecks(
       liveConnection ? { ...this.targeting, wakeStoppedServer: undefined } : this.targeting,
@@ -356,6 +379,7 @@ export class OrcadManagedTunnelManager {
       localPort: deployment.localPort,
       label: `Orca on ${environment.name}`,
       ...checks,
+      ...(discoveredRemotePort !== undefined ? { remotePort: discoveredRemotePort } : {}),
       stillCurrent: async () => {
         const owned = await stillOwned()
         return () => owned() && connection.getConnectGeneration() === transportGeneration
