@@ -91,6 +91,9 @@ export function BotGitHubCard({
     return { gone, members: current.members, removed, partial }
   }
 
+  // The last org takes the owner's chosen repositories along, so the host refuses a teammate.
+  const dropsChosenRepos = Boolean(bot.github?.repos) && !readRemoval().partial
+
   const remove = async (): Promise<void> => {
     const asked = readRemoval()
     const confirmed = await confirm({
@@ -223,7 +226,7 @@ export function BotGitHubCard({
           : null
       }
       remove={
-        !mayRemove || (teammate && !installation)
+        !mayRemove || (teammate && (!installation || dropsChosenRepos))
           ? undefined
           : {
               label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {

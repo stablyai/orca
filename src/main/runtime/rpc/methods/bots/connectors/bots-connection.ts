@@ -15,7 +15,7 @@ import {
 import type { BotHostUpdates } from '#shared/rpc-contract/bots-params'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod } from '../../../core'
-import { ownerOnly } from '../access/caller-gates'
+import { ownerOnly, ownerTakesOffLimitedGitHub } from '../access/caller-gates'
 
 const FAILED = 'Something went wrong. Try again.'
 const GITHUB_ANSWER_WAIT_MS = 3_000
@@ -69,6 +69,7 @@ export const BOT_CONNECTION_SET = defineMethod({
     }
     const bot = await runtime.bots.update(botId, (saved) => {
       const links = changedLinks(saved, change, installations)
+      ownerTakesOffLimitedGitHub(context, saved, links)
       const members = saved.members.filter(
         (member) =>
           botMemberSource(member) !== change.source ||

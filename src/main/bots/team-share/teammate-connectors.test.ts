@@ -634,10 +634,10 @@ const PLACED: Bot = {
 }
 const without = (...ids: string[]) => PLACED.members.filter((member) => !ids.includes(member.id))
 
-/** A teammate's changes sent at once, applied one after the other as the host saves them. */
-async function savedAfter(...changes: Record<string, unknown>[]): Promise<Bot> {
-  let saved = PLACED
-  vi.mocked(runtime.bots.list).mockReturnValue([PLACED, OTHER])
+/** A host in GitHub orgs 7, 8, 9 and 10 that saves the agent's updates one after the other. */
+function hostSaving(agent: Bot): () => Bot {
+  let saved = agent
+  vi.mocked(runtime.bots.list).mockReturnValue([agent, OTHER])
   // The list arrives while the call waits for it.
   let installed: string[] = []
   const firstAnswer = async () => {
@@ -649,10 +649,16 @@ async function savedAfter(...changes: Record<string, unknown>[]): Promise<Bot> {
     saved = change ? applyBotUpdates(saved, change) : saved
     return saved
   })
+  return () => saved
+}
+
+/** The agent after a teammate's changes sent at once. */
+async function savedAfter(...changes: Record<string, unknown>[]): Promise<Bot> {
+  const saved = hostSaving(PLACED)
   await Promise.all(
     changes.map((change) => call(TEAMMATE, 'bots.connection.set', { botId: PLACED.id, ...change }))
   )
-  return saved
+  return saved()
 }
 const off = (source: string, id: string) => ({ source, id, on: false })
 const github = (...ids: string[]) => ({ github: { removedInstallationIds: ids } })
@@ -683,6 +689,18 @@ it('takes GitHub off the agent with its last org, as for the owner, and only the
   const gone = { ...PLACED, github: null, members: without('g7', 'g8') }
   expect(await savedAfter(...last)).toEqual(gone)
   expect(await savedAfter(...last, { source: 'github', id: '8', on: true })).toEqual(gone)
+})
+
+it('keeps the repositories its owner chose: a teammate takes off other orgs, only the owner the last', async () => {
+  const repos = [{ fullName: 'acme/web' }]
+  const saved = hostSaving({ ...PLACED, github: { removedInstallationIds: ['9'], repos } })
+  const takeOff = (scope: RpcCallerScope, id: string) =>
+    call(scope, 'bots.connection.set', { botId: PLACED.id, ...off('github', id) })
+  const answers = await Promise.allSettled(['7', '8', '10'].map((id) => takeOff(TEAMMATE, id)))
+  expect(answers.map(({ status }) => status)).toEqual(['fulfilled', 'fulfilled', 'rejected'])
+  expect(saved().github).toEqual({ removedInstallationIds: ['9', '7', '8'], repos })
+  await takeOff({ kind: 'runtime-paired', grants: [] }, '10')
+  expect(saved().github).toBeNull()
 })
 
 it('never answers a GitHub change as saved while the host has no list of orgs', async () => {

@@ -1,4 +1,6 @@
 // Which bot changes an agent's CLI may not make; the owner's Orca and phone make them all.
+import type { Bot } from '#shared/bot-types'
+import type { BotHostUpdates } from '#shared/rpc-contract/bots-params'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
 import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
 import { teamSharingOn } from '../../../../../bots/team-share/team-sharing-switch'
@@ -27,6 +29,18 @@ export function ownerDevicesOnly(
     (scope?.kind === 'bot-share' && scope.viewedBy !== 'owner')
   ) {
     throw new InvalidArgumentError(refusal)
+  }
+}
+
+/** Taking GitHub off drops the bot's chosen repositories (an org write keeps them), so a reconnect would
+ *  widen them. Call it on the bot as saved, in the host's update queue, so it can't race the owner. */
+export function ownerTakesOffLimitedGitHub(
+  context: Pick<RpcContext, 'caller' | 'callerScope'>,
+  saved: Pick<Bot, 'github'>,
+  updates: Pick<BotHostUpdates, 'github'> | null
+): void {
+  if (updates?.github === null && saved.github?.repos) {
+    ownerDevicesOnly(context, GITHUB_CHOICE_OWNER_ONLY)
   }
 }
 
