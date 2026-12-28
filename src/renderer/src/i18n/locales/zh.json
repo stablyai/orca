@@ -29205,7 +29205,7 @@
       "notPending": "已不再等待删除。",
       "checkedOut": "已在另一个工作树中检出。",
       "moved": "工作区删除后已发生变化。",
-      "unverified": "无法确认哪个是默认分支。请在 Git 中检查要删除的分支。",
+      "unverified": "无法确认哪个是默认分支。请在 Git 中检查默认分支。",
       "hostAmbiguous": "匹配多个主机。",
       "projectUnavailable": "未找到项目。",
       "runtimeUnavailable": "主机不可用。",
