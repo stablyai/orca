@@ -6,6 +6,16 @@ export function clampPdfScale(scale: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, scale))
 }
 
+// Why: fit-width can lie outside the bounds, where a plain clamp would reverse the zoom.
+function clampPdfZoom(
+  previous: number,
+  next: number,
+  bounds: { min: number; max: number }
+): number {
+  const clamped = clampPdfScale(next, bounds.min, bounds.max)
+  return (clamped - previous) * (next - previous) > 0 ? clamped : previous
+}
+
 export function applyPdfScalePreference(
   viewer: { currentScale: number; currentScaleValue: string },
   preference: PdfScalePreference,
@@ -22,12 +32,16 @@ export function stepPdfScalePreference(
   currentScale: number,
   direction: 'in' | 'out',
   bounds: { min: number; max: number; step: number }
-): { scale: number; preference: number } {
-  const next =
-    direction === 'in'
-      ? clampPdfScale(currentScale * bounds.step, bounds.min, bounds.max)
-      : clampPdfScale(currentScale / bounds.step, bounds.min, bounds.max)
-  return { scale: next, preference: next }
+): { scale: number; preference: PdfScalePreference } {
+  const next = clampPdfZoom(
+    currentScale,
+    direction === 'in' ? currentScale * bounds.step : currentScale / bounds.step,
+    bounds
+  )
+  // Why: a numeric save of an out-of-bounds fit-width scale is clamped on reopen.
+  const heldOutOfBounds =
+    next === currentScale && (currentScale < bounds.min || currentScale > bounds.max)
+  return { scale: next, preference: heldOutOfBounds ? 'page-width' : next }
 }
 
 // Half a percent; a scale this close to fit-width already is fit-width.
@@ -75,11 +89,7 @@ export function zoomPdfViewerWithWheel(
   const fitScale = getFitScale()
   const next = stopAtPdfFitScale(
     previous,
-    clampPdfScale(
-      previous * getPinchZoomFactor(event.deltaY, event.deltaMode),
-      bounds.min,
-      bounds.max
-    ),
+    clampPdfZoom(previous, previous * getPinchZoomFactor(event.deltaY, event.deltaMode), bounds),
     fitScale
   )
   if (next === previous) {
