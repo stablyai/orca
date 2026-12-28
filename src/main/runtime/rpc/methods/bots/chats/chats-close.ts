@@ -42,7 +42,7 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
     }
     // The asking chat's bot and person are read from the chat host's records.
     await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-      runtime.ensureStructuredAgentSessionHost()
+      runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     )
     if (!callsForOwner(context, asking)) {
       throw new InvalidArgumentError("Only the owner's own bots and terminals close chats.")

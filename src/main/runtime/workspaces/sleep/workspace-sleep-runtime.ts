@@ -10,6 +10,7 @@ import {
   type VmOperation
 } from './recipe-vm-operations'
 import type { AgentResume } from '../../agent-session/lifecycle/agent-resume-contract'
+import type { ChatHostRuntime } from '../../session-tabs/chat/structured-chat-host-contract'
 import type { TerminalStops } from '../../terminal/stop/terminal-stops-contract'
 import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -37,16 +38,16 @@ import {
   type LifecycleKeyLookups
 } from '../lifecycle/workspace-lifecycle-commands'
 
-export type WorkspaceSleepRuntime = ObservingRuntime & {
-  parts: {
-    catalog: LifecycleKeyLookups
-    workspaces: Pick<
-      RuntimeWorkspacesPart,
-      'notifyWorkspaceSleep' | 'workspaceLifecycle' | 'workspaceSleepPlatform'
-    >
+export type WorkspaceSleepRuntime = ObservingRuntime &
+  ChatHostRuntime & {
+    parts: {
+      catalog: LifecycleKeyLookups
+      workspaces: Pick<
+        RuntimeWorkspacesPart,
+        'notifyWorkspaceSleep' | 'workspaceLifecycle' | 'workspaceSleepPlatform'
+      >
+    }
   }
-  ensureStructuredAgentSessionHost: () => Promise<void>
-}
 
 type WorkspaceSleepParts = {
   restoredPanes: Pick<RestoredPanes, 'ensureRestoredPaneStarted'>
@@ -291,7 +292,7 @@ export class WorkspaceSleepCoordinator {
       sleepOwnTerminals: (id) => stops.sleepTerminalsForWorktree(`id:${id}`, { workerRelease }),
       callEnvironment: (environmentId) => environmentCall(platform, environmentId),
       stopOwnChats: async (worktreeId, markAsleep, admit, projectMove) => {
-        await runtime.ensureStructuredAgentSessionHost()
+        await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
         const host = getStructuredAgentSessionHost()
         if (!host) {
           throw new Error('structured_agent_session_host_unavailable')
