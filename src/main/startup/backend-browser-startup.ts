@@ -53,6 +53,8 @@ export function startBackendBrowserStartup(
 
   let confirmedAgentBrowserUseEnabled: boolean | null = null
   let extensionsEnabled: boolean | undefined
+  let appliedExtensionsEnabled: boolean | undefined
+  let extensionChange = Promise.resolve()
   let connectionGeneration = 0
   let disposed = false
 
@@ -63,6 +65,33 @@ export function startBackendBrowserStartup(
       nativeSettings.getSettings().agentBrowserUseEnabled === true
   )
 
+  async function applyExtensions(attachToOpenPages: boolean): Promise<void> {
+    if (disposed || !areBackendTeamCapabilitiesKnown() || extensionsEnabled === undefined) {
+      return
+    }
+    const setting = extensionsEnabled
+    const enabled = setting && !isTeamBrowserExtensionsBlocked()
+    if (appliedExtensionsEnabled === enabled) {
+      return
+    }
+    if (appliedExtensionsEnabled === undefined) {
+      const { initializeBrowserExtensionSupportIfEnabled } =
+        await import('../browser/extensions/browser-extension-support')
+      if (disposed || extensionsEnabled !== setting) {
+        return
+      }
+      await initializeBrowserExtensionSupportIfEnabled({ enabled, attachToOpenPages })
+    } else {
+      const { switchBrowserExtensionSupport } =
+        await import('../browser/extensions/browser-extension-startup')
+      if (disposed || extensionsEnabled !== setting) {
+        return
+      }
+      await switchBrowserExtensionSupport(enabled)
+    }
+    appliedExtensionsEnabled = enabled
+  }
+
   function syncExtensions(enabled: boolean) {
     if (extensionsEnabled === enabled) {
       return
@@ -71,31 +100,18 @@ export function startBackendBrowserStartup(
     if (!getLoadedBrowserHub() && !isBrowserHubLoading()) {
       return
     }
-    void loadBrowserHub()
-      .then(async () => {
-        if (disposed || !areBackendTeamCapabilitiesKnown() || extensionsEnabled !== enabled) {
-          return
-        }
-        const { switchBrowserExtensionSupport } =
-          await import('../browser/extensions/browser-extension-startup')
-        if (!disposed && extensionsEnabled === enabled) {
-          await switchBrowserExtensionSupport(enabled && !isTeamBrowserExtensionsBlocked())
-        }
-      })
-      .catch(() => console.warn('[browser-extensions] Could not switch browser extension support'))
+    // The hub may be starting with this snapshot already. Finish that start before switching.
+    extensionChange = extensionChange
+      .then(() => loadBrowserHub())
+      .then(() => applyExtensions(true))
+      .catch(() => console.warn('[browser-extensions] Could not configure browser extensions'))
   }
 
   configureBrowserHubStartup({
     orcaProfileId,
     start: async (hub) => {
       await whenBackendTeamCapabilitiesReady()
-      if (areBackendTeamCapabilitiesKnown() && extensionsEnabled !== undefined) {
-        const { initializeBrowserExtensionSupportIfEnabled } =
-          await import('../browser/extensions/browser-extension-support')
-        await initializeBrowserExtensionSupportIfEnabled({
-          enabled: extensionsEnabled && !isTeamBrowserExtensionsBlocked()
-        })
-      }
+      await applyExtensions(false)
       await hub.initializeBrowserSessionsForApp({
         orcaProfileId,
         profileDirectory,
