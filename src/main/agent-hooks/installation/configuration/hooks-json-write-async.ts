@@ -90,12 +90,13 @@ export type WriteHooksJsonAsyncOptions = {
   shouldContinue?: () => boolean
 }
 
+/** False only when permission was withdrawn before publication. */
 export async function writeHooksJsonAsync(
   configPath: string,
   config: Record<string, unknown>,
   options?: WriteHooksJsonAsyncOptions
-): Promise<void> {
-  await withHooksJsonPathLock(configPath, () =>
+): Promise<boolean> {
+  return withHooksJsonPathLock(configPath, () =>
     writeHooksJsonAtomically(configPath, config, options)
   )
 }
@@ -153,7 +154,7 @@ async function writeHooksJsonAtomically(
   configPath: string,
   config: Record<string, unknown>,
   options?: WriteHooksJsonAsyncOptions
-): Promise<void> {
+): Promise<boolean> {
   let writePath: string
   try {
     writePath = await resolveLinkedWritePath(configPath)
@@ -173,10 +174,10 @@ async function writeHooksJsonAtomically(
   })
   const original = originalBuffer === null ? null : originalBuffer.toString('utf8')
   if (options?.shouldContinue && !options.shouldContinue()) {
-    return
+    return false
   }
   if (original === serialized) {
-    return
+    return true
   }
   const assertCurrent = async (): Promise<void> => {
     assertGuardedFileCurrent(writePath)
@@ -265,7 +266,7 @@ async function writeHooksJsonAtomically(
       )
     }
     if (!published) {
-      return
+      return false
     }
     observeFilePublication(writePath, serialized)
     // Promote .bak only after hooks.json publishes; backup errors must not report a failed live write.
@@ -279,6 +280,7 @@ async function writeHooksJsonAtomically(
         console.warn(`[agent-hooks] Failed to rotate backup ${backup}:`, backupError)
       }
     }
+    return true
   } catch (error) {
     rethrowFileWriteError(step ? tagFileWriteStep(error, step) : error, writePath)
   } finally {

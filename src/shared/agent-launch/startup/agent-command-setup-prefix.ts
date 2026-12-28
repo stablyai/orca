@@ -60,7 +60,7 @@ function scanShellTokenEnd(
       i += 1
     }
   }
-  return quote === null && i > start ? i : -1
+  return quote === null ? i : -1
 }
 
 function consumeTokenPrefix(
@@ -94,24 +94,68 @@ function consumeTokenPrefix(
   return sepMatch ? { end: argEnd + sepMatch[0].length, token: parsed.tokens[0] } : null
 }
 
-/** Inspect only the foreground command. A quoted operator is still part of an argument. */
+function redirectTargetEnd(
+  command: string,
+  offset: number,
+  shell: AgentStartupShell,
+  stop: RegExp
+): number {
+  let start = offset + 1
+  if (command[start] === '&') {
+    const fd = /^&(?:\d+|-)(?=$|[\s;&|<>])/.exec(command.slice(start))
+    return fd ? start + fd[0].length : -1
+  }
+  if (command[offset] === '>' && command[start] === '>') {
+    start++
+  }
+  while (command[start] === ' ' || command[start] === '\t') {
+    start++
+  }
+  const end = scanShellTokenEnd(command, start, shell, stop)
+  return end > start ? end : -1
+}
+
+/** Keep the first foreground invocation, including options that follow a diagnostic redirection. */
 export function foregroundAgentCommand(command: string, shell: AgentStartupShell): string {
   const operators = shell === 'cmd' ? /[&|<>\r\n]/ : /[;&|<>\r\n]/
   if (!operators.test(command)) {
     return command
   }
-  const end = scanShellTokenEnd(command, 0, shell, operators)
-  const op = command[end]
-  if (
-    end < 0 ||
-    op === '<' ||
-    op === '>' ||
-    (op === '|' && command[end + 1] !== '|') ||
-    (op === '&' && command[end + 1] !== '&' && shell !== 'cmd')
-  ) {
-    return ''
+  const stop = shell === 'cmd' ? /[ \t&|<>\r\n]/ : /[ \t;&|<>\r\n]/
+  const words: string[] = []
+  for (let pos = 0; pos < command.length;) {
+    const end = scanShellTokenEnd(command, pos, shell, stop)
+    if (end < 0) {
+      return ''
+    }
+    const word = command.slice(pos, end)
+    const op = command[end]
+    if (op === '<' || op === '>') {
+      // stdin and stdout must still belong to the terminal.
+      if (!/^(?:[2-9]|[1-9]\d+)$/.test(word)) {
+        return ''
+      }
+      pos = redirectTargetEnd(command, end, shell, stop)
+      if (pos < 0) {
+        return ''
+      }
+      continue
+    }
+    if (word) {
+      words.push(word)
+    }
+    if (op && operators.test(op)) {
+      if (
+        (op === '|' && command[end + 1] !== '|') ||
+        (op === '&' && command[end + 1] !== '&' && shell !== 'cmd')
+      ) {
+        return ''
+      }
+      break
+    }
+    pos = end + 1
   }
-  return command.slice(0, end).trimEnd()
+  return words.join(' ')
 }
 
 const isStaticSetupDir = (token: string, shell: AgentStartupShell): boolean =>

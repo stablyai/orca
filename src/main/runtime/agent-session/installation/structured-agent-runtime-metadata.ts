@@ -104,9 +104,8 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
     chatProgram: acpChatProgram(spec),
     ...(sharedToolProcess
       ? {
-          chatToolIdentityGap: async (accountHome, agentVersion, canPrepare) =>
+          chatToolIdentityGap: async (accountHome, agentVersion) =>
             sharedToolProcess.sessionEnvGap({
-              canPrepare,
               env: spec.account.environment(accountHome, {}),
               ...(agentVersion ? { agentVersion } : {})
             })

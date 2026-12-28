@@ -18,7 +18,7 @@ import {
   refreshProfileOrcaStatusContent,
   removeOrcaStatusContent
 } from './hermes-config-yaml'
-import { HERMES_CHAT_PLUGIN_NAME } from './hermes-managed-plugin-source'
+import { HERMES_CHAT_PLUGIN_NAME, HERMES_PLUGIN_NAME } from './hermes-managed-plugin-source'
 import { getHermesHomeAsync, resolveHermesActiveProfileHome } from './hermes-default-home'
 import { hermesSettingsHome, hermesSettingsProfileHome } from './hermes-arguments-profile'
 import { ensureHermesGatewayPluginCurrent } from './hermes-gateway-plugin-currency'
@@ -28,8 +28,7 @@ import {
   getPluginFilesState,
   listHermesProfileHomes,
   readConfigFile,
-  writeConfigFile,
-  writePluginFiles
+  writePluginConfig
 } from './hermes-home-filesystem'
 import { installHermesHooksRemote } from './hermes-remote-hook-install'
 import type { ManagedAgentHookInstallOptions } from '../agent-hooks/installation/managed-agent-hook-registry'
@@ -130,8 +129,9 @@ async function removePluginFiles(dir: string): Promise<void> {
 async function commitPluginChange(
   configPath: string,
   before: string | null,
-  next: string
-): Promise<void> {
+  next: string,
+  install?: Pick<ManagedAgentHookInstallOptions, 'shouldContinue'>
+): Promise<boolean> {
   const dir = getPluginDir(dirname(configPath), HERMES_CHAT_PLUGIN_NAME)
   const session = await getPluginFilesState(dir)
   const ownedChat = session.managed || (!session.present && session.contents.size > 0)
@@ -144,10 +144,16 @@ async function commitPluginChange(
     }
     next = edit.content
   }
-  await writeConfigFile(configPath, before, next)
-  if (ownedChat) {
+  const saved = await writePluginConfig(
+    configPath,
+    before,
+    next,
+    install && { plugin: HERMES_PLUGIN_NAME, shouldContinue: install.shouldContinue }
+  )
+  if (saved && ownedChat) {
     await removePluginFiles(dir)
   }
+  return saved
 }
 
 async function installLaunchedProfiles(
@@ -179,9 +185,11 @@ async function installLaunchedProfiles(
         if (next.content === null || shouldContinue?.() === false) {
           return
         }
-        await writePluginFiles(getPluginDir(home))
-        await commitPluginChange(configPath, parsed.content, next.content)
-        reloadStaleGateway(home)
+        if (
+          await commitPluginChange(configPath, parsed.content, next.content, { shouldContinue })
+        ) {
+          reloadStaleGateway(home)
+        }
       })
     } catch (error) {
       console.warn(`[hermes] skipped profile ${home}:`, error)
@@ -289,8 +297,9 @@ export class HermesHookService {
             detail: `Could not update Hermes config.yaml: ${next.detail ?? 'unknown error'}`
           }
         }
-        await writePluginFiles(dir)
-        await commitPluginChange(configPath, parsed.content, next.content)
+        if (!(await commitPluginChange(configPath, parsed.content, next.content, options ?? {}))) {
+          return this.getStatus()
+        }
         reloadStaleGateway(homes.processHome)
         return undefined
       }

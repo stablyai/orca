@@ -26,8 +26,7 @@ import {
   getPluginDir,
   getPluginFilesState,
   readConfigFile,
-  writeConfigFile,
-  writePluginFiles
+  writePluginConfig
 } from './hermes-home-filesystem'
 import { inSessionFileTurn } from './hermes-session-file-queue'
 import { SHARED_TOOL_PROCESS_BOT_FIELD } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
@@ -94,8 +93,7 @@ export const publishHermesSessionToolEnv: PublishSharedToolProcessSessionEnv = a
 /** What keeps a Hermes chat launched with `env` from running Orca commands as itself, or null. */
 export const hermesSessionEnvGap: SharedToolProcessSessionEnvGap = async ({
   env,
-  agentVersion,
-  canPrepare
+  agentVersion
 }) => {
   if (!hasSessionEnv(agentVersion)) {
     return `Hermes ${agentVersion} can't give each chat's tools their own environment (${HERMES_SESSION_ENV_MINIMUM} or newer can)`
@@ -103,16 +101,7 @@ export const hermesSessionEnvGap: SharedToolProcessSessionEnvGap = async ({
   const home = await chatProfileHome(env)
   const gateway = home && (await chatGateway(home, agentVersion))
   if (!gateway) {
-    if (home && canPrepare) {
-      try {
-        if (await chatPluginPlan(home)) {
-          return null
-        }
-      } catch {
-        // An unreadable profile cannot supply Chat identity.
-      }
-    }
-    return 'Orca cannot set up tools for this Hermes profile. Check its plugins and the Hermes setting in Settings → Agents'
+    return 'This Hermes profile has no active Orca tools plugin. Check its plugins and the Hermes setting in Settings → Agents'
   }
   return gateway === 'stale' ? GATEWAY_OUTDATED : null
 }
@@ -223,9 +212,7 @@ async function chatPluginPlan(home: string) {
   const next = updateConfigContent(parsed.content, (config) =>
     enablePlugin(config, HERMES_CHAT_PLUGIN_NAME)
   )
-  return next.content === null
-    ? null
-    : { dir, configPath, before: parsed.content, after: next.content }
+  return next.content === null ? null : { configPath, before: parsed.content, after: next.content }
 }
 
 export const prepareHermesChatTools: PrepareSharedToolProcessSessionEnv = async ({
@@ -243,27 +230,13 @@ export const prepareHermesChatTools: PrepareSharedToolProcessSessionEnv = async 
     }
     await withHooksJsonPathLock(getConfigPath(home), async () => {
       const plan = await chatPluginPlan(home)
-      if (!plan || !canPrepare()) {
+      if (!plan) {
         return
       }
-      const created = new Map<string, string>()
-      let saved = false
-      try {
-        await writePluginFiles(plan.dir, HERMES_CHAT_PLUGIN_NAME, created)
-        if (canPrepare()) {
-          await writeConfigFile(plan.configPath, plan.before, plan.after)
-          saved = true
-        }
-      } finally {
-        // An unregistered pair looks like a deliberate opt-out on the next launch.
-        if (!saved && created.size && (await enabledPlugin(home)) !== HERMES_CHAT_PLUGIN_NAME) {
-          for (const [file, content] of created) {
-            if ((await readFile(file, 'utf8').catch(() => null)) === content) {
-              await rm(file, { force: true })
-            }
-          }
-        }
-      }
+      await writePluginConfig(plan.configPath, plan.before, plan.after, {
+        plugin: HERMES_CHAT_PLUGIN_NAME,
+        shouldContinue: canPrepare
+      })
     })
   } catch (error) {
     // A bot still requires the running gateway's proof before any of its tools can run.

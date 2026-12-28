@@ -1,8 +1,13 @@
-import { mkdir, readdir, readFile, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 
 import { writePluginFileAtomically } from '../plugins/installation/plugin-atomic-file-write'
-import { type ConfigParseResult, type HermesConfig, parseHermesConfig } from './hermes-config-yaml'
+import {
+  type ConfigParseResult,
+  type HermesConfig,
+  getConfigEnablement,
+  parseHermesConfig
+} from './hermes-config-yaml'
 import {
   resolveLinkedWritePath,
   writeHooksJsonAsync
@@ -71,13 +76,52 @@ export async function readConfigFile(configPath: string): Promise<ConfigFileRead
   return parsed.ok ? { ...parsed, content } : parsed
 }
 
-export async function writeConfigFile(
+/** Caller holds the profile's config lock through file creation, publication and cleanup. */
+export async function writePluginConfig(
   configPath: string,
   before: string | null,
-  content: string
-): Promise<void> {
-  if ((before ?? '') !== content) {
-    await writeHooksJsonAsync(configPath, {}, { serialized: content, expectedRaw: before })
+  content: string,
+  install?: { plugin: HermesPlugin; shouldContinue?: () => boolean }
+): Promise<boolean> {
+  const shouldContinue = install?.shouldContinue
+  if (shouldContinue?.() === false) {
+    return false
+  }
+  const created = new Map<string, string>()
+  let saved = false
+  try {
+    if (install) {
+      await writePluginFiles(
+        getPluginDir(dirname(configPath), install.plugin),
+        install.plugin,
+        created
+      )
+    }
+    saved =
+      (before ?? '') === content
+        ? shouldContinue?.() !== false
+        : await writeHooksJsonAsync(
+            configPath,
+            {},
+            { serialized: content, expectedRaw: before, shouldContinue }
+          )
+    return saved
+  } finally {
+    if (!saved && install && created.size) {
+      // A concurrent edit may have registered this plugin while Orca was staging it.
+      const current = await readConfigFile(configPath).catch(() => null)
+      if (
+        !current?.ok ||
+        current.content === before ||
+        !getConfigEnablement(current.config, install.plugin).enabled
+      ) {
+        for (const [file, contents] of created) {
+          if ((await readOptionalFile(file)) === contents) {
+            await rm(file, { force: true })
+          }
+        }
+      }
+    }
   }
 }
 

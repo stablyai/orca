@@ -1,5 +1,3 @@
-import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
@@ -37,17 +35,7 @@ export async function structuredAgentCreateSupportAt(
   }
   if (support.supported && input.requireChatToolIdentity) {
     const identityGap = structuredAgentRuntimeMetadata(input.agent)?.chatToolIdentityGap
-    const gap = identityGap
-      ? await identityGap(
-          await input.accountHome(),
-          installedVersion,
-          isTuiAgent(input.agent) &&
-            isAgentStatusHooksEnabledForAgent(
-              input.runtime.requireStore().getSettings(),
-              input.agent
-            )
-        )
-      : null
+    const gap = identityGap ? await identityGap(await input.accountHome(), installedVersion) : null
     if (gap !== null) {
       return { supported: false, chatToolIdentityGap: gap }
     }

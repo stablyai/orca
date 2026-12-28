@@ -26,7 +26,6 @@ export type PublishSharedToolProcessSessionEnv = (input: {
 /** What keeps a new session launched with `env` from giving its tools their own environment, said
  *  as a reason; null when nothing does. */
 export type SharedToolProcessSessionEnvGap = (input: {
-  canPrepare?: boolean
   env: Readonly<Record<string, string>>
   /** The installed program's version, when known. */
   agentVersion?: string

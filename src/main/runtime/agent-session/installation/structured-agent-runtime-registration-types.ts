@@ -142,8 +142,7 @@ export type StructuredAgentRuntimeMetadata = StructuredAgentCliConversations & {
    *  null; absent when every chat's tools carry the chat's own identity. */
   chatToolIdentityGap?: (
     accountHome: AgentSessionAccountHome,
-    agentVersion: string | undefined,
-    canPrepare: boolean
+    agentVersion: string | undefined
   ) => Promise<string | null>
   /** The account a chat of this agent pins; see `StructuredAgentAccountHomeRequest`. */
   resolveAccountHome: (

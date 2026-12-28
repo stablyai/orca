@@ -1,10 +1,11 @@
 import { execFile, spawn } from 'node:child_process'
+import { readdirSync } from 'node:fs'
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { publishHermesSessionToolEnv } from './hermes-session-tool-env'
+import { prepareHermesChatTools, publishHermesSessionToolEnv } from './hermes-session-tool-env'
 import {
   getPluginInitSource,
   HERMES_PLUGIN_GENERATION,
@@ -81,6 +82,23 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await rm(home, { recursive: true, force: true })
+})
+
+it('cancels Chat plugin activation if permission is withdrawn while staging the config', async () => {
+  const profile = join(home, 'profiles', 'work')
+  const config = join(profile, 'config.yaml')
+  await mkdir(profile, { recursive: true })
+  await writeFile(config, 'model: local\n')
+  const input = { env: { HERMES_HOME: profile }, agentVersion: '0.23.2' }
+  await prepareHermesChatTools({
+    ...input,
+    canPrepare: () => !readdirSync(profile).some((file) => file.endsWith('.tmp'))
+  })
+  expect(await readFile(config, 'utf8')).toBe('model: local\n')
+  expect(await readdir(join(profile, 'plugins', 'orca-chat'))).toEqual([])
+
+  await prepareHermesChatTools({ ...input, canPrepare: () => true })
+  expect(await readFile(config, 'utf8')).toContain('orca-chat')
 })
 
 describe('publishHermesSessionToolEnv', () => {
