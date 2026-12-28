@@ -82,8 +82,7 @@ function personalLoginProof(
   if (
     // A Command of the person's own may send Claude where Orca can't see.
     configuredProgram ||
-    typeof plan !== 'string' ||
-    !PERSONAL_PLAN.test(plan.trim()) ||
+    !PERSONAL_PLAN.test(String(plan).trim()) ||
     !effective ||
     RESTRICTS_MODELS.some((key) => effective[key] !== undefined) ||
     claudeStartupAccountOverridden(init, settings, null) ||
@@ -92,13 +91,16 @@ function personalLoginProof(
   ) {
     return undefined
   }
-  const version = init?.claude_code_version
   const rows = asPlainRecord(replies.get('orca-model-discovery'))?.models
   const disabled = (Array.isArray(rows) ? rows : [])
     .map(asPlainRecord)
     .flatMap((row) => (row?.disabled === true ? [String(row.resolvedModel ?? row.value)] : []))
-  const cliVersion = typeof version === 'string' && isValidAppVersion(version) ? version : undefined
-  return { cliVersion, ownProgram: !managed, disabled }
+  const version = String(init?.claude_code_version)
+  return {
+    cliVersion: isValidAppVersion(version) ? version : undefined,
+    ownProgram: !managed,
+    disabled
+  }
 }
 
 function listingFailure(error: unknown) {

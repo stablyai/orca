@@ -217,9 +217,8 @@ function HarnessSwitcherBody({
     }
   }, [activeAgent, displayedAgent, displayedOwnerKey, onActiveCliUpdated, target])
   const paneCliUpdateView = useNativeChatCliUpdate(target, displayedAgent, onDisplayedCliUpdated)
-  const displayedCatalog = displayedEntry?.catalog
-  const versionFloors =
-    displayedCatalog?.origin === 'unknown' ? undefined : displayedCatalog?.versionFloors
+  const catalog = displayedEntry?.catalog
+  const versionFloors = catalog?.origin === 'unknown' ? undefined : catalog?.versionFloors
   const displayedCliUpdate = useMemo(() => {
     const resolved = sessionOptionsCliUpdateFromView(paneCliUpdateView, versionFloors)
     return displayedAgent === activeAgent ? (resolved ?? cliUpdate) : resolved

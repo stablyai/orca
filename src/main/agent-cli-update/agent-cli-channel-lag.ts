@@ -21,7 +21,7 @@ export type AgentCliCheck = {
   channelLag: AgentCliChannelLag | null
 } | null
 
-/** Builds a check entry for both `behind` and `current` CLIs, attaching channel lag when models exceed `latest` It names none: only a listing knows them. */
+/** Builds a check entry for both `behind` and `current` CLIs, attaching channel lag when models exceed `latest`. */
 export async function buildAgentCliCheck(
   agent: AgentCliUpdateAgent,
   cli: OwnAgentCli,
@@ -31,7 +31,12 @@ export async function buildAgentCliCheck(
   buildUpdate: (models: AgentCliUpdate['models']) => AgentCliUpdate,
   list?: AgentCliModelRequirementList
 ): Promise<NonNullable<AgentCliCheck>> {
-  const { channelLagged } = await readSplitModelsNeedingCliUpdate(agent, version, latest, list)
+  const { reachable, channelLagged } = await readSplitModelsNeedingCliUpdate(
+    agent,
+    version,
+    latest,
+    list
+  )
   const latestCask =
     channelLagged.length > 0 &&
     agent === 'claude' &&
@@ -47,11 +52,13 @@ export async function buildAgentCliCheck(
         agent,
         installedVersion: version,
         channelLatestVersion: latest,
-        models: [],
+        models: agent === 'claude' ? [] : channelLagged,
         ...(switchCommand ? { switchCommand } : {})
       }
     : null
+  // Claude's models are named by the listing that lacks them, never by the version alone.
+  const named = agent !== 'claude' && reachable.length ? reachable : undefined
   return behind
-    ? { update: buildUpdate(undefined), current: false, channelLag }
+    ? { update: buildUpdate(named), current: false, channelLag }
     : { update: null, current: true, channelLag }
 }

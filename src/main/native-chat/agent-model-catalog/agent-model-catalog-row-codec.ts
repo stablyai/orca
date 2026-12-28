@@ -9,7 +9,6 @@ import {
   type AgentModelCatalogEntry,
   type AgentModelCatalogListing
 } from './agent-model-catalog-entry'
-import type { AgentModelListingProof } from '../../claude/model-catalog/claude-published-models'
 import { serializedAgentModelCatalogListing } from './agent-model-catalog-listing-key'
 import { configuredDeclarationModels } from './agent-model-catalog-models'
 import { AgentModelCatalogInternPool } from './agent-model-catalog-intern'
@@ -177,18 +176,6 @@ function parsePersistedConfigured(value: unknown): AgentModelCatalogConfiguredDe
   }
 }
 
-function parseProof(value: unknown): AgentModelListingProof | undefined {
-  const proof = asPlainRecord(value)
-  const disabled = Array.isArray(proof?.disabled) ? proof.disabled : []
-  return proof
-    ? {
-        cliVersion: text(proof.cliVersion) ?? undefined,
-        ownProgram: proof.ownProgram === true,
-        disabled: disabled.filter((id): id is string => typeof id === 'string')
-      }
-    : undefined
-}
-
 /** Reject incompatible rows rather than trusting persisted schema shapes. */
 export function parseCatalogEntry(
   value: unknown,
@@ -237,8 +224,7 @@ export function parseCatalogEntry(
       ...(fallback.restarted === true && { restarted: true })
     }
   }
-  const proof = parseProof(row.proof)
-  return entry && { ...entry, proof, models: pool.internModelList(entry.models) }
+  return entry ? { ...entry, models: pool.internModelList(entry.models) } : null
 }
 
 // Persist source listings/default facts; derive the merged view on load.
@@ -253,8 +239,7 @@ function persistedEntry(entry: AgentModelCatalogEntry): unknown {
     ...(entry.verifiedAt !== undefined ? { verifiedAt: entry.verifiedAt } : {}),
     ...(entry.startupFallback &&
       entry.verifiedAt === undefined && { startupFallback: entry.startupFallback }),
-    ...(entry.unavailable ? { unavailable: true } : {}),
-    proof: entry.proof
+    ...(entry.unavailable ? { unavailable: true } : {})
   }
 }
 

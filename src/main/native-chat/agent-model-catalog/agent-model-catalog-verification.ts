@@ -40,13 +40,12 @@ export function agentModelCatalogEntryIsStale(
 export function agentModelCatalogEntryIsVerified(
   state: { dueEntries: ReadonlySet<string>; failures: AgentModelCatalogFailures },
   entry: AgentModelCatalogEntry,
-  now: number,
-  finished = !independentAgentModelCatalog(entry.agent) || entry.discovered?.complete === true
+  now: number
 ): boolean {
   return (
-    finished &&
     !agentModelCatalogEntryIsDoubted(entry, state.dueEntries.has(entry.fingerprint), now) &&
     !entry.unavailable &&
+    (!independentAgentModelCatalog(entry.agent) || entry.discovered?.complete === true) &&
     !state.failures.get(entry.fingerprint)?.unavailable
   )
 }
@@ -55,8 +54,7 @@ export function recordAgentModelCatalogProbeFailure(
   state: {
     entries: Map<string, AgentModelCatalogEntry>
     failures: AgentModelCatalogFailures
-    persistence: AgentModelCatalogPersistence | null
-  },
+  } & Parameters<typeof invalidateAgentModelCatalogVerification>[0],
   fingerprint: string,
   agent: string,
   error: unknown
@@ -101,9 +99,11 @@ export function invalidateAgentModelCatalogVerification(
   state: {
     entries: Map<string, AgentModelCatalogEntry>
     persistence: AgentModelCatalogPersistence | null
+    noteProof: (fingerprint: string, proof: undefined) => void
   },
   fingerprint: string
 ): void {
+  state.noteProof(fingerprint, undefined)
   const entry = state.entries.get(fingerprint)
   if (entry?.inputStamp) {
     const unverified = withAgentModelCatalogVerification(entry)

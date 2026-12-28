@@ -1,3 +1,5 @@
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { ClaudeListingProof } from '../../claude/model-catalog/claude-published-models'
 import { AgentModelCatalogInputs } from './agent-model-catalog-inputs'
 import { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
 import { createAgentModelCatalogFences } from './agent-model-catalog-fences'
@@ -82,6 +84,10 @@ export class AgentModelCatalogStore {
   readonly retirements = createAgentModelCatalogFences<string>()
   private readonly retiredObservations = new Set<string>()
   private persistence: AgentModelCatalogPersistence | null = null
+  private readonly proofs = new BoundedMap<
+    string,
+    { stamp?: string | null; proof?: ClaudeListingProof }
+  >({ maxEntries: AGENT_MODEL_CATALOG_MAX_ENTRIES })
   readonly efforts: ReturnType<typeof createAgentModelEffortDiscovery>
   private readonly now: () => number
   private readonly persistenceTtlMs: number
@@ -152,6 +158,15 @@ export class AgentModelCatalogStore {
   /** Live saves must not delay account-level discovery. */
   isStale(entry: AgentModelCatalogEntry): boolean {
     return agentModelCatalogEntryIsStale(entry, this.dueEntries.has(entry.fingerprint), this.now())
+  }
+
+  private readonly noteProof = (fingerprint: string, proof?: ClaudeListingProof): void =>
+    void this.proofs.set(fingerprint, { stamp: this.inputs.stampFor(fingerprint), proof })
+
+  /** What the last answer proved of its login, until its account, program or settings change. */
+  proof(fingerprint: string): ClaudeListingProof | undefined {
+    const { stamp, proof } = this.proofs.get(fingerprint) ?? {}
+    return stamp && stamp === this.inputs.stampFor(fingerprint) ? proof : undefined
   }
 
   failureDetail = (fingerprint: string): string | null => this.failures.detail(fingerprint)
@@ -246,6 +261,7 @@ export class AgentModelCatalogStore {
 
   private readonly lifetimeState = (startedAt?: number) => ({
     startedAt,
+    noteProof: this.noteProof,
     entries: this.entries,
     retiredObservations: this.retiredObservations,
     dueEntries: this.dueEntries,
@@ -317,14 +333,6 @@ export class AgentModelCatalogStore {
   verified(entry: AgentModelCatalogEntry): boolean {
     const { dueEntries, failures } = this
     return agentModelCatalogEntryIsVerified({ dueEntries, failures }, entry, this.now())
-  }
-
-  /** What the listing proved, while it stands; an older CLI proves its login without finishing. */
-  proof(entry: AgentModelCatalogEntry): AgentModelCatalogEntry['proof'] {
-    const { dueEntries, failures } = this
-    return agentModelCatalogEntryIsVerified({ dueEntries, failures }, entry, this.now(), true)
-      ? entry.proof
-      : undefined
   }
 
   pendingListing(

@@ -14,6 +14,7 @@ import {
   AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
   type AgentModelCatalogFailures
 } from './agent-model-catalog-failures'
+import type { ClaudeListingProof } from '../../claude/model-catalog/claude-published-models'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
 import type { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
 import {
@@ -105,6 +106,7 @@ export function createAgentModelCatalogEntryFactory(
 }
 
 type AgentModelCatalogSuccessState = {
+  noteProof: (fingerprint: string, proof: ClaudeListingProof | undefined) => void
   startedAt?: number
   entries: Map<string, AgentModelCatalogEntry>
   retiredObservations: Set<string>
@@ -207,16 +209,6 @@ function keepStandingFallback(
   return true
 }
 
-/** A finished check that could not read the account proves nothing more about it. */
-function withdrawProof(state: AgentModelCatalogSuccessState, fingerprint: string): void {
-  const held = state.entries.get(fingerprint)
-  if (held?.proof) {
-    const entry = { ...held, proof: undefined }
-    state.entries.set(fingerprint, entry)
-    state.persistence?.save(() => [...state.entries.values()], [entry])
-  }
-}
-
 function writeAgentModelCatalogSuccess(
   state: AgentModelCatalogSuccessState,
   fingerprint: string,
@@ -227,8 +219,8 @@ function writeAgentModelCatalogSuccess(
   accountKnown = settled,
   unchanged = false
 ): AgentModelCatalogEntry | null {
-  if (settled && !accountKnown) {
-    withdrawProof(state, fingerprint)
+  if (source === 'discovery' && (settled || accountKnown)) {
+    state.noteProof(fingerprint, success.proof)
   }
   const previous = state.entries.get(fingerprint)
   const standing = state.retiredObservations.has(fingerprint) ? undefined : previous
@@ -303,7 +295,6 @@ function writeAgentModelCatalogSuccess(
   if (
     previous !== entry &&
     (factsChanged ||
-      JSON.stringify(previous?.proof) !== JSON.stringify(entry.proof) ||
       previous?.inputStamp !== entry.inputStamp ||
       previous?.verifiedAt !== entry.verifiedAt ||
       previous?.startupFallback !== entry.startupFallback)

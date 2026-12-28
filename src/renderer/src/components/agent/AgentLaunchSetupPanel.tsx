@@ -143,8 +143,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
     currentModel,
     modelQuery,
     flatModelList || legacyExpanded,
-    modelInArguments,
-    flatModelList
+    modelInArguments
   )
   const modelList = useRef<HTMLDivElement>(null)
   const listScrollReveal = useScrollRevealScrollbar()

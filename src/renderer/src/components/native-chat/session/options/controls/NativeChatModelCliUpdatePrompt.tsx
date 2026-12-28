@@ -43,21 +43,17 @@ export function resolveModelCliUpdatePrompt(
       (a, b) => (compareAppVersions(b.minVersion, a) > 0 ? b.minVersion : a),
       list[0].minVersion
     )
-  // One heading names one version, so only the models that need exactly it sit under it.
-  const atFloor = (list: readonly AgentCliModelRequirement[]) => {
-    const requiredVersion = max(list)
-    return { models: list.filter((m) => m.minVersion === requiredVersion), requiredVersion }
-  }
   const reachable = pick(cliUpdate.models)
   if (reachable.length > 0) {
-    return { kind: 'update', ...atFloor(reachable) }
+    return { kind: 'update', models: reachable, requiredVersion: max(reachable) }
   }
   const lag = cliUpdate.channelLag
   const lagged = lag ? pick(lag.models) : []
   return lag && lagged.length > 0
     ? {
         kind: 'channel-lag',
-        ...atFloor(lagged),
+        models: lagged,
+        requiredVersion: max(lagged),
         channelLatestVersion: lag.channelLatestVersion,
         ...(lag.switchCommand ? { switchCommand: lag.switchCommand } : {})
       }

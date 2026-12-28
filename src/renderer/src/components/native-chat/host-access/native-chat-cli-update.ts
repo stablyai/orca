@@ -49,23 +49,29 @@ export function useNativeChatCliUpdate(
   )
 }
 
-/** Names models only while the update is about the CLI version that listed them as missing. */
 export function sessionOptionsCliUpdateFromView(
   cliUpdate: AgentCliUpdateView | null,
-  floors: AgentSessionModelVersionFloors | undefined
+  /** From the very list on show; without one, Claude gets no named model. */
+  floors?: AgentSessionModelVersionFloors
 ): SessionOptionsCliUpdate | undefined {
   if (!cliUpdate) {
     return undefined
   }
   const { update, run, channelLag: lag } = cliUpdate
-  const missing = floors?.cliVersion === (update ?? lag)?.installedVersion ? floors?.models : []
-  const within = (latest: string | undefined, reached: boolean) =>
-    latest && missing
-      ? missing.filter((m) => compareAppVersions(latest, m.minVersion) >= 0 === reached)
-      : []
-  const lagged = within(lag?.channelLatestVersion, false)
-  const channelLag = lag && lagged.length ? { ...lag, models: lagged } : null
-  const models = within(update?.latestVersion, true)
+  const { agent: behind, installedVersion } = update ?? lag ?? {}
+  const missing = floors?.cliVersion === installedVersion ? floors?.models : undefined
+  const named = (latest: string | undefined, reached: boolean) => {
+    const needed = (missing ?? []).filter(
+      (m) => latest && compareAppVersions(latest, m.minVersion) >= 0 === reached
+    )
+    // One heading names one version, so only the models that need exactly it are named.
+    return needed.filter(
+      (m) => !needed.some((other) => compareAppVersions(other.minVersion, m.minVersion) > 0)
+    )
+  }
+  const lagged = behind === 'claude' ? named(lag?.channelLatestVersion, false) : lag?.models
+  const channelLag = lag && lagged?.length ? { ...lag, models: lagged } : null
+  const models = behind === 'claude' ? named(update?.latestVersion, true) : (update?.models ?? [])
   const agent = (models.length ? update?.agent : undefined) ?? channelLag?.agent
   return agent
     ? {

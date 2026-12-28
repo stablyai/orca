@@ -19,10 +19,7 @@ export {
 import { withSeenRows, type SeenAgentModelRows } from './agent-model-catalog-seen-rows'
 import * as modelCatalogOwnership from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { fillUnknownModelEfforts } from '../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
-import type {
-  AgentModelListingProof,
-  PublishedAgentModels
-} from '../../claude/model-catalog/claude-published-models'
+import type { ClaudeListingProof } from '../../claude/model-catalog/claude-published-models'
 import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
 import type {
   AgentSessionFastModeSupport,
@@ -48,7 +45,8 @@ export type AgentModelCatalogSuccess = {
   /** The CLI listed fallback models before its providers were available. Retry after backoff. */
   offlineFallback?: true
   configured?: { model?: string; effort?: string; serviceTier?: string }
-  proof?: AgentModelListingProof
+  /** Its own fact, whether or not the list is complete. */
+  proof?: ClaudeListingProof
   /** Launch-injected rows require independent account-catalog membership. */
   launchOnlyModelId?: string
   relisted?: AgentModelCatalogRelisting
@@ -113,8 +111,6 @@ export type AgentModelCatalogEntry = {
   startupFallback?: { retryAt?: number; restarted?: true }
   /** True when the last discovery reported the account/CLI unavailable despite listing models. */
   unavailable?: true
-  /** From the last discovery that read the account; never copied to another scope. */
-  proof?: AgentModelListingProof
   /** In memory only: rows listed in this process that the listings may lack. */
   seen?: SeenAgentModelRows
 }
@@ -123,16 +119,13 @@ export function agentModelCatalogResultFromEntry(
   entry: AgentModelCatalogEntry,
   namesDefault: boolean,
   listingNamesConfiguredModel: boolean,
-  useConfigured = true,
-  withPublished?: (rows: AgentSessionModelOption[]) => PublishedAgentModels
+  useConfigured = true
 ): Exclude<AgentSessionModelCatalogResult, { origin: 'unknown' }> {
-  const rows = useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
-  const { models, versionFloors }: PublishedAgentModels = withPublished?.(rows) ?? { models: rows }
+  const models = useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
   return {
     origin: entry.origin,
     models: models.map((m) => (namesDefault ? { ...m } : withoutDefaultModelFlags(m, entry.agent))),
     ...(entry.fastModeSupport ? { fastModeSupport: entry.fastModeSupport } : {}),
-    ...(versionFloors ? { versionFloors } : {}),
     fetchedAt: entry.fetchedAt,
     listingNamesConfiguredModel:
       namesDefault && (listingNamesConfiguredModel || (useConfigured && entry.configured !== null))
@@ -198,25 +191,20 @@ export function agentModelCatalogEntryWithSuccess(
           ? undefined
           : previous?.unavailable
       : previous?.unavailable
-  const proof = source === 'discovery' && accountKnown ? success.proof : previous?.proof
   const entry = buildEntryWithSuccess(previous, identity, success, source, at)
   if (!entry) {
     return null
   }
   if (entry === previous) {
-    if (
-      (previous.unavailable ?? undefined) === unavailable &&
-      JSON.stringify(previous.proof) === JSON.stringify(proof)
-    ) {
+    if ((previous.unavailable ?? undefined) === unavailable) {
       return previous
     }
     const { unavailable: _previousUnavailable, ...rest } = previous
-    return { ...rest, ...(unavailable ? { unavailable } : {}), proof }
+    return { ...rest, ...(unavailable ? { unavailable } : {}) }
   }
   return {
     ...entry,
-    ...(unavailable ? { unavailable } : {}),
-    proof
+    ...(unavailable ? { unavailable } : {})
   }
 }
 

@@ -35,7 +35,6 @@ import {
   type CodexStructuredInvocationDeps
 } from '../launch/codex-structured-launch-resolution'
 import { observeCodexCatalogCliVersion } from '../launch/codex-launched-cli-freshness'
-import { parseCodexInitializeVersion } from '../launch/codex-cli-freshness-probes'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type {
   AgentModelCatalogProgress,
@@ -80,7 +79,7 @@ export function createCodexModelCatalogProbe(
       lookup !== 'recover'
         ? (deps.resolveSavedEnvironment ?? deps.resolveEnvironment)
         : deps.resolveEnvironment
-    const program = await resolveCodexStructuredInvocation({
+    const { command, prefixArgs, environment } = await resolveCodexStructuredInvocation({
       ...deps,
       operation,
       resolveEnvironment: async () =>
@@ -88,7 +87,6 @@ export function createCodexModelCatalogProbe(
       ...(lookup === 'recover' ? {} : { refreshEnvironmentAfterMiss: undefined }),
       ...(launchDirectory ? { resolveWorkingDirectory: () => launchDirectory } : {})
     })
-    const { command, prefixArgs, environment } = program
     assertStructuredAgentResolutionCurrent(operation)
     const userArgs = [
       ...prefixArgs,
@@ -157,7 +155,6 @@ export function createCodexModelCatalogProbe(
           : undefined
         const run: typeof runCodexAppServerSession =
           deps.runSession ?? ((inv, body) => runCodexAppServerSession(inv, body, codexSpawn))
-        let cliVersion: string | null = null
         const successFromListing = (
           listing: Awaited<ReturnType<typeof fetchCodexModelCatalogListing>>,
           unavailable: AgentModelCatalogSuccess['unavailable']
@@ -177,9 +174,6 @@ export function createCodexModelCatalogProbe(
             : {}),
           ...(cwd && listing.configured ? { configured: listing.configured } : {}),
           origin: 'probe',
-          ...(cliVersion && !program.configuredProgram && !listing.usesLocalModelCatalog
-            ? { proof: { cliVersion, ownProgram: !program.managed } }
-            : {}),
           ...(unavailable ? { unavailable } : {})
         })
         const cacheBefore = await readCodexModelsCacheStat(accountHomePath)
@@ -199,7 +193,6 @@ export function createCodexModelCatalogProbe(
               { command, prefixArgs, cwd: listIn ?? launchDirectory ?? process.cwd() },
               rpc.initializeResult
             )
-            cliVersion = parseCodexInitializeVersion(rpc.initializeResult)
             let latest: Awaited<ReturnType<typeof fetchCodexModelCatalogListing>> | undefined
             let accountKnown = false
             let accountRead: CodexAccountReadKind = 'unknown'

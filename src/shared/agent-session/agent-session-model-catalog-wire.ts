@@ -44,8 +44,7 @@ export type AgentSessionModelCatalogResult = {
       /** The models are this workspace's: its own config adds or removes some, so the answer serves
        *  no other workspace. Absent from an older host. */
       modelsDifferByWorkspace?: true
-      /** Models this very listing lacks because the person's own CLI, at `cliVersion`, is too old.
-       *  Absent whenever that isn't proven, and from an older host. */
+      /** Claude models this listing lacks because the person's own CLI is too old; absent if unproven. */
       versionFloors?: AgentSessionModelVersionFloors
     }
 )
