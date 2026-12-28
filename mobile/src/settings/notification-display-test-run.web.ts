@@ -13,10 +13,12 @@ export async function startNotificationDisplayTest(
   _clients: unknown,
   signal: AbortSignal
 ): Promise<NotificationDisplayTestResult> {
-  const stop = (): void => void askApp({ action: 'stop-notification-test' }).catch(() => undefined)
+  const run = crypto.randomUUID()
+  const stop = (): void =>
+    void askApp({ action: 'stop-notification-test', run }).catch(() => undefined)
   signal.addEventListener('abort', stop, { once: true })
   try {
-    return resultSchema.parse(await askAppFor({ action: 'notification-test' }))
+    return resultSchema.parse(await askAppFor({ action: 'notification-test', run }))
   } finally {
     signal.removeEventListener('abort', stop)
   }
