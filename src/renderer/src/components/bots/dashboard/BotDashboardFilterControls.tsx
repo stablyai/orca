@@ -10,7 +10,6 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { FilterOptionCount } from '@/components/dashboard/board/FilterOptionCount'
 import { toggleDashboardFilter } from '@/components/dashboard/board/agent-board-filtering'
 
@@ -52,11 +51,7 @@ export function BotDashboardFilterMenu({
   return (
     <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="outline"
-          size="xs"
-          className={cn('h-7 gap-1.5 px-2 text-xs', activeCount > 0 && 'border-foreground/25')}
-        >
+        <Button variant={activeCount > 0 ? 'outline-strong' : 'outline'} size="xs" className="h-7">
           <ListFilter className="size-3" />
           {t('dashboardPopout.filters.label', 'Filter')}
           {activeCount > 0 ? (
