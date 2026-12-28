@@ -106,7 +106,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
     handler: async (params, ctx) => {
       const peerFingerprint = requireRuntimePairing(ctx)
       const { runtime } = ctx
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       if (!isGeneratedId(params.messageId, 'msg')) {
         throw new OrchestrationError('invalid_argument', 'Mail between servers needs a message ID.')
       }
@@ -236,7 +236,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           asks && ctx.pairedDeviceId
             ? clientEnvironmentId(ctx.pairedDeviceId, asks.installationId)
             : null
-        const db = ctx.runtime.getOrchestrationDb()
+        const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
         if (clientEnvironment && asks) {
           forgetReplacedClientPairing(db, asks.installationId, peerFingerprint)
         }
@@ -248,7 +248,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         while (items.length === 0 && Date.now() < deadline && !ctx.signal?.aborted) {
           await waitForPeerMail(db.db, deadline - Date.now(), ctx.signal)
           items = pendingReplies(
-            ctx.runtime.getOrchestrationDb(),
+            ctx.runtime.parts.orchestration.getOrchestrationDb(),
             peerFingerprint,
             holdBack,
             clientEnvironment
@@ -258,7 +258,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           ...(params.checkWorkerReports && !ctx.signal?.aborted
             ? {
                 workerReports: await peerWorkerReports(
-                  ctx.runtime.getOrchestrationDb(),
+                  ctx.runtime.parts.orchestration.getOrchestrationDb(),
                   peerFingerprint
                 )
               }
@@ -292,7 +292,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
     params: PeerMailAckParams,
     handler: (params, ctx) => {
       const peerFingerprint = requireRuntimePairing(ctx)
-      const db = ctx.runtime.getOrchestrationDb()
+      const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
       for (const ack of params.acknowledgments) {
         const conversation = db.peerMail.getPeerMailConversation(ack.conversationId)
         if (!conversation || conversation.peer_fingerprint !== peerFingerprint) {

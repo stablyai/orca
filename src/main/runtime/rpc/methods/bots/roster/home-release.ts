@@ -20,7 +20,7 @@ export async function releaseBotHomeOnServers(
   const installationId = await runtime.readStoreInstallationId().catch(() => undefined)
   await Promise.allSettled(
     ids.map((id) =>
-      runtime.callOrchestrationWorkerServer(
+      runtime.parts.orchestration.callOrchestrationWorkerServer(
         id,
         'worktree.releaseBotHome',
         {

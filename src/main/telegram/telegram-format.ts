@@ -2,7 +2,12 @@
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
 import { nestEmphasisTags } from './telegram-emphasis-nesting'
 import { readFencedCodeBlock } from './telegram-markdown-code'
-import { holdMarkdownEscapes, releaseMarkdownEscapes } from './telegram-markdown-escapes'
+import {
+  decodeMarkdownAddress,
+  holdCharacterReferences,
+  holdMarkdownEscapes,
+  releaseMarkdownEscapes
+} from './telegram-markdown-escapes'
 import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 
@@ -69,13 +74,13 @@ function formatInlineMarkdown(raw: string): string {
         CODE_PLACEHOLDER,
         (_m, i: string) => codeSpans[Number(i)] ?? ''
       )
-      linkPlaceholders.push(`<a href="${escapeAttr(url)}">${plainLabel}</a>`)
+      linkPlaceholders.push(`<a href="${escapeAttr(decodeMarkdownAddress(url))}">${plainLabel}</a>`)
       return `\uE000LINK${idx}\uE001`
     },
     { includeImages: true }
   )
   text = text.replace(AUTOLINK, (_link, address: string) => {
-    linkPlaceholders.push(escapeTelegramHtml(address))
+    linkPlaceholders.push(escapeTelegramHtml(decodeMarkdownAddress(address)))
     return `\uE000LINK${linkPlaceholders.length - 1}\uE001`
   })
   text = formatInlineEmphasis(text)
@@ -92,7 +97,9 @@ function formatInlineMarkdown(raw: string): string {
 
 function formatInlineEmphasis(raw: string): string {
   // Why: Telegram has no <br> tag; a vertical tab is whitespace that emphasis can still span.
-  let out = escapeTelegramHtml(holdMarkdownEscapes(raw).replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v'))
+  const lines = holdMarkdownEscapes(raw).replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v')
+  // Why after the tags: a character reference stands for text, so `<b&#114;>` is no line break.
+  let out = escapeTelegramHtml(holdCharacterReferences(lines))
   // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
   out = out.replace(BOLD, '<b>$1</b>')
   out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/gs, '<s>$1</s>')
