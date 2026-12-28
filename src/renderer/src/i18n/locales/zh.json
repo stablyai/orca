@@ -23295,6 +23295,7 @@
         "unavailableFolderChanged": "Orca 无法确认此驱动器号是否仍指向创建快照时所在的文件夹",
         "unavailableExpired": "此消息的文件快照已失效。",
         "filesRestoreFailedAfterRewind": "聊天已回溯，但无法还原工作区文件。磁盘上的文件更改已保留。",
+        "filesKeptAfterRewind": "部分文件已保留，因为 Orca 无法判断它们在这条消息之前是否已存在。",
         "filesPartlyRestored": "聊天已回溯，但 {{folder}} 中的文件可能只还原了一部分。原文件的备份已保留在 {{backupDir}} 中",
         "filesRestorePartialAfterRewind": "聊天已回溯，但工作区文件还原及随后的回滚未能全部完成。原文件的备份已保留在磁盘上。"
       },
@@ -32584,7 +32585,8 @@
         "intercom": "搜索对话、联系人和文章",
         "discord": "频道、讨论串和私信",
         "telegram": "群组、话题和私信",
-        "lark": "群组、讨论串和私信"
+        "lark": "群组、讨论串和私信",
+        "teams": "频道、讨论串和私信"
       },
       "mcp": {
         "adding": "正在添加 {{app}}…",
@@ -34028,7 +34030,8 @@
       "webhooksHostChat": "Webhook 需要 {{host}} 登录 Orca Cloud。它登录后，我就会创建它",
       "eventsHostChat": "{{source}} 事件需要 {{host}} 登录 Orca Cloud。它登录后，我就会保存这条规则",
       "webhooksNotReaching": "Orca Cloud 无法连接到 {{name}}，因此暂时无法创建 Webhook",
-      "discord": "Discord 通过 Orca Cloud 连接。请登录 Orca 以继续。"
+      "discord": "Discord 通过 Orca Cloud 连接。请登录 Orca 以继续。",
+      "teams": "Microsoft Teams 通过 Orca Cloud 连接。请登录 Orca 以继续。"
     },
     "newChatWithAgent": "与 {{name}} 的新聊天 · {{agent}}",
     "webhooks": {
@@ -35102,7 +35105,7 @@
       "toolNameTakenByCodexStdio": "Codex 已经有名为 {{name}} 的工具。请重命名这个机器人的 {{name}} 工具。",
       "toolNotUpdated": "工具没有更新",
       "toolSignInAddressIncomplete": "请粘贴登录页面最后停留的完整地址",
-      "toolSignInAddressWrong": "这不是本次登录结束时的地址。请用“连接”重新开始，登录后粘贴浏览器显示的地址",
+      "toolSignInAddressWrong": "该地址与本次登录不匹配。请粘贴登录后浏览器最后显示的地址，或重新登录。",
       "toolSignInEnded": "登录已经结束或超时。请用“连接”重新开始",
       "toolNotFound": "这个机器人没有名为 {{name}} 的工具",
       "toolNeedsNoSignIn": "{{name}} 使用已保存的值，无需登录",
@@ -35834,6 +35837,41 @@
       "removed": "已取消置顶 {{name}}",
       "position": "{{name}}，第 {{at}} 个，共 {{count}} 个",
       "last": "最后一个待决定事项"
+    },
+    "teams": {
+      "setup": {
+        "checking": "正在检查 Teams…",
+        "continue": "使用 Microsoft 继续",
+        "signedInAt": "已登录 {{company}}",
+        "title": "连接 Microsoft Teams",
+        "close": "关闭",
+        "retry": "重试",
+        "details": "详细信息",
+        "waiting": "请在浏览器中完成 Microsoft 登录…",
+        "nothingNew": "Teams 暂无新进展。"
+      },
+      "problem": {
+        "signInNext": "请使用你的工作账户。如果已经使用，管理员可能只允许部分人使用 Orca：请让管理员添加你。",
+        "notTheMaker": "其他人已开始在 {{company}} 设置 {{name}}。",
+        "notTheMakerUnnamed": "你公司的其他人已开始设置 {{name}}。",
+        "notTheMakerNext": "Microsoft 只允许该人员完成。请联系对方，或使用你开始时的账户登录。",
+        "anotherAccount": "使用其他账户",
+        "signIn": "Microsoft 登录未完成。"
+      },
+      "prepare": {
+        "seen": "其他人在 Teams 中看到的就是这样。",
+        "check": "请先检查名称和图片。以后更改需要再次联系 Teams 管理员。"
+      },
+      "unknown": "Orca 无法检查 Teams 中的 {{name}}。",
+      "errors": {
+        "off": "此 Orca 账户无法使用 Microsoft Teams。",
+        "unanswered": "Microsoft 没有响应。请重试",
+        "rateLimited": "尝试次数过多。请等待一分钟，然后重试",
+        "signedOut": "登录 Orca Cloud 以连接 Microsoft Teams",
+        "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
+        "unknownBot": "Orca Cloud 不认识这个助手。请一分钟后重试。",
+        "otherHost": "这个助手属于另一台电脑。请在那台电脑上连接。"
+      }
     }
   },
   "speechModelUpdate": {

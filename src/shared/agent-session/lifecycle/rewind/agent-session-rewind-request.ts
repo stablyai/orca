@@ -263,6 +263,8 @@ export function createAgentSessionRewindHook(
                     : 'files-restore-failed-after-rewind'
                 )
               )
+            } else if (outcome.value.filesKeptOfUnknownAge) {
+              latest.current.notify.message(say('files-kept-after-rewind'))
             }
             return
           }
