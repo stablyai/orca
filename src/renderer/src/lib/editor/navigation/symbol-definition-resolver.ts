@@ -278,9 +278,15 @@ export async function resolveSymbolDefinitions(
   }
   let hadReadFailure = false
   const readCandidates = new Set<string>()
-  const findInFiles = async (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> => {
-    const candidates = selectRankedCrossFileCandidates(
-      files.filter((file) => !readCandidates.has(file.filePath)),
+  const isInImportedDirectory = (file: SearchFileResult): boolean =>
+    goPackage !== null &&
+    isImportedDirectory(
+      goPackage,
+      directoryOf(normalizeRelativePath(file.relativePath, request.worktreePath))
+    )
+  const rankCandidates = (files: SearchFileResult[]) =>
+    selectRankedCrossFileCandidates(
+      files,
       request.filePath,
       request.relativePath,
       request.worktreePath,
@@ -288,6 +294,13 @@ export async function resolveSymbolDefinitions(
       request.symbolName,
       MAX_CANDIDATE_FILES
     )
+  const findInFiles = async (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> => {
+    const unread = files.filter((file) => !readCandidates.has(file.filePath))
+    // Files nearer the caller can fill the candidate cap, so the imported directory goes first.
+    const candidates = [
+      ...rankCandidates(unread.filter(isInImportedDirectory)),
+      ...rankCandidates(unread.filter((file) => !isInImportedDirectory(file)))
+    ].slice(0, MAX_CANDIDATE_FILES)
     const perCandidateResults = await mapWithBoundedConcurrency(
       candidates,
       READ_CONCURRENCY,
@@ -321,27 +334,12 @@ export async function resolveSymbolDefinitions(
     )
     return perCandidateResults.flat()
   }
-  // Files nearer the caller can fill the candidate cap, so the imported directory goes first.
-  const findImportedFirst = async (
-    files: SearchFileResult[]
-  ): Promise<SymbolDefinitionTarget[]> => {
-    const imported = goPackage
-      ? files.filter((file) =>
-          isImportedDirectory(
-            goPackage,
-            directoryOf(normalizeRelativePath(file.relativePath, request.worktreePath))
-          )
-        )
-      : []
-    const results = await findInFiles(imported)
-    return results.length > 0 ? results : findInFiles(files)
-  }
 
   const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)
   if (!mentions || mentions.files.length === 0 || request.signal?.aborted) {
     return []
   }
-  let results = await findImportedFirst(mentions.files)
+  let results = await findInFiles(mentions.files)
   const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
   // Uses alone can fill the cap, in arbitrary order; then search for the lines that declare it.
   if (results.length === 0 && reachedCap && !request.signal?.aborted) {
@@ -356,7 +354,7 @@ export async function resolveSymbolDefinitions(
     if (!declarations) {
       return []
     }
-    results = await findImportedFirst(declarations.files)
+    results = await findInFiles(declarations.files)
   }
 
   if (request.signal?.aborted) {

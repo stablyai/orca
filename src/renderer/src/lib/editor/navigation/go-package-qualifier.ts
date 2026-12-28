@@ -1,4 +1,5 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
+import { foldNameSeparators } from './definition-candidate-ranking'
 
 /** The `store` of `store.New`, when it names an imported package rather than a value. */
 export type GoPackageQualifier = {
@@ -78,6 +79,10 @@ export function matchesGoPackageQualifier(
   }
   return (
     packageName === likelyPackageNames(qualifier.importPath)[0] ||
+    // `my-app` often holds package `myapp`.
+    (packageName !== null &&
+      foldNameSeparators(packageName) ===
+        foldNameSeparators(lastNamedSegment(qualifier.importPath))) ||
     isImportedDirectory(qualifier, directory)
   )
 }
@@ -96,12 +101,17 @@ export function isImportedDirectory(
 /** `goimports`' rule: `store/v2` is `store`, `yaml.v3` is `yaml`, `go-redis` is `redis`. It aliases any other name.
  * The package in a version folder is sometimes `v2` itself. */
 function likelyPackageNames(importPath: string): string[] {
+  const last = importPath.slice(importPath.lastIndexOf('/') + 1)
+  const named = lastNamedSegment(importPath)
+  const assumedName = named.replace(/^go-/, '').replace(/\W.*$/, '')
+  return named === last ? [assumedName] : [assumedName, last]
+}
+
+/** The last path segment that is not a major version: `my-app` for `my-app/v2`. */
+function lastNamedSegment(importPath: string): string {
   const segments = importPath.split('/')
   const last = segments.at(-1) ?? ''
-  const parent = segments.at(-2)
-  const isVersion = parent !== undefined && MAJOR_VERSION_SEGMENT.test(last)
-  const assumedName = (isVersion ? parent : last).replace(/^go-/, '').replace(/\W.*$/, '')
-  return isVersion ? [assumedName, last] : [assumedName]
+  return MAJOR_VERSION_SEGMENT.test(last) ? (segments.at(-2) ?? last) : last
 }
 
 function readQualifier(node: Node | null): Node | null {

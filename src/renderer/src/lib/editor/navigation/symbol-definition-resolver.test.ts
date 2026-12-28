@@ -484,6 +484,10 @@ func m(store box, n store.New) {}
     '/repo/yaml/v3/yaml.go': 'package yaml\nfunc New() int { return 6 }\n',
     '/repo/cb/cb.go':
       'package cb\n// extern int New();\nimport "C"\n//export New\nfunc New() int { return 8 }\nvar _ = C.New()\n',
+    // `shop/cache` may be the module root or a nested folder, so both stay on offer.
+    '/repo/cmd/main.go': 'package main\nimport "shop/cache"\nvar _ = cache.New()\n',
+    '/repo/cache.go': 'package cache\nfunc New() int { return 10 }\n',
+    '/repo/internal/cache/cache.go': 'package cache\n\nfunc New() int { return 11 }\n',
     // More packages near the caller than the resolver reads.
     ...Object.fromEntries(
       Array.from({ length: 30 }, (_, i) => [
@@ -537,6 +541,7 @@ func m(store box, n store.New) {}
     ['api/caller.go', 18, ['store/store.go:3']],
     ['api/caller.go', 25, ['store/store.go:3']],
     ['store/store_test.go', 4, ['store/store.go:3']],
+    ['cmd/main.go', 3, ['internal/cache/cache.go:3', 'cache.go:2']],
     // cgo's `C` also reaches the caller's own exported functions.
     ['cb/cb.go', 6, ['cb/cb.go:5']],
     // Values, including ones that shadow the import, keep the caller's own method.
