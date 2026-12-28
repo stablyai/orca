@@ -10,13 +10,13 @@ import {
   requestRelayAssignment,
   type RelayAssignment
 } from '../director/relay-http-client'
-import { RelayControlRotation } from './relay-control-rotation'
+import { isRefusedAssignment, RelayControlRotation } from './relay-control-rotation'
 import { RelayRecoveryEpisode } from './relay-recovery-episode'
 import { RelayReconnectPacing, type RelayReconnectCause } from './relay-reconnect-pacing'
 import { RelayRecoveryAuthorization } from './relay-recovery-authorization'
 
-// Data-path recovery keeps the old origin for a minute so phones mid-session on it are not cut off.
-const DATA_PATH_DRAIN_GRACE_MS = 60_000
+// Replacing a control that still works keeps the old origin for a minute so phones mid-session on it are not cut off.
+const LIVE_CONTROL_DRAIN_GRACE_MS = 60_000
 
 function resolveDirector(graceMs: number): RelayDrainMessage {
   return { type: 'drain', graceMs, recovery: 'resolve-director' }
@@ -52,7 +52,8 @@ export class RelayOriginPool {
       available: () => this.isCurrent(),
       token: () => this.relayJwt,
       assignment: () => this.assignment,
-      busy: () => Boolean(this.rotationPromise)
+      busy: () => Boolean(this.rotationPromise),
+      replaceRefusedAssignment: (origin) => this.replaceRefusedAssignment(origin)
     })
   }
 
@@ -188,7 +189,7 @@ export class RelayOriginPool {
       return
     }
     console.warn(`[relay] data attaches failing; asking director again cell=${origin.cellUrl}`)
-    this.handleDrain(origin, resolveDirector(DATA_PATH_DRAIN_GRACE_MS), { kind: 'data-path' })
+    this.handleDrain(origin, resolveDirector(LIVE_CONTROL_DRAIN_GRACE_MS), { kind: 'data-path' })
   }
 
   // cause is null for a scheduled retry, which continues the episode its cause started.
@@ -240,19 +241,7 @@ export class RelayOriginPool {
       }
       const preferredRegion = await this.options.resolvePreferredRegion?.().catch(() => undefined)
       this.assertCurrent()
-      // Migration targets come from the configured director; the front-door fallback only ever
-      // confirms the origin it was asked at (requestRelayAssignment pins it).
-      let assignment = await requestRelayAssignment({
-        directorUrl: this.options.directorUrl,
-        relayToken: this.relayJwt,
-        relayHostId: this.options.relayHostId,
-        reconnect: true,
-        preferredRegion,
-        // Where the director's hostname is unreachable, the front door this host was last handed.
-        fallbackOrigin: this.assignment?.authOrigin ?? this.assignment?.cellUrl,
-        isCurrent: () => this.isCurrent(),
-        fetch: this.options.fetch
-      })
+      let assignment = await this.askDirector(this.relayJwt, { preferredRegion })
       this.assertCurrent()
       if (
         this.deferredAssignment &&
@@ -298,6 +287,109 @@ export class RelayOriginPool {
           answeredCellUrl
         )
       }
+    }
+  }
+
+  // Migration targets come from the configured director; the front-door fallback only ever
+  // confirms the origin it was asked at (requestRelayAssignment pins it).
+  private askDirector(
+    relayToken: string,
+    ask: Pick<Parameters<typeof requestRelayAssignment>[0], 'preferredRegion' | 'regionCorrection'>
+  ): Promise<RelayAssignment> {
+    return requestRelayAssignment({
+      directorUrl: this.options.directorUrl,
+      relayToken,
+      relayHostId: this.options.relayHostId,
+      reconnect: true,
+      ...ask,
+      // Where the director's hostname is unreachable, the front door this host was last handed.
+      fallbackOrigin: this.assignment?.authOrigin ?? this.assignment?.cellUrl,
+      isCurrent: () => this.isCurrent(),
+      fetch: this.options.fetch
+    })
+  }
+
+  private async replaceRefusedAssignment(origin: RelayControlOrigin): Promise<boolean> {
+    const next = this.newerDeferredAssignment() ?? (await this.askForRefusedEpoch())
+    // Recovery may have started during the ask; it uses the deferred answer itself.
+    const recovering = Boolean(this.rotationPromise || this.pacing.retry.pending)
+    const { relayJwt } = this
+    if (!next || !relayJwt || recovering || !this.isCurrent() || origin !== this.activeOrigin) {
+      return false
+    }
+    // A close while seating belongs to a recovery the coordinator must not rebuild over.
+    this.recovery.begin()
+    // Holds off recovery: the relay closes the old control before the new one's ack arrives.
+    this.rotationPromise = this.seatReplacement(origin, next, relayJwt).finally(() => {
+      this.rotationPromise = null
+      this.recovery.attemptEnded()
+      this.resumeHeldOffRecovery(origin)
+    })
+    await this.rotationPromise
+    return true
+  }
+
+  private newerDeferredAssignment(): RelayAssignment | null {
+    const deferred = this.deferredAssignment
+    return deferred && deferred.assignmentEpoch > (this.assignment?.assignmentEpoch ?? 0)
+      ? deferred
+      : null
+  }
+
+  private async askForRefusedEpoch(): Promise<RelayAssignment | null> {
+    if (!this.relayJwt || !this.pacing.allowRefusedEpochAsk()) {
+      return null
+    }
+    // regionCorrection marks the ask of a connected host: the director answers the placement it
+    // has stored instead of choosing a new URL and raising the epoch again.
+    const answer = await this.askDirector(this.relayJwt, {
+      regionCorrection: { v: 1, action: 'issue-window' }
+    })
+    // Parks a newer epoch, so a failed connect retries it without another ask.
+    return this.applyAssignmentMetadata(answer) ? answer : null
+  }
+
+  private async seatReplacement(
+    origin: RelayControlOrigin,
+    next: RelayAssignment,
+    relayJwt: string
+  ): Promise<void> {
+    try {
+      if (next.cellUrl === origin.cellUrl) {
+        // Never falls back to a fresh generation: that would drop phones the old control serves.
+        await origin.rebind(relayJwt, next)
+        this.assertCurrent()
+        this.assignment = next
+        this.drainingOrigins.delete(origin)
+      } else {
+        await this.activateTarget(origin, next, relayJwt, LIVE_CONTROL_DRAIN_GRACE_MS)
+        this.pacing.connected()
+      }
+    } catch (error) {
+      if (isRefusedAssignment(error) && this.deferredAssignment === next) {
+        this.deferredAssignment = null
+      }
+      if (origin.hasLiveControl()) {
+        this.recovery.succeeded()
+      }
+      throw error
+    }
+    if (this.deferredAssignment === next) {
+      this.deferredAssignment = null
+    }
+    this.options.onStatus('registered')
+    this.recovery.succeeded()
+  }
+
+  // A drain or close that arrived while a replacement was being seated started no recovery.
+  private resumeHeldOffRecovery(origin: RelayControlOrigin): void {
+    if (origin !== this.activeOrigin || !this.drainingOrigins.has(origin)) {
+      return
+    }
+    if (origin.hasLiveControl()) {
+      this.handleDrain(origin, resolveDirector(LIVE_CONTROL_DRAIN_GRACE_MS), { kind: 'drain' })
+    } else {
+      this.handleDrain(origin, resolveDirector(0), { kind: 'close', code: 1006 })
     }
   }
 

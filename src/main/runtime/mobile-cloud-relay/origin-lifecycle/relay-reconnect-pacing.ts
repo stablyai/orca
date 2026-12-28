@@ -20,6 +20,10 @@ const FIRST_RECONNECT_MAX_MS = 60_000
 // Data-path recovery re-asks the director at most once a minute per host, whichever origin asks.
 const DATA_PATH_RECOVERY_INTERVAL_MS = 60_000
 
+// A connected host refused at its epoch re-asks this seldom (plus up to as much again): its control
+// still serves phones, and a refusal the director cannot fix must not become a stream of assigns.
+const REFUSED_EPOCH_ASK_INTERVAL_MS = 5 * 60_000
+
 // The director answered and only a cell it newly named failed: retry that once sooner. Director
 // failures, and any cell failing again in the same episode (even alternating A, B, A), keep the
 // full backoff: every retry re-asks the director, so a short cap on dead cells would multiply
@@ -59,10 +63,11 @@ export class RelayReconnectPacing {
   // Cells that failed since the last success: each gets the short cap once.
   private readonly failedCells = new Set<string>()
   private lastDataPathRecoveryAt: number | null = null
+  private nextRefusedEpochAskAt = 0
   /** Dial the alternate path later: the edge is likely overloaded, and a second dial adds load. */
   degraded = false
 
-  constructor(random?: () => number) {
+  constructor(private readonly random: () => number = Math.random) {
     this.retry = new RelayRetrySchedule(random)
   }
 
@@ -83,6 +88,15 @@ export class RelayReconnectPacing {
       return false
     }
     this.lastDataPathRecoveryAt = now
+    return true
+  }
+
+  allowRefusedEpochAsk(): boolean {
+    const now = Date.now()
+    if (now < this.nextRefusedEpochAskAt) {
+      return false
+    }
+    this.nextRefusedEpochAskAt = now + REFUSED_EPOCH_ASK_INTERVAL_MS * (1 + this.random())
     return true
   }
 

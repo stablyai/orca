@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MobileSocketWiring } from '../../rpc/mobile/mobile-socket-wiring'
+import { RelayControlClosedError } from '../control-channel/relay-control-client'
 import type { RelayAssignment } from '../director/relay-http-client'
 import type { RelayControlOriginOptions } from './relay-control-origin-options'
 import type { RelayOriginPoolOptions } from './relay-origin-pool-options'
@@ -8,9 +9,10 @@ import { RelayOriginPool } from './relay-origin-pool'
 const origins = vi.hoisted(() => {
   class FakeOrigin {
     static openFailure: Error | null = null
+    static beforeOpenAck: (() => void) | null = null
     live = false
     openedWith: { degraded?: boolean } | undefined
-    rebind = vi.fn(async (): Promise<void> => {
+    rebind = vi.fn(async (_relayJwt: string, _assignment: RelayAssignment): Promise<void> => {
       throw new Error('relay_rebind_rejected')
     })
     readonly pendingRequestCount = 0
@@ -33,6 +35,8 @@ const origins = vi.hoisted(() => {
       if (FakeOrigin.openFailure) {
         throw FakeOrigin.openFailure
       }
+      await Promise.resolve()
+      FakeOrigin.beforeOpenAck?.()
       this.live = true
     }
 
@@ -130,6 +134,7 @@ function setUp(): void {
 function tearDown(): void {
   origins.created.length = 0
   origins.FakeOrigin.openFailure = null
+  origins.FakeOrigin.beforeOpenAck = null
   vi.useRealTimers()
   vi.restoreAllMocks()
 }
@@ -243,6 +248,78 @@ describe('RelayOriginPool reconnect spreading', () => {
     expect(assigns()).toBe(2)
     // The coordinator rebuilds instead of the pool renewing and re-asking on every step.
     expect(pool.isRecovering()).toBe(false)
+    pool.closeNow()
+  })
+})
+
+// Guards phone sessions: a host that repeats a refused epoch loses its control when the lease ends.
+describe('RelayOriginPool renewal refused at its epoch', () => {
+  beforeEach(setUp)
+  afterEach(tearDown)
+
+  const RENEWAL_AND_RETRY_MS = 60 * 60_000
+
+  function refuseEpochsBelow(epoch: number): void {
+    origins.created[0].rebind.mockImplementation(async (_relayJwt, assignment) => {
+      if (assignment.assignmentEpoch < epoch) {
+        throw new RelayControlClosedError(4409, 'relay_control_closed_4409')
+      }
+    })
+  }
+
+  it('renews the same control at the epoch the director has stored', async () => {
+    const asks: unknown[] = []
+    const pool = await openPool(async (_url, init) => {
+      asks.push(JSON.parse(String(init?.body)))
+      return Response.json({ ...ASSIGNMENT, assignmentEpoch: 2 })
+    })
+    refuseEpochsBelow(2)
+
+    await vi.advanceTimersByTimeAsync(RENEWAL_AND_RETRY_MS)
+
+    expect(pool.activeAssignment?.assignmentEpoch).toBe(2)
+    expect(origins.created).toHaveLength(1)
+    expect(pool.hasLiveControl()).toBe(true)
+    // Without regionCorrection the director may move this connected host and raise the epoch again.
+    expect(asks).toEqual([
+      expect.objectContaining({
+        reconnect: true,
+        regionCorrection: { v: 1, action: 'issue-window' }
+      })
+    ])
+    pool.closeNow()
+  })
+
+  it('uses a newer epoch it already holds while the director is unreachable', async () => {
+    const pool = await openPool(async () => {
+      throw new Error('director_unreachable')
+    })
+    refuseEpochsBelow(2)
+    pool.applyAssignmentMetadata({ ...ASSIGNMENT, assignmentEpoch: 2 })
+
+    await vi.advanceTimersByTimeAsync(RENEWAL_AND_RETRY_MS)
+
+    expect(pool.activeAssignment?.assignmentEpoch).toBe(2)
+    expect(pool.hasLiveControl()).toBe(true)
+    pool.closeNow()
+  })
+
+  it('keeps the control on a new URL when the relay closes the old one before its ack', async () => {
+    const movedUrl = 'https://moved.example.test'
+    const pool = await openPool(async () =>
+      Response.json({ ...ASSIGNMENT, cellUrl: movedUrl, assignmentEpoch: 2 })
+    )
+    const [first] = origins.created
+    refuseEpochsBelow(2)
+    origins.FakeOrigin.beforeOpenAck = () => first.drop(4408)
+
+    await vi.advanceTimersByTimeAsync(RENEWAL_AND_RETRY_MS)
+
+    // A recovery started by that close would open a third control over the second.
+    expect(origins.created.map((origin) => origin.cellUrl)).toEqual([CELL, movedUrl])
+    expect(pool.activeAssignment?.cellUrl).toBe(movedUrl)
+    expect(pool.hasLiveControl()).toBe(true)
+    expect(pool.controlFailure).toBeNull()
     pool.closeNow()
   })
 })
