@@ -7,6 +7,7 @@ import type {
   ResolveDefinitionRequest,
   SymbolDefinitionTarget
 } from './symbol-definition-resolver'
+import { findModuleQualifier, type ModuleQualifier } from './module-qualifier'
 import {
   collectSymbolCaptures,
   isCommonJsExportName,
@@ -26,6 +27,7 @@ type SameFileDefinitionScan = {
   sites: SameFileDefinitionSite[]
   importStatementsText: string | null
   goPackageQualifier?: GoPackageQualifier | null
+  moduleQualifier?: ModuleQualifier | null
 }
 
 export type SameFileDefinitions = {
@@ -37,6 +39,7 @@ export type SameFileDefinitions = {
    * Null when the grammar has no import captures or the tree has syntax errors. */
   importStatementsText: string | null
   goPackageQualifier: GoPackageQualifier | null
+  moduleQualifier: ModuleQualifier | null
 }
 
 const ECMASCRIPT_FUNCTION_SCOPES: ReadonlySet<string> = new Set([
@@ -110,7 +113,8 @@ export async function lookupSameFileDefinitions(
     ownDeclTargets,
     outOfScopeTargets: receiverTargets.length > 0 ? receiverTargets : outOfScopeTargets,
     importStatementsText: scan.importStatementsText,
-    goPackageQualifier: scan.goPackageQualifier ?? null
+    goPackageQualifier: scan.goPackageQualifier ?? null,
+    moduleQualifier: scan.moduleQualifier ?? null
   }
 }
 
@@ -159,8 +163,21 @@ export async function scanSameFileDefinitions(
       })
       const goPackageQualifier =
         grammarId === 'go' ? findGoPackageQualifier(tree, symbolName, lineNumber, column) : null
+      // Only TypeScript, JavaScript and Python have function scopes here.
+      const moduleQualifier =
+        scopeTypes && sites.length > 0
+          ? findModuleQualifier(
+              tree,
+              grammarId,
+              sourceText,
+              importNodes,
+              symbolName,
+              lineNumber,
+              column
+            )
+          : null
       if (!grammar.query.captureNames.includes('import') || tree.rootNode.hasError) {
-        return { sites, importStatementsText: null, goPackageQualifier }
+        return { sites, importStatementsText: null, goPackageQualifier, moduleQualifier }
       }
       const importStatementsText = importNodes
         .filter((node) => !nonModuleScopeTypes || !isInsideScope(node, nonModuleScopeTypes))
@@ -168,7 +185,7 @@ export async function scanSameFileDefinitions(
         .filter((node) => node.type === 'mod_item' || node.text.includes(symbolName))
         .map((node) => node.text)
         .join('\n')
-      return { sites, importStatementsText, goPackageQualifier }
+      return { sites, importStatementsText, goPackageQualifier, moduleQualifier }
     },
     unavailable
   )

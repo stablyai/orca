@@ -8568,7 +8568,8 @@
         "later": "Später heute",
         "monday": "Montag",
         "week": "In einer Woche",
-        "inHours": "In {{count}} Stunden"
+        "inHours_one": "In {{count}} Stunde",
+        "inHours_other": "In {{count}} Stunden"
       },
       "readFailedTitle": "Einträge konnten nicht geladen werden",
       "readFailedClosedPage": "Weitere geschlossene Elemente konnten nicht gelesen werden.",
@@ -9265,6 +9266,7 @@
       "kindGithub": "GitHub-Thread",
       "kindAutomation": "Automatisierungslauf",
       "kindSide": "Nebenchat",
+      "personHome": "Home von {{name}}",
       "replyingState": "Antwortet",
       "showMoreWorkers_one": "{{count}} weiteren Worker anzeigen",
       "showMoreWorkers_other": "{{count}} weitere Worker anzeigen",

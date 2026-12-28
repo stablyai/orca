@@ -20,6 +20,7 @@ import {
   type MobileWebBundleRangeResult
 } from '#shared/mobile-web-bundle/bundle-rpc-contract'
 import {
+  mobileWebBundleAssets,
   mobileWebBundleBrotliPath,
   type MobileWebBundleAsset
 } from '#shared/mobile-web-bundle/manifest-contract'
@@ -111,7 +112,7 @@ function asContractError(error: unknown, path: string): unknown {
 
 /** Match exact manifest members only; never normalize, join or prefix-match client paths. */
 function findAsset(bundle: BundledMobileWebBundle, path: string): MobileWebBundleAsset {
-  const asset = bundle.manifest.assets.find((candidate) => candidate.path === path)
+  const asset = mobileWebBundleAssets(bundle.manifest).find((candidate) => candidate.path === path)
   if (!asset) {
     throw bundleError('mobile_web_bundle_asset_unknown')
   }

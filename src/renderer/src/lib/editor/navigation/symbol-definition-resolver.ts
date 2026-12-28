@@ -32,6 +32,7 @@ import {
   type LanguageFamilyId,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
+import { resolveModuleMember } from './module-member-resolver'
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
 import { extractGoPackageName, resolvePackageSiblingDefinitions } from './package-sibling-resolver'
 import { findJavaTypeImport } from './polyglot-import-resolvers'
@@ -217,6 +218,14 @@ export async function resolveSymbolDefinitions(
     sameFile?.goPackageQualifier ?? null,
     request,
     host,
+    cacheScopeKey
+  )
+  sameFile = await openModuleMember(
+    sameFile,
+    request,
+    grammar.family,
+    host,
+    findDefs,
     cacheScopeKey
   )
   if (request.signal?.aborted) {
@@ -441,6 +450,33 @@ async function findImportedJavaTypes(
     imported = await findImported(declarations?.files ?? [])
   }
   return request.signal?.aborted ? [] : imported
+}
+
+/** `store.open` names the imported module's `open`; this file's own stays the answer when the module has none. */
+async function openModuleMember(
+  sameFile: SameFileDefinitions | null,
+  request: ResolveDefinitionRequest,
+  family: LanguageFamilyId,
+  host: DefinitionSearchHost,
+  findDefs: NonNullable<DefinitionSearchHost['findDefinitions']>,
+  cacheScopeKey: string
+): Promise<SameFileDefinitions | null> {
+  if (!sameFile?.moduleQualifier || sameFile.targets.length === 0 || !request.worktreePath) {
+    return sameFile
+  }
+  const targets = await resolveModuleMember(sameFile.moduleQualifier, {
+    worktreePath: request.worktreePath,
+    relativePath: request.relativePath,
+    sourceText: request.sourceText,
+    symbolName: request.symbolName,
+    family,
+    passive: request.passive,
+    cacheScopeKey,
+    signal: request.signal,
+    host,
+    findDefs
+  })
+  return targets.length > 0 ? { ...sameFile, targets } : sameFile
 }
 
 /** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */
