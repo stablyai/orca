@@ -128,6 +128,13 @@ describe('tree-sitter definition queries', () => {
 })
 
 describe('import-path-resolver', () => {
+  it('extracts PHP paths with uppercase require keywords', () => {
+    const line = "REQUIRE_ONCE __DIR__ . '/Config.php';"
+    expect(
+      extractImportSpecifierAtColumn(line, line.indexOf('Config.php') + 1, 'php')?.specifier
+    ).toBe('./Config.php')
+  })
+
   it('blocks path traversal above worktree root and handles POSIX and Windows roots', () => {
     expect(buildRelativeImportCandidates('src/a.ts', '../../../etc/passwd', 'ecmascript')).toEqual(
       []
