@@ -116,17 +116,19 @@ export class DesktopRelayService {
 
   async createPairingRelay(
     relayDeviceId: string
-  ): Promise<{ relay: PairingRelay; binding: RelayDeviceBinding }> {
+  ): Promise<{ relay: PairingRelay; binding: RelayDeviceBinding; now: () => number }> {
     return await this.withTransientDemand(`pairing:${relayDeviceId}`, async () => {
       const broker = await this.requireActiveBroker(PAIRING_MINT_READINESS_WAIT_MS)
-      const relay = await broker.createPairingRelay(relayDeviceId)
+      const { relay, now } = await broker.createPairingRelay(relayDeviceId)
       return {
         relay,
+        now,
         binding: {
           relayHostId: broker.hostId,
           relayDeviceId,
           ownerIdentityKey: broker.ownerIdentityKey,
-          inviteExpiresAt: relay.inviteExpiresAt
+          // On the local clock, which demand is judged by; the relay may have had to correct it.
+          inviteExpiresAt: relay.inviteExpiresAt - now() + Date.now()
         }
       }
     })
