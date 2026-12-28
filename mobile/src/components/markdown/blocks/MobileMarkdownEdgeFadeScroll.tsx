@@ -86,7 +86,7 @@ export function MobileMarkdownTable({
       contentContainerStyle={styles.tableScroll}
       fadeColor={String(styles.tableFade.backgroundColor)}
     >
-      <MarkdownTableContext.Provider value={true}>{children}</MarkdownTableContext.Provider>
+      <MarkdownTableContext.Provider value>{children}</MarkdownTableContext.Provider>
     </MobileMarkdownEdgeFadeScroll>
   )
 }

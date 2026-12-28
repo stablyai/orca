@@ -15,7 +15,7 @@ const LAST_KNOWN_MAX_REPOS = 64
 
 type LastKnownRefs = { defaultBaseRef: string | null; refs: string[] }
 
-// A stopped distro refuses the picker's reads (E9); the refs it last answered stay listed meanwhile.
+// A stopped distro refuses the picker's reads; the refs it last answered stay listed meanwhile.
 const lastKnownRefsByRepo = new Map<string, LastKnownRefs>()
 
 function rememberRefs(key: string, patch: Partial<LastKnownRefs>): void {

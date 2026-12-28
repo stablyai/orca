@@ -1,6 +1,6 @@
-import { dispatchItemUid } from '../../../../../bots/bot-item-dispatch-facts'
-import type { BotItemsRemote } from '../../../../../bots/bot-items-ops'
-import { resolveItem } from '../../bots-items-write-support'
+import { dispatchItemUid } from '../../../../../bots/items/bot-item-dispatch-facts'
+import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
+import { resolveItem } from '../../bots/items/write-support'
 import { resolveWorkerLineage } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { parseWorkerTerminalPriorOwnerIds } from '../../../../orchestration/db/pane-key-match'
@@ -69,7 +69,7 @@ async function inspectWorkerLineageForItem(
       } else if (uid !== null) {
         elsewhere = true
       }
-      id = db.getDispatchContextById(id)?.follow_up_of_dispatch_id ?? null
+      id = db.dispatches.getDispatchContextById(id)?.follow_up_of_dispatch_id ?? null
     }
   }
   for (const start of starts) {
@@ -103,31 +103,29 @@ async function inspectWorkerLineageForItem(
   return { matched, elsewhere, unchecked }
 }
 
-/** Pre-step before follow-up planning: if a still-working local worker is already linked
- *  exclusively to `forItem`, drop `forItem` so planning and delivery stay synchronous. */
-export async function dropWorkingWorkerSameItem(args: {
+/** Pre-step before follow-up planning: whether a still-working local worker is already linked
+ *  exclusively to `forItem`, so it takes the mail in place. The worker may report during these reads,
+ *  so the caller keeps `forItem` for the follow-up it may then need. */
+export async function workingWorkerIsOnItem(args: {
   ctx: FollowUpContext
   db: OrchestrationDb
   addressedDispatchId: string
-  forItem: string | undefined
+  forItem: string
   planFollowUp: (dispatchId: string) => WorkerFollowUpPlan | undefined
-}): Promise<string | undefined> {
+}): Promise<boolean> {
   const { ctx, db, addressedDispatchId, forItem, planFollowUp } = args
-  if (forItem === undefined) {
-    return undefined
-  }
   const plan = planFollowUp(addressedDispatchId)
   if (plan?.kind === 'start') {
-    return forItem
+    return false
   }
   const targetId = plan?.dispatchId ?? addressedDispatchId
-  const target = db.getDispatchContextById(targetId)
+  const target = db.dispatches.getDispatchContextById(targetId)
   if (
     !target ||
     (target.status !== 'pending' && target.status !== 'dispatched') ||
-    db.getFederatedDispatch(targetId)
+    db.federatedDispatches.getFederatedDispatch(targetId)
   ) {
-    return forItem
+    return false
   }
   const store = await ctx.runtime.botItems.existingStore(false)
   const trimmed = forItem.trim()
@@ -149,11 +147,11 @@ export async function dropWorkingWorkerSameItem(args: {
       item.uid
     )
     if (matched && !elsewhere && !unchecked) {
-      return undefined
+      return true
     }
   }
   assertFollowUpForItem(forItem, false, true)
-  return undefined
+  return false
 }
 
 /** A worker on one item, by its start or a link to any of its steps, never takes another's: its
@@ -176,7 +174,9 @@ export async function assertSameItem(
   if (!elsewhere && !unchecked) {
     return
   }
-  const worker = db.getWorkerDispatch(plan.resource?.origin_dispatch_id ?? plan.latest.id)
+  const worker = db.workerDispatches.getWorkerDispatch(
+    plan.resource?.origin_dispatch_id ?? plan.latest.id
+  )
   const command = replacementWorkerCommand({
     item: item.number,
     workspaceId: plan.resource?.worktree_id ?? worker?.worktree_id,

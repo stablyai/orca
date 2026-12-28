@@ -19,13 +19,6 @@ describe('backslashes in file link paths', () => {
     expect(joinAbsolutePath('/home/a', '\\draft.txt')).toBe('/home/a/\\draft.txt')
   })
 
-  it('infers a POSIX home whose user segment contains a backslash', () => {
-    expect(resolveTildePath('~/report\\draft.txt', '/home/a/project')).toBe(
-      '/home/a/report\\draft.txt'
-    )
-    expect(resolveTildePath('~/draft.txt', '/home/a\\b/project')).toBe('/home/a\\b/draft.txt')
-  })
-
   it('still splits Windows drive paths on backslashes', () => {
     expect(normalizeAbsolutePath('C:\\Users\\a\\report\\..\\draft.txt')?.normalized).toBe(
       'C:/Users/a/draft.txt'

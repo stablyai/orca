@@ -11,7 +11,7 @@ import {
   botImportAnswer,
   type BotImportPlan,
   type BotImportPlanGroup
-} from '../../../../shared/bots/bot-import-cards'
+} from '../../../../shared/bots/create/bot-import-cards'
 import { NativeChatCardAvatar, NativeChatCardFrame } from './NativeChatCardFrame'
 import { NativeChatOfferActions, useNativeChatOffer } from './NativeChatOfferActions'
 

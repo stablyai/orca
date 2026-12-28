@@ -15,7 +15,7 @@ import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-p
 import type { UsageTodayTotals } from '../usage/provider-lifecycle/usage-provider-store-contract'
 import { splitUsageCacheFileViaWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
 import {
-  dailyRowsFrom,
+  dailyRowsOn,
   filterUsageDaily,
   filterUsageSessions
 } from '../usage/reporting/range-query/usage-scope-filters'
@@ -84,7 +84,7 @@ export class MuseUsageStore extends UsageProviderStoreLifecycle<
       return null
     }
     const day = formatLocalDay(new Date())
-    const tokens = dailyRowsFrom(this.state.dailyAggregates, day).reduce(
+    const tokens = dailyRowsOn(this.state.dailyAggregates, day).reduce(
       (sum, row) => sum + row.totalTokens,
       0
     )

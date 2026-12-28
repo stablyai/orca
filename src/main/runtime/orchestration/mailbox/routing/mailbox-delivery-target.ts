@@ -95,10 +95,12 @@ export class OrchestrationMailboxDeliveryTarget {
     const db = this.deps.getDb()
     const runId = handle.startsWith('run:') ? handle.slice('run:'.length) : ''
     const dispatchId = handle.startsWith('dispatch:') ? handle.slice('dispatch:'.length) : ''
-    const dispatch = dispatchId ? db?.getDispatchContextById?.(dispatchId) : undefined
+    const dispatch = dispatchId ? db?.dispatches.getDispatchContextById(dispatchId) : undefined
     const remote =
-      dispatchId && !dispatch ? db?.getRemoteDispatchAttachment?.(dispatchId) : undefined
-    const run = runId ? db?.getRun(runId) : undefined
+      dispatchId && !dispatch
+        ? db?.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
+        : undefined
+    const run = runId ? db?.runs.getRun(runId) : undefined
     // Runs bind their coordinator by pane; the stored handle is stale once that pane's PTY is replaced.
     return run
       ? { paneKey: run.coordinator_pane_key, ownerHandle: run.coordinator_handle }
@@ -106,6 +108,10 @@ export class OrchestrationMailboxDeliveryTarget {
           paneKey: dispatch?.assignee_pane_key ?? remote?.pane_key,
           ownerHandle: dispatch?.assignee_handle ?? remote?.terminal_handle
         }
+  }
+
+  isProbing(ptyId: string): boolean {
+    return this.probeDeferrals.has(ptyId)
   }
 
   /** Resolves once the terminal's running probe, if it can hold mail, has its verdict. */

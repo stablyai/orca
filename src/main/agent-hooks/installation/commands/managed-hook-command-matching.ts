@@ -178,8 +178,15 @@ export function withPreviousManagedAsync(
   matches: ManagedCommandPredicate
 ): HookCommandConfig {
   const async = definitions
-    .flatMap((definition) => (Array.isArray(definition.hooks) ? definition.hooks : []))
-    .find((prev) => typeof prev.async === 'boolean' && hookHasManagedCommand(prev, matches))?.async
+    .flatMap((definition) =>
+      isPlainRecord(definition) && Array.isArray(definition.hooks) ? definition.hooks : []
+    )
+    .find(
+      (prev) =>
+        isPlainRecord(prev) &&
+        typeof prev.async === 'boolean' &&
+        hookHasManagedCommand(prev, matches)
+    )?.async
   return async === undefined ? hook : { ...hook, async }
 }
 

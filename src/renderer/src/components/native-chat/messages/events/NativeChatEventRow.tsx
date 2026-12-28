@@ -12,6 +12,7 @@ import {
   useNativeChatMessageTimeLabel
 } from '../rows/NativeChatMessageTimestamp'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
+import { NativeChatExpandable } from '../disclosure/NativeChatExpandable'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import {
   NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS,
@@ -63,7 +64,7 @@ export function NativeChatEventIcon({
         >
           {badge === 'running' || badge === 'working' ? (
             staticWorkingBadge ? (
-              <span className="size-1.5 rounded-full bg-agent-working" />
+              <span className="size-1.5 rounded-full bg-agent-working-text" />
             ) : (
               <AgentWorkingSpinner size={7} />
             )
@@ -278,7 +279,7 @@ export function NativeChatEventRow({
   const hasRightSlot = (toggles && !chevronInline) || (!toggles && onOpen !== undefined)
   const hasAction = action !== undefined && action !== null && action !== false
   const hasOverlay = hasAction || hasTime
-  const inlineHoverTime = hasRightSlot && !hasAction && hasTime
+  const inlineHoverTime = (hasRightSlot || chevronInline) && !hasAction && hasTime
   return (
     <div className={className}>
       <div
@@ -356,24 +357,21 @@ export function NativeChatEventRow({
             className="ms-0 -ml-0.5 size-3.5"
           />
         ) : null}
-        {/* Hover-only action and timestamp overlay: takes 0px at rest and never shifts the right slot. */}
+        {/* Hover-only action and timestamp overlay: takes 0px at rest and never shifts row text or the right slot. */}
         {hasOverlay ? (
           <span
             className={cn(
-              'relative flex shrink-0 items-center gap-1.5 pl-2',
+              'relative ml-auto flex shrink-0 items-center gap-1.5 pl-2 can-hover:absolute can-hover:inset-y-0 can-hover:bg-chat-pane can-hover:before:pointer-events-none can-hover:before:absolute can-hover:before:inset-y-0 can-hover:before:right-full can-hover:before:w-4 can-hover:before:bg-linear-to-r can-hover:before:from-transparent can-hover:before:to-chat-pane can-hover:before:content-[""]',
+              hasRightSlot ? 'can-hover:right-7' : 'can-hover:right-1.5',
               inlineHoverTime
                 ? cn(
                     'pointer-events-none',
-                    !shown &&
-                      'can-hover:hidden can-hover:group-hover/event-row:flex can-hover:group-focus-within/event-row:flex'
+                    (chevronInline || !shown) &&
+                      `transition-opacity can-hover:opacity-0 group-hover/event-row:opacity-100 ${chevronInline ? 'group-has-[:focus-visible]/event-row:opacity-100' : 'group-focus-within/event-row:opacity-100'}`
                   )
-                : cn(
-                    'ml-auto can-hover:absolute can-hover:inset-y-0 can-hover:bg-chat-pane can-hover:before:pointer-events-none can-hover:before:absolute can-hover:before:inset-y-0 can-hover:before:right-full can-hover:before:w-4 can-hover:before:bg-linear-to-r can-hover:before:from-transparent can-hover:before:to-chat-pane can-hover:before:content-[""]',
-                    hasRightSlot ? 'can-hover:right-7' : 'can-hover:right-1.5',
-                    clickable
-                      ? cn('pointer-events-none', !shown && REVEAL_OPACITY)
-                      : !shown && NATIVE_CHAT_EVENT_ROW_REVEAL
-                  )
+                : clickable
+                  ? cn('pointer-events-none', !shown && REVEAL_OPACITY)
+                  : !shown && NATIVE_CHAT_EVENT_ROW_REVEAL
             )}
           >
             {action ? (
@@ -404,17 +402,19 @@ export function NativeChatEventRow({
           />
         ) : null}
       </div>
-      {toggles && shown ? (
-        <NativeChatEventDetails
-          id={detailsId}
-          clamp={clampDetails}
-          findActive={findActive}
-          rows={detailsAreRows}
-          flush={icon === undefined}
-          footer={detailsFooter}
-        >
-          {details}
-        </NativeChatEventDetails>
+      {toggles ? (
+        <NativeChatExpandable open={shown}>
+          <NativeChatEventDetails
+            id={detailsId}
+            clamp={clampDetails}
+            findActive={findActive}
+            rows={detailsAreRows}
+            flush={icon === undefined}
+            footer={detailsFooter}
+          >
+            {details}
+          </NativeChatEventDetails>
+        </NativeChatExpandable>
       ) : null}
     </div>
   )

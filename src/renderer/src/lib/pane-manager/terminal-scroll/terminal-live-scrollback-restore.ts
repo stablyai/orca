@@ -1,4 +1,4 @@
-import { guardParserHandler } from '@/components/terminal-pane/emulation/terminal-parser-handler-guard'
+import { guardParserHandler } from '@/lib/pane-manager/terminal-protocol/terminal-parser-handler-guard'
 import {
   isTerminalViewportAtBottom,
   readTerminalScrollBufferSnapshot

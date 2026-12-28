@@ -4,8 +4,8 @@ import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
-import { buildWorkspaceAttachmentEdits } from '../metadata/worktree-attachment-editing'
-import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
+import { buildWorkspaceAttachmentEdits } from '@/lib/workspace/references/worktree-attachment-editing'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import {
   getReadonlyWorkspaceAttachments,
   getWorkspaceAttachments,
@@ -15,14 +15,14 @@ import { toast } from 'sonner'
 
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { openLinkedUrlInWorkspaceBrowser } from './worktree-card-linked-url-open'
-import './WorktreeCardMeta'
 import { hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
 import { usePromptCacheCountdownStartedAt } from '../activity/CacheTimer'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
 import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
+import { useUnarchivedAgentRows } from '../../threads/unified/unarchived-agent-rows'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
-import { useWorktreeBot } from '@/components/bots/use-worktree-bot'
+import { useWorktreeBot } from '@/components/bots/workspaces/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
 
@@ -85,10 +85,9 @@ export function useWorktreeCardSecondaryDetails({
   )
   const metaComment = showComment ? hoverComment : null
   const showInlineAgentList = cardDetails.inlineAgents
-  const inlineAgentRows = useWorktreeAgentRows(
+  const inlineAgentRows = useUnarchivedAgentRows(
     worktree.id,
-    newCardStyle || showInlineAgentList,
-    worktree.hostId
+    useWorktreeAgentRows(worktree.id, newCardStyle || showInlineAgentList, worktree.hostId)
   )
   const canFoldInV2 =
     newCardStyleV2 &&
@@ -155,10 +154,12 @@ export function useWorktreeCardSecondaryDetails({
     },
     [hoverReview, openTaskPage, repo]
   )
-  const handleOpenIssueInBrowser = useCallback(
+  const openLinkedUrlInBrowser = useCallback(
     (url: string): void => void openLinkedUrlInWorkspaceBrowser(worktree.id, url),
     [worktree.id]
   )
+  const handleOpenIssueInBrowser = openLinkedUrlInBrowser
+  const handleOpenReviewInBrowser = openLinkedUrlInBrowser
   const hoverReviewProvider = hoverReview?.provider
   const canUnlinkReview =
     hoverReviewProvider === 'github' ||
@@ -273,6 +274,7 @@ export function useWorktreeCardSecondaryDetails({
     handleOpenIssueInBrowser,
     handleOpenReviewInOrca,
     canUnlinkReview,
+    handleOpenReviewInBrowser,
     hasExplicitLinkedReview,
     handleUnlinkReview,
     handleOpenLinearIssueInOrca,

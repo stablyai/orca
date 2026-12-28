@@ -1,8 +1,8 @@
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AcceptedRendererMobileSnapshot } from '../../construction/runtime-session-state-types'
 import { getMobileSessionSnapshotTabIdentityKeys } from '../../session-lifecycle/projection/mobile-session-tab-merge'
 import { buildRendererTitlePublisher } from './mobile-session-sync-tracker'
-import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '#shared/workspace-layout/layout-cache-oracle-diff'
 import type { MobileSessionSnapshotsByWorktree } from '../publication/mobile-session-snapshots-by-worktree'
 import { isMainLayoutCacheOracleEnabled } from '../../terminal/surface/layout-cache-oracle-gate'
 import { verifyNonMainSnapshotKeys } from '../../terminal/surface/graph-sync-cache-oracle'
@@ -36,59 +36,6 @@ export function buildAcceptedRendererMobileSnapshot(args: {
       ? { browserPageInventory: snapshot.browserPageInventory }
       : {}),
     ...(titlePublisher ? { titlePublisher } : {})
-  }
-}
-
-/** Retains unchanged renderer worktrees and queues resyncs for missing or stale accepted snapshots. */
-export function reconcileUnchangedRendererWorktrees(args: {
-  unchangedWorktreeIds: readonly string[] | undefined
-  mainWrites: (worktreeId: string) => boolean
-  snapshots: ReadonlyMap<string, RuntimeMobileSessionTabsSnapshot>
-  acceptedByWorktree: ReadonlyMap<string, AcceptedRendererMobileSnapshot>
-  removedByWorktree: ReadonlyMap<string, { rejectedPublication?: boolean }>
-  incomingWorktreeIds: ReadonlySet<string> | null
-  resyncWorktreeIds: Set<string>
-  markNext: (worktreeId: string, existsInStore: boolean) => void
-  isCurrent: (
-    existing: RuntimeMobileSessionTabsSnapshot | undefined,
-    accepted: AcceptedRendererMobileSnapshot | undefined
-  ) => boolean
-  deleteAccepted: (worktreeId: string) => void
-}): void {
-  const {
-    unchangedWorktreeIds,
-    mainWrites,
-    snapshots,
-    acceptedByWorktree,
-    removedByWorktree,
-    incomingWorktreeIds,
-    resyncWorktreeIds,
-    markNext,
-    isCurrent,
-    deleteAccepted
-  } = args
-  for (const worktreeId of unchangedWorktreeIds ?? []) {
-    if (mainWrites(worktreeId)) {
-      continue
-    }
-    const existing = snapshots.get(worktreeId)
-    const accepted = acceptedByWorktree.get(worktreeId)
-    if (existing) {
-      markNext(worktreeId, true)
-    }
-    // Do not request republish for fenced frames; every sync would request another equally fenced frame.
-    if (!existing && removedByWorktree.get(worktreeId)?.rejectedPublication) {
-      markNext(worktreeId, false)
-      continue
-    }
-    if (isCurrent(existing, accepted)) {
-      continue
-    }
-    if (!incomingWorktreeIds?.has(worktreeId)) {
-      resyncWorktreeIds.add(worktreeId)
-    }
-    // Clear accepted pairs before republish or the still-retained accept gate rejects its frame.
-    deleteAccepted(worktreeId)
   }
 }
 

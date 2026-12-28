@@ -17,6 +17,7 @@ import {
   type ClaudeBypassFacts
 } from './claude-full-access-refusal'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 function causeField(error: unknown, field: string): unknown {
   const cause: unknown = error instanceof Error ? error.cause : undefined
@@ -123,7 +124,7 @@ export class ClaudePermissionModeUnsettled extends Error {
     readonly accepted: PermissionMode,
     cause: unknown
   ) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    super(errorMessage(cause), { cause })
     this.name = 'ClaudePermissionModeUnsettled'
   }
 }

@@ -51,11 +51,27 @@ function scriptKind(fileName) {
   return /\.[cm]?[jt]sx$/.test(fileName) ? ts.ScriptKind.TSX : ts.ScriptKind.TS
 }
 
-export function parseModule(fileName, text) {
-  return ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, scriptKind(fileName))
+// Each scan passes the same file through several finders, so keep its source and compiled output.
+const recentModules = []
+
+function parseModule(fileName, text) {
+  const recent = recentModules.find((entry) => entry.fileName === fileName && entry.text === text)
+  if (recent) {
+    return recent.sourceFile
+  }
+  const sourceFile = ts.createSourceFile(
+    fileName,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKind(fileName)
+  )
+  recentModules.unshift({ fileName, text, sourceFile })
+  recentModules.length = Math.min(recentModules.length, 2)
+  return sourceFile
 }
 
-function isReactName(name) {
+export function isReactName(name) {
   return COMPONENT_NAME.test(name) || HOOK_NAME.test(name)
 }
 
@@ -99,7 +115,7 @@ function isFunctionNode(node) {
 }
 
 /** Module-scope components and hooks of a parsed module, with their inferred names. */
-export function listReactFunctions(sourceFile) {
+function listReactFunctions(sourceFile) {
   const found = []
   const visit = (node) => {
     if (isFunctionNode(node)) {
@@ -319,13 +335,6 @@ export function findMemoizedHookCalls(fileName, compiledCode) {
     .map(({ fn, name }) => ({ fn, hook: name }))
 }
 
-/** `getState()` calls the compiler placed inside a memo-cache guarded block: `{ fn }`. */
-export function findMemoizedStoreReads(fileName, compiledCode) {
-  return findMemoizedCalls(fileName, compiledCode)
-    .filter(({ kind }) => kind === 'store-read')
-    .map(({ fn }) => ({ fn }))
-}
-
 /** Source lines of render-time `getState()` calls in `fnName`; a useMemo/callback read is excluded. */
 export function renderStoreReadLines(fileName, text, fnName) {
   return renderCallLines(fileName, text, fnName, isStoreRead)
@@ -362,18 +371,6 @@ function renderCallLines(fileName, text, fnName, matches) {
   return [...lines].sort((a, b) => a - b)
 }
 
-// Reads of module-level state that changes without a React update; a cache keyed on props keeps the old value.
-export const LIVE_MODULE_READERS = [
-  // Both fold in providerRuntimeSessionGeneration (lib/provider-runtime-context.ts).
-  'getProviderRuntimeContextKey',
-  'getEnvironmentRuntimeContextKey',
-  // Both read the selection lifetime registry in structured-agent-session-selection-controller.ts.
-  'structuredSessionSelectionAuthority',
-  'structuredSessionSelectionController',
-  // Reads the module-level Slack state map outside useSyncExternalStore.
-  'readBotSlack'
-]
-
 function moduleFunctionName(node) {
   if (ts.isFunctionDeclaration(node) && node.name) {
     return node.name.text
@@ -387,14 +384,13 @@ function moduleFunctionName(node) {
     : null
 }
 
-/** Module-scope plain functions whose own body calls a live reader, so their result is live too. */
-export function findLiveReadWrappers(fileName, text, readers) {
-  if (![...readers].some((reader) => text.includes(reader))) {
+/** Module-scope plain functions and the names their own bodies call: `[name, callees]`. */
+export function findPlainFunctionCalls(fileName, text) {
+  if (!/\bfunction\b|=>/.test(text)) {
     return []
   }
-  const sourceFile = parseModule(fileName, text)
-  const wrappers = []
-  for (const statement of sourceFile.statements) {
+  const found = []
+  for (const statement of parseModule(fileName, text).statements) {
     const candidates = ts.isFunctionDeclaration(statement)
       ? [statement]
       : ts.isVariableStatement(statement)
@@ -404,27 +400,27 @@ export function findLiveReadWrappers(fileName, text, readers) {
         : []
     for (const fn of candidates) {
       const name = moduleFunctionName(fn)
-      if (!name || isReactName(name) || readers.has(name)) {
+      if (!name || isReactName(name)) {
         continue
       }
-      let calls = false
+      const callees = new Set()
       const visit = (node) => {
-        if (calls || (node !== fn && isFunctionNode(node))) {
+        if (node !== fn && isFunctionNode(node)) {
           return
         }
-        if (ts.isCallExpression(node) && readers.has(calleeName(node.expression) ?? '')) {
-          calls = true
-          return
+        const callee = ts.isCallExpression(node) ? calleeName(node.expression) : null
+        if (callee && !isReactName(callee)) {
+          callees.add(callee)
         }
         ts.forEachChild(node, visit)
       }
       visit(fn)
-      if (calls) {
-        wrappers.push(name)
+      if (callees.size > 0) {
+        found.push([name, [...callees]])
       }
     }
   }
-  return wrappers
+  return found
 }
 
 /** Source lines of `hook` calls in `fnName` that sit inside a larger expression. */
@@ -451,11 +447,6 @@ export function hookCallLines(fileName, text, fnName, hook) {
   return lines.size > 0 ? [...lines].sort((a, b) => a - b) : ['?']
 }
 
-// A TanStack virtualizer is one object mutated in place, so a cache keyed on it never refreshes.
-export const VIRTUALIZER_HOOKS = new Map([
-  ['useVirtualizer', 'direct'],
-  ['useWindowVirtualizer', 'direct']
-])
 const VIRTUALIZER_NAME = /^\w*[vV]irtualizer$/
 const VIRTUALIZER_TYPE = /\bVirtualizer\s*</
 // Bound methods: passing one (e.g. as a row ref) reads no virtualizer state.
@@ -469,7 +460,7 @@ function virtualizerHookShape(expression, hooks) {
 }
 
 /** Hooks returning a virtualizer (`direct`) or an object with a `virtualizer` (`property`). */
-export function findVirtualizerWrappers(fileName, text, hooks = VIRTUALIZER_HOOKS) {
+export function findVirtualizerWrappers(fileName, text, hooks) {
   if (![...hooks.keys()].some((hook) => text.includes(hook))) {
     return []
   }
@@ -541,12 +532,7 @@ function virtualizerTypedNames(fileName, text) {
 }
 
 /** Cache blocks keyed on a virtualizer that read it or pass it as a JSX prop: `{ fn, text }`. */
-export function findVirtualizerMemoFlows(
-  fileName,
-  sourceText,
-  compiledCode,
-  hooks = VIRTUALIZER_HOOKS
-) {
+export function findVirtualizerMemoFlows(fileName, sourceText, compiledCode, hooks) {
   if (
     !compiledCode.includes('compiler-runtime') ||
     !(

@@ -303,10 +303,13 @@ export async function syncSidecarTabMetadata(
     return rewritten
   }
   const source = isPlainRecord(rewritten.tab) ? rewritten.tab : rewritten
-  if (targetPage && tabs.updateMetadata(targetPage.publicPageId, sidecarTabMetaPatch(source))) {
-    if (canStream && targetPage.worktreeId) {
-      host.notifyHeadlessBrowserSessionTabsChanged?.(targetPage.worktreeId)
-    }
+  if (
+    targetPage &&
+    tabs.updateMetadata(targetPage.publicPageId, sidecarTabMetaPatch(source)) &&
+    canStream &&
+    targetPage.worktreeId
+  ) {
+    host.notifyHeadlessBrowserSessionTabsChanged?.(targetPage.worktreeId)
   }
   return stripWithheldActionEffectsPage(rewritten, {
     browserPageId: targetPage?.publicPageId,

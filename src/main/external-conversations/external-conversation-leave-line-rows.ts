@@ -1,7 +1,7 @@
 // How a "Left this thread" line is named where it is sent, and whether one still waiting is true.
 import { createHash } from 'node:crypto'
-import type { JournalConnectorReplyKey } from '../../shared/agent-session/journal/journal-connector-reply'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { JournalConnectorReplyKey } from '#shared/agent-session/journal/journal-connector-reply'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { readThreadMute } from './external-conversation-link-writes'
 import type { ExternalConversationLinkStore } from './external-conversation-links'
 import { isLocalLeaveLineDeliveryId, localLeaveLineDeliveryId } from './local-connector-replies'

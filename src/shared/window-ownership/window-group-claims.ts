@@ -63,7 +63,7 @@ export function ownerOfGroup(
 }
 
 /** A group closes when its last tab does, so a group that exists is live; an empty one is a new split
- * (`createEmptyGroup`, S7) that must stay in its window until its first tab. */
+ * (`createEmptyGroup`) that must stay in its window until its first tab. */
 function liveGroup(
   layoutGroups: LayoutGroupsByWorkspace,
   workspace: WorkspaceIdentity,
@@ -72,7 +72,7 @@ function liveGroup(
   return layoutGroups.get(workspace)?.has(groupId) ?? true
 }
 
-/** Pure: each group claim's window, skipping claims whose group is gone from a read layout (S5). */
+/** Pure: each group claim's window, skipping claims whose group is gone from a read layout. */
 export function desiredGroupOwners(
   windowClaims: readonly WindowClaims[],
   layoutGroups: LayoutGroupsByWorkspace
@@ -163,7 +163,7 @@ export function workspaceShareOf(
     layoutGroupIds.filter((groupId) => ownerOfGroup(owners, workspace, groupId) === windowKey)
   )
   if (owner === windowKey) {
-    // With no layout read yet, reserved claims still keep their groups out of the owner's share (§8).
+    // With no layout read yet, reserved claims still keep their groups out of the owner's share.
     return layoutGroupIds.length > 0 && groupIds.size === layoutGroupIds.length
       ? { kind: 'all' }
       : { kind: 'groups', groupIds }
@@ -171,7 +171,7 @@ export function workspaceShareOf(
   return groupIds.size ? { kind: 'groups', groupIds } : { kind: 'none' }
 }
 
-/** Drop group claims whose group is gone from a read layout (S5); a tab window left with none closes. */
+/** Drop group claims whose group is gone from a read layout; a tab window left with none closes. */
 export function pruneGroupClaimsForLayouts(
   windows: readonly WindowClaims[],
   layoutGroups: LayoutGroupsByWorkspace
@@ -184,7 +184,7 @@ export function pruneGroupClaimsForLayouts(
   )
 }
 
-/** S7: a group split beside a claimed group joins that claim's window. */
+/** A group split beside a claimed group joins that claim's window. */
 export function joinAnchorGroupClaim(
   windows: readonly WindowClaims[],
   anchor: {

@@ -1,13 +1,14 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   readZcodeV2PlanCredential,
   localZcodeCredentialHost,
   type ZcodeCredentialHost
 } from '../../../zcode/zcode-v2-plan-credentials'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { asPlainRecord } from '../../../../shared/validation/plain-record'
 
 const SUPPORTED_HOSTS = new Set(['api.z.ai', 'open.bigmodel.cn', 'dev.bigmodel.cn'])
 const CREDENTIAL_IDENTITY_KEY = randomBytes(32)
@@ -23,12 +24,8 @@ export type ZcodeUsageCredentialRead =
   | { status: 'error'; reason?: 'os-keychain' }
   | { status: 'ok'; credentials: ZcodeUsageCredentials; source: string }
 
-function readRecord(value: unknown): Record<string, unknown> | null {
-  return isPlainRecord(value) ? value : null
-}
-
 function readMainProvider(model: unknown): string | null {
-  const name = typeof model === 'string' ? model : readRecord(model)?.main
+  const name = typeof model === 'string' ? model : asPlainRecord(model)?.main
   if (typeof name !== 'string') {
     return null
   }
@@ -38,7 +35,7 @@ function readMainProvider(model: unknown): string | null {
 function readCredentials(configPath: string): ZcodeUsageCredentials | null {
   let config: Record<string, unknown> | null
   try {
-    config = readRecord(JSON.parse(readFileSync(configPath, 'utf8')))
+    config = asPlainRecord(JSON.parse(withoutByteOrderMark(readFileSync(configPath, 'utf8'))))
   } catch {
     return null
   }
@@ -51,7 +48,9 @@ function readCredentials(configPath: string): ZcodeUsageCredentials | null {
   if (!mainProvider) {
     return null
   }
-  const options = readRecord(readRecord(readRecord(config.provider)?.[mainProvider])?.options)
+  const options = asPlainRecord(
+    asPlainRecord(asPlainRecord(config.provider)?.[mainProvider])?.options
+  )
   const apiKey = options?.apiKey
   const baseURL = options?.baseURL
   if (

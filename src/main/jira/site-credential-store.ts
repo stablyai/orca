@@ -4,7 +4,6 @@ import {
   replaceCredentialMetadataFile
 } from '../credentials/credential-file-io'
 import { mkdir, readFile, unlink } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { writeEncryptedCredential } from '../credentials/integration-credential-file'
 import { readCredentialFileProtection } from '../credentials/credential-file-protection'
@@ -14,6 +13,7 @@ import { createIntegrationStateFileCache } from '../credentials/integration-stat
 import { isJiraGatewayBaseUrl } from './gateway-base-url'
 import { resolveJiraAuthType } from './site-identity'
 import { createIntegrationTokenFileCache } from '../credentials/integration-token-file-cache'
+import { ensureOrcaUserDir, orcaUserDir } from '../credentials/orca-user-directory'
 
 export type JiraSiteFile = {
   version: 1
@@ -32,27 +32,16 @@ export async function getCredentialError(siteId: string): Promise<string | undef
   return tokenFileCache.error(siteId)
 }
 
-function getOrcaDir(): string {
-  return join(homedir(), '.orca')
-}
-
 function getSiteFilePath(): string {
-  return join(getOrcaDir(), 'jira-sites.json')
+  return join(orcaUserDir(), 'jira-sites.json')
 }
 
 export function getTokenDir(): string {
-  return join(getOrcaDir(), 'jira-tokens')
+  return join(orcaUserDir(), 'jira-tokens')
 }
 
 function getTokenPath(siteId: string): string {
   return join(getTokenDir(), `${Buffer.from(siteId).toString('base64url')}.enc`)
-}
-
-async function ensureOrcaDir(): Promise<void> {
-  const dir = getOrcaDir()
-  if (!(await credentialFileExists(dir))) {
-    await mkdir(dir, { recursive: true })
-  }
 }
 
 async function ensureTokenDir(): Promise<void> {
@@ -171,7 +160,7 @@ async function selectableSiteFile(file: JiraSiteFile): Promise<JiraSiteFile> {
 
 export async function writeSiteFile(file: JiraSiteFile): Promise<void> {
   return inCredentialFileOrder(getSiteFilePath(), async () => {
-    await ensureOrcaDir()
+    await ensureOrcaUserDir()
     const next = await selectableSiteFile(file)
     await replaceCredentialMetadataFile(getSiteFilePath(), JSON.stringify(next, null, 2))
     siteFileCache.invalidate()
@@ -191,7 +180,7 @@ export async function getSiteTokenProtection(
 
 export async function saveToken(siteId: string, apiToken: string): Promise<void> {
   return inCredentialFileOrder(`${getTokenPath(siteId)}.mutation`, async () => {
-    await ensureOrcaDir()
+    await ensureOrcaUserDir()
     await ensureTokenDir()
     await writeEncryptedCredential('Jira', getTokenPath(siteId), apiToken)
     // The next action reads the actual file, including any overlapping writer's replacement.

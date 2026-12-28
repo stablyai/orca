@@ -1,9 +1,7 @@
 import { useRef, useCallback, useLayoutEffect, useState } from 'react'
 import { useBottomDrawerFollowUp } from '../../components/bottom-drawer/use-bottom-drawer-follow-up'
 import type { RouteAndItemStateModel } from '../screen-state/use-mobile-tasks-route-and-item-state'
-import type { WorkspaceSshRecord } from '../../new-workspace/creation/workspace-ssh-gate'
-import { useProjectRowCommentDraft, useTaskCommentDraft } from '../item-detail/task-draft-rows'
-import type { BaseRefSearchResult } from '../../../../src/shared/repository/repo-types'
+import { useTaskCommentDraft } from '../item-detail/task-draft-rows'
 import type {
   GitHubProjectPartialFailure,
   GitHubProjectSettings,
@@ -12,11 +10,8 @@ import type {
 } from './github-project-reference'
 import type { GitHubProjectIdentity as GitHubProjectRef } from '../../../../src/shared/github/projects/project-identity'
 import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
-import type { SparsePreset } from '../../../../src/shared/worktree/create-types'
-import type { WorkspaceAgentChoice } from '../../new-workspace/creation/workspace-agent-selection'
 import type {
   DetailPayload,
-  GitHubAssignableUser,
   GitHubDetailPayload,
   LinearState
 } from '../mobile-tasks-provider-detail-types'
@@ -25,70 +20,17 @@ import {
   type ProjectSortOverride
 } from '../task-list/mobile-tasks-options'
 import type {
-  GitHubIssueType,
   GitHubProjectRow,
   GitHubProjectTable,
   RuntimeTaskSettings
 } from '../mobile-tasks-view-state-types'
-import type {
-  OrcaYamlTrustPrompt,
-  ProjectRepoNotInOrcaPrompt,
-  SetupPrompt,
-  TaskItem,
-  WorkspaceCreateDraft,
-  WorkspaceSparseDraft
-} from '../mobile-tasks-project-workspace-types'
+import type { ProjectRepoNotInOrcaPrompt, TaskItem } from '../mobile-tasks-project-workspace-types'
 
 export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateModel) {
-  // Jira/Linear issues have no repo; ask for a target instead of choosing the first.
-  const [workspaceRepoPickerItem, setWorkspaceRepoPickerItem] = useState<Extract<
-    TaskItem,
-    { provider: 'linear' | 'jira' }
-  > | null>(null)
-  const [workspaceCreateDraft, setWorkspaceCreateDraft] = useState<WorkspaceCreateDraft | null>(
-    null
-  )
-  const [workspaceNameDraft, setWorkspaceNameDraft] = useState('')
-  const [workspaceLastAutoName, setWorkspaceLastAutoName] = useState('')
-  const [workspaceBranchAutoName, setWorkspaceBranchAutoName] = useState('')
-  const [workspaceBranchNameOverride, setWorkspaceBranchNameOverride] = useState<
-    string | undefined
-  >(undefined)
-  const [workspaceBaseBranch, setWorkspaceBaseBranch] = useState<BaseRefSearchResult | null>(null)
-  const [workspaceBaseBranchQuery, setWorkspaceBaseBranchQuery] = useState('')
-  const [workspaceBaseBranchResults, setWorkspaceBaseBranchResults] = useState<
-    BaseRefSearchResult[]
-  >([])
-  const [workspaceBaseBranchLoading, setWorkspaceBaseBranchLoading] = useState(false)
-  const [workspaceBaseBranchError, setWorkspaceBaseBranchError] = useState('')
-  const [workspaceSparsePresets, setWorkspaceSparsePresets] = useState<SparsePreset[]>([])
-  const [workspaceSparsePresetsLoading, setWorkspaceSparsePresetsLoading] = useState(false)
-  const [workspaceSparsePresetsLoaded, setWorkspaceSparsePresetsLoaded] = useState(false)
-  const [_workspaceSparsePresetsError, setWorkspaceSparsePresetsError] = useState('')
-  const [workspaceSparseReloadKey, setWorkspaceSparseReloadKey] = useState(0)
-  const [workspaceSparsePresetId, setWorkspaceSparsePresetId] = useState<string | null>(null)
-  const [workspaceSparseDraft, setWorkspaceSparseDraft] = useState<WorkspaceSparseDraft | null>(
-    null
-  )
-  const [workspaceSparseSaving, setWorkspaceSparseSaving] = useState(false)
-  const [workspaceAgent, setWorkspaceAgent] = useState<WorkspaceAgentChoice | null>(null)
-  const [workspaceAgentOverridden, setWorkspaceAgentOverridden] = useState(false)
-  const [workspaceDetectedAgentIds, setWorkspaceDetectedAgentIds] = useState<Set<string> | null>(
-    null
-  )
-  const [workspaceSshState, setWorkspaceSshState] = useState<WorkspaceSshRecord | null>(null)
-  const [workspaceSshConnecting, setWorkspaceSshConnecting] = useState(false)
-  const [showWorkspaceAgentPicker, setShowWorkspaceAgentPicker] = useState(false)
-  const [showWorkspaceCreateRepoPicker, setShowWorkspaceCreateRepoPicker] = useState(false)
-  const [showWorkspaceAdvanced, setShowWorkspaceAdvanced] = useState(false)
-  const [showWorkspaceBaseBranchPicker, setShowWorkspaceBaseBranchPicker] = useState(false)
-  const [showWorkspaceSparsePicker, setShowWorkspaceSparsePicker] = useState(false)
   const [linearStatusPickerItem, setLinearStatusPickerItem] = useState<Extract<
     TaskItem,
     { provider: 'linear' }
   > | null>(null)
-  const [setupPrompt, setSetupPrompt] = useState<SetupPrompt | null>(null)
-  const [creatingKey, setCreatingKey] = useState<string | null>(null)
   const { mutatingStatus, tryBeginMutation } = useMobileTasksMutation()
   const [linearStates, setLinearStates] = useState<LinearState[]>([])
   const [linearStatesLoading, setLinearStatesLoading] = useState(false)
@@ -100,7 +42,6 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
   const [taskStateHydrated, setTaskStateHydrated] = useState(false)
   const [runtimeTaskSettings, setRuntimeTaskSettings] = useState<RuntimeTaskSettings>({})
   const [trustedOrcaHooks, setTrustedOrcaHooks] = useState<PersistedTrustedOrcaHooks>({})
-  const [orcaYamlTrustPrompt, setOrcaYamlTrustPrompt] = useState<OrcaYamlTrustPrompt | null>(null)
   const [githubProjectSettings, setGithubProjectSettings] = useState<GitHubProjectSettings>(
     EMPTY_GITHUB_PROJECT_SETTINGS
   )
@@ -140,23 +81,6 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
   const [projectRowDetailLoading, setProjectRowDetailLoading] = useState(false)
   const [projectRowDetailError, setProjectRowDetailError] = useState('')
   const [projectRowDetailRefreshSeq, setProjectRowDetailRefreshSeq] = useState(0)
-  const [projectTitleDraft, setProjectTitleDraft] = useState('')
-  const [projectBodyDraft, setProjectBodyDraft] = useState('')
-  const [projectCommentDraft, setProjectCommentDraft] = useProjectRowCommentDraft(projectRowItem)
-  const [projectEditingCommentId, setProjectEditingCommentId] = useState<string | null>(null)
-  const [projectEditingCommentDraft, setProjectEditingCommentDraft] = useState('')
-  const [projectReviewersDraft, setProjectReviewersDraft] = useState('')
-  const [projectFieldDrafts, setProjectFieldDrafts] = useState<Record<string, string>>({})
-  const [projectAvailableLabels, setProjectAvailableLabels] = useState<string[]>([])
-  const [projectLabelsLoading, setProjectLabelsLoading] = useState(false)
-  const [projectLabelsError, setProjectLabelsError] = useState('')
-  const [projectAssignableUsers, setProjectAssignableUsers] = useState<GitHubAssignableUser[]>([])
-  const [projectAssignableUsersLoading, setProjectAssignableUsersLoading] = useState(false)
-  const [projectAssignableUsersError, setProjectAssignableUsersError] = useState('')
-  const [projectIssueTypes, setProjectIssueTypes] = useState<GitHubIssueType[]>([])
-  const [projectIssueTypesLoading, setProjectIssueTypesLoading] = useState(false)
-  const [projectIssueTypesError, setProjectIssueTypesError] = useState('')
-  const [projectMutating, setProjectMutating] = useState(false)
   const [projectRepoNotInOrca, setProjectRepoNotInOrca] =
     useState<ProjectRepoNotInOrcaPrompt | null>(null)
   const openProjectRowId = useRef<string | null>(null)
@@ -199,78 +123,12 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
     [isProjectRowOpen]
   )
   const projectRowHandoff = useBottomDrawerFollowUp(() => setProjectRowItem(null))
-  const repoPickerHandoff = useBottomDrawerFollowUp(() => setWorkspaceRepoPickerItem(null))
 
   return {
     ...model,
     projectRowHandoff,
-    repoPickerHandoff,
-    workspaceRepoPickerItem,
-    setWorkspaceRepoPickerItem,
-    workspaceCreateDraft,
-    setWorkspaceCreateDraft,
-    workspaceNameDraft,
-    setWorkspaceNameDraft,
-    workspaceLastAutoName,
-    setWorkspaceLastAutoName,
-    workspaceBranchAutoName,
-    setWorkspaceBranchAutoName,
-    workspaceBranchNameOverride,
-    setWorkspaceBranchNameOverride,
-    workspaceBaseBranch,
-    setWorkspaceBaseBranch,
-    workspaceBaseBranchQuery,
-    setWorkspaceBaseBranchQuery,
-    workspaceBaseBranchResults,
-    setWorkspaceBaseBranchResults,
-    workspaceBaseBranchLoading,
-    setWorkspaceBaseBranchLoading,
-    workspaceBaseBranchError,
-    setWorkspaceBaseBranchError,
-    workspaceSparsePresets,
-    setWorkspaceSparsePresets,
-    workspaceSparsePresetsLoading,
-    setWorkspaceSparsePresetsLoading,
-    workspaceSparsePresetsLoaded,
-    setWorkspaceSparsePresetsLoaded,
-    _workspaceSparsePresetsError,
-    setWorkspaceSparsePresetsError,
-    workspaceSparseReloadKey,
-    setWorkspaceSparseReloadKey,
-    workspaceSparsePresetId,
-    setWorkspaceSparsePresetId,
-    workspaceSparseDraft,
-    setWorkspaceSparseDraft,
-    workspaceSparseSaving,
-    setWorkspaceSparseSaving,
-    workspaceAgent,
-    setWorkspaceAgent,
-    workspaceAgentOverridden,
-    setWorkspaceAgentOverridden,
-    workspaceDetectedAgentIds,
-    setWorkspaceDetectedAgentIds,
-    workspaceSshState,
-    setWorkspaceSshState,
-    workspaceSshConnecting,
-    setWorkspaceSshConnecting,
-    showWorkspaceAgentPicker,
-    setShowWorkspaceAgentPicker,
-    showWorkspaceCreateRepoPicker,
-    setShowWorkspaceCreateRepoPicker,
-    showWorkspaceAdvanced,
-    setShowWorkspaceAdvanced,
-    showWorkspaceBaseBranchPicker,
-    setShowWorkspaceBaseBranchPicker,
-    showWorkspaceSparsePicker,
-    setShowWorkspaceSparsePicker,
     linearStatusPickerItem,
     setLinearStatusPickerItem,
-    setupPrompt,
-    setSetupPrompt,
-    // A created workspace's review, including its approved run, keeps its item busy until it settles.
-    creatingKey:
-      creatingKey ?? (orcaYamlTrustPrompt?.created ? orcaYamlTrustPrompt.item.key : null),
-    setCreatingKey,
     mutatingStatus,
     tryBeginMutation,
     linearStates,
@@ -289,8 +147,6 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
     setRuntimeTaskSettings,
     trustedOrcaHooks,
     setTrustedOrcaHooks,
-    orcaYamlTrustPrompt,
-    setOrcaYamlTrustPrompt,
     githubProjectSettings,
     setGithubProjectSettings,
     githubProjects,
@@ -342,40 +198,6 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
     setProjectRowDetailError,
     projectRowDetailRefreshSeq,
     setProjectRowDetailRefreshSeq,
-    projectTitleDraft,
-    setProjectTitleDraft,
-    projectBodyDraft,
-    setProjectBodyDraft,
-    projectCommentDraft,
-    setProjectCommentDraft,
-    projectEditingCommentId,
-    setProjectEditingCommentId,
-    projectEditingCommentDraft,
-    setProjectEditingCommentDraft,
-    projectReviewersDraft,
-    setProjectReviewersDraft,
-    projectFieldDrafts,
-    setProjectFieldDrafts,
-    projectAvailableLabels,
-    setProjectAvailableLabels,
-    projectLabelsLoading,
-    setProjectLabelsLoading,
-    projectLabelsError,
-    setProjectLabelsError,
-    projectAssignableUsers,
-    setProjectAssignableUsers,
-    projectAssignableUsersLoading,
-    setProjectAssignableUsersLoading,
-    projectAssignableUsersError,
-    setProjectAssignableUsersError,
-    projectIssueTypes,
-    setProjectIssueTypes,
-    projectIssueTypesLoading,
-    setProjectIssueTypesLoading,
-    projectIssueTypesError,
-    setProjectIssueTypesError,
-    projectMutating,
-    setProjectMutating,
     projectRepoNotInOrca,
     setProjectRepoNotInOrca
   }

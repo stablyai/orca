@@ -47,7 +47,6 @@ jobs:
           filter: blob:none
           sparse-checkout: |
             docs/site
-            config/patches
           persist-credentials: false
 
       - name: Setup pnpm

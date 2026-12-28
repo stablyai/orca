@@ -1,3 +1,8 @@
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
+
 export const coldCases = [
   ['no file', 'ordinary'],
   ['cold empty', 'ordinary'],
@@ -24,7 +29,9 @@ export const restartCases = [
   ['reassignment', 'untouched'],
   ['failed create', 'failed'],
   ['success', 'continued'],
+  ['new input', 'held'],
   ['codex', 'continued'],
+  ['codex input before retry', 'continued'],
   ['deadline before stop', 'untouched'],
   ['deadline during stop', 'continued'],
   ['deadline after stop', 'continued'],
@@ -47,3 +54,69 @@ export const restartCases = [
   ['reused id', 'failed'],
   ['account changed during spawn', 'failed']
 ] as const
+
+export type PaneRestartOptions = {
+  provider: 'claude' | 'codex' | 'antigravity'
+  order?: readonly string[]
+  host?: string | null
+  paneCount?: number
+  accounts?: readonly string[]
+  models?: readonly string[]
+  resets?: readonly number[]
+  noReset?: boolean
+  room?: boolean
+  spent?: readonly string[]
+  extraCd?: Record<string, number>
+  launchEnv?: NodeJS.ProcessEnv
+  resumes?: boolean
+  cannotFollow?: boolean
+  onSelect?: () => Promise<void> | void
+  onSwitchStart?: () => Promise<void> | void
+  onMoveCheck?: () => Promise<void> | void
+  delivery?: ReturnType<typeof delayedDelivery>
+}
+
+export function delayedDelivery() {
+  return { started: Promise.withResolvers<void>(), accepted: Promise.withResolvers<boolean>() }
+}
+
+export function paneRestartMover(
+  isEnabled: () => boolean,
+  panes: AutomaticSwitchTerminalPane[],
+  rows: Map<string, AgentStatusIpcPayload>,
+  delivery?: ReturnType<typeof delayedDelivery>
+) {
+  return new AutomaticPaneMover({
+    isSwitchingEnabled: isEnabled,
+    continuesAfterUsageLimit: () => true,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => null,
+    restartAgentPaneInPlace: async (ptyId, session, stillCurrent, beforeStop) => {
+      const i = panes.findIndex((p) => p.pty.ptyId === ptyId)
+      if (!(await stillCurrent()) || !beforeStop(panes[i]!.pty)) {
+        return { ok: false, reason: 'busy' }
+      }
+      const nextId = `${ptyId}-next`
+      panes[i] = { ...panes[i]!, pty: { ...panes[i]!.pty, ptyId: nextId } }
+      const followupAccepted = Promise.resolve().then(async () => {
+        await session.followupBeforePaste?.(nextId)
+        const row = rows.get(panes[i]!.paneKey)!
+        row.stateStartedAt++
+        delivery?.started.resolve()
+        return delivery?.accepted.promise ?? true
+      })
+      return { ok: true, ptyId: nextId, followupAccepted }
+    }
+  })
+}
+
+export const activePatch = (p: 'claude' | 'codex', id: string): Partial<GlobalSettings> =>
+  p === 'claude'
+    ? {
+        activeClaudeManagedAccountId: id,
+        activeClaudeManagedAccountIdsByRuntime: { host: id, wsl: {} }
+      }
+    : {
+        activeCodexManagedAccountId: id,
+        activeCodexManagedAccountIdsByRuntime: { host: id, wsl: {} }
+      }

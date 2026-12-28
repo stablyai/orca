@@ -1,8 +1,8 @@
 import { open } from 'node:fs/promises'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
-import { extractString } from '../../../../shared/text/trimmed-string'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { extractString } from '#shared/text/trimmed-string'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { readCodexRolloutBytes } from '../../../native-chat/transcript-history/codex/codex-rollout-history-stream'
 import { splitTranscriptStreamLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 

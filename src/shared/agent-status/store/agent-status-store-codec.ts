@@ -27,25 +27,11 @@ import {
 } from './agent-status-store-parent'
 import { parseAgentStatusSubject } from '../contracts/agent-status-subject'
 import { isPlainRecord } from '../../validation/plain-record'
+import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 
 const MAX_EPOCH_LENGTH = 256
 const MAX_TOMBSTONE_KEY_LENGTH = 32_768
-
-function hasOnlyKeys(
-  record: Record<string, unknown>,
-  required: readonly string[],
-  optional: readonly string[] = []
-): boolean {
-  const keys = Object.keys(record)
-  return (
-    required.every((key) => Object.hasOwn(record, key)) &&
-    keys.every((key) => required.includes(key) || optional.includes(key))
-  )
-}
-
-function isRevision(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}
 
 export function isAgentStatusStoreEpoch(value: unknown): value is string {
   return isBoundedString(value, MAX_EPOCH_LENGTH)
@@ -68,7 +54,7 @@ export function parseAgentStatusTombstoneInput(value: unknown): AgentStatusTombs
 }
 
 export function parseAgentStatusTombstoneRecord(value: unknown): AgentStatusTombstoneRecord | null {
-  if (!isPlainRecord(value) || !isRevision(value.revision)) {
+  if (!isPlainRecord(value) || !isNonNegativeSafeInteger(value.revision)) {
     return null
   }
   const input = { ...value }
@@ -188,7 +174,7 @@ export function parseAgentStatusStoreSnapshot(value: unknown): AgentStatusStoreS
     !hasOnlyKeys(value, keys) ||
     value.version !== AGENT_STATUS_STORE_SNAPSHOT_VERSION ||
     !isAgentStatusStoreEpoch(value.epoch) ||
-    !isRevision(value.revision)
+    !isNonNegativeSafeInteger(value.revision)
   ) {
     return null
   }

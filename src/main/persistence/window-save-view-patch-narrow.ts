@@ -1,21 +1,22 @@
 // Narrows large WindowViewRecords for windowViewPatchForMain while preserving exact `unkept` entries
 // against the cached Loader output (catching normalized/dropped entries and absent keys).
 
-import { editorFileKey } from '../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { editorFileKey } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import {
   presentViewRecordMaps,
   unkeptViewRecordEntries,
   type WindowViewRecord,
   type WindowViewRecordMapName
-} from '../../shared/workspace-layout/persistence/window-view-record'
-import type { LoadedWorkspaceLayoutRead } from '../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { MAX_SLICED_WORKSPACES } from '../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
-import { collectLayoutLeafIdsInOrder } from '../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { WorkspaceLayout } from '../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/persistence/window-view-record'
+import { EDITOR_DRAFT_FIELDS } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { MAX_SLICED_WORKSPACES } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import { narrowWindowViewRecordFromLoaded } from './window-save-view-narrow'
 
 export type NarrowedPatchWindowViewRecord = {
@@ -107,10 +108,12 @@ function collectUnkeptMapsForUnchangedWorkspace(
     }
   }
 
-  if (record.lastFocusedAt && Object.hasOwn(record.lastFocusedAt, key)) {
-    if (isMissingOrHasUnknownKey(record.lastFocusedAt[key], placedTabIds!)) {
-      markUnkeptKey(unkeptKeysByMap, 'lastFocusedAt', key)
-    }
+  if (
+    record.lastFocusedAt &&
+    Object.hasOwn(record.lastFocusedAt, key) &&
+    isMissingOrHasUnknownKey(record.lastFocusedAt[key], placedTabIds!)
+  ) {
+    markUnkeptKey(unkeptKeysByMap, 'lastFocusedAt', key)
   }
 
   if (record.editorDrafts && Object.hasOwn(record.editorDrafts, key)) {
@@ -118,9 +121,8 @@ function collectUnkeptMapsForUnchangedWorkspace(
     const fileKeys = new Set((workspace.editorFiles ?? []).map((file) => editorFileKey(file)))
     if (
       isMissingOrHasUnknownKey(sent, fileKeys) ||
-      Object.values(sent!).some(
-        (draft) =>
-          draft.dirtyDraftContent === undefined && draft.lastKnownDiskSignature === undefined
+      Object.values(sent!).some((draft) =>
+        EDITOR_DRAFT_FIELDS.every((field) => draft[field] === undefined)
       )
     ) {
       markUnkeptKey(unkeptKeysByMap, 'editorDrafts', key)

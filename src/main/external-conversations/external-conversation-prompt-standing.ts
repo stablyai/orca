@@ -1,5 +1,5 @@
-import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
 import { currentChat, type ConversationChatHost } from './external-conversation-chat'
 
@@ -33,6 +33,8 @@ export function chatPromptReads(chats: ConversationChatHost | undefined) {
       promptId: string,
       known?: AgentJournalCursor
     ) => chatPromptStanding(chats, link, promptId, known),
+    willAskAgain: (link: ExternalConversationLink, promptId: string) =>
+      currentChat(chats)?.willAskAgain?.(link.sessionId, promptId) === true,
     promptCursor: (link: ExternalConversationLink, promptId: string) => {
       const read = currentChat(chats)?.publishedWork(link.sessionId)?.promptStandings
       return read && Object.hasOwn(read.items, promptId) ? read.cursor : undefined

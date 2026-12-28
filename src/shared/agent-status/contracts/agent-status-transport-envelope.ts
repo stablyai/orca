@@ -7,14 +7,9 @@ import {
   parseAgentStatusStoreMutation,
   parseAgentStatusStoreSnapshot
 } from '../store/agent-status-store-codec'
-import { assertJsonTextStructureWithinLimits } from '../../json-stream/json-text-structure-limit'
 import { isPlainRecord } from '../../validation/plain-record'
-
-// Why: the store has no size limit, so only nesting is bounded; any envelope it can serialize must parse.
-const ENVELOPE_STRUCTURE_LIMITS = {
-  structuralTokens: Number.MAX_SAFE_INTEGER,
-  nestingDepth: 40
-} as const
+import { hasExactKeys } from './agent-status-record-keys'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 
 export type AgentStatusSnapshotEnvelope = {
   type: 'snapshot'
@@ -31,15 +26,6 @@ export type AgentStatusMutationEnvelope = {
 
 export type AgentStatusTransportEnvelope = AgentStatusSnapshotEnvelope | AgentStatusMutationEnvelope
 
-function hasExactKeys(record: Record<string, unknown>, expected: readonly string[]): boolean {
-  const keys = Object.keys(record)
-  return keys.length === expected.length && keys.every((key) => expected.includes(key))
-}
-
-function isRevision(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}
-
 export function parseAgentStatusTransportEnvelope(
   value: unknown
 ): AgentStatusTransportEnvelope | null {
@@ -54,8 +40,8 @@ export function parseAgentStatusTransportEnvelope(
     value.type !== 'mutation' ||
     !hasExactKeys(value, ['type', 'epoch', 'previousRevision', 'revision', 'mutation']) ||
     !isAgentStatusStoreEpoch(value.epoch) ||
-    !isRevision(value.previousRevision) ||
-    !isRevision(value.revision) ||
+    !isNonNegativeSafeInteger(value.previousRevision) ||
+    !isNonNegativeSafeInteger(value.revision) ||
     value.revision !== value.previousRevision + 1
   ) {
     return null
@@ -70,25 +56,4 @@ export function parseAgentStatusTransportEnvelope(
         mutation
       }
     : null
-}
-
-export function serializeAgentStatusTransportEnvelope(
-  envelope: AgentStatusTransportEnvelope
-): string {
-  const parsed = parseAgentStatusTransportEnvelope(envelope)
-  if (!parsed) {
-    throw new Error('Invalid agent status transport envelope')
-  }
-  return JSON.stringify(parsed)
-}
-
-export function deserializeAgentStatusTransportEnvelope(
-  serialized: string
-): AgentStatusTransportEnvelope | null {
-  try {
-    assertJsonTextStructureWithinLimits(serialized, ENVELOPE_STRUCTURE_LIMITS)
-    return parseAgentStatusTransportEnvelope(JSON.parse(serialized))
-  } catch {
-    return null
-  }
 }

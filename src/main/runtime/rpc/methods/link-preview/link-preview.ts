@@ -7,6 +7,7 @@ export const LINK_PREVIEW_METHODS = [
     name: 'linkPreview.get',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LinkPreviewGetParams,
     handler: async (params) => getLinkPreview({ url: params.url })
   }),
@@ -14,6 +15,8 @@ export const LINK_PREVIEW_METHODS = [
     name: 'linkPreview.image',
     permission: 'workspace',
     share: 'not-shared',
+    // The phone's shell has no network: the host that served the page fetches a Markdown file's remote images.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: LinkPreviewGetParams,
     handler: async ({ url }) => ({ dataUri: await getLinkPreviewImage(url) })
   })

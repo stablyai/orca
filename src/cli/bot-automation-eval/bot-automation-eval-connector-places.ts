@@ -4,7 +4,7 @@
 import type { EvalHostState } from './bot-automation-eval-host'
 import { linearMatches } from './bot-automation-eval-linear'
 import { SLACK_PLACES, slackChannelAt, slackWorkspaceNamed } from './bot-automation-eval-slack'
-import { botLinearWorkspaces } from '../../shared/bot-types'
+import { botLinearWorkspaces } from '#shared/bot-types'
 
 /** Whether the bot has Linear connected. */
 export function hasLinear(state: EvalHostState): boolean {

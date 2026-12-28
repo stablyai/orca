@@ -21,7 +21,7 @@ runs:
         import { orcaTerminalHostFingerprint } from './config/scripts/native-build/build-orca-terminal-host.mjs'
         const { platform, arch } = process
         const hash = createHash('sha256')
-          .update(execFileSync('rustc', ['-Vv']))
+          .update(execFileSync('rustc', ['-Vv'], { cwd: 'native' }))
           .update(orcaSidecarFingerprint(process.cwd(), platform, arch))
         const binaries = [`native/orca-sidecar/.build/${platform}-${arch}/orca-sidecar${platform === 'win32' ? '.exe' : ''}`]
         if (platform === 'darwin') {

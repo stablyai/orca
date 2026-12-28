@@ -6,10 +6,6 @@ import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
 
-export const COMMENT_SEND_UNCONFIRMED_NOTICE =
-  'Not confirmed. Check the thread before sending again.'
-export const COMMENT_SEND_FAILED_NOTICE = 'Not sent. Try sending it again.'
-
 // Which draft a send came from: the item's comment box, or a reply box keyed by comment id.
 export type CommentDraftSlot = 'comment' | `reply:${string}`
 
@@ -30,7 +26,7 @@ function itemIdentity(item: ActionableTaskItem | null): string | null {
   return item && taskItemIdentity(item)
 }
 
-function sameCommentText(a: string, b: string): boolean {
+export function sameCommentText(a: string, b: string): boolean {
   return a.replace(/\r\n/g, '\n').trim() === b.replace(/\r\n/g, '\n').trim()
 }
 

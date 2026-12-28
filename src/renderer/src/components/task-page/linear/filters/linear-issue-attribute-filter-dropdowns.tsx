@@ -36,7 +36,7 @@ import {
   recordLinearMetadataTruncation,
   resolveLinearIssueAttributeFilterTeamIds,
   type LinearMetadataTruncationRecord
-} from './linear-issue-attribute-filter-team-ids'
+} from '@/lib/work-items/linear/linear-issue-attribute-filter-team-ids'
 
 type Props = {
   enabled: boolean

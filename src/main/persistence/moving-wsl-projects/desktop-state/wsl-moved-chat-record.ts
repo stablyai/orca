@@ -1,11 +1,8 @@
 // Moved projects' own record, so their chats outlive the retained rows; older builds never read it.
 import { join } from 'node:path'
-import type {
-  WslMovedProject,
-  WslMovedProjectKind
-} from '../../../../shared/wsl-move/wsl-moved-project'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
+import type { WslMovedProject, WslMovedProjectKind } from '#shared/wsl-move/wsl-moved-project'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import {
   durableWriteTempPath,
   removeStaleDurableWriteTempFiles,
@@ -15,8 +12,8 @@ import {
   markWslMovedChatRecordUnreadable,
   rememberWslMovedChatRecord
 } from './wsl-moved-chat-record-lookup'
-import { stringifyJsonWithinByteLimit } from '../../../../shared/json-stream/node-bounded-json-stringify'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { stringifyJsonWithinByteLimit } from '#shared/json-stream/node-bounded-json-stringify'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const WSL_MOVED_CHAT_RECORD_FILE = 'wsl-moved-chat-projects.json'
 const RECORD_VERSION = 1
@@ -139,25 +136,6 @@ export async function loadWslMovedChatRecord(userDataPath: string): Promise<void
 
 export function wslMovedRecordKey(project: { kind: WslMovedProjectKind; id: string }): string {
   return `${project.kind}:${project.id}`
-}
-
-export function sameWslMovedProjects(
-  left: readonly WslMovedProject[],
-  right: readonly WslMovedProject[]
-): boolean {
-  return (
-    left.length === right.length &&
-    left.every((project, index) => {
-      const other = right[index]
-      return (
-        project.kind === other.kind &&
-        project.id === other.id &&
-        project.displayName === other.displayName &&
-        project.path === other.path &&
-        project.distro === other.distro
-      )
-    })
-  )
 }
 
 export type WslMovedChatRecordInputs = {

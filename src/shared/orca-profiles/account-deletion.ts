@@ -31,6 +31,12 @@ export type AccountDeletionStartResult =
   | { status: 'blocked'; blockerReason?: AccountDeletionBlockerReason | null }
   | { status: 'failed'; error: string; errorCode?: string }
 
+/** Names the deleted account, so the desktop's follow-up sign-out cannot hit another one. */
+export type DesktopAccountDeletionStartResult =
+  | Exclude<AccountDeletionStartResult, { status: 'deleting' | 'started_with_problem' }>
+  | { status: 'deleting'; userId: string }
+  | { status: 'started_with_problem'; userId: string }
+
 // Copied text can carry invisible direction marks around the address.
 const SPACE_OR_DIRECTION_MARK = /[\s\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/
 

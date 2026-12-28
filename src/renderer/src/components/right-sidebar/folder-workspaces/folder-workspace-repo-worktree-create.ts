@@ -1,3 +1,4 @@
+import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -61,6 +62,7 @@ export async function createFolderRepoWorktree(
     return
   }
   setPending(key, true)
+  refreshGitBashBeforeCreate()
   try {
     await createWhileStillInFolder(folderWorkspace, repo)
   } finally {
@@ -120,38 +122,17 @@ async function createWhileStillInFolder(
     return
   }
   try {
-    await store.createWorktree(
-      repo.id,
+    await store.createWorktree({
+      repoId: repo.id,
       name,
-      undefined,
-      confirmedSetup.setupDecision,
-      undefined,
-      'sidebar',
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      {
+      setupDecision: confirmedSetup.setupDecision,
+      telemetrySource: 'sidebar',
+      options: {
         executionHostId: hostId,
         branchIntent: 'create-exact',
         ...pickApprovedSetupHashes(confirmedSetup)
       }
-    )
+    })
     toast.success(
       translate(
         'auto.components.rightSidebar.FolderWorkspaceEmptyState.created',

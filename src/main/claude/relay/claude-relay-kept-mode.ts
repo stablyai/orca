@@ -29,12 +29,18 @@ export const CLAUDE_RELAY_KEEP: ProviderRelayKeepSpec = {
 const OWN_SETTINGS_NOTE = 'own-settings'
 /** The note's word for the key of the MCP servers the agent launched with. */
 const TOOLS_NOTE = 'tools='
+/** The note a launch that declared per-task stops carries: Claude keeps the first client's declaration. */
+const TASK_STOPS_NOTE = 'task-stops'
+/** The note every launch now carries: Claude was not given the folder of all chats' attachments. */
+const ISOLATED_ATTACHMENTS_NOTE = 'isolated-attachments'
 
 /** The keep spec for a launch's arguments and MCP-set key, noting a launch that left the mode to
- *  Claude's settings, and the servers it was given. */
+ *  Claude's settings, the servers it was given, whether it declared per-task stops, and that it
+ *  has no access to other chats' attachments. */
 export function claudeRelayKeepFor(
   args: readonly string[],
-  toolsKey?: string
+  toolsKey?: string,
+  perTaskStops?: boolean
 ): ProviderRelayKeepSpec {
   const flagged = args.some(
     (arg) =>
@@ -44,13 +50,20 @@ export function claudeRelayKeepFor(
   )
   const words = [
     ...(flagged ? [] : [OWN_SETTINGS_NOTE]),
-    ...(toolsKey ? [TOOLS_NOTE + toolsKey] : [])
+    ...(toolsKey ? [TOOLS_NOTE + toolsKey] : []),
+    ...(perTaskStops ? [TASK_STOPS_NOTE] : []),
+    ISOLATED_ATTACHMENTS_NOTE
   ]
-  return words.length > 0 ? { ...CLAUDE_RELAY_KEEP, note: words.join(' ') } : CLAUDE_RELAY_KEEP
+  return { ...CLAUDE_RELAY_KEEP, note: words.join(' ') }
 }
 
 const noteWords = (child: RelayedProviderChild): string[] =>
   child.attachResult?.launchNote?.split(' ') ?? []
+
+/** The kept agent's interrupt spares its background tasks; an earlier build's launch never declared it. */
+export function claudeKeptLaunchSparesTasks(child: RelayedProviderChild): boolean {
+  return noteWords(child).includes(TASK_STOPS_NOTE)
+}
 
 /** The key of the MCP servers a Claude launch gives its agent (none: 'none'). */
 export function claudeLaunchToolsKey(
@@ -134,8 +147,9 @@ export type ClaudeKeptLaunchOutgrown = (
 
 /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`, for an agent reattached for a launch
  *  with these MCP servers (and app-bound grants it lacks, when `appBound`): a fresh agent is owed
- *  when it lacks either. Only when a refresh could follow, and it owes no work, does it wait
- *  (bounded) for the reattach's replay to be acked; until then an owed one is `pending`. */
+ *  when it lacks either, or an earlier build let it read every chat's attachments. Only when a
+ *  refresh could follow, and it owes no work, does it wait (bounded) for the reattach's replay to
+ *  be acked; until then an owed one is `pending`. */
 export async function claudeKeptLaunchOutgrown(
   child: RelayedProviderChild,
   launch: { mcpServers?: Readonly<Record<string, McpServerConfig>> },
@@ -143,7 +157,10 @@ export async function claudeKeptLaunchOutgrown(
 ): Promise<ClaudeKeptLaunchOutgrown> {
   // A key that can't be made matches no note: a fresh agent is owed.
   const key = await claudeLaunchToolsKey(launch.mcpServers).catch(() => '')
-  const owed = appBound === true || claudeKeptToolsOutgrown(child, key)
+  const owed =
+    appBound === true ||
+    claudeKeptToolsOutgrown(child, key) ||
+    !noteWords(child).includes(ISOLATED_ATTACHMENTS_NOTE)
   return async (toolsOutdated, owesWork) => {
     if (!owed && !toolsOutdated) {
       return child.replayAcked() ? undefined : false

@@ -13,7 +13,7 @@ import {
   readBotToolOAuth,
   type BotToolOAuthEntry,
   type BotToolOAuthRecord
-} from '../bot-tool-credentials'
+} from '../tools/bot-tool-credentials'
 import { discoverBotToolAuth, type BotToolAuthServer } from './bot-tool-oauth-discovery'
 import { documentClient } from './bot-tool-oauth-document'
 import { isSecureOAuthEndpoint, type OAuthFetch } from './secure-oauth-fetch'
@@ -159,7 +159,7 @@ export async function beginBotToolSignIn(
   }
   const need = await discoverBotToolAuth(entry.url, discoveryOptions(signal))
   if (need.kind === 'unavailable') {
-    throw new BotToolSignInError('unavailable')
+    throw new BotToolSignInError('unavailable', need.privateOrigin)
   }
   if (need.kind !== 'oauth') {
     throw new BotToolSignInError('unsupported')

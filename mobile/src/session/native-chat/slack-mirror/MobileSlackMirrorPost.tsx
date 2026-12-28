@@ -17,6 +17,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { slackMirrorPostLine } from '../../../../../src/shared/connectors/slack-mirror-post-line'
 import type { SlackMirrorCopy } from '../../../../../src/shared/connectors/slack-mirror-state'
+import { chatMetaType } from '../transcript/messages/mobile-native-chat-message-styles'
 import { mobileNativeChatDisplayCopyText } from '../transcript/messages/mobile-native-chat-display-copy'
 import { useMobileSlackMirrorContext } from './use-mobile-slack-mirror'
 
@@ -201,14 +202,17 @@ export const slackMirrorPostMarked = (message: NativeChatMessage) =>
 
 function MobileSlackMirrorPostLineBody({
   line,
+  fontScale,
   onOpenQuiet
 }: {
   line: PostLine
+  fontScale: number
   onOpenQuiet: (reason: string | undefined) => void
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const say = (copy: SlackMirrorCopy) => t(copy.key, copy.text, copy.values)
+  const caption = [styles.caption, chatMetaType(fontScale)]
   if (line.copy.key === FAILED_EMPTY_KEY) {
     // No ! for an empty message: Retry and Dismiss open from the line itself.
     return (
@@ -218,12 +222,12 @@ function MobileSlackMirrorPostLineBody({
         hitSlop={8}
         style={({ pressed }) => pressed && pressedStyle}
       >
-        <Text style={styles.caption}>{say(line.copy)}</Text>
+        <Text style={caption}>{say(line.copy)}</Text>
       </Pressable>
     )
   }
   return (
-    <Text style={[styles.caption, line.kind === 'failed' && styles.failed]}>
+    <Text style={[caption, line.kind === 'failed' && styles.failed]}>
       {say(line.kind === 'failed' ? FAILED_TITLE : line.copy)}
     </Text>
   )
@@ -231,9 +235,11 @@ function MobileSlackMirrorPostLineBody({
 
 /** Under the owner's bubble: Posting to Slack…, Not posted to Slack, or the quiet nothing-to-post line. */
 export function MobileSlackMirrorPostLine({
-  message
+  message,
+  fontScale
 }: {
   message: NativeChatMessage
+  fontScale: number
 }): React.JSX.Element | null {
   const mirror = useMobileSlackMirrorContext()
   const line = mirror ? slackMirrorPostLine(mirror.link.mirrorPosts?.[message.id]) : null
@@ -251,6 +257,7 @@ export function MobileSlackMirrorPostLine({
       {line ? (
         <MobileSlackMirrorPostLineBody
           line={line}
+          fontScale={fontScale}
           onOpenQuiet={(reason) => setSheet({ reason, open: true })}
         />
       ) : null}
@@ -294,8 +301,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   caption: {
     alignSelf: 'flex-end',
     marginTop: spacing.xs,
-    fontSize: 12,
-    lineHeight: 16,
     color: colors.textMuted
   },
   failed: { marginRight: BANG_INSET, color: colors.statusRed, fontWeight: '500' }

@@ -1,4 +1,4 @@
-import type { PhoneBot } from './host-bots-operations'
+import type { PhoneBot } from './core/host-bots-operations'
 import type { BotGroupItemReads } from './use-mobile-bot-group-transcript'
 import type { PhoneBotItems } from './items/use-phone-bot-items'
 

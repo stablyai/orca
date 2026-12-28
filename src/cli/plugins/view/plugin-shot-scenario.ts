@@ -4,7 +4,6 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { quoteCliCommandArgument } from '../../arguments/shell-command-quote'
 import type { HandlerContext } from '../../dispatch/dispatch'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
 import {
   parsePluginManifest,
@@ -16,12 +15,10 @@ import {
   localPluginPublisher,
   withPluginPublisher
 } from '../../../shared/plugins/installation/plugin-publisher-derivation'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { callPlugins } from '../plugin-runtime'
 import { enclosingPluginFolder } from './plugin-shot-default-dir'
-import type { PluginShotReply, PluginShotSaved } from './plugin-view'
-
-/** What `plugins.shotReplay` answers: a shot of the drawn scenario tree. */
-type PluginShotReplayReply = PluginShotReply & { replay?: true; scenario?: string }
+import type { PluginShotSaved } from './plugin-view'
 
 export type PluginShotScenarioRequest = {
   target: string
@@ -59,7 +56,7 @@ async function readManifest(dir: string): Promise<PluginManifest> {
   } catch (error) {
     throw refuse(
       'invalid_argument',
-      `${dir} has no readable orca-plugin.json: ${error instanceof Error ? error.message : String(error)}`
+      `${dir} has no readable orca-plugin.json: ${errorMessage(error)}`
     )
   }
   const parsed = parsePluginManifest(raw)
@@ -93,7 +90,7 @@ async function resolveFolder(
     const manifest = await readManifest(asPath)
     return { dir: asPath, manifest, pluginKey: folderKey(manifest) }
   }
-  const plugins = await callPlugins<PluginHostListEntry[]>(ctx, 'plugins.list')
+  const plugins = await callPlugins(ctx, 'plugins.list')
   const entry = plugins.find((plugin) => plugin.pluginKey === target)
   if (!entry) {
     throw refuse('plugin_not_found', `Orca has no plugin ${target}.`, [
@@ -166,7 +163,7 @@ export async function takePluginScenarioShot(
   // Lazy: the check pulls in the declarative tree validator and the Node selection.
   const check = await import('../authoring/plugin-panel-check.js')
   const names = await check.readPluginCheckScenarioNames(dir, panel.entry).catch((error) => {
-    throw refuse('invalid_argument', error instanceof Error ? error.message : String(error))
+    throw refuse('invalid_argument', errorMessage(error))
   })
   if (!names.includes(request.scenario)) {
     throw refuse(
@@ -193,7 +190,7 @@ export async function takePluginScenarioShot(
       ].join('\n')
     )
   }
-  const reply = await callPlugins<PluginShotReplayReply>(
+  const reply = await callPlugins(
     ctx,
     'plugins.shotReplay',
     {

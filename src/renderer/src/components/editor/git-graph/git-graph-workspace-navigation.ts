@@ -110,7 +110,7 @@ export async function switchGitGraphWorkspace(
     const refs = await getRuntimeGitRefs(
       {
         target: scope.target,
-        worktreeId: worktreeId,
+        worktreeId,
         worktreePath: scope.worktree.path,
         connectionId: scope.connectionId ?? undefined
       },

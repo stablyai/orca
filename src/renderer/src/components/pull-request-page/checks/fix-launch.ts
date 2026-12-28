@@ -17,6 +17,7 @@ import type {
 import { translate } from '@/i18n/i18n'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 type StoreState = ReturnType<typeof useAppStore.getState>
 
@@ -156,7 +157,7 @@ export async function fixBrokenPullRequestChecks(args: {
       )
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessage(err)
     console.error('Failed to start fix checks agent', err)
     toast.error(
       translate(

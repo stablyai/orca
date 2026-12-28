@@ -1,16 +1,10 @@
-import type {
-  ConnectorActionArgs,
-  ConnectorActionVerb
-} from '../../shared/connector-action-contract'
-import {
-  CONNECTOR_ACTIONS_PATH,
-  ConnectorActionResponse
-} from '../../shared/connector-action-contract'
+import type { ConnectorActionArgs, ConnectorActionVerb } from '#shared/connector-action-contract'
+import { CONNECTOR_ACTIONS_PATH, ConnectorActionResponse } from '#shared/connector-action-contract'
 import type {
   ConnectorConversation,
   ConnectorTurnFor
-} from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
+} from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorSource } from '#shared/connectors/external-conversation-link'
 import type { ConnectorResult } from './connector-cloud-request'
 import type { ConnectorTransport } from './connector-machine'
 import { postWithRetries } from './connector-replies'

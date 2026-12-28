@@ -1,20 +1,21 @@
-import type { LinearSlice, LinearSliceGet, LinearSliceSet } from './linear-slice-contract'
+import type { LinearSlice } from './linear-slice-contract'
 import { clampLinearIssueListLimit } from '../../../../../shared/linear/issue-read-limits'
 import { linearListProjectIssues } from '@/runtime/linear/runtime-linear-project-client'
 import {
   collectionWithWorkspaceError,
   emptyLinearCollection,
-  evictStaleEntries,
   largestCachedCollectionBelowLimit,
   linearCollectionCacheKey
 } from './linear-cache'
 import { inflightProjectIssueRequests } from './linear-slice-request-state'
 import { getLinearReadScope, scopedLinearCacheKey } from './linear-slice-scope'
 import { openStoreLinearIssueRead } from './linear-issue-read-actions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
+import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 export function createLinearProjectIssueActions(
-  set: LinearSliceSet,
-  get: LinearSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<LinearSlice, 'listLinearProjectIssues'> {
   return {
     listLinearProjectIssues: (projectId, workspaceId, limit = 20, options) => {

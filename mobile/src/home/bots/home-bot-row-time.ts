@@ -2,12 +2,12 @@ import {
   AGENT_STATUS_STALE_AFTER_MS,
   agentStatusEvidenceObservedAt
 } from '../../../../src/shared/agent-status/contracts/agent-status-freshness'
-import type { BotGroup } from '../../../../src/shared/bots/bot-group'
-import type { BotListWait } from '../../../../src/shared/bots/bot-list-waits'
+import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group'
+import type { BotListWait } from '../../../../src/shared/bots/automations/bot-list-waits'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
-import type { BotComputerAnswer } from '../../bots/bot-link-host-reads'
-import type { PhoneBot } from '../../bots/host-bots-operations'
-import { botHomeWorktreeId } from '../../bots/host-bots-read'
+import type { BotComputerAnswer } from '../../bots/links/bot-link-host-reads'
+import type { PhoneBot } from '../../bots/core/host-bots-operations'
+import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { HomeAgentEntry, HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import type { HomeBotOwnWork } from './home-bot-own-work-query'

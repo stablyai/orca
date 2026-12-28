@@ -1,11 +1,9 @@
-import { readFileSync } from 'node:fs'
 import { readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   discoverFirefoxProfilesWithFs,
   type DiscoveredFirefoxProfile
 } from './firefox-profile-discovery'
-import { firefoxInstallLocations } from './firefox-profiles-ini'
 import { resolveLinuxBrowserRoot } from './linux-browser-root'
 import type { BrowserSessionProfileSource } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
@@ -209,10 +207,12 @@ function readPreferredProfileDirectories(profileSection: Record<string, unknown>
 }
 
 // Local State maps profile directories to display names and recency hints.
-export function discoverChromiumProfiles(browserRoot: string): DiscoveredChromiumProfiles {
+export async function discoverChromiumProfiles(
+  browserRoot: string
+): Promise<DiscoveredChromiumProfiles> {
   try {
     const localStatePath = join(browserRoot, 'Local State')
-    const raw = readFileSync(localStatePath, 'utf-8')
+    const raw = await readFile(localStatePath, 'utf-8')
     const localState: unknown = JSON.parse(raw)
     const profileSection =
       isPlainRecord(localState) && isPlainRecord(localState.profile) ? localState.profile : null
@@ -251,10 +251,6 @@ export function discoverChromiumProfiles(browserRoot: string): DiscoveredChromiu
 }
 
 export type FirefoxProfileFolder = DiscoveredFirefoxProfile
-
-export function firefoxProfilesRoot(): string | null {
-  return firefoxInstallLocations()[0]?.profilesRoot ?? null
-}
 
 export async function discoverFirefoxProfiles(): Promise<FirefoxProfileFolder[]> {
   return discoverFirefoxProfilesWithFs({

@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
+import type { ScalarTag } from 'yaml'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 import {
@@ -66,7 +67,10 @@ export function resolveDshHomeForEnv(
   return resolveAbsoluteDirOverride(readEnvValue(env, 'DSH_HOME', platform), fallback, platform)
 }
 
-async function readPatchRows(filePath: string): Promise<PatchReadResult> {
+export async function readPatchRows(
+  filePath: string,
+  customTags?: ScalarTag[]
+): Promise<PatchReadResult> {
   let opened: Awaited<ReturnType<typeof openLocalRegularFile>>
   try {
     opened = await openLocalRegularFile(filePath)
@@ -92,6 +96,7 @@ async function readPatchRows(filePath: string): Promise<PatchReadResult> {
     const { parse: parseYaml } = await import('yaml')
     // `error` still throws on syntax errors while silencing `!!js` unresolved-tag warnings.
     const parsed: unknown = parseYaml(text, {
+      customTags,
       logLevel: 'error',
       maxAliasCount: MAX_DSH_YAML_ALIASES
     })
@@ -104,7 +109,7 @@ async function readPatchRows(filePath: string): Promise<PatchReadResult> {
   }
 }
 
-function flattenPatchRows(rows: readonly unknown[]): Record<string, unknown>[] {
+export function flattenPatchRows(rows: readonly unknown[]): Record<string, unknown>[] {
   const flattened: Record<string, unknown>[] = []
   for (const entry of rows) {
     if (!isPlainRecord(entry)) {
@@ -123,7 +128,7 @@ function flattenPatchRows(rows: readonly unknown[]): Record<string, unknown>[] {
   return flattened
 }
 
-function resolvePatchRow(rows: readonly unknown[], id: string): ResolvedPatchRow {
+export function resolvePatchRow(rows: readonly unknown[], id: string): ResolvedPatchRow {
   let matched = false
   let config: unknown
   let disabled: DisabledState = 'enabled'

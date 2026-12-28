@@ -1,6 +1,10 @@
 import { RELEASE_SYNCHRONIZED_OUTPUT } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
-import { safeFit, safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
+import {
+  safeFit,
+  safeFitAndThen,
+  type SafeFitContinuationHandle
+} from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 
 import {
@@ -8,6 +12,7 @@ import {
   resolvePositiveTerminalDimensions
 } from '../../snapshots/terminal-snapshot-replay-paint'
 
+import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
 import { CURSOR_SHOW_SEQUENCE } from '../../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
 import {
   TERMINAL_FOCUS_IN_SEQUENCE,
@@ -20,8 +25,41 @@ import {
 } from '../reattach/cursor-agent-reattach-screen'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSnapshotReplay, PaneSessionBase } from '../pane-session-field-groups'
 
-export function bindReplayDataDrain(session: ConnectPanePtySession): void {
+export type ReplayDataDrain = {
+  pendingReattachFit: SafeFitContinuationHandle | null
+  suppressStructuralReplayPtyResize: boolean
+  sendFocusedReattachFocusInAfterReplay: (
+    expectedPtyId?: string | null,
+    expectedStreamGeneration?: number
+  ) => void
+  scheduleReplayDataDrain: () => void
+}
+
+export type ReplayDataDrainSession = PaneSessionBase &
+  PaneSnapshotReplay &
+  ReplayDataDrain &
+  Pick<
+    ConnectPanePtySession,
+    | 'hiddenRestore'
+    | 'hiddenRestoreQueue'
+    | 'transportStreamGeneration'
+    | 'reattachReplayPayloadSignalGeneration'
+    | 'reattachReplayImageTitle'
+    | 'hasLiveAgentReattachStatusOrTitleSignal'
+    | 'reattachReplayPayloadHasCursorAgentSignal'
+    | 'pendingReplayData'
+    | 'replayPayloadGeneration'
+    | 'writeReplayDataAsync'
+    | 'rememberReattachPayloadAgentSignal'
+    | 'chooseReattachReplayReset'
+    | 'createReattachGridPush'
+    | 'reattachDeferral'
+    | 'replayWriteQueue'
+  >
+
+export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
   session.sendFocusedReattachFocusInAfterReplay = (
     expectedPtyId: string | null = session.transport.getPtyId(),
     expectedStreamGeneration = session.transportStreamGeneration
@@ -44,14 +82,13 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
       // Dead replay screens can remain above shell prompts; require parsed parked-cursor screen or corroborating status/title before retaining agent focus behavior.
       if (
         !session.hasLiveAgentReattachStatusOrTitleSignal(imageTitle) &&
-        session.reattachReplayPayloadHasCursorAgentSignal
+        session.reattachReplayPayloadHasCursorAgentSignal &&
+        parsedViewportShowsParkedCursorAgentScreen(session.pane.terminal) === false
       ) {
-        if (parsedViewportShowsParkedCursorAgentScreen(session.pane.terminal) === false) {
-          session.reattachReplayPayloadHasCursorAgentSignal = false
-          // Plain shells never restore cursors hidden by a dead agent’s replay.
-          session.writeReplayData(`${CURSOR_SHOW_SEQUENCE}${FOCUS_REPORTING_DISABLE_SEQUENCE}`)
-          return
-        }
+        session.reattachReplayPayloadHasCursorAgentSignal = false
+        // Plain shells never restore cursors hidden by a dead agent’s replay.
+        session.writeReplayData(`${CURSOR_SHOW_SEQUENCE}${FOCUS_REPORTING_DISABLE_SEQUENCE}`)
+        return
       }
       // The host sent ESC[O on detach, and xterm's ESC[I for the replayed ?1004h was dropped as replay input; only live-owner resets keep ?1004h.
       if (
@@ -169,6 +206,13 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
       if (!isCurrentPayload()) {
         continue
       }
+      // Only now does the pane show it. An image that proves nothing, such as a blank one, also undoes an earlier proof.
+      const shownSeq = restoredSnapshotPaintsPrintableContent({ data })
+        ? payload.snapshotSeq
+        : undefined
+      session.hiddenRestore.notePaintedImage(shownSeq, payload.restoreRequest)
+      session.reattachDeferral.setCovered(shownSeq, payload.generation)
+      session.hiddenRestoreQueue.setCovered(shownSeq, payload.generation)
       appliedCurrentPayload = true
     }
     return appliedCurrentPayload
@@ -228,7 +272,7 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
     // Hold newer live bytes until clear/replay/reset parse so replay cannot erase them.
     const scheduledStreamGeneration =
       session.pendingReplayData?.streamGeneration ?? session.transportStreamGeneration
-    session.beginReattachLiveDataDeferral(scheduledStreamGeneration)
+    session.reattachDeferral.begin(scheduledStreamGeneration)
     let replayCompleted = false
     session.replayWriteQueue = session.replayWriteQueue
       .catch(() => undefined)
@@ -255,7 +299,7 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
           // Retain callback-time PTY identity so later rebind cannot retag stale bytes.
           session.scheduleReplayDataDrain()
         }
-        session.finishReattachLiveDataDeferral(replayCompleted, scheduledStreamGeneration)
+        session.reattachDeferral.finish(replayCompleted, scheduledStreamGeneration)
       })
   }
 }

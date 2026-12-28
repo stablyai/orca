@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 const AGENT_STATUS_RECHECK_INTERVAL_MS = 150
 const AGENT_STATUS_RECHECK_TIMEOUT_MS = 1_050
@@ -17,7 +18,7 @@ export async function assertTerminalAgentSendable(
     options.assertWritable()
     let agentStatus
     try {
-      agentStatus = await options.runtime.getTerminalAgentStatus(options.handle)
+      agentStatus = await options.runtime.parts.agents.getTerminalAgentStatus(options.handle)
     } catch (error) {
       if (isTerminalAgentStatusNotWritable(error)) {
         throw new Error('terminal_guard_not_writable')
@@ -29,7 +30,9 @@ export async function assertTerminalAgentSendable(
       if (agentStatus.status === 'permission') {
         throw new Error('terminal_guard_permission')
       }
-      if (await options.runtime.isTerminalAgentApprovalUnseen(options.handle)) {
+      if (
+        await options.runtime.parts.launches.hookSilentSendGuard.isApprovalUnseen(options.handle)
+      ) {
         throw new Error('terminal_guard_approval_unseen')
       }
       return
@@ -46,7 +49,7 @@ export async function assertTerminalAgentSendable(
 }
 
 function isTerminalAgentStatusNotWritable(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return [
     'terminal_not_writable',
     'terminal_handle_stale',

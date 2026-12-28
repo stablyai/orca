@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
-import { BROWSER_PINCH_ZOOM_CHANNEL } from '../../../../shared/browser/guest-lifecycle/browser-pinch-zoom'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { BROWSER_PINCH_ZOOM_CHANNEL } from '#shared/browser/guest-lifecycle/browser-pinch-zoom'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 // A page that stopped answering cannot be captured either; a hidden window draws no frames.
 const RESET_LIMIT_MS = 1_000

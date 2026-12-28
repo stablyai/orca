@@ -9,8 +9,8 @@ import {
   hasConfirmedAuthorityForItem,
   hasPendingTaskPageGitHubOpsForItem,
   resolveItemSourceScope
-} from './task-page-github-work-item-mutation-registry'
-import { taskPageGitHubItemKey } from './task-page-github-work-item-mutation-keys'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type { TaskPageGitHubPatchWorkItem } from './task-page-github-work-item-mutation-types'
 
 export function patchTaskPageGitHubWorkItemPages(
@@ -89,7 +89,7 @@ export function reapplyPendingTaskPageGitHubMutationsToCache(args: {
   }
 }
 
-/** Full-replace flat list: overlay + retain pending/confirmed-omitted rows (K18). */
+/** Full-replace flat list: overlay + retain pending/confirmed-omitted rows. */
 export function materializeTaskPageItemList(args: {
   networkItems: readonly GitHubWorkItem[]
   previousItems: readonly GitHubWorkItem[]

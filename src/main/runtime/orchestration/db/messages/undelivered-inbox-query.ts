@@ -1,13 +1,23 @@
 import type { MessageRow, MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
+import {
+  MAIL_PRIORITY_ORDER_SQL,
+  mailQueuedAfter,
+  type MailQueuePosition
+} from './message-priority-order'
+
+const URGENT_MAIL_SQL = "(type IN ('escalation', 'question') OR priority = 'urgent')"
 
 export type UndeliveredInboxOptions = {
   excludeTypes?: readonly string[]
   excludeIds?: readonly string[]
   excludeRunOwnedDirect?: boolean
+  /** Only mail that goes in while the agent writes its answer. */
+  urgentOnly?: boolean
+  /** By sequence alone, for a high-water probe. */
   newestFirst?: boolean
-  afterSequence?: number
+  after?: MailQueuePosition
   limit?: number
 }
 
@@ -33,6 +43,9 @@ export function undeliveredInboxQuery(
     conditions.push(`type IN (${types.map(() => '?').join(',')})`)
     params.push(...types)
   }
+  if (options?.urgentOnly) {
+    conditions.push(URGENT_MAIL_SQL)
+  }
   if (options?.excludeTypes?.length) {
     conditions.push(`type NOT IN (${options.excludeTypes.map(() => '?').join(',')})`)
     params.push(...options.excludeTypes)
@@ -41,16 +54,27 @@ export function undeliveredInboxQuery(
     conditions.push(`id NOT IN (${options.excludeIds.map(() => '?').join(',')})`)
     params.push(...options.excludeIds)
   }
-  if (options?.afterSequence !== undefined) {
-    conditions.push('sequence > ?')
-    params.push(options.afterSequence)
+  if (options?.after) {
+    const after = mailQueuedAfter(options.after)
+    conditions.push(after.sql)
+    params.push(...after.params)
   }
   const limitSql = options?.limit === undefined ? '' : ' LIMIT ?'
   if (options?.limit !== undefined) {
     params.push(Math.max(1, Math.floor(options.limit)))
   }
+  if (options?.newestFirst) {
+    return {
+      sql: `FROM messages WHERE ${conditions.join(' AND ')} ORDER BY sequence DESC${limitSql}`,
+      params
+    }
+  }
+  // Named: the planner prefers idx_messages_unread_priority, which walks all delivered unread mail.
+  const index = types?.length
+    ? 'idx_messages_unread_current_inbox_type'
+    : 'idx_messages_undelivered_priority'
   return {
-    sql: `FROM messages WHERE ${conditions.join(' AND ')} ORDER BY sequence${options?.newestFirst ? ' DESC' : ''}${limitSql}`,
+    sql: `FROM messages INDEXED BY ${index} WHERE ${conditions.join(' AND ')} ORDER BY ${MAIL_PRIORITY_ORDER_SQL}${limitSql}`,
     params
   }
 }
@@ -70,7 +94,7 @@ export function selectUndeliveredUnreadMessageIds(
 /** What decides whose mail a message is. */
 export type MailOwnershipRow = Pick<
   MessageRow,
-  'id' | 'sequence' | 'thread_id' | 'from_handle' | 'reply_to'
+  'id' | 'sequence' | 'priority' | 'thread_id' | 'from_handle' | 'reply_to'
 >
 
 /** Selects mail for an ownership decision, without the bodies of mail its owner may hold. */
@@ -83,6 +107,6 @@ export function selectUndeliveredMailOwnership(
   const query = undeliveredInboxQuery(toHandle, types, options)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects exactly the MailOwnershipRow columns.
   return db.db
-    .prepare(`SELECT id, sequence, thread_id, from_handle, reply_to ${query.sql}`)
+    .prepare(`SELECT id, sequence, priority, thread_id, from_handle, reply_to ${query.sql}`)
     .all(...query.params) as MailOwnershipRow[]
 }

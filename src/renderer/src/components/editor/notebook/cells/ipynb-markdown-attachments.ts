@@ -1,5 +1,6 @@
 import { buildImageDataUri } from '../../../../../../shared/file-preview/image-data-uri'
 import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
+import { decodeURIComponentOrOriginal } from '../../../../../../shared/text/lenient-uri-decoding'
 
 const ATTACHMENT_PREFIX = 'attachment:'
 
@@ -19,7 +20,7 @@ export function resolveIpynbAttachmentImageDataUri(
   src: string,
   attachments: Record<string, unknown> | undefined
 ): string | undefined {
-  const name = decodeAttachmentName(src.slice(ATTACHMENT_PREFIX.length))
+  const name = decodeURIComponentOrOriginal(src.slice(ATTACHMENT_PREFIX.length))
   const bundle = attachments && Object.hasOwn(attachments, name) ? attachments[name] : undefined
   if (!isPlainRecord(bundle)) {
     return undefined
@@ -38,14 +39,6 @@ export function resolveIpynbAttachmentImageDataUri(
     }
   }
   return undefined
-}
-
-function decodeAttachmentName(name: string): string {
-  try {
-    return decodeURIComponent(name)
-  } catch {
-    return name
-  }
 }
 
 export function isIpynbAttachmentSrc(src: string | undefined): src is string {

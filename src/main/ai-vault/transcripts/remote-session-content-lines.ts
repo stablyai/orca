@@ -1,7 +1,5 @@
-import { splitTranscriptStreamLines } from '../../native-chat/transcript-streaming/transcript-stream-lines'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
-import { MAX_SESSION_TRANSCRIPT_RECORD_BYTES } from './session-transcript-record-budget'
 
 export type RemoteSessionContent = string | AsyncIterable<string>
 
@@ -68,31 +66,5 @@ async function yieldUnlessCancelled(signal: AbortSignal): Promise<void> {
 export class BinarySessionTranscriptError extends Error {
   constructor() {
     super('Binary session transcript')
-  }
-}
-
-export async function* streamedSessionContentLines(
-  bytes: AsyncIterable<Buffer>,
-  signal?: AbortSignal
-): AsyncGenerator<string> {
-  let count = 0
-  let chars = 0
-  for await (const record of splitTranscriptStreamLines(
-    bytes,
-    MAX_SESSION_TRANSCRIPT_RECORD_BYTES
-  )) {
-    throwIfAiVaultScanCancelled(signal)
-    const line =
-      record.line.endsWith('\r') && (record.terminated || signal)
-        ? record.line.slice(0, -1)
-        : record.line
-    yield line
-    chars += line.length
-    if (++count >= REMOTE_CONTENT_YIELD_LINE_COUNT || chars >= REMOTE_CONTENT_YIELD_CHAR_COUNT) {
-      await yieldToEventLoop()
-      throwIfAiVaultScanCancelled(signal)
-      count = 0
-      chars = 0
-    }
   }
 }

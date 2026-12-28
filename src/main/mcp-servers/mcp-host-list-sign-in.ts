@@ -1,12 +1,12 @@
 // Orca's own sign-in to a server in the host's list: which one it has, signing out of it, and
 // telling clients when one changes outside an mcpServers.* call.
 import { resolve } from 'node:path'
-import type { McpServer } from '../../shared/mcp-servers/mcp-servers'
-import { readBotToolCredentialsReader } from '../bots/bot-tool-credentials-async'
+import type { McpServer } from '#shared/mcp-servers/mcp-servers'
+import { readBotToolCredentialsReader } from '../bots/tools/bot-tool-credentials-async'
 import {
   onBotToolSignInChanged,
   type BotToolSignInChangeMeta
-} from '../bots/bot-tool-sign-in-changed'
+} from '../bots/tools/bot-tool-sign-in-changed'
 import type { BotToolOAuthKey } from '../bots/tool-oauth/bot-tool-oauth'
 import { adoptLostBotToolSignIn, lostBotToolLogin } from '../bots/tool-oauth/bot-tool-lost-login'
 import { signOutBotTool } from '../bots/tool-oauth/bot-tool-oauth-revoke'

@@ -109,10 +109,3 @@ export function selectActiveToolCall(
   }
   return null
 }
-
-/** Fallback summary when no per-tool summary is available. */
-export function formatToolCallCount(callCount: number): string {
-  return callCount === 1
-    ? NATIVE_CHAT_TOOL_ACTIVITY_COPY.countOne
-    : NATIVE_CHAT_TOOL_ACTIVITY_COPY.countN.replaceAll('{{value0}}', String(callCount))
-}

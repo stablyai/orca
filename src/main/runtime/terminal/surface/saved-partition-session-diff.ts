@@ -1,21 +1,21 @@
 // Diff two immutable WorkspaceSessionState snapshots to locate changed workspace keys for incremental saved-partition reloads.
 
-import { structuralValuesEqual } from '../../../../shared/collections/structural-value-equality'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import {
   CARRIED_SESSION_FIELDS,
   FACT_SESSION_FIELDS,
   VIEW_SESSION_FIELDS
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import {
   leafShareRef,
   rowShareRef,
   WORKSPACE_FIELDS,
   workspaceMembership,
   worktreeShareRef
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { PartitionRefs } from './deferred-partition-merge'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const WORKSPACE_MAP_FIELDS: ReadonlySet<string> = new Set<string>(WORKSPACE_FIELDS)
 
@@ -51,17 +51,16 @@ function diffMapKeys(
   }
   const keysOf = (map: Record<string, unknown> | undefined) => (map ? Object.keys(map) : [])
   for (const key of keysOf(nextMap)) {
-    if (!prevMap || !Object.hasOwn(prevMap, key) || prevMap[key] !== nextMap![key]) {
-      if (!onKey(key)) {
-        return false
-      }
+    if (
+      (!prevMap || !Object.hasOwn(prevMap, key) || prevMap[key] !== nextMap![key]) &&
+      !onKey(key)
+    ) {
+      return false
     }
   }
   for (const key of keysOf(prevMap)) {
-    if (!nextMap || !Object.hasOwn(nextMap, key)) {
-      if (!onKey(key)) {
-        return false
-      }
+    if ((!nextMap || !Object.hasOwn(nextMap, key)) && !onKey(key)) {
+      return false
     }
   }
   return true

@@ -10,6 +10,7 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../../shared/quick-open/quick-open-path-search'
+import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import {
   activityThreadStatusId,
   agentMeta,
@@ -85,7 +86,7 @@ function buildThreadSearchText(thread: AgentPaneThread): string {
     ? getAgentRowPrimaryText(thread.currentAgentEntry)
     : ''
   const rawCurrentPrompt = thread.currentAgentEntry?.prompt.trim() ?? ''
-  const currentSummary = thread.currentAgentEntry?.lastAssistantMessage?.trim() ?? ''
+  const currentSummary = agentShownMessage(thread.currentAgentEntry?.lastAssistantMessage).trim()
   const latestEventText = latest
     ? `${agentTitle(latest)} ${agentSummary(latest)} ${agentMeta(latest)}`
     : ''
@@ -127,21 +128,4 @@ export function createActivityThreadSearchMatcher(
   }
   const composedQuery = toComposedSearchQuery(trimmedQuery)
   return (thread) => includesComposedSearchText(threadSearchText(thread), composedQuery)
-}
-
-export function activityThreadMatchesSearchQuery({
-  thread,
-  searchQuery
-}: {
-  thread: AgentPaneThread
-  searchQuery: string
-}): boolean {
-  if (isActivitySearchQueryTooLarge(searchQuery)) {
-    return false
-  }
-  const trimmedQuery = searchQuery.trim()
-  if (!trimmedQuery) {
-    return true
-  }
-  return includesComposedSearchText(threadSearchText(thread), toComposedSearchQuery(trimmedQuery))
 }

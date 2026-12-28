@@ -29,7 +29,7 @@ type LoadSectionArgs = {
   sectionsRef: { current: DiffSection[] }
   loadedIndicesRef: { current: Set<number> }
   loadingIndicesRef: { current: Set<number> }
-  /** Sections a Reload or expand click asked for: only their next load may start a stopped distro (E9). */
+  /** Sections a Reload or expand click asked for: only their next load may start a stopped distro. */
   wakeIndicesRef: { current: Set<number> }
   fileByPath: Map<string, GitHubPRFile>
   repoPath: string

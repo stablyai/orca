@@ -7,7 +7,7 @@ import type {
   GoogleSetupRun
 } from '../../../../../../src/shared/google/google-setup-run'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
-import { MobileConnectorLogo } from '../../../../bots/MobileConnectorSourceIcon'
+import { MobileConnectorLogo } from '../../../../bots/connectors/MobileConnectorSourceIcon'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'

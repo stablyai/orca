@@ -1,6 +1,6 @@
+import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rpc-result-by-method'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
@@ -29,10 +29,11 @@ import {
   preservedBranchFailureCopy,
   toPreservedBranchForceDeleteFailure
 } from './preserved-branch-force-delete-failure'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createForceDeletePreservedBranch(
-  _set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['forceDeletePreservedBranch'] {
   return async (worktreeId, branchName, expectedHead, options) => {
     // Set only around the local invoke, so no other throw is read as Electron-wrapped.
@@ -133,7 +134,7 @@ export function createForceDeletePreservedBranch(
         awaitingElectronIpc = false
       } else {
         const selector = toRuntimeWorktreeSelector(worktreeId)
-        result = await callRuntimeRpc<ForceDeleteWorktreeBranchResult>(
+        result = await callRuntimeRpc<RpcResultByMethod['worktree.forceDeleteBranch']>(
           target,
           'worktree.forceDeleteBranch',
           {

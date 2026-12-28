@@ -4,12 +4,8 @@ import { getRequiredWorktreeSelector } from '../workspace-selection/workspace-se
 import { folderIdOfSelector } from '../../shared/workspace/identity/workspace-scope'
 import { refuseFolderWorkspaceActivation } from './folder-workspace-mutations'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
+import type { WorktreeActivateResult } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 import { refuseRelayedWslWindowCommand } from '../hosts/relayed-wsl-refusal'
-
-type WorktreeActivateResult = {
-  worktreeId: string
-  hostWindow?: 'requested' | 'none' | 'unavailable'
-}
 
 function formatWorktreeActivate(
   { worktreeId, hostWindow }: WorktreeActivateResult,
@@ -41,7 +37,7 @@ export const WORKTREE_ACTIVATE_HANDLERS: Record<string, CommandHandler> = {
     if (folderId !== undefined) {
       refuseFolderWorkspaceActivation(folderId, followUpServerFlag(flags))
     }
-    const result = await client.call<WorktreeActivateResult>('worktree.activate', {
+    const result = await client.call('worktree.activate', {
       worktree,
       // A paired caller's default is its own view; the CLI asks the host window only.
       navigation: 'host'
