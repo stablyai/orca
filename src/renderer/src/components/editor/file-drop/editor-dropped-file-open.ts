@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/terminal-links'
 import { useAppStore } from '@/store/index'
-import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
+import { selectFileListWorktree } from '@/store/workspaces/selection/known-worktree-selection'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { joinPath } from '@/lib/path'
@@ -55,7 +55,7 @@ function captureEditorFileDropContext(
   workspaceResource = false
 ): EditorFileDropContext | null {
   const store = useAppStore.getState()
-  const worktreePath = selectKnownWorktreeById(store, worktreeId)?.path
+  const worktreePath = selectFileListWorktree(store, worktreeId)?.path
   try {
     if (workspaceResource) {
       const guard = captureFileExplorerOperationGuard(
@@ -126,7 +126,7 @@ function canOpenEditorFileDrop(
       const { worktreeId, groupId } = destination
       const groups = state.groupsByWorktree[worktreeId] ?? []
       if (
-        selectKnownWorktreeById(state, worktreeId)?.path !== captured.worktreePath ||
+        selectFileListWorktree(state, worktreeId)?.path !== captured.worktreePath ||
         (groupId && groups.find((group) => group.id === groupId)?.worktreeId !== worktreeId)
       ) {
         throw new Error('Destination changed')
