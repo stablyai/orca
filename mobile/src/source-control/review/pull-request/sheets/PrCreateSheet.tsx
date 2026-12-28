@@ -94,6 +94,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   const [seeded, setSeeded] = useState<Fields | null>(null)
   const [seedError, setSeedError] = useState<string | null>(null)
   const fields = kept ?? seeded
+  const hasBase = !!fields?.base.trim()
   const [pickingBase, setPickingBase] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
@@ -174,7 +175,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   )
 
   const writeWithAi = async () => {
-    if (!client || !fields || generating) {
+    if (!client || !fields || !hasBase || generating) {
       return
     }
     const generation = ++generationRef.current
@@ -204,7 +205,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   // A second tap can land before `creating` re-renders, so a ref guards the push-and-create.
   const createInFlightRef = useRef(false)
   const create = async () => {
-    if (!client || !gitBranch || !fields || creating || createInFlightRef.current) {
+    if (!client || !gitBranch || !fields || !hasBase || creating || createInFlightRef.current) {
       return
     }
     createInFlightRef.current = true
@@ -298,7 +299,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
                 label: t('pullRequest.createSheet.create', 'Create'),
                 onPress: () => void create(),
                 busy: creating,
-                disabled: fields.title.trim().length === 0 || !fields.base.trim() || generating
+                disabled: fields.title.trim().length === 0 || !hasBase || generating
               }
             }
           : {})}
@@ -351,7 +352,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
               }
               onPress={() => void writeWithAi()}
               busy={generating}
-              disabled={creating}
+              disabled={creating || !hasBase}
             />
           </ListGroup>
           <ListGroup>

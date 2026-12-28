@@ -25,6 +25,7 @@ import type { TerminalRecords } from '../../terminal/records/terminal-records-co
 import type { WorkspaceIdentityHostHint } from '../../window-ownership/workspace-identity-resolution'
 import type { RuntimeWorkspaceSelection } from '../runtime-workspace-selection'
 import type { SavedSessions } from '../session-hosts/saved-sessions-contract'
+import type { HostedReviewCheckouts } from '../source-control/hosted-review-checkouts'
 import type { WorkspaceSelectorLookup } from '../workspace-selector-lookup'
 import type { RepoWorktreeScans } from './repo-worktree-scans'
 import type { ResolvedWorktreeCatalog } from './resolved-worktree-catalog'
@@ -73,10 +74,7 @@ export type WorkspaceLookups = {
     includeSidebarHidden?: boolean
   ): ResolvedWorktreeSnapshot
   isWorkspaceNotificationMuted(workspaceId: string): boolean
-  resolveHostedReviewTarget(args: { repoSelector: string; worktreeSelector?: string }): Promise<{
-    repo: Repo
-    repoPath: string
-  }>
+  resolveHostedReviewTarget: HostedReviewCheckouts['targetOf']
   getHostedReviewExecutionOptions(
     repo: Repo,
     admissionTier?: GitAdmissionTier
