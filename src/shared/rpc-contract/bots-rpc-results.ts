@@ -8,6 +8,12 @@ import type { BotItem, BotItemStatus } from '../bots/items/bot-items'
 import type { BotAskRow } from '../bots/needs-you/bot-ask-row'
 import type { BotWorkListResult } from '../bots/work/bot-work-list'
 import type { BotGroup } from '../bots/groups/bot-group-record-schema'
+import type {
+  BotGroupCanvas,
+  BotGroupRoomView,
+  BotGroupScheduledPost,
+  BotGroupSearchHit
+} from '../bots/groups/bot-group-room-marks'
 import type { BotImportSource } from '../bots/create/bot-import'
 import type { BotListWaits } from '../bots/automations/bot-list-waits'
 import type { Bot } from '../bots/core/bot-record-schemas'
@@ -101,7 +107,14 @@ export type BotRpcResults = {
   'bots.googleSetup.write':
     | BotGoogleSetupAnswer
     | { routed: 'offer' | 'on' | 'server'; message: string }
+  'bots.groups.canvas': BotGroupCanvas
+  'bots.groups.canvasWrite': BotGroupCanvas
   'bots.groups.list': { groups: BotGroup[] }
+  'bots.groups.post': { groupId: string; threadId?: string; postId: string; woke: string[] }
+  'bots.groups.schedule': { post: BotGroupScheduledPost }
+  'bots.groups.scheduled': { posts: BotGroupScheduledPost[] }
+  'bots.groups.search': { groupId: string; hits: BotGroupSearchHit[] }
+  'bots.groups.view': BotGroupRoomView
   'bots.import.done': { message: string }
   'bots.import.plan': { message: string }
   'bots.import.sources': { sources: BotImportSource[] }

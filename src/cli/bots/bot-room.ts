@@ -7,9 +7,8 @@ import {
 } from '#shared/bots/groups/bot-group-post-link'
 import type {
   BotGroupActor,
-  BotGroupCanvas,
-  BotGroupScheduledPost,
-  BotGroupSearchHit
+  BotGroupRoomView,
+  BotGroupScheduledPost
 } from '#shared/bots/groups/bot-group-room-marks'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import {
@@ -24,22 +23,6 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { readMessageText, scheduledFor } from '../slack/slack-action-args'
 
 type Flags = HandlerContext['flags']
-
-type RoomView = {
-  groupId: string
-  groupName: string
-  threadId?: string
-  threads: { threadId: string; title: string }[]
-  posts: {
-    postId: string
-    author: BotGroupActor
-    text: string
-    at: number
-    edited?: true
-    reactions?: { emoji: string; by: string[] }[]
-  }[]
-  beforeSequence?: number
-}
 
 function thread(flags: Flags): { threadId?: string } {
   const threadId = getPresentStringFlag(flags, 'thread')
@@ -61,7 +44,7 @@ function postId(flags: Flags, flag = 'post'): string {
 
 const nameOf = (author: BotGroupActor) => (author.id === null ? 'Owner' : author.name)
 
-function formatRoom(view: RoomView): string {
+function formatRoom(view: BotGroupRoomView): string {
   const title = view.threads.find((entry) => entry.threadId === view.threadId)?.title
   const posts = view.posts.map((post) =>
     [
@@ -101,7 +84,7 @@ function formatScheduled(posts: readonly BotGroupScheduledPost[]): string {
 export const BOT_ROOM_HANDLERS: Record<string, CommandHandler> = {
   'bot room read': async ({ flags, client, json }) => {
     const beforeSequence = getOptionalPositiveIntegerFlag(flags, 'before')
-    const result = await client.call<RoomView>('bots.groups.view', {
+    const result = await client.call('bots.groups.view', {
       ...thread(flags),
       ...(flags.has('post') ? { postId: postId(flags) } : {}),
       ...(beforeSequence ? { beforeSequence } : {})
@@ -110,10 +93,10 @@ export const BOT_ROOM_HANDLERS: Record<string, CommandHandler> = {
   },
   'bot room search': async ({ flags, client, json }) => {
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-    const result = await client.call<{ groupId: string; hits: BotGroupSearchHit[] }>(
-      'bots.groups.search',
-      { query: getRequiredStringFlag(flags, 'query'), ...(limit ? { limit } : {}) }
-    )
+    const result = await client.call('bots.groups.search', {
+      query: getRequiredStringFlag(flags, 'query'),
+      ...(limit ? { limit } : {})
+    })
     printResult(result, json, ({ groupId, hits }) =>
       hits.length === 0
         ? 'No posts hold all of those words.'
@@ -140,7 +123,7 @@ export const BOT_ROOM_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     if (postAt !== undefined) {
-      const result = await client.call<{ post: BotGroupScheduledPost }>('bots.groups.schedule', {
+      const result = await client.call('bots.groups.schedule', {
         ...thread(flags),
         postId: randomUUID(),
         text,
@@ -153,12 +136,7 @@ export const BOT_ROOM_HANDLERS: Record<string, CommandHandler> = {
       )
       return
     }
-    const result = await client.call<{
-      groupId: string
-      threadId?: string
-      postId: string
-      woke: string[]
-    }>('bots.groups.post', {
+    const result = await client.call('bots.groups.post', {
       ...thread(flags),
       ...(newThread ? { newThread } : {}),
       ...under,
@@ -197,10 +175,7 @@ export const BOT_ROOM_HANDLERS: Record<string, CommandHandler> = {
       printResult(result, json, () => 'Canceled.')
       return
     }
-    const result = await client.call<{ posts: BotGroupScheduledPost[] }>(
-      'bots.groups.scheduled',
-      {}
-    )
+    const result = await client.call('bots.groups.scheduled', {})
     printResult(result, json, ({ posts }) => formatScheduled(posts))
   },
   'bot room canvas': async ({ flags, client, json, cwd }) => {
@@ -208,7 +183,7 @@ export const BOT_ROOM_HANDLERS: Record<string, CommandHandler> = {
     const revision = getPresentStringFlag(flags, 'revision')
     const append = flags.has('append')
     if (text === undefined) {
-      const result = await client.call<BotGroupCanvas>('bots.groups.canvas', thread(flags))
+      const result = await client.call('bots.groups.canvas', thread(flags))
       printResult(result, json, (canvas) =>
         canvas.revision === null
           ? 'This room has no canvas yet. Write one with --text or --text-file.'
@@ -219,7 +194,7 @@ export const BOT_ROOM_HANDLERS: Record<string, CommandHandler> = {
     if (append && revision) {
       throw new RuntimeClientError('invalid_argument', 'Use either --revision or --append.')
     }
-    const result = await client.call<BotGroupCanvas>('bots.groups.canvasWrite', {
+    const result = await client.call('bots.groups.canvasWrite', {
       ...thread(flags),
       text,
       ...(revision ? { revision } : {}),

@@ -6,6 +6,7 @@ import { botGroupReplyMentions } from '#shared/bots/groups/bot-group-mentions'
 import {
   BOT_GROUP_ROOM_LIMITS,
   type BotGroupActor,
+  type BotGroupPostView,
   type BotGroupSearchHit
 } from '#shared/bots/groups/bot-group-room-marks'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
@@ -246,17 +247,6 @@ function snippetAround(text: string, word: string): string {
   const from = found > SNIPPET / 2 ? found - SNIPPET / 2 : 0
   const cut = sliceAtCodeUnitLimit(text.slice(from), SNIPPET)
   return `${from > 0 ? '…' : ''}${cut}${from + cut.length < text.length ? '…' : ''}`
-}
-
-/** A room's title and posts for a member reading it, each with the id its link and edits use. */
-export type BotGroupPostView = {
-  postId: string
-  author: BotGroupActor
-  text: string
-  at: number
-  images?: { path: string; name: string }[]
-  edited?: true
-  reactions?: { emoji: string; by: string[] }[]
 }
 
 export function viewGroupPosts(

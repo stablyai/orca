@@ -69,6 +69,26 @@ export function scheduledPostId(
   return last?.key === key ? last : { key, postId: mint() }
 }
 
+/** A post as a member reads it, with the id its link and edits use. */
+export type BotGroupPostView = {
+  postId: string
+  author: BotGroupActor
+  text: string
+  at: number
+  images?: { path: string; name: string }[]
+  edited?: true
+  reactions?: { emoji: string; by: string[] }[]
+}
+
+export type BotGroupRoomView = {
+  groupId: string
+  groupName: string
+  threadId?: string
+  threads: { threadId: string; title: string }[]
+  posts: BotGroupPostView[]
+  beforeSequence?: number
+}
+
 export type BotGroupCanvas = { path: string; text: string; revision: string | null }
 
 // The owner names the group; a bot's calls act in the room of the chat they come from.
