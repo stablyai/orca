@@ -55,7 +55,9 @@ export function useSourceControlPanelState() {
     isBranchVisible,
     isFolder,
     onMergeBaseReady: () => {
-      void statusRefresh.refreshActiveGitStatus()
+      void statusRefresh.refreshActiveGitStatus().catch((error: unknown) => {
+        console.warn('[SourceControl] branch line total git status refresh failed', error)
+      })
     }
   })
 
