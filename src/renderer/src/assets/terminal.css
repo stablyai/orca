@@ -398,6 +398,25 @@
   --orca-pane-title-button-fg: var(--orca-pane-title-fg);
 }
 
+/* The whole bar is the drag handle, so the hover tint covers what can be grabbed. */
+.pane-title-bar[data-pane-draggable] {
+  cursor: grab;
+  transition: background-color 150ms ease;
+}
+
+.pane-title-bar[data-pane-draggable]:hover {
+  background-color: color-mix(in srgb, var(--orca-pane-title-button-hover-fg) 5%, transparent);
+}
+
+.pane-title-bar[data-pane-draggable]:active {
+  cursor: grabbing;
+  background-color: color-mix(in srgb, var(--orca-pane-title-button-hover-fg) 9%, transparent);
+}
+
+.pane-title-bar[data-pane-draggable] :is(.pane-title-actions, .pane-title-recent-images) {
+  cursor: auto;
+}
+
 .pane-title-bar[data-pane-header] .pane-title-main {
   align-items: center;
   gap: 5px;

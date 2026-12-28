@@ -14,7 +14,8 @@ export function beginPaneDragFromPointerDown(
   paneId: number,
   state: DragReorderState,
   callbacks: DragReorderCallbacks,
-  e: PointerEvent
+  e: PointerEvent,
+  claimPress = true
 ): (() => void) | null {
   if (
     e.button !== 0 ||
@@ -25,12 +26,14 @@ export function beginPaneDragFromPointerDown(
   ) {
     return null
   }
-  e.preventDefault()
-  e.stopPropagation()
+  // An unclaimed press stays an ordinary one: it still blurs fields, dismisses menus and clicks.
+  if (claimPress) {
+    e.preventDefault()
+    e.stopPropagation()
+  }
   // The source header can disappear as soon as another tab is previewed.
   const capture = handle.ownerDocument.body
   const { pointerId, clientX: startX, clientY: startY } = e
-  capture.setPointerCapture(pointerId)
   let x = startX
   let y = startY
   let dragging = false
@@ -46,19 +49,13 @@ export function beginPaneDragFromPointerDown(
       return
     }
     state.cleanupActiveDrag = null
-    capture.removeEventListener('lostpointercapture', onPointerCancel)
+    capture.removeEventListener('lostpointercapture', onCaptureLost)
     window.removeEventListener('pointermove', onPointerMove, true)
     window.removeEventListener('pointerup', onPointerUp, true)
     window.removeEventListener('pointercancel', onPointerCancel, true)
     window.removeEventListener('blur', onWindowBlur)
     window.removeEventListener('keydown', onKeyDown, true)
-    try {
-      if (capture.hasPointerCapture(pointerId)) {
-        capture.releasePointerCapture(pointerId)
-      }
-    } catch {
-      // Electron can lose the pointer to a webview before a cancellation reaches us.
-    }
+    // A cancelled drag keeps the capture until release, so that release cannot click the handle it began on.
     if (!dragging) {
       return
     }
@@ -101,6 +98,8 @@ export function beginPaneDragFromPointerDown(
     y = ev.clientY
     if (!dragging && Math.hypot(x - startX, y - startY) >= DRAG_THRESHOLD) {
       dragging = true
+      // Capturing only once the press is a drag leaves a plain click with the handle it landed on.
+      capture.setPointerCapture(pointerId)
       state.dragSourcePaneId = paneId
       callbacks.getRoot().classList.add('is-pane-dragging')
       callbacks.onDragActiveChange?.(true)
@@ -127,6 +126,12 @@ export function beginPaneDragFromPointerDown(
       cleanupDrag(false)
     }
   }
+  // Taking the capture from a touched handle fires its own loss event, which bubbles here.
+  const onCaptureLost = (ev: PointerEvent): void => {
+    if (ev.target === capture) {
+      onPointerCancel(ev)
+    }
+  }
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -137,7 +142,7 @@ export function beginPaneDragFromPointerDown(
   const onWindowBlur = (): void => cleanupDrag(false)
 
   state.cleanupActiveDrag = cleanupDrag
-  capture.addEventListener('lostpointercapture', onPointerCancel)
+  capture.addEventListener('lostpointercapture', onCaptureLost)
   window.addEventListener('pointermove', onPointerMove, true)
   window.addEventListener('pointerup', onPointerUp, true)
   window.addEventListener('pointercancel', onPointerCancel, true)
