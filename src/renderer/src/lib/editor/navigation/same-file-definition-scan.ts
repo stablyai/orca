@@ -138,10 +138,12 @@ export async function scanSameFileDefinitions(
         return unavailable
       }
       const { importNodes } = captures
-      // `app::Color c;` names a type, never the method in `app::Theme::Color() {}`.
+      // `app::Color c;` and `Color::Red` name a type, never the method in `app::Theme::Color() {}`.
       const isCppType =
         grammarId === 'cpp' &&
-        findNameNodeAtCursor(tree, symbolName, lineNumber, column)?.type === 'type_identifier'
+        /^(?:type|namespace)_identifier$/.test(
+          findNameNodeAtCursor(tree, symbolName, lineNumber, column)?.type ?? ''
+        )
       const definitionNodes = captures.definitionNodes.filter(
         (node) =>
           (!nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)) &&
