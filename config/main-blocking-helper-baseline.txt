@@ -923,7 +923,6 @@
 1 src/main/plugins/panels/frame-serving/plugin-frame-module-transform.ts
 1 src/main/plugins/panels/plugin-frame-protocol.ts
 2 src/main/plugins/panels/plugin-source-transpile-client.ts
-2 src/main/plugins/storage/plugin-secrets-store.ts
 2 src/main/plugins/storage/plugin-storage-store.ts
 1 src/main/plugins/workers/parent-process/plugin-worker-env.ts # one-shot per worker spawn: the same CLI launcher path terminals and agent children already resolve
 1 src/main/ports/darwin-listener-verify.ts # Targeted Darwin lsof runs in the port-scan worker; the only sync call is the worker client's one existsSync per lazy worker spawn

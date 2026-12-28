@@ -174,7 +174,7 @@ export function prepareSentSessionRequest(
     const recipient =
       target &&
       agentMessageShownName(
-        runtime.orchestrationSenderNames.sender(formatOrcaSessionAddress(target))
+        runtime.parts.mail.orchestrationSenderNames.sender(formatOrcaSessionAddress(target))
       )
     return recipient
       ? {

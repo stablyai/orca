@@ -22,6 +22,7 @@ import {
 import type { ClaudeStructuredAuthPolicy } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
 import {
   claudeChildEnvAsync,
+  claudeChildHomePath,
   resolveClaudeChildEnvSources,
   type ClaudeChildEnvSources,
   type ClaudeEnvDeps
@@ -182,6 +183,7 @@ export function claudeStructuredLaunchPart(
     const linked = await basis.linkedSkills()
     const discovery = claudeDiscoveryOptions({
       configuredArgs: launchArgs,
+      homePath: claudeChildHomePath(sources),
       visuals: visuals && {
         pluginDir: visuals.pluginDir,
         scratchDirectory: visuals.visuals.folder
