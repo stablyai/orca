@@ -122,9 +122,7 @@ export class RuntimeRpcCallQueuePool {
       (current?.active ?? 0) < (current?.concurrency ?? this.concurrency) &&
       (!background || (current?.backgroundActive ?? 0) < this.backgroundConcurrency) &&
       (!current || current.reads.allows(read))
-    // Pictures stop waiting in line at three quarters full; the rest stays for everything else.
-    const share = read === 'picture' ? 0.75 : 1
-    if (!immediate && this.queuedCallCount >= this.maxQueuedTotal * share) {
+    if (!immediate && this.queuedCallCount >= this.maxQueuedTotal) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('global'))
     }
     const pending = (key: string): number => {
@@ -133,7 +131,7 @@ export class RuntimeRpcCallQueuePool {
     }
     const queued =
       queueKey === selector || timedPR ? pending(selector) + pending(timedKey) : pending(queueKey)
-    if (!immediate && queued >= this.maxQueuedPerSelector * share) {
+    if (!immediate && queued >= this.maxQueuedPerSelector) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('selector'))
     }
     if (
@@ -267,16 +265,12 @@ export class RuntimeRpcCallQueuePool {
 
   private takeForeground(queue: RuntimeCallQueue): QueuedRuntimeCall<unknown> | undefined {
     // Chat pictures wait for everything else that can start, so a backlog never delays a file open.
-    let index = -1
-    for (let at = queue.foregroundHead; at < queue.foreground.length; at += 1) {
-      const read = queue.foreground[at]?.read
-      if (queue.reads.allows(read) && (index === -1 || read !== 'picture')) {
-        index = at
-        if (read !== 'picture') {
-          break
-        }
-      }
-    }
+    const ready = (picture: boolean) =>
+      queue.foreground.findIndex(
+        (call) => call && (call.read === 'picture') === picture && queue.reads.allows(call.read)
+      )
+    const other = ready(false)
+    const index = other === -1 ? ready(true) : other
     if (index === -1) {
       return undefined
     }

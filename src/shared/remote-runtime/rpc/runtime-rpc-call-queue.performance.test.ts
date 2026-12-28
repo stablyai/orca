@@ -265,25 +265,3 @@ it('keeps a read free for file opens and starts them ahead of queued chat pictur
   gates.get('picture-5')!.resolve()
   await Promise.all(calls)
 })
-
-it('refuses queued chat pictures, never a file open, once a picture backlog fills its share', async () => {
-  const pool = new RuntimeRpcCallQueuePool(8, 2, 8)
-  const gate = deferred()
-  const read = (chatImage: boolean) =>
-    pool.enqueue(
-      'env-1',
-      'files.readPreview',
-      () => gate.promise,
-      0,
-      undefined,
-      undefined,
-      chatImage
-    )
-  const accepted = Array.from({ length: 9 }, () => read(true))
-  await expect(read(true)).rejects.toBeInstanceOf(RuntimeRpcCallQueueOverloadError)
-
-  // One takes the free read; the other waits, in a place pictures cannot take.
-  accepted.push(read(false), read(false))
-  gate.resolve()
-  await expect(Promise.all(accepted)).resolves.toHaveLength(11)
-})

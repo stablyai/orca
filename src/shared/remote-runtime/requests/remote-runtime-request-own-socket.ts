@@ -43,10 +43,6 @@ import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import { isSafeTimerDelayMs, MAX_TIMER_DELAY_MS } from '../../concurrency/timer-delay'
 import { errorMessage } from '../../errors/error-message'
 
-/** Far above what a quiet host's pings, pongs and keepalives add in one reply wait, far below any
- *  usable link: 1 KB per 15 s is 68 bytes a second. */
-const MIN_ARRIVING_REPLY_BYTES = 1024
-
 /** One call on a socket of its own: dial, E2EE, auth, the call, close. */
 export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
   connection: PairedRuntimeConnection,
@@ -65,7 +61,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
   /** Replaces timeoutMs once the host authenticates, so only a reachable host gets a long reply wait. */
   responseTimeoutMs?: number,
   onResponseDeadline?: (deadlineMs: number) => void,
-  /** Repeats the reply wait for as long as the reply keeps arriving: silence ends it, not length. */
+  /** Restarts the reply wait whenever more of the reply arrives: silence ends it, not length. */
   waitWhileReplyArrives?: boolean
 ): Promise<RuntimeRpcResponse<TResult>> {
   throwIfSignalAborted(signal)
@@ -95,8 +91,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       let router: RemoteRuntimeRequestResponseRouter<TResult>
       // Only writing the requested frame puts this call in flight, never the handshake or status preflight.
       let requestSent = false
-      // Bytes in when this reply wait began; unset unless the wait repeats while a reply arrives.
-      let waitStartBytes: number | undefined
+      const waitingOnReplyBytes = (): boolean => waitWhileReplyArrives === true && requestSent
 
       const cleanupSocketListeners = (): void => {
         signal?.removeEventListener('abort', onAbort)
@@ -128,12 +123,6 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         failUnanswered('remote_runtime_unavailable', message, closeCode)
 
       function onTimeout(): void {
-        const received = network?.bytesRead ?? 0
-        if (waitStartBytes !== undefined && received - waitStartBytes >= MIN_ARRIVING_REPLY_BYTES) {
-          waitStartBytes = received
-          refreshTimeout()
-          return
-        }
         failUnanswered(
           'runtime_timeout',
           'Timed out waiting for the remote Orca runtime to respond.'
@@ -229,7 +218,6 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
               requestSent = true
               ws?.send(frame)
               if (waitWhileReplyArrives) {
-                waitStartBytes = network?.bytesRead ?? 0
                 refreshTimeout()
               }
             }
@@ -252,7 +240,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         validateStatus,
         send: (frame) => ws?.send(frame),
         sendRequestedRpc,
-        refreshTimeout: () => void (waitStartBytes ?? refreshTimeout()),
+        refreshTimeout: () => void (waitingOnReplyBytes() || refreshTimeout()),
         finishError: (error) =>
           finishError(requestSent ? error : withRemoteRuntimeRequestUnsent(error)),
         finishResponse
@@ -303,8 +291,12 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       }
 
       function onOpen(): void {
-        stopLiveness = startRemoteRuntimeRequestSocketLiveness(ws!, network, () =>
-          failUnavailable('Remote Orca runtime stopped responding; the connection was reset.')
+        stopLiveness = startRemoteRuntimeRequestSocketLiveness(
+          ws!,
+          network,
+          () =>
+            failUnavailable('Remote Orca runtime stopped responding; the connection was reset.'),
+          () => void (waitingOnReplyBytes() && refreshTimeout())
         )
         ws?.send(handshake.helloText())
       }
