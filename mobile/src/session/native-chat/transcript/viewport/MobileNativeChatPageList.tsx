@@ -20,6 +20,7 @@ import type {
 } from 'react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
+import type { MobileNativeChatListItem } from '../projection/use-mobile-native-chat-row-renderer'
 import { MobileNativeChatPageScroll } from './MobileNativeChatPageScroll'
 import {
   mobileNativeChatRowBoxProps,
@@ -47,7 +48,6 @@ import { useMobileNativeChatScrollHold } from './use-mobile-native-chat-scroll-h
 import { useMobileNativeChatSendPin } from './use-mobile-native-chat-send-pin'
 import { useMobileNativeChatPageListHandle } from './use-mobile-native-chat-page-list-handle'
 
-type Row = { item: NativeChatMessage; index: number }
 type Scroller = MobileNativeChatScrollNode & MobileNativeChatScrollEventTarget
 // RN 0.88 types these handles as native tags; on web they are the DOM nodes this list observes.
 const isScroller = (node: unknown): node is Scroller =>
@@ -62,7 +62,7 @@ type Props = {
   onPlaceRestored: (scope: string) => void
   rows: readonly NativeChatMessage[]
   rowKeys: MobileNativeChatRowKeys
-  renderItem: (row: Row) => ReactElement
+  renderItem: (row: MobileNativeChatListItem) => ReactElement
   runs?: ReadonlyMap<number, readonly NativeChatMessage[]>
   resolveRow?: chatWindow.ResolveRowDisclosure
   // Regrouping changes layout, so preserve the reading place through the update.
@@ -384,6 +384,12 @@ export function MobileNativeChatPageList({
     ]
   )
 
+  // Draw the gap with the new history so releasing the held content doesn't shift the text.
+  const boundary =
+    heldAt > 0 && heldAt === heldFrom && first <= heldAt && heldAt < last
+      ? liveRows[heldAt]
+      : undefined
+  const leadingGap = boundary && resolveRow?.(heldAt, boundary)?.rowGap
   const renderedRows = useMemo(
     () =>
       rows.slice(first, last).map((item, at) => {
@@ -391,12 +397,16 @@ export function MobileNativeChatPageList({
         return (
           <Fragment key={keys[index]}>
             {heldRenderItem && index >= heldFrom
-              ? heldRenderItem({ item, index: index - heldAt })
+              ? heldRenderItem({
+                  item,
+                  index: index - heldAt,
+                  leadingGap: index === heldAt ? leadingGap : undefined
+                })
               : liveRenderInWindow!({ item, index })}
           </Fragment>
         )
       }),
-    [rows, first, last, keys, heldRenderItem, heldFrom, heldAt, liveRenderInWindow]
+    [rows, first, last, keys, heldRenderItem, heldFrom, heldAt, liveRenderInWindow, leadingGap]
   )
 
   return (

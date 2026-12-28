@@ -182,10 +182,11 @@ export function MobileNativeChatRow({
   message,
   index,
   lookups,
+  rowGap,
   ...outer
 }: Pick<
   MobileNativeChatRowContentProps,
-  'scope' | 'fontScale' | 'structuredActivityUi' | 'onToggleTurn'
+  'scope' | 'fontScale' | 'structuredActivityUi' | 'onToggleTurn' | 'rowGap'
 > & { message: NativeChatMessage; index: number; lookups: MobileNativeChatRowLookups }) {
   const current = useContext(MobileNativeChatRootItemSourceContext)
   const props = resolveMobileNativeChatRowProps(index, message, lookups)
@@ -207,7 +208,12 @@ export function MobileNativeChatRow({
     : null
   return (
     <>
-      <MobileNativeChatRowContent {...props} {...outer} source={source} />
+      <MobileNativeChatRowContent
+        {...props}
+        {...outer}
+        rowGap={rowGap ?? props.rowGap}
+        source={source}
+      />
       <MobileNativeChatWorkerApprovalReceipts
         messageId={message.id}
         fontScale={outer.fontScale ?? 1}
