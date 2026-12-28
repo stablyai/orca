@@ -16414,9 +16414,9 @@
           "noServers": "Keine Server",
           "makeLocalDefault": "Neue Projekte auf diesem Computer öffnen",
           "updateArrow": "→ {{version}}",
-          "wslProjectsMoved": "Einige WSL-Projekte lassen sich nur in der Orca-App auf dem betreffenden Computer öffnen",
+          "wslProjectsMoved": "Einige WSL-Projekte nur in der Orca-App",
           "wslProjectsMovedHelp": "Die Orca-App auf dem betreffenden Computer hat einige Projekte auf einen WSL-Host verschoben, und orca serve kann sie nicht öffnen. Beende orca serve dort und öffne die Orca-App, um sie zu verwenden.",
-          "wslProjectsNeedApp": "Die WSL-Projekte dieses Servers benötigen die Orca-App",
+          "wslProjectsNeedApp": "WSL-Projekte benötigen die Orca-App",
           "wslProjectsNeedAppHelp": "Dieser Server enthält Projekte in einer WSL-Distribution. WSL-Hosts laufen nur in der Orca-App; verwende daher für diese Projekte die Orca-App auf dem betreffenden Computer als Server statt orca serve.",
           "sharedLinks_one": "Geteilt · {{count}} Link",
           "sharedLinks_other": "Geteilt · {{count}} Links"
