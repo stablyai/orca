@@ -85,6 +85,8 @@ it('keeps an opened computer, and Remove away, when its row can’t be read', ()
   expect(shown(read([row(OPENED, { publicKey: 7 }), row(OTHER)]))).toEqual([SCANNED, OPENED, OTHER])
   const later = read([row(SCANNED, { publicKey: 7 }), row(OTHER)], read([row(SCANNED)]))
   expect(isAccountComputer(scanned, { list: later })).toBe(true)
+  const unused = read([row(OPENED, { lastActiveAt: NOW - 31 * DAY })])
+  expect(shown(read([row(OPENED, { name: 7 }), row(OTHER)], unused))).toContain(OPENED)
   // No row at all: the list before counts, and what the keys tell is added.
   const none = read([row(SCANNED, { name: 7 })], read([row(OTHER)]))
   expect(shown(none)).toEqual([SCANNED, OPENED, OTHER])

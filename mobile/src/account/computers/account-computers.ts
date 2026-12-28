@@ -54,11 +54,14 @@ export function readAccountList(
   const read = new Set(computers.map((one) => one.publicKey))
   // One that seems gone may be the one whose key can't be read.
   const kept = complete ? [] : (before?.keys ?? [])
-  const keys = [...new Set([...read, ...unreadableKeys, ...kept])]
+  const listed = new Set([...read, ...unreadableKeys])
+  const keys = [...new Set([...listed, ...kept])]
   return {
     computers: [...used.values()],
     keys,
-    unused: keys.filter((key) => (read.has(key) ? !used.has(key) : before?.unused.includes(key))),
+    unused: keys.filter((key) =>
+      listed.has(key) ? read.has(key) && !used.has(key) : before?.unused.includes(key)
+    ),
     complete
   }
 }
