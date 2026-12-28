@@ -1,13 +1,18 @@
+import { useIsFocused } from 'expo-router'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { subscribeConnectionRevival } from '../../diagnostics/connection/connection-revival-signal'
 import type { HostCatalogEntry } from '../../host-catalog/host-profile'
 import { phoneAccount } from '../phone-account'
 import { isAccountComputer, withAccountComputers, type HomeComputer } from './account-computers'
 import { phoneComputers, type PhoneComputersState } from './phone-computers'
+import { computersServiceUrl } from '../sign-in-service-url'
 
 // While there is none, the screen says it waits for one.
 const REFRESH_NONE_MS = 10_000
 const REFRESH_MS = 60_000
+
+// Nothing to follow while sign-in is off.
+const usePageShown = computersServiceUrl ? useIsFocused : () => false
 
 export function usePhoneComputersState(): PhoneComputersState {
   return useSyncExternalStore(phoneComputers.subscribe, phoneComputers.getState)
@@ -21,6 +26,8 @@ export function useIsAccountComputer(
   host: Pick<HostCatalogEntry, 'openedBy' | 'publicKeyB64'> | null
 ): boolean {
   const state = usePhoneComputersState()
+  // The app can start on a computer's page, before Home has asked for the list.
+  useAccountComputersRefresh(usePageShown() && host !== null, false)
   return host !== null && isAccountComputer(host, state)
 }
 
