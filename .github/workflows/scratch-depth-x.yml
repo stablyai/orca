@@ -1,0 +1,58 @@
+# SCRATCH, never merged: scrollback after a restart on macOS and Windows, before and after
+name: scratch depth x
+on:
+  push:
+    branches: [nwparker/scratch-adhoc-release]
+    paths: [lab/depth/x/run.json]
+permissions: { contents: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', VITE_EXPOSE_STORE: 'true', ORCA_CI_MAIN_SOURCEMAPS: '0', NODE_OPTIONS: --max-old-space-size=4096 }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { m: '${{ steps.m.outputs.m }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "m=$(jq -c . lab/depth/x/run.json)" >> "$GITHUB_OUTPUT"
+  x:
+    needs: plan
+    strategy: { fail-fast: false, matrix: { os: '${{ fromJSON(needs.plan.outputs.m).os }}', round: '${{ fromJSON(needs.plan.outputs.m).round }}' } }
+    name: ${{ matrix.os }} ${{ matrix.round }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults: { run: { shell: bash } }
+    steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+        with: { path: scratch, sparse-checkout: lab, persist-credentials: false }
+      - uses: actions/checkout@v6
+        with: { path: repo, ref: c8c58b6ec1d, persist-credentials: false }
+      - run: shopt -s dotglob; mkdir "$RUNNER_TEMP/scratch"; mv scratch/* "$RUNNER_TEMP/scratch/"; rmdir scratch; mv repo/* .; rmdir repo
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: node, persist-native-cache: 'false', cache-electron-package: 'true' }
+      - name: New test, with and without the fix
+        run: |
+          git apply "$RUNNER_TEMP/scratch/lab/depth/next-all.patch"
+          pnpm test src/main/daemon/providers/checkpointing/daemon-parallel-restore-depth.test.ts --maxWorkers=2
+          git diff --quiet -- src && echo 'the patch changed nothing' && exit 1
+          git stash push -q -- $(git diff --name-only)
+          if pnpm test src/main/daemon/providers/checkpointing/daemon-parallel-restore-depth.test.ts --maxWorkers=2 > /tmp/without.log 2>&1; then echo 'LAB the test passes without the fix'; exit 1; else grep -aE 'Tests|long-|AssertionError' /tmp/without.log | head -8; echo 'LAB the test fails without the fix, as it should'; fi
+          git checkout -q -- .; git clean -fdq src
+      - name: Build both
+        run: |
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          for v in before next; do
+            [ $v = before ] || git apply "$RUNNER_TEMP/scratch/lab/depth/next.patch"
+            pnpm run build:electron-vite:parallel --mode e2e; pnpm run build:cli; rm -rf out-$v; cp -r out out-$v
+          done
+          cp "$RUNNER_TEMP/scratch/lab/depth/x/lab-depth.spec.ts" tests/e2e/terminal/
+          node -e "const p='tests/e2e/desktop/electron-fixtures/orca-restart.ts',f=require('fs');let s=f.readFileSync(p,'utf8');const a='args: [...getOrcaElectronLaunchArgs(mainPath, headful)';if(!s.includes(a))throw 1;f.writeFileSync(p,s.replace(a,\"args: [...getOrcaElectronLaunchArgs(path.join(process.cwd(), process.env.LAB_OUT ?? 'out', 'main', 'index.js'), headful)\"))"
+      - if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; SKIP_BUILD=1 xvfb-run --auto-servernum npx playwright test tests/e2e/terminal/lab-depth.spec.ts --config tests/playwright.config.ts --project=electron-headless --workers=1 --reporter=list
+      - if: runner.os != 'Linux'
+        run: SKIP_BUILD=1 npx playwright test tests/e2e/terminal/lab-depth.spec.ts --config tests/playwright.config.ts --project=electron-headless --workers=1 --reporter=list
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'x-${{ matrix.os }}-${{ matrix.round }}', path: "lab-depth.json\ntest-results", retention-days: 14 }

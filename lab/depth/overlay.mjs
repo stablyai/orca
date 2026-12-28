@@ -10,7 +10,7 @@ fs.readSync(fd, jb, 0, jl, 16)
 const root = JSON.parse(jb), base = 8 + hs, bodyLen = fs.fstatSync(fd).size - base
 let end = bodyLen; const add = []; const n = { packed: 0, unpacked: 0, same: 0 }
 const sha = (b) => createHash('sha256').update(b).digest('hex')
-for (const top of ['main', 'preload']) {
+for (const top of ['main', 'preload', 'renderer']) {
   for (const f of fs.readdirSync(`${out}/${top}`, { recursive: true, withFileTypes: true })) {
     if (!f.isFile()) continue
     const file = path.join(f.parentPath, f.name), rel = ['out', top, ...path.relative(`${out}/${top}`, file).split('/')]

@@ -1,0 +1,431 @@
+diff --git c/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts w/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
+index a32fbeefc28..27ed28bffab 100644
+--- c/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
++++ w/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
+@@ -1,11 +1,16 @@
++import { onRestoreShown } from '../../../providers/pty/restore-priority'
++
+ export const MAX_CONCURRENT_CHECKPOINTS = 4
+ 
++type AdmissionWaiter = { sessionId: string; shown: boolean; grant: () => void }
++
+ /** Bounds non-final checkpoints across sessions, warning once per stall. */
+ export class CheckpointAdmission {
+   readonly overlayDeadlineWarned = new Set<string>()
+   readonly periodicDeadlineWarned = new Set<string>()
+   private readonly admitted = new Set<string>()
+   private readonly denied = new Set<string>()
++  private readonly waiting: AdmissionWaiter[] = []
+   private globalWarningActive = false
+ 
+   get isFull(): boolean {
+@@ -29,6 +34,48 @@ export class CheckpointAdmission {
+     return true
+   }
+ 
++  /** Waits its turn instead of being refused; false once `waitMs` ran out, with nothing admitted. */
++  async admitWithin(sessionId: string, waitMs: number, shown: boolean): Promise<boolean> {
++    if (this.canAdmit(sessionId, shown)) {
++      this.admitted.add(sessionId)
++      return true
++    }
++    return await new Promise<boolean>((resolve) => {
++      const settle = (granted: boolean): void => {
++        clearTimeout(timer)
++        stopWatching()
++        resolve(granted)
++      }
++      const waiter: AdmissionWaiter = { sessionId, shown, grant: () => settle(true) }
++      const timer = setTimeout(() => {
++        this.waiting.splice(this.waiting.indexOf(waiter), 1)
++        settle(false)
++      }, waitMs)
++      timer.unref?.()
++      const stopWatching = onRestoreShown(sessionId, () => {
++        waiter.shown = true
++        this.admitWaiting()
++      })
++      this.waiting.push(waiter)
++    })
++  }
++
++  // A terminal on screen does not wait for hidden ones.
++  private canAdmit(sessionId: string, shown: boolean): boolean {
++    return !this.admitted.has(sessionId) && (shown || !this.isFull)
++  }
++
++  // Slots pass on synchronously, so a periodic checkpoint cannot take one that a waiting restore needs.
++  private admitWaiting(): void {
++    const nextIndex = (): number =>
++      this.waiting.findIndex((waiter) => this.canAdmit(waiter.sessionId, waiter.shown))
++    for (let index = nextIndex(); index !== -1; index = nextIndex()) {
++      const [waiter] = this.waiting.splice(index, 1)
++      this.admitted.add(waiter.sessionId)
++      waiter.grant()
++    }
++  }
++
+   reportGlobalDenial(sessionId: string): void {
+     if (!this.globalWarningActive) {
+       this.globalWarningActive = true
+@@ -40,6 +87,7 @@ export class CheckpointAdmission {
+     if (this.admitted.delete(sessionId)) {
+       this.denied.delete(sessionId)
+       this.globalWarningActive = false
++      this.admitWaiting()
+     }
+   }
+ 
+diff --git c/src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts w/src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts
+index 6a77e6746d2..83c0407e267 100644
+--- c/src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts
++++ w/src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts
+@@ -1,6 +1,7 @@
+ import { normalizeDesktopTerminalSnapshotRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
+ import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+ import { boundSnapshot } from './daemon-durable-history-snapshot'
++import { RecentRestores } from './daemon-recent-restores'
+ import type { CheckpointAdmission } from './daemon-checkpoint-admission'
+ import type { CheckpointNeeds } from './daemon-checkpoint-needs'
+ import type { CheckpointSessionQueue } from './daemon-checkpoint-session-queue'
+@@ -18,6 +19,7 @@ import type {
+   PtyProviderBufferSnapshot,
+   PtyProviderBufferSnapshotOptions
+ } from '../../../providers/pty/provider-contract'
++import { attachingRendererViewPtys } from '../../../providers/pty/restore-priority'
+ import type { DaemonClient } from '../../transport/client/daemon-client'
+ 
+ const DURABLE_HISTORY_OVERLAY_DEADLINE_MS = 5_000
+@@ -34,6 +36,8 @@ type BufferSnapshotsParts = {
+ 
+ /** Reads a session's screen, deepened with the history kept on disk. */
+ export class DaemonPtyBufferSnapshots {
++  private readonly recentRestores = new RecentRestores()
++
+   constructor(private readonly parts: BufferSnapshotsParts) {}
+ 
+   get supportsAuthoritativeBufferSnapshots(): boolean {
+@@ -126,10 +130,27 @@ export class DaemonPtyBufferSnapshots {
+     if (this.parts.queue.isSaturated(sessionId)) {
+       return liveSnapshot
+     }
++    const recent = this.recentRestores.take(sessionId, liveSnapshot)
++    if (recent) {
++      return recent
++    }
+     // Reserve before enqueueing: simultaneous mounts and abandoned waits must count until writes settle.
+-    if (!this.parts.admission.tryAdmit(sessionId)) {
++    // Wait for a slot: the live snapshot alone holds only the last DAEMON_SESSION_SCROLLBACK_ROWS rows.
++    const startedAt = performance.now()
++    const admitted = await this.parts.admission.admitWithin(
++      sessionId,
++      DURABLE_HISTORY_OVERLAY_DEADLINE_MS,
++      attachingRendererViewPtys.has(sessionId)
++    )
++    if (!admitted) {
++      this.reportOverlayDeadline(sessionId)
+       return liveSnapshot
+     }
++    const rebuiltMeanwhile = this.recentRestores.take(sessionId, liveSnapshot)
++    if (rebuiltMeanwhile) {
++      this.parts.admission.release(sessionId)
++      return rebuiltMeanwhile
++    }
+     // Bound this session's reattach wait; timed-out compaction still commits durable history.
+     return await this.parts.queue.runWithDeadline(
+       sessionId,
+@@ -141,19 +162,19 @@ export class DaemonPtyBufferSnapshots {
+           this.parts.admission.overlayDeadlineWarned.delete(sessionId)
+         }
+       },
+-      DURABLE_HISTORY_OVERLAY_DEADLINE_MS,
++      Math.max(0, DURABLE_HISTORY_OVERLAY_DEADLINE_MS - (performance.now() - startedAt)),
+       liveSnapshot,
+-      {
+-        onDeadline: () => {
+-          if (!this.parts.admission.overlayDeadlineWarned.has(sessionId)) {
+-            this.parts.admission.overlayDeadlineWarned.add(sessionId)
+-            console.warn('[history] durable snapshot overlay deadline exceeded:', sessionId)
+-          }
+-        }
+-      }
++      { onDeadline: () => this.reportOverlayDeadline(sessionId) }
+     )
+   }
+ 
++  private reportOverlayDeadline(sessionId: string): void {
++    if (!this.parts.admission.overlayDeadlineWarned.has(sessionId)) {
++      this.parts.admission.overlayDeadlineWarned.add(sessionId)
++      console.warn('[history] durable snapshot overlay deadline exceeded:', sessionId)
++    }
++  }
++
+   private async compactDurableRestoreSnapshot(
+     sessionId: string,
+     liveSnapshot: NonNullable<GetSnapshotResult['snapshot']>,
+@@ -176,6 +197,9 @@ export class DaemonPtyBufferSnapshots {
+       if (checkpoint.checkpoint !== 'committed' || !checkpoint.snapshot) {
+         return checkpoint.snapshot ?? liveSnapshot
+       }
++      if (scrollbackRows === undefined) {
++        this.recentRestores.keep(sessionId, liveSnapshot, checkpoint.snapshot)
++      }
+       return scrollbackRows !== undefined && checkpoint.snapshot.scrollbackLines > scrollbackRows
+         ? await boundSnapshot(checkpoint.snapshot, scrollbackRows)
+         : checkpoint.snapshot
+diff --git c/src/main/daemon/providers/checkpointing/daemon-recent-restores.ts w/src/main/daemon/providers/checkpointing/daemon-recent-restores.ts
+new file mode 100644
+index 00000000000..ec178b75118
+--- /dev/null
++++ w/src/main/daemon/providers/checkpointing/daemon-recent-restores.ts
+@@ -0,0 +1,63 @@
++import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
++
++const KEEP_MS = 3_000
++const MAX_CHARS = 16 * 1024 * 1024
++
++type RecentRestore = {
++  live: TerminalSnapshot
++  full: TerminalSnapshot
++  chars: number
++  expiry: ReturnType<typeof setTimeout>
++}
++
++/** An app start attaches each mounted terminal twice, first for main and then for its pane; the second reuses the first's rebuilt history. */
++export class RecentRestores {
++  private readonly bySession = new Map<string, RecentRestore>()
++  private chars = 0
++
++  keep(sessionId: string, live: TerminalSnapshot, full: TerminalSnapshot): void {
++    this.forget(sessionId)
++    // Output that arrived in between is in `full` only, so a later live copy could not be matched to it.
++    if (live.outputSequence === undefined || live.outputSequence !== full.outputSequence) {
++      return
++    }
++    const chars = live.snapshotAnsi.length + full.snapshotAnsi.length + full.scrollbackAnsi.length
++    if (this.chars + chars > MAX_CHARS) {
++      return
++    }
++    const expiry = setTimeout(() => this.forget(sessionId), KEEP_MS)
++    expiry.unref?.()
++    this.bySession.set(sessionId, { live, full, chars, expiry })
++    this.chars += chars
++  }
++
++  /** The rebuilt history, if the terminal has neither printed, resized nor been cleared since. */
++  take(sessionId: string, live: TerminalSnapshot): TerminalSnapshot | null {
++    const recent = this.bySession.get(sessionId)
++    if (!recent) {
++      return null
++    }
++    this.forget(sessionId)
++    return isSameScreen(recent.live, live) ? recent.full : null
++  }
++
++  private forget(sessionId: string): void {
++    const recent = this.bySession.get(sessionId)
++    if (recent) {
++      clearTimeout(recent.expiry)
++      this.bySession.delete(sessionId)
++      this.chars -= recent.chars
++    }
++  }
++}
++
++function isSameScreen(a: TerminalSnapshot, b: TerminalSnapshot): boolean {
++  return (
++    a.outputSequence === b.outputSequence &&
++    a.cols === b.cols &&
++    a.rows === b.rows &&
++    a.snapshotAnsi === b.snapshotAnsi &&
++    a.scrollbackAnsi === b.scrollbackAnsi &&
++    a.rehydrateSequences === b.rehydrateSequences
++  )
++}
+diff --git c/src/main/ipc/pty/delivery/visibility-state.ts w/src/main/ipc/pty/delivery/visibility-state.ts
+index efd48ee5af1..3a704cef083 100644
+--- c/src/main/ipc/pty/delivery/visibility-state.ts
++++ w/src/main/ipc/pty/delivery/visibility-state.ts
+@@ -1,3 +1,5 @@
++import { attachingRendererViewPtys } from '../../../providers/pty/restore-priority'
++
+ export const SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS = 30_000
+ export const PRODUCER_FLOW_CONTROL_ENABLED = true
+ // Mobile needs PTY geometry before a renderer snapshot exists.
+@@ -10,8 +12,6 @@ export const visibleRendererPtys = new Set<string>()
+ // When each visible PTY last became visible; a reply in flight across a reveal answered a query this view never saw.
+ export const visibleRendererPtySince = new Map<string, number>()
+ export const rendererVisibilityKnownPtys = new Set<string>()
+-// Visible attaches suppress main-start hiding; remember it so failed attaches can hide the PTY again.
+-export const attachingRendererViewPtys = new Map<string, { views: number; skippedHide: boolean }>()
+ /** A visible view, or one mid-attach, owns delivery; hiding it would drop output it is about to paint. */
+ export function isRendererViewShowingPty(id: string): boolean {
+   return visibleRendererPtys.has(id) || attachingRendererViewPtys.has(id)
+diff --git c/src/main/ipc/pty/ipc/resize-visibility.ts w/src/main/ipc/pty/ipc/resize-visibility.ts
+index 655aa7e6741..9e5fa1bbc7c 100644
+--- c/src/main/ipc/pty/ipc/resize-visibility.ts
++++ w/src/main/ipc/pty/ipc/resize-visibility.ts
+@@ -23,6 +23,7 @@ import {
+   visibleRendererPtys,
+   visibleRendererPtySince
+ } from '../delivery/visibility-state'
++import { prioritizeRestore } from '../../../providers/pty/restore-priority'
+ import { mainDeliveryBreadcrumbs } from '../delivery/debug'
+ import {
+   invalidateHiddenRendererPtyTail,
+@@ -188,6 +189,13 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
+     session.syncPtyBackgroundedDelivery(args.id, 'visibility-report')
+   })
+ 
++  ipcMain.removeAllListeners('pty:prioritizeRestore')
++  ipcMain.on('pty:prioritizeRestore', (event, id: unknown) => {
++    if (typeof id === 'string' && ptyWindowHolders.isHoldingWindowEvent(event, id)) {
++      prioritizeRestore(id)
++    }
++  })
++
+   ipcMain.removeAllListeners('pty:setHiddenRendererPty')
+   ipcMain.on('pty:setHiddenRendererPty', (event, args: HiddenRendererPtyClaim) => {
+     if (
+diff --git c/src/main/ipc/pty/pane/attach-only-view.ts w/src/main/ipc/pty/pane/attach-only-view.ts
+index 7eef9bf6e3a..bd07e4d811e 100644
+--- c/src/main/ipc/pty/pane/attach-only-view.ts
++++ w/src/main/ipc/pty/pane/attach-only-view.ts
+@@ -7,7 +7,7 @@ import {
+   isRuntimeOwnedHiddenRendererPty,
+   markRuntimeOwnedHiddenRendererPty
+ } from '../delivery/pty-hidden-delivery-gate'
+-import { attachingRendererViewPtys } from '../delivery/visibility-state'
++import { attachingRendererViewPtys } from '../../../providers/pty/restore-priority'
+ import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
+ import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+ 
+diff --git c/src/main/ipc/pty/runtime/spawn-hidden-delivery.ts w/src/main/ipc/pty/runtime/spawn-hidden-delivery.ts
+index 6e6829ec474..aeb169a0f9a 100644
+--- c/src/main/ipc/pty/runtime/spawn-hidden-delivery.ts
++++ w/src/main/ipc/pty/runtime/spawn-hidden-delivery.ts
+@@ -1,5 +1,6 @@
+ import { markRuntimeOwnedHiddenRendererPty } from '../delivery/pty-hidden-delivery-gate'
+-import { attachingRendererViewPtys, isRendererViewShowingPty } from '../delivery/visibility-state'
++import { isRendererViewShowingPty } from '../delivery/visibility-state'
++import { attachingRendererViewPtys } from '../../../providers/pty/restore-priority'
+ import { closeStartupQueryAuthorityForPty } from '../../../providers/pty/registry'
+ import type { RuntimePtySpawnState } from './spawn-state'
+ import type { PtyRuntimeControllerDeps } from './controller-deps'
+diff --git c/src/main/providers/pty/restore-priority.ts w/src/main/providers/pty/restore-priority.ts
+new file mode 100644
+index 00000000000..7d6b11c5676
+--- /dev/null
++++ w/src/main/providers/pty/restore-priority.ts
+@@ -0,0 +1,22 @@
++// Visible attaches suppress main-start hiding; remember it so failed attaches can hide the PTY again.
++export const attachingRendererViewPtys = new Map<string, { views: number; skippedHide: boolean }>()
++
++const waitingRestores = new Map<string, Set<() => void>>()
++
++/** Runs `onShown` when the user opens this terminal while its history still waits; returns the unsubscribe. */
++export function onRestoreShown(ptyId: string, onShown: () => void): () => void {
++  const waiting = waitingRestores.get(ptyId) ?? new Set()
++  waitingRestores.set(ptyId, waiting.add(onShown))
++  return () => {
++    waiting.delete(onShown)
++    if (waiting.size === 0 && waitingRestores.get(ptyId) === waiting) {
++      waitingRestores.delete(ptyId)
++    }
++  }
++}
++
++export function prioritizeRestore(ptyId: string): void {
++  for (const onShown of waitingRestores.get(ptyId) ?? []) {
++    onShown()
++  }
++}
+diff --git c/src/preload/api/terminal/pty-api.ts w/src/preload/api/terminal/pty-api.ts
+index d0fa62e6373..3fc40a626a4 100644
+--- c/src/preload/api/terminal/pty-api.ts
++++ w/src/preload/api/terminal/pty-api.ts
+@@ -183,6 +183,8 @@ export type PtyApi = PtyPaneAttachApi &
+     rendererDispatcherReady: () => void
+     setActiveRendererPty: (id: string, active: boolean) => void
+     setRendererPtyVisible: (id: string, visible: boolean) => void
++    /** The user opened a pane that is still attaching: its history no longer waits behind hidden ones. */
++    prioritizeRestore: (id: string) => void
+     /** Hidden panes may skip renderer bytes after model ingestion; reveal restores a snapshot or mounted tail. */
+     setHiddenRendererPty: (
+       id: string,
+diff --git c/src/preload/api/terminal/pty-bridge-session-control.ts w/src/preload/api/terminal/pty-bridge-session-control.ts
+index 574c3d93fa5..6464049e948 100644
+--- c/src/preload/api/terminal/pty-bridge-session-control.ts
++++ w/src/preload/api/terminal/pty-bridge-session-control.ts
+@@ -205,6 +205,9 @@ export const ptySessionControlApi = {
+   setRendererPtyVisible: (id: string, visible: boolean): void => {
+     sendPty('pty:setRendererPtyVisible', { id, visible })
+   },
++  prioritizeRestore: (id: string): void => {
++    sendPty('pty:prioritizeRestore', id)
++  },
+   setHiddenRendererPty: (
+     id: string,
+     hidden: boolean,
+diff --git c/src/renderer/src/components/terminal-pane/pty-connection/pane-pty-binding.ts w/src/renderer/src/components/terminal-pane/pty-connection/pane-pty-binding.ts
+index ed9702b7e44..f7a827e395c 100644
+--- c/src/renderer/src/components/terminal-pane/pty-connection/pane-pty-binding.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/pane-pty-binding.ts
+@@ -8,6 +8,7 @@ import { PANE_PTY_RESIZE_HOLD_FLUSH_EVENT } from '@/lib/pane-manager/pane-layout
+ import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
+ import { releaseRendererPtyVisibilityClaim } from '../pty-transport/delivery/pty-renderer-delivery-claims'
+ import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
++import { useAppStore } from '@/store'
+ import type { ConnectPanePtySession } from './connect-pane-pty-session'
+ import { wakeHibernatedPaneIfArmed } from './lifecycle/hibernated-pane-wake'
+ import { syncRemoteOutputCadence } from './output/remote-output-cadence'
+@@ -38,6 +39,17 @@ export type PanePtyBinding = IDisposable & {
+ 
+ const SHIFT_ENTER_RECONFIRM_IDLE_MS = 350
+ 
++function prioritizeAttachingPane(session: ConnectPanePtySession): void {
++  if (!session.deps.isVisibleRef.current || session.transportConnectInFlightSince === null) {
++    return
++  }
++  const layout = useAppStore.getState().terminalLayoutsByTabId[session.deps.tabId]
++  const ptyId = layout?.ptyIdsByLeafId?.[session.pane.leafId]
++  if (ptyId && !isRemoteRuntimePtyId(ptyId)) {
++    window.api.pty.prioritizeRestore(ptyId)
++  }
++}
++
+ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBinding {
+   session.reconcileIfSessionMissing = (
+     hasPty: HasPty,
+@@ -91,6 +103,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
+       session.agentCompletionCoordinator.startProcessTracking()
+       // Why: the hidden-delivery gate must follow every pane visibility flip.
+       session.syncHiddenRendererPtyDelivery()
++      prioritizeAttachingPane(session)
+       session.predictiveEcho?.onVisibilityChange(session.deps.isVisibleRef.current)
+       if (!session.deps.isVisibleRef.current) {
+         session.viewportClaim.dropPending()
+diff --git c/src/renderer/src/web/preload-api/host-capabilities/web-terminal-api.ts w/src/renderer/src/web/preload-api/host-capabilities/web-terminal-api.ts
+index 82ab52f4e9a..179c0d502a3 100644
+--- c/src/renderer/src/web/preload-api/host-capabilities/web-terminal-api.ts
++++ w/src/renderer/src/web/preload-api/host-capabilities/web-terminal-api.ts
+@@ -41,6 +41,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
+     rendererDispatcherReady: () => {},
+     setActiveRendererPty: () => {},
+     setRendererPtyVisible: () => {},
++    prioritizeRestore: () => {},
+     setHiddenRendererPty: () => {},
+     setPtyDeliveryInterest: () => {},
+     // Why: remote-runtime PTYs are never hidden-gate markable, so there's no main-side responder to feed.
+diff --git c/src/shared/backend/backend-terminal-port-contract.ts w/src/shared/backend/backend-terminal-port-contract.ts
+index 610e307a58b..a038166bdc8 100644
+--- c/src/shared/backend/backend-terminal-port-contract.ts
++++ w/src/shared/backend/backend-terminal-port-contract.ts
+@@ -21,6 +21,7 @@ const channels = {
+     'pty:rendererDispatcherReady',
+     'pty:setActiveRendererPty',
+     'pty:setRendererPtyVisible',
++    'pty:prioritizeRestore',
+     'pty:setHiddenRendererPty',
+     'pty:setPtyDeliveryInterest',
+     'pty:serializeBuffer:response',

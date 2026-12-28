@@ -8,7 +8,7 @@ permissions: { contents: read }
 env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', NEW: 1.4.325-adhoc.20261228004214, GH_TOKEN: '${{ github.token }}' }
 jobs:
   build:
-    outputs: { n: '${{ steps.n.outputs.n }}' }
+    outputs: { n: '${{ steps.n.outputs.n }}', r: '${{ steps.n.outputs.r }}' }
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -17,21 +17,21 @@ jobs:
       - uses: actions/checkout@v6
         with: { path: repo, ref: df685fdae3844b250e344016117d7f534d703a19, persist-credentials: false }
       - id: n
-        run: echo "n=$(jq -c .n scratch/lab/depth/run.json)" >> "$GITHUB_OUTPUT"
+        run: echo "n=$(jq -c .n scratch/lab/depth/run.json)" >> "$GITHUB_OUTPUT"; echo "r=$(jq -c .r scratch/lab/depth/run.json)" >> "$GITHUB_OUTPUT"
       - run: shopt -s dotglob; mv scratch /tmp/scratch; mv repo/* .; rm -rf repo
       - uses: ./.github/actions/install-node-dependencies
       - run: |
           set -euo pipefail
           npm pkg set version=$NEW; mkdir -p /tmp/mains
-          for v in before after; do
+          for v in before old next; do
             git checkout -q -- src; git clean -fdq src; [ $v = before ] || git apply /tmp/scratch/lab/depth/$v.patch; python3 /tmp/scratch/lab/depth/log.py; git diff --stat
-            rm -rf out/main out/preload; pnpm build:main-bundle; mkdir /tmp/mains/$v; cp -r out/main out/preload /tmp/mains/$v/
+            rm -rf out/main out/preload out/renderer; pnpm run build:electron-vite:parallel; mkdir /tmp/mains/$v; cp -r out/main out/preload out/renderer /tmp/mains/$v/; find /tmp/mains/$v -name '*.map' -delete; ls /tmp/mains/$v; grep -rl prioritizeRestore /tmp/mains/$v | head -3 || true
           done
       - uses: actions/upload-artifact@v7
         with: { name: mains, path: /tmp/mains, retention-days: 7, include-hidden-files: true }
   test:
     needs: build
-    strategy: { fail-fast: false, max-parallel: 4, matrix: { n: '${{ fromJSON(needs.build.outputs.n) }}', round: [1, 2] } }
+    strategy: { fail-fast: false, max-parallel: 16, matrix: { n: '${{ fromJSON(needs.build.outputs.n) }}', round: '${{ fromJSON(needs.build.outputs.r) }}' } }
     name: ${{ matrix.n }} terminals ${{ matrix.round }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -46,7 +46,7 @@ jobs:
           gh release download v$NEW -R stablyai/orca-adhoc -p "orca-ide_${NEW}_amd64.deb" -D ~/pkg
           sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox ~/pkg/orca-ide_${NEW}_amd64.deb > /tmp/apt.log 2>&1
           sudo mkdir -p /pkg
-          for v in before after; do sudo cp -a /opt/Orca /pkg/$v; sudo node lab/depth/overlay.mjs /pkg/$v/resources /tmp/mains/$v; done
+          for v in before old next; do sudo cp -a /opt/Orca /pkg/$v; sudo node lab/depth/overlay.mjs /pkg/$v/resources /tmp/mains/$v; done; sudo cp -a /pkg/before /pkg/same
           echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           sudo loginctl enable-linger runner; sleep 3
           (cd lab/rel324; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1)

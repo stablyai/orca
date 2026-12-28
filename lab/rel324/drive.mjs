@@ -252,7 +252,8 @@ const env = () => ({
     : {}),
   ORCA_BACKGROUND_LAUNCH: '1',
   ORCA_TELEMETRY_DISABLED: '1',
-  DO_NOT_TRACK: '1'
+  DO_NOT_TRACK: '1',
+  ...(process.env.LAB_SLOW ? { LAB_SLOW: process.env.LAB_SLOW } : {})
 })
 const FLAGS = [
   '--ozone-platform=x11',

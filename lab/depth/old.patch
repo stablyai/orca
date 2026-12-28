@@ -1,7 +1,7 @@
-diff --git i/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts w/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
+diff --git a/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts b/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
 index a32fbeefc28..7bdd65d95f2 100644
---- i/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
-+++ w/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
+--- a/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
++++ b/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
 @@ -1,11 +1,14 @@
  export const MAX_CONCURRENT_CHECKPOINTS = 4
  
@@ -72,10 +72,10 @@ index a32fbeefc28..7bdd65d95f2 100644
      }
    }
  
-diff --git i/src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts w/src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts
+diff --git a/src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts b/src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts
 index 6a77e6746d2..8b58e58b93b 100644
---- i/src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts
-+++ w/src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts
+--- a/src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts
++++ b/src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts
 @@ -18,6 +18,7 @@ import type {
    PtyProviderBufferSnapshot,
    PtyProviderBufferSnapshotOptions
@@ -130,10 +130,10 @@ index 6a77e6746d2..8b58e58b93b 100644
    private async compactDurableRestoreSnapshot(
      sessionId: string,
      liveSnapshot: NonNullable<GetSnapshotResult['snapshot']>,
-diff --git i/src/main/ipc/pty/delivery/visibility-state.ts w/src/main/ipc/pty/delivery/visibility-state.ts
+diff --git a/src/main/ipc/pty/delivery/visibility-state.ts b/src/main/ipc/pty/delivery/visibility-state.ts
 index efd48ee5af1..ada0f2d4023 100644
---- i/src/main/ipc/pty/delivery/visibility-state.ts
-+++ w/src/main/ipc/pty/delivery/visibility-state.ts
+--- a/src/main/ipc/pty/delivery/visibility-state.ts
++++ b/src/main/ipc/pty/delivery/visibility-state.ts
 @@ -1,3 +1,5 @@
 +import { attachingRendererViewPtys } from '../../../providers/pty/attaching-views'
 +
@@ -149,10 +149,10 @@ index efd48ee5af1..ada0f2d4023 100644
  /** A visible view, or one mid-attach, owns delivery; hiding it would drop output it is about to paint. */
  export function isRendererViewShowingPty(id: string): boolean {
    return visibleRendererPtys.has(id) || attachingRendererViewPtys.has(id)
-diff --git i/src/main/ipc/pty/pane/attach-only-view.ts w/src/main/ipc/pty/pane/attach-only-view.ts
+diff --git a/src/main/ipc/pty/pane/attach-only-view.ts b/src/main/ipc/pty/pane/attach-only-view.ts
 index 7eef9bf6e3a..50e5437abb1 100644
---- i/src/main/ipc/pty/pane/attach-only-view.ts
-+++ w/src/main/ipc/pty/pane/attach-only-view.ts
+--- a/src/main/ipc/pty/pane/attach-only-view.ts
++++ b/src/main/ipc/pty/pane/attach-only-view.ts
 @@ -7,7 +7,7 @@ import {
    isRuntimeOwnedHiddenRendererPty,
    markRuntimeOwnedHiddenRendererPty
@@ -162,10 +162,10 @@ index 7eef9bf6e3a..50e5437abb1 100644
  import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
  import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
  
-diff --git i/src/main/ipc/pty/runtime/spawn-hidden-delivery.ts w/src/main/ipc/pty/runtime/spawn-hidden-delivery.ts
+diff --git a/src/main/ipc/pty/runtime/spawn-hidden-delivery.ts b/src/main/ipc/pty/runtime/spawn-hidden-delivery.ts
 index 6e6829ec474..f48d2d5aade 100644
---- i/src/main/ipc/pty/runtime/spawn-hidden-delivery.ts
-+++ w/src/main/ipc/pty/runtime/spawn-hidden-delivery.ts
+--- a/src/main/ipc/pty/runtime/spawn-hidden-delivery.ts
++++ b/src/main/ipc/pty/runtime/spawn-hidden-delivery.ts
 @@ -1,5 +1,6 @@
  import { markRuntimeOwnedHiddenRendererPty } from '../delivery/pty-hidden-delivery-gate'
 -import { attachingRendererViewPtys, isRendererViewShowingPty } from '../delivery/visibility-state'
@@ -174,11 +174,11 @@ index 6e6829ec474..f48d2d5aade 100644
  import { closeStartupQueryAuthorityForPty } from '../../../providers/pty/registry'
  import type { RuntimePtySpawnState } from './spawn-state'
  import type { PtyRuntimeControllerDeps } from './controller-deps'
-diff --git i/src/main/providers/pty/attaching-views.ts w/src/main/providers/pty/attaching-views.ts
+diff --git a/src/main/providers/pty/attaching-views.ts b/src/main/providers/pty/attaching-views.ts
 new file mode 100644
 index 00000000000..9ee7f19dc03
 --- /dev/null
-+++ w/src/main/providers/pty/attaching-views.ts
++++ b/src/main/providers/pty/attaching-views.ts
 @@ -0,0 +1,2 @@
 +// Visible attaches suppress main-start hiding; remember it so failed attaches can hide the PTY again.
 +export const attachingRendererViewPtys = new Map<string, { views: number; skippedHide: boolean }>()
