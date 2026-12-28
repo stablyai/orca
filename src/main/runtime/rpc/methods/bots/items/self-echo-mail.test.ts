@@ -392,6 +392,15 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
       await sendBotItemMail(rig.runtime, mail)
     }
     expect(deliveredItems(rig).map((numbers) => numbers.toSorted())).toEqual([[1, 2]])
+    const reviewIds = new Set(batch.changes.map(({ event }) => `e${event.id}`))
+    const siblingReviews = rig.mail.inbox
+      .getAllMessages(`orca_session_id:${SIBLING}`)
+      .flatMap((row) =>
+        JSON.parse(row.payload!).botItems.filter((item: { eventId: string }) =>
+          reviewIds.has(item.eventId)
+        )
+      )
+    expect(siblingReviews).toEqual([])
   })
 
   it('recovers the younger question when a longer review window split the batch before a crash', async () => {
