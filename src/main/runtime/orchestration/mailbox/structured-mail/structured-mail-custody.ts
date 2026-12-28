@@ -5,6 +5,7 @@ import type { StructuredMailSendRow } from '../../db/messages/structured-mail-se
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
 import { structuredMailboxCustody } from '../routing/structured-session-mail-target'
+import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import { answerMailForChat, noteChatReadAnswer } from '../../db/owner-messages/owner-answer-reveal'
 import { structuredTaskOwed } from './structured-task-owed'
 import { structuredMailWasDeliveredWhole } from './structured-mail-whole'
@@ -275,8 +276,10 @@ export function settleStructuredMailAttempt(
           observation
         )
       ) {
-        retire(true)
-        noteChatReadAnswer(db, row.message_id, row.session_id)
+        runLifecycleWriteTransaction(db.db, 'settle_read_mail', () => {
+          retire(true)
+          noteChatReadAnswer(db, row.message_id, row.session_id)
+        })
         break
       }
       retireUnconsumed()

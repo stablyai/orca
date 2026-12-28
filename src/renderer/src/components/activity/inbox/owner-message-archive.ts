@@ -183,7 +183,10 @@ export function useOwnerMessageArchive(host: OwnerMessageHost): OwnerMessageArch
         ids: [...ids]
       }).then(
         (result) => {
-          setGone((held) => new Set([...held, ...ids.filter((id) => !result.kept.includes(id))]))
+          // Neither deleted nor kept: its question reopened, and may be archived again later.
+          if (result.deleted + result.kept.length >= ids.length) {
+            setGone((held) => new Set([...held, ...ids.filter((id) => !result.kept.includes(id))]))
+          }
           tellKept(result.kept)
           done()
         },

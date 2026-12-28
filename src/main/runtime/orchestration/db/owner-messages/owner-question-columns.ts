@@ -25,6 +25,8 @@ CREATE INDEX IF NOT EXISTS idx_owner_messages_asker_incarnation ON owner_message
   WHERE asker_incarnation IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_owner_messages_answer_mail ON owner_messages(answer_mail_id)
   WHERE answer_mail_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_owner_messages_unread_answer ON owner_messages(answer_mail_id)
+  WHERE answer_mail_id IS NOT NULL AND answer_read_at IS NULL;
 `
 
 export function ensureOwnerQuestionColumns(db: Database.Database): void {

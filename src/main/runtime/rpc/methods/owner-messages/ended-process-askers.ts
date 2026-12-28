@@ -4,7 +4,7 @@ import {
   readUnreadAnswerAskers,
   withdrawAnswersOfGoneAskers
 } from '../../../orchestration/db/owner-messages/owner-answer-withdrawal'
-import { AGENT_PROCESS_MARK_PREFIX } from '../../../orchestration/terminal-authority/asking-agent-confirmation'
+import type { ProcessAskerFilter } from '../../../orchestration/owner-answers/ended-process-askers-lazy'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { getFreshShellForegroundSnapshot } from '#shared/process-observation/tables/process-table-snapshot-reader'
@@ -13,11 +13,10 @@ import { handTypedAgentStillRuns, type ReadProcessTable } from './hand-typed-age
 export async function takeBackAnswersOfEndedProcessAskers(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
+  which: ProcessAskerFilter,
   readProcessTable: ReadProcessTable = getFreshShellForegroundSnapshot
 ): Promise<void> {
-  const askers = readUnreadAnswerAskers(db).filter((asker) =>
-    asker.asker_launch_hash?.startsWith(AGENT_PROCESS_MARK_PREFIX)
-  )
+  const askers = readUnreadAnswerAskers(db).filter(which)
   // One table for them all, read only once some terminal needs it.
   let table: ReturnType<ReadProcessTable> | undefined
   const ended = new Set<string>()

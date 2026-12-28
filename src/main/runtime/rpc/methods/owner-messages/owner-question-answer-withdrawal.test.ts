@@ -142,6 +142,14 @@ describe('an owner answer its asking agent never read', () => {
       excludeRunOwnedDirect: true
     })
     expect(own.map((mail) => mail.id)).toEqual([h.mailIdOf(question.id)])
+
+    // Not into the Run's mailbox either, once the worker's address had also coordinated that Run.
+    db.db
+      .prepare('INSERT INTO run_coordinator_handles (run_id, terminal_handle) VALUES (?, ?)')
+      .run(run.id, 'term_live_a')
+    expect(
+      db.foreignDirectMail.routeForeignDirectMessagesToOwnedMailboxes('term_live_a')
+    ).toMatchObject({ routedCount: 0 })
   })
 
   it('takes back a coordinator asker answers when another coordinator takes its Run', async () => {
