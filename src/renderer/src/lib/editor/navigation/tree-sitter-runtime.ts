@@ -10,6 +10,8 @@ export type SymbolDefinitionSite = {
   endLine: number
   /** 1-based end column. */
   endColumn: number
+  /** The line as parsed, to find it again under unsaved edits. */
+  lineContent?: string
 }
 
 export const MAX_PARSE_BYTES = 512 * 1024
