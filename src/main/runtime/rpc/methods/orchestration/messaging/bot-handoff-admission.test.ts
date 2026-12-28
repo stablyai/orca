@@ -230,7 +230,7 @@ test('a Cursor request explicit effort beats the requested alias implied effort'
   bot.launch = { model: 'gpt-5.3-codex' }
   await send({ model: 'gpt-5.3-codex-low', effort: 'high' })
   expect(chats.get(DOCS_REQUEST)).toEqual({
-    model: 'gpt-5.3-codex',
+    model: 'gpt-5.3-codex-low',
     effort: 'high',
     permissionMode: 'ask'
   })
@@ -242,7 +242,44 @@ test('a saved Cursor explicit effort beats the requested alias implied effort', 
   bot.launch = { model: 'gpt-5.3-codex', options: { effort: 'high' } }
   await send({ model: 'gpt-5.3-codex-low' })
   expect(chats.get(DOCS_REQUEST)).toEqual({
-    model: 'gpt-5.3-codex',
+    model: 'gpt-5.3-codex-low',
+    effort: 'high',
+    permissionMode: 'ask'
+  })
+})
+
+test('a Cursor request explicit effort keeps the thinking alias', async () => {
+  const { bot, send } = setup([listed('claude-opus-4-8', ['low', 'medium', 'high'])])
+  bot.agent = 'cursor'
+  bot.launch = { model: 'claude-opus-4-8' }
+  await send({ model: 'claude-opus-4-8-thinking-low', effort: 'high' })
+  expect(chats.get(DOCS_REQUEST)).toEqual({
+    model: 'claude-opus-4-8-thinking-low',
+    effort: 'high',
+    permissionMode: 'ask'
+  })
+})
+
+test('a saved Cursor explicit effort keeps the requested thinking alias', async () => {
+  const { bot, send } = setup([listed('claude-opus-4-8', ['low', 'medium', 'high'])])
+  bot.agent = 'cursor'
+  bot.launch = { model: 'claude-opus-4-8', options: { effort: 'high' } }
+  await send({ model: 'claude-opus-4-8-thinking-low' })
+  expect(chats.get(DOCS_REQUEST)).toEqual({
+    model: 'claude-opus-4-8-thinking-low',
+    effort: 'high',
+    permissionMode: 'ask'
+  })
+  expect(bot.launch).toEqual({ model: 'claude-opus-4-8', options: { effort: 'high' } })
+})
+
+test('a saved Cursor thinking alias keeps its thinking when explicit effort overrides implied', async () => {
+  const { bot, send } = setup([listed('claude-opus-4-8', ['low', 'medium', 'high'])])
+  bot.agent = 'cursor'
+  bot.launch = { model: 'claude-opus-4-8-thinking-low', options: { effort: 'high' } }
+  await send({ model: 'claude-opus-4-8-thinking-low' })
+  expect(chats.get(DOCS_REQUEST)).toEqual({
+    model: 'claude-opus-4-8-thinking-low',
     effort: 'high',
     permissionMode: 'ask'
   })

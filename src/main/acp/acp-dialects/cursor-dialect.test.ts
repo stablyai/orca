@@ -6,7 +6,7 @@ import {
   IN_PROCESS_OPTIONS_READER,
   readStructuredAgentSessionOptionsAtRest
 } from '../../native-chat/agent-session-wire/options/structured-agent-session-resting-options'
-import type { SessionUpdate } from '../generated/acp-protocol.generated'
+import type { SessionConfigOption, SessionUpdate } from '../generated/acp-protocol.generated'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import { acpChildConfirmIdle } from '../session/acp-child-relay-open-work'
 import { acpStructuredAgentDefinition } from '../session/acp-structured-agent-definitions'
@@ -16,6 +16,9 @@ import {
   removeScriptedAcpRunFolders
 } from '../session/testing/acp-scripted-run.test-fixture'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
+import { AcpStructuredOptions } from '../options/acp-structured-options'
+import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
+import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { CURSOR_ACP_DIALECT } from './cursor-dialect'
 
 afterEach(async () => {
@@ -332,3 +335,101 @@ it('matches saved Cursor CLI models against live reported options so model, effo
   })
   expect(standardSpeedLive.confirmed).toEqual(['model', 'effort', 'fastMode'])
 })
+
+const cursorConfig = (current: { thinking: string; fastMode: string }): SessionConfigOption[] => [
+  {
+    id: 'model',
+    name: 'Model',
+    category: 'model',
+    type: 'select',
+    currentValue: 'auto',
+    options: [
+      { value: 'auto', name: 'Auto' },
+      { value: 'claude-opus-4-8', name: 'Claude Opus 4.8' }
+    ]
+  },
+  {
+    id: 'thinking',
+    name: 'Thinking',
+    category: 'model_config',
+    type: 'select',
+    currentValue: current.thinking,
+    options: [
+      { value: 'false', name: 'Off' },
+      { value: 'true', name: 'On' }
+    ]
+  },
+  {
+    id: 'effort',
+    name: 'Effort',
+    category: 'thought_level',
+    type: 'select',
+    currentValue: 'low',
+    options: [
+      { value: 'low', name: 'Low' },
+      { value: 'high', name: 'High' }
+    ]
+  },
+  {
+    id: 'fast',
+    name: 'Fast mode',
+    category: 'mode',
+    type: 'select',
+    currentValue: current.fastMode,
+    options: [
+      { value: 'false', name: 'Off' },
+      { value: 'true', name: 'On' }
+    ]
+  }
+]
+
+it.each([
+  {
+    alias: 'claude-opus-4-8-thinking-low',
+    current: { thinking: 'false', fastMode: 'true' },
+    expected: [
+      ['model', 'claude-opus-4-8'],
+      ['thinking', 'true'],
+      ['effort', 'high'],
+      ['fastMode', 'false']
+    ]
+  },
+  {
+    alias: 'claude-opus-4-8-thinking-low-fast',
+    current: { thinking: 'false', fastMode: 'false' },
+    expected: [
+      ['model', 'claude-opus-4-8'],
+      ['thinking', 'true'],
+      ['effort', 'high'],
+      ['fastMode', 'true']
+    ]
+  },
+  {
+    alias: 'claude-opus-4-8-low',
+    current: { thinking: 'true', fastMode: 'true' },
+    expected: [
+      ['model', 'claude-opus-4-8'],
+      ['thinking', 'false'],
+      ['effort', 'high'],
+      ['fastMode', 'false']
+    ]
+  }
+])(
+  'applies an explicit effort on $alias without losing its thinking and Fast',
+  async ({ alias, current, expected }) => {
+    const options = new AcpStructuredOptions(CURSOR_ACP_DIALECT)
+    options.adoptSession({ configOptions: cursorConfig(current) }, 'new')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
+    const session = { spec: CURSOR_LAUNCH_SPEC, options } as AcpStructuredSession
+    const written: [string, string][] = []
+    await applyAcpMessageOptions(
+      session,
+      { model: alias, effort: 'high' },
+      async (key, value) => {
+        written.push([key, value])
+      },
+      () => true
+    )
+    expect(written).toEqual(expected)
+  }
+)

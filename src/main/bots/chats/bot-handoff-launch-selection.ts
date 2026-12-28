@@ -216,7 +216,6 @@ export async function botHandoffStartOptions(
     staticEffort
   })
   let launchEffort: string | undefined
-  let explicitLaunchEffort = false
   if (effort !== undefined) {
     if (
       !acceptsHandoffEffort({
@@ -234,7 +233,6 @@ export async function botHandoffStartOptions(
       )
     }
     launchEffort = effort
-    explicitLaunchEffort = true
   } else if (savedOptions.explicitEffort !== undefined) {
     if (
       !target.impliedEffort ||
@@ -242,7 +240,6 @@ export async function botHandoffStartOptions(
         normalizeHandoffEffort(agent, savedOptions.explicitEffort)
     ) {
       launchEffort = savedOptions.explicitEffort
-      explicitLaunchEffort = true
     }
   } else if (target.impliedEffort !== undefined) {
     if (
@@ -262,25 +259,15 @@ export async function botHandoffStartOptions(
   } else if (savedOptions.impliedEffort !== undefined) {
     launchEffort = savedOptions.impliedEffort
   }
-  // Cursor aliases bake effort into the id, so an overriding effort must use the base row.
-  const launchModel =
-    agent === 'cursor' &&
-    target.impliedEffort &&
-    explicitLaunchEffort &&
-    launchEffort &&
-    normalizeHandoffEffort(agent, target.impliedEffort) !==
-      normalizeHandoffEffort(agent, launchEffort)
-      ? target.row.id
-      : model
   const launchFast = target.impliedFastMode ? 'true' : savedOptions.fastMode
   const launch = {
-    model: launchModel,
+    model,
     ...(launchEffort ? { effort: launchEffort } : {}),
     ...(launchFast !== undefined ? { fastMode: launchFast } : {}),
     ...(savedOptions.serviceTier ? { serviceTier: savedOptions.serviceTier } : {})
   }
   const supported = supportedStructuredSeedOptions(agent, launch)
-  if (supported.model !== launchModel || (effort !== undefined && supported.effort !== effort)) {
+  if (supported.model !== model || (effort !== undefined && supported.effort !== effort)) {
     throw new OrchestrationError(
       'capability_unsupported',
       `${agent} cannot apply the requested launch options in Chat mode. Nothing was sent.`
