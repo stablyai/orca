@@ -53,15 +53,14 @@ export class HostConnections {
     return this.env.SPLICE_RELAY.get(this.env.SPLICE_RELAY.idFromName(object))
   }
 
-  // Best effort: an attached phone's basis is deactivated, and an unspent invite's reservation goes
-  // back (cooldown). Basis first: while it is active, the computer can still install with the invite
-  // that the next dial would get.
+  // Best effort: the connection's basis is deactivated, then an unspent invite's reservation goes
+  // back (cooldown). In that order: while the basis is active, the computer can still install with
+  // the invite that the next dial would get.
   async release(connId: string, conn: Conn): Promise<void> {
     const { backend } = this.database
     try {
-      if (conn.phase === 'active') {
-        await backend.deactivateBasis(connId)
-      }
+      // Pending ones too: a basis is written before its connection is saved as active.
+      await backend.deactivateBasis(connId)
       await backend.failReservation(conn.reservation)
     } catch {
       // The reservation's own lease ends it.
