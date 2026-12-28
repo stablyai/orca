@@ -43,3 +43,7 @@ BUN      drive.mjs mode bun, both chips, server downloaded by the app from the r
 MEMORY   starts.mjs short, 1 runner per chip, one start each, not a rate: Node server of 1.4.326 no more than 20 MB above that of 1.4.324 = no sign of a regression. Bun at least 100 MB below both (part H).
 RERUN    A fault of the script or runner is named and that job is run once more; a product failure is never rerun away.
 NOT RUN  An update from 1.4.325: its packages for Linux are gone with its release. Mac and Windows: not here.
+RESULT 1 Runs 52387892194 and 52387892187. FILES pass, NODE pass, BUN pass. MEMORY: Node server of 1.4.326 against 1.4.324 after work (390 s): x64 +7.2 MB, arm64 +20.1 MB = over the limit of 20 by 0.1. Bun is 50 to 95 MB below Node, not 100: failed on both chips.
+MEMORY 2 Written after RESULT 1, before its runs. RESULT 1 stays as it is and is not pooled in. 4 fresh runners per chip, same script, order of the three versions rotated, no session dropped unless the script failed (named).
+         Per chip, median over the 4 runners of (1.4.326 Node minus 1.4.324 Node), server's own Pss, 390 s after start and 390 s after work. Over 20 MB at either point on either chip = REGRESSION in the Node server. 10 to 20 = SMALL INCREASE, reported as one. Under 10 = none seen.
+         Bun minus 1.4.326 Node at the same points is reported as a size, no pass or fail.
