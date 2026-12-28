@@ -134,17 +134,14 @@ function room(threadId?: string) {
     rmSync(directory, { recursive: true, force: true })
   })
   const dbs = { getOrchestrationDb: () => db, getExistingOrchestrationDbForReceipts: () => db }
+  const records = { assertEnabled: () => {}, enabled: () => true, list: () => BOTS }
+  const window = { windowOwnership: { isFrozenForQuit: () => false } }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling and room reads use only these runtime ports.
   const runtime = {
     notifyBotGroupsChanged: () => {},
-    parts: {
-      bots: { records: { assertEnabled: () => {}, enabled: () => true, list: () => BOTS } },
-      orchestration: dbs,
-      window: { windowOwnership: { isFrozenForQuit: () => false } }
-    }
+    parts: { bots: { records }, orchestration: dbs, window }
   } as unknown as OrcaRuntimeService
   const members = BOTS.map(({ id }) => ({ botId: id, sessionId: session(id) }))
-  const elsewhere = BOTS.map(({ id }) => ({ botId: id, sessionId: `${session(id)}-main` }))
   const group: BotGroup = {
     id: 'room',
     name: 'Cafe',
@@ -153,7 +150,7 @@ function room(threadId?: string) {
     folder: '/work/cafe',
     folderWorkspaceId: 'folder:cafe',
     createdAt: 0,
-    members: threadId ? elsewhere : members,
+    members: threadId ? members.map((m) => ({ ...m, sessionId: `${m.sessionId}-main` })) : members,
     ...(threadId ? { threads: [{ id: threadId, createdAt: 0, members }] } : {}),
     replyMode: { kind: 'all' }
   }
