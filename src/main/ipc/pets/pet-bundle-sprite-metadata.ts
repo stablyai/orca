@@ -90,7 +90,8 @@ export async function buildBundleSprite<T extends PetManifestLike>(
       sheetHeight: dims.height,
       fps: manifest.fps ?? 8,
       defaultAnimation: manifest.defaultAnimation,
-      animations: manifest.animations
+      animations: manifest.animations,
+      ...(manifest.bob !== undefined ? { bob: manifest.bob } : {})
     }
   }
   return sprite

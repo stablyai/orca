@@ -20,6 +20,8 @@ export type PetManifestLike = {
   fps?: number
   defaultAnimation?: string
   animations?: Record<string, SpriteAnimation>
+  /** Bundle opt-in/out for the idle bob; absent keeps the auto rule (own animation ⇒ no bob). */
+  bob?: boolean
 }
 
 export type ResolvedPetManifest<T extends PetManifestLike = PetManifestLike> = T &

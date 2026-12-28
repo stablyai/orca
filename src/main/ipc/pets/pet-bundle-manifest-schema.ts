@@ -27,6 +27,7 @@ export const PetManifestSchema = lazyZodSchema(() =>
         .optional(),
       fps: z.number().positive().max(60).optional(),
       defaultAnimation: z.string().min(1).max(64).optional(),
+      bob: z.boolean().optional(),
       animations: z
         .record(
           z.string().min(1).max(64),

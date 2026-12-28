@@ -22,6 +22,8 @@ export type CustomPet = {
     fps: number
     defaultAnimation?: string
     animations?: Record<string, SpriteAnimation>
+    /** `pet.json` bob override (`true` = bob even with own animation, `false` = never bob). Absent keeps the auto rule (#79236). */
+    bob?: boolean
   }
   /** Manifest-declared fps kept even when frames are auto-detected, so playback honors the bundle's speed instead of a hardcoded 8 fps. */
   spriteFps?: number

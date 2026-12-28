@@ -49,6 +49,8 @@ export function PetCharacter({
   const bobAnimate = motionAllowed && !dragging
   // Persisted animations are unvalidated, so tolerate missing entries.
   const hasOwnAnimation = Object.values(sprite?.animations ?? {}).some((anim) => anim?.frames > 1)
+  // Manifest bob: true forces it, false removes it, absent keeps the #79236 auto rule.
+  const bobEnabled = sprite?.bob ?? !hasOwnAnimation
   const animationName = resolvePetAnimationName(baseAnimation, {
     dragging,
     dragAnimation,
@@ -61,9 +63,9 @@ export function PetCharacter({
       style={{
         cursor: dragging ? 'grabbing' : 'grab',
         // Keep play state in the shorthand: changing `animation` alone would reset it to running.
-        animation: hasOwnAnimation
-          ? 'none'
-          : `pet-bob 1.2s ${steppedBob ? 'steps(4)' : 'ease-in-out'} infinite ${bobAnimate ? 'running' : 'paused'}`,
+        animation: bobEnabled
+          ? `pet-bob 1.2s ${steppedBob ? 'steps(4)' : 'ease-in-out'} infinite ${bobAnimate ? 'running' : 'paused'}`
+          : 'none',
         touchAction: 'none',
         // Keep a minimum grab area while loading would otherwise collapse fit-content dimensions.
         minWidth: 24,
