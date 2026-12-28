@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react'
-import { Server } from 'lucide-react'
+import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotWorkspace, updateBot } from '@/lib/bot-catalog'
 import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
@@ -118,7 +118,7 @@ export function BotRow({
   // A teammate's agent: its owner's computer runs it, named by the share mark, and only the owner manages it.
   const shared = useSharedBotHostOf(bot.hostId) !== null
   const showsUpNext = upNextNew > 0 && !offline
-  const hostPill = hostLabel && !shared ? <BotRowHostIcon label={hostLabel} /> : null
+  const hostPill = hostLabel && !shared ? <BotRowHostBadge label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
   const purposeKey = botSidebarEntryKey(bot)
   useEffect(() => {
@@ -283,16 +283,15 @@ export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): voi
   })
 }
 
-/** A paired server's bot: a glyph on its second line, the server's name in its tooltip, so the
- *  line keeps its width for what the bot is doing. */
-function BotRowHostIcon({ label }: { label: string }): React.JSX.Element {
+/** Cap the badge at half the line so a long server name leaves room for activity. */
+function BotRowHostBadge({ label }: { label: string }): React.JSX.Element {
   const t = useTranslate()
   const tip = t('bots.row.runsOn', 'Runs on {{host}}', { host: label })
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span role="img" aria-label={tip} className="flex shrink-0 items-center">
-          <Server className="size-3" aria-hidden="true" />
+        <span role="img" aria-label={tip} className="flex max-w-1/2 items-center">
+          <WorktreeHostContextBadge label={label} className="min-w-0 shrink" />
         </span>
       </TooltipTrigger>
       <TooltipContent side="bottom">{tip}</TooltipContent>
