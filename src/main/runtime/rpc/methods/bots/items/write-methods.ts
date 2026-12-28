@@ -163,8 +163,10 @@ const SET = defineMethod({
     const { needsYouTip: tip } = botWorkChoiceTexts(
       context.runtime.bots.workChoices(writer.bot)
     ).questions
+    // `slackQuestion` already says who asks; the chat tip next to it would contradict it.
+    const told = tip && result.slackQuestion
     const advice =
-      status === 'needs_you' && result.eventId !== null && !result.advice && wrote
+      status === 'needs_you' && result.eventId !== null && !result.advice && wrote && !told
         ? tip
           ? { codes: [], tip }
           : botItemAskAdvice({ comment, ask })
