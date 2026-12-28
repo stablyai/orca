@@ -92,6 +92,7 @@ export type BackendBootstrap = {
   appPath: string
   isPackaged: boolean
   desktopPid?: number
+  windowRestoresTerminals?: boolean
   agentHookEndpointNamespace?: string
   desktopLaunchId?: string
   preferredSystemLanguages?: string[]

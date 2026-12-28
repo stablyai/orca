@@ -135,6 +135,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       supervised: true,
       initializeHomeWorkspace: true,
       desktopProfile: true,
+      windowRestoresTerminals: config.windowRestoresTerminals,
       desktopTerminal: terminalIpcHost.desktopTerminal,
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',

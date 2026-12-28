@@ -105,6 +105,7 @@ function forkBackend(role: BackendSupervisorRole, startedAt: number) {
 }
 
 export function spawnBackendChild(args: {
+  windowRestoresTerminals: boolean
   role: BackendSupervisorRole
   store: UsageWorktreeSource | null
   options?: BackendSupervisorOptions
@@ -302,7 +303,8 @@ export function spawnBackendChild(args: {
       port2,
       () => args.isCurrent(child),
       args.role,
-      bootstrapFailed
+      bootstrapFailed,
+      args.windowRestoresTerminals
     )
   } catch {
     // The supervisor takes ownership when this function returns.

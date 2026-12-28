@@ -1,3 +1,4 @@
+import type { TerminalRestoreStep } from '#shared/backend/backend-desktop-core-contract'
 import { ipcMain } from 'electron'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
@@ -17,6 +18,19 @@ import {
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { subscribeAgentSessionUploadRemoval } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 
+async function restoreTerminals(step: TerminalRestoreStep): Promise<void> {
+  if (state.core.runtime) {
+    const { restoreTerminalsForWindow } =
+      await import('./pty-startup/legacy-worker-renderer-recovery')
+    return restoreTerminalsForWindow(state.core.runtime, step, state)
+  }
+  if (state.backend?.role === 'runtime') {
+    const { createBackendDesktopCoreCalls } =
+      await import('../ipc/runtime-client/backend-core-calls')
+    await createBackendDesktopCoreCalls(state.backend).restoreTerminals(step)
+  }
+}
+
 export function registerMainProcessIpcHandlers(): void {
   registerDesktopCoreOwnerIpcHandlers()
   ipcMain.handle('app:awaitFirstWindowStartupServices', async () => {
@@ -34,7 +48,7 @@ export function registerMainProcessIpcHandlers(): void {
       state.firstWindowStartupServicesReady,
       state.managedWslCliStartupBarrierReady
     ])
-    await state.core.runtime?.parts.chats.prepareStructuredAgentSessionStartupRestoration()
+    await restoreTerminals('prepare')
   })
   // Only hosts holding a saved/new structured chat have local rows for the renderer to mirror.
   ipcMain.handle('app:holdsStructuredAgentSessions', () => structuredAgentSessionsHeld())
@@ -46,39 +60,7 @@ export function registerMainProcessIpcHandlers(): void {
     sendToAllFullWindows('app:agentSessionUploadRemoved', uploadDir)
   })
   ipcMain.handle('app:recoverLegacyWorkerTerminalsForRendererStartup', async (_event, options) => {
-    if (!state.core.runtime) {
-      return
-    }
-    const { recoverLegacyWorkerTerminalsForRendererStartup } =
-      await import('./pty-startup/legacy-worker-renderer-recovery')
-    return recoverLegacyWorkerTerminalsForRendererStartup({
-      firstWindowStartupServicesReady: state.firstWindowStartupServicesReady,
-      managedWslCliStartupBarrierReady: state.managedWslCliStartupBarrierReady,
-      localPtyProviderStartupReady: state.localPtyProviderStartupReady,
-      reconcile: async () => {
-        try {
-          await state.core.runtime?.parts.recovery.refreshRestoredOrchestrationAuthority()
-          return await state.core.runtime?.parts.recovery.reconcileLegacyWorkerTerminals({
-            materializeRenderer: true
-          })
-        } finally {
-          // Main adopts unshown terminals after worker recovery attempts, even failures; the window no longer does.
-
-          const { placeUnshownLiveTerminalsBestEffort } =
-            await import('../runtime/terminal/adoption/unshown-live-terminal-placement')
-          await placeUnshownLiveTerminalsBestEffort(state.core.runtime?.parts.queries)
-        }
-      },
-      onDeferredRecoveryError: (error) => {
-        console.warn('[orchestration] legacy worker provider-ready recovery failed', error)
-      }
-    }).finally(() => {
-      // Only the pass after terminal reconnect leaves every restored worker terminal resolvable.
-      if (options?.afterReconnect === true) {
-        state.core.runtime?.startupWorkerAuthority.finish()
-        void state.core.runtime?.parts.recovery.reportWorkerStopsAcrossRestartOnce()
-      }
-    })
+    return restoreTerminals(options?.afterReconnect === true ? 'afterReconnect' : 'beforeReconnect')
   })
   // Legacy Settings pull now rides the unified pendingOpenMainView queue.
   ipcMain.handle('ui:consumePendingOpenSettings', () => false)

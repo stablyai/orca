@@ -63,6 +63,9 @@ const isSshTargetRecord = (value: unknown): value is SshTarget =>
   typeof value.id === 'string' &&
   value.id.length > 0
 
+const terminalRestoreSteps = ['prepare', 'beforeReconnect', 'afterReconnect'] as const
+export type TerminalRestoreStep = (typeof terminalRestoreSteps)[number]
+
 export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
   z.discriminatedUnion('call', [
     z.object({
@@ -81,6 +84,10 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       args: z.object({ updates: MainOwnedUiUpdatesSchema })
     }),
     z.object({ call: z.literal('prepareRestart') }),
+    z.object({
+      call: z.literal('restoreTerminals'),
+      args: z.object({ step: z.enum(terminalRestoreSteps) })
+    }),
     z.object({
       call: z.literal('permitShellNetworkPaths'),
       args: z.object({ paths: z.array(z.string()).max(PATH_EXISTENCE_BATCH_MAX) })

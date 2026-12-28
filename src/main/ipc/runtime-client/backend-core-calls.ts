@@ -11,6 +11,7 @@ import {
   type ApproveUncHostResult,
   type AuthorizeLocalPathResult,
   type BackendDesktopCoreCall,
+  type TerminalRestoreStep,
   type GetSshTargetResult,
   type MainOwnedUiUpdates,
   type PermitShellNetworkPathsResult,
@@ -19,11 +20,25 @@ import {
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
+export function isBackendUnavailable(error: unknown): error is Error {
+  if (!(error instanceof Error)) {
+    return false
+  }
+  const { disconnected, startFailed, unavailableTimeout } = backendRoleMessages('runtime')
+  return [
+    disconnected,
+    startFailed,
+    unavailableTimeout,
+    'Orca disconnected. Try again after it reconnects.'
+  ].includes(error.message)
+}
+
 export type BackendDesktopCoreClient = {
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
   prepareRestart(): Promise<void>
+  restoreTerminals(step: TerminalRestoreStep): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
   approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
@@ -66,6 +81,20 @@ export function createBackendDesktopCoreCalls(
     async saveNativeUiState(updates) {
       if ((await invoke({ call: 'saveNativeUiState', args: { updates } })) !== true) {
         throw new Error('Backend did not confirm the saved window state.')
+      }
+    },
+
+    async restoreTerminals(step) {
+      try {
+        if ((await invoke({ call: 'restoreTerminals', args: { step } })) !== true) {
+          throw new Error('Backend did not confirm terminal restoration.')
+        }
+      } catch (error) {
+        if (!isBackendUnavailable(error)) {
+          throw error
+        }
+        // A replacement restores workers before it becomes ready, even without a window.
+        console.warn('[orchestration] backend lost during terminal restoration', step, error)
       }
     },
 

@@ -50,7 +50,8 @@ export function sendBackendBootstrap(
   port: MessagePortMain,
   isCurrent: () => boolean,
   role: BackendSupervisorRole,
-  onFailure: () => void
+  onFailure: () => void,
+  windowRestoresTerminals: boolean
 ): () => void {
   let ownerWatch: DesktopOwnerWatchHandle | undefined
   let closed = false
@@ -81,7 +82,9 @@ export function sendBackendBootstrap(
             ...capturedBootstrap,
             ...req,
             desktopOwner: owner,
-            ...(role === 'runtime' ? { desktopLaunchId, desktopPid: process.pid } : {}),
+            ...(role === 'runtime'
+              ? { desktopLaunchId, desktopPid: process.pid, windowRestoresTerminals }
+              : {}),
             ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
             // Resolved by now: main awaits the gate before it starts any backend.
             ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})
