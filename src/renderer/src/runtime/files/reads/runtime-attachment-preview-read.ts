@@ -47,9 +47,7 @@ export async function readRuntimeAttachmentPreview(
         )
         first ??= piece
         return piece
-      },
-      // The host refuses a piece of any other version, checked on both sides of its read.
-      look: async () => (first ? { size: first.size, mtime: 0, isDirectory: false } : null)
+      }
     })
     if (binaryBytes) {
       return { content: '', binaryBytes, isBinary: true, isImage: true, mimeType }

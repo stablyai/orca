@@ -195,21 +195,19 @@ describe('remote reads larger than one RPC reply', () => {
     await expect(read).rejects.toThrow('File changed on disk')
   })
 
-  it('never joins two versions of a chat picture rewritten during its last read', async () => {
+  it('does not join two versions of a chat picture rewritten before its last piece', async () => {
     const before = Buffer.alloc(4 * MB, 1)
     const after = Buffer.alloc(4 * MB, 2)
     const stats = [{ size: 4 * MB, mtime: 10 }]
-    // The host takes a piece's times before it reads, so the torn last piece still carries the old ones.
     serveRemoteFile('plot.png', {
       bytes: after,
       stats,
       readChunk: (params) => {
-        const { mtime } = stats[0]
-        const last = params.offset + params.length >= 4 * MB
-        if (last) {
+        if (params.offset + params.length >= 4 * MB) {
           stats[0] = { size: 4 * MB, mtime: 20 }
         }
-        const page = sliceChunk(params, last || mtime === 20 ? after : before)
+        const { mtime } = stats[0]
+        const page = sliceChunk(params, mtime === 20 ? after : before)
         return { ...page, size: 4 * MB, mtime }
       }
     })

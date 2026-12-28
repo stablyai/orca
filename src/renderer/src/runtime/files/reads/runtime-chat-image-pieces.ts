@@ -9,8 +9,6 @@ import {
 } from '../../rpc/environment-revisions/runtime-environment-revision'
 import {
   readRemoteRuntimeFileChunk,
-  statRemoteRuntimeFile,
-  type RuntimeFileSnapshot,
   type RuntimeRemoteFileAddress
 } from './runtime-file-range-client'
 import {
@@ -35,14 +33,16 @@ const pieceSizes = new WeakMap<RuntimeEnvironmentRegistration, { link: string; b
 export type ChatImageRead = {
   /** Asked before every piece; false abandons the read. */
   isWanted?: () => boolean
+  /** The size its host granted, for hosts that leave it out of every piece. */
+  byteLength?: number
 }
 
 type ChatImagePieces = ChatImageRead & {
   environmentId: string
   maxBytes: number
+  /** Each piece carries the size and times its host saw before reading, or the host refuses any
+   *  version but the first piece's. */
   readPiece: (offset: number, length: number) => Promise<RuntimeFileReadChunkResult>
-  /** The file as its first piece shows it, or without one as it is now; null when unknown. */
-  look: (first?: RuntimeFileReadChunkResult) => Promise<RuntimeFileSnapshot | null>
 }
 
 /** A remote chat picture, in one reply when its host cannot send it in pieces or it changed. */
@@ -55,11 +55,8 @@ export async function readRemoteChatImage(
   const path = remoteFilePath(remote)
   const readPiece = (offset: number, length: number): Promise<RuntimeFileReadChunkResult> =>
     readRemoteRuntimeFileChunk(remote, offset, length, true)
-  // Not `stat` for workspace files: a mount can report different times for the path and handle.
-  const look = async (first?: RuntimeFileReadChunkResult): Promise<RuntimeFileSnapshot | null> =>
-    remote.grantId ? statRemoteRuntimeFile(remote) : pieceSnapshot(first ?? (await readPiece(0, 1)))
   const { environmentId } = remote.target
-  const pieces = { environmentId, maxBytes: maxPagedBytes, readPiece, look, ...chatImage }
+  const pieces = { environmentId, maxBytes: maxPagedBytes, readPiece, ...chatImage }
   const bytes = previewableBinaryMimeType(path) ? await readChatImageInPieces(pieces) : null
   const options = { pageOversized: true, preferBinaryBytes: true, maxPagedBytes }
   return bytes
@@ -72,8 +69,8 @@ export async function readChatImageInPieces({
   environmentId,
   maxBytes,
   readPiece,
-  look,
-  isWanted
+  isWanted,
+  byteLength
 }: ChatImagePieces): Promise<Uint8Array<ArrayBuffer> | null> {
   const host = getRuntimeEnvironmentRegistration(environmentId)
   const readSized = async (offset: number): Promise<RuntimeFileReadChunkResult> => {
@@ -101,16 +98,14 @@ export async function readChatImageInPieces({
   }
   try {
     const first = await readSized(0)
-    const whole = { size: first.bytesRead, mtime: 0, isDirectory: false }
-    const before = first.eof ? whole : await look(first)
-    if (!before) {
+    const size = first.size ?? byteLength ?? (first.eof ? first.bytesRead : undefined)
+    if (size === undefined) {
       return null
     }
-    const looked = [before]
     const paged = await readFileInChunks(
       {
-        stat: async () =>
-          looked.pop() ?? (first.eof ? before : ((await look()) ?? { ...before, size: -1 })),
+        // The pieces say whether the file changed, so nothing is asked before or after them.
+        stat: async () => ({ size, mtime: 0, isDirectory: false }),
         readChunk: async (offset) => (offset === 0 ? first : readSized(offset))
       },
       { maxBytes }
@@ -122,13 +117,6 @@ export async function readChatImageInPieces({
     }
     throw error
   }
-}
-
-function pieceSnapshot(piece: RuntimeFileReadChunkResult): RuntimeFileSnapshot | null {
-  const { size, mtime, ctime } = piece
-  return size === undefined || mtime === undefined
-    ? null
-    : { size, mtime, ctime, isDirectory: false }
 }
 
 function connectionOf(environmentId: string): string {
