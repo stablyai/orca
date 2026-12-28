@@ -27995,6 +27995,11 @@
       "empty": "子模块中没有更改",
       "loadFailed": "无法加载子模块更改"
     },
+    "detachedHead": {
+      "sidebarLabel": "分离 HEAD @ {{head}}",
+      "label": "分离 HEAD · {{head}}",
+      "tooltip": "分离 HEAD 位于 {{head}}"
+    },
     "branchPicker": {
       "switch": "切换分支：{{branch}}",
       "search": "搜索分支",

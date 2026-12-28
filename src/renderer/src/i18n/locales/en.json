@@ -28030,6 +28030,11 @@
       "empty": "No changes in submodule",
       "loadFailed": "Failed to load submodule changes"
     },
+    "detachedHead": {
+      "sidebarLabel": "Detached HEAD @ {{head}}",
+      "label": "Detached HEAD · {{head}}",
+      "tooltip": "Detached HEAD at {{head}}"
+    },
     "branchPicker": {
       "switch": "Switch branch: {{branch}}",
       "search": "Search branches",

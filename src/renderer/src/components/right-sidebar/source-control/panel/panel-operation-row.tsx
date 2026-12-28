@@ -1,3 +1,4 @@
+import { detachedHeadLabel } from '@/components/source-control/detached-head-labels'
 import { useTranslate } from '@/i18n/use-translate'
 import React from 'react'
 import { useSequencerRecovery } from '../listing/use-sequencer-recovery'
@@ -31,7 +32,8 @@ export function SourceControlOperationRow({
   }
   const identity = model.gitIdentityDisplay
   // A rebase always detaches HEAD, so its sha moves into the tooltip instead of a pill.
-  const detachedNote = identity?.kind === 'detached' ? identity.sourceControlLabel : null
+  const detachedNote =
+    identity?.kind === 'detached' ? detachedHeadLabel(t, identity.shortHead) : null
   const headBranch = identity?.kind === 'branch' ? identity.branchName : null
   // The paused run: a string binds the in-place confirm to it (main re-checks before aborting);
   // null means this host couldn't read it, so Abort is off (below); undefined is an older host,

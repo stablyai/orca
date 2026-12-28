@@ -16,6 +16,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { OverlayActivityOwner } from '@/components/ui/use-overlay-focus-scope'
 import { Button } from '@/components/ui/button'
+import { detachedHeadLabel } from '@/components/source-control/detached-head-labels'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/row-display/git-identity-display'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
@@ -107,9 +108,10 @@ const WorktreeSection = memo(
           worktreeName={owner.worktree.displayName}
           branch={
             identity?.kind === 'detached'
-              ? identity.sourceControlLabel
+              ? detachedHeadLabel(t, identity.shortHead)
               : (identity?.branchName ?? owner.worktree.branch)
           }
+          branchIdentity={identity?.kind === 'detached' ? identity.sourceControlLabel : undefined}
           ahead={remote?.ahead}
           behind={remote?.behind}
           changeCount={entries.length}
