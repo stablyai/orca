@@ -17,7 +17,7 @@ export function useRepoHeaderProjectActions(
     | 'handleRemoveProject'
     | 'handleCreateForRepo'
   >,
-  settings: GlobalSettings | null
+  settings: Pick<GlobalSettings, 'worktreeVisibilityDefaults'> | null
 ): RepoHeaderProjectActions {
   const worktreeVisibilityDefaultsByHost = useAppStoreKey('worktreeVisibilityDefaultsByHost')
   return useMemo<RepoHeaderProjectActions>(
