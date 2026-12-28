@@ -54,12 +54,11 @@ function HealthCell({
         ) : null}
         <span className="truncate tabular-nums">{value}</span>
       </div>
-      <div
-        className="mt-0.5 min-h-4 truncate text-xs text-muted-foreground tabular-nums"
-        title={detail ?? undefined}
-      >
-        {detail}
-      </div>
+      {detail ? (
+        <div className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums" title={detail}>
+          {detail}
+        </div>
+      ) : null}
     </>
   )
   return onClick ? (

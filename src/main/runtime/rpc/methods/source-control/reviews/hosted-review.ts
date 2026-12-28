@@ -26,10 +26,14 @@ export const HOSTED_REVIEW_METHODS = [
     params: HostedReviewForBranch,
     handler: async (params, { runtime }) => {
       if (params.taskFolderWorktreeId) {
-        return readTaskFolderReview(runtime.requireStore(), params.taskFolderWorktreeId, {
-          ...params,
-          repoPath: params.repo
-        })
+        return readTaskFolderReview(
+          runtime.parts.host.requireStore(),
+          params.taskFolderWorktreeId,
+          {
+            ...params,
+            repoPath: params.repo
+          }
+        )
       }
       const fallbackGitHubPR =
         params.linkedGitHubPR == null ? (params.fallbackGitHubPR ?? null) : null

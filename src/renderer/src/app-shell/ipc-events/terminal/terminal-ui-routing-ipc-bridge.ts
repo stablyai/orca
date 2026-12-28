@@ -1,7 +1,7 @@
 import type { SplitTerminalPaneDetail } from '@/constants/terminal'
 import type { RendererTerminalSplitRequest } from '../../../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
-import { notifyEqualizedTerminalSplit } from '@/lib/terminal/layout/terminal-split-preference'
+import { notifyEqualizedTerminalSplit } from '@/components/terminal-pane/layout/split/TerminalSplitNotice'
 import {
   dispatchTerminalPaneSplitRequest,
   queueTerminalPaneSplitRequest
