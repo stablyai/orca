@@ -1,9 +1,16 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MessageChannel, type MessagePort } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  hasAppEnvironment,
+  getAppEnvironment,
+  setAppEnvironment,
+  type AppEnvironment
+} from '#shared/app-lifecycle/app-environment'
 import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   DESKTOP_SECRETS_SEAL_METHOD,
@@ -38,6 +45,16 @@ import {
   retainLegacyOpenCodeGoApiKey
 } from '../persistence/loading-store/profile-loading/legacy-opencode-go-api-key-migration'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
+
+const homeState = vi.hoisted(() => ({ dir: '' }))
+
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof Os>()
+  return {
+    ...actual,
+    homedir: () => homeState.dir || actual.homedir()
+  }
+})
 
 const safeStorage = vi.hoisted(() => ({
   isEncryptionAvailable: () => true,
@@ -467,5 +484,265 @@ describe('desktop secrets host channel and async Store hydration', () => {
     finishRecoveryStatus()
     await olderSuccess
     expect(recoveryStore.isEncryptionAvailable()).toBe(false)
+  })
+
+  it('round-trips all four stored-key stores and readability across main and backend, and fails closed on a lost port', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-stored-keys-'))
+    const userData = join(dir, 'user-data')
+    const previousEnv = hasAppEnvironment() ? getAppEnvironment() : null
+    homeState.dir = dir
+    setAppEnvironment({
+      getPath: () => userData,
+      getAppPath: () => dir,
+      getVersion: () => '0.0.0-test',
+      isPackaged: () => false,
+      onWillQuit: () => {},
+      exit: () => {},
+      getAppMetrics: () => []
+    } satisfies AppEnvironment)
+
+    const syncAes = createRealAesCipher()
+    safeStorage.encryptString.mockImplementation(syncAes.encrypt)
+    safeStorage.decryptString.mockImplementation(syncAes.decrypt)
+    // Distinct async cipher proves stored keys use main's electron-sync format.
+    const wrongAsyncAes = createRealAesCipher()
+    safeStorage.encryptStringAsync.mockImplementation(async (v) => wrongAsyncAes.encrypt(v))
+    safeStorage.decryptStringAsync.mockImplementation(async (c) => ({
+      result: wrongAsyncAes.decrypt(c),
+      shouldReEncrypt: false
+    }))
+
+    const loadStores = async () => {
+      vi.resetModules()
+      const [apiKeyStore, miniMaxStore, zcodeStore, agyStore, readability] = await Promise.all([
+        import('../credentials/encrypted-api-key-file-store'),
+        import('../minimax/minimax-cookie-store'),
+        import('../zcode/zcode-plan-api-key-store'),
+        import('../antigravity/chat/antigravity-chat-api-key-store'),
+        import('../credentials/saved-credential-readability')
+      ])
+      const deepSeek = apiKeyStore.createEncryptedApiKeyFileStore({
+        fileName: 'deepseek-api-key.enc',
+        envelopePrefix: 'orca-deepseek-api-key:v1:',
+        providerLabel: 'DeepSeek',
+        logScope: 'deepseek'
+      })
+      return { deepSeek, miniMaxStore, zcodeStore, agyStore, readability }
+    }
+
+    try {
+      // 1. Save in normal mode (ElectronSecretStore).
+      setSecretStore(new ElectronSecretStore())
+      const normalA = await loadStores()
+      await normalA.deepSeek.save('ds-main-key')
+      await normalA.miniMaxStore.saveMiniMaxSessionCookie('Cookie: mm=main-cookie')
+      await normalA.zcodeStore.saveZcodePlanApiKey('zc-main-key')
+      await normalA.agyStore.saveAntigravityChatApiKey('agy-main-key')
+
+      // 2. Switch to backend mode: read keys sealed by main, verify readability, and rotate all four.
+      const pair = createControlPair()
+      closers.push(pair.close)
+      await prepareDesktopBackendSecrets((m, p, s) => pair.backendRpc.call(m, p, s))
+
+      const backend = await loadStores()
+      expect(await backend.deepSeek.read()).toBe('ds-main-key')
+      expect(await backend.miniMaxStore.readMiniMaxSessionCookie()).toBe('Cookie: mm=main-cookie')
+      expect(await backend.zcodeStore.readZcodePlanApiKey()).toBe('zc-main-key')
+      expect(await backend.agyStore.readAntigravityChatApiKey()).toBe('agy-main-key')
+
+      expect(
+        await backend.readability.savedCredentialUnreadable(backend.deepSeek.envelopeFile())
+      ).toBeUndefined()
+      expect(
+        await backend.readability.savedCredentialUnreadable({
+          path: backend.miniMaxStore.getMiniMaxCookiePath(),
+          envelopePrefix: backend.miniMaxStore.COOKIE_ENVELOPE_PREFIX,
+          legacyRaw: true
+        })
+      ).toBeUndefined()
+      expect(
+        await backend.readability.savedCredentialUnreadable({
+          path: backend.zcodeStore.getZcodePlanApiKeyPath(),
+          envelopePrefix: backend.zcodeStore.API_KEY_ENVELOPE_PREFIX
+        })
+      ).toBeUndefined()
+
+      // A foreign-sealed envelope is still classified as sealed-elsewhere when the backend store is healthy.
+      const foreignPath = join(dir, '.orca', 'foreign-key.enc')
+      await writeFile(
+        foreignPath,
+        `orca-foreign:v1:encrypted:${wrongAsyncAes.encrypt('other-app').toString('base64')}`,
+        'utf8'
+      )
+      expect(
+        await backend.readability.savedCredentialUnreadable({
+          path: foreignPath,
+          envelopePrefix: 'orca-foreign:v1:'
+        })
+      ).toBe('sealed-elsewhere')
+
+      await backend.deepSeek.save('ds-backend-key')
+      await backend.miniMaxStore.saveMiniMaxSessionCookie('Cookie: mm=backend-cookie')
+      await backend.zcodeStore.saveZcodePlanApiKey('zc-backend-key')
+      await backend.agyStore.saveAntigravityChatApiKey('agy-backend-key')
+
+      // Snapshot raw on-disk bytes before simulating a lost control port.
+      const deepSeekPath = backend.deepSeek.envelopeFile().path
+      const miniMaxPath = backend.miniMaxStore.getMiniMaxCookiePath()
+      const zcodePath = backend.zcodeStore.getZcodePlanApiKeyPath()
+      const agyPath = join(userData, 'antigravity-chat', 'gemini-api-key.enc')
+      const [deepSeekBefore, miniMaxBefore, zcodeBefore, agyBefore] = await Promise.all([
+        readFile(deepSeekPath, 'utf8'),
+        readFile(miniMaxPath, 'utf8'),
+        readFile(zcodePath, 'utf8'),
+        readFile(agyPath, 'utf8')
+      ])
+
+      // 3. Lost control port: never reads as "no key", never classifies healthy key as sealed-elsewhere,
+      // and never writes plaintext or overwrites the existing sealed bytes.
+      pair.close()
+      const disconnectedBackend = await loadStores()
+      await expect(disconnectedBackend.deepSeek.read()).rejects.toThrow(/Orca disconnected/)
+      await expect(disconnectedBackend.miniMaxStore.readMiniMaxSessionCookie()).rejects.toThrow(
+        /Orca disconnected/
+      )
+      await expect(disconnectedBackend.zcodeStore.readZcodePlanApiKey()).rejects.toThrow(
+        /Orca disconnected/
+      )
+      await expect(disconnectedBackend.agyStore.readAntigravityChatApiKey()).rejects.toThrow(
+        /Orca disconnected/
+      )
+
+      expect(
+        await disconnectedBackend.readability.savedCredentialUnreadable(
+          disconnectedBackend.deepSeek.envelopeFile()
+        )
+      ).toBe('unreadable')
+
+      await expect(disconnectedBackend.deepSeek.save('ds-should-not-write')).rejects.toThrow(
+        /Orca disconnected/
+      )
+      await expect(
+        disconnectedBackend.miniMaxStore.saveMiniMaxSessionCookie('Cookie: mm=should-not-write')
+      ).rejects.toThrow(/Orca disconnected/)
+      await expect(
+        disconnectedBackend.zcodeStore.saveZcodePlanApiKey('zc-should-not-write')
+      ).rejects.toThrow(/Orca disconnected/)
+      await expect(
+        disconnectedBackend.agyStore.saveAntigravityChatApiKey('agy-should-not-write')
+      ).rejects.toThrow(/Orca disconnected/)
+
+      const [deepSeekAfter, miniMaxAfter, zcodeAfter, agyAfter] = await Promise.all([
+        readFile(deepSeekPath, 'utf8'),
+        readFile(miniMaxPath, 'utf8'),
+        readFile(zcodePath, 'utf8'),
+        readFile(agyPath, 'utf8')
+      ])
+      expect(deepSeekAfter).toBe(deepSeekBefore)
+      expect(miniMaxAfter).toBe(miniMaxBefore)
+      expect(zcodeAfter).toBe(zcodeBefore)
+      expect(agyAfter).toBe(agyBefore)
+      expect(deepSeekAfter).not.toContain('plaintext:')
+      expect(miniMaxAfter).not.toContain('plaintext:')
+      expect(zcodeAfter).not.toContain('plaintext:')
+      expect(agyAfter).not.toContain('should-not-write')
+
+      // 4. Switch back to normal mode: all four keys sealed by backend open cleanly in main.
+      setSecretStore(new ElectronSecretStore())
+      const normalB = await loadStores()
+      expect(await normalB.deepSeek.read()).toBe('ds-backend-key')
+      expect(await normalB.miniMaxStore.readMiniMaxSessionCookie()).toBe(
+        'Cookie: mm=backend-cookie'
+      )
+      expect(await normalB.zcodeStore.readZcodePlanApiKey()).toBe('zc-backend-key')
+      expect(await normalB.agyStore.readAntigravityChatApiKey()).toBe('agy-backend-key')
+      expect(
+        await normalB.readability.savedCredentialUnreadable(normalB.deepSeek.envelopeFile())
+      ).toBeUndefined()
+      expect(
+        await normalB.readability.savedCredentialUnreadable({
+          path: normalB.miniMaxStore.getMiniMaxCookiePath(),
+          envelopePrefix: normalB.miniMaxStore.COOKIE_ENVELOPE_PREFIX,
+          legacyRaw: true
+        })
+      ).toBeUndefined()
+      expect(
+        await normalB.readability.savedCredentialUnreadable({
+          path: normalB.zcodeStore.getZcodePlanApiKeyPath(),
+          envelopePrefix: normalB.zcodeStore.API_KEY_ENVELOPE_PREFIX
+        })
+      ).toBeUndefined()
+
+      // 5. Legacy raw MiniMax cookie (no envelope) sealed by main opens in backend mode and fails closed on lost port.
+      await writeFile(miniMaxPath, syncAes.encrypt('Cookie: mm=legacy-raw'))
+      const legacyPair = createControlPair()
+      closers.push(legacyPair.close)
+      await prepareDesktopBackendSecrets((m, p, s) => legacyPair.backendRpc.call(m, p, s))
+      const legacyBackend = await loadStores()
+      expect(await legacyBackend.miniMaxStore.readMiniMaxSessionCookie()).toBe(
+        'Cookie: mm=legacy-raw'
+      )
+      legacyPair.close()
+      const legacyDisconnected = await loadStores()
+      await expect(legacyDisconnected.miniMaxStore.readMiniMaxSessionCookie()).rejects.toThrow(
+        /Orca disconnected/
+      )
+
+      // 6. A clear landing while an async Antigravity save waits on the port keeps the key cleared.
+      let releaseSeal!: () => void
+      const sealGate = new Promise<void>((resolve) => {
+        releaseSeal = resolve
+      })
+      let sealStartedResolve!: () => void
+      const sealStarted = new Promise<void>((resolve) => {
+        sealStartedResolve = resolve
+      })
+      const gatedHost = createDesktopSecretsHost()
+      const { port1, port2 } = new MessageChannel()
+      const gatedMainRpc = new BackendPortRpc(
+        wrapNodePort(port1),
+        'desktop',
+        async (method, params) => {
+          if (method === DESKTOP_SECRETS_STATUS_METHOD) {
+            return gatedHost.status()
+          }
+          if (method === DESKTOP_SECRETS_SEAL_METHOD) {
+            sealStartedResolve()
+            await sealGate
+            return gatedHost.seal(params)
+          }
+          if (method === DESKTOP_SECRETS_UNSEAL_METHOD) {
+            return gatedHost.unseal(params)
+          }
+          throw new Error(`Unsupported method: ${method}`)
+        }
+      )
+      const gatedBackendRpc = new BackendPortRpc(wrapNodePort(port2), 'backend-1', async () => null)
+      closers.push(() => {
+        gatedBackendRpc.close()
+        gatedMainRpc.close()
+      })
+      await prepareDesktopBackendSecrets((m, p, s) => gatedBackendRpc.call(m, p, s))
+      const orderingBackend = await loadStores()
+      const pendingSave = orderingBackend.agyStore.saveAntigravityChatApiKey('agy-superseded')
+      await sealStarted
+      const pendingClear = orderingBackend.agyStore.clearAntigravityChatApiKey()
+      releaseSeal()
+      await Promise.all([pendingSave, pendingClear])
+      expect(await orderingBackend.agyStore.hasAntigravityChatApiKey()).toBe(false)
+      expect(await orderingBackend.agyStore.readAntigravityChatApiKey()).toBeNull()
+    } finally {
+      homeState.dir = ''
+      if (previousEnv) {
+        setAppEnvironment(previousEnv)
+      } else {
+        Reflect.deleteProperty(globalThis, Symbol.for('orca.host.appEnvironment'))
+      }
+      safeStorage.encryptString.mockReset()
+      safeStorage.decryptString.mockReset()
+      safeStorage.encryptStringAsync.mockReset()
+      safeStorage.decryptStringAsync.mockReset()
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
