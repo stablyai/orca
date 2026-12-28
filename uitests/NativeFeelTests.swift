@@ -12,9 +12,10 @@ final class NativeFeelTests: XCTestCase {
     app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
   }
 
-  func open(_ mode: String, _ name: String) {
+  func open(_ mode: String, _ name: String, page: String = "page") {
     continueAfterFailure = true
     app.launchEnvironment["MODE"] = mode
+    app.launchEnvironment["PAGE"] = page
     app.launchEnvironment["OUT"] = "\(out)/\(name).json"
     app.launch()
     XCTAssertTrue(el("manta-1").waitForExistence(timeout: 40), "page never drew")
@@ -94,6 +95,21 @@ final class NativeFeelTests: XCTestCase {
     XCTAssertTrue(el("Escape").exists, "the swipe left the session instead of closing the sheet")
   }
   func test5SheetAfter() { sheet("after") }
+
+  // Frame timing over repeated flicks and slow drags; page-b differs only in not rendering the screen beneath as shown.
+  func flicks(_ page: String) {
+    open("after", "flicks-\(page)", page: page)
+    let y = Double(app.frame.height) * 0.5
+    for i in 0..<4 {
+      el("manta-1").tap()
+      XCTAssertTrue(el("Escape").waitForExistence(timeout: 20))
+      Thread.sleep(forTimeInterval: 1.2)
+      drag(i % 2 == 0 ? [[3, y, 0], [3, y, 0.1], [110, y, 0.22]] : [[3, y, 0], [3, y, 0.1], [120, y, 0.6], [250, y, 1.2]])
+      Thread.sleep(forTimeInterval: 1.4)
+    }
+  }
+  func test6FlicksFinal() { flicks("page") }
+  func test7FlicksNoShownUnder() { flicks("page-b") }
 
   func test3SwipeBefore() { swipe("before") }
   func test4SwipeAfter() { swipe("after") }

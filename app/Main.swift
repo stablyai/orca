@@ -20,7 +20,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 }
 
 final class PageFiles: NSObject, WKURLSchemeHandler {
-  let root = Bundle.main.url(forResource: "page", withExtension: nil)!
+  let root = Bundle.main.url(forResource: ProcessInfo.processInfo.environment["PAGE"] ?? "page", withExtension: nil)!
   func webView(_ w: WKWebView, start t: WKURLSchemeTask) {
     let path = t.request.url!.path
     let file = root.appendingPathComponent(path == "/" || path.isEmpty ? "index.html" : String(path.dropFirst()))

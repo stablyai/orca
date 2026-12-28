@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-      - run: tar xzf page.tgz && brew install xcodegen && xcodegen && xcodebuild -version
+      - run: tar xzf page.tgz && tar xzf page-b.tgz && brew install xcodegen && xcodegen && xcodebuild -version
       - name: Build
         run: xcodebuild build-for-testing -project NF.xcodeproj -scheme NF -destination 'generic/platform=iOS Simulator' -derivedDataPath dd | tail -40
       - name: Run
@@ -28,7 +28,7 @@ jobs:
           xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID -b | tail -1
           sleep 20
           R=0
-          for T in test1StatusBarBefore test2StatusBarAfter test3SwipeBefore test4SwipeAfter test5SheetAfter; do
+          for T in test1StatusBarBefore test2StatusBarAfter test3SwipeBefore test4SwipeAfter test5SheetAfter test6FlicksFinal test7FlicksNoShownUnder; do
             xcrun simctl io $UDID recordVideo --codec h264 /tmp/nf-out/$T.mp4 & V=$!
             python3 -c 'import time;print(time.time())' > /tmp/nf-out/$T.start
             sleep 2

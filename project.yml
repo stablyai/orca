@@ -5,7 +5,7 @@ targets:
   NF:
     type: application
     platform: iOS
-    sources: [app, {path: page, type: folder, buildPhase: resources}]
+    sources: [app, {path: page, type: folder, buildPhase: resources}, {path: page-b, type: folder, buildPhase: resources}]
     settings: {PRODUCT_BUNDLE_IDENTIFIER: dev.nf.app, INFOPLIST_KEY_UILaunchScreen_Generation: YES, INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES}
   NFUITests:
     type: bundle.ui-testing
