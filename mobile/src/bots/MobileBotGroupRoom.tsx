@@ -7,7 +7,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { Translate } from '../i18n/mobile-i18n'
 import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupReader'
 import { useMemo, useState } from 'react'
-import { Keyboard, View } from 'react-native'
+import { Keyboard, View, type HostInstance } from 'react-native'
 import { ChevronLeft, Ellipsis } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
@@ -119,8 +119,9 @@ export function MobileBotGroupRoom({
   const [itemsOpen, setItemsOpen] = useState(false)
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY)
   const takesPhotos = useRouteCapability(BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY)
-  const { working, prompts, report, updates } = useMobileBotGroupSessions()
+  const { loaded, working, prompts, report, updates } = useMobileBotGroupSessions()
   const [shownPromptId, setShownPromptId] = useState<string | null>(null)
+  const [endMark, setEndMark] = useState<HostInstance | null>(null)
   const transcript = useMobileBotGroupTranscript(
     client,
     place,
@@ -129,6 +130,8 @@ export function MobileBotGroupRoom({
     setError
   )
   const { data, group: anyRoomGroup, apply, bots, readers, loadEarlier, timeline } = transcript
+  // Until every member has loaded, the request shown can give way to an earlier member's.
+  const allLoaded = readers.every((turn) => loaded.has(turn.sessionId))
   // Null until the paired desktop reports it, so the execution host applies its own.
   const followUps = useMobileBotQueueFollowUps(executionHost ? pairedHostClient : null, visible)
   const botFolderById = useMemo(
@@ -214,7 +217,8 @@ export function MobileBotGroupRoom({
           report={report}
           onError={setError}
           visible={visible}
-          shownPromptId={shownPromptId}
+          shownPromptId={allLoaded ? shownPromptId : null}
+          endMark={endMark}
           connected={connected}
         />
       ))}
@@ -270,6 +274,7 @@ export function MobileBotGroupRoom({
           data={data}
           members={faces}
           onLoadEarlier={loadEarlier}
+          endRef={setEndMark}
         >
           {(fontScale, jump) =>
             timeline.map((message) => (

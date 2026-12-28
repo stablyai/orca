@@ -1,4 +1,5 @@
-import { useContext, useEffect, useMemo, useReducer, useRef } from 'react'
+import { useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import type { HostInstance } from 'react-native'
 import type { AgentJournalCursor } from '../../../../../src/shared/agent-session/journal/agent-session-journal-identity'
 import { AGENT_SESSION_PHONE_ATTENTION_ACK_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/view/agent-session-attention-capabilities'
 import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
@@ -47,16 +48,36 @@ export function useMobileChatAttentionReadState(args: {
   )
 }
 
-/** Tells the host this chat was read up to what is on screen, once per settled turn or prompt as the desktop does. */
+/** Tells the host this chat was read, once per settled turn or prompt as the desktop does.
+ *  `endMark` sits after the transcript's last row; a parked reader, who has it off screen, has not seen it. */
 export function useMobileChatAttentionRead(
   read: MobileChatAttentionRead | null,
-  shown: boolean
+  endMark: HostInstance | null
 ): void {
+  const observationKey = read?.observationKey ?? null
+  const [seen, setSeen] = useState<string | null>(null)
+  useEffect(() => {
+    if (observationKey === null || !(typeof Element === 'function' && endMark instanceof Element)) {
+      return
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.at(-1)?.isIntersecting) {
+        observer.disconnect()
+        setSeen(observationKey)
+      }
+    })
+    observer.observe(endMark)
+    return () => {
+      observer.disconnect()
+      setSeen(null)
+    }
+  }, [endMark, observationKey])
   const active = useAppActive()
   const topRoute = useContext(RouteBackActiveContext)
   const covered = useContext(ScreenCoveredContext)
   const relayed = useRouteRelaysCapability(AGENT_SESSION_PHONE_ATTENTION_ACK_RUNTIME_CAPABILITY)
-  const onScreen = read !== null && active && shown && topRoute && !covered && relayed
+  const onScreen =
+    read !== null && active && seen === observationKey && topRoute && !covered && relayed
   const sent = useRef<MobileChatAttentionRead | null>(null)
   const [uncovered, recheck] = useReducer((count: number) => count + 1, 0)
   // An alert can land for a turn already read here, so each new look or reconnect sends again.

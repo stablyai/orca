@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import type { HostInstance } from 'react-native'
 import {
   botGroupOperationAdmitted,
   botGroupWokenOperation,
@@ -19,8 +20,6 @@ import type { MobileBotGroupReaderTurn } from './use-mobile-bot-group-transcript
 
 const HISTORY_RETRY_INITIAL_MS = 500
 const HISTORY_RETRY_MAX_MS = 4_000
-// Members load one by one, so the room can flash one's request before settling on another's.
-const READ_AFTER_MS = 1_000
 
 export type MobileBotGroupSession = StructuredMobileSession & {
   groupTurnItems: BotGroupLiveReader
@@ -28,8 +27,12 @@ export type MobileBotGroupSession = StructuredMobileSession & {
 
 function createRoomSessions() {
   const current = new Map<string, MobileBotGroupSession>()
-  // Only working state and pending prompts affect the room outside the turns.
-  let header = { working: new Set<string>(), prompts: new Map<string, MobileBotGroupSession>() }
+  // Only loading, working state and pending prompts affect the room outside the turns.
+  let header = {
+    loaded: new Set<string>(),
+    working: new Set<string>(),
+    prompts: new Map<string, MobileBotGroupSession>()
+  }
   const listeners = createKeyedUpdateListeners()
   const read = (id: string) => current.get(id)
   const snapshot = () => header
@@ -44,10 +47,20 @@ function createRoomSessions() {
     }
     const busy = !!session?.isWorking
     const pending = session?.permission || session?.question ? session : undefined
-    const headerChanged = busy !== header.working.has(id) || pending !== header.prompts.get(id)
+    const ready = session?.session.transcriptLoading === false
+    const headerChanged =
+      ready !== header.loaded.has(id) ||
+      busy !== header.working.has(id) ||
+      pending !== header.prompts.get(id)
     if (headerChanged) {
+      const loaded = new Set(header.loaded)
       const working = new Set(header.working)
       const prompts = new Map(header.prompts)
+      if (ready) {
+        loaded.add(id)
+      } else {
+        loaded.delete(id)
+      }
       if (busy) {
         working.add(id)
       } else {
@@ -58,7 +71,7 @@ function createRoomSessions() {
       } else {
         prompts.delete(id)
       }
-      header = { working, prompts }
+      header = { loaded, working, prompts }
     }
     listeners.notify([id], !headerChanged)
   }
@@ -78,12 +91,12 @@ export type RoomSessionUpdates = Pick<
 
 export function useMobileBotGroupSessions() {
   const [updates] = useState(createRoomSessions)
-  const { working, prompts } = useSyncExternalStore(
+  const { loaded, working, prompts } = useSyncExternalStore(
     updates.subscribe,
     updates.snapshot,
     updates.snapshot
   )
-  return { working, prompts, report: updates.report, updates }
+  return { loaded, working, prompts, report: updates.report, updates }
 }
 
 export const MobileBotGroupReader = memo(function Reader({
@@ -96,6 +109,7 @@ export const MobileBotGroupReader = memo(function Reader({
   onError,
   visible,
   shownPromptId,
+  endMark,
   connected
 }: {
   turn: MobileBotGroupReaderTurn
@@ -106,6 +120,8 @@ export const MobileBotGroupReader = memo(function Reader({
   visible: boolean
   /** The member whose request the room shows; the others' are only counted. */
   shownPromptId: string | null
+  /** Sits after the room's newest row. */
+  endMark: HostInstance | null
   connected: boolean
   report: (id: string, session: MobileBotGroupSession | null) => void
   onError: (message: string) => void
@@ -154,20 +170,10 @@ export const MobileBotGroupReader = memo(function Reader({
       })
     )
   }, [groupTurnItems, items, submissions, turn])
-  const look =
-    visible && promptShown && latestDrawn ? (session.attentionRead?.observationKey ?? null) : null
-  const [steadyLook, setSteadyLook] = useState<string | null>(null)
-  useEffect(() => {
-    if (look === null) {
-      return
-    }
-    const timer = setTimeout(() => setSteadyLook(look), READ_AFTER_MS)
-    return () => {
-      clearTimeout(timer)
-      setSteadyLook(null)
-    }
-  }, [look])
-  useMobileChatAttentionRead(session.attentionRead, look !== null && look === steadyLook)
+  useMobileChatAttentionRead(
+    visible && promptShown && latestDrawn ? session.attentionRead : null,
+    endMark
+  )
   const { hasMore, loadEarlier, status } = session.session
   const active = useAppActive()
   // Queued or refused turns have no older rows to find.
