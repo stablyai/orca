@@ -28,7 +28,8 @@ function stageMacBunCompiler(bunExecutable, directory, cwd, uuidName) {
 
 export function compileWithBun(bunExecutable, args, cwd, uuidName = APP_NAME) {
   const compile = (compiler) =>
-    spawnSync(compiler, args, { cwd, stdio: 'inherit', timeout: 300_000 })
+    // The server takes 3 to over 5 minutes on an Intel runner.
+    spawnSync(compiler, args, { cwd, stdio: 'inherit', timeout: 900_000 })
   if (process.platform !== 'darwin') {
     return compile(bunExecutable)
   }
