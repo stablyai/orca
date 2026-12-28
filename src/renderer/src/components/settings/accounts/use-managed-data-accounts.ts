@@ -25,11 +25,12 @@ export function useManagedDataAccounts(target: RuntimeClientTarget): ManagedData
   const owner = getProviderAccountsOwnerKey(target)
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const [loaded, setLoaded] = useState<Loaded>({ owner, accounts: {}, error: null })
-  // The newest read or change; an older answer, or one for another machine, is dropped.
-  const latest = useRef<{ owner: string } | null>(null)
+  // The newest read; an older answer, or one for another machine, is dropped. `changed` names the
+  // providers a pick or removal has answered for since it began, whose accounts it may not know yet.
+  const latest = useRef<{ owner: string; changed: Set<ManagedDataAccountProvider> } | null>(null)
   const read = useCallback(
     async (quiet: boolean): Promise<void> => {
-      const request = { owner }
+      const request = { owner, changed: new Set<ManagedDataAccountProvider>() }
       latest.current = request
       try {
         const accounts = await callRuntimeRpc(
@@ -37,7 +38,16 @@ export function useManagedDataAccounts(target: RuntimeClientTarget): ManagedData
           'accounts.listData'
         )
         if (request === latest.current) {
-          setLoaded({ owner, accounts, error: null })
+          setLoaded((known) => ({
+            owner,
+            accounts: {
+              ...accounts,
+              ...Object.fromEntries(
+                [...request.changed].map((provider) => [provider, known.accounts[provider]])
+              )
+            },
+            error: null
+          }))
         }
       } catch (cause) {
         if (request === latest.current) {
@@ -71,7 +81,7 @@ export function useManagedDataAccounts(target: RuntimeClientTarget): ManagedData
       if (latest.current?.owner !== owner) {
         return
       }
-      latest.current = { owner }
+      latest.current.changed.add(provider)
       setLoaded((known) => ({
         owner,
         accounts: { ...(known.owner === owner ? known.accounts : {}), [provider]: state },
