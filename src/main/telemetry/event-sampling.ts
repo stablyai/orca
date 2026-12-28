@@ -134,6 +134,12 @@ function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string |
   return typeof value === 'string' ? value : undefined
 }
 
+/** A day counts once; one before the last counted, after a clock change, does not count. */
+function addedModelRefusedRate(saved: TelemetrySettings | undefined, now: number): 0 | 1 {
+  const counted = (saved?.addedModelRefusedDay ?? -1) >= utcDayNumber(now)
+  return isHealthSampled(saved?.installId) && !counted ? 1 : 0
+}
+
 /** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */
 export function telemetryEventSampleRate(
   name: EventName,
@@ -193,11 +199,7 @@ export function telemetryEventSampleRate(
     return slot === null || workflowOutcomeSlotsSeen.has(slot) ? 0 : 1
   }
   if (name === 'claude_added_model_refused') {
-    const saved = savedTelemetry()
-    return isHealthSampled(saved?.installId) &&
-      (saved?.addedModelRefusedDay ?? -1) < utcDayNumber(now)
-      ? 1
-      : 0
+    return addedModelRefusedRate(savedTelemetry(), now)
   }
   if (name === 'deleted_chats_discard') {
     if (!isHealthSampled(savedTelemetry()?.installId)) {
