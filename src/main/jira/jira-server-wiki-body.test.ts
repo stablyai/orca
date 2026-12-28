@@ -100,6 +100,8 @@ it('shows a Jira Server description and comment as Jira renders them', async () 
   )
   expect((await getIssue('A-1'))?.description).toBe(MARKDOWN)
   expect((await getIssueComments('A-1'))[0]?.body).toBe(MARKDOWN)
+  // One read each: attachment images stay links and fetch nothing more.
+  expect(jiraRequest).toHaveBeenCalledTimes(2)
 })
 
 it('shows Jira Server attachment images as references on clients that ask for them', async () => {
@@ -150,5 +152,20 @@ it('follows a short Jira Cloud search page up to the requested issue limit', asy
   expect((await searchIssues('project = A', 2)).map((issue) => issue.url)).toEqual([
     'https://team.atlassian.net/browse/A-1',
     'https://team.atlassian.net/browse/A-2'
+  ])
+})
+
+it('keeps the Jira Cloud issues already found when a later page fails', async () => {
+  getClients.mockResolvedValueOnce([
+    { site: { id: 'cloud', authType: 'cloud', siteUrl: 'https://team.atlassian.net' } }
+  ])
+  jiraRequest.mockImplementation(async (_client, _path, { body }) => {
+    if (JSON.parse(body).nextPageToken) {
+      throw new Error('Too many requests')
+    }
+    return { issues: [{ key: 'A-1' }], nextPageToken: 'more' }
+  })
+  expect((await searchIssues('project = A', 2)).map((issue) => issue.url)).toEqual([
+    'https://team.atlassian.net/browse/A-1'
   ])
 })

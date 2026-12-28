@@ -92,7 +92,8 @@ async function readIssuesForClient(
         `project in (${ids.join(', ')}) AND ${jql}`,
         limit,
         agileFields,
-        signal
+        signal,
+        true
       ))
     )
   }
@@ -135,7 +136,7 @@ async function searchBoundedToVisibleProjects(
     return null
   }
   const boundedJql = restrictJiraQueryToProjectIds(jql, projectIds)
-  return searchIssuesForClient(entry, boundedJql, limit, agileFields, signal)
+  return searchIssuesForClient(entry, boundedJql, limit, agileFields, signal, true)
 }
 
 async function searchIssuesForClient(
@@ -143,49 +144,60 @@ async function searchIssuesForClient(
   jql: string,
   limit: number,
   agileFields: JiraAgileFieldIds,
-  signal: AbortSignal
+  signal: AbortSignal,
+  requireAllPages = false
 ): Promise<JiraIssue[]> {
   // Server/DC only has the classic /search resource; /search/jql is Cloud-only.
-  const collectPages = entry.site.authType !== 'server'
-  const searchPath = collectPages ? '/rest/api/3/search/jql' : `${apiBasePath(entry.site)}/search`
+  const isServer = entry.site.authType === 'server'
+  const searchPath = isServer ? `${apiBasePath(entry.site)}/search` : '/rest/api/3/search/jql'
   const issues: JiraIssue[] = []
   const seenTokens = new Set<string>()
   let nextPageToken: string | undefined
-  for (let page = 0; page < 100; page += 1) {
-    const result = await jiraRequest<JiraSearchResponse>(entry, searchPath, {
-      method: 'POST',
-      body: JSON.stringify({
-        jql,
-        maxResults: limit - issues.length,
-        fields: [...ISSUE_LIST_FIELDS, ...agileFieldIdList(agileFields)],
-        ...(nextPageToken ? { nextPageToken } : {})
-      }),
-      signal
-    })
-    if (collectPages && !Array.isArray(result.issues)) {
-      throw new Error('Jira returned an invalid issue page.')
-    }
-    issues.push(
-      ...(result.issues ?? []).map((issue) =>
-        mapJiraIssue(entry.site, issue, undefined, agileFields)
-      )
-    )
-    if (!collectPages || issues.length >= limit || result.isLast === true) {
-      return issues.slice(0, limit)
-    }
-    if (!result.nextPageToken) {
-      if (result.isLast === false) {
-        throw new Error('Jira returned an incomplete issue page.')
+  let hasFirstPage = false
+  try {
+    for (let page = 0; page < 100; page += 1) {
+      const result = await jiraRequest<JiraSearchResponse>(entry, searchPath, {
+        method: 'POST',
+        body: JSON.stringify({
+          jql,
+          maxResults: limit - issues.length,
+          fields: [...ISSUE_LIST_FIELDS, ...agileFieldIdList(agileFields)],
+          ...(nextPageToken ? { nextPageToken } : {})
+        }),
+        signal
+      })
+      if (requireAllPages && !Array.isArray(result.issues)) {
+        throw new Error('Jira returned an invalid issue page.')
       }
-      return issues.slice(0, limit)
+      issues.push(
+        ...(result.issues ?? []).map((issue) =>
+          mapJiraIssue(entry.site, issue, undefined, agileFields)
+        )
+      )
+      hasFirstPage = true
+      if (isServer || issues.length >= limit || result.isLast === true) {
+        return issues.slice(0, limit)
+      }
+      if (!result.nextPageToken) {
+        if (result.isLast === false) {
+          throw new Error('Jira returned an incomplete issue page.')
+        }
+        return issues.slice(0, limit)
+      }
+      if (typeof result.nextPageToken !== 'string' || seenTokens.has(result.nextPageToken)) {
+        throw new Error('Jira returned an invalid or repeated issue page token.')
+      }
+      nextPageToken = result.nextPageToken
+      seenTokens.add(nextPageToken)
     }
-    if (typeof result.nextPageToken !== 'string' || seenTokens.has(result.nextPageToken)) {
-      throw new Error('Jira returned an invalid or repeated issue page token.')
+    throw new Error('Jira issue search exceeded the page limit. Select a project with JQL instead.')
+  } catch (error) {
+    if (requireAllPages || !hasFirstPage || signal.aborted) {
+      throw error
     }
-    nextPageToken = result.nextPageToken
-    seenTokens.add(nextPageToken)
+    console.warn('[jira] searchIssues stopped before the last page:', error)
+    return issues
   }
-  throw new Error('Jira issue search exceeded the page limit. Select a project with JQL instead.')
 }
 
 export async function listIssues(
@@ -225,7 +237,7 @@ async function runIssueSearch(
   const surfaceSiteFailure = shouldSurfaceSiteFailure(siteId, entries.length)
   const results = await withJiraDeadline(signal, ISSUE_SEARCH_TIMEOUT_MS, (requestSignal) =>
     Promise.all(
-      entries.map(async (entry, index): Promise<JiraIssue[]> => {
+      entries.map(async (entry, index) => {
         // Discovery owns a slot, so finish it before acquiring the search slot.
         const agileFields = await getAgileFieldIds(entry, requestSignal)
         // Pass cancellation through queue admission so abandoned searches do not occupy the shared pool.
@@ -246,7 +258,7 @@ async function runIssueSearch(
           }
           console.warn('[jira] searchIssues failed:', error)
           failures[index] = { error: toIssueSearchFailureError(error), auth: authFailure }
-          return []
+          return [] as JiraIssue[]
         } finally {
           release()
         }
