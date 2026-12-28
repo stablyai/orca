@@ -1,6 +1,6 @@
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { nextAutomationOccurrenceAfter } from '../../../shared/automations/scheduling/automation-schedule-occurrences'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { nextAutomationOccurrenceAfter } from '#shared/automations/scheduling/automation-schedule-occurrences'
 import type { AutomationStorageAuthority } from './automation-owner-projection'
 import { replaceAutomationRunById } from '../loading-store/automation-state/automation-runs-change-tracker'
 import { createAutomationRun, type AutomationRunOperations } from './automation-run-operations'
@@ -10,7 +10,7 @@ import {
 } from './automation-schedule-operations'
 
 /** Keeps a per-minute schedule cheap after weeks offline; a longer gap shows this count. */
-export const MAX_COUNTED_MISSED_OCCURRENCES = 1_000
+const MAX_COUNTED_MISSED_OCCURRENCES = 1_000
 
 const SUPERSEDED_OCCURRENCE =
   'Orca skipped this occurrence because a newer scheduled occurrence was due.'

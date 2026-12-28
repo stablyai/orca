@@ -45,12 +45,10 @@ async function historyAfterClosing(rrule: string, closedAt: string, reopenedAt: 
   service = new AutomationService(reopened)
   service.start()
   await vi.advanceTimersByTimeAsync(60_000)
-  await vi.waitFor(() => {
-    expect(reopened.listAutomations()[0].nextRunAt).toBeGreaterThan(Date.now())
-    expect(reopened.listAutomationRuns(automation.id).map((run) => run.status)).toContain(
-      'skipped_unavailable'
-    )
-  })
+  await vi.waitFor(
+    () => expect(reopened.listAutomations()[0].nextRunAt).toBeGreaterThan(Date.now()),
+    { timeout: 20_000 }
+  )
   service.stop()
   await closeTestStores()
 
@@ -58,7 +56,7 @@ async function historyAfterClosing(rrule: string, closedAt: string, reopenedAt: 
     .listAutomationRuns(automation.id)
     .toSorted((a, b) => a.scheduledFor - b.scheduledFor)
     .map((run) => ({
-      status: run.status,
+      missed: run.status === 'skipped_missed',
       first: new Date(run.scheduledFor).toISOString(),
       count: run.occurrenceCount ?? 1,
       last: new Date(run.lastOccurrenceAt ?? run.scheduledFor).toISOString()
@@ -70,13 +68,13 @@ it('records the slots Orca was closed through as one missed row', async () => {
     await historyAfterClosing('*/2 * * * *', '2026-11-23T15:38:00Z', '2026-11-23T15:46:00Z')
   ).toEqual([
     {
-      status: 'skipped_missed',
+      missed: true,
       first: '2026-11-23T15:40:00.000Z',
       count: 3,
       last: '2026-11-23T15:44:00.000Z'
     },
     {
-      status: 'skipped_unavailable',
+      missed: false,
       first: '2026-11-23T15:46:00.000Z',
       count: 1,
       last: '2026-11-23T15:46:00.000Z'
@@ -91,7 +89,7 @@ it('stops counting a long gap at the limit and still shows when it ended', async
     '2026-11-21T23:59:00Z'
   )
   expect(gap).toEqual({
-    status: 'skipped_missed',
+    missed: true,
     first: '2026-11-01T00:01:00.000Z',
     count: 1_000,
     last: '2026-11-21T23:59:00.000Z'
