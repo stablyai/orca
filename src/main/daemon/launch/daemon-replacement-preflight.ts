@@ -21,8 +21,8 @@ export const reclaimPreviousBootDaemonPid = staleReplacement.reclaimPreviousBoot
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import {
-  DaemonHelloTimeoutError,
-  readDaemonConnectionErrorCode
+  DaemonConnectTimeoutError,
+  DaemonHelloTimeoutError
 } from '../protocol/daemon-connection-error'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 
@@ -222,10 +222,12 @@ export async function prepareDaemonReplacement(
   }
 
   // Health checks can time out on live daemons; ask for sessions before replacing.
-  let isSilent = false
+  let isSilent: boolean | undefined
   const noteCountFailure = (error: unknown): void => {
-    // The last attempt may have no time left to connect, which says nothing new about the daemon.
-    if (readDaemonConnectionErrorCode(error) !== 'connect_timeout') {
+    // A connect timeout means silence only until a real verdict: the last attempt may have had no time left to connect.
+    if (error instanceof DaemonConnectTimeoutError) {
+      isSilent ??= true
+    } else {
       isSilent = error instanceof DaemonHelloTimeoutError
     }
   }
@@ -312,9 +314,9 @@ export async function prepareDaemonReplacement(
           options.restartOwner,
           expectedOwner
         ),
-        // Keep only a silent daemon: it may just be slow, and a confirmed Restart can stop no other kind.
+        // Keep only a daemon that accepts no connection or never answers: it may just be slow, and a confirmed Restart can stop no other kind.
         preserveHostedWork:
-          options.preserveUnresponsiveWork === true && !options.restartOwner && isSilent,
+          options.preserveUnresponsiveWork === true && !options.restartOwner && isSilent === true,
         onOwnerConfirmedAbsent
       }),
     reprobeOwner,

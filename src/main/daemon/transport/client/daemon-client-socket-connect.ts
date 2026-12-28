@@ -1,5 +1,8 @@
 import { connect, type Socket } from 'node:net'
-import { DaemonConnectionError } from '../../protocol/daemon-connection-error'
+import {
+  DaemonConnectionError,
+  DaemonConnectTimeoutError
+} from '../../protocol/daemon-connection-error'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import { ensureDaemonSocketDirAsync } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import { startResponsiveDeadline } from './daemon-responsive-deadline'
@@ -28,7 +31,7 @@ export async function connectDaemonSocket(socketPath: string, timeoutMs: number)
       () => {
         cleanup()
         socket.destroy()
-        reject(new DaemonConnectionError('connect_timeout'))
+        reject(new DaemonConnectTimeoutError())
       }
     )
 

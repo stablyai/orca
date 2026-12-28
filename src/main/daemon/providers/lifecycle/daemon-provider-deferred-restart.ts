@@ -17,6 +17,7 @@ import { recoverRetiredMacDaemonOwner } from '../../executable-host/macos/macos-
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import * as probes from '../../launch/daemon-cleanup-probes'
 import {
+  DaemonConnectTimeoutError,
   DaemonHelloTimeoutError,
   readDaemonConnectionErrorCode
 } from '../../protocol/daemon-connection-error'
@@ -117,7 +118,9 @@ export async function verifyRestartPrimary(
   try {
     await assertDaemonEndpointOwner(runtimeDir, owner, endpointMayBeGone, onLiveOwnerObserved)
   } catch (error) {
-    if (!(error instanceof DaemonHelloTimeoutError) || ownedLaunchNonce !== owner.launchNonce) {
+    const isSilent =
+      error instanceof DaemonHelloTimeoutError || error instanceof DaemonConnectTimeoutError
+    if (!isSilent || ownedLaunchNonce !== owner.launchNonce) {
       throw error
     }
     const record = await probes.readPidRecord(getDaemonPidPath(runtimeDir))

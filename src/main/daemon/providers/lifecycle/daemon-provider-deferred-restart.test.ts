@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import * as fsPromises from 'node:fs/promises'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -439,10 +440,11 @@ it('answers a restart asked for during the startup launch once that launch ended
 
 it.each([
   ['silent', 'createServer(() => {}).listen(process.argv[2], ready)'],
-  ['unreachable', 'createServer(() => {}).listen(0, ready)']
+  ['unreachable', 'createServer(() => {}).listen(0, ready)'],
+  ['non-accepting', 'createServer(() => {}).listen(process.argv[2], ready)', true]
 ])(
   'asks before replacing a %s daemon that startup kept, then replaces it',
-  async (_, listen) => {
+  async (_, listen, holdsConnects = false) => {
     const fallback = getLocalPtyProvider()
     const dir = getDaemonRuntimeDir()
     const servers: DaemonServer[] = []
@@ -471,6 +473,18 @@ it.each([
         return false
       }
     }
+    const connect = Socket.prototype.connect
+    // Like a Windows pipe without a free instance: the connect neither succeeds nor fails.
+    using _connects = vi.spyOn(Socket.prototype, 'connect').mockImplementation(function (
+      this: Socket,
+      ...args: unknown[]
+    ) {
+      const isHeld =
+        holdsConnects &&
+        JSON.stringify(args).includes(JSON.stringify(getDaemonSocketPath(dir))) &&
+        isRunning()
+      return isHeld ? this : Reflect.apply(connect, this, args)
+    })
     using _launch = vi
       .spyOn(launcher, 'createOutOfProcessLauncher')
       .mockImplementation(() => async ({ launchNonce: next, restartOwner }) => {

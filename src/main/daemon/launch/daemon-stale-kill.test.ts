@@ -8,6 +8,7 @@ import {
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -28,6 +29,7 @@ import {
   publishDaemonPidFile
 } from './daemon-spawner'
 import { prepareDaemonReplacement } from './daemon-replacement-preflight'
+import { isPidExited } from './daemon-identified-stop'
 import { killStaleDaemon } from './daemon-stale-kill'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import './daemon-protocol-cleanup'
@@ -304,11 +306,35 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
       daemonRuns: '',
       onConnection: REJECTS,
       survives: false
+    },
+    {
+      running: 'a shell, but accepts no connection',
+      hostRuns: SHELL_IN_TERMINAL,
+      daemonRuns: '',
+      acceptedConnections: 0,
+      survives: true
+    },
+    {
+      running: 'a shell, but closes connections until it accepts no more',
+      hostRuns: SHELL_IN_TERMINAL,
+      daemonRuns: '',
+      onConnection: CLOSES,
+      // The health check, the first session count and the probe before the second count.
+      acceptedConnections: 3,
+      survives: false
     }
   ])(
     'keeps it: $survives, when it runs $running',
     { timeout: 60_000 },
-    async ({ hostRuns, daemonRuns, onConnection, endpointGone, headless, survives }) => {
+    async ({
+      hostRuns,
+      daemonRuns,
+      onConnection,
+      endpointGone,
+      headless,
+      acceptedConnections = Infinity,
+      survives
+    }) => {
       const socketPath = getDaemonSocketPath(dir)
       const tokenPath = getDaemonTokenPath(dir)
       const at = (name: string) => join(dir, name)
@@ -333,6 +359,19 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
         rmSync(socketPath)
       }
       const kept = { shutdown: async () => {} }
+      let connections = 0
+      const connect = Socket.prototype.connect
+      // Like a Windows pipe without a free instance: the connect neither succeeds nor fails.
+      using _connects = vi.spyOn(Socket.prototype, 'connect').mockImplementation(function (
+        this: Socket,
+        ...args: unknown[]
+      ) {
+        const isHeld =
+          JSON.stringify(args).includes(JSON.stringify(socketPath)) &&
+          !isPidExited(daemon.pid!) &&
+          ++connections > acceptedConnections
+        return isHeld ? this : Reflect.apply(connect, this, args)
+      })
 
       const result = await prepareDaemonReplacement({
         runtimeDir: dir,
@@ -354,6 +393,7 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
       expect(result).toBe(survives ? kept : null)
       expect(isRunning(daemon)).toBe(survives)
       expect(isRunning(host)).toBe(true)
+      expect(connections > acceptedConnections).toBe(acceptedConnections !== Infinity)
     }
   )
 })
