@@ -61,12 +61,16 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
   )
   const titlebarTabsTarget = useTitlebarTabsTarget()
 
+  // Frames drop a local empty root group a remote main claims to hold; re-create it so an empty workspace keeps its tab bar.
+  const activeWorktreeHasGroups = Boolean(
+    activeWorktreeId && (groupsByWorktree[activeWorktreeId]?.length ?? 0) > 0
+  )
   useEffect(() => {
-    if (!activeWorktreeId) {
+    if (!activeWorktreeId || activeWorktreeHasGroups) {
       return
     }
     ensureWorktreeRootGroup(activeWorktreeId)
-  }, [activeWorktreeId, ensureWorktreeRootGroup])
+  }, [activeWorktreeHasGroups, activeWorktreeId, ensureWorktreeRootGroup])
 
   const worktreeFiles = useWorktreeFiles(openFiles, renderedActiveWorktreeId)
   const worktreeBrowserTabs = activeWorktreeBrowserTabs ?? []
