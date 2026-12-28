@@ -1,7 +1,7 @@
 type Caret = [start: number, end: number]
 
-// The edit box that had the focus when its card was torn down; the rebuilt card takes it back.
-let interrupted: { editKey: string; caret: Caret } | null = null
+// Edit boxes that had the focus when their card was torn down; the rebuilt card takes it back.
+const interruptedCarets = new Map<string, Caret>()
 
 // The note box used last in each diff, until something else in that diff is used.
 const lastUsedBoxes = new WeakMap<HTMLElement, HTMLTextAreaElement>()
@@ -52,16 +52,13 @@ export function trackNoteEditFocus(textarea: HTMLTextAreaElement, editKey: strin
     textarea.removeEventListener('focus', onFocus)
     textarea.removeEventListener('blur', onBlur)
     if (focused || wasNoteBoxLeftInUse(textarea)) {
-      interrupted = { editKey, caret: [textarea.selectionStart, textarea.selectionEnd] }
+      interruptedCarets.set(editKey, [textarea.selectionStart, textarea.selectionEnd])
     }
   }
 }
 
 export function takeInterruptedNoteEditCaret(editKey: string): Caret | null {
-  if (interrupted?.editKey !== editKey) {
-    return null
-  }
-  const { caret } = interrupted
-  interrupted = null
+  const caret = interruptedCarets.get(editKey) ?? null
+  interruptedCarets.delete(editKey)
   return caret
 }

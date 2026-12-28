@@ -100,6 +100,18 @@ export function createDraftZoneDelegate(
       }
     })
   })
+  if (restore?.focused) {
+    // A box waiting out of view is in use until something else in its diff is. Its zone is added first.
+    queueMicrotask(() => {
+      dom.closest('.monaco-diff-editor')?.addEventListener(
+        'focusin',
+        () => {
+          focused = dom.contains(document.activeElement)
+        },
+        { once: true }
+      )
+    })
+  }
   let initialized = false
   const focusDraft = (): void => {
     if (initialized) {
@@ -115,7 +127,7 @@ export function createDraftZoneDelegate(
     }
     initialized = true
     // Restoring the caret must not reclaim focus from another control or scroll the diff.
-    if (!restore || (restore.focused && document.activeElement === document.body)) {
+    if (!restore || (focused && document.activeElement === document.body)) {
       textarea.focus({ preventScroll: true })
     }
   }
