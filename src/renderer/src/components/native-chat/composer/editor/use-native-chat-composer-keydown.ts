@@ -1,3 +1,6 @@
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { cancelNativeChatReplyFrom } from '@/store/native-chat/replies/native-chat-reply-target'
 import {
   useCallback,
@@ -45,7 +48,9 @@ export type UseNativeChatComposerKeyDownArgs = {
   completePickerItem: (item: NativeChatPickerItem) => void
   dispatchPickerCommand: (item: Extract<NativeChatPickerItem, { kind: 'command' }>) => void
   dismissPicker: (triggerKey: string) => void
-  /** Unset while Escape may not stop the turn; the Stop button still does. */
+  stopGesture?: KeyboardDoubleTapReader | null
+  cancelEdit?: (() => void) | undefined
+  /** Unset while shortcuts may not stop the turn; the Stop button still does. */
   interrupt: (() => void) | undefined
   send: (intent?: NativeChatComposerSendIntent) => void
   /** Cmd/Ctrl+Shift+Enter steers the head queued card, whatever the composer holds. */
@@ -75,6 +80,8 @@ export function useNativeChatComposerKeyDown({
   completePickerItem,
   dispatchPickerCommand,
   dismissPicker,
+  stopGesture,
+  cancelEdit,
   interrupt,
   send,
   steerHead,
@@ -86,11 +93,13 @@ export function useNativeChatComposerKeyDown({
   setCaret
 }: UseNativeChatComposerKeyDownArgs): KeyboardEventHandler<HTMLElement> {
   const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
+  const keybindings = useAppStoreKey('keybindings')
   // Read through a ref: the transcript changes on every streamed frame.
   const recallRef = useRef(recall)
   recallRef.current = recall
   return useCallback(
     (event) => {
+      const gesture = stopGesture?.readKeyDown(event.nativeEvent)
       if (isComposing() || event.nativeEvent.isComposing || event.keyCode === 229) {
         // IME Enter commits composition; never pick a suggestion or submit a partial draft.
         if (event.key === 'Enter') {
@@ -171,11 +180,28 @@ export function useNativeChatComposerKeyDown({
         }
       }
 
-      if (event.key === 'Escape') {
+      const escape = event.key === 'Escape'
+      const stops =
+        interrupt &&
+        !event.defaultPrevented &&
+        (escape || keybindings['chat.stop'] !== undefined) &&
+        keybindingMatchesAction(
+          'chat.stop',
+          gesture ? { doubleTapModifier: gesture.modifier } : event.nativeEvent,
+          getShortcutPlatform(),
+          keybindings
+        )
+      if (escape || stops) {
         event.preventDefault()
-        // With no picker open, Esc first drops a reply the message box holds, then interrupts.
-        if (!cancelNativeChatReplyFrom(event.target)) {
-          interrupt?.()
+        // Dismissing a reply or edit stays on Escape even when Stop is unbound.
+        if (escape && cancelNativeChatReplyFrom(event.target)) {
+          return
+        }
+        if (stops) {
+          event.stopPropagation()
+          interrupt()
+        } else {
+          cancelEdit?.()
         }
         return
       }
@@ -260,7 +286,10 @@ export function useNativeChatComposerKeyDown({
       draft,
       hasAttachments,
       inputRef,
+      stopGesture,
+      cancelEdit,
       interrupt,
+      keybindings,
       isComposing,
       mentionFiles,
       send,

@@ -57,6 +57,15 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.stop',
+    title: 'Stop the agent',
+    group: 'Chat',
+    scope: 'chat',
+    searchKeywords: ['shortcut', 'chat', 'stop', 'interrupt', 'cancel', 'escape', 'esc', 'agent'],
+    defaultBindings: platformBindings(['Escape']),
+    allowBareKeybindings: true
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',

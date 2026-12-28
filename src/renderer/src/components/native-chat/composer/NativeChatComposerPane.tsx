@@ -1,7 +1,10 @@
+import { isDoubleTapBinding } from '#shared/keybindings/normalization'
+import { createKeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNativeChatComposerEditSession } from '../queue/editing/use-native-chat-composer-edit-session'
 import { useNativeChatComposerNotice } from './controls/use-native-chat-composer-notice'
 import { useNativeChatMobileHoldNotice } from '../host-access/use-native-chat-mobile-hold-notice'
-import { forwardRef, useCallback, useContext, useLayoutEffect, useRef } from 'react'
+import { forwardRef, useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { NativeChatMarkdownImageOwnerContext } from '../media/images/native-chat-markdown-image-owner'
 import { useNativeChatComposerCaret } from './editor/use-native-chat-composer-caret'
 import { useNativeChatComposerInterrupt } from './submit/use-native-chat-composer-interrupt'
@@ -325,6 +328,11 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         submission: { ...submission, goalActive: goalMode.active }
       })
 
+    const stopBindings = useAppStoreKey('keybindings', (bindings) => bindings['chat.stop'])
+    const stopGesture = useMemo(
+      () => (stopBindings?.some(isDoubleTapBinding) ? createKeyboardDoubleTapReader() : null),
+      [stopBindings]
+    )
     const interrupt = useNativeChatComposerInterrupt({
       inert: inputOwnedByCard,
       cancelPendingSends,
@@ -354,7 +362,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
           ? chooseEditItem
           : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
       dismissPicker: picker.dismiss,
-      interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
+      cancelEdit: editSession?.cancel,
+      stopGesture,
+      interrupt: !editSession && escapeStops ? interrupt : undefined,
       send: sendDraft,
       hasAttachments: imageAttachments.length > 0 || fileDrops.preparingDrop,
       ...(!editSession && steerHead ? { steerHead } : {}),
@@ -392,6 +402,10 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       <div
         ref={root}
         data-native-chat-composer-scope={draftScopeKey}
+        onKeyUpCapture={
+          stopGesture ? (event) => stopGesture.readKeyUp(event.nativeEvent) : undefined
+        }
+        onBlurCapture={stopGesture?.reset}
         data-composer-has-notices={hasNotices ? '' : undefined}
       >
         <NativeChatComposerRoomProvider mentions={mentions} uploadCtx={up.uploadCtx}>
