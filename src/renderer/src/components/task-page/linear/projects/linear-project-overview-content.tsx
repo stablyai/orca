@@ -22,7 +22,7 @@ import {
   LinearProjectMetadataList,
   LinearProjectPropertyRow
 } from './linear-project-overview-metadata'
-import { LinearProjectColorMark } from './linear-project-table-content'
+import { LinearProjectIcon } from './linear-project-icon'
 
 export type LinearProjectOverviewContentProps = {
   project: LinearProjectDetail | LinearProjectSummary | null
@@ -67,7 +67,7 @@ export function LinearProjectOverviewContent({
           <div className="min-w-0 space-y-4">
             <section className="rounded-md border border-border/50 bg-muted/20 p-4">
               <div className="flex min-w-0 items-center gap-2">
-                <LinearProjectColorMark project={presentation} />
+                <LinearProjectIcon project={presentation} className="size-5" />
                 <h2 className="min-w-0 truncate text-base font-semibold text-foreground">
                   {presentation.name}
                 </h2>

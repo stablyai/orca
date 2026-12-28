@@ -19,16 +19,20 @@ function readEmojiNames(): ReadonlyMap<string, string> {
   return names
 }
 
+export function gitHubEmoji(name: string): string | undefined {
+  emojiNames ??= readEmojiNames()
+  return emojiNames.get(name)
+}
+
 function replaceShortcodes(value: string): string {
   const first = FIRST_SHORTCODE.exec(value)
   if (!first || (first.index > 0 && !SPACE_OR_NEWLINE.test(value[first.index - 1]))) {
     return value
   }
-  emojiNames ??= readEmojiNames()
   let out = ''
   let cursor = 0
   for (const match of value.matchAll(SHORTCODE)) {
-    const emoji = emojiNames.get(match[1])
+    const emoji = gitHubEmoji(match[1])
     // The closing colon of a drawn emoji can't open the next one.
     if (emoji && match.index >= cursor) {
       out += value.slice(cursor, match.index) + emoji
