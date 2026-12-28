@@ -33,8 +33,8 @@ export function settleStartPage(
     appStoreActions.parkStartPage(id)
     return
   }
-  if (outcome === 'unsent' || outcome === 'needs-choice') {
-    offerDraft(page, outcome === 'needs-choice')
+  if (outcome === 'unsent') {
+    offerDraft(page)
     return
   }
   const task = readNativeChatComposerDraft(startPageDraftScope(page))
@@ -63,19 +63,10 @@ function finishPutAwayDraft(scope: string, submitted: NativeChatComposerDraft | 
 }
 
 /** The launch says why it failed; this is the way back to what was written for it. */
-function offerDraft(page: StartPageState, asks: boolean): void {
+function offerDraft(page: StartPageState): void {
   const scope = startPageDraftScope(page)
   const { text } = currentStartPage(page).draft
-  // A blank page has nothing to keep or go back to.
   if (text === '') {
-    if (asks) {
-      toast.message(
-        translate(
-          'auto.lib.composerCreateHandoff.needsInput',
-          'Worktree was not created because it needs more input.'
-        )
-      )
-    }
     return
   }
   toast.message(

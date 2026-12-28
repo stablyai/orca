@@ -1,5 +1,9 @@
 import type { ComposerGroups } from './composer-groups'
 import { useState, useRef, useEffect, useCallback } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
+import { currentStartPage, findStartPage } from '@/store/slices/ui/start-page-state'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
 import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from '@/lib/contextual-tours/contextual-tour-composer-events'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
@@ -24,14 +28,14 @@ export function useComposerAsyncState(
   >
 ) {
   const {
+    draftScopeKey,
     initialChoices,
     initialGitHubWorkItem,
     initialName,
     initialNote,
     initialRepoId,
     isInFront,
-    isSubmissionCancelled,
-    onCreated
+    isSubmissionCancelled
   } = groups.composerTargetStore
   const { selectedProjectGroup } = groups.initialTargetState
   const { repoId, selectedRepo, selectedRepoExecutionHostId } = groups.runtimeTargetSelection
@@ -68,15 +72,25 @@ export function useComposerAsyncState(
       setSetupChoiceRevealRequest(setupChoiceRevealRequest + 1)
     }
   }
-  /** Create stops here for want of a Run/Skip choice; a hidden form says so, unless its handed-off row does. */
+  /** Create stops here for want of a Run/Skip choice; a hidden form says so, unless something else does. */
   const stopForSetupChoice = useCallback(
     (isHandedOff = false): void => {
       setRevealTarget(target)
-      if (!isHandedOff && isInFront?.() === false && !isSubmissionCancelled()) {
-        onCreated?.('needs-choice')
+      if (isHandedOff || isInFront?.() !== false || isSubmissionCancelled()) {
+        return
+      }
+      const page = draftScopeKey && findStartPage(useAppStore.getState().startPages, draftScopeKey)
+      // A group's written draft gets its own notice, with Reopen.
+      if (!selectedProjectGroup || !page || currentStartPage(page).draft.text === '') {
+        toast.message(
+          translate(
+            'auto.lib.composerCreateHandoff.needsInput',
+            'Worktree was not created because it needs more input.'
+          )
+        )
       }
     },
-    [isInFront, isSubmissionCancelled, onCreated, target]
+    [draftScopeKey, isInFront, isSubmissionCancelled, selectedProjectGroup, target]
   )
   const clearSetupChoiceReveal = useCallback(() => setSetupChoiceRevealRequest(0), [])
 

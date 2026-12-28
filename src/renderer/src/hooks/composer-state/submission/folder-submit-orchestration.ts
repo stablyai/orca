@@ -90,7 +90,6 @@ export function useFolderSubmitOrchestration(
       setCreateError(null)
       setCreating(true)
       let folderWorkspaceCreated = false
-      let asksSetupChoice = false
       try {
         const shouldResolveSmartGitHubSubmit = canResolveFolderSmartGitHubSubmit({
           hasFolderSourceRepos: folderSourceRepos.length > 0
@@ -145,7 +144,6 @@ export function useFolderSubmitOrchestration(
           )
           if (setup.requiresExplicitSetupChoice && !groupSetup.decision) {
             stopForSetupChoice()
-            asksSetupChoice = true
             return
           }
           const { confirmWorkspaceSetupDecision } = await loadWorkspaceSetupTrust()
@@ -229,8 +227,8 @@ export function useFolderSubmitOrchestration(
         toast.error(getWorkspaceCreateErrorToastMessage(formattedError))
       } finally {
         setCreating(false)
-        // The form that would say why is out of sight.
-        if (!folderWorkspaceCreated && !asksSetupChoice && isInFront?.() === false) {
+        // The form that would say why, or ask what it still needs, is out of sight.
+        if (!folderWorkspaceCreated && isInFront?.() === false) {
           onCreated?.('unsent')
         }
       }
