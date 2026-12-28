@@ -31,6 +31,7 @@ import {
 } from '../../shared/backend/backend-runtime-contract'
 import {
   DESKTOP_JIRA_HTTP_FETCH_METHOD,
+  DESKTOP_USAGE_READING_METHOD,
   DESKTOP_TELEMETRY_HTTP_FETCH_METHOD
 } from '../../shared/backend/desktop-http-contract'
 import { DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD } from '#shared/backend/backend-telemetry-ipc-channels'
@@ -137,6 +138,10 @@ export function createBackendDesktopCapabilities(
     }
     if (method === 'usage.telemetry.captureDaily') {
       return captureAgentTokenUsageDaily(agentTokenUsageDailySchema.parse(params))
+    }
+    if (method === DESKTOP_USAGE_READING_METHOD) {
+      const { readCookieLimits } = await import('../host/desktop-cookie-limits')
+      return readCookieLimits(params, signal)
     }
     if (method === DESKTOP_JIRA_HTTP_FETCH_METHOD) {
       return relayDesktopHttpFetch(params, signal)

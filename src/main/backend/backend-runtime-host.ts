@@ -1,3 +1,4 @@
+import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
 import { BackendDocumentDelivery } from './backend-document-delivery'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
@@ -215,6 +216,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         )
       },
       prepareFirstRunEducation: async (store, startup, profileStateAuthority) => {
+        registerCleanup(installCookieLimitReader(control, abortSignal))
         registerCleanup(installBackendHttpClient(store, callHost, args.desktopRequest, abortSignal))
         backendBrowser.bindStore(store, startup)
         // First desktop callback after store load, before worktree recovery can launch Git.
