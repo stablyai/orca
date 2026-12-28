@@ -41,7 +41,7 @@ export function botGroupTurnEndFields({
     ...(outcome !== undefined ? { outcome } : {}),
     ...(durationMs !== undefined ? { durationMs } : {}),
     // A revised row keeps its start in `observedAt`; recovery dates the end it could not prove.
-    endedAt: body.completedAt ?? recoveredAt ?? observedAt
+    endedAt: Math.max(body.completedAt ?? recoveredAt ?? observedAt, body.startedAt ?? 0)
   }
 }
 

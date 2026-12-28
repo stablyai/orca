@@ -12,6 +12,7 @@ import { WindowDestinationLabel } from '@/components/window-ownership/WindowDest
 import { useTranslate } from '@/i18n/use-translate'
 import { describeRendererWindowClaim } from '@/lib/workspace/ownership/describe-window-claim'
 import {
+  canMoveBetweenWindows,
   claimWindowItem,
   currentWindowKey,
   executeWindowMoveDestination,
@@ -44,11 +45,7 @@ export function BotRowWindowMenuItems({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const snapshot = useWindowOwnershipSnapshot()
-  const supportsWindows =
-    typeof window !== 'undefined' &&
-    Boolean(window.api?.ownership) &&
-    typeof window.api?.runtime?.call === 'function'
-  if (!supportsWindows) {
+  if (!canMoveBetweenWindows()) {
     return null
   }
 

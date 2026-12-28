@@ -1,4 +1,4 @@
-import { windowsDriveSeparatorKey } from '../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { windowsDriveSeparatorKey } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { NormalizedWorkspacePortProbe } from './local-workspace-port-scan-state'
 
 type IndexedProbe = { probe: NormalizedWorkspacePortProbe; order: number }

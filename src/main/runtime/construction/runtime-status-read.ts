@@ -11,6 +11,7 @@ import {
   windowsProcessStartTimeStatus
 } from '../hosts/advertised-runtime-capabilities'
 import { buildRuntimeStatusDegradations } from '../hosts/runtime-status-degradations'
+import { serveWslProjectsDegradation } from '../../wsl/host-lifecycle/serve-wsl-projects'
 import { WORKTREE_CREATE_MIN_RETENTION_MS } from '../workspaces/creation/worktree-create-idempotency'
 import type { RuntimeHost, RuntimeHostDeps } from './runtime-host-contract'
 import { newWorkPausedAt } from '#shared/settings/new-work-pause'
@@ -36,8 +37,10 @@ export function readRuntimeStatus(host: StatusHost, deps: RuntimeHostDeps): Runt
   })
   const degradations = buildRuntimeStatusDegradations(
     service,
-    hostBrowserUnavailableCause(service, hasRenderer || hasOffscreen),
+    hostBrowserUnavailableCause(service, deps.browser().hostLeases, hasRenderer || hasOffscreen),
     inputs.canRecoverPersistentLocalPtys,
+    // A window on the same process brings WSL hosts with it.
+    window.headlessServer && !hasRenderer ? serveWslProjectsDegradation(host.store) : null,
     newWorkPausedAt(settings)
   )
   const gitBashAvailable =

@@ -1,13 +1,13 @@
 import {
   buildAgentResumeLaunchCommand,
   findClaudeExecutableIndex
-} from '../../../../shared/agent-launch/startup/agent-resume-launch-command'
-import { getAgentForkArgv } from '../../../../shared/agent-launch/startup/agent-resume-argv'
+} from '#shared/agent-launch/startup/agent-resume-launch-command'
+import { getAgentForkArgv } from '#shared/agent-launch/startup/agent-resume-argv'
 import {
   tokenizeStartupCommand,
   type AgentStartupShell
-} from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { PtySpawnLaunchOptionsInput } from './spawn-options-assembly'
 
 type ForkResumeInput = Pick<

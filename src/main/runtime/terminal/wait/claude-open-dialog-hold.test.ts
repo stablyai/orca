@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { isClaudeDialogHoldingPane, showsClaudeQuestion } from './claude-open-dialog-hold'
 
 const NOW = 1_800_000_000_000
