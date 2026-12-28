@@ -90,7 +90,8 @@ export function BranchPicker({
                 openedAt={picker.openedAt}
                 disabled={picker.pending || picker.isBlocked(row)}
                 onSelect={picker.select}
-                showCopy={row.current && showCopyBranch}
+                // Without the button the row is disabled, so a search highlights its first match.
+                showCopy={row.current && showCopyBranch && !picker.query.trim()}
               />
             ))}
           </CommandList>
