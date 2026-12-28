@@ -300,7 +300,7 @@ export async function handOverBotChatToHome(
         })
         // Requests belong to the posted notice even if waking the new Home fails.
         notified = true
-        rt.notifyMessageArrived?.(to, 'status')
+        rt.parts.mail.notifyMessageArrived(to, 'status')
       } catch (e) {
         const action = notified ? 'deliver' : 'post'
         console.warn(`[bots] could not ${action} side-chat handover notice`, e)
