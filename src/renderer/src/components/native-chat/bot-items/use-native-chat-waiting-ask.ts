@@ -29,6 +29,9 @@ export function useNativeChatWaitingAsk(
   const home = bot ?? group
   const hostId = home?.hostId
   const questions = useMemo(() => {
+    if (!hostId) {
+      return []
+    }
     const rows = []
     for (let slotIndex = slots.length - 1; slotIndex >= 0; slotIndex--) {
       const slot = slots[slotIndex]!
@@ -42,7 +45,7 @@ export function useNativeChatWaitingAsk(
       }
     }
     return rows
-  }, [slots, bot?.id])
+  }, [slots, bot?.id, hostId])
   const ids = useReusedArrayIdentity([...new Set(questions.map((row) => row.botId))].sort())
   const owners = useMemo(() => (hostId ? ids.map((id) => ({ hostId, id })) : []), [ids, hostId])
   const lists = useBotNeedsYouLists(owners)
