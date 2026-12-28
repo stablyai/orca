@@ -1,16 +1,12 @@
-const pendingOpen = new Set<string>()
-const listeners = new Set<() => void>()
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
-function notify(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
+const pendingOpen = new Set<string>()
+const listeners = createListenerSet()
 
 // Keep opens as an external snapshot so requests arriving before subscription survive mount ordering.
 export function requestNativeChatResumeOnRestartDialog(key = 'local'): void {
   pendingOpen.add(key)
-  notify()
+  listeners.notify()
 }
 
 export function consumeNativeChatResumeOnRestartDialogRequest(key = 'local'): void {
@@ -18,16 +14,11 @@ export function consumeNativeChatResumeOnRestartDialogRequest(key = 'local'): vo
     return
   }
   pendingOpen.delete(key)
-  notify()
+  listeners.notify()
 }
 
 export function getNativeChatResumeOnRestartDialogRequest(key = 'local'): boolean {
   return pendingOpen.values().next().value === key
 }
 
-export function subscribeNativeChatResumeOnRestartDialog(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+export const subscribeNativeChatResumeOnRestartDialog = listeners.subscribe

@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 
 const QUIET_MS = 100

@@ -1,7 +1,7 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import { GITHUB_TASK_HEADER_SURFACE_CLASS } from '../../task-page-source-context'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   LinearCustomViewTable,
@@ -9,18 +9,15 @@ import {
 } from '@/components/task-page/linear/projects/linear-project-view-surfaces'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export function TaskPageLinearCustomViewList({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'accountScope' | 'linearCustomViews' | 'linearNavigation'>
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const {
-    selectedLinearWorkspaceId,
-    linearCustomViewsResult,
-    linearCustomViewsLoading,
-    linearCustomViewsError,
-    openLinearCustomViewContext
-  } = model
+  const { selectedLinearWorkspaceId } = groups.accountScope
+  const { linearCustomViewsResult, linearCustomViewsLoading, linearCustomViewsError } =
+    groups.linearCustomViews
+  const { openLinearCustomViewContext } = groups.linearNavigation
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden rounded-md rounded-t-none border border-t-0 border-border/50 bg-background shadow-sm">
       <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto scroll-pt-8 scrollbar-sleek">

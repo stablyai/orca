@@ -4,6 +4,9 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceActivityAt } from '#shared/sidebar-list/folders/folder-workspace-order'
 import { isProjectsHiddenHost } from '../../../../../shared/project/catalog/hidden-projects'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -144,6 +147,7 @@ export function buildSettingsProjectTree(args: {
   hookSettingsGroups: readonly ProjectGroup[]
   projectOrderBy?: ProjectOrderBy
   repoLastActivityAt?: ReadonlyMap<string, number>
+  folderActivityByGroupId?: ReadonlyMap<string, number>
 }): SettingsProjectTreeNode[] {
   const { reposByHostAndId, reposById } = indexRepos(args.repos)
   const repoOrder = getLogicalRepoOrderRankById(args.repos.map((repo) => repo.id))
@@ -201,6 +205,7 @@ export function buildSettingsProjectTree(args: {
       entries,
       projectGroups: args.projectGroups,
       folderCountByGroupId: EMPTY_FOLDER_COUNTS,
+      folderActivityByGroupId: args.folderActivityByGroupId,
       hideEmptyGroups: false,
       projectOrderBy,
       repoOrder
@@ -227,6 +232,31 @@ export function buildSettingsProjectTree(args: {
   )
 
   return roots
+}
+
+/** Each group's newest non-archived folder workspace activity, from a store snapshot. */
+export function collectFolderActivityByGroupId(
+  folders: readonly FolderWorkspace[],
+  folderActivityStamps: ActivityStamps
+): Map<string, number> {
+  const activityByGroupId = new Map<string, number>()
+  for (const folder of folders) {
+    if (folder.isArchived) {
+      continue
+    }
+    const at = folderWorkspaceActivityAt(
+      selectWorkspaceLastActivityAt(
+        folderActivityStamps,
+        folder,
+        getFolderWorkspaceHostIdentity(folder)
+      ),
+      folder.createdAt
+    )
+    if (at > (activityByGroupId.get(folder.projectGroupId) ?? Number.NEGATIVE_INFINITY)) {
+      activityByGroupId.set(folder.projectGroupId, at)
+    }
+  }
+  return activityByGroupId
 }
 
 /** Compute max non-archived visible-host worktree activity timestamp per repo from a store snapshot. */

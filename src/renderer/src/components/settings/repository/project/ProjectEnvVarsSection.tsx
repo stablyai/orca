@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Plus, Upload, Variable } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { Button } from '../../../ui/button'
@@ -65,7 +66,7 @@ export function ProjectEnvVarsSection({
     label: t('common.undo', 'Undo'),
     onClick: () => {
       void saveChanges(changes).catch((err: unknown) => {
-        toast.error(err instanceof Error ? err.message : String(err))
+        toast.error(errorMessage(err))
       })
     }
   })
@@ -99,7 +100,7 @@ export function ProjectEnvVarsSection({
         undo.length ? { action: undoAction(undo) } : undefined
       )
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     }
   }
 
@@ -133,29 +134,38 @@ export function ProjectEnvVarsSection({
       setSavingKey(null)
     } catch (error) {
       setSavingKey(null)
-      setFieldError(error instanceof Error ? error.message : String(error))
+      setFieldError(errorMessage(error))
     }
   }
 
-  const handleSaveEdit = async (key: string): Promise<void> => {
+  const handleStartEdit = (key: string, value: string): void => {
+    setEditingKey(key)
+    setEditingValue(value)
+  }
+
+  const handleCancelEdit = (): void => {
+    setEditingKey(null)
+    setEditingValue('')
+  }
+
+  const handleSaveEdit = async (key: string, value: string): Promise<void> => {
     if (savingKey) {
       return
     }
-    if (editingValue === (envVars[key] ?? '')) {
+    if (value === (envVars[key] ?? '')) {
       setEditingKey((prev) => (prev === key ? null : prev))
       setEditingValue('')
       return
     }
     setSavingKey(key)
     try {
-      const valueToSave = editingValue
-      await saveChanges([{ key, value: valueToSave }])
+      await saveChanges([{ key, value }])
       setEditingKey((prev) => (prev === key ? null : prev))
       setEditingValue('')
       setSavingKey(null)
     } catch (error) {
       setSavingKey(null)
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     }
   }
 
@@ -175,7 +185,7 @@ export function ProjectEnvVarsSection({
       }
     } catch (error) {
       setSavingKey(null)
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     }
   }
 
@@ -191,18 +201,11 @@ export function ProjectEnvVarsSection({
       description={sectionDescription}
       keywords={searchKeywords(
         [
-          {
-            key: 'auto.components.settings.repository.search.0a3a582794',
-            fallback: 'env',
-            aliases: ['dotenv']
-          },
-          {
-            key: 'auto.components.settings.runtime.environments.search.ebd5369acf',
-            fallback: 'environment'
-          },
-          { key: 'settings.project.env.title', fallback: 'Environment variables' },
-          { key: 'settings.project.search.variables', fallback: 'variables' },
-          { key: 'auto.components.settings.agents.search.042c551bc5', fallback: 'config' }
+          ['auto.components.settings.repository.search.0a3a582794', 'env', { aliases: ['dotenv'] }],
+          ['auto.components.settings.runtime.environments.search.ebd5369acf', 'environment'],
+          ['settings.project.env.title', 'Environment variables'],
+          ['settings.project.search.variables', 'variables'],
+          ['auto.components.settings.agents.search.042c551bc5', 'config']
         ],
         t
       )}
@@ -233,7 +236,7 @@ export function ProjectEnvVarsSection({
                   .text()
                   .then((text) => importDotenvText(text, 'file'))
                   .catch((err: unknown) => {
-                    toast.error(err instanceof Error ? err.message : String(err))
+                    toast.error(errorMessage(err))
                   })
               }}
             />
@@ -275,21 +278,14 @@ export function ProjectEnvVarsSection({
                   key={key}
                   envKey={key}
                   value={value}
-                  isEditing={editingKey === key}
                   isSaving={savingKey === key}
                   anySaving={savingKey !== null}
-                  editingValue={editingValue}
+                  editingValue={editingKey === key ? editingValue : undefined}
                   onEditingValueChange={setEditingValue}
-                  onStartEdit={() => {
-                    setEditingKey(key)
-                    setEditingValue(value)
-                  }}
-                  onCancelEdit={() => {
-                    setEditingKey(null)
-                    setEditingValue('')
-                  }}
-                  onSaveEdit={() => void handleSaveEdit(key)}
-                  onRemove={() => void handleRemove(key)}
+                  onStartEdit={handleStartEdit}
+                  onCancelEdit={handleCancelEdit}
+                  onSaveEdit={handleSaveEdit}
+                  onRemove={handleRemove}
                 />
               ))}
             </SettingsGroupScrollRows>

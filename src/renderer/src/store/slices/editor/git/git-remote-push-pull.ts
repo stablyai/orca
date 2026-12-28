@@ -1,4 +1,3 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { gitOperationExecutionHostId, resolveGitOperationTarget } from './git-operation-target'
 import { toast } from 'sonner'
@@ -15,10 +14,12 @@ import {
   isNonFastForwardRemoteError,
   resolveRemoteOperationErrorMessage
 } from '@/lib/source-control/remote/source-control-remote-error'
+import { recordGitRemote, recordGitRemoteError } from '@/diagnostics/telemetry/workflow-outcomes'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createGitRemotePushPull(
-  _set: EditorSet,
-  get: EditorGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'pushBranch' | 'pullBranch' | 'fastForwardBranch'> {
   return {
     pushBranch: async (
@@ -36,12 +37,15 @@ export function createGitRemotePushPull(
         worktreeId
       )
       let shouldRefreshAfterRejectedPush = false
+      const operation = !publish && options.forceWithLease === true ? 'force_push' : 'push'
       try {
         await pushRuntimeGit(
           { target: runtimeTarget, worktreeId, worktreePath, connectionId },
           { publish, pushTarget, forceWithLease: options.forceWithLease }
         )
+        recordGitRemote(get().settings?.telemetry, operation, 'push', 'success')
       } catch (error) {
+        recordGitRemoteError(get().settings?.telemetry, operation, 'push', error)
         shouldRefreshAfterRejectedPush = isNonFastForwardRemoteError(error)
         toast.error(
           resolveRemoteOperationErrorMessage(error, {
@@ -94,7 +98,9 @@ export function createGitRemotePushPull(
           pushTarget
         )
         autostashConflict = pull.autostashConflict === true
+        recordGitRemote(get().settings?.telemetry, 'pull', 'pull', 'success', autostashConflict)
       } catch (error) {
+        recordGitRemoteError(get().settings?.telemetry, 'pull', 'pull', error)
         toast.error(resolveRemoteOperationErrorMessage(error))
         throw error
       } finally {
@@ -127,7 +133,10 @@ export function createGitRemotePushPull(
           { target: runtimeTarget, worktreeId, worktreePath, connectionId },
           pushTarget
         )
+        const t = get().settings?.telemetry
+        recordGitRemote(t, 'fast_forward', 'pull', 'success', result.autostashConflict === true)
       } catch (error) {
+        recordGitRemoteError(get().settings?.telemetry, 'fast_forward', 'pull', error)
         toast.error(resolveRemoteOperationErrorMessage(error, { isFastForward: true }))
         throw error
       } finally {

@@ -1,16 +1,17 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { ORCAD_WATCHER_READINESS_TIMEOUT } from '#shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 import {
   PtySpawnHealthTimeoutError,
   PTY_SPAWN_HEALTH_TIMEOUT_MS,
   runPtySpawnHealthProbe
 } from '../../daemon/pty-subprocess/spawn-preflight'
 import { shutdownSharedRustPtyHostClient } from '../../pty/rust-pty-host/pty-backend'
-import { WatcherProcessSupervisor } from '../../ipc/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor'
-import { awaitRustSidecarProbe } from '../../ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch'
-import { isWatcherProcessFailure } from '../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
-import { resolveWatcherProcessEntryPath } from '../../ipc/filesystem/watcher-process/parcel-watcher-entry-path'
+import { WatcherProcessSupervisor } from '../../filesystem/watcher-process/supervision/parcel-watcher-process-supervisor'
+import { awaitRustSidecarProbe } from '../../filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch'
+import { isWatcherProcessFailure } from '../../filesystem/watcher-process/parcel-watcher-process-failure'
+import { resolveWatcherProcessEntryPath } from '../../filesystem/watcher-process/parcel-watcher-entry-path'
 import { resolveOrcadInstallRoot } from '../host-runtime/orcad-app-paths'
 import {
   isWindowsProcessTableAvailable,
@@ -22,6 +23,8 @@ import { WindowsProcessTableTimeoutError } from '../../windows/windows-process-t
 
 // Antivirus and cold arm64 conpty startup can exceed the steady-state budget.
 const WINDOWS_FIRST_PTY_PROBE_TIMEOUT_MS = 15_000
+// A busy host's first watcher start can exceed 5 s, and failing here rejects the whole install.
+const WATCHER_READINESS_TIMEOUT_MS = 15_000
 
 export async function preflightOrcadNativeRuntime(
   options: { nativeFeatures?: boolean } = {}
@@ -61,10 +64,10 @@ export async function preflightOrcadNativeRuntime(
     // Observe early rejection while subscribe is still pending.
     void delivered.catch(() => {})
     timer = setTimeout(() => {
-      const error = new Error('Bundled file watcher readiness timed out')
+      const error = new Error(ORCAD_WATCHER_READINESS_TIMEOUT)
       cancellation.abort(error)
       rejectDelivery(error)
-    }, 5_000)
+    }, WATCHER_READINESS_TIMEOUT_MS)
     try {
       subscription = await supervisor.subscribe(
         directory,
@@ -76,7 +79,11 @@ export async function preflightOrcadNativeRuntime(
           }
         },
         process.platform === 'win32' ? { backend: 'windows' } : {},
-        { signal: cancellation.signal, subscribeTimeoutMs: 5_000, onTerminalError: rejectDelivery }
+        {
+          signal: cancellation.signal,
+          subscribeTimeoutMs: WATCHER_READINESS_TIMEOUT_MS,
+          onTerminalError: rejectDelivery
+        }
       )
     } catch (error) {
       // The supervisor reports our own abort as a generic failure; surface why we aborted.

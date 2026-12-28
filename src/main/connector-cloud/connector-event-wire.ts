@@ -62,8 +62,11 @@ export function toConnectorEvent(
         conversation,
         paneKey,
         prompt: wirePrompt(event.prompt),
-        ...(event.answered
-          ? { answered: true, ...(event.answeredWith ? { answeredWith: event.answeredWith } : {}) }
+        ...(event.answered || event.closed
+          ? {
+              answered: true,
+              ...(event.answered && event.answeredWith ? { answeredWith: event.answeredWith } : {})
+            }
           : {})
       })
     case 'turn-started':
@@ -101,7 +104,7 @@ export function toConnectorEvent(
             ...(event.links?.length ? { links: event.links } : {}),
             // A cloud without the mirror would read the reply as withheld anyway; it never gets the flag.
             ...(event.mirror && cloudFeatures.has(SLACK_MIRROR_FEATURE) ? { mirror: true } : {}),
-            // Any deployed cloud honours it, whatever its hello lists (design item 125 §3).
+            // Any deployed cloud honours it, whatever its hello lists.
             ...(event.stateOnly ? { stateOnly: true } : {}),
             // A cloud without the paused line would read it as nothing; only one that lists it.
             ...(event.resumes && cloudFeatures.has(CONNECTOR_REPLIES_PAUSED_FEATURE)

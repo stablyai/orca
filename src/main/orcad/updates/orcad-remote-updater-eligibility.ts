@@ -24,10 +24,8 @@ import {
 import type { OrcadShutdownTrigger } from '../host-lifecycle/orcad-lifecycle'
 import type { downloadAndExtractOrcadRelease } from './orcad-release-archive'
 import type { LinuxServerArch, resolveOrcadReleaseTarget } from './orcad-release-source'
-import type {
-  gcStandaloneOrcadSlots,
-  stageAndPreflightOrcadRelease
-} from './orcad-remote-updater-staging'
+import type { stageAndPreflightOrcadRelease } from './orcad-remote-updater-staging'
+import type { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
 import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { setRemoteServerUpdaterUnavailable } from '../../runtime/hosts/management/remote-server-updater'
 import { ORCAD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'

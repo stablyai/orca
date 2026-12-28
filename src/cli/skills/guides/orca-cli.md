@@ -48,11 +48,11 @@ ORCA agent list --json
 ORCA agent read <orca_session_id:id> --json
 ```
 
-- Address a terminal agent by its handle (`launch.outcome.handle` or `terminal list`) and a chat by `orca_session_id:<id>`. `$ORCA_TERMINAL_HANDLE` is your own terminal; never send to it.
-- Set `--type`: `question` when you want an answer, `dispatch` to give a task, `merge_ready`, or `handoff`. Without it the mail is a `status` that asks for nothing.
+- Address a terminal agent by its handle (`launch.outcome.handle` or `terminal list`) and a chat by `orca_session_id:<id>`. A message to `dispatch:<id>`, even a `status`, can start a finished worker again. `$ORCA_TERMINAL_HANDLE` is your own terminal; never send to it.
+- Set `--type`: `question` when you want an answer, `dispatch` to give a task, `merge_ready`, or `handoff`. Without it the mail is a `status`, which asks for no answer.
 - Single-quote every text value (`--subject`, `--body`, `--prompt`, `--text`, `--command`, `--comment`), or the shell may run words in backticks. Keep subjects simple. Write an apostrophe as `'\''` in Bash, zsh or fish (in fish, double backslashes first), and double it in PowerShell, curly ones too. cmd.exe needs double quotes. For a message of several lines, or in PowerShell and cmd.exe with embedded quotes, a trailing backslash, `%` or `!`, write the message to a file with your file tool and pass `--body-file <path>`. `--prompt` has no file form: put such a brief in a file the new agent can read and name its path in the prompt. Never use heredocs (`<<`) or here-strings; they can hang the shell. On Windows send with `orca` or `orca.exe`, not `orca.cmd`.
 - If a send, reply or start fails, do only what the CLI prints, and leave the body file unchanged. Never retry on your own or with a new ID.
-- A receipt means the mail was stored, not read. For a terminal, the warning that it is "a live terminal-only mailbox" is expected: you need no Task or Run. Do what any other warning says.
+- A receipt means the mail was stored, not read. For a terminal, the warning that it is "a live terminal-only mailbox" is expected: you need no Task or Run.
 - A reply comes to your own inbox, also from a paired server. Orca wakes you with it, or with a note naming the `check` command to run. To wait in this turn, run `ORCA orchestration check --wait --timeout-ms 60000 --json`. A timeout means no answer yet; do not send again. Never run another agent's `check`.
 - Answer received mail with `reply --id`; it finds its way back, also to another server.
 - For an agent on a paired server, find it with `ORCA agent list --environment <server> --json`, for a terminal agent take its handle from `ORCA terminal list --environment <server> --json`, and send with `--on <server>`, not `--environment`.
@@ -72,11 +72,12 @@ ORCA worktree show --worktree <selector> --json
 ORCA worktree rm --worktree id:<repoId>::<path> --json
 ```
 
-- Leave out `--repo` and `--project` to stay in your own project. Your folder decides the project, not what the app shows. For another project pass `--repo id:<repoId>` from `repo list`; a parent in the same environment must be on the same execution host.
+- Leave out `--repo` and `--project` to stay in your own project. Your folder decides the project, not what the app shows. For another project pass `--repo id:<repoId>` from `repo list`.
 - `--parent-worktree active` is for related work, `--no-parent` for independent work. Neither chooses the Git base: leave out `--base-branch` to start from the project's default, and never start from the current feature branch unless the user asks.
-- Name a workspace with `id:<repoId>::<path>`, `name:<name>`, `path:<path>`, `branch:<branch>`, `issue:<number>`, `identity:<key>`, `folder:<folderId>`, or `active` for the one you are in. Quote it. An `id` has both parts; copy it whole from `--json` output.
-- `worktree rm` needs an exact selector, not `active`. If it refuses, for example over uncommitted work, stop and tell the user; `--force` throws that work away, so add it only when the user agrees to lose it.
+- Name a workspace with `id:<repoId>::<path>`, `name:<name>`, `path:<path>`, `branch:<branch>`, `issue:<number>`, `identity:<key>`, `folder:<folderId>`, or `active` for the one you are in. Quote it.
+- Removing a workspace can also stop the agents working in it. `worktree rm` needs an exact selector, not `active`. If it refuses, for example over uncommitted work, stop and tell the user; `--force` throws that work away, so add it only when the user agrees to lose it.
 - Removing the workspace you run in ends your session, so report first. `removing: true` with `stopsCaller: true` means it started, not that it finished.
+- Every worktree of a repository shares one `git stash`: set work aside with a WIP commit instead. Never run a bare `git stash pop`, `drop` or `clear`; restore your own entry with `git stash apply <sha>`.
 - `--setup run|skip` overrides the project's setup policy. Pass `--activate` or `--run-hooks` only when the user asked to switch the view. Do not close extra tabs unless you have checked they are unused shells.
 - After a restart or `terminal_handle_stale`, list again and use only the new handle; never send to both.
 - Run `ORCA workspace cleanup` or change its rules only when the user explicitly asks.
@@ -107,6 +108,7 @@ ORCA terminal close --terminal <handle> --json
 - Without `--terminal`, commands use the active terminal in your worktree. Keep the handle you were given; never look for a terminal by its `title`, because programs change it.
 - Read before you send. Plain `read` is the raw log, so anything that redraws comes out in pieces; use `--screen` to see what the terminal shows.
 - A plain `read` starts near the end of long output. If `limited` is true, the start is missing: read again with `--cursor <oldestCursor> --limit 1000`, then go on with `nextCursor` while `limited` is true and `nextCursor` is not `latestCursor`. `--cursor` and `--screen` do not go together.
+- Run commands in a terminal you created; type into any other shell only if the user asked.
 - Send only to shells, dev servers, REPLs and your own pane. Never type to another agent, and never answer its permission or trust menu: tell the user it is waiting. Accepted input is not a started turn, so never send again because nothing happened.
 - To wait for an agent use `--for tui-idle`, always with `--timeout-ms`.
 - `close --worktree <selector> --all` also removes saved tabs and resume records; when sessions should resume later, the user can put the workspace to Sleep instead. If Orca cannot confirm the stop, do not report it as stopped or try another host.
@@ -141,8 +143,8 @@ Run `ORCA skills get orca-cli --reference <page>` and read only the page your jo
 | When | Page |
 | --- | --- |
 | Open, test, click through or screenshot a web page | `browser` |
-| An error says several workspaces match or asks for a selector; folder workspaces; a parent or workspace on another server; changing a parent; adding a project; setup tabs; cleanup | `worktrees` |
-| Find an agent by its tab name, or tell two panes of the same agent apart; rename a chat; a mail warning you do not understand; an agent ID that stopped working; an old SSH terminal | `messages` |
+| An error says several workspaces match or asks for a selector; folder workspaces; a parent or workspace on another server; changing a parent; adding or setting up a project; cleanup | `worktrees` |
+| Find an agent by tab name or work; rename one; message a finished worker; match replies; an unclear mail warning; an agent ID that stopped working; an old SSH terminal | `messages` |
 | Find who works on a pull request or issue; link one to a workspace | `links` |
 | Search what agents said in past sessions | `search` |
 | Schedules, reminders, event automations, webhooks, places, waits, `watch-pr` | `automations` |

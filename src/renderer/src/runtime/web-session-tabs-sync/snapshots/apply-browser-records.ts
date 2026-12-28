@@ -15,7 +15,7 @@ import { markWebSessionBrowserPlacementAdopted } from '../../browser/placement/w
 import {
   forgetBrowserAgentPage,
   mirrorBrowserAgentPageActive
-} from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+} from '@/lib/browser/agent-activity/browser-agent-activity-state'
 
 type BrowserRecordContext = ReturnType<typeof applyTerminalRecordUpdates>
 

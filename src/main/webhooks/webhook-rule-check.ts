@@ -6,9 +6,9 @@ import {
 import {
   assertAutomationEventTriggers,
   automationWebhookTrigger
-} from '../../shared/automation-event-triggers'
-import type { Automation } from '../../shared/automations/automation-definition'
-import { WEBHOOK_FILTER_LIMITS } from '../../shared/connector-webhook-contract'
+} from '#shared/automation-event-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import { WEBHOOK_FILTER_LIMITS } from '#shared/connector-webhook-contract'
 
 const kilobytes = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`
 

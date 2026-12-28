@@ -1,3 +1,5 @@
+import { isRecord } from '#shared/validation/record'
+
 // Tests' stand-in for this app's own host answering `bots.slack/linear/github/connect.*`: each method
 // goes to the matching fake on `api.botSlack`, `api.botLinear` or `api.botGitHub`, read at call time,
 // so a test that re-mocks one later is followed. A trip's `connect` fake resolves with the trip's end.
@@ -12,9 +14,6 @@ type FakeApi = {
   // The rest of the window API a test fakes, kept as given.
   [other: string]: unknown
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 const isConnectorMethod = (method: string): boolean =>
   ['bots.slack.', 'bots.linear.', 'bots.github.', 'bots.connect.'].some((prefix) =>

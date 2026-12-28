@@ -12,10 +12,10 @@
 </p>
 
 <p align="center">
-  <sub><a href="../../README.md">English</a> · <a href="README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a></sub>
+  <sub><a href="../../README.md">English</a> · <a href="README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a></sub>
 </p>
 
-<h2 align="center">Bots dentro de tu IDE de agentes.</h2>
+<h2 align="center">Bots dentro de tu ADE</h2>
 
 <p align="center">
   Código abierto. Trae todo lo tuyo: tu Claude Code o Codex, tus máquinas locales o remotas, tus herramientas. Pídelo desde Slack o desde tu teléfono. Cuando te necesite, está a una pestaña.
@@ -42,6 +42,34 @@ Pídele a un bot en Slack, Linear o GitHub que arregle un bug y vuelve para enco
 </td>
 <td width="50%">
   <a href="https://orca.dev/bots"><picture><source srcset="../assets/readme-features/bots.webp" type="image/webp"><img src="../assets/readme-features/bots.poster.jpg" alt="Un bot en Orca que arregló un bug del checkout con dos workers, enlazó el PR y espera tu respuesta a una pregunta" width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Chat o terminal
+
+Ejecuta cualquier agente en la interfaz de chat o directamente en su CLI, y pasa una conversación de un modo a otro sin perder el contexto.
+
+[Docs →](https://orca.dev/docs/agents/native-chat)
+
+</td>
+<td width="50%">
+  <a href="https://orca.dev/docs/agents/native-chat"><picture><source srcset="../assets/readme-features/chat-or-terminal.webp" type="image/webp"><img src="../assets/readme-features/chat-or-terminal.poster.jpg" alt="La misma conversación con un agente en la interfaz de chat y en la terminal, lado a lado" width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Orquesta agentes
+
+Encárgale una tarea grande a un agente. La divide, inicia agentes worker en sus propios workspaces y te trae los resultados.
+
+[Docs →](https://orca.dev/docs/cli/orchestration)
+
+</td>
+<td width="50%">
+  <a href="https://orca.dev/docs/cli/orchestration"><picture><source srcset="../assets/readme-features/orchestration.webp" type="image/webp"><img src="../assets/readme-features/orchestration.poster.jpg" alt="Un agente coordinador que divide una tarea entre dos agentes worker e informa de sus resultados" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -103,11 +131,11 @@ Haz clic en cualquier elemento de UI en una ventana real de Chromium para enviar
 <tr>
 <td width="50%" valign="middle">
 
-### GitHub y Linear, nativos
+### GitHub, Linear y Jira, nativos
 
-Explora PRs, issues y tableros de proyecto dentro de la app — abre un worktree desde cualquier tarea y revisa sin cambiar de contexto.
+Consulta tus tareas de GitHub, Linear y Jira en un solo lugar e inicia un workspace para cada una cuando quieras empezar a trabajar.
 
-[Docs →](https://orca.dev/docs/review/linear)
+[Docs de Linear →](https://orca.dev/docs/review/linear) · [Docs de Jira →](https://orca.dev/docs/review/jira)
 
 </td>
 <td width="50%">
@@ -117,15 +145,15 @@ Explora PRs, issues y tableros de proyecto dentro de la app — abre un worktree
 <tr>
 <td width="50%" valign="middle">
 
-### Worktrees por SSH
+### Ejecuta donde quieras
 
-Ejecuta agentes en una máquina remota potente con edición completa de archivos, git y terminales — con reconexión automática y reenvío de puertos incluidos.
+Vincula un servidor remoto de Orca, trabaja en cualquier host SSH o dale a un worktree su propia VM en la nube. Tus agentes siguen trabajando aunque tu portátil entre en suspensión.
 
-[Docs →](https://orca.dev/docs/ssh)
+[Docs →](https://orca.dev/docs/ways-to-run)
 
 </td>
 <td width="50%">
-  <a href="https://orca.dev/docs/ssh"><picture><source srcset="../../resources/onboarding/feature-wall/tile-06.webp" type="image/webp"><img src="../../resources/onboarding/feature-wall/tile-06.poster.jpg" alt="Worktrees remotos por SSH" width="100%" /></picture></a>
+  <a href="https://orca.dev/docs/ways-to-run"><picture><source srcset="../assets/readme-features/remote.webp" type="image/webp"><img src="../assets/readme-features/remote.poster.jpg" alt="Selección de la máquina donde se ejecuta un nuevo worktree: este equipo, un host SSH o un entorno propio del workspace" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -170,6 +198,34 @@ Los agentes también manejan Orca — automatiza cualquier flujo de trabajo con 
   <a href="https://orca.dev/docs/cli/overview"><picture><source srcset="../../resources/onboarding/feature-wall/tile-09.webp" type="image/webp"><img src="../../resources/onboarding/feature-wall/tile-09.poster.jpg" alt="Automatiza Orca desde la CLI" width="100%" /></picture></a>
 </td>
 </tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Integración con Git
+
+Genera borradores de commits y PRs a partir del diff, y envía los checks fallidos o los comentarios de revisión a un agente para que los corrija.
+
+[Docs →](https://orca.dev/docs/review/commit-push)
+
+</td>
+<td width="50%">
+  <a href="https://orca.dev/docs/review/commit-push"><picture><source srcset="../assets/readme-features/git-integration.webp" type="image/webp"><img src="../assets/readme-features/git-integration.poster.jpg" alt="Borrador de un commit y un PR, y envío de un comentario de revisión al agente" width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Plugins
+
+Temas, editores, idiomas y paneles de la comunidad, que se instalan con un clic.
+
+[Explorar plugins →](https://orca.dev/plugins)
+
+</td>
+<td width="50%">
+  <a href="https://orca.dev/plugins"><picture><source srcset="../assets/readme-features/plugins.webp" type="image/webp"><img src="../assets/readme-features/plugins.poster.jpg" alt="Instalación del tema Orca Midnight desde el catálogo de plugins" width="100%" /></picture></a>
+</td>
+</tr>
 </table>
 
 **También incluye:**
@@ -199,6 +255,7 @@ Funciona con **cualquier agente CLI** — si corre en una terminal, corre en Orc
   <a href="https://deepseek-harness.github.io/deepseek-harness/"><kbd><img src="../../src/shared/agent-icons/dsh.png" alt="DeepSeek Harness logo" width="16" valign="middle" /> DeepSeek Harness</kbd></a> &nbsp;
   <a href="https://zcode.z.ai/en/docs"><kbd><img src="../../src/shared/agent-icons/zcode.png" alt="ZCode logo" width="16" valign="middle" /> ZCode</kbd></a> &nbsp;
   <a href="https://opencode.ai/docs/cli/"><kbd><img src="https://www.google.com/s2/favicons?domain=opencode.ai&sz=64" alt="OpenCode logo" width="16" valign="middle" /> OpenCode</kbd></a> &nbsp;
+  <a href="https://agent.minimax.io/download"><kbd><img src="../../src/shared/agent-icons/minimax-code.png" alt="MiniMax Code logo" width="16" valign="middle" /> MiniMax Code</kbd></a> &nbsp;
   <a href="https://ampcode.com/manual#install"><kbd><img src="https://www.google.com/s2/favicons?domain=ampcode.com&sz=64" alt="Amp logo" width="16" valign="middle" /> Amp</kbd></a> &nbsp;
   <a href="https://openclaude.gitlawb.com/"><kbd><img src="../../resources/openclaude-logo.png" alt="OpenClaude logo" width="16" valign="middle" /> OpenClaude</kbd></a> &nbsp;
   <a href="https://antigravity.google/docs/getting-started?tab=cli"><kbd><img src="https://www.google.com/s2/favicons?domain=antigravity.google&sz=64" alt="Antigravity logo" width="16" valign="middle" /> Antigravity</kbd></a> &nbsp;
@@ -219,6 +276,7 @@ Funciona con **cualquier agente CLI** — si corre en una terminal, corre en Orc
   <a href="https://www.kimi.com/code/docs/en/kimi-code-cli/getting-started.html"><kbd><img src="https://www.google.com/s2/favicons?domain=moonshot.cn&sz=64" alt="Kimi logo" width="16" valign="middle" /> Kimi</kbd></a> &nbsp;
   <a href="https://kiro.dev/docs/cli/"><kbd><img src="https://www.google.com/s2/favicons?domain=kiro.dev&sz=64" alt="Kiro logo" width="16" valign="middle" /> Kiro</kbd></a> &nbsp;
   <a href="https://github.com/mistralai/mistral-vibe"><kbd><img src="https://www.google.com/s2/favicons?domain=mistral.ai&sz=64" alt="Mistral Vibe logo" width="16" valign="middle" /> Mistral Vibe</kbd></a> &nbsp;
+  <a href="https://docs.qoder.com/cli/overview"><kbd><img src="../../src/shared/agent-icons/qoder.png" alt="Qoder logo" width="16" valign="middle" /> Qoder</kbd></a> &nbsp;
   <a href="https://github.com/QwenLM/qwen-code"><kbd><img src="https://www.google.com/s2/favicons?domain=qwenlm.github.io&sz=64" alt="Qwen Code logo" width="16" valign="middle" /> Qwen Code</kbd></a> &nbsp;
   <a href="https://support.atlassian.com/rovo/docs/install-and-run-rovo-dev-cli-on-your-device/"><kbd><img src="https://www.google.com/s2/favicons?domain=atlassian.com&sz=64" alt="Rovo Dev logo" width="16" valign="middle" /> Rovo Dev</kbd></a> &nbsp;
   <kbd>+ any CLI agent</kbd>

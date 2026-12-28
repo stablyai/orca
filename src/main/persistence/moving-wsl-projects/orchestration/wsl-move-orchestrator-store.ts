@@ -33,7 +33,12 @@ const blockerSchema = lazyZodSchema(() =>
       'scrollback-too-large'
     ]),
     ids: z.array(z.string()),
-    actions: z.array(z.enum(['wait', 'end', 'skip-project', 'clear-scrollback']))
+    actions: z.array(z.enum(['wait', 'end', 'skip-project', 'clear-scrollback'])),
+    chats: z
+      .array(
+        z.object({ sessionId: z.string(), workspaceId: z.string(), title: z.string().nullable() })
+      )
+      .optional()
   })
 )
 
@@ -64,7 +69,10 @@ const stateSchema = lazyZodSchema(() =>
       nextAttemptAt: z.number(),
       reason: z.string(),
       waits: z.number().int().nonnegative().optional(),
-      retries: z.number().int().nonnegative().optional().catch(undefined)
+      retries: z.number().int().nonnegative().optional().catch(undefined),
+      error: z.string().max(2_000).optional().catch(undefined),
+      detail: z.string().max(200).optional().catch(undefined),
+      hostSetup: z.literal(true).optional().catch(undefined)
     }),
     z.object({
       kind: z.literal('parked'),
@@ -86,11 +94,11 @@ const stateSchema = lazyZodSchema(() =>
       unreachable: z.literal(true).optional().catch(undefined),
       error: z.string().max(2_000).optional().catch(undefined),
       failed: z
-        .enum(['folders-unreadable', 'registry-unreadable', 'move-running'])
+        .enum(['folders-unreadable', 'registry-unreadable', 'move-running', 'window-not-saved'])
         .optional()
         .catch(undefined)
     }),
-    // Older builds' R38 Restore offer: the Restore is retired, so it offers the new host instead.
+    // Older builds' Restore offer for a replaced distro: the Restore is retired, so it offers the new host instead.
     z.object({ kind: z.literal('restore-offered') }).transform(() => ({
       kind: 'distro-replaced' as const
     }))
@@ -103,6 +111,15 @@ const recordSchema = lazyZodSchema(() =>
     state: stateSchema,
     attempts: z.number().int().nonnegative(),
     appVersion: z.string(),
+    failing: z
+      .object({
+        tries: z.number().int().nonnegative(),
+        since: z.number(),
+        last: z.number(),
+        hostSetup: z.literal(true).optional().catch(undefined)
+      })
+      .optional()
+      .catch(undefined),
     updatedAt: z.number(),
     // An answer this build can't read is dropped, never the record; the parked state still holds.
     answer: z

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ChevronRight, Loader2 } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -11,7 +12,7 @@ import {
   BrowserDataImportCategoryIcon,
   browserImportCategoryLabel
 } from './BrowserDataImportResultsCard'
-import { BROWSER_IMPORT_CATEGORY_ORDER } from './browser-data-import-model'
+import { BROWSER_IMPORT_CATEGORY_ORDER } from '@/lib/browser/cookies/browser-data-import-model'
 
 type BrowserDataImportCategoryListProps = {
   idPrefix: string
@@ -150,9 +151,9 @@ export function BrowserDataImportCategoryList({
           <div key={category}>
             {row}
             {category === 'cookies' && hasCookiesDetail ? (
-              <div id={cookiesDetailId} hidden={!cookiesDetailOpen}>
+              <Collapse id={cookiesDetailId} open={cookiesDetailOpen} keepMounted>
                 {cookiesDetail}
-              </div>
+              </Collapse>
             ) : null}
           </div>
         )

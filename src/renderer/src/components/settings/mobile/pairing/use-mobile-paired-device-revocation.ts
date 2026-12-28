@@ -21,7 +21,7 @@ export function useMobilePairedDeviceRevocation(
         return
       }
       try {
-        const { revoked, stillSignedIn } = await window.api.mobile.revokeDevice({ deviceId })
+        const { revoked, ...signOut } = await window.api.mobile.revokeDevice({ deviceId })
         // Resolved false means nothing was removed; do not announce successful revocation.
         if (!revoked) {
           throw new Error('mobile.revokeDevice returned revoked=false')
@@ -37,7 +37,7 @@ export function useMobilePairedDeviceRevocation(
           replacePairedMobileDevices(nextDevices)
         }
         if (mountedRef.current) {
-          toastPhoneRemoved(stillSignedIn)
+          toastPhoneRemoved(signOut)
         }
       } catch {
         if (mountedRef.current) {

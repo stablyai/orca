@@ -54,9 +54,9 @@ export function TerminalFontSizeSetting({
       )}
       keywords={searchKeywords(
         [
-          { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-          { key: 'auto.components.settings.terminal.search.103cdb862f', fallback: 'typography' },
-          { key: 'auto.components.settings.terminal.search.33031c1465', fallback: 'text size' }
+          ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+          ['auto.components.settings.terminal.search.103cdb862f', 'typography'],
+          ['auto.components.settings.terminal.search.33031c1465', 'text size']
         ],
         t
       )}

@@ -11,7 +11,7 @@ import { readWindowsProcessRowsWithCim } from './windows-process-table-cim-scan'
 import { WindowsProcessTableTimeoutError } from './windows-process-table-timeout-error'
 import { projectIdentityRows, toIdentityRow } from './windows-process-identity-rows'
 
-/** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times, which the addon reads from its process snapshot without opening any process; Memory stays off. See docs/reference/windows-process-enumeration.md. */
+/** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times, which the addon reads from its process snapshot without opening any process; Memory stays off. */
 
 /** PID/parent/name identity, with native creation time when available. */
 export type WindowsProcessIdentityRow = {

@@ -1,6 +1,6 @@
 import { awaitSshStartupReady } from './ssh-startup-ready'
 import { appendFileSync } from 'node:fs'
-import type { SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
 import { createCancelledConnectAttemptError } from '../../ssh/connection/reconnect/ssh-connect-attempt-cancellation'
 import {
   getSshProviderAuthority,
@@ -15,8 +15,8 @@ import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry
 import {
   allowsDirectSshRelay,
   getManagedOrcadFenceEnvironmentId
-} from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import { noteRuntimeEnvironmentConnectRequested } from '../runtime-environments/pairing/runtime-environment-pairing-refusal-registry'
+} from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { noteRuntimeEnvironmentConnectRequested } from '../../runtime/environments/pairing/runtime-environment-pairing-refusal-registry'
 import {
   decideHostServer,
   recheckWhenManagedFenceClears,
@@ -33,10 +33,10 @@ import {
   type QuietConnect,
   connectInFlight,
   isCurrentConnectAttempt
-} from './ssh-connect-attempt-registry'
-import { connectionManager } from './ssh-ipc-context'
-import { abandonDecisionTransport } from './ssh-session-teardown'
-import { awaitTargetLifecycle } from './ssh-target-lifecycle-queue'
+} from '../../ssh/connection/ssh-connect-attempt-registry'
+import { connectionManager } from '../../ssh/application/ssh-application-context'
+import { abandonDecisionTransport } from '../../ssh/application/ssh-session-teardown'
+import { awaitTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import {
   hasLegacyRelayBridgedLeases,
   isLegacyRelayBridgeRunning,
@@ -58,7 +58,7 @@ import {
   isManagedServerRemovalHeld,
   liftSshHostUserDisconnect,
   resumeRuntimeEnvironmentStatus
-} from './ssh-host-user-disconnect'
+} from '../../ssh/application/ssh-host-user-disconnect'
 
 /** Expose legacy-relay bridge hooks through this existing legacy-relay importer without widening the fence ratchet. */
 export function legacyRelayBridgeRecoveryHooks() {
@@ -119,24 +119,20 @@ async function admitConnect(
   // Coalesce concurrent connects to avoid leaking the first session.
   const existing = connectInFlight.get(targetId)
   let replacePendingTransport = false
-  if (existing) {
-    if (isCurrentConnectAttempt(targetId, existing.authority)) {
-      // A user's connect joining a quiet retry makes it an ordinary connect (#29626).
-      if (!quiet && existing.quiet) {
-        existing.quiet.active = false
-      }
-      return existing.promise
+  if (existing && isCurrentConnectAttempt(targetId, existing.authority)) {
+    // A user's connect joining a quiet retry makes it an ordinary connect (#29626).
+    if (!quiet && existing.quiet) {
+      existing.quiet.active = false
     }
+    return existing.promise
   }
   const observedAuthority = admittedConnectAuthority(targetId, admissionAuthority)
   if (!observedAuthority) {
     throw createCancelledConnectAttemptError()
   }
-  if (existing) {
-    if (connectInFlight.get(targetId) === existing) {
-      connectInFlight.delete(targetId)
-      replacePendingTransport = true
-    }
+  if (existing && connectInFlight.get(targetId) === existing) {
+    connectInFlight.delete(targetId)
+    replacePendingTransport = true
   }
   if (!isCurrentSshProviderAuthority(observedAuthority)) {
     throw createCancelledConnectAttemptError()
@@ -258,7 +254,7 @@ async function doConnect(
     return restoreKeptHostServer(targetId)
   }
   if (server.route === 'managed') {
-    if (server.fenceHeld) {
+    if (server.fenceHeld || server.updateInterrupted) {
       recheckWhenManagedFenceClears(target, server.environmentId)
     }
     // COMPAT(legacy-relay-bridge): panes an older relay still runs are known before the host is.
@@ -282,7 +278,7 @@ async function doConnect(
       server.automationsLeftDisabled
     )
     // Publish first; the macOS-only check adds remote round trips.
-    void import('./ssh-host-launch-session-note')
+    void import('../../runtime/environments/managed-orcad/ssh-host-launch-session-note')
       .then(({ noteEndedLaunchSshSession }) =>
         noteEndedLaunchSshSession(targetId, server.environmentId)
       )

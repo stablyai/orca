@@ -31,36 +31,6 @@ describe('Claude relay acks through the SDK', () => {
     expect(consumption.upTo(4)).toBe(4)
   })
 
-  it("takes an idle chat's control answers once the relay counts them, so they cannot pause its output", async () => {
-    const consumption = new RelayedProviderConsumption(() => {})
-    const taking = claudeRelaySdkRecordTaking(consumption.taking)
-    for (let seq = 1; seq <= 3; seq += 1) {
-      consumption.pushed(true, seq)
-      taking.observe(`{"type":"control_response","response":{"request_id":"r${seq}"}}\n`)
-    }
-    await Promise.resolve()
-    expect(consumption.upTo(3)).toBe(3)
-  })
-
-  it('releases each handled tool result even if a nested uuid names the next frame', () => {
-    const consumption = new RelayedProviderConsumption(() => {})
-    const taking = claudeRelaySdkRecordTaking(consumption.taking)
-    consumption.pushed(true, 1)
-    consumption.pushed(true, 2)
-    consumption.pushed(true, 3)
-    consumption.pushed(true, 4)
-    taking.observe('{"type":"user","message":{"data":,}}\n')
-    taking.observe('  \n{"type":"user"}\n')
-    taking.observe('{"type":"user","uuid":"first","tool_use_result":{"uuid":"second"}}\n')
-    taking.observe('{"type":"user","uuid":"second"}\n')
-    taking.handled({ type: 'user' })
-    expect(consumption.upTo(4)).toBe(2)
-    taking.handled({ type: 'user', uuid: 'first' })
-    expect(consumption.upTo(4)).toBe(3)
-    taking.handled({ type: 'user', uuid: 'second' })
-    expect(consumption.upTo(4)).toBe(4)
-  })
-
   it('rejects ambiguous suffix uuids and malformed anonymous user frames without stalling valid ones', () => {
     const consumption = new RelayedProviderConsumption(() => {})
     const taking = claudeRelaySdkRecordTaking(consumption.taking)

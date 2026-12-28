@@ -24,7 +24,10 @@ async function resolveLocalTaskFolderWorktreeId(
   selector: string
 ): Promise<string> {
   // Require this host's own row: an id shared with an SSH twin must not resolve to the twin.
-  const worktree = await runtime.showManagedWorktree(selector, LOCAL_EXECUTION_HOST_ID)
+  const worktree = await runtime.parts.catalog.showManagedWorktree(
+    selector,
+    LOCAL_EXECUTION_HOST_ID
+  )
   if (isRemoteExecutionHostId(worktree.hostId)) {
     throw new Error('Task Folder Source Control is not available for this workspace host')
   }
@@ -36,6 +39,7 @@ export const GIT_TASK_FOLDER_METHODS = [
     name: 'git.taskFolderStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitTaskFolderStatus,
     handler: async (params, { runtime }) => {
       const worktreeId = await resolveLocalTaskFolderWorktreeId(runtime, params.worktree)
@@ -53,6 +57,7 @@ export const GIT_TASK_FOLDER_METHODS = [
     name: 'git.taskFolderCommitMember',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitTaskFolderCommitMember,
     handler: async (params, { runtime }) =>
       commitCompanionMember({
@@ -71,6 +76,7 @@ export const GIT_TASK_FOLDER_METHODS = [
     name: 'git.taskFolderPushMember',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitTaskFolderMember,
     handler: async (params, { runtime }) =>
       pushCompanionMember({
@@ -84,6 +90,7 @@ export const GIT_TASK_FOLDER_METHODS = [
     name: 'git.taskFolderPushReviewedMember',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitTaskFolderPushMember,
     handler: async (params, { runtime }) =>
       pushCompanionMember({
@@ -100,6 +107,7 @@ export const GIT_TASK_FOLDER_METHODS = [
     name: 'git.taskFolderMemberDiff',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitTaskFolderMemberDiff,
     handler: async (params, { runtime }) =>
       getCompanionFileDiff({

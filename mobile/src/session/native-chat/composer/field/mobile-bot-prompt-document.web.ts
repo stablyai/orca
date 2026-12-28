@@ -9,17 +9,14 @@ import { NativeChatPromptPillKeys } from '../../../../../../src/shared/native-ch
 import {
   IMAGE_REFERENCE_NODE,
   imageMarker,
-  imageMarkersAt,
   indexDraftLines,
   lineContent,
   mobilePromptDocument,
-  promptLines,
-  promptLinesIn,
   sameLine
 } from './mobile-bot-prompt-lines'
 
 export const DRAFT_SYNC = 'mobileDraftSync'
-export { IMAGE_REFERENCE_NODE, imageMarkersAt, mobilePromptDocument, promptLines, promptLinesIn }
+export { IMAGE_REFERENCE_NODE, mobilePromptDocument }
 
 const leafText = (node: ProseMirrorNode): string =>
   node.type.name === botMention.BOT_MENTION_NODE
@@ -28,7 +25,7 @@ const leafText = (node: ProseMirrorNode): string =>
       ? imageMarker(node.attrs.number)
       : (node.text ?? '')
 
-export const { promptText, promptTextOffset, promptTextPosition } =
+export const { promptText, promptTextOffset, promptTextPosition, promptTextPositions } =
   createPromptTextMapping(leafText)
 
 export const promptSliceText = (slice: Slice): string =>
@@ -141,7 +138,7 @@ export function createBotPillViews() {
 }
 
 type FieldState = { skill: string; locked: boolean }
-const fieldKey = new PluginKey<FieldState>('mobileFieldState')
+export const fieldKey = new PluginKey<FieldState>('mobileFieldState')
 const pillFlushKey = new PluginKey('mobilePillFlush')
 const SKILL_STYLE =
   'color: var(--mobile-skill-token); background-color: var(--mobile-skill-surface)'

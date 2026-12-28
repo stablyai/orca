@@ -1,4 +1,4 @@
-import { BROWSER_EXTENSION_DISCOVERY_TOUR } from '../../browser/extensions/browser-extension-discovery-tour'
+import { BROWSER_EXTENSION_DISCOVERY_TOUR } from './browser-extension-discovery-tour'
 import { APP_RAIL_TOUR } from './app-rail-tour'
 import type { FeatureInteractionId } from '../interactions/feature-interaction-catalog'
 

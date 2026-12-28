@@ -16,6 +16,8 @@ import {
   type ResolvedSkillShare
 } from '../sharing/skill-share-version-summary'
 import { SkillBundleInstallFlow } from './SkillBundleInstallFlow'
+import { useSkillInstallHostBlock } from './use-skill-install-host-block'
+import { SkillInstallHostBlockNotice } from './SkillInstallHostBlockNotice'
 import { SkillInstallTargetFields } from './SkillInstallTargetFields'
 import { defaultSelectedSkillProviders } from './skill-install-provider-groups'
 import { useSkillInstallDetectedAgents } from './use-skill-install-detected-agents'
@@ -66,10 +68,12 @@ export function SkillInstallDialog({
   const [busy, setBusy] = useState(false)
   const [bundleBusy, setBundleBusy] = useState(false)
   const autoResolved = useRef(false)
+  const resolveGeneration = useRef(0)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<SkillInstallResult | null>(null)
   const [destinationPreview, setDestinationPreview] = useState<SkillInstallPreview | null>(null)
   const installProgress = useSkillInstallProgress(open)
+  const hostBlock = useSkillInstallHostBlock(environmentId)
   const detectedAgents = useSkillInstallDetectedAgents({
     environmentId,
     wslDistro: executionTarget?.distro ?? null
@@ -83,8 +87,10 @@ export function SkillInstallDialog({
   )
 
   const resolveLink = useCallback(async (value: string): Promise<void> => {
+    const generation = ++resolveGeneration.current
     const shareId = parseSkillShareId(value)
     if (!shareId) {
+      setBusy(false)
       setError(
         translate(
           'auto.components.skills.install.enterShareLink',
@@ -98,6 +104,9 @@ export function SkillInstallDialog({
     setResult(null)
     try {
       const operation = await resolveSkillShareForInstall(shareId)
+      if (generation !== resolveGeneration.current) {
+        return
+      }
       if (operation.status !== 'ok') {
         setError(
           operation.status === 'unconfigured'
@@ -111,6 +120,9 @@ export function SkillInstallDialog({
       }
       setPreview({ shareId, version: operation.value.version })
     } catch (cause) {
+      if (generation !== resolveGeneration.current) {
+        return
+      }
       console.warn('[skills] share resolution failed:', cause)
       setError(
         translate(
@@ -119,7 +131,9 @@ export function SkillInstallDialog({
         )
       )
     } finally {
-      setBusy(false)
+      if (generation === resolveGeneration.current) {
+        setBusy(false)
+      }
     }
   }, [])
 
@@ -248,7 +262,9 @@ export function SkillInstallDialog({
     setDestinationPreview(null)
     setError(null)
     setLink('')
+    setEnvironmentId('local')
     setScope('global')
+    setProviderChoice(null)
     setWorkspace('')
     setExecutionTarget(null)
     setBundleBusy(false)
@@ -296,13 +312,19 @@ export function SkillInstallDialog({
             onBusyChange={setBundleBusy}
           />
         ) : result && result.status !== 'conflict' ? (
-          <SkillInstallOutcome result={result} />
+          <>
+            <SkillInstallOutcome result={result} />
+            {hostBlock && ['partial', 'failed', 'cancelled'].includes(result.status) ? (
+              <SkillInstallHostBlockNotice block={hostBlock} busy={busy} onLeave={close} />
+            ) : null}
+          </>
         ) : (
           <SkillInstallReview
             preview={preview}
             destinationPreview={destinationPreview}
             result={result}
             busy={busy}
+            hostBlocked={hostBlock !== null}
             riskSummary={installRisk!}
             onDiscard={() => void install(true)}
           >
@@ -333,6 +355,8 @@ export function SkillInstallDialog({
               busy={busy}
               runtimeEnvironments={runtimeEnvironments}
               runtimeStatus={runtimeStatus}
+              hostBlock={hostBlock}
+              onLeave={close}
               workspaceChoices={workspaceChoices}
             />
           </SkillInstallReview>
@@ -357,6 +381,7 @@ export function SkillInstallDialog({
           result={result}
           scope={scope}
           workspace={workspace}
+          hostBlocked={hostBlock !== null}
           onCancelInstall={() => void cancelInstall()}
           onClose={close}
           onInspect={() => void inspect()}

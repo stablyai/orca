@@ -100,6 +100,10 @@ export function UpdateCard(): React.JSX.Element | null {
       })
   }, [])
   useEffect(() => {
+    // macOS may still finish this download later; that must not restart Orca unasked.
+    if (status.state === 'error' && status.messageCode === 'macStagingTimeout') {
+      hasStartedDownload.current = false
+    }
     if (status.state !== 'downloaded' || !hasStartedDownload.current) {
       return
     }

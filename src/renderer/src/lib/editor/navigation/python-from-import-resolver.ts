@@ -4,9 +4,10 @@ import {
   joinWorktreePath,
   toModuleStartTarget
 } from './import-candidate-paths'
-import { pythonPackageImportsName } from './language-import-match'
+import { findPythonNamedBinding, pythonPackageImportsName } from './language-import-match'
 import type { LanguageImportMatch } from './language-import-resolvers'
 import { scanSameFileDefinitions } from './navigation-worker-client'
+import { resolvePythonStarReexport } from './python-star-reexport-resolver'
 import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
@@ -114,28 +115,36 @@ async function followModuleScopeReexport(
   params: ResolveDirectImportParams,
   followReexport: FollowReexport
 ): Promise<SymbolDefinitionTarget[]> {
+  const init = {
+    filePath: joinWorktreePath(params.worktreePath, initRelativePath),
+    relativePath: initRelativePath,
+    content: initContent
+  }
   const { importStatementsText } = await scanSameFileDefinitions(
     'python',
     initContent,
     importedName,
     1,
     1,
-    { moduleScopeImportsOnly: true }
+    { moduleScopeOnly: true }
   )
-  // Without a module-scope import list, the full-source scan could follow a function-local import.
-  if (
-    params.signal?.aborted ||
-    importStatementsText === null ||
-    !pythonPackageImportsName(importStatementsText, importedName, initRelativePath)
-  ) {
+  if (params.signal?.aborted) {
     return []
   }
-  return followReexport({
-    ...params,
-    relativePath: initRelativePath,
-    sourceText: initContent,
-    symbolName: importedName,
-    importStatementsText,
-    reexportAtCursor: null
-  })
+  const binding =
+    importStatementsText &&
+    findPythonNamedBinding(importStatementsText, importedName, initRelativePath)
+  if (!binding) {
+    return resolvePythonStarReexport(init, importedName, params, followReexport)
+  }
+  return binding === 'submodule'
+    ? []
+    : followReexport({
+        ...params,
+        relativePath: initRelativePath,
+        sourceText: initContent,
+        symbolName: importedName,
+        importStatementsText,
+        reexportAtCursor: null
+      })
 }

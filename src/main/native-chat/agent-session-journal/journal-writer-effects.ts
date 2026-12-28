@@ -2,7 +2,7 @@ import { journalLegacyFailureKey } from './database/journal-legacy-source'
 import { journalDatabasePath } from './database/journal-host-database'
 import { captureJournalLegacySourceReceipt } from './database/journal-legacy-source-capture'
 import type { JournalLegacyCustody, JournalUploadCustody } from './database/journal-legacy-custody'
-import { journalForkAttachmentHeld } from './journal-fork-stage-state'
+import { journalForkAttachmentHeld } from './forks/journal-fork-stage-state'
 import { agentSessionAttachmentStoreRoot } from '../agent-session-attachments/agent-session-attachment-references'
 import type Database from '../../sqlite/sync-database'
 import {
@@ -15,10 +15,10 @@ import type {
   RewindCheckpointEffectValues
 } from '../checkpoints/rewind-checkpoint-schema'
 import { applyRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
-import type { AgentSessionStoreRowWrites } from './journal-writer-store-row-changes'
+import type { AgentSessionStoreRowWrites } from './writing/journal-writer-store-row-changes'
 import type { AgentSessionStoreMutation } from '../../runtime/agent-session/records/agent-session-store-mutation'
 import type { AgentSessionRuntimeFacts } from '../../runtime/agent-session/records/agent-session-runtime-attribution'
-import { applyJournalWriterStoreEffect } from './journal-writer-store-effect'
+import { applyJournalWriterStoreEffect } from './writing/journal-writer-store-effect'
 import {
   claimAgentSessionAttachmentsInTransaction,
   finishUploadSweep,

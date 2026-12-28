@@ -12,8 +12,23 @@ import { trackWslChannelAskedEnd } from '../execution/wsl-channel-asked-end'
 export type WslOrcadBridgeChannelEvents = {
   proving(): boolean
   opened(): void
+  /** The guest side ended a bridge that the desktop was not closing: its distro may be stopping. */
+  dropped(): void
+  /** When a bridge last dropped (performance.now()); -Infinity if none did. */
+  lastDropAt(): number
   /** `byGuest` when the guest side ended before the desktop closed or ended its side. */
   ended(byGuest: boolean): void
+}
+
+/** The desktop's WebSocket close: a masked close frame, which the server answers by ending first. */
+function isWebSocketCloseFrame(chunk: unknown): boolean {
+  return (
+    chunk instanceof Uint8Array &&
+    chunk[0] === 0x88 &&
+    chunk[1] !== undefined &&
+    chunk[1] >= 0x80 &&
+    chunk.length === 6 + (chunk[1] & 0x7f)
+  )
 }
 
 /** Reports a bridge channel's lifetime; a close or stdin EOF from the desktop is not the guest's. */
@@ -27,14 +42,27 @@ export function observeWslOrcadBridgeChannel(
     closedLocally = true
     close()
   }
+  let closing = false
+  const write = channel._write.bind(channel)
+  channel._write = (chunk, encoding, done) => {
+    closing ||= isWebSocketCloseFrame(chunk)
+    write(chunk, encoding, done)
+  }
   // Decided when the guest's output ends: by then the desktop may already be hanging up in turn.
   const guestFirst = (): boolean => !closedLocally && !channel.writableEnded
   let byGuest: boolean | null = null
-  channel.once('end', () => {
-    byGuest ??= guestFirst()
-  })
+  const settleEnd = (): boolean => {
+    if (byGuest === null) {
+      byGuest = guestFirst()
+      if (byGuest && !closing) {
+        events.dropped()
+      }
+    }
+    return byGuest
+  }
+  channel.once('end', settleEnd)
   events.opened()
-  channel.once('exit', () => events.ended(byGuest ?? guestFirst()))
+  channel.once('exit', () => events.ended(settleEnd()))
   return channel
 }
 
@@ -68,6 +96,7 @@ export class WslOrcadBridgeActivity {
   private readonly live = new Map<string, number>()
   private readonly listeners = new Map<string, Set<ActivityListener>>()
   private readonly lastExitAt = new Map<string, number>()
+  private readonly lastDropAt = new Map<string, number>()
 
   constructor(private readonly now: () => number = () => performance.now()) {}
 
@@ -77,6 +106,8 @@ export class WslOrcadBridgeActivity {
     return {
       proving: () => this.openSockets(key) > 0,
       opened: () => this.live.set(key, (this.live.get(key) ?? 0) + 1),
+      dropped: () => this.lastDropAt.set(key, performance.now()),
+      lastDropAt: () => this.lastDropAt.get(key) ?? -Infinity,
       ended: (byGuest) => {
         const live = Math.max(0, (this.live.get(key) ?? 0) - 1)
         this.live.set(key, live)
@@ -159,7 +190,7 @@ export async function probeThenWatchWslOrcadBridges(
 
 /**
  * The connector's bridge events: the guest ending the last bridge (the filtered exit, never a
- * normal one-shot or WebSocket close) is the first sign the distro may have stopped (E9), so later
+ * normal one-shot or WebSocket close) is the first sign the distro may have stopped, so later
  * dials and reachability re-read rather than trust a cached "running".
  */
 export function wslHostBridgeEvents(

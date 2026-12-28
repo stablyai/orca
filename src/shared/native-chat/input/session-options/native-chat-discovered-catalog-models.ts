@@ -30,7 +30,8 @@ export function catalogModelsFromModelDiscovery(
   if (
     !result.success ||
     result.models.length === 0 ||
-    // Static fallback lists cannot stand in for the host's authoritative inventory.
+    // Static fallback lists cannot stand in for a host's listing.
+    result.catalogOrigin === 'spec' ||
     ((isClaude || getAgentSessionOptionCatalog(agent)?.discoveredModelsAreAuthoritative) &&
       result.catalogOrigin !== 'probe')
   ) {
@@ -43,6 +44,7 @@ export function catalogModelsFromModelDiscovery(
     ...(model.isDefault ? { isDefault: true as const } : {}),
     ...(model.contextWindowTokens ? { contextWindowTokens: model.contextWindowTokens } : {}),
     ...(model.resolvedModel ? { resolvedModel: model.resolvedModel } : {}),
+    ...(model.hidden ? { hidden: true } : {}),
     options: isClaude
       ? createClaudeCatalogOptions({
           effortLevelIds: model.thinkingLevels?.map(({ id }) => id) ?? [],

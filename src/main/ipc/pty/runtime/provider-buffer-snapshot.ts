@@ -1,5 +1,5 @@
 import type { PtyProviderBufferSnapshotOptions } from '../../../providers/pty/provider-contract'
-import { getProviderForPty } from '../provider/registry'
+import { getProviderForPty } from '../../../providers/pty/registry'
 
 export async function serializeProviderBufferFromRuntimeController(
   ptyId: string,

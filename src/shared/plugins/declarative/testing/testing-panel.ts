@@ -26,6 +26,7 @@ export { stored, type StoredValue } from './testing-persisted'
 import { createPanelActions, type Target } from './testing-panel-actions'
 import { activeTab, visibleElements } from './testing-visibility'
 import { summarizeElements } from './testing-summary'
+import { errorMessage } from '../../../errors/error-message'
 
 export type PanelIssue = { kind: 'plugin' | 'refused'; message: string; stack?: string }
 type Stored = { version: number; value: unknown }
@@ -223,7 +224,7 @@ export async function mountPanel(
     .catch((error: unknown) =>
       errors.push({
         kind: 'plugin',
-        message: error instanceof Error ? error.message : String(error),
+        message: errorMessage(error),
         ...(error instanceof Error && error.stack ? { stack: error.stack } : {})
       })
     )

@@ -29,7 +29,7 @@ export type DirectSocketFraming = {
   // Throws when the hello cannot be written.
   start: () => void
   handleInbound: (raw: unknown) => void
-  // false = not ready yet; throws when the socket write fails.
+  // False only if refused before dispatch. A socket error closes the connection.
   sendText: (plaintext: string) => boolean
   getTranscriptHashB64?: () => string | null
   getAuthKind?: () => 'token' | 'device-key'
@@ -119,7 +119,12 @@ function createLegacyFraming(args: Parameters<typeof createDirectSocketFraming>[
     if (!keyed || disposed) {
       return false
     }
-    socket.send(handshake.channel.sealText(plaintext))
+    const frame = handshake.channel.sealText(plaintext)
+    try {
+      socket.send(frame)
+    } catch {
+      events.onProtocolError(new Error('Socket write failed'))
+    }
     return true
   }
 

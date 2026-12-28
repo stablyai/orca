@@ -11,7 +11,10 @@ import {
 } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import type { AgentResumeLaunchTarget } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import {
+  clientRunsWorkspace,
+  runtimeEnvironmentIdUnlessTwin
+} from '@/lib/workspace/ownership/resolve-owner'
 import {
   createLocalRuntimeProjectLookup,
   getLocalProjectExecutionRuntimeContext,
@@ -35,14 +38,10 @@ import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
 export {
-  CODEX_WINDOWS_RESTART_KEPT_RUNNING,
   CODEX_WINDOWS_RESTART_UNAVAILABLE,
   isWindowsCodexRestartKeptRunning,
   notifyWindowsCodexRestartKeptOldAccount,
-  readWindowsCodexRestartRefusal,
-  settleKeptWindowsCodexRestartPty,
-  showWindowsCodexRestartRefusal,
-  windowsCodexRestartRefusalText
+  showWindowsCodexRestartRefusal
 } from './windows-codex-restart-refusal'
 
 export type AgentAccountRestartStartup = {
@@ -120,6 +119,9 @@ export function resolveAgentAccountRestartResumeStartup(
   if (agentType !== agent) {
     return null
   }
+  if (agent === 'claude' && entry?.executionHost === 'shared') {
+    return null
+  }
   const providerSession =
     normalizeAgentProviderSession(entry?.providerSession) ??
     normalizeAgentProviderSession(sleeping?.agent === agent ? sleeping.providerSession : undefined)
@@ -150,7 +152,13 @@ export function resolveAgentAccountRestartResumeStartup(
     agent,
     providerSession,
     cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-    ...resolveResumeLaunchRecipe(launchConfig, agent, providerSession),
+    ...resolveResumeLaunchRecipe(
+      launchConfig,
+      agent,
+      providerSession,
+      // Why null: this client's proxy and CA paths are wrong on a paired server.
+      clientRunsWorkspace(state, args.worktreeId) ? state.settings : null
+    ),
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,

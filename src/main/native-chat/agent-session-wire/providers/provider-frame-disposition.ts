@@ -1,8 +1,8 @@
 import type { CodexAppServerNotificationMethod } from '../../../codex/app-server/codex-app-server-notification-schema'
 import { CODEX_SUBAGENT_ITEM_TYPE } from '../../../codex/structured/background-work/codex-subagent-activity'
-import { isProviderRecord } from '../../../provider-process/provider-json-record'
 import { readCodexAutoReviewDenial } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
 import type { ClaudeStreamJsonFrameKind } from './claude-stream-json-frame-schema'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type ProviderFrameClassification =
   | 'timeline-substantive'
@@ -232,7 +232,7 @@ const PROVIDER_FRAME_CATALOGS: ReadonlyMap<
       }
       if (
         method === 'guardianWarning' &&
-        isProviderRecord(payload) &&
+        isPlainRecord(payload) &&
         typeof payload.message === 'string' &&
         payload.message.startsWith('Automatic approval review denied (')
       ) {
@@ -245,14 +245,14 @@ const PROVIDER_FRAME_CATALOGS: ReadonlyMap<
     'claude',
     (kind, payload) => {
       if (kind === 'message:result') {
-        const subtype = isProviderRecord(payload) ? payload.subtype : undefined
+        const subtype = isPlainRecord(payload) ? payload.subtype : undefined
         return subtype === 'success' ? 'status-chrome' : 'error-surface'
       }
       if (isUnmodeledClaudeSystemFrame(kind)) {
         return 'suppressed-benign'
       }
       if (kind === 'message:auth_status') {
-        const error = isProviderRecord(payload) ? payload.error : undefined
+        const error = isPlainRecord(payload) ? payload.error : undefined
         return typeof error === 'string' && error.trim().length > 0
           ? 'error-surface'
           : 'status-chrome'

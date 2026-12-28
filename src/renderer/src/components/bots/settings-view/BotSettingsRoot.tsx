@@ -26,8 +26,11 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotPermissionRowValue } from '../../settings/bots/BotGeneralSettings'
 import { unlistedModelLabel } from '../../../../../shared/agent-session/options/model-catalog/model-id-label'
 import { botMembersFrom, tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
-import { botLookAround, lookAroundSupported } from '../../../../../shared/bots/bot-look-around'
-import { botTidyUp } from '../../../../../shared/bots/bot-tidy-up'
+import {
+  botLookAround,
+  lookAroundSupported
+} from '../../../../../shared/bots/look-around/bot-look-around'
+import { botTidyUp } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { BotHome } from '../../settings/bots/bot-home-files'
@@ -39,25 +42,25 @@ import {
   useBotOwnSkills
 } from '../../settings/bots/use-bot-skill-projects'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
-import { BotNameInlineEdit } from '../BotNameInlineEdit'
-import { BotPictureButton } from '../BotPictureButton'
-import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../bot-connectors'
-import { botAgentLabel } from '../bot-presentation'
+import { BotNameInlineEdit } from './BotNameInlineEdit'
+import { BotPictureButton } from '../avatars/BotPictureButton'
+import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../connectors/bot-connectors'
+import { botAgentLabel } from '../core/bot-presentation'
 import {
   countValue,
   lookAroundValue,
   memoryValue,
   tidyUpValue,
   whoCanAskValue
-} from '../bot-settings-row-states'
-import { useBotTools } from '../bot-tool-checks'
-import { useDeleteBot } from '../use-delete-bot'
+} from './bot-settings-row-states'
+import { useBotTools } from '../tools/bot-tool-checks'
+import { useDeleteBot } from '../core/use-delete-bot'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotSharingGroup } from './BotSharingPage'
 import { useBotComputerName } from './BotComputerPage'
-import type { BotSettingsPage } from './bot-settings-place'
+import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'

@@ -31,7 +31,7 @@ export function bindPluginDesktopViews(
     setPluginHostRendererRequest(null)
     return
   }
-  const ownership = runtime.windowOwnership
+  const ownership = runtime.parts.window.windowOwnership
   function contents(key: string = MAIN_WINDOW_KEY, reveal = false) {
     const entry = appWindowByKey(key)
     if (!entry || entry.trust !== 'full' || isAppWindowRendererCrashed(entry)) {
@@ -47,10 +47,10 @@ export function bindPluginDesktopViews(
     if (ownership.hasNonMainOwners()) {
       if (body.kind === 'open-folder-workspace') {
         key = ownership.ownerOf(
-          runtime.resolveWorkspaceIdentity(folderWorkspaceKey(body.folderWorkspaceId))
+          runtime.parts.catalog.resolveWorkspaceIdentity(folderWorkspaceKey(body.folderWorkspaceId))
         )
       } else if (body.kind === 'open-file') {
-        const target = runtime.peekPublishedWorkspaceFileTarget({
+        const target = runtime.parts.catalog.peekPublishedWorkspaceFileTarget({
           workspaceId: body.worktreeId,
           relativePath: body.relativePath
         })
@@ -60,7 +60,7 @@ export function bindPluginDesktopViews(
         const { worktree, executionHostId } = target
         const path = worktree.path.includes('\\') && !worktree.path.includes('/') ? win32 : posix
         const filePath = path.join(worktree.path, ...body.relativePath.split(/[\\/]/))
-        const ws = runtime.resolveWorkspaceIdentity(worktree.id, executionHostId)
+        const ws = runtime.parts.catalog.resolveWorkspaceIdentity(worktree.id, executionHostId)
         key = ownership.groups.ownerOfFile(ws, { filePath })
       }
     }
@@ -82,7 +82,7 @@ export function bindPluginDesktopViews(
         if (!ownership.hasNonMainOwners()) {
           return contents()
         }
-        const target = runtime.peekPublishedWorkspaceFileTarget({
+        const target = runtime.parts.catalog.peekPublishedWorkspaceFileTarget({
           absolutePath: filePath,
           executionHostId: 'local',
           alias
@@ -93,7 +93,10 @@ export function bindPluginDesktopViews(
         if (target === undefined) {
           throw new Error('Orca cannot resolve the workspace for this file.')
         }
-        const ws = runtime.resolveWorkspaceIdentity(target.worktree.id, target.executionHostId)
+        const ws = runtime.parts.catalog.resolveWorkspaceIdentity(
+          target.worktree.id,
+          target.executionHostId
+        )
         const path =
           alias && relativePathInsideRoot(target.worktree.path, filePath) === null
             ? alias

@@ -16,6 +16,7 @@ export const GOOGLE_READ_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       AS_OWNER,
       'The query is Gmail’s own search syntax, passed through: from:sam is:unread newer_than:2d subject:"Q3 plan" has:attachment.',
+      'Gmail leaves out Spam and Trash; add in:anywhere to search them too (in:spam or in:trash for one).',
       'Lists 20 threads (--limit up to 50) with sender, subject, date and a snippet; the last line gives the next page.',
       CONTENT
     ],
@@ -34,8 +35,9 @@ export const GOOGLE_READ_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       AS_OWNER,
       "A Gmail link with /u/N/ (the browser's account slot) needs --account when more than one Google account is connected.",
+      'A draft is marked as one, with the gmail:draft:… ref that `orca gmail draft --draft` revises.',
       'A long thread comes in pages of about 16,000 characters; the last line gives the --offset for the next.',
-      'Each message lists its attachments as gmail:att:… refs; --download saves one (up to 2.9 MB) to --out, or under its own name here (numbered when taken); open the path it prints.',
+      'Each message lists its attachments as gmail:att:… refs; --download saves one (up to 25 MB) to --out, or under its own name here (numbered when taken); open the path it prints.',
       CONTENT
     ],
     examples: [
@@ -77,6 +79,7 @@ export const GOOGLE_READ_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['contacts', 'find'],
     summary: 'Look a person’s email up by name',
+    rootHelp: { section: 'Bots', order: 2 },
     usage: 'orca contacts find <name> [--account <email>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'query', 'account'],
     positionalArgs: ['query'],

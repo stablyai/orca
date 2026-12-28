@@ -67,6 +67,7 @@ type MobileSessionTabFields =
       language?: string
       diffSource?: 'staged' | 'unstaged' | 'branch' | 'commit'
       oldPath?: string
+      stagedInSubmodule?: boolean
       isDirty?: boolean
       isActive?: boolean
     }
@@ -121,15 +122,18 @@ export function mobileSessionTabsEqual(
 export function mobileFileTabsReadSameDocument(
   a: Pick<
     Extract<MobileSessionTabLike, { type: 'file' }>,
-    'relativePath' | 'diffSource' | 'oldPath'
+    'relativePath' | 'diffSource' | 'oldPath' | 'stagedInSubmodule'
   >,
   b: Pick<
     Extract<MobileSessionTabLike, { type: 'file' }>,
-    'relativePath' | 'diffSource' | 'oldPath'
+    'relativePath' | 'diffSource' | 'oldPath' | 'stagedInSubmodule'
   >
 ): boolean {
   return (
-    a.relativePath === b.relativePath && a.diffSource === b.diffSource && a.oldPath === b.oldPath
+    a.relativePath === b.relativePath &&
+    a.diffSource === b.diffSource &&
+    a.oldPath === b.oldPath &&
+    a.stagedInSubmodule === b.stagedInSubmodule
   )
 }
 

@@ -1,3 +1,4 @@
+import type { AgentSessionRevealReply } from '../../../../../shared/rpc-contract/structured-agent-session/agent-session-rpc-results'
 import {
   structuredSessionOpenFailure,
   type StructuredSessionOpenFailure,
@@ -24,6 +25,14 @@ import {
   captureWebSessionCloseIntentSequence,
   clearWebSessionCloseIntentsForSession
 } from '@/runtime/web-session-tabs-sync/closing/web-session-close-intent'
+import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
+import { structuredAgentSessionFocusOwner } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import {
+  afterLayoutFrame,
+  layoutFramePositionKey
+} from '@/runtime/workspace-layout/frames/layout-frame-position'
+import { framesDrawWorkspace } from '@/runtime/workspace-layout/frames/workspace-layout-frame-drawn-workspaces'
+import { frameDrawnServerWorkspaceIds } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 
 export const STRUCTURED_SESSION_RESTORE_TIMEOUT_MS = 5_000
 
@@ -108,7 +117,7 @@ export async function revealStructuredSession(target: {
   }
   let result: AgentSessionRevealReply | undefined
   try {
-    const request = callRuntimeRpc<AgentSessionRevealReply>(
+    const request = callRuntimeRpc(
       host,
       'agentSession.reveal',
       // A shared agent's host moves only the asking window, never its owner's.
@@ -136,13 +145,12 @@ export async function revealStructuredSession(target: {
       worktreeId: result.workspaceId,
       agent: result.agent
     }
-    if (host.kind === 'environment') {
-      clearWebSessionCloseIntentsForSession(
-        { environmentId: host.environmentId },
-        opened,
-        closeIntentCutoff
-      )
-    }
+    clearWebSessionCloseIntentsForSession(
+      structuredAgentSessionFocusOwner(host),
+      opened,
+      closeIntentCutoff
+    )
+    await waitForRevealedTabFrame(host, opened.worktreeId, result.frameSeq, target.signal)
     return opened
   }
   // Distinguish a missing record from an existing record the host cannot open; only the first means gone.
@@ -156,9 +164,26 @@ export async function revealStructuredSession(target: {
       : 'host-cannot-open'
 }
 
-type AgentSessionRevealReply =
-  | { ok: true; sessionId: string; workspaceId: string; agent: string }
-  | { ok: false; refusal: { code?: string; message?: string; details?: unknown } }
+/** Where the host's layout frames draw the workspace in this window, only the reply's frame can add the tab. */
+async function waitForRevealedTabFrame(
+  host: RuntimeClientTarget,
+  worktreeId: string,
+  frameSeq: number | undefined,
+  signal: AbortSignal | undefined
+): Promise<void> {
+  const drawnByFrames =
+    host.kind === 'environment'
+      ? frameDrawnServerWorkspaceIds(host.environmentId)?.has(worktreeId)
+      : framesDrawWorkspace(useAppStore.getState())(worktreeId)
+  if (!drawnByFrames) {
+    return
+  }
+  const drawn = new Promise<void>((resolve) =>
+    afterLayoutFrame(frameSeq, resolve, layoutFramePositionKey(host))
+  )
+  // The reveal itself succeeded: a stalled stream leaves the verdict to the tab lookup.
+  await withStructuredSessionRestoreTimeout(drawn, { signal }).catch(() => undefined)
+}
 
 /** Materializes the chat's tab from the paired server's own list, within the restore deadline. */
 export async function refreshPairedStructuredSessionTab(
@@ -184,6 +209,13 @@ export async function refreshPairedStructuredSessionTab(
         })
     ),
     { onTimeout: () => timeout.abort() }
+  )
+}
+
+/** Reapplies the current version too: an earlier read may have dropped the chat for a close since undone. */
+export async function refreshLocalStructuredSessionTab(worktreeId: string): Promise<void> {
+  await withStructuredSessionRestoreTimeout(
+    refreshLocalStructuredSessionWorktreeTabs(worktreeId, { reacceptCurrentVersion: true })
   )
 }
 

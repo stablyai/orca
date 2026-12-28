@@ -10,6 +10,7 @@ import {
   ConnectorBotSlackPostAsResponse,
   ConnectorBotSlackStateResponse,
   ConnectorBotSlackViaOrcaResponse,
+  type SlackAdminRequest,
   ConnectorSlackGrantResponse,
   BOT_SLACK_SIGN_IN_OFF,
   type BotSlackResult,
@@ -27,6 +28,8 @@ import {
   ConnectorGitHubUsersResponse
 } from '../../shared/connector-bot-github-contract'
 import { discordCloudAnswer, discordCloudClient } from './connector-discord-cloud-client'
+import { connectStartFields, type ConnectStartOptions } from './connector-connect-start'
+import { teamsAnswer, teamsCloudClient } from './connector-teams-cloud-client'
 import {
   ConnectorAccessRequest,
   ConnectorAccessRequestList,
@@ -68,7 +71,8 @@ const SOURCE_ANSWERS: Record<
   linear: linearAnswer,
   github: gitHubAnswer,
   slack: offAnswer(BOT_SLACK_SIGN_IN_OFF),
-  discord: discordCloudAnswer
+  discord: discordCloudAnswer,
+  teams: teamsAnswer
 }
 
 function sourceAnswer(
@@ -110,17 +114,17 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           { method: 'DELETE' }
         )
       ),
-    /** Creates or resumes the bot's app; the link installs it. `viaOrca`: Orca may add it instead. */
+    /** Creates or resumes the bot's app; the link installs it. `orca`: Orca may add it instead. */
     setUpSlackApp: async (
       botId: string,
       teamId: string,
-      viaOrca = false,
+      orca?: { viaOrca: true; adminRequest?: SlackAdminRequest },
       beforeSend?: ConnectorCallOptions['beforeSend']
     ) =>
       answer(
         await cloud.call(
           `${botSlack(botId)}/apps`,
-          { v: 1, teamId, ...(viaOrca ? { viaOrca } : {}) },
+          { v: 1, teamId, ...orca },
           ConnectorBotSlackViaOrcaResponse,
           { timeoutMs: APP_SETUP_TIMEOUT_MS, beforeSend }
         )
@@ -223,9 +227,7 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
     /** Starts the one-trip sign-in; it returns to `loopback` or, without one, to orca://<source>/link. */
     startConnect: async (
       source: ConnectorConnectSource,
-      options: {
-        loopback: { port: number; nonce: string } | null
-        switchAccount: boolean
+      options: ConnectStartOptions & {
         loginKey?: string
         addAccess?: { workspace?: string }
       }
@@ -235,11 +237,7 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           `${CONNECTOR_PATHS[source]}/connect`,
           // The contract's own check: a loopback whole or not at all, switchAccount only when set.
           ConnectorConnectStartRequestSchema.parse({
-            v: 1,
-            ...(options.loopback
-              ? { loopbackPort: options.loopback.port, loopbackNonce: options.loopback.nonce }
-              : {}),
-            ...(options.switchAccount ? { switchAccount: true } : {}),
+            ...connectStartFields(options),
             ...(options.loginKey ? { loginKey: options.loginKey } : {}),
             ...(options.addAccess ? { addAccess: options.addAccess } : {})
           }),
@@ -316,7 +314,8 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           { method: 'PUT' }
         )
       ),
-    ...discordCloudClient(cloud)
+    ...discordCloudClient(cloud),
+    ...teamsCloudClient(cloud)
   }
 }
 

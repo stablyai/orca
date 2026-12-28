@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import type SyncDatabase from '../../../sqlite/sync-database'
-import { openCodeTranscriptPageLimit } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-transcript-page-limit'
+import { openCodeTranscriptPageLimit } from '#shared/agent-session/lifecycle/provider-handles/opencode-transcript-page-limit'
 import { columnExists, tableExists } from '../../../opencode-usage/schema-helpers'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import {
   opencodeMessages,
@@ -13,7 +13,7 @@ import {
   readOpenCode2SessionPartSignal,
   withOpenCode2SessionParts
 } from './opencode2-session-parts'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
 import type {
   OpenCodeTranscriptPage,
   OpenCodeTranscriptSignal,
@@ -150,11 +150,14 @@ function messageItems(
           })
           .join('\n')
       : undefined
+    const errorMessage = extractString(asRecord(state?.error)?.message)
+    // The shared block builder shows any string output over the error, even an empty one.
+    const failure = errorMessage ? { error: errorMessage, output: output || undefined } : { output }
     return [
       {
         message_id: messageId,
         time_updated: updatedAt,
-        data: JSON.stringify({ ...item, tool: item.name, state: { ...state, output } })
+        data: JSON.stringify({ ...item, tool: item.name, state: { ...state, ...failure } })
       }
     ]
   })

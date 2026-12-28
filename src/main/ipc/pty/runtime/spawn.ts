@@ -5,15 +5,18 @@ import { prepareRuntimePtySpawn } from './spawn-preflight'
 import { applyAgentLaunchPluginHook } from '../spawn/spawn-agent-launch-plugin-hook'
 import { buildRuntimePtySpawnOptions } from './spawn-options'
 import { commitRuntimePtySpawn } from './spawn-commit'
-import { createRuntimePtySpawnState, type RuntimePtySpawnArgs } from './spawn-state'
+import {
+  createRuntimePtySpawnState,
+  takeRuntimeWindowsFallbackSpawn,
+  type RuntimePtySpawnArgs
+} from './spawn-state'
 import {
   rememberWindowsFallbackLockProvenPty,
   type RuntimeCodexRestartEntry,
-  takeRuntimeCodexAccountRestart,
-  takeRuntimeWindowsFallbackSpawn
-} from '../host-env/codex-restart-runtime'
-import { ptySpawnPaneFromIds } from '../host-env/spawn-pane-env'
-import { keepsAbsentBindingForSwap } from '../ipc/spawn-absent-binding-swap'
+  takeRuntimeCodexAccountRestart
+} from '../../../pty/host-env/codex-restart-runtime'
+import { ptySpawnPaneFromIds } from '../../../pty/host-env/spawn-pane-env'
+import { keepsAbsentBindingForSwap } from '../spawn/spawn-absent-binding-swap'
 import {
   commitRuntimeSpawnHiddenDelivery,
   markRuntimeSpawnHiddenBeforeSpawn,

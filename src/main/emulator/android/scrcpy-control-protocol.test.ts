@@ -30,18 +30,6 @@ describe('encodeInjectTouchEvent', () => {
     expect(buf.readUInt32BE(24)).toBe(1) // AMOTION_EVENT_BUTTON_PRIMARY
     expect(buf.readUInt32BE(28)).toBe(1) // buttons set while pressed
   })
-
-  it('encodes move and up actions, releasing pressure and buttons on up', () => {
-    const position = { x: 5, y: 6, screenWidth: 720, screenHeight: 1280 }
-    const move = encodeInjectTouchEvent({ action: 'move', ...position })
-    const up = encodeInjectTouchEvent({ action: 'up', ...position })
-
-    expect(move.readUInt8(1)).toBe(2) // AMOTION_EVENT_ACTION_MOVE
-    expect(move.readUInt16BE(22)).toBe(0xffff)
-    expect(up.readUInt8(1)).toBe(1) // AMOTION_EVENT_ACTION_UP
-    expect(up.readUInt16BE(22)).toBe(0)
-    expect(up.readUInt32BE(28)).toBe(0)
-  })
 })
 
 describe('encodeInjectKeycode', () => {

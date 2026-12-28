@@ -5,7 +5,6 @@ import {
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 import type { ConflictResolution } from '../../../../../shared/source-control/listing/source-control-entry-actions'
 import type {
-  BulkDiscardReply,
   BulkDiscardResult,
   DiscardStagedResult
 } from '../../../../../shared/source-control/listing/source-control-discard-all-sequence'
@@ -172,7 +171,7 @@ export async function discardStagedRuntimeGitPaths(
           filePaths: [],
           stagedPaths
         })
-      : await callRuntimeRpc<BulkDiscardReply>(
+      : await callRuntimeRpc(
           target,
           'git.bulkDiscard',
           { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePaths: [], stagedPaths },
@@ -201,7 +200,7 @@ export async function bulkDiscardRuntimeGitPaths(
           filePaths,
           connectionId: context.connectionId
         })
-      : await callRuntimeRpc<BulkDiscardReply>(
+      : await callRuntimeRpc(
           target,
           'git.bulkDiscard',
           { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePaths },
@@ -245,7 +244,7 @@ export async function getRuntimeGitRemoteFileUrl(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc<string | null>(
+  return callRuntimeRpc(
     target,
     'git.remoteFileUrl',
     {
@@ -272,7 +271,7 @@ export async function getRuntimeGitRemoteCommitUrl(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc<string | null>(
+  return callRuntimeRpc(
     target,
     'git.remoteCommitUrl',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), sha: args.sha, wakeWslDistro: true },

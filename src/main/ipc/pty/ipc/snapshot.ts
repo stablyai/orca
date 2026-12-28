@@ -1,7 +1,7 @@
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyMainBufferSnapshot } from '../../../../shared/terminal/replay/pty-main-buffer-snapshot'
-import { tryGetProviderForPty } from '../provider/registry'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { providerSnapshotRequiredPtys } from '../delivery/visibility-state'
 import type { PtyPendingDataDrainQueue } from '../delivery/pty-pending-data-drain-queue'
 import {
@@ -36,7 +36,7 @@ export function installPtySnapshotIpcHandlers(deps: {
       }
       const scrollbackRows = normalizeSnapshotScrollbackRows(args.opts?.scrollbackRows)
       try {
-        const runtimeSeqBeforeSnapshot = runtime.getPtyOutputSequence(args.id)
+        const runtimeSeqBeforeSnapshot = runtime.parts.output.getPtyOutputSequence(args.id)
         const providerSnapshotRequired = providerSnapshotRequiredPtys.has(args.id)
         const providerSnapshot = providerSnapshotRequired
           ? await tryGetProviderForPty(args.id)?.getBufferSnapshot?.(args.id, {
@@ -49,14 +49,17 @@ export function installPtySnapshotIpcHandlers(deps: {
         }
         const image =
           providerSnapshot ??
-          (await runtime.serializeHiddenOutputRecoveryBuffer(args.id, {
+          (await runtime.parts.screens.serializeHiddenOutputRecoveryBuffer(args.id, {
             scrollbackRows
           }))
         if (!image) {
           return null
         }
         // Images drop OSC palette mutations whatever their source; main's model also tracks theme pushes (#58726).
-        const colorState = runtime.readHeadlessTerminalColorState(args.id, runtimeSeqBeforeSnapshot)
+        const colorState = runtime.parts.screens.readHeadlessTerminalColorState(
+          args.id,
+          runtimeSeqBeforeSnapshot
+        )
         const snapshot = colorState ? { ...image, colorState } : image
         if (typeof snapshot.seq !== 'number') {
           return snapshot
@@ -82,12 +85,25 @@ export function installPtySnapshotIpcHandlers(deps: {
     }
   )
 
-  // Restore title only; replay must not repeat historical attention effects (terminal-side-effect-authority.md).
+  ipcMain.handle(
+    'pty:getPlaceholderImages',
+    (_event, args: { id?: unknown; imageIds?: unknown }): string[] => {
+      if (!runtime || typeof args?.id !== 'string' || !Array.isArray(args.imageIds)) {
+        return []
+      }
+      return runtime.parts.screens.readPlaceholderImageCommands(
+        args.id,
+        new Set(args.imageIds.filter((imageId) => Number.isInteger(imageId)))
+      )
+    }
+  )
+
+  // Restore title only; replay must not repeat historical attention effects.
   ipcMain.handle('pty:sideEffectSnapshot', (_event, args: { id: string }) => {
     if (!runtime || typeof args?.id !== 'string' || args.id.length === 0) {
       return null
     }
-    return runtime.getTerminalSideEffectSnapshot(args.id)
+    return runtime.parts.output.getTerminalSideEffectSnapshot(args.id)
   })
 
   installPowerSignalBreadcrumbs()

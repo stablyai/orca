@@ -178,22 +178,6 @@ export function sameOrcadMigrationBlob(
   )
 }
 
-/** The channel plus each kind's capability; empty when nothing is sent. */
-export function requiredMigrationBlobCapabilities(
-  descriptors: readonly Pick<OrcadMigrationBlobDescriptor, 'blobKind'>[]
-): string[] {
-  if (descriptors.length === 0) {
-    return []
-  }
-  const kinds = new Set(descriptors.map((entry) => entry.blobKind))
-  return [
-    ORCAD_MIGRATION_BLOB_CHANNEL_RUNTIME_CAPABILITY,
-    ...ORCAD_MIGRATION_BLOB_KINDS.filter((kind) => kinds.has(kind)).map(
-      (kind) => ORCAD_MIGRATION_BLOB_KIND_CONTRACTS[kind].capability
-    )
-  ]
-}
-
 /** The first kind the destination cannot install, so the refusal names what would be lost. */
 export function findUnsupportedMigrationBlobKind(
   descriptors: readonly Pick<OrcadMigrationBlobDescriptor, 'blobKind'>[],

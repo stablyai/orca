@@ -30,6 +30,12 @@ type SimctlDeviceList = {
 }
 
 const UDID_RE = /^[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}$/i
+
+/** simctl prints UDIDs in uppercase; device names pass through unchanged. */
+export function normalizeSimulatorUdid(value: string): string {
+  return UDID_RE.test(value) ? value.toUpperCase() : value
+}
+
 function parseSimctlDevices(stdout: string): SimulatorDevice[] {
   const data = JSON.parse(stdout || '{}') as SimctlDeviceList
   const devices: SimulatorDevice[] = []
@@ -52,7 +58,10 @@ function parseSimctlDevices(stdout: string): SimulatorDevice[] {
   return devices
 }
 
-function mapSimctlError(error: ExecFileException, stderr?: string | Buffer): EmulatorError {
+export function mapSimctlError(
+  error: Pick<ExecFileException, 'message' | 'code'>,
+  stderr?: string | Buffer
+): EmulatorError {
   const raw = `${error.message}\n${stderr?.toString() ?? ''}`
   const lower = raw.toLowerCase()
   if (
@@ -132,7 +141,7 @@ export async function resolveSimulatorUdid(
   serveSimExecutable: ServeSimExecutable
 ): Promise<string> {
   if (UDID_RE.test(deviceOrName)) {
-    return deviceOrName
+    return normalizeSimulatorUdid(deviceOrName)
   }
   try {
     const devices = await listSimulatorDevices()

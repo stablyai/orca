@@ -175,7 +175,3 @@ export function mobileReviewScopeLabel(item: MobileDiffReviewQueueItem, t: Trans
     ? t('session.diffReviewScreenModel.staged', 'Staged')
     : t('session.diffReviewScreenModel.unstaged', 'Unstaged')
 }
-
-export function mobileReviewCountLabel(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`
-}

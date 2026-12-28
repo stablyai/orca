@@ -210,7 +210,7 @@ export class ElectronServeBrowserProcess {
       typeof original.worktree === 'string'
         ? (await host.resolveBrowserWorkspace(original.worktree)).id
         : undefined
-    const params = buildSidecarRequestParams(original)
+    const params = buildSidecarRequestParams(method, original)
     const requestedPageId = typeof original.page === 'string' ? original.page : undefined
     const requestedIndex = typeof original.index === 'number' ? original.index : undefined
     let rpcMethod = electronSidecarRuntimeMethodName(method)
@@ -287,6 +287,10 @@ export class ElectronServeBrowserProcess {
       })
     }
     const result = await send()
+    // The sidecar's session registry notifies its own process, not desktops paired with orcad.
+    if (method === 'browserProfileSetDefault' && this.metadata === metadata) {
+      host.notifyBrowserDefaultProfileSet?.()
+    }
     if (method === 'browserTabList') {
       return reconcileSidecarTabList(host, this.tabs, result, worktreeId, this.canStream(), (p) =>
         this.retirePage(host, p)

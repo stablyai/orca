@@ -144,7 +144,7 @@ export async function applyWorkspaceCleanupRules({
   }
   window.addEventListener('pagehide', close, { once: true })
   const result = await withTimeout<WorkspaceCleanupApplyResult | null>(
-    callRuntimeRpc<WorkspaceCleanupApplyResult>({ kind: 'local' }, 'workspaceCleanup.applyRules', {
+    callRuntimeRpc({ kind: 'local' }, 'workspaceCleanup.applyRules', {
       rules,
       expectedRules,
       worktreeIds,

@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   ClaudeAgentViewIdentity as Identity,
   type RegisteredClaudeAgentView
@@ -9,7 +9,7 @@ import {
   ClaudeAgentViewObservation,
   type ClaudeAgentViewResult,
   type ClaudeAgentViewSnapshot
-} from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+} from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
 export const ClaudeAgentViewMessage = lazyZodSchema(() =>
   z.discriminatedUnion('action', [
