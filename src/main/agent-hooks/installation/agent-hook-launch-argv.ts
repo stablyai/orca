@@ -8,7 +8,10 @@ import {
   tokenizeStartupCommand,
   type AgentStartupShell
 } from '#shared/agent-launch/startup/tui-agent-startup-shell'
-import { scanInterpreterArgv } from '#shared/agent-status/process/agent-command-line-entrypoint'
+import {
+  PYTHON_PROCESS_RE,
+  scanInterpreterArgv
+} from '#shared/agent-status/process/agent-command-line-entrypoint'
 import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
 import { envProgramIndex } from '#shared/shell/command-resolution/env-program-index'
 import { getCommandTokenPathBasename } from '#shared/shell/command-resolution/command-token-scanner'
@@ -128,6 +131,37 @@ function afterRunnerOptions(tokens: readonly string[], index: number): number {
   return index
 }
 
+// A process name can identify a script even when its interpreter only checks it or reads stdin.
+function skipsAgentScript(interpreter: string, options: string[]): boolean {
+  return options.some((option, i) => {
+    if (interpreter === 'pwsh' || interpreter === 'powershell') {
+      return (
+        /^--?(?:h|help|\?|v|version)$/i.test(option) &&
+        !(interpreter === 'powershell' && /^\d/.test(options[i + 1] ?? ''))
+      )
+    }
+    if (option === '--version' || option === '--help' || option.startsWith('--help-')) {
+      return true
+    }
+    if (interpreter === 'node') {
+      return ['-v', '-h', '--test', '--prof-process', '--v8-options', '--completion-bash'].includes(
+        option
+      )
+    }
+    if (PYTHON_PROCESS_RE.test(interpreter)) {
+      return /^-[^-cmWX]*[hV?]/.test(option)
+    }
+    if (interpreter === 'fish') {
+      return option === '--no-execute' || /^-[^-cCpdfDo]*[nhv]/.test(option)
+    }
+    return (
+      /^-[a-zA-Z]*[ns]/.test(option) ||
+      option === '--noexec' ||
+      (option === 'noexec' && /^-[a-zA-Z]*o$/.test(options[i - 1]))
+    )
+  })
+}
+
 function agentInvocationTokens(tokens: string[], index = envProgramIndex(tokens)): string[] {
   const name = executableName(tokens[index] ?? '')
   const directRunner = name === 'npx' || name === 'bunx'
@@ -162,11 +196,19 @@ function agentInvocationTokens(tokens: string[], index = envProgramIndex(tokens)
     }
   }
   const program = tokens.slice(index)
-  const entry = scanInterpreterArgv(program, executableName(program[0] ?? ''))
+  const interpreter = executableName(program[0] ?? '')
+  const entry = scanInterpreterArgv(program, interpreter)
   if (entry && 'inlineSourceIndex' in entry) {
     return []
   }
-  if (entry && 'index' in entry) {
+  // A configured Node or Python command can name a bare file that process detection skips.
+  if (entry || interpreter === 'node' || PYTHON_PROCESS_RE.test(interpreter)) {
+    const end = entry?.index ?? program.findIndex((word, i) => i > 0 && !word.startsWith('-'))
+    if (skipsAgentScript(interpreter, program.slice(1, end < 0 ? undefined : end))) {
+      return []
+    }
+  }
+  if (entry) {
     program[entry.index] = entry.token.replace(/\.(?:[mc]?js|pyw?)$/i, '')
     return program.slice(entry.index)
   }

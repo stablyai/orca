@@ -9,6 +9,7 @@ it('identifies interactive split commands without a launch plan and preserves a 
   expect(parse('omp --model demo')?.agent).toBe('omp')
   expect(parse('exec codex')?.agent).toBe('codex')
   expect(parse('command -- claude --model opus')?.agent).toBe('claude')
+  expect(parse('bash -e ./codex -n')?.agent).toBe('codex')
   expect(parse('exec env -u CODEX_HOME LANG=C codex')).toEqual({ agent: 'codex', codexHome: null })
   expect(parse("CODEX_HOME='/home/Work' codex fork session")).toEqual({
     agent: 'codex',
@@ -17,6 +18,9 @@ it('identifies interactive split commands without a launch plan and preserves a 
   for (const command of [
     'echo codex',
     'command -v codex',
+    'bash -en ./codex',
+    'sh -o noexec ./claude',
+    'node -v ./node_modules/@openai/codex/bin/codex.js',
     'exec env LANG=C codex exec task',
     'env "" codex',
     'env -C "" codex',
