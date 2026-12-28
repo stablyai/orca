@@ -17,6 +17,16 @@ P
 for b in main pr; do python3 -I -c "import plistlib,sys,json;d=plistlib.load(open(sys.argv[1],'rb'));[d.pop(k,0) for k in ('CFBundleVersion','CFBundleShortVersionString')];print(json.dumps(d,sort_keys=True,default=str))" "$b/Orca.app/Contents/Info.plist" > "$b.plist"; done
 cmp main.plist pr.plist && say "Info.plist same apart from version" || diff <(tr ',' '\n' < main.plist) <(tr ',' '\n' < pr.plist) | tee -a "$R"
 
+for a in arm64 x64; do T=$LAB/pr/Orca.app/Contents/Resources/orcad-template/targets/darwin-$a/bin/orca-process-query
+  [ "$(shasum -a 256 "$T" | cut -d' ' -f1)" = "$(cat "$T.sha256")" ] && say "checksum file names the signed helper: $a" || say "CHECKSUM FILE WRONG: $a"; done
+if [ -d "$LAB/readers" ]; then # The shared reader code inside the signed Mac app: main against the PR.
+  bash "$H/broken.sh" "$LAB/broken"
+  for side in before final; do [ $side = before ] && A=$LAB/main/Orca.app || A=$LAB/pr/Orca.app
+    d=$LAB/app-reader-$side; mkdir -p "$d/node_modules"; ln -s "$A/Contents/Resources/app.asar.unpacked/node_modules/node-pty" "$d/node_modules/node-pty"; ls "$d/node_modules/node-pty" >/dev/null || say "NO node-pty in $side"; cp "$LAB/readers/$side.cjs" "$d/r.cjs"
+    for c in ok stalls exits killed hangs garbage crashes; do if [ $c = ok ]; then unset ORCA_DARWIN_PROCESS_QUERY_BIN SHORT; else export ORCA_DARWIN_PROCESS_QUERY_BIN=$LAB/broken/$c SHORT=1; fi
+      SIDE=$side RT=app ELECTRON_RUN_AS_NODE=1 "$A/Contents/MacOS/Orca" "$d/r.cjs" $c 2>&1 | tail -2 >> "$R"; done; unset ORCA_DARWIN_PROCESS_QUERY_BIN SHORT
+  done
+fi
 sudo launchctl enable system/com.openssh.sshd; sudo launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>&1 || true; sudo systemsetup -setremotelogin on 2>&1 | head -2 || true
 [ -f key ] || ssh-keygen -q -t ed25519 -N '' -f "$LAB/key"
 sudo mkdir -p /usr/local/lab; sudo cp "$(command -v node)" /usr/local/lab/node; sudo cp "$H/host.mjs" "$LAB/params.cjs" /usr/local/lab/; sudo chmod -R a+rX /usr/local/lab
@@ -52,7 +62,7 @@ for b in main pr; do
   fi
   sudo log show --start "$since" --style compact --predicate 'subsystem == "com.apple.TCC"' > "tcc-$b.txt" 2>/dev/null
   say "$b privacy log: $(wc -l < "tcc-$b.txt") lines, prompts: $(grep -ciE 'PROMPTING' "tcc-$b.txt"), naming the helper: $(grep -c 'orca-process-query' "tcc-$b.txt")"
-  grep -iE 'PROMPTING' "tcc-$b.txt" | grep -oE 'service=[A-Za-z]+|kTCCService[A-Za-z]+' | sort | uniq -c | tee -a "$R"
+  say "$b asked the user: $(grep -c AUTHREQ_PROMPTING "tcc-$b.txt") $(grep AUTHREQ_PROMPTING "tcc-$b.txt" | grep -oE 'kTCCService[A-Za-z]+' | sort | uniq -c | tr '\n' ' ')"; say "$b services asked about: $(grep -oE 'kTCCService[A-Za-z]+' "tcc-$b.txt" | sort -u | tr '\n' ' ')"
   kill -9 "$P"; sudo pkill -9 -u "lab$b"; sleep 3
 done
 say SIGNED_DONE

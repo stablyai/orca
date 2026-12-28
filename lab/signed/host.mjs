@@ -60,7 +60,9 @@ mkdirSync(`${H}/proj`, { recursive: true })
 await rpc('settings.update', { nativeChatResumeWorkOnRestart: true })
 await rpc('repo.add', { path: `${H}/proj`, kind: 'folder' })
 const wt = (await rpc('worktree.list', {})).worktrees[0].id
-const turns = () => (existsSync(`${H}/kiro.log`) ? readFileSync(`${H}/kiro.log`, 'utf8').split('TURN complete').length - 1 : 0)
+const turns = () => count('TURN complete') - had.complete
+const count = (what) => (existsSync(`${H}/kiro.log`) ? readFileSync(`${H}/kiro.log`, 'utf8').split(what).length - 1 : 0)
+const had = { begin: count('TURN begin'), complete: count('TURN complete') }
 const t0 = Date.now()
 out.made = []
 for (let i = 0; i < 5; i++) {
@@ -76,7 +78,7 @@ for (let i = 0; i < 5; i++) {
   )
   out.made.push(made.ok ?? made)
 }
-const started = () => (existsSync(`${H}/kiro.log`) ? readFileSync(`${H}/kiro.log`, 'utf8').split('TURN begin').length - 1 : 0)
+const started = () => count('TURN begin') - had.begin
 while (started() < 5 && Date.now() - t0 < 90000) {
   await sleep(50)
 }
