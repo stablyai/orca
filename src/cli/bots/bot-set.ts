@@ -73,7 +73,7 @@ async function readSharedFallback(
   client: HandlerContext['client']
 ): Promise<SharedFallbackAgentsSettings | null> {
   try {
-    const response = await client.call<{ settings?: SharedFallbackAgentsSettings }>('settings.get')
+    const response = await client.call<RpcResultByMethod['settings.get']>('settings.get')
     const settings = response.result?.settings
     return Array.isArray(settings?.sharedFallbackAgents) ? settings : null
   } catch {
