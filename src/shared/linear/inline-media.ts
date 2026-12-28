@@ -1,3 +1,5 @@
+import { replaceInlineLinks } from '../markdown/markdown-inline-links'
+
 export type LinearInlineMediaSource = 'description' | 'comment' | 'child-description'
 
 export type LinearInlineMedia = {
@@ -9,7 +11,8 @@ export type LinearInlineMedia = {
   linearUpload: boolean
 }
 
-const MARKDOWN_IMAGE_PATTERN = /!\[([^\]]*)\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+["'][^"']*["'])?\s*\)/g
+const MARKDOWN_IMAGE_WITH_TITLE_PATTERN =
+  /!\[([^\]]*)\]\(\s*(<[^>]+>|[^()\s]+)(?:\s+["'][^"']*["'])\s*\)/g
 const HTML_MEDIA_SRC_PATTERN = /<(?:img|video|audio|source)\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi
 const LINEAR_UPLOAD_HOST = 'uploads.linear.app'
 
@@ -24,8 +27,26 @@ export function extractLinearInlineMedia(
   const media: LinearInlineMedia[] = []
   const seen = new Set<string>()
 
-  for (const match of markdown.matchAll(MARKDOWN_IMAGE_PATTERN)) {
-    addMedia(media, seen, normalizeMarkdownUrl(match[2] ?? ''), source, sourceId, match[1] ?? null)
+  replaceInlineLinks(
+    markdown,
+    (label, url, _rawUrl, isImage) => {
+      if (isImage) {
+        addMedia(media, seen, url, source, sourceId, label)
+      }
+      return ''
+    },
+    { includeImages: true }
+  )
+  for (const match of markdown.matchAll(MARKDOWN_IMAGE_WITH_TITLE_PATTERN)) {
+    const rawUrl = match[2] ?? ''
+    addMedia(
+      media,
+      seen,
+      rawUrl.startsWith('<') && rawUrl.endsWith('>') ? rawUrl.slice(1, -1) : rawUrl,
+      source,
+      sourceId,
+      match[1] ?? null
+    )
   }
   for (const match of markdown.matchAll(HTML_MEDIA_SRC_PATTERN)) {
     addMedia(media, seen, match[1] ?? '', source, sourceId, null)
@@ -55,14 +76,6 @@ function addMedia(
     fileName: fileNameFromUrl(url),
     linearUpload: isLinearUploadUrl(url)
   })
-}
-
-function normalizeMarkdownUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim()
-  if (trimmed.startsWith('<') && trimmed.endsWith('>')) {
-    return trimmed.slice(1, -1)
-  }
-  return trimmed
 }
 
 function isMediaUrl(url: string): boolean {
