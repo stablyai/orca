@@ -274,4 +274,29 @@ describe('AgentBrowserBridge', () => {
 
     await expect(pending).rejects.toMatchObject({ code: 'browser_no_tab' })
   })
+
+  it('returns the cookies of the requested URL, not those of the active tab', async () => {
+    const wc = mockWebContents(100, 'https://active.example/app')
+    const cookie = { name: 'session', value: 'tok', domain: 'other.example', path: '/api' }
+    wc.debugger.sendCommand.mockImplementation(async (method: string, params?: unknown) => ({
+      cookies:
+        method === 'Network.getCookies' &&
+        JSON.stringify(params) === '{"urls":["https://other.example/api"]}'
+          ? [cookie]
+          : [{ ...cookie, domain: 'active.example' }]
+    }))
+    webContentsFromIdMock.mockReturnValue(wc)
+    const cookieBridge = new AgentBrowserBridge(mockBrowserManager(new Map([['tab-1', 100]])))
+
+    await expect(
+      cookieBridge.cookieGet('https://other.example/api', undefined, 'tab-1')
+    ).resolves.toEqual({
+      cookies: [{ ...cookie, expires: -1, httpOnly: false, secure: false, sameSite: '' }]
+    })
+    for (const url of ['not-a-url', 'javascript:alert(1)']) {
+      await expect(cookieBridge.cookieGet(url, undefined, 'tab-1')).rejects.toMatchObject({
+        code: 'invalid_argument'
+      })
+    }
+  })
 })

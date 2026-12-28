@@ -1,9 +1,9 @@
 import {
   REMOTE_RUNTIME_UNREACHABLE_RE,
   withRemoteRuntimeConnectionHint
-} from '../../../../shared/remote-runtime/remote-runtime-connection-hint'
-import { classifyRuntimeEnvironmentHost } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-host-kind'
-import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/remote-runtime-connection-hint'
+import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 
 const WSL_CONNECT_PLACE = 'Settings → Remote Orca Servers'
 

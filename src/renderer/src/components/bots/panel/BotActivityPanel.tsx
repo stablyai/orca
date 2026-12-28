@@ -35,7 +35,11 @@ import type { BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
 import { BotUpcomingSection } from '../automations/BotUpcomingSection'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { BotGroupItemsPanel } from '../groups/BotGroupItemsPanel'
-import { setBotSettingsPlace, useBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
+import {
+  botSettingsKey,
+  setBotSettingsPlace,
+  useBotSettingsPlace
+} from '@/lib/bots/settings/bot-settings-place'
 import { BotSettingsView } from '../settings-view/BotSettingsView'
 import {
   BOT_ITEM_GROUP_IDS,
@@ -118,7 +122,7 @@ function BotActivityForBot({ bot }: { bot: Bot }): React.JSX.Element {
 }
 
 function BotActivityOrSettings({ bot }: { bot: Bot }): React.JSX.Element {
-  const settings = useBotSettingsPlace('panel', bot.id)
+  const settings = useBotSettingsPlace('panel', bot)
   const panel = React.useRef<HTMLDivElement | null>(null)
   if (!settings) {
     return (
@@ -405,7 +409,9 @@ function BotActivityTab({
             <BotProjectContextChip
               bot={bot}
               readOnly={readOnly || offline}
-              onOpenBotSettings={() => setBotSettingsPlace('panel', { botId: bot.id, page: null })}
+              onOpenBotSettings={() =>
+                setBotSettingsPlace('panel', { botKey: botSettingsKey(bot), page: null })
+              }
             />
             <BotUpcomingSection
               bot={bot}

@@ -249,6 +249,7 @@ export function writeChatLink(
   const link: ExternalConversationLink = {
     ...base,
     ...(slackPlace ? { slackPlace } : kept?.slackPlaceChecked ? { slackPlaceChecked: true } : {}),
+    ...(found?.link.teamsChannel ? { teamsChannel: true } : {}),
     // A rebind changes the recipient, never custody of the running turn's private opener.
     ...(adoptedTurn ? { adoptedTurn } : {}),
     // The thread's own facts go with it to its new chat.

@@ -119,6 +119,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}yaml`, priority: 66.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-page-parser`, priority: 66.25 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 66 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-login-shell`, priority: 65.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-watchdog`, priority: 65 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`, priority: 63.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`, priority: 63.25 },

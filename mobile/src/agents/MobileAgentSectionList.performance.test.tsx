@@ -14,6 +14,9 @@ import type { MobileHomeData } from '../home/use-mobile-home-data'
 import { MobileHomeAgentsTab } from '../home/tabs/MobileHomeAgentsTab'
 
 vi.mock('../home/workspaces/MobileHomeWorkspaces', () => ({ MobileHomeWorkspaces: () => null }))
+vi.mock('../home/workspaces/use-home-workspace-sheets', () => ({
+  useHomeWorkspaceSheets: () => ({ sheets: null })
+}))
 vi.mock('../components/controls/MobileSegmentedControl', () => ({
   MobileSegmentedControl: () => null
 }))

@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import { createOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { readWorkerDock } from '../../orchestration/dock/worker-dock-read'
 import {

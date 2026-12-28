@@ -1,14 +1,5 @@
 // `orca gmail search|read`, `orca calendar list|get`, `orca contacts find`: Google reads the host runs
 // as a connected account; this prints them.
-import type {
-  CalendarEventView,
-  CalendarListView,
-  CalendarsView,
-  ContactsFindView,
-  GmailAttachment,
-  GmailReadView,
-  GmailSearchView
-} from '../../shared/google/google-read-types'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalNonNegativeIntegerFlag,
@@ -35,7 +26,7 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
     const query = getRequiredStringFlag(flags, 'query')
     const page = getOptionalStringFlag(flags, 'page')
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-    const result = await callGoogle<GmailSearchView>(client, 'google.gmail.search', {
+    const result = await callGoogle(client, 'google.gmail.search', {
       ...googleCallParams(flags),
       query,
       ...(page ? { pageToken: page } : {}),
@@ -50,11 +41,10 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
     if (download) {
       refuseForwardedShell()
       const out = getPresentStringFlag(flags, 'out')
-      const { reply, data } = await downloadFromGoogle<GmailAttachment>(
-        client,
-        'google.gmail.attachment',
-        { ...googleCallParams(flags), ref: download }
-      )
+      const { reply, data } = await downloadFromGoogle(client, 'google.gmail.attachment', {
+        ...googleCallParams(flags),
+        ref: download
+      })
       const file = reply.result
       const savedTo = await saveDownload(cwd, out, {
         id: file.ref.replaceAll(':', '-'),
@@ -70,7 +60,7 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
     }
     const ref = getRequiredStringFlag(flags, 'ref')
     const offset = getOptionalNonNegativeIntegerFlag(flags, 'offset')
-    const result = await callGoogle<GmailReadView>(client, 'google.gmail.read', {
+    const result = await callGoogle(client, 'google.gmail.read', {
       ...googleCallParams(flags),
       ref,
       ...(offset !== undefined ? { offset } : {})
@@ -79,11 +69,7 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
   },
   'calendar list': async ({ flags, client, json }) => {
     if (flags.get('calendars') === true) {
-      const result = await callGoogle<CalendarsView>(
-        client,
-        'google.calendar.calendars',
-        googleCallParams(flags)
-      )
+      const result = await callGoogle(client, 'google.calendar.calendars', googleCallParams(flags))
       printResult(result, json, formatCalendars)
       return
     }
@@ -92,7 +78,7 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
       return value ? { [name]: value } : {}
     }
     const page = getOptionalStringFlag(flags, 'page')
-    const result = await callGoogle<CalendarListView>(client, 'google.calendar.list', {
+    const result = await callGoogle(client, 'google.calendar.list', {
       ...googleCallParams(flags),
       ...calendarTarget(flags),
       ...optional('from'),
@@ -102,7 +88,7 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (view) => formatCalendarList(view, followUpServerFlag(flags)))
   },
   'calendar get': async ({ flags, client, json }) => {
-    const result = await callGoogle<CalendarEventView>(client, 'google.calendar.get', {
+    const result = await callGoogle(client, 'google.calendar.get', {
       ...googleCallParams(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
       ...calendarTarget(flags)
@@ -110,7 +96,7 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatCalendarEvent)
   },
   'contacts find': async ({ flags, client, json }) => {
-    const result = await callGoogle<ContactsFindView>(client, 'google.contacts.find', {
+    const result = await callGoogle(client, 'google.contacts.find', {
       ...googleCallParams(flags),
       query: getRequiredStringFlag(flags, 'query')
     })

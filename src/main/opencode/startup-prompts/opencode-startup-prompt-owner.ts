@@ -5,12 +5,12 @@ import type { TerminalInputPart } from '../../runtime/terminal/input/terminal-in
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../providers/pty/spawn-result'
 import { ptyIncarnationById, ptyOwnership } from '../../providers/pty/ownership-state'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { isPtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isPtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
 import {
   OPENCODE_STARTUP_PROMPT_NONCE_ENV,
   OPENCODE_STARTUP_PROMPT_SHA256_ENV
-} from '../../../shared/agent-launch/startup/opencode-startup-prompt'
+} from '#shared/agent-launch/startup/opencode-startup-prompt'
 import { OpenCodeStartupPromptClaims } from './opencode-startup-prompt-claims'
 
 type OpenCodePromptRuntime = Pick<

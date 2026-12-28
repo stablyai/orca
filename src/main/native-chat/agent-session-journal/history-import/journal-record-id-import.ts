@@ -1,9 +1,11 @@
+import { trackDshImportOrder } from '#shared/agent-session/journal/agent-session-journal-dsh-results'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
 import { readLegacyImportTranscript } from './journal-legacy-transcript-stream'
 import { createNewestItemWindow } from './journal-newest-item-window'
+import { MAX_LEGACY_IMPORT_RETAINED_BYTES } from './journal-transcript-import-limits'
 import { replacementItem } from './journal-replacement-items'
 
 export type RecordIdImportResult =
@@ -29,6 +31,8 @@ export async function prepareRecordIdTranscriptImport(input: {
 }): Promise<RecordIdImportResult> {
   try {
     const retained = createNewestItemWindow(input.retainedBytes)
+    const observe =
+      input.agent === 'dsh' ? trackDshImportOrder(MAX_LEGACY_IMPORT_RETAINED_BYTES) : undefined
     let decoded = 0
     let observed = !input.observe
     const { consumedBytes, salvaged } = await readLegacyImportTranscript(
@@ -46,18 +50,18 @@ export async function prepareRecordIdTranscriptImport(input: {
         const record = input.decode(line, fallbackId)
         if (record) {
           decoded++
-          retained.push(
-            replacementItem(
-              record.message,
-              {
-                provider: 'legacy',
-                agent: input.agent,
-                sessionId: input.sessionId,
-                recordId: record.recordId
-              },
-              input.limits
-            )
+          const item = replacementItem(
+            record.message,
+            {
+              provider: 'legacy',
+              agent: input.agent,
+              sessionId: input.sessionId,
+              recordId: record.recordId
+            },
+            input.limits
           )
+          observe?.(item.body)
+          retained.push(item)
         }
         return null
       }

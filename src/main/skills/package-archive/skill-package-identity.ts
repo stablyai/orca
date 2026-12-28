@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Dirent } from 'node:fs'
 import { lstat, open } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
-import { openDirectory } from '../../../shared/open-directory'
+import { openDirectory } from '#shared/open-directory'
 
 export type SkillBundleFileIdentity = {
   path: string

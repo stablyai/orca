@@ -1,17 +1,19 @@
-import { createListenerSet } from '../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
+
+type RestartReason = 'installed-bundle-replaced' | 'renderer-launch-failed'
 
 export type InstalledBundleRestartGateDeps = {
   isInstalledBundleReplaced: () => Promise<boolean>
   isQuitting: () => boolean
   /** Registers the relaunch synchronously; throws when it could not be registered. */
-  registerRelaunch: () => void
+  registerRelaunch: (reason: RestartReason) => void
   quitForRelaunch: () => Promise<void>
   recordRendererExitBreadcrumb: () => void
 }
 
 export type InstalledBundleRestartGate = {
   onRendererExit: () => Promise<void>
-  requestRestart: () => Promise<void>
+  requestRestart: (reason?: RestartReason) => Promise<void>
   isRestarting: () => boolean
   /** Releases the reload hold and wakes held-back renderer recovery. */
   onQuitAborted: () => void
@@ -30,7 +32,7 @@ export function createInstalledBundleRestartGate(
   let checking = false
   let relaunchRegistered = false
   let quitting = false
-  // Only a confirmed replacement holds back reloads; a slow or negative check must not strand the window.
+  // Suppress reloads only for confirmed replacements or an accepted renderer restart.
   let reloadSuppressed = false
   const releaseListeners = createListenerSet()
 
@@ -42,14 +44,16 @@ export function createInstalledBundleRestartGate(
     releaseListeners.notify()
   }
 
-  const requestRestart = async (): Promise<void> => {
+  const requestRestart = async (
+    reason: RestartReason = 'installed-bundle-replaced'
+  ): Promise<void> => {
     if (quitting) {
       return
     }
     quitting = true
     if (!relaunchRegistered) {
       try {
-        deps.registerRelaunch()
+        deps.registerRelaunch(reason)
       } catch (error) {
         // Nothing registered and no quit started, so a later attempt may try again.
         quitting = false
@@ -57,8 +61,17 @@ export function createInstalledBundleRestartGate(
       }
       relaunchRegistered = true
     }
+    if (reason === 'renderer-launch-failed') {
+      reloadSuppressed = true
+    }
     // Stays latched until the quit is vetoed: cleanup can resolve long before the quit lands.
-    await deps.quitForRelaunch()
+    try {
+      await deps.quitForRelaunch()
+    } catch (error) {
+      quitting = false
+      releaseReloadHold()
+      throw error
+    }
   }
 
   return {

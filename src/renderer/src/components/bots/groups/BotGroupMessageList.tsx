@@ -24,6 +24,7 @@ import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
 import { botGroupRowHolds, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
+import { BotGroupQuotedQuestion } from './BotGroupQuotedQuestion'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
 import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
 
@@ -338,7 +339,14 @@ export function BotGroupMessageList({
                   />
                 ))}
                 {message.remoteAsks?.map((ask) => (
-                  <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
+                  <BotGroupRemoteAsk key={ask.requestId} ask={ask}>
+                    {message.question && roomLinks.openQuestion ? (
+                      <BotGroupQuotedQuestion
+                        question={message.question}
+                        onOpen={roomLinks.openQuestion}
+                      />
+                    ) : null}
+                  </BotGroupRemoteAsk>
                 ))}
                 {unaskedOwnerIds.has(message.id) ? <BotGroupUnaskedLine /> : null}
               </div>

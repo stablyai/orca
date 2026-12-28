@@ -1,6 +1,6 @@
 import type { Dirent, Stats } from 'node:fs'
 import { lstat, readdir, realpath, rm, stat } from 'node:fs/promises'
-import type { SkillPackageManifestV1 } from '../../../shared/skills/packages/skill-package-manifest'
+import type { SkillPackageManifestV1 } from '#shared/skills/packages/skill-package-manifest'
 import { runSkillCandidateTasks } from './skill-candidate-concurrency'
 import { skillFolderDigest } from './skill-folder-digest'
 import {

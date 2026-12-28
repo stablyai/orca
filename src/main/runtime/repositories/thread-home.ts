@@ -1,13 +1,13 @@
-import { THREAD_HOME_GROUP_PREFIX } from '../../../shared/folder-workspaces/thread-home'
+import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
 import type { RuntimeGroupFolderCreateInput } from '../workspaces/creation/runtime-group-folder-setup'
 import { mkdir, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { profileStateRoot } from '../../bots/core/profile-state-root'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
-import type { FolderWorkspaceCreateResult } from '../../../shared/folder-workspaces/folder-workspace-create'
-import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
+import type { FolderWorkspaceCreateResult } from '#shared/folder-workspaces/folder-workspace-create'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 
 function threadHomePath() {
   return join(profileStateRoot(), 'threads', 'home')
