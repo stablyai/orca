@@ -60,7 +60,7 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         if (!(await trustFloatingWorkspaceDirectory(store, req.args.path))) {
           return false
         }
-        await store.flushPendingOrThrowAsync()
+        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
         return true
       }
       if (req.call === 'saveNativeUiState') {
