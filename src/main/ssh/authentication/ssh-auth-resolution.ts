@@ -9,7 +9,7 @@ import {
   isOpenSshConfigBackedTarget,
   targetIdentityFiles
 } from '../system-transport/system-ssh-args'
-import { readSshIdentityFileSync } from './ssh-identity-file-read'
+import { readSshIdentityFile, readSshIdentityFileSync } from './ssh-identity-file-read'
 import { isAuthError } from '../connection/reconnect/ssh-reconnect-error-classification'
 
 // ssh2 discovers no keys itself; probe regular/FIDO2 default paths for users without agents.
@@ -37,16 +37,11 @@ export function listDefaultIdentityFilePaths(): string[] {
 
 export type SkippedIdentityFiles = Map<string, string>
 
-export function findDefaultKeyFile(
-  skipped?: SkippedIdentityFiles,
-  excludePaths?: ReadonlySet<string>
-): PrivateKeyFile | undefined {
+export function findDefaultKeyFile(skipped?: SkippedIdentityFiles): PrivateKeyFile | undefined {
   for (const keyPath of DEFAULT_KEY_PATHS) {
-    const expanded = resolveSshConfigHomePath(keyPath)
-    if (excludePaths?.has(expanded)) {
-      continue
-    }
-    const key = existsSync(expanded) ? readPrivateKey(keyPath, skipped) : undefined
+    const key = existsSync(resolveSshConfigHomePath(keyPath))
+      ? readPrivateKey(keyPath, skipped)
+      : undefined
     if (key) {
       return key
     }
@@ -189,17 +184,13 @@ function resolveExplicitPrivateKeys(
 export function resolvePrivateKeys(
   target: SshTarget,
   resolved: SshResolvedConfig | null,
-  skipped?: SkippedIdentityFiles,
-  excludePaths?: ReadonlySet<string>
+  skipped?: SkippedIdentityFiles
 ): PrivateKeyFile[] {
   const keyPaths = resolveIdentityFilePaths(target, resolved)
   if (keyPaths.length > 0 || resolved || target.identityFile || target.identityFileNone) {
-    const remainingPaths = excludePaths?.size
-      ? keyPaths.filter((keyPath) => !excludePaths.has(resolveSshConfigHomePath(keyPath)))
-      : keyPaths
-    return readPrivateKeys(remainingPaths, skipped)
+    return readPrivateKeys(keyPaths, skipped)
   }
-  const defaultKey = findDefaultKeyFile(skipped, excludePaths)
+  const defaultKey = findDefaultKeyFile(skipped)
   return defaultKey ? [defaultKey] : []
 }
 
@@ -216,23 +207,14 @@ export function withSkippedIdentityFileDetail(
   return error
 }
 
-function isEncryptedKeyParseError(error: Error): boolean {
-  return /passphrase|encrypted key|bad decrypt/i.test(error.message)
-}
-
-/** Whether ssh2 can unlock `contents` as a usable private key with `passphrase`. */
-export function canUnlockPrivateKey(contents: Buffer, passphrase?: string): boolean {
+export function isUnencryptedPrivateKey(contents: Buffer): boolean {
   const { utils } = loadSsh2()
-  const parsed = utils.parseKey(contents, passphrase) as ParsedKey | ParsedKey[] | Error
+  const parsed = utils.parseKey(contents) as ParsedKey | ParsedKey[] | Error
   if (parsed instanceof Error) {
     return false
   }
   const keys = Array.isArray(parsed) ? parsed : [parsed]
   return keys.some((key) => key && typeof key.isPrivateKey === 'function' && key.isPrivateKey())
-}
-
-export function isUnencryptedPrivateKey(contents: Buffer): boolean {
-  return canUnlockPrivateKey(contents)
 }
 
 export function resolveUnencryptedExplicitPrivateKeys(
@@ -245,27 +227,31 @@ export function resolveUnencryptedExplicitPrivateKeys(
   )
 }
 
-/** First encrypted key in `keys` that cannot be unlocked with `passphrase`. */
-export function findLockedPrivateKeyPath(
-  keys: PrivateKeyFile[],
-  passphrase?: string
-): string | undefined {
+/** Usable identity files an agent dial leaves out: encrypted ones and those on a default path. */
+export async function readHeldBackPrivateKeys(
+  target: SshTarget,
+  resolved: SshResolvedConfig | null
+): Promise<PrivateKeyFile[]> {
+  const explicitPaths = resolveExplicitPrivateKeyPaths(target, resolved)
+  const keys: PrivateKeyFile[] = []
+  for (const path of resolveIdentityFilePaths(target, resolved)) {
+    const { contents } = await readSshIdentityFile(resolveSshConfigHomePath(path))
+    if (contents && !(explicitPaths.includes(path) && isUnencryptedPrivateKey(contents))) {
+      keys.push({ path, contents })
+    }
+  }
+  return keys
+}
+
+export function findEncryptedPrivateKeyPath(keys: PrivateKeyFile[]): string | undefined {
   const { utils } = loadSsh2()
   for (const key of keys) {
     const parsed = utils.parseKey(key.contents) as ParsedKey | ParsedKey[] | Error
-    if (
-      parsed instanceof Error &&
-      isEncryptedKeyParseError(parsed) &&
-      (!passphrase || !canUnlockPrivateKey(key.contents, passphrase))
-    ) {
+    if (parsed instanceof Error && /passphrase|encrypted key|bad decrypt/i.test(parsed.message)) {
       return key.path
     }
   }
   return undefined
-}
-
-export function findEncryptedPrivateKeyPath(keys: PrivateKeyFile[]): string | undefined {
-  return findLockedPrivateKeyPath(keys)
 }
 
 // ssh -G reports an explicit `no` when unset, so a manual target's own setting must still apply.
