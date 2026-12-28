@@ -8,8 +8,10 @@ export type BrowserRowChanges = {
   notifications: (string | undefined)[]
 }
 
-export function attachBackendBrowserRows(runtime: OrcaRuntimeService) {
-  const pages = new Map<string, BrowserTabLiveRowFields>()
+export function attachBackendBrowserRows(
+  runtime: OrcaRuntimeService,
+  pages: Map<string, BrowserTabLiveRowFields>
+) {
   const tabs = new Map<string, BrowserTabLiveRowFields>()
   runtime.parts.browser.setBrowserTabLiveRowReader((tabId, pageId) => {
     const page = pageId && pages.get(pageId)

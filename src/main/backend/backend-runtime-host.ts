@@ -54,6 +54,7 @@ import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
 import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
+import type { BrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import { attachBackendBrowserRows } from './backend-browser-rows'
 import { answerBrowserHostQuestion } from './backend-browser-host'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
@@ -120,10 +121,11 @@ export async function startDesktopBackendRuntimeHost(args: {
   let pendingNotebookShutdown: Promise<void> | undefined
   registerCleanup(() => pendingNotebookShutdown)
   const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)
+  const liveBrowserPages = new Map<string, BrowserTabLiveRowFields>()
   let browserHost: RuntimeBrowserCommandHost | undefined
   setRuntimeBrowserCommandsFactory((host) => {
     browserHost = host
-    return backendBrowserCommands(control, abortSignal, host)
+    return backendBrowserCommands(control, abortSignal, host, liveBrowserPages)
   })
   await activateBackendRuntime(
     {
@@ -177,7 +179,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     throw new Error('Backend runtime activation did not expose runtime.')
   }
   const runtime = activatedRuntime
-  const updateBrowserRows = attachBackendBrowserRows(runtime)
+  const updateBrowserRows = attachBackendBrowserRows(runtime, liveBrowserPages)
   const store = activatedStore
   // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
   void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })

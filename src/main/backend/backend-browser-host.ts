@@ -23,7 +23,8 @@ export type BrowserHostSnapshot = {
 export async function readBrowserHostSnapshot(
   host: RuntimeBrowserCommandHost,
   command: BrowserCommandName,
-  params: unknown
+  params: unknown,
+  livePages?: ReadonlyMap<string, unknown>
 ): Promise<BrowserHostSnapshot> {
   const target = isPlainRecord(params) ? params : {}
   const selector = typeof target.worktree === 'string' ? target.worktree : undefined
@@ -37,20 +38,27 @@ export async function readBrowserHostSnapshot(
       ? 'resolveBrowserWorkspace'
       : 'resolveWorkspaceSelector'
   const value = selector ? await host[lookup](selector) : undefined
-  const bar = command === 'browserTabCreate' ? [] : (host.readBrowserTabBar?.(value?.id) ?? [])
-  // Switching reports the index in the full list, even when the caller names a page.
-  const pageId =
-    command !== 'browserTabSwitch' && typeof target.page === 'string' && target.page
-      ? resolveBrowserPageIdFromTabBar(bar, target.page)
-      : undefined
-  const tabs = pageId ? bar.filter((tab) => tab.browserPageId === pageId) : bar
-  const snapshot: BrowserHostSnapshot = { runtimeId: host.getRuntimeId(), tabs }
+  const page = typeof target.page === 'string' ? target.page : undefined
+  // These answers include the page's position in the full tab list.
+  const needsList =
+    command === 'browserTabSwitch' ||
+    command === 'browserTabShow' ||
+    command === 'browserTabAnnotations' ||
+    command === 'browserScreencast'
+  const skipBar = command === 'browserTabCreate' || (!needsList && page && livePages?.has(page))
+  const bar = skipBar ? [] : (host.readBrowserTabBar?.(value?.id) ?? [])
+  const pageId = page ? resolveBrowserPageIdFromTabBar(bar, page) : undefined
+  const selected = pageId ? bar.filter((tab) => tab.browserPageId === pageId) : bar
+  const snapshot: BrowserHostSnapshot = {
+    runtimeId: host.getRuntimeId(),
+    tabs: needsList ? bar : selected
+  }
   if (selector && value) {
     const { id, repoId, hostId } = value
     snapshot.workspace = { selector, lookup, value: { id, repoId, hostId } }
   }
   if (command === 'browserTabAnnotations') {
-    const pages = pageId ? tabs.slice(0, 1) : tabs
+    const pages = pageId ? selected.slice(0, 1) : selected
     snapshot.notes = pages.map(({ browserPageId }) => [
       browserPageId,
       host.readBrowserPageAnnotations?.(browserPageId) ?? []
