@@ -137,7 +137,11 @@ export function SkillInstallTargetFields(props: {
         </div>
       </section>
       {props.hostBlock ? (
-        <SkillInstallHostBlockNotice block={props.hostBlock} onLeave={props.onLeave} />
+        <SkillInstallHostBlockNotice
+          block={props.hostBlock}
+          busy={props.busy === true}
+          onLeave={props.onLeave}
+        />
       ) : null}
 
       {props.scope === 'global' && wslDistros.length > 0 ? (

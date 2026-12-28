@@ -8,6 +8,10 @@ import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agen
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import {
+  createOrphanedActivityRowCheck,
+  isOrphanedActivityAgentRow
+} from '../events/activity-orphaned-chat'
 import { isBotAgentRow, selectBotWorkspaceIdsKey } from './activity-inbox-bot-workspace'
 import {
   isLiveAccessRequest,
@@ -33,8 +37,9 @@ import {
 } from './activity-source-hidden-rows'
 
 // Same-turn heartbeats keep the epoch, so they never rerun the scan; turn and freshness changes bump it.
-const createAgentAttentionSelector = () =>
-  createAgentStatusEpochSelector(
+function createAgentAttentionSelector() {
+  const orphanedRows = createOrphanedActivityRowCheck()
+  const select = createAgentStatusEpochSelector(
     (
       state: AppState,
       migrationUnsupportedByPtyId: AppState['migrationUnsupportedByPtyId'],
@@ -46,6 +51,7 @@ const createAgentAttentionSelector = () =>
       ptyIdsByTabId: AppState['ptyIdsByTabId'],
       // Empty without bots. Only changes when the set of bot-owned workspaces changes.
       botWorkspaceKey: string,
+      _orphanedRowsRevision: number,
       hiddenSources: readonly string[],
       // A chat's root arriving can hide its row.
       _rootsVersion: number,
@@ -63,10 +69,34 @@ const createAgentAttentionSelector = () =>
         },
         getAgentStatusEpochNow(state.agentStatusEpoch),
         botWorkspaceKey ? (id, entry) => isBotAgentRow(state, readBots(), id, entry) : null,
+        orphanedRows.startScan(state),
         // As the list: with Bots off, a bot's workspace is its project's.
         hiddenActivityRows(state, botWorkspaceKey ? readBots() : [], hiddenSources)
       )
   )
+  return (
+    state: AppState,
+    botWorkspaceKey: string,
+    hiddenSources: readonly string[],
+    rootsVersion: number
+  ): boolean =>
+    select(
+      state,
+      state.migrationUnsupportedByPtyId,
+      state.acknowledgedAgentsByPaneKey,
+      state.activityClearedAtByPaneKey,
+      state.runtimeAgentOrchestrationByPaneKey,
+      state.agentStatusByPaneKey.projection.rowOwnersRevision(),
+      state.ptyIdsByTabId,
+      botWorkspaceKey,
+      orphanedRows.revision(state),
+      hiddenSources,
+      rootsVersion,
+      ...(hiddenSources.length > 0
+        ? [state.repos, state.projectGroups, selectFolderWorkspaces(state)]
+        : [])
+    )
+}
 
 // Unrelated store writes keep the marks map, so they never rescan it.
 function createMarkedUnreadSelector() {
@@ -114,6 +144,7 @@ export function readActivityInboxAttention(state: AppState): boolean {
       state,
       getAgentStatusEpochNow(state.agentStatusEpoch),
       bots.length ? (id, entry) => isBotAgentRow(state, bots, id, entry) : null,
+      (id, entry) => isOrphanedActivityAgentRow(state, id, entry),
       hiddenActivityRows(state, bots, hidden)
     ) ||
     (enabled &&
@@ -165,22 +196,8 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
       }),
     [hiddenSources, rootsVersion]
   )
-  const agents = useAppStore((state) =>
-    selectAgentAttention(
-      state,
-      state.migrationUnsupportedByPtyId,
-      state.acknowledgedAgentsByPaneKey,
-      state.activityClearedAtByPaneKey,
-      state.runtimeAgentOrchestrationByPaneKey,
-      state.agentStatusByPaneKey.projection.rowOwnersRevision(),
-      state.ptyIdsByTabId,
-      botWorkspaceKey,
-      hiddenSources,
-      rootsVersion,
-      ...(hiddenSources.length > 0
-        ? [state.repos, state.projectGroups, selectFolderWorkspaces(state)]
-        : [])
-    )
+  const agents = useAppStoreWithHostStatuses((state) =>
+    selectAgentAttention(state, botWorkspaceKey, hiddenSources, rootsVersion)
   )
   // Never useBots(): it would start a bots.list. The snapshot notifies only when its lists change.
   const newsBotKeys = useSyncExternalStore(subscribeToBotsAndSeen, () =>
