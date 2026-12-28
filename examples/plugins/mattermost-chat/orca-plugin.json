@@ -1,0 +1,33 @@
+{
+  "manifestVersion": 2,
+  "publisher": "example",
+  "execution": "trusted-worker",
+  "id": "mattermost",
+  "name": "Mattermost",
+  "version": "0.3.0",
+  "engines": { "orca": ">=1.4.325" },
+  "main": "main.ts",
+  "capabilities": [{ "kind": "storage:own" }],
+  "contributes": {
+    "chatApps": [
+      {
+        "id": "mattermost",
+        "name": "Mattermost",
+        "chatApi": 1,
+        "fields": [
+          {
+            "key": "server",
+            "title": "Server address",
+            "description": "For example https://chat.example.com"
+          },
+          {
+            "key": "token",
+            "title": "Bot token",
+            "description": "Mattermost › Integrations › Bot Accounts",
+            "secret": true
+          }
+        ]
+      }
+    ]
+  }
+}
