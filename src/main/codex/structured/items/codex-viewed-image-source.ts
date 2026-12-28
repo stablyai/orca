@@ -31,7 +31,20 @@ export function viewedImageScope(stateDirectory: string, sessionId: string, file
   if (process.platform !== 'win32') {
     roots.push('/tmp')
   }
-  const scope = roots.find(
+  // macOS /tmp and /var are symlinks to /private/...; tools may hand over the canonical spelling.
+  const spellings =
+    process.platform === 'darwin'
+      ? roots.flatMap((root) => {
+          if (root.startsWith('/private/')) {
+            return [root, root.slice('/private'.length)]
+          }
+          if (root === '/tmp' || root.startsWith('/var/')) {
+            return [root, `/private${root}`]
+          }
+          return [root]
+        })
+      : roots
+  const scope = spellings.find(
     (root) =>
       isAbsolute(root) &&
       dirname(root) !== root &&
