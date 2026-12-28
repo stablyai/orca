@@ -2,17 +2,26 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type * as DistroCatalog from './distro-catalog'
 import {
   isWslDistroRunningForBackgroundWork,
+  readWslDistroRunningState,
   noteWslDistroMayHaveStopped,
   WSL_STOP_SETTLE_MS
 } from './wsl-background-distro-gate'
 import { resolveRunningWslDistros } from './wsl-running-distro-cache'
 import { runAsWslUserAct } from '../filesystem/wsl-unc-access-gate'
 
-const wsl = vi.hoisted((): { listed: string[]; lists: number; held: Promise<void> | null } => ({
-  listed: [],
-  lists: 0,
-  held: null
-}))
+const wsl = vi.hoisted(
+  (): {
+    listed: string[]
+    lists: number
+    held: Promise<void> | null
+    failures: Error[]
+  } => ({
+    listed: [],
+    failures: [],
+    lists: 0,
+    held: null
+  })
+)
 // Only wsl.exe is faked: the running-list cache, its anchors and the gate's notes are real.
 vi.mock('./distro-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroCatalog>()),
@@ -22,6 +31,10 @@ vi.mock('./distro-catalog', async (importOriginal) => ({
     resolveRunningWslDistros(async () => {
       wsl.lists += 1
       await wsl.held
+      const failure = wsl.failures.shift()
+      if (failure) {
+        throw failure
+      }
       return [...wsl.listed]
     }, options)
 }))
@@ -154,5 +167,26 @@ describe('a list naming a distro right after a link into it died', () => {
     wsl.listed = []
     await vi.advanceTimersByTimeAsync(4_000)
     expect(answer()).toBe(false)
+  })
+
+  // A refused read holds back every terminal and file of the distro for the whole backoff.
+  it('asks again at once when the output of an exited wsl.exe was lost, and only once', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const lost = () =>
+      Object.assign(new Error('stdout did not finish'), {
+        code: 'ERR_ORCA_CHILD_STDOUT_DRAIN_INCOMPLETE'
+      })
+    const read = () => readWslDistroRunningState('Lost', { startedAfter: performance.now() })
+    wsl.listed = ['Lost']
+    wsl.failures = [lost()]
+    wsl.lists = 0
+    await expect(read()).resolves.toBe('running')
+    expect(wsl.lists).toBe(2)
+
+    await vi.advanceTimersByTimeAsync(10)
+    wsl.failures = [lost(), lost()]
+    await expect(read()).resolves.toBe('unverifiable')
+    await expect(read()).resolves.toBe('unverifiable')
+    expect(wsl.lists).toBe(4)
   })
 })

@@ -19,14 +19,22 @@ async function declaredSettingsHost(pluginKey: string) {
   return pluginDeclaredSettingsHost(service)
 }
 
+/** A caller told the defaults for an unreadable file would take a saved override as reset. */
+const readSettings = (
+  host: Parameters<typeof readPluginDeclaredSettings>[0],
+  pluginKey: string
+): ReturnType<typeof readPluginDeclaredSettings> =>
+  readPluginDeclaredSettings(host, pluginKey, { failWhenUnreadable: true })
+
 export const PLUGIN_SETTINGS_METHODS = [
   defineMethod({
     name: 'plugins.getSettings',
     ...notShared('host-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginGetSettingsParams,
     handler: async ({ pluginKey, key }) => {
       const host = await declaredSettingsHost(pluginKey)
-      const snapshot = readPluginDeclaredSettings(host, pluginKey) ?? { settings: [], values: {} }
+      const snapshot = readSettings(host, pluginKey) ?? { settings: [], values: {} }
       if (key === undefined) {
         return { pluginKey, ...snapshot }
       }
@@ -44,6 +52,7 @@ export const PLUGIN_SETTINGS_METHODS = [
   defineMethod({
     name: 'plugins.setSetting',
     ...notShared('host-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginSetSettingParams,
     handler: async ({ pluginKey, key, value }) => {
       const host = await declaredSettingsHost(pluginKey)
@@ -51,7 +60,7 @@ export const PLUGIN_SETTINGS_METHODS = [
       if (!result.ok) {
         throw new InvalidArgumentError(result.error)
       }
-      const snapshot = readPluginDeclaredSettings(host, pluginKey)
+      const snapshot = readSettings(host, pluginKey)
       return {
         pluginKey,
         key,

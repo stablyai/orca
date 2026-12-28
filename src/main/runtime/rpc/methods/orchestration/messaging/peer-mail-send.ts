@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { prepareGroupMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
+import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import type { OrchestrationEntryCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -17,6 +17,7 @@ import { parseBotAddress } from '../../../../../../shared/bot-roster'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
 import { peerMailLocalCaller } from './peer-mail-local-caller'
 import { peerMailSendingAskers } from './peer-mail-sending-askers'
+import { receivePeerQuestionNotice } from './receive-peer-question-notice'
 import { sendClientAsk } from './client-ask-send'
 import type { SendParams } from './send-params'
 import {
@@ -155,6 +156,10 @@ export function withPeerMailSend<R>(
   send: (params: SendInput, ctx: RpcContext) => Promise<R>
 ): (params: SendInput, ctx: RpcContext) => Promise<unknown> {
   return async (params, ctx) => {
+    const notice = receivePeerQuestionNotice(params, ctx)
+    if (notice) {
+      return notice
+    }
     const { on, onClient } = params
     if ((on === undefined && onClient === undefined) || ctx.replayedMutationReceipt !== undefined) {
       return await send(params, ctx)

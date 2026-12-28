@@ -6,7 +6,7 @@ import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/work
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import type { AppState } from '../../../store/types'
-import { selectFolderWorkspaceCopies } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { selectFolderWorkspaceCopies } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 

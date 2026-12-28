@@ -1,4 +1,4 @@
-import { cleanCloudServiceOrigin } from '../../shared/network/cloud-service-url'
+import { cleanCloudServiceOrigin } from '#shared/network/cloud-service-url'
 
 // The connector's canonical host. connector.onorca.dev still serves the same service, so released
 // desktops that default to it keep working.

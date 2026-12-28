@@ -1,5 +1,5 @@
 import { webContents } from 'electron'
-import type { BrowserDevToolsDockBounds } from '../../../../../shared/browser/devtools/browser-devtools-dock'
+import type { BrowserDevToolsDockBounds } from '#shared/browser/devtools/browser-devtools-dock'
 import { BrowserGuestDevToolsDock } from '../../devtools/browser-guest-devtools-dock'
 import { readBrowserGuestSemanticVisibility } from '../registration/browser-guest-idle-protection'
 

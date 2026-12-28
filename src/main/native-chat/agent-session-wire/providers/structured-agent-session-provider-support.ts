@@ -5,6 +5,7 @@ import type {
 import type { StructuredAgentSessionAdapter } from './structured-agent-session-adapter'
 import type { StructuredAgentRegistry } from './structured-agent-registry'
 import { agentPinsAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isCompatibleProviderHandleTransportMigration } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 export function adapterSupportsCreate(
   adapter: StructuredAgentSessionAdapter,
@@ -41,7 +42,12 @@ export function agentDrivesSession(
     agentPinsAccountHome(definition, session.accountHome) &&
     session.providerHandleChain.every(
       ({ handle }) =>
-        handle.transport === definition.handleTransport && handle.agent === definition.agent
+        (handle.transport === definition.handleTransport ||
+          isCompatibleProviderHandleTransportMigration(handle, {
+            agent: definition.agent,
+            transport: definition.handleTransport
+          })) &&
+        handle.agent === definition.agent
     )
   )
 }

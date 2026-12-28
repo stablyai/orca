@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { allowsDirectSshRelay } from '../../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { allowsDirectSshRelay } from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 import {
   isHiddenRetainedSourceSessionHostId,
   visibleSessionHostIds

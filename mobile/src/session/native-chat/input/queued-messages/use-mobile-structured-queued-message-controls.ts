@@ -34,8 +34,10 @@ import {
 } from '../../agent-session/use-mobile-structured-agent-mutation'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileStructuredQueuedEdit } from './use-mobile-structured-queued-edit'
+import { useQueuedCommandStop, type CommandStopSource } from './use-mobile-queued-command-stop'
 import { useMobileWaitingAgentMailArrivalAnnouncement } from '../../transcript/agent-messages/use-mobile-waiting-agent-mail-arrival-announcement'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
+import { clearAllTakes } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   createQueueBatchCardSource,
   type QueueBatchControl
@@ -53,7 +55,7 @@ export type MobileStructuredQueuedMessageControls = {
   sendAll?: QueueBatchControl
   delete: (messageId: string) => Promise<boolean>
   clear: (messageIds: string[]) => Promise<boolean>
-  /** What Delete all deletes and holds: every message the host holds, waiting agent mail included. */
+  /** What Delete all deletes and holds: every message the host holds, except other agents' mail. */
   clearIds: readonly string[]
   edit?: MobileQueuedMessageEdit
   editor?: MobileQueuedMessageInlineEditor
@@ -68,6 +70,7 @@ export type MobileStructuredQueuedMessageControls = {
 const NO_ROWS: readonly NativeChatMessage[] = []
 
 export function useMobileStructuredQueuedMessageControls(args: {
+  commandStop?: CommandStopSource
   sessionKey: string
   sessionId: string | null
   client: RpcClient | null
@@ -133,7 +136,13 @@ export function useMobileStructuredQueuedMessageControls(args: {
     })
     // Preview changes display order; published membership and current handoff visibility stay intact.
     const visibleById = new Map(visibleCards.map((card) => [card.messageId, card]))
-    return (orderedMessages ?? []).flatMap((message) => visibleById.get(message.messageId) ?? [])
+    return (orderedMessages ?? []).flatMap((message) => {
+      const card = visibleById.get(message.messageId)
+      if (!card) {
+        return []
+      }
+      return message.limitHeld ? { ...card, limitHeld: true as const } : card
+    })
   }, [
     agentWorking,
     args.agentName,
@@ -291,19 +300,17 @@ export function useMobileStructuredQueuedMessageControls(args: {
       ),
     [mutate, resolved]
   )
-  const pause = queuedMessagesQueuePause(allCards, queuePause)
   const holds = useCallback(
     (messageId: string): boolean => allCards.some((card) => card.messageId === messageId),
     [allCards]
   )
-  // Delete all also takes the waiting agent mail the transcript draws, as it did when that was a card.
   const clearIds = useMemo(
-    () => allCards.filter((card) => card.hold !== 'sending').map((card) => card.messageId),
+    () => allCards.filter(clearAllTakes).map((card) => card.messageId),
     [allCards]
   )
 
   return {
-    cards: allCards,
+    cards: useQueuedCommandStop(args, allCards),
     send,
     sendAll,
     delete: deleteDraft,
@@ -312,7 +319,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
     edit: args.editCapable === null ? undefined : edit,
     editor,
     move,
-    pause,
+    pause: queuedMessagesQueuePause(allCards, queuePause),
     resume,
     sessionKey,
     holds

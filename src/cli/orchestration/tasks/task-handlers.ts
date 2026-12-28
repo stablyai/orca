@@ -1,12 +1,7 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
-import {
-  TASK_LIST_VIEW,
-  TASK_RECEIPT_VIEW,
-  type TaskListResult,
-  type TaskReceiptResult
-} from './task-agent-views'
+import { TASK_LIST_VIEW, TASK_RECEIPT_VIEW, type TaskReceiptResult } from './task-agent-views'
 import {
   getOptionalStringFlag,
   getPresentNonBlankStringFlag,
@@ -26,6 +21,7 @@ import {
   resolveCoordinatorTerminalHandle,
   runScopedSessionCaller
 } from '../identity/terminal-identity'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const TASK_STATUS_VALUES = [
   'pending',
@@ -54,8 +50,8 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       parent: getPresentNonBlankStringFlag(flags, 'parent'),
       run: getPresentNonBlankStringFlag(flags, 'run')
     }
-    const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, cwd, client)
-    const result = await callOrchestrationMutation<TaskReceiptResult>(
+    const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, client)
+    const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.taskCreate']>(
       client,
       flags,
       'orchestration.taskCreate',
@@ -68,20 +64,23 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (r) => `Created ${r.task.id} [${r.task.status}]`)
   },
 
-  'orchestration task-list': async ({ flags, client, cwd, json }) => {
+  'orchestration task-list': async ({ flags, client, json }) => {
     const brief = flags.has('brief')
     const run = getPresentNonBlankStringFlag(flags, 'run')
     const status = getPresentNonBlankStringFlag(flags, 'status')
     const callerTerminalHandle = run
       ? runScopedSessionCaller(flags)
-      : await resolveCoordinatorTerminalHandle(flags, cwd, client)
-    const result = await client.call<TaskListResult>('orchestration.taskList', {
-      status,
-      ready: flags.has('ready') ? true : undefined,
-      brief: brief ? true : undefined,
-      run,
-      callerTerminalHandle
-    })
+      : await resolveCoordinatorTerminalHandle(flags, client)
+    const result = await client.call<RpcResultByMethod['orchestration.taskList']>(
+      'orchestration.taskList',
+      {
+        status,
+        ready: flags.has('ready') ? true : undefined,
+        brief: brief ? true : undefined,
+        run,
+        callerTerminalHandle
+      }
+    )
     // Only hosts that omit spec_truncated need client-side abbreviation.
     const needsClientAbbreviation =
       brief && result.result.tasks.some((task) => task.spec_truncated === undefined)
@@ -161,7 +160,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       }
     }
     const note = hasNote ? await readTextOrFileFlag(flags, cwd, 'note', true) : undefined
-    const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, cwd, client)
+    const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, client)
     const senderPaneKey =
       !hasNote || callerTerminalHandle === undefined || readInjectedAgentSessionId()
         ? undefined

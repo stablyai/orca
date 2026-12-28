@@ -7,7 +7,7 @@ import { terminalSessionOptionInputs } from '../../../../../shared/agent-launch/
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { useAppStore } from '@/store/index'
 import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
-import type { ComposerModel } from '../composer-model'
+import type { ComposerGroups } from '../composer-groups'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -33,6 +33,8 @@ export type QuickComposerStartupInput = {
   settings: GlobalSettings | null | undefined
   /** Withheld fails an agent launch; a workspace created without an agent never reads it. */
   launchHost: ExecutionHostPlatformFact
+  /** The shell the workspace's local tab spawns; a remote host ignores it. */
+  tabWindowsShell: string | undefined
   isRemote: boolean
   telemetrySource: WorktreeCreationRequest['telemetrySource']
   launchInputs?: WorktreeCreationRequest['launchInputs']
@@ -41,12 +43,9 @@ export type QuickComposerStartupInput = {
 
 /** Read when the command is built, not at render: Git Bash may have been found since. */
 function quickStartupShell(
-  input: Pick<QuickComposerStartupInput, 'launchHost' | 'settings'>
+  input: Pick<QuickComposerStartupInput, 'launchHost' | 'tabWindowsShell'>
 ): AgentStartupShell | undefined {
-  return resolveExecutionHostAgentStartupShell(
-    input.launchHost,
-    input.settings?.terminalWindowsShell
-  )
+  return resolveExecutionHostAgentStartupShell(input.launchHost, input.tabWindowsShell)
 }
 
 export type QuickComposerStartup = {
@@ -126,7 +125,7 @@ export function buildQuickComposerStartup(input: QuickComposerStartupInput): Qui
 export async function prepareQuickComposerStartup(
   input: Omit<QuickComposerStartupInput, 'prompt' | 'draftPrompt'> & {
     repoId: string
-    executionHostId: ComposerModel['selectedRepoExecutionHostId']
+    executionHostId: ComposerGroups['runtimeTargetSelection']['selectedRepoExecutionHostId']
     linkedWorkItem: Parameters<typeof resolveQuickCreateLinkedWorkItemPrompt>[0]
     note: string
     legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']

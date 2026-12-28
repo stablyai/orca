@@ -1,4 +1,4 @@
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
 import type { BotSidebarView } from '../../../src/shared/bots/sidebar/bot-sidebar-view'
 import type { BotListWaits } from '../../../src/shared/bots/automations/bot-list-waits'

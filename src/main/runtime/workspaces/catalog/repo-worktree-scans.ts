@@ -37,7 +37,7 @@ import { SUPERSEDED_SCAN_RESCANS } from '../../../workspaces/catalog/overtaken-s
 import {
   needsWorktreeCatalogHygieneClaim,
   worktreeCatalogHygienePlan
-} from '../../../ipc/worktrees/listing/worktree-catalog-observation-hygiene'
+} from '../../../workspaces/catalog/worktree-catalog-observation-hygiene'
 import { withRepositoryGitCause } from '../../../git/repository-git-cause'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { WorktreeCatalogObservation } from '../../../workspaces/catalog/repo-worktree-catalog-observation'
@@ -202,7 +202,7 @@ export class RepoWorktreeScans {
       }
     )
     if (!observation) {
-      return { ok: false, worktrees: this.listStored(repo), storedRows: true }
+      return { ok: false, worktrees: this.listStored(repo), storedRows: true, overtaken: true }
     }
     if (observation.outcome.kind === 'failed') {
       if (!superseded) {
@@ -213,7 +213,7 @@ export class RepoWorktreeScans {
     this.failureBackoff.delete(repo.id)
     const result = runtimeResultForObservation(observation)
     // Mutations kept overtaking scans: publish the rows as non-authoritative, never as current truth.
-    return superseded && result.ok ? { ok: false, worktrees: result.worktrees } : result
+    return superseded ? { ...result, ok: false, overtaken: true } : result
   }
 
   private fallbackResult(repo: Repo, runtimeKey: string): RuntimeWorktreeScanResult {

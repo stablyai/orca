@@ -20,7 +20,9 @@ import {
   type SearchCursor
 } from './markdown-inline-scanners'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-emphasis-emit'
+import { spelledAngleHtml } from './markdown-spelled-angles'
 import { getDelimStream, type InlineDelimiterStream } from './markdown-inline-delimiters'
+import { rawHtmlEnd, type RawHtmlCursor } from './markdown-raw-html'
 
 /** Holds a workspace image's markdown path; the page resolves it, so the host loads `src` instead. */
 export const WORKSPACE_IMAGE_PATH_ATTRIBUTE = 'data-workspace-path'
@@ -42,6 +44,7 @@ export const ITEM_BLOCKS_ATTRIBUTE = 'data-item-blocks'
 
 /** Marks a nested item, or an item's code block or the paragraph after one, below a blank line. */
 export const BLANK_BEFORE_ATTRIBUTE = 'data-blank-before'
+export const BARE_MARKER_ATTRIBUTE = 'data-bare-marker'
 
 /** Ties the lists the reader split from one source list by item kind, so they save as that one list. */
 export const LIST_RUN_ATTRIBUTE = 'data-list-run'
@@ -94,24 +97,27 @@ const LARGE_INPUT_THRESHOLD = 4096
 
 // Single-pass O(n) inline tokenizer with online CommonMark emphasis resolution and linear-bounded image/link/URL scans.
 export function renderInline(text: string, allowLineBreaks = false, insideLink = false): string {
-  const pattern = /\\[\\*_[](?:\\[\\*_[])*|`+|https?:\/\/|<[bB][rR][ \t]*\/?>|\*+|_+|~~+|!\[|\[/g
+  const pattern =
+    /\\[\\*_[](?:\\[\\*_[])*|`+|https?:\/\/|<[bB][rR][ \t]*\/?>|<(?:[A-Za-z]|!--)|\*+|_+|~~+|!\[|\[/g
   const firstMatch = pattern.exec(text)
   if (firstMatch === null) {
     if (text.length > LARGE_INPUT_THRESHOLD) {
       CLEAR_REGEXP_INPUT.test('')
     }
-    return escapeHtml(text)
+    return spelledAngleHtml(text)
   }
 
   let codeSpans: MarkdownCodeSpanScanner | undefined
   let failedCodeSpans: Set<number> | null = null
   let stream: InlineDelimiterStream | null = null
   const bracketCursor: SearchCursor = [-2, text.length]
+  const rawHtmlCursor: RawHtmlCursor = [-1, -1]
   const closeParenFor = createParenCloseLookup(text)
   let output = ''
   let underscoreId = 0
   let lastWasBreak = false
   let lastIndex = 0
+  let rawHtmlUntil = 0
 
   const getCodeSpans = () => (codeSpans ??= createRawMarkdownCodeSpanScanner(text))
   const appendChunk = (chunk: string) => {
@@ -124,14 +130,14 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
     if (index <= lastIndex) {
       return
     }
-    appendChunk(escapeHtml(text.slice(lastIndex, index)))
+    appendChunk(spelledAngleHtml(text.slice(lastIndex, index)))
     lastWasBreak = false
   }
 
   const emitBracket = (start: number, res: [number, number, boolean], build: () => string) => {
     flushPlainUpTo(start)
     const nextPos = res[1] + 1
-    appendChunk(res[2] ? build() : escapeHtml(text.slice(start, nextPos)))
+    appendChunk(res[2] ? build() : spelledAngleHtml(text.slice(start, nextPos)))
     lastWasBreak = false
     pattern.lastIndex = lastIndex = nextPos
   }
@@ -141,12 +147,16 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
     const end = pattern.lastIndex
     const code0 = token.charCodeAt(0)
 
+    // Inside raw HTML only a `<br>` (the writer spells a literal one `&lt;br>`) and a bare URL (stays tappable) still read.
+    if (start < rawHtmlUntil && code0 !== 104 /* h: https?:// */ && !token.endsWith('>')) {
+      continue
+    }
     if (code0 === 92 /* \ */) {
       flushPlainUpTo(start)
       appendChunk(token)
       lastWasBreak = false
       lastIndex = end
-    } else if (code0 === 60 /* < */) {
+    } else if (token.endsWith('>') /* <br> */) {
       if (!allowLineBreaks) {
         continue
       }
@@ -154,6 +164,15 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       appendChunk('<br />')
       lastWasBreak = true
       lastIndex = end
+    } else if (code0 === 60 /* < */) {
+      // A raw HTML tag or comment is text as written: no `_` or link inside it is markup.
+      const htmlEnd = rawHtmlEnd(text, start, rawHtmlCursor)
+      if (htmlEnd === -1) {
+        // Rescan from the letter: `<https://...>` still opens a URL.
+        pattern.lastIndex = start + 1
+        continue
+      }
+      rawHtmlUntil = htmlEnd
     } else if (code0 === 96 /* ` */) {
       const spanEnd = getCodeSpans().findSpanEnd(start)
       if (spanEnd === null) {
@@ -241,7 +260,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
               isSpaceAt(text, pattern.lastIndex, false, false)))
         ) {
           const tag = token.length === 2 ? 'strong' : 'em'
-          output += `<${tag}>${escapeHtml(inner)}</${tag}>`
+          output += `<${tag}>${spelledAngleHtml(inner)}</${tag}>`
           lastWasBreak = false
           lastIndex = pattern.lastIndex
           continue

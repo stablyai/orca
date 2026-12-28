@@ -11,7 +11,7 @@ import {
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
 import type { DaemonPtyDaemonRespawn } from './daemon-pty-daemon-respawn'
 import type { DaemonPtyHistoryLocks } from './daemon-pty-history-locks'
-import { withHistoryIsolation } from './daemon-pty-history-isolation'
+import { isolatesHistory, withHistoryIsolation } from './daemon-pty-history-isolation'
 import type { DaemonPtyIdleReplacement } from './daemon-pty-idle-replacement'
 import type { DaemonPtyIdleRetirement } from './daemon-pty-idle-retirement'
 import type { DaemonPtySessionShutdown } from './daemon-pty-session-shutdown'
@@ -56,7 +56,7 @@ type SessionSpawnParts = {
   locks: DaemonPtyHistoryLocks
   pendingSpawns: Pick<DaemonPtyPendingSpawns, 'open' | 'close'>
   producers: Pick<DaemonPtyProducers, 'canDelegateBackground' | 'setBackgrounded'>
-  probes: Pick<DaemonPtySessionProbes, 'getAppliedSize' | 'readAppliedSize'>
+  probes: Pick<DaemonPtySessionProbes, 'canGetSize' | 'getAppliedSize' | 'readAppliedSize'>
   requests: Pick<DaemonPtySpawnRequest, 'createOrAttachSpawn'>
   results: Pick<DaemonPtySpawnResult, 'finishSpawn'>
 }
@@ -74,8 +74,7 @@ export class DaemonPtySessionSpawn {
 
   async spawn(opts: PtySpawnOptions): Promise<PtySpawnResult> {
     this.assertSpawnAdmission()
-    const spawnOpts = withHistoryIsolation(opts)
-    const sessionId = spawnOpts.sessionId ?? mintPtySessionId(spawnOpts.worktreeId)
+    const sessionId = opts.sessionId ?? mintPtySessionId(opts.worktreeId)
     const operation = this.parts.pendingSpawns.open(sessionId, Boolean(opts.agentSessionEnsure))
     const historyRecovery: HistoryRecoveryContext = {
       freeze: null,
@@ -85,12 +84,7 @@ export class DaemonPtySessionSpawn {
     try {
       return await this.parts.locks.run(sessionId, () =>
         this.parts.respawn.withDaemonRetry(() =>
-          this.doSpawn(
-            { ...spawnOpts, sessionId },
-            operation,
-            historyRecovery,
-            !spawnOpts.sessionId
-          )
+          this.doSpawn({ ...opts, sessionId }, operation, historyRecovery, !opts.sessionId)
         )
       )
     } finally {
@@ -230,8 +224,15 @@ export class DaemonPtySessionSpawn {
     const historyProbe = opts.attachOnly
       ? undefined
       : await this.parts.historyReader?.probeRestorableHistoryAsync(sessionId)
-    if (historyProbe && historyProbe.status !== 'none') {
-      if ((await this.parts.probes.getAppliedSize(sessionId)) !== null) {
+    const hasRestorableHistory = historyProbe !== undefined && historyProbe.status !== 'none'
+    const mayReattach = !minted && opts.isNewSession !== true && isolatesHistory(opts, wslDistro)
+    // Daemons without getSize only get panes whose shell still runs; listing every session per pane is slow.
+    const isRunning =
+      hasRestorableHistory || (mayReattach && this.parts.probes.canGetSize)
+        ? (await this.parts.probes.getAppliedSize(sessionId)) !== null
+        : mayReattach
+    if (hasRestorableHistory) {
+      if (isRunning) {
         restoreSkippedForLiveSession = true
         if (this.parts.historyManager && !this.parts.historyManager.hasWriter(sessionId)) {
           await detectColdRestore()
@@ -245,7 +246,9 @@ export class DaemonPtySessionSpawn {
     let effectiveCols = restoreInfo?.cols ?? opts.cols
     let effectiveRows = restoreInfo?.rows ?? opts.rows
 
-    const barrier = resolveDaemonPtyStartupBarrier(opts, wslDistro, resolveUnixShellPath)
+    // A running shell keeps the history file it started with; only a new one needs the file checks.
+    const launchOpts = isRunning ? opts : withHistoryIsolation(opts, wslDistro)
+    const barrier = resolveDaemonPtyStartupBarrier(launchOpts, wslDistro, resolveUnixShellPath)
     const context: DaemonPtySpawnContext = {
       opts: barrier.opts,
       operation,

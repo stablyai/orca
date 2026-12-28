@@ -7,6 +7,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botWslSetupStepStates, type BotWslSetupStage } from './bot-wsl-setup-steps'
+import { WslHostSetupFailureButtons } from '@/components/wsl-move/WslHostSetupFailureButtons'
 import type { BotWslSetupState } from './use-bot-wsl-setup'
 
 function stepLabel(step: BotWslSetupStage, t: Translate): string {
@@ -72,11 +73,13 @@ function SetupSteps({
 function FailedBody({
   state,
   onRetry,
-  onChooseAnother
+  onChooseAnother,
+  onLeaveForSettings
 }: {
   state: Extract<BotWslSetupState, { phase: 'failed' }>
   onRetry: () => void
   onChooseAnother: () => void
+  onLeaveForSettings: (afterClose: () => void) => void
 }) {
   const t = useTranslate()
   return (
@@ -114,6 +117,7 @@ function FailedBody({
           <Button type="button" size="xs" variant="outline" onClick={onRetry}>
             {t('bots.new.wslSetup.retry', 'Retry')}
           </Button>
+          <WslHostSetupFailureButtons refusal={state} onLeave={onLeaveForSettings} only="mirror" />
           <Button type="button" size="xs" variant="ghost" onClick={onChooseAnother}>
             {t('bots.new.wslSetup.chooseAnother', 'Choose another computer')}
           </Button>
@@ -128,12 +132,14 @@ export function BotWslSetupCard({
   state,
   onCancel,
   onRetry,
-  onChooseAnother
+  onChooseAnother,
+  onLeaveForSettings
 }: {
   state: BotWslSetupState
   onCancel: () => void
   onRetry: () => void
   onChooseAnother: () => void
+  onLeaveForSettings: (afterClose: () => void) => void
 }): React.JSX.Element {
   const t = useTranslate()
   // The last setup stays drawn while the card folds, so it shrinks instead of blanking first.
@@ -150,7 +156,12 @@ export function BotWslSetupCard({
             className="rounded-lg border border-border bg-muted/30 px-3 py-2.5"
           >
             {shown.phase === 'failed' ? (
-              <FailedBody state={shown} onRetry={onRetry} onChooseAnother={onChooseAnother} />
+              <FailedBody
+                state={shown}
+                onRetry={onRetry}
+                onChooseAnother={onChooseAnother}
+                onLeaveForSettings={onLeaveForSettings}
+              />
             ) : (
               <div className="wrap-anywhere">
                 <div className="flex items-start gap-2.5">
@@ -164,10 +175,15 @@ export function BotWslSetupCard({
                   </Button>
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {t(
-                    'bots.new.wslSetup.subtitle',
-                    'About a minute the first time. Your Windows files and other distros aren’t touched.'
-                  )}
+                  {shown.phase === 'running' && shown.downloading
+                    ? t(
+                        'bots.new.wslSetup.subtitleDownloading',
+                        'Your Windows files and other distros aren’t touched.'
+                      )
+                    : t(
+                        'bots.new.wslSetup.subtitle',
+                        'About a minute the first time. Your Windows files and other distros aren’t touched.'
+                      )}
                 </p>
                 <SetupSteps state={shown} />
               </div>

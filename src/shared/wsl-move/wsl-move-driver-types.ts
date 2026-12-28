@@ -3,6 +3,7 @@
  * the move; the renderer previews it, starts it, may cancel it before the switch, and follows its
  * progress. Every call refuses with `wsl_move_unavailable` while the internal WSL hosts gate is off.
  */
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type { WslMoveBrowserCookieFreshPartitionReason } from './wsl-move-browser-cookie-copy'
 import type {
   WslMoveCutoverPhase,
@@ -68,6 +69,10 @@ export type WslMoveRefusalCode =
   | 'wsl_move_already_in_flight'
   /** Every selected project is already on the host. */
   | 'wsl_move_nothing_new'
+  /** Another distro now has the name: only the user's Move to host goes on there. */
+  | 'wsl_move_distro_replaced'
+  /** Orca could not read whether it is still the same distro. */
+  | 'wsl_move_distro_unverified'
   /** The distro has no connected WSL host. */
   | 'wsl_move_host_unavailable'
   /**
@@ -108,6 +113,8 @@ export type WslMovePreview =
       blockers: WslMoveBlocker[]
       /** Set when the host's browser would start signed out; listed, never a blocker. */
       browserLoginsNotCarried?: WslMoveBrowserCookieFreshPartitionReason
+      /** A phone reaches this computer through another one, which won't show it the host. */
+      relayedPhonesLoseProjects?: true
       /** Drive letters mapped into the distro that this preview read; the start sends them back. */
       mappedDrives?: WslMappedDrive[]
       /** What the move would carry, counted from the export the move itself sends. */
@@ -126,6 +133,13 @@ export type WslMoveRefusal = {
   /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
   reasons?: string[]
   detail?: string
+  /**
+   * With `wsl_move_export_incomplete`: the caught failure's code, or the code-shaped word its text
+   * starts with. Telemetry sends only the fixed reason it maps to.
+   */
+  errorCode?: string
+  /** With `wsl_move_host_unavailable`, for telemetry. */
+  hostFailure?: WslHostFailureReason
   /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
   pauseReason?: WslMovePauseReason
   /** With `wsl_move_pause_failed`: the tabs of the terminals in the way, for the user only. */
@@ -138,6 +152,8 @@ export type WslMoveRefusal = {
   afterPause?: true
   /** With `wsl_move_nothing_new`, or when no project of the distro exports: which stay, and why. */
   refused?: WslMoveRefusedProject[]
+  /** With `wsl_move_nothing_new`: as for the preview. */
+  heldByHost?: WslMoveRowRef[]
 }
 
 export type WslMoveResult =
@@ -162,6 +178,7 @@ export type WslMoveResult =
       droppedForMappedDrives?: WslMoveDroppedProject[]
       /** Projects that touch the distro but this move left on this computer, with the reason. */
       refused?: WslMoveRefusedProject[]
+      heldByHost?: WslMoveRowRef[]
     }
   | WslMoveRefusal
   | {
@@ -169,14 +186,18 @@ export type WslMoveResult =
       outcome: 'reset'
       migrationId: string
       detail: string
+      /** The failure's own code, or its error class. */
+      errorCode?: string
     }
   | {
       /** It may have reached the host; the projects stay read-only until the host answers. */
       outcome: 'waiting-for-host'
       migrationId: string
       detail: string
+      errorCode?: string
       /** As for `moved`: what this move left on this computer. */
       refused?: WslMoveRefusedProject[]
+      heldByHost?: WslMoveRowRef[]
     }
 
 /** A project that touches the distro but a move leaves on this computer, with the reason. */
@@ -252,8 +273,14 @@ export const WSL_MOVE_HOST_DISTRO_ID_UNPROVEN_DETAIL = 'host-distro-id-unproven'
  */
 export const WSL_MOVE_HOST_LAUNCH_UNPROVEN_DETAIL = 'host-launch-unproven'
 
+/** `wsl_move_pause_failed`'s `detail` for a run that threw after its pause: nothing proves it undone. */
+export const WSL_MOVE_THREW_AFTER_PAUSE = 'threw-after-pause'
+
 /** The `detail` of an earlier move committed on the host whose desktop half waits for a restart. */
 export const WSL_MOVE_FINISH_PENDING_DETAIL = 'finish-pending'
+
+/** The `detail` of a `wsl_move_scope_changed` for the user's text that no save keeps. */
+export const WSL_MOVE_TEXT_NOT_KEPT_DETAIL = 'unsaved-text-not-kept'
 
 /** The `detail` of a refusal because an earlier move waits for unsaved text, named in `reasons`. */
 export const WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL = 'earlier-move-waits-for-text'

@@ -79,6 +79,20 @@ describe('Mobile Markdown host file link path normalization', () => {
     ).toBeNull()
   })
 
+  it('reads a root-relative link from the repository root without leaving it', () => {
+    const fromRoot = (pathText: string) =>
+      buildMobileMarkdownHostPathRequest(worktreeParams, {
+        ...splitFilePathLineSuffix(pathText),
+        rootRelative: true
+      })
+    expect(fromRoot('/docs/setup.md:3')).toEqual({
+      requestPath: 'docs/setup.md',
+      line: 3,
+      column: null
+    })
+    expect(fromRoot('/docs/../../outside.md')).toBeNull()
+  })
+
   it('preserves explicit relativity when normalization exposes host-special syntax and keeps genuine tilde links', () => {
     const attachmentParams = {
       source: 'chatAttachment' as const,
@@ -259,7 +273,8 @@ describe('Mobile Markdown host file link resolution', () => {
         params: {
           worktree: 'id:wt-docs',
           pathText: '/home/user/orca/workspaces/repo-a/docs/README.md',
-          crossWorkspace: true
+          crossWorkspace: true,
+          forSave: false
         }
       },
       {
@@ -268,7 +283,8 @@ describe('Mobile Markdown host file link resolution', () => {
           worktree: 'id:wt-docs',
           pathText: './report.md',
           cwd: '/home/user/notes',
-          crossWorkspace: true
+          crossWorkspace: true,
+          forSave: false
         }
       }
     ])

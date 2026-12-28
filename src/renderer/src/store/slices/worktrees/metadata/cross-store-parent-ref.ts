@@ -15,7 +15,7 @@ import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/w
 import { isHome } from '../../../../../../shared/bots/workspaces/bot-homes'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
-import { findFolderWorkspaceRecord } from '../../../folder-workspaces/folder-workspace-record-index'
+import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
 import { readBotWorkspacePlace } from '@/attention/bot-spawned-agent'
 

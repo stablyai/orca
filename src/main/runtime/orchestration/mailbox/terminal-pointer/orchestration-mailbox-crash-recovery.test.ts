@@ -1,6 +1,6 @@
 import { settledWriteStub } from '../../../../providers/testing/settled-pty-write-stub'
 import { hasAutomaticInstallBlockingWork } from '../../../../updater/lifecycle/automatic-install-blocking-work'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,10 +13,15 @@ import {
   PANE_KEY,
   pointerCount,
   registerSecondPane,
+  SECOND_LEAF_ID,
+  SECOND_PTY_ID,
+  SECOND_TAB_ID,
   SECOND_TERMINAL_HANDLE,
   temporaryDirectories,
-  TERMINAL_HANDLE
+  TERMINAL_HANDLE,
+  WORKTREE_ID
 } from './orchestration-mailbox-notification-test-harness'
+import { registerBoundPty } from '../../../terminal/layout/bind-first-pane.test-fixture'
 import { checkBoundMailbox } from './orchestration-mailbox-check.test-fixture'
 
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -49,10 +54,10 @@ describe('orchestration mailbox crash recovery', () => {
     const db = new OrchestrationDb(':memory:')
     const { runtime } = await createRuntime(db)
     await registerSecondPane(runtime)
-    await runtime.listTerminals()
+    await runtime.parts.queries.listTerminals()
     const run = createBoundRun(db, 'Update during a dispatch')
-    const task = db.createTask({ spec: 'work', runId: run.id })
-    vi.spyOn(runtime, 'isTerminalRunningAgent').mockImplementationOnce(async () => {
+    const task = db.tasks.createTask({ spec: 'work', runId: run.id })
+    vi.spyOn(runtime.parts.agents, 'isTerminalRunningAgent').mockImplementationOnce(async () => {
       expect(hasAutomaticInstallBlockingWork()).toBe(true)
       return false
     })
@@ -70,6 +75,47 @@ describe('orchestration mailbox crash recovery', () => {
     })
     expect(response).toMatchObject({ ok: false, error: { code: 'inject_rejected' } })
     expect(hasAutomaticInstallBlockingWork()).toBe(false)
+    db.close()
+  })
+
+  it('offers a waiting worker completion when run-use returns to an already idle terminal', async () => {
+    vi.useFakeTimers()
+    const db = new OrchestrationDb(':memory:')
+    const { runtime, write } = await createRuntime(db, { foregroundProcess: 'codex' })
+    const run = createBoundRun(db, 'First Run')
+    createBoundRun(db, 'Other Run', { rebind: true })
+    await driveToLiveIdle(runtime)
+    await vi.advanceTimersByTimeAsync(1_000)
+    const report = db.messages.insertMessage({
+      runId: run.id,
+      from: 'term_worker',
+      to: `run:${run.id}`,
+      type: 'worker_done',
+      subject: 'Finished while unbound',
+      deliveryContract: 'current_delivery'
+    })
+    runtime.notifyMessageArrived(report.to_handle, report.type)
+    await vi.advanceTimersByTimeAsync(90 * 60_000)
+    expect(pointerCount(write)).toBe(0)
+    expect(db.inbox.getMessageById(report.id)?.delivered_at).toBeNull()
+
+    const response = await new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS }).dispatch({
+      id: 'req-resume-run',
+      authToken: 'test',
+      method: 'orchestration.runUse',
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationCompatibilityEvidence: {
+        terminalHandle: TERMINAL_HANDLE,
+        paneKey: PANE_KEY,
+        launchToken: LAUNCH_TOKEN
+      },
+      params: { id: run.id, from: TERMINAL_HANDLE }
+    })
+    expect(response.ok).toBe(true)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(1)
+    expect(db.inbox.getMessageById(report.id)?.delivered_at).toBeTruthy()
+    expect((await checkBoundMailbox(runtime)).messages).toMatchObject([{ id: report.id }])
     db.close()
   })
 
@@ -91,7 +137,7 @@ describe('orchestration mailbox crash recovery', () => {
       }
       return true
     })
-    first.runtime.setPtyController({
+    first.runtime.parts.ptyHost.setPtyController({
       write,
       writeWithSettlement: settledWriteStub(write),
       kill: vi.fn(),
@@ -104,7 +150,7 @@ describe('orchestration mailbox crash recovery', () => {
     expect(first.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(1)
 
     const restartedDb = new OrchestrationDb(dbPath)
-    expect(restartedDb.getMessageById(message.id)).toMatchObject({
+    expect(restartedDb.inbox.getMessageById(message.id)).toMatchObject({
       read: 0,
       delivered_at: null,
       pointer_enter_pending: MAILBOX_POINTER_ENTER_ATTEMPTED
@@ -118,5 +164,40 @@ describe('orchestration mailbox crash recovery', () => {
     expect(restarted.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(0)
     expect(checked.messages).toEqual([expect.objectContaining({ id: message.id })])
     restartedDb.close()
+  })
+
+  it('refuses to inject a brief into the bare shell an exited Codex left its screen in', async () => {
+    const db = new OrchestrationDb(':memory:')
+    const { runtime, write } = await createRuntime(db, {
+      headless: true,
+      foregroundProcess: 'bash',
+      foregroundObservation: { foregroundKind: 'shell', processName: 'bash' }
+    })
+    registerBoundPty(runtime, SECOND_PTY_ID, WORKTREE_ID, null, {
+      tabId: SECOND_TAB_ID,
+      leafId: SECOND_LEAF_ID,
+      incarnationId: 'second-pane-incarnation'
+    })
+    runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
+    const capture = join(__dirname, '../../../__fixtures__/codex-0-150-1-turn.txt')
+    const screen = readFileSync(capture, 'utf8')
+    runtime.parts.ingestion.onPtyData(SECOND_PTY_ID, `${screen}\r\nbash-prompt$ `, 1)
+    const run = createBoundRun(db, 'dispatch to a pane whose agent quit')
+    const task = db.tasks.createTask({ spec: 'work', runId: run.id })
+    const response = await new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS }).dispatch({
+      id: 'req-dispatch-bare-shell',
+      authToken: 'test-auth-token',
+      method: 'orchestration.dispatch',
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationCompatibilityEvidence: {
+        terminalHandle: TERMINAL_HANDLE,
+        paneKey: PANE_KEY,
+        launchToken: LAUNCH_TOKEN
+      },
+      params: { task: task.id, to: SECOND_TERMINAL_HANDLE, from: TERMINAL_HANDLE, inject: true }
+    })
+    expect(response).toMatchObject({ ok: false, error: { code: 'inject_rejected' } })
+    expect(write).not.toHaveBeenCalled()
+    db.close()
   })
 })

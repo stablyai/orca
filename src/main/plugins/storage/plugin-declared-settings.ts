@@ -30,13 +30,17 @@ function store(host: SettingsHost, pluginKey: string): PluginKvStore {
 /** What Orca's Settings shows under a plugin; null when it declares none. */
 export function readPluginDeclaredSettings(
   host: SettingsHost,
-  pluginKey: string
+  pluginKey: string,
+  options?: { failWhenUnreadable: true }
 ): PluginDeclaredSettingsSnapshot | null {
   const settings = host.findValidPlugin(pluginKey)?.manifest.contributes.settings ?? []
   if (settings.length === 0) {
     return null
   }
-  const stored = store(host, pluginKey).getAll()
+  const settingsStore = store(host, pluginKey)
+  const stored = options?.failWhenUnreadable
+    ? settingsStore.getAllOrThrow()
+    : settingsStore.getAll()
   const values = pluginSettingDefaults(settings)
   for (const setting of settings) {
     if (Object.hasOwn(stored, setting.key)) {

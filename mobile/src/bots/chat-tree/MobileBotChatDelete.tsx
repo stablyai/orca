@@ -11,7 +11,7 @@ import {
 import {
   botChatOffersDelete,
   type BotChatTreeChat
-} from '../../../../src/shared/bots/bot-chat-tree'
+} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import type { PresentAutomationSheet } from '../../automations/AutomationSheets'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'

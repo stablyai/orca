@@ -10,6 +10,22 @@ it('round-trips supported block structure and mixed inline marks', async () => {
   )
 })
 
+it('converts CRLF and CR to a break in prose and a space in inline code', async () => {
+  const doc = await markdownToAdf('first\r\nsecond\r`one\r\ntwo\rthree`')
+  expect(doc.content).toEqual([
+    {
+      type: 'paragraph',
+      content: [
+        { type: 'text', text: 'first' },
+        { type: 'hardBreak' },
+        { type: 'text', text: 'second' },
+        { type: 'hardBreak' },
+        { type: 'text', text: 'one two three', marks: [{ type: 'code' }] }
+      ]
+    }
+  ])
+})
+
 it('preserves GFM table cells, literal pipes and inline code on read-back', async () => {
   const source = '| Name | Value |\n| --- | --- |\n| **bold** | `a\\|b` |\n| empty | |'
   expect(adfToMarkdownText(await markdownToAdf(source))).toBe(
@@ -28,7 +44,7 @@ it('keeps quoted unsupported structures as source rather than dropping content',
       }
     ]
   })
-  expect(await markdownToAdf('> | a | b |\n> | - | - |\n> | c | d |')).toEqual({
+  expect(await markdownToAdf('> | a | b |\r> | - | - |\r\n> | c | d |')).toEqual({
     type: 'doc',
     version: 1,
     content: [
@@ -165,4 +181,29 @@ it('keeps literal entity spellings and code bytes in direct read-back', async ()
       { resolveMedia: () => '![img](https://example.com/?q=&#x3067;&r=&#X41;)' }
     )
   ).toBe('![img](https://example.com/?q=&#x3067;&r=&#X41;)')
+})
+
+it('keeps every definition that no link shows as text where it was typed', async () => {
+  const source =
+    '[~jdoe]: thanks\n\nSee [log][1] and [QA]\n\n[QA]: passed\n[1]: https://x.y/log\n[1]: https://x.y/other\n\nEnd'
+  const document = await markdownToAdf(source)
+  expect(document.content).toEqual([
+    { type: 'paragraph', content: [{ type: 'text', text: '[~jdoe]: thanks' }] },
+    {
+      type: 'paragraph',
+      content: [
+        { type: 'text', text: 'See ' },
+        {
+          type: 'text',
+          text: 'log',
+          marks: [{ type: 'link', attrs: { href: 'https://x.y/log' } }]
+        },
+        { type: 'text', text: ' and ' },
+        { type: 'text', text: '[QA]' }
+      ]
+    },
+    { type: 'paragraph', content: [{ type: 'text', text: '[QA]: passed' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: '[1]: https://x.y/other' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'End' }] }
+  ])
 })

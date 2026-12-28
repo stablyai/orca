@@ -157,6 +157,8 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     await writeFile(settingsPath, '{"label":"OVERRIDE","limit":7}')
     await chmod(settingsPath, 0o000)
     try {
+      // Not the defaults, which would read as a reset override.
+      expect(await get('label')).toMatchObject({ ok: false })
       expect(await set('label', null)).toMatchObject({
         ok: false,
         error: { code: 'invalid_argument' }

@@ -37,7 +37,8 @@ export class PluginKvStore {
   private read(): Record<string, PluginJsonValue> | null {
     try {
       if (statSync(this.filePath).size > PLUGIN_STORAGE_TOTAL_MAX_BYTES) {
-        return {}
+        // Oversize is as unprovable as a read denial: the keys beyond the cap are still in the file.
+        return null
       }
       const parsed: PluginJsonValue = JSON.parse(readFileSync(this.filePath, 'utf8'))
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -59,6 +60,15 @@ export class PluginKvStore {
 
   getAll(): Record<string, PluginJsonValue> {
     return this.read() ?? {}
+  }
+
+  /** As `getAll`, but a file that can't be read throws instead of reading as empty. */
+  getAllOrThrow(): Record<string, PluginJsonValue> {
+    const stored = this.read()
+    if (!stored) {
+      throw new Error('storage file exists but could not be read')
+    }
+    return stored
   }
 
   keys(): string[] {

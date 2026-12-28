@@ -86,6 +86,20 @@ describe('upstream-written ZCode v2 stores', () => {
     }
   )
 
+  it('reads a legacy cli config saved with a UTF-8 BOM', () => {
+    legacy()
+    const path = join(dir, '.zcode', 'cli', 'config.json')
+    writeFileSync(path, `\uFEFF${readFileSync(path, 'utf8')}`)
+
+    expect(readZcodeUsageCredentials({ credentialHost: host })).toMatchObject({
+      status: 'ok',
+      credentials: {
+        apiKey: 'synthetic-legacy-key',
+        quotaUrl: 'https://open.bigmodel.cn/api/monitor/usage/quota/limit'
+      }
+    })
+  })
+
   it.each([
     'unsupported',
     'missing-selection',

@@ -53,8 +53,6 @@ export type RestoredPaneTrigger = {
   byLayoutCommand?: true
   /** restartPane's start: records the replacement as this pane's window start and replaces a launch's pane rather than waiting on it. */
   trackAsWindowStart?: true
-  /** The local Codex terminal a Restart stopped: its replacement moves accounts only after its exit. */
-  replacesPtyId?: string
   /** A user open's client-held conversation, resumed only when the host holds no record. */
   resumeHint?: PaneResumeHint
   /** Resume facts captured before restartPane killed the old PTY (whose exit clears live hook rows). */
@@ -341,6 +339,10 @@ export class PaneStarter {
         this.windowStarts.delete(key)
       }
     }
+  }
+
+  wasReplaced(ptyId: string): boolean {
+    return this.replaced.has(ptyId)
   }
 
   // A live terminal another workspace owns is never this pane's: it starts fresh instead.
