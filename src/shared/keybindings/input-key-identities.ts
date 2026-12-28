@@ -249,9 +249,6 @@ export function keyTokenFromInput(
   input: KeybindingInput,
   platform: NodeJS.Platform
 ): string | null {
-  if (isWindowsAltCodeDigit(input, platform)) {
-    return null
-  }
   const numpadKey = numpadCodeKeyTokenFromInput(input)
   if (numpadKey) {
     return numpadKey
