@@ -32,7 +32,7 @@ import { hashOrcaHookTrustContent } from '../../workspace-hooks/created-worktree
 import { getCommittedStoreTrustedOrcaHooks } from '../../runtime/client/mutate-trusted-orca-hooks'
 import type { PluginService } from '../../plugins/plugin-service'
 import { listGlobalVmRecipes } from './ephemeral-vm-global-recipes'
-import { normalizeOpenShellSettings } from '../../../shared/remote-runtime/openshell/openshell-recipe'
+import { normalizeOpenShellSettings } from '#shared/remote-runtime/openshell/openshell-recipe'
 import { resolveProvisionedRootSource } from '../../ephemeral-vm/provisioned-root-source'
 import { resolveProjectRuntimeContext } from '../../runtime/project-context/project-runtime-context-resolver'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'

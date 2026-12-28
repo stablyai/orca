@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { ProjectHostSetupOption } from '@/lib/workspace/creation/project-host-setup-options'
-import { listOpenShellRecipes } from '../../../../../shared/remote-runtime/openshell/openshell-recipe'
+import { listOpenShellRecipes } from '#shared/remote-runtime/openshell/openshell-recipe'
 import WorkspaceRunTargetCombobox from './WorkspaceRunTargetCombobox'
 
 // Shape produced by buildProjectHostSetupOptions with local + ephemeral VM setups and SSH hosts:

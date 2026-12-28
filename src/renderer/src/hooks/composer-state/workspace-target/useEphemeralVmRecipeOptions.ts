@@ -4,11 +4,11 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type { OrcaVmRecipe } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isOpenShellRecipe,
   listOpenShellRecipes
-} from '../../../../../shared/remote-runtime/openshell/openshell-recipe'
+} from '#shared/remote-runtime/openshell/openshell-recipe'
 import type { EphemeralVmFailure } from '../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'

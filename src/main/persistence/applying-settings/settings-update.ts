@@ -47,7 +47,7 @@ import {
 import { chatHistoryDeletionUpdates } from '../../../shared/settings/workspace-chat-history-settings'
 import { applyProviderAccountOrderUpdate } from './provider-account-order-update'
 import { applyAutomaticAccountSwitchSettingsUpdate } from './automatic-account-switch-settings-update'
-import { openShellSettingsUpdate } from '../../../shared/remote-runtime/openshell/openshell-recipe'
+import { openShellSettingsUpdate } from '#shared/remote-runtime/openshell/openshell-recipe'
 
 export type SettingsMutationOperations = {
   state: PersistedState

@@ -11,8 +11,8 @@ import type {
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { EphemeralVmFailure } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import type { PendingVmCheckout } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
-import type { OpenShellAccessRequestList } from '../../../shared/remote-runtime/openshell/openshell-access-requests'
-import type { OpenShellSetupStatus } from '../../../shared/remote-runtime/openshell/openshell-setup-status'
+import type { OpenShellAccessRequestList } from '#shared/remote-runtime/openshell/openshell-access-requests'
+import type { OpenShellSetupStatus } from '#shared/remote-runtime/openshell/openshell-setup-status'
 
 export type EphemeralVmApi = {
   listRecipes: (args: { repoId: string }) => Promise<{

@@ -3,7 +3,7 @@ import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-
 import { useCallback } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
-import { vmRecipeNeedsTrust } from '../../../../../shared/remote-runtime/openshell/openshell-recipe'
+import { vmRecipeNeedsTrust } from '#shared/remote-runtime/openshell/openshell-recipe'
 import { useAppStore } from '@/store/index'
 import { isWorkspaceStatusAllowedOnHost } from '@/store/workspaces/status/host-workspace-status-columns'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'

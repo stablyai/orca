@@ -30,7 +30,7 @@ import { ephemeralVmFailure } from '../../../shared/remote-runtime/ephemeral-vm-
 import { attachEphemeralVmRuntimeToWorkspace } from '../../ephemeral-vm/runtime-attachment'
 import { forgetInterruptedEphemeralVmProvision } from '../../ephemeral-vm/runtime-provisioning-persistence'
 import { pendingVmCheckouts } from '../../ephemeral-vm/pending-vm-checkouts'
-import { isOpenShellRecipe } from '../../../shared/remote-runtime/openshell/openshell-recipe'
+import { isOpenShellRecipe } from '#shared/remote-runtime/openshell/openshell-recipe'
 import { openShellCleanupCommand } from '../../environment-providers/openshell/openshell-driver'
 import {
   parsePendingVmCheckouts,

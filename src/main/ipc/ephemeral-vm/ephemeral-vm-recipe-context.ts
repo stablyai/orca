@@ -6,7 +6,7 @@ import type { EphemeralVmRecipeDoctorResult } from '../../../shared/remote-runti
 import { listEphemeralVmRuntimes } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import type { EphemeralVmRuntimeRecord } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { isFolderRepo, isGitRepoKind } from '../../../shared/repository/repo-kind'
-import { isOpenShellRecipe } from '../../../shared/remote-runtime/openshell/openshell-recipe'
+import { isOpenShellRecipe } from '#shared/remote-runtime/openshell/openshell-recipe'
 import {
   EphemeralVmFailureError,
   ephemeralVmFailure,

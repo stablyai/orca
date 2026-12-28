@@ -10,7 +10,7 @@ import type {
   EphemeralVmRecipeStartSuccess
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner'
 import { resolveRecipeStepDriver } from '../environment-providers/recipe-step-driver'
-import type { OpenShellSettings } from '../../shared/remote-runtime/openshell/openshell-recipe'
+import type { OpenShellSettings } from '#shared/remote-runtime/openshell/openshell-recipe'
 import {
   beginEphemeralVmProvisioning,
   endEphemeralVmProvisioning,
