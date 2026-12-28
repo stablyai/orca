@@ -1,3 +1,5 @@
+import { errorMessage } from '#shared/errors/error-message'
+import { LINEAR_AUTHENTICATION_ERROR } from '#shared/secure-storage/integration-credential-errors'
 import {
   linearError,
   LinearAgentAccessError,
@@ -9,7 +11,8 @@ export function mapLinearReadFailure(error: unknown): LinearAgentAccessError {
   if (error instanceof LinearAgentAccessError) {
     return error
   }
-  if (isLinearAuthError(error)) {
+  // listIssues/getIssue/searchIssues rethrow expired auth as a plain Error(LINEAR_AUTHENTICATION_ERROR).
+  if (isLinearAuthError(error) || errorMessage(error) === LINEAR_AUTHENTICATION_ERROR) {
     return linearError('linear_auth_expired', 'Linear authentication expired.', {
       nextSteps: ['Reconnect Linear from Orca settings.']
     })
