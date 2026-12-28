@@ -2,6 +2,7 @@ import { networkInterfaces } from 'node:os'
 import { dirname } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { BackendBootstrap } from '#shared/backend/backend-service-constants'
+import { isLinkLocalAddress } from '#shared/network/link-local-address'
 import { areFloatingWorkspaceShortcutsActive } from '#shared/settings/floating-workspace-cohort'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-group'
@@ -14,15 +15,13 @@ import type { PluginStartupState } from '../startup/plugin-startup/plugin-startu
 import type { BackendServiceCleanup } from './service-composition'
 
 export function flushPluginSettings(store: Store): Promise<void> {
-  return store
-    .flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
-    .catch(() => {})
+  return store.flushPendingAsync({ trackedOnly: true })
 }
 
 function isOnline(): boolean {
   try {
     return Object.values(networkInterfaces()).some((addresses) =>
-      addresses?.some((address) => !address.internal)
+      addresses?.some(({ address, internal }) => !internal && !isLinkLocalAddress(address))
     )
   } catch {
     return false
