@@ -325,7 +325,9 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
           : translate('tasks.projectBoard.addProjectFailed', 'Failed to add project.')
       )
     } finally {
-      setGithubProjectPasteBusy(false)
+      if (add === projectAddRef.current) {
+        setGithubProjectPasteBusy(false)
+      }
     }
   }, [
     client,
