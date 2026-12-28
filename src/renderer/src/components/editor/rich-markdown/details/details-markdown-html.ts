@@ -109,6 +109,9 @@ export function renderDetailsOpeningTag(attrs: Record<string, unknown> | undefin
   return `${attributes.join(' ')}>`
 }
 
+// Bound recursive rescanning to avoid stack exhaustion and quadratic work on pathological nesting.
+const MAX_DETAILS_NESTING_LEVELS = 16
+
 export function createDetailsMatcher(content: string): (start: number) => DetailsHtmlBlock | null {
   let fenceRanges: MarkdownFenceRanges | undefined
   return (start) =>
@@ -139,7 +142,7 @@ export function matchDetailsHtmlBlock(
   precomputedFenceRanges?: MarkdownFenceRanges
 ): DetailsHtmlBlock | null {
   const openingMatch = content.slice(start).match(/^<details\b[^>]*>/i)
-  if (!openingMatch) {
+  if (!openingMatch || !/<\/details\b/i.test(content.slice(start))) {
     return null
   }
 
@@ -149,6 +152,7 @@ export function matchDetailsHtmlBlock(
 
   const isInlineCodeTag = createInlineCodeTagCheck(content, start)
   let depth = 0
+  let canBeEditable = true
 
   for (;;) {
     const tagMatch = detailsTagPattern.exec(content)
@@ -159,7 +163,8 @@ export function matchDetailsHtmlBlock(
     const tag = tagMatch[0]
     if (
       tagMatch.index !== start &&
-      (isInsideMarkdownFenceRange(tagMatch.index, fenceRanges) || isInlineCodeTag(tagMatch.index))
+      (isInsideMarkdownFenceRange(tagMatch.index, fenceRanges) ||
+        (canBeEditable && isInlineCodeTag(tagMatch.index)))
     ) {
       continue
     }
@@ -178,6 +183,8 @@ export function matchDetailsHtmlBlock(
       }
     } else {
       depth += 1
+      // Too deep to edit, so an unclosed section need not mask the rest of the file.
+      canBeEditable &&= depth <= MAX_DETAILS_NESTING_LEVELS
     }
   }
 }
@@ -281,9 +288,6 @@ function isHtmlTagNamePart(code: number): boolean {
     (code >= 97 && code <= 122)
   )
 }
-
-// Bound recursive rescanning to avoid stack exhaustion and quadratic work on pathological nesting.
-const MAX_DETAILS_NESTING_LEVELS = 16
 
 const HTML_TAG = /<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
 
