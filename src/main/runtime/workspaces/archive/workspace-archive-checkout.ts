@@ -243,9 +243,7 @@ async function restoreRootIdentity(
 
 // Device numbers can change across boots. Keep the device if the filesystem lacks birth time.
 function persistedRootIdentity(root: string): string {
-  return root.endsWith(':-') || root.endsWith(':0')
-    ? root
-    : root.replace(/^(directory#)?[0-9]+:/, '$1')
+  return root.replace(/^(directory#)?[0-9]+:(?=[0-9]+:[1-9])/, '$1')
 }
 
 async function releaseEmptyRestoreRoot(

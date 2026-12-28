@@ -45,7 +45,7 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
       const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
       const ptyId = leaf?.ptyId
       const paneKey = runtime.getLiveTerminalPaneKey(params.terminal)
-      if (!ptyId || !paneKey || isTerminalInputPaused(runtime, ptyId, inputSource)) {
+      if (!ptyId || !paneKey || isTerminalInputPaused(runtime.parts.views, ptyId, inputSource)) {
         return { view: { status: 'unavailable' } }
       }
       const rows = agentHookServer.getStatusSnapshotForPane(paneKey)

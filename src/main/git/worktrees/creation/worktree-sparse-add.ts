@@ -180,7 +180,7 @@ export async function addSparseWorktree(
             ? failure.message
             : checkoutRemoved
               ? `the worktree was removed but branch "${branch}" could not be deleted`
-              : `the partially created worktree at "${worktreePath}" may need manual removal`
+              : `Orca could not safely remove "${worktreePath}". Check for edits and detached commits. Only if this is the failed checkout and nothing needs saving, run git worktree remove --force -- <path> from the main checkout. Retry with the existing branch`
         wrapped.message = `${wrapped.message} (cleanup also failed — ${detail})`
       }
     }

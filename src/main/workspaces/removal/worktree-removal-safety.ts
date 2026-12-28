@@ -7,9 +7,8 @@ import {
   unconfirmedCheckoutAtPathError
 } from '../../../shared/worktree/removal/removal'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import { readWorktreeAdminDirectories } from '../../../shared/git/worktrees/git-worktree-admin'
+import { listLinkedWorktreePaths } from '../../../shared/git/worktrees/git-worktree-admin'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
-import { readWorktreeAdminHead } from '../../git/worktrees/catalog/worktree-list-reader'
 import type { GitWorktreeExecOptions } from '../../git/worktrees/worktree-operation-options'
 import { lstat, stat, realpath } from 'node:fs/promises'
 import { readCheckoutMetadata } from '../../filesystem/checkout-marker-file'
@@ -152,40 +151,14 @@ function refuseAsIdentityChange(check: () => void): void {
 export async function assertNoNestedRegisteredWorktree(
   repoPath: string,
   worktreePath: string,
-  options: GitWorktreeExecOptions,
-  markerless?: GitWorktreeInfo
+  options: GitWorktreeExecOptions
 ): Promise<void> {
   // Reading Git's registry directly spares large repos a second full `git worktree list` per delete.
-  const entries = wslDistroForCommand(repoPath, options.wslDistro)
+  const linkedPaths = wslDistroForCommand(repoPath, options.wslDistro)
     ? null
-    : await readWorktreeAdminDirectories(
-        repoPath,
-        { signal: options.signal },
-        Boolean(markerless)
-      ).catch(() => null)
-  if (markerless) {
-    const entry = entries?.find(
-      (row) => row.worktreePath && areWorktreePathsEqual(row.worktreePath, worktreePath)
-    )
-    const head =
-      entry &&
-      (await readWorktreeAdminHead(entry.gitDir, options).catch(() => {
-        throwIfSignalAborted(options.signal)
-        throw unconfirmedCheckoutAtPathError(worktreePath)
-      }))
-    const expected = markerless.branch ? `ref: ${markerless.branch}` : markerless.head
-    if (!head || (head !== expected && head.startsWith('ref:'))) {
-      // A missing entry or symbolic alias needs Git's view of the registration.
-      return assertRegisteredCheckoutUnchanged(repoPath, markerless, options, {
-        allowBranchCommits: true
-      })
-    }
-    if (markerless.branch ? head !== expected : head.toLowerCase() !== expected.toLowerCase()) {
-      throw differentCheckoutAtPathError(worktreePath)
-    }
-  }
+    : await listLinkedWorktreePaths(repoPath).catch(() => null)
   const rows =
-    entries?.flatMap((entry) => (entry.worktreePath ? [{ path: entry.worktreePath }] : [])) ??
+    linkedPaths?.map((path) => ({ path })) ??
     (await listRowsBeforeDelete(repoPath, worktreePath, options))
   refuseAsIdentityChange(() => assertWorktreeDoesNotContainRegisteredWorktree(worktreePath, rows))
 }
@@ -194,17 +167,13 @@ export async function assertNoNestedRegisteredWorktree(
 export async function assertRegisteredCheckoutUnchanged(
   repoPath: string,
   accepted: GitWorktreeInfo,
-  options: GitWorktreeExecOptions,
-  { allowBranchCommits = false }: { allowBranchCommits?: boolean } = {}
+  options: GitWorktreeExecOptions
 ): Promise<void> {
   const rows = await listRowsBeforeDelete(repoPath, accepted.path, options)
   const current = rows.find((row) => areWorktreePathsEqual(row.path, accepted.path))
-  const compareHead = !accepted.branch || !allowBranchCommits
   if (
     current &&
-    (current.isMainWorktree ||
-      current.branch !== accepted.branch ||
-      (compareHead && current.head !== accepted.head))
+    (current.isMainWorktree || current.branch !== accepted.branch || current.head !== accepted.head)
   ) {
     throw differentCheckoutAtPathError(accepted.path)
   }
@@ -239,7 +208,8 @@ export async function canSafelyRemoveOrphanedWorktreeDirectory(
     layoutStatPath: stat,
     readPath: readCheckoutMetadata,
     realPath: realpath
-  }
+  },
+  options?: { requireAdminBacklink: true }
 ): Promise<boolean> {
   // A .git file can also belong to a dotfiles home; unknown host home must never authorize deletion.
   if (!isRemovalHomeAuthorityResolved(home)) {
@@ -257,7 +227,8 @@ export async function canSafelyRemoveOrphanedWorktreeDirectory(
     worktreePath,
     repoPath,
     pathOps,
-    access
+    access,
+    requireAdminBacklink: options?.requireAdminBacklink
   })
 }
 
