@@ -32,6 +32,8 @@ type HostDictation = {
   pending: Float32Array[]
   sending: Promise<void> | null
   failed: boolean
+  /** The user canceled; unlike `failed`, a stop in progress must not report this as an error. */
+  canceled?: true
   textSoFar: string
   // The host's cloud upload filled up; reported to capture once so it stops like the desktop does.
   audioLimit: 'not-reached' | 'reached' | 'reported'
@@ -235,11 +237,11 @@ export function createWebSpeechApi(): Pick<
             MAX_DICTATION_CLEANUP_TIMEOUT_SECONDS
           )
         )
-        if (typeof text === 'string' && !dictation.failed) {
+        if (typeof text === 'string' && !dictation.canceled) {
           emit(finalListeners, { sessionId, text })
         }
       } catch (error) {
-        if (dictation && !dictation.failed) {
+        if (dictation && !dictation.canceled) {
           // A finish that timed out here may still hold one of the host's dictation slots.
           void cancelOnHost(dictation)
           fail(dictation, error)
@@ -258,11 +260,12 @@ export function createWebSpeechApi(): Pick<
           : finishing?.sessionId === sessionId
             ? finishing
             : null
-      if (!dictation || dictation.failed) {
+      if (!dictation || dictation.canceled) {
         return
       }
       active = null
       dictation.failed = true
+      dictation.canceled = true
       dictation.pending = []
       await cancelOnHost(dictation)
       emit(stoppedListeners, { sessionId })
