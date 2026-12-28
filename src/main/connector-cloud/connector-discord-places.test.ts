@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { BotMemberSchema, botDiscordServers, partitionPersistedBots } from '../../shared/bot-types'
-import { BotUpdate } from '../../shared/rpc-contract/bots-lifecycle-params'
+import { BotMemberSchema, botDiscordServers, partitionPersistedBots } from '#shared/bot-types'
+import { BotUpdate } from '#shared/rpc-contract/bots-lifecycle-params'
 
 const GUILD_A = '100000000000000001'
 const USER_1 = '200000000000000001'

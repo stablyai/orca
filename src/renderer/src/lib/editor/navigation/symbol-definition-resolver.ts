@@ -203,13 +203,18 @@ export async function resolveSymbolDefinitions(
   if (request.signal?.aborted) {
     return []
   }
+  const goPackage = sameFile?.goPackageQualifier ?? null
+  // `store.New` names the imported package's `New`, never one in this file or package.
+  if (sameFile && goPackage) {
+    sameFile = { ...sameFile, targets: [], ownDeclTargets: [], outOfScopeTargets: [] }
+  }
   const sameFileResult = sameFile && !cursorOnImportLine ? pickSameFileResult(sameFile) : null
   if (sameFileResult) {
     return cacheResult(sameFileResult)
   }
 
   // 3. Direct imports, barrel re-exports, Rust/PHP modules, and Go package siblings (no ripgrep).
-  if (hasWorktree) {
+  if (hasWorktree && !goPackage) {
     const directHits = await resolveDirectImportDefinitions({
       worktreePath: request.worktreePath,
       relativePath: request.relativePath,
@@ -254,7 +259,13 @@ export async function resolveSymbolDefinitions(
   }
 
   // 4. Cross-file grep-then-parse via ripgrep + tree-sitter.
-  const crossFile = await resolveCrossFileDefinitions(request, grammar.family, host, findDefs)
+  const crossFile = await resolveCrossFileDefinitions(
+    request,
+    grammar.family,
+    host,
+    findDefs,
+    goPackage
+  )
   if (!crossFile || request.signal?.aborted) {
     return []
   }

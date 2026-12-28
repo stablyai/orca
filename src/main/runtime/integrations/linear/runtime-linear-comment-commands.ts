@@ -20,6 +20,7 @@ import type {
   LinearCommentEditResult
 } from '../../../../shared/linear/agent-access'
 import type * as LinearAgentResults from '../../../../shared/linear/agent-result-types'
+import type { LinearAgentWriteTarget } from './linear-agent-write-target'
 import { runLinearWriteAction } from './runtime-linear-write-action'
 import { linearCreateStyleUnconfirmed } from './linear-write-retry'
 import {
@@ -43,7 +44,9 @@ import { RuntimeLinearCommandBase } from './runtime-linear-command-base'
 export class RuntimeLinearCommentCommands extends RuntimeLinearCommandBase {
   async linearIssueAddComment(
     params: LinearCommentAddRequest,
-    cancellation?: AbortSignal
+    cancellation?: AbortSignal,
+    /** The issue the caller already checked; resolving again could pick another after a relink. */
+    checkedTarget?: LinearAgentWriteTarget
   ): Promise<LinearAgentResults.LinearCommentAddResult> {
     if (params.body.length > LINEAR_WRITE_BODY_CAP) {
       throw linearError('linear_body_too_large', 'Linear comment body is too large.')
@@ -54,7 +57,7 @@ export class RuntimeLinearCommentCommands extends RuntimeLinearCommandBase {
       result
     } = await runLinearWriteAction(
       async (signal) => {
-        const target = await this.resolveLinearAgentWriteTarget(params, signal)
+        const target = checkedTarget ?? (await this.resolveLinearAgentWriteTarget(params, signal))
         const parentId = params.replyTo
           ? await resolveLinearCommentParentId(
               target.issue.id,

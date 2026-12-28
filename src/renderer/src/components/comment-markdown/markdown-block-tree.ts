@@ -1,4 +1,5 @@
 import type { Nodes } from 'mdast'
+import { parseCodexFileCitation } from '#shared/native-chat/file-access/codex-file-citation'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 
 export function hasLiteralMath(node: Nodes | undefined): boolean {
@@ -40,6 +41,15 @@ export function rereadMarkdownNode<T extends Nodes>(
   text: string,
   mode: 'inline' | 'flatList' | 'list' = 'inline'
 ): T | undefined {
+  // The citation label is generated and has no source offsets of its own.
+  if (node.type === 'link' && node.data?.nativeChatDetectedPath) {
+    const start = node.position?.start.offset
+    const citation = start === undefined ? null : parseCodexFileCitation(text, start)
+    if (citation?.href !== node.url || citation.end !== node.position?.end.offset) {
+      return
+    }
+    return { ...node, url: citation.href, children: [{ type: 'text', value: citation.label }] }
+  }
   if (node.data && node.type !== 'listItem') {
     return
   }

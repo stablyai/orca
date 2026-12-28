@@ -15,6 +15,7 @@ import { OrcadManagedPairingRepairFailedError } from '../../managed-server/lifec
 import { notifyManagedOrcadPairingRepaired } from '../../managed-server/lifecycle/orcad-managed-pairing-repaired-listener'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { type WslOrcadHostTransport, createWslOrcadHostTransport } from './wsl-orcad-host-transport'
+import { endWithWslSetUp } from './wsl-orcad-set-up-stop-fence'
 import type { WslOrcadPairingRecovery } from './wsl-orcad-pairing-identity'
 import {
   assertBackgroundStillRunning,
@@ -54,6 +55,7 @@ export function liveWslOrcadPairingRepairDeps(
           (requestedAt) => proveBackgroundRunningNow(target.distro, requestedAt)
         )
       }
+      endWithWslSetUp(target.distro, connection)
       return { target, connection }
     },
     readReadiness: async (access) => {

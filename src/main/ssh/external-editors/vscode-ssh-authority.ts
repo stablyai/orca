@@ -1,5 +1,8 @@
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { runSshG } from '../config/ssh-g-config-resolution'
 import { isOpenSshConfigBackedTarget } from '../system-transport/system-ssh-args'
+import { meaningfulSshAlias } from '../targets/ssh-target-identity'
+import { configHostReachesTarget } from '../targets/ssh-target-route-resolution'
 
 type VsCodeSshAuthorityResult =
   | { ok: true; authority: string }
@@ -16,7 +19,14 @@ export function isValidAuthorityPart(value: string, allowEmpty = false): boolean
   )
 }
 
-export function resolveVsCodeSshAuthority(target: SshTarget): VsCodeSshAuthorityResult {
+async function configChangesPort(authority: string): Promise<boolean> {
+  const resolved = await runSshG(['-G', '--', authority])
+  return resolved !== null && resolved.port !== 22
+}
+
+export async function resolveVsCodeSshAuthority(
+  target: SshTarget
+): Promise<VsCodeSshAuthorityResult> {
   if (isOpenSshConfigBackedTarget(target)) {
     const configHost = target.configHost ?? ''
     return isValidAuthorityPart(configHost)
@@ -35,8 +45,18 @@ export function resolveVsCodeSshAuthority(target: SshTarget): VsCodeSshAuthority
   ) {
     return { ok: false, reason: 'ssh-target-invalid' }
   }
-  if (target.port !== 22) {
+  const authority = username ? `${username}@${host}` : host
+  if (target.port !== 22 || (target.portPinned && (await configChangesPort(authority)))) {
+    // The authority can't carry a port, so only a Host that reaches this same machine can stand in.
+    const configHost = target.configHost ?? ''
+    if (
+      meaningfulSshAlias(target) &&
+      isValidAuthorityPart(configHost) &&
+      (await configHostReachesTarget(target))
+    ) {
+      return { ok: true, authority: configHost.trim() }
+    }
     return { ok: false, reason: 'ssh-alias-required', host, port: target.port }
   }
-  return { ok: true, authority: username ? `${username}@${host}` : host }
+  return { ok: true, authority }
 }

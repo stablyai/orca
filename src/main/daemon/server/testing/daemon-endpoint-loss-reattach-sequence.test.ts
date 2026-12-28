@@ -11,7 +11,7 @@ import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { completePaneAdoption } from '../../../ipc/pty/pane/complete-pane-adoption'
 import { clearProviderPtyState } from '../../../ipc/pty/provider/state-cleanup'
-import { setPtyHostBindings } from '../../../ipc/pty/pty-host-bindings'
+import { setPtyHostBindings } from '../../../runtime/terminal/pty/pty-host-bindings'
 
 type ControllableSubprocess = {
   handle: SubprocessHandle
@@ -140,7 +140,7 @@ describe.skipIf(process.platform === 'win32')(
       })
       const deliver = (payload: Parameters<Parameters<typeof adapter.onData>[0]>[0]): void => {
         const rawLength = payload.sequenceChars ?? payload.data.length
-        const seq = runtime.onPtyData(
+        const seq = runtime.parts.ingestion.onPtyData(
           payload.id,
           payload.data,
           ++outputTimestamp,
@@ -152,7 +152,7 @@ describe.skipIf(process.platform === 'win32')(
       if (onLoss) {
         adapter.onWriteUnavailable((payload) => {
           onLoss()
-          runtime.notePtyEndpointLoss(payload.id, payload.lostConnection)
+          runtime.parts.recovery.notePtyEndpointLoss(payload.id, payload.lostConnection)
         })
       }
     }
@@ -191,7 +191,7 @@ describe.skipIf(process.platform === 'win32')(
     afterEach(async () => {
       setPtyHostBindings({})
       clearProviderPtyState(ptyId, { exitProven: true })
-      await runtime.onPtyExit(ptyId, 0)
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
       adapter.dispose()
       await server.shutdown()
       rmSync(dir, { recursive: true, force: true })
@@ -205,17 +205,21 @@ describe.skipIf(process.platform === 'win32')(
       })
 
       const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
-      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
+      runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(
+        ptyId,
+        initial.providerSequence!,
+        0
+      )
 
       sub.emitOutput('hello-initial\r\n') // 15 chars
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(15)
 
       destroyActiveDaemonSockets(server, 'stream')
       await expect.poll(() => writeUnavailableCount).toBe(1)
 
       const detachedText = 'DETACHED_OUTPUT_WHILE_OFF' // 25 chars -> daemon seq 40, main seq 15
       sub.emitOutput(detachedText)
-      expect(runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      expect(runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(15)
 
       const adopted = await completePaneAdoption({
         runtime,
@@ -230,16 +234,16 @@ describe.skipIf(process.platform === 'win32')(
       expect(adopted).not.toBeNull()
       expect(adopted!.result.isReattach).toBe(true)
       expect(adopted!.result.snapshot).toContain(detachedText)
-      expect(runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      expect(runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(15)
       expect(adopted!.result.snapshotSeq).toBe(15)
 
       receivedChunks.length = 0
       const newChunk1 = 'NEW_PROMPT_12345' // 16 chars
       const newChunk2 = 'AFTER_CROSSING_BOUNDARY' // 23 chars
       sub.emitOutput(newChunk1)
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(31)
+      await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(31)
       sub.emitOutput(newChunk2)
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(54)
+      await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(54)
 
       expect(
         filterChunksAfterSnapshotBaseline({ seq: adopted!.result.snapshotSeq }, receivedChunks)
@@ -251,7 +255,7 @@ describe.skipIf(process.platform === 'win32')(
 
       const secondDetachedText = 'SECOND_LOSS_DETACHED' // 20 chars -> daemon seq 99, main seq 54
       sub.emitOutput(secondDetachedText)
-      expect(runtime.getPtyOutputSequence(ptyId)).toBe(54)
+      expect(runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(54)
 
       const secondAdopted = await completePaneAdoption({
         runtime,
@@ -268,7 +272,7 @@ describe.skipIf(process.platform === 'win32')(
       receivedChunks.length = 0
       const postSecondLoss = 'AFTER_SECOND_RECOVERY' // 21 chars
       sub.emitOutput(postSecondLoss)
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(75)
+      await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(75)
       expect(
         filterChunksAfterSnapshotBaseline(
           { seq: secondAdopted?.result.snapshotSeq },
@@ -296,9 +300,13 @@ describe.skipIf(process.platform === 'win32')(
         writeUnavailableCount++
       })
       const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
-      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
+      runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(
+        ptyId,
+        initial.providerSequence!,
+        0
+      )
       sub.emitOutput('hello-initial\r\n') // 15 chars
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(15)
       return () => writeUnavailableCount
     }
 
@@ -347,7 +355,7 @@ describe.skipIf(process.platform === 'win32')(
           async () => {
             receivedChunks.length = 0
             sub.emitOutput(postCapture)
-            await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(25)
+            await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(25)
             destroyActiveDaemonSockets(server, 'stream')
             await expect.poll(lossCount).toBe(2)
             sub.emitOutput(secondDetached)
@@ -367,7 +375,7 @@ describe.skipIf(process.platform === 'win32')(
       receivedChunks.length = 0
       const afterRecovery = 'AFTER_SECOND_RECOVERY' // 21 chars
       sub.emitOutput(afterRecovery)
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(46)
+      await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(46)
       expect(
         filterChunksAfterSnapshotBaseline({ seq: recovered?.result.snapshotSeq }, receivedChunks)
       ).toBe(afterRecovery)
@@ -384,7 +392,7 @@ describe.skipIf(process.platform === 'win32')(
           async () => {
             // Live bytes on the old stream precede the first drop and land in the snapshot.
             sub.emitOutput('LIVE_BYTES') // main 25
-            await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(25)
+            await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(25)
             destroyActiveDaemonSockets(server, 'stream')
             await expect.poll(lossCount).toBe(1)
             sub.emitOutput('DETACHED_BEFORE_SNAPSHOT') // 24 chars -> daemon 49
@@ -392,7 +400,7 @@ describe.skipIf(process.platform === 'win32')(
           async () => {
             receivedChunks.length = 0
             sub.emitOutput(postCapture) // main 35
-            await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(35)
+            await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(35)
             destroyActiveDaemonSockets(server, 'stream')
             await expect.poll(lossCount).toBe(2)
             sub.emitOutput(largeDetached)
@@ -410,7 +418,7 @@ describe.skipIf(process.platform === 'win32')(
       receivedChunks.length = 0
       const afterRecovery = 'AFTER_LARGE_DETACHED' // 20 chars
       sub.emitOutput(afterRecovery)
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(55)
+      await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(55)
       expect(
         filterChunksAfterSnapshotBaseline({ seq: recovered?.result.snapshotSeq }, receivedChunks)
       ).toBe(afterRecovery)

@@ -34,7 +34,7 @@ export class Buffer extends Disposable implements IBuffer {
   public x: number = 0;
   public scrollBottom: number;
   public scrollTop: number;
-  public tabs: { [column: number]: boolean | undefined } = {};
+  public tabs: (boolean | undefined)[] = __HEADLESS_FAST_PATH__ ? [] : ({} as []);
   public savedY: number = 0;
   public savedX: number = 0;
   public savedCurAttrData = DEFAULT_ATTR_DATA.clone();
@@ -584,7 +584,7 @@ export class Buffer extends Disposable implements IBuffer {
         i = this.prevStop(i);
       }
     } else {
-      this.tabs = {};
+      this.tabs = __HEADLESS_FAST_PATH__ ? [] : ({} as []);
       i = 0;
     }
 
@@ -640,7 +640,8 @@ export class Buffer extends Disposable implements IBuffer {
     this._isClearing = false;
   }
 
-  public addMarker(y: number): Marker {
+  // Orca: followReflow moves the marker with its cells when widening merges its row, instead of disposing it.
+  public addMarker(y: number, followReflow?: boolean): Marker {
     const marker = new Marker(y);
     this.markers.push(marker);
     marker.register(this.lines.onTrim(amount => {
@@ -658,7 +659,11 @@ export class Buffer extends Disposable implements IBuffer {
     marker.register(this.lines.onDelete(event => {
       // Delete the marker if it's within the range
       if (marker.line >= event.index && marker.line < event.index + event.amount) {
-        marker.dispose();
+        if (followReflow && event.reflow) {
+          marker.line = event.index - 1;
+        } else {
+          marker.dispose();
+        }
       }
 
       // Shift the marker if it's after the deleted range

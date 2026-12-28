@@ -4,9 +4,9 @@
  * themselves: it never asks a host or wakes a distro.
  */
 import type { StorePartsPick } from '../../loading-store/store-parts'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import { listHostRepoCatalogSnapshots } from '../../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import {
   readWslDistroRegistrations,
@@ -25,7 +25,7 @@ import {
   type WslMovedRowPurgeHost,
   type WslMovedRowPurgeInput
 } from './wsl-move-moved-row-purge'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveRowRef } from './wsl-move-retained-source'
 import { noteWslMovedRowPurgeOutcome } from './wsl-moved-row-purge-outcome'
 
@@ -195,7 +195,7 @@ function isRegisteredAs(
     (registration) => registration.distro.toLowerCase() === distro.trim().toLowerCase()
   )
   return (
-    wslMovedDistroVerdict(registrations, distro, distroId) === 'present' &&
+    wslMovedDistroVerdict(registrations, distro, [distroId]) === 'present' &&
     named.length === 1 &&
     named[0].id === distroId
   )

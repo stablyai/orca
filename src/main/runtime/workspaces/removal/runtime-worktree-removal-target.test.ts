@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, open, readFile, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -54,6 +54,28 @@ async function initReplacementFixture() {
   const repo = { id: 'owner', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 1 }
   return { scratch, repoPath, path, canonicalPath, repo, git }
 }
+
+it('refuses to remove a checkout or project named by a symlink path', async () => {
+  const { scratch, repoPath, path, repo } = await initReplacementFixture()
+  try {
+    const checkoutLink = join(scratch, 'checkout-link')
+    const projectLink = join(scratch, 'project-link')
+    await symlink(path, checkoutLink)
+    await symlink(repoPath, projectLink)
+    const runtime = new OrcaRuntimeService(
+      partialRuntimeStore({ getProjects: () => [], getRepos: () => [repo] })
+    )
+    for (const selector of [`path:${checkoutLink}`, checkoutLink]) {
+      await expect(runtime.removeManagedWorktree(selector, { force: true })).rejects.toThrow(
+        'selector_not_found'
+      )
+    }
+    await expect(runtime.removeProject(`path:${projectLink}`)).rejects.toThrow('repo_not_found')
+    await expect(readFile(join(path, '.git'), 'utf8')).resolves.toContain('gitdir:')
+  } finally {
+    await removeTree(scratch)
+  }
+})
 
 it('refuses a replacement at the same path, branch and Git admin directory', async () => {
   const { scratch, path, canonicalPath, repo, git } = await initReplacementFixture()
@@ -118,12 +140,16 @@ it.each([
         }
       })
       const resolved = Promise.withResolvers<void>()
-      const resolveOriginal = runtime.resolveWorktreeRemovalTarget.bind(runtime)
-      vi.spyOn(runtime, 'resolveWorktreeRemovalTarget').mockImplementationOnce(async (...args) => {
-        const target = await resolveOriginal(...args)
-        resolved.resolve()
-        return target
-      })
+      const resolveOriginal = runtime.parts.workspaces.resolveWorktreeRemovalTarget.bind(
+        runtime.parts.workspaces
+      )
+      vi.spyOn(runtime.parts.workspaces, 'resolveWorktreeRemovalTarget').mockImplementationOnce(
+        async (...args) => {
+          const target = await resolveOriginal(...args)
+          resolved.resolve()
+          return target
+        }
+      )
       try {
         await blockerStarted.promise
         const pending = rpc.dispatch({
@@ -196,7 +222,7 @@ it('refuses a nested child replaced with the same branch and HEAD after approval
           return originalRunSerialized(repoPathArg, fn)
         }
       )
-      const childRemoved = runtime.removeManagedWorktreeWithNested(
+      const childRemoved = runtime.parts.workspaceRemoval.nestedWorktreeRemoval.remove(
         `id:${repo.id}::${canonicalPath}`,
         [
           { path: parentInfo.path, head: parentInfo.head, branch: parentInfo.branch },
@@ -241,7 +267,7 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
     })
     const runtime = new OrcaRuntimeService(store)
     // No PTY controller here to prove terminal liveness; this worktree has no terminals.
-    vi.spyOn(runtime, 'listTerminals').mockResolvedValue({
+    vi.spyOn(runtime.parts.queries, 'listTerminals').mockResolvedValue({
       terminals: [],
       totalCount: 0,
       truncated: false
@@ -260,7 +286,7 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
         order.push('stop')
       }
     } as unknown as IPtyProvider
-    vi.spyOn(runtime, 'getLocalProvider').mockReturnValue(provider)
+    vi.spyOn(runtime.parts.host, 'getLocalProvider').mockReturnValue(provider)
     const resumed = new Error('terminal resumed')
     await expect(
       runtime.removeManagedWorktree(`path:${canonicalPath}`, {
@@ -289,6 +315,7 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
         holding = true
         evidence = await readWorkspaceCleanupRemovalEvidence(
           runtime,
+          runtime.parts.overview,
           `${repo.id}::${canonicalPath}`
         )
         holding = false

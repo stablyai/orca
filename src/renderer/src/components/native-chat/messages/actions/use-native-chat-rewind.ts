@@ -24,7 +24,7 @@ import type {
   StructuredAgentSessionWriteOutcome
 } from '../../session/structured/writes/use-structured-agent-session-mutate'
 import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { returnMessageToComposer } from '../../session/structured/delivery/structured-agent-session-message-hand-back'
+import { returnMessageToComposer } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
 import type { NativeChatRewindSurface } from './use-native-chat-rewind-host'
 
 export type RewindInput = Omit<

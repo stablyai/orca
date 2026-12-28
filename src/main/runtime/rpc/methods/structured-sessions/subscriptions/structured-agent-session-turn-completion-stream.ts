@@ -24,12 +24,13 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
     name: 'agentSession.acknowledgeAttention',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AcknowledgeAttentionParams,
     handler: async (params, ctx) => {
       requireStructuredCapability(ctx)
       const host = getStructuredAgentSessionHost()
       const scope = host
-        ? host.attentionReads.sessionLocation(params.sessionId)
+        ? host.reads.attentionReads.sessionLocation(params.sessionId)
         : (await ctx.runtime.openAgentSessionRecordStore()).getConversation(params.sessionId)
             ?.location
       ctx.runtime.acknowledgeNotificationAttention(
@@ -51,6 +52,11 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
     name: 'agentSession.subscribeTurnCompletions',
     permission: 'workspace',
     share: SHARE_SCOPED,
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'filtered', hostWindow: 'none' },
+      viewWindow: 'quiet-stream'
+    },
     params: SubscribeTurnCompletionsParams,
     handler: async (params, ctx, emit) => {
       const host = requireHost(ctx)
@@ -86,7 +92,7 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
                   : undefined
             if (
               sessionId === undefined ||
-              (clientReadsStructuredSessionAgent(ctx, host.sessionAgent(sessionId) ?? '') &&
+              (clientReadsStructuredSessionAgent(ctx, host.reads.sessionAgent(sessionId) ?? '') &&
                 ownsSession(sessionId))
             ) {
               emit(event)

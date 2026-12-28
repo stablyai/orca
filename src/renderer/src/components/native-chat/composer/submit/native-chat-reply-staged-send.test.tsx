@@ -5,7 +5,7 @@
 // message it answered.
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 import {
   createMemoryNativeChatComposerDraftStorage,
@@ -19,7 +19,7 @@ import {
   readNativeChatReplyTarget,
   resetNativeChatReplyTargetsForTests,
   setNativeChatReplyTarget
-} from '../reply/native-chat-reply-target'
+} from '@/store/native-chat/replies/native-chat-reply-target'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
@@ -28,7 +28,7 @@ import {
   resetStructuredAgentSessionSendsForTests,
   sendStructuredAgentSessionMessage,
   stopStructuredAgentSessionSends
-} from '../../session/structured/delivery/structured-agent-session-message-sender'
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { getStructuredAgentSessionPendingSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 
@@ -287,7 +287,7 @@ describe('a staged reply while its upload is pending', () => {
       vi.resetModules()
       const [draftLoad, draftReset, draftStorage, draftStore, staging] = await Promise.all([
         import('@/store/native-chat/drafts/native-chat-composer-draft-load'),
-        import('../../drafts/native-chat-draft-reset'),
+        import('@/store/native-chat/drafts/native-chat-draft-reset'),
         import('@/store/native-chat/drafts/native-chat-composer-draft-storage'),
         import('@/store/native-chat/drafts/native-chat-composer-draft-store'),
         import('@/store/native-chat/drafts/native-chat-draft-attachment-staging')

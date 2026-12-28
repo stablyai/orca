@@ -7,7 +7,7 @@ import { ipcMain, type WebContents } from 'electron'
 import type {
   WslMoveWorktreeRepairRequest,
   WslWorktreeRepairResult
-} from '../../../shared/wsl-move/wsl-worktree-repair-types'
+} from '#shared/wsl-move/wsl-worktree-repair-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { readWslMoveMappedDrives } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-mapped-drives'
 import { repairWslMoveWindowsGitWorktrees } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-worktree-repair'
