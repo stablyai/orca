@@ -1,5 +1,6 @@
-import { isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
+import { absoluteEnvDir } from './fnm-default-alias-dirs'
 
 function parseVersionSegment(raw: string): number[] {
   return raw
@@ -88,20 +89,14 @@ function matchNvmVersion(token: string, installed: string[]): string | null {
   return matches.sort(compareVersionDesc)[0] ?? null
 }
 
-// XDG ignores relative values; a relative NVM_DIR would resolve against Orca's cwd, not the user's shell.
-function absolutePosixEnvDir(name: string): string | undefined {
-  const value = process.env[name]
-  return value && posix.isAbsolute(value) ? value : undefined
-}
-
 /** nvm base dirs in nvm-sh/nvm's order: NVM_DIR, XDG_CONFIG_HOME/nvm (when set), ~/.nvm, then ~/.config/nvm. */
 function nvmBaseDirectories(platform: NodeJS.Platform, homePath: string): string[] {
   const legacyDir = join(homePath, '.nvm')
   if (platform === 'win32') {
     return [legacyDir]
   }
-  const nvmDir = absolutePosixEnvDir('NVM_DIR')
-  const xdgConfigHome = absolutePosixEnvDir('XDG_CONFIG_HOME')
+  const nvmDir = absoluteEnvDir('NVM_DIR')
+  const xdgConfigHome = absoluteEnvDir('XDG_CONFIG_HOME')
   const candidates = [
     ...(nvmDir ? [nvmDir] : []),
     ...(xdgConfigHome ? [join(xdgConfigHome, 'nvm')] : []),
