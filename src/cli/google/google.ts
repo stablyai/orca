@@ -38,9 +38,7 @@ export function prepare(ctx: HandlerContext, command: string): void {
 
 /** An older host drops --accounts and grants every account, so the list never goes to one. */
 async function assertGoogleBotAccounts(ctx: HandlerContext): Promise<void> {
-  const status = await ctx.client.call<{ machineName?: string; capabilities?: string[] }>(
-    'status.get'
-  )
+  const status = await ctx.client.call('status.get')
   if (!status.result.capabilities?.includes(GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
