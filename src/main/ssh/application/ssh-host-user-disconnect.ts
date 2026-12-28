@@ -1,3 +1,4 @@
+import { sshDesktopHost } from './ssh-desktop-host'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getManagedOrcadFenceEnvironmentId } from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
@@ -75,8 +76,7 @@ export async function disconnectSshHostForUser(
     // Import lazily because saved-runtime-environments imports this SSH layer.
     const invalidateTransport =
       runtimeLayer?.invalidateTransport ??
-      (await import('../../runtime/environments/saved-runtime-environments'))
-        .invalidateRuntimeEnvironmentTransport
+      (await sshDesktopHost().loadRuntimeTransports()).invalidateRuntimeEnvironmentTransport
     for (const environment of environments) {
       // A Connect during the import already lifted this server; tearing it down would undo that.
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {

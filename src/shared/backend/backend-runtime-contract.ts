@@ -1,4 +1,8 @@
 import {
+  BACKEND_SSH_IPC_INVOKE_CHANNELS,
+  BACKEND_SSH_HOST_SEND_CHANNELS
+} from './backend-ssh-ipc-channels'
+import {
   BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
   BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS
 } from './backend-filesystem-ipc-channels'
@@ -108,6 +112,7 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
   ...NOTEBOOK_IPC_CHANNELS,
   ...BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS,
+  ...BACKEND_SSH_IPC_INVOKE_CHANNELS,
   ...BACKEND_SKILLS_IPC_INVOKE_CHANNELS,
   ...BACKEND_TERMINAL_SERVICE_IPC_INVOKE_CHANNELS,
   ...BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS
@@ -158,6 +163,7 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   ...BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
   ...BACKEND_LOCAL_TOOLS_HOST_SEND_CHANNELS,
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
+  ...BACKEND_SSH_HOST_SEND_CHANNELS,
   ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
   ...BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS,
   ...BACKEND_TERMINAL_SERVICE_HOST_SEND_CHANNELS,
@@ -308,6 +314,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       op: z.literal('settingsSnapshot'),
       settings: z.record(z.string(), z.unknown())
     }),
+    z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
       op: z.literal('window'),

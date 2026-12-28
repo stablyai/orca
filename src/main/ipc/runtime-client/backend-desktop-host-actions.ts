@@ -1,7 +1,9 @@
-import { app, BrowserWindow, shell, webContents } from 'electron'
+import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
+import { app, BrowserWindow, powerMonitor, shell, webContents } from 'electron'
 import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
+  BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
   BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
   BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
@@ -143,6 +145,7 @@ export function forwardSystemPowerSignalsToBackend(
   const notify = (
     channel:
       | typeof BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL
+      | typeof BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL
       | typeof BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL
   ): void => {
     if (isQuitting()) {
@@ -166,7 +169,12 @@ export function forwardSystemPowerSignalsToBackend(
     }
   })
   initialized = true
-  return unsubscribe
+  const unlock = () => notify(BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL)
+  powerMonitor.on('unlock-screen', unlock)
+  return () => {
+    powerMonitor.off('unlock-screen', unlock)
+    unsubscribe()
+  }
 }
 
 export async function handleDesktopHostAction(
@@ -194,6 +202,11 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
+  }
+  if (parsed.op === 'clearSshBrowserStorage') {
+    const { clearTargetBrowserStorage } = await import('../ssh/ssh-electron-desktop-host')
+    await clearTargetBrowserStorage(parsed.targetId)
+    return null
   }
   if (parsed.op === 'trash') {
     try {
@@ -268,7 +281,10 @@ export function routeBackendHostSend(
     }
     return
   }
-  if (isCatalogBroadcast(parsed.channel)) {
+  if (
+    isCatalogBroadcast(parsed.channel) ||
+    BACKEND_SSH_HOST_SEND_CHANNELS.some((channel) => channel === parsed.channel)
+  ) {
     sendToAllFullWindows(parsed.channel, ...parsed.args)
     return
   }

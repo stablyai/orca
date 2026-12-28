@@ -15,6 +15,7 @@ import type {
 import type { FilesystemPathFlavor } from '../../../shared/file-access/filesystem-path-flavor'
 
 export type SshApi = {
+  onBackendDisconnected?: (callback: () => void) => () => void
   listTargets: () => Promise<SshTarget[]>
   // Last known labels keyed by removed target ID, for workspaces still pinned to them.
   listRemovedTargetLabels: () => Promise<Record<string, string>>

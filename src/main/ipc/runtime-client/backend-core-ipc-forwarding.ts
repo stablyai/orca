@@ -142,6 +142,11 @@ export function createBackendCoreIpcForwarder(
         { channel, args, senderId: event.sender.id, ...(senderWindow && { senderWindow }) },
         controller.signal
       )
+      if (channel === 'runtimeEnvironments:retryConnectionsNow') {
+        const { reverifyStartedBrowserWebRtcPolicies } =
+          await import('../../browser/hub/browser-hub-loader')
+        reverifyStartedBrowserWebRtcPolicies()
+      }
       if (channel === 'aiVault:getScanProgress' && typeof args[0] === 'string') {
         options.noteAiVaultScanProgress?.(args[0], result !== null && result !== undefined)
       }
