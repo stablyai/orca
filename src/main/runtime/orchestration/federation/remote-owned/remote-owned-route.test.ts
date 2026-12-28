@@ -55,6 +55,8 @@ describe('worker-start --item --on', () => {
     return {
       getRuntimeId: () => 'runtime_home',
       readMachineName: () => 'home',
+      cancelMessageWaiters: () => {},
+      notifyMessageArrived: () => {},
       getExternalConversationSeam: () => undefined,
       getTerminalPaneKey: () => null,
       getTerminalAuthority: () => undefined,
@@ -66,7 +68,6 @@ describe('worker-start --item --on', () => {
           resolveOrchestrationWorkerServer: resolveServer,
           callOrchestrationWorkerServer: callServer,
           ensureOrchestrationFederationRelay: () => {},
-          notifyMessageArrived: () => {},
           cancelMessageWaiters: () => {}
         }
       },
