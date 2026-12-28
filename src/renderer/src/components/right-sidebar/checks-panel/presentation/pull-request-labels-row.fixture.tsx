@@ -29,6 +29,8 @@ const REPO: Repo = {
   badgeColor: '#737373',
   addedAt: 0
 }
+// A held or refused save stays with its review, so each fixture shows its own.
+let reviews = 0
 const never = (): Promise<never> => new Promise(() => {})
 const loaded = (data: HostedReviewLabel[]): SidebarDetailState<HostedReviewLabel[]> => ({
   status: 'loaded',
@@ -65,6 +67,7 @@ function stubProvider({ choices = 'ok', save = 'ok' }: State): void {
 
 function Panel({ labels: initial = loaded(FEW), canEdit = true }: State): React.JSX.Element {
   const [labels, setLabels] = useState(initial)
+  const [number] = useState(() => ++reviews)
   const [panel, setPanel] = useState<HTMLElement | null>(null)
   return (
     <div ref={setPanel} className="bg-sidebar px-3 py-4">
@@ -72,7 +75,7 @@ function Panel({ labels: initial = loaded(FEW), canEdit = true }: State): React.
         repo={REPO}
         target={{
           provider: 'github',
-          number: 12345,
+          number,
           prRepo: { host: 'github.com', owner: 'acme', repo: 'acme-web' }
         }}
         labels={labels}

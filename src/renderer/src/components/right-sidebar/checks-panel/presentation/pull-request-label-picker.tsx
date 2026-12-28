@@ -38,6 +38,7 @@ function LabelOptions({
   return (
     <Command shouldFilter={false} density="model" surface="menu" className="h-auto min-h-0">
       <CommandInput
+        autoFocus
         variant="menu"
         placeholder={t('pullRequestSidebar.searchLabels', 'Search labels')}
         value={query}

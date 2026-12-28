@@ -13,7 +13,7 @@ type LabelEditsSnapshot = {
   error: string | null
 }
 
-type LabelEditsOwner = {
+export type LabelEditsOwner = {
   save: (changes: LabelNameChanges) => Promise<void>
   onSaved: (labels: HostedReviewLabel[]) => void
   onFailed: (error: string, shown: boolean) => void
@@ -51,11 +51,23 @@ export function hasGitLabScopeConflict(labels: readonly HostedReviewLabel[]): bo
   return new Set(scopes).size < scopes.length
 }
 
+/** Edits on screen, unsaved or refused, by review, so a returning row never starts a second writer. */
+const editsInUse = new Map<string, PullRequestLabelEdits>()
+
+/** The review's edits still in use, or new ones that start from `saved`. */
+export function pullRequestLabelEditsFor(
+  reviewKey: string,
+  saved: readonly HostedReviewLabel[],
+  owner: LabelEditsOwner
+): PullRequestLabelEdits {
+  return editsInUse.get(reviewKey) ?? new PullRequestLabelEdits(reviewKey, saved, owner)
+}
+
 /**
  * One review's label edits. A pick saves at once; picks made during a save go together in the next
  * one, so writes never race. Outlives the row, so leaving the page never drops a pick.
  */
-export class PullRequestLabelEdits {
+class PullRequestLabelEdits {
   private sending = NO_CHANGES
   private waiting = NO_CHANGES
   private failed = NO_CHANGES
@@ -64,8 +76,9 @@ export class PullRequestLabelEdits {
   private snapshot: LabelEditsSnapshot
 
   constructor(
+    private readonly reviewKey: string,
     private saved: readonly HostedReviewLabel[],
-    private readonly owner: LabelEditsOwner
+    private owner: LabelEditsOwner
   ) {
     this.snapshot = { labels: saved, saving: false, error: null }
   }
@@ -74,7 +87,16 @@ export class PullRequestLabelEdits {
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    this.keepWhileInUse()
+    return () => {
+      this.listeners.delete(listener)
+      this.keepWhileInUse()
+    }
+  }
+
+  /** Later saves report to the row now on screen. */
+  setOwner(owner: LabelEditsOwner): void {
+    this.owner = owner
   }
 
   /** A newer read from the provider; unsaved picks stay on top of it. */
@@ -135,7 +157,16 @@ export class PullRequestLabelEdits {
     this.sendNext()
   }
 
+  private keepWhileInUse(): void {
+    if (this.listeners.size + this.sending.size + this.waiting.size + this.failed.size > 0) {
+      editsInUse.set(this.reviewKey, this)
+    } else if (editsInUse.get(this.reviewKey) === this) {
+      editsInUse.delete(this.reviewKey)
+    }
+  }
+
   private publish(): void {
+    this.keepWhileInUse()
     this.snapshot = {
       labels: applyChanges(applyChanges(this.saved, this.sending), this.waiting),
       saving: this.sending.size > 0,

@@ -17,7 +17,8 @@ import type {
 } from '#shared/rpc-contract/source-control/hosted-review-params'
 import {
   hasGitLabScopeConflict,
-  PullRequestLabelEdits
+  type LabelEditsOwner,
+  pullRequestLabelEditsFor
 } from '../review-data/pull-request-label-edits'
 import type { SidebarDetailState } from '../review-data/pull-request-sidebar-detail-state'
 import { updateHostedReviewLabels } from '../review-data/update-hosted-review-labels'
@@ -48,6 +49,7 @@ function LabelChip({ name, color }: HostedReviewLabel): React.JSX.Element {
 }
 
 function LoadedLabels({
+  reviewKey,
   repo,
   target,
   labels: loadedLabels,
@@ -56,30 +58,30 @@ function LoadedLabels({
   setLabels,
   onReload
 }: Omit<PullRequestLabelsRowProps, 'labels'> & {
+  reviewKey: string
   labels: HostedReviewLabel[]
 }): React.JSX.Element {
   const t = useTranslate()
   const saveFailed = t('pullRequestSidebar.couldNotUpdateLabels', "Couldn't update labels")
-  const [edits] = useState(
-    () =>
-      new PullRequestLabelEdits(loadedLabels, {
-        save: (changes) => updateHostedReviewLabels(repo, target, changes),
-        onSaved: (saved) => {
-          setLabels(saved)
-          // Some GitLab plans keep one label per scope, so only GitLab knows which one stayed.
-          if (target.provider === 'gitlab' && hasGitLabScopeConflict(saved)) {
-            onReload()
-          }
-        },
-        onFailed: (error, shown) => {
-          onReload()
-          if (!shown) {
-            toast.error(saveFailed, { description: error })
-          }
-        },
-        errorText: (failure) => readIpcErrorDetail(failure) ?? saveFailed
-      })
-  )
+  const owner: LabelEditsOwner = {
+    save: (changes) => updateHostedReviewLabels(repo, target, changes),
+    onSaved: (saved) => {
+      setLabels(saved)
+      // Some GitLab plans keep one label per scope, so only GitLab knows which one stayed.
+      if (target.provider === 'gitlab' && hasGitLabScopeConflict(saved)) {
+        onReload()
+      }
+    },
+    onFailed: (error, shown) => {
+      onReload()
+      if (!shown) {
+        toast.error(saveFailed, { description: error })
+      }
+    },
+    errorText: (failure) => readIpcErrorDetail(failure) ?? saveFailed
+  }
+  const [edits] = useState(() => pullRequestLabelEditsFor(reviewKey, loadedLabels, owner))
+  useEffect(() => edits.setOwner(owner))
   useEffect(() => edits.rebase(loadedLabels), [edits, loadedLabels])
   const { labels, saving, error } = useSyncExternalStore(edits.subscribe, edits.getSnapshot)
 
@@ -144,6 +146,7 @@ export function PullRequestLabelsRow({
 }: PullRequestLabelsRowProps): React.JSX.Element {
   const t = useTranslate()
   const rowLabel = t('auto.components.GitHubItemDialog.217e55d87c', 'Labels')
+  const reviewKey = getHostedReviewPropertiesCacheKey(loaded.repo, loaded.target)
   return (
     <div
       role="group"
@@ -187,11 +190,7 @@ export function PullRequestLabelsRow({
           </Button>
         </LabelValues>
       ) : (
-        <LoadedLabels
-          key={getHostedReviewPropertiesCacheKey(loaded.repo, loaded.target)}
-          {...loaded}
-          labels={labels.data}
-        />
+        <LoadedLabels key={reviewKey} reviewKey={reviewKey} {...loaded} labels={labels.data} />
       )}
     </div>
   )
