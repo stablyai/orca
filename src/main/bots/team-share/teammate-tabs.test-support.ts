@@ -172,7 +172,8 @@ export async function rig(
         TEAMMATE_HOMES_SESSION_PARTITION
       )
     }
-    const { botConversationActsFor: store } = opened.runtime.getOrchestrationDb()
+    const { botConversationActsFor: store } =
+      opened.runtime.parts.orchestration.getOrchestrationDb()
     for (const sessionId of [B, C, ...Object.keys(chats)]) {
       store.recordBotConversationActsFor(sessionId, { actsFor: [botShareAsker(SHARED, SCOPE)] })
     }
