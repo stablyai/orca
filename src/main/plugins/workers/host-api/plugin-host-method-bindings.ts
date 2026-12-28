@@ -39,7 +39,7 @@ import {
 } from './plugin-host-runtime-call'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
-import { PLUGIN_HOST_ID_MAX_LENGTH } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
+import { PLUGIN_HOST_ID_MAX_LENGTH } from '#shared/plugins/workers/plugin-host-api-workspace-methods'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import type {
   PluginActionConfirmation,

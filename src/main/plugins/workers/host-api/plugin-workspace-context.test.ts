@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { PluginSurface } from '../../../../shared/plugins/frames/plugin-protocol'
+import type { PluginSurface } from '#shared/plugins/frames/plugin-protocol'
 import { executePluginHostCall } from './plugin-host-methods'
 import { bindPluginHostServices } from './plugin-host-service-bindings'
 
