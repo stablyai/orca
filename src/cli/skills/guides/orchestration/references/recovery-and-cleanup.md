@@ -118,3 +118,13 @@ when all of this is proven; otherwise keep it and report what is missing:
 
 Check again right before removing, then remove only that worktree with
 `ORCA worktree rm`. Delete its branch only when the user asked for that too.
+
+## Escalations
+
+An `escalation` with `stopReason` means the worker stopped without `worker_done`.
+If `closedBy: user`, do not restart it unless the user asks.
+
+- For `lost`, inspect `worker-show` first. The original agent may still be running.
+  If liveness is `unverifiable`, report the uncertainty without sending mail or retrying.
+- For `exited`, process exit is confirmed. Stop if needed, then retry or tell the user.
+- For other stop reasons, steer with `send`, stop and retry, or tell the user.
