@@ -9,7 +9,8 @@ import { workerDockAgentFacts } from './worker-dock-agent-facts'
 import {
   workerDockKindLabel,
   workerDockSpokenTitle,
-  workerDockStateLabel
+  workerDockStateLabel,
+  workerDockSubagentModel
 } from './worker-dock-labels'
 import { workflowStateWord } from './worker-dock-workflow-words'
 import type { WorkerDockRowView } from './WorkerDockRow'
@@ -26,6 +27,7 @@ export type WorkerDockRowWords = {
   lead: string
   failure: string
   facts: string
+  subagentModel?: string
   /** A workflow run's own words, which take the place of `detail`. */
   run: ReturnType<typeof workerDockWorkflowSummary> | null
   card: Omit<WorkerDockRowDetails, 'time' | 'run'>
@@ -62,9 +64,11 @@ export function workerDockRowWords(
   const failure = workflow || shown.expanded ? '' : failureReason(row)
   const reason = workflow ? (row.reason ?? '') : failure
   const { doing } = shown
-  const facts =
-    row.facts ??
-    (row.kind === 'worker' && row.model ? workerDockAgentFacts({ model: row.model }) : '')
+  const subagentModel = workerDockSubagentModel(row.kind, row.model)
+  const facts = subagentModel
+    ? joined([subagentModel, row.facts ?? ''])
+    : (row.facts ??
+      (row.kind === 'worker' && row.model ? workerDockAgentFacts({ model: row.model }) : ''))
   const lead = lineLead(row, state, note)
   return {
     title,
@@ -82,6 +86,7 @@ export function workerDockRowWords(
     lead,
     failure,
     facts,
+    subagentModel,
     run,
     card: {
       title,
@@ -92,7 +97,8 @@ export function workerDockRowWords(
       doing,
       note: datedNote,
       failure: reason,
-      facts
+      facts,
+      hasSubagentModel: Boolean(subagentModel)
     }
   }
 }

@@ -112,7 +112,8 @@ function agentLine(
     return {}
   }
   const facts = workerDockAgentFacts({
-    model: row.model,
+    // WorkerDockRow already includes the reported model for subagents.
+    model: row.kind === 'agent' ? undefined : row.model,
     effort: view?.effort,
     tokens: row.totalTokens
   })

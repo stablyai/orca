@@ -1,3 +1,4 @@
+import { MiddleEllipsisLabel } from '@/components/new-workspace/run-target/MiddleEllipsisLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AgentSessionCommandDetailTuple } from '../../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import { memo, useId, useState } from 'react'
@@ -121,11 +122,13 @@ function failureLineDetail(state: string, reason: string): React.ReactNode {
 
 /** The age, and a workflow run's open mark beside it. */
 function WorkerDockRowMeta({
+  hasModel,
   row,
   visible,
   treeOpen
 }: {
   row: WorkerDockRowView
+  hasModel: boolean
   visible: boolean
   treeOpen: boolean
 }) {
@@ -133,7 +136,8 @@ function WorkerDockRowMeta({
     <span
       className={cn(
         'flex items-center gap-1',
-        row.workflow && 'justify-end @min-[24rem]/dock-row:min-w-24'
+        row.workflow && 'justify-end @min-[24rem]/dock-row:min-w-24',
+        !row.workflow && hasModel && 'min-w-6 justify-end'
       )}
     >
       <WorkerDockRowTime row={row} visible={visible} />
@@ -191,7 +195,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   const words = row
     ? workerDockRowWords(t, row, { mixed, expanded: Boolean(expandedDetail), doing, noteAge })
     : workerDockLoadingWords(t)
-  const { run, lead, failure, detail } = words
+  const { run, lead, failure, detail, subagentModel } = words
   const lineDetail = run
     ? workflowLineDetail(run, treeOpen)
     : failure && lead
@@ -262,12 +266,28 @@ export const WorkerDockRow = memo(function WorkerDockRow({
                   </span>
                 }
                 detail={lineDetail}
-                end={workflow ? <WorkerDockWorkflowProgress run={workflow} /> : null}
+                end={
+                  workflow ? (
+                    <WorkerDockWorkflowProgress run={workflow} />
+                  ) : subagentModel ? (
+                    <span
+                      data-worker-dock-subagent-model=""
+                      className="flex max-w-36 text-right text-2xs font-normal text-muted-foreground @max-[22rem]/dock-row:max-w-28"
+                    >
+                      <MiddleEllipsisLabel text={subagentModel} />
+                    </span>
+                  ) : null
+                }
               />
             }
             meta={
               row && (row.changedAt !== null || workflow) ? (
-                <WorkerDockRowMeta row={row} visible={visible} treeOpen={treeOpen} />
+                <WorkerDockRowMeta
+                  hasModel={Boolean(subagentModel)}
+                  row={row}
+                  visible={visible}
+                  treeOpen={treeOpen}
+                />
               ) : undefined
             }
             // Hidden while Stop or Clear shows over it, so a wide age never peeks out beside the action.
