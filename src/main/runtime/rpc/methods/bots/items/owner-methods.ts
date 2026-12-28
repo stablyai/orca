@@ -44,6 +44,13 @@ import {
 import { resolveItem } from './write-support'
 import { listOwnerItems } from './owner-reads'
 import { botItemEventsForClient, botItemsForClient } from './waiting-compat'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+
+type ShownItem = Extract<RpcResultByMethod['bots.items.owner.show'], { item: object }>
+type ShowAdds<Field extends keyof ShownItem> = AddedReplyField<ShownItem, Field>
+type MarkReply = RpcResultByMethod['bots.items.owner.mark']
+type MarkAdds<Field extends keyof MarkReply> = AddedReplyField<MarkReply, Field>
 
 const LIST = defineMethod({
   name: 'bots.items.owner.list',
@@ -105,10 +112,10 @@ const SHOW = defineMethod({
     const page = newest ? events.slice(-limit) : events.slice(0, limit)
     const cursor = newest
       ? events.length > limit && page[0]
-        ? { earlierCursor: page[0].id }
+        ? ({ earlierCursor: page[0].id } satisfies ShowAdds<'earlierCursor'>)
         : {}
       : events.length > limit && page.at(-1)
-        ? { nextCursor: page.at(-1)!.id }
+        ? ({ nextCursor: page.at(-1)!.id } satisfies ShowAdds<'nextCursor'>)
         : {}
     const clientEvents = botItemEventsForClient(page, context)
     if (eventsOnly) {
@@ -122,7 +129,9 @@ const SHOW = defineMethod({
       item: item!,
       events: clientEvents,
       ...cursor,
-      ...(workersTimedOut ? { workersTimedOut: true as const } : {})
+      ...(workersTimedOut
+        ? ({ workersTimedOut: true as const } satisfies ShowAdds<'workersTimedOut'>)
+        : {})
     }
   }
 })
@@ -317,9 +326,11 @@ const MARK = defineMethod({
       return {
         marks: itemMarksOf(context, bot),
         ...(params.clearedThrough !== undefined
-          ? { clearedThrough: botItemEventId(itemsClearedOf(context, bot)) }
+          ? ({
+              clearedThrough: botItemEventId(itemsClearedOf(context, bot))
+            } satisfies MarkAdds<'clearedThrough'>)
           : {}),
-        ...(verified ? {} : { pruneUnverified: true })
+        ...(verified ? {} : ({ pruneUnverified: true } satisfies MarkAdds<'pruneUnverified'>))
       }
     })
   }
