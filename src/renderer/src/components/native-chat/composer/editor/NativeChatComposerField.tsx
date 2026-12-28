@@ -154,7 +154,10 @@ export function NativeChatComposerField({
   const settleImeValue = (element: NativeChatComposerInput): void => {
     if (droppedDraftClearRef.current) {
       droppedDraftClearRef.current = false
-      element.value = imeComposedSegment(compositionBaseRef.current, element.value)
+      const composed = imeComposedSegment(compositionBaseRef.current, element.value)
+      // Empty first: that is the dropped clear, so Undo forgets the sent text here too.
+      element.value = ''
+      element.value = composed
       editorDraftRef.current = element.value
     }
     onImeSettled(element)
@@ -298,9 +301,11 @@ export function NativeChatComposerField({
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
   const docked = !launch && !editSession
   const card = useRef<HTMLDivElement>(null)
-  const removeAttachment = useLatestHandler((id: string) =>
+  const removeAttachment = useLatestHandler((id: string) => {
     removeComposerAttachment(card.current, () => onRemoveImageAttachment(id))
-  )
+    // The remove button left with its tile, so Enter must send again.
+    focusComposer()
+  })
   const joined = useNativeChatDockJoinedCard('composer')
   const joinedCard = docked ? joined : null
 
