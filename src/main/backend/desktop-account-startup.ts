@@ -6,6 +6,7 @@ import {
   createDesktopCodexSessionMigration,
   recordCodexMigrationLaunch
 } from '../codex/history/backfill/desktop-codex-session-migration'
+import { stopCodexAccountHistoryWork } from '../codex/history/shared-store/codex-account-history-index'
 import type { CodexRuntimeHomeService } from '../codex-accounts/runtime-home-service'
 import type { Store } from '../persistence/loading-store/store'
 import {
@@ -41,6 +42,7 @@ export function createDesktopAccountStartup(
       const unwatch = watchCodexHistorySettings(store, home)
       registerCleanup(() => {
         stopping = true
+        stopCodexAccountHistoryWork()
         unwatch()
       })
       await Promise.all([startDesktopAccountTasks(store, migration), warmCodexPaneAccounts()])
