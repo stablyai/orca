@@ -4535,7 +4535,7 @@
         "ownerChanged": "Impossible de vérifier quel hôte possède cet espace de travail. Réessayez après sa reconnexion.",
         "osDropOpenFailed": "Impossible d’ouvrir {{fileName}}. Vérifiez que le fichier existe toujours et que son hôte est connecté, puis déposez-le de nouveau.",
         "nativeDropUnresolvedPathsDescription": "Enregistrez-les d'abord sur le disque, puis déposez les fichiers enregistrés.",
-        "nativeDropUnresolvedPaths": "Orca n'a pas pu lire le chemin des fichiers supprimés.",
+        "nativeDropUnresolvedPaths": "Orca n’a pas pu lire le chemin des fichiers déposés.",
         "nativeDropTempCopyFailed_one": "Orca n'a pas pu copier {{count}} fichier déposé.",
         "nativeDropTempCopyFailed_other": "Orca n'a pas pu copier {{count}} fichiers déposés.",
         "nativeDropTempCopyFailed_many": "Orca n'a pas pu copier {{count}} fichiers déposés.",
@@ -4737,7 +4737,7 @@
         "5fea151559": "Échec de la copie du lien GitHub",
         "2e77dc2053": "Lien GitHub copié",
         "2ef631437e": "Impossible d'ouvrir l'espace de travail associé à cette issue.",
-        "bf43425540": "Commentaire",
+        "bf43425540": "Commenter",
         "0a73f59e85": "Envoyer le commentaire",
         "c5c117270e": "Ajouter un commentaire…",
         "082515176a": "Échec de l'ajout du commentaire",
@@ -4924,7 +4924,7 @@
         "16b3412570": "Merge",
         "131865e231": "Créer un espace de travail",
         "f2e64d1c20": "Ouvrir dans GitLab",
-        "84012fa8fb": "Commentaire",
+        "84012fa8fb": "Commenter",
         "c08e1d5a57": "Commenter {{value0}}{{value1}}…",
         "f11e3e7675": "Aucune exécution de pipeline pour cette MR.",
         "808b1ca1ba": "Aucun fichier modifié.",
@@ -4963,7 +4963,7 @@
         "ffdd9a78e1": "Les refs de diff de la MR sont indisponibles pour les commentaires en ligne.",
         "00d0d25825": "Le fichier, la ligne et le commentaire sont requis.",
         "ceaf7c30c7": "L'id de reviewer est indisponible pour cet utilisateur GitLab.",
-        "f7cb495a12": "{{value0}} relancé(s)",
+        "f7cb495a12": "{{value0}} relancé",
         "98718490e4": "Le titre de la MR est requis.",
         "d600c2619a": "Chargement du log",
         "028bde664e": "Masquer",
@@ -4985,7 +4985,7 @@
         "approvalsRemaining_many": "Il reste {{count}} approbations"
       },
       "JiraIssueWorkspace": {
-        "b0b92666c9": "Commentaire",
+        "b0b92666c9": "Commenter",
         "a585fd204e": "Ajouter un commentaire Jira...",
         "2441be6f9f": "Démarrer l'espace de travail",
         "9178090e26": "Aucun commentaire pour le moment.",
@@ -5681,7 +5681,7 @@
         "67d881244c": "Reprendre l'espace de travail attaché à la PR",
         "6430594b18": "auteur inconnu",
         "0bfbf62f75": "Réessayer",
-        "31f81cc334": "Actualisation des works GitHub…",
+        "31f81cc334": "Actualisation du travail GitHub…",
         "bc46d8204e": "Sélectionnez un seul projet à ouvrir dans GitHub",
         "d1132848f8": "Sélectionnez un seul projet GitHub à ouvrir dans GitHub",
         "2af3ab5c58": "Sélectionnez une seule équipe à ouvrir dans Linear",
@@ -6075,7 +6075,7 @@
                 "94a4e6e4fa": "aucun"
               },
               "Comments": {
-                "fd5cccd138": "Commentaire",
+                "fd5cccd138": "Commenter",
                 "editCommentLabel": "Modifier le commentaire",
                 "1c95937c8b": "Écrire un commentaire…",
                 "c0e576e96b": "Annuler",
@@ -6108,18 +6108,18 @@
           "ProjectRoadmap": {
             "be52f7b6db": "Cette vue de feuille de route n'a pas de champ de date ou d'itération sur lequel placer les éléments, donc Orca les répertorie à la place.",
             "6405e036e0": "Mois",
-            "f2b1cabef7": "Quart",
+            "f2b1cabef7": "Trimestre",
             "b6afc6fe45": "Année",
             "343888b143": "Placé par {{value0}}",
             "6a088a5da1": "{{value0}} sans dates",
             "86eebd6020": "Aujourd'hui",
             "0bb1c1bc07": "Zoom sur la chronologie",
-            "e304235879": "Article",
+            "e304235879": "Élément",
             "e077c79083": "Aucune date"
           },
           "ProjectRoadmapBar": {
             "cd68ccc17a": "{{value0}} — {{value1}}",
-            "7d1220d979": "Article restreint"
+            "7d1220d979": "Élément restreint"
           },
           "ProjectPickerPanels": {
             "04ec212ccb": "Feuille de route",
@@ -8838,14 +8838,14 @@
           "2ce3f6edf8": "/path/to/destination",
           "b698a4a29d": "https://github.com/user/repo.git",
           "3d4acbe693": "URL Git",
-          "5b2ea674b1": "Saisissez l'URL Git et choisissez où le cloner.",
+          "5b2ea674b1": "Saisissez l’URL Git et choisissez où cloner le dépôt.",
           "c05f88a31f": "Cloner depuis une URL",
           "fe8e629fe3": "Naviguez jusqu'à un répertoire et cliquez sur Sélectionner pour le choisir.",
           "df8b0e6c22": "Projet ajouté sur l'hôte SSH",
           "3e64e8a70d": "Échec de la connexion",
           "32a7256d85": "Cloner",
           "69f5b5380d": "Clonage...",
-          "cloneOnHostDescription": "Saisissez l'URL Git et choisissez où le cloner sur {{value0}}.",
+          "cloneOnHostDescription": "Saisissez l’URL Git et choisissez où cloner le dépôt sur {{value0}}.",
           "cloneParentFolder": "Dossier parent",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "Nom du dossier",
@@ -9023,9 +9023,9 @@
           "2c14ce677a": "Suppression...",
           "0e0e6764af": "Projets contenus",
           "55f75628c0": "Les dossiers de projets sur le disque ne sont pas supprimés.",
-          "removeContainedProjects_one": "Retirer {{count}} projet du groupe",
-          "removeContainedProjects_other": "Retirer {{count}} projets du groupe",
-          "removeContainedProjects_many": "Retirer {{count}} projets du groupe"
+          "removeContainedProjects_one": "Retirer {{count}} projet contenu",
+          "removeContainedProjects_other": "Retirer {{count}} projets contenus",
+          "removeContainedProjects_many": "Retirer {{count}} projets contenus"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "Annuler",
@@ -9255,7 +9255,7 @@
           "95c9754653": "Disposition de l'activité des agents",
           "3d4b9c4997": "Survol",
           "ba87080fb7": "Afficher les propriétés",
-          "320b675c9a": "Disposition en cartes",
+          "320b675c9a": "Disposition des cartes",
           "newCardDisplay": {
             "title": "Affichage des cartes"
           },
@@ -9616,7 +9616,7 @@
                   "serverSshManagedServerGuidance": "Indisponible via un autre serveur. Connectez-vous directement au serveur Orca géré de cet hôte, ou ouvrez un dossier sur ce serveur.",
                   "fb4fc5380e": "Projet local, dépôt Git ou dossier contenant plusieurs dépôts",
                   "2281fdc8c7": "Parcourir le dossier",
-                  "runtimeBrowseDescription": "Dépôt Git existant ou dossier sur cette machine"
+                  "runtimeBrowseDescription": "Dépôt Git ou dossier existant sur cet hôte"
                 }
               }
             }
@@ -9636,7 +9636,7 @@
             "toast": {
               "1d0fa5c0a5": "Échec de la suppression de l'espace de travail {{value0}}",
               "ead7b8ee15": "Il contient des fichiers modifiés. Utilisez Forcer la suppression pour le supprimer quand même.",
-              "905fc8efac": "Git a déjà supprimé cet espace de travail. Utilisez Forcer la suppression pour le nettoyer d'Orca.",
+              "905fc8efac": "Git a déjà supprimé cet espace de travail. Utilisez Forcer la suppression pour le retirer d’Orca.",
               "0899ebdb28": "Git a déjà oublié cet espace de travail, mais son dossier est toujours sur le disque. Utilisez Forcer la suppression pour retirer le dossier orphelin.",
               "locked": "Cet espace de travail est verrouillé par Git. Exécutez git worktree unlock <worktree-path> depuis son dépôt, puis relancez la suppression.",
               "lockedReason": "Cet espace de travail est verrouillé par Git. Git a signalé : {{value0}}. Exécutez git worktree unlock <worktree-path> depuis son dépôt, puis relancez la suppression.",
@@ -18253,7 +18253,7 @@
             "deleteReasonNonLocalHost": "Seules les sessions de cet appareil peuvent être supprimées.",
             "deleteReasonHostUpdateRequired": "Mettez à jour {{value0}} pour supprimer ses sessions depuis ici.",
             "deleteReasonSyntheticPath": "Cette session ne peut pas être supprimée depuis Orca.",
-            "deleteReasonUnsupportedAgent": "{{value0}} sessions ne peuvent pas être supprimées depuis Orca.",
+            "deleteReasonUnsupportedAgent": "Les sessions {{value0}} ne peuvent pas être supprimées depuis Orca.",
             "resumeInNewNativeChat": "Reprendre dans un nouveau chat",
             "resumeInNewCli": "Reprendre dans un nouveau terminal",
             "resumeInNewCliTooltipFork": "Démarre une nouvelle session de l’agent de terminal avec une copie de cette conversation.",
@@ -18419,7 +18419,7 @@
           "AiVaultSearchEvidence": {
             "sourceUnverifiable": "La disponibilité de la transcription n'a pas pu être vérifiée",
             "sourceMissing": "La transcription n'est plus disponible",
-            "metadataMatch": "Faire correspondre les métadonnées de la session",
+            "metadataMatch": "Correspondance dans les métadonnées de la session",
             "sourceActionsUnavailable": "La source de la transcription n'est pas disponible."
           },
           "AiVaultScanProgressStrip": {
@@ -18928,7 +18928,7 @@
             "8fd998acd3": "Retour"
           },
           "WorktreeListSlide": {
-            "357a519567": "Actif",
+            "357a519567": "Actifs",
             "79a24ff530": "Épinglés",
             "22971156df": "Dépôt",
             "17f9e0d226": "Récents",
@@ -19726,7 +19726,7 @@
           "a233d55b77": "Fichier vide",
           "delimiterComma": "Virgule",
           "delimiterSemicolon": "Point-virgule",
-          "delimiterTab": "Languette",
+          "delimiterTab": "Tabulation",
           "delimiterAuto": "Automatique ({{delimiter}})",
           "delimiter": "Délimiteur",
           "rowCount_one": "{{formatted}} ligne",
@@ -20301,7 +20301,7 @@
         },
         "richMarkdownLargeTextPaste": {
           "tooLarge": "Le collage est trop volumineux.",
-          "stopped": "La grosse pâte s'est arrêtée avant d'avoir fini.",
+          "stopped": "Le gros collage s’est arrêté avant d’être terminé.",
           "cancelled": "Gros collage annulé car sa cible d'origine a changé."
         },
         "ExternalFileChangeBanner": {
@@ -20395,7 +20395,7 @@
         "HtmlDocPreview": {
           "documentTooLargePanel": "Ce document est trop volumineux pour être prévisualisé. Ouvrez-le plutôt dans l’éditeur.",
           "documentUnreadablePanel": "Orca n'a pas pu lire ce fichier depuis l'espace de travail.",
-          "multipleAssetsFailedNotice": "Les fichiers {{count}} de ce document n'ont pas pu être chargés.",
+          "multipleAssetsFailedNotice": "{{count}} fichiers de ce document n’ont pas pu être chargés.",
           "assetTooLargeNotice": "{{path}} est trop volumineux pour être chargé dans cet aperçu.",
           "assetUnsupportedNotice": "Cet espace de travail ne peut pas envoyer {{path}} vers un aperçu.",
           "assetUnreadableNotice": "Orca n'a pas pu lire {{path}} depuis l'espace de travail.",
@@ -20415,9 +20415,9 @@
           "directoryAccessRequest": "Cet aperçu souhaite lire les fichiers dans {{path}}.",
           "dismissAccessRequest": "Rejeter",
           "allowDirectory": "Autoriser le dossier",
-          "directoryAccessRequestOverflow": "{{folders}} et {{count}} plus",
+          "directoryAccessRequestOverflow": "{{folders}} et {{count}} de plus",
           "directoryAccessRequestMultiple": "Cet aperçu souhaite lire les fichiers dans {{folders}}.",
-          "allowDirectories": "Autoriser les dossiers {{count}}",
+          "allowDirectories": "Autoriser {{count}} dossiers",
           "editAddressControl": "Modifier l'adresse",
           "networkBlockedHostsOverflow": "{{hosts}} et {{count}} de plus",
           "networkBlockedNotice_one": "{{count}} requête vers {{hosts}} bloquée. Les aperçus ne chargent que les fichiers de l’espace de travail, donc une partie de cette page peut ne pas fonctionner.",
@@ -23369,8 +23369,8 @@
         "copyImageTooLarge": "L’image est trop volumineuse pour être copiée.",
         "imageCopied": "Image copiée",
         "workspaceAttachmentMismatch": "Les fichiers ne peuvent être joints qu'à leur espace de travail source.",
-        "attachmentOwnerChanged": "Cet espace de travail a changé d'hôte lors de la connexion : supprimez à nouveau les fichiers.",
-        "attachmentUnreadable": "Impossible de lire les fichiers supprimés.",
+        "attachmentOwnerChanged": "Cet espace de travail a changé d’hôte pendant l’ajout des fichiers : déposez-les à nouveau.",
+        "attachmentUnreadable": "Impossible de lire les fichiers déposés.",
         "tooManyAttachments": "Joignez {{value0}} fichiers maximum à la fois.",
         "permissions": "Autorisations",
         "permissionAsk": "Demander l’approbation",
@@ -24255,7 +24255,7 @@
         "providerRefused": "L'agent n'a pas pu revenir à ce message.",
         "proofMismatch": "L'historique de l'agent ne correspondait pas à ce chat. Vérifiez la conversation avant de continuer.",
         "outcomeUnknown": "Orca n'a pas pu confirmer si la conversation est revenue à un message antérieur. Orca vérifie la conversation avant l'envoi de votre prochain message.",
-        "outcomeUnknownReturned": "Orca n'a pas pu confirmer si la conversation est revenue à ce message. Votre message est de retour dans le composer, et Orca vérifie la conversation avant l'envoi de votre prochain message.",
+        "outcomeUnknownReturned": "Orca n’a pas pu confirmer si la conversation est revenue à ce message. Votre message est de retour dans la zone de saisie, et Orca vérifie la conversation avant l’envoi de votre prochain message.",
         "timeout": "Le chat ne s'est pas actualisé après le retour à ce message. Rouvrez-le pour voir les derniers échanges.",
         "refused": "Orca n'a pas pu revenir à ce message. Vérifiez la conversation avant de continuer.",
         "unavailable": "Attendez que le chat finisse de se connecter.",
@@ -24264,7 +24264,7 @@
         "confirm": "Revenir",
         "cancel": "Annuler",
         "action": "Revenir ici",
-        "confirmation": "Abandonner ce message et tout ce qui suit ? Le message revient dans le composer pour que vous puissiez le modifier et le renvoyer. Les modifications de fichiers sur le disque sont conservées.",
+        "confirmation": "Abandonner ce message et tout ce qui suit ? Le message revient dans la zone de saisie pour que vous puissiez le modifier et le renvoyer. Les modifications de fichiers sur le disque sont conservées.",
         "confirmationBase": "Supprime ce message et tout ce qui le suit. Le message revient dans la zone de saisie afin que vous puissiez le modifier et le renvoyer.",
         "confirmWithFiles": "Revenir en arrière (chat et fichiers)",
         "restoreFilesLabel": "Restaurer aussi les fichiers de l’espace de travail",
@@ -25917,9 +25917,9 @@
       "integrations": {
         "capabilities": {
           "startWorkspaceFromIssue": "Démarrez un espace de travail à partir de n'importe quel ticket ou pull request GitHub, pré-rempli avec son titre et son contexte",
-          "browseIssues": "Parcourez les problèmes GitHub et les demandes d'extraction dans la vue Tâches sans quitter Orca",
-          "reviewStatus": "Consultez l'état du problème, l'état de la révision et les vérifications CI sur chaque arbre de travail",
-          "managePullRequests": "Lisez, commentez et fusionnez les demandes d'extraction sans quitter Orca"
+          "browseIssues": "Parcourez les issues et les pull requests GitHub dans la vue Tâches sans quitter Orca",
+          "reviewStatus": "Consultez l’état de l’issue, l’état de la revue et les vérifications CI sur chaque arbre de travail",
+          "managePullRequests": "Lisez, commentez et fusionnez les pull requests sans quitter Orca"
         }
       },
       "yoloPermissions": {
