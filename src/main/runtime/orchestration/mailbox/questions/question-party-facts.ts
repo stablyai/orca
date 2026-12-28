@@ -105,7 +105,7 @@ export async function readQuestionPartyFacts(
           ...openDispatchMailboxes(db, 'assignee_handle', [handle])
         ]
         if (terminal.awaitsPerson) {
-          awaitingPerson.set(party, new Set([handle, ...ownedMailboxes]))
+          awaitingPerson.set(party, new Set(ownedMailboxes))
         }
         if (takesMail) {
           ptys.set(party, terminal.ptyId)

@@ -185,7 +185,7 @@ export const ORCHESTRATION_ASK_METHODS = [
           )
         }
         const session = sessionCallerOf(orchestrationCaller)
-        // A finished worker whose Run no one reads asks whoever sent the work it is on now.
+        // A finished worker whose Run no one reads asks the chat that sent the work it is on now.
         const newWorkSender =
           !workingDispatch && !params.to && session && reportTo === `run:${run.id}`
             ? await newWorkSenderMailbox(runtime, db, {

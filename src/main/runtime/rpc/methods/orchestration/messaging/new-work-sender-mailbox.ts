@@ -1,5 +1,5 @@
-// Where a finished worker's question goes when no one reads its old Run any more: to whoever sent the
-// work its running turn is on. Orca's own journal names that mail, so this never guesses from the
+// Where a finished worker's question goes when no one reads its old Run any more: to the chat that
+// sent the work its running turn is on. Orca's own journal names that mail, so this never guesses from the
 // newest mail; a turn a person or several senders are part of names no one.
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -11,7 +11,7 @@ import { mailIdsOf } from '../../../../../bots/turns/bot-turn-window'
 import { isRunningAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { deletedCoordinatorChat } from './deleted-coordinator-chat'
 
-/** That sender's own address, never a Run it coordinates: a Run can change hands. Null keeps the
+/** That chat's own address, never a Run it coordinates: a Run can change hands. Null keeps the
  *  question with the asker's Run. */
 export async function newWorkSenderMailbox(
   runtime: OrcaRuntimeService,
@@ -30,10 +30,8 @@ export async function newWorkSenderMailbox(
   if (!sender || others.length > 0 || /^(run|dispatch):/.test(sender)) {
     return null
   }
-  const reachable =
-    typeof structuredMailboxCustody(sender, db) === 'object' ||
-    runtime.getLiveTerminalPaneKey(sender) !== null
-  return reachable ? sender : null
+  // Only a chat: a terminal may be a bare shell, or be told only of its own Run's mail.
+  return typeof structuredMailboxCustody(sender, db) === 'object' ? sender : null
 }
 
 /** No coordinator, a deleted chat, or a released worker whose chat mail can't reach. */

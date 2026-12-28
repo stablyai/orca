@@ -20,7 +20,7 @@ export type ReplyAccess =
       question: QuestionRow
       answerer: { dispatchId: string; consumerGeneration: number }
     }
-  /** A finished worker's question sent to whoever gave it new work, not to its Run. */
+  /** A finished worker's question sent to the chat that gave it new work, not to its Run. */
   | { kind: 'addressee'; original: MessageRow; question: QuestionRow; addressee: string }
   | { kind: 'run'; original: MessageRow; question: QuestionRow; run: RunRow }
   | { kind: 'message'; original: MessageRow }

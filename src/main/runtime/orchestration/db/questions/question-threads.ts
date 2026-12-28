@@ -96,7 +96,7 @@ export class QuestionStore extends OrchestrationStore {
     options?: string[]
     /** The asker's report mailbox; the Run when omitted. */
     to?: string
-    /** `to` is a chat or terminal outside the Run. Its mail names no Run: a former coordinator's
+    /** `to` is a chat outside the Run. Its mail names no Run: a former coordinator's
      *  would be routed back to the Run it left. */
     outsideRun?: boolean
   }): { question: QuestionRow; message: MessageRow } {
@@ -167,7 +167,7 @@ export class QuestionStore extends OrchestrationStore {
       | { consumerGeneration: number }
       /** A worker answering its own helper, fenced on its Dispatch instead of the Run's consumer. */
       | { answeredBy: { dispatchId: string; consumerGeneration: number } }
-      /** The chat or terminal outside the Run that it was addressed to. */
+      /** The chat outside the Run that it was addressed to. */
       | { addressee: string }
     )
   ): {
