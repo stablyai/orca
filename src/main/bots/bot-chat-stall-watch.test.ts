@@ -78,95 +78,96 @@ describe('a bot chat stall watch', () => {
   afterEach(() => setStructuredAgentSessionHost(null))
 
   it.each([
-    ['', false],
-    [', though a new turn began during the scan', true]
-  ])(
-    'never cuts a child agent’s tool that was running when the journal reattached%s',
-    async (_name, newTurn) => {
-      let scan: Promise<void> | undefined
-      const turn: AgentJournalRenderItem = {
-        itemId: 'turn',
-        revision: 1,
-        sequence: 1,
-        observedAt: 0,
-        body: { kind: 'turn', turnId: 't1', state: 'running', startedAt: 0 },
-        turnScope: { kind: 'thread' }
-      }
-      const childTool: AgentJournalRenderItem = {
-        itemId: 'child-tool',
-        revision: 1,
-        sequence: 2,
-        observedAt: 0,
-        agentId: 'child-1',
-        body: { kind: 'tool-call', name: 'bash', state: 'running', input: {} },
-        turnScope: { kind: 'turn', turnItemId: 'child-turn' }
-      }
-      const journal = {
-        reads: {
-          runningTurn: async () => ({ item: turn }),
-          visitItems: async (
-            _options: unknown,
-            visit: (
-              id: string,
-              sequence: number,
-              body: unknown,
-              attribution: unknown,
-              item: unknown
-            ) => void
-          ) => {
-            await scan
-            visit(childTool.itemId, childTool.sequence, childTool.body, undefined, childTool)
-          },
-          item: async () => undefined
-        }
-      }
-      let publish: (event: unknown) => void = () => {}
-      setStructuredAgentSessionHost(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the journal watch reads only these host calls.
-        {
-          observeRetries: () => () => {},
-          observeConversationPublications: (
-            _id: string,
-            sink: { next: (event: unknown) => void }
-          ) => {
-            publish = sink.next
-            return () => {}
-          }
-        } as never
-      )
-      let now = 0
-      const timers: { at: number; run: () => void; live: boolean }[] = []
-      const hung: HungBotTurn[] = []
-      const watch = new BotChatStallWatch(
-        { watches: () => true, hung: (_id, stalled) => hung.push(stalled) },
-        hostJournal,
-        (run, delayMs) => {
-          const timer = { at: now + delayMs, run, live: true }
-          timers.push(timer)
-          return () => (timer.live = false)
-        },
-        () => now
-      )
-      watch.observe(SESSION, 'working')
-      let read = () => {}
-      scan = new Promise((resolve) => (read = resolve))
-      publish({ kind: 'reset', journal })
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      if (newTurn) {
-        const next = { ...turn, itemId: 'turn-2', body: { ...turn.body, turnId: 't2' } }
-        publish({ kind: 'commit', journal, commit: { publication: { items: [next] } } })
-      }
-      read()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      now = 60 * MIN
-      for (const timer of timers.filter((t) => t.live && t.at <= now)) {
-        timer.live = false
-        timer.run()
-      }
-      expect(hung).toEqual([])
-      watch.dispose()
+    ['a child agent’s tool that was running when the journal reattached', undefined],
+    ['that tool when a new turn began during the scan', 'new-turn'],
+    ['a turn whose running tools could not be read when the journal reattached', 'scan-fails']
+  ] as const)('never cuts %s', async (_name, scanCase) => {
+    let scan: Promise<void> | undefined
+    const turn: AgentJournalRenderItem = {
+      itemId: 'turn',
+      revision: 1,
+      sequence: 1,
+      observedAt: 0,
+      body: { kind: 'turn', turnId: 't1', state: 'running', startedAt: 0 },
+      turnScope: { kind: 'thread' }
     }
-  )
+    const childTool: AgentJournalRenderItem = {
+      itemId: 'child-tool',
+      revision: 1,
+      sequence: 2,
+      observedAt: 0,
+      agentId: 'child-1',
+      body: { kind: 'tool-call', name: 'bash', state: 'running', input: {} },
+      turnScope: { kind: 'turn', turnItemId: 'child-turn' }
+    }
+    const journal = {
+      reads: {
+        runningTurn: async () => ({ item: turn }),
+        visitItems: async (
+          _options: unknown,
+          visit: (
+            id: string,
+            sequence: number,
+            body: unknown,
+            attribution: unknown,
+            item: unknown
+          ) => void
+        ) => {
+          await scan
+          if (scanCase === 'scan-fails') {
+            throw new Error('tool scan failed')
+          }
+          visit(childTool.itemId, childTool.sequence, childTool.body, undefined, childTool)
+        },
+        item: async () => undefined
+      }
+    }
+    let publish: (event: unknown) => void = () => {}
+    setStructuredAgentSessionHost(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the journal watch reads only these host calls.
+      {
+        observeRetries: () => () => {},
+        observeConversationPublications: (
+          _id: string,
+          sink: { next: (event: unknown) => void }
+        ) => {
+          publish = sink.next
+          return () => {}
+        }
+      } as never
+    )
+    let now = 0
+    const timers: { at: number; run: () => void; live: boolean }[] = []
+    const hung: HungBotTurn[] = []
+    const watch = new BotChatStallWatch(
+      { watches: () => true, hung: (_id, stalled) => hung.push(stalled) },
+      hostJournal,
+      (run, delayMs) => {
+        const timer = { at: now + delayMs, run, live: true }
+        timers.push(timer)
+        return () => (timer.live = false)
+      },
+      () => now
+    )
+    watch.observe(SESSION, 'working')
+    let read = () => {}
+    scan = new Promise((resolve) => (read = resolve))
+    publish({ kind: 'reset', journal })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    if (scanCase === 'new-turn') {
+      const next = { ...turn, itemId: 'turn-2', body: { ...turn.body, turnId: 't2' } }
+      publish({ kind: 'commit', journal, commit: { publication: { items: [next] } } })
+    }
+    read()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    now = 60 * MIN
+    for (const timer of timers.filter((t) => t.live && t.at <= now)) {
+      timer.live = false
+      timer.run()
+    }
+    expect(hung).toEqual([])
+    watch.dispose()
+  })
 
   it('reports a turn silent for 10 minutes with no tool running, once', () => {
     const { hung, advance, start } = rig()

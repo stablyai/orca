@@ -85,12 +85,13 @@ export class BotChatStallWatch {
       (state) => {
         if (state === 'ended') {
           this.end(sessionId)
-        } else {
+        } else if (state === 'ready') {
           watch.seeding = false
           this.schedule(sessionId, watch)
         }
       },
-      // A child agent's running tool is work too, also after a reset or reattach.
+      // A child agent's running tool is work too, also after a reset or reattach. An incomplete
+      // scan keeps the watch paused: an empty tool set then proves nothing.
       'any'
     )
     if (this.watches.get(sessionId) !== watch) {
