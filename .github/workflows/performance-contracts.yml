@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify older-host compatibility checks and measure input replay
+run-name: Compare Git index preferences and cached worktrees
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Measure full CI comparison and two local edits per version
+    name: Check index fidelity and measure a full Git index on Linux
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -25,327 +25,180 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: f83e7e733077622811ea1ea444237ca3cb826b8d
+          ref: bef92156f2ba8484c8e3a3c6fd166a22e2b76acd
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
-          native-runtime: none
+          native-runtime: node
           defer-workspace-build: 'false'
           node-version: '24'
 
-      - name: Compare checkout identity, wire changes, newly resolved files and invalidation
+      - name: Compare checkout fingerprints and measure index sizes and edit time
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = f83e7e733077622811ea1ea444237ca3cb826b8d
-          test "$(git rev-parse HEAD^)" = e4d1faed7c60aa13a9ada845bebba76feb4d4ed9
-          export RUNDIR="$RUNNER_TEMP/reply-checks"
+          test "$(git rev-parse HEAD)" = bef92156f2ba8484c8e3a3c6fd166a22e2b76acd
+          test "$(git rev-parse HEAD^)" = 6cf5e3cb635271ef27b5ca0346a849ea749f4afe
+          export RUNDIR="$RUNNER_TEMP/worktree-index"
           export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
           mkdir -p "$RUNDIR"
 
-          cat > "$CANDIDATES/lab.cjs" <<'PROBE'
-          const {registerHooks}=require('node:module')
-          const x={}
-          globalThis.miss=(k)=>x[k]=(x[k]||0)+1
-          registerHooks({load(url,ctx,next){
-           const o=next(url,ctx)
-           if(url.endsWith('check-older-host-reply-ratchet-cache.mjs'))return {...o,source:o.source.toString()
-           .replaceAll('stable = false',"miss(query);stable = false")
-           .replace('    cache.save()', "    miss('hit');cache.save()").replace('  const broken = check()', "  miss('run');const broken = check()")}
-           return o
-          }})
-          process.on('exit',()=>console.log('observation',x))
-          PROBE
-          cat > "$CANDIDATES/edge-local.mjs" <<'PROBE'
-          import {pathToFileURL} from 'node:url'
-          import {mkdtempSync as tmp, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, symlinkSync, unlinkSync} from 'node:fs'
-          import {tmpdir} from 'node:os'
-          import path from 'node:path'
-          import {strict as assert} from 'node:assert'
+          cat > "$CANDIDATES/suite.mjs" <<'PROBE'
           import {execFileSync} from 'node:child_process'
-          const entry=path.resolve('config/scripts/static-analysis/process-boundaries/check-older-host-reply-ratchet.mjs')
-          const lab=path.join(import.meta.dirname,'lab.cjs')
-          const root=tmp(path.join(tmpdir(),'wire-'))
-          const a=path.join(root,'left')
-          const b=path.join(root,'other checkout')
-          const catalog='src/shared/rpc-contract/'
-          const reply=catalog+'tab-rpc-results.ts'
-          const tab='src/shared/tab.ts'
-          const first="export type Kind = 'a' | 'b'"
-          const oldTab="import type {Kind} from './kinds'\nexport type Tab = { kind: Kind; title: string }"
-          const older="import type {Tab} from '#shared/tab'\nexport type TabRpcResults = {\n  'tab.list': Tab[]\n}"
-          const manifest=JSON.stringify({name:'rpc-app',version:'1.0.0',imports:{'#shared/*':'./src/shared/*.ts'}})
-          const env={...process.env,GIT_CONFIG_GLOBAL:path.join(root,'empty-global'),GIT_CONFIG_NOSYSTEM:'1'}
-          function write(cwd,f,s){const dest=path.join(cwd,f);mkdirSync(path.dirname(dest),{recursive:true});writeFileSync(dest,s+'\n')}
-          function git(...args){return execFileSync('git',['-c','user.name=Test','-c','user.email=t@example.com','-c','commit.gpgsign=false','-c','core.hooksPath='+path.join(root,'hooks'),'-c','core.autocrlf=false',...args],{env,cwd:a,timeout:5000,encoding:'utf8',stdio:'pipe'}).trim()}
-          const stub=`import {findRepliesOlderHostsBreak as check} from ${JSON.stringify(pathToFileURL(entry).href)};console.log('methods',JSON.stringify(check(process.cwd().split(String.fromCharCode(92)).join('/'),process.env.COMPARISON).map(x=>x.method)))`
-          let n=0
-          function examine(name,cwd,want,decision,extra={}) {
-           const output=execFileSync(process.execPath,['--require',lab,'--input-type=module','-e',stub],{cwd,encoding:'utf8',timeout:36000,env:{...env,COMPARISON:'HEAD',...extra},stdio:'pipe'})
-           const methods=JSON.parse(output.match(/methods (.*)/)[1])
-           const hit=/hit: 1/.test(output)?'hit':/run: 1/.test(output)?'run':'bypass'
-           console.log(name,hit,methods.join(','))
-           assert.deepEqual(methods,want?['tab.list']:[],name)
-           assert.equal(hit,decision,output)
-           n++
-          }
-          try {
-           mkdirSync(a)
-           git('init','-q','-b','main')
-           write(a,'package.json',manifest)
-           write(a,'src/shared/kinds/index.ts',first)
-           write(a,tab,oldTab)
-           write(a,reply,older)
-           write(a,catalog+'rpc-result-by-method.ts',"export type {TabRpcResults as RpcResultByMethod} from './tab-rpc-results'")
-           git('add','.')
-           git('commit','-qm','base')
-           git('worktree','add','-q','--detach',b,'HEAD')
-           const cache=path.join(a,'.git/orca-cache/older-host-replies')
-           for(const dir of [a,b]) write(dir,'src/shared/unrelated.ts','export type Unrelated = string')
-           examine('initial',a,false,'run')
-           examine('warm',a,false,'hit')
-           examine('sibling',b,false,'run')
-           write(b,'src/shared/unrelated.ts','export type Unrelated = number')
-           examine('unrelated edit',b,false,'hit')
-           write(b,tab,oldTab.replace('title: string','title: string; pinned: boolean'))
-           examine('required field',b,true,'run')
-           write(b,tab,oldTab)
-           examine('restore',b,false,'hit')
-           write(b,'src/shared/kinds.ts',"export type Kind = 'a'")
-           examine('new resolution',b,true,'run')
-           rmSync(path.join(b,'src/shared/kinds.ts'))
-           write(b,'src/shared/kinds/index.ts',"export type Kind = 'a'")
-           examine('transitive',b,true,'run')
-           write(b,'src/shared/kinds/index.ts',first)
-           write(b,'src/shared/narrow.ts',oldTab.replace('title: string','title: string; more: number'))
-           write(b,'package.json',manifest.replace('shared/*.ts','shared/narrow.ts'))
-           examine('manifest alias',b,true,'run')
-           write(b,'package.json',manifest)
-           write(b,reply,older.replace('Tab[]','{ cache: Tab[] }'))
-           examine('changed reply map',b,true,'run')
-           write(b,reply,older)
-           examine('cache off',b,false,'bypass',{ORCA_OLDER_HOST_REPLY_CACHE:'0'})
-           examine('ci',b,false,'bypass',{CI:'true'})
-           for(const f of readdirSync(cache))write(cache,f,'broken')
-           examine('cache unreadable',b,false,'run')
-           write(a,tab,oldTab.replace('title: string','title: string; extra?: boolean'))
-           git('add',tab);git('commit','-qm','wider')
-           const base=git('rev-parse','HEAD')
-           examine('new base same current',b,false,'run',{COMPARISON:base})
-           examine('new base warm',b,false,'hit',{COMPARISON:base})
-           console.log('verified',n)
-          }finally{rmSync(root,{recursive:true,force:true})}
-          PROBE
-          cat > "$CANDIDATES/absolute-fixed.mjs" <<'PROBE'
-          import {pathToFileURL} from 'node:url'
-          import {mkdtempSync as tmp, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, symlinkSync, unlinkSync} from 'node:fs'
-          import {tmpdir} from 'node:os'
-          import path from 'node:path'
           import {strict as assert} from 'node:assert'
-          import {execFileSync} from 'node:child_process'
-          const entry=path.resolve('config/scripts/static-analysis/process-boundaries/check-older-host-reply-ratchet.mjs')
-          const lab=path.join(import.meta.dirname,'lab.cjs')
-          const root=tmp(path.join(tmpdir(),'wire-'))
-          const a=path.join(root,'left')
-          const b=path.join(root,'other checkout')
-          const catalog='src/shared/rpc-contract/'
-          const reply=catalog+'tab-rpc-results.ts'
-          const tab='src/shared/tab.ts'
-          const first="export type Kind = 'a' | 'b'"
-          const oldTab="import type {Kind} from './kinds'\nexport type Tab = { kind: Kind; title: string }"
-          const older="import type {Tab} from '#shared/tab'\nexport type TabRpcResults = {\n  'tab.list': Tab[]\n}"
-          const manifest=JSON.stringify({name:'rpc-app',version:'1.0.0',imports:{'#shared/*':'./src/shared/*.ts'}})
-          const env={...process.env,GIT_CONFIG_GLOBAL:path.join(root,'empty-global'),GIT_CONFIG_NOSYSTEM:'1'}
-          function write(cwd,f,s){const dest=path.join(cwd,f);mkdirSync(path.dirname(dest),{recursive:true});writeFileSync(dest,s+'\n')}
-          function git(...args){return execFileSync('git',['-c','user.name=Test','-c','user.email=t@example.com','-c','commit.gpgsign=false','-c','core.hooksPath='+path.join(root,'hooks'),'-c','core.autocrlf=false',...args],{env,cwd:a,timeout:5000,encoding:'utf8',stdio:'pipe'}).trim()}
-          const stub=`import {findRepliesOlderHostsBreak as check} from ${JSON.stringify(pathToFileURL(entry).href)};console.log('methods',JSON.stringify(check(process.cwd().split(String.fromCharCode(92)).join('/'),process.env.COMPARISON).map(x=>x.method)))`
-          let n=0
-          function examine(name,cwd,want,decision,extra={}) {
-           const output=execFileSync(process.execPath,['--require',lab,'--input-type=module','-e',stub],{cwd,encoding:'utf8',timeout:36000,env:{...env,COMPARISON:'HEAD',...extra},stdio:'pipe'})
-           const methods=JSON.parse(output.match(/methods (.*)/)[1])
-           const hit=/hit: 1/.test(output)?'hit':/run: 1/.test(output)?'run':'bypass'
-           console.log(name,hit,methods.join(','))
-           assert.deepEqual(methods,want?['tab.list']:[],name)
-           assert.equal(hit,decision,output)
-           n++
+          import {createRequire} from 'node:module'
+          import {join,resolve} from 'node:path'
+          import {mkdtempSync,mkdirSync,realpathSync,readFileSync,writeFileSync} from 'node:fs'
+          const need=createRequire(resolve('src/main/git/worktrees/creation/index.js'))
+          const {probeCowSupport,_setWorktreeCowHelperPathForTests:helper}=need('./worktree-cow-clone-helper.ts')
+          const {ensureCowTemplateForRepo:ensure,getReadyCowTemplate:ready,_resetCowTemplatesForTests:clear}=need('./worktree-cow-template.ts')
+          const {addWorktree:add}=need('./worktree-add.ts')
+          const {readEffectiveCheckoutConfigFingerprint:fingerprint}=need('./worktree-cow-config-fingerprint.ts')
+          const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',timeout:20000,stdio:['ignore','pipe','pipe']}).trim()
+          const dir=p=>git(p,'rev-parse','--absolute-git-dir')
+          function info(p){
+           const bytes=readFileSync(join(dir(p),'index'))
+           assert.equal(bytes.toString('ascii',0,4),'DIRC')
+           return [bytes.readUInt32BE(4),bytes.readUInt32BE(8),bytes.subarray(-20).every(v=>v===0)]
           }
-          try {
-           mkdirSync(a)
-           git('init','-q','-b','main')
-           write(a,'package.json',manifest)
-           write(a,'src/shared/kinds/index.ts',first)
-           write(a,tab,oldTab)
-           write(a,reply,older)
-           write(a,catalog+'rpc-result-by-method.ts',"export type {TabRpcResults as RpcResultByMethod} from './tab-rpc-results'")
-           git('add','.')
-           git('commit','-qm','base')
-           git('worktree','add','-q','--detach',b,'HEAD')
-           const cache=path.join(a,'.git/orca-cache/older-host-replies')
-           for(const dir of [a,b]) write(dir,'src/shared/unrelated.ts','export type Unrelated = string')
-           const absolute=path.join(a,'src/shared/kinds').split(path.sep).join('/')
-           const referencesLeft=oldTab.replace('./kinds',absolute)
-           write(a,tab,referencesLeft)
-           write(b,tab,referencesLeft)
-           examine('absolute import from left',a,false,'run')
-           write(a,'src/shared/kinds/index.ts',"export type Kind = 'a'")
-           examine('left changed, full check in right',b,true,'bypass',{ORCA_OLDER_HOST_REPLY_CACHE:'0'})
-           const outcome=execFileSync(process.execPath,['--require',lab,'--input-type=module','-e',stub],{cwd:b,encoding:'utf8',timeout:36000,env:{...env,COMPARISON:'HEAD'},stdio:'pipe'})
-           console.log("right with cache",outcome.trim());assert.deepEqual(JSON.parse(outcome.match(/methods (.*)/)[1]),["tab.list"]);assert.match(outcome,/run: 1/)
-          }finally{rmSync(root,{recursive:true,force:true})}
+          const root=mkdtempSync(join(realpathSync(process.env.RUNDIR),'cow-'))
+          const variant=process.argv[2]
+          assert(['before','after'].includes(variant))
+          if(process.env.ORCA_TEST_COW_HELPER)helper(process.env.ORCA_TEST_COW_HELPER)
+          const supported=process.env.ORCA_TEST_COW_HELPER?await probeCowSupport(root,root):null
+          console.log('native filesystem support',supported)
+          const watchdog=setTimeout(()=>{console.error("Timed out");process.exit(1)},60000)
+          const observations=[]
+          try{
+          const testCases=[['index.version','2','4'],['index.version','4','2'],['feature.manyFiles','false','true'],['index.skipHash','false','true'],['index.skipHash','true','false'],['log.showSignature','true','false']]
+          for(const [i,[key,init,final]]of testCases.entries()){
+           const repo=join(root,'repo-'+i),dest=join(root,'worktrees-'+i)
+           mkdirSync(dest);mkdirSync(repo)
+           git(repo,'init','-q')
+           git(repo,'symbolic-ref','HEAD','refs/heads/main')
+           for(const [k,v] of [['user.name','Test'],['user.email','fixture@example.invalid'],['commit.gpgSign','false'],['push.autoSetupRemote','true'],['checkout.workers','2'],['index.threads','2'],['core.autocrlf','false'],[key,init]])git(repo,'config',k,v)
+           mkdirSync(join(repo,'src'))
+           for(let j=0;j<72;j++)writeFileSync(join(repo,'src','é file example '+j+'.ts'),'export const f=1\n')
+           git(repo,'add','.')
+           git(repo,'commit','-qm','initial')
+           const base=git(repo,'rev-parse','HEAD')
+           const common=dir(repo)
+           const fingerprintNow=()=>fingerprint(repo,common,common)
+           const original=info(repo)
+           try{
+            if(supported){
+             assert.equal(await ensure(repo,dest,'main'),true)
+             assert(ready(repo,dest))
+            }
+            const before=await fingerprintNow()
+            assert(before)
+            git(repo,'config',key,final)
+            const start=performance.now()
+            const current=await fingerprintNow()
+            const elapsed=performance.now()-start
+            observations.push(elapsed)
+            assert(current)
+            const applicable=key!=='log.showSignature'
+            const invalidate=applicable && variant==='after'
+            assert.equal(before!==current,invalidate,key)
+            const ref=join(dest,'fresh')
+            git(repo,'worktree','add','--quiet','--detach',ref,base)
+            const expected=info(ref)
+            assert.equal(expected[1],72)
+            if(key==='index.version')assert.equal(expected[0],Number(final))
+            if(key==='index.skipHash')assert.equal(expected[2],final==='true')
+            if(key==='feature.manyFiles')assert.equal(expected[0],4)
+            assert.deepEqual(info(repo),original)
+            let outcome='plain git';let duration
+            if(supported){
+             const t=performance.now()
+             const path=join(dest,'new')
+             await add(repo,path,'test/new','main')
+             duration=Math.round(performance.now()-t)
+             const copied=info(path)
+             assert.equal(git(path,'status','--porcelain'),'')
+             assert.equal(git(path,'rev-parse','HEAD'),base)
+             assert.equal(git(path,'ls-files','-s'),git(repo,'ls-files','-s'))
+             assert.deepEqual(copied,invalidate?expected:original,key)
+             assert.equal(!!ready(repo,dest),!invalidate,key)
+             outcome=invalidate?'fresh':'reused'
+            }
+            console.log('OBS',variant,key,init,final,'expected',expected,'fingerprint',+(elapsed.toFixed(2)),'ms',outcome,duration)
+           } finally{
+            await clear()
+           }
+          }
+          }finally{ clearTimeout(watchdog); helper(null) }
+          console.log('median fingerprint ms',variant,+observations.sort((a,b)=>a-b).slice(2,4).reduce((v,c)=>v+c/2,0).toFixed(3))
+          console.log('PASS index version, many files, skip hash and unrelated config',variant)
           PROBE
-          cat > "$CANDIDATES/route.mjs" <<'PROBE'
-          import {strict as assert} from 'node:assert'
-          import {registerHooks} from 'node:module'
-          import {resolve} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import {execFileSync} from 'node:child_process'
-          const sel='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
-          const url=pathToFileURL(resolve(sel)).href
-          const oldSource=execFileSync('git',['show',process.argv[2]+':'+sel],{encoding:'utf8'})
-          const hooks=registerHooks({load(u,ctx,next){
-           if(u===url+'?base')return{format:'module',shortCircuit:true,source:oldSource}
-           return next(u,ctx)
-          }})
-          const before=(await import(url+'?base')).planChangedChecks
-          hooks.deregister()
-          const after=(await import(url)).planChangedChecks
-          const settings={scriptsDir:resolve('config/scripts'),listDirectory:()=>[]}
-          function names(fn,file){return fn([file],settings).checks.map(c=>c.name)}
-          const checker='older-host-reply-ratchet'
-          const shared=['clone-result-cache/analysis-signature.mjs','clone-result-cache/clone-result-cache.mjs','process-boundaries/check-older-host-reply-ratchet-cache.mjs']
-          const cases=[...shared,...['event-loop-source-facts','event-loop-source-text','main-blocking-declarations','main-blocking-import-graph','repo-source-resolver','source-import-scan','gated-call-use-collector','check-older-host-reply-ratchet','sqlite-call-use-collector','main-blocking-helper-propagation'].map(k=>'process-boundaries/'+k+'.mjs'),'structural-scan/cached-oxlint-counts.mjs','structural-scan/indexed-file-scan.mjs','clone-result-cache/cached-file-counts.mjs']
-          for(const input of cases){
-           const f='config/scripts/static-analysis/'+input
-           const expected=names(before,f)
-           if(shared.includes(input)&&!expected.includes(checker))expected.push(checker)
-           const actual=names(after,f)
-           assert.deepEqual(actual.sort(),expected.sort(),input)
-           if(shared.includes(input))assert(actual.includes(checker))
-          }
-          for(const f of ['src/shared/foo.ts','src/main/other.ts','AGENTS.md','package.json','src/preload/index.ts']){
-           assert.deepEqual(names(after,f),names(before,f))
-          }
-          console.log('PASS',cases.length+5,'routes, including both shared cache modules and existing main blocking checks')
-          PROBE
-          cat > "$CANDIDATES/report.py" <<'PROBE'
-          import json,os
+          cat > "$CANDIDATES/format.py" <<'PROBE'
+          import os,time,subprocess,hashlib,resource,struct,statistics,collections,tempfile
           from pathlib import Path
-          from statistics import mean
-          data=[json.loads(line)for line in (Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()]
-          print('| Phase | Revision | n | Elapsed s | CPU s | Peak PSS MiB | MiB seconds | Writes MiB |')
-          for label in ('ci','cold','repeat','edit'):
-           for kind in ('before','after'):
-            rows=[r for r in data if r['kind']==kind and r['label']==label]
-            assert len(rows)==2
-            print('|',label,'|',kind,'|',len(rows),'|',' | '.join(str(round(mean(r[k] for r in rows),3))for k in ('wall','cpu','pss','memorySeconds','writes')),'|')
-            print('OBS',label,kind,[(round(r['wall'],3),round(r['pss'],1))for r in rows])
-          PROBE
-          cat > "$CANDIDATES/meter.py" <<'PROBE'
-          import json, os, resource, subprocess, sys, time
-          from pathlib import Path
-          def tree_pss(pid):
-              result=0
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024
-
-          import ctypes
-          # Capture esbuild CPU even if the client exits before its service is reaped.
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
-          t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              sample=tree_pss(proc.pid)
-              stamp=time.monotonic()-t
-              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
-              lastTime=stamp; lastPss=sample
-              peak=max(peak,sample)
-              try:
-                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
-              except (OSError,IndexError,ValueError):pass
-              time.sleep(.024)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
-          print(row,flush=True)
-          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
+          d=Path(__file__).parent
+          work=Path(tempfile.mkdtemp(dir=d,prefix='format.'))
+          sha=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          objs=Path(subprocess.check_output(['git','rev-parse','--git-path','objects'],text=True).strip()).resolve()
+          env={'PATH':os.environ['PATH'],'HOME':str(work),'TMPDIR':str(work),'GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':str(work/'global'),'ORCA_BACKGROUND_LAUNCH':'1','GIT_OPTIONAL_LOCKS':'0','GIT_ALTERNATE_OBJECT_DIRECTORIES':str(objs)}
+          def git(*args):
+           return subprocess.check_output(['git','-c','core.preloadindex=false','-c','index.threads=2',*args],env=env,cwd=work,timeout=24)
+          git('init','--quiet')
+          def snap():
+           r=resource.getrusage(resource.RUSAGE_CHILDREN)
+           return (time.monotonic(),r.ru_utime+r.ru_stime)
+          rows=collections.defaultdict(list)
+          reference={}
+          def measure(v,label,*args):
+           st=snap(); raw=git(*args);en=snap()
+           key=label,hashlib.sha256(raw).digest()
+           assert reference.setdefault(label,key)==key
+           if label=='diff':assert not raw
+           rows[v,label].append([1000*(en[0]-st[0]),1000*(en[1]-st[1])])
+          for n,v in enumerate([2,4,4,2]):
+           idx=work/f'index.{n}';env.update(GIT_INDEX_FILE=str(idx),GIT_INDEX_VERSION=str(v))
+           measure(v,'create','read-tree',sha)
+           with idx.open('rb') as f:kind,fmt,count=struct.unpack('>4sII',f.read(12))
+           assert kind==b'DIRC' and fmt==v and count>42000
+           print('index bytes',n,fmt,count,idx.stat().st_size,flush=True)
+           measure(v,'files','ls-files','-s','-z')
+           measure(v,'diff','diff-index','--cached','--name-only','-z',sha,'--')
+           measure(v,'edit','update-index','--force-remove','--','AGENTS.md')
+           assert git('diff-index','--cached','--name-only','-z',sha,'--')==b'AGENTS.md\0'
+           measure(v,'rewrite','read-tree',sha)
+           assert not git('diff-index','--cached','--name-only','-z',sha,'--')
+          print('version phase, mean elapsed ms, CPU ms')
+          for key,values in rows.items():print(*key,*[round(statistics.mean(f),2)for f in zip(*values)])
           PROBE
           cat > "$CANDIDATES/bench.sh" <<'PROBE'
           set -euo pipefail
-          q=config/scripts/static-analysis/process-boundaries
-          entry="$q/check-older-host-reply-ratchet.mjs"
-          extra="$q/check-older-host-reply-ratchet-cache.mjs"
-          paths=("$entry" "$extra" config/scripts/static-analysis/README.md config/scripts/preflight/changed-checks/check-changed-selection.mjs)
-          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' "${paths[@]}" | LC_ALL=C sort)"
-          if [ "$RUNNER_OS" = Windows ];then export RUNDIR="$(cygpath -a -m "$RUNDIR")";fi
-          node "$RUNDIR/route.mjs" HEAD^
-          for probe in absolute-fixed edge-local; do
-            env -u CI -u GITHUB_ACTIONS node "$RUNDIR/$probe.mjs"
-          done
-          echo 'PASS isolated compatibility and resolution cases'
-          if [ "$RUNNER_OS" != Linux ];then exit 0;fi
-          export ORCA_CODE_QUALITY_BASE=$(git rev-parse HEAD^)
-          file=src/shared/agent-accounts/claude/claude-system-default-usage.ts
-          cache=.git/orca-cache/older-host-replies
-          test ! -d "$cache"
-          test -f "$file"
-          run=0
-          for version in before after after before;do
-            run=$((run+1))
-            if [ "$version" = before ]; then
-              git restore --worktree --source=HEAD^ -- "${paths[@]}"
-            else
-              git restore --worktree --source=HEAD -- "${paths[@]}"
-            fi
-            git restore --worktree --source=HEAD -- "$file"
-            printf '\n// simulated unrelated shared change\n' >> "$file"
-            python3 "$RUNDIR/meter.py" "$version" ci node "$entry"
-            test ! -d "$cache"
-            for label in cold repeat edit; do
-              if [ "$label" = edit ]; then printf '// a second edit\n' >> "$file";fi
-              python3 "$RUNDIR/meter.py" "$version" "$label" env -u CI -u GITHUB_ACTIONS node "$entry"
-            done
-            if [ "$version" = before ];then test ! -d "$cache";else
-              test -d "$cache"
-              echo "PASS policy kept CI uncached, local cache size $(du -sh "$cache"|cut -f1)"
-              mv "$cache" "$RUNDIR/manifest-$run"
-            fi
-          done
-          git restore --source=HEAD --worktree -- "${paths[@]}" "$file"
-          git diff --exit-code -- "${paths[@]}" "$file"
-          python3 "$RUNDIR/report.py"
+          git --version
+          git diff --exit-code HEAD -- src/main/git/worktrees/creation/worktree-cow-config-fingerprint.ts
+          python3 "$RUNDIR/format.py"
+          cc -O2 -std=c11 -Wall -Wextra -Werror -pthread native/worktree-cow-clone/main.c -o "$RUNDIR/cow"
+          export ORCA_TEST_COW_HELPER="$RUNDIR/cow"
+          export TSX_TSCONFIG_PATH=config/tsconfig.node.json TSX_DISABLE_CACHE=1 NO_COLOR=1
+          export GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=index.threads GIT_CONFIG_VALUE_0=2 GIT_CONFIG_KEY_1=checkout.workers GIT_CONFIG_VALUE_1=2 GIT_CONFIG_KEY_2=core.preloadindex GIT_CONFIG_VALUE_2=false
+          export GIT_CONFIG_GLOBAL="$RUNDIR/global" GIT_CONFIG_NOSYSTEM=1
+          target=src/main/git/worktrees/creation/worktree-cow-config-fingerprint.ts
+          test "$(git diff --name-only HEAD^ HEAD --)" = "$target"
+          git restore --source=HEAD^ -- "$target"
+          node --import tsx "$RUNDIR/suite.mjs" before
+          git restore --source=HEAD -- "$target"
+          node --import tsx "$RUNDIR/suite.mjs" after
+          git diff --exit-code HEAD -- "$target"
           PROBE
 
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          timeout 860s taskset -c "$cpus" bash "$RUNDIR/bench.sh"
+          timeout 240s taskset -c "$cpus" bash "$RUNDIR/bench.sh"
   platform:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify older-host compatibility inputs on ${{ matrix.os }}
+    name: Check index fidelity and measure a full Git index on ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
-        os: [windows-2022, macos-15]
+        os: [macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     env:
@@ -358,314 +211,167 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: f83e7e733077622811ea1ea444237ca3cb826b8d
+          ref: bef92156f2ba8484c8e3a3c6fd166a22e2b76acd
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
-          native-runtime: none
+          native-runtime: node
           defer-workspace-build: 'false'
           node-version: '24'
 
-      - name: Compare checkout identity, wire changes, newly resolved files and invalidation
+      - name: Compare checkout fingerprints and measure index sizes and edit time
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = f83e7e733077622811ea1ea444237ca3cb826b8d
-          test "$(git rev-parse HEAD^)" = e4d1faed7c60aa13a9ada845bebba76feb4d4ed9
-          export RUNDIR="$RUNNER_TEMP/reply-checks"
+          test "$(git rev-parse HEAD)" = bef92156f2ba8484c8e3a3c6fd166a22e2b76acd
+          test "$(git rev-parse HEAD^)" = 6cf5e3cb635271ef27b5ca0346a849ea749f4afe
+          export RUNDIR="$RUNNER_TEMP/worktree-index"
           export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
           mkdir -p "$RUNDIR"
 
-          cat > "$CANDIDATES/lab.cjs" <<'PROBE'
-          const {registerHooks}=require('node:module')
-          const x={}
-          globalThis.miss=(k)=>x[k]=(x[k]||0)+1
-          registerHooks({load(url,ctx,next){
-           const o=next(url,ctx)
-           if(url.endsWith('check-older-host-reply-ratchet-cache.mjs'))return {...o,source:o.source.toString()
-           .replaceAll('stable = false',"miss(query);stable = false")
-           .replace('    cache.save()', "    miss('hit');cache.save()").replace('  const broken = check()', "  miss('run');const broken = check()")}
-           return o
-          }})
-          process.on('exit',()=>console.log('observation',x))
-          PROBE
-          cat > "$CANDIDATES/edge-local.mjs" <<'PROBE'
-          import {pathToFileURL} from 'node:url'
-          import {mkdtempSync as tmp, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, symlinkSync, unlinkSync} from 'node:fs'
-          import {tmpdir} from 'node:os'
-          import path from 'node:path'
-          import {strict as assert} from 'node:assert'
+          cat > "$CANDIDATES/suite.mjs" <<'PROBE'
           import {execFileSync} from 'node:child_process'
-          const entry=path.resolve('config/scripts/static-analysis/process-boundaries/check-older-host-reply-ratchet.mjs')
-          const lab=path.join(import.meta.dirname,'lab.cjs')
-          const root=tmp(path.join(tmpdir(),'wire-'))
-          const a=path.join(root,'left')
-          const b=path.join(root,'other checkout')
-          const catalog='src/shared/rpc-contract/'
-          const reply=catalog+'tab-rpc-results.ts'
-          const tab='src/shared/tab.ts'
-          const first="export type Kind = 'a' | 'b'"
-          const oldTab="import type {Kind} from './kinds'\nexport type Tab = { kind: Kind; title: string }"
-          const older="import type {Tab} from '#shared/tab'\nexport type TabRpcResults = {\n  'tab.list': Tab[]\n}"
-          const manifest=JSON.stringify({name:'rpc-app',version:'1.0.0',imports:{'#shared/*':'./src/shared/*.ts'}})
-          const env={...process.env,GIT_CONFIG_GLOBAL:path.join(root,'empty-global'),GIT_CONFIG_NOSYSTEM:'1'}
-          function write(cwd,f,s){const dest=path.join(cwd,f);mkdirSync(path.dirname(dest),{recursive:true});writeFileSync(dest,s+'\n')}
-          function git(...args){return execFileSync('git',['-c','user.name=Test','-c','user.email=t@example.com','-c','commit.gpgsign=false','-c','core.hooksPath='+path.join(root,'hooks'),'-c','core.autocrlf=false',...args],{env,cwd:a,timeout:5000,encoding:'utf8',stdio:'pipe'}).trim()}
-          const stub=`import {findRepliesOlderHostsBreak as check} from ${JSON.stringify(pathToFileURL(entry).href)};console.log('methods',JSON.stringify(check(process.cwd().split(String.fromCharCode(92)).join('/'),process.env.COMPARISON).map(x=>x.method)))`
-          let n=0
-          function examine(name,cwd,want,decision,extra={}) {
-           const output=execFileSync(process.execPath,['--require',lab,'--input-type=module','-e',stub],{cwd,encoding:'utf8',timeout:36000,env:{...env,COMPARISON:'HEAD',...extra},stdio:'pipe'})
-           const methods=JSON.parse(output.match(/methods (.*)/)[1])
-           const hit=/hit: 1/.test(output)?'hit':/run: 1/.test(output)?'run':'bypass'
-           console.log(name,hit,methods.join(','))
-           assert.deepEqual(methods,want?['tab.list']:[],name)
-           assert.equal(hit,decision,output)
-           n++
-          }
-          try {
-           mkdirSync(a)
-           git('init','-q','-b','main')
-           write(a,'package.json',manifest)
-           write(a,'src/shared/kinds/index.ts',first)
-           write(a,tab,oldTab)
-           write(a,reply,older)
-           write(a,catalog+'rpc-result-by-method.ts',"export type {TabRpcResults as RpcResultByMethod} from './tab-rpc-results'")
-           git('add','.')
-           git('commit','-qm','base')
-           git('worktree','add','-q','--detach',b,'HEAD')
-           const cache=path.join(a,'.git/orca-cache/older-host-replies')
-           for(const dir of [a,b]) write(dir,'src/shared/unrelated.ts','export type Unrelated = string')
-           examine('initial',a,false,'run')
-           examine('warm',a,false,'hit')
-           examine('sibling',b,false,'run')
-           write(b,'src/shared/unrelated.ts','export type Unrelated = number')
-           examine('unrelated edit',b,false,'hit')
-           write(b,tab,oldTab.replace('title: string','title: string; pinned: boolean'))
-           examine('required field',b,true,'run')
-           write(b,tab,oldTab)
-           examine('restore',b,false,'hit')
-           write(b,'src/shared/kinds.ts',"export type Kind = 'a'")
-           examine('new resolution',b,true,'run')
-           rmSync(path.join(b,'src/shared/kinds.ts'))
-           write(b,'src/shared/kinds/index.ts',"export type Kind = 'a'")
-           examine('transitive',b,true,'run')
-           write(b,'src/shared/kinds/index.ts',first)
-           write(b,'src/shared/narrow.ts',oldTab.replace('title: string','title: string; more: number'))
-           write(b,'package.json',manifest.replace('shared/*.ts','shared/narrow.ts'))
-           examine('manifest alias',b,true,'run')
-           write(b,'package.json',manifest)
-           write(b,reply,older.replace('Tab[]','{ cache: Tab[] }'))
-           examine('changed reply map',b,true,'run')
-           write(b,reply,older)
-           examine('cache off',b,false,'bypass',{ORCA_OLDER_HOST_REPLY_CACHE:'0'})
-           examine('ci',b,false,'bypass',{CI:'true'})
-           for(const f of readdirSync(cache))write(cache,f,'broken')
-           examine('cache unreadable',b,false,'run')
-           write(a,tab,oldTab.replace('title: string','title: string; extra?: boolean'))
-           git('add',tab);git('commit','-qm','wider')
-           const base=git('rev-parse','HEAD')
-           examine('new base same current',b,false,'run',{COMPARISON:base})
-           examine('new base warm',b,false,'hit',{COMPARISON:base})
-           console.log('verified',n)
-          }finally{rmSync(root,{recursive:true,force:true})}
-          PROBE
-          cat > "$CANDIDATES/absolute-fixed.mjs" <<'PROBE'
-          import {pathToFileURL} from 'node:url'
-          import {mkdtempSync as tmp, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, symlinkSync, unlinkSync} from 'node:fs'
-          import {tmpdir} from 'node:os'
-          import path from 'node:path'
           import {strict as assert} from 'node:assert'
-          import {execFileSync} from 'node:child_process'
-          const entry=path.resolve('config/scripts/static-analysis/process-boundaries/check-older-host-reply-ratchet.mjs')
-          const lab=path.join(import.meta.dirname,'lab.cjs')
-          const root=tmp(path.join(tmpdir(),'wire-'))
-          const a=path.join(root,'left')
-          const b=path.join(root,'other checkout')
-          const catalog='src/shared/rpc-contract/'
-          const reply=catalog+'tab-rpc-results.ts'
-          const tab='src/shared/tab.ts'
-          const first="export type Kind = 'a' | 'b'"
-          const oldTab="import type {Kind} from './kinds'\nexport type Tab = { kind: Kind; title: string }"
-          const older="import type {Tab} from '#shared/tab'\nexport type TabRpcResults = {\n  'tab.list': Tab[]\n}"
-          const manifest=JSON.stringify({name:'rpc-app',version:'1.0.0',imports:{'#shared/*':'./src/shared/*.ts'}})
-          const env={...process.env,GIT_CONFIG_GLOBAL:path.join(root,'empty-global'),GIT_CONFIG_NOSYSTEM:'1'}
-          function write(cwd,f,s){const dest=path.join(cwd,f);mkdirSync(path.dirname(dest),{recursive:true});writeFileSync(dest,s+'\n')}
-          function git(...args){return execFileSync('git',['-c','user.name=Test','-c','user.email=t@example.com','-c','commit.gpgsign=false','-c','core.hooksPath='+path.join(root,'hooks'),'-c','core.autocrlf=false',...args],{env,cwd:a,timeout:5000,encoding:'utf8',stdio:'pipe'}).trim()}
-          const stub=`import {findRepliesOlderHostsBreak as check} from ${JSON.stringify(pathToFileURL(entry).href)};console.log('methods',JSON.stringify(check(process.cwd().split(String.fromCharCode(92)).join('/'),process.env.COMPARISON).map(x=>x.method)))`
-          let n=0
-          function examine(name,cwd,want,decision,extra={}) {
-           const output=execFileSync(process.execPath,['--require',lab,'--input-type=module','-e',stub],{cwd,encoding:'utf8',timeout:36000,env:{...env,COMPARISON:'HEAD',...extra},stdio:'pipe'})
-           const methods=JSON.parse(output.match(/methods (.*)/)[1])
-           const hit=/hit: 1/.test(output)?'hit':/run: 1/.test(output)?'run':'bypass'
-           console.log(name,hit,methods.join(','))
-           assert.deepEqual(methods,want?['tab.list']:[],name)
-           assert.equal(hit,decision,output)
-           n++
+          import {createRequire} from 'node:module'
+          import {join,resolve} from 'node:path'
+          import {mkdtempSync,mkdirSync,realpathSync,readFileSync,writeFileSync} from 'node:fs'
+          const need=createRequire(resolve('src/main/git/worktrees/creation/index.js'))
+          const {probeCowSupport,_setWorktreeCowHelperPathForTests:helper}=need('./worktree-cow-clone-helper.ts')
+          const {ensureCowTemplateForRepo:ensure,getReadyCowTemplate:ready,_resetCowTemplatesForTests:clear}=need('./worktree-cow-template.ts')
+          const {addWorktree:add}=need('./worktree-add.ts')
+          const {readEffectiveCheckoutConfigFingerprint:fingerprint}=need('./worktree-cow-config-fingerprint.ts')
+          const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',timeout:20000,stdio:['ignore','pipe','pipe']}).trim()
+          const dir=p=>git(p,'rev-parse','--absolute-git-dir')
+          function info(p){
+           const bytes=readFileSync(join(dir(p),'index'))
+           assert.equal(bytes.toString('ascii',0,4),'DIRC')
+           return [bytes.readUInt32BE(4),bytes.readUInt32BE(8),bytes.subarray(-20).every(v=>v===0)]
           }
-          try {
-           mkdirSync(a)
-           git('init','-q','-b','main')
-           write(a,'package.json',manifest)
-           write(a,'src/shared/kinds/index.ts',first)
-           write(a,tab,oldTab)
-           write(a,reply,older)
-           write(a,catalog+'rpc-result-by-method.ts',"export type {TabRpcResults as RpcResultByMethod} from './tab-rpc-results'")
-           git('add','.')
-           git('commit','-qm','base')
-           git('worktree','add','-q','--detach',b,'HEAD')
-           const cache=path.join(a,'.git/orca-cache/older-host-replies')
-           for(const dir of [a,b]) write(dir,'src/shared/unrelated.ts','export type Unrelated = string')
-           const absolute=path.join(a,'src/shared/kinds').split(path.sep).join('/')
-           const referencesLeft=oldTab.replace('./kinds',absolute)
-           write(a,tab,referencesLeft)
-           write(b,tab,referencesLeft)
-           examine('absolute import from left',a,false,'run')
-           write(a,'src/shared/kinds/index.ts',"export type Kind = 'a'")
-           examine('left changed, full check in right',b,true,'bypass',{ORCA_OLDER_HOST_REPLY_CACHE:'0'})
-           const outcome=execFileSync(process.execPath,['--require',lab,'--input-type=module','-e',stub],{cwd:b,encoding:'utf8',timeout:36000,env:{...env,COMPARISON:'HEAD'},stdio:'pipe'})
-           console.log("right with cache",outcome.trim());assert.deepEqual(JSON.parse(outcome.match(/methods (.*)/)[1]),["tab.list"]);assert.match(outcome,/run: 1/)
-          }finally{rmSync(root,{recursive:true,force:true})}
+          const root=mkdtempSync(join(realpathSync(process.env.RUNDIR),'cow-'))
+          const variant=process.argv[2]
+          assert(['before','after'].includes(variant))
+          if(process.env.ORCA_TEST_COW_HELPER)helper(process.env.ORCA_TEST_COW_HELPER)
+          const supported=process.env.ORCA_TEST_COW_HELPER?await probeCowSupport(root,root):null
+          console.log('native filesystem support',supported)
+          const watchdog=setTimeout(()=>{console.error("Timed out");process.exit(1)},60000)
+          const observations=[]
+          try{
+          const testCases=[['index.version','2','4'],['index.version','4','2'],['feature.manyFiles','false','true'],['index.skipHash','false','true'],['index.skipHash','true','false'],['log.showSignature','true','false']]
+          for(const [i,[key,init,final]]of testCases.entries()){
+           const repo=join(root,'repo-'+i),dest=join(root,'worktrees-'+i)
+           mkdirSync(dest);mkdirSync(repo)
+           git(repo,'init','-q')
+           git(repo,'symbolic-ref','HEAD','refs/heads/main')
+           for(const [k,v] of [['user.name','Test'],['user.email','fixture@example.invalid'],['commit.gpgSign','false'],['push.autoSetupRemote','true'],['checkout.workers','2'],['index.threads','2'],['core.autocrlf','false'],[key,init]])git(repo,'config',k,v)
+           mkdirSync(join(repo,'src'))
+           for(let j=0;j<72;j++)writeFileSync(join(repo,'src','é file example '+j+'.ts'),'export const f=1\n')
+           git(repo,'add','.')
+           git(repo,'commit','-qm','initial')
+           const base=git(repo,'rev-parse','HEAD')
+           const common=dir(repo)
+           const fingerprintNow=()=>fingerprint(repo,common,common)
+           const original=info(repo)
+           try{
+            if(supported){
+             assert.equal(await ensure(repo,dest,'main'),true)
+             assert(ready(repo,dest))
+            }
+            const before=await fingerprintNow()
+            assert(before)
+            git(repo,'config',key,final)
+            const start=performance.now()
+            const current=await fingerprintNow()
+            const elapsed=performance.now()-start
+            observations.push(elapsed)
+            assert(current)
+            const applicable=key!=='log.showSignature'
+            const invalidate=applicable && variant==='after'
+            assert.equal(before!==current,invalidate,key)
+            const ref=join(dest,'fresh')
+            git(repo,'worktree','add','--quiet','--detach',ref,base)
+            const expected=info(ref)
+            assert.equal(expected[1],72)
+            if(key==='index.version')assert.equal(expected[0],Number(final))
+            if(key==='index.skipHash')assert.equal(expected[2],final==='true')
+            if(key==='feature.manyFiles')assert.equal(expected[0],4)
+            assert.deepEqual(info(repo),original)
+            let outcome='plain git';let duration
+            if(supported){
+             const t=performance.now()
+             const path=join(dest,'new')
+             await add(repo,path,'test/new','main')
+             duration=Math.round(performance.now()-t)
+             const copied=info(path)
+             assert.equal(git(path,'status','--porcelain'),'')
+             assert.equal(git(path,'rev-parse','HEAD'),base)
+             assert.equal(git(path,'ls-files','-s'),git(repo,'ls-files','-s'))
+             assert.deepEqual(copied,invalidate?expected:original,key)
+             assert.equal(!!ready(repo,dest),!invalidate,key)
+             outcome=invalidate?'fresh':'reused'
+            }
+            console.log('OBS',variant,key,init,final,'expected',expected,'fingerprint',+(elapsed.toFixed(2)),'ms',outcome,duration)
+           } finally{
+            await clear()
+           }
+          }
+          }finally{ clearTimeout(watchdog); helper(null) }
+          console.log('median fingerprint ms',variant,+observations.sort((a,b)=>a-b).slice(2,4).reduce((v,c)=>v+c/2,0).toFixed(3))
+          console.log('PASS index version, many files, skip hash and unrelated config',variant)
           PROBE
-          cat > "$CANDIDATES/route.mjs" <<'PROBE'
-          import {strict as assert} from 'node:assert'
-          import {registerHooks} from 'node:module'
-          import {resolve} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import {execFileSync} from 'node:child_process'
-          const sel='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
-          const url=pathToFileURL(resolve(sel)).href
-          const oldSource=execFileSync('git',['show',process.argv[2]+':'+sel],{encoding:'utf8'})
-          const hooks=registerHooks({load(u,ctx,next){
-           if(u===url+'?base')return{format:'module',shortCircuit:true,source:oldSource}
-           return next(u,ctx)
-          }})
-          const before=(await import(url+'?base')).planChangedChecks
-          hooks.deregister()
-          const after=(await import(url)).planChangedChecks
-          const settings={scriptsDir:resolve('config/scripts'),listDirectory:()=>[]}
-          function names(fn,file){return fn([file],settings).checks.map(c=>c.name)}
-          const checker='older-host-reply-ratchet'
-          const shared=['clone-result-cache/analysis-signature.mjs','clone-result-cache/clone-result-cache.mjs','process-boundaries/check-older-host-reply-ratchet-cache.mjs']
-          const cases=[...shared,...['event-loop-source-facts','event-loop-source-text','main-blocking-declarations','main-blocking-import-graph','repo-source-resolver','source-import-scan','gated-call-use-collector','check-older-host-reply-ratchet','sqlite-call-use-collector','main-blocking-helper-propagation'].map(k=>'process-boundaries/'+k+'.mjs'),'structural-scan/cached-oxlint-counts.mjs','structural-scan/indexed-file-scan.mjs','clone-result-cache/cached-file-counts.mjs']
-          for(const input of cases){
-           const f='config/scripts/static-analysis/'+input
-           const expected=names(before,f)
-           if(shared.includes(input)&&!expected.includes(checker))expected.push(checker)
-           const actual=names(after,f)
-           assert.deepEqual(actual.sort(),expected.sort(),input)
-           if(shared.includes(input))assert(actual.includes(checker))
-          }
-          for(const f of ['src/shared/foo.ts','src/main/other.ts','AGENTS.md','package.json','src/preload/index.ts']){
-           assert.deepEqual(names(after,f),names(before,f))
-          }
-          console.log('PASS',cases.length+5,'routes, including both shared cache modules and existing main blocking checks')
-          PROBE
-          cat > "$CANDIDATES/report.py" <<'PROBE'
-          import json,os
+          cat > "$CANDIDATES/format.py" <<'PROBE'
+          import os,time,subprocess,hashlib,resource,struct,statistics,collections,tempfile
           from pathlib import Path
-          from statistics import mean
-          data=[json.loads(line)for line in (Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()]
-          print('| Phase | Revision | n | Elapsed s | CPU s | Peak PSS MiB | MiB seconds | Writes MiB |')
-          for label in ('ci','cold','repeat','edit'):
-           for kind in ('before','after'):
-            rows=[r for r in data if r['kind']==kind and r['label']==label]
-            assert len(rows)==2
-            print('|',label,'|',kind,'|',len(rows),'|',' | '.join(str(round(mean(r[k] for r in rows),3))for k in ('wall','cpu','pss','memorySeconds','writes')),'|')
-            print('OBS',label,kind,[(round(r['wall'],3),round(r['pss'],1))for r in rows])
-          PROBE
-          cat > "$CANDIDATES/meter.py" <<'PROBE'
-          import json, os, resource, subprocess, sys, time
-          from pathlib import Path
-          def tree_pss(pid):
-              result=0
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024
-
-          import ctypes
-          # Capture esbuild CPU even if the client exits before its service is reaped.
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
-          t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              sample=tree_pss(proc.pid)
-              stamp=time.monotonic()-t
-              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
-              lastTime=stamp; lastPss=sample
-              peak=max(peak,sample)
-              try:
-                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
-              except (OSError,IndexError,ValueError):pass
-              time.sleep(.024)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
-          print(row,flush=True)
-          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
+          d=Path(__file__).parent
+          work=Path(tempfile.mkdtemp(dir=d,prefix='format.'))
+          sha=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          objs=Path(subprocess.check_output(['git','rev-parse','--git-path','objects'],text=True).strip()).resolve()
+          env={'PATH':os.environ['PATH'],'HOME':str(work),'TMPDIR':str(work),'GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':str(work/'global'),'ORCA_BACKGROUND_LAUNCH':'1','GIT_OPTIONAL_LOCKS':'0','GIT_ALTERNATE_OBJECT_DIRECTORIES':str(objs)}
+          def git(*args):
+           return subprocess.check_output(['git','-c','core.preloadindex=false','-c','index.threads=2',*args],env=env,cwd=work,timeout=24)
+          git('init','--quiet')
+          def snap():
+           r=resource.getrusage(resource.RUSAGE_CHILDREN)
+           return (time.monotonic(),r.ru_utime+r.ru_stime)
+          rows=collections.defaultdict(list)
+          reference={}
+          def measure(v,label,*args):
+           st=snap(); raw=git(*args);en=snap()
+           key=label,hashlib.sha256(raw).digest()
+           assert reference.setdefault(label,key)==key
+           if label=='diff':assert not raw
+           rows[v,label].append([1000*(en[0]-st[0]),1000*(en[1]-st[1])])
+          for n,v in enumerate([2,4,4,2]):
+           idx=work/f'index.{n}';env.update(GIT_INDEX_FILE=str(idx),GIT_INDEX_VERSION=str(v))
+           measure(v,'create','read-tree',sha)
+           with idx.open('rb') as f:kind,fmt,count=struct.unpack('>4sII',f.read(12))
+           assert kind==b'DIRC' and fmt==v and count>42000
+           print('index bytes',n,fmt,count,idx.stat().st_size,flush=True)
+           measure(v,'files','ls-files','-s','-z')
+           measure(v,'diff','diff-index','--cached','--name-only','-z',sha,'--')
+           measure(v,'edit','update-index','--force-remove','--','AGENTS.md')
+           assert git('diff-index','--cached','--name-only','-z',sha,'--')==b'AGENTS.md\0'
+           measure(v,'rewrite','read-tree',sha)
+           assert not git('diff-index','--cached','--name-only','-z',sha,'--')
+          print('version phase, mean elapsed ms, CPU ms')
+          for key,values in rows.items():print(*key,*[round(statistics.mean(f),2)for f in zip(*values)])
           PROBE
           cat > "$CANDIDATES/bench.sh" <<'PROBE'
           set -euo pipefail
-          q=config/scripts/static-analysis/process-boundaries
-          entry="$q/check-older-host-reply-ratchet.mjs"
-          extra="$q/check-older-host-reply-ratchet-cache.mjs"
-          paths=("$entry" "$extra" config/scripts/static-analysis/README.md config/scripts/preflight/changed-checks/check-changed-selection.mjs)
-          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' "${paths[@]}" | LC_ALL=C sort)"
-          if [ "$RUNNER_OS" = Windows ];then export RUNDIR="$(cygpath -a -m "$RUNDIR")";fi
-          node "$RUNDIR/route.mjs" HEAD^
-          for probe in absolute-fixed edge-local; do
-            env -u CI -u GITHUB_ACTIONS node "$RUNDIR/$probe.mjs"
-          done
-          echo 'PASS isolated compatibility and resolution cases'
-          if [ "$RUNNER_OS" != Linux ];then exit 0;fi
-          export ORCA_CODE_QUALITY_BASE=$(git rev-parse HEAD^)
-          file=src/shared/agent-accounts/claude/claude-system-default-usage.ts
-          cache=.git/orca-cache/older-host-replies
-          test ! -d "$cache"
-          test -f "$file"
-          run=0
-          for version in before after after before;do
-            run=$((run+1))
-            if [ "$version" = before ]; then
-              git restore --worktree --source=HEAD^ -- "${paths[@]}"
-            else
-              git restore --worktree --source=HEAD -- "${paths[@]}"
-            fi
-            git restore --worktree --source=HEAD -- "$file"
-            printf '\n// simulated unrelated shared change\n' >> "$file"
-            python3 "$RUNDIR/meter.py" "$version" ci node "$entry"
-            test ! -d "$cache"
-            for label in cold repeat edit; do
-              if [ "$label" = edit ]; then printf '// a second edit\n' >> "$file";fi
-              python3 "$RUNDIR/meter.py" "$version" "$label" env -u CI -u GITHUB_ACTIONS node "$entry"
-            done
-            if [ "$version" = before ];then test ! -d "$cache";else
-              test -d "$cache"
-              echo "PASS policy kept CI uncached, local cache size $(du -sh "$cache"|cut -f1)"
-              mv "$cache" "$RUNDIR/manifest-$run"
-            fi
-          done
-          git restore --source=HEAD --worktree -- "${paths[@]}" "$file"
-          git diff --exit-code -- "${paths[@]}" "$file"
-          python3 "$RUNDIR/report.py"
+          git --version
+          git diff --exit-code HEAD -- src/main/git/worktrees/creation/worktree-cow-config-fingerprint.ts
+          python3 "$RUNDIR/format.py"
+          cc -O2 -std=c11 -Wall -Wextra -Werror -pthread native/worktree-cow-clone/main.c -o "$RUNDIR/cow"
+          export ORCA_TEST_COW_HELPER="$RUNDIR/cow"
+          export TSX_TSCONFIG_PATH=config/tsconfig.node.json TSX_DISABLE_CACHE=1 NO_COLOR=1
+          export GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=index.threads GIT_CONFIG_VALUE_0=2 GIT_CONFIG_KEY_1=checkout.workers GIT_CONFIG_VALUE_1=2 GIT_CONFIG_KEY_2=core.preloadindex GIT_CONFIG_VALUE_2=false
+          export GIT_CONFIG_GLOBAL="$RUNDIR/global" GIT_CONFIG_NOSYSTEM=1
+          target=src/main/git/worktrees/creation/worktree-cow-config-fingerprint.ts
+          test "$(git diff --name-only HEAD^ HEAD --)" = "$target"
+          git restore --source=HEAD^ -- "$target"
+          node --import tsx "$RUNDIR/suite.mjs" before
+          git restore --source=HEAD -- "$target"
+          node --import tsx "$RUNDIR/suite.mjs" after
+          git diff --exit-code HEAD -- "$target"
           PROBE
           bash "$RUNDIR/bench.sh"
