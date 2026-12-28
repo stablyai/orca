@@ -244,10 +244,7 @@ function hasNonLatinLetters(text: string): boolean {
 
 function needsIssueIdentity(subject: string, seedName: string): boolean {
   // A non-Latin title that leaves one Latin word (Ошибка API при входе -> api) still needs the item.
-  return (
-    onlyLabelSurvivesSlug(subject) ||
-    (hasNonLatinLetters(subject) && !seedName.includes('-'))
-  )
+  return onlyLabelSurvivesSlug(subject) || (hasNonLatinLetters(subject) && !seedName.includes('-'))
 }
 
 export function getLinkedWorkItemWorkspaceName(
