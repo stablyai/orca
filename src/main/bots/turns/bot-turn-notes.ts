@@ -67,6 +67,13 @@ export type BotTurnNotes = {
 const turnItems = (audience: BotTurnAudience): BotItemAccess =>
   botItemsOfPeople(botItemPeopleOfAudience(audience))
 
+/** Whose turn a person's send makes: a connector's event is sent as one, though no one asked through it. */
+const needsYouTurnOf = (
+  message: Parameters<BotTurnNoteRead>[2],
+  typist: ReturnType<typeof botMessageTypist>
+): 'owner' | 'other' =>
+  !message?.memorySource && (typist ?? 'owner') === 'owner' ? 'owner' : 'other'
+
 export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
   // A slow or failed read keeps what the chat last got (undefined).
   const activeWorkSlot = (
@@ -129,13 +136,10 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         : null
       const work = await activeWorkSlot(botId, audience, { agent, cliCommand })
       const typist = botMessageTypist(sources.bot(botId), message?.typedBy)
-      // A connector's event is sent as personal, though no one asked through it.
-      const ownersWords =
-        personal && personTurn && !message?.memorySource && (typist ?? 'owner') === 'owner'
       const needsYou =
         !automationRun && work?.needsYou && scope.ownerAsks
           ? botNeedsYouInChatNote(
-              needsYouSaid[ownersWords ? 'owner' : 'other'],
+              needsYouSaid[personal && personTurn ? needsYouTurnOf(message, typist) : 'other'],
               sessionId,
               work.needsYou,
               cliCommand,
