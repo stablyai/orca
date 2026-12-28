@@ -40,6 +40,7 @@ import {
   useBottomDrawerDrag,
   useDrawerDismissal
 } from './use-bottom-drawer-drag'
+import { useDrawerPageLayers } from './drawer-progress-motion'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useThemedStyles } from '../../theme/themed-styles'
 
@@ -106,6 +107,8 @@ export function MountedBottomDrawer({
   const { height: screenHeight } = useWindowDimensions()
   const sheetHeight = useSharedValue(screenHeight)
   const insets = useWindowSafeAreaInsets()
+  // Registered before the open effect below runs, so the page's first open is on the compositor.
+  const pageLayers = useDrawerPageLayers({ progress, fade, sheetHeight, screenHeight })
   // Cap/center tablet width while retaining phone’s bottom anchor and drag/keyboard transforms.
   const { isWideLayout, modalMaxWidth } = useResponsiveLayout()
   const insideModalHost = useBottomDrawerModalHost() !== null
@@ -327,6 +330,7 @@ export function MountedBottomDrawer({
       <GestureHandlerRootView style={styles.root}>
         {/* A pinned-under sheet keeps its dim, so a sheet stacked over it deepens the dim instead of flashing it. */}
         <Animated.View
+          ref={pageLayers.backdropRef}
           style={[styles.backdrop, !dimsBackground && styles.backdropClear, backdropStyle]}
         >
           {/* Sheets carry no close button, so the dimmed backdrop is the screen reader's way out. */}
@@ -344,6 +348,7 @@ export function MountedBottomDrawer({
         </Animated.View>
 
         <View
+          ref={pageLayers.sheetRef}
           style={[
             styles.anchor,
             isWideLayout && styles.anchorWide,
