@@ -22,10 +22,12 @@
       background-position: 0 0;
     }
   }
-  @keyframes tw-shimmer-fade {
-    50% {
-      opacity: 0.45;
-    }
+}
+
+/* Orca: outside @theme, which drops keyframes that are only used by animation-name. */
+@keyframes tw-shimmer-fade {
+  50% {
+    opacity: 0.45;
   }
 }
 
@@ -68,7 +70,7 @@
   @media (prefers-reduced-motion: no-preference) {
     :root[data-animation-offload] &:not(.shimmer-once) {
       background-image: none;
-      -webkit-text-fill-color: currentColor;
+      -webkit-text-fill-color: var(--shimmer-fade-fill, currentColor);
       animation-name: tw-shimmer-fade;
       animation-duration: 2s;
       animation-timing-function: steps(12);
