@@ -86,12 +86,10 @@ export function PullDownMenu({
   keyboardInset,
   onClose
 }: PullDownMenuProps) {
-  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const window = useWindowDimensions()
   const insets = useWindowSafeAreaInsets()
-  const reduceMotion = useReduceMotion()
   const [placement, setPlacement] = useState<PullDownMenuPlacement | null>(null)
   // The Modal outlives `visible` by the exit fade, so the menu fades out instead of vanishing.
   const [presented, setPresented] = useState(visible)
@@ -209,73 +207,16 @@ export function PullDownMenu({
                       : styles.groupGap)
                   }
                 >
-                  {group.map((action, index) => {
-                    const Icon = action.icon
-                    const tint = action.destructive ? colors.statusRed : colors.textPrimary
-                    const trailing = action.checked ? (
-                      <Check size={17} color={tint} strokeWidth={2.2} />
-                    ) : 'renderedIcon' in action ? (
-                      action.renderedIcon
-                    ) : 'renderIcon' in action && action.renderIcon ? (
-                      action.renderIcon()
-                    ) : (
-                      Icon && <Icon size={17} color={tint} strokeWidth={2} />
-                    )
-                    return (
-                      <Pressable
-                        key={action.id ?? action.label}
-                        disabled={!visible || action.disabled || action.loading}
-                        onPress={'onPress' in action ? () => press(action) : undefined}
-                        accessibilityRole="menuitem"
-                        accessibilityLabel={
-                          action.status ? `${action.label}, ${action.status}` : action.label
-                        }
-                        accessibilityHint={action.hint}
-                        accessibilityState={
-                          action.checked === undefined ? undefined : { checked: action.checked }
-                        }
-                      >
-                        {({ pressed }) => (
-                          <MotionView
-                            style={[
-                              styles.item,
-                              index > 0 && styles.itemDivider,
-                              pressFeedbackStyle('row', pressed, {
-                                fill: colors.translucentFill,
-                                reduceMotion
-                              }),
-                              action.disabled && styles.itemDisabled
-                            ]}
-                          >
-                            <View style={styles.labelBlock}>
-                              <Text
-                                style={[
-                                  styles.label,
-                                  wrapLabels && styles.labelWrapped,
-                                  { color: tint }
-                                ]}
-                                numberOfLines={wrapLabels ? undefined : 1}
-                              >
-                                {action.label}
-                              </Text>
-                              {/* No tooltips on a phone: a disabled item says why, a destructive one what it replaces. */}
-                              {(action.disabled || action.destructive) && action.hint ? (
-                                <Text style={styles.hint} numberOfLines={2}>
-                                  {action.hint}
-                                </Text>
-                              ) : null}
-                            </View>
-                            {action.status ? (
-                              <Text style={styles.status} numberOfLines={1}>
-                                {action.status}
-                              </Text>
-                            ) : null}
-                            {trailing ? <View style={styles.trailingIcon}>{trailing}</View> : null}
-                          </MotionView>
-                        )}
-                      </Pressable>
-                    )
-                  })}
+                  {group.map((action, index) => (
+                    <PullDownMenuRow
+                      key={action.id ?? action.label}
+                      action={action}
+                      divided={index > 0}
+                      disabled={!visible}
+                      wrapLabels={wrapLabels}
+                      onPress={'onPress' in action ? () => press(action) : undefined}
+                    />
+                  ))}
                 </View>
               ))}
               {shownFooter ? (
@@ -308,6 +249,80 @@ export function PullDownMenu({
     <Modal visible={presented} transparent animationType="none" onRequestClose={onClose}>
       {content}
     </Modal>
+  )
+}
+
+function PullDownMenuRow({
+  action,
+  divided,
+  disabled,
+  wrapLabels,
+  onPress
+}: {
+  action: ActionSheetAction | ClosedPullDownMenuItem
+  divided: boolean
+  disabled: boolean
+  wrapLabels: boolean
+  onPress: (() => void) | undefined
+}) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const reduceMotion = useReduceMotion()
+  const Icon = action.icon
+  const tint = action.destructive ? colors.statusRed : colors.textPrimary
+  const trailing = action.checked ? (
+    <Check size={17} color={tint} strokeWidth={2.2} />
+  ) : 'renderedIcon' in action ? (
+    action.renderedIcon
+  ) : 'renderIcon' in action && action.renderIcon ? (
+    action.renderIcon()
+  ) : (
+    Icon && <Icon size={17} color={tint} strokeWidth={2} />
+  )
+  return (
+    <Pressable
+      disabled={disabled || action.disabled || action.loading}
+      onPress={onPress}
+      accessibilityRole="menuitem"
+      accessibilityLabel={action.status ? `${action.label}, ${action.status}` : action.label}
+      accessibilityHint={action.hint}
+      accessibilityState={action.checked === undefined ? undefined : { checked: action.checked }}
+    >
+      {({ pressed }) => (
+        <MotionView
+          style={[
+            styles.item,
+            divided && styles.itemDivider,
+            pressFeedbackStyle('row', pressed, {
+              fill: colors.translucentFill,
+              reduceMotion
+            }),
+            action.disabled && styles.itemDisabled
+          ]}
+        >
+          <View style={styles.labelBlock}>
+            <Text
+              style={[styles.label, wrapLabels && styles.labelWrapped, { color: tint }]}
+              numberOfLines={wrapLabels ? undefined : 1}
+            >
+              {action.label}
+            </Text>
+            {/* No tooltips on a phone: a disabled item says why, a destructive one what it replaces. */}
+            {(action.disabled || action.destructive) && action.hint ? (
+              <Text style={styles.hint} numberOfLines={2}>
+                {action.hint}
+              </Text>
+            ) : null}
+          </View>
+          {action.status ? (
+            <Text style={styles.status} numberOfLines={1}>
+              {action.status}
+            </Text>
+          ) : null}
+          {trailing ? <View style={styles.trailingIcon}>{trailing}</View> : null}
+        </MotionView>
+      )}
+    </Pressable>
   )
 }
 

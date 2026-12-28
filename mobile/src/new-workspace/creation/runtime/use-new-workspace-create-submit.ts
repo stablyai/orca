@@ -54,6 +54,28 @@ import { suggestCreatureNameForPaths as getSuggestedCreatureName } from '../../.
 
 type Composer = ReturnType<typeof useMobileComposerSource>
 
+/** Null while the project asks and nobody has answered. */
+function chosenSetupDecision(
+  args: {
+    setupCommand: string | null
+    setupRunPolicy: SetupRunPolicy
+    setupDecisionChoice: Exclude<WorkspaceCreateSetupDecision, 'inherit'> | null
+    runSetup: boolean
+  },
+  override: WorkspaceCreateSetupDecision | undefined
+): WorkspaceCreateSetupDecision | null {
+  if (override) {
+    return override
+  }
+  if (!args.setupCommand) {
+    return 'inherit'
+  }
+  if (args.setupRunPolicy === 'ask') {
+    return args.setupDecisionChoice
+  }
+  return args.runSetup ? 'run' : 'skip'
+}
+
 export function useNewWorkspaceCreateSubmit(args: {
   repoChoices?: RepoChoices
   client: RpcClient | null
@@ -199,19 +221,10 @@ export function useNewWorkspaceCreateSubmit(args: {
         args.setError(createCopy.projectUnavailableOnHostMessage())
         return
       }
-      let setupDecision: WorkspaceCreateSetupDecision = 'inherit'
-      if (options.setupOverride) {
-        setupDecision = options.setupOverride
-      } else if (args.setupCommand) {
-        if (args.setupRunPolicy === 'ask') {
-          if (!args.setupDecisionChoice) {
-            args.setError(createCopy.chooseSetupScriptMessage())
-            return
-          }
-          setupDecision = args.setupDecisionChoice
-        } else {
-          setupDecision = args.runSetup ? 'run' : 'skip'
-        }
+      const setupDecision = chosenSetupDecision(args, options.setupOverride)
+      if (!setupDecision) {
+        args.setError(createCopy.chooseSetupScriptMessage())
+        return
       }
       let setupApproval = options.setupApproval
       // The checkout may lack setup the created branch has, so check whenever setup isn't skipped.

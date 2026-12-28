@@ -12,12 +12,6 @@ import { isSameMobileWorkspaceRepo } from '../../../worktree/repositories/new-wo
 import { useTakenWorkspaceNames } from '../runtime/use-taken-workspace-names'
 import { BottomDrawerModalHost } from '../../../components/bottom-drawer/bottom-drawer-modal-host'
 import type { MobileWorkspaceRepo, NewWorktreeModalProps } from '../forms/new-worktree-modal-types'
-import {
-  buildNewWorkspaceProjectOptions,
-  buildNewWorkspaceRunTargetOptions,
-  getNewWorkspaceRunTarget,
-  getSelectedNewWorkspaceProjectOption
-} from '../../source-selection/presentation/new-workspace-project-targets'
 import { useWorkspaceRepos } from '../forms/WorkspaceRepoPicker'
 import { NewWorktreeFormSheet } from '../forms/NewWorktreeFormSheet'
 import { NewWorktreeModalDrawers } from './NewWorktreeModalDrawers'
@@ -32,21 +26,31 @@ import {
   useNewWorktreeDrawerNavigation
 } from './use-new-worktree-drawer-navigation'
 import { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
-import { groupRunTarget, useGroupWorkspaceCreate } from './use-new-workspace-group-target'
+import { useNewWorkspaceProjectChoices } from './use-new-workspace-project-choices'
+import { useGroupWorkspaceCreate } from './use-new-workspace-group-target'
 import { resolveFormHost, formHostRepos } from './new-workspace-form-host'
 import { LauncherBox, LauncherMenus, useLauncherMenu } from '../../launcher/LauncherBox'
-import { launcherBoxState, pickLauncherPlace } from '../../launcher/launcher-box-state'
+import { launcherBoxState } from '../../launcher/launcher-box-state'
 import { LauncherDictationScope, useLauncherDictation } from '../../launcher/launcher-dictation'
 import { closeLauncherTop, launcherNavigation } from '../../launcher/launcher-navigation'
-import { LauncherDetailsSheet } from '../../launcher/LauncherDetailsSheet'
-import { LauncherPickers } from '../../launcher/LauncherPickers'
+import { LauncherSheets } from '../../launcher/LauncherSheets'
 import { useLauncher } from '../../launcher/use-launcher'
 import { useLauncherDraft } from '../../launcher/use-launcher-draft'
-import type { NewWorktreeAgentOption } from '../runtime/new-worktree-agent-selection'
 
 export function NewWorktreeModal(props: NewWorktreeModalProps) {
   // A reconnect swaps clients. Keep the form on the same host until the modal closes.
   return props.visible ? <NewWorktreeModalContent key={props.hostId} {...props} /> : null
+}
+
+function folderCreateTarget(launch: NonNullable<NewWorktreeModalProps['folderLaunch']>) {
+  return {
+    ...launch.submit,
+    executionHostId: launch.executionHostId,
+    parent: {
+      parentWorkspace: launch.parentWorkspace,
+      parentWorkspaceOrigin: 'manual' as const
+    }
+  }
 }
 
 function NewWorktreeModalContent(props: NewWorktreeModalProps) {
@@ -239,18 +243,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
       onCreated(worktreeId, name, warning, repoServer)
     },
     onClose,
-    ...(folderLaunch
-      ? {
-          folderLaunch: {
-            ...folderLaunch.submit,
-            executionHostId: folderLaunch.executionHostId,
-            parent: {
-              parentWorkspace: folderLaunch.parentWorkspace,
-              parentWorkspaceOrigin: 'manual' as const
-            }
-          }
-        }
-      : {})
+    folderLaunch: folderLaunch && folderCreateTarget(folderLaunch)
   })
 
   const groupCreate = useGroupWorkspaceCreate({
@@ -279,22 +272,15 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     () => formHostRepos(repos, repoServer),
     [repos, repoServer]
   )
-  const { preferredProjectHostId } = desktopDefaultHost
-  const projectPickerItems = useMemo(
-    () => buildNewWorkspaceProjectOptions(repos, preferredProjectHostId, t, hostLabelById),
-    [hostLabelById, preferredProjectHostId, repos, t]
-  )
-  const selectedProject = getSelectedNewWorkspaceProjectOption(projectPickerItems, selectedRepo)
-  const runTargetPickerItems = useMemo(
-    () => buildNewWorkspaceRunTargetOptions(repos, selectedRepo, t, hostPlatform, hostLabelById),
-    [hostLabelById, hostPlatform, repos, selectedRepo, t]
-  )
-  const selectedRunTarget = selectedRepo
-    ? getNewWorkspaceRunTarget(selectedRepo, t, hostPlatform, hostLabelById)
-    : null
-  const shownRunTarget = group
-    ? groupRunTarget(group, t, hostPlatform, hostLabelById)
-    : selectedRunTarget
+  const { projectPickerItems, selectedProject, runTargetPickerItems, shownRunTarget } =
+    useNewWorkspaceProjectChoices({
+      repos,
+      selectedRepo,
+      group,
+      preferredHostId: desktopDefaultHost.preferredProjectHostId,
+      hostPlatform,
+      hostLabelById
+    })
   const needsSetupChoice = Boolean(setupScript.setupCommand) && setupScript.setupRunPolicy === 'ask'
   const canCreate =
     agentSelection.canCreateWithAgent &&
@@ -420,72 +406,28 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
       </LauncherDictationScope>
       <LauncherMenus model={box} anchors={menuAnchors} />
 
-      <LauncherDetailsSheet
-        visible={navigation.detailsVisible}
-        interactive={navigation.formContentView === 'details'}
-        namesOnly={group !== null}
-        options={{
-          composer,
-          selectedRepoIsGit: selectedRepoIsGit && !group,
-          note,
-          setupCommand: setupScript.setupCommand,
-          setupSource: setupScript.setupSource,
-          setupRunPolicy: setupScript.setupRunPolicy,
-          setupDecisionChoice: setupScript.setupDecisionChoice,
-          runSetup: setupScript.runSetup,
-          waitForSetup: setupScript.waitForSetup,
-          onNoteChange: setNote,
-          onSetupDecisionChange: lockWith(setupScript.setSetupDecisionChoice),
-          onRunSetupChange: lockWith(setupScript.setRunSetup),
-          onWaitForSetupChange: lockWith(setupScript.setWaitForSetup)
-        }}
+      <LauncherSheets
+        visible={visible}
+        navigation={navigation}
+        views={views}
+        composer={composer}
+        note={note}
+        setNote={setNote}
+        setupScript={setupScript}
         repoSelection={selection}
-        sourceDisabled={executionTarget.sshGate.requiresConnection}
-        onOpenSource={() => views.openSource('details')}
-        onClearSource={views.clearSource}
-        onOpenExternalUrl={openExternalUrl}
-        submit={{
-          label: submit.label,
-          enabled: submit.enabled && startsNew,
-          busy: submit.busy,
-          onPress: () => {
-            // The box says how the create went.
-            navigation.transitionDrawer('form')
-            submit.onPress()
-          }
-        }}
-        onClose={() => navigation.transitionDrawer('form')}
-      />
-
-      <LauncherPickers
-        view={visible ? navigation.drawerView : 'form'}
+        sshBlocked={executionTarget.sshGate.requiresConnection}
+        openExternalUrl={openExternalUrl}
+        submit={submit}
+        startsNew={startsNew}
         projectPickerItems={projectPickerItems}
-        selectedProjectId={selectedProject?.id ?? null}
-        groupPick={groupPick}
-        onAddProject={addProject.available ? () => addProject.open('choose', 'project') : undefined}
-        onPickRepo={(repo) => selectRepo(repo, true)}
-        onPickGroup={(picked) => {
-          // A group's workspace takes a name only: a source picked for a repo would show but not be sent.
-          composer.handleClearSmartNameSelection()
-          bots.pick(null)
-          groupPick.pick(picked)
-        }}
-        placement={placement}
+        selectedProject={selectedProject}
         selectedRepoIsGit={selectedRepoIsGit}
-        onPickPlace={lockWith((worktreeId: string) =>
-          pickLauncherPlace(composer, placement, worktreeId)
-        )}
-        agentPicker={agentSelection.picker}
-        agentNotice={executionTarget.sshGate.requiresConnection ? agentNotice : undefined}
-        models={models}
-        bots={bots}
-        agentBack={agentBack}
-        onPickAgent={lockWith((agent: NewWorktreeAgentOption, model?: string, effort?: string) => {
-          bots.pick(null)
-          agentSelection.selectAgent(agent)
-          models.pick(agent.id, model, effort)
-        })}
-        onClose={() => navigation.transitionDrawer('form')}
+        addProject={addProject}
+        onPickRepo={(repo) => selectRepo(repo, true)}
+        launcher={launcher}
+        agentSelection={agentSelection}
+        agentNotice={agentNotice}
+        lockWith={lockWith}
       />
 
       <NewWorktreeModalDrawers

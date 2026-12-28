@@ -5,62 +5,8 @@ import { feedback, radii, spacing, type, typography } from '../../theme/mobile-t
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 export const launcherStylesSheet = themedStyleSheet((colors) => ({
-  whereRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xxs,
-    marginTop: spacing.xs
-  },
-  // A computer's name makes three labels, too many for one line of a phone.
-  whereRowWraps: { flexWrap: 'wrap' },
-  // Together, so the options button never wraps alone.
-  whereEnd: {
-    flexGrow: 1,
-    flexShrink: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xxs
-  },
-  whereLabel: {
-    flexShrink: 1,
-    minWidth: 0,
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xsm,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radii.control
-  },
-  // A short project name stays whole; a long one still leaves room for the workspace.
-  whereProject: { flexShrink: 0, maxWidth: '45%' },
-  whereProjectWraps: { flexShrink: 0, maxWidth: '60%' },
-  whereLabelOpen: { backgroundColor: colors.translucentFill },
-  whereText: {
-    ...type.chatRow,
-    flexShrink: 1,
-    color: colors.textPrimary
-  },
   // On the page an icon beside a long label shrinks with it.
   fixed: { flexShrink: 0 },
-  dot: { width: 10, height: 10, borderRadius: radii.pill },
-  detailsButton: {
-    marginLeft: 'auto',
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.control
-  },
-  changedDot: {
-    position: 'absolute',
-    top: 10,
-    right: 9,
-    width: 7,
-    height: 7,
-    borderRadius: radii.pill,
-    backgroundColor: colors.accentBlue
-  },
   mentions: { flex: 1, minWidth: 0 },
   mentionsContent: { alignItems: 'center', gap: spacing.sm },
   // The page ignores hitSlop, so each pill sits in a 44 pt target that overhangs the row.

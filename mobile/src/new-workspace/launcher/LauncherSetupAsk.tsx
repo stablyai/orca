@@ -1,0 +1,56 @@
+import { Pressable, Text, View } from 'react-native'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useThemedStyles } from '../../theme/themed-styles'
+import type { LauncherBoxModel } from './LauncherBox'
+import { launcherStylesSheet } from './launcher-styles'
+
+/** Whether to run the project's setup script, answered before Start. */
+export function LauncherSetupAsk({
+  ask,
+  locked
+}: {
+  ask: NonNullable<LauncherBoxModel['setupAsk']>
+  locked: boolean
+}) {
+  const styles = useThemedStyles(launcherStylesSheet)
+  const t = useMobileTranslation()
+  return (
+    <View style={styles.ask}>
+      <View style={styles.askCopy}>
+        <Text style={styles.askTitle}>
+          {t('newWorkspace.launcher.setupAsk', 'Run the setup script?')}
+        </Text>
+        {/* In full: this is what runs on the computer. */}
+        <Text style={styles.askCommand}>{ask.command}</Text>
+      </View>
+      <View style={styles.askChoices}>
+        {(['run', 'skip'] as const).map((decision) => {
+          const picked = ask.decision === decision
+          const label =
+            decision === 'run'
+              ? t('newWorkspace.launcher.setupRun', 'Run')
+              : t('newWorkspace.launcher.setupSkip', 'Skip')
+          return (
+            <Pressable
+              key={decision}
+              style={({ pressed }) => [
+                styles.askChoice,
+                picked && styles.askChoicePicked,
+                pressed && styles.pressed
+              ]}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: picked }}
+              accessibilityLabel={label}
+              disabled={locked}
+              onPress={() => ask.onDecide(decision)}
+            >
+              <Text style={[styles.askChoiceText, picked && styles.askChoiceTextPicked]}>
+                {label}
+              </Text>
+            </Pressable>
+          )
+        })}
+      </View>
+    </View>
+  )
+}
