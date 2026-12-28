@@ -63,6 +63,12 @@ describe('parseTabQueryUrlPatterns', () => {
     ).toBe(false)
   })
 
+  it('matches the bare directory of a trailing /* pattern but not its siblings', () => {
+    expect(matchUrl('https://ex.com/foo/*', 'https://ex.com/foo')).toBe(true)
+    expect(matchUrl('https://ex.com/foo/*', 'https://ex.com/foo/bar')).toBe(true)
+    expect(matchUrl('https://ex.com/foo/*', 'https://ex.com/foobar')).toBe(false)
+  })
+
   it('rejects malformed url patterns', () => {
     for (const pattern of [
       '',

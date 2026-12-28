@@ -194,7 +194,9 @@ function compileTabQueryUrlPattern(pattern: string): TabUrlMatcher | null {
         : urlHost === wantedHost)
     const portMatches =
       normalizedPort === '*' || normalizedPort === (parsed.port || DEFAULT_PORTS[urlScheme])
-    return hostMatches && portMatches && matchPath(`${parsed.pathname || '/'}${parsed.search}`)
+    const path = `${parsed.pathname || '/'}${parsed.search}`
+    // Chromium lets a trailing `/*` match the bare directory too.
+    return hostMatches && portMatches && (patternPath === `${path}/*` || matchPath(path))
   }
 }
 
