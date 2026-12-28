@@ -268,10 +268,11 @@ const chatAppsField = {
   ).optional()
 }
 
-/** Points behind a switch. The type always has them; the shape only while the switch is on. */
-export const pluginSwitchedContributesFields = (
-  PLUGIN_CHAT_APPS_ENABLED ? chatAppsField : {}
-) as typeof chatAppsField
+/** Points behind a switch, in the shape only while it is on. */
+export const pluginSwitchedContributesFields = PLUGIN_CHAT_APPS_ENABLED
+  ? chatAppsField
+  : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: its one field is optional, so parsed values fit the type with or without it.
+    ({} as typeof chatAppsField)
 
 export const pluginReservedContributesFields = {
   agentHarnesses: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.agentHarnesses),
