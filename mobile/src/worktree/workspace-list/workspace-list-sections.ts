@@ -73,7 +73,8 @@ function makeSection(
 }
 
 export function isWorktreePinned(w: Worktree, localPins: Set<string>): boolean {
-  return w.isPinned || localPins.has(w.worktreeId)
+  // localPins has only this computer's rows, and a server's copy can share their id.
+  return w.isPinned || (!w.hostId?.startsWith('runtime:') && localPins.has(w.worktreeId))
 }
 
 type MobileWorkspacePlanOptions = {
