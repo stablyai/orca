@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify six scanner filters and time the developer preflight
+run-name: Verify test previews, database cleanup and external timeouts
 on:
   workflow_dispatch:
 
@@ -9,17 +9,11 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare the preflight on main and shared test edits
+    name: Measure agent guide examples in a clean checkout
     runs-on: ubuntu-24.04-arm
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        order: [before-first, after-first]
-    timeout-minutes: 30
+    timeout-minutes: 20
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
-      ORDER: ${{ matrix.order }}
       GOMAXPROCS: '2'
       RAYON_NUM_THREADS: '2'
       UV_THREADPOOL_SIZE: '2'
@@ -31,27 +25,82 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: fa1a8930d9ca3967ac65b22de241697a70e231c0
+          ref: 945408a8a313960f735094e03214a68a75c23315
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Compare actual gate checks, type errors and two edit cycles
+
+      - name: Verify direct test previews and compare per-case database cleanup
         shell: bash
         run: |
           set -euo pipefail
-          export RUNDIR="$RUNNER_TEMP/preflight"
-          export CANDIDATES="$RUNDIR"
+          test "$(git rev-parse HEAD)" = 945408a8a313960f735094e03214a68a75c23315
+          test "$(git rev-parse HEAD^)" = 30cb445fe42ac93014b91694613e533fe5dd676f
+          export RUNDIR="$RUNNER_TEMP/db-fixtures"
+          export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
           mkdir -p "$RUNDIR"
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          cat > "$CANDIDATES/open.mjs" <<'PROBE'
+          import {appendFileSync} from "node:fs"
+          import {createRequire} from 'node:module'
+          import {resolve} from 'node:path'
+          import {strict as assert} from 'node:assert'
+          const require = createRequire(resolve('src/main/index.js'))
+          const {OrchestrationDb} = require('./runtime/orchestration/db/orchestration-db.ts')
+          const mode = process.argv[2]
+          const start = process.cpuUsage(), time = performance.now()
+          const stats = () => {const {rss,external,heapUsed} = process.memoryUsage(); return [rss,external,heapUsed].map(z=>+(z/2**20).toFixed(1))}
+          const initial = stats()
+          let closed = 0, schema
+          const n = Number(process.argv[3]??24)
+          for(let i=0; i<n; i++) {
+            const db = new OrchestrationDb(':memory:')
+            try {
+              db.onClose(()=>closed++)
+              const query = db.db.prepare('select count(*) as n from sqlite_master').get().n
+              assert(query>30)
+              schema??=query
+              assert.equal(query,schema)
+            } finally {
+              if(mode==='close') db.close()
+            }
+          }
+          const delta = process.cpuUsage(start)
+          const before = stats()
+          if(global.gc)global.gc()
+          assert.equal(closed,mode==='close'?n:0)
+          const row={mode,n,closed,schema,ms:Math.round(performance.now()-time),cpu:Math.round((delta.user+delta.system)/1000),initial,before,after:stats()}
+          console.log(JSON.stringify(row))
+          appendFileSync(resolve(process.env.RUNDIR,'samples'),JSON.stringify(row)+'\n')
+          PROBE
+          cat > "$CANDIDATES/report.py" <<'PROBE'
+          import json, os
+          from statistics import mean
+          from pathlib import Path
+          r=Path(os.environ['RUNDIR'])
+          def lines(name):
+           return [json.loads(row) for row in (r/name).read_text().splitlines() if row.startswith('[') or row.startswith('{"')]
+          actual=lines('source')
+          assert len(actual)==1 and sorted(Path(f).name for f in actual[0])==['automation-cron-input-validation.test.ts','automation-schedules.test.ts'], actual
+          assert lines('diff')==[[]],lines('diff')
+          s=lines('samples')
+          assert len(s)==4 and len({t['schema'] for t in s})==1
+          for mode in ['defer','close']:
+           a=[v for v in s if v['mode']==mode]
+           print('OBS',mode,'closes',a[0]['closed'],'mean RSS MiB after GC',round(mean(v['after'][0] for v in a),1),'heap',round(mean(v['after'][2] for v in a),1))
+          print('| Task | Variant | n | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |')
+          for kind,label in [('preview','source'),('preview','diff'),('db','defer'),('db','close')]:
+           a=[v for v in lines('metrics') if v['kind']==kind and v['label']==label]
+           print('|',kind,'|',label,'|',len(a),'|',' | '.join(str(round(mean(t[k] for t in a),3)) for k in ('wall','cpu','pss','memorySeconds','writes')),'|')
+          PROBE
           cat > "$CANDIDATES/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
           from pathlib import Path
           def tree_pss(pid):
               result=0
-              part={}
               pending={pid}
               seen=set()
               while pending:
@@ -61,36 +110,30 @@ jobs:
                   p=Path('/proc',str(pid))
                   try:
                       fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      role=(p/'comm').read_text().strip()[:19]
-                      part[role]=part.get(role,0)+round(value/1024)
-                      result+=value
+                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
                       for task in (p/'task').iterdir():
                           try:pending.update(int(t) for t in (task/'children').read_text().split())
                           except OSError:pass
                   except OSError:pass
-              return result/1024,part
+              return result/1024
 
           import ctypes
           # Capture esbuild CPU even if the client exits before its service is reaped.
           assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
           kind,label=sys.argv[1:3]
-          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
           t=time.monotonic()
           proc=subprocess.Popen(sys.argv[3:])
           while proc.poll() is None:
-              sample,by_role=tree_pss(proc.pid)
+              sample=tree_pss(proc.pid)
               stamp=time.monotonic()-t
               memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
-              if by_role.get('esbuild'):
-                  esbuildSeconds+=stamp-lastTime
-                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
               lastTime=stamp; lastPss=sample
-              if sample>peak:peak=sample;roles=by_role
+              peak=max(peak,sample)
               try:
                   syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
               except (OSError,IndexError,ValueError):pass
-              time.sleep(.012)
+              time.sleep(.024)
           while True:
               try:os.wait()
               except ChildProcessError:break
@@ -98,306 +141,84 @@ jobs:
           if proc.returncode:sys.exit(proc.returncode)
           r=resource.getrusage(resource.RUSAGE_CHILDREN)
           assert peak>0
-          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
+          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$CANDIDATES/cycle.py" <<'PROBE'
-          from pathlib import Path
-          import sys,os,json,subprocess as sp,re,hashlib,shutil
-          d=Path(os.environ['CANDIDATES'])
-          def git(*args):
-           return sp.check_output(['git',*map(str,args)],encoding='utf-8',timeout=25).strip()
-          real=git('rev-parse','HEAD')
-          parent=git('rev-parse','HEAD^')
-          assert real=='fa1a8930d9ca3967ac65b22de241697a70e231c0' and parent=='c18d015e8b219d7fc86fbd4e1535a36fd1d63ec4'
-          selector='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
-          assert git('diff','--name-only',parent,real).splitlines()==[selector]
-          assert not git('status','--porcelain')
-          files=['src/main/filesystem/local-file-io/utf16-disk-signature.test.ts','src/shared/agent-session/lifecycle/agent-session-run-placement.test.ts']
-          initial={p:Path(p).read_text() for p in files}
-          assert '🧪tail' in initial[files[0]] and 'relay-1' in initial[files[1]]
-          def edit(phase):
-           Path(files[0]).write_text(initial[files[0]].replace('🧪tail','🧪'+phase))
-           Path(files[1]).write_text(initial[files[1]].replace('relay-1','relay-'+phase))
-           assert sorted(git('diff','--name-only','HEAD').splitlines())==files
-           assert not git('ls-files','--others','--exclude-standard')
-           return tuple(hashlib.sha256(Path(f).read_bytes()).hexdigest()for f in files)
-          def reset():
-           for p,src in initial.items():Path(p).write_text(src)
-           assert not git('status','--porcelain')
-          cachepaths=[Path(s)for s in ['.git/orca-cache','.cache','node_modules/.cache','node_modules/.vite']]
-          def retire(label):
-           for p in cachepaths:
-            if p.exists():
-             dest=d/'discard'/label/p
-             dest.parent.mkdir(parents=True,exist_ok=True)
-             p.rename(dest)
-          tracked={p.encode() for p in git('ls-files','src/main','src/shared').splitlines() if p.endswith('.test.ts')}
-          assert len(tracked)>3000
-          def check_paths(label):
-           cache=Path('.cache/typecheck/bun')
-           for name in ['node','cli','tc.web','tc.bot-evals']:
-            paths=list(cache.rglob('config-tsconfig.'+name+'.json-*.bun-check.tsbuildinfo'))
-            if name!='node':
-             assert not paths,(name,paths)
-             continue
-            assert paths,name
-            b=max(paths,key=lambda f:f.stat().st_mtime_ns).read_bytes()
-            assert b.startswith(b'bun check') and b'src/shared/' in b
-            actual=set(re.findall(br'src/(?:main|shared)/[-a-zA-Z0-9/+@.()_$ ]{2,235}\.test\.ts',b))
-            print('PROOF',label,name,len(actual),'matching test paths of',len(tracked),'eligible',flush=True)
-            assert actual==(tracked if name=='node' else set()),(len(actual),len(tracked),name)
-          env=os.environ.copy()
-          for k in ['CI','GITHUB_ACTIONS','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED','FORCE_COLOR']:
-           env.pop(k,None)
-          env['NO_COLOR']='1'
-          def run(args,timeout=260):
-           return sp.run(args,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace',timeout=timeout)
-          def verify_diagnostics():
-           for f in files:Path(f).write_text(initial[f]+"\nexport const preflightDiagnostic: number = 'wrong type'\n")
-           p=run(['node','config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs','--project=config/tsconfig.node.json'])
-           names=[Path(f).name for f in files]
-           if p.returncode==0 or not all(n in p.stdout for n in names) or 'TS2322' not in p.stdout:
-            print(p.stdout[-1900:],flush=True)
-            raise RuntimeError('Missing type checker diagnostics')
-           print('PROOF: Node still rejected deliberate type errors in both edited test files',names,p.stdout.count('TS2322'),flush=True)
-          digest={}
-          tasks={}
-          retire('install')
-          order=[('before',parent),('after',real)]
-          if os.environ.get('ORDER')=='after-first':order.reverse()
-          for label,ref in order:
-           git('switch','--detach',ref)
-           assert not git('status','--porcelain')
-           temp=d/'work'/label/'tmp'
-           temp.mkdir(parents=True)
-           env['TMPDIR']=str(temp)
-           setup=run(['pnpm','run','build:packages'])
-           print('Developer dependencies ready',label,setup.stdout[-280:],flush=True)
-           setup.check_returncode()
-           retire(label+'-setup')
-           try:
-            for phase in ['first','repeat']:
-             fingerprint=edit(phase)
-             assert digest.setdefault(phase,fingerprint)==fingerprint
-             print('::group::'+label+' '+phase+' '+str(fingerprint),flush=True)
-             p=run([sys.executable,d/'meter.py',label,phase,'timeout','620s','pnpm','check:changed','--base=HEAD','--maxWorkers=2'],timeout=645)
-             print(p.stdout[-4600:],flush=True)
-             print('::endgroup::',flush=True)
-             p.check_returncode()
-             assert '2 changed file(s) since HEAD' in p.stdout and 'check(s) passed' in p.stdout
-             assert 'using pnpm v' not in p.stdout
-             tasknames=set(re.findall(r'^✓ (.+?) \([0-9.]+s\)$',p.stdout,re.M))
-             assert 'unit tests' in tasknames
-             tc,=[name for name in tasknames if name.startswith('typecheck (')]
-             assert tc=='typecheck (tsconfig.node)',tc
-             tasks[label,phase]=tasknames-{tc}
-             if phase=='first':check_paths(label)
-            if label=='after':verify_diagnostics()
-           finally:reset()
-           retire(label)
-          assert digest['first']!=digest['repeat']
-          git('switch','--detach',real)
-          expected={'focus-read-ratchet','layout-writer-ratchets','memo-translate-subscription-ratchet','repo-host-read-ratchet','zod-prefer-lazy-ratchet'}
-          metrics=[json.loads(line) for line in (d/'metrics').read_text().splitlines()]
-          out=['### Two test-file edits, five redundant scans removed','', 'Same checkout, lockfile, application and developer tools on two CPUs. Separate cold caches for each revision. The second edit changes both files again. Every remaining check ran in both revisions. Node still rejected deliberate type errors in both files.','','| Run | Version | Checks | Wall s | CPU s | Peak MiB | MiB seconds | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
-          for phase in ('first','repeat'):
-           before,after=(tasks[name,phase]for name in ('before','after'))
-           assert len(after)>=20 and not (after-before) and before-after==expected,(before-after,after-before)
-           print('PROOF: checks no longer selected:',sorted(before-after))
-           for label in ['before','after']:
-            r,=[m for m in metrics if m['kind']==label and m['label']==phase]
-            out.append(f'| {phase} | {label} | {len(tasks[label,phase])+1} | '+' | '.join(f'{r[k]:.3f}' for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
-          print(*out,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
-          PROBE
-          cat > "$CANDIDATES/compare-plans.mjs" <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {readFileSync} from 'node:fs'
-          import {resolve,join} from 'node:path'
-          import {execFileSync} from 'node:child_process'
-          import {pathToFileURL} from 'node:url'
-          const selector='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
-          const path=pathToFileURL(resolve(selector))
-          const scriptsDir=resolve('config/scripts')
-          const ref=process.argv[2]??'HEAD^'
-          const prev=execFileSync('git',['show',ref+':'+selector],{encoding:'utf8',timeout:10000})
-          const next=process.argv[3]?readFileSync(process.argv[3],'utf8'):readFileSync(path,'utf8')
-          async function get(text){
-           const relocated=text.replaceAll(/from '([.][^']+)'/g,(_,loc)=>"from '"+new URL(loc,path).href+"'")
-           return import('data:text/javascript;base64,'+Buffer.from(relocated).toString('base64'))
-          }
-          const old=await get(prev),current=await get(next)
-          const rel=s=>import(pathToFileURL(resolve(s)).href)
-
-          const rules='config/scripts/static-analysis/ratchets/'
-          const renderer=rules+'renderer-state/check-'
-          const allow=new Set(["focus-read-ratchet", "layout-writer-ratchets", "memo-translate-subscription-ratchet", "repo-host-read-ratchet", "runtime-shortcut-name-ratchet", "zod-prefer-lazy-ratchet"])
-          const focus=await rel(renderer+'focus-read-ratchet.mjs')
-          const layout=await rel(renderer+'layout-writer-ratchets.mjs')
-          const memo=await rel(renderer+'memo-translate-subscription-ratchet.mjs')
-          const repo=await rel(renderer+'repo-host-read-ratchet.mjs')
-          const zod=await rel(rules+'main-startup/check-zod-prefer-lazy-ratchet.mjs')
-          const shortcuts=rules+'runtime-lifecycle/check-runtime-shortcut-name-ratchet.mjs'
-          const raw=readFileSync(shortcuts,'utf8')
-          const runtime=await import('data:text/javascript;base64,'+Buffer.from((raw+'\nexport { isRuntimeSource }').replaceAll(/from '([.][^']+)'/g,(_,s)=>"from '"+new URL(s,pathToFileURL(resolve(shortcuts))).href+"'")).toString('base64'))
-          const all=execFileSync('git',['ls-files','-z','src/main','src/shared'],{encoding:'utf8',maxBuffer:8000000}).split('\0').filter(x=>x.endsWith('.test.ts'))
-          assert.ok(all.length>3000)
-          const eager=paths=>zod.countEagerZodSchemas(paths.map(file=>({code:'zod-prefer-lazy-schema(prefer-lazy-schema)',filename:resolve(file)})))
-          for(const file of all){
-           assert.ok(!focus.isScannedPath(file)&&!layout.isScannedPath(file)&&!memo.isScannedPath(file)&&!repo.isScannedFile(file)&&!runtime.isRuntimeSource(file),file)
-          }
-          assert.equal(eager(all).size,0)
-          const main='src/main/runtime/flags.ts', model='src/shared/workspace.ts', rendererFile='src/renderer/src/card.tsx'
-          assert.ok(focus.isScannedPath(model)&&layout.isScannedPath(main)&&memo.isScannedPath(rendererFile)&&repo.isScannedFile(model)&&runtime.isRuntimeSource(main))
-          assert.equal(eager([main,model]).size,2)
-          const signature=(checks)=>checks.map(c=>JSON.stringify([c.name,c.args]))
-          const skipped=new Set()
-          let count=0
-          const run=(m,files)=>m.planChangedChecks(files,{scriptsDir,listDirectory:()=>[]})
-          function check(files){
-           const before=run(old,files)
-           const after=run(current,files)
-           const rest=files.filter(f=>!/^src\/(?:main|shared)\/.*\.test\.ts$/.test(f))
-           assert.deepEqual(before.unitTests,after.unitTests)
-           assert.equal(before.staticAnalysis,after.staticAnalysis)
-           assert.deepEqual(before.typecheckProjects,after.typecheckProjects)
-           const needed=new Set(rest.length?run(old,rest).checks.map(c=>c.name):[])
-           const keep=before.checks.filter(c=>{
-             if(!allow.has(c.name)||needed.has(c.name)||rest.length===files.length)return true
-             skipped.add(c.name)
-             return false
-           })
-           assert.deepEqual(signature(keep),signature(after.checks),files.slice(0,3).join(','))
-           ++count
-          }
-          const example='src/main/runtime/session.test.ts'
-          const shared='src/shared/demo.test.ts'
-          check([example]);check([shared]);check([shared,example])
-          for(const file of ['src/main/runtime/session.ts','src/shared/demo.ts','src/main/runtime/session.test-fixture.ts','src/main/runtime/session.test-support.ts','src/main/runtime/tests/entry.ts','src/renderer/src/component.test.ts','src/cli/bot-automation-eval/id.test.ts','src/preload/runtime/prefs.test.ts','src/shared/demo.test.tsx','src/shared/demo.test.mts','src/shared/demo.spec.ts','src/shared/demo.test.ts.old','src/main/runtime/session.test.js','src/main/runtime/session.test.cts','src/main/runtime/session.test.ts.extra.ts','src/packages/process-host/src/profile.test.ts','config/tsconfig.node.json','config/scripts/static-analysis/process-boundaries/test-only-source-path.mjs','config/scripts/static-analysis/ratchet-baseline/ratchet-baseline.mjs','config/unknown-baseline.txt','config/scripts/static-analysis/ratchets/runtime-lifecycle/check-daemon-blocking-call-ratchet.mjs','mobile/src/example.ts','cloud/packages/connector-contract/demo.ts','pnpm-lock.yaml','package.json','README.md']){
-           check([file]);check([file,example]);check([shared,file])
-          }
-          for(const group of [...new Set(all.map(p=>p.split('/').slice(0,3).join('/')))])check([group+'/current.test.ts'])
-          check(all)
-          const a=run(old,[example]),b=run(current,[example])
-
-          for (const file of [shortcuts,rendererFile,renderer+'focus-read-ratchet.mjs',rules+'main-startup/check-zod-prefer-lazy-ratchet.mjs','config/oxlint-plugins/zod-prefer-lazy-schema.mjs','config/oxlint-zod-prefer-lazy-ratchet.json','config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs','config/scripts/static-analysis/structural-scan/indexed-file-scan.mjs','config/scripts/static-analysis/structural-scan/cached-oxlint-counts.mjs'])check([file,shared,example])
-          assert.deepEqual(skipped,allow)
-          console.log('PROOF:',all.length,'actual unit paths excluded by all six rules with product positive controls.',count,'plan comparisons. Only these checks differed:',[...skipped].sort())
-          PROBE
-
-          timeout 100s taskset -c "$cpus" node "$CANDIDATES/compare-plans.mjs"
-          timeout 1520s taskset -c "$cpus" python3 -u "$CANDIDATES/cycle.py"
-
-  platform:
-    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify local preflight selection on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 16
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        os: [windows-2022, macos-15]
-    env:
-      ORCA_BACKGROUND_LAUNCH: '1'
-      GOMAXPROCS: '2'
-      RAYON_NUM_THREADS: '2'
-      ROLLDOWN_WORKER_THREADS: '2'
-      UV_THREADPOOL_SIZE: '2'
-      CARGO_BUILD_JOBS: '2'
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: fa1a8930d9ca3967ac65b22de241697a70e231c0
-          fetch-depth: 2
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          cache-pnpm-store: 'false'
-          native-runtime: node
-          node-version: '24'
-
-      - name: Compare plan coverage with mixed changes
-        shell: bash
-        run: |
+          cat > "$CANDIDATES/bench.sh" <<'PROBE'
           set -euo pipefail
-          export PYTHONUTF8=1
-          export CANDIDATES="$RUNNER_TEMP/preflight"
-          mkdir -p "$CANDIDATES"
-          cat > "$CANDIDATES/compare-plans.mjs" <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {readFileSync} from 'node:fs'
-          import {resolve,join} from 'node:path'
-          import {execFileSync} from 'node:child_process'
-          import {pathToFileURL} from 'node:url'
-          const selector='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
-          const path=pathToFileURL(resolve(selector))
-          const scriptsDir=resolve('config/scripts')
-          const ref=process.argv[2]??'HEAD^'
-          const prev=execFileSync('git',['show',ref+':'+selector],{encoding:'utf8',timeout:10000})
-          const next=process.argv[3]?readFileSync(process.argv[3],'utf8'):readFileSync(path,'utf8')
-          async function get(text){
-           const relocated=text.replaceAll(/from '([.][^']+)'/g,(_,loc)=>"from '"+new URL(loc,path).href+"'")
-           return import('data:text/javascript;base64,'+Buffer.from(relocated).toString('base64'))
-          }
-          const old=await get(prev),current=await get(next)
-          const rel=s=>import(pathToFileURL(resolve(s)).href)
-
-          const rules='config/scripts/static-analysis/ratchets/'
-          const renderer=rules+'renderer-state/check-'
-          const allow=new Set(["focus-read-ratchet", "layout-writer-ratchets", "memo-translate-subscription-ratchet", "repo-host-read-ratchet", "runtime-shortcut-name-ratchet", "zod-prefer-lazy-ratchet"])
-          const focus=await rel(renderer+'focus-read-ratchet.mjs')
-          const layout=await rel(renderer+'layout-writer-ratchets.mjs')
-          const memo=await rel(renderer+'memo-translate-subscription-ratchet.mjs')
-          const repo=await rel(renderer+'repo-host-read-ratchet.mjs')
-          const zod=await rel(rules+'main-startup/check-zod-prefer-lazy-ratchet.mjs')
-          const shortcuts=rules+'runtime-lifecycle/check-runtime-shortcut-name-ratchet.mjs'
-          const raw=readFileSync(shortcuts,'utf8')
-          const runtime=await import('data:text/javascript;base64,'+Buffer.from((raw+'\nexport { isRuntimeSource }').replaceAll(/from '([.][^']+)'/g,(_,s)=>"from '"+new URL(s,pathToFileURL(resolve(shortcuts))).href+"'")).toString('base64'))
-          const all=execFileSync('git',['ls-files','-z','src/main','src/shared'],{encoding:'utf8',maxBuffer:8000000}).split('\0').filter(x=>x.endsWith('.test.ts'))
-          assert.ok(all.length>3000)
-          const eager=paths=>zod.countEagerZodSchemas(paths.map(file=>({code:'zod-prefer-lazy-schema(prefer-lazy-schema)',filename:resolve(file)})))
-          for(const file of all){
-           assert.ok(!focus.isScannedPath(file)&&!layout.isScannedPath(file)&&!memo.isScannedPath(file)&&!repo.isScannedFile(file)&&!runtime.isRuntimeSource(file),file)
-          }
-          assert.equal(eager(all).size,0)
-          const main='src/main/runtime/flags.ts', model='src/shared/workspace.ts', rendererFile='src/renderer/src/card.tsx'
-          assert.ok(focus.isScannedPath(model)&&layout.isScannedPath(main)&&memo.isScannedPath(rendererFile)&&repo.isScannedFile(model)&&runtime.isRuntimeSource(main))
-          assert.equal(eager([main,model]).size,2)
-          const signature=(checks)=>checks.map(c=>JSON.stringify([c.name,c.args]))
-          const skipped=new Set()
-          let count=0
-          const run=(m,files)=>m.planChangedChecks(files,{scriptsDir,listDirectory:()=>[]})
-          function check(files){
-           const before=run(old,files)
-           const after=run(current,files)
-           const rest=files.filter(f=>!/^src\/(?:main|shared)\/.*\.test\.ts$/.test(f))
-           assert.deepEqual(before.unitTests,after.unitTests)
-           assert.equal(before.staticAnalysis,after.staticAnalysis)
-           assert.deepEqual(before.typecheckProjects,after.typecheckProjects)
-           const needed=new Set(rest.length?run(old,rest).checks.map(c=>c.name):[])
-           const keep=before.checks.filter(c=>{
-             if(!allow.has(c.name)||needed.has(c.name)||rest.length===files.length)return true
-             skipped.add(c.name)
-             return false
-           })
-           assert.deepEqual(signature(keep),signature(after.checks),files.slice(0,3).join(','))
-           ++count
-          }
-          const example='src/main/runtime/session.test.ts'
-          const shared='src/shared/demo.test.ts'
-          check([example]);check([shared]);check([shared,example])
-          for(const file of ['src/main/runtime/session.ts','src/shared/demo.ts','src/main/runtime/session.test-fixture.ts','src/main/runtime/session.test-support.ts','src/main/runtime/tests/entry.ts','src/renderer/src/component.test.ts','src/cli/bot-automation-eval/id.test.ts','src/preload/runtime/prefs.test.ts','src/shared/demo.test.tsx','src/shared/demo.test.mts','src/shared/demo.spec.ts','src/shared/demo.test.ts.old','src/main/runtime/session.test.js','src/main/runtime/session.test.cts','src/main/runtime/session.test.ts.extra.ts','src/packages/process-host/src/profile.test.ts','config/tsconfig.node.json','config/scripts/static-analysis/process-boundaries/test-only-source-path.mjs','config/scripts/static-analysis/ratchet-baseline/ratchet-baseline.mjs','config/unknown-baseline.txt','config/scripts/static-analysis/ratchets/runtime-lifecycle/check-daemon-blocking-call-ratchet.mjs','mobile/src/example.ts','cloud/packages/connector-contract/demo.ts','pnpm-lock.yaml','package.json','README.md']){
-           check([file]);check([file,example]);check([shared,file])
-          }
-          for(const group of [...new Set(all.map(p=>p.split('/').slice(0,3).join('/')))])check([group+'/current.test.ts'])
-          check(all)
-          const a=run(old,[example]),b=run(current,[example])
-
-          for (const file of [shortcuts,rendererFile,renderer+'focus-read-ratchet.mjs',rules+'main-startup/check-zod-prefer-lazy-ratchet.mjs','config/oxlint-plugins/zod-prefer-lazy-schema.mjs','config/oxlint-zod-prefer-lazy-ratchet.json','config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs','config/scripts/static-analysis/structural-scan/indexed-file-scan.mjs','config/scripts/static-analysis/structural-scan/cached-oxlint-counts.mjs'])check([file,shared,example])
-          assert.deepEqual(skipped,allow)
-          console.log('PROOF:',all.length,'actual unit paths excluded by all six rules with product positive controls.',count,'plan comparisons. Only these checks differed:',[...skipped].sort())
+          test "$(git diff --name-only HEAD^ HEAD)" = AGENTS.md
+          export TSX_TSCONFIG_PATH=config/tsconfig.node.json TSX_DISABLE_CACHE=1 NO_COLOR=1
+          unset FORCE_COLOR
+          git update-ref refs/remotes/origin/main "$(git rev-parse HEAD^)"
+          for x in source diff; do
+            args=()
+            if [[ "$x" == source ]];then args+=(src/shared/automations/scheduling/automation-schedule-parsing.ts);fi
+            python3 "$RUNDIR/meter.py" preview "$x" pnpm --silent test:targets "${args[@]}" --json | tee "$RUNDIR/$x"
+          done
+          for mode in defer close close defer;do
+            python3 "$RUNDIR/meter.py" db "$mode" node --expose-gc --import tsx "$RUNDIR/open.mjs" "$mode" 32
+          done
+          python3 "$RUNDIR/report.py"
+          git diff --exit-code
           PROBE
-          node "$CANDIDATES/compare-plans.mjs"
+          cat > "$CANDIDATES/deadline.py" <<'PROBE'
+          from pathlib import Path
+          import json,re,os,subprocess as sp,time,resource,sys,tempfile
+          d=Path(__file__).parent
+          test=Path('tests/tools/timeout-boundary-probe.test.mjs')
+          assert test.parent.exists() and not test.exists()
+          short=Path(tempfile.mkdtemp(prefix='orca-',dir=os.environ['RUNNER_TEMP']))
+          env={**os.environ,'TMPDIR':str(short),'PROBE_DIR':str(d),'NO_COLOR':'1','ORCA_BACKGROUND_LAUNCH':'1'}
+          for key in ['CI','GITHUB_ACTIONS','FORCE_COLOR']:
+           env.pop(key,None)
+          test.write_text("""import { it } from 'vitest'
+          import {writeFileSync} from 'node:fs'
+          it('case under investigation', { timeout: 100 }, async () => {
+            const {pid, env} = process
+            writeFileSync(env.PROBE_DIR + '/' + env.ORCA_DEADLINE_MODE + '.start', JSON.stringify({pid,root:env.TMPDIR,runner:env.ORCA_VITEST_RUNTIME}))
+            if (env.ORCA_DEADLINE_MODE==='healthy') return
+            const end = performance.now()+95000
+            const lock = new Int32Array(new SharedArrayBuffer(4))
+            do {
+              Atomics.wait(lock,0,0,10)
+              await Promise.resolve()
+            } while (performance.now()<end)
+            writeFileSync(env.PROBE_DIR + '/' + env.ORCA_DEADLINE_MODE + '.escaped', 'timeout not delivered')
+          })
+          it('unrelated case',()=>{throw new Error('filter missed')})
+          """)
+          try:
+           for label in sys.argv[1:]:
+            path=d/(label+'.start')
+            assert not path.exists()
+            env['ORCA_DEADLINE_MODE']=label
+            seconds='125s' if label=='healthy' else str(max(12,min(75,int(healthy*2)+6)))+'s'
+            start=time.monotonic()
+            cmd=['timeout','--kill-after=2s',seconds,'pnpm','test',str(test),'--maxWorkers=2','-t','case under investigation','--reporter=verbose']
+            p=sp.Popen(cmd,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,text=True)
+            output,_=p.communicate(timeout=132)
+            elapsed=time.monotonic()-start
+            (d/(label+'.log')).write_text(output)
+            print(label,p.returncode,round(elapsed,2),'s','max single process MiB',round(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss/1024,1),flush=True)
+            if not path.exists() or p.returncode!=(0 if label=='healthy' else 124):
+              print(output[-1500:]);raise RuntimeError('out-of-process result')
+            data=json.loads(path.read_text())
+            for _ in range(80):
+             if not Path('/proc',str(data['pid'])).exists():break
+             time.sleep(.05)
+            finished=not Path('/proc',str(data['pid'])).exists()
+            left=Path(data['root']).exists() and data['root']!=str(short)
+            print('worker exited',finished,'temp remnant',left,'runtime',data['runner'],'escaped', (d/(label+'.escaped')).exists())
+            if label=='healthy':
+             healthy=elapsed
+             assert '1 passed' in output and '1 skipped' in output
+            assert finished and not left and not (d/(label+'.escaped')).exists()
+          finally:
+           test.unlink()
+          PROBE
+
+          timeout 860s taskset -c "$cpus" bash "$RUNDIR/bench.sh"
+          timeout 225s taskset -c "$cpus" python3 -u "$RUNDIR/deadline.py" healthy loop
+          git diff --exit-code
+          test ! -e tests/tools/timeout-boundary-probe.test.mjs
