@@ -17,7 +17,7 @@ import type { useNewWorkspaceSetupScript } from '../creation/runtime/use-new-wor
 import type { NewWorkspaceProjectOption } from '../source-selection/presentation/new-workspace-project-targets'
 import type { MobileComposerSource } from '../source-selection/use-mobile-composer-source'
 import { LauncherAgentIcon, type LauncherBoxModel, type LauncherMenu } from './LauncherBox'
-import { LauncherPlaceIcon, LauncherProjectDot } from './LauncherPickers'
+import { LauncherPlaceIcon, LauncherProjectDot } from './launcher-place-icons'
 import { launcherPlaceBranch, launcherPlaceName, type LauncherPlace } from './launcher-places'
 import { botsNamed, launcherBotQuery, withoutBotQuery } from './launcher-bot-query'
 import type { LauncherDictation } from './launcher-dictation'
@@ -135,7 +135,9 @@ export function launcherBoxState(args: {
     args.sshBlocked && agentSelection.formNotice
       ? t('components.newWorktreeFormSheet.connectTargetFirst', 'Connect target first')
       : agentSelection.formNotice
-  const terminal = agentSelection.selectedAgent.id === '__blank__'
+  // While agents are still unknown nobody has chosen a terminal, so the task stays typeable.
+  const terminal =
+    agentSelection.canCreateWithAgent && agentSelection.selectedAgent.id === '__blank__'
   const { place } = placement
   const { bot } = bots
   const takesText = Boolean(bot) || !terminal
@@ -190,6 +192,8 @@ export function launcherBoxState(args: {
   const shownProjects = projectPickerItems.slice(0, MENU_PROJECTS)
   const allProjectsShown =
     projectPickerItems.length <= MENU_PROJECTS && groupPick.options.length === 0
+  const sameNamedProjects =
+    new Set(projectPickerItems.map(({ label }) => label)).size < projectPickerItems.length
   const dismissMenuThen = (act: () => void) => ({ closeBeforePress: true, onPress: act })
 
   const box: LauncherBoxModel = {
@@ -208,10 +212,9 @@ export function launcherBoxState(args: {
       mentioned.length > 0
         ? {
             bots: mentioned,
-            hostKey: bots.hostKey,
-            onPick: (botId) => {
+            onPick: (botKey) => {
               setError('')
-              bots.pick(botId)
+              bots.pick(botKey)
               setPrompt(withoutBotQuery(prompt))
             }
           }
@@ -350,13 +353,13 @@ export function launcherBoxState(args: {
     agent: {
       label: bot
         ? bot.name
-        : (agentSelection.formNotice ??
+        : (agentNotice ??
           models.model?.label ??
           models.confirmingLabel ??
           agentSelection.selectedAgent.label),
-      detail: bot ? undefined : models.effort?.label,
+      detail: bot ? bot.computer : models.effort?.label,
       icon: bot ? (
-        <MobileBotAvatar avatar={mobileBotAvatarSource(bot, bots.hostKey)} size={18} circular />
+        <MobileBotAvatar avatar={mobileBotAvatarSource(bot.bot, bot.hostKey)} size={18} circular />
       ) : agentNotice ? null : (
         <LauncherAgentIcon agentId={agentSelection.selectedAgent.id} />
       ),
@@ -368,6 +371,11 @@ export function launcherBoxState(args: {
     onMenuChange: (next) => {
       if (next) {
         setError('')
+      }
+      // The whole list says where each project is; the menu has only names.
+      if (next === 'project' && sameNamedProjects) {
+        openView('project')
+        return
       }
       setMenu(next)
     }
@@ -384,7 +392,7 @@ export function launcherBoxState(args: {
           'newWorkspace.launcher.botGone',
           'That bot is no longer available. Choose who should do this.'
         )
-      : placement.missing
+      : !bot && placement.missing
         ? t(
             'newWorkspace.launcher.placeGoneNotice',
             'That workspace is no longer there. Choose where to start.'

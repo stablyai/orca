@@ -56,20 +56,24 @@ export function useLauncherModels(args: {
   agents: readonly NewWorktreeAgentOption[]
   selectedAgent: NewWorktreeAgentOption
   createsWorktree: boolean
+  /** Every agent's models are read only while the picker is open; the box needs the picked agent's. */
+  browsing: boolean
 }) {
   const t = useMobileTranslation()
-  const { agents, createsWorktree, selectedAgent } = args
+  const { agents, browsing, createsWorktree, selectedAgent } = args
   const listed = useMemo(
     () =>
       // While another project's agents are still being found, the picked one is missing from them.
-      (agents.some(({ id }) => id === selectedAgent.id)
-        ? agents
-        : [...agents, selectedAgent]
+      (!browsing
+        ? [selectedAgent]
+        : agents.some(({ id }) => id === selectedAgent.id)
+          ? agents
+          : [...agents, selectedAgent]
       ).flatMap(({ id, label }) =>
         // The host refuses an OpenCode choice on a launch that also makes the worktree.
         isTuiAgent(id) && !(createsWorktree && id === 'opencode') ? [{ id, label }] : []
       ),
-    [agents, createsWorktree, selectedAgent]
+    [agents, browsing, createsWorktree, selectedAgent]
   )
   const ids = useMemo(() => listed.map(({ id }) => id), [listed])
   const hostLists = useHostModelCatalogs({

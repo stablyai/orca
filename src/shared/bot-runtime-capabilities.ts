@@ -189,6 +189,9 @@ export const BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY = 'bots.project-binding.v1'
 // so clients enable the time picker only where this is advertised.
 export const BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY = 'bots.tidy-up-time.v1' as const
 
+// Host's phone page picks a bot in the form behind Home's +; an older host's form has no bots, so there + lists them itself.
+export const BOTS_IN_LAUNCHER_RUNTIME_CAPABILITY = 'bots.in-launcher.v1' as const
+
 export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
@@ -237,5 +240,6 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY,
   BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY,
   BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY,
-  BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY
+  BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY,
+  BOTS_IN_LAUNCHER_RUNTIME_CAPABILITY
 ] as const

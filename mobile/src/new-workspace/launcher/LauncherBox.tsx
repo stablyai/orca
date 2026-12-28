@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Pressable, Text, View, type HostInstance, type TextInputInstance } from 'react-native'
+import {
+  Pressable,
+  Text,
+  useWindowDimensions,
+  View,
+  type HostInstance,
+  type TextInputInstance
+} from 'react-native'
 import { ChevronDown, Plus, Settings2, X } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { ComposerSendButton } from '../../components/composer-input/ComposerSendButton'
@@ -19,6 +26,8 @@ import type { LauncherBot } from './use-launcher-bots'
 
 // Focusing sooner shows a caret without the keyboard, as MobileSearchField found.
 const FOCUS_DELAY_MS = 120
+// On a phone held sideways the keyboard would cover where the task goes.
+const MIN_AUTOFOCUS_HEIGHT = 430
 
 export type LauncherMenu = 'project' | 'place'
 
@@ -29,8 +38,7 @@ export type LauncherBoxModel = {
   /** The bots an `@` being typed could mean; null while there are none. */
   mentioned: {
     bots: readonly LauncherBot[]
-    hostKey: string | undefined
-    onPick: (botId: string) => void
+    onPick: (botKey: string) => void
   } | null
   /** A blank terminal takes no task; what was typed comes back with the next agent. */
   takesText: boolean
@@ -101,7 +109,7 @@ export function LauncherBox({
   const { menu, onMenuChange } = model
   const locked = submit.busy
   // Ready to type on open, and again after a sheet that was opened while typing.
-  const typing = useRef(true)
+  const typing = useRef(useWindowDimensions().height >= MIN_AUTOFOCUS_HEIGHT)
   useEffect(() => {
     if (!active || !typing.current) {
       return
@@ -122,6 +130,9 @@ export function LauncherBox({
     typing.current = inputRef.current?.isFocused() ?? false
     open()
   }
+  const agentLabel = t('newWorkspace.launcher.agent', 'Agent and model: {{name}}', {
+    name: [agent.label, agent.detail].filter(Boolean).join(' ')
+  })
   const openMenu = (next: LauncherMenu) => leaving(() => onMenuChange(next))
   return (
     <View ref={keepsKeyboard}>
@@ -166,8 +177,20 @@ export function LauncherBox({
         locked={locked}
         dictation={model.dictation}
         controls={
-          model.mentioned ? (
-            <LauncherMentionedBots {...model.mentioned} disabled={locked} />
+          model.mentioned && agent.icon ? (
+            <>
+              {/* Still who Start sends it to, until a bot is picked. */}
+              <Pressable
+                style={({ pressed }) => [styles.agentIconButton, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel={agentLabel}
+                disabled={agent.disabled || locked}
+                onPress={leaving(agent.onPress)}
+              >
+                {agent.icon}
+              </Pressable>
+              <LauncherMentionedBots {...model.mentioned} disabled={locked} />
+            </>
           ) : (
             <>
               {model.onAdd ? (
@@ -189,9 +212,7 @@ export function LauncherBox({
                   agent.disabled && styles.disabled
                 ]}
                 accessibilityRole="button"
-                accessibilityLabel={t('newWorkspace.launcher.agent', 'Agent and model: {{name}}', {
-                  name: [agent.label, agent.detail].filter(Boolean).join(' ')
-                })}
+                accessibilityLabel={agentLabel}
                 disabled={agent.disabled || locked}
                 hitSlop={3}
                 onPress={leaving(agent.onPress)}
@@ -224,32 +245,34 @@ export function LauncherBox({
             {/* In full: this is what runs on the computer. */}
             <Text style={styles.askCommand}>{setupAsk.command}</Text>
           </View>
-          {(['run', 'skip'] as const).map((decision) => {
-            const picked = setupAsk.decision === decision
-            const label =
-              decision === 'run'
-                ? t('newWorkspace.launcher.setupRun', 'Run')
-                : t('newWorkspace.launcher.setupSkip', 'Skip')
-            return (
-              <Pressable
-                key={decision}
-                style={({ pressed }) => [
-                  styles.askChoice,
-                  picked && styles.askChoicePicked,
-                  pressed && styles.pressed
-                ]}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: picked }}
-                accessibilityLabel={label}
-                disabled={locked}
-                onPress={() => setupAsk.onDecide(decision)}
-              >
-                <Text style={[styles.askChoiceText, picked && styles.askChoiceTextPicked]}>
-                  {label}
-                </Text>
-              </Pressable>
-            )
-          })}
+          <View style={styles.askChoices}>
+            {(['run', 'skip'] as const).map((decision) => {
+              const picked = setupAsk.decision === decision
+              const label =
+                decision === 'run'
+                  ? t('newWorkspace.launcher.setupRun', 'Run')
+                  : t('newWorkspace.launcher.setupSkip', 'Skip')
+              return (
+                <Pressable
+                  key={decision}
+                  style={({ pressed }) => [
+                    styles.askChoice,
+                    picked && styles.askChoicePicked,
+                    pressed && styles.pressed
+                  ]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: picked }}
+                  accessibilityLabel={label}
+                  disabled={locked}
+                  onPress={() => setupAsk.onDecide(decision)}
+                >
+                  <Text style={[styles.askChoiceText, picked && styles.askChoiceTextPicked]}>
+                    {label}
+                  </Text>
+                </Pressable>
+              )
+            })}
+          </View>
         </View>
       ) : null}
 
@@ -262,6 +285,7 @@ export function LauncherBox({
                 name: project.label
               })}
               label={project.label}
+              keepsName
               icon={
                 <View
                   style={[styles.dot, { backgroundColor: project.badgeColor ?? colors.textMuted }]}
@@ -357,6 +381,7 @@ function WhereLabel({
   accessibilityLabel,
   icon,
   open = false,
+  keepsName = false,
   disabled,
   onPress
 }: {
@@ -365,6 +390,8 @@ function WhereLabel({
   accessibilityLabel: string
   icon: ReactNode
   open?: boolean
+  /** Gives way last. */
+  keepsName?: boolean
   disabled: boolean
   onPress: (() => void) | undefined
 }) {
@@ -373,7 +400,11 @@ function WhereLabel({
   return (
     <Pressable
       ref={anchorRef}
-      style={({ pressed }) => [styles.whereLabel, (open || pressed) && styles.whereLabelOpen]}
+      style={({ pressed }) => [
+        styles.whereLabel,
+        keepsName && styles.whereProject,
+        (open || pressed) && styles.whereLabelOpen
+      ]}
       accessibilityRole={onPress ? 'button' : 'text'}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={onPress ? { expanded: open } : undefined}

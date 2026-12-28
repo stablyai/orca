@@ -1,10 +1,12 @@
+import { useRef } from 'react'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileWorkspaceRepo } from '../creation/forms/new-worktree-modal-types'
-import type { NewWorktreeAgentOption } from '../creation/runtime/new-worktree-agent-selection'
+import type { useNewWorkspaceAgentSelection } from '../creation/runtime/use-new-workspace-agent-selection'
 import { launcherPlaceName } from './launcher-places'
+import type { LauncherPickerBack } from './launcher-navigation'
 import type { StartedThread } from './start-launcher-thread'
 import { useLauncherBots } from './use-launcher-bots'
 import { useLauncherModels } from './use-launcher-models'
@@ -18,19 +20,21 @@ export function useLauncher(args: {
   client: RpcClient | null
   desktopClient: RpcClient | null
   hostCapabilities: readonly string[] | undefined
+  serverClients: ReadonlyMap<ExecutionHostId, RpcClient> | undefined
+  hostLabelById: ReadonlyMap<ExecutionHostId, string> | undefined
   executionHostId: ExecutionHostId
   savedModelLists: boolean | undefined
   repoServer: ExecutionHostId | undefined
-  agents: readonly NewWorktreeAgentOption[]
-  selectedAgent: NewWorktreeAgentOption
+  agentSelection: ReturnType<typeof useNewWorkspaceAgentSelection>
   /** False in a folder's form, which makes that folder's worktrees and nothing else. */
   startsThreads: boolean
   /** False while a project group is picked: it always makes its own workspace. */
   offersPlaces: boolean
   desktopRows: readonly Worktree[] | undefined
   repo: MobileWorkspaceRepo | null
-  repoIsGit: boolean
   hasSource: boolean
+  /** The menu or sheet now open. */
+  open: string
   hostSettings: unknown
   prompt: string
   onPromptSent: (prompt: string) => void
@@ -47,7 +51,8 @@ export function useLauncher(args: {
     repoServer,
     desktopRows: args.desktopRows,
     repo,
-    hasSource: args.hasSource
+    hasSource: args.hasSource,
+    browsing: args.open === 'place'
   })
   const { place } = placement
   const models = useLauncherModels({
@@ -55,20 +60,27 @@ export function useLauncher(args: {
     client,
     executionHostId: args.executionHostId,
     savedModelLists: args.savedModelLists,
-    agents: args.agents,
-    selectedAgent: args.selectedAgent,
-    createsWorktree: place === null
+    agents: args.agentSelection.picker.options,
+    selectedAgent: args.agentSelection.selectedAgent,
+    createsWorktree: place === null,
+    browsing: args.open === 'agent'
   })
-  const bots = useLauncherBots({ enabled: startsThreads, client: desktopClient, hostId })
+  const bots = useLauncherBots({
+    enabled: startsThreads,
+    client: desktopClient,
+    hostId,
+    serverClients: args.serverClients,
+    hostLabelById: args.hostLabelById
+  })
   const threadStart = useLauncherThreadStart({
     client,
     desktopClient,
     hostId,
     repoServer,
     place,
-    placeName: place ? launcherPlaceName(place, args.repoIsGit, t) : '',
+    placeName: place ? launcherPlaceName(place, repo?.kind !== 'folder', t) : '',
     bot: bots.bot,
-    agent: args.selectedAgent.id,
+    agent: args.agentSelection.selectedAgent.id,
     prompt: args.prompt,
     sessionOptions: models.sessionOptions,
     hostSettings: args.hostSettings,
@@ -76,5 +88,6 @@ export function useLauncher(args: {
     setError: args.setError,
     onStarted: args.onStarted
   })
-  return { models, placement, bots, threadStart }
+  const agentBack: LauncherPickerBack = useRef(null)
+  return { models, placement, bots, threadStart, agentBack }
 }

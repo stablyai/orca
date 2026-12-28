@@ -29,18 +29,27 @@ export function useLauncherPlace(args: {
   repo: MobileWorkspaceRepo | null
   /** A picked issue, PR or branch always starts a new workspace. */
   hasSource: boolean
+  /** The list of places is open. */
+  browsing: boolean
 }) {
   const { enabled, desktopRows = NO_ROWS, repo, repoServer } = args
+  const projectKey = repo ? `${getRepoExecutionHostId(repo)}\n${repo.id}` : ''
+  const [found, setFound] = useState('')
   const servers = useHostQuery(
     hostServerWorkspacesQuery,
     { hostId: args.hostId ?? '', client: args.desktopClient },
     HOST_LIST_TARGET,
     hostServerWorkspacesInput(args.hostCapabilities ?? null),
-    { enabled: enabled && !!args.hostId && !!repoServer }
+    // Its rows change with every agent turn there, so once found they are read again only to be picked from.
+    {
+      enabled: enabled && !!args.hostId && !!repoServer && (args.browsing || found !== projectKey)
+    }
   )
   const rows = repoServer ? (servers.data?.worktrees ?? NO_ROWS) : desktopRows
   const places = useMemo(() => (enabled ? launcherPlaces(rows, repo) : []), [enabled, repo, rows])
-  const projectKey = repo ? `${getRepoExecutionHostId(repo)}\n${repo.id}` : ''
+  if (repoServer && servers.isFetchedAfterMount && places.length > 0 && found !== projectKey) {
+    setFound(projectKey)
+  }
   const [picked, setPicked] = useState<{ projectKey: string; worktreeId: string } | null>(null)
   if (args.hasSource && picked) {
     // Dropped rather than hidden, so clearing the source later doesn't bring it back.

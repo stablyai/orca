@@ -3,7 +3,11 @@ import { agentSessionRowId } from '../../../../src/shared/agent-session/view/str
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { botSessionStart } from '../../bots/core/bot-sheet-operations'
 import { botHomeWorktreeId, hostBotsKey, readHostBots } from '../../bots/core/host-bots-read'
-import { useListedHostBots } from '../../bots/core/host-bot-store'
+import { useAllListedHostBots, useListedHostBots } from '../../bots/core/host-bot-store'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
 import type { AgentSessionHistoryResult } from '../../../../src/shared/agent-session/agent-session-wire'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import { structuredSessionOperationId } from '../../session/native-chat/agent-session/structured-session-operation-id'
@@ -15,43 +19,96 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { lostReplyOrFailure, type LauncherThreadStart } from './start-launcher-thread'
 
 type ListedBots = NonNullable<ReturnType<typeof useListedHostBots>>
-export type LauncherBot = ListedBots[number]
-const NO_BOTS: readonly LauncherBot[] = []
+export type LauncherBot = {
+  /** Two computers can each have a bot with the same id. */
+  key: string
+  name: string
+  bot: ListedBots[number]
+  hostKey: string
+  executionHost: ExecutionHostId
+  /** The server it runs on; undefined on the paired computer. */
+  computer: string | undefined
+}
 
-/** The paired computer's own bots, as something the launcher can talk to instead of an agent. */
+export const launcherBotFullName = ({ name, computer }: LauncherBot): string =>
+  [name, computer].filter(Boolean).join(', ')
+
+function botsOn(
+  listed: ListedBots | undefined,
+  place: Pick<LauncherBot, 'hostKey' | 'executionHost' | 'computer'>
+): LauncherBot[] {
+  return (listed ?? []).map((bot) => ({
+    ...place,
+    key: `${place.hostKey}\n${bot.id}`,
+    name: bot.name,
+    bot
+  }))
+}
+
+/** The bots of the paired computer and of the servers it reaches, as something the launcher can talk to instead of an agent. */
 export function useLauncherBots(args: {
   enabled: boolean
   client: RpcClient | null
   hostId: string | undefined
+  serverClients: ReadonlyMap<ExecutionHostId, RpcClient> | undefined
+  hostLabelById: ReadonlyMap<ExecutionHostId, string> | undefined
 }) {
-  const { client, enabled, hostId } = args
+  const { client, enabled, hostId, serverClients, hostLabelById } = args
   const key = enabled && hostId ? hostBotsKey(hostId) : null
   const listed = useListedHostBots(key)
+  const onServers = useAllListedHostBots(key !== null && !!serverClients?.size)
   useEffect(() => {
     if (key && client) {
       // Publishes an empty list where bots are off.
       void readHostBots(client, key)
     }
   }, [client, key])
-  const bots = useMemo(() => listed?.filter((bot) => !bot.paused) ?? NO_BOTS, [listed])
-  const [pickedId, setPickedId] = useState<string | null>(null)
-  const bot = bots.find((candidate) => candidate.id === pickedId) ?? null
+  useEffect(() => {
+    if (key && hostId) {
+      serverClients?.forEach((server, id) => void readHostBots(server, hostBotsKey(hostId, id)))
+    }
+  }, [hostId, key, serverClients])
+  const bots = useMemo(() => {
+    if (!key || !hostId) {
+      return []
+    }
+    const all = botsOn(listed, {
+      hostKey: key,
+      executionHost: LOCAL_EXECUTION_HOST_ID,
+      computer: undefined
+    })
+    for (const executionHost of serverClients?.keys() ?? []) {
+      const hostKey = hostBotsKey(hostId, executionHost)
+      all.push(
+        ...botsOn(onServers.get(hostKey), {
+          hostKey,
+          executionHost,
+          computer: hostLabelById?.get(executionHost) ?? executionHost
+        })
+      )
+    }
+    // Paused ones can still be written to, after those that work.
+    return all.sort((a, b) => Number(a.bot.paused) - Number(b.bot.paused))
+  }, [hostId, hostLabelById, key, listed, onServers, serverClients])
+  const [pickedKey, setPickedKey] = useState<string | null>(null)
+  const bot = bots.find((candidate) => candidate.key === pickedKey) ?? null
   return {
     bots,
     bot,
-    /** Whose saved pictures they show. */
-    hostKey: args.hostId ? hostBotsKey(args.hostId) : undefined,
-    /** The picked bot was paused or removed: its message must not go to a coding agent instead. */
-    missing: pickedId !== null && listed !== undefined && bot === null,
-    pick: setPickedId
+    /** Stays set when that bot goes away, until something else is picked. */
+    pickedKey,
+    /** The picked bot was removed: its message must not go to a coding agent instead. */
+    missing: pickedKey !== null && listed !== undefined && bot === null,
+    pick: setPickedKey
   }
 }
 
 /** Opens a new chat with the bot and says what was typed. */
 export async function startLauncherBotChat(args: {
+  /** The bot's own computer. */
   client: RpcClient
   hostId: string
-  bot: LauncherBot
+  bot: LauncherBot['bot']
   text: string
 }): Promise<LauncherThreadStart> {
   const { bot, client, hostId } = args

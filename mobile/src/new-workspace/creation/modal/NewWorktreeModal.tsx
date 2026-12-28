@@ -35,10 +35,10 @@ import { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
 import { groupRunTarget, useGroupWorkspaceCreate } from './use-new-workspace-group-target'
 import { resolveFormHost, formHostRepos } from './new-workspace-form-host'
 import { LauncherBox, LauncherMenus, useLauncherMenu } from '../../launcher/LauncherBox'
-import { LauncherDetailsSheet } from '../../launcher/LauncherDetailsSheet'
 import { launcherBoxState, pickLauncherPlace } from '../../launcher/launcher-box-state'
 import { LauncherDictationScope, useLauncherDictation } from '../../launcher/launcher-dictation'
 import { closeLauncherTop, launcherNavigation } from '../../launcher/launcher-navigation'
+import { LauncherDetailsSheet } from '../../launcher/LauncherDetailsSheet'
 import { LauncherPickers } from '../../launcher/LauncherPickers'
 import { useLauncher } from '../../launcher/use-launcher'
 import { useLauncherDraft } from '../../launcher/use-launcher-draft'
@@ -164,21 +164,20 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     detection: executionTarget.agentDetection
   })
   const launcher = useLauncher({
+    ...formHost,
     hostId,
-    client,
     desktopClient,
     hostCapabilities: props.hostCapabilities,
-    executionHostId: formHost.executionHostId,
+    serverClients,
+    hostLabelById,
     savedModelLists: repoRuntime.savedModelLists,
-    repoServer,
-    agents: agentSelection.picker.options,
-    selectedAgent: agentSelection.selectedAgent,
+    agentSelection,
     startsThreads: !folderLaunch && props.onThreadStarted !== undefined,
     offersPlaces: !group && groupPick.pickedName == null,
     desktopRows: existingWorktrees,
     repo: selectedRepo,
-    repoIsGit: selectedRepoIsGit,
     hasSource: hasManualSource,
+    open: menu ?? navigation.drawerView,
     hostSettings: runtime.runtimeSettings,
     prompt,
     onPromptSent: clearSentPrompt,
@@ -188,7 +187,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
       props.onThreadStarted?.(thread, executionHost)
     }
   })
-  const { models, placement, bots, threadStart } = launcher
+  const { models, placement, bots, threadStart, agentBack } = launcher
   const { existingWorktreePaths, retiredWorktreeNames } = useTakenWorkspaceNames(
     client,
     selectedRepo?.id,
@@ -286,7 +285,6 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     [hostLabelById, preferredProjectHostId, repos, t]
   )
   const selectedProject = getSelectedNewWorkspaceProjectOption(projectPickerItems, selectedRepo)
-  const selectedProjectId = selectedProject?.id ?? null
   const runTargetPickerItems = useMemo(
     () => buildNewWorkspaceRunTargetOptions(repos, selectedRepo, t, hostPlatform, hostLabelById),
     [hostLabelById, hostPlatform, repos, selectedRepo, t]
@@ -379,6 +377,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           addFlow: addProject.flow,
           closeMenu: menu ? () => setMenu(null) : null,
           dictation,
+          agentBack,
           closeSource: views.closeSource,
           closeSetupTrust: createSubmit.closeSetupTrust,
           closeForm: sendingTask ? null : onClose
@@ -461,7 +460,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
       <LauncherPickers
         view={visible ? navigation.drawerView : 'form'}
         projectPickerItems={projectPickerItems}
-        selectedProjectId={selectedProjectId}
+        selectedProjectId={selectedProject?.id ?? null}
         groupPick={groupPick}
         onAddProject={addProject.available ? () => addProject.open('choose', 'project') : undefined}
         onPickRepo={(repo) => selectRepo(repo, true)}
@@ -480,6 +479,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         agentNotice={executionTarget.sshGate.requiresConnection ? agentNotice : undefined}
         models={models}
         bots={bots}
+        agentBack={agentBack}
         onPickAgent={lockWith((agent: NewWorktreeAgentOption, model?: string, effort?: string) => {
           bots.pick(null)
           agentSelection.selectAgent(agent)

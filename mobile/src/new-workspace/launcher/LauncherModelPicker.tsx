@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Search } from 'lucide-react-native'
 import type { SessionOptionDescriptor } from '../../../../src/shared/native-chat/input/native-chat-session-options'
@@ -36,6 +36,7 @@ import {
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { launcherStylesSheet } from './launcher-styles'
 import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
+import type { LauncherPickerBack } from './launcher-navigation'
 import type { LauncherBot } from './use-launcher-bots'
 import type { LauncherModels } from './use-launcher-models'
 
@@ -53,16 +54,16 @@ export function LauncherModelPicker(props: {
   onRetry?: () => void
   models: LauncherModels
   bots: readonly LauncherBot[]
-  botHostKey: string | undefined
-  pickedBotId: string | null
+  pickedBotKey: string | null
   onPickAgent: (agent: NewWorktreeAgentOption, model?: string, effort?: string) => void
-  onPickBot: (botId: string) => void
+  onPickBot: (botKey: string) => void
   onClose: () => void
+  back: LauncherPickerBack
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(launcherStylesSheet)
   const colors = useMobileColors()
-  const { models, bots, agents, selectedAgentId, pickedBotId, visible, onClose } = props
+  const { models, bots, agents, selectedAgentId, pickedBotKey, visible, onClose } = props
   const [page, setPage] = useState<Page>('home')
   const [searching, setSearching] = useState(false)
   const [wasVisible, setWasVisible] = useState(visible)
@@ -92,26 +93,43 @@ export function LauncherModelPicker(props: {
         }
       : null
   )
+  const { back } = props
+  useEffect(() => {
+    back.current = !visible
+      ? null
+      : searching
+        ? () => setSearching(false)
+        : page !== 'home'
+          ? goHome
+          : null
+    return () => {
+      back.current = null
+    }
+  })
   const homeAfter = (act: () => void) => () => {
     act()
     setSearching(false)
     goHome()
   }
+  const botDetail = (bot: LauncherBot) =>
+    [bot.bot.paused ? t('bots.row.paused', 'Paused') : '', bot.computer].filter(Boolean).join(' · ')
   const botRow = (bot: LauncherBot): LauncherSheetRow => ({
     kind: 'row',
-    key: `bot:${bot.id}`,
+    key: `bot:${bot.key}`,
     title: bot.name,
-    value: t('newWorkspace.launcher.bot', 'Bot'),
-    icon: <BotFace bot={bot} hostKey={props.botHostKey} size={22} />,
-    selected: pickedBotId === bot.id,
-    onPress: homeAfter(() => props.onPickBot(bot.id))
+    value: botDetail(bot) || t('newWorkspace.launcher.bot', 'Bot'),
+    icon: (
+      <MobileBotAvatar avatar={mobileBotAvatarSource(bot.bot, bot.hostKey)} size={22} circular />
+    ),
+    selected: pickedBotKey === bot.key,
+    onPress: homeAfter(() => props.onPickBot(bot.key))
   })
   const agentRow = (agent: NewWorktreeAgentOption, title?: string): LauncherSheetRow => ({
     kind: 'row',
     key: `agent:${agent.id}`,
     title: title ?? agent.label,
     icon: <MobileAgentIcon agentId={agent.id} size={20} />,
-    selected: !pickedBotId && selectedAgentId === agent.id && !models.model,
+    selected: !pickedBotKey && selectedAgentId === agent.id && !models.model,
     onPress: homeAfter(() => props.onPickAgent(agent))
   })
   const modelRow = (
@@ -125,7 +143,7 @@ export function LauncherModelPicker(props: {
     title: label,
     icon: <MobileAgentIcon agentId={agent.id} size={20} />,
     selected:
-      !pickedBotId &&
+      !pickedBotKey &&
       selectedAgentId === agent.id &&
       models.model?.value === id &&
       (!effort || models.effort?.value === effort),
@@ -163,7 +181,7 @@ export function LauncherModelPicker(props: {
       return words.every((word) => parts.some((part) => part.startsWith(word)))
     }
     return [
-      ...bots.filter((bot) => named(bot.name)).map(botRow),
+      ...bots.filter((bot) => named(`${bot.name} ${bot.computer ?? ''}`)).map(botRow),
       ...agents.filter((agent) => named(agent.label)).map((agent) => agentRow(agent)),
       ...modelMatches(searched, query)
     ]
@@ -206,7 +224,7 @@ export function LauncherModelPicker(props: {
       : [])
   ]
 
-  const pickedBot = bots.find((bot) => bot.id === pickedBotId)
+  const pickedBot = bots.find((bot) => bot.key === pickedBotKey)
   const firstBots = bots.slice(0, LISTED_BOTS)
   const listedBots =
     pickedBot && !firstBots.includes(pickedBot) ? [pickedBot, ...firstBots] : firstBots
@@ -251,6 +269,7 @@ export function LauncherModelPicker(props: {
     <ListRow
       key={row.key}
       title={row.title}
+      value={row.value}
       leading={row.icon}
       selected={row.selected}
       onPress={row.onPress}
@@ -309,7 +328,9 @@ export function LauncherModelPicker(props: {
                   <SectionHeader title={t('newWorkspace.launcher.bots', 'Bots')} />
                   <ListGroup separatorInset={LIST_LEADING_INSET}>
                     {[
-                      ...listedBots.map((bot) => listRow({ ...botRow(bot), value: undefined })),
+                      ...listedBots.map((bot) =>
+                        listRow({ ...botRow(bot), value: botDetail(bot) || undefined })
+                      ),
                       ...(bots.length > listedBots.length
                         ? [
                             <ListRow
@@ -339,9 +360,9 @@ export function LauncherModelPicker(props: {
               {agents.map((agent) =>
                 listRow({
                   ...agentRow(agent),
-                  selected: !pickedBotId && selectedAgentId === agent.id,
+                  selected: !pickedBotKey && selectedAgentId === agent.id,
                   // Picking the one already picked keeps its model.
-                  ...(!pickedBotId && selectedAgentId === agent.id ? { onPress: goHome } : {})
+                  ...(!pickedBotKey && selectedAgentId === agent.id ? { onPress: goHome } : {})
                 })
               )}
             </ListGroup>
@@ -390,16 +411,4 @@ export function LauncherModelPicker(props: {
       </LauncherSearchSheet>
     </>
   )
-}
-
-function BotFace({
-  bot,
-  hostKey,
-  size
-}: {
-  bot: LauncherBot
-  hostKey: string | undefined
-  size: number
-}) {
-  return <MobileBotAvatar avatar={mobileBotAvatarSource(bot, hostKey)} size={size} circular />
 }

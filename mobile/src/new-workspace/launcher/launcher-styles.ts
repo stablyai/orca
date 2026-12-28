@@ -21,6 +21,8 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.sm,
     borderRadius: radii.control
   },
+  // A short project name stays whole; a long one still leaves room for the workspace.
+  whereProject: { flexShrink: 0, maxWidth: '45%' },
   whereLabelOpen: { backgroundColor: colors.translucentFill },
   whereText: {
     ...type.chatRow,
@@ -60,7 +62,8 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: spacing.xsm,
     paddingRight: spacing.md,
     borderRadius: radii.pill,
-    backgroundColor: colors.composerControl
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.separator
   },
   tags: {
     flexDirection: 'row',
@@ -111,6 +114,15 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
   // The page ignores hitSlop: each takes a full 44 pt, kept well apart so a thumb hits only one.
   mic: { flexShrink: 0, width: 44, alignItems: 'center', marginLeft: spacing.md },
   send: { flexShrink: 0, width: 44, alignItems: 'flex-end', marginLeft: spacing.md },
+  agentIconButton: {
+    flexShrink: 0,
+    width: COMPOSER_CONTROL_SIZE,
+    height: COMPOSER_CONTROL_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.pill,
+    backgroundColor: colors.composerControl
+  },
   agentButton: {
     flexShrink: 1,
     minWidth: 0,
@@ -127,12 +139,15 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
   agentDetail: { color: colors.textSecondary },
   ask: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: spacing.sm,
     paddingTop: spacing.md,
     paddingHorizontal: spacing.sm
   },
-  askCopy: { flex: 1, minWidth: 0, gap: spacing.xxs },
+  // Below this the answers drop under the question instead of breaking its words.
+  askCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 150, minWidth: 150, gap: spacing.xxs },
+  askChoices: { flexDirection: 'row', gap: spacing.sm },
   askTitle: { ...type.chatMeta, color: colors.textPrimary },
   askCommand: {
     fontFamily: typography.monoFamily,

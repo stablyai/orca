@@ -4,14 +4,13 @@ import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { launcherStylesSheet } from './launcher-styles'
-import type { LauncherBot } from './use-launcher-bots'
+import { launcherBotFullName, type LauncherBot } from './use-launcher-bots'
 
-/** The bots an `@` names, where the agent's button was: who it goes to is always picked in one place. */
+/** The bots an `@` names, beside the one it goes to until one of them is picked. */
 export function LauncherMentionedBots(props: {
   bots: readonly LauncherBot[]
-  hostKey: string | undefined
   disabled: boolean
-  onPick: (botId: string) => void
+  onPick: (botKey: string) => void
 }) {
   const styles = useThemedStyles(launcherStylesSheet)
   const t = useMobileTranslation()
@@ -20,30 +19,31 @@ export function LauncherMentionedBots(props: {
       horizontal
       data={props.bots}
       extraData={props.disabled}
-      keyExtractor={(bot) => bot.id}
+      keyExtractor={({ key }) => key}
       showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
       initialNumToRender={6}
       style={styles.mentions}
       contentContainerStyle={styles.mentionsContent}
-      renderItem={({ item: bot }) => (
+      renderItem={({ item }) => (
         <Pressable
           style={({ pressed }) => [styles.mentionTarget, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel={t('newWorkspace.launcher.messageBot', 'Message {{name}}', {
-            name: bot.name
+            name: launcherBotFullName(item)
           })}
           disabled={props.disabled}
-          onPress={() => props.onPick(bot.id)}
+          onPress={() => props.onPick(item.key)}
         >
           <View style={styles.mentionPill}>
             <MobileBotAvatar
-              avatar={mobileBotAvatarSource(bot, props.hostKey)}
+              avatar={mobileBotAvatarSource(item.bot, item.hostKey)}
               size={20}
               circular
             />
             <Text style={styles.agentText} numberOfLines={1}>
-              {bot.name}
+              {item.name}
+              {item.computer ? <Text style={styles.agentDetail}> {item.computer}</Text> : null}
             </Text>
           </View>
         </Pressable>

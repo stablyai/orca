@@ -9,6 +9,9 @@ import type { HomeBotRow } from '../bots/home-bot-rows'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { asTopLevel, everyRow, hostAgents } from '../../agents/agent-list-rows'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
+import { BOTS_IN_LAUNCHER_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import { connectionHostStatus } from '../../query/host-status-query'
+import { useRpcClientContext } from '../../transport/connection/client-context'
 import { createHomeSearch, EMPTY_RESULTS, type HomeSearchWorkspace } from './home-search-model'
 import { MobileHomeFeedSearchResults } from './MobileHomeFeedSearchResults'
 import { HomeFeedStartSheet } from './HomeFeedStartSheet'
@@ -31,6 +34,7 @@ export type FeedSearchProps = {
 export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
   const t = useMobileTranslation()
   const openMobileSession = useOpenMobileSession()
+  const clients = useRpcClientContext()
   const { data, onBarHeightChange, barHeight, onOpenBot } = props
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -44,6 +48,15 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
   if (startOpen && !hasBots) {
     setStartOpen(false)
   }
+  const formsLackBots = () =>
+    clients
+      .getAllClients()
+      .some(
+        ({ client }) =>
+          connectionHostStatus(client)?.status.capabilities?.includes(
+            BOTS_IN_LAUNCHER_RUNTIME_CAPABILITY
+          ) === false
+      )
   const [debouncedQuery, setDebouncedQuery] = useState('')
   useEffect(() => {
     if (!query.trim()) {
@@ -144,12 +157,19 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       hasSearch={open}
       onClear={done}
       primary={
-        // + opens the launcher, as on every tab; holding it lists the bots on every computer.
+        // + opens the launcher, as on every tab; holding it lists the bots on every computer, and so does
+        // a tap while some computer's form is too old to offer its bots.
         hasBots || props.onNewWorkspace
           ? {
               icon: Plus,
               accessibilityLabel: t('home.bottomBar.new', 'New'),
-              onPress: props.onNewWorkspace ?? (() => setStartOpen(true)),
+              onPress: () => {
+                if (props.onNewWorkspace && !(hasBots && formsLackBots())) {
+                  props.onNewWorkspace()
+                } else {
+                  setStartOpen(true)
+                }
+              },
               ...(hasBots
                 ? {
                     onLongPress: () => setStartOpen(true),

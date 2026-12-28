@@ -1,3 +1,4 @@
+import type { RefObject } from 'react'
 import { Keyboard } from 'react-native'
 import type { AddProjectFlow } from '../../project-admission/use-add-project-flow'
 import {
@@ -47,6 +48,9 @@ export function launcherNavigation(args: {
   }
 }
 
+/** What Back closes inside the agent sheet; null on its first page. */
+export type LauncherPickerBack = RefObject<(() => void) | null>
+
 /** Back closes one thing at a time: what is being said, then a menu, then a sheet, then the launcher. */
 export function closeLauncherTop(args: {
   navigation: Pick<
@@ -57,6 +61,7 @@ export function closeLauncherTop(args: {
   /** Null while no menu is open. */
   closeMenu: (() => void) | null
   dictation: { busy: boolean; stop: () => void }
+  agentBack: LauncherPickerBack
   closeSource: () => void
   closeSetupTrust: () => void
   /** Null while a task is being sent. */
@@ -72,6 +77,8 @@ export function closeLauncherTop(args: {
     args.closeForm?.()
   } else if (view === 'source') {
     args.closeSource()
+  } else if (view === 'agent' && args.agentBack.current) {
+    args.agentBack.current()
   } else if (view === 'trust') {
     args.closeSetupTrust()
   } else if (isAddProjectView(view) && addFlow.page) {

@@ -1,17 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import { isTuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
 import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { LauncherPlace } from './launcher-places'
 import { startLauncherThread, type StartedThread } from './start-launcher-thread'
 import { startLauncherBotChat, type LauncherBot } from './use-launcher-bots'
+
+const serverOf = (host: ExecutionHostId) => (host === LOCAL_EXECUTION_HOST_ID ? undefined : host)
 
 /** Starts what doesn't make a workspace: a thread in one that is there, or a chat with a bot. */
 export function useLauncherThreadStart(args: {
   /** The project's own computer. */
   client: RpcClient | null
-  /** The paired computer, whose bots are offered. */
   desktopClient: RpcClient | null
   hostId: string | undefined
   repoServer: ExecutionHostId | undefined
@@ -47,7 +52,14 @@ export function useLauncherThreadStart(args: {
     try {
       const result = bot
         ? desktopClient && hostId
-          ? await startLauncherBotChat({ client: desktopClient, hostId, bot, text: prompt })
+          ? await startLauncherBotChat({
+              client: serverOf(bot.executionHost)
+                ? scopeRpcClientToExecutionHost(desktopClient, bot.executionHost)
+                : desktopClient,
+              hostId,
+              bot: bot.bot,
+              text: prompt
+            })
           : null
         : place && client
           ? await startLauncherThread({
@@ -78,7 +90,7 @@ export function useLauncherThreadStart(args: {
       // Closed meanwhile: it runs on, and the user stays where they went.
       if (!closed.current) {
         triggerSuccess()
-        args.onStarted(result.thread, bot ? undefined : args.repoServer)
+        args.onStarted(result.thread, bot ? serverOf(bot.executionHost) : args.repoServer)
       }
     } finally {
       inFlight.current = false

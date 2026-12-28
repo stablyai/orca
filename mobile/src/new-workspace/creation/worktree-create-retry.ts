@@ -51,7 +51,8 @@ export type WorktreeCreateResult =
       structuredTabId?: string
       warning?: string
       setupTrustMismatch?: SetupTrustMismatch
-      promptNotSent?: true
+      /** What the agent started without, as it was sent. */
+      promptNotSent?: string
     }
   /** `replayed`: the refusal answered a resend after a lost reply; `outcomeUnknown`: host could not confirm the prior attempt. */
   | { error: string; replayed?: true; outcomeUnknown?: true }
@@ -163,7 +164,9 @@ export async function createWorktreeWithNameRetry(
           ...(created.structuredTabId ? { structuredTabId: created.structuredTabId } : {}),
           ...(created.warning ? { warning: created.warning } : {}),
           ...(created.setupTrustMismatch ? { setupTrustMismatch: created.setupTrustMismatch } : {}),
-          ...(created.promptNotSent ? { promptNotSent: true as const } : {})
+          ...(created.promptNotSent && args.agentLaunch?.prompt
+            ? { promptNotSent: args.agentLaunch.prompt.text }
+            : {})
         }
       }
       lastError = translate('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace')
