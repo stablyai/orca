@@ -9,7 +9,7 @@ const asked: {
   repoId: string
   answer: (setup: string) => Promise<void>
   fail: () => Promise<void>
-  unreadable: () => Promise<void>
+  noHooks: () => Promise<void>
 }[] = []
 
 vi.mock('@/runtime/repo-hooks/runtime-hooks-client', () => ({
@@ -18,9 +18,9 @@ vi.mock('@/runtime/repo-hooks/runtime-hooks-client', () => ({
       asked.push({
         repoId,
         fail: () => act(async () => reject(new Error('offline'))),
-        unreadable: () =>
+        noHooks: () =>
           act(async () =>
-            resolve({ status: 'ok', hasHooks: true, hooks: null, mayNeedUpdate: false })
+            resolve({ status: 'ok', hasHooks: false, hooks: null, mayNeedUpdate: false })
           ),
         answer: (setup) =>
           act(async () =>
@@ -35,13 +35,18 @@ vi.mock('@/runtime/repo-hooks/runtime-hooks-client', () => ({
     })
 }))
 
-const repos = ['a', 'b'].map((id): Repo => ({
+const repos = ['a', 'b', 'own'].map((id): Repo => ({
   id,
   path: `/${id}`,
   displayName: id,
   badgeColor: '#000',
   addedAt: 0,
-  hookSettings: { mode: 'auto', setupRunPolicy: 'ask', scripts: { setup: '', archive: '' } }
+  hookSettings: {
+    mode: 'auto',
+    setupRunPolicy: 'ask',
+    commandSourcePolicy: 'run-both',
+    scripts: { setup: id === 'own' ? 'own setup' : '', archive: '' }
+  }
 }))
 
 function openSetup() {
@@ -106,8 +111,8 @@ it('does not let an older check replace the answer of a later one', async () => 
   expect(result.current.decision).toBe('run')
 })
 
-it.each(['fail', 'unreadable'] as const)(
-  'asks again after a check without an answer (%s) once another project answered',
+it.each(['fail', 'noHooks'] as const)(
+  'asks again after a check without hooks (%s) once another project answered',
   async (outcome) => {
     const { result, rerender } = openSetup()
     void result.current.recheck(() => false)
@@ -120,3 +125,19 @@ it.each(['fail', 'unreadable'] as const)(
     expect(result.current.needsRecheck).toBe(true)
   }
 )
+
+it('keeps the choice for a script from the settings, but not for another script Create finds', async () => {
+  const { result, rerender } = openSetup()
+  void result.current.recheck(() => false)
+  rerender({ repoId: 'own' })
+  await asked[2]!.noHooks()
+  act(() => result.current.setDecision('run'))
+
+  await asked[1]!.answer('setup a')
+
+  expect(result.current.decision).toBe('run')
+  expect(result.current.needsRecheck).toBe(true)
+  const recheck = result.current.recheck(() => false)
+  await asked[3]!.answer('shared setup')
+  expect(await recheck).toEqual({ resolvedSetupDecision: null, needsChoice: true })
+})

@@ -36,15 +36,6 @@ export async function readWorkspaceSetupInspection(
   }
 }
 
-/** The host answered, but could not say what the setup is: also for a file that exists and cannot be read. */
-export function isSetupReadFailed(result: HookCheckResult): boolean {
-  return (
-    result.status === 'error' ||
-    result.unavailable !== undefined ||
-    (result.hasHooks && !result.hooks)
-  )
-}
-
 /** Preserve the composer's background refusal and submit-time hook-free error fallback. */
 export function getComposerSetupInspectionCommit(
   outcome: SetupReadOutcome,
@@ -98,7 +89,7 @@ export async function inspectRequiredWorkspaceSetup(
       return { kind: 'unavailable' }
     }
     const result = outcome.value
-    if (isSetupReadFailed(result)) {
+    if (result.status === 'error' || result.unavailable || (result.hasHooks && !result.hooks)) {
       return { kind: 'unavailable' }
     }
     yamlHooks = result.hooks ?? null

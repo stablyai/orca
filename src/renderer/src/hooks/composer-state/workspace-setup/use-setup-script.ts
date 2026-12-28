@@ -11,7 +11,6 @@ import type { FolderSetupSupport } from '@/lib/workspace/creation/setup/folder-s
 import {
   deriveWorkspaceSetupState,
   getComposerSetupInspectionCommit,
-  isSetupReadFailed,
   readWorkspaceSetupInspection
 } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
@@ -22,20 +21,18 @@ type PendingCheck = { key: string; askedAt: number; promise: Promise<HookCheckRe
 type SetupAnswer = {
   repoKey: string
   hooks: OrcaHooks | null
-  /** The host gave no answer; an older check that did answer still counts. */
-  failed: boolean
   askedAt: number
   /** The stay on the repo that asked. */
   visit: object
 }
 
-/** Newest first. Of one repo only the answer asked for last is kept. */
+/** Newest first. Of one repo the answer asked for last is kept, unless it found no hooks. */
 function addSetupAnswer(
   answers: readonly SetupAnswer[],
   next: SetupAnswer
 ): readonly SetupAnswer[] {
   const known = answers.find((answer) => answer.repoKey === next.repoKey)
-  const kept = known && !known.failed && known.askedAt > next.askedAt ? known : next
+  const kept = known?.hooks && known.askedAt > next.askedAt ? known : next
   return [kept, ...answers.filter((answer) => answer !== known)]
 }
 
@@ -77,14 +74,15 @@ export function useSetupScript({
   if (visit.repoKey !== repoKey) {
     setVisit({ repoKey })
   }
-  // A failed check, or an answer from an earlier visit, no longer counts once another repo's answer followed it.
+  // An answer from an earlier visit no longer counts once another repo's answer followed it.
   const answer = answers.find(
     (candidate, index) =>
-      candidate.repoKey === repoKey &&
-      (index === 0 || (candidate.visit === visit && !candidate.failed))
+      candidate.repoKey === repoKey && (index === 0 || candidate.visit === visit)
   )
   const isChecked = answer !== undefined
   const hooks = answer?.hooks ?? null
+  // "No hooks" can also be a failed read, so behind another repo's answer Create asks again.
+  const isSettled = isChecked && (hooks !== null || answer === answers[0])
   const isCheckPending = repoKey !== null && !isChecked
 
   const setupConfig = useMemo(
@@ -142,8 +140,7 @@ export function useSetupScript({
       const outcome = await readWorkspaceSetupInspection(() => promise, isCancelled)
       const commit = getComposerSetupInspectionCommit(outcome, phase)
       if (commit) {
-        const failed = outcome.status !== 'completed' || isSetupReadFailed(outcome.value)
-        const next = { repoKey, hooks: commit.hooks, failed, askedAt, visit }
+        const next = { repoKey, hooks: commit.hooks, askedAt, visit }
         setAnswers((current) => addSetupAnswer(current, next))
       }
       return commit
@@ -182,7 +179,7 @@ export function useSetupScript({
   const needsChoice = requiresExplicitSetupChoice && !decision
   // Create re-asks the host so a pending or stale answer can't drop an ask-policy prompt.
   const needsRecheck =
-    repoKey !== null && (support !== 'supported' || (setupPolicy === 'ask' && !isChecked))
+    repoKey !== null && (support !== 'supported' || (setupPolicy === 'ask' && !isSettled))
 
   /** Asks the host again and returns what Create sends; null when cancelled. */
   const recheck = useCallback(
@@ -191,17 +188,16 @@ export function useSetupScript({
       if (!commit) {
         return null
       }
-      const setup = deriveWorkspaceSetupState(
-        selectedRepo,
-        getSetupConfig(selectedRepo, commit.hooks),
-        decision
-      )
+      const checkedConfig = getSetupConfig(selectedRepo, commit.hooks)
+      // A choice made for one script must not decide about another.
+      const choice = checkedConfig?.command === setupConfig?.command ? decision : keptDecision
+      const setup = deriveWorkspaceSetupState(selectedRepo, checkedConfig, choice)
       return {
         resolvedSetupDecision: setup.resolvedSetupDecision,
-        needsChoice: setup.requiresExplicitSetupChoice && !decision
+        needsChoice: setup.requiresExplicitSetupChoice && !choice
       }
     },
-    [ask, decision, selectedRepo]
+    [ask, decision, keptDecision, selectedRepo, setupConfig]
   )
 
   return {
