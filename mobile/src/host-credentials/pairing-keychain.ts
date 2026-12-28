@@ -234,7 +234,7 @@ export async function readPairingKeychainItem(
       key,
       value,
       revisionBeforeRead,
-      enqueue: enqueueKeychainMutation,
+      enqueue: (operation) => enqueueKeychainMutation(key, operation),
       writeMigrated: () =>
         SecureStore.setItemAsync(key, value, optionsForGeneration(generation, 'after-first-unlock'))
     })
