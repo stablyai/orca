@@ -126,7 +126,9 @@ export function createSharedOrcaRuntime(
     runtime.markHeadlessServer()
   }
   if (options.ptyHost?.awaitLocalPtyProviderStartup) {
-    runtime.setLocalPtyProviderStartupAwaiter(options.ptyHost.awaitLocalPtyProviderStartup)
+    runtime.parts.ptyHost.setLocalPtyProviderStartupAwaiter(
+      options.ptyHost.awaitLocalPtyProviderStartup
+    )
   }
   if (options.ptyHost?.areFreshLocalPtysPersistent) {
     setFreshLocalPtysPersistentCheck(runtime, options.ptyHost.areFreshLocalPtysPersistent)
