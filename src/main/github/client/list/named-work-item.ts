@@ -19,6 +19,12 @@ function namedNumber(query: ParsedTaskQuery, ownerRepo: OwnerRepo): number | nul
   return link && !sameOwnerRepo(link.slug, ownerRepo) ? null : parseGitHubIssueOrPRNumber(text)
 }
 
+function matchesTypedState(state: MainWorkItem['state'], typed: ParsedTaskQuery['state']): boolean {
+  return (
+    typed === null || typed === 'all' || typed === state || (typed === 'open' && state === 'draft')
+  )
+}
+
 /** Adds the named item to a search's first page: newest-first order buries it under its mentions. */
 export async function withNamedWorkItem(
   kind: 'issue' | 'pr',
@@ -40,7 +46,7 @@ export async function withNamedWorkItem(
   // A failed lookup is usually a number nobody used yet; an outage fails the list too.
   const lookup = (runRest ? runRest(read) : read()).catch(() => null)
   const [rows, item] = await Promise.all([listed, lookup])
-  return item
+  return item && matchesTypedState(item.state, args.query.state)
     ? [{ ...item, namedBySearch: true }, ...rows.filter((row) => row.number !== number)]
     : rows
 }

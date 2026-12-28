@@ -69,7 +69,8 @@ export function scopeGitHubTaskSearch(query: string, kind: GitHubTaskKind): stri
       ? withTaskScope(trimmed, kind === 'prs' ? 'pr' : 'issue')
       : trimmed
   }
-  const scope = parsed.scope === 'all' ? parseGitHubIssueOrPRLink(trimmed)?.type : parsed.scope
+  const scope =
+    parsed.scope === 'all' ? parseGitHubIssueOrPRLink(parsed.freeText)?.type : parsed.scope
   const inferredKind = scope === 'pr' ? 'prs' : scope === 'issue' ? 'issues' : kind
   return `${inferredKind === 'prs' ? 'is:pr' : 'is:issue'} ${trimmed}`
 }

@@ -203,7 +203,7 @@ export async function listQueriedWorkItems(
       )
       successfulRequestCount += 1
       if (query.state === 'closed') {
-        return hydrated.filter((item) => item.namedBySearch || item.state !== 'merged')
+        return hydrated.filter((item) => item.state !== 'merged')
       }
       return hydrated
     } catch (err) {

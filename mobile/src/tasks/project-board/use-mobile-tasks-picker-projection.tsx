@@ -198,9 +198,9 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     }
     // A named item's age says nothing about how far the pages have reached.
     const named = githubItems.filter((item) => item.source.namedBySearch)
-    const unnamed = (rows: typeof githubItems) => rows.filter((item) => !item.source.namedBySearch)
-    const github = orderGitHubTasks(unnamed(githubItems), {
-      lastPage: unnamed(githubPages.at(-1) ?? []),
+    const unnamed = githubItems.filter((item) => !item.source.namedBySearch)
+    const github = orderGitHubTasks(unnamed, {
+      lastPage: githubPages.at(-1) ?? [],
       perRepoLimit: githubPerRepoLimit,
       more: githubHasMorePages
     })
