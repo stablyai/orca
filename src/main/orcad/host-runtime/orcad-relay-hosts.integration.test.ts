@@ -26,6 +26,8 @@ import {
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { createPairedServerRelayHosts } from '../../runtime/environments/mobile-relay/paired-server-relay-hosts'
 import { createOrcadRelayHosts } from './orcad-relay-hosts'
+import { WslHostPhoneGate } from '../../wsl/host-lifecycle/wsl-host-phone-reach'
+import { setWslHostPhoneGate } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { syncDelegatedPhoneGrants } from '../../runtime/mobile-desktop-relay/delegated-phone-grants'
 import { DELEGATED_MOBILE_DEVICE_SYNC_METHOD } from '#shared/remote-runtime/pairing/delegated-mobile-device-contract'
 
@@ -143,6 +145,18 @@ describe('a headless hub relays its phones to the servers it saved', () => {
     expect((await hosts.list()).environments.map((environment) => environment.id)).toEqual([
       environmentId
     ])
+    expect(await hosts.resolve('wsl:ubuntu')).toBeNull()
+    // Not even where the shared lookup would let a phone reach it.
+    cleanups.push(() => setWslHostPhoneGate(null))
+    setWslHostPhoneGate(
+      new WslHostPhoneGate({
+        statuses: () => [{ environmentId: 'wsl:ubuntu', state: 'ready' }],
+        records: () => [{ environmentId: 'wsl:ubuntu', distro: 'Ubuntu' }],
+        connector: { get: () => undefined, reachability: async () => 'unreachable' },
+        isEnabled: () => true,
+        hasServerFiles: () => true
+      })
+    )
     expect(await hosts.resolve('wsl:ubuntu')).toBeNull()
   })
 
