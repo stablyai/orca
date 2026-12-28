@@ -132,13 +132,19 @@ export function PickerListDrawer<T extends PickerListItem>({
         data={entries}
         extraData={colorScheme}
         keyExtractor={(entry) => entry.key}
-        style={styles.listDefault}
+        style={[styles.listDefault, !sections && styles.listCard]}
         contentContainerStyle={entries.length === 0 ? styles.emptyContent : undefined}
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
         renderItem={({ item: entry }) => {
           if (entry.kind === 'header') {
-            return <SectionHeader title={entry.title} first={entry.first} />
+            return (
+              <SectionHeader
+                title={entry.title}
+                accessibilityLabel={entry.title}
+                first={entry.first}
+              />
+            )
           }
           return (
             <View
@@ -190,6 +196,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexGrow: 0,
     flexShrink: 1,
     minHeight: 0
+  },
+  listCard: {
+    backgroundColor: colors.sheetGroup,
+    borderRadius: radii.surface,
+    overflow: 'hidden'
   },
   rowCard: {
     backgroundColor: colors.sheetGroup,

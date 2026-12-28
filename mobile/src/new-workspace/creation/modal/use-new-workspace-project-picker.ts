@@ -51,10 +51,10 @@ export function useNewWorkspaceProjectPicker(args: {
 
   const orderedProjectPickerItems = useMemo(
     () =>
-      longListActive
+      longListActive && isLongList
         ? orderNewWorkspaceProjectsByIds(baseProjectPickerItems, recentProjectIds)
         : baseProjectPickerItems,
-    [baseProjectPickerItems, longListActive, recentProjectIds]
+    [baseProjectPickerItems, isLongList, longListActive, recentProjectIds]
   )
   return { orderedProjectPickerItems, recentProjectIds }
 }
