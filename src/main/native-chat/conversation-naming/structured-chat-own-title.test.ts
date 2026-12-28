@@ -44,6 +44,7 @@ function chat(
     provider: 'claude',
     location: { workspaceId: 'w', executionHostId: 'local', wslDistro: null },
     conversationName: FIRST_MESSAGE_NAME,
+    createdAt: Date.parse('2026-12-28T00:00:00Z'),
     updatedAt: 1,
     ...saved
   } as AgentSessionRecord
@@ -91,6 +92,15 @@ it("takes Claude's own title once, in place of the first message", async () => {
 
   await named.endTurn()
   expect(named.transcriptReads()).toBe(1)
+})
+
+it('keeps the first-message name of a chat created before Claude titles shipped', async () => {
+  const session = await writtenTitle()
+  const named = chat(() => readClaudeOwnTitle(session), {
+    createdAt: Date.parse('2026-12-24T00:00:00Z')
+  })
+  await named.endTurn()
+  expect(named.name()).toBe(FIRST_MESSAGE_NAME)
 })
 
 it.each<[string, Partial<AgentSessionRecord>, Parameters<typeof chat>[2]]>([
