@@ -112,10 +112,6 @@ export function getReplaceablePreviewFileId(
   worktreeId: string,
   targetGroupId: string | undefined
 ): string | null {
-  // Why: callers resolve intent first, but this helper is shared by five open paths — keep it correct for a caller that doesn't.
-  if (!areEditorPreviewTabsEnabled(state)) {
-    return null
-  }
   // Main may answer with another window's tab and keep the preview; if not, its frame drops the record.
   if (
     isShownInAnotherWindow(
@@ -125,6 +121,19 @@ export function getReplaceablePreviewFileId(
   ) {
     return null
   }
+  return findReplaceablePreviewFile(state, worktreeId, targetGroupId)?.id ?? null
+}
+
+/** The preview main replaces for a new one, also while another window shows some of the workspace. */
+export function findReplaceablePreviewFile(
+  state: AppState,
+  worktreeId: string,
+  targetGroupId: string | undefined
+): OpenFile | undefined {
+  // Why: callers resolve intent first, but this helper is shared by five open paths — keep it correct for a caller that doesn't.
+  if (!areEditorPreviewTabsEnabled(state)) {
+    return undefined
+  }
   const previewTab = replaceablePreviewTab(
     state,
     state.unifiedTabsByWorktree?.[worktreeId] ?? [],
@@ -132,8 +141,8 @@ export function getReplaceablePreviewFileId(
     (tab) => isEditorTabContentType(tab.contentType)
   )
   return previewTab && !editorContentIsReferenced(state, previewTab.entityId, previewTab.id)
-    ? (state.openFiles.find((file) => file.id === previewTab.entityId)?.id ?? null)
-    : null
+    ? state.openFiles.find((file) => file.id === previewTab.entityId)
+    : undefined
 }
 
 export function removeEditorStateForReplacedPreview(

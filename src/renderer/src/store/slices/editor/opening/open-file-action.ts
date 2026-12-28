@@ -120,6 +120,9 @@ export function createOpenFileAction(
         onShown?.(null)
         return
       }
+      if (scratch.recordPreviewMainReplaced) {
+        set(scratch.recordPreviewMainReplaced)
+      }
       if (options?.focusEditor) {
         set({
           pendingEditorFocusRequest: {
