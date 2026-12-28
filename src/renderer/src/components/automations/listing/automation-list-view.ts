@@ -1,6 +1,6 @@
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { automationPausedBot } from '../../../../../shared/automations/automation-paused-bot'
-import type { Bot } from '../../../../../shared/bot-types'
+import { automationPausedBot } from '#shared/automations/automation-paused-bot'
+import type { Bot } from '#shared/bot-types'
 import { hostStableKey } from '../../../../../shared/automations/ownership/automation-owner-key'
 import type { AutomationListRow } from './automation-list-row-identity'
 import { runsOnChatAgent } from '../authoring/automation-bot-runs-in-chat'
