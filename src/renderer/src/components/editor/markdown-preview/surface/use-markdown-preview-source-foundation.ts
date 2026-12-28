@@ -73,7 +73,6 @@ export function useMarkdownPreviewSourceFoundation({
   const activateMarkdownLink = appStoreActions.activateMarkdownLink
   const openMarkdownPreview = appStoreActions.openMarkdownPreview
   const setMarkdownViewMode = appStoreActions.setMarkdownViewMode
-  const frontmatterVisibleByFile = useAppStoreKey('markdownFrontmatterVisible')
   const addDiffComment = appStoreActions.addDiffComment
   const deleteDiffComment = appStoreActions.deleteDiffComment
   const updateDiffComment = appStoreActions.updateDiffComment
@@ -242,7 +241,6 @@ export function useMarkdownPreviewSourceFoundation({
     activateMarkdownLink,
     openMarkdownPreview,
     setMarkdownViewMode,
-    frontmatterVisibleByFile,
     addDiffComment,
     deleteDiffComment,
     updateDiffComment,

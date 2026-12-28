@@ -11,6 +11,7 @@ import { getEndOfLineSearchEntry } from './EditorEndOfLineSetting'
 import { getEditorKeybindingsSearchEntry } from './EditorKeybindingsSetting'
 import { getJsonSchemasSearchEntry } from './EditorJsonSchemasSetting'
 import { getDiffEncodingSearchEntries } from './DiffFileEncodingSettings'
+import { getMarkdownFrontmatterSearchEntry } from './MarkdownFrontmatterSetting'
 
 export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   generalSetting(GENERAL_SETTING_ANCHORS.formatOnSave, getFormatOnSaveSearchEntry()),
@@ -159,6 +160,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ['auto.components.editor.IpynbViewer.3e4cbf15ea', 'Raw']
     ])
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.markdownFrontmatter, getMarkdownFrontmatterSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.spellcheck, {
     title: translate(
       'auto.components.settings.general.search.8ad175042b',

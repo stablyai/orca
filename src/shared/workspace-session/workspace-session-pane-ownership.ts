@@ -1,7 +1,8 @@
 /** Share persisted-pane/editor ownership across source export, destination validation and profile transfer. */
 import type { SleepingAgentSessionRecord } from '../agent-session/lifecycle/agent-session-resume'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
 import type { TerminalPaneLayoutNode } from '../workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from './workspace-session-state-types'
+import type { PersistedOpenFile, WorkspaceSessionState } from './workspace-session-state-types'
 
 // Split at the last colon like destination validation; prefix matching would accept keys it rejects.
 export function paneBelongsToTabs(paneKey: string, tabIds: ReadonlySet<string>): boolean {
@@ -37,6 +38,61 @@ export function terminalLayoutContainsLeaf(
     ? node.leafId === leafId
     : terminalLayoutContainsLeaf(node.first, leafId) ||
         terminalLayoutContainsLeaf(node.second, leafId)
+}
+
+/** A tab may sit in a different workspace. Match its ID against saved files, not just its container. */
+export function savedBareEditorFiles(
+  session: Pick<
+    WorkspaceSessionState,
+    'openFilesByWorktree' | 'unifiedTabs' | 'activeFileIdByWorktree'
+  >,
+  overrides?: Readonly<Record<string, boolean>>
+): ReadonlyMap<string, PersistedOpenFile> {
+  const paths = new Map<string, PersistedOpenFile>()
+  for (const [key, files] of Object.entries(session.openFilesByWorktree ?? {})) {
+    const tabIds = new Set(
+      session.unifiedTabs?.[key]
+        ?.filter((tab) => tab.contentType === 'editor')
+        .map((tab) => tab.entityId)
+    )
+    const active = session.activeFileIdByWorktree?.[key]
+    for (const file of files) {
+      const { filePath, worktreeId, runtimeEnvironmentId } = file
+      if (overrides && !Object.hasOwn(overrides, filePath)) {
+        continue
+      }
+      const owned = ownedEditorFileId(filePath, worktreeId, runtimeEnvironmentId)
+      if (tabIds.has(owned) || (active === owned && !tabIds.has(filePath))) {
+        continue
+      }
+      if (
+        tabIds.has(filePath) ||
+        active === filePath ||
+        (worktreeId !== FLOATING_TERMINAL_WORKTREE_ID &&
+          !runtimeEnvironmentId?.trim() &&
+          !paths.has(filePath))
+      ) {
+        paths.set(filePath, file)
+      }
+    }
+  }
+  return paths
+}
+
+type SavedFrontmatterOverride = { visible: boolean; worktreeId?: string }
+
+export function savedFrontmatterOverrides(
+  session: WorkspaceSessionState
+): ReadonlyMap<string, SavedFrontmatterOverride> {
+  const overrides = new Map<string, SavedFrontmatterOverride>()
+  const saved = session.markdownFrontmatterVisible
+  let paths: ReadonlyMap<string, PersistedOpenFile> | undefined
+  for (const [id, visible] of Object.entries(saved ?? {})) {
+    const owned = parseOwnedEditorFileId(id)
+    const file = owned ?? (paths ??= savedBareEditorFiles(session, saved)).get(id)
+    overrides.set(id, { visible, worktreeId: file?.worktreeId })
+  }
+  return overrides
 }
 
 export function ownedEditorFileId(

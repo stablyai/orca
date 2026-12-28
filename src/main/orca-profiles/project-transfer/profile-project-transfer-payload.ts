@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { savedBareEditorFiles } from '#shared/workspace-session/workspace-session-pane-ownership'
 import {
   getRepoExecutionHostId,
   type ExecutionHostId
@@ -240,16 +241,29 @@ export function applyPayloadToTarget(
     },
     sshTargets: mergeSshTargets(targetState.sshTargets, payload.sshTargets)
   }
+  // A local and an SSH partition share the same editor IDs when opened together.
+  const sessions = [
+    targetState.workspaceSession,
+    ...Object.values(targetState.workspaceSessionsByHostId ?? {})
+  ]
+  const occupied =
+    payload.workspaceSession || payload.workspaceSessionsByHostId
+      ? new Set(
+          sessions.flatMap((session) => (session ? [...savedBareEditorFiles(session).keys()] : []))
+        )
+      : undefined
   if (payload.workspaceSession) {
     next.workspaceSession = mergeWorkspaceSessions(
       targetState.workspaceSession,
-      payload.workspaceSession
+      payload.workspaceSession,
+      occupied
     )
   }
   if (payload.workspaceSessionsByHostId) {
     next.workspaceSessionsByHostId = mergeHostWorkspaceSessions(
       targetState.workspaceSessionsByHostId,
-      payload.workspaceSessionsByHostId
+      payload.workspaceSessionsByHostId,
+      occupied
     )
   }
   return rebuildRepoBackedProjectState(next)

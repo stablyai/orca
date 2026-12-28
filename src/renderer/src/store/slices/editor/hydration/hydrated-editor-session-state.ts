@@ -87,11 +87,7 @@ export function buildHydratedEditorSessionState(
     restored,
     placedTabFileIdsByWorkspace
   )
-  const hydratedFrontmatter = resolveHydratedEditorFrontmatter(
-    session.markdownFrontmatterVisible ?? {},
-    restored.fileIds,
-    restored.fileIdMigrationsByWorktree
-  )
+  const hydratedFrontmatter = resolveHydratedEditorFrontmatter(session, restored, keptFileIds)
   const keptOnly = <T>(record: Record<string, T>): Record<string, T> =>
     Object.fromEntries(Object.entries(record).filter(([id]) => keptFileIds.has(id)))
 

@@ -6,6 +6,7 @@ import {
   clampCombinedDiffFileTreeWidth,
   COMBINED_DIFF_FILE_TREE_DEFAULT_WIDTH
 } from '../../../../../../shared/source-control/diff/combined-diff-file-tree-width'
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export type EditorViewState = {
@@ -69,18 +70,11 @@ export function createEditorViewState(set: AppStoreSet, get: AppStoreGet): Edito
       }),
     markdownFrontmatterVisible: {},
     setMarkdownFrontmatterVisible: (fileId, visible) =>
-      set((s) => {
-        // Why: don't persist the default value; delete instead so the map carries only overrides and hydration round-trips cleanly.
-        if (visible) {
-          if (!(fileId in s.markdownFrontmatterVisible)) {
-            return s
-          }
-          const next = { ...s.markdownFrontmatterVisible }
-          delete next[fileId]
-          return { markdownFrontmatterVisible: next }
-        }
-        return { markdownFrontmatterVisible: { ...s.markdownFrontmatterVisible, [fileId]: false } }
-      }),
+      set((s) => ({
+        markdownFrontmatterVisible: replaceRecordEntries(s.markdownFrontmatterVisible, [
+          [fileId, visible]
+        ])
+      })),
     markdownTableOfContentsVisible: {},
     setMarkdownTableOfContentsVisible: (fileId, visible) =>
       set((s) => {

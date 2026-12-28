@@ -9,6 +9,7 @@ import {
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { getMarkdownDocumentIndex } from '../../markdown/documents/markdown-doc-links'
 import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
+import { useMarkdownFrontmatterVisible } from '../../markdown/render-mode/use-markdown-frontmatter-visible'
 import { previewHasAnnotationBlockKey } from '../review/markdown-preview-annotation-shortcut'
 import { selectMarkdownTableOfContents } from '../../markdown/navigation/markdown-toc-visibility-gate'
 import { buildMarkdownPreviewTableOfContents } from '../../markdown/navigation/markdown-preview-table-of-contents'
@@ -46,14 +47,7 @@ export function useMarkdownPreviewFoundation({
     sourceRuntimeEnvironmentId,
     prewarmImages: !largePreview
   })
-  const {
-    rootRef,
-    renderedContent,
-    frontmatterVisibleByFile,
-    sourceWorktree,
-    sourceRelativePath,
-    markdownComments
-  } = source
+  const { rootRef, renderedContent, sourceWorktree, sourceRelativePath, markdownComments } = source
 
   const tableOfContentsItems = useMemo(
     () =>
@@ -68,10 +62,7 @@ export function useMarkdownPreviewFoundation({
     () => getMarkdownDocumentIndex(markdownDocuments),
     [markdownDocuments]
   )
-  const toggleableSourceFileId: string | null = sourceFileId ?? null
-  const frontmatterVisible = toggleableSourceFileId
-    ? (frontmatterVisibleByFile[toggleableSourceFileId] ?? true)
-    : true
+  const frontmatterVisible = useMarkdownFrontmatterVisible(sourceFileId)
   const [activeAnnotationBlockKey, setActiveAnnotationBlockKey] = useState<string | null>(null)
   const activeAnnotationBlockKeyRef = useRef(activeAnnotationBlockKey)
   // Text selected in the block when its composer opened; the note and composer quote it instead of the whole block.

@@ -1,5 +1,8 @@
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { ownedEditorFileId } from '../../../shared/workspace-session/workspace-session-pane-ownership'
+import {
+  ownedEditorFileId,
+  savedFrontmatterOverrides
+} from '#shared/workspace-session/workspace-session-pane-ownership'
 
 type OwnerProjection = {
   mapOwnerKey: (ownerKey: string) => string | null
@@ -7,20 +10,19 @@ type OwnerProjection = {
 }
 
 export function mapMarkdownFrontmatterVisible(
-  visibleByFileId: Record<string, boolean> | undefined,
-  filesByOwner: WorkspaceSessionState['openFilesByWorktree'] | undefined,
+  source: WorkspaceSessionState,
   projection: OwnerProjection
 ): Record<string, boolean> {
   const next: Record<string, boolean> = {}
-  const sourceToDestination = buildMarkdownFrontmatterIdMap(filesByOwner, projection)
-  for (const [sourceFileId, visible] of Object.entries(visibleByFileId ?? {})) {
-    if (visible) {
-      // Visible is the hydration default; carry only hidden overrides.
-      continue
-    }
+  const overrides = savedFrontmatterOverrides(source)
+  if (overrides.size === 0) {
+    return next
+  }
+  const sourceToDestination = buildMarkdownFrontmatterIdMap(source.openFilesByWorktree, projection)
+  for (const [sourceFileId, { visible, worktreeId }] of overrides) {
     const destinationId = sourceToDestination.get(sourceFileId)
-    if (destinationId) {
-      next[destinationId] = false
+    if (destinationId && (!worktreeId || projection.mapOwnerKey(worktreeId))) {
+      next[destinationId] = visible
     }
   }
   return next
@@ -36,19 +38,14 @@ export function buildMarkdownFrontmatterIdMap(
     if (!projection.mapOwnerKey(sourceOwnerKey)) {
       continue
     }
-    const destinationWorktreeId = projection.mapWorktreeId(sourceOwnerKey)
-    const sourceWorktreeIds = [sourceOwnerKey]
-    const separator = sourceOwnerKey.indexOf('|')
-    if (separator > 0) {
-      sourceWorktreeIds.push(sourceOwnerKey.slice(separator + 1))
-    }
     for (const file of files) {
       const destinationId = ownedEditorFileId(
         file.filePath,
-        destinationWorktreeId,
+        projection.mapWorktreeId(file.worktreeId),
         file.runtimeEnvironmentId
       )
-      for (const sourceWorktreeId of sourceWorktreeIds) {
+      // The session key may be scoped to a host. Editor IDs use the file's own worktree.
+      for (const sourceWorktreeId of new Set([sourceOwnerKey, file.worktreeId])) {
         const candidates = markdownFileIdCandidates(
           file.filePath,
           sourceWorktreeId,

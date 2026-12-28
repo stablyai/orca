@@ -19,7 +19,11 @@ import { isWorkspaceKey } from '../../../shared/workspace/identity/workspace-sco
 import { SESSION_FIELDS_COPIED_BY_OWNER_KEY } from './profile-project-session-field-disposition'
 import { mapMarkdownFrontmatterVisible } from './profile-session-markdown-transfer'
 
-import { paneBelongsToTabs } from '../../../shared/workspace-session/workspace-session-pane-ownership'
+import {
+  ownedEditorFileId,
+  paneBelongsToTabs,
+  parseOwnedEditorFileId
+} from '#shared/workspace-session/workspace-session-pane-ownership'
 
 export type SessionOwnerProjection = {
   mapOwnerKey: (ownerKey: string) => string | null
@@ -78,11 +82,7 @@ export function extractSessionOwnersForTransfer(
   transferred.openFilesByWorktree = mapOwnerRecord(source.openFilesByWorktree, (files) =>
     files.map((file) => mapOpenFile(file, projection))
   )
-  transferred.markdownFrontmatterVisible = mapMarkdownFrontmatterVisible(
-    source.markdownFrontmatterVisible,
-    source.openFilesByWorktree,
-    projection
-  )
+  transferred.markdownFrontmatterVisible = mapMarkdownFrontmatterVisible(source, projection)
   transferred.browserTabsByWorktree = mapOwnerRecord(source.browserTabsByWorktree, (tabs) =>
     tabs.map((tab) => {
       browserWorkspaceIds.add(tab.id)
@@ -98,7 +98,7 @@ export function extractSessionOwnersForTransfer(
     const record = source[field] as Record<string, unknown> | undefined
     ;(transferred as Record<string, unknown>)[field] = mapOwnerRecord(record, (value) =>
       field === 'activeFileIdByWorktree' && typeof value === 'string'
-        ? mapPreviewOwner(value, projection)
+        ? mapEditorOwner(value, projection)
         : structuredClone(value)
     )
   }
@@ -265,12 +265,21 @@ function copyBrowserPages(
 function mapUnifiedTab(tab: Tab, projection: SessionOwnerProjection): Tab {
   return {
     ...structuredClone(tab),
-    entityId: mapPreviewOwner(tab.entityId, projection),
+    entityId:
+      tab.contentType === 'editor' ? mapEditorOwner(tab.entityId, projection) : tab.entityId,
     worktreeId: projection.mapWorktreeId(tab.worktreeId)
   }
 }
 
-function mapPreviewOwner(fileId: string, projection: SessionOwnerProjection): string {
+function mapEditorOwner(fileId: string, projection: SessionOwnerProjection): string {
+  const file = parseOwnedEditorFileId(fileId)
+  if (file) {
+    return ownedEditorFileId(
+      file.filePath,
+      projection.mapWorktreeId(file.worktreeId),
+      file.runtimeKey
+    )
+  }
   const owner = parseMarkdownPreviewFileId(fileId)?.worktreeId
   return owner ? moveMarkdownPreviewOwner(fileId, owner, projection.mapWorktreeId(owner)) : fileId
 }
