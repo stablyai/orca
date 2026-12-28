@@ -55,10 +55,6 @@ async function observeConfigFile(
   return { config: {}, status: 'rejected' }
 }
 
-export async function readVibeHomeConfig(home: string): Promise<VibeHomeConfig> {
-  return (await observeVibeHomeConfig(home)).config
-}
-
 export function configuredVibeSessionSaveDir(
   home: string,
   cwd: string,

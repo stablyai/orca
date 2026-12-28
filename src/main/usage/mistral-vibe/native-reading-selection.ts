@@ -28,7 +28,7 @@ export class NativeReadingSelection {
     {
       home: string
       prices: ReadonlyMap<string, VibeRates | null>
-      roots: Set<string>
+      roots: Set<string> | null
       deniedRoots: Set<string>
       deniedSessions: Set<string>
     }
@@ -37,8 +37,11 @@ export class NativeReadingSelection {
   private readonly located = new Set<string>()
   readonly deniedHomes = new Set<string>()
 
-  register(home: string, prices: ReadonlyMap<string, VibeRates | null>, roots: Set<string>) {
+  register(home: string, prices: ReadonlyMap<string, VibeRates | null>, roots: Set<string> | null) {
     const key = vibeUsageHash(home)
+    if (!roots) {
+      this.deniedHomes.add(home)
+    }
     this.homes.set(key, { home, prices, roots, deniedRoots: new Set(), deniedSessions: new Set() })
     return key
   }
@@ -54,6 +57,9 @@ export class NativeReadingSelection {
     const account = this.homes.get(home)
     if (!account) {
       return false
+    }
+    if (!account.roots) {
+      return true
     }
     return path
       ? account.deniedSessions.has(path) || account.deniedRoots.has(dirname(path))
@@ -81,7 +87,7 @@ export class NativeReadingSelection {
     this.add({ home, path, reading })
   }
 
-  migrate(
+  recoverCachedPath(
     path: string,
     reading: VibeSessionReading | null,
     previous: ReadonlyMap<string, VibeSessionRollup>
@@ -90,12 +96,17 @@ export class NativeReadingSelection {
       return false
     }
     const cached = previous.get(reading.event.sessionId)
-    if (!cached || cached.readingSources || !cached.readingHomes) {
+    if (cached?.readingSources) {
+      return cached.readingSources.some(
+        (source) => source.path === path && this.homes.get(source.home)?.roots === null
+      )
+    }
+    if (!cached?.readingHomes) {
       return false
     }
     let recovered = false
     for (const home of cached.readingHomes) {
-      if (!this.homes.get(home)?.roots.has(dirname(path))) {
+      if (!this.homes.get(home)?.roots?.has(dirname(path))) {
         continue
       }
       const saved = cached.recoveryReading
@@ -178,13 +189,14 @@ export class NativeReadingSelection {
         if (order < 0) {
           continue
         }
-        // Pathless v5 rollups saved effective prices; only an indexed source proves a recorded rate.
-        const rates = source.path
-          ? ratesWithFallback(
-              current,
-              ratesWithFallback(reading.event.rates, source.lastConfiguredRates)
-            )
-          : ratesWithFallback(remembered, reading.event.rates)
+        // Keep effective prices for pathless v5 readings and while the config is unreadable.
+        const rates =
+          source.path && this.homes.get(home)?.roots
+            ? ratesWithFallback(
+                current,
+                ratesWithFallback(reading.event.rates, source.lastConfiguredRates)
+              )
+            : ratesWithFallback(remembered, reading.event.rates)
         if (!winner || order > 0) {
           winner = { ...reading, event: { ...reading.event, rates } }
           winners.clear()

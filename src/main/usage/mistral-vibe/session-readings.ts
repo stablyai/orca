@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   configuredVibeSessionSaveDir,
-  readVibeHomeConfig
+  observeVibeHomeConfig
 } from '../../native-chat/transcript-history/mistral-vibe/vibe-session-paths'
 import {
   isVibeSourceAccessDenied,
@@ -159,9 +159,13 @@ export async function readVibeSessionReadings(
   const selection = new NativeReadingSelection()
   const pricing = new Map<string, ReturnType<typeof vibeModelPricing>>()
   for (const home of [...new Set(homes)].sort()) {
-    const config = await readVibeHomeConfig(home)
+    const { config, status } = await observeVibeHomeConfig(home)
     const prices = vibeModelPricing(config.models)
     pricing.set(home, prices)
+    if (status === 'rejected') {
+      selection.register(home, prices, null)
+      continue
+    }
     const saveDirs = new Set(
       [home, ...cwds].map((cwd) => configuredVibeSessionSaveDir(home, cwd, config))
     )
@@ -254,7 +258,7 @@ export async function readVibeSessionReadings(
   }
   if (selection.deniedHomes.size) {
     for (const row of previous.values()) {
-      const recovered = selection.migrate(
+      const recovered = selection.recoverCachedPath(
         row.path,
         sessionReading(row.reading, row.catalog),
         previousRollups

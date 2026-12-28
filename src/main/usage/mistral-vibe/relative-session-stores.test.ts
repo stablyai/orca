@@ -85,11 +85,17 @@ it('imports relative legacy and unified stores from registered workspace directo
     )
     expect(warm.sessions).toEqual(cold.sessions)
     expect(warm.dailyAggregates).toEqual(cold.dailyAggregates)
+    const config = join(home, 'config.toml')
+    await writeFile(config, '[session_logging')
+    const rejected = await scanMistralVibeUsage(refs, [home], undefined, warm.processedFiles, root)
+    expect(rejected.scanWarning).toContain(home)
+    expect(rejected.sessions.map((row) => row.totalTokens).sort()).toEqual([20, 30])
+    await writeFile(config, '[session_logging]\nsave_dir="sessions"\n')
     const removed = await scanMistralVibeUsage(
       [refs[1]],
       [home],
       undefined,
-      warm.processedFiles,
+      rejected.processedFiles,
       root
     )
     expect(removed.sessions.map((row) => row.totalTokens)).toEqual([30])
