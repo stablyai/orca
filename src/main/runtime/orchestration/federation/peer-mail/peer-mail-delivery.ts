@@ -65,11 +65,7 @@ export function peerMailSender(runtime: PeerMailRuntime, address: string): PeerM
   const named = runtime.parts.mail.orchestrationSenderNames.sender(address)
   const sessionId = named.party.orcaSessionId ?? parseOrcaSessionAddress(address)
   const bot = sessionId ? botOfSession(runtime.bots, sessionId) : null
-  const runtimeId =
-    typeof runtime.parts.host.getRuntimeId === 'function'
-      ? runtime.parts.host.getRuntimeId()
-      : undefined
-  const hostId = runtimeId ? getPublishedHostDescriptor(runtimeId)?.installationId : undefined
+  const hostId = getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())?.installationId
   return {
     name: named.name,
     ...(named.agent ? { agent: named.agent } : {}),
