@@ -1,60 +1,110 @@
-// Changes a person makes who has the bot, which they may also ask it for in chat.
+// Changes only a person makes, which they may also ask an agent for in chat. No proof is a no.
 import type { Bot } from '#shared/bot-types'
-import { actsForOwner } from '#shared/bots/access/bot-acts-for'
-import { botHomeOpenable } from '#shared/bots/chats/bot-home-of'
+import { botShareJoined } from '#shared/bots/sharing/bot-team-shares'
+import type { BotActingTurn } from '../../../../../bots/access/bot-request-asker'
+import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
-import { turnActsForOwner, type BotActingTurn } from '../../../../../bots/access/bot-request-asker'
+import { getActiveRpcAgentSessionId } from '../../../callers/active-call'
 import { botUpdateChangeOriginOf } from '../../../callers/rpc-change-origin'
 import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
+import { itemsWriter } from '../items/items-caller'
 import { readBotWriteTurn } from './write-turn'
 
-/** Whether the turn answers a message its owner wrote, or, for `shared`, a teammate it is shared with
- *  wrote in Orca: never one from anyone else, another agent, an automation or a worker's report. */
-export function turnAskedByOwner(turn: BotActingTurn, shared: Pick<Bot, 'shares'> | null): boolean {
-  if (
-    turn.rootItemId === null ||
-    turn.readBack ||
-    turn.automationRun ||
-    turn.sentByAgentCli ||
-    turn.requestIds.length > 0
-  ) {
-    return false
-  }
+type SharedBot = Pick<Bot, 'shares'> | null
+
+/** Whether people typed the whole turn in Orca, each the owner or, for `shared`, a teammate who joined it. */
+export function turnAskedByOwner(
+  turn: Pick<BotActingTurn, 'typedByPerson' | 'askedBy'>,
+  shared: SharedBot
+): boolean {
   return (
-    turnActsForOwner(turn) ||
-    (shared !== null &&
-      turn.typedByUnnamed !== true &&
-      turn.askers.length > 0 &&
-      turn.askers.every(
-        (asker) =>
-          actsForOwner([asker]) ||
-          (asker.kind === 'person' &&
-            asker.source === 'orca' &&
-            botHomeOpenable(shared, { accountId: asker.userId }))
-      ))
+    turn.typedByPerson === true &&
+    turn.askedBy.length > 0 &&
+    turn.askedBy.every(
+      (asker) =>
+        asker.kind === 'owner' ||
+        (asker.kind === 'person' &&
+          asker.source === 'orca' &&
+          shared?.shares?.some(
+            (share) =>
+              share.kind === 'account' && share.accountId === asker.userId && botShareJoined(share)
+          ) === true)
+    )
   )
 }
 
-/** Passes a person's Orca, a terminal on this computer, and a bot's chat while `turnAskedByOwner`. */
+/** Passes a person's Orca, the owner's terminal with no agent in it, and an agent's own chat while
+ *  `turnAskedByOwner`. */
 export async function ownersRequestOnly(
   context: RpcContext,
   refusal: string,
-  { botToken, shared = null }: { botToken?: string; shared?: Pick<Bot, 'shares'> | null } = {}
+  { botToken, shared = null }: { botToken?: string; shared?: SharedBot } = {}
 ): Promise<void> {
-  if (!isAgentRpcCaller(context.caller)) {
+  if (!isAgentRpcCaller(context.caller) && context.plugin === undefined) {
     return
   }
-  const { by } = botUpdateChangeOriginOf(context, { botToken })
-  // No chat behind the command: a person at a terminal on this computer.
-  if (!by && !botToken && !botShareScopeOf(context)) {
-    return
-  }
-  if (by?.kind !== 'bot' || !by.sessionId) {
+  const inChat =
+    botToken ??
+    context.orchestrationCompatibilityEvidence?.agentSessionId ??
+    getActiveRpcAgentSessionId()
+  const asked = inChat
+    ? await askedInChat(context, botToken, shared)
+    : await fromOwnersTerminal(context)
+  if (!asked) {
     throw new InvalidArgumentError(refusal)
+  }
+}
+
+async function askedInChat(
+  context: RpcContext,
+  botToken: string | undefined,
+  shared: SharedBot
+): Promise<boolean> {
+  const { by } = botUpdateChangeOriginOf(context, { botToken })
+  if (by?.kind !== 'bot' || !by.sessionId || !isOwnChat(context, by.sessionId)) {
+    return false
   }
   const asking = await readBotWriteTurn(context.runtime, by.sessionId, undefined)
-  if (!asking || !turnAskedByOwner(asking.turn, shared)) {
-    throw new InvalidArgumentError(refusal)
+  return asking !== null && turnAskedByOwner(asking.turn, shared)
+}
+
+/** False for a worker and a background run, whose first message is Orca's. */
+function isOwnChat(context: RpcContext, sessionId: string): boolean {
+  try {
+    itemsWriter(sessionId, context)
+    return true
+  } catch (error) {
+    if (error instanceof BotItemError) {
+      return false
+    }
+    throw error
   }
+}
+
+/** A terminal in Orca names itself, so a worker's or any agent's is told from the owner's shell. */
+async function fromOwnersTerminal(context: RpcContext): Promise<boolean> {
+  const { runtime, caller, pairedDeviceId, plugin } = context
+  if (
+    caller?.kind !== 'local-cli' ||
+    pairedDeviceId !== undefined ||
+    plugin !== undefined ||
+    botShareScopeOf(context)
+  ) {
+    return false
+  }
+  const { terminalHandle = '', paneKey } = context.orchestrationCompatibilityEvidence ?? {}
+  if (!terminalHandle && !paneKey) {
+    return true
+  }
+  const { records, agents } = runtime.parts
+  // A restart gives the pane a new handle; its shell keeps the old one.
+  const handle = (paneKey && records.getTerminalHandleForPaneKey(paneKey)) || terminalHandle
+  return (
+    !records.teammateOfTerminalHandle(handle) &&
+    !runtime
+      .getOrchestrationDb()
+      .dispatchLookup.getActiveDispatchForTerminal(terminalHandle, paneKey) &&
+    !(await agents.isTerminalRunningAgent(handle))
+  )
 }
