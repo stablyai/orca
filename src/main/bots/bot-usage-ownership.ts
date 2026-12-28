@@ -1,9 +1,9 @@
 import type { AgentSessionConversationKeys } from '../runtime/agent-session/records/agent-session-conversation-key-index'
-import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
-import { chatPaneKeySessionId } from '../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/structured-agent-session-projection'
 
 export const usageAliasKey = (provider: string, nativeId: string) =>
   JSON.stringify([provider, nativeId])

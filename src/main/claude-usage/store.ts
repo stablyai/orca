@@ -33,7 +33,7 @@ import { buildRecentSessions } from './claude-usage-session-rows'
 import { resolveAutomationRunUsage } from './claude-usage-automation-attribution'
 import { queryBotUsage } from '../usage/reporting/bot-usage-query'
 import { validSessionDailyProjection } from '../usage/reporting/session-daily-projection'
-import type { BotUsageQueryInput } from '../../shared/agent-usage/analytics/bot-usage'
+import type { BotUsageQueryInput } from '#shared/agent-usage/analytics/bot-usage'
 import {
   parseClaudeUsageReport,
   readClaudeUsageReportFile,

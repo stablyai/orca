@@ -1,4 +1,4 @@
-import { BotUsageParams } from '../../../../../../shared/agent-usage/analytics/bot-usage'
+import { BotUsageParams } from '#shared/agent-usage/analytics/bot-usage'
 import { readBotUsage } from '../../../../../bots/bot-usage'
 import { namedOrCallerBot } from '../access/caller-bot'
 import { defineMethod } from '../../../core'

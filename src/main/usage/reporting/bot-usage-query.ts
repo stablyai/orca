@@ -2,7 +2,7 @@ import type {
   BotUsageCounts,
   BotUsageProviderReport,
   BotUsageQueryInput
-} from '../../../shared/agent-usage/analytics/bot-usage'
+} from '#shared/agent-usage/analytics/bot-usage'
 import type { ClaudeUsageDailyAggregate } from '../../claude-usage/types'
 import type { CodexUsageDailyAggregate } from '../../codex-usage/types'
 import { estimateCostUsd as claudeCost } from '../../claude-usage/claude-model-pricing'

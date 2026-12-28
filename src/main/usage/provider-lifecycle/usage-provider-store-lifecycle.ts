@@ -75,6 +75,7 @@ export abstract class UsageProviderStoreLifecycle<
   }
 
   getScanState(state: State = this.state): PublicUsageProviderScanState<DataPresenceKey> {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the computed key is the provider's own DataPresenceKey; TypeScript widens it to string.
     return {
       ...state.scanState,
       isScanning: this.scanPromise !== null,

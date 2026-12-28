@@ -2,7 +2,7 @@ import {
   BotUsageParams,
   type BotUsageCounts,
   type BotUsageReport
-} from '../../shared/agent-usage/analytics/bot-usage'
+} from '#shared/agent-usage/analytics/bot-usage'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
