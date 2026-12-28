@@ -29,7 +29,10 @@ const CACHE_REPORT = 'ci-shards/unit-module-cache.json'
 const CACHE_FORMAT = '1.0.0-beta.10'
 
 function rootManifestInputs(bytes) {
-  const manifest = JSON.parse(bytes.toString('utf8'))
+  // Keep numeric metadata verbatim even when it exceeds JavaScript's precision.
+  const manifest = JSON.parse(bytes.toString('utf8'), (_key, value, context) =>
+    typeof value === 'number' ? JSON.rawJSON(context.source) : value
+  )
   // Commands don't affect module resolution. Imports of package.json still key on its full source.
   delete manifest.scripts
   return Buffer.from(JSON.stringify(manifest))
