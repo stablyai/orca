@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Point
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
@@ -14,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Home as it was last left, kept in the app's own files as Android keeps its picture for Recents. */
 internal object MobileWebShellLaunchPicture {
   private const val FILE = "orca-launch-picture.jpg"
+  private const val NEXT = ".next"
   private const val QUALITY = 92
   private val main = Handler(Looper.getMainLooper())
   private val writer = Executors.newSingleThreadExecutor()
@@ -43,18 +46,25 @@ internal object MobileWebShellLaunchPicture {
   /** The picture for a launch in this window, used up; null when the window is another size now. */
   fun take(activity: Activity): Bitmap? {
     val file = File(activity.filesDir, FILE)
-    val size = activity.windowManager.run {
-      if (android.os.Build.VERSION.SDK_INT >= 30) currentWindowMetrics.bounds else null
-    } ?: return null
     val picture = runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull()
     file.delete()
-    return picture?.takeIf { it.width == size.width() && it.height == size.height() }
+    val size = windowSize(activity)
+    return picture?.takeIf { it.width == size.x && it.height == size.y }
   }
 
-  /** Drops the picture there is, and any still being written. */
+  private fun windowSize(activity: Activity): Point =
+    if (Build.VERSION.SDK_INT >= 30) {
+      activity.windowManager.currentWindowMetrics.bounds.run { Point(width(), height()) }
+    } else {
+      @Suppress("DEPRECATION")
+      Point().also(activity.windowManager.defaultDisplay::getRealSize)
+    }
+
+  /** Drops the picture there is, and any still being written or left by a write that was cut off. */
   @Synchronized
   private fun replace(file: File): Int {
     file.delete()
+    File(file.path + NEXT).delete()
     return generation.incrementAndGet()
   }
 
@@ -64,7 +74,7 @@ internal object MobileWebShellLaunchPicture {
 
   private fun write(file: File, picture: Bitmap, asked: Int) {
     if (generation.get() != asked) return
-    val next = File(file.path + ".next")
+    val next = File(file.path + NEXT)
     val whole = runCatching {
       next.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
     }.getOrDefault(false)
