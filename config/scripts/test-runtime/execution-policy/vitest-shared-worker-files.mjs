@@ -63,13 +63,16 @@ export function filesSafeToShareWorker(root, files, aliases = []) {
   // A file ignored as an import may still need isolation when selected as a test.
   const nonTestSupport = new Set()
   const memo = new Map()
-  const requiresIsolation = (file, imported = false) => {
+  const requiresIsolation = (file, visited, imported = false) => {
     if (imported && nonTestSupport.has(file)) {
       return false
     }
     const known = memo.get(file)
     if (known !== undefined) {
       return known
+    }
+    if (visited.has(file)) {
+      return false
     }
     const source = readFileSync(file, 'utf8')
     const isTestSupport =
@@ -81,22 +84,34 @@ export function filesSafeToShareWorker(root, files, aliases = []) {
         return false
       }
     }
-    // Break cycles without retaining the source text of every test and its imports.
-    memo.set(file, false)
+    visited.add(file)
     let result = ISOLATION_REQUIRING_API.test(source)
     for (const match of result ? [] : source.matchAll(IMPORT_SPECIFIER)) {
       const target = resolveLocal(file, match[1], aliases)
-      if (target && requiresIsolation(target, true)) {
+      if (target && requiresIsolation(target, visited, true)) {
         result = true
         break
       }
     }
-    memo.set(file, result)
+    if (result) {
+      memo.set(file, true)
+    }
     return result
+  }
+  const safeToShare = (file) => {
+    const visited = new Set()
+    if (requiresIsolation(file, visited)) {
+      return false
+    }
+    // A back edge can hide a later import. Only cache safe files after the whole walk succeeds.
+    for (const path of visited) {
+      memo.set(path, false)
+    }
+    return true
   }
   return files
     .map((file) => resolve(root, file))
-    .filter((file) => isFile(file) && !requiresIsolation(file))
+    .filter((file) => isFile(file) && safeToShare(file))
     .map((file) => relative(root, file).replaceAll('\\', '/'))
 }
 
