@@ -14,6 +14,7 @@ const LINE_TERMINATORS = ['\r', '\n', '\x03']
 type QuarantineEntry = {
   armedAt: number
   pending?: Set<string>
+  restored?: Set<string>
   /** null until the first quarantined byte, so the idle gate cannot fire on the
    *  re-attach delay itself. */
   lastInputAt: number | null
@@ -42,7 +43,13 @@ export function armTerminalInputQuarantine(
 
 export function restoreQuarantinedShell(id: string): void {
   for (const [tabId, entry] of quarantineByTabId) {
-    if (entry.pending?.delete(id) && !entry.pending.size && entry.lastInputAt === null) {
+    if (entry.lastInputAt !== null || !entry.pending?.delete(id)) {
+      continue
+    }
+    if (entry.pending.size) {
+      entry.restored ??= new Set()
+      entry.restored.add(id)
+    } else {
       quarantineByTabId.delete(tabId)
     }
   }
@@ -56,10 +63,11 @@ export function restoreQuarantinedShell(id: string): void {
 export function shouldDropQuarantinedTerminalInput(
   tabId: string,
   data: string,
+  ptyId?: string | null,
   now: number = Date.now()
 ): boolean {
   const entry = quarantineByTabId.get(tabId)
-  if (!entry) {
+  if (!entry || (ptyId && entry.restored?.has(ptyId))) {
     return false
   }
   if (now - entry.armedAt >= QUARANTINE_MAX_MS) {

@@ -211,7 +211,13 @@ export function createReconnectInput(report: (id: string) => void) {
       }
       const hold = (shell.hold ??= {
         pending: '',
-        timeout: setTimeout(() => discard(id, shell), 30_000)
+        timeout: setTimeout(() => {
+          if (shell.awaitingAttach) {
+            forget(id)
+          } else {
+            discard(id, shell)
+          }
+        }, 30_000)
       })
       // An interrupt during the gap supersedes all unsent text.
       if (data === '\x03') {

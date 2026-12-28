@@ -358,7 +358,9 @@ export async function requestTerminalPaneRecovery(request: RecoveryRequest): Pro
     armTerminalInputQuarantine(
       request.tabId,
       Date.now(),
-      request.ptyId ? new Set(request.ptyIds ?? [request.ptyId]) : undefined
+      window.api.pty.onShellRestored && request.ptyId
+        ? new Set(request.ptyIds ?? [request.ptyId])
+        : undefined
     )
     if (undeliveredInput) {
       notifyTerminalInputNotSent(request.tabId)

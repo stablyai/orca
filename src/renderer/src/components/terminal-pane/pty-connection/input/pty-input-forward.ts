@@ -117,7 +117,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       return
     }
     // Reply to device queries before blocking stale-line tails; dropping replies hangs TUIs, but replaying a replaced shell’s partial command could execute its suffix (#10065).
-    if (shouldDropQuarantinedTerminalInput(session.deps.tabId, data)) {
+    if (shouldDropQuarantinedTerminalInput(session.deps.tabId, data, currentPtyId)) {
       session.clearPendingTerminalInputIntent()
       return
     }
