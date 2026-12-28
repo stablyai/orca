@@ -17,6 +17,7 @@ import {
   deriveNativeChatRowContent,
   nativeChatRowRendersContent
 } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { isNativeChatThought } from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import { NativeChatReasoningRow } from '../reasoning/NativeChatReasoningRow'
 import { NativeChatAutomationResultRow } from '../../automation-run/NativeChatAutomationResultRow'
 import { NativeChatWaitEndedRow, NativeChatWaitRow } from '../../automation-run/NativeChatWaitRow'
@@ -149,7 +150,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   const content = deriveNativeChatRowContent(blocks)
   const { markdown, prose } = content
   const isUser = message.role === 'user'
-  const isReasoning = message.role === 'reasoning'
+  const isReasoning = isNativeChatThought(message)
   const isSystem = message.role === 'system'
   const providerFrame = blocks.find((block) => block.type === 'text' && block.providerFrame)
   const run = useNativeChatWorkRun(workRun, {
@@ -158,7 +159,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   })
   const streamedMembers = useNativeChatWorkRunStreamed(workRun)
 
-  const { scrollToTop, returnToView } = useNativeChatRowNavigation(rowRef, onScrollMessageToTop)
+  const returnToView = useNativeChatRowNavigation(rowRef, onScrollMessageToTop)
 
   // Return after all hooks to preserve hook order when content disappears.
   if (run === undefined && !nativeChatRowRendersContent(blocks) && !isNativeChatOrcaCard(message)) {
@@ -399,13 +400,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
 
   return (
     <NativeChatWorkRunStreamedContext.Provider value={streamedMembers}>
-      <NativeChatAssistantMessageRow
-        props={props}
-        content={content}
-        run={run}
-        rowRef={rowRef}
-        scrollToTop={scrollToTop}
-      />
+      <NativeChatAssistantMessageRow props={props} content={content} run={run} rowRef={rowRef} />
     </NativeChatWorkRunStreamedContext.Provider>
   )
 }

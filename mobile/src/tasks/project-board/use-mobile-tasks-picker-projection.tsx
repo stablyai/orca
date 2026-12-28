@@ -79,8 +79,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     streamRows,
     taskSort,
     taskState,
-    tasksView,
-    workspaceRepos
+    tasksView
   } = model
   const createTargetOptions = useMemo<PickerOption<string>[]>(
     () =>
@@ -102,7 +101,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
   )
   const selectedCreateRepo =
     createSource !== 'linear'
-      ? (hostedRepos.find((repo) => repo.id === createRepoId) ?? hostedRepos[0] ?? null)
+      ? (hostedRepos.find((repo) => repo.id === createRepoId) ?? null)
       : null
   const selectedCreateTeam =
     createSource !== 'linear'
@@ -167,18 +166,6 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
       : effectiveRepoIds.size === 1 && selectedHostedRepos[0]
         ? selectedHostedRepos[0].displayName
         : repoCountLabel(effectiveRepoIds.size, t)
-  const workspaceRepoOptions = useMemo<PickerOption<string>[]>(
-    () =>
-      workspaceRepos.map((repo) => ({
-        value: repo.id,
-        label: repo.displayName,
-        subtitle: getTaskRepoDetail(repo, repoHostLabels),
-        renderIcon: () => (
-          <View style={[styles.pickerRepoDot, { backgroundColor: getRepoBadgeColor(repo) }]} />
-        )
-      })),
-    [repoHostLabels, workspaceRepos, styles]
-  )
   const displayedEntries = useMemo<TaskListEntry[]>(() => {
     if (tasksView === 'board') {
       return []
@@ -301,7 +288,6 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     githubIssueSourceRows,
     githubIssueSourceLabel,
     repoPickerLabel,
-    workspaceRepoOptions,
     displayedEntries,
     sortLabel,
     githubProjectFields,

@@ -37,7 +37,9 @@ type SendParamsInput = z.infer<typeof SendParams>
 
 type GroupAgentSnapshot = OrchestrationAddressableAgent & { tabId?: string; leafId?: string }
 
-type GroupCandidate = OrchestrationAddressableAgent & { mailbox?: { to: string; runId: string } }
+type GroupCandidate = OrchestrationAddressableAgent & {
+  mailbox?: { to: string; runId: string; redirectedDispatchId?: string }
+}
 
 // Status reads for a candidate set that keeps changing during them, at most this many.
 const MAX_STATUS_READS = 3
@@ -79,8 +81,8 @@ function listRunGroupCandidates(args: {
       row.agentTerminalHandle ??
       to
     // Nested coordinators consume their child Run mailbox, not their parent Dispatch mailbox.
-    const coordinated = paneKey ? db.runs.getCurrentRunForPane(paneKey) : undefined
-    if (coordinated?.id === row.runId) {
+    const runId = paneKey ? db.runs.getCurrentRunForPane(paneKey)?.id : undefined
+    if (runId === row.runId) {
       return []
     }
     // Discovery can precede a handle remint; the pane still owns the captured identity.
@@ -98,8 +100,8 @@ function listRunGroupCandidates(args: {
         handle,
         worktreeId: row.worktreeId ?? '',
         ...(agentIdentity ? { agentIdentity } : {}),
-        mailbox: coordinated
-          ? { to: `run:${coordinated.id}`, runId: coordinated.id }
+        mailbox: runId
+          ? { to: `run:${runId}`, runId, redirectedDispatchId: row.dispatchId }
           : { to, runId: row.runId }
       }
     ]
@@ -164,7 +166,7 @@ export async function sendGroupMessage(args: {
   let audienceRunId = worktreeGroup ? undefined : resolveAudienceRunId()
   let agents: GroupAgentSnapshot[] = []
   if (worktreeGroup || !['@all', '@idle'].includes(groupAddress.toLowerCase())) {
-    const { terminals } = await runtime.listTerminals(undefined, undefined, {
+    const { terminals } = await runtime.parts.queries.listTerminals(undefined, undefined, {
       includeVisualLayouts: false
     })
     agents = [...terminals, ...listAddressableStructuredWorkers(db)]
@@ -207,7 +209,10 @@ export async function sendGroupMessage(args: {
       await Promise.all(
         candidates.map(
           async (candidate) =>
-            [candidate.handle, await runtime.getAgentStatusForHandle(candidate.handle)] as const
+            [
+              candidate.handle,
+              await runtime.parts.agents.getAgentStatusForHandle(candidate.handle)
+            ] as const
         )
       )
     )
@@ -235,7 +240,7 @@ export async function sendGroupMessage(args: {
   const resolvedRecipients = handles.map((handle): BareRecipientResolution => {
     const mailbox = candidates.find((candidate) => candidate.handle === handle)?.mailbox
     return mailbox
-      ? { ok: true, to: mailbox.to, runId: mailbox.runId }
+      ? { ok: true, ...mailbox }
       : resolveBareOrchestrationRecipient({
           runtime,
           db,
@@ -246,9 +251,7 @@ export async function sendGroupMessage(args: {
           legacyAdoptedMailboxOwner
         })
   })
-  const deliverableRecipients = resolvedRecipients.filter(
-    (recipient): recipient is BareRecipientResolution & { ok: true } => recipient.ok
-  )
+  const deliverableRecipients = resolvedRecipients.filter((recipient) => recipient.ok)
   const senderRecipient = resolveBareOrchestrationRecipient({
     runtime,
     db,
@@ -294,6 +297,7 @@ export async function sendGroupMessage(args: {
       senderPaneKey,
       senderDispatchId,
       runId: resolution.runId,
+      redirectedDispatchId: resolution.redirectedDispatchId,
       deliveryContract: legacyWorkerDeliveryContract(
         runtime,
         resolution.runId ?? legacyCoordinatorRunId,

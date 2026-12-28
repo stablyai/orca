@@ -34,7 +34,7 @@ export const MAIL_TILE_AVATAR = NOTIFICATION_MARK
 export function MobileAgentMailRow({
   leading,
   badge,
-  count,
+  countLabel,
   title,
   preview,
   timestamp,
@@ -50,7 +50,8 @@ export function MobileAgentMailRow({
   leading: ReactNode
   /** The sender's live state on its logo. */
   badge?: MobileAgentMailBadge | null
-  count?: number
+  /** "12 messages", when the row stands for several. */
+  countLabel?: string
   title: string
   preview?: string | null
   timestamp: number | null
@@ -80,16 +81,11 @@ export function MobileAgentMailRow({
       : badge
         ? workerActivityBadgeLabel(badge, t)
         : null
-  const several = (count ?? 0) > 1
   return (
     <View testID={testID}>
       <MobileNativeChatNotificationRow
-        leading={
-          <MobileNativeChatEventIcon badge={badge} top={several}>
-            {leading}
-          </MobileNativeChatEventIcon>
-        }
-        count={count}
+        leading={<MobileNativeChatEventIcon badge={badge}>{leading}</MobileNativeChatEventIcon>}
+        countLabel={countLabel}
         title={title}
         preview={preview}
         trailing={waiting ? t('chat.agentMessage.row.notTakenYet', 'Not taken yet') : null}

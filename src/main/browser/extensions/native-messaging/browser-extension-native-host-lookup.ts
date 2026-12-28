@@ -1,9 +1,9 @@
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
-import { expandWindowsEnvironmentVariables } from '../../../../shared/shell/launch/windows-environment-expansion'
-import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
-import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
+import { expandWindowsEnvironmentVariables } from '#shared/shell/launch/windows-environment-expansion'
+import { getChromeExtensionOrigin } from '#shared/browser/extensions/browser-extension-url'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   loadWindowsNativeRegistry,
   WINDOWS_REG_EXPAND_SZ,

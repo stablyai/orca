@@ -4,10 +4,6 @@ import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../../../shared/window-owne
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { runWorktreeChangeInvalidators } from '../../workspaces/catalog/worktree-change-invalidators'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import {
-  getRuntimeTrackedWindowSet,
-  type RuntimeTrackedWindowSet
-} from '../runtime-tracked-windows'
 import { agentLaunchWindowNotices } from '../renderer-relays/agent-launch-tab-publish-relay'
 import { requestAgentPaneActivityFromRenderer } from '../renderer-relays/agent-pane-activity-relay'
 import { requestSessionTabCloseFromRenderer } from '../renderer-relays/session-tab-close-request-relay'
@@ -18,22 +14,23 @@ import { revealTerminalSessionInHoldingWindow } from '../renderer-relays/termina
 import { requestTerminalTabCloseFromRenderer } from '../renderer-relays/terminal-tab-close-request-relay'
 import {
   createRuntimeNotifierTargets,
-  type ProcessRuntimeNotifierState
+  type ProcessRuntimeNotifierState,
+  type RuntimeNotifierWindowsPort
 } from './runtime-notifier-targets'
 
 const notifierStateByRuntime = new WeakMap<OrcaRuntimeService, ProcessRuntimeNotifierState>()
 
 export function ensureProcessRuntimeNotifier(
   runtime: OrcaRuntimeService,
-  trackedWindows: RuntimeTrackedWindowSet = getRuntimeTrackedWindowSet(runtime)
+  windows: RuntimeNotifierWindowsPort
 ): ProcessRuntimeNotifierState {
   const existing = notifierStateByRuntime.get(runtime)
   if (existing) {
-    existing.trackedWindows = trackedWindows
+    existing.windows = windows
     return existing
   }
   const state: ProcessRuntimeNotifierState = {
-    trackedWindows,
+    windows,
     detachClientEvents: () => {}
   }
   notifierStateByRuntime.set(runtime, state)
@@ -122,8 +119,9 @@ export function ensureProcessRuntimeNotifier(
         worktreeId,
         opts,
         sendToWindow: (target, channel, payload) =>
-          state.trackedWindows.sendToDeliveryWindow(target, channel, payload),
-        resolveTarget: targets.revealTargetArgs()
+          state.windows.sendToWindow(target, channel, payload),
+        resolveTarget: targets.revealTargetArgs(),
+        replySource: state.windows.replySource
       }),
     ...agentLaunchWindowNotices(targets),
     splitTerminal: (tabId, paneRuntimeId, opts) => {
@@ -150,7 +148,11 @@ export function ensureProcessRuntimeNotifier(
     revealTerminalPane: (target) => {
       const { worktreeId, tabId, executionHostId } = target
       const ownerWindow = targets.resolveWindowForWorktreeTab(worktreeId, tabId, executionHostId)
-      return ownerWindow ? revealTerminalPaneInWindow(ownerWindow, target) : Promise.resolve(false)
+      return ownerWindow
+        ? revealTerminalPaneInWindow(ownerWindow, target, state.windows.replySource, () =>
+            state.windows.raiseWindow(ownerWindow)
+          )
+        : Promise.resolve(false)
     },
     focusEditorTab: (tabId, worktreeId, options) =>
       targets.sendToWorktreeTabOwner(worktreeId, tabId, 'ui:focusEditorTab', {
@@ -161,7 +163,13 @@ export function ensureProcessRuntimeNotifier(
     closeSessionTab: (tabId, worktreeId, options) => {
       const ownerWindow = targets.resolveWindowForWorktreeTab(worktreeId, tabId)
       return ownerWindow
-        ? requestSessionTabCloseFromRenderer(ownerWindow, tabId, worktreeId, options)
+        ? requestSessionTabCloseFromRenderer(
+            ownerWindow,
+            tabId,
+            worktreeId,
+            state.windows.replySource,
+            options
+          )
         : Promise.reject(new Error('renderer_unavailable'))
     },
     moveSessionTab: (worktreeId: string, move: RuntimeMobileSessionTabMove) =>
@@ -169,7 +177,7 @@ export function ensureProcessRuntimeNotifier(
     movePaneToNewTab: (move) => {
       const ownerWindow = targets.resolveWindowForWorktreeTab(move.worktreeId, move.sourceTabId)
       return ownerWindow
-        ? requestTerminalPaneMoveFromRenderer(ownerWindow, move)
+        ? requestTerminalPaneMoveFromRenderer(ownerWindow, move, state.windows.replySource)
         : Promise.reject(new Error('renderer_unavailable'))
     },
     openFile: (worktreeId, filePath, relativePath, runtimeEnvironmentId?, navigation?, position?) =>
@@ -209,6 +217,7 @@ export function ensureProcessRuntimeNotifier(
       return resumeSleepingAgentsInWindow(
         ownerWindow,
         (channel, payload) => targets.sendToWindow(ownerWindow, channel, payload),
+        state.windows.replySource,
         worktreeId,
         paneKey,
         prepareOnly,
@@ -229,7 +238,12 @@ export function ensureProcessRuntimeNotifier(
     closeTerminalTab: (tabId, _worktreeId, options) => {
       const ownerWindow = targets.resolveWindowForTab(tabId)
       return ownerWindow
-        ? requestTerminalTabCloseFromRenderer(ownerWindow, tabId, options)
+        ? requestTerminalTabCloseFromRenderer(
+            ownerWindow,
+            tabId,
+            state.windows.replySource,
+            options
+          )
         : Promise.reject(new Error('renderer_unavailable'))
     },
     terminalFitOverrideChanged: (ptyId, mode, cols, rows) =>
@@ -274,7 +288,7 @@ export function ensureProcessRuntimeNotifier(
     applyAgentPaneActivity: (change) => {
       const mainWin = targets.resolveLiveWindow(MAIN_WINDOW_KEY)
       return mainWin
-        ? requestAgentPaneActivityFromRenderer(mainWin, change)
+        ? requestAgentPaneActivityFromRenderer(mainWin, change, state.windows.replySource)
         : Promise.reject(new Error('renderer_unavailable'))
     }
   })

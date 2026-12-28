@@ -12,12 +12,16 @@ import {
   structuredWorkerSession
 } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { WorkerFollowUpPlacement } from './worker-follow-up-choice'
-import { publishChatTabInBackground } from '../../../../../session-tabs/chat/background-chat-tab-publication'
+import {
+  publishChatTabInBackground,
+  type ChatTabPublishing
+} from '../../../../../session-tabs/chat/background-chat-tab-publication'
 import type {
   RetainedWorkerAuthority,
   RetainedWorkerTerminal
 } from '../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
 import type { RunningStructuredSession } from '../../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import type { MobileTerminals } from '../../../../../terminal/launch/mobile-terminals-contract'
 
 /** What a follow-up continues, and for a closed worker how it comes back once the follow-up holds its Dispatch. */
 export type WorkerFollowUp = {
@@ -41,6 +45,8 @@ export type WorkerFollowUp = {
   acceptedBy?: { callerFingerprint: string; requestId: string }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */
   takesMailOf?: string
+  /** The Dispatch whose answered question starts this follow-up, checked again in the claim. */
+  answersDispatch?: string
   /** Appended to the Task when a reopen falls back to a fresh agent. */
   earlierWork?: string
 }
@@ -58,13 +64,13 @@ export type ReopenedWorker = {
 
 /** Resume a closed terminal worker's conversation in a new background tab; never a shell. Null: start a fresh agent. */
 export async function reopenWorkerTerminal(
-  runtime: Pick<OrcaRuntimeService, 'resumeAgentSessionInWorkspace'>,
+  mobileTerminals: Pick<MobileTerminals, 'resumeAgentSessionInWorkspace'>,
   worktreeId: string,
   session: WorkerResumeSession,
   dispatchId: string,
   launchPreferences?: AgentLaunchPreferences
 ): Promise<ReopenedWorker | null> {
-  const resumed = await runtime.resumeAgentSessionInWorkspace(worktreeId, {
+  const resumed = await mobileTerminals.resumeAgentSessionInWorkspace(worktreeId, {
     ...session,
     // Why null: without its own note the worker resumes unrecorded, never with another pane's.
     launchConfig: session.launchConfig ?? null,
@@ -128,10 +134,9 @@ export function placedWorkerParty(
 /** Bring a closed worker's chat back as a background tab in its own conversation; its next turn starts the agent at rest.
  *  Its custody identity comes from the worker when its row was released or stays external. */
 export async function reopenWorkerChat(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'ensureStructuredAgentSessionHost' | 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'
-  >,
+  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'> & {
+    parts: { chats: ChatTabPublishing }
+  },
   db: OrchestrationDb,
   handle: string,
   externalCustody = false
@@ -151,9 +156,9 @@ export async function reopenWorkerChat(
   // A chat Orca's release left asleep stays Orca's; an external chat or a tab the user brought back stays theirs.
   const userOpened =
     externalCustody ||
-    (host.isSessionTabVisible(sessionId) &&
+    (host.tabs.isSessionTabVisible(sessionId) &&
       host.deps.store.getRecord(sessionId)?.sleptAt === undefined)
-  await publishChatTabInBackground(runtime, host, sessionId)
+  await publishChatTabInBackground(runtime.parts.chats, host, sessionId)
   return {
     handle,
     chat: true,
@@ -169,7 +174,7 @@ export async function reopenWorkerChat(
 
 /** Recheck the exact chat and its placement just before claiming the follow-up. */
 export function prepareRetainedWorkerChat(
-  runtime: Pick<OrcaRuntimeService, 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'>,
+  chats: ChatTabPublishing,
   db: OrchestrationDb,
   selected: RetainedWorkerTerminal,
   worktreeId: string | undefined,
@@ -209,7 +214,7 @@ export function prepareRetainedWorkerChat(
       hostScope: JSON.stringify(identity.hostScope)
     },
     publish: async () => {
-      await publishChatTabInBackground(runtime, host, running.sessionId)
+      await publishChatTabInBackground(chats, host, running.sessionId)
       return {
         handle: selected.handle,
         chat: true,
@@ -238,5 +243,5 @@ export function workerChatTabVisible(
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   running: RunningStructuredSession
 ): boolean {
-  return running.lineage.some((sessionId) => host.isSessionTabVisible(sessionId))
+  return running.lineage.some((sessionId) => host.tabs.isSessionTabVisible(sessionId))
 }

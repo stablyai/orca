@@ -21,6 +21,8 @@ import type {
 } from './worker-turn-stop-report'
 
 export type RecordedBackgroundWait = {
+  /** The presence it was read from: a later one supersedes it. */
+  generation: number
   since: number
   paneKey?: string
   chat?: true
@@ -306,6 +308,7 @@ export function recordedBackgroundWait(
       : undefined
     return typeof wait?.since === 'number'
       ? {
+          generation: row.generation,
           since: wait.since,
           ...(typeof wait.paneKey === 'string' ? { paneKey: wait.paneKey } : {}),
           ...(wait.chat === true ? { chat: true as const } : {}),

@@ -11,7 +11,7 @@ import type { PaneSessionBase } from '../pane-session-field-groups'
 type PtyCellSizeSession = PaneSessionBase &
   Pick<
     ConnectPanePtySession,
-    'suppressStructuralReplayPtyResize' | 'suppressViewportClaimTerminalResize' | 'forwardPtyResize'
+    'suppressStructuralReplayPtyResize' | 'viewportClaim' | 'forwardPtyResize'
   >
 
 type Measurement = {
@@ -92,7 +92,7 @@ export function refreshPtyCellSize(terminal: Terminal): void {
   if (
     session.disposed ||
     session.suppressStructuralReplayPtyResize ||
-    session.suppressViewportClaimTerminalResize ||
+    session.viewportClaim.isResizingTerminal ||
     !session.transport.getPtyId() ||
     deferDuringSuppression(terminal, entry)
   ) {

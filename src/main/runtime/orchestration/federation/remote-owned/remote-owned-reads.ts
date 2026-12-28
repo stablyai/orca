@@ -81,6 +81,8 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
       taskId: record.task_id,
       task_id: record.task_id,
       status: record.status,
+      ...(record.dispatched_at && { dispatchedAt: exposeUtcTimestamp(record.dispatched_at) }),
+      ...(record.completed_at && { completedAt: exposeUtcTimestamp(record.completed_at) }),
       lastFailure: record.last_failure,
       progressNote: progress?.note ?? null,
       progressUpdatedAt: exposeUtcTimestamp(progress?.updatedAt ?? null),

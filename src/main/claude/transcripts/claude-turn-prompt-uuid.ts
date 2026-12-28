@@ -1,4 +1,4 @@
-import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { claudePromptUuidForSubmission } from '../structured/lifecycle/claude-structured-session-id'
 
 /** The uuid Claude's transcript gives a turn's own prompt: Orca's sends carry one derived from them. */

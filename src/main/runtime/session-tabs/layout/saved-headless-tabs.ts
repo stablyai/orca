@@ -13,7 +13,6 @@ import { paneLayoutEditIsNoOp, type HeadlessPaneLayoutEdit } from './headless-pa
 export type SavedHeadlessTabsHost = {
   getSession(worktreeId: string): WorkspaceSessionState | null | undefined
   setWorkspaceSessionForWorktree(worktreeId: string, session: WorkspaceSessionState): void
-  canSave(): boolean
 }
 
 /** Tab edits written to the saved workspace session, so a host with no window rebuilds them. */
@@ -54,8 +53,7 @@ export class SavedHeadlessTabs {
     args: HeadlessPaneLayoutEdit
   ): TerminalLayoutSnapshot | undefined {
     const session = this.host.getSession(worktreeId)
-    const existing =
-      session && this.host.canSave() ? session.terminalLayoutsByTabId?.[args.tabId] : undefined
+    const existing = session?.terminalLayoutsByTabId?.[args.tabId]
     if (!session || !existing || paneLayoutEditIsNoOp(existing, args)) {
       return existing
     }
@@ -87,7 +85,7 @@ export class SavedHeadlessTabs {
     layout: TabGroupLayoutNode | null | undefined
   ): void {
     const session = this.host.getSession(worktreeId)
-    if (!session || !this.host.canSave()) {
+    if (!session) {
       return
     }
     const entries = session.unifiedTabs?.[worktreeId]
@@ -174,7 +172,7 @@ export class SavedHeadlessTabs {
     update: (session: WorkspaceSessionState) => WorkspaceSessionState | null
   ): void {
     const session = this.host.getSession(worktreeId)
-    if (!session || !this.host.canSave()) {
+    if (!session) {
       return
     }
     const next = update(session)

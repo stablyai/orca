@@ -36,6 +36,9 @@ import { isWslAgentHookRelayEnabled } from '../../../shared/agent-hook-listener/
 import { wslLocalPtyPresence, type WslLocalPtyPresence } from './wsl-local-pty-presence'
 import { readDaemonWslSessions, type DaemonWslSessionVerdict } from './wsl-daemon-pane-sessions'
 import { blockedWslDistroForExec } from '../../wsl/discovery/wsl-background-exec-gate'
+import type { WslHookInstallProps } from '../../../shared/telemetry/schemas/telemetry-wsl-hook-install-schema'
+import { isDesktopProfileTelemetryOwner } from '../../startup/profile-startup/desktop-profile-instance-lock'
+import { isTelemetryEnabled, track } from '../../telemetry/client'
 
 // Concurrent wsl.exe spawns can trigger transient E_UNEXPECTED failures.
 export const WSL_RELAY_TRANSIENT_RETRY_DELAY_MS = 2_000
@@ -91,6 +94,7 @@ export type WslHookRelayManagerDeps = {
   /** Whether the terminal daemon still runs a bridge session there, mounted or not. */
   daemonBridgeSessions: (distro: string) => Promise<DaemonWslSessionVerdict>
   idleStopMs?: number
+  reportHookInstall?: (outcome: WslHookInstallProps) => void
 }
 
 /** Read the hooks setting live for spawn, reattach, and crash recovery. */
@@ -170,5 +174,10 @@ export const defaultWslHookRelayDeps: WslHookRelayManagerDeps = {
     ompExtensionSource: getPiAgentStatusExtensionSource('omp')
   }),
   warn: (message) => console.warn(message),
-  transientRetryDelayMs: WSL_RELAY_TRANSIENT_RETRY_DELAY_MS
+  transientRetryDelayMs: WSL_RELAY_TRANSIENT_RETRY_DELAY_MS,
+  reportHookInstall: (outcome) => {
+    if (isDesktopProfileTelemetryOwner() && isTelemetryEnabled()) {
+      track('wsl_hook_install', outcome)
+    }
+  }
 }

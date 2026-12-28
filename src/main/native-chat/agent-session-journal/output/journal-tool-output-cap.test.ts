@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { claudeRestoredItemBody } from '../../../claude/transcripts/claude-transcript-item-reader'
 import { journalPayload } from '../item-lifecycle/journal-payload-bounds'
 import { capJournalToolOutput } from './journal-tool-output-cap'

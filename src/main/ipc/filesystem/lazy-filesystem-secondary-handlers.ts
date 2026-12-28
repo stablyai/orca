@@ -1,15 +1,7 @@
 import { ipcMain } from 'electron'
+import { FILESYSTEM_DOWNLOAD_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
-import type { FilesystemHandlerContext } from './filesystem-handler-context'
-
-const FILESYSTEM_DOWNLOAD_CHANNELS = [
-  'fs:downloadFile',
-  'fs:saveDownloadedFile',
-  'fs:startDownloadedFile',
-  'fs:appendDownloadedFileChunk',
-  'fs:finishDownloadedFile',
-  'fs:cancelDownloadedFile'
-] as const
+import type { DownloadSessionContext } from './filesystem-handler-context'
 
 function clearChannels(channels: readonly string[]): void {
   for (const channel of channels) {
@@ -17,7 +9,7 @@ function clearChannels(channels: readonly string[]): void {
   }
 }
 
-export function registerLazyFilesystemSecondaryHandlers(context: FilesystemHandlerContext): void {
+export function registerLazyFilesystemSecondaryHandlers(context: DownloadSessionContext): void {
   clearChannels(FILESYSTEM_DOWNLOAD_CHANNELS)
   registerLazyIpcHandleGroup(FILESYSTEM_DOWNLOAD_CHANNELS, async (ipc) => {
     const { registerFilesystemDownloadHandlers } =

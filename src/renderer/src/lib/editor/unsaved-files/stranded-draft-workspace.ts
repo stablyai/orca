@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { buildValidWorktreeIdsForSessionHydration } from '../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../../shared/worktree/id'
 import {
   awaitsListing,
@@ -19,6 +20,7 @@ import { awaitsServerFrames } from '@/runtime/workspace-layout/server/awaited-se
 import { isLiveEnvironment } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { isHostCatalogIdentityCurrent } from '@/store/host-catalog/host-catalog-fence'
 import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { isKeptWorktree } from '@/store/slices/worktrees/listing/kept-worktree-ids-by-host'
 import { workspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'
 import {
   currentWindowKey,
@@ -26,8 +28,15 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { recoveredDraftPlace, siblingOfGoneWorkspace } from './gone-workspace-drafts'
-import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import {
+  isDisconnectedRuntimeHostState,
+  runtimeHostConnectionStateForEntry
+} from '@/runtime/hosts/connections/runtime-host-connection-state'
+import type { RuntimeHostConnectionState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 
 /** Where a stranded draft opens; 'wait' while its own workspace exists but cannot take it yet. */
@@ -74,18 +83,26 @@ export function strandedDraftWorkspace(
         ? !isRemovedServer(state, environmentId) &&
           (!isRuntimeConnected(state, environmentId) ||
             !serverListsConfirmAbsence(state, worktreeId, draftHostId))
-        : isFloating || validWorktrees().has(worktreeId)
+        : isFloating ||
+          !startupListsConfirm(state, worktreeId) ||
+          (!isKeptWorktree(state, worktreeId) && validWorktrees().has(worktreeId))
     if (mayExist) {
       return 'wait'
     }
     const sibling = siblingOfGoneWorkspace(state, worktreeId, draftHostId)
     // Its text would stay unseen until that server is back.
-    return sibling && isReachable(state, sibling.executionHostId) ? sibling : 'active'
+    const place = sibling && isReachable(state, sibling.executionHostId) ? sibling : 'active'
+    return placeAwaitsLayout(state, place) ? 'wait' : place
   }
   const executionHostId = draftHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId)
   const host = parseExecutionHostId(executionHostId)
   // Creating its file on a server that is not connected could start that server.
   if (!host || (host.kind === 'runtime' && !isRuntimeConnected(state, host.environmentId))) {
+    return 'wait'
+  }
+  // Two hosts list this workspace and the other one's is selected: the tab would go there.
+  const tabsGoTo = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
+  if (tabsGoTo !== (host.kind === 'runtime' ? host.environmentId : null)) {
     return 'wait'
   }
   // The server's layout can still bring the file's own tab, with this text.
@@ -96,6 +113,43 @@ export function strandedDraftWorkspace(
   return isWorkspaceOwnedByThisWindow(worktreeId, host.id)
     ? { worktreeId, executionHostId: host.id }
     : 'wait'
+}
+
+/** The server whose return opens the draft in its own, listed workspace; null when the draft waits for none. */
+export function serverDraftWaitsFor(
+  state: AppState,
+  worktreeId: string,
+  draft: Pick<PersistedOpenFile, 'runtimeEnvironmentId'>
+): string | null {
+  const environmentId = draft.runtimeEnvironmentId?.trim()
+  const draftHostId = environmentId ? toRuntimeExecutionHostId(environmentId) : undefined
+  if (
+    isFloatingWorkspaceId(worktreeId) ||
+    fromBeforeWindowChange.has(draft) ||
+    awaitsListing(worktreeId, draft) ||
+    !state.getKnownWorktreeById(worktreeId, draftHostId)
+  ) {
+    return null
+  }
+  const host = parseExecutionHostId(
+    draftHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId)
+  )
+  return host?.kind === 'runtime' &&
+    !isRemovedServer(state, host.environmentId) &&
+    !isRuntimeConnected(state, host.environmentId) &&
+    isWorkspaceOwnedByThisWindow(worktreeId, host.id)
+    ? host.environmentId
+    : null
+}
+
+/** Known to be off; false while its connection or its distro is still being checked. */
+export function isServerOff(state: AppState, environmentId: string): boolean {
+  const environment = runtimeEnvironmentById(state.runtimeEnvironments, environmentId)
+  if (environment && isWslHostRuntimeEnvironment(environment)) {
+    const hostState = state.wslHostStatuses[environmentId]?.state
+    return hostState === 'distro-stopped' || hostState === 'failed'
+  }
+  return isDisconnectedRuntimeHostState(serverConnectionState(state, environmentId))
 }
 
 /** Where a notice's Reopen tries a gone workspace's text, in turn; never a server it would have to start. */
@@ -114,11 +168,55 @@ export function reopenPlaces(
   return [
     ...(sibling && isReachable(state, sibling.executionHostId) ? [sibling] : []),
     ...(state.activeWorktreeId &&
-    state.activeWorktreeId !== sibling?.worktreeId &&
+    (state.activeWorktreeId !== sibling?.worktreeId ||
+      (activeHostId ?? sibling.executionHostId) !== sibling.executionHostId) &&
     isReachable(state, activeHostId)
       ? (['active'] as const)
       : [])
   ].map((place) => recoveredDraftPlace(state, worktreeId, place))
+}
+
+/** Until startup has read the lists again, projects can be missing and rows can be last session's. */
+function startupListsConfirm(state: AppState, worktreeId: string): boolean {
+  if (state.startupWorktreeRefreshCompleted) {
+    return true
+  }
+  // A host that hangs holds that up; a gone project or a finished scan needs no other scan.
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
+  return (
+    state.startupLocalProjectsRead &&
+    parseWorkspaceKey(worktreeId)?.type !== 'folder' &&
+    (state.repos.some(({ id }) => id === repoId)
+      ? selectDetectedWorktreesByRepo(state)[repoId]?.authoritative === true
+      : pairedServersListedProjects(state))
+  )
+}
+
+/** A text kept without its server can be of a project that only a server lists. */
+function pairedServersListedProjects(state: AppState): boolean {
+  return (
+    state.runtimeEnvironmentCatalogHydrated &&
+    state.runtimeEnvironments.every(({ id }) => {
+      const projects = state.repoCatalogByHost[toRuntimeExecutionHostId(id)]
+      return projects !== undefined && isHostCatalogIdentityCurrent(state, projects)
+    })
+  )
+}
+
+/** Its server's first layout would drop a tab made before it. */
+function placeAwaitsLayout(
+  state: AppState,
+  place: NonNullable<ClosedUnsavedFile['workspace']> | 'active'
+): boolean {
+  const worktreeId = place === 'active' ? state.activeWorktreeId : place.worktreeId
+  const host = place === 'active' ? null : parseExecutionHostId(place.executionHostId)
+  const environmentId =
+    place === 'active'
+      ? runtimeEnvironmentIdUnlessTwin(state, worktreeId)
+      : host?.kind === 'runtime' && host.environmentId
+  return Boolean(
+    worktreeId && environmentId && awaitsServerFrames(state, environmentId, worktreeId)
+  )
 }
 
 function isArchivedWorkspace(state: AppState, worktreeId: string): boolean {
@@ -148,13 +246,18 @@ function serverListsConfirmAbsence(
 
 function isReachable(state: AppState, hostId: ExecutionHostId | null | undefined): boolean {
   const host = parseExecutionHostId(hostId)
+  if (host?.kind === 'ssh') {
+    return state.sshConnectionStates.get(host.targetId)?.status === 'connected'
+  }
   return host?.kind !== 'runtime' || isRuntimeConnected(state, host.environmentId)
 }
 
-function isRuntimeConnected(state: AppState, environmentId: string): boolean {
-  return (
-    runtimeHostConnectionStateForEntry(
-      runtimeHostStatusEntry(state.runtimeStatusByEnvironmentId, environmentId)
-    ) === 'connected'
+function serverConnectionState(state: AppState, environmentId: string): RuntimeHostConnectionState {
+  return runtimeHostConnectionStateForEntry(
+    runtimeHostStatusEntry(state.runtimeStatusByEnvironmentId, environmentId)
   )
+}
+
+function isRuntimeConnected(state: AppState, environmentId: string): boolean {
+  return serverConnectionState(state, environmentId) === 'connected'
 }

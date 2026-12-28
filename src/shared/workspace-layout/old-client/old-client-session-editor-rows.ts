@@ -163,6 +163,9 @@ export function diffTabRow(
     ...(diffSource === 'staged' && editorView.view.branchOldPath
       ? { oldPath: editorView.view.branchOldPath }
       : {}),
+    ...(diffSource === 'staged' && editorView.view.stagedInSubmodule
+      ? { stagedInSubmodule: true }
+      : {}),
     // The model holds no unsaved edit of a diff's modified side; only a client's report has one.
     isDirty: scope.reportedEditorFiles?.[tab.entityId]?.isDirty === true,
     ...tabRowProps(tab, scope),
