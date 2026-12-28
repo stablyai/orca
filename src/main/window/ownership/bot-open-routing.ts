@@ -50,21 +50,19 @@ function trackWebContentsDisposal(contents: WebContents): void {
   })
 }
 
-function setPendingBotOpen(contents: WebContents, request: BotOpenRequest): void {
-  trackWebContentsDisposal(contents)
-  pendingByWebContentsId.set(contents.id, {
-    request,
-    until: Date.now() + PENDING_BOT_OPEN_TTL_MS
-  })
+// An overwritten or expired item never reaches the renderer to release its claim.
+function discardPendingBotOpen(id: number): void {
+  const order = pendingByWebContentsId.get(id)?.request.itemOpenOrder
+  if (order !== undefined && lastItemClick.get(id)?.order === order) {
+    lastItemClick.delete(id)
+  }
+  pendingByWebContentsId.delete(id)
 }
 
 function expirePendingBotOpen(id: number): void {
   const pending = pendingByWebContentsId.get(id)
   if (pending && Date.now() > pending.until) {
-    pendingByWebContentsId.delete(id)
-    if (lastItemClick.get(id)?.order === pending.request.itemOpenOrder) {
-      lastItemClick.delete(id)
-    }
+    discardPendingBotOpen(id)
   }
 }
 
@@ -164,11 +162,16 @@ async function deliverBotOpenToOwner(
     window.webContents.isLoadingMainFrame() ||
     !readyWebContentsIds.has(webContentsId)
   ) {
-    setPendingBotOpen(window.webContents, request)
+    trackWebContentsDisposal(window.webContents)
+    discardPendingBotOpen(webContentsId)
+    pendingByWebContentsId.set(webContentsId, {
+      request,
+      until: Date.now() + PENDING_BOT_OPEN_TTL_MS
+    })
   } else {
-    pendingByWebContentsId.delete(webContentsId)
     options.beforeOpen?.(window)
     window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, request)
+    discardPendingBotOpen(webContentsId)
   }
   // A failed send must not displace the selection already in this window.
   if (click) {

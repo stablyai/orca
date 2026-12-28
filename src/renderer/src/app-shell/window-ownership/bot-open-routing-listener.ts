@@ -1,3 +1,4 @@
+import type { BotThreadNavigate } from '@/lib/agent-session/open/bot-thread-open-navigation'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { receiveReviewOpen } from '@/lib/workspace/ownership/review-bot-open'
 import { toast } from 'sonner'
@@ -52,6 +53,20 @@ import {
 import { useAppStore } from '@/store/index'
 import { openRequestedBotTarget, resolveTargetBot } from './open-requested-bot-target'
 import { showRoutedGroupRoom } from './routed-group-room-open'
+
+export async function openPairedItem(
+  request: BotOpenRequest,
+  signal: AbortSignal,
+  navigate: BotThreadNavigate,
+  superseded: () => boolean
+): Promise<boolean> {
+  await waitForWorkspaceSessionReady()
+  return (
+    !signal.aborted &&
+    !superseded() &&
+    openRequestedBotTarget(request, signal, (bot) => navigate(() => openBotHome(bot)), superseded)
+  )
+}
 
 /** Apply an owner-routed bot open locally. `order` is its place in line, taken as it arrived. */
 export async function applyBotOpenRequest(
@@ -148,40 +163,18 @@ export async function applyBotOpenRequest(
   if (target.kind === 'item') {
     const superseded = () =>
       target.forwardedClickAt !== undefined && (lastInputAt?.() ?? 0) >= target.forwardedClickAt
-    const paired = request.hostId !== LOCAL_EXECUTION_HOST_ID && request.itemOpenOrder !== undefined
-    const release = (): void => {
-      if (paired) {
-        void window.api.ownership
-          ?.openBot?.({ ...request, itemOpenCancelled: true })
-          .catch(() => {})
-      }
-    }
     if (superseded()) {
-      return release()
+      return
     }
     return runBotItemLinkOpen(
       ['owner-item', request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
       async (signal, openPage) => {
-        // A cancelled read may not settle until much later. Release this window immediately.
-        signal.addEventListener('abort', release, { once: true })
-        let handled = false
-        try {
-          await waitForWorkspaceSessionReady()
-          if (!signal.aborted && !superseded()) {
-            handled = await openRequestedBotTarget(request, signal, openPage, superseded)
-          }
-        } finally {
-          signal.removeEventListener('abort', release)
-          if (!handled && !signal.aborted) {
-            release()
-          }
+        await waitForWorkspaceSessionReady()
+        if (!signal.aborted && !superseded()) {
+          await openRequestedBotTarget(request, signal, openPage, superseded)
         }
       },
-      {
-        ignoreAutomaticSelection: true,
-        // A fresh click on the same question must not join a superseded handoff.
-        supersede: paired
-      }
+      { ignoreAutomaticSelection: true }
     )
   }
   const bot = await resolveTargetBot(request)
