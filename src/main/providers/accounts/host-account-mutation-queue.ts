@@ -1,6 +1,6 @@
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import type { ProactiveSwitchSettingKey } from '../../../shared/settings/account-usage-thresholds'
+import type { ProactiveSwitchSettingKey } from '#shared/settings/account-usage-thresholds'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import {

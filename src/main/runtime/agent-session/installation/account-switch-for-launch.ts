@@ -1,11 +1,11 @@
 import { SWITCH_LOCAL_OP_TIMEOUT_MS } from '../../../providers/accounts/automatic-switch-onward'
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { isFableModel } from '../../../../shared/agent-accounts/next-account-in-order'
-import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
+import { isFableModel } from '#shared/agent-accounts/next-account-in-order'
+import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
 import {
   proactiveSwitchEnabled,
   type AutomaticAccountSwitchSettings
-} from '../../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 import type { HostAutomaticSwitchAdapterDeps } from './automatic-switch-host-adapters'
 import type { AutomaticSwitch } from '../usage-limits/automatic-switch'
 

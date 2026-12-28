@@ -43,7 +43,7 @@ import { normalizeWslHostsDefaultOn } from '../../../../shared/remote-runtime/ws
 import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
 import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-query'
 import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-host'
-import { readHostOwnedSetting } from '../../../../shared/settings/host-owned-settings'
+import { readHostOwnedSetting } from '#shared/settings/host-owned-settings'
 import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
 import { normalizeWorkspaceDirHistory } from '../../../../shared/worktree/paths/orca-workspace-layout'
 

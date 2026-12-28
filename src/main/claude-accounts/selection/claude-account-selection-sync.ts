@@ -8,20 +8,21 @@ type ClaudeSelectionPointer = Pick<
   'activeClaudeManagedAccountId' | 'activeClaudeManagedAccountIdsByRuntime'
 >
 
-/** What a selection change left: `moved` (it reached new launches), `unchanged`, or `unknown` (it
- *  failed and the earlier selection could not be restored and republished either). */
-export type ClaudeSelectionOutcome = 'moved' | 'unchanged' | 'unknown'
+/** What a selection change left: `moved` (it reached new launches), `restored` (it failed and the
+ *  earlier selection is published again), `unchanged`, or `unknown` (it failed and the earlier
+ *  selection could not be restored and republished either). */
+export type ClaudeSelectionOutcome = 'moved' | 'restored' | 'unchanged' | 'unknown'
 
 /** Saves and publishes `next` as one step: if either fails, restores `previous` and its publication,
  *  then rethrows, so no selection stands that new launches do not follow. Before the original error
- *  is rethrown, `restoreSettled` hears `moved` once the restore is republished, or `unknown` when the
+ *  is rethrown, `restoreSettled` hears `restored` once the restore is republished, or `unknown` when the
  *  restore fails too. */
 async function applyClaudeSelectionOrRestore(
   runtimeAuth: Pick<ClaudeAccountRuntime, 'syncForCurrentSelection' | 'publishAll'>,
   saveSettings: (patch: Partial<ClaudeAccountSettings>) => void,
   change: { previous: ClaudeSelectionPointer; next: ClaudeSelectionPointer },
   target: ClaudeAccountSelectionTarget | undefined,
-  restoreSettled: (outcome: Exclude<ClaudeSelectionOutcome, 'unchanged'>) => void
+  restoreSettled: (outcome: 'restored' | 'unknown') => void
 ): Promise<void> {
   try {
     saveSettings(pointer(change.next))
@@ -35,7 +36,7 @@ async function applyClaudeSelectionOrRestore(
       restoreSettled('unknown')
       throw error
     }
-    restoreSettled('moved')
+    restoreSettled('restored')
     throw error
   }
 }
@@ -51,7 +52,7 @@ function pointer(selection: ClaudeSelectionPointer): ClaudeSelectionPointer {
 export function claudeSelectionApplier(
   runtimeAuth: () => Pick<ClaudeAccountRuntime, 'syncForCurrentSelection' | 'publishAll'>,
   saveSettings: (patch: Partial<ClaudeAccountSettings>) => void,
-  restoreSettled: (outcome: Exclude<ClaudeSelectionOutcome, 'unchanged'>) => void
+  restoreSettled: (outcome: 'restored' | 'unknown') => void
 ) {
   return (
     previous: ClaudeSelectionPointer,

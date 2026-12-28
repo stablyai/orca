@@ -1,16 +1,16 @@
 import type {
   ClaudeManagedAccount,
   CodexManagedAccount
-} from '../../../shared/agent-accounts/managed-account-types'
-import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
-import { isFableModel } from '../../../shared/agent-accounts/next-account-in-order'
-import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
+} from '#shared/agent-accounts/managed-account-types'
+import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
+import { isFableModel } from '#shared/agent-accounts/next-account-in-order'
+import { isSameUsageSlot } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import { switchDestinationBlock } from '#shared/agent-accounts/switch-destination'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { AutomaticAccountSwitchSettings } from '../../../shared/settings/host-owned-settings'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { AutomaticAccountSwitchSettings } from '#shared/settings/host-owned-settings'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { canonicalPath } from './account-recovery-history'
@@ -47,28 +47,31 @@ function trustedLaunchReading(
 ): reading is ProviderRateLimits {
   const metadata = reading?.usageMetadata
   const slot = metadata?.readingAccount
+  if (!reading || !metadata || !slot) {
+    return false
+  }
   return !(
-    reading?.provider !== provider ||
+    reading.provider !== provider ||
     reading.status !== 'ok' ||
     reading.error !== null ||
-    slot?.accountId !== account.id ||
+    slot.accountId !== account.id ||
     slot.runtime !== 'host' ||
     slot.wslDistro !== null ||
-    (metadata?.attemptedAccount &&
+    (metadata.attemptedAccount &&
       (metadata.attemptedAccount.wslDistro !== null ||
         !isSameUsageSlot(slot, metadata.attemptedAccount))) ||
-    metadata?.lastSuccessfulSource === 'live-session' ||
-    metadata?.source === 'live-session' ||
-    metadata?.failureKind ||
-    metadata?.authFailureAccount ||
-    metadata?.signedOutAt !== undefined ||
-    metadata?.apiKeyBilling ||
-    metadata?.unverifiableOwner ||
-    metadata?.ownerNotSetUp ||
+    metadata.lastSuccessfulSource === 'live-session' ||
+    metadata.source === 'live-session' ||
+    metadata.failureKind ||
+    metadata.authFailureAccount ||
+    metadata.signedOutAt !== undefined ||
+    metadata.apiKeyBilling ||
+    metadata.unverifiableOwner ||
+    metadata.ownerNotSetUp ||
     (provider === 'claude' &&
-      metadata?.authProvenance !== undefined &&
+      metadata.authProvenance !== undefined &&
       metadata.authProvenance !== `profile:${account.id}`) ||
-    metadata?.unsupportedUsage ||
+    metadata.unsupportedUsage ||
     !Number.isSafeInteger(reading.updatedAt) ||
     reading.updatedAt > now ||
     now - reading.updatedAt > STALE_THRESHOLD_MS ||

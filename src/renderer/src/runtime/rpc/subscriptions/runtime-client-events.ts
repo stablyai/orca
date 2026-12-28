@@ -1,4 +1,4 @@
-import { AUTOMATIC_SWITCH_SETTING_KEYS } from '../../../../../shared/settings/account-usage-thresholds'
+import { AUTOMATIC_SWITCH_SETTING_KEYS } from '#shared/settings/account-usage-thresholds'
 import type {
   RuntimeClientEvent,
   RuntimeClientEventStreamMessage

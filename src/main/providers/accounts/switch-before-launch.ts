@@ -1,19 +1,19 @@
-import { hostCooldownPayer } from '../../../shared/agent-accounts/account-cooldown-codec'
-import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { hostCooldownPayer } from '#shared/agent-accounts/account-cooldown-codec'
+import { isLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   normalizeProviderAccountOrder,
   type OrderedAccountProvider
-} from '../../../shared/agent-accounts/provider-account-order'
+} from '#shared/agent-accounts/provider-account-order'
 import {
   deriveAccountQuotaDemand,
   evaluatePayerDemand
-} from '../../../shared/agent-accounts/next-account-in-order'
+} from '#shared/agent-accounts/next-account-in-order'
 import {
   automaticAccountSwitchAfter,
   proactiveSwitchEnabled,
   finiteTimestamp
-} from '../../../shared/settings/host-owned-settings'
-import { effectiveProviderCooldowns } from '../../../shared/settings/account-fallback-cooldowns'
+} from '#shared/settings/host-owned-settings'
+import { effectiveProviderCooldowns } from '#shared/settings/account-fallback-cooldowns'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import type { HostAutomaticSwitchAdapterDeps } from '../../runtime/agent-session/installation/automatic-switch-host-adapters'

@@ -50,7 +50,8 @@ export class RuntimeAgentLaunchPreparation {
       sessionOptions
     )
     const store = this.host.getStore()
-    const agent = opts.startupAgent
+    // The planner also turns a bare `claude` or `codex` command into a managed launch.
+    const agent = opts.startupAgent ?? (opts.launchAgent ? undefined : resolvedLaunch.launchAgent)
     if (
       (agent === 'claude' || agent === 'codex') &&
       !workspace.connectionId &&

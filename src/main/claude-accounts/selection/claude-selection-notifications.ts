@@ -37,7 +37,6 @@ export class ClaudeSelectionNotifications {
     }
   }
 
-  /** `moved`: the saved selection changed for new launches (or a failed change restored it). */
   settled(outcome: ClaudeSelectionOutcome): void {
     if (outcome === 'unknown') {
       // Stays pending: every check stands down until a later change settles and tells them again.
@@ -48,7 +47,9 @@ export class ClaudeSelectionNotifications {
     }
     this.selectionPending = false
     this.selectionRouteUnknown = false
-    if (outcome === 'moved') {
+    // A launch that restored the selection moved nothing, so earlier checks still hold.
+    const moved = outcome === 'moved' || (outcome === 'restored' && !this.newLaunchOnly)
+    if (moved) {
       this.selectionRevision += 1
     } else if (!this.selectionRecheckOwed) {
       // Nothing changed and no check stood down: earlier notifications stay committed.
@@ -56,7 +57,7 @@ export class ClaudeSelectionNotifications {
     }
     this.selectionRecheckOwed = false
     // Returning for a new launch must not release idle chats on another account.
-    if (this.newLaunchOnly) {
+    if (this.newLaunchOnly && moved) {
       return
     }
     const revision = this.selectionRevision

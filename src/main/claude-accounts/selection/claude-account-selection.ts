@@ -3,7 +3,7 @@ import type {
   ClaudeManagedAccountSummary,
   ClaudeRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
-import type { ProactiveSwitchSettingKey } from '../../../shared/settings/account-usage-thresholds'
+import type { ProactiveSwitchSettingKey } from '#shared/settings/account-usage-thresholds'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { defaultProviderAccountOrder } from '#shared/agent-accounts/provider-account-order'
 import {

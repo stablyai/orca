@@ -1,6 +1,7 @@
 import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-accounts-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
@@ -220,12 +221,24 @@ export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
+/** Shared with the rendered group, so whatever finds the entry also shows its rows. */
+export function automaticSwitchSearchKeywords(t?: Translate): string[] {
+  return searchKeywords(
+    [
+      ['accounts.earlyUsage', '5-hour weekly usage threshold'],
+      ['accounts.automaticSwitch.fiveHour', 'Switch at 5-hour usage'],
+      ['accounts.automaticSwitch.weekly', 'Switch at weekly usage']
+    ],
+    t
+  )
+}
+
 function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): SettingsSearchEntry[] {
   return [
     ...getAccountsLocationSearchEntries(),
     {
       title: translate('accounts.automaticSwitch.title', 'Switch accounts automatically'),
-      keywords: searchKeywords([['accounts.earlyUsage', '5-hour weekly usage threshold']]),
+      keywords: automaticSwitchSearchKeywords(),
       targetSectionId: 'accounts-automatic-switch'
     },
     ...getAccountsClaudeSearchEntries(),
