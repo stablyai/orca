@@ -189,7 +189,7 @@ export function TaskPageLinearFilters({
             linearMode === 'in-orca'
               ? t(
                   'auto.components.TaskPage.linearHasWorktreeSearchPlaceholder',
-                  'Filter issues linked to an Orca workspace'
+                  'Filter issues linked to an Orca workspace...'
                 )
               : t(
                   'auto.components.new.workspace.SmartWorkspaceNameField.searchLinear',
@@ -233,7 +233,7 @@ export function TaskPageLinearFilters({
           value={linearProjectSearchInput}
           onChange={(e) => setLinearProjectSearchInput(e.target.value)}
           placeholder={t('auto.components.TaskPage.eec0c5c079', 'Search...')}
-          aria-label={t('auto.components.TaskPage.0b65d3fb2c', 'Search Linear projects')}
+          aria-label={t('auto.components.TaskPage.0b65d3fb2c', 'Search Linear projects...')}
           density="compact"
           surface="background"
           inset="leadingIcon"
