@@ -165,6 +165,7 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
   )
   setRemovedServerStorageRetirement((environmentId, retiring) => {
     void retiring
+      .catch(() => {})
       .then(() => callHost({ op: 'clearServerStorage', environmentId }))
       .catch(() => {
         console.warn('[runtime-environments] browser partition storage clear failed')

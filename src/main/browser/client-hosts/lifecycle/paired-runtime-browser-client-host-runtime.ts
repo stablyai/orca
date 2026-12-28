@@ -89,6 +89,7 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
   BrowserClientPageAuthorityIdentity & {
     sockets?: {
       viewHost?: string
+      viewer: BrowserRouteViewer
       hostedPagesChanged(read: () => HostedPages): void
       hostedLease(server: PairedRuntimeBrowserClientHostStart): PairedRuntimeTunnelSubscribe
       hostedRoute(
@@ -268,6 +269,15 @@ export async function startPairedRuntimeBrowserClientHost(options: {
     )
   }
   const sockets = options.sockets
+  // Only the core has the kept shares in backend mode.
+  const viewer = sockets
+    ? sockets.viewer
+    : sharedHostKey(options.environment.id)
+      ? 'teammate'
+      : 'own-computer'
+  if (viewer !== 'teammate' && viewer !== 'own-computer') {
+    throw new Error('browser_client_host_viewer_unavailable')
+  }
   if (sockets) {
     const { hostedPagesChanged } = sockets
     publishPages ??= () => hostedPagesChanged(readPages)
@@ -281,8 +291,7 @@ export async function startPairedRuntimeBrowserClientHost(options: {
     orcaProfileId,
     storageScope: routeIdentity.storageScope,
     environmentLabel: options.environment.name,
-    // A shared agent's host is a teammate's computer; any other paired host is one of the user's own.
-    viewer: sharedHostKey(options.environment.id) ? 'teammate' : 'own-computer',
+    viewer,
     ...authorityIdentity
   })
   if (options.isCurrent && !options.isCurrent()) {

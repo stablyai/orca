@@ -46,7 +46,12 @@ async function runBrowserService(request: BrowserServiceRequest, signal: AbortSi
       return await host.startPairedRuntimeBrowserClientHost({
         isCurrent: () => openings.has(opening),
         ...request.args[0],
-        sockets: { ...sockets, hostedPagesChanged, viewHost: request.args[1] }
+        sockets: {
+          ...sockets,
+          hostedPagesChanged,
+          viewHost: request.args[1],
+          viewer: request.args[2]
+        }
       })
     } finally {
       openings.delete(opening)
