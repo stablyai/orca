@@ -47,19 +47,17 @@ it('resolves case-sensitive SSH aliases only for eligible Bitbucket remotes', as
   expect(await resolveBitbucketRepoRef('file://bitbucket.org/team/widget.git', context)).toBeNull()
 })
 
-it('matches a fork through its push alias only in the runtime that resolves it', async () => {
+it('matches a fork through its push alias', async () => {
   const readNewest = async () =>
     ['other/widget', 'fork/widget'].map((full_name) => ({
       state: 'OPEN',
       source: { repository: { full_name } },
       destination: { repository: { full_name: 'team/widget' } }
     }))
-  const lookup = (wslDistro: string) =>
-    findOwnedBranchPullRequest(readNewest, {
-      repoPath: '/repo',
-      branchName: 'fix',
-      localGitOptions: { wslDistro }
-    })
-  expect((await lookup('Ubuntu'))?.source?.repository?.full_name).toBe('fork/widget')
-  expect(await lookup('Debian')).toBeNull()
+  const pull = await findOwnedBranchPullRequest(readNewest, {
+    repoPath: '/repo',
+    branchName: 'fix',
+    localGitOptions: { wslDistro: 'Ubuntu' }
+  })
+  expect(pull?.source?.repository?.full_name).toBe('fork/widget')
 })

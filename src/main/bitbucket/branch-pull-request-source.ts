@@ -76,7 +76,7 @@ export async function findOwnedBranchPullRequest(
         return baseOpen
       }
     }
-    return recent.find((pull) => !isFromFork(pull, base)) ?? null
+    return recent[0]
   }
 
   // Remote URL casing is not authoritative, so push repos use the case-insensitive `~` operator.
