@@ -68,7 +68,11 @@ const need = (ok, reason) => {
   }
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
-const show = (value) => [value ?? 'none'].flat().join(' ')
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isCurrent = (raw) =>
+  (raw.status ?? 'released') === 'released' && !WITHHELD.some((flag) => raw[flag])
+const show = (value) =>
+  value === null ? 'no minimum published' : [value ?? 'none'].flat().join(' ')
 const sha = (text) => createHash('sha256').update(text).digest('hex')
 const words = (text) =>
   text
@@ -134,10 +138,10 @@ const MAKERS = {
       Object.entries(doc.google.models)
         .filter(([key]) => key.startsWith('gemini-'))
         .map(([key, row]) => ({ ...row, key })),
-    read({ id, key, name, status, tool_call: tools }) {
+    read({ id, key, name, tool_call: tools }) {
       need(id === key, 'two different ids')
       need(typeof tools === 'boolean', 'unclear tool use')
-      return { name, offered: tools && status === undefined, set: {} }
+      return { name, offered: tools, set: {} }
     }
   }
 }
@@ -154,7 +158,7 @@ function judge({ agent, read }, raws, newestKnown) {
       need(!min || VERSION.test(min), 'unreadable minimum version')
       const jumps = newestKnown && min.split('.')[0] !== newestKnown.split('.')[0]
       need(!jumps, 'implausible minimum version')
-      row.offered &&= !UNRELEASED.test(`${id} ${row.name}`) && !WITHHELD.some((flag) => raw[flag])
+      row.offered &&= !UNRELEASED.test(`${id} ${row.name}`) && isCurrent(raw)
       if (row.offered) {
         need(release && /^[\w.-]{1,64}$/.test(id), 'not a release id')
         need(/^[A-Za-z][A-Za-z0-9 .-]{0,63}$/.test(row.name), 'unusual name')
@@ -178,15 +182,18 @@ function judge({ agent, read }, raws, newestKnown) {
   }
   releases.delete(null)
   const refused = rows.flatMap((row, i) => (row.reason ? [`row ${i + 1}: ${row.reason}`] : []))
-  need(refused.length * 2 <= rows.length, 'changed form')
+  need(refused.length * 2 < rows.length, 'changed form')
   return { releases, refused }
 }
 
 /** The one list of changes: shown, remembered and applied from here. */
-function changesFrom(maker, { releases, refused }, listed, alsoIn) {
+function changesFrom(maker, { releases, refused }, listed, alsoIn, seen = []) {
   const { agent } = MAKERS[maker]
   const known = new Map(listed.map((row) => [releaseOf(agent, row.id), row]))
-  need([...known.keys()].filter((r) => releases.has(r)).length * 2 >= known.size, 'half an answer')
+  for (const before of [[...known.keys()], seen]) {
+    const still = before.filter((release) => releases.get(release)?.id)
+    need(before.length === 0 || still.length * 2 > before.length, 'half an answer')
+  }
   const changes = []
   const change = (title, id, what, edit) =>
     changes.push({ title, key: `${id}: ${what}`, text: `${id}: ${what}`, id, ...edit })
@@ -214,9 +221,9 @@ function changesFrom(maker, { releases, refused }, listed, alsoIn) {
     if (known.has(release) || (set.section === 'overflow' && old)) {
       continue
     }
-    const minimum = `${agent} from ${set.runsFrom ?? 'any version'}`
-    const own = agent === 'google' ? 'antigravity not known yet' : minimum
-    const others = `opencode, omp, pi ${alsoIn[maker].has(release) ? 'yes' : 'not known yet'}`
+    const minimum = `${agent}${set.runsFrom ? ' from' : ':'} ${show(set.runsFrom)}`
+    const own = agent === 'google' ? 'antigravity not known' : minimum
+    const others = `opencode, omp, pi ${alsoIn[maker].has(release) ? 'yes' : 'not known'}`
     const text = `${name} (${id}): ${own}; ${others}`
     changes.push({ title: NEW, key: `new ${agent} ${release}`, text })
     if (agent === 'claude' || firstFive.includes(row)) {
@@ -267,7 +274,7 @@ async function readMemory(path) {
   const [seal, text] = file.split('\n')
   return text && seal === sha(text)
     ? JSON.parse(text)
-    : { version: 0, keys: [], failing: {}, batches: [] }
+    : { version: 0, seen: {}, keys: [], failing: {}, batches: [] }
 }
 
 async function replaceFile(path, text, mode) {
@@ -292,7 +299,10 @@ async function check(baseText, memory, fetchFn, readers) {
       need(false, `answered ${response.status}`)
     }
     const bytes = await readFetchResponseBytesWithinLimit(response, limit)
-    docs[source] = JSON.parse(Buffer.from(bytes).toString('utf8'))
+    const doc = JSON.parse(Buffer.from(bytes).toString('utf8'))
+    const parts = source === 'modelsdev' ? Object.keys(MAKERS).map((m) => doc?.[m]?.models) : [doc]
+    need(parts.every(isObject), 'changed form')
+    docs[source] = doc
   }
   await Promise.all(Object.entries(SOURCES).map(([key, at]) => attempt(key, () => read(key, at))))
 
@@ -301,8 +311,10 @@ async function check(baseText, memory, fetchFn, readers) {
   const reported = new Set(memory.keys)
   for (const [maker, rules] of Object.entries(MAKERS)) {
     const { agent, source, rows } = rules
-    const ids = Object.keys(docs.modelsdev?.[maker]?.models ?? {})
-    alsoIn[maker] = new Set(ids.map((id) => releaseOf(agent, id)))
+    const usable = Object.entries(docs.modelsdev?.[maker].models ?? {}).filter(
+      ([id, raw]) => raw?.id === id && raw.tool_call === true && isCurrent(raw)
+    )
+    alsoIn[maker] = new Set(usable.map(([id]) => releaseOf(agent, id)))
     const listed = JSON.parse(baseText).models.filter((row) => row.agent === agent)
     const newestKnown = listed
       .map((row) => row.minVersion)
@@ -310,7 +322,7 @@ async function check(baseText, memory, fetchFn, readers) {
       .at(-1)
     const compare = () => {
       const judged = judge(rules, rows(docs[source], memory), newestKnown)
-      const found = changesFrom(maker, judged, listed, alsoIn)
+      const found = changesFrom(maker, judged, listed, alsoIn, memory.seen[maker])
       const added = found.filter(({ title, key }) => title === NEW && !reported.has(key))
       need(added.length <= 20, 'too many new models at once')
       changes.push(...found)
@@ -318,6 +330,7 @@ async function check(baseText, memory, fetchFn, readers) {
       if (!reported.has(`read ${maker}`)) {
         ;[`read ${maker}`, ...found.map(({ key }) => key)].forEach((key) => reported.add(key))
       }
+      memory.seen[maker] = [...judged.releases.keys()]
       memory.version = maker === 'anthropic' ? docs.anthropic.version : memory.version
       if (judged.refused.length > 0) {
         failed.set(`${maker} rows`, judged.refused.slice(0, 10).join('; '))
@@ -337,20 +350,23 @@ async function check(baseText, memory, fetchFn, readers) {
     lasting: memory.failing[key] >= 3
   }))
   // A source that recovered is reported again if it fails again.
-  memory.keys = [...reported].filter(
-    (key) => !key.startsWith('failed ') || failed.has(key.slice(7))
-  )
+  for (const key of reported) {
+    if (key.startsWith('failed ') && !failed.has(key.slice(7))) {
+      reported.delete(key)
+    }
+  }
+  memory.keys = [...reported]
   const due = [...usable, ...trouble.filter(({ lasting }) => lasting)]
-  const fresh = due.filter(({ key }) => !memory.keys.includes(key))
+  const fresh = due.filter(({ key }) => !reported.has(key))
   if (fresh.length === 0) {
     return null
   }
-  const before = usable.filter((change) => !fresh.includes(change) && (change.row || change.set))
+  const before = usable.filter(({ key, row, set }) => reported.has(key) && (row || set))
   const sections = Map.groupBy(fresh, ({ title }) => title)
   sections.set('Known before, still part of this batch', before)
   sections.set(
     'Not used this time, our rows stay',
-    trouble.filter((item) => !fresh.includes(item))
+    trouble.filter(({ key, lasting }) => !lasting || reported.has(key))
   )
   const text = [...sections]
     .filter(([, items]) => items.length > 0)
@@ -407,8 +423,14 @@ export async function run(
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = await run(process.argv.slice(2)).catch((error) => {
-    console.error(error instanceof Refused ? error.message : `stopped: ${error.code ?? error.name}`)
-    return 1
-  })
+  // Quiet exits 3, so that a crash (1) can't pass for "nothing new".
+  process.exitCode = await run(process.argv.slice(2)).then(
+    (code) => code && 3,
+    (error) => {
+      console.error(
+        error instanceof Refused ? error.message : `stopped: ${error.code ?? error.name}`
+      )
+      return 1
+    }
+  )
 }
