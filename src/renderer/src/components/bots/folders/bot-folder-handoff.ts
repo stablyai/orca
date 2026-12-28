@@ -1,4 +1,5 @@
 import { botFolderKey, botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-path'
+import type { WindowFolds } from '#shared/window-ownership/window-claims'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import type { BotFolder } from './bot-sidebar-folders'
 
@@ -189,39 +190,63 @@ function publication(): Publication | undefined {
 }
 
 type Reception = {
+  transfer: string
   ids: Set<string>
+  displayed?: ReadonlyMap<string, boolean>
   refresh: (ids: ReadonlySet<string>, settled: boolean) => void
   released: boolean
 }
-const receiving = new Map<string, Reception>()
+// Folders from one departure can arrive separately via another window.
+const receiving = new Set<Reception>()
+type Origins = NonNullable<WindowFolds['botFolderOrigins']>
+let awaitingOwnership: Origins = []
 
-export function receivingBotFolderOrigins(): (readonly [string, string])[] {
-  return [...receiving].flatMap(([transfer, { ids }]) =>
-    [...ids].map((id) => [id, transfer] as const)
-  )
+export function deferBotFolderOrigins(origins: Origins): void {
+  awaitingOwnership = origins
 }
 
-export function retainReceivingBotFolds(keep: (id: string) => boolean): void {
+export function takeDeferredBotFolderOrigins(): Origins {
+  const origins = awaitingOwnership
+  awaitingOwnership = []
+  return origins
+}
+
+export function receivingBotFolderOrigins(): (readonly [string, string])[] {
+  return [
+    ...awaitingOwnership,
+    ...[...receiving].flatMap(({ transfer, ids }) => [...ids].map((id) => [id, transfer] as const))
+  ]
+}
+
+export function retainReceivingBotFolds(
+  keep: (id: string, transfer: string, displayed: boolean | undefined) => boolean
+): boolean {
   if (!receiving.size) {
-    return
+    return false
   }
-  for (const [transfer, { ids }] of receiving) {
+  let removed = false
+  for (const reception of receiving) {
+    const { ids } = reception
     for (const id of ids) {
-      if (!keep(id)) {
+      if (!keep(id, reception.transfer, reception.displayed?.get(id))) {
         ids.delete(id)
+        removed = true
       }
     }
     if (!ids.size) {
-      receiving.delete(transfer)
+      receiving.delete(reception)
     }
   }
   if (!receiving.size) {
     window.removeEventListener('storage', changed)
   }
+  return removed
 }
 
 export function stopReceivingBotFolds(id?: string): void {
-  retainReceivingBotFolds((active) => id !== undefined && id !== active)
+  const keep = (active: string) => id !== undefined && id !== active
+  awaitingOwnership = awaitingOwnership.filter(([folder]) => keep(folder))
+  retainReceivingBotFolds(keep)
 }
 
 function departure(state: Publication | undefined, transfer: string): Departure | undefined {
@@ -249,8 +274,8 @@ function changed(event: StorageEvent): void {
     return
   }
   const state = publication()
-  for (const [transfer, reception] of receiving) {
-    const released = departure(state, transfer)
+  for (const reception of receiving) {
+    const released = departure(state, reception.transfer)
     if (!reception.released && !released) {
       continue
     }
@@ -259,7 +284,7 @@ function changed(event: StorageEvent): void {
     settle(reception.ids, released)
     reception.refresh(active, active.size !== reception.ids.size)
     if (!reception.ids.size) {
-      receiving.delete(transfer)
+      receiving.delete(reception)
     }
   }
   if (!receiving.size) {
@@ -271,7 +296,8 @@ function changed(event: StorageEvent): void {
 export function followBotFolderHandoff(
   transfer: string,
   ids: Set<string>,
-  refresh: (ids: ReadonlySet<string>, settled: boolean) => void
+  refresh: (ids: ReadonlySet<string>, settled: boolean) => void,
+  displayed?: ReadonlyMap<string, boolean>
 ): void {
   if (!ids.size) {
     return
@@ -286,7 +312,7 @@ export function followBotFolderHandoff(
     if (!receiving.size) {
       window.addEventListener('storage', changed)
     }
-    receiving.set(transfer, { ids, refresh, released: Boolean(released) })
+    receiving.add({ transfer, ids, refresh, displayed, released: Boolean(released) })
   }
 }
 

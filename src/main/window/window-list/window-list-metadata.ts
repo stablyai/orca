@@ -95,7 +95,8 @@ export class WindowListMetadataStore implements WindowListUIStore {
       this.notifyChanged(windowKey)
       this.onUIMutated?.(windowKey)
     }
-    return cloneWindowChromeUIState(next)
+    // Reloading a renderer keeps its in-flight origins outside the persisted window list.
+    return this.get(windowKey) ?? {}
   }
 
   update(windowKey: string, patch: WindowChromeUIState): WindowChromeUIState | undefined {

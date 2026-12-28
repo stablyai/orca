@@ -15,7 +15,11 @@ import {
 } from '#shared/bots/folders/bot-folder-mirror'
 import { workspaceIdentityOf, type WindowFolds } from '#shared/window-ownership/window-claims'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
-import { snapshotBotFolderHandoff, stopReceivingBotFolds } from './bot-folder-handoff'
+import {
+  shareBotFolderFolds,
+  snapshotBotFolderHandoff,
+  stopReceivingBotFolds
+} from './bot-folder-handoff'
 import { moveToFolder, reorderFolder, type FolderLayout } from './bot-sidebar-folders'
 import {
   installBotFolderMirror,
@@ -239,6 +243,45 @@ it.each([true, false])(
     expect(arrive(moving, 'partial', ['bot-folder:destination'])).toBe(false)
   }
 )
+
+it('rolls back two folders independently when a pop-out forwards one departure in two moves', () => {
+  const windowKey = 'target'
+  vi.stubGlobal('api', { ownership: { windowKey, windowKind: 'bot' }, ui: { set: async () => {} } })
+  localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(moved))
+  const pending = new Map(moved.folders.map(({ id }) => [id, { folded: false }]))
+  shareBotFolderFolds(moved.folders, pending)
+  snapshotBotFolderHandoff('t')
+  const snapshot = (n: number) => ({
+    claims: [{ windowKey, claims: claims.slice(0, n) }],
+    ownerByWorkspace: Object.fromEntries(
+      workspaces.map((ws, i) => [ws, i < n ? windowKey : 'relay'])
+    )
+  })
+  setWindowOwnershipSnapshot(snapshot(0), { hydrated: true })
+  for (const n of [1, 2]) {
+    applyOwnershipSnapshot({
+      ...snapshot(n),
+      foldsByWindow: {
+        relay: {
+          collapsedGroups: [],
+          botChatFolds: {},
+          botFolderOrigins: [
+            ['destination', 't'],
+            ['source', 't']
+          ]
+        }
+      }
+    })
+  }
+  const withdraw = (id: string) => {
+    pending.delete(id)
+    shareBotFolderFolds(moved.folders, pending)
+    window.dispatchEvent(new StorageEvent('storage', { key: `${BOT_FOLDER_KEY}.handoff` }))
+    return [...useAppStore.getState().collapsedGroups].sort()
+  }
+  expect(withdraw('destination')).toEqual(['bot-folder:destination'])
+  expect(withdraw('source')).toEqual(['bot-folder:destination', 'bot-folder:source'])
+})
 
 it('carries the latest click and ignores a superseded save failure', async () => {
   const { folder, handoff, api } = mainWindow(true)
