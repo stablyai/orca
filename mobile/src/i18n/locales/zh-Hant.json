@@ -615,7 +615,7 @@
       "imageNotFound": "找不到圖片",
       "imageNotAnImage": "不是圖片檔案",
       "imageTooLarge": "圖片太大",
-      "imageUnavailable": "圖片無法使用",
+      "imageUnavailable": "無法載入圖片",
       "unavailable": "視覺化不可用"
     },
     "notice": {
@@ -1441,7 +1441,7 @@
           "checkFailed": "Orca 無法檢查 {{services}}。",
           "pausedHere": "已暫停在這裡。目前的進度都已儲存。"
         },
-        "adminRequest": "請在 Google 管理控制台（安全性 › API 控制元件 › 管理第三方應用程式存取權限）中將此 Google 應用程式標記為「可信」：{{clientId}}",
+        "adminRequest": "請在 Google 管理控制台（安全性 › API 控制項 › 管理第三方應用程式存取權限）中將此 Google 應用程式標記為「可信任」：{{clientId}}",
         "fallbackTitle": "Google 設定",
         "endedCapsule": "Google 設定已結束",
         "changeServices": "變更 {{bot}} 可使用的內容",
@@ -1922,7 +1922,7 @@
     },
     "agentStateDot": {
       "monitoring": "監控背景任務",
-      "unverifiable": "暫無近期更新"
+      "unverifiable": "無近期更新"
     },
     "authFailedBannerActions": {
       "repair": "重新配對"
@@ -2526,7 +2526,7 @@
         "customAuth": "API 金鑰或自訂端點",
         "geminiKey": "Gemini API 金鑰",
         "signedOut": "未登入",
-        "unknown": "帳戶無法使用",
+        "unknown": "無法取得帳戶資訊",
         "payPerUse": "按用量付費"
       },
       "workerDock": {
@@ -2967,14 +2967,14 @@
     "announce": {
       "typedInto": "已輸入到 {{target}}",
       "insertedIn": "已插入到 {{target}}",
-      "listeningOnPhone": "正在聽。正在此手機上轉寫。",
-      "listeningOn": "正在聽。正在 {{computer}} 上轉寫。",
-      "listeningOnComputer": "正在聽。正在電腦上轉寫。",
+      "listeningOnPhone": "正在聽。正在此手機上轉錄。",
+      "listeningOn": "正在聽。正在 {{computer}} 上轉錄。",
+      "listeningOnComputer": "正在聽。正在電腦上轉錄。",
       "finishing": "正在完成。",
       "inserted": "已插入。",
       "cancelled": "已取消聽寫。",
-      "movedTo": "此手機已停止轉寫。在 {{computer}} 上繼續。",
-      "movedToComputer": "此手機已停止轉寫。在電腦上繼續。",
+      "movedTo": "此手機已停止轉錄。在 {{computer}} 上繼續。",
+      "movedToComputer": "此手機已停止轉錄。在電腦上繼續。",
       "stoppedKept": "聽寫已停止。{{reason}}。錄音已保留。",
       "stoppedKeptGeneric": "聽寫已停止。錄音已保留。",
       "stillListening": "仍在聽。"
@@ -3296,7 +3296,7 @@
       "newGroupOn": "在哪台電腦建立新群組",
       "new": "新 bot 或群組",
       "loading": "正在載入 bots…",
-      "unavailable": "無法使用 bots",
+      "unavailable": "無法載入 bots",
       "checkComputers": "請在「動態」中檢查電腦的連線狀態。",
       "openFeed": "開啟動態",
       "pairTitle": "在手機上使用 bots",
@@ -3319,11 +3319,11 @@
       "activeCount": "{{count}} 個使用中",
       "workspaceCount_one": "{{count}} 個工作區",
       "workspaceCount_other": "{{count}} 個工作區",
-      "workspaceListUnavailable": "工作區清單無法使用"
+      "workspaceListUnavailable": "無法取得工作區清單"
     },
     "search": {
-      "placeholder": "搜尋或新建",
-      "start": "新建",
+      "placeholder": "搜尋或新增",
+      "start": "開始",
       "newWorkspace": "新工作區",
       "newBot": "新 bot",
       "workspaces": "工作區",
@@ -3332,7 +3332,7 @@
       "hint": "搜尋所有電腦上的 bots、工作區和代理程式。"
     },
     "start": {
-      "title": "新建",
+      "title": "開始",
       "sideChatWith": "開始側邊聊天",
       "allBots": "所有 bots",
       "search": "搜尋",
@@ -3565,7 +3565,6 @@
     },
     "workspaceOptionControls": {
       "agentActivity": "代理程式活動",
-      "agentActivityLayout": "代理程式活動版面配置",
       "agentActivitySort": "代理程式活動",
       "agentActivitySortDescription": "優先顯示需要關注的代理程式，再依最近活動時間排序。",
       "agentStatuses": "代理程式狀態",
@@ -3576,11 +3575,9 @@
       "branchName": "分支名稱",
       "compact": "精簡",
       "detailed": "詳細",
-      "fullList": "完整清單",
       "githubIssues": "GitHub 議題",
       "githubTicket": "GitHub 議題",
       "host": "主機",
-      "hover": "游標暫留",
       "jiraIssue": "Jira 議題",
       "jiraIssues": "Jira 議題",
       "linearIssue": "Linear 議題",
@@ -4173,7 +4170,7 @@
       "hours_other": "{{count}} 小時",
       "minutes_one": "{{count}} 分鐘",
       "minutes_other": "{{count}} 分鐘",
-      "noRecentUpdate": "暫無近期更新",
+      "noRecentUpdate": "無近期更新",
       "noUpdate": "已有 {{value0}} 未更新"
     },
     "agentMessageAttribution": {
@@ -4368,7 +4365,7 @@
       "modelUnavailable": "{{agent}} 無法使用 {{detail}}。請選擇其他模型並重新傳送。",
       "modelUnavailableUpdate": "{{agent}} 無法使用 {{detail}}。請將 {{agent}} 更新到 {{minimumVersion}} 或更新版本，以便重新啟動後繼續使用；或選擇其他模型並重新傳送。",
       "modelNotSelected": "{{agent}} 沒有選擇模型。請檢查模型選擇和 {{agent}} 登入狀態，然後重新傳送。",
-      "noTurnToStop": "{{agent}} 沒有正在執行的輪次可停止。",
+      "noTurnToStop": "{{agent}} 沒有正在執行的回合可停止。",
       "notDelivered": "此訊息未送達。",
       "notDeliveredSendAgain": "此訊息未送達。請重新傳送以繼續。",
       "notSignedIn": "{{agent}} 尚未登入。",
@@ -4722,6 +4719,7 @@
     "useCloseActions": {
       "closeFailed": "無法關閉分頁。請再試一次。",
       "closeFailedDesktopNotReady": "無法關閉分頁。電腦上的 Orca 仍在載入中，請稍後再試。",
+      "closeFailedPinned": "請先在電腦上取消固定這個分頁，再在這裡關閉它。",
       "chatNameEmpty": "聊天名稱不可空白",
       "chatRenameChangedElsewhere": "此聊天已在其他位置重新命名。",
       "chatRenameNotConfirmed": "請重試。"
@@ -4808,7 +4806,7 @@
       "noEnabledAgents": "沒有已啟用的代理程式",
       "otherServerAgents": "其他伺服器上的代理程式",
       "pairServerHint": "請直接與該伺服器配對",
-      "presetsUnavailable": "代理程式預設集無法使用"
+      "presetsUnavailable": "無法取得代理程式預設集"
     },
     "usePrAiTriage": {
       "launchFailed": "啟動代理程式失敗"
@@ -5353,7 +5351,7 @@
       "updateFailed": "無法更新"
     },
     "voiceTranscribeOn": {
-      "heading": "轉寫位置",
+      "heading": "轉錄位置",
       "automatic": "自動",
       "phone": "此手機",
       "computer": "電腦",
@@ -5685,7 +5683,7 @@
     "folder": {
       "emptyTitle": "還沒有附加的工作樹",
       "emptyCopy": "從此工作區建立的工作樹將顯示在這裡。",
-      "statusUnavailable": "無法使用",
+      "statusUnavailable": "無法取得",
       "backToFolder": "返回資料夾",
       "createSection": "建立工作樹",
       "createIn": "在 {{repo}} 中建立工作樹",
@@ -6806,7 +6804,7 @@
       "notConnected": "{{computer}} 尚未連線到主機，無法使用 {{host}} 上的專案。請在 {{computer}} 上開啟 Orca 並連線。"
     },
     "agentRowDisplay": {
-      "blocked": "已阻塞",
+      "blocked": "受阻",
       "days_one": "{{count}} 天",
       "days_other": "{{count}} 天",
       "done": "已完成",
@@ -6822,7 +6820,7 @@
       "monitoring": "監控背景任務",
       "stopping": "正在停止…",
       "unconfirmed": "無法確認",
-      "unverifiable": "暫無近期更新",
+      "unverifiable": "無近期更新",
       "waiting": "等待輸入",
       "working": "執行中"
     },
@@ -6837,7 +6835,8 @@
       "noFilterMatches": "沒有符合篩選條件的工作區",
       "reopen": "重新開啟以更新",
       "reopenDetail": "此頁面尚不支援這台主機列出工作區的方式。",
-      "loading": "正在載入工作區…"
+      "loading": "正在載入工作區…",
+      "computerOffline": "此電腦已離線"
     },
     "serverHostHealth": {
       "startOnComputer": "請在電腦上啟動",
@@ -6984,7 +6983,7 @@
       "nextRunTomorrow": "下次執行：明天 {{time}}",
       "nextRunWeekday": "下次執行：{{day}} {{time}}",
       "nextRunDate": "下次執行：{{date}}",
-      "newEachRun": "每次執行都新建",
+      "newEachRun": "每次都建立新工作區",
       "where": "位置",
       "add": "新增",
       "advanced": "進階",
@@ -7187,7 +7186,7 @@
               "b169f943e1": "準備好後合併",
               "autoMergeOn": "自動合併已開啟",
               "039c072f94": "落後",
-              "bf5e4c6c92": "已阻塞",
+              "bf5e4c6c92": "受阻",
               "87fa36ac83": "檢查失敗",
               "4e2507176b": "檢查待處理",
               "def355ff38": "可以合併",
@@ -7212,7 +7211,7 @@
                   "65c847ad1e": "檢查待處理",
                   "382c70faeb": "落後",
                   "195917574e": "檢查中",
-                  "4ecc0d90ee": "已阻塞",
+                  "4ecc0d90ee": "受阻",
                   "49ac4fec10": "檢查失敗",
                   "04a3015a12": "可以合併"
                 }
@@ -7253,7 +7252,7 @@
               }
             },
             "1804cd8c3f": "正在重新整理登入",
-            "bf2e739f18": "登入不可用",
+            "bf2e739f18": "無法取得登入資訊",
             "f8f0f9d8cc": "網路問題",
             "minimax": {
               "expired": {
@@ -7690,7 +7689,7 @@
       "focusPlaceholder": "等我處理的 PR、#eng 中的問題、本週到期的議題",
       "focusDetail": "選填。留空則會檢視所有等你處理的事項。",
       "backToLookAround": "返回四處檢視",
-      "footer": "唯讀。每次四處檢視都會消耗你的代理程式方案額度。"
+      "footer": "唯讀。每次檢視都會消耗你的代理程式方案額度。"
     },
     "connectorOffer": {
       "paused": "已暫停，直到 {{host}} 登入 Orca 為止。",
@@ -7752,7 +7751,7 @@
         "workingCount": "{{count}} 個執行中",
         "filterShow": "顯示來自以下位置的項目",
         "filterEverywhere": "所有位置",
-        "allClearInGroup": "{{group}} 中暫無需要你的項目",
+        "allClearInGroup": "{{group}} 目前沒有需要你處理的項目",
         "showEverywhere": "顯示所有位置",
         "sourceBotSettings": "Bot 設定"
       },
@@ -8514,8 +8513,8 @@
       },
       "empty": {
         "title": "還沒有項目",
-        "needsYou": "暫無需要你的項目。",
-        "allClear": "暫無需要你的項目",
+        "needsYou": "目前沒有需要你處理的項目。",
+        "allClear": "目前沒有需要你處理的項目",
         "filtered": "沒有符合的項目。",
         "work": "{{bot}} 的任務和問題會顯示在這裡。",
         "openHome": "開啟主聊天"
@@ -9100,6 +9099,11 @@
         "namesRepeat": "每個標頭或環境變數名稱都必須唯一。",
         "rowInvalid": "請為每一列輸入有效的名稱和值，或移除該列。"
       },
+      "paste": {
+        "notConfig": "請貼上伺服器 URL 或啟動命令，或在「編輯詳細資料」中輸入設定。",
+        "badUrl": "請使用不含內嵌憑證的 HTTP 或 HTTPS URL。",
+        "badCommand": "請使用一條引號成對的啟動命令，或手動輸入詳細資料。不支援 shell 運算式。"
+      },
       "signInFailure": {
         "unsupported": "尚不支援此應用程式。",
         "unavailable": "無法連線到此應用程式。請檢查網址後再試一次。",
@@ -9109,7 +9113,8 @@
         "noKeyring": "這台電腦沒有系統鑰匙圈，因此 Orca 無法在此儲存登入資訊。",
         "denied": "未獲准存取。",
         "expired": "登入已逾期。請再試一次。",
-        "couldNotSignIn": "無法登入。請再試一次。"
+        "couldNotSignIn": "無法登入。請再試一次。",
+        "forServer": "{{server}}：{{message}}"
       },
       "trust": "只新增你信任的軟體。",
       "argument": "引數",
@@ -9426,11 +9431,11 @@
     },
     "failures": {
       "itemsReadOnly": "這個 Orca 比上次變更你的項目時使用的 Orca 舊。請更新 Orca 才能編輯這些項目。",
-      "lookUnfinished": "上次四處檢視沒有完成。",
-      "lookTimedOut": "上次四處檢視在 {{minutes}} 分鐘後被停止。",
-      "lookInterrupted": "上次四處檢視期間 Orca 停止了。",
-      "lookCouldNotStart": "上次四處檢視無法開始。",
-      "lookAsleep": "這台電腦處於睡眠狀態，錯過了上次四處檢視。",
+      "lookUnfinished": "上次檢視沒有完成。",
+      "lookTimedOut": "上次檢視在 {{minutes}} 分鐘後被停止。",
+      "lookInterrupted": "上次檢視期間 Orca 停止了。",
+      "lookCouldNotStart": "上次檢視無法開始。",
+      "lookAsleep": "這台電腦處於睡眠狀態，錯過了上次檢視。",
       "tidyUpUnfinished": "上次整理沒有完成。",
       "tidyUpTimedOut": "上次整理在 {{minutes}} 分鐘後被停止。",
       "tidyUpCouldNotStart": "上次整理無法開始。",
@@ -9477,6 +9482,10 @@
       "toolCodexNoSignInPage": "Codex 沒有提供 {{name}} 的登入頁面。",
       "toolClaudeSignInFailed": "Claude 無法開始登入 {{name}}。",
       "toolClaudeNoSignInPage": "Claude 沒有開啟 {{name}} 的登入頁面。",
+      "toolsChanged": "開啟編輯畫面後，工具已有變更。請關閉並重新開啟，再儲存。",
+      "mcpServerGone": "此伺服器已不在這台主機上。",
+      "mcpServerNameTaken": "這台主機已經有名為 {{name}} 的伺服器。",
+      "mcpServerStale": "開啟編輯畫面後，此伺服器已有變更。請重新開啟，再儲存。",
       "groupMessageIdReused": "訊息識別碼已被使用。",
       "groupChangedBeforeSend": "群組已變更。傳送前請查看目前成員。",
       "groupEmptyBeforeSend": "所有 bots 都已離開這個群組。傳送前請新增一個 bot。",
@@ -9514,7 +9523,7 @@
       "groupMentionAmbiguous": "請先修正有歧義的 bot 提及，再傳送。",
       "groupMentionUnavailable": "請先修正無法使用或有歧義的 bot 提及，再傳送。",
       "groupReplierNotMember": "請先在「回覆：」中選擇一位聊天室成員。",
-      "groupMailNeverStarted": "這封郵件從未開始一輪對話。",
+      "groupMailNeverStarted": "這封郵件從未開啟新回合。",
       "groupRemoteCompact": "{{name}} 在 {{host}} 上執行，無法從這裡壓縮。",
       "groupRemoteUnreachable": "無法連線到 {{host}}。{{detail}}",
       "groupRemoteUnreachableRetry": "無法連線到 {{host}}。{{detail}} 重新發布即可重試。",
@@ -10114,7 +10123,7 @@
         "checkAgain": "重新檢查",
         "allowAgain": "再次允許"
       },
-      "adminRequest": "請在 Google 管理控制台（安全性 › API 控制項 › 管理第三方應用程式存取權）中將此 Google 應用程式標記為「受信任」：{{clientId}}",
+      "adminRequest": "請在 Google 管理控制台（安全性 › API 控制項 › 管理第三方應用程式存取權）中將此 Google 應用程式標記為「可信任」：{{clientId}}",
       "copied": "已複製。請傳送給你的 Google 管理員。",
       "state": {
         "ready": "就緒",
@@ -10388,7 +10397,14 @@
     "restartSkippedOnly_one": "無法重新啟動 {{count}} 個工作階段（忙碌中或已關閉）",
     "restartedWithSkipped_one": "已重新啟動 {{count}} 個工作階段 · 已略過 {{skipped}} 個",
     "restarted_one": "已重新啟動 {{count}} 個工作階段",
-    "workspacesCount_one": "{{count}} 個工作區"
+    "workspacesCount_one": "{{count}} 個工作區",
+    "paste": {
+      "badCommand": "請直接把值寫進 mcp add 命令：Orca 無法填入 $VARIABLES 或其他 shell 運算式。",
+      "unsupported": "Orca 無法照原樣新增此伺服器：它使用 SSE、自己的 OAuth 用戶端，或從環境讀取的值。",
+      "badAddCommand": "請檢查 mcp add 命令：需要伺服器名稱，以及 URL 或啟動命令。",
+      "badJson": "請檢查貼上的 JSON：無法解析。",
+      "none": "Orca 找不到可新增的伺服器。不支援 SSE 伺服器、有自己的 OAuth 用戶端或工具篩選器的伺服器，以及從環境讀取的值（${VAR}）。"
+    }
   },
   "hostFolders": {
     "chooseFolderTitle": "選擇資料夾",
@@ -10494,6 +10510,22 @@
     "claudeLoginAlreadyUsed": "你登入的 {{login}} 已由另一個 Claude 帳戶使用。請以 {{account}} 重新登入。",
     "claudeLoginMismatch": "你登入的是 {{login}}，不是 {{account}}。請以 {{account}} 重新登入，或另行新增剛登入的帳戶。",
     "claudeAccountAlreadyAdded": "此 Claude 帳戶已經新增過了。",
+    "codexCliNotFound": "找不到 Codex CLI。",
+    "codexCliCannotRun": "已找到 Codex CLI，但無法執行：Node.js 可能不在你的 PATH 中。",
+    "codexLoginExited": "Codex 登入命令已結束，結束代碼為 {{code}}。",
+    "codexLoginExitedWithoutCode": "Codex 登入命令已結束，結束代碼未知。",
+    "codexLoginWithoutEmail": "Codex 登入已完成，但 Orca 無法取得帳戶的電子郵件地址。",
+    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自訂供應商 {{provider}}，因此 Orca 無法新增 Codex OAuth 帳戶。請繼續以系統預設帳戶使用此供應商；若要新增 OAuth 帳戶，請先移除 model_provider（或將其設為 \"openai\"）。Orca 未變更你的設定檔。",
+    "codexSignInTimedOut": "Codex 登入花費太久，未能完成。請再試一次。",
+    "codexSignInClosedEarly": "Codex 登入未完成",
+    "claudeCliNotFound": "找不到 Claude Code CLI。請安裝 Claude Code，並確認 `claude` 在你的 PATH 中（若剛安裝完畢，請重新啟動 Orca），然後再試一次。",
+    "claudeCommandExited": "Claude 命令已結束，結束代碼為 {{code}}。",
+    "claudeCommandExitedWithoutCode": "Claude 命令已結束，結束代碼未知。",
+    "claudeSignInDenied": "Claude 登入遭到拒絕。請再試一次。",
+    "claudeSignInTimedOut": "Claude 登入花費太久，未能完成。",
+    "claudePastedCodeRejected": "Claude 不接受這個代碼。請重新開始登入。",
+    "claudeLoginWithoutEmail": "Claude 登入已完成，但 Orca 無法取得帳戶的電子郵件地址。",
+    "claudeSignInFailed": "Claude 登入失敗。請再試一次。",
     "gitAmInProgress": "請先完成或中止進行中的 git am，再提交。",
     "noMergeInProgress": "沒有進行中的合併。",
     "googleSignInNetwork": "Orca 無法從這部電腦連線至 Google。請檢查你的 VPN、代理或 HTTPS 檢查設定，然後再試一次。",
@@ -10707,6 +10739,20 @@
       "placeholder": "電子郵件",
       "title": "輸入你的公司電子郵件",
       "unknownCompany": "此電子郵件尚未設定公司 SSO 登入。"
+    },
+    "signedOut": {
+      "title": "你已登出",
+      "message": "重新登入即可查看你的電腦。",
+      "line": "你已被登出 Orca。",
+      "signIn": "登入"
+    },
+    "computers": {
+      "unreachable": "無法連線到 Orca",
+      "unreachableDetail": "請檢查網路連線。",
+      "tryAgain": "再試一次",
+      "companyRule": "無法開啟 {{name}}",
+      "companyRuleDetail": "你的公司不允許從手機開啟它。",
+      "online": "線上"
     }
   },
   "github": {

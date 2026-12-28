@@ -63,11 +63,11 @@ function verifiedReadySnapshotStatus(
 /** Check attachment capability and receiving process before uploading; older hosts need an update, never a client-local path. */
 export async function prepareNativeChatSessionAttachmentUpload(
   owner: NativeChatRuntimeSessionAttachmentOwner,
-  options: { wake?: true } = {}
+  { recheck, ...options }: { wake?: true; recheck?: boolean } = {}
 ): Promise<
   { ok: true; target: AgentSessionAttachmentUploadTarget } | { ok: false; notice: string }
 > {
-  let status = verifiedReadySnapshotStatus(owner)
+  let status = recheck ? null : verifiedReadySnapshotStatus(owner)
   try {
     status ??= await callRuntimeRpc<RuntimeStatus>(
       { kind: 'environment', environmentId: owner.environmentId },

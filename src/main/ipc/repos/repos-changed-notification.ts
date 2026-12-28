@@ -25,17 +25,22 @@ export function setRepoRemoteClientNotifier(notifier: RepoRemoteClientNotifier):
   repoRemoteClientNotifier = notifier
 }
 
-export function notifyReposChanged(mainWindow: BroadcastableWindow | null): void {
+export function notifyReposChanged(
+  mainWindow: BroadcastableWindow | null,
+  options?: { folderUnreadOnly: boolean }
+): void {
   wakeFolderRepoGitUpgradeWatch()
   broadcastToFullWindowsOrFallback(mainWindow, 'repos:changed')
   // Paired clients refetch only on this event, including host-side deletes and renames (#11994).
   broadcast('repo', () =>
     repoRemoteClientNotifier?.parts.events.notifyReposChangedForRemoteClients()
   )
-  // Automation owners are projected from projects, so open lists must re-read them (STA-12812).
-  broadcast('automation', () =>
-    repoRemoteClientNotifier?.parts.events.notifyAutomationsChanged({ reason: 'definition' })
-  )
+  // Project changes can move automation owners (STA-12812). A folder's unread flag can't.
+  if (!options?.folderUnreadOnly) {
+    broadcast('automation', () =>
+      repoRemoteClientNotifier?.parts.events.notifyAutomationsChanged({ reason: 'definition' })
+    )
+  }
   // Project-bound bots derive host MCP scope and checklist exclusions from the project's local repos.
   broadcast('bot-mcp-scope', () =>
     repoRemoteClientNotifier?.notifyProjectBoundBotMcpScopesChanged()

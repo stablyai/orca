@@ -67,7 +67,7 @@ export function rpcContextFromTransport(
     structuredAgentCliSourceEvidence:
       request.method === 'agentSession.create'
         ? captureStructuredAgentCliSource(
-            () => runtime.getAgentProviderSessionRows(),
+            () => runtime.parts.agents.getAgentProviderSessionRows(),
             cliSourceCoordinates(params),
             (source) => runtime.getStructuredAgentCliSourceRoute(source)
           )

@@ -30,10 +30,14 @@ function makeEnrichedStatus(
 }
 
 const UNBOUND_RUNTIME: Parameters<AgentStatusObservedPaneIdentityCapture['attach']>[0] = {
-  getAgentStatusTerminalHandleForPaneKey: () => undefined,
-  getAgentStatusOrchestrationContextForPaneKey: () => undefined,
   getTerminalProcessIncarnation: () => null,
-  parts: { launches: { clearSavedTerminalLaunchOnAgentHook: () => {} } }
+  parts: {
+    agents: {
+      getAgentStatusTerminalHandleForPaneKey: () => undefined,
+      getAgentStatusOrchestrationContextForPaneKey: () => undefined
+    },
+    launches: { clearSavedTerminalLaunchOnAgentHook: () => {} }
+  }
 }
 
 function replayThroughResume(capture: AgentStatusObservedPaneIdentityCapture): {
