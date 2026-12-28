@@ -116,6 +116,7 @@ export function useHostTargetModelChoices(
   useEffect(() => {
     selectedModelRef.current = initialSelectedModel
   }, [initialSelectedModel])
+  const toldDemand = useRef<ModelListDemand>(undefined)
   const baseStateRef = useRef<{ loading: boolean; attempted: Set<string> }>({
     loading: false,
     attempted: new Set()
@@ -128,6 +129,13 @@ export function useHostTargetModelChoices(
     const baseState = { loading: true, attempted: new Set<string>() }
     baseStateRef.current = baseState
     const initialModel = selectedModelRef.current
+    // A reconnect reads again for the same demand, which was told already.
+    const listed = (): void => {
+      if (demand && toldDemand.current !== demand) {
+        toldDemand.current = demand
+        demand.onListed?.()
+      }
+    }
     void readHostChoices(client, agent, worktree, initialModel).then(
       (nextHost) => {
         if (!live) {
@@ -138,7 +146,7 @@ export function useHostTargetModelChoices(
           baseState.attempted.add(initialModel)
         }
         setAnswer({ key, host: nextHost })
-        demand?.onListed?.()
+        listed()
       },
       () => {
         if (!live) {
@@ -146,7 +154,7 @@ export function useHostTargetModelChoices(
         }
         baseState.loading = false
         setAnswer((held) => (held?.key === key && held.host ? held : { key, host: null }))
-        demand?.onListed?.()
+        listed()
       }
     )
     return () => {
