@@ -67,7 +67,7 @@ function SessionRow({
       ? t('agentHistory.handoff.title', 'Hand off to agent')
       : isAntigravityReferenceSession(session)
         ? t('agentHistory.sessionHistoryList.continueInCli', 'Continue in CLI')
-        : t('agentHistory.sessionHistoryList.resumeSession', 'Resume agent session')
+        : t('agentHistory.sessionHistoryList.resumeSession', 'Resume agent thread')
 
   return (
     <Pressable

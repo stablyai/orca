@@ -60,11 +60,11 @@ export function ownerWindowProbe(
     relays,
     ownerState: async () =>
       JSON.stringify({
-        tabs: await runtime.listMobileSessionTabs(home),
+        tabs: await runtime.parts.tabs.listMobileSessionTabs(home),
         saved: store.getWorkspaceSession('local'),
         // Its sidebar sort stamps and unread flag.
         record: scope?.type === 'folder' ? store.getFolderWorkspace(scope.folderWorkspaceId) : null,
-        sizes: ownerPtyIds.map((ptyId) => [ptyId, runtime.getTerminalSize(ptyId)])
+        sizes: ownerPtyIds.map((ptyId) => [ptyId, runtime.parts.ptyHost.getTerminalSize(ptyId)])
       }),
     close: () => {
       stopPhone()

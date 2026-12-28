@@ -7,7 +7,8 @@ export type MetricEvent =
   | 'control_active'
   | 'control_close'
   // A control gone before activation: label = phase reached ('hello' | 'checking' | 'proof'),
-  // value 1, double2 = ms since the upgrade (-1 if unknown), reason = close code.
+  // value 1, double2 = ms since the upgrade (-1 if unknown), reason = close code. A 4401 in 'proof'
+  // adds detail (blob6) = why it ended (host-relay/challenge-rejection.ts).
   | 'control_handshake_end'
   // A handshake the relay could not finish (storage or RPC failure), closed 4429: label = phase, reason = error name.
   | 'control_handshake_error'
@@ -113,7 +114,7 @@ export type MetricEvent =
   // SPLICE_COLO_SAMPLE: label = the splice object's own colo, reason = the desktop's place.
   | 'splice_colo'
 
-// blobs: [event, label, version, reason, place]; doubles: [value, ...extra]. place is the
+// blobs: [event, label, version, reason, place, detail?]; doubles: [value, ...extra]. place is the
 // client's ingress '<continent>/<colo>' (e.g. 'AS/HKG'), '' where no client is involved. A verified
 // ingress hop appends the client's country (as the ingress reports it, else the hop's) and the hop's
 // name: 'AS/HKG/CN/cn' (continent/colo are then the hop's). One index per event for sampling.
@@ -130,7 +131,8 @@ export function metric(
   label = '',
   extra: number[] = [],
   reason = '',
-  place = ''
+  place = '',
+  detail = ''
 ): void {
   const heartbeat = event === 'alarm_lag_ms' || event === 'pong_rtt_ms'
   if (heartbeat && Math.random() >= 1 / HEARTBEAT_FACTOR) {
@@ -139,7 +141,7 @@ export function metric(
   try {
     env.METRICS?.writeDataPoint({
       indexes: [event],
-      blobs: [event, label, env.EDGE_VERSION ?? 'dev', reason, place],
+      blobs: [event, label, env.EDGE_VERSION ?? 'dev', reason, place, ...(detail ? [detail] : [])],
       doubles: heartbeat ? [value, ...extra, HEARTBEAT_FACTOR] : [value, ...extra]
     })
   } catch {
