@@ -7,6 +7,7 @@ import {
   type ComposedSearchQuery,
   includesComposedSearchText
 } from '../../../src/shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
@@ -75,5 +76,5 @@ export function agentListEntryMatches(entry: HomeAgentEntry, query: ComposedSear
     formatAgentTypeLabel(agent.agentType),
     agent.prompt,
     agent.lastAssistantMessage
-  ].some((field) => field != null && includesComposedSearchText(field.toLowerCase(), query))
+  ].some((field) => field != null && includesComposedSearchText(foldSearchText(field), query))
 }

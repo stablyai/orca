@@ -18,6 +18,7 @@ import { LOOK_AROUND_REFUSAL } from '../../../../../bots/bot-look-around-policy'
 import { refuseBotGroupRoomCard } from '../../../../../bots/groups/bot-group-session-access'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { ChatHostRuntime } from '../../../../session-tabs/chat/structured-chat-host-contract'
 import { defineMethod, InvalidArgumentError } from '../../../core'
 import { orcaSignInServer } from '../../../../../bots/hosts/orca-sign-in-server'
 import {
@@ -79,11 +80,9 @@ export const CONNECTOR_OFFER_NOT_SHOWN =
 export async function offerConnectorCard(
   runtime: Pick<
     OrcaRuntimeService,
-    | 'servesWithoutWindow'
-    | 'requireStore'
-    | 'getExternalConversationSeam'
-    | 'ensureStructuredAgentSessionHost'
-  >,
+    'servesWithoutWindow' | 'requireStore' | 'getExternalConversationSeam'
+  > &
+    ChatHostRuntime,
   callerSessionId: string,
   bot: Pick<Bot, 'id' | 'name'>,
   offer: ConnectorOffer,
@@ -107,10 +106,8 @@ export async function offerConnectorCard(
 
 /** The bot's thread this turn answers, as its workers' reports go there; null for a turn in Orca. */
 function answeredThread(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'requireStore' | 'getExternalConversationSeam' | 'ensureStructuredAgentSessionHost'
-  >,
+  runtime: Pick<OrcaRuntimeService, 'requireStore' | 'getExternalConversationSeam'> &
+    ChatHostRuntime,
   sessionId: string,
   bot: Pick<Bot, 'id'>
 ) {

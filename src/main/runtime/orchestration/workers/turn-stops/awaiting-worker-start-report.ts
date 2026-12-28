@@ -1,5 +1,6 @@
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { ChatHostRuntime } from '../../../session-tabs/chat/structured-chat-host-contract'
 import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queries-part'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -184,7 +185,7 @@ function closeCutStructuredWorkerSession(
   if (!sessionId) {
     return
   }
-  void runtime
+  void runtime.parts.chatHost
     .ensureStructuredAgentSessionHost()
     .then(() =>
       closeStructuredAgentSessionChild(sessionId, { evictedBy: 'worker-restart-cut', runtime })
@@ -199,15 +200,12 @@ function closeCutStructuredWorkerSession(
     })
 }
 
-type StructuredChatCloseRuntime = Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'> &
-  StructuredSessionSurfaceRuntime
+type StructuredChatCloseRuntime = ChatHostRuntime & StructuredSessionSurfaceRuntime
 
 function canCloseStructuredChat(
   runtime: Partial<StructuredChatCloseRuntime>
 ): runtime is StructuredChatCloseRuntime {
-  return (
-    typeof runtime.ensureStructuredAgentSessionHost === 'function' && runtime.parts !== undefined
-  )
+  return runtime.parts !== undefined
 }
 
 function structuredWorkerSessionId(effects: string): string | undefined {

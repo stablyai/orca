@@ -378,7 +378,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
 
   it('after a restart, holds window notifier until finishRestore so a secondary workspace command never goes to main', async () => {
     const runtime = createRealRuntime()
-    runtime.windowOwnership.setPorts({
+    runtime.parts.window.windowOwnership.setPorts({
       catalog: {
         getMembershipInput: () => ({ rows: [] }),
         getRestoreCatalogSnapshot: () => ({

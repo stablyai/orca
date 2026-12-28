@@ -189,7 +189,7 @@ async function startBackend(serializedState: string): Promise<RunningBackend> {
   const deps: BackendDesktopCoreCallsDeps = {
     registrar: host.registrar,
     store,
-    runtime: { ensureStructuredAgentSessionHost: async () => undefined }
+    runtime: { parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } } }
   }
   const disposeCalls = mod.registerBackendDesktopCoreCalls(deps)
   const { port1, port2 } = new MessageChannel()
