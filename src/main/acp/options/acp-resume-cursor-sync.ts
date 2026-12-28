@@ -3,7 +3,7 @@ import {
   providerDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { agentSessionProviderHandleLinkId } from '../../runtime/agent-session/ownership/agent-session-provider-handle-link-id'
 import type { AcpConversationBackend } from '../launch/acp-launch-contract'
@@ -69,6 +69,7 @@ export async function completeAcpHandshakeLink(
     child: Parameters<typeof assertAcpOpenModelList>[3]
     acquire: {
       fence: number
+      startedFor?: string | undefined
       options?: Readonly<Record<string, string>>
     }
     deps: Pick<
@@ -97,7 +98,7 @@ export async function completeAcpHandshakeLink(
     applyAcpSessionOption({ spec, connection, options }, { key, value }, bound)
   const offered = !kept
     ? started.kind === 'new'
-      ? ((backend && takeover ? await restoreReplacementModel(input, backend, write) : undefined) ??
+      ? ((takeover ? await restoreReplacementModel(input, backend, write) : undefined) ??
         (await applyAcpConfiguredModel(input, started.response.models?.availableModels, bound)))
       : backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
     : undefined

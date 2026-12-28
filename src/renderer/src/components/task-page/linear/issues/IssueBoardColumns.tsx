@@ -1,13 +1,17 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { memo, useState } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { cn } from '@/lib/class-names'
 import { findLinearIssueWorkspaceAttachmentInIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
+import { IconTaskStartSplit } from '@/components/bots/send-to-bot/IconTaskStartSplit'
+import { SendToBotMenuItem } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { linearSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { FolderOpen, ArrowRight, ExternalLink } from 'lucide-react'
 import { LinearStateCell } from './task-page-linear-state-cell'
@@ -15,31 +19,45 @@ import { LinearIssueDueDate } from './linear-issue-due-date'
 import { formatRelativeTime } from '../../task-page-source-context'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
+export type TaskPageLinearIssueBoardColumnsGroups = Pick<
+  TaskPageGroups,
+  | 'accountScope'
+  | 'sourceHosts'
+  | 'linearDetail'
+  | 'linearAttachments'
+  | 'linearBoardDrag'
+  | 'linearPresentation'
+  | 'linearBoard'
+  | 'composerActions'
+>
+
 export function TaskPageLinearIssueBoardColumns({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: TaskPageLinearIssueBoardColumnsGroups
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
+  const { selectedLinearWorkspaceId } = groups.accountScope
+  const { linearTaskSourceContext } = groups.sourceHosts
+  const { selectedLinearIssueId, openLinearDetailPage } = groups.linearDetail
+  const { linearIssueAttachmentIndex } = groups.linearAttachments
   const {
-    selectedLinearWorkspaceId,
-    linearTaskSourceContext,
-    selectedLinearIssueId,
-    openLinearDetailPage,
     linearBoardDraggingIssueId,
     setLinearBoardDraggingIssueId,
     linearBoardDragOverKey,
     setLinearBoardDragOverKey,
-    linearBoardUpdatingIssueIds,
-    linearIssueAttachmentIndex,
-    effectiveLinearDisplayProperties,
+    linearBoardUpdatingIssueIds
+  } = groups.linearBoardDrag
+  const { effectiveLinearDisplayProperties } = groups.linearPresentation
+  const {
     linearBoardSections,
     linearStatusBoardEnabled,
     handleLinearBoardCardDragStart,
     handleLinearBoardDragOver,
-    handleLinearBoardDrop,
-    handleOpenOrUseLinearItem
-  } = model
+    handleLinearBoardDrop
+  } = groups.linearBoard
+  const { handleOpenOrUseLinearItem } = groups.composerActions
   return (
     <div className="grid min-w-0 gap-3 p-3 md:grid-cols-2 xl:grid-cols-3">
       {linearBoardSections.map((section) => (
@@ -114,6 +132,7 @@ export function TaskPageLinearIssueBoardColumns({
                     teamLabel={teamLabel}
                     attachedWorkspaceLabel={attachedWorkspaceLabel}
                     updatedLabel={updatedLabel}
+                    hasReachableBot={hasReachableBot}
                     linearTaskSourceContext={linearTaskSourceContext}
                     effectiveLinearDisplayProperties={effectiveLinearDisplayProperties}
                     handleOpenOrUseLinearItem={handleOpenOrUseLinearItem}
@@ -128,16 +147,16 @@ export function TaskPageLinearIssueBoardColumns({
   )
 }
 
-type LinearIssueCardContentProps = Pick<
-  TaskPageComposerActionsModel,
-  'linearTaskSourceContext' | 'effectiveLinearDisplayProperties' | 'handleOpenOrUseLinearItem'
-> & {
-  issue: LinearIssue
-  teamLabel: string
-  attachedWorkspaceLabel: string | null
-  updatedLabel: string | null
-  t: Translate
-}
+type LinearIssueCardContentProps = Pick<TaskPageGroups['sourceHosts'], 'linearTaskSourceContext'> &
+  Pick<TaskPageGroups['linearPresentation'], 'effectiveLinearDisplayProperties'> &
+  Pick<TaskPageGroups['composerActions'], 'handleOpenOrUseLinearItem'> & {
+    issue: LinearIssue
+    teamLabel: string
+    attachedWorkspaceLabel: string | null
+    updatedLabel: string | null
+    hasReachableBot: boolean
+    t: Translate
+  }
 
 const LinearIssueCardContent = memo(function LinearIssueCardContent({
   issue,
@@ -145,6 +164,7 @@ const LinearIssueCardContent = memo(function LinearIssueCardContent({
   teamLabel,
   attachedWorkspaceLabel,
   updatedLabel,
+  hasReachableBot,
   linearTaskSourceContext,
   effectiveLinearDisplayProperties,
   handleOpenOrUseLinearItem
@@ -167,47 +187,61 @@ const LinearIssueCardContent = memo(function LinearIssueCardContent({
             {issue.title}
           </h3>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <Tooltip open={hintOpen} onOpenChange={setHintOpen}>
-            <TooltipTrigger asChild>
-              <Button
-                // Why: solid primary when a workspace is already linked so Open reads stronger than Start.
-                variant={attached ? 'default' : 'ghost'}
-                size="icon-xs"
-                data-contextual-tour-target="tasks-start-workspace"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  handleOpenOrUseLinearItem(issue)
-                }}
-                aria-label={
-                  attached
-                    ? t(
-                        'auto.components.TaskPage.linearOpenAttachedWorkspace',
-                        'Open workspace attached to {{value0}}',
-                        {
-                          value0: issue.identifier
-                        }
-                      )
-                    : t('auto.components.TaskPage.ff90d0abc7', 'Start workspace from {{value0}}', {
-                        value0: issue.identifier
-                      })
-                }
-              >
-                {attached ? (
-                  <FolderOpen className="size-3.5" />
-                ) : (
-                  <ArrowRight className="size-3.5" />
-                )}
-              </Button>
-            </TooltipTrigger>
-            {hasOpened ? (
-              <TooltipContent side="bottom" sideOffset={6}>
-                {attached
-                  ? t('auto.components.TaskPage.606a85c774', 'Open')
-                  : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
-              </TooltipContent>
-            ) : null}
-          </Tooltip>
+        {/* The arrow hangs into the space beside the title, so titles wrap as they did. */}
+        <div className={cn('flex shrink-0 items-center gap-1', hasReachableBot && '-ml-4')}>
+          <IconTaskStartSplit
+            solid={attached}
+            menu={
+              hasReachableBot ? (
+                <SendToBotMenuItem target={linearSendTarget(issue, 'board')} />
+              ) : null
+            }
+          >
+            <Tooltip open={hintOpen} onOpenChange={setHintOpen}>
+              <TooltipTrigger asChild>
+                <Button
+                  // Why: solid primary when a workspace is already linked so Open reads stronger than Start.
+                  variant={attached ? 'default' : hasReachableBot ? 'ghost-on-accent' : 'ghost'}
+                  size="icon-xs"
+                  data-contextual-tour-target="tasks-start-workspace"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    handleOpenOrUseLinearItem(issue)
+                  }}
+                  aria-label={
+                    attached
+                      ? t(
+                          'auto.components.TaskPage.linearOpenAttachedWorkspace',
+                          'Open workspace attached to {{value0}}',
+                          {
+                            value0: issue.identifier
+                          }
+                        )
+                      : t(
+                          'auto.components.TaskPage.ff90d0abc7',
+                          'Start workspace from {{value0}}',
+                          {
+                            value0: issue.identifier
+                          }
+                        )
+                  }
+                >
+                  {attached ? (
+                    <FolderOpen className="size-3.5" />
+                  ) : (
+                    <ArrowRight className="size-3.5" />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              {hasOpened ? (
+                <TooltipContent side="bottom" sideOffset={6}>
+                  {attached
+                    ? t('auto.components.TaskPage.606a85c774', 'Open')
+                    : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
+                </TooltipContent>
+              ) : null}
+            </Tooltip>
+          </IconTaskStartSplit>
           <Button
             variant="ghost"
             size="icon-xs"

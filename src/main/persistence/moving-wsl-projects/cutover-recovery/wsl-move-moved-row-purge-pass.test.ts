@@ -1,8 +1,8 @@
 import { writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as WslHostGate from '../../../wsl/host-lifecycle/wsl-host-gate'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import {
   MOVED_REPO_PATH,
   seedRecordedWslMove
@@ -25,7 +25,7 @@ vi.mock('../../../wsl/host-lifecycle/wsl-host-gate', async (importOriginal) => (
   ...(await importOriginal<typeof WslHostGate>()),
   isGatedOffWslHost: () => false
 }))
-vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
   listEnvironments: async () => [
     {
       id: 'wsl:Ubuntu',
@@ -85,13 +85,17 @@ async function purge(sidecarText: string): Promise<string[]> {
     getFolderWorkspaces: () => [],
     getSettings: () => ({ telemetry: { installId: 'install' } }),
     // The host answered once, on the GUID it had then, and never since.
-    getHostRepoCatalogSnapshots: () => ({
-      'wsl:Ubuntu': {
-        repos: [repo('repo-1', '/home/dev/repo-1')],
-        reposAnswered: { runtimeId: 'orcad-1', distroId: GUID, at: '2026-11-01T00:00:00.000Z' }
-      }
-    }),
-    purgeWslMovedRows: (refs) => refs.length,
+    parts: {
+      hostRepoCatalogSnapshots: {
+        getHostRepoCatalogSnapshots: () => ({
+          'wsl:Ubuntu': {
+            repos: [repo('repo-1', '/home/dev/repo-1')],
+            reposAnswered: { runtimeId: 'orcad-1', distroId: GUID, at: '2026-11-01T00:00:00.000Z' }
+          }
+        })
+      },
+      projects: { purgeWslMovedRows: (refs) => refs.length }
+    },
     flushPendingOrThrowAsync: async () => {}
   }
   const refs = await runWslMovedRowPurgePass({

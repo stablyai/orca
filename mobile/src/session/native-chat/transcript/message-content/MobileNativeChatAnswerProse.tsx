@@ -3,9 +3,11 @@ import { Text } from 'react-native'
 import { NATIVE_CHAT_SELECT_ALL_BOUNDARY_DATASET } from '../../../../../../src/shared/native-chat/input/selection/native-chat-select-all-boundary'
 import { quietBotAnswerBlocks } from '../../../../../../src/shared/bot-quiet-result'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { useMobileNativeChatBotAnswers } from '../../mobile-native-chat-bot-identity'
-import { chatRowType, stylesSheet } from '../messages/mobile-native-chat-message-styles'
+import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatPacedProse } from './MobileNativeChatPacedProse'
+import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 const ANSWER_BOUNDARY_PROPS = { dataSet: NATIVE_CHAT_SELECT_ALL_BOUNDARY_DATASET }
@@ -24,8 +26,6 @@ export function MobileNativeChatAnswerProse({
   fontScale,
   ...prose
 }: ComponentProps<typeof MobileNativeChatPacedProse> & { fontScale: number }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
   const botAnswers = useMobileNativeChatBotAnswers()
   // Paced prose is an assistant's own reply; another agent's message draws as its card.
   const answer = quietBotAnswerBlocks(blocks, {
@@ -36,11 +36,26 @@ export function MobileNativeChatAnswerProse({
   return (
     <>
       <MobileNativeChatPacedProse {...prose} blocks={answer.blocks} />
-      {answer.nothingToReport ? (
-        <Text style={[styles.hostNotice, chatRowType(fontScale)]} {...ANSWER_BOUNDARY_PROPS}>
-          {t('bots.chat.nothingToReport', 'Nothing to report')}
-        </Text>
-      ) : null}
+      {answer.nothingToReport ? <NothingToReport fontScale={fontScale} /> : null}
     </>
+  )
+}
+
+/** Its own component, so only a row that shows it listens to the text settings. */
+function NothingToReport({ fontScale }: { fontScale: number }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const { body, leading } = chatReadingSize()
+  const { lineSpacing } = useNativeChatProseText(fontScale)
+  return (
+    <Text
+      {...ANSWER_BOUNDARY_PROPS}
+      style={[
+        styles.hostNotice,
+        { fontSize: body * fontScale, lineHeight: leading * fontScale * lineSpacing }
+      ]}
+    >
+      {t('bots.chat.nothingToReport', 'Nothing to report')}
+    </Text>
   )
 }

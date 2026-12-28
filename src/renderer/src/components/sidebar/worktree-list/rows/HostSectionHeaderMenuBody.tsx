@@ -36,7 +36,7 @@ import {
   openWslHostSetAsideDialog,
   useWslHostToSetAside
 } from '@/runtime/hosts/wsl/wsl-host-set-aside'
-import { getSetAsideButtonLabel } from '../../../wsl-host-set-aside/wsl-host-set-aside-copy'
+import { getSetAsideButtonLabel } from '@/runtime/hosts/wsl/wsl-host-set-aside-copy'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'

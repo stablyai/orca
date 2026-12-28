@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { resolveMarkdownLinkTarget } from './markdown-internal-links'
+import { resolveImageAbsolutePath } from '@/components/editor/markdown/link-routing/markdown-preview-links'
+import { repositoryRootHref, resolveMarkdownLinkTarget } from './markdown-internal-links'
 
 describe('strips a trailing :line when the fragment carries a line', () => {
   const file = {
@@ -71,4 +72,130 @@ it('decodes percent-escapes in a Windows drive-path link like its /C:/ spelling'
   for (const href of ['C:/Users/John%20Smith/a.ts#L3', '/C:/Users/John%20Smith/a.ts#L3']) {
     expect(resolveMarkdownLinkTarget(href, String.raw`C:\repo\README.md`, null)).toEqual(expected)
   }
+})
+
+it.each([
+  [
+    '/docs/a%20b.md#setup',
+    '/my repo/docs/x.md',
+    '/my repo',
+    'file:///my%20repo/docs/a%20b.md#setup'
+  ],
+  ['/docs/a.md:12', String.raw`C:\repo\x.md`, String.raw`C:\repo`, 'file:///C:/repo/docs/a.md:12'],
+  [
+    '/docs/a.md',
+    String.raw`\\wsl.localhost\Ubuntu\repo\x.md`,
+    String.raw`\\wsl.localhost\Ubuntu\repo`,
+    'file://wsl.localhost/Ubuntu/repo/docs/a.md'
+  ],
+  // Already absolute, in another folder, on another host, or relative: the href keeps its meaning.
+  ['/repo/docs/a.md', '/repo/x.md', '/repo', null],
+  ['/C:/repo/docs/a.md', String.raw`C:\repo\x.md`, String.raw`C:\repo`, null],
+  ['/../main/a.md', '/repo/x.md', '/repo', null],
+  ['/docs%2F..%2F..%2Fmain/a.md', '/repo/x.md', '/repo', null],
+  ['/docs%5C..%5C..%5Cmain/a.md', String.raw`C:\repo\x.md`, String.raw`C:\repo`, null],
+  ['/docs/a.md', '/notes/x.md', '/repo', null],
+  ['//example.com/a.md', '/repo/x.md', '/repo', null],
+  ['docs/a.md', '/repo/x.md', '/repo', null]
+])('reads %s in %s from the repository root %s', (href, source, root, expected) => {
+  expect(repositoryRootHref(href, source, root)).toBe(expected)
+})
+
+describe('resolves local links in folders with a # in the name', () => {
+  it.each([
+    [
+      'docs/C#/guide.md',
+      '/repo/README.md',
+      '/repo',
+      { kind: 'markdown', absolutePath: '/repo/docs/C#/guide.md', relativePath: 'docs/C#/guide.md' }
+    ],
+    [
+      '/repo/docs/C#/guide.md',
+      '/repo/README.md',
+      '/repo',
+      { kind: 'markdown', absolutePath: '/repo/docs/C#/guide.md', relativePath: 'docs/C#/guide.md' }
+    ],
+    [
+      'docs/C#/guide.md#L4',
+      '/repo/README.md',
+      '/repo',
+      {
+        kind: 'markdown',
+        absolutePath: '/repo/docs/C#/guide.md',
+        relativePath: 'docs/C#/guide.md',
+        line: 4
+      }
+    ],
+    [
+      'docs/C#/guide.md#C#-heading',
+      '/repo/README.md',
+      '/repo',
+      {
+        kind: 'markdown',
+        absolutePath: '/repo/docs/C#/guide.md',
+        relativePath: 'docs/C#/guide.md',
+        anchor: 'C#-heading'
+      }
+    ],
+    [
+      'bin/worker#v1.2',
+      '/repo/README.md',
+      '/repo',
+      {
+        kind: 'file',
+        uri: 'file:///repo/bin/worker#v1.2',
+        absolutePath: '/repo/bin/worker',
+        relativePath: 'bin/worker',
+        anchor: 'v1.2'
+      }
+    ],
+    [
+      'docs/guide.md:12#api.get',
+      '/repo/README.md',
+      '/repo',
+      {
+        kind: 'markdown',
+        absolutePath: '/repo/docs/guide.md',
+        relativePath: 'docs/guide.md',
+        line: 12,
+        anchor: 'api.get'
+      }
+    ],
+    [
+      'C:/repo/docs/C#/guide.md#L4',
+      String.raw`C:\repo\README.md`,
+      String.raw`C:\repo`,
+      {
+        kind: 'markdown',
+        absolutePath: 'C:/repo/docs/C#/guide.md',
+        relativePath: 'docs/C#/guide.md',
+        line: 4
+      }
+    ],
+    [
+      ' https://app.example.com/#/route',
+      '/repo/README.md',
+      '/repo',
+      { kind: 'external', url: 'https://app.example.com/#/route' }
+    ]
+  ])('%s', (href, source, root, expected) => {
+    expect(resolveMarkdownLinkTarget(href, source, root)).toEqual(expected)
+  })
+
+  it('keeps a repository-root link in a # folder pointing at the repository', () => {
+    const rootHref = repositoryRootHref('/docs/C#/guide.md', '/repo/x.md', '/repo')
+    expect(rootHref).toBe('file:///repo/docs/C#/guide.md')
+    expect(resolveMarkdownLinkTarget(rootHref ?? '', '/repo/x.md', '/repo')).toEqual({
+      kind: 'markdown',
+      absolutePath: '/repo/docs/C#/guide.md',
+      relativePath: 'docs/C#/guide.md'
+    })
+  })
+
+  it.each([
+    ['images/C#/pic.png', '/repo/README.md', '/repo/images/C#/pic.png'],
+    ['C:/repo/images/C#/pic.png', String.raw`C:\repo\README.md`, 'C:/repo/images/C#/pic.png']
+  ])('finds the local image %s', (src, source, expected) => {
+    expect(resolveImageAbsolutePath(src, source)).toBe(expected)
+  })
 })

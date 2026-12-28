@@ -74,13 +74,14 @@ export function useTaskStreamServerReposSync(
     client,
     hostId,
     live: false,
+    repos,
     serverRepoList,
     readStreams
   })
   useEffect(() => {
     const live = connState === 'connected' && client !== null && tasksSupported && taskStateHydrated
     const prev = prevRef.current
-    prevRef.current = { client, hostId, live, serverRepoList, readStreams }
+    prevRef.current = { client, hostId, live, repos, serverRepoList, readStreams }
     if (!live) {
       lastServerRepoSyncRef.current = null
       return
@@ -106,8 +107,7 @@ export function useTaskStreamServerReposSync(
     }
     const differ = createServerRepoListDiffer({
       repos,
-      previousServerRepos: prev.serverRepoList,
-      nextServerRepos: serverRepoList
+      previousRepos: prev.repos
     })
     const repoDiffs = new Map<string, HostedSourceRepoChange>()
     const todoDiffs = new Map<string, HostedSourceRepoChange>()
@@ -131,7 +131,9 @@ export function useTaskStreamServerReposSync(
       queryClient,
       hostId,
       nextIndex: differ.nextIndex,
-      readSnapshotSource: readStreamSnapshotSource,
+      // The first read can already have the right sources before the list commits.
+      readSnapshotSource: (cache, key) =>
+        readStreamSnapshotSource(cache, key) ?? readStreamInFlightSource(cache, key),
       readInFlightSource: readStreamInFlightSource,
       diffForRepoKey,
       diffForInbox
@@ -223,10 +225,10 @@ export function useLateServerGitHubListReload(
   } = model
   const serverRepoList = modelServerRepoList ?? NO_REPOS
   const repos = modelRepos ?? serverRepoList
-  const prevRef = useRef({ serverRepoList, loadTasks })
+  const prevRef = useRef({ serverRepoList, repos, loadTasks })
   useEffect(() => {
     const prev = prevRef.current
-    prevRef.current = { serverRepoList, loadTasks }
+    prevRef.current = { serverRepoList, repos, loadTasks }
     if (
       connState !== 'connected' ||
       !taskStateHydrated ||
@@ -256,8 +258,7 @@ export function useLateServerGitHubListReload(
       recorded: readStreamSnapshotSource(queryClient, activeListHash),
       inFlight: readStreamInFlightSource(queryClient, activeListHash),
       repos,
-      previousServerRepos: prev.serverRepoList,
-      nextServerRepos: serverRepoList,
+      previousRepos: prev.repos,
       selectedRepoIds,
       lastSync
     })

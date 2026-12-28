@@ -9,6 +9,8 @@ import {
   getLargeDiffRenderLimit,
   type LargeDiffRenderLimit
 } from '../../../../shared/source-control/diff/large-diff-render-limit'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 import type {
   GitBranchChangeEntry,
@@ -184,4 +186,23 @@ export type PRFilesCombinedDiffViewerProps = {
   pendingViewedPaths: ReadonlySet<string>
   onCommentAdded: (comment: PRComment) => void
   onViewedChange: (path: string, viewed: boolean) => Promise<boolean>
+}
+
+/** Names one pull request's Files view on one host. */
+export function getPRFilesViewKey({
+  repoId,
+  repoPath,
+  prNumber,
+  prRepo,
+  sourceContext
+}: Pick<
+  PRFilesCombinedDiffViewerProps,
+  'repoId' | 'repoPath' | 'prNumber' | 'prRepo' | 'sourceContext'
+>): string {
+  return [
+    repoId || repoPath,
+    prNumber,
+    prRepo ? githubRepoIdentityKey(prRepo) : '',
+    sourceContext?.hostId ?? LOCAL_EXECUTION_HOST_ID
+  ].join('\0')
 }

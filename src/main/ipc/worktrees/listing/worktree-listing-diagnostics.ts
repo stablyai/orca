@@ -1,6 +1,6 @@
-import { shouldEmitBoundedWarning } from '../bounded-warning-dedupe'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { shouldEmitBoundedWarning } from '../../../diagnostics/bounded-warning-dedupe'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const loggedWorktreeListFailures = new Set<string>()
 export const loggedMalformedWorktreeMetaKeys = new Set<string>()

@@ -2,6 +2,7 @@ import type { ExecutionHostId } from '../execution-host/execution-host'
 import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { isPlainRecord } from '../validation/plain-record'
 import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
+import { isPositiveSafeInteger } from '../validation/positive-safe-integer'
 
 export const BOT_OPEN_SETTINGS_PLACES = [
   'agent',
@@ -35,11 +36,12 @@ export type BotOpenTarget =
       readonly draft?: string
       readonly itemId?: string
     }
-  | { readonly kind: 'groupRoom'; readonly roomId: string }
+  /** No room: the one the owning window last showed. */
+  | { readonly kind: 'groupRoom'; readonly roomId?: string }
   | { readonly kind: 'needsYou' }
   | { readonly kind: 'newChat' }
   | { readonly kind: 'home' }
-  | { readonly kind: 'item'; readonly uid: string }
+  | { readonly kind: 'item'; readonly uid: string; readonly forwardedClickAt?: number }
   | { readonly kind: 'itemNumber'; readonly number: number }
   | { readonly kind: 'settings'; readonly place?: BotOpenSettingsPlace }
   | { readonly kind: 'connectors'; readonly entryKey?: string }
@@ -76,10 +78,6 @@ function isOpenableAbsolutePath(value: unknown): value is string {
     !/\p{Cc}/u.test(value) &&
     /^(?:\/(?!\/*$)|[a-zA-Z]:[\\/](?![\\/]*$)|\\\\[^\\/]+[\\/][^\\/]+)/.test(value)
   )
-}
-
-function isPositiveSafeInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 }
 
 function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget | null {
@@ -126,6 +124,9 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
       }
     }
     case 'groupRoom':
+      if (raw.roomId === undefined) {
+        return { kind: 'groupRoom' }
+      }
       return isNonEmptyString(raw.roomId) ? { kind: 'groupRoom', roomId: raw.roomId } : null
     case 'needsYou':
       return { kind: 'needsYou' }
@@ -134,7 +135,15 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
     case 'home':
       return { kind: 'home' }
     case 'item':
-      return isNonEmptyString(raw.uid) ? { kind: 'item', uid: raw.uid } : null
+      if (!isNonEmptyString(raw.uid)) {
+        return null
+      }
+      if (raw.forwardedClickAt === undefined) {
+        return { kind: 'item', uid: raw.uid }
+      }
+      return isPositiveSafeInteger(raw.forwardedClickAt)
+        ? { kind: 'item', uid: raw.uid, forwardedClickAt: raw.forwardedClickAt }
+        : null
     case 'itemNumber':
       return typeof raw.number === 'number' && Number.isSafeInteger(raw.number) && raw.number > 0
         ? { kind: 'itemNumber', number: raw.number }

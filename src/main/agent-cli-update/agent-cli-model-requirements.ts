@@ -1,13 +1,13 @@
 // The CLI version each model on Orca's list needs, read from Orca's repo at most hourly.
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../network/http-client'
-import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import type {
   AgentCliModelRequirement,
   AgentCliUpdateAgent
-} from '../../shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 import bundled from './agent-cli-model-requirements.json'
 import { createAgentCliCachedLookup } from './agent-cli-cached-lookup'
 
@@ -83,20 +83,6 @@ export const splitModelsNeedingCliUpdate = (
   }
   return { reachable, channelLagged }
 }
-
-export const modelsNeedingCliUpdate = (
-  list: AgentCliModelRequirementList,
-  agent: AgentCliUpdateAgent,
-  installed: string,
-  latest: string
-): AgentCliModelRequirement[] =>
-  splitModelsNeedingCliUpdate(list, agent, installed, latest).reachable
-
-export const readModelsNeedingCliUpdate = async (
-  agent: AgentCliUpdateAgent,
-  installed: string,
-  latest: string
-) => modelsNeedingCliUpdate(await currentList(), agent, installed, latest)
 
 export const readSplitModelsNeedingCliUpdate = async (
   agent: AgentCliUpdateAgent,

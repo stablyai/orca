@@ -4,15 +4,15 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
+import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
 import {
   DELEGATED_MOBILE_DEVICE_SYNC_METHOD,
   DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY,
   DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY,
   DelegatedMobileDeviceSyncParamsSchema,
   type DelegatedPhone
-} from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
-import { PAIRING_OFFER_VERSION } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+} from '#shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { PAIRING_OFFER_VERSION } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { DeviceRegistry } from '../rpc/server/pairing/device-registry'
 import { RelayedRuntimeClients } from './relayed-runtime-clients'
 import { DelegatedPhoneGrantCache } from './delegated-phone-grant-cache'
@@ -83,7 +83,7 @@ function windowsDesktop(hostMintsRuntimeChildren: boolean, userData = tempDir())
     },
     watchChanges: () => ({ close: () => {}, current: () => false })
   }
-  // As RuntimeRpcPairing lists them: phones first, then clients relayed to that host.
+  // As PairedServerRelay lists them: phones first, then clients relayed to that host.
   const listPhones = (environmentId: string): DelegatedPhone[] => [
     { phoneKey: phone.deviceId, name: 'Pixel via Windows' },
     ...clients.listFor(environmentId, registry.listDevices(), 'Windows')

@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   ComputerOpenAskSchema,
   ComputerRegisterRequestSchema,
-  ComputerRegisterSchema,} from './computer-messages.js'
-import { ConnectorShareAcceptRequestSchema,} from './share-messages.js'
+  ComputerRegisterSchema
+} from './computer-messages.js'
+import { ConnectorShareAcceptRequestSchema } from './share-messages.js'
 
 const key = Buffer.alloc(32, 7).toString('base64')
 const computer = { name: 'Studio Mac', platform: 'darwin', publicKey: key }
@@ -37,7 +38,10 @@ describe('computer messages', () => {
     expect(ComputerRegisterSchema.parse(registered)).toEqual(registered)
     const { removedSessionIds: _removed, ...unlisted } = registered
     expect(ComputerRegisterSchema.safeParse(unlisted).success).toBe(false)
-    expect(ComputerRegisterSchema.safeParse({ ...registered, removedSessionIds: ['rtf_lost', 7] }).success).toBe(false)
+    expect(
+      ComputerRegisterSchema.safeParse({ ...registered, removedSessionIds: ['rtf_lost', 7] })
+        .success
+    ).toBe(false)
     const { accountId: _account, ...unnamed } = openRequest
     // A pass that can't be read is none, so the computer still refuses that phone by name.
     const unreadable = { ...openRequest, phonePass: 7 }
