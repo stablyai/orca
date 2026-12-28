@@ -31,6 +31,7 @@ export function RichMarkdownEditorShell({
     scrollContainerRef,
     annotationPopoverFrom
   )
+  // Re-runs on font zoom, which rewraps the text without a width change.
   useLayoutEffect(() => {
     const container = scrollContainerRef.current
     // Observe the outer layout; the TOC and review rail already keep their own anchors.
@@ -39,7 +40,7 @@ export function RichMarkdownEditorShell({
       return
     }
     return preserveRichMarkdownPositionOnResize(editor, container, layout)
-  }, [editor, scrollContainerRef])
+  }, [editor, editorFontZoomLevel, scrollContainerRef])
   const style: React.CSSProperties & { '--editor-font-zoom-level': number } = {
     '--editor-font-zoom-level': editorFontZoomLevel
   }

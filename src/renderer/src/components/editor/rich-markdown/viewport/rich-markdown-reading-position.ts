@@ -1,5 +1,5 @@
 import type { EditorView } from '@tiptap/pm/view'
-import type { Editor } from '@tiptap/react'
+import type { Editor, EditorEvents } from '@tiptap/react'
 
 export function preserveRichMarkdownPositionOnResize(
   editor: Editor,
@@ -22,8 +22,9 @@ export function preserveRichMarkdownPositionOnResize(
       remember()
     }
   }
-  const onUpdate = (): void => {
-    if (layout.clientWidth === width) {
+  // Not 'update': reloads from disk suppress it.
+  const onTransaction = ({ transaction }: EditorEvents['transaction']): void => {
+    if (transaction.docChanged && layout.clientWidth === width) {
       remember()
     }
   }
@@ -47,11 +48,11 @@ export function preserveRichMarkdownPositionOnResize(
   })
   observer.observe(layout)
   container.addEventListener('scroll', onScroll, { passive: true })
-  editor.on('update', onUpdate)
+  editor.on('transaction', onTransaction)
   return () => {
     observer.disconnect()
     container.removeEventListener('scroll', onScroll)
-    editor.off('update', onUpdate)
+    editor.off('transaction', onTransaction)
   }
 }
 
