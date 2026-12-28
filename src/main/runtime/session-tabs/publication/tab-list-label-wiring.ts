@@ -23,11 +23,13 @@ export function createTabListLabels(
     getWindowId: () => window.authoritativeWindowId,
     getRendererGeneration: () => window.graphAuthority.rendererGeneration,
     hasAuthoritativeWindow: () => window.hasAuthoritativeWindow(),
-    windowReports: (worktreeId) =>
-      window.graphAuthority.publishers.views.viewOf(
-        worktreeId,
-        window.graphAuthority.hasHostWindow()
-      )?.fromWindow === true,
+    readyWindowReports: (worktreeId) => {
+      const { entries, views } = window.graphAuthority.publishers
+      // A reloading window keeps its last views while another window holds the graph ready.
+      return [...entries.values()].some(
+        ({ windowId, status }) => status === 'ready' && views.windowReports(windowId, worktreeId)
+      )
+    },
     isCurrentPublisher: (...publisher) =>
       window.graphAuthority.publishers.isCurrentPublisher(...publisher),
     getRows: () => tabs.mobileSessionTabsByWorktree,
