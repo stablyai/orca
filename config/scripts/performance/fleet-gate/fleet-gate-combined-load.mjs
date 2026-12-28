@@ -108,6 +108,12 @@ export function validateCombinedLoadRun({
   for (const { name, proof } of segments) {
     if (proof.parts.length === 1) {
       check(name, proof, 4, 5)
+      if (
+        name === 'during memory' &&
+        (proof.terminals !== COMBINED_TERMINALS || proof.sessions !== COMBINED_CHATS)
+      ) {
+        problems.push('Not all started streams advanced during memory sampling')
+      }
     } else {
       check(name, proof, 6, 20)
       proof.parts.forEach((slice, i) => check(`${name} part ${String(i + 1)}`, slice, 2, 3))
@@ -550,7 +556,9 @@ export async function runCombinedLoad({ app, page, windowMs, runDir, stub, measu
         await recordLoad(name, 1)
       }
       await prove('before memory')
+      await resetLoad()
       memory = await sampleUnderLoad(app)
+      await recordLoad('during memory', 1)
       await prove('after memory')
     }
     const cleanupSummary = await cleanup()

@@ -355,7 +355,8 @@ export async function sampleUnderLoad(app) {
   const samples = []
   for (let i = 0; i < 5; i++) {
     if (i) {
-      await new Promise((resolve) => setTimeout(resolve, 500))
+      // Span the streaming stub’s five-second cycle even on a fast machine.
+      await new Promise((resolve) => setTimeout(resolve, 1500))
     }
     const { sample } = measureSample({ census, ...(await appProcessState(app)) })
     if (sample) {
