@@ -2,6 +2,7 @@ import { OrchestrationChangeAnnouncements } from '../db/orchestration-change-ann
 import type { DispatchRowNotice } from '../db/worker-status-notice'
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { retireStrandedWorkerMailMonitor } from '../workers/reports/unread-worker-mail-bounce'
+import { createWorkerTaskQueueWake } from './worker-task-queue-wake'
 import type { CrewActivityDeps } from './crew-activity-contract'
 
 /** Tells windows, paired devices and bots what changed in the orchestration database. */
@@ -9,6 +10,7 @@ export function createCrewOrchestrationChanges(
   deps: CrewActivityDeps
 ): OrchestrationChangeAnnouncements {
   const { window, host, orchestration, events, agents, bots, workers, budgetCoverage } = deps
+  const wakeQueueHeldByWorkerTask = createWorkerTaskQueueWake(() => orchestration.openedDb)
   return new OrchestrationChangeAnnouncements({
     getDb: () => orchestration.openedDb,
     getStore: () => host.store,
@@ -22,6 +24,7 @@ export function createCrewOrchestrationChanges(
       workers.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
       retireStrandedWorkerMailMonitor(host.key, () => orchestration.openedDb, dispatchId)
       tellBotsOfDispatch(deps, dispatchId, change, workerSessionId)
+      wakeQueueHeldByWorkerTask(dispatchId, workerSessionId)
     },
     federatedWorkersChanged: (dispatchIds) => tellBotsOfPairedWorkers(deps, dispatchIds),
     sessionWorkersChanged: (sessionId) => {

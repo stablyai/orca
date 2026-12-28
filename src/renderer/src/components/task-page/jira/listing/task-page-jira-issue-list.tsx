@@ -28,7 +28,6 @@ type TaskPageJiraIssueListProps = {
   getIssueWorkspaces?: (issue: JiraIssue) => readonly Worktree[]
   onOpenWorkspace?: (workspace: Worktree) => void
   columns: readonly JiraListColumn[]
-  formatUpdatedAt: (updatedAt: string) => string
   getStatusTone: (categoryKey: string) => string
   issues: JiraIssue[]
   onOpenIssue: (issue: JiraIssue) => void
@@ -101,7 +100,6 @@ function JiraIssueRow({
   getIssueWorkspaces,
   onOpenWorkspace,
   columns,
-  formatUpdatedAt,
   getStatusTone,
   issue,
   onOpenIssue,
@@ -110,7 +108,6 @@ function JiraIssueRow({
   showSiteContext,
   hasReachableBot
 }: {
-  formatUpdatedAt: (updatedAt: string) => string
   getStatusTone: (categoryKey: string) => string
   issue: JiraIssue
   onOpenIssue: (issue: JiraIssue) => void
@@ -208,12 +205,7 @@ function JiraIssueRow({
               key={column.id}
               className={cn('min-w-0 @max-3xl:!hidden', jiraListColumnVisibility(column.id))}
             >
-              <JiraIssueCell
-                column={column.id}
-                issue={issue}
-                formatUpdatedAt={formatUpdatedAt}
-                getStatusTone={getStatusTone}
-              />
+              <JiraIssueCell column={column.id} issue={issue} getStatusTone={getStatusTone} />
             </div>
           ))}
 
@@ -289,7 +281,6 @@ export function TaskPageJiraIssueList({
   getIssueWorkspaces,
   onOpenWorkspace,
   columns,
-  formatUpdatedAt,
   getStatusTone,
   issues,
   onOpenIssue,
@@ -350,7 +341,6 @@ export function TaskPageJiraIssueList({
                   onOpenWorkspace={onOpenWorkspace}
                   columns={columns}
                   key={`${issue.siteId ?? 'site'}:${issue.id || issue.key}`}
-                  formatUpdatedAt={formatUpdatedAt}
                   getStatusTone={getStatusTone}
                   issue={issue}
                   onOpenIssue={onOpenIssue}

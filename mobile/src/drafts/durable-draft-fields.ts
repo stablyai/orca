@@ -80,6 +80,13 @@ function slotFor(key: string): Slot {
   return slot
 }
 
+// Join the row's write queue before sending a mutation that its saved fields must identify.
+export function flushDurableDraftFields(key: string): Promise<void> {
+  const { row } = slotFor(key)
+  row.save('immediate')
+  return row.load()
+}
+
 /** Sets one field of a row, wherever it is shown; a send that settles after its form closed clears its own row. */
 export function updateDurableDraftField(
   key: string,
