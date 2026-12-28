@@ -20,7 +20,9 @@ export function parseQuickOpenQueryTarget(query: string): QuickOpenQueryTarget {
   const trimmed = query.trim()
   // Why `:?`: compilers print `path:line[:col]:` before their message, and that colon gets copied too.
   const match = /^(.*?):([0-9]+)(?::([0-9]+))?:?$/.exec(trimmed) ?? TOOL_LOCATION.exec(trimmed)
-  if (!match || !match[1] || /^[A-Za-z]$/.test(match[1]) || match[1].endsWith(':')) {
+  // `C:12` may name a drive, but `a#L12` and `a(3,5)` can only name a file.
+  const isDrive = /^[A-Za-z]:/.test(trimmed) && match?.[1].length === 1
+  if (!match || !match[1] || isDrive || match[1].endsWith(':')) {
     return { pathQuery: trimmed }
   }
   const [lineDigits, columnDigits] = match.slice(2).filter((digits) => digits !== undefined)
