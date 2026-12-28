@@ -310,7 +310,7 @@ describe('backend core IPC forwarding and host', () => {
   it('restricts account, key and rate-limit calls and pending login URL pushes to full-trust Orca windows', async () => {
     const callRuntimeControl = vi.fn(async () => ({ accounts: [], activeAccountId: null }))
     const forwarder = createBackendCoreIpcForwarder(
-      { callRuntimeControl },
+      { callRuntimeControl, readRuntimeControl: callRuntimeControl },
       { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
     )
     forwarder.register()
