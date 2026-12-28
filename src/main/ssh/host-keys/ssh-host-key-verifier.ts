@@ -88,10 +88,10 @@ export function orderServerHostKeyAlgorithms(
   storedKeyTypes: readonly string[] = [],
   isHostKeyAlias = false
 ): string[] | undefined {
-  // Query pass-0 known_hosts entries only (matching OpenSSH order_hostkeyalgs) so bare port-22 keys do not outrank a non-default port's known key type.
+  // A bare port-22 line must not outrank the key type known for this exact port.
   const known = new Set<string>([
     ...storedKeyTypes,
-    ...knownHostsKeyTypesForEndpoint(entries, host, port, isHostKeyAlias)
+    ...knownHostsKeyTypesForEndpoint(entries, host, port, isHostKeyAlias, storedKeyTypes.length > 0)
   ])
   if (known.size === 0) {
     return undefined

@@ -161,9 +161,13 @@ describe('orderServerHostKeyAlgorithms', () => {
     ).toBe('ecdsa-sha2-nistp256')
   })
 
-  it('retains default algorithm order on a non-default port when only a bare port-22 entry exists', () => {
-    const entries = parseKnownHosts(`example.com ssh-rsa ${RSA_A}`)
-    expect(orderServerHostKeyAlgorithms(entries, 'example.com', 2222, SUPPORTED)).toBeUndefined()
+  it('asks a non-default port for the bare host key type when that is the only evidence, revoked or not', () => {
+    const bareLine = `example.com ssh-rsa ${RSA_A}`
+    for (const contents of [bareLine, `@revoked ${bareLine}\n${bareLine}`]) {
+      expect(
+        orderServerHostKeyAlgorithms(parseKnownHosts(contents), 'example.com', 2222, SUPPORTED)?.[0]
+      ).toBe('rsa-sha2-512')
+    }
   })
 
   it('does not promote a key type whose matching known_hosts entry is revoked', () => {

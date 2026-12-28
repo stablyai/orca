@@ -216,6 +216,14 @@ describe('non-default port host key negotiation', () => {
     })
   })
 
+  it('checks the server against its bare-host key when that line is the only evidence', async () => {
+    const result = await dialDualKeyServer(`127.0.0.1 ${serverEcdsa.public.trim()}\n`)
+    expect(result).toEqual({
+      acceptedFingerprint: serverEcdsaFingerprint,
+      rejection: null
+    })
+  })
+
   it('skips a revoked Orca-stored key type so negotiation selects a trusted alternative', async () => {
     await trustHostKey({
       host: '127.0.0.1',

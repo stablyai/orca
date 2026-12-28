@@ -210,26 +210,25 @@ export function isKnownHostsKeyRevoked(
   )
 }
 
-/** Key types from non-revoked plain entries matching pass 0 only, matching OpenSSH order_hostkeyalgs so bare port-22 entries cannot pollute non-default ports. */
+/** Key types to ask the server for first: non-revoked exact `[host]:port` types, or the bare host's when nothing else is known. */
 export function knownHostsKeyTypesForEndpoint(
   entries: readonly KnownHostsEntry[],
   host: string,
   port: number,
-  isHostKeyAlias = false
+  isHostKeyAlias: boolean,
+  hasStoredKeyType: boolean
 ): string[] {
-  const passes = hostCandidatePasses(host, port, isHostKeyAlias)
-  const primaryCandidates = passes[0] ?? []
-  const keyTypes = new Set<string>()
-  for (const entry of entries) {
-    if (entry.marker || !entryMatchesAnyCandidate(entry, primaryCandidates)) {
-      continue
-    }
-    if (isKnownHostsKeyRevoked(entries, host, port, entry.key, isHostKeyAlias)) {
-      continue
-    }
-    keyTypes.add(entry.keyType)
+  const [exactCandidates = [], bareCandidates] = hostCandidatePasses(host, port, isHostKeyAlias)
+  const plainEntriesFor = (candidates: readonly string[]): KnownHostsEntry[] =>
+    entries.filter((entry) => !entry.marker && entryMatchesAnyCandidate(entry, candidates))
+  const exactEntries = plainEntriesFor(exactCandidates)
+  if (exactEntries.length === 0 && bareCandidates && !hasStoredKeyType) {
+    // Revoked keys stay in: skipping their type would let the server's other key pass as first contact.
+    return plainEntriesFor(bareCandidates).map((entry) => entry.keyType)
   }
-  return [...keyTypes]
+  return exactEntries
+    .filter((entry) => !isKnownHostsKeyRevoked(entries, host, port, entry.key, isHostKeyAlias))
+    .map((entry) => entry.keyType)
 }
 
 export type KnownHostsQuery = {
