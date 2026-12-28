@@ -3,7 +3,7 @@ import {
   readRuntimeFileRange,
   statRuntimeReadTarget
 } from '@/runtime/files/reads/runtime-file-range-client'
-import type { CsvFilePreview } from './csv-file-content'
+import { isSameCsvSnapshot, type CsvFilePreview } from './csv-file-content'
 import {
   CSV_MAX_PAGE_BYTES,
   csvPageForRow,
@@ -30,11 +30,7 @@ export class CsvPagedPreview {
   async validateSnapshot(): Promise<void> {
     this.checkCanceled()
     const current = await statRuntimeReadTarget(this.file.readArgs)
-    if (
-      current.size !== this.file.snapshot.size ||
-      current.mtime !== this.file.snapshot.mtime ||
-      current.isDirectory
-    ) {
+    if (!isSameCsvSnapshot(this.file.snapshot, current) || current.isDirectory) {
       this.clearCache()
       throw new CsvPreviewError('changed-on-disk')
     }
