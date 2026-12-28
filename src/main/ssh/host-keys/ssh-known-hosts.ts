@@ -193,21 +193,17 @@ export function hostCandidatePasses(
   return port === 22 || isHostKeyAlias ? [[lower]] : [[`[${lower}]:${port}`], [lower]]
 }
 
-/** True when `known_hosts` revokes this exact key across any candidate pass for the endpoint. */
-export function isKnownHostsKeyRevoked(
+/** Keys `known_hosts` revokes for the endpoint, across every candidate pass. */
+export function revokedKnownHostsKeys(
   entries: readonly KnownHostsEntry[],
   host: string,
   port: number,
-  key: Buffer,
   isHostKeyAlias = false
-): boolean {
-  const passes = hostCandidatePasses(host, port, isHostKeyAlias)
-  return entries.some(
-    (entry) =>
-      entry.marker === 'revoked' &&
-      passes.some((candidates) => entryMatchesAnyCandidate(entry, candidates)) &&
-      entry.key.equals(key)
-  )
+): Buffer[] {
+  const candidates = hostCandidatePasses(host, port, isHostKeyAlias).flat()
+  return entries
+    .filter((entry) => entry.marker === 'revoked' && entryMatchesAnyCandidate(entry, candidates))
+    .map((entry) => entry.key)
 }
 
 /** Key types to ask the server for first: non-revoked exact `[host]:port` types, or the bare host's when nothing else is known. */
@@ -216,7 +212,8 @@ export function knownHostsKeyTypesForEndpoint(
   host: string,
   port: number,
   isHostKeyAlias: boolean,
-  hasStoredKeyType: boolean
+  hasStoredKeyType: boolean,
+  revokedKeys: readonly Buffer[]
 ): string[] {
   const [exactCandidates = [], bareCandidates] = hostCandidatePasses(host, port, isHostKeyAlias)
   const plainEntriesFor = (candidates: readonly string[]): KnownHostsEntry[] =>
@@ -227,7 +224,7 @@ export function knownHostsKeyTypesForEndpoint(
     return plainEntriesFor(bareCandidates).map((entry) => entry.keyType)
   }
   return exactEntries
-    .filter((entry) => !isKnownHostsKeyRevoked(entries, host, port, entry.key, isHostKeyAlias))
+    .filter((entry) => !revokedKeys.some((revoked) => revoked.equals(entry.key)))
     .map((entry) => entry.keyType)
 }
 
@@ -246,7 +243,11 @@ export function matchKnownHosts(
   query: KnownHostsQuery
 ): KnownHostsOutcome {
   // Revocation resolves first, across every pass, so the verdict cannot depend on line order.
-  if (isKnownHostsKeyRevoked(entries, query.host, query.port, query.key, query.isHostKeyAlias)) {
+  if (
+    revokedKnownHostsKeys(entries, query.host, query.port, query.isHostKeyAlias).some((revoked) =>
+      revoked.equals(query.key)
+    )
+  ) {
     return 'revoked'
   }
 

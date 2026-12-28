@@ -5,6 +5,7 @@ import {
   knownHostsKeyTypesForEndpoint,
   matchKnownHosts,
   readHostKeyType,
+  revokedKnownHostsKeys,
   type KnownHostsEntry,
   type KnownHostsOutcome
 } from './ssh-known-hosts'
@@ -86,12 +87,20 @@ export function orderServerHostKeyAlgorithms(
   supported: readonly string[],
   /** Include store-only known types or first-contact trust would lack downgrade protection. */
   storedKeyTypes: readonly string[] = [],
-  isHostKeyAlias = false
+  isHostKeyAlias = false,
+  revokedKeys: readonly Buffer[] = revokedKnownHostsKeys(entries, host, port, isHostKeyAlias)
 ): string[] | undefined {
   // A bare port-22 line must not outrank the key type known for this exact port.
   const known = new Set<string>([
     ...storedKeyTypes,
-    ...knownHostsKeyTypesForEndpoint(entries, host, port, isHostKeyAlias, storedKeyTypes.length > 0)
+    ...knownHostsKeyTypesForEndpoint(
+      entries,
+      host,
+      port,
+      isHostKeyAlias,
+      storedKeyTypes.length > 0,
+      revokedKeys
+    )
   ])
   if (known.size === 0) {
     return undefined
