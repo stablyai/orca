@@ -14,7 +14,44 @@ function installPageCounters() {
     longMs: 0,
     longMax: 0,
     framesOver50: 0,
-    frameCount: 0
+    frameCount: 0,
+    ptySideEffects: 0,
+    chatStatusFrames: 0
+  }
+  const ptySideEffectCounted = typeof window.api?.pty?.onSideEffect === 'function'
+  if (ptySideEffectCounted) {
+    window.api.pty.onSideEffect(() => {
+      state.ptySideEffects += 1
+    })
+  }
+  let chatStatusUnsub = null
+  let chatStatusCounted = false
+  let typingEcho = null
+  const stripAnsi = (text) => {
+    let out = ''
+    for (let i = 0; i < text.length; i += 1) {
+      if (text.charCodeAt(i) !== 27) {
+        out += text[i]
+        continue
+      }
+      const next = text[i + 1]
+      if (next === '[') {
+        i += 2
+        while (i < text.length && (text.charCodeAt(i) < 64 || text.charCodeAt(i) > 126)) {
+          i += 1
+        }
+      } else if (next === ']') {
+        i += 2
+        while (i < text.length && text.charCodeAt(i) !== 7) {
+          if (text.charCodeAt(i) === 27 && text[i + 1] === '\\') {
+            i += 1
+            break
+          }
+          i += 1
+        }
+      }
+    }
+    return out
   }
   let frameRafId = null
   let trackingFrames = false
@@ -86,6 +123,83 @@ function installPageCounters() {
       }
       return false
     },
+    async startChatStatus() {
+      if (chatStatusUnsub) {
+        return true
+      }
+      const subscribe = window.api?.runtime?.subscribe
+      if (typeof subscribe !== 'function') {
+        chatStatusCounted = false
+        return false
+      }
+      try {
+        const handle = await subscribe(
+          { method: 'agentSession.subscribeStatus', params: {} },
+          (response) => {
+            const result = response?.ok === true ? response.result : null
+            if (result?.type === 'status' && typeof result?.session?.sessionId === 'string') {
+              state.chatStatusFrames += 1
+            }
+          }
+        )
+        chatStatusUnsub = () => handle?.unsubscribe?.()
+        chatStatusCounted = true
+        return true
+      } catch {
+        chatStatusCounted = false
+        return false
+      }
+    },
+    stopChatStatus() {
+      chatStatusUnsub?.()
+      chatStatusUnsub = null
+      chatStatusCounted = false
+    },
+    startTypingEcho() {
+      typingEcho?.dispose?.()
+      typingEcho = null
+      if (typeof window.api?.pty?.onData !== 'function') {
+        return false
+      }
+      const st = window.__store?.getState?.()
+      const wid = st?.activeWorktreeId
+      const tabs = wid ? (st.tabsByWorktree?.[wid] ?? []) : []
+      const activeId = wid ? (st.activeTabIdByWorktree?.[wid] ?? tabs[0]?.id) : null
+      const tab = tabs.find((entry) => entry.id === activeId) ?? tabs[0]
+      const leafId = tab ? st.terminalLayoutsByTabId?.[tab.id]?.activeLeafId : null
+      const targetPtyId =
+        (tab && leafId ? st.ptyIdsByTabId?.[tab.id]?.[leafId] : null) ?? tab?.ptyId ?? null
+      const pending = []
+      let echoed = 0
+      const unsubscribe = window.api.pty.onData((payload) => {
+        if ((targetPtyId && payload.id !== targetPtyId) || typeof payload.data !== 'string') {
+          return
+        }
+        for (const ch of stripAnsi(payload.data)) {
+          const hit = pending.indexOf(ch)
+          if (hit !== -1) {
+            pending.splice(hit, 1)
+            echoed += 1
+          }
+        }
+      })
+      typingEcho = {
+        expect: (ch) => pending.push(ch),
+        snapshot: () => ({ echoed, pending: pending.length }),
+        dispose: () => unsubscribe?.()
+      }
+      return true
+    },
+    expectTypingChar(ch) {
+      typingEcho?.expect(ch)
+    },
+    snapshotTypingEcho() {
+      return typingEcho?.snapshot() ?? null
+    },
+    stopTypingEcho() {
+      typingEcho?.dispose?.()
+      typingEcho = null
+    },
     reset(options = {}) {
       stopFrames()
       for (const key of Object.keys(state)) {
@@ -97,7 +211,13 @@ function installPageCounters() {
     },
     snapshot() {
       stopFrames()
-      return { ...state, longMs: Math.round(state.longMs), longMax: Math.round(state.longMax) }
+      return {
+        ...state,
+        ptySideEffectCounted,
+        chatStatusCounted,
+        longMs: Math.round(state.longMs),
+        longMax: Math.round(state.longMax)
+      }
     }
   }
 }
@@ -206,6 +326,12 @@ export async function installRendererProbe(page) {
   return {
     breakpoints,
     storeMeasured,
+    async startChatStatus() {
+      return page.evaluate(() => globalThis.__fleetGateRenderer.startChatStatus())
+    },
+    async stopChatStatus() {
+      await page.evaluate(() => globalThis.__fleetGateRenderer.stopChatStatus()).catch(() => {})
+    },
     async reset(options = {}) {
       await page.evaluate((opts) => globalThis.__fleetGateRenderer.reset(opts), options)
       if (options?.trackFrames) {

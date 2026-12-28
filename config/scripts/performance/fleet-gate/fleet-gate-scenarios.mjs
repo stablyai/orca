@@ -280,28 +280,63 @@ async function typeIntoComposer({ page, windowMs }) {
     return { note: `focus held by ${focusHolder}`, undriven: `focus held by ${focusHolder}` }
   }
   const lengthBefore = await textLength()
+  // Count terminal delivery in the window via pty:data echo so both main and direct backend modes prove it.
+  const ptyEchoInstalled = target.terminal
+    ? await page.evaluate(() => Boolean(globalThis.__fleetGateRenderer?.startTypingEcho?.()))
+    : false
   const typingStarted = Date.now()
   const deadline = typingStarted + windowMs
   let typed = 0
-  while (Date.now() < deadline) {
-    await page.keyboard.type(typed % 20 === 19 ? ' ' : 'a')
-    typed += 1
-    await sleep(Math.max(0, typingStarted + (typed * 1_000) / TYPING_CHARS_PER_SECOND - Date.now()))
+  let ptyEchoed = 0
+  try {
+    while (Date.now() < deadline) {
+      const ch = typed % 20 === 19 ? ' ' : 'a'
+      if (ptyEchoInstalled) {
+        await page.evaluate((char) => globalThis.__fleetGateRenderer?.expectTypingChar?.(char), ch)
+      }
+      await page.keyboard.type(ch)
+      typed += 1
+      await sleep(
+        Math.max(0, typingStarted + (typed * 1_000) / TYPING_CHARS_PER_SECOND - Date.now())
+      )
+    }
+    if (ptyEchoInstalled) {
+      const drainUntil = Date.now() + 500
+      while (Date.now() < drainUntil) {
+        const snap = await page.evaluate(() =>
+          globalThis.__fleetGateRenderer?.snapshotTypingEcho?.()
+        )
+        ptyEchoed = snap?.echoed ?? ptyEchoed
+        if (!snap || snap.pending === 0) {
+          break
+        }
+        await sleep(50)
+      }
+    }
+  } finally {
+    if (ptyEchoInstalled) {
+      await page.evaluate(() => globalThis.__fleetGateRenderer?.stopTypingEcho?.()).catch(() => {})
+    }
   }
   const grew = (await textLength()) - lengthBefore
   const planned = Math.floor((windowMs / 1_000) * TYPING_CHARS_PER_SECOND)
   // Delivery is judged against the plan, not just the keys sent, so the two allowances can't compound.
   const enough = planned * (1 - MAX_MISSED_SHARE)
-  // Receipts: a terminal's keys reach main as pty:write (checked by the runner); a composer's land in its text.
+  const needed = Math.ceil(enough)
   return {
-    note: `${String(typed)} keys into ${target.label}`,
-    ptyWritesNeeded: target.terminal ? Math.ceil(enough) : 0,
+    note: ptyEchoInstalled
+      ? `${String(typed)} keys into ${target.label} (${String(ptyEchoed)} echoed)`
+      : `${String(typed)} keys into ${target.label}`,
+    ptyEchoed: ptyEchoInstalled ? ptyEchoed : null,
+    ptyWritesNeeded: target.terminal && !ptyEchoInstalled ? needed : 0,
     undriven:
-      typed < planned * (1 - MAX_MISSED_SHARE)
+      typed < enough
         ? `${String(typed)} of ${String(planned)} planned keys typed`
-        : !target.terminal && grew < enough
-          ? `${String(grew)} of ${String(planned)} planned keys reached the input`
-          : null,
+        : ptyEchoInstalled && ptyEchoed < enough
+          ? `${String(ptyEchoed)} of ${String(needed)} needed keys reached the terminal`
+          : !target.terminal && grew < enough
+            ? `${String(grew)} of ${String(planned)} planned keys reached the input`
+            : null,
     // Run by the runner after its snapshot: leave the draft empty so the next window starts the same way.
     cleanup: async () => {
       for (let index = 0; index < typed; index += 1) {

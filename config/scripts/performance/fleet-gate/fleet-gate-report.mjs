@@ -1,4 +1,5 @@
 // Turns per-run probe snapshots into the OLD vs NEW rate table and its verdict.
+import fs from 'node:fs'
 
 // A metric regresses only when every NEW run is worse than every OLD run by more than rel × OLD + abs.
 export const METRICS = [
@@ -39,10 +40,41 @@ export const METRICS = [
   }
 ]
 
+// Pair-mode metrics judged against a floors file (same commit, two modes). Info rows are shown, never gated.
+export const PAIR_METRICS = [
+  { key: 'mainBackendCpuPct', label: 'main+backend CPU %', scenarios: ['idle'] },
+  {
+    key: 'longTaskMsPerSec',
+    label: 'long tasks ms/s',
+    scenarios: ['idle', 'typing', 'streaming', 'switch']
+  },
+  { key: 'stallMaxMs', label: 'main stall max ms' },
+  {
+    key: 'typingEchoP50Ms',
+    label: 'typing echo median ms',
+    scenarios: ['combined-load'],
+    infoOnly: true
+  },
+  { key: 'typingEchoP95Ms', label: 'typing echo p95 ms', scenarios: ['combined-load'] },
+  { key: 'rendererBusyPct', label: 'renderer busy %', scenarios: ['combined-load'] },
+  { key: 'framesOver50', label: 'frames >50ms', scenarios: ['combined-load'] },
+  { key: 'appPssMb', label: 'app PSS MB', scenarios: ['combined-load'], linuxOnly: true },
+  {
+    key: 'appRssMb',
+    label: 'app RSS MB',
+    scenarios: ['combined-load'],
+    linuxOnly: true,
+    infoOnly: true
+  }
+]
+
+// A floor above this share of the baseline marks the metric "not judged here" on that machine.
+export const MAX_FLOOR_SHARE = 0.1
+
 // An idle fleet has no reason to talk: above these NEW fails unless OLD (main) is already above them.
 export const IDLE_CEILINGS = { outPerSec: 10, noopOutPerSec: 2, pubsPerSec: 20, noopPubsPerSec: 5 }
 
-const round = (value) => (value >= 100 ? Math.round(value) : Math.round(value * 10) / 10)
+const round = (value) => (Math.abs(value) >= 100 ? Math.round(value) : Math.round(value * 10) / 10)
 
 export function windowMetrics(main, renderer, windowMs) {
   const seconds = windowMs / 1_000
@@ -63,9 +95,13 @@ export function windowMetrics(main, renderer, windowMs) {
     mainHeapMb: main.heapUsedMb,
     rendererHeapMb: renderer.heapUsedMb,
     mainBackendCpuPct: main.mainBackendCpuPct,
+    typingEchoP50Ms: renderer.typingEchoP50Ms ?? Number.NaN,
+    typingEchoP95Ms: renderer.typingEchoP95Ms ?? Number.NaN,
     typingEchoP99Ms: renderer.typingEchoP99Ms ?? Number.NaN,
     rendererBusyPct,
-    framesOver50: typeof renderer.framesOver50 === 'number' ? renderer.framesOver50 : Number.NaN
+    framesOver50: typeof renderer.framesOver50 === 'number' ? renderer.framesOver50 : Number.NaN,
+    appPssMb: typeof renderer.appPssMb === 'number' ? renderer.appPssMb : Number.NaN,
+    appRssMb: typeof renderer.appRssMb === 'number' ? renderer.appRssMb : Number.NaN
   }
 }
 
@@ -197,18 +233,257 @@ export function burstRows(bursts) {
   })
 }
 
+function pairRuns(runs) {
+  const byPair = new Map()
+  for (let index = 0; index < runs.length; index += 1) {
+    const run = runs[index]
+    const key = Number.isInteger(run.pair) ? run.pair : Math.floor(index / 2)
+    const entry = byPair.get(key) ?? { old: null, new: null }
+    entry[run.arm] = run
+    byPair.set(key, entry)
+  }
+  return [...byPair.entries()].sort((a, b) => a[0] - b[0]).map(([, entry]) => entry)
+}
+
+export function floorMetricKey(scenario, key) {
+  return `${scenario}.${key}`
+}
+
+/**
+ * Derives per-metric floors from normal-against-normal pairs of the same pair count: the floor is
+ * median(|new_i - old_i|), which bounds the judged statistic (median of pair differences) over all
+ * sign permutations without being inflated by a single outlier pair.
+ */
+export function loadFloorsFile(filePath) {
+  const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'))
+  const floorsObj = parsed?.derivedFloors ?? parsed
+  if (!floorsObj || typeof floorsObj.floors !== 'object' || floorsObj.floors === null) {
+    throw new Error(`${filePath} does not contain a floors object`)
+  }
+  return floorsObj
+}
+
+const WARN_OTHER_CPU_SHARE = 0.1
+const HEAVY_OTHER_CPU_SHARE = 0.25
+const WARN_LOAD_PER_CPU = 0.5
+const HEAVY_LOAD_PER_CPU = 0.75
+
+/** Summarizes competing machine load across runs: one warning note on moderate load, incomplete on heavy load. */
+export function machineLoadSummary(runs) {
+  const machineRuns = runs.filter((entry) => entry.machine)
+  const over = (otherShare, loadPerCpu) =>
+    machineRuns.filter(({ machine }) =>
+      machine.otherCpuCores !== null
+        ? machine.otherCpuCores >= machine.cpus * otherShare
+        : (machine.load1 ?? 0) >= machine.cpus * loadPerCpu
+    )
+  const describe = (list, prefix) => {
+    const others = list
+      .map(({ machine }) => machine.otherCpuCores)
+      .filter((value) => typeof value === 'number')
+    const worstLoad = Math.max(...list.map(({ machine }) => machine.load1 ?? 0))
+    const cpuNote =
+      others.length > 0 ? `other jobs up to ${String(Math.max(...others))} cores, ` : ''
+    return `${prefix} ${String(list.length)} of ${String(machineRuns.length)} run(s) (${cpuNote}load ${String(worstLoad)} on ${String(list[0].machine.cpus)} CPUs)`
+  }
+  const heavy = over(HEAVY_OTHER_CPU_SHARE, HEAVY_LOAD_PER_CPU)
+  if (heavy.length > 0) {
+    return { incomplete: describe(heavy, 'machine busy during') }
+  }
+  const busy = over(WARN_OTHER_CPU_SHARE, WARN_LOAD_PER_CPU)
+  return busy.length > 0 ? { warning: describe(busy, 'machine had other jobs running in') } : {}
+}
+
+/** Formats the report header, notes, incomplete list and optional floors output for run-fleet-gate. */
+export function buildGateReport(args) {
+  const { oldSha, newSha, modes, hasModes, backendRuntime, options, windowScenarios } = args
+  const { runs, bursts, chatMemory, soak, rows, derivedFloors, seed, hot } = args
+  const census = runs.find((entry) => entry.census)?.census
+  const notes = [...new Set(runs.flatMap((entry) => entry.notes))]
+  const incomplete = [
+    ...new Set(
+      [...runs, ...bursts, ...chatMemory, ...soak].flatMap((entry) =>
+        entry.incomplete.map((reason) => `${String(entry.arm)} ${String(reason)}`)
+      )
+    )
+  ]
+  if (hasModes) {
+    const load = machineLoadSummary(runs)
+    if (load.incomplete) {
+      incomplete.push(load.incomplete)
+    } else if (load.warning) {
+      notes.push(load.warning)
+    }
+    if (options.writeFloors && derivedFloors) {
+      notes.push(`wrote floors to ${options.writeFloors}`)
+    }
+  }
+  for (const name of windowScenarios) {
+    const drivenNotes = [
+      ...new Set(runs.map((entry) => entry.windows[name]?.driven?.note).filter(Boolean))
+    ]
+    notes.push(`${name}: ${drivenNotes.join(' / ')}`)
+  }
+  const modeLabel = (arm) => (modes[arm] ? ` (${modes[arm]})` : '')
+  const proven = (arm) =>
+    [...new Set(runs.filter((r) => r.arm === arm).map((r) => r.mode ?? 'missing'))].join(',') ||
+    'n/a'
+  const header = [
+    `FLEET GATE  OLD ${oldSha.slice(0, 11)}${modeLabel('old')}  NEW ${newSha.slice(0, 11)}${modeLabel('new')}  ${windowScenarios.length > 0 ? `${String(options.runs)} ${options.runs === 1 ? 'pair' : 'runs each (alternating)'}` : 'NEW-only checks'}  ${args.hostname} ${args.platform} ${args.virtualDisplay ? 'Xvfb' : 'hidden window, no paint'}`,
+    ...(hasModes
+      ? [
+          `proven modes: old=${proven('old')}, new=${proven('new')}${backendRuntime ? `; backend-runtime=${backendRuntime}` : ''}`
+        ]
+      : []),
+    `census (read back after settle): ${census ? `${String(census.workspaces)} workspaces, ${String(census.chatTabs)} chat tabs, ${String(census.terminalTabs)} terminal tabs, ${String(census.agentPanes)} agent panes` : 'n/a'}; seed ${seed.receipt ? `synthetic, built by ${String(seed.receipt.builtBy).slice(0, 11)}` : String(options.seed)}`,
+    `hot-path files: ${hot.length}${options.force && hot.length === 0 ? ' (forced)' : ''}`
+  ].join('\n')
+  return { census, incomplete, ...formatTable({ rows, header, notes, incomplete }) }
+}
+
+function readPairSeries(pairs, scenario, metricKey) {
+  const read = (run) => {
+    const win = run?.windows?.[scenario]
+    return win?.undriven ? undefined : win?.metrics?.[metricKey]
+  }
+  const values = pairs.map(({ old: o, new: n }) => ({ old: read(o), new: read(n) }))
+  return values.length > 0 && values.every((p) => Number.isFinite(p.old) && Number.isFinite(p.new))
+    ? values
+    : null
+}
+
+/** Derives per-metric floors from normal-against-normal pairs as median(|new_i - old_i|). */
+export function deriveFloors(
+  runs,
+  scenarios,
+  { metrics = PAIR_METRICS, platform = process.platform, hostname = '' } = {}
+) {
+  const pairs = pairRuns(runs)
+  const floors = {}
+  for (const scenario of scenarios) {
+    for (const metric of metrics) {
+      if (
+        metric.infoOnly ||
+        (metric.scenarios && !metric.scenarios.includes(scenario)) ||
+        (metric.linuxOnly && platform !== 'linux')
+      ) {
+        continue
+      }
+      const values = readPairSeries(pairs, scenario, metric.key)
+      if (!values) {
+        continue
+      }
+      const baseline = median(values.flatMap((p) => [p.old, p.new]))
+      const floor = round(median(values.map((p) => Math.abs(p.new - p.old))))
+      const share =
+        baseline > 0 ? Math.round((floor / baseline) * 1_000) / 1_000 : floor > 0 ? null : 0
+      floors[floorMetricKey(scenario, metric.key)] = {
+        floor,
+        baseline: round(baseline),
+        share,
+        judged: baseline > 0 ? floor <= baseline * MAX_FLOOR_SHARE : floor === 0
+      }
+    }
+  }
+  return { version: 1, pairs: pairs.length, platform, hostname, floors }
+}
+
+/** Judges neighbouring OLD/NEW pairs against calibrated floors: FAIL, ok, INCOMPLETE (too noisy), or not judged. */
+export function compareRunsPairs(
+  runs,
+  scenarios,
+  floorsFile = null,
+  { metrics = PAIR_METRICS, platform = process.platform } = {}
+) {
+  const pairs = pairRuns(runs)
+  const floorMap = floorsFile?.floors ?? null
+  const pairCountMismatch =
+    floorsFile && Number.isInteger(floorsFile.pairs) && floorsFile.pairs !== pairs.length
+  const rows = []
+  for (const scenario of scenarios) {
+    for (const metric of metrics) {
+      if (
+        (metric.scenarios && !metric.scenarios.includes(scenario)) ||
+        (metric.linuxOnly && platform !== 'linux')
+      ) {
+        continue
+      }
+      const pairValues = readPairSeries(pairs, scenario, metric.key)
+      if (!pairValues) {
+        rows.push({
+          scenario,
+          metric,
+          old: null,
+          new: null,
+          diff: null,
+          floor: null,
+          verdict: metric.infoOnly ? 'info' : 'n/a'
+        })
+        continue
+      }
+      const oldMedian = median(pairValues.map((p) => p.old))
+      const newMedian = median(pairValues.map((p) => p.new))
+      const diffs = pairValues.map((p) => p.new - p.old)
+      const medianDiff = median(diffs)
+      if (metric.infoOnly) {
+        rows.push({
+          scenario,
+          metric,
+          old: round(oldMedian),
+          new: round(newMedian),
+          diff: round(medianDiff),
+          floor: null,
+          verdict: 'info'
+        })
+        continue
+      }
+      const entry = floorMap?.[floorMetricKey(scenario, metric.key)]
+      const floor = typeof entry === 'number' ? entry : entry?.floor
+      const verdict = pairCountMismatch
+        ? `not judged here (floors for ${String(floorsFile.pairs)} pairs)`
+        : !Number.isFinite(floor) || floor < 0
+          ? 'not judged here (no floor)'
+          : entry?.judged === false ||
+              (oldMedian > 0 ? floor > oldMedian * MAX_FLOOR_SHARE : floor > 0)
+            ? 'not judged here (floor > 10%)'
+            : medianDiff <= floor
+              ? 'ok'
+              : diffs.every((delta) => delta > 0)
+                ? 'FAIL'
+                : 'INCOMPLETE (too noisy)'
+      rows.push({
+        scenario,
+        metric,
+        old: round(oldMedian),
+        new: round(newMedian),
+        diff: round(medianDiff),
+        floor: Number.isFinite(floor) ? round(floor) : null,
+        verdict
+      })
+    }
+  }
+  return rows
+}
+
 /** result is PASS, FAIL, or INCOMPLETE when a requested workload or probe didn't run (never a silent PASS). */
 export function formatTable({ rows, header, notes, incomplete = [] }) {
   const lines = [header]
   const scenarioWidth = Math.max(10, ...rows.map((row) => String(row.scenario).length + 2))
-  const widths = [scenarioWidth, 22, 10, 10]
+  const paired = rows.some((row) => Object.hasOwn(row, 'diff'))
   const pad = (text, width) => String(text).padEnd(width)
+  const formatDiff = (value) =>
+    typeof value === 'number' ? `${value > 0 ? '+' : ''}${String(value)}` : '—'
+  const widths = paired ? [scenarioWidth, 24, 10, 10, 10, 10] : [scenarioWidth, 22, 10, 10]
+  const extraHead = paired ? `${pad('diff', widths[4])}${pad('floor', widths[5])}` : ''
   lines.push(
-    `${pad('scenario', widths[0])}${pad('metric', widths[1])}${pad('OLD', widths[2])}${pad('NEW', widths[3])}verdict`
+    `${pad('scenario', widths[0])}${pad('metric', widths[1])}${pad('OLD', widths[2])}${pad('NEW', widths[3])}${extraHead}verdict`
   )
   for (const row of rows) {
+    const extra = paired
+      ? `${pad(formatDiff(row.diff), widths[4])}${pad(row.floor ?? '—', widths[5])}`
+      : ''
     lines.push(
-      `${pad(row.scenario, widths[0])}${pad(row.metric.label, widths[1])}${pad(row.old ?? '—', widths[2])}${pad(row.new ?? '—', widths[3])}${row.verdict}`
+      `${pad(row.scenario, widths[0])}${pad(row.metric.label, widths[1])}${pad(row.old ?? '—', widths[2])}${pad(row.new ?? '—', widths[3])}${extra}${row.verdict}`
     )
   }
   for (const note of notes) {
@@ -218,19 +493,38 @@ export function formatTable({ rows, header, notes, incomplete = [] }) {
     lines.push(`incomplete: ${reason}`)
   }
   const failures = rows.filter((row) => row.verdict === 'FAIL')
+  const noisy = rows.filter((row) => row.verdict.startsWith('INCOMPLETE'))
   const missing = rows.filter((row) => row.verdict === 'n/a')
+  const open = rows.filter((row) => row.verdict.startsWith('not judged'))
+  const judged = rows.filter(
+    (row) => row.verdict === 'ok' || row.verdict === 'FAIL' || row.verdict.startsWith('INCOMPLETE')
+  )
   const result =
     failures.length > 0
       ? 'FAIL'
-      : incomplete.length > 0 || missing.length > 0
+      : incomplete.length > 0 ||
+          missing.length > 0 ||
+          noisy.length > 0 ||
+          (open.length > 0 && judged.length === 0)
         ? 'INCOMPLETE'
         : 'PASS'
-  const detail =
-    result === 'FAIL'
-      ? ` (${failures.map((row) => `${row.scenario} ${row.metric.label}`).join(', ')})`
-      : result === 'INCOMPLETE'
-        ? ` (${String(incomplete.length + missing.length)} workload, probe or metric gap(s) above)`
-        : ''
+  const openList = open.map((row) => `${row.scenario} ${row.metric.label}`).join(', ')
+  let detail = ''
+  if (result === 'FAIL') {
+    detail = ` (${failures.map((row) => `${row.scenario} ${row.metric.label}`).join(', ')})`
+  } else if (result === 'INCOMPLETE') {
+    const gapCount = incomplete.length + missing.length + noisy.length
+    detail =
+      gapCount > 0
+        ? ` (${String(gapCount)} workload, probe, noise or metric gap(s) above${open.length > 0 ? `; open: ${openList}` : ''})`
+        : ` (no metrics judged; open: ${openList})`
+  } else if (open.length > 0) {
+    detail = ` (open: ${openList})`
+  }
   lines.push(`RESULT: ${result}${detail}`)
-  return { text: lines.join('\n'), result }
+  return {
+    text: lines.join('\n'),
+    result,
+    open: open.map((row) => floorMetricKey(row.scenario, row.metric.key))
+  }
 }

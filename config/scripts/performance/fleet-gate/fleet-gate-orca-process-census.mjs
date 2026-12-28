@@ -42,18 +42,21 @@ export const linuxProc = {
     ),
   /** The path with every symlink resolved, as /proc reports an executable, or null when it doesn't exist. */
   realpath: (path) => readOrNull(() => fs.realpathSync(path)),
-  /** Proportional set size plus swapped share in MB, or null once the process is gone. */
-  pssMb: (pid) =>
+  /** Proportional set size (+ swapped share) and RSS in MB from one smaps_rollup read, or null once gone. */
+  memoryMb: (pid) =>
     readOrNull(() => {
       const rollup = fs.readFileSync(`/proc/${String(pid)}/smaps_rollup`, 'utf8')
       const kb = (field) =>
         Number(new RegExp(`^${field}:\\s+(\\d+)`, 'm').exec(rollup)?.[1] ?? Number.NaN)
-      const mb = (kb('Pss') + (kb('SwapPss') || 0)) / 1024
-      if (!Number.isFinite(mb)) {
+      const pssMb = (kb('Pss') + (kb('SwapPss') || 0)) / 1024
+      if (!Number.isFinite(pssMb)) {
         throw Object.assign(new Error(`no Pss for ${String(pid)}`), { code: 'ENODATA' })
       }
-      return mb
-    })
+      const rssKb = kb('Rss')
+      return { pssMb, rssMb: Number.isFinite(rssKb) ? rssKb / 1024 : null }
+    }),
+  /** Proportional set size plus swapped share in MB, or null once the process is gone. */
+  pssMb: (pid) => linuxProc.memoryMb(pid)?.pssMb ?? null
 }
 
 export class CensusUnsure extends Error {}
@@ -198,11 +201,22 @@ export function measureSample({ proc = linuxProc, census, mainPid, providerExe, 
     throw error
   }
   const byType = {}
+  const rssByType = {}
   let total = 0
+  let totalRss = 0
+  let rssComplete = true
   for (const entry of processes) {
-    let mb
+    let reading
     try {
-      mb = entry.start === undefined ? null : proc.pssMb(entry.pid)
+      reading =
+        entry.start === undefined
+          ? null
+          : typeof proc.memoryMb === 'function'
+            ? proc.memoryMb(entry.pid)
+            : (() => {
+                const pssMb = proc.pssMb(entry.pid)
+                return pssMb === null ? null : { pssMb, rssMb: null }
+              })()
     } catch (error) {
       return {
         dropped: `memory of ${String(entry.pid)} unreadable: ${String(error?.code ?? error)}`
@@ -216,22 +230,190 @@ export function measureSample({ proc = linuxProc, census, mainPid, providerExe, 
         dropped: `identity of ${String(entry.pid)} unreadable: ${String(error?.code ?? error)}`
       }
     }
-    if (mb === null || after?.start !== entry.start) {
+    if (reading === null || after?.start !== entry.start) {
       return { dropped: `process ${String(entry.pid)} exited or was replaced mid-sample` }
     }
-    byType[entry.type] = (byType[entry.type] ?? 0) + mb
-    total += mb
+    byType[entry.type] = (byType[entry.type] ?? 0) + reading.pssMb
+    total += reading.pssMb
+    if (typeof reading.rssMb === 'number') {
+      rssByType[entry.type] = (rssByType[entry.type] ?? 0) + reading.rssMb
+      totalRss += reading.rssMb
+    } else {
+      rssComplete = false
+    }
   }
   return {
     sample: {
       totalMb: Math.round(total),
+      ...(rssComplete ? { rssMb: Math.round(totalRss) } : {}),
       processes: processes.length,
       processSet: processes
         .map(({ pid, start }) => `${String(pid)}@${String(start)}`)
         .sort()
         .join(','),
       mainPid,
-      byType: Object.fromEntries(Object.entries(byType).map(([type, mb]) => [type, Math.round(mb)]))
+      byType: Object.fromEntries(
+        Object.entries(byType).map(([type, mb]) => [type, Math.round(mb)])
+      ),
+      ...(rssComplete
+        ? {
+            rssByType: Object.fromEntries(
+              Object.entries(rssByType).map(([type, mb]) => [type, Math.round(mb)])
+            )
+          }
+        : {})
+    }
+  }
+}
+
+/**
+ * Samples all Orca processes on Linux while load is active (no GC or settle wait): PSS (scored) plus
+ * RSS (shown beside it). Prefers a steady-process-set reading, falling back to the median valid sample.
+ */
+export async function sampleAppMemoryUnderLoad(
+  electronApp,
+  { sampleCount = 5, intervalMs = 500 } = {}
+) {
+  if (process.platform !== 'linux') {
+    return null
+  }
+  const census = new LinuxOrcaCensus()
+  const samples = []
+  const dropped = []
+  for (let index = 0; index < sampleCount; index += 1) {
+    if (index > 0) {
+      await new Promise((resolve) => setTimeout(resolve, intervalMs))
+    }
+    const state = await electronApp.evaluate(({ app }) => ({
+      mainPid: process.pid,
+      providerExe: !app.isPackaged
+        ? `${app.getAppPath()}/native/provider-exec/.build/${process.platform}-${process.arch}/orca-provider-exec`
+        : process.resourcesPath
+          ? `${process.resourcesPath}/bin/orca-provider-exec`
+          : `${app.getAppPath()}/bin/orca-provider-exec`,
+      home: process.env.HOME ?? '',
+      metrics: app.getAppMetrics().map((metric) => ({
+        pid: metric.pid,
+        type: metric.type,
+        workingSetKb: metric.memory.workingSetSize
+      }))
+    }))
+    const result = measureSample({ census, ...state })
+    if (result.sample) {
+      samples.push(result.sample)
+    } else {
+      dropped.push(result.dropped)
+    }
+  }
+  if (samples.length === 0) {
+    return null
+  }
+  const steady = stableLowest(samples)
+  const chosen =
+    steady ?? [...samples].sort((a, b) => a.totalMb - b.totalMb)[Math.floor(samples.length / 2)]
+  return {
+    pssMb: chosen.totalMb,
+    rssMb: typeof chosen.rssMb === 'number' ? chosen.rssMb : null,
+    processes: chosen.processes,
+    byType: chosen.byType,
+    ...(chosen.rssByType ? { rssByType: chosen.rssByType } : {}),
+    droppedSamples: dropped.length
+  }
+}
+
+const MACHINE_SAMPLE_MS = 10_000
+const LINUX_CLK_TCK = 100
+
+function readCompetingCpuSeconds(runHome) {
+  if (process.platform !== 'linux') {
+    return null
+  }
+  try {
+    const parents = new Map()
+    const stats = new Map()
+    for (const pid of linuxProc.pids()) {
+      try {
+        const text = fs.readFileSync(`/proc/${String(pid)}/stat`, 'utf8')
+        const fields = text.slice(text.lastIndexOf(')') + 2).split(' ')
+        const ppid = Number(fields[1])
+        const ticks = Number(fields[11]) + Number(fields[12])
+        const start = fields[19]
+        if (Number.isFinite(ppid) && Number.isFinite(ticks) && start) {
+          parents.set(pid, ppid)
+          stats.set(pid, { key: `${String(pid)}@${start}`, seconds: ticks / LINUX_CLK_TCK })
+        }
+      } catch {
+        // Exited or unreadable process.
+      }
+    }
+    const self = process.pid
+    const isOurs = (pid) => {
+      const seen = new Set()
+      for (let at = pid; at !== undefined && at > 1 && !seen.has(at); at = parents.get(at)) {
+        if (at === self) {
+          return true
+        }
+        seen.add(at)
+      }
+      if (!runHome) {
+        return false
+      }
+      try {
+        return Boolean(linuxProc.hasEnv(pid, `HOME=${runHome}`))
+      } catch {
+        // Other users' or root processes answer EACCES on /proc/<pid>/environ and are never ours.
+        return false
+      }
+    }
+    const other = new Map()
+    for (const [pid, { key, seconds }] of stats) {
+      if (!isOurs(pid)) {
+        other.set(key, seconds)
+      }
+    }
+    return other
+  } catch {
+    return null
+  }
+}
+
+/** Watches competing machine CPU and 1-min load during one run; call the returned stop() to read the summary. */
+export function startMachineWatcher(runHome, osModule) {
+  const cpus = Math.max(1, osModule.cpus().length)
+  const startedAt = Date.now()
+  const loads = []
+  let previous = readCompetingCpuSeconds(runHome)
+  let competingSeconds = previous ? 0 : null
+  const sample = () => {
+    const load1 = osModule.loadavg()[0]
+    if (Number.isFinite(load1)) {
+      loads.push(load1)
+    }
+    if (competingSeconds === null || previous === null) {
+      return
+    }
+    const next = readCompetingCpuSeconds(runHome)
+    if (next === null) {
+      competingSeconds = null
+      return
+    }
+    for (const [key, seconds] of next) {
+      competingSeconds += Math.max(0, seconds - (previous.get(key) ?? 0))
+    }
+    previous = next
+  }
+  sample()
+  const timer = setInterval(sample, MACHINE_SAMPLE_MS)
+  timer.unref?.()
+  return () => {
+    clearInterval(timer)
+    sample()
+    const elapsedSec = Math.max(1, (Date.now() - startedAt) / 1_000)
+    return {
+      cpus,
+      load1: loads.length > 0 ? Math.round(Math.max(...loads) * 100) / 100 : null,
+      otherCpuCores:
+        competingSeconds !== null ? Math.round((competingSeconds / elapsedSec) * 100) / 100 : null
     }
   }
 }
