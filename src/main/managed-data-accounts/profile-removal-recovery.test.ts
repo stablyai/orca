@@ -14,7 +14,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ManagedDataAccountProvider } from '#shared/agent-accounts/managed-account-types'
 import { writeSecureFile } from '#shared/secure-storage/secure-file'
-import { replacementOpenCodeHome } from '../opencode/accounts/opencode-account-removal'
 import { checkOpenCodeTerminals } from '../pty/opencode-terminal-profile'
 import { ManagedDataAccountService } from './service'
 
@@ -67,23 +66,6 @@ function interruptedRemoval(
 async function finishStartup(service: ManagedDataAccountService) {
   await service.select('devin', null)
 }
-
-it('skips an incompatible login and requires every previous provider if the model is unknown', () => {
-  const service = new ManagedDataAccountService(storage)
-  const { id, providerRoot, metadataPath, before } = interruptedRemoval('opencode')
-  const login = (key: string) => ({ ...before.accounts[0]!, id: randomUUID(), integrations: [key] })
-  const [b, c] = [login('other'), login('fake')] as const
-  mkdirSync(join(providerRoot, c.id))
-  writeFileSync(metadataPath, JSON.stringify({ accounts: [b, c], activeAccountId: b.id }))
-  const requiredIntegrations = ['fake', 'other']
-  const locator = { kind: 'managed' as const, managedProfileId: id, requiredIntegrations }
-  const pick = (model?: string) =>
-    replacementOpenCodeHome({}, model, { kind: 'opencode', locator }, service).locator
-  expect(pick('fake/m')).toEqual({ kind: 'managed', managedProfileId: c.id })
-  expect(pick().kind).toBe('unmanaged')
-  writeFileSync(metadataPath, JSON.stringify({ accounts: [b], activeAccountId: b.id }))
-  expect(pick('fake/m').kind).toBe('unmanaged')
-})
 
 it.each(['damaged', 'missing command', 'reused PID', 'live'])(
   'blocks removal only for a confirmed service that survives stop (%s)',

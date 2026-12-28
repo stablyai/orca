@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
 import { acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
 import { CODEX_STRUCTURED_AGENT } from '../../../../codex/structured/launch/codex-structured-agent-definition'
-import { stopOpenCodeChats } from '../../../../opencode/accounts/opencode-account-removal'
+import {
+  replacementOpenCodeHome,
+  stopOpenCodeChats
+} from '../../../../opencode/accounts/opencode-account-removal'
 import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
@@ -349,6 +352,13 @@ describe('OpenCode account removal', () => {
   const id = '7c701342-5a86-4fb3-b1c8-2724337cdcec'
   const system = { kind: 'opencode', locator: { kind: 'unmanaged' } } as const
   async function openChat(model?: string) {
+    const accounts = ['other', 'fake'].map((label) => ({
+      id: crypto.randomUUID(),
+      label,
+      integrations: [label],
+      createdAt: 1
+    }))
+
     const definition = acpStructuredAgentDefinition(acpLaunchSpecFor('opencode')!)
     const agents = structuredAgentsDeclaringNothing([definition, CODEX_STRUCTURED_AGENT])
     agents.definition('opencode')!.restingOptions = definition.restingOptions
@@ -366,34 +376,46 @@ describe('OpenCode account removal', () => {
       },
       hostDeps: {
         agents,
-        resolveSwitchAccountHome: async (agent) => (agent === 'codex' ? codexHome : system)
+        resolveSwitchAccountHome: async (agent, record, _mode, picked) =>
+          agent === 'codex'
+            ? codexHome
+            : replacementOpenCodeHome({}, picked, record.accountHome, {
+                list: () => ({ accounts, activeAccountId: accounts[0]!.id }),
+                environmentForAccount: () => ({})
+              })
       }
     })
     const remove = async () => {
-      await stopOpenCodeChats(id, ['fake'], current.host)
-      current.host.deps.openCodeProfileStatus = (record) =>
-        'locator' in record.accountHome && record.accountHome.locator.kind === 'managed'
-          ? 'removed'
+      await stopOpenCodeChats(id, ['fake', 'other'], current.host)
+      current.host.deps.openCodeProfileStatus = ({ accountHome: home }) =>
+        'locator' in home && home.locator.kind === 'managed'
+          ? home.locator.managedProfileId === id
+            ? 'removed'
+            : 'present'
           : undefined
     }
-    return { current, remove }
+    return { current, remove, accounts }
   }
 
-  it('lets a resting worker take its next task with its conversation on the new login', async () => {
-    const { current, remove } = await openChat('fake/m')
+  it('keeps a worker on the default model when its next task moves to a compatible login', async () => {
+    const { current, remove, accounts } = await openChat('fake/m')
     const first = current.send('Remember the blue folder')
     await first.result
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(1))
     await current.settleAccepted(first.id, 'first')
     expect(current.store.getRecord(SESSION)?.options?.model).toBeUndefined()
     await remove()
-    expect(current.store.getRecord(SESSION)?.options?.model).toBe('fake/m')
+    expect(current.store.getRecord(SESSION)?.options?.model).toBeUndefined()
     current.host.deps.hasOpenDispatch = () => true
     await current.workingSend({
       internal: true,
       fence: current.store.getRecord(SESSION)!.lease.runtimeFence
     })
-    expect(current.store.getRecord(SESSION)?.accountHome).toEqual(system)
+    expect(current.store.getRecord(SESSION)?.accountHome).toMatchObject({
+      locator: { managedProfileId: accounts[1]!.id }
+    })
+    expect(current.dispatch.mock.calls[1]![0].executionOptions?.model).toBeUndefined()
+    expect(current.setOption.mock.calls.some(([pick]) => pick.key === 'model')).toBe(false)
     expect(await listDividers(current)).toHaveLength(0)
     expect(dispatchedText(current.dispatch.mock.calls[1]!)).toContain('Remember the blue folder')
   })

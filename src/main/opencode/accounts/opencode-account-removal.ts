@@ -3,7 +3,10 @@ import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-s
 import type { OpenCodeAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { readPausedAccountIds } from '#shared/settings/paused-accounts'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import { getManagedDataAccountService } from '../../managed-data-accounts/service'
+import {
+  getManagedDataAccountService,
+  type ManagedDataAccountService
+} from '../../managed-data-accounts/service'
 import { modelIntegration } from '../../managed-data-accounts/profile-sign-in-marks'
 import { profileSkipReason } from '../../managed-data-accounts/automatic-managed-data-account-switch'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -28,7 +31,10 @@ export function replacementOpenCodeHome(
   settings: Pick<GlobalSettings, 'pausedAccounts' | 'accountCooldowns'>,
   model: string | undefined,
   home: AgentSessionRecord['accountHome'],
-  service = getManagedDataAccountService()
+  service: Pick<
+    ManagedDataAccountService,
+    'list' | 'environmentForAccount'
+  > = getManagedDataAccountService()
 ): OpenCodeAgentSessionAccountHome {
   const { accounts, activeAccountId } = service.list('opencode')
   const paused = readPausedAccountIds(settings, 'opencode')
@@ -112,23 +118,12 @@ export async function stopOpenCodeChats(
       if (!current || profileId(current) !== id || current.options?.model) {
         return
       }
-      const model = models[index]
-      await host.deps.store.updateRecord(
-        sessionId,
-        modelIntegration('opencode', model) && model
-          ? {
-              kind: 'ran-options',
-              args: {
-                sessionId,
-                fence: current.lease.runtimeFence,
-                model,
-                options: { model },
-                models: undefined,
-                now: Date.now()
-              }
-            }
-          : { kind: 'opencode-profile-removed', id, integrations }
-      )
+      const integration = modelIntegration('opencode', models[index])
+      await host.deps.store.updateRecord(sessionId, {
+        kind: 'opencode-profile-removed',
+        id,
+        integrations: integration ? [integration] : integrations
+      })
     })
   )
 }
