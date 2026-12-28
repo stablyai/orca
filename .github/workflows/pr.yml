@@ -872,7 +872,10 @@ jobs:
         with:
           timeout_minutes: 5
           max_attempts: 3
-          command: bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit
+          command: >-
+            bash .github/scripts/prepare-ubuntu-apt.sh ${{ runner.environment == 'github-hosted' && '--prefer-hosted-mirror' || '' }} &&
+            pnpm exec playwright install --with-deps webkit
+          on_retry_command: bash .github/scripts/prepare-ubuntu-apt.sh
 
       - name: Build internal packages
         id: workspace-packages
