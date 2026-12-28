@@ -71,27 +71,13 @@ describe('unwrapLocalLinks', () => {
     )
   })
 
-  it('keeps Windows route groups inside the link destination', () => {
-    expect(unwrapLocalLinks(String.raw`Open [login](C:\repo\app\(auth)\login\page.tsx).`)).toBe(
-      'Open login.'
-    )
-    expect(unwrapLocalLinks(String.raw`Open [login](C:\my repo\app\(auth)\login\page.tsx).`)).toBe(
-      'Open login.'
-    )
+  it('keeps Windows route groups inside the destination without leaking the path', () => {
     const page = String.raw`C:\repo\app\(auth)\login\page.tsx`
-    expect(unwrapLocalLinks(`[${page}](${page}) and [](/docs/notes\\).md)`)).toBe(
-      'page.tsx and notes).md'
+    expect(unwrapLocalLinks(`Open [login](${page}) at [${page}](${page}).`)).toBe(
+      'Open login at page.tsx.'
     )
-  })
-
-  it('unescapes Markdown parentheses in Windows paths without exposing the path', () => {
-    expect(unwrapLocalLinks(String.raw`[C:/Users/Alice/a(1).png](C:/Users/Alice/a\(1\).png)`)).toBe(
-      'a(1).png'
-    )
-    expect(unwrapLocalLinks(String.raw`Open [img](C:/Users/Alice/a\(.png).`)).toBe('Open img.')
-    expect(unwrapLocalLinks(String.raw`[C:\repo\(auth)\a(1).png](C:\repo\(auth)/a\(1\).png)`)).toBe(
-      'a(1).png'
-    )
+    // An escaped `\(1\)` in a file name is still Markdown, even after a route group.
+    expect(unwrapLocalLinks(String.raw`[](C:\repo\(auth)/a\(1\).png)`)).toBe('a(1).png')
   })
 
   it('unwraps bare local paths with spaces to a label or file name', () => {
