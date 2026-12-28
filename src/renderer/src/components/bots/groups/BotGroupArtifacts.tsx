@@ -38,7 +38,7 @@ type Props = {
   messages: readonly BotGroupMessage[]
   sessions: ReadonlyMap<string, BotGroupSession>
   fileContexts: ReadonlyMap<string, { fileLinkContext: NativeChatFileLinkContext }>
-  reveal: (messageId: string, focus: boolean) => void
+  reveal: (messageId: string) => void
 }
 
 const icon = {
@@ -166,7 +166,23 @@ function ArtifactRow({
   )
 }
 
-function ArtifactList({
+type ListProps = Props & { open: boolean; close: () => void }
+const allFiles = { bot: 'all', kind: 'all', range: 'all' }
+
+function ArtifactList(props: ListProps) {
+  const [filters, setFilters] = useState(allFiles)
+  // The sheet keeps its filters, but a membership change invalidates history and pending previews.
+  return (
+    <ArtifactResults
+      key={props.transcript.group.revision}
+      {...props}
+      filters={filters}
+      setFilters={setFilters}
+    />
+  )
+}
+
+function ArtifactResults({
   transcript,
   roomId,
   messages,
@@ -174,12 +190,12 @@ function ArtifactList({
   fileContexts,
   reveal,
   open,
-  close
-}: Props & { open: boolean; close: () => void }) {
+  close,
+  filters,
+  setFilters
+}: ListProps & { filters: typeof allFiles; setFilters: (next: typeof allFiles) => void }) {
   const t = useTranslate()
-  const [bot, setBot] = useState('all')
-  const [kind, setKind] = useState('all')
-  const [range, setRange] = useState('all')
+  const { bot, kind, range } = filters
   const [limit, setLimit] = useState(LIST_STEP)
   const now = useNow(60_000)
   const { group } = transcript
@@ -253,9 +269,21 @@ function ArtifactList({
         </SheetDescription>
       </SheetHeader>
       <div className="grid grid-cols-3 gap-2 border-b border-border px-4 pb-4">
-        <ArtifactFilter value={person} onChange={setBot} options={bots} />
-        <ArtifactFilter value={kind} onChange={setKind} options={kinds} />
-        <ArtifactFilter value={range} onChange={setRange} options={times} />
+        <ArtifactFilter
+          value={person}
+          onChange={(bot) => setFilters({ ...filters, bot })}
+          options={bots}
+        />
+        <ArtifactFilter
+          value={kind}
+          onChange={(kind) => setFilters({ ...filters, kind })}
+          options={kinds}
+        />
+        <ArtifactFilter
+          value={range}
+          onChange={(range) => setFilters({ ...filters, range })}
+          options={times}
+        />
       </div>
       <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-2 py-2">
         <ul className="divide-y divide-border">
@@ -274,7 +302,7 @@ function ArtifactList({
               reveal={() => {
                 close()
                 if (file.roomId === roomId) {
-                  reveal(file.messageId, true)
+                  reveal(file.messageId)
                 } else {
                   void openGroupArtifactSource(group, file)
                 }
@@ -288,15 +316,7 @@ function ArtifactList({
             {files.length ? (
               <>
                 {t('components.native-chat.composer.noFiles', 'No matching files')}
-                <Button
-                  size="xs"
-                  variant="outline"
-                  onClick={() => {
-                    setBot('all')
-                    setKind('all')
-                    setRange('all')
-                  }}
-                >
+                <Button size="xs" variant="outline" onClick={() => setFilters(allFiles)}>
                   {t(
                     'auto.components.artifacts.ArtifactListFilterMenu.clearFilters',
                     'Clear filters'

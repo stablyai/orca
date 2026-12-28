@@ -3,7 +3,7 @@ import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-sign
 import { botGroupRoomLabel } from './bot-group-room-label'
 import { bringHomeUpWithReturn } from './bot-group-home-return'
 import { homeUnavailable, roomNotOpened } from './bot-group-room-open-error'
-import { lastShownThread, roomTab, roomTabIsElsewhere } from './bot-group-room-tab'
+import { lastShownThread, roomTab } from './bot-group-room-tab'
 import type { GroupRoomSource } from '#shared/window-ownership/bot-open-request'
 import { watchTabPicks, type TabPicks } from './bot-group-tab-picks'
 import { refreshBotHostGroups } from './bot-group-list'
@@ -35,6 +35,10 @@ import {
   raiseGroupRoomTab,
   routeGroupRoomToOwner
 } from './workspace/ownership/route-bot-open'
+import {
+  isTabOwnedByThisWindow,
+  isWorkspaceOwnedByThisWindow
+} from './workspace/ownership/window-ownership-client'
 import type { AppState } from '../store/types'
 import { selectFrontTab } from '../store/slices/tabs/active-tab-selection'
 
@@ -245,15 +249,21 @@ async function openRoomWhileCurrent(
   }
   const before = useAppStore.getState()
   const existing = roomTab(before, group, roomId)
-  // A split tab may have moved while main delivered the request. Never forward it a second time.
-  if (
-    source?.tabId &&
-    (existing?.id !== source.tabId ||
-      existing.worktreeId !== workspace ||
-      (existing.executionHostId !== undefined && existing.executionHostId !== group.hostId) ||
-      roomTabIsElsewhere(group, source.tabId))
-  ) {
-    throw roomNotOpened()
+  // Only the home owner can reopen a closed tab. A moved or reused tab is not a new destination.
+  if (source?.tabId) {
+    const original = before.getTab(source.tabId)
+    if (
+      !isTabOwnedByThisWindow(workspace, source.tabId, group.hostId) ||
+      (original
+        ? original.id !== existing?.id
+        : !isWorkspaceOwnedByThisWindow(workspace, group.hostId)) ||
+      (existing &&
+        (existing.worktreeId !== workspace ||
+          (existing.executionHostId !== undefined && existing.executionHostId !== group.hostId) ||
+          !isTabOwnedByThisWindow(workspace, existing.id, group.hostId)))
+    ) {
+      throw roomNotOpened()
+    }
   }
   if (existing) {
     return picks.pickedOtherThan(existing.id) ? false : showHere(() => existing.id)

@@ -13,6 +13,7 @@ import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { BotGroupRoomUnavailableError, openBotGroupRoom } from '@/lib/bot-group-catalog'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { readBotGroupsForOpen, refreshBotHostGroups } from '@/lib/bot-group-list'
+import { roomNotOpened } from '@/lib/bot-group-room-open-error'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { lastShownThread } from '@/lib/bot-group-room-tab'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
@@ -22,13 +23,10 @@ import { teammateViewRevision } from '@/runtime/teammate-view/teammate-view-owne
 import { useAppStore } from '@/store/index'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { findBotGroupRoom } from '../../../../shared/bots/groups/bot-group'
+import { findBotGroupRoom } from '#shared/bots/groups/bot-group'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import type {
-  BotOpenRequest,
-  GroupRoomSource
-} from '../../../../shared/window-ownership/bot-open-request'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { BotOpenRequest, GroupRoomSource } from '#shared/window-ownership/bot-open-request'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { selectRevealedTabInWorktree } from './window-ownership-tab-reveal'
 
 /** A split window already has the tab. Selecting it needn't wait for either host catalog. */
@@ -37,17 +35,23 @@ function selectSourceTab(
   roomId: string,
   source: GroupRoomSource,
   room: ReturnType<typeof findBotGroupRoom>
-): boolean {
+): boolean | undefined {
   const { homeWorkspaceKey, hostId, botId } = request
   const state = useAppStore.getState()
-  const tab = source.tabId && state.getTab(source.tabId)
   if (
-    !tab ||
+    state.activeWorkspaceExecutionHostId != null &&
+    state.activeWorkspaceExecutionHostId !== hostId
+  ) {
+    throw roomNotOpened()
+  }
+  const tab = source.tabId && state.getTab(source.tabId)
+  if (!tab) {
+    return undefined
+  }
+  if (
     tab.contentType !== 'room' ||
     tab.worktreeId !== homeWorkspaceKey ||
     tab.entityId !== roomId ||
-    (state.activeWorkspaceExecutionHostId != null &&
-      state.activeWorkspaceExecutionHostId !== hostId) ||
     (tab.executionHostId ?? state.activeWorkspaceExecutionHostId ?? LOCAL_EXECUTION_HOST_ID) !==
       hostId ||
     !isTabOwnedByThisWindow(homeWorkspaceKey, tab.id, hostId) ||
@@ -55,7 +59,7 @@ function selectSourceTab(
       (room.group.id !== botId ||
         folderWorkspaceKey(room.group.folderWorkspaceId) !== homeWorkspaceKey))
   ) {
-    return false
+    throw roomNotOpened()
   }
   selectRevealedTabInWorktree(homeWorkspaceKey, tab.id)
   if (selectFrontTab(useAppStore.getState())?.id !== tab.id) {
@@ -128,7 +132,11 @@ export async function openRoutedGroupRoom(
       state.activeView === 'terminal' &&
       (state.activeWorkspaceKey ?? state.activeWorktreeId) === request.homeWorkspaceKey
     ) {
-      return selectSourceTab(request, roomId, source, find())
+      const selected = selectSourceTab(request, roomId, source, find())
+      // Only a vanished tab can fall back. A dispatched reveal may still be pending.
+      if (selected !== undefined) {
+        return selected
+      }
     }
     if (ready && !find()) {
       await refreshBotHostGroups(request.hostId)

@@ -36,7 +36,7 @@ export function useGroupArtifactSource(
   reveal: (id: string, focus: boolean, finish: () => void) => () => void
 ) {
   const key = group && sourceKey(group, roomId, folderWorkspaceKey(group.folderWorkspaceId))
-  const [source, setSource] = useNativeChatViewState<GroupRoomSource | null>(key, null)
+  const [source, setSource] = useNativeChatViewState<GroupRoomSource | null>(key, null, 1)
   useEffect(() => {
     if (!source || !ready) {
       return
@@ -45,6 +45,7 @@ export function useGroupArtifactSource(
       setSource((current) => (current === source ? null : current))
     })
   }, [ready, source, setSource, reveal])
+  return setSource
 }
 
 export function revealOpenGroupSource(group: BotGroup, roomId: string, source: GroupRoomSource) {
@@ -53,7 +54,7 @@ export function revealOpenGroupSource(group: BotGroup, roomId: string, source: G
   if (
     tab &&
     tab === selectFrontTab(state) &&
-    (!source.tabId || source.tabId === tab.id) &&
+    (!source.tabId || source.tabId === tab.id || !state.getTab(source.tabId)) &&
     (!tab.executionHostId || tab.executionHostId === group.hostId) &&
     !roomTabIsElsewhere(group, tab.id)
   ) {

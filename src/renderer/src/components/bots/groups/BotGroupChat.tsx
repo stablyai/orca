@@ -183,14 +183,15 @@ export function BotGroupChat({
   })
   const { onLinkClick } = surface
   const { scrollRef } = follow
+  const revealMessage = useCallback(
+    (messageId: string, focus: boolean) =>
+      requestNativeChatMessageReveal(scrollRef.current, { messageId }, { probe: false, focus }),
+    [scrollRef]
+  )
   const openQuestion = useCallback(
     (messageId: string, focus: boolean, finish?: () => void) =>
-      loadEarlierUntil(
-        () =>
-          requestNativeChatMessageReveal(scrollRef.current, { messageId }, { probe: false, focus }),
-        finish
-      ),
-    [loadEarlierUntil, scrollRef]
+      loadEarlierUntil(() => revealMessage(messageId, focus), finish),
+    [loadEarlierUntil, revealMessage]
   )
   const roomLinks = useMemo<BotGroupRoomLinks>(
     () => ({
@@ -245,7 +246,12 @@ export function BotGroupChat({
   const [asked, setAsked] = useNativeChatViewState<object | null>('bot-group-show-latest', null)
   const [latestAsked, setLatestAsked] = useState<object | null>(null)
   const isFront = isVisible && isFocusedGroup
-  useGroupArtifactSource(group, roomId, isFront && refreshed, openQuestion)
+  const setArtifactSource = useGroupArtifactSource(
+    group,
+    roomId,
+    isFront && refreshed,
+    openQuestion
+  )
   useEffect(() => {
     if (asked) {
       setAsked((current) => (current === asked ? null : current))
@@ -300,13 +306,16 @@ export function BotGroupChat({
             <BotGroupChatHeader group={group} title={roomName} />
             {data && isVisible ? (
               <BotGroupArtifacts
-                key={`${group.hostId}:${roomId}:${group.revision}`}
+                key={`${group.hostId}:${group.id}:${roomId}`}
                 transcript={data}
                 roomId={roomId}
                 messages={messages}
                 sessions={sessions}
                 fileContexts={fileContexts}
-                reveal={openQuestion}
+                reveal={(messageId) => {
+                  stopLoading()
+                  setArtifactSource(revealMessage(messageId, true) ? null : { messageId })
+                }}
               />
             ) : null}
           </div>
