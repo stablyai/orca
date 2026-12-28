@@ -361,15 +361,17 @@ function hasOnlyEditableTags(
   }
 
   const bodyStart = `<details${block.openingAttributes}>`.length + summary.rawLength
-  // A title's backtick paired past the title, so the closing tag found for this section may be wrong.
-  if (maskedRaw !== null && maskedRaw[bodyStart - '</summary>'.length] !== '<') {
+  const body = block.inner.slice(summary.rawLength)
+  const maskedBody = maskedRaw?.slice(bodyStart, bodyStart + body.length) ?? null
+  // A title's backtick paired into the body and changed which of its tags count as code.
+  if (
+    maskedRaw !== null &&
+    maskedRaw[bodyStart - '</summary>'.length] !== '<' &&
+    maskMarkdownCodeTags(body) !== maskedBody
+  ) {
     return false
   }
-  const bodyHtml = stripEditableNestedDetails(
-    block.inner.slice(summary.rawLength),
-    maskedRaw?.slice(bodyStart, bodyStart + block.inner.length - summary.rawLength) ?? null,
-    nestingLevel
-  )
+  const bodyHtml = stripEditableNestedDetails(body, maskedBody, nestingLevel)
   if (bodyHtml === null) {
     return false
   }
