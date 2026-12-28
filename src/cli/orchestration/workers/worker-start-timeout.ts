@@ -1,4 +1,3 @@
-import type { OrchestrationMutationRequestShowResult } from '../../../shared/orchestration/orchestration-mutation-request'
 import type { RuntimeRpcSuccess } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeClient } from '../../runtime/client'
 import {
@@ -45,7 +44,7 @@ export async function reconcileWorkerStartTimeout(
   const request = data.orchestrationRequestId
   const showRequest = (server: string | undefined) =>
     client
-      .call<OrchestrationMutationRequestShowResult>(
+      .call(
         'orchestration.requestShow',
         { request, ...(server ? { on: server } : {}) },
         { timeoutMs: RECEIPT_READ_TIMEOUT_MS }

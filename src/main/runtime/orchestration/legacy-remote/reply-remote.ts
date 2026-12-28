@@ -12,7 +12,7 @@ export async function replyToRemoteRunHome(args: {
   original: MessageRow
   params: { body: string; from?: string; run?: string }
   signal?: AbortSignal
-}): Promise<unknown> {
+}) {
   const { runtime, db, original, params } = args
   const from = params.from ?? original.to_handle
   const paneKey = runtime.getTerminalPaneKey(from)

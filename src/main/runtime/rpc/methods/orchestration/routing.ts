@@ -1,3 +1,4 @@
+import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import {
@@ -217,7 +218,7 @@ export function interruptedAcknowledgedCheck(
   runId: string,
   acknowledged: string,
   reason: 'consumer_fenced' | 'outcome_unknown'
-): Record<string, unknown> {
+): OrchestrationCheckResult {
   return {
     runId,
     deliveryId: null,

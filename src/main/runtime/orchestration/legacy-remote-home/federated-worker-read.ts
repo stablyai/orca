@@ -20,7 +20,7 @@ export async function readFederatedWorkerOutput(args: {
   source: (typeof ORCHESTRATION_WORKER_READ_SOURCES)[number] | undefined
   cursor: string | number | undefined
   limit: number | undefined
-}): Promise<unknown> {
+}) {
   const observationFence = args.db.observationFences.captureFederatedDispatchObservationFence(
     args.dispatchId
   )

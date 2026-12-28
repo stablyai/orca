@@ -104,7 +104,7 @@ export async function withDeliveryHoldWarning<T>(
   db: OrchestrationDb,
   recipient: string,
   takenByWaiter: boolean
-): Promise<T | (T & { warnings: unknown[] })> {
+): Promise<T | (T & { warnings: SendRecipientWarning[] })> {
   const result =
     takenByWaiter || isLifecycleRejection(sent) || isRecordedStatusNote(sent)
       ? null

@@ -21,6 +21,7 @@ const CLI_DOMAINS = new Set([
   'google',
   'jira',
   'linear',
+  'orchestration',
   'projectGroup',
   'repo',
   'terminal',

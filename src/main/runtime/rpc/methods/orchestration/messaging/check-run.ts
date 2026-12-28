@@ -1,6 +1,7 @@
 import type { MessageRow, MessageType } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { MailboxDeliveryBatch } from '../../../../orchestration/db/messages/role-mailbox-delivery'
+import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcContext } from '../../../core'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -47,7 +48,7 @@ export async function checkRunMailbox(
     reconciliation: CheckMailReconciliation
     revalidateCaller: () => void
   } & RecoveredRunChecker
-): Promise<unknown> {
+): Promise<OrchestrationCheckResult> {
   const {
     params,
     runtime,
