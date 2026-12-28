@@ -30,6 +30,7 @@ export function useGitLabProviderSelection(
   const { linkedWorkItem, name, setLinkedTaskSourceContext, setLinkedWorkItem, setName } =
     groups.sourceContextState
   const {
+    baseBranchNamesWorkspace,
     setBaseBranch,
     setBranchNameOverride,
     setBranchNameOverridePreservesNameEdits,
@@ -81,7 +82,11 @@ export function useGitLabProviderSelection(
       // Why: MR metadata can be sourced from one host/account while the workspace is created on another for the same logical project.
       const runRepo = selectedRepo ?? eligibleRepos.find((repo) => repo.id === item.repoId)
       if (item.type !== 'mr' || !runRepo) {
+        if (item.type === 'mr' || baseBranchNamesWorkspace) {
+          setBaseBranch(undefined)
+        }
         setCompareBaseRef(undefined)
+        setPushTarget(undefined)
         return
       }
       setCompareBaseRef(undefined)
@@ -132,6 +137,7 @@ export function useGitLabProviderSelection(
     },
     [
       applyLinkedGitLabWorkItem,
+      baseBranchNamesWorkspace,
       eligibleRepos,
       handleBaseBranchMrSelect,
       isProjectGroupTarget,
