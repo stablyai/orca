@@ -59,7 +59,7 @@ function chats(open: { visible: string[]; background: string[] }) {
 it("keeps open chats' conversations from Claude's cleanup, and older than ones in recent use", async () => {
   await conversation('tab', 31)
   await conversation('bot-home', 21)
-  await conversation('used-lately', 19)
+  await conversation('used-lately', 14)
   await conversation('closed', 31)
 
   await keepOpenClaudeConversations(
@@ -67,9 +67,9 @@ it("keeps open chats' conversations from Claude's cleanup, and older than ones i
     NOW
   )
 
-  expect(await ageOf('tab')).toBe(15)
-  expect(await ageOf('bot-home')).toBe(15)
-  expect(await ageOf('used-lately')).toBe(19)
+  expect(await ageOf('tab')).toBeCloseTo(15)
+  expect(await ageOf('bot-home')).toBeCloseTo(15)
+  expect(await ageOf('used-lately')).toBe(14)
   expect(await ageOf('closed')).toBe(31)
 })
 
@@ -84,4 +84,26 @@ it("follows the user's own period, and leaves an administrator's alone", async (
   await conversation('tab', 5)
   await keepOpenClaudeConversations(open, NOW)
   expect(await ageOf('tab')).toBe(5)
+})
+
+it('changes no dates for a period Claude rejects', async () => {
+  const open = chats({ visible: ['tab'], background: [] })
+  for (const period of ['0', '-1', '1e999', '"6"']) {
+    await writeFile(join(home, 'settings.json'), `{"cleanupPeriodDays":${period}}`)
+    await conversation('tab', 31)
+    await keepOpenClaudeConversations(open, NOW)
+    expect(await ageOf('tab')).toBe(31)
+  }
+})
+
+it('leaves the newest conversation the newest, for `claude --continue`', async () => {
+  await conversation('terminal', 17)
+  await conversation('tab', 25)
+  await conversation('bot-home', 28)
+  await keepOpenClaudeConversations(chats({ visible: ['bot-home', 'tab'], background: [] }), NOW)
+
+  expect(await ageOf('terminal')).toBe(17)
+  expect(await ageOf('tab')).toBeGreaterThan(17)
+  expect(await ageOf('bot-home')).toBeGreaterThan(await ageOf('tab'))
+  expect(await ageOf('bot-home')).toBeLessThan(18)
 })
