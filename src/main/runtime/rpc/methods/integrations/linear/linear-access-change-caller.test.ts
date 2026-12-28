@@ -45,8 +45,12 @@ const allowed: Record<string, RpcDispatchStreamingOptions> = {
 
 it('refuses Linear access changes only from a CLI calling over a pairing', async () => {
   const runtime = {
-    getRuntimeId: () => 'runtime-test',
-    parts: { browser: noClientBrowserPages },
+    parts: {
+      host: {
+        getRuntimeId: () => 'runtime-test'
+      },
+      browser: noClientBrowserPages
+    },
     linearConnect: vi.fn(async () => ({ ok: true })),
     linearDisconnect: vi.fn(async () => ({ ok: true })),
     linearSelectWorkspace: vi.fn(async () => ({ connected: true })),

@@ -42,7 +42,7 @@ export async function stopSingleWorker(
   dispatchId: string,
   orchestrationMutation: StopMutation
 ): Promise<WorkerStopReceipt> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const federated = db.federatedDispatches.getFederatedDispatch(dispatchId)
   if (federated) {
     if (!orchestrationMutation) {
@@ -54,7 +54,7 @@ export async function stopSingleWorker(
     await refuseFederatedStopWhileKeptOpen(runtime, federated)
     const server = await resolvePinnedFederatedServer(runtime, federated)
     const call = (method: string, params?: unknown, requestId?: string) =>
-      runtime.callOrchestrationWorkerServer(
+      runtime.parts.orchestration.callOrchestrationWorkerServer(
         server.environmentId,
         method,
         params,
@@ -62,7 +62,7 @@ export async function stopSingleWorker(
         requestId ? { orchestrationRequestId: requestId } : undefined,
         { expectedEnvironmentPairingRevision: server.pairingRevision }
       )
-    const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.getRuntimeId())
+    const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.parts.host.getRuntimeId())
     if (begun.disposition === 'already_settled') {
       // Its host may still run helpers an earlier, partial stop left; a capable host stops them.
       const settled = settledReceipt(dispatchId, begun.worker.state)
@@ -117,7 +117,7 @@ export async function stopSingleWorker(
       }
       if (remote.state === 'succeeded' || remote.state === 'failed') {
         db.workerStops.resumeFederatedWorkerForTerminalRelay(dispatchId)
-        await runtime
+        await runtime.parts.orchestration
           .syncOrchestrationFederatedDispatchAfterCurrent(dispatchId)
           .catch(() => undefined)
         return {
@@ -157,7 +157,7 @@ async function stopLocalWorker(
   dispatchId: string
 ): Promise<WorkerStopReceipt> {
   const awaitingAgent = isWorkerAwaitingAgent(db.workerDispatches.getWorkerDispatch(dispatchId))
-  const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.getRuntimeId())
+  const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.parts.host.getRuntimeId())
   cancelWorkerStartWait(dispatchId)
   if (begun.disposition === 'already_settled') {
     return settledReceipt(dispatchId, begun.worker.state)
@@ -238,7 +238,7 @@ async function closeWorkerTerminal(
   attachedAt: string,
   turn: HermesWorkerTurn | null
 ): Promise<WorkerStopReceipt> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (turn) {
     setWorkerStopTurnProven(db, dispatchId, false)
     if (await turn.stop()) {

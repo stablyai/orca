@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { accessSync, constants, statSync } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join } from 'node:path'
@@ -175,7 +176,7 @@ async function writeIfChanged(path: string, content: string): Promise<void> {
     // Missing/unreadable shims are replaced below.
   }
   await mkdir(dirname(path), { recursive: true })
-  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`
+  const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`
   let renamed = false
   try {
     await writeFile(tmp, content, 'utf8')

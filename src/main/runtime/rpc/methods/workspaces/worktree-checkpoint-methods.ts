@@ -13,7 +13,7 @@ import {
   getCheckpoint
 } from '../../../workspaces/checkpoints/checkpoint-store'
 function profile(runtime: RpcContext['runtime']) {
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   const directory = store.getProfileStorageDirectory()
   if (!directory) {
     throw new Error('Workspace checkpoints require a runtime profile directory.')
@@ -37,7 +37,7 @@ async function resolveTarget(runtime: RpcContext['runtime'], selector: string) {
   }
   const verifyTarget = () => {
     if (
-      runtime.requireStore() !== store ||
+      runtime.parts.host.requireStore() !== store ||
       store.getProfileStorageDirectory() !== directory ||
       store.isWritesFrozen?.()
     ) {

@@ -69,18 +69,14 @@ export class BotWorkStores {
 /** What the work record reads: orchestration, worktrees and the conversation store. */
 function botWorkRuntime({ host, orchestration, catalog, agents, chatHost }: RuntimeBotsDeps) {
   return {
-    getOrchestrationDb: () => orchestration.getOrchestrationDb(),
-    resolveOrchestrationWorkerServer: (selector) =>
-      orchestration.resolveOrchestrationWorkerServer(selector),
-    callOrchestrationWorkerServer: (...args) =>
-      orchestration.callOrchestrationWorkerServer(...args),
-    getOrchestrationFleetAgentStatusSnapshot: (...args) =>
-      orchestration.getOrchestrationFleetAgentStatusSnapshot(...args),
-    getAgentStatusSnapshotFn: () => host.inputs.getAgentStatusSnapshot?.() ?? [],
     showManagedTerminalWorkspace: (...args) => catalog.showManagedTerminalWorkspace(...args),
     linkStore: () => host.store,
     parts: {
+      host: {
+        getAgentStatusSnapshotFn: () => host.inputs.getAgentStatusSnapshot?.() ?? []
+      },
       agents,
+      orchestration,
       // Late: the chat host is built after the bots.
       chatHost: {
         ensureStructuredAgentSessionHost: () => chatHost().ensureStructuredAgentSessionHost()

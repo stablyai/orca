@@ -1,5 +1,11 @@
 import type { CheckpointRead, CheckpointHistory, CheckpointReceipt } from './worktree-checkpoint'
+import type { WorkspaceSleepOutcome } from '../../workspace/lifecycle/workspace-sleep'
 import type { WorkspaceStatusWarning } from '../../workspace/status/workspace-status-warning'
+import type {
+  BranchAutoRenameDismissResult,
+  BranchAutoRenameRetryAvailability,
+  BranchAutoRenameRetryResult
+} from '../../worktree/branch-auto-rename-attempt'
 import type {
   RuntimeWorktreeListResult,
   RuntimeWorktreeRemoveResult
@@ -75,6 +81,10 @@ export type WorktreeActivateResult = {
 export type WorktreeRpcResults = {
   'worktree.activate': WorktreeActivateResult
   'worktree.adoptProvisionedRoot': CreateWorktreeResult
+  'worktree.autoName.availability': BranchAutoRenameRetryAvailability
+  'worktree.autoName.dismiss': BranchAutoRenameDismissResult
+  'worktree.autoName.retry': BranchAutoRenameRetryResult
+  'worktree.autoName.wait': BranchAutoRenameRetryResult | null
   'worktree.create': CreateWorktreeResult & { agentTerminalHandle?: string }
   'worktree.detectedList': DetectedWorktreeListResult & { removalReceipt?: WorktreeRemovalReceipt }
   'worktree.forceDeleteBranch': ForceDeleteWorktreeBranchResult
@@ -91,4 +101,6 @@ export type WorktreeRpcResults = {
   'worktree.checkpoint.set': CheckpointReceipt
   'worktree.checkpoint.history': CheckpointHistory
   'worktree.show': { worktree: ShownWorktree; botOwned?: true }
+  /** A host before v1.4.239 names only the workspace, as does any host that answers on acceptance. */
+  'worktree.sleep': { worktreeId: string } & Partial<WorkspaceSleepOutcome>
 }
