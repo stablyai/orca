@@ -1,5 +1,8 @@
 import { orderedAntigravityVault } from './native-account-order'
-import type { AntigravityAccountState } from '#shared/agent-accounts/antigravity/antigravity-account-types'
+import type {
+  AntigravityAccountState,
+  AntigravityAccountSummary
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   parseAntigravityNativeCredential,
@@ -18,7 +21,6 @@ import type {
   VerifiedAntigravityLogin
 } from './native-account-store'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
-import type { AntigravityAccountSummary } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 
 /** A launch's restore failed. `holder`: the saved account agy's login holds, by evidence that is
  *  fresh and raised no dialog; null when there is none. */

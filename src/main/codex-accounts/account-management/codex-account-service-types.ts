@@ -7,10 +7,7 @@ import type {
   CodexRateLimitAccountsState,
   CodexManagedAccountSummary
 } from '../../../shared/agent-accounts/managed-account-types'
-import type {
-  CodexResetCreditExpectedScope,
-  CodexResetCreditRejectedBeforeProviderReason
-} from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
+import type { CodexResetCreditExpectedScope } from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
   CodexRateLimitResetOutcome,
   RateLimitState
@@ -42,6 +39,14 @@ export type ManagedCodexHomeLocation = {
   wslDistro: string | null
   wslLinuxHomePath: string | null
 }
+
+export type CodexResetCreditRejectedBeforeProviderReason =
+  | 'targetChanged'
+  | 'accountChanged'
+  | 'accountRevisionChanged'
+  | 'accountRuntimeChanged'
+  | 'offerUnavailable'
+  | 'offerChanged'
 
 export type CodexResetCreditConsumedResult = {
   outcome: CodexRateLimitResetOutcome

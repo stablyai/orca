@@ -4,8 +4,7 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import {
   buildCodexResetCreditExpectedScope,
-  type CodexResetCreditExpectedScope,
-  type CodexResetCreditRejectedBeforeProviderReason
+  type CodexResetCreditExpectedScope
 } from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
   RateLimitState,
@@ -13,6 +12,7 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import type { CodexResetCreditRejectedBeforeProviderReason } from '../account-management/codex-account-service-types'
 import type { CodexManagedHomePath } from '../managed-homes/codex-managed-home-path'
 import { resetScopeKey } from './codex-reset-credit-ledger'
 import {
