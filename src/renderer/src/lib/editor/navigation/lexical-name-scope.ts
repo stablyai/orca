@@ -10,7 +10,7 @@ const PATTERN_DEFAULT_FIELDS: Readonly<Record<string, string>> = {
   typed_default_parameter: 'value'
 }
 const BINDING_PARENT_TYPE =
-  /^(?:formal_parameters|parameters|lambda_parameters|case_clause|with_item|except_clause)$/
+  /^(?:formal_parameters|parameters|lambda_parameters|case_clause|with_item)$/
 const BINDING_FIELDS: Readonly<Record<string, string>> = {
   variable_declarator: 'name',
   function_declaration: 'name',
@@ -56,13 +56,8 @@ export function findNameNodeAtCursor(
 
 /** TypeScript, JavaScript and Python nodes that bind `name` where `user` stands; imports are left out. */
 export function findNameBindings(sourceText: string, name: string, user: Node): Node[] {
-  const { rootNode } = user.tree
   const bindings: Node[] = []
-  for (let at = sourceText.indexOf(name); at !== -1; at = sourceText.indexOf(name, at + 1)) {
-    const node = rootNode.descendantForIndex(at)
-    if (node?.startIndex !== at || node.text !== name) {
-      continue
-    }
+  for (const node of matchingNames(sourceText, name, user.tree)) {
     const binder = findBinder(node)
     const scope = binder && findBindingScope(binder)
     if (scope && isInScope(scope, user)) {
@@ -72,11 +67,55 @@ export function findNameBindings(sourceText: string, name: string, user: Node): 
   return bindings
 }
 
+function* matchingNames(sourceText: string, name: string, { rootNode }: Tree): Generator<Node> {
+  for (let at = sourceText.indexOf(name); at !== -1; at = sourceText.indexOf(name, at + 1)) {
+    const node = rootNode.descendantForIndex(at)
+    if (node?.startIndex === at && node.text === name) {
+      yield node
+    }
+  }
+}
+
+/** A deletion, an update such as `+=` or a possible global write makes a direct package alias ambiguous too. */
+export function hasPythonExportConflict(
+  sourceText: string,
+  name: string,
+  statement: Node
+): boolean {
+  for (const node of matchingNames(sourceText, name, statement.tree)) {
+    if (node.parent?.type === 'global_statement') {
+      return true
+    }
+    let target = node
+    while (
+      target.parent &&
+      /^(?:expression_list|tuple|list|parenthesized_expression)$/.test(target.parent.type)
+    ) {
+      target = target.parent
+    }
+    const isRewritten =
+      target.parent?.type === 'delete_statement' ||
+      (target.parent?.type === 'augmented_assignment' &&
+        target.parent.childForFieldName('left')?.id === target.id)
+    const binder = isRewritten ? target : findBinder(node)
+    if (binder && findScope(binder)?.type === 'module') {
+      return true
+    }
+  }
+  return false
+}
+
 /** Nearest scope that holds the names a node declares. */
 export function findScope(declaration: Node): Node | null {
   let scope = declaration.parent
   while (scope && !SCOPE_TYPE.test(scope.type)) {
     scope = scope.parent
+  }
+  // Python assignment expressions bind outside every enclosing comprehension (PEP 572).
+  if (declaration.type === 'named_expression') {
+    while (scope && /^(?:\w+_comprehension|generator_expression)$/.test(scope.type)) {
+      scope = findScope(scope)
+    }
   }
   return scope
 }
@@ -136,6 +175,10 @@ function findBinder(name: Node): Node | null {
   }
   if (!parent) {
     return null
+  }
+  if (parent.type === 'except_clause') {
+    // In `except Error as exc` only exc is a binding.
+    return name.parent?.type === 'as_pattern_target' ? node : null
   }
   if (BINDING_PARENT_TYPE.test(parent.type)) {
     return node

@@ -100,6 +100,7 @@ describe('bot item close guard', () => {
           getOrchestrationDb: () => db,
           getOrchestrationFleetAgentStatusSnapshot: () => []
         },
+        host: { getAgentStatusSnapshotFn: null },
         agents: { checkTerminalAgentPresence: async () => null }
       }
     } as unknown as BotWorkRuntime

@@ -7,6 +7,7 @@ import type { RpcCallerIdentity } from '../../callers/rpc-caller-identity'
 import { InvalidArgumentError } from '../../core'
 import { isTerminalQueryReply } from '../../../../../shared/terminal/protocol/queries/terminal-query-reply'
 import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { RuntimeKey } from '../../../construction/runtime-key'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { TerminalViewsPart } from '../../../terminal/view/terminal-views-part'
 import type { RuntimeTerminalDriverState } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -241,7 +242,7 @@ export function isTerminalSendGuardNotWritable(error: unknown): boolean {
 }
 
 function noteDesktopBridgeTerminalInput(
-  runtime: { getRuntimeId(): string },
+  runtime: RuntimeKey,
   terminal: string,
   getPeerKey: () => string | undefined,
   input: { enter?: unknown; interrupt?: unknown; text?: string; excludeQueryReplies?: boolean }
@@ -261,7 +262,7 @@ function noteDesktopBridgeTerminalInput(
 }
 
 export function terminalSendAfterWrite(
-  runtime: { getRuntimeId(): string },
+  runtime: RuntimeKey,
   params: {
     terminal: string
     inputKind?: string
