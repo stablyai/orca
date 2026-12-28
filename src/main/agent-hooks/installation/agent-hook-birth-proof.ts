@@ -72,11 +72,13 @@ export function loadAgentHookEdit(
   edit: { agentStatusHooksEnabled?: boolean },
   proof: Promise<void> | null
 ) {
+  // Even profiles without an admission record must remember an explicit Grok re-enable.
+  const master = typeof edit.agentStatusHooksEnabled === 'boolean'
   const load = () =>
-    store.getSettings().agentHookAdmission?.version === 3
+    master || store.getSettings().agentHookAdmission?.version === 3
       ? import('./agent-hook-settings-transition')
       : null
-  if (proof && typeof edit.agentStatusHooksEnabled === 'boolean') {
+  if (proof && master) {
     return proof.then(load)
   }
   return editsAgentHooks(edit) ? load() : null

@@ -154,8 +154,7 @@ export class RuntimeClientSettingsController {
     if (runtimeClientSettingsUpdateMovesWorktreeRoots(updates)) {
       this.notifyReposChanged?.()
     }
-    const reconcile = hookReconcile.settingsUpdateHookReconcile(beforeSettings, settings, updates)
-    if (reconcile) {
+    if (!hooks && hookReconcile.settingsUpdateHookReconcile(beforeSettings, settings, updates)) {
       await this.reconcileManagedAgentHooks(heldProof)
     }
     return projectRuntimeClientSettingsUpdateReply(this.get(), updates)
