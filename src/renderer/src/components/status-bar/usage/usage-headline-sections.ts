@@ -77,7 +77,33 @@ export function sortUsageRosterProviders(
   providers: readonly ProviderRateLimits[]
 ): ProviderRateLimits[] {
   const ranks = new Map(providers.map((provider) => [provider, providerRosterSortRank(provider)]))
-  return [...providers].sort((a, b) => (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3))
+  const compare = (a: ProviderRateLimits, b: ProviderRateLimits) =>
+    (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3)
+  const result = [...providers]
+  // The controller already sorts readings; a reset can change their ranks.
+  return result.some((p, i) => i > 0 && compare(result[i - 1], p) > 0)
+    ? result.sort(compare)
+    : result
+}
+
+/** Keep new providers in usage order behind the saved ones. */
+export function applyUsageOrder<T extends { provider: string }>(
+  byUsage: T[],
+  order: readonly string[]
+): T[] {
+  if (!order.length) {
+    return byUsage
+  }
+  const remaining = new Map<string, T>(byUsage.map((p) => [p.provider, p]))
+  const sorted: T[] = []
+  for (const id of order) {
+    const provider = remaining.get(id)
+    if (provider) {
+      sorted.push(provider)
+      remaining.delete(id)
+    }
+  }
+  return [...sorted, ...remaining.values()]
 }
 
 export type ShortUsageLabelContext = {

@@ -23,9 +23,15 @@ import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting
 import { getUsageRowProviderName } from './usage-chip-title'
 import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
+import {
+  applyUsageOrder,
+  shortUsageLabel,
+  sortUsageRosterProviders,
+  usedSections
+} from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
 import { formatScopedUsageTitle } from './usage-percentage-label'
+import { useUsageOrder } from './use-usage-order'
 import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
 import type { UsageMachineView } from './use-usage-host-options'
 import { UsageMachineSwitcher } from './UsageMachineSwitcher'
@@ -282,9 +288,12 @@ export function UsageRosterPanel({
     true // Submenus also show ages, such as "Last read 5m ago".
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
-  const sorted = sortUsageRosterProviders(
+  const byUsage = sortUsageRosterProviders(
     providers.map((provider) => usageAfterReset(provider, now))
   )
+  const order = useUsageOrder()
+  const rows = applyUsageOrder([...byUsage, ...loading.waiting], order)
+  const sorted = rows.filter((row): row is ProviderRateLimits => !('chip' in row))
 
   const refreshContext = React.useMemo(
     () =>
@@ -299,7 +308,7 @@ export function UsageRosterPanel({
 
   const { bodyRef, beforeChange, waitingRows } = useUsageRosterSwitch({
     loading,
-    order: sorted.map((p) => p.provider),
+    order: rows.map((p) => p.provider),
     mode: statusBarUsageMode,
     machineKey: `${machine?.pickedHostId}|${machine?.shownHostId}`
   })
@@ -328,7 +337,7 @@ export function UsageRosterPanel({
             isRefreshing={isRefreshing}
             onRefresh={onRefresh}
           />
-          <UsageOptionsMenu />
+          <UsageOptionsMenu providers={sorted} byUsage={byUsage} order={order} />
         </div>
       </div>
       <div className="border-t border-border/70" />
@@ -344,7 +353,19 @@ export function UsageRosterPanel({
         aria-busy={loading.isLoading}
         className="overflow-hidden [interpolate-size:allow-keywords]"
       >
-        {sorted.map((p) => {
+        {rows.map((p) => {
+          if ('chip' in p) {
+            const row = waitingRows.find((item) => item.key === p.provider)
+            return row ? (
+              <UsageRosterRest
+                key={p.provider}
+                isLoading
+                isEmpty={false}
+                rows={[row]}
+                mode={statusBarUsageMode}
+              />
+            ) : null
+          }
           // Why: actions follow the raw reading; a passed reset changes only the numbers drawn.
           const reading = providers.find(({ provider }) => provider === p.provider) ?? p
           const hasAnyWindow = hasUsageData(p)
@@ -404,12 +425,14 @@ export function UsageRosterPanel({
             </DropdownMenuItem>
           )
         })}
-        <UsageRosterRest
-          isLoading={loading.isLoading}
-          isEmpty={sorted.length === 0}
-          rows={waitingRows}
-          mode={statusBarUsageMode}
-        />
+        {rows.length === 0 ? (
+          <UsageRosterRest
+            isLoading={loading.isLoading}
+            isEmpty
+            rows={waitingRows}
+            mode={statusBarUsageMode}
+          />
+        ) : null}
       </div>
       <div className="border-t border-border/70" />
       <DropdownMenuItem

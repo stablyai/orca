@@ -7066,6 +7066,8 @@
             "listPrices": "Estimado pelos preços de tabela da API"
           },
           "UsageOptionsMenu": {
+            "moveFirst": "Mover para o início",
+            "resetOrder": "Ordenar por uso",
             "title": "Opções de uso",
             "machine": "Máquina",
             "unreachable": "Inacessível",

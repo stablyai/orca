@@ -30,7 +30,8 @@ import {
 } from './composition/status-bar-usage-collapse'
 import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
-import { sortUsageRosterProviders } from './usage/usage-headline-sections'
+import { applyUsageOrder, sortUsageRosterProviders } from './usage/usage-headline-sections'
+import { useUsageOrder } from './usage/use-usage-order'
 import { useResetExpiryClock } from './usage/useResetCountdownClock'
 import { usageResetTimes } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { useWaitingUsageRows, withUnreadChipWidths } from './usage/usage-row-shape'
@@ -89,37 +90,48 @@ export function StatusBarUsageArea({
     usagePercentageDisplay
   } = view
   const now = useResetExpiryClock(readings.flatMap(usageResetTimes))
+  const usageOrder = useUsageOrder()
   // Why useMemo: the hooks below stop the compiler caching this, which would redraw every measuring chip.
-  const rosterProviders = useMemo(
+  const byUsage = useMemo(
     () => sortUsageRosterProviders(readings.map((p) => usageAfterReset(p, now))),
     [readings, now]
   )
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
-  const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
-    provider: p.provider,
-    urgent: isUsageUrgent(p),
-    percentage: [
-      usageChipShowsPercentage(p, levelMode(0), t),
-      usageChipShowsPercentage(p, levelMode(1), t),
-      usageChipShowsPercentage(p, levelMode(2), t)
-    ]
+  const ready = byUsage.map((reading) => ({
+    provider: reading.provider,
+    reading,
+    chip: {
+      provider: reading.provider,
+      urgent: isUsageUrgent(reading),
+      percentage: [
+        usageChipShowsPercentage(reading, levelMode(0), t),
+        usageChipShowsPercentage(reading, levelMode(1), t),
+        usageChipShowsPercentage(reading, levelMode(2), t)
+      ]
+    } satisfies UsageChipFacts
   }))
-  const waiting = useWaitingUsageRows(rosterProviders, chipFacts, view)
-  const allChips = [...chipFacts, ...waiting.map((row) => row.chip)]
+  const waiting = useWaitingUsageRows(
+    byUsage,
+    ready.map((row) => row.chip),
+    view
+  )
+  const rows = applyUsageOrder([...ready, ...waiting], usageOrder)
+  const rosterProviders = rows.flatMap((row) => ('reading' in row ? [row.reading] : []))
+  // The first saved provider gets the last available slot, even while waiting.
+  const allChips = rows.map(({ provider, chip }) =>
+    provider === usageOrder[0] ? { ...chip, urgent: true } : chip
+  )
   const usageWidths = measuredWidths && withUnreadChipWidths(measuredWidths, waiting)
   const usageLayout: UsageRowLayout = usageWidths
     ? chooseUsageRowLayout(usageWidths, allChips)
     : { level: 0, collapsed: [] }
   const usageMode = levelMode(usageLayout.level)
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
-  const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
+  const shown = rows.filter((row) => !usageLayout.collapsed.includes(row.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
-  const shownWaiting = waiting.filter((row) => !usageLayout.collapsed.includes(row.provider))
   const hiddenWaiting = waiting.filter((row) => usageLayout.collapsed.includes(row.provider))
-  const showUnitLabel =
-    shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t)) ||
-    shownWaiting.some((row) => row.chip.percentage[usageLayout.level])
+  const showUnitLabel = shown.some(({ chip }) => chip.percentage[usageLayout.level])
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
   const alertDescriptionId = useId()
   const alertDescription = rosterProviders
@@ -186,25 +198,26 @@ export function StatusBarUsageArea({
                       {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
                     </span>
                   ) : null}
-                  {shownProviders.map((p) => (
-                    <ClippedRowProviderSegment
-                      key={p.provider}
-                      p={p}
-                      compact={usageCompact}
-                      display={usagePercentageDisplay}
-                      mode={usageMode}
-                      barMode={statusBarUsageMode}
-                      hostLabel={remoteOwner?.label}
-                    />
-                  ))}
-                  {shownWaiting.map((row) => (
-                    <UsageWaitingChip
-                      key={row.provider}
-                      shape={row}
-                      width={usageWidths?.chips[row.provider]?.[usageLayout.level]}
-                      compactBar={compactBar}
-                    />
-                  ))}
+                  {shown.map((row) =>
+                    !('reading' in row) ? (
+                      <UsageWaitingChip
+                        key={row.provider}
+                        shape={row}
+                        width={usageWidths?.chips[row.provider]?.[usageLayout.level]}
+                        compactBar={compactBar}
+                      />
+                    ) : (
+                      <ClippedRowProviderSegment
+                        key={row.provider}
+                        p={row.reading}
+                        compact={usageCompact}
+                        display={usagePercentageDisplay}
+                        mode={usageMode}
+                        barMode={statusBarUsageMode}
+                        hostLabel={remoteOwner?.label}
+                      />
+                    )
+                  )}
                   {usageLayout.collapsed.length > 0 ? (
                     <UsageOverflowChip
                       hidden={hiddenProviders}
