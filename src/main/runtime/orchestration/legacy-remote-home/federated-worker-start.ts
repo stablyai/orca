@@ -1,3 +1,4 @@
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import {
   workerFederationProtocol,
   type FederatedWorkerStartRequest
@@ -44,7 +45,9 @@ import {
   workerLaunchAgent
 } from '../workers/launch/worker-launch-observation'
 
-export async function startFederatedWorker(args: FederatedWorkerStartRequest): Promise<unknown> {
+export async function startFederatedWorker(
+  args: FederatedWorkerStartRequest
+): Promise<WorkerStartReceipt> {
   const { params, runtime, db, task, orchestrationMutation } = args
   const { workerDispatches } = db
   const recordStart = await prepareWorkerStartCard(runtime, args.callerSession)
@@ -172,7 +175,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   const notifyArrival = (h: string, t: string) => runtime.parts.mail.notifyMessageArrived(h, t)
   const childWarning = childParent && 'warning' in childParent ? childParent.warning : undefined
   let warning = joinWorkerStartWarnings(launchPlan.warning, childWarning)
-  let readyResult: unknown
+  let readyResult: WorkerStartReceipt
   let launch = requestedLaunch
   try {
     const called = await callRemoteStartWithRetryLaunchFallback({
