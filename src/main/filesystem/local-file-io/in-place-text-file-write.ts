@@ -1,10 +1,14 @@
+import { randomUUID } from 'node:crypto'
 import { constants, type Stats } from 'node:fs'
 import { open, stat, statfs, type FileHandle } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import {
   FILE_WRITE_OK,
   type FileWriteResult
 } from '#shared/file-write/file-write-disk-precondition'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { lstat, rm } from '../asar-transparent-fs'
 import { fileStatSignature } from '../file-stat-signature'
 import { isSameIdentity } from './filesystem-path-containment'
@@ -232,6 +236,20 @@ export async function writeTextFile(filePath: string, content: string): Promise<
   }
 }
 
+/** A dead link whose target folder is gone can't be written through; rename over the link itself, as the binary save does. */
+async function replaceDeadLinkText(filePath: string, bytes: Buffer, mode?: number): Promise<void> {
+  // Not derived from the basename: a valid long name plus a suffix can exceed NAME_MAX.
+  const tempPath = join(dirname(filePath), `.orca-save-${randomUUID()}`)
+  try {
+    if (!(await createTextFile(tempPath, bytes, mode))) {
+      throw new Error(`Text file staging path already exists: ${tempPath}`)
+    }
+    await renameFileWithWindowsRetryAsync(tempPath, filePath)
+  } finally {
+    await rm(tempPath, { force: true }).catch(() => {})
+  }
+}
+
 /** `writeTextFile` for the file `version` names, null for a missing one. After `restored`, compare again and pass `plain`. */
 export async function writeTextFileVersion(
   filePath: string,
@@ -254,6 +272,13 @@ export async function writeTextFileVersion(
   if (conflict) {
     return conflict
   }
-  await writeWholeText(filePath, bytes)
+  try {
+    await writeWholeText(filePath, bytes)
+  } catch (error) {
+    if (version !== null || !isDefinitiveAbsence(error)) {
+      throw error
+    }
+    await replaceDeadLinkText(filePath, bytes, createMode)
+  }
   return FILE_WRITE_OK
 }
