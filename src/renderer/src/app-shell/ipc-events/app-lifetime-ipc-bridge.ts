@@ -174,6 +174,7 @@ export function installAppLifetimeIpcEvents(): () => void {
       observeJiraImageHostStatus(snapshot)
     }
     let generation = 0
+    let lost = false
     const readStatuses = async (recover = false): Promise<void> => {
       const owner = generation
       if (recover) {
@@ -189,6 +190,7 @@ export function installAppLifetimeIpcEvents(): () => void {
         }
       } catch (error) {
         if (owner === generation) {
+          lost = true
           console.error('Failed to read runtime status snapshots:', error)
         }
       }
@@ -198,7 +200,6 @@ export function installAppLifetimeIpcEvents(): () => void {
     })
     void readStatuses()
     if (window.api.ssh.onBackendConnectionChanged) {
-      let lost = false
       unsubs.push(
         window.api.ssh.onBackendConnectionChanged((connected) => {
           if (!connected) {
