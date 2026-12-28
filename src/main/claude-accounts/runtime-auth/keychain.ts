@@ -338,16 +338,15 @@ function compactKeychainCredentials(credentials: string): string {
   }
 }
 
-// Claude can renew the login during verification. A truncated write must still fail.
-function hasClaudeLogin(raw: string | null): boolean {
+// Claude can renew an MCP login during verification. An older or other login has another token.
+function claudeAccessToken(raw: string | null): unknown {
   try {
     const parsed: unknown = raw && JSON.parse(raw)
-    const oauth = isPlainRecord(parsed) && parsed.claudeAiOauth
-    return (
-      isPlainRecord(oauth) && typeof oauth.accessToken === 'string' && !!oauth.accessToken.trim()
-    )
+    return isPlainRecord(parsed) && isPlainRecord(parsed.claudeAiOauth)
+      ? parsed.claudeAiOauth.accessToken
+      : undefined
   } catch {
-    return false
+    return undefined
   }
 }
 
@@ -401,7 +400,8 @@ export async function writeActiveClaudeKeychainCredentials(
     throw error
   })
   const saved = verified && decodeKeychainPasswordText(verified)
-  if (saved !== payload && !hasClaudeLogin(saved)) {
+  const token = claudeAccessToken(saved)
+  if (saved !== payload && (!token || token !== claudeAccessToken(payload))) {
     throw new Error(VERIFY_FAILED)
   }
 }

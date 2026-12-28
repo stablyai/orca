@@ -204,17 +204,21 @@ it('keeps an MCP renewal during the other spelling’s prompt', async () => {
   expect((await snapshot).active).toBe(renewed)
 })
 
-it('keeps a complete renewal during verification but rejects a cut-off login', async () => {
+it('keeps an MCP renewal during verification but no other, older or cut-off login', async () => {
   const dir = '/renewed'
   const { prompts } = fakeKeychain(dir)
-  const write = writeActiveClaudeKeychainCredentials(dir, login)
-  await vi.advanceTimersByTimeAsync(0)
-  prompts[0].answer(null, fresh)
-  await expect(write).resolves.toBeUndefined()
-  const truncated = writeActiveClaudeKeychainCredentials(dir, login)
-  await vi.advanceTimersByTimeAsync(0)
-  prompts[1].answer(null, fresh.slice(0, -1))
-  await expect(truncated).rejects.toThrow('Could not verify')
+  const verify = async (stored: string) => {
+    const write = writeActiveClaudeKeychainCredentials(dir, fresh).catch(() => 'rejected')
+    await vi.advanceTimersByTimeAsync(0)
+    prompts.at(-1)?.answer(null, '')
+    await vi.advanceTimersByTimeAsync(0)
+    prompts.at(-1)?.answer(null, stored)
+    return write
+  }
+  const renewed = JSON.stringify({ ...JSON.parse(fresh), ...JSON.parse(login) })
+  expect(await verify(renewed)).toBeUndefined()
+  expect(await verify(renewed.slice(0, -1))).toBe('rejected')
+  expect(await verify(fresh.replace('new', 'old'))).toBe('rejected')
 })
 
 it('keeps a successful small write when verification goes unanswered', async () => {
