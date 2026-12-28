@@ -1,6 +1,6 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { editorModelSiblingTabs } from './editor-code-view-tab'
+import { editorModelSiblingTabs } from '@/lib/editor/monaco/editor-code-view-tab'
 import type { FileWriteResult } from '../../../../../../shared/file-write/file-write-disk-precondition'
 import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -14,7 +14,7 @@ import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environm
 export { editorModelSiblingTabs }
 
 /** Only overwrite grants disk-conflict consent; convert grants non-UTF-8 conversion consent. Other explicit saves remain guarded. */
-export type EditorSaveTrigger = 'autosave' | 'user' | 'convert' | 'restart' | 'overwrite'
+export type EditorSaveTrigger = 'autosave' | 'stage' | 'user' | 'convert' | 'restart' | 'overwrite'
 
 /** Only written counts as saved; refusals return a reason and write errors reject. */
 export type EditorSaveResult = 'written' | 'blocked-stale' | 'not-utf8' | 'failed'
@@ -26,7 +26,13 @@ export const EDITOR_NOT_UTF8_SAVE_MESSAGE = "This file isn't UTF-8 text, so it w
 
 /** Require a known baseline or explicit overwrite; older hosts fall back to client compare-before-write. */
 export type EditorSavePrecondition =
-  | { kind: 'guarded'; signature: string; allowMissing: boolean; requireLosslessUtf8?: boolean }
+  | {
+      kind: 'guarded'
+      signature: string
+      decodeUtf16Bom?: boolean
+      allowMissing: boolean
+      requireLosslessUtf8?: boolean
+    }
   | { kind: 'explicit-overwrite' }
   | { kind: 'blocked'; reason: 'no-baseline' }
 
@@ -59,6 +65,11 @@ export function setEditorDiskBaseline(
   return moved
 }
 
+/** Only a save the user asked for may bring a deleted file back. */
+export function mayRecreateDeletedFile(trigger: EditorSaveTrigger): boolean {
+  return trigger !== 'autosave' && trigger !== 'stage'
+}
+
 export function editorSavePrecondition(
   file: OpenFile,
   trigger: EditorSaveTrigger
@@ -71,11 +82,11 @@ export function editorSavePrecondition(
   if (baseline === undefined) {
     return { kind: 'blocked', reason: 'no-baseline' }
   }
-  // Autosave must not resurrect deleted files; explicit saves may.
   return {
     kind: 'guarded',
     signature: baseline,
-    allowMissing: trigger !== 'autosave',
+    decodeUtf16Bom: true,
+    allowMissing: mayRecreateDeletedFile(trigger),
     // Only confirmed conversion may replace bytes that failed UTF-8 decoding.
     requireLosslessUtf8: trigger !== 'convert'
   }
@@ -118,7 +129,8 @@ export function editorSaveGrant(
       target,
       context.worktreeId,
       file.filePath,
-      expectedEnvironmentPairingRevision
+      expectedEnvironmentPairingRevision,
+      true
     )
     // Why: refuse rather than mark the tab read-only, which would drop its draft from the session.
     if (restored.readOnly) {
@@ -142,6 +154,7 @@ export function writeEditorSave(
     write.kind === 'guarded'
       ? {
           expectedSignature: write.signature,
+          ...(write.decodeUtf16Bom ? { decodeUtf16Bom: true } : {}),
           allowMissing: write.allowMissing,
           ...(write.requireLosslessUtf8 ? { requireLosslessUtf8: true } : {})
         }
@@ -167,7 +180,9 @@ export function writeEditorSave(
       })
     )
   }
-  return writeRuntimeFile(context, filePath, content, access, precondition, beforeSend)
+  return writeRuntimeFile(context, filePath, content, access, precondition, beforeSend, {
+    recoverLostReply: true
+  })
 }
 
 // Release both markers when the pending Keep My Edits read settles.

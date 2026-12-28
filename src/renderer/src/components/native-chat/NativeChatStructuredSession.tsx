@@ -259,12 +259,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
       <NativeChatSlackMirrorContext.Provider value={slackMirror}>
         <NativeChatSurface surface={surface} working={controller.isWorking} className="relative">
           <NativeChatSubagentSheetLayer {...subagents.layer}>
-            {nativeChatPaneHeader(
-              activeProps,
-              ownerWorktreeId,
-              surface.appearance.colorScheme,
-              handOff
-            )}
+            {nativeChatPaneHeader(activeProps, ownerWorktreeId, surface.appearance.colorScheme)}
             <NativeChatWorkerAutoCloseBanner pane={activeProps} />
             <NativeChatDockTranscript>
               <NativeChatWorkerChipHost chip={subagents.chip}>
@@ -346,7 +341,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   key={prompt ? `${prompt.itemId}:${prompt.revision}` : undefined}
                   {...{ prompt, promptResponse }}
                   awaitingAuthority={controller.awaitingPromptAuthority}
-                  declineReply={{ send: transport.send, sessionId: props.sessionId, agentLabel }}
+                  declineReply={{ ...transport, agentLabel }}
                   onCancel={() => cancelStructuredPrompt(controller, prompt)}
                   shouldFocus={!promptsUnanswerable && props.isVisible && props.isFocusedGroup}
                   answerInputRef={questionAnswerInputRef}

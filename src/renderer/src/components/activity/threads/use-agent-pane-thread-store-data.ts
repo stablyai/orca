@@ -2,7 +2,10 @@ import {
   SEAM_TAB_MAP_FIELDS,
   SEAM_SCOPED_TAB_RECORD_FIELDS
 } from '@/store/workspace-layout/seam-record-fields'
-import { selectVisibleAgentOrchestration } from '@/runtime/agent-orchestration/visible-agent-orchestration'
+import {
+  reportingAgentOrchestration,
+  selectVisibleAgentOrchestration
+} from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   getStructuredAgentSessionTabs,
@@ -112,9 +115,23 @@ const activityProjectionKeys: readonly (keyof AppState)[] = [
   ...workspaceOwnerKeys
 ]
 
+/** The status map reads live, so a build kept through repeated reports still sees current rows. */
+function sameStatusContent(
+  a: AppState['agentStatusByPaneKey'],
+  b: AppState['agentStatusByPaneKey']
+): boolean {
+  return a === b || (a.sharesOwner(b) && a.contentRevision === b.contentRevision)
+}
+
 export function sameActivityProjectionStoreInputs(a: AppState, b: AppState): boolean {
   for (const key of activityProjectionKeys) {
-    if (a[key] !== b[key]) {
+    if (
+      a[key] !== b[key] &&
+      !(
+        key === 'agentStatusByPaneKey' &&
+        sameStatusContent(a.agentStatusByPaneKey, b.agentStatusByPaneKey)
+      )
+    ) {
       return false
     }
   }
@@ -173,7 +190,9 @@ export function subscribeActivityProjectionStore(
 export function selectAllAgentPaneThreadStoreData(s: AppState): AllAgentPaneThreadsStoreData {
   return {
     agentStatusByPaneKey: s.agentStatusByPaneKey,
-    runtimeAgentOrchestrationByPaneKey: selectVisibleAgentOrchestration(s),
+    runtimeAgentOrchestrationByPaneKey: reportingAgentOrchestration(
+      selectVisibleAgentOrchestration(s)
+    ),
     migrationUnsupportedByPtyId: s.migrationUnsupportedByPtyId,
     tabsByWorktree: s.tabsByWorktree,
     ptyIdsByTabId: s.ptyIdsByTabId,

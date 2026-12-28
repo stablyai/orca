@@ -50,9 +50,11 @@ export const CandidateRow = React.memo(function CandidateRow({
   // Why: an ignored row has no restore control here, so the tag is the only sign it was set aside.
   const ignored = candidate.blockers.includes('dismissed') && reason !== 'changed'
   const tag = locked
-    ? getWorkspaceCleanupBlockerLabel(
-        candidate.blockers.includes('wsl-stopped') ? 'wsl-stopped' : 'locked-by-git'
-      )
+    ? candidate.blockers.includes('wsl-stopped')
+      ? candidate.git.stoppedWslDistro
+        ? t('components.settings.workspaceCleanup.keep.wslStopped', "WSL distro isn't running")
+        : getWorkspaceCleanupBlockerLabel('wsl-stopped')
+      : getWorkspaceCleanupBlockerLabel('locked-by-git')
     : deletionPhase
       ? deletionPhase === 'queued'
         ? t(

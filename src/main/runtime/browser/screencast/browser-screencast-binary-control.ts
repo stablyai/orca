@@ -1,7 +1,7 @@
 import {
   BrowserScreencastOpcode,
   decodeBrowserScreencastControlMessage
-} from '../../../../shared/browser/screencast/browser-screencast-protocol'
+} from '#shared/browser/screencast/browser-screencast-protocol'
 import {
   clampInteger,
   hasScreencastViewportSize,

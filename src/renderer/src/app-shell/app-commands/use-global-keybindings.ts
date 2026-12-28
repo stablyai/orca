@@ -8,7 +8,7 @@ import {
   findPluginCommandForKeybinding,
   globalShortcutTargetYields
 } from '@/lib/plugins/commands/plugin-command-keybindings'
-import { shouldMinimizeFloatingWorkspacePanelOnCloseShortcut } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+import { shouldMinimizeFloatingWorkspacePanelOnCloseShortcut } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { selectedExplorerFolderIncludeGlob } from '@/components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
@@ -36,10 +36,12 @@ import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership
 import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
 import {
   createAppCommandHandlers,
+  type AppShortcutState
+} from '@/app-shell/app-commands/app-command-handlers'
+import {
   getKeybindingContext,
-  type AppShortcutState,
   type ShortcutDispatchInput
-} from '@/lib/app-commands/app-command-handlers'
+} from '@/lib/app-commands/app-command-input'
 import { useAppShortcutActions } from '@/hooks/app-commands/use-app-shortcut-actions'
 import { shortcutDispatchInputFromKeyDown } from './shortcut-dispatch-input'
 import type { AppChromeLayout } from '@/app-shell/chrome/use-app-chrome-layout'

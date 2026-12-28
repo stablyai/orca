@@ -152,7 +152,11 @@ export function scrollActiveSettingsNavItemIntoView(container: HTMLElement | nul
   }
   const containerRect = container.getBoundingClientRect()
   const activeRect = active.getBoundingClientRect()
-  if (activeRect.top >= containerRect.top && activeRect.bottom <= containerRect.bottom) {
+  const coveredBottom = Number.parseFloat(getComputedStyle(container).scrollPaddingBottom) || 0
+  if (
+    activeRect.top >= containerRect.top &&
+    activeRect.bottom <= containerRect.bottom - coveredBottom
+  ) {
     return
   }
   active.scrollIntoView({ block: 'center' })

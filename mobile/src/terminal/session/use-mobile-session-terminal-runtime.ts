@@ -5,6 +5,7 @@ import {
   type TerminalPaneViewport
 } from './pane-layout/mobile-terminal-pane-layout'
 import type { PendingSessionSelection } from '../../session/tabs/pending-session-selection'
+import { hostOs } from '../../platform/host-os'
 import { useState, useRef, useCallback } from 'react'
 import type { TerminalFrame } from '../webview/terminal-webview-messages'
 import type { Keyboard } from 'react-native'
@@ -101,8 +102,18 @@ export function useMobileSessionTerminalRuntime(
   const switchSessionTabRef = useRef<((tab: MobileSessionTab) => void) | null>(null)
   const pendingTerminalActivationAttemptRef = useRef<string | null>(null)
   const handleCreateBrowserRef = useRef<
-    ((rawUrl?: string, onBusy?: (ready: Promise<boolean>) => void) => Promise<boolean>) | null
+    | ((
+        rawUrl?: string,
+        onBusy?: (ready: Promise<boolean>) => void,
+        tappedLink?: boolean
+      ) => Promise<boolean>)
+    | null
   >(null)
+  // The page a tapped link is opening; while it is the one awaiting focus, its tab saves a way back.
+  const linkTabRef = useRef<{ pageId: string | null; onShow: ((tabId: string) => void) | null }>({
+    pageId: null,
+    onShow: null
+  })
   const terminalInventoryRecoveryScope = JSON.stringify([hostId, worktreeId])
   const { registerTerminalInventoryRecoveryAction, signalTerminalInventoryRecovery } =
     useMobileTerminalInventoryRecoveryBridge(terminalInventoryRecoveryScope)
@@ -121,6 +132,12 @@ export function useMobileSessionTerminalRuntime(
     (handle: string): boolean => ptyModesRef.current.get(handle)?.bracketedPasteMode === true,
     []
   )
+  // Android and desktop browsers keep caret keys in a visible field.
+  const appOwnsCaretKeys = useCallback(
+    (handle: string): boolean =>
+      hostOs() === 'ios' && ptyModesRef.current.get(handle)?.altScreen === true,
+    []
+  )
   const {
     clearPendingLiveInputCommit,
     flushPendingLiveInputBeforeExternalSend,
@@ -137,6 +154,7 @@ export function useMobileSessionTerminalRuntime(
     activeSessionTabType: activeSessionTab?.type,
     activeSessionTabTypeRef,
     framesLivePaste,
+    appOwnsCaretKeys,
     onSendFailure: handleLiveInputSendFailure,
     connected: connState === 'connected',
     fieldHiddenRef: liveInputHiddenRef,
@@ -223,6 +241,7 @@ export function useMobileSessionTerminalRuntime(
       switchSessionTabRef,
       pendingTerminalActivationAttemptRef,
       handleCreateBrowserRef,
+      linkTabRef,
       initialSessionAutoCreateRef,
       activeSessionTab
     },

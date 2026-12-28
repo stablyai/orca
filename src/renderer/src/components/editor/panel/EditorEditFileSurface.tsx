@@ -4,6 +4,7 @@ import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/ope
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
+import { UnreadFileSurface } from './UnreadFileSurface'
 import { ChangesModeView } from './ChangesModeView'
 import { ConflictBanner, ConflictPlaceholderView } from '../conflict-review/ConflictComponents'
 import {
@@ -123,11 +124,7 @@ export function EditorEditFileSurface({
     return <ConflictPlaceholderView file={activeFile} />
   }
   if (!fileContent) {
-    return (
-      <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
-        {t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
-      </div>
-    )
+    return <UnreadFileSurface unsavedText={editBuffer} />
   }
   if (fileContent.csvPreview) {
     return (
@@ -142,13 +139,15 @@ export function EditorEditFileSurface({
   }
   if (fileContent.loadError) {
     return (
-      <EditorFileLoadErrorView
-        message={fileContent.loadError}
-        code={fileContent.loadErrorCode}
-        worktreeId={activeFile.worktreeId}
-        onRetry={() => reloadContent(activeFile, USER_RETRY)}
-        onHostStarted={() => reloadContent(activeFile, HOST_STARTED)}
-      />
+      <UnreadFileSurface unsavedText={editBuffer}>
+        <EditorFileLoadErrorView
+          message={fileContent.loadError}
+          code={fileContent.loadErrorCode}
+          worktreeId={activeFile.worktreeId}
+          onRetry={() => reloadContent(activeFile, USER_RETRY)}
+          onHostStarted={() => reloadContent(activeFile, HOST_STARTED)}
+        />
+      </UnreadFileSurface>
     )
   }
   if (customEditor?.contentKind === 'bytes') {
