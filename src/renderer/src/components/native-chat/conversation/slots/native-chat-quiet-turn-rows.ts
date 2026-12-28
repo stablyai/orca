@@ -45,6 +45,7 @@ function nativeChatQuietTurns(
     | 'leavingTurns'
     | 'turnWatch'
     | 'botChat'
+    | 'botAnswers'
   >,
   rows: readonly NativeChatMessage[]
 ): { quiet: QuietTurns; leaving: LeavingTurns } {
@@ -54,7 +55,7 @@ function nativeChatQuietTurns(
     turnKeys,
     turnStatuses.completedByTurn,
     (key) => key === partialTurnKey || turnDiffs.has(key) || openedPullRequests?.has(key) === true,
-    { botChat }
+    { botChat, botAnswers: input.botAnswers }
   )
   const { leavingTurns = NO_LEAVING_TURNS } = input
   const watched = input.turnWatch?.read()
