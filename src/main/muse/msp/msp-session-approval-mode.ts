@@ -118,7 +118,7 @@ export class MuseMspSessionApprovalMode {
       const mode = readDesired()
       const wireMode = museApprovalModeForPermission(mode)
       if (!wireMode) {
-        if (attempt > 0 && inEffect !== initialWireMode) {
+        if ((this.observedWireMode ?? inEffect) !== initialWireMode) {
           if (!initialWireMode) {
             throw new Error('Muse approval mode changed before switching to own settings')
           }
@@ -129,6 +129,8 @@ export class MuseMspSessionApprovalMode {
             signal: options.signal
           })
           this.observedWireMode = initialWireMode
+          inEffect = initialWireMode
+          continue
         }
         this.current = mode
         return
@@ -147,8 +149,11 @@ export class MuseMspSessionApprovalMode {
     }
     const finalMode = readDesired()
     const finalWireMode = museApprovalModeForPermission(finalMode)
-    if (finalWireMode && (this.observedWireMode ?? inEffect) !== finalWireMode) {
-      throw new Error(`Muse approval mode did not settle to ${finalWireMode} during startup`)
+    const settledWireMode = this.observedWireMode ?? inEffect
+    if (finalWireMode ? settledWireMode !== finalWireMode : settledWireMode !== initialWireMode) {
+      throw new Error(
+        `Muse approval mode did not settle to ${finalWireMode ?? 'own'} during startup`
+      )
     }
     if (!finalWireMode || museApprovalModeForPermission(this.current) === finalWireMode) {
       this.current = finalMode
