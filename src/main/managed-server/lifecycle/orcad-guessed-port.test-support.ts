@@ -41,6 +41,7 @@ export function createLoopbackSshConnection() {
   return {
     isDisposed: () => false,
     getConnectGeneration: () => 1,
+    getState: () => ({ status: 'connected' }),
     usesSystemSshTransport: () => false,
     sharedLoginSocketPath: () => null,
     getClient: () => ({

@@ -217,6 +217,7 @@ it('classifies a rotated host key as host_key_mismatch across direct transports 
   }
 })
 
+// Timeout: two servers, real identity checks and the real 3 s status retry.
 it('returns to the paired server by itself after its guessed tunnel port reached another Orca (#88425)', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'orca-guessed-port-'))
   cleanups.push(() => rmSync(profile, { recursive: true, force: true }))
