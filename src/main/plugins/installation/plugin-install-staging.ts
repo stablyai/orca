@@ -115,7 +115,7 @@ export async function inspectPluginInstallTree(input: {
       error: `plugin manifest id ${manifest.id} does not match marketplace listing ${input.identity.pluginKey}`
     }
   }
-  const declaredArtifacts = await validatePluginInstallTree(input.rootDir, manifest)
+  const declaredArtifacts = await validatePluginInstallTree(input.rootDir, manifest, input.tree)
   if (!declaredArtifacts.ok) {
     return { ok: false, error: `invalid declared artifact: ${declaredArtifacts.error}` }
   }
@@ -257,7 +257,11 @@ export async function installStagedPluginTree(input: {
         return { ok: false, error: 'plugin manifest identity changed while it was being staged' }
       }
       manifest = withPluginPublisher(copiedManifest.manifest, manifest.publisher)
-      const copiedArtifacts = await validatePluginInstallTree(stagedVersionDir, manifest)
+      const copiedArtifacts = await validatePluginInstallTree(
+        stagedVersionDir,
+        manifest,
+        'installed'
+      )
       if (!copiedArtifacts.ok) {
         return { ok: false, error: `copied artifact validation failed: ${copiedArtifacts.error}` }
       }
@@ -284,7 +288,7 @@ export async function installStagedPluginTree(input: {
       return { ok: false, error: 'installed plugin manifest identity does not match its directory' }
     }
     manifest = withPluginPublisher(existingManifest.manifest, manifest.publisher)
-    const existingArtifacts = await validatePluginInstallTree(versionDir, manifest)
+    const existingArtifacts = await validatePluginInstallTree(versionDir, manifest, 'installed')
     if (!existingArtifacts.ok) {
       return {
         ok: false,

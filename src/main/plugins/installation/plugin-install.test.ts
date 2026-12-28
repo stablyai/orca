@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readdir, readFile, rm, rmdir, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -146,26 +146,39 @@ describe('installPluginFromLocalPath', () => {
     }
   })
 
-  it('refuses rollback when a retained version has extra files outside its install selection', async () => {
+  it('verifies all installed files on rollback without requiring empty packaging directories', async () => {
     const sourcePath = await tempRoot('orca-plugin-source-')
     const pluginsDir = await tempRoot('orca-plugin-installs-')
     const hostVersion = '1.4.325'
     const install = async (version: string) => {
-      await writeSelectedPlugin(sourcePath, ['ui'], version)
+      await writeSelectedPlugin(sourcePath, ['ui', 'empty'], version)
       const result = await installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion })
       if (!result.ok) {
         throw new Error(result.error)
       }
       return result
     }
+    await mkdir(join(sourcePath, 'empty'))
     const first = await install('1.0.0')
     const current = await install('2.0.0')
     const pluginDir = join(pluginsDir, first.pluginKey)
-    await writeFile(join(pluginDir, first.contentHash, 'extra.txt'), 'unexpected')
-    await expect(
+    const retained = join(pluginDir, first.contentHash)
+    const rollback = () =>
       rollbackInstalledPlugin({ pluginsDir, hostVersion, pluginKey: first.pluginKey })
-    ).resolves.toMatchObject({ ok: false, error: expect.stringContaining('integrity') })
+    await writeFile(join(retained, 'extra.txt'), 'unexpected')
+    expect(await rollback()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('integrity')
+    })
     expect(await readPluginCurrentPointer(pluginDir)).toBe(current.contentHash)
+    await rm(join(retained, 'extra.txt'))
+    await rmdir(join(retained, 'empty'))
+    expect(await rollback()).toMatchObject({ ok: true, contentHash: first.contentHash })
+    expect((await install('1.0.0')).contentHash).toBe(first.contentHash)
+    await rmdir(join(sourcePath, 'empty'))
+    await expect(
+      stagePluginLocalInstall({ pluginsDir, path: sourcePath, hostVersion })
+    ).rejects.toThrow(/files entry empty/)
   })
 
   it('keeps the current plugin and never offers a failed update as a rollback', async () => {

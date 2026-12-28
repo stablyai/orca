@@ -154,7 +154,13 @@ export async function validateDeclaredPluginArtifacts(
   rootDir: string,
   manifest: PluginManifest,
   // Why: installed plugins predate the case rule, so startup must not drop them on macOS/Windows.
-  { allowCaseMismatch = false }: { allowCaseMismatch?: boolean } = {}
+  {
+    allowCaseMismatch = false,
+    checkFileRoots = true
+  }: {
+    allowCaseMismatch?: boolean
+    checkFileRoots?: boolean
+  } = {}
 ): Promise<PluginArtifactValidationResult> {
   const files = pluginInstallFiles(manifest)
   const artifacts = declaredArtifactPaths(manifest)
@@ -163,7 +169,9 @@ export async function validateDeclaredPluginArtifacts(
       if (path === '.git' || path.startsWith('.git/')) {
         return { ok: false, error: `files cannot include Git metadata: ${path}` }
       }
-      artifacts.push({ label: 'files entry', path, kind: 'entry' })
+      if (checkFileRoots) {
+        artifacts.push({ label: 'files entry', path, kind: 'entry' })
+      }
     }
   }
   if (artifacts.length === 0) {
@@ -277,9 +285,13 @@ export async function validatePluginInstallContent(
 /** Every check install runs on a plugin's files, in install's order. */
 export async function validatePluginInstallTree(
   rootDir: string,
-  manifest: PluginManifest
+  manifest: PluginManifest,
+  tree: 'source' | 'installed' = 'source'
 ): Promise<PluginArtifactValidationResult> {
-  const declared = await validateDeclaredPluginArtifacts(rootDir, manifest)
+  // Empty selection roots contribute no bytes to the installed hash. Only the source needs them.
+  const declared = await validateDeclaredPluginArtifacts(rootDir, manifest, {
+    checkFileRoots: tree === 'source'
+  })
   return declared.ok ? validatePluginInstallContent(rootDir, manifest) : declared
 }
 
