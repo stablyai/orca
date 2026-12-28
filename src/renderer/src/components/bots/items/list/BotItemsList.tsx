@@ -269,6 +269,7 @@ function BotItemGroup({
   const total = !searching && closed ? Math.max(closedTotal, items.length) : items.length
   // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
   const activeAsks = searching ? NO_ASKS : asks
+  const count = needsYou ? botNeedsYouCount(activeAsks.needs.length, items.length) : total
   const askRows = needsYou ? activeAsks.needs.length + activeAsks.stoppedForSignIn.length : 0
   const revealTo = focusIndex < 0 ? 0 : askRows + focusIndex + 1
   const {
@@ -283,7 +284,7 @@ function BotItemGroup({
     loaded: items.length,
     total,
     onReadMore: !searching && closed ? onMoreClosed : null,
-    folded: closed && !savedOpen,
+    folded: (closed && !savedOpen) || (useNeedsYouSection && (!open || count === 0)),
     memoryKey: `${owner.foldKey}:${id}`
   })
   // A group whose row count changes (folding, Show more, rows coming or going while open, appearing or
@@ -313,10 +314,6 @@ function BotItemGroup({
     unfold
   })
   const [confirming, setConfirming] = useState(false)
-  const count = needsYou ? botNeedsYouCount(activeAsks.needs.length, items.length) : total
-  if (useNeedsYouSection && expanded && !backItem && (!open || count === 0)) {
-    setExpanded(false)
-  }
   // A group's Needs you also says what its bots need elsewhere, which its count leaves out.
   if (count === 0) {
     return null
