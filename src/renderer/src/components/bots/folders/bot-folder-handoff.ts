@@ -3,8 +3,10 @@ import type { WindowFolds } from '#shared/window-ownership/window-claims'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import {
   announceSettledFolds,
+  clearSettlements,
   committedChanges,
   onSettledFolds,
+  type Finished,
   type FoldSettlement
 } from './bot-folder-settlement'
 import type { BotFolder } from './bot-sidebar-folders'
@@ -66,7 +68,7 @@ function compactDepartures(): void {
   sent = [...completed.slice(-recentCompletions), ...active]
 }
 
-function publish(restarting = false, settled: FoldSettlement[] = []): void {
+function publish(restarting = false, settled: Finished[] = []): void {
   compactDepartures()
   try {
     if (restarting) {
@@ -76,6 +78,7 @@ function publish(restarting = false, settled: FoldSettlement[] = []): void {
     } else {
       localStorage.removeItem(key)
     }
+    clearSettlements()
   } catch {
     // Never keep an older intent if the new one could not be written.
     try {
@@ -83,15 +86,14 @@ function publish(restarting = false, settled: FoldSettlement[] = []): void {
     } catch {
       // Storage is unavailable.
     }
-    announceSettledFolds(settled)
+    announceSettledFolds(settled, sent)
   }
 }
 
 export function shareBotFolderFolds(
   folders: readonly BotFolder[],
   toggles: ReadonlyMap<string, { folded: boolean; clickedAt?: number }>,
-  inherited?: ReadonlyMap<string, boolean>,
-  failedId?: string
+  inherited?: ReadonlyMap<string, boolean>
 ): ReadonlyMap<string, boolean> {
   const pending = new Map(inherited)
   for (const [id, target] of toggles) {
@@ -113,7 +115,7 @@ export function shareBotFolderFolds(
       })
     }
   }
-  const settled: FoldSettlement[] = []
+  const settled: Finished[] = []
   for (const entry of sent) {
     if (entry.manual) {
       const previous = entry.manual
@@ -121,7 +123,7 @@ export function shareBotFolderFolds(
       if (previous.length !== entry.manual.length) {
         settled.push({
           transfer: entry.transfer,
-          failed: failedId && previous.includes(failedId) ? failedId : undefined,
+          finished: previous.filter((id) => !toggles.has(id)),
           pending: [...entry.manual, ...(entry.handoff?.choices.map(({ id }) => id) ?? [])]
         })
       }
@@ -217,6 +219,14 @@ export function snapshotBotFolderHandoff(
     }
     latest = transfer
     sent.push({ transfer, handoff, manual: manual?.length ? manual : undefined })
+    const pending = [...(manual ?? []), ...(choices?.map(({ id }) => id) ?? [])]
+    const finished = [...captured.keys()].filter(
+      (id) => (!leaving || leaving.has(id)) && !pending.includes(id)
+    )
+    if (finished.length) {
+      publish(false, [{ transfer, pending, finished }])
+      return
+    }
   }
   publish(!transfer)
 }
@@ -383,19 +393,26 @@ function finishWaiting(): void {
   }
 }
 
-function settleUnavailable({ transfer, failed, pending }: FoldSettlement): void {
+function settleUnavailable(
+  { transfer, pending, saved }: FoldSettlement,
+  local: ReadonlyMap<string, boolean>
+): void {
+  const settled = new Map(saved)
   for (const reception of receiving) {
     if (reception.transfer !== transfer) {
       continue
     }
     const done = new Set(
-      [...reception.ids].filter(
-        (id) =>
-          id === failed ||
-          (!pending.includes(id) &&
-            reception.candidates?.get(id) === undefined &&
-            !reception.displayed?.has(id))
-      )
+      [...reception.ids].filter((id) => {
+        if (pending.includes(id)) {
+          return false
+        }
+        if (settled.has(id)) {
+          // A successful write may still be propagating to this renderer.
+          return local.get(id) === settled.get(id)
+        }
+        return reception.candidates?.get(id) === undefined && !reception.displayed?.has(id)
+      })
     )
     if (done.size) {
       done.forEach((id) => reception.ids.delete(id))
@@ -472,6 +489,9 @@ export function followBotFolderHandoff(
       settlements = onSettledFolds(settleUnavailable)
     }
     receiving.add({ transfer, ids, refresh, displayed, candidates })
+    if (!state) {
+      settlements?.postMessage(transfer)
+    }
   }
 }
 

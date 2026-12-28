@@ -8,9 +8,12 @@ import {
 } from '#shared/bots/folders/bot-folder-mirror'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import {
+  followBotFolderHandoff,
   readBotFolderHandoff,
+  receivingBotFolderOrigins,
   shareBotFolderFolds,
   snapshotBotFolderHandoff,
+  stopReceivingBotFolds,
   withdrawBotFolderHandoff
 } from './bot-folder-handoff'
 import { readBotFolders, saveFolders, toggleBotFolder, unfoldBotFolder } from './bot-folder-storage'
@@ -23,6 +26,7 @@ import {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  stopReceivingBotFolds()
   snapshotBotFolderHandoff(undefined)
   localStorage.removeItem(BOT_FOLDER_KEY)
 })
@@ -148,6 +152,41 @@ it('keeps outstanding departures separate when a deferred choice is withdrawn', 
   expect([...readBotFolderHandoff('first', folders)]).toEqual([['team', true]])
   expect([...readBotFolderHandoff('second', folders)]).toEqual([['other', false]])
   expect([...readBotFolderHandoff('unrelated', folders)]).toEqual([])
+})
+
+it('retires a failed parent before a late handoff without dropping the pending child', async () => {
+  const storage = localStorage
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.getItem(key),
+    removeItem: (key: string) => storage.removeItem(key),
+    setItem: (key: string, value: string) => {
+      if (key === `${BOT_FOLDER_KEY}.handoff`) {
+        throw new Error('Journal unavailable')
+      }
+      storage.setItem(key, value)
+    }
+  })
+  localStorage.setItem(
+    BOT_FOLDER_KEY,
+    JSON.stringify({
+      folders: [
+        { id: 'team', name: 'Team', keys: ['folder:api'] },
+        { id: 'api', name: 'API', keys: ['local/crew'] }
+      ]
+    })
+  )
+  const folders = readBotFolders()
+  const clicks = new Map([
+    ['team', { folded: true }],
+    ['api', { folded: true }]
+  ])
+  const captured = shareBotFolderFolds(folders, clicks)
+  clicks.delete('team')
+  shareBotFolderFolds(folders, clicks)
+  const ids = new Set(captured.keys())
+  snapshotBotFolderHandoff('late:1', ids, ['local|folder:crew-home'], [...captured])
+  followBotFolderHandoff('late:1', ids, () => {}, undefined, captured)
+  await vi.waitFor(() => expect(receivingBotFolderOrigins()).toEqual([['api', 'late:1', true]]))
 })
 
 it('rejects a reveal under the lock when its folder moves to a different ancestor', async () => {

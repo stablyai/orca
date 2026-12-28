@@ -4,6 +4,7 @@ import { botFolderFoldKey, botFolderMirrorOf } from '#shared/bots/folders/bot-fo
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { botFolderKey, botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-path'
 import { unfoldBotFolders } from './bot-folder-unfold'
+import { clearSettlements } from './bot-folder-settlement'
 import {
   receivingBotFolderOrigins,
   shareBotFolderFolds,
@@ -95,17 +96,21 @@ export function installBotFolderMirror(): () => void {
     return subscribeToNothing()
   }
   void mirrorFolders()
-  return subscribeBotFolders((previous) => {
+  const stop = subscribeBotFolders((previous) => {
     if (previous !== undefined) {
       void mirrorFolders()
     }
   })
+  return () => {
+    stop()
+    clearSettlements()
+  }
 }
 
 let published: string | undefined
 let publishing = false
 let refresh = false
-async function mirrorFolders(layout = read().layout, failedId?: string): Promise<void> {
+async function mirrorFolders(layout = read().layout): Promise<void> {
   const set = window.api?.ui?.set
   if (!set || layout === unavailable.layout || !isMainWindow() || isWebClientLocation()) {
     return
@@ -114,8 +119,7 @@ async function mirrorFolders(layout = read().layout, failedId?: string): Promise
   const pending = shareBotFolderFolds(
     layout.folders,
     pendingToggles,
-    inheritedFolds?.(layout.folders),
-    failedId
+    inheritedFolds?.(layout.folders)
   )
   for (const folder of botSidebarFolders.folders) {
     const target = pending.get(folder.id)
@@ -322,11 +326,10 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
       advanceBotFolderFoldRevision(id)
     }
   }).then((saved) => {
-    const failed = !saved && clearTarget()
-    if (failed) {
+    if (!saved && clearTarget()) {
       notifyBotFolders()
     }
-    void mirrorFolders(undefined, failed ? id : undefined)
+    void mirrorFolders()
   })
 }
 
