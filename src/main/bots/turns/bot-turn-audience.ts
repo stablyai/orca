@@ -18,10 +18,10 @@ export type BotTurnAudience =
   /** People the owner shared the bot with, by Orca account, however they asked (in Orca, or from
    *  a Slack login linked to that account); one each, in account order. */
   | { kind: 'teammates'; people: readonly BotTurnTeammate[] }
-  /** Someone on the bot's Who can ask without a linked Orca account, whichever connector they asked
+  /** Someone, or another app, on the bot's Who can ask without a linked Orca account, whichever connector they asked
    *  through (Slack, GitHub, Discord, Telegram, Feishu/Lark), alone or beside the owner. */
   | { kind: 'guests' }
-  /** No teammate or guest and not only the owner (someone Orca can't name, another app, a
+  /** No teammate or guest and not only the owner (someone Orca can't name, a
    *  look-around run), or not recorded yet. */
   | { kind: 'other' }
 
@@ -112,7 +112,7 @@ export function botTurnAudienceOf(
       people: [...people.values()].toSorted((a, b) => a.accountId.localeCompare(b.accountId))
     }
   }
-  return actsFor.some((asker) => asker.kind === 'person' && asker.role === 'member')
+  return actsFor.some((asker) => asker.kind === 'person' && asker.role !== 'owner')
     ? { kind: 'guests' }
     : { kind: 'other' }
 }

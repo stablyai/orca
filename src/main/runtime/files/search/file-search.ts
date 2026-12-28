@@ -3,15 +3,18 @@ import {
   getPreparedQuickOpenFiles,
   isQuickOpenQueryTooLarge,
   rankQuickOpenFilesWithTotalCount
-} from '../../../../shared/quick-open/quick-open-path-search'
-import type { RuntimeFileListResult } from '../../../../shared/file-listing/runtime-file-list'
-import type { SearchOptions, SearchResult } from '../../../../shared/file-search/code-search-types'
+} from '#shared/quick-open/quick-open-path-search'
+import type { RuntimeFileListResult } from '#shared/file-listing/runtime-file-list'
+import type { SearchOptions, SearchResult } from '#shared/file-search/code-search-types'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import { listQuickOpenFiles } from '../../../filesystem/search/filesystem-list-files'
-import { searchQuickOpenFilePaths as searchHostQuickOpenFilePaths } from '../../../filesystem/search/filesystem-search-file-paths'
+import {
+  searchQuickOpenFilePaths as searchHostQuickOpenFilePaths,
+  type QuickOpenFilePathSearchResult
+} from '../../../filesystem/search/filesystem-search-file-paths'
 import { isMobileBinaryPath, isSafeMobileRelativePath } from '../mobile-file-kind'
 import {
   requireRuntimeFileProvider,
@@ -19,7 +22,7 @@ import {
   type RuntimeLocalFileHost,
   type ResolvedRuntimeFileTarget
 } from '../file-target'
-import { getRuntimePathBasename } from '../../../../shared/file-access/cross-platform-path'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { RuntimeMobileFilePathSearchCache } from './mobile-path-search'
 
 const MOBILE_FILE_LIST_LIMIT = 5000
@@ -45,6 +48,8 @@ export class RuntimeFileSearch {
     MOBILE_FILE_PATH_SEARCH_CACHE_ENTRIES,
     MOBILE_FILE_PATH_SEARCH_CACHE_TTL_MS
   )
+
+  private readonly mobileSearches = new Map<string, AbortController>()
 
   constructor(private readonly host: RuntimeFileSearchHost) {}
 
@@ -89,7 +94,45 @@ export class RuntimeFileSearch {
   async searchMobileFilePaths(
     worktreeSelector: string,
     query: string,
-    limit: number
+    limit: number,
+    caller: { signal?: AbortSignal; connectionId?: string } = {}
+  ): Promise<RuntimeFileListResult> {
+    const search = this.replaceMobileSearch(worktreeSelector, caller.connectionId)
+    try {
+      return await this.findMobileFilePaths(
+        worktreeSelector,
+        query,
+        limit,
+        caller.signal ? AbortSignal.any([caller.signal, search.signal]) : search.signal
+      )
+    } finally {
+      search.release()
+    }
+  }
+
+  /** The phone sends no cancel: its newer search ends the one it no longer waits for. */
+  private replaceMobileSearch(worktreeSelector: string, connectionId: string | undefined) {
+    const controller = new AbortController()
+    const key = `${connectionId}:${worktreeSelector}`
+    if (connectionId !== undefined) {
+      this.mobileSearches.get(key)?.abort()
+      this.mobileSearches.set(key, controller)
+    }
+    return {
+      signal: controller.signal,
+      release: () => {
+        if (this.mobileSearches.get(key) === controller) {
+          this.mobileSearches.delete(key)
+        }
+      }
+    }
+  }
+
+  private async findMobileFilePaths(
+    worktreeSelector: string,
+    query: string,
+    limit: number,
+    signal: AbortSignal
   ): Promise<RuntimeFileListResult> {
     const store = this.host.requireStore()
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
@@ -114,25 +157,46 @@ export class RuntimeFileSearch {
       return {
         paths: safePaths.slice(0, MOBILE_FILE_PATH_SEARCH_CACHE_LIMIT),
         totalCount: safePaths.length,
-        truncated: safePaths.length > MOBILE_FILE_PATH_SEARCH_CACHE_LIMIT
+        truncated: listed.length > MOBILE_FILE_PATH_SEARCH_CACHE_LIMIT
       }
     })
-    // The prepared index and prefix narrowing are keyed by this cached array, so a reloaded inventory starts fresh.
-    const matches = rankQuickOpenFilesWithTotalCount(
-      query,
-      getPreparedQuickOpenFiles(inventory.paths),
-      limit
-    )
+    const rankInventory = (): QuickOpenFilePathSearchResult => {
+      // The prepared index and prefix narrowing are keyed by this cached array, so a reloaded inventory starts fresh.
+      const matches = rankQuickOpenFilesWithTotalCount(
+        query,
+        getPreparedQuickOpenFiles(inventory.paths),
+        limit
+      )
+      return {
+        paths: matches.results.map(({ path }) => path),
+        totalCount: matches.totalCount,
+        truncated: inventory.truncated || matches.totalCount > limit
+      }
+    }
+    // A capped inventory misses files; if the full scan fails, its own matches are better than none.
+    const found =
+      inventory.truncated && query.trim()
+        ? await searchHostQuickOpenFilePaths(worktree.path, store, {
+            query,
+            limit,
+            signal
+          }).catch(() => {
+            throwIfSignalAborted(signal)
+            return rankInventory()
+          })
+        : rankInventory()
     return {
       worktree: worktree.id,
       rootPath: worktree.path,
-      files: matches.results.map(({ path: relativePath }) => ({
-        relativePath,
-        basename: getRuntimePathBasename(relativePath, 'posix'),
-        kind: isMobileBinaryPath(relativePath) ? ('binary' as const) : ('text' as const)
-      })),
-      totalCount: matches.totalCount,
-      truncated: inventory.truncated || matches.totalCount > limit
+      files: found.paths
+        .filter((relativePath) => isSafeMobileRelativePath(relativePath))
+        .map((relativePath) => ({
+          relativePath,
+          basename: getRuntimePathBasename(relativePath, 'posix'),
+          kind: isMobileBinaryPath(relativePath) ? ('binary' as const) : ('text' as const)
+        })),
+      totalCount: found.totalCount,
+      truncated: found.truncated
     }
   }
 
@@ -146,6 +210,8 @@ export class RuntimeFileSearch {
       includeIgnored?: boolean
       followSymlinks?: boolean
       allowLegacyIncludeIgnored?: boolean
+      scopePath?: string
+      hideDotfiles?: boolean
     } = {}
   ): Promise<RuntimeFileListResult> {
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)

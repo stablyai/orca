@@ -1,6 +1,6 @@
 /** Whether a distro is still the one its projects moved into, read from the registry each time. */
-import { findWslHostDeployment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
-import { wslMoveJournalKey } from '../../../shared/wsl-move/wsl-move-cutover'
+import { findWslHostDeployment } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import { readWslMoveChainSummary } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import type { WslMovedDistroVerdict } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-external-transitions'
 import {

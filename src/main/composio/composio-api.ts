@@ -4,7 +4,7 @@ import type {
   ComposioApp,
   ComposioAppPage,
   ComposioConnection
-} from '../../shared/composio/composio-apps'
+} from '#shared/composio/composio-apps'
 import {
   Account,
   AccountPage,

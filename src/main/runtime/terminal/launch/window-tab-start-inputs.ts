@@ -243,7 +243,7 @@ async function startPaneAgentLaunch(
     if (began.worktree !== pane.worktreeId) {
       throw new Error('agent_launch_request_invalid')
     }
-    const plan = await host.runtime.planAgentPaneLaunch(
+    const plan = await host.runtime.parts.launches.planAgentPaneLaunch(
       pane.worktreeId,
       { ...paneOpts, ...began.options, cwd: began.options.cwd ?? paneOpts.cwd },
       began.sessionOptions
@@ -270,7 +270,11 @@ async function startPaneAgentLaunch(
       ...planned,
       startFailureShown: (error) => failure(error).shown
     })
-    endPaneAgentLaunch(launch, { started: true })
+    endPaneAgentLaunch(launch, {
+      started: true,
+      ptyId: terminal.ptyId,
+      incarnationId: terminal.incarnationId
+    })
     return terminal
   } catch (error) {
     throw failure(error).thrown

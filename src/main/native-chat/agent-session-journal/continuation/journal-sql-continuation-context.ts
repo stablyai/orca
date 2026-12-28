@@ -1,8 +1,8 @@
 import { closeSync, openSync, writeSync } from 'node:fs'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   JournalContinuationBoundary,
   JournalContinuationExcerpt,
@@ -176,7 +176,7 @@ function readJournalDomainContinuationContext(
     return {
       cursor,
       ...handoff,
-      submissions: readSelectedItemSubmissions(db, target, clear, boundary, handoff.items)
+      submissions: readSelectedItemSubmissions(db, target, boundary, handoff.items)
     }
   }
   const budget =
@@ -212,9 +212,10 @@ function readJournalDomainContinuationContext(
       part.index = items.length - 1 - part.index
     }
   }
-  const submissions = boundary
-    ? readSelectedItemSubmissions(db, target, clear, boundary, items)
-    : readAllContinuationSubmissions(db, target, clear)
+  const submissions =
+    boundary || clear > 0
+      ? readSelectedItemSubmissions(db, target, boundary, items)
+      : readAllContinuationSubmissions(db, target)
   return { cursor, items, submissions, continued, truncated }
 }
 

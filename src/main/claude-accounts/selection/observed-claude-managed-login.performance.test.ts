@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import * as identity from '../../../shared/claude-account-identity'
+import * as identity from '#shared/claude-account-identity'
 import { isClaudeFolderLoginForAccount } from './observed-claude-managed-login'
 
 it.each([1, 14, 140])('builds no collision keys for %i unchanged Claude accounts', (size) => {

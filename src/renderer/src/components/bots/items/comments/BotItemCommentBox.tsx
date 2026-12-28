@@ -4,11 +4,13 @@
 // adds a line; images paste, drop or attach as thumbnails with an "Image #N" pill at the caret, other
 // files as `@path` pills. Uploads go to the item's chat on the bot's host, which then holds them as its own.
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { flushSync } from 'react-dom'
 import { useComposedRefs } from 'radix-ui/internal'
 import { ArrowUp } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useMacHangulSendChord } from '@/lib/text-input/ime/mac-hangul-send-chord'
 import { NativeChatComposerPrimaryButton } from '../../../native-chat/composer/controls/NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from '../../../native-chat/composer/controls/NativeChatAttachButton'
 import { NativeChatDictationButton } from '../../../native-chat/composer/controls/NativeChatDictationButton'
@@ -123,6 +125,7 @@ function BotItemCommentField({
   const t = useTranslate()
   const scopeKey = botItemCommentDraftScope(bot, item.uid)
   const ime = useImeEnterGestureOwnership()
+  const hangulChord = useMacHangulSendChord()
   const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(scopeKey, ime.isComposing)
   const [caret, setCaret] = useState(draft.length)
   const access = useBotItemCommentAttachments(bot, item, attachTo)
@@ -326,6 +329,10 @@ function BotItemCommentField({
     setCaret
   })
   const editorKeyDown = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (hangulChord.ownsKeyDown(event.nativeEvent)) {
+      event.preventDefault()
+      return
+    }
     // An empty box leaves Escape to the item pane, which goes back; with text, a list open or the mark
     // selected it stays.
     if (event.key === 'Escape' && !holdEscape) {
@@ -337,11 +344,15 @@ function BotItemCommentField({
     }
   })
   const editorCompositionStart = useLatestHandler(() => ime.setComposing(true))
-  const editorCompositionEnd = useLatestHandler(() => {
+  const editorCompositionEnd = useLatestHandler((event: React.CompositionEvent<HTMLDivElement>) => {
     ime.setComposing(false)
-    if (input.current) {
-      events.onImeSettled(input.current)
+    const settle = (): void => {
+      if (input.current) {
+        events.onImeSettled(input.current)
+      }
     }
+    settle()
+    hangulChord.replayAfterCommit(event.nativeEvent, () => flushSync(settle))
   })
   const editorBlur = useLatestHandler(() => {
     const composing = ime.isComposing()
@@ -379,7 +390,10 @@ function BotItemCommentField({
         <BotItemReplyingTo mark={reply} />
         {images.length > 0 ? (
           // Two rows (fewer in a short pane), then they scroll; on the chip's and text's edge, rings and × in view.
-          <div className="scrollbar-sleek mb-1.5 flex max-h-[min(128px,14cqh)] flex-wrap gap-2 -ml-0.5 overflow-y-auto pb-0.5 pl-0.5 pr-2 pt-2">
+          <div
+            data-native-chat-composer-attachments=""
+            className="scrollbar-sleek mb-1.5 flex max-h-[min(128px,14cqh)] flex-wrap gap-2 -ml-0.5 overflow-y-auto pb-0.5 pl-0.5 pr-2 pt-2"
+          >
             {images.map((attachment, index) => (
               <NativeChatImageAttachmentPreview
                 key={attachment.id}
@@ -387,6 +401,7 @@ function BotItemCommentField({
                 notesScopeKey={scopeKey}
                 hostEnvironmentId={attachTo?.runtimeEnvironmentId ?? undefined}
                 number={index + 1}
+                canReorder
                 onRemove={attachments.removeImageAttachment}
               />
             ))}

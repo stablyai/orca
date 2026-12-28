@@ -8,8 +8,6 @@ import {
   resolveClaudeOAuthCredentialReadOptions
 } from './claude-oauth-credentials'
 import { fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
-import { fetchClaudeResetGrants, isClaudeResetGrantEligible } from './claude-reset-grants'
-import { summarizeClaudeResetCredits } from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
 import { classifyClaudeOAuthUsageError } from './claude-usage-error-classification'
 import { OAuthUsageError } from './claude-oauth-usage-error'
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
@@ -161,13 +159,15 @@ async function readActiveClaudeRateLimits(
       ? { configDir: auth.configDir, networkProxySettings: options?.networkProxySettings }
       : undefined
   const [at, onFreshDenial] = [options?.requestedAt, options?.onFreshDenial]
-  const req = { k: home, d: dig, exp, at, sig, onFreshDenial }
   const bRes = await A.admitClaudeRead({
-    ...req,
-    ep: 'base',
+    k: home,
+    d: dig,
+    exp,
+    at,
+    sig,
+    onFreshDenial,
     pace: options?.paceBeforeDispatch,
     shouldCancelBeforeSend: options?.shouldCancelBeforeSend,
-    grant: options?.includeResetGrants !== false && auth?.runtime !== 'wsl',
     run: async (s, h) => {
       const value = await fetchClaudeOAuthUsage(tok, s, proxy, h, credentials.planType)
       const ok = value.status === 'ok'
@@ -182,37 +182,17 @@ async function readActiveClaudeRateLimits(
     return usageErrorResult(bRes.error, credentials, metadata, bRes.retryAtMs)
   }
   const usage = bRes.value
-  if (usage.status !== 'ok') {
-    A.finishClaudeBaseCycleGrant(bRes.cycle, false)
-    emitOutcome(bRes.outcome)
-    return usage
-  }
-  const elO = { ...options, runtime: auth?.runtime, explicit: exp, authProvenance: prov }
-  const elig = isClaudeResetGrantEligible(usage, { ...elO, readingAccount: auth?.readingAccount })
-  const runGrant = async (s: AbortSignal, h: A.ClaudeDispatchHooks) => {
-    const f = { c: false, s: false }
-    const gh = { ...h, onCacheable: () => void (f.c = true), onSkipped: () => void (f.s = true) }
-    const value = await fetchClaudeResetGrants(tok, s, proxy, undefined, gh)
-    return { kind: 'ok' as const, value, cacheable: f.c, skipped: f.s }
-  }
-  const gRes = elig ? await A.admitClaudeRead({ ...req, ep: 'grant', run: runGrant }) : null
-  const g = gRes && gRes.kind !== 'aborted' ? gRes : null
-  const gDeny = g?.outcome === 'fresh-http-denial'
-  const gOk = !sig?.aborted && (!elig || (g?.kind === 'ok' && g.ok && !gDeny))
-  A.finishClaudeBaseCycleGrant(bRes.cycle, gOk)
-  if (sig?.aborted) {
+  if (usage.status === 'ok' && sig?.aborted) {
     return abortedClaudeRateLimitResult()
   }
-  const [grants, retryAtMs] = [g?.kind === 'ok' ? g.value : null, g?.retryAtMs]
-  emitOutcome(gDeny ? 'fresh-http-denial' : bRes.outcome, g?.retryAtMs)
+  emitOutcome(bRes.outcome)
+  if (usage.status !== 'ok') {
+    return usage
+  }
   return {
     ...usage,
     ...(credentials.planType ? { planType: credentials.planType } : {}),
-    ...(grants && {
-      claudeResetGrants: grants,
-      rateLimitResetCredits: summarizeClaudeResetCredits(grants)
-    }),
-    usageMetadata: { ...usage.usageMetadata, ...metadata, ...(retryAtMs ? { retryAtMs } : {}) }
+    usageMetadata: { ...usage.usageMetadata, ...metadata }
   }
 }
 

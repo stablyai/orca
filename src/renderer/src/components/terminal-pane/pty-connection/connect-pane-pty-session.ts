@@ -28,6 +28,7 @@ import type { RendererOwnedPaneStatus } from './agent-identity/renderer-owned-pa
 import type { ShellCommandInference } from './agent-identity/shell-command-inference'
 import type { MainPaneAttachMiss } from './attach/main-pane-attach-miss'
 import type { MainPaneAttach } from './attach/main-pane-attach'
+import type { VisiblePaneFirst } from './attach/visible-pane-first'
 import type { DeferredColdRestoreAndSnapshot } from './deferred-cold-restore-and-snapshot-members'
 import type { NativeWindowsPanePolicy } from './emulation/native-windows-pane-policy'
 import type { PaneCapabilityReplies } from './emulation/pane-capability-replies'
@@ -51,7 +52,6 @@ import type { HibernatedPaneWake } from './lifecycle/hibernated-pane-wake'
 import type { PanePtyExit } from './lifecycle/pane-pty-exit'
 import type { PtyInputRecovery } from './lifecycle/pty-input-recovery'
 import type { TransportOutputCallbacks } from './lifecycle/transport-output-callbacks'
-import type { AgentTaskCompleteNotify } from './notifications/agent-task-complete-notify'
 import type { SessionRestoredBannerAdmission } from './notifications/session-restored-banner-admission'
 import type { TerminalBellCompletionArbitration } from './notifications/terminal-bell-completion-arbitration'
 import type { HiddenOutputFloodRepaint } from './output-restore/hidden-output-flood-repaint'
@@ -109,6 +109,9 @@ type PaneSessionCore = {
   streamPosition: TerminalStreamPosition
   reattachDeferral: ReattachLiveDataDeferral
   gridDriftProbe: ForegroundGridDriftProbe
+  viewportClaim: PaneViewportClaim
+  rendererSequence: RendererOrderedSequence
+  bellCompletionArbitration: TerminalBellCompletionArbitration
   /** A partial query split across consecutive skipped deliveries, and the seq it continues at. */
   skippedQueryCarry: { ptyId: string; endSeq: number | undefined; pending: string } | null
   /** Admit app bytes (a delivered chunk or a suffix of it) at xterm's stream position; null skips them. */
@@ -134,7 +137,6 @@ type PaneSessionCore = {
     agentType: AgentType | undefined
   ) => void
   claimPendingReplacedPtyId: () => string | null
-  allowInitialIdleCacheSeed: boolean
   windowsPtyModel: ReturnType<typeof createPaneWindowsPtyModel>
   kittyKeyboardModes: TerminalKittyKeyboardModeTracker
   shellOverride: NonNullable<TerminalPaneOwnerContext['tab']>['shellOverride']
@@ -170,13 +172,13 @@ export type ConnectPanePtySession = PaneSessionCore &
   ShellCommandInference &
   MainPaneAttachMiss &
   MainPaneAttach &
+  VisiblePaneFirst &
   DeferredColdRestoreAndSnapshot &
   NativeWindowsPanePolicy &
   PaneCapabilityReplies &
   PaneMode2031State &
   SnapshotKittyKeyboardModes &
   PanePtyFitBinding &
-  PaneViewportClaim &
   PtyResizeForward &
   PtyResizeGeometry &
   ReadPaneSize &
@@ -192,9 +194,7 @@ export type ConnectPanePtySession = PaneSessionCore &
   PanePtyExit &
   PtyInputRecovery &
   TransportOutputCallbacks &
-  AgentTaskCompleteNotify &
   SessionRestoredBannerAdmission &
-  TerminalBellCompletionArbitration &
   HiddenOutputFloodRepaint &
   HiddenOutputRestoreAbandon &
   HiddenOutputRestoreChunk &
@@ -212,7 +212,6 @@ export type ConnectPanePtySession = PaneSessionCore &
   LiveTerminalBuffer &
   ModelRestoreNeededSubscription &
   PaneSideEffectFacts &
-  RendererOrderedSequence &
   ReplacedProcessInputModes &
   ReplayDataDrain &
   WritePtyOutputToXterm &

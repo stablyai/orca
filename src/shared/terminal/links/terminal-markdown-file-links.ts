@@ -8,6 +8,7 @@ const MAX_DESTINATION_LENGTH = 2048
 const ESCAPABLE_PUNCTUATION = /^[!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~]$/
 const MARKDOWN_ESCAPE = /\\([!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~])/g
 const NON_ESCAPE_BACKSLASH = /\\(?![!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~])/
+const PARENTHESIZED_WINDOWS_FOLDER = /^\([^()<>/\\\s]+\)(?=[/\\])/
 // Same relative roots chat reads as Windows paths (`windows-path-text.ts`): `.\`, `..\`, `~\`, `%VAR%\`, `$VAR\`.
 const WINDOWS_RELATIVE_ROOT = /^(?:\.{1,2}|~|%\w+(?:\([Xx]86\))?%|\$(?:env:)?[A-Za-z_]\w*)\\/
 
@@ -53,20 +54,39 @@ function readDestination(text: string, openingIndex: number): MarkdownDestinatio
     start += 1
   }
   let depth = 0
+  let fallbackEnd: number | undefined
   for (let cursor = start; cursor < limit; cursor += 1) {
     const char = text[cursor]
     if (char === '\\' && ESCAPABLE_PUNCTUATION.test(text[cursor + 1] ?? '')) {
+      if (
+        !angle &&
+        depth === 0 &&
+        text[cursor + 1] === '(' &&
+        isWindowsAbsolutePathLike(text.slice(start, start + 3))
+      ) {
+        const folder = PARENTHESIZED_WINDOWS_FOLDER.exec(text.slice(cursor + 1, limit))
+        if (folder) {
+          cursor += folder[0].length
+          // Keep the Markdown closing point if the Windows path has no valid ending.
+          fallbackEnd ??= cursor
+          continue
+        }
+      }
       cursor += 1
       continue
     }
     if (char === '\n' || char === '\r' || char === '<') {
-      return null
+      break
+    }
+    if (fallbackEnd !== undefined && text.startsWith('](', cursor)) {
+      break
     }
     if (angle ? char === '>' : depth === 0 && (char === ')' || /\s/.test(char))) {
       const closingIndex = findClosingIndex(text, angle ? cursor + 1 : cursor, limit)
-      return closingIndex !== null && cursor > start
-        ? { start, end: cursor, closingIndex, angle }
-        : null
+      if (closingIndex !== null && cursor > start) {
+        return { start, end: cursor, closingIndex, angle }
+      }
+      break
     }
     if (!angle) {
       if (char === '(') {
@@ -77,7 +97,9 @@ function readDestination(text: string, openingIndex: number): MarkdownDestinatio
       }
     }
   }
-  return null
+  return fallbackEnd === undefined
+    ? null
+    : { start, end: fallbackEnd, closingIndex: fallbackEnd, angle }
 }
 
 // Why: Windows destinations use backslash as a separator (`C:\me\.config`, `src\.config`), not an escape.
@@ -117,10 +139,10 @@ export function parseTerminalMarkdownFileHref(
 
 function toMarkdownFileLink(
   text: string,
-  destination: MarkdownDestination
+  destination: MarkdownDestination,
+  href: string
 ): ParsedTerminalFileLink | null {
-  const displayText = text.slice(destination.start, destination.end)
-  const target = parseTerminalMarkdownFileHref(unescapeMarkdownDestination(displayText), {
+  const target = parseTerminalMarkdownFileHref(href, {
     allowUnencodedSpaces: destination.angle
   })
   if (!target) {
@@ -130,17 +152,19 @@ function toMarkdownFileLink(
     ...target,
     startIndex: destination.start,
     endIndex: destination.end,
-    displayText
+    displayText: text.slice(destination.start, destination.end)
   }
 }
 
 export function detectTerminalMarkdownFileLinks(text: string): {
   links: ParsedTerminalFileLink[]
+  guesses: ParsedTerminalFileLink[]
   remainingText: string
 } {
   const links: ParsedTerminalFileLink[] = []
+  const guesses: ParsedTerminalFileLink[] = []
   if (!text.includes('](')) {
-    return { links, remainingText: text }
+    return { links, guesses, remainingText: text }
   }
   const openings: { start: number; isImage: boolean }[] = []
   const maskedRanges: [start: number, end: number][] = []
@@ -169,9 +193,19 @@ export function detectTerminalMarkdownFileLinks(text: string): {
     if (!destination) {
       continue
     }
-    const link = toMarkdownFileLink(text, destination)
+    const written = text.slice(destination.start, destination.end)
+    const href = unescapeMarkdownDestination(written)
+    const link = toMarkdownFileLink(text, destination, href)
     if (link) {
       links.push(link)
+    }
+    // Why: `src\#a.md` may be a Windows folder or an escaped `#`; the host keeps the reading that exists.
+    const literalLink =
+      href !== written && !written.includes('/')
+        ? toMarkdownFileLink(text, destination, written)
+        : null
+    if (literalLink) {
+      guesses.push(literalLink)
     }
     // An enclosing link already covers the image ranges it contains.
     // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView has no Array#at
@@ -192,5 +226,5 @@ export function detectTerminalMarkdownFileLinks(text: string): {
     unclaimedStart = end
   }
   parts.push(text.slice(unclaimedStart))
-  return { links, remainingText: parts.join('') }
+  return { links, guesses, remainingText: parts.join('') }
 }

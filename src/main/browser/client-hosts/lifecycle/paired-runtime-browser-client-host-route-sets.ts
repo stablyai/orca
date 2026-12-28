@@ -1,4 +1,4 @@
-import type { BrowserClientHostLeaseAuthority } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserClientPageNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
 import { sameBrowserClientHostLeaseAuthority } from '../commands/browser-client-host-command-authority'
 import { toError } from '#shared/errors/to-error'

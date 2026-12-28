@@ -18,6 +18,12 @@ import {
 } from '@/hooks/ipc-events/agent-status/agent-status-startup-snapshot'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
+import {
+  CODEX_WINDOWS_RESTART_UNAVAILABLE,
+  notifyConfirmedCodexRestartRecovery,
+  handleWindowsCodexRestartError,
+  settleKeptWindowsCodexRestartPty
+} from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import { reattachRoutedPaneAfterStart } from './routed-pane-restart-reattach'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
 import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
@@ -81,6 +87,7 @@ export type MainPaneAttachSession = PaneAttachAttempt &
     ConnectPanePtySession,
     | 'claimPendingReplacedPtyId'
     | 'resetFreshSpawnFollowOutput'
+    | 'terminalRecoveryGeneration'
     | 'pendingSpawnDeferral'
     | 'enterSpawnDeferredSleep'
     | 'mergeStartupEnvWithPaneIdentity'
@@ -125,6 +132,7 @@ export function restartMainStartedPane(
     session.claimPendingReplacedPtyId() ??
     session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ??
     null
+  const attemptGeneration = session.transportStreamGeneration
   // One Restart sends one restartPane; a later connect of this session attaches.
   session.deps.restartsPane = undefined
   session.userRestart = false
@@ -158,7 +166,7 @@ export function restartMainStartedPane(
         ...(launchAgent ? { launchAgent } : {})
       },
       {
-        apply: (_result, origin) => {
+        apply: (result, origin) => {
           if (session.disposed) {
             return
           }
@@ -166,10 +174,23 @@ export function restartMainStartedPane(
             reattachRoutedPaneAfterStart(session, replaced)
             return
           }
-          attachMainStartedPane(session)
+          void reattachMainStartedPane(session).then((attached) => {
+            if (attached && result.keptOldAccount && result.ptyId && !session.disposed) {
+              notifyConfirmedCodexRestartRecovery(result.ptyId, replaced)
+            }
+          })
         },
         asToday: today,
-        refused: (code) => showPaneStartFailure(session, code)
+        refused: (code) => {
+          if (!code.startsWith(CODEX_WINDOWS_RESTART_UNAVAILABLE)) {
+            return showPaneStartFailure(session, code)
+          }
+          session.deps.releaseResumeInPlace?.()
+          const attach = () => attachMainStartedPane(session)
+          handleWindowsCodexRestartError(code, replaced, session, (id) =>
+            settleKeptWindowsCodexRestartPty(id, session, attemptGeneration, null, attach)
+          )
+        }
       }
     )
   if (!sent) {
@@ -179,7 +200,6 @@ export function restartMainStartedPane(
 
 async function connectMainStartedPane(session: MainPaneAttachSession): Promise<boolean> {
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> ATTACH MAIN-STARTED PANE`)
-  session.allowInitialIdleCacheSeed = true
   // Main judged this terminal at its start: the reattach result never asks main to start it again.
   const mainStartAttach = {}
   session.mainStartAttach = mainStartAttach

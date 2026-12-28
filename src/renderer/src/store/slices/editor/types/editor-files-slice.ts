@@ -31,7 +31,11 @@ import type { EditorBufferDetachments, EditorBufferViewIndex } from '../buffers/
 import type { StrandedEditorDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { EditorOpenLinkIntent, EditorOpenResult } from './editor-open-link-intent'
-import type { OpenFilePathRekey, RekeyOpenFilesResult } from './open-file-path-rekey'
+import type {
+  EditorFilePlacement,
+  OpenFilePathRekey,
+  RekeyOpenFilesResult
+} from './open-file-path-rekey'
 import type {
   RestoredEditorOwnerMigration,
   RestoredEditorOwnerResult
@@ -186,6 +190,8 @@ export type EditorFilesSlice = {
     rekeys: readonly OpenFilePathRekey[]
     /** When set, dirty autosave-capable destinations get move-echo provenance + a synchronous autosave gate so the watcher can content-verify the echo. */
     moveOperationId?: string
+    /** Set by the window that renames; absent when this one follows another's rename. */
+    renamedInOtherWindows?: readonly EditorFilePlacement[]
   }) => RekeyOpenFilesResult
   setRestoredEditorOwnerMigrationPending: (fileId: string, pending: boolean) => boolean
   reparentRestoredEditorFileOwner: (args: RestoredEditorOwnerMigration) => RestoredEditorOwnerResult
@@ -196,7 +202,11 @@ export type EditorFilesSlice = {
     relativePath: string,
     language: string,
     staged: boolean,
-    options?: EditorOpenTargetOptions & { selection?: EditorTabSelection; oldPath?: string }
+    options?: EditorOpenTargetOptions & {
+      selection?: EditorTabSelection
+      oldPath?: string
+      stagedInSubmodule?: boolean
+    }
   ) => void
   openBranchDiff: (
     worktreeId: string,

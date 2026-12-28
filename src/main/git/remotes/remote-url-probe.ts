@@ -1,4 +1,4 @@
-import { getConnectionExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import { requireReachableGitRoute } from '../../providers/execution-host-provider-dispatch'
 import {
   readRemoteUrl,

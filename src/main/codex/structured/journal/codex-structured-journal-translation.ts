@@ -230,6 +230,7 @@ function createCodexTranslation(
         if (!failure.accepted) {
           return failure
         }
+        compactions.turnEnded(event.threadId, event.params)
         const admission = turnBoundaries.complete(event)
         if (admission.accepted && turnId) {
           genericFrames.forgetTurnFailure(event.threadId, turnId)

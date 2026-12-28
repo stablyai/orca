@@ -140,18 +140,21 @@ export function useMobileSessionMarkdownActions(
     [draftScope, leaveSession]
   )
 
-  const requestLeaveSession = useCallback(() => {
-    if (holdLeaveForDictation()) {
-      return
-    }
-    const dirtyDrafts = getDirtyMarkdownDrafts()
-    if (dirtyDrafts.length === 0) {
-      leaveSession()
-      return
-    }
-    Keyboard.dismiss()
-    scopeRef.current.documents.setLeaveDrafts(dirtyDrafts)
-  }, [getDirtyMarkdownDrafts, holdLeaveForDictation, leaveSession])
+  const requestLeaveSession = useCallback(
+    (pending?: DirtyMarkdownDraft[]) => {
+      if (holdLeaveForDictation()) {
+        return
+      }
+      const dirtyDrafts = pending ?? getDirtyMarkdownDrafts()
+      if (dirtyDrafts.length === 0) {
+        leaveSession()
+        return
+      }
+      Keyboard.dismiss()
+      scopeRef.current.documents.setLeaveDrafts(dirtyDrafts)
+    },
+    [getDirtyMarkdownDrafts, holdLeaveForDictation, leaveSession]
+  )
 
   useSessionLeaveGuard(dictationHoldsLeave ? holdLeaveForDictation : null)
 

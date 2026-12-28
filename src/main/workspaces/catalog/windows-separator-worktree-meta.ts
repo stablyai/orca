@@ -1,12 +1,12 @@
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import { isGitRepoKind } from '../../../shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 import {
   composeWorktreeId,
   FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
   splitWorktreeId
-} from '../../../shared/worktree/id'
+} from '#shared/worktree/id'
 import {
   hostWorktreeTargetForRepo,
   readAllWorktreeMetaForRepo,
@@ -16,11 +16,11 @@ import {
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { createSessionWorktreeLookup } from './session-worktree-ids-for-repo'
-import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { windowsDriveSeparatorKey } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 
 import {
   absentFields,

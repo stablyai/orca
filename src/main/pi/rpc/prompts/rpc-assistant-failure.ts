@@ -1,4 +1,4 @@
-import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
 import { piStoredCredentialProviders } from '../../pi-stored-credential-providers'
 import type { PiRpcMessage } from '../rpc-protocol'

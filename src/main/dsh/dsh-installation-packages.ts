@@ -2,9 +2,9 @@ import { realpath } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
-import { runCliFsReadsAsync } from '../../shared/shell/command-resolution/cli-fs-reads'
-import { findEveryCliCommand } from '../../shared/shell/command-resolution/every-cli-command-lookup'
-import { packagedCommandFile } from '../../shared/shell/command-resolution/packaged-command-file'
+import { runCliFsReadsAsync } from '#shared/shell/command-resolution/cli-fs-reads'
+import { findEveryCliCommand } from '#shared/shell/command-resolution/every-cli-command-lookup'
+import { packagedCommandFile } from '#shared/shell/command-resolution/packaged-command-file'
 import {
   detectLocalManagedAgentCliPresence,
   resolveSearchPath,

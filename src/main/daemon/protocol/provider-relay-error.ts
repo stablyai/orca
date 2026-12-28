@@ -1,4 +1,5 @@
 import { DaemonProtocolError } from './daemon-errors'
+import { readSentErrorCode } from './sent-error-code'
 
 // Released apps match these sentences, so a new daemon must keep sending them unchanged.
 const ERROR_MESSAGES = {
@@ -30,17 +31,6 @@ export function decodeProviderRelayError(
   message: string,
   sentCode: unknown
 ): ProviderRelayError | null {
-  const code = isProviderRelayErrorCode(sentCode) ? sentCode : codeFromMessage(message)
+  const code = readSentErrorCode(ERROR_MESSAGES, message, sentCode)
   return code ? new ProviderRelayError(code, message) : null
-}
-
-function isProviderRelayErrorCode(value: unknown): value is ProviderRelayErrorCode {
-  return typeof value === 'string' && Object.hasOwn(ERROR_MESSAGES, value)
-}
-
-/** Daemons outlive app updates, and those from before `relayErrorCode` send only the sentence. */
-function codeFromMessage(message: string): ProviderRelayErrorCode | undefined {
-  return Object.keys(ERROR_MESSAGES)
-    .filter(isProviderRelayErrorCode)
-    .find((code) => ERROR_MESSAGES[code] === message)
 }
