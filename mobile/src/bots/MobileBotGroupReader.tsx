@@ -140,12 +140,18 @@ export const MobileBotGroupReader = memo(function Reader({
     )
     return (
       row !== undefined &&
-      turn.operationIds.some(
-        (id) =>
+      turn.operationIds.some((id) => {
+        const { items: drawn, openerKeepsTurn } = groupTurnItems.readTurn(id)
+        // Once the turn ends, only its opener's post draws the answer.
+        if (openerKeepsTurn && latest?.turnState !== 'running') {
+          return false
+        }
+        return (
           id === botGroupWokenOperation(turn.sessionId, row.itemId) ||
           groupTurnItems.readOperation(id).prompt === row ||
-          groupTurnItems.readTurn(id).items.includes(row)
-      )
+          drawn.includes(row)
+        )
+      })
     )
   }, [groupTurnItems, items, submissions, turn])
   const look =
