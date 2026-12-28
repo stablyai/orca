@@ -1,4 +1,3 @@
-import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { relayOnlyEndpointRefusal } from '../pairing/runtime-relay-endpoint'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
@@ -156,7 +155,7 @@ export async function sendRemoteRuntimeRequestOnOneLink<TResult>(
   // reconnects between them may have reached a restarted host.
   let statusSocket: number | null = null
   if (call.validateStatus || call.requestSelection) {
-    const status = await link.request<Extract<RpcResultByMethod['status.get'], RuntimeStatus>>(
+    const status = await link.request<RuntimeStatus>(
       'status.get',
       undefined,
       call.timeoutMs,
