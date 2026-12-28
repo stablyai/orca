@@ -30,13 +30,17 @@ async function installStamp(
   status: AgentHookInstallStatus,
   scripts: readonly string[],
   settings: AgentLaunchProfileSettings,
-  claudeHome: () => string | null | undefined
+  claudeHome: () => string | null | undefined,
+  hermesProfile?: string | null
 ): Promise<string | null> {
   try {
     const paths =
       status.agent === 'hermes'
-        ? await hermesLaunchHookFiles(settings)
+        ? await hermesLaunchHookFiles(settings, hermesProfile)
         : [status.configPath, ...(status.additionalConfigPaths ?? []), ...scripts]
+    if (paths[0] !== status.configPath) {
+      return null
+    }
     if (status.agent === 'dsh') {
       paths.push(getDshManagedHooksPath())
     } else if (status.agent === 'muse') {
@@ -62,18 +66,20 @@ export function reuseTerminalHookInstall({
   shouldContinue,
   enqueue,
   claudeHome,
+  hermesProfile,
   install
 }: {
   agent: AgentHookTarget
   settings: AgentLaunchProfileSettings
   shouldContinue: () => boolean
   claudeHome: () => string | null | undefined
+  hermesProfile?: string | null
   enqueue: (run: () => Promise<Results>, changed: () => boolean) => Promise<Results>
   install: () => Promise<{ results: Results; profileReady: boolean }>
 }): Promise<Results> {
   const runs = pending.get(settings) ?? new Map<string, Promise<Results>>()
   pending.set(settings, runs)
-  return dedupeInFlightRun(runs, agent, () => {
+  function run() {
     let reused = false
     return enqueue(
       async () => {
@@ -83,7 +89,8 @@ export function reuseTerminalHookInstall({
           prior &&
           prior.until > Date.now() &&
           lastHookOutcome(agent) === prior.status &&
-          (await installStamp(prior.status, prior.scripts, settings, claudeHome)) === prior.stamp &&
+          (await installStamp(prior.status, prior.scripts, settings, claudeHome, hermesProfile)) ===
+            prior.stamp &&
           shouldContinue()
         ) {
           reused = true
@@ -94,7 +101,7 @@ export function reuseTerminalHookInstall({
         const { results, profileReady } = result
         const status = results[0]
         if (status?.state === 'installed' && profileReady && shouldContinue()) {
-          const stamp = await installStamp(status, scripts, settings, claudeHome)
+          const stamp = await installStamp(status, scripts, settings, claudeHome, hermesProfile)
           if (stamp) {
             installs.set(agent, { status, scripts, stamp, until: Date.now() + 30_000 })
             recent.set(settings, installs)
@@ -104,5 +111,7 @@ export function reuseTerminalHookInstall({
       },
       () => !reused
     )
-  })
+  }
+  // A concurrent Hermes terminal may select another profile, even with identical settings.
+  return agent === 'hermes' ? run() : dedupeInFlightRun(runs, agent, run)
 }

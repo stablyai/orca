@@ -7,7 +7,10 @@ import { connect } from 'node:net'
 import { basename, dirname, join, resolve } from 'node:path'
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import { SHARED_TOOL_PROCESS_BOT_FIELD } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
+import { durableWriteTempPath, writeFileDurableIfCurrent } from '../filesystem/durable-file-write'
+import { withHooksJsonPathLock } from '../agent-hooks/installation/configuration/hooks-json-write-async'
+import { getConfigEnablement } from './hermes-config-yaml'
+import { getConfigPath, getPluginDir, readConfigFile } from './hermes-home-filesystem'
 import { inSessionFileTurn } from './hermes-session-file-queue'
 import {
   getPluginInitSource,
@@ -211,7 +214,7 @@ export async function readManagedPluginInit(
   home: string,
   plugin: HermesPlugin
 ): Promise<string | null> {
-  const dir = join(home, 'plugins', plugin)
+  const dir = getPluginDir(home, plugin)
   const [manifest, init] = await Promise.all(
     ['plugin.yaml', '__init__.py'].map((name) =>
       readFile(join(dir, name), 'utf-8').catch(() => null)
@@ -224,28 +227,45 @@ export async function readManagedPluginInit(
 }
 
 async function pluginFilesCurrent(home: string, plugin: HermesPlugin): Promise<boolean> {
-  const init = await readManagedPluginInit(home, plugin)
-  if (!init) {
-    return false
+  const configPath = getConfigPath(home)
+  const enabled = async () => {
+    const config = await readConfigFile(configPath)
+    const state = config.ok && getConfigEnablement(config.config, plugin)
+    return state && state.enabled && !state.disabled
   }
-  if (!init.includes(hermesPluginGeneration(plugin))) {
-    const dir = join(home, 'plugins', plugin)
+  // Serialize file refresh with replacement and opt-out, keeping gateway IPC outside the lock.
+  return withHooksJsonPathLock(configPath, async () => {
+    const init = await readManagedPluginInit(home, plugin)
+    if (!init || !(await enabled())) {
+      return false
+    }
+    if (init.includes(hermesPluginGeneration(plugin))) {
+      return true
+    }
+    const dir = getPluginDir(home, plugin)
     for (const [name, contents] of [
       ['plugin.yaml', getPluginManifest(plugin)],
       ['__init__.py', getPluginInitSource(plugin)]
     ] as const) {
-      // Replaced whole, so a reload never loads a half-written plugin.
       const filePath = join(dir, name)
-      const existing = await stat(filePath).catch(() => null)
-      await writeFileDurable(
+      const before = await readFile(filePath, 'utf8').catch(() => null)
+      if (!before?.includes(HERMES_PLUGIN_MARKER)) {
+        return false
+      }
+      const saved = await writeFileDurableIfCurrent(
         durableWriteTempPath(filePath, 'hermes-plugin'),
         filePath,
         contents,
-        existing ? existing.mode & 0o777 : undefined
+        async () =>
+          (await enabled()) && (await readFile(filePath, 'utf8').catch(() => null)) === before,
+        (await stat(filePath)).mode & 0o777
       )
+      if (!saved) {
+        return false
+      }
     }
-  }
-  return true
+    return true
+  })
 }
 
 /** Hermes' own route: the profile's gateway, else the root gateway serving that profile. */

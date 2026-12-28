@@ -26,13 +26,24 @@ function scanShellTokenEnd(
   command: string,
   start: number,
   shell: AgentStartupShell,
-  stop: RegExp
+  stop: RegExp,
+  redirect = false
 ): number {
   let quote: "'" | '"' | null = null
   let i = start
   const esc = ESCAPE_CHAR[shell]
   while (i < command.length) {
     const ch = command[i]
+    // Spaces inside a substitution must never become apparent CLI arguments.
+    if (
+      redirect &&
+      quote !== "'" &&
+      ((ch === '(' && !quote) ||
+        (ch === '$' && ['(', '{', '['].includes(command[i + 1])) ||
+        (ch === '`' && shell !== 'powershell'))
+    ) {
+      return -1
+    }
     if (quote === null) {
       if (stop.test(ch)) {
         break
@@ -111,7 +122,7 @@ function redirectTargetEnd(
   while (command[start] === ' ' || command[start] === '\t') {
     start++
   }
-  const end = scanShellTokenEnd(command, start, shell, stop)
+  const end = scanShellTokenEnd(command, start, shell, stop, true)
   return end > start ? end : -1
 }
 

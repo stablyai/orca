@@ -3,7 +3,7 @@ import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '#shared/agent-accounts/claude/cl
 import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import {
   reconcileManagedAgentHooksForLaunch,
-  terminalHookAgent
+  terminalHookLaunch
 } from '../../../agent-hooks/installation/managed-agent-hook-launch-reconcile'
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
@@ -82,16 +82,17 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const sessionId = daemonHostSessionId(args)
   const isWsl =
     target.runtime === 'wsl' || shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
-  const agent =
+  const hookLaunch =
     args.isDaemonHostSpawn && !sessionId
       ? undefined
-      : terminalHookAgent(
+      : terminalHookLaunch(
           args.launchAgent,
           args.command,
           args.env,
           args.shellOverride,
           deps.getSettings
         )
+  const agent = hookLaunch?.agent
   const reattach = (agent || args.launchAgent === 'codex') && isPtyReattach(args)
   const attaching = reattach instanceof Promise ? await reattach : reattach
   let hookAgent = attaching ? undefined : agent
@@ -176,7 +177,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   args.mark?.('codex_home')
   if (hookAgent && !isWsl) {
     await Promise.all([
-      deps.getSettings && reconcileManagedAgentHooksForLaunch(deps.getSettings, hookAgent),
+      deps.getSettings &&
+        reconcileManagedAgentHooksForLaunch(deps.getSettings, hookAgent, hookLaunch?.hermesProfile),
       (hookAgent === 'claude' || hookAgent === 'claude-agent-teams') &&
         getClaudeAgentViewService().readyForLaunch({
           settings: deps.getSettings?.(),

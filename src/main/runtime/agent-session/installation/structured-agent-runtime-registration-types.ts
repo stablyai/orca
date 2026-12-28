@@ -138,11 +138,11 @@ export type StructuredAgentRuntimeMetadata = StructuredAgentCliConversations & {
   launchCheck?: StructuredAgentLaunchCheck
   /** How the host health snapshot finds this agent's chat program; absent answers unknown. */
   chatProgram?: StructuredAgentChatProgram
-  /** What keeps a new chat on `accountHome` from running Orca commands as itself, as a reason, or
-   *  null; absent when every chat's tools carry the chat's own identity. */
-  chatToolIdentityGap?: (
+  /** Prepare a worker's Chat identity and return any reason its tools cannot run as that chat. */
+  prepareChatToolIdentity?: (
     accountHome: AgentSessionAccountHome,
-    agentVersion: string | undefined
+    agentVersion: string | undefined,
+    canPrepare: () => boolean
   ) => Promise<string | null>
   /** The account a chat of this agent pins; see `StructuredAgentAccountHomeRequest`. */
   resolveAccountHome: (

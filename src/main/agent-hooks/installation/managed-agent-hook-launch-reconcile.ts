@@ -12,6 +12,7 @@ import {
   unwrapAgentCommandSlice
 } from '#shared/agent-launch/startup/agent-command-setup-prefix'
 import { unwrapCodexStartupImageCommand } from '#shared/agent-launch/startup/codex-startup-image-command'
+import { parseHermesProfileFlag } from '#shared/agent-launch/startup/hermes-profile'
 import {
   ORCA_HERMES_STARTUP_QUERY_ENV,
   unwrapHermesStartupQuery
@@ -150,13 +151,13 @@ function overrideInvocation(words: string[], override: string | undefined): stri
 }
 
 /** Only an agent pane requests hooks. A plain shell can run arbitrary commands, including CLI probes. */
-export function terminalHookAgent(
+export function terminalHookLaunch(
   planned: TuiAgent | undefined,
   command: string | undefined,
   env: NodeJS.ProcessEnv | undefined,
   shellPath?: string,
   getSettings?: () => LaunchHookSettings
-): TuiAgent | undefined {
+): { agent: TuiAgent; hermesProfile?: string | null } | undefined {
   const target = planned && normalizeAgentHookWriteTarget(planned)
   if (!target || !planned) {
     return undefined
@@ -223,12 +224,26 @@ export function terminalHookAgent(
   if (!isInteractiveHookCommand(target, words)) {
     return undefined
   }
-  return planned
+  if (planned === 'hermes') {
+    try {
+      return { agent: planned, hermesProfile: parseHermesProfileFlag(words.slice(1)) }
+    } catch {
+      return undefined
+    }
+  }
+  return { agent: planned }
+}
+
+export function terminalHookAgent(
+  ...args: Parameters<typeof terminalHookLaunch>
+): TuiAgent | undefined {
+  return terminalHookLaunch(...args)?.agent
 }
 
 async function installForTerminal(
   getSettings: () => LaunchHookSettings,
-  agent: AgentHookTarget
+  agent: AgentHookTarget,
+  hermesProfile?: string | null
 ): Promise<void> {
   try {
     if (agent === 'grok' || agent === 'kiro') {
@@ -241,6 +256,7 @@ async function installForTerminal(
     }
     await installManagedAgentHooks(settings, {
       agents: [agent],
+      hermesProfile,
       probeHelper: true,
       claudeProfile: agent === 'claude' ? getClaudeProfileRouter() : undefined,
       shouldHydrateShellPath: hasAppEnvironment() && getAppEnvironment().isPackaged(),
@@ -255,7 +271,8 @@ async function installForTerminal(
 
 export async function reconcileManagedAgentHooksForLaunch(
   getSettings: () => LaunchHookSettings,
-  launchAgent: TuiAgent
+  launchAgent: TuiAgent,
+  hermesProfile?: string | null
 ): Promise<void> {
   const agent = normalizeAgentHookWriteTarget(launchAgent)
   // Codex prepares the selected home separately. Plugins are scoped by the PTY environment.
@@ -267,7 +284,10 @@ export async function reconcileManagedAgentHooksForLaunch(
     return
   }
   // A slow CLI or profile check can finish after launch, still serialized with any later opt-out.
-  const ready = await withTimeoutResult(installForTerminal(getSettings, agent), 3_000)
+  const ready = await withTimeoutResult(
+    installForTerminal(getSettings, agent, hermesProfile),
+    3_000
+  )
   if (!ready.ok) {
     console.warn(
       `[agent-hooks] ${agent} hook setup is still running after 3s. This session may miss live status.`

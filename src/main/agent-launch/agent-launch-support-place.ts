@@ -23,13 +23,13 @@ export async function readStructuredCreateSupport(
   runtime: CreateSupportRuntime,
   place: AgentLaunchSupportPlace,
   agent: TuiAgent | undefined,
-  requireChatToolIdentity: boolean
+  prepareChatToolIdentity: boolean
 ): Promise<StructuredCreateSupport | null> {
   if (!agent || !REGISTERED_STRUCTURED_AGENTS.includes(agent)) {
     return { supported: false, reason: 'agent' }
   }
   // These launches have no chat tab to offer the install, so they keep the agent's own CLI.
-  const options = { requireInstalledChatProgram: true, requireChatToolIdentity }
+  const options = { requireInstalledChatProgram: true, prepareChatToolIdentity }
   try {
     return await runtime.getStructuredAgentSessionCreateSupport(
       'worktreeId' in place ? `id:${place.worktreeId}` : { repo: place.repoSelector },

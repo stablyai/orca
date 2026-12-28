@@ -24,6 +24,7 @@ const NON_TUI_SUBCOMMANDS: ReadonlySet<string> = new Set([
   'e',
   'review',
   'login',
+  'git-credential',
   'logout',
   'mcp',
   'mcp-server',

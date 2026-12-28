@@ -1,6 +1,7 @@
 import {
   reconcileManagedAgentHooksForLaunch,
-  terminalHookAgent
+  terminalHookAgent,
+  terminalHookLaunch
 } from './managed-agent-hook-launch-reconcile'
 import {
   chmodSync,
@@ -131,8 +132,12 @@ it('distinguishes a Codex wrapper separator from a prompt or an unrelated comman
   expect(parse('echo -- codex')).toBeUndefined()
   expect(parse('codex --version; echo ready')).toBeUndefined()
   expect(parse('codex --version|cat')).toBeUndefined()
+  expect(parse('codex git-credential')).toBeUndefined()
+  expect(parse('codex -- git-credential')).toBe('codex')
   expect(parse('codex 3>"agent log" 2>&1')).toBe('codex')
   expect(parse('codex 3>>log exec task')).toBeUndefined()
+  expect(parse('codex 3>$(printf log) exec task')).toBeUndefined()
+  expect(parse('codex 3>"$(printf log)"')).toBeUndefined()
   expect(parse('codex 2>log --version')).toBeUndefined()
   expect(parse('codex 3>log|cat')).toBeUndefined()
   expect(parse('codex >log')).toBeUndefined()
@@ -142,6 +147,12 @@ it('distinguishes a Codex wrapper separator from a prompt or an unrelated comman
 })
 
 it('recognizes a wrapped Hermes TUI without taking an unrelated shell for one', () => {
+  const launch = (command: string) => terminalHookLaunch('hermes', command, {})
+  expect(launch('hermes --model chat sessions list')).toBeUndefined()
+  expect(launch('hermes -p dev chat --oneshot -q test')).toBeUndefined()
+  expect(launch('hermes -z test')).toBeUndefined()
+  expect(launch('hermes chat --query "--profile=work" -p dev --tui')?.hermesProfile).toBe('dev')
+  expect(launch('hermes --resume sessions --tui')?.agent).toBe('hermes')
   for (const shell of ['posix', 'powershell'] as const) {
     const query = planHermesStartupQuery({
       baseCommand: 'hermes --tui',

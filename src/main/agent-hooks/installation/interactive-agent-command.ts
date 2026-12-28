@@ -3,6 +3,7 @@ import { AGENT_PROMPT_FLAGS } from '#shared/agent-launch/catalog/agent-prompt-fl
 import { OMP_LAUNCH_VALUE_OPTIONS } from '#shared/agent-launch/permissions/omp-launch-option-names'
 import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import { codexArgsStartTui } from '#shared/agent-launch/startup/codex-shared-server-command'
+import { hermesOptionTakesValue } from '#shared/agent-launch/startup/hermes-profile'
 import { isHeadlessOneShotAgentCommand } from '#shared/agent-status/process/agent-headless-command'
 import {
   agentArgOptionTokens,
@@ -57,7 +58,6 @@ const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
     'agents autofix-pr auth batch board channel daemon extensions hooks mcp memory review sandbox serve sessions update'.split(
       ' '
     ),
-  hermes: ['acp', 'gateway', 'model', 'profile', 'setup'],
   kimi: 'acp app doctor export fork import-sessions install-desktop login migrate provider rc remote session update upgrade vis web'.split(
     ' '
   )
@@ -65,13 +65,12 @@ const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
 
 const OPEN_CODE_VALUES = ['--log-level', '--server', '--model', '-m', '--session', '-s', '--agent']
 
-// Additional values that can precede a subcommand, such as hermes --profile work gateway.
+// Additional values that can precede a subcommand.
 const COMMAND_VALUE_OPTIONS: Partial<Record<TuiAgent, readonly string[]>> = {
   claude: ['--resume', '-r', '--worktree', '-w'],
   opencode: OPEN_CODE_VALUES,
   opencode2: OPEN_CODE_VALUES,
   omp: OMP_LAUNCH_VALUE_OPTIONS,
-  hermes: ['--profile', '-p', '--model', '-m', '--provider'],
   copilot: ['--model', '--agent', '--resume'],
   pi: ['--mode'],
   grok: [
@@ -169,6 +168,7 @@ const NON_INTERACTIVE_FLAGS: Partial<Record<TuiAgent, readonly string[]>> = {
     '--environment'
   ],
   openclaude: ['-v'],
+  hermes: ['-z', '--oneshot', '-Q', '--quiet', '--safe-mode', '--ignore-user-config'],
   opencode: ['-v', '--completions'],
   opencode2: ['-v', '--completions'],
   kiro: ['--no-interactive', '--list-sessions', '-l', '--sessions', '--delete-session', '-d'],
@@ -206,6 +206,24 @@ function qwenRunsQuery(args: readonly string[], hasTrailingPrompt: boolean): boo
   return hasTrailingPrompt
 }
 
+// Only bare Hermes and its chat subcommand open an interactive session.
+function hermesStartsChat(args: readonly string[]): boolean {
+  for (let index = 0; index < args.length; index++) {
+    if (!args[index].startsWith('-')) {
+      return args[index] === 'chat'
+    }
+    if (hermesOptionTakesValue(args, index)) {
+      if ((args[index] === '-p' || args[index] === '--profile') && !args[index + 1]) {
+        return false
+      }
+      index++
+    }
+  }
+  return (
+    args.includes('--tui') || !findOptionOccurrence(args, ['-q', '--query', '--query-file'], true)
+  )
+}
+
 export function isInteractiveHookCommand(agent: TuiAgent, invocation: readonly string[]): boolean {
   const words = [...invocation]
   maskOptionValues(agent, words)
@@ -230,7 +248,7 @@ export function isInteractiveHookCommand(agent: TuiAgent, invocation: readonly s
     return false
   }
   if (agent === 'hermes') {
-    return args.includes('--tui') || !findOptionOccurrence(args, ['-q', '--query'], true)
+    return hermesStartsChat(args)
   }
   if (agent === 'kiro') {
     return findOptionOccurrence(args, ['--output-format'], true)?.value !== 'stream-json'

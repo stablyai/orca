@@ -22,8 +22,21 @@ export function hermesProfileRoot(home: string): string {
   return match?.[1] || home
 }
 
-/** The profile `hermes <args>` runs, after Hermes' `scan_profile_flag` (without its value-flag
- *  skipping): the first `-p`/`--profile` before `--`, lowercased. Throws on a name Hermes refuses. */
+const VALUE_FLAGS = new Set(
+  '-p --profile -m --model --provider --reasoning -t --toolsets -r --resume -s --skills --usage-file --in --cpu-profile -q --query --query-file --image --base-url -z --oneshot'.split(
+    ' '
+  )
+)
+
+export function hermesOptionTakesValue(args: readonly string[], index: number): boolean {
+  const option = args[index]
+  return (
+    VALUE_FLAGS.has(option) ||
+    ((option === '-c' || option === '--continue') && !args[index + 1]?.startsWith('-'))
+  )
+}
+
+/** The first `-p`/`--profile` before `--`, skipping flag values as Hermes' `scan_profile_flag` does. */
 export function parseHermesProfileFlag(args: readonly string[]): string | null {
   for (let index = 0; index < args.length; index += 1) {
     const token = args[index]
@@ -38,6 +51,9 @@ export function parseHermesProfileFlag(args: readonly string[]): string | null {
           ? token.slice('--profile='.length)
           : undefined
     if (value === undefined) {
+      if (hermesOptionTakesValue(args, index)) {
+        index++
+      }
       continue
     }
     const profile = value.trim().toLowerCase()

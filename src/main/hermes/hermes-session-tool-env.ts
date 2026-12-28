@@ -9,7 +9,7 @@ import type {
   PublishSharedToolProcessSessionEnv,
   SharedToolProcessSessionEnvGap
 } from '../runtime/agent-session/environment/shared-tool-process-session-env'
-import { resolveHermesActiveProfileHome } from './hermes-default-home'
+import { hermesPluginHome } from './hermes-arguments-profile'
 import {
   ensureHermesGatewayPluginCurrent,
   readManagedPluginInit,
@@ -114,11 +114,9 @@ async function chatGateway(home: string, version: string | undefined) {
   }
   // A terminal may replace orca-chat while the gateway replies. Never hold the config lock over IPC.
   const state = await ensureHermesGatewayPluginCurrent(home, plugin)
-  if (state !== 'current') {
-    const replacement = await selected()
-    if (replacement && replacement !== plugin) {
-      return ensureHermesGatewayPluginCurrent(home, replacement)
-    }
+  const replacement = await selected()
+  if (replacement !== plugin) {
+    return replacement && ensureHermesGatewayPluginCurrent(home, replacement)
   }
   return state
 }
@@ -126,7 +124,7 @@ async function chatGateway(home: string, version: string | undefined) {
 /** The launch pins HERMES_HOME; a chat on the root follows its active profile, as Hermes does. */
 async function chatProfileHome(env: Readonly<Record<string, string>>): Promise<string | null> {
   const pinned = env.HERMES_HOME?.trim()
-  return pinned ? resolveHermesActiveProfileHome(pinned) : null
+  return pinned ? hermesPluginHome(pinned) : null
 }
 
 /** An unread version counts, as its launch does. */

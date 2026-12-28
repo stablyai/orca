@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { readTextFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 
 import { writePluginFileAtomically } from '../plugins/installation/plugin-atomic-file-write'
 import {
@@ -30,15 +31,24 @@ export function getPluginDir(home: string, plugin: HermesPlugin = HERMES_PLUGIN_
   return join(home, 'plugins', plugin)
 }
 
-// Only removal needs to look beyond the profile being launched.
+// The per-agent status and removal controls span all profiles.
 export async function listHermesProfileHomes(roots: readonly string[]): Promise<string[]> {
   const homes = new Set<string>()
   for (const root of roots) {
     homes.add(root)
     const profiles = join(root, 'profiles')
     try {
-      for (const name of await readdir(profiles)) {
-        homes.add(join(profiles, name))
+      for (const entry of await readdir(profiles, { withFileTypes: true })) {
+        if (entry.name.startsWith('.')) {
+          continue
+        }
+        const home = join(profiles, entry.name)
+        if (
+          entry.isDirectory() ||
+          (entry.isSymbolicLink() && (await stat(home).catch(() => null))?.isDirectory())
+        ) {
+          homes.add(home)
+        }
       }
     } catch {
       // Named profiles are optional.
@@ -115,11 +125,21 @@ export async function writePluginConfig(
         current.content === before ||
         !getConfigEnablement(current.config, install.plugin).enabled
       ) {
-        for (const [file, contents] of created) {
-          if ((await readOptionalFile(file)) === contents) {
-            await rm(file, { force: true })
-          }
-        }
+        await removeStagedPluginFiles(created)
+      }
+    }
+  }
+}
+
+async function removeStagedPluginFiles(created: ReadonlyMap<string, string>): Promise<void> {
+  for (const [file, contents] of created) {
+    try {
+      if ((await readTextFileWithWindowsRetryAsync(file)) === contents) {
+        await rm(file, { force: true })
+      }
+    } catch (error) {
+      if (!isFileMissing(error)) {
+        console.warn(`[hermes] could not remove staged file ${file}:`, error)
       }
     }
   }

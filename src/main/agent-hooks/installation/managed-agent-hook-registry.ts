@@ -33,6 +33,8 @@ import { openClaudeHookService } from '../../openclaude/hook-service'
 import { zcodeHookService } from '../../zcode/hook-service'
 
 export type ManagedAgentHookInstallOptions = {
+  /** A resume command can name a profile different from the saved Arguments. */
+  hermesProfile?: string | null
   userInitiated?: boolean
   cliVersion?: string
   /** Re-checked by installers that await before writing, so a mid-install disable wins. */
@@ -66,7 +68,9 @@ export type ManagedAgentHookAsyncRemover = readonly [
 ]
 export type ManagedAgentHookStatusReader = readonly [
   HookInstallAgent,
-  () => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
+  (
+    settings?: AgentLaunchProfileSettings
+  ) => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
 ]
 
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
@@ -173,7 +177,7 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
   ['grok', () => grokHookService.getStatus()],
   ['command-code', () => commandCodeHookService.getStatus()],
   ['copilot', () => copilotHookService.getStatus()],
-  ['hermes', () => hermesHookService.getStatus()],
+  ['hermes', (settings) => hermesHookService.getStatus(settings)],
   ['devin', () => devinHookService.getStatus()],
   ['kimi', () => kimiHookService.getStatus()],
   ['muse', () => museHookService.getStatus()],

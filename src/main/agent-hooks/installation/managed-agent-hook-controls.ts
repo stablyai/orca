@@ -53,6 +53,7 @@ type TargetOptions = {
 
 type InstallOptions = {
   agents: readonly AgentHookTarget[]
+  hermesProfile?: string | null
   shouldHydrateShellPath?: boolean
   onInstallError?: (agent: AgentHookTarget, error: unknown) => void
   shouldContinue?: (agent: AgentHookWriteTarget) => boolean
@@ -152,6 +153,7 @@ export function installManagedAgentHooks(
   return reuseTerminalHookInstall({
     agent,
     settings,
+    hermesProfile: options.hermesProfile,
     shouldContinue: () =>
       isAgentStatusHooksEnabledForAgent(settings, agent) &&
       options.shouldContinue?.(agent) !== false,
@@ -236,6 +238,7 @@ async function installHooks(
     }
     results.push(
       await runInstaller(entry, options.onInstallError, {
+        hermesProfile: options.hermesProfile,
         ...(cliVersion ? { cliVersion } : {}),
         ...(shouldContinue ? { shouldContinue: () => shouldContinue(agent) } : {}),
         ...(settings ? { launchSettings: settings } : {})
@@ -290,7 +293,8 @@ export async function removeManagedAgentHooksAsync(
 }
 
 export async function getManagedAgentHookStatuses(
-  agents?: readonly string[]
+  agents?: readonly string[],
+  settings?: NonNullable<ManagedHookSettings>
 ): Promise<AgentHookInstallStatus[]> {
   const readers = agents
     ? MANAGED_AGENT_HOOK_STATUS_READERS.filter(([agent]) => agents.includes(agent))
@@ -298,7 +302,7 @@ export async function getManagedAgentHookStatuses(
   return await Promise.all(
     readers.map(async ([agent, getStatus]) => {
       try {
-        return await getStatus()
+        return await getStatus(settings)
       } catch (error) {
         return errorStatus(agent, error)
       }
@@ -327,7 +331,7 @@ async function applyHooks(
   const launchSettings = settings ?? undefined
   if (!enabled && !waiting && !automaticOff) {
     return (await keepSharedEntries())
-      ? await getManagedAgentHookStatuses()
+      ? await getManagedAgentHookStatuses(undefined, launchSettings)
       : await removeHooks({ agents: options.agents, launchSettings })
   }
   const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)

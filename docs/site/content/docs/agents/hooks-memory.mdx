@@ -27,7 +27,7 @@ If you chose Chat during onboarding, Orca waits for you to open an agent termina
 
 The first time a local agent reports live status, its notification lets you turn off tracking for that agent. In **Settings → Agents → Agent status hooks**, you can change individual agents or turn tracking off for all of them. Turning it back on allows setup the next time you open the corresponding agent terminal. You can also use `orca agent hooks status|on|off --json` to check or change the global setting.
 
-On Windows, individual switches and notifications apply to native terminals. WSL sets up each agent in its own distribution when you open that agent's terminal. The global switch also controls the WSL relay.
+On Windows, individual switches and notifications apply to native terminals. WSL sets up each agent in its own distribution when you open that agent's terminal, including a terminal queued behind workspace setup. Choosing Chat during onboarding only delays native setup. Turning off the global switch yourself also stops the WSL relay.
 
 Orca keeps existing hooks across restarts. For Codex it updates the selected account's hook files only when they change to avoid repeated approval prompts.
 

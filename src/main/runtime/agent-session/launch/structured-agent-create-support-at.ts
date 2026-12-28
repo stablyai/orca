@@ -1,3 +1,5 @@
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
@@ -6,13 +8,13 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import type { resolveHostStructuredAgentCreateSupport } from './structured-agent-launch-support'
 import { structuredAgentRuntimeMetadata } from '../installation/structured-agent-runtime-metadata'
 
-/** Whether a new chat of `agent` can start at `location`, in the folder `workspacePath` names.
- *  `requireChatToolIdentity` is for a chat that must run Orca commands as itself. */
+/** Whether a new chat of `agent` can start at `location`, in the folder `workspacePath` names. */
 export async function structuredAgentCreateSupportAt(
   input: Parameters<typeof resolveHostStructuredAgentCreateSupport>[0] & {
     location: AgentSessionExecutionLocation
     agent: StructuredAgentId
-    requireChatToolIdentity?: boolean
+    /** Only a worker start can prepare its Chat identity before choosing Chat or terminal. */
+    prepareChatToolIdentity?: boolean
     /** The account a new chat would launch on, read without side effects. */
     accountHome: () => Promise<AgentSessionAccountHome>
   }
@@ -33,10 +35,16 @@ export async function structuredAgentCreateSupportAt(
       return { supported: false, reason: 'chat-program' }
     }
   }
-  if (support.supported && input.requireChatToolIdentity) {
-    const identityGap = structuredAgentRuntimeMetadata(input.agent)?.chatToolIdentityGap
-    const gap = identityGap ? await identityGap(await input.accountHome(), installedVersion) : null
-    if (gap !== null) {
+  if (support.supported && input.prepareChatToolIdentity) {
+    const prepare = structuredAgentRuntimeMetadata(input.agent)?.prepareChatToolIdentity
+    const gap = await prepare?.(
+      await input.accountHome(),
+      installedVersion,
+      () =>
+        isTuiAgent(input.agent) &&
+        isAgentStatusHooksEnabledForAgent(input.runtime.requireStore().getSettings(), input.agent)
+    )
+    if (gap != null) {
       return { supported: false, chatToolIdentityGap: gap }
     }
   }
@@ -46,5 +54,5 @@ export async function structuredAgentCreateSupportAt(
 /** What a caller says about its launch, beside where and which agent. */
 export type StructuredAgentCreateSupportOptions = Pick<
   Parameters<typeof structuredAgentCreateSupportAt>[0],
-  'requireInstalledChatProgram' | 'requireChatToolIdentity' | 'resumesConversation'
+  'requireInstalledChatProgram' | 'prepareChatToolIdentity' | 'resumesConversation'
 >

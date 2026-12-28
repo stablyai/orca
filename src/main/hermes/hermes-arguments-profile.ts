@@ -1,8 +1,14 @@
 // The profile a Hermes agent's Arguments select (`-p`/`--profile`), which its terminal runs, so
 // Orca's chats and its plugin follow it too.
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parseHermesProfileFlag } from '#shared/agent-launch/startup/hermes-profile'
+import {
+  HERMES_PROFILE_NAME,
+  hermesProfileRoot,
+  parseHermesProfileFlag
+} from '#shared/agent-launch/startup/hermes-profile'
 import { hermesProfileIsLive } from '#shared/hermes/hermes-active-profile-home'
+import { isFileMissing } from '#shared/errors/errno-code'
 import {
   resolveTuiAgentLaunchEnv,
   type AgentLaunchProfileSettings
@@ -40,15 +46,9 @@ export async function liveHermesProfileHome(root: string, profile: string): Prom
     return home
   }
   warnHermesProfileOnce(
-    `[hermes] Hermes profile '${profile}' in Hermes' Arguments does not exist. Create it with: hermes profile create ${profile}`
+    `[hermes] Hermes profile '${profile}' does not exist. Create it with: hermes profile create ${profile}`
   )
   return null
-}
-
-/** The named profile these settings' Hermes Arguments run, if any. */
-function hermesSettingsNamedProfile(settings: AgentLaunchProfileSettings): string | null {
-  const profile = hermesArgumentsProfile(() => structuredAgentConfiguredArgs('hermes', settings))
-  return profile === 'default' ? null : profile
 }
 
 /** The HERMES_HOME these settings' own launch env pins, which a chat's account binding reads first. */
@@ -65,11 +65,36 @@ export function hermesSettingsHome(
   return resolveAbsoluteDirOverride(hermesLaunchEnvHome(settings), processHome)
 }
 
-/** The named profile home under `root` these settings' Hermes Arguments run, if any. */
-export async function hermesSettingsProfileHome(
-  root: string,
-  settings: AgentLaunchProfileSettings
+/** A terminal's explicit -p wins over the pinned home and its sticky profile. */
+export function hermesTerminalHome(
+  home: string,
+  settings: AgentLaunchProfileSettings,
+  profile = parseHermesProfileFlag(structuredAgentConfiguredArgs('hermes', settings))
 ): Promise<string | null> {
-  const profile = hermesSettingsNamedProfile(settings)
-  return profile ? liveHermesProfileHome(root, profile) : null
+  return hermesPluginHome(home, profile)
+}
+
+/** A stale active_profile stops Hermes startup. Never provision the root as a fallback. */
+export async function hermesPluginHome(
+  home: string,
+  profile: string | null = null
+): Promise<string | null> {
+  const root = hermesProfileRoot(home)
+  if (profile === null) {
+    if (home !== root) {
+      return home
+    }
+    try {
+      profile = (await readFile(join(home, 'active_profile'), 'utf8')).trim().toLowerCase()
+    } catch (error) {
+      return isFileMissing(error) ? home : null
+    }
+    if (!profile) {
+      return home
+    }
+  }
+  if (!HERMES_PROFILE_NAME.test(profile)) {
+    return null
+  }
+  return profile === 'default' ? root : liveHermesProfileHome(root, profile)
 }
