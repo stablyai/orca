@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer, connect, type Server } from 'node:net'
 import { PassThrough, Writable } from 'node:stream'
+import { Client } from 'ssh2'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   BrowserNetworkTunnelStreamFrameDecoder,
@@ -19,6 +20,7 @@ import type { BrowserNetworkRelayChild } from './browser-network-relay-launch'
 import { attachBrowserNetworkRelayTunnel } from './browser-network-relay-tunnel'
 import { SshConnection } from '../../../ssh/connection/ssh-connection'
 import { resolveSshBrowserNetworkExecutionRoute } from './ssh-browser-network-execution-route'
+import * as browserEgress from './ssh-browser-egress-probe'
 
 let sink: Server | undefined
 
@@ -212,10 +214,9 @@ esac
     } finally {
       await direct.close()
     }
-    writeFileSync(
-      `${sshPath}.refused`,
-      'channel 0: open failed: administratively prohibited: refused'
-    )
+    // An ssh2 probe and its relay commands share the authenticated client.
+    const client = vi.spyOn(connection, 'getClient').mockReturnValue(new Client())
+    const refusal = vi.spyOn(browserEgress, 'probeSsh2BrowserEgress').mockResolvedValue('refused')
     const relay = await resolveRoute()
     try {
       expect(await receive(relay, address.port)).toBe('through relay')
@@ -229,6 +230,8 @@ esac
       expect(blocked.forwardingBlocked).toBe(true)
     } finally {
       await blocked.close()
+      refusal.mockRestore()
+      client.mockRestore()
     }
     // A failed probe can be a closed port or a failed login. Neither grants
     // permission to move destination decisions out of the SSH forward.
@@ -329,8 +332,8 @@ esac
         await route.close()
       }
     }
-    // The mux message alone cannot identify a forwarding policy. An independent
-    // non-interactive channel can supply the same verdict as ssh2.
+    // A second login's policy cannot interpret a generic mux response.
+    launchHostRelay.mockClear()
     vi.spyOn(connection, 'getSystemSshBuildArgsOptions').mockReturnValue({
       ...login,
       loginSocket: join(dir, 'fixture-master')
@@ -339,22 +342,28 @@ esac
       `${sshPath}.refused`,
       'Stdio forwarding request failed: Session open refused by peer'
     )
-    for (const [policy, expected] of [
-      ['channel 0: open failed: connect failed: refused', 'private channel'],
-      ['Permission denied (publickey).', 'private channel'],
-      ['channel 0: open failed: administratively prohibited: refused', 'through relay']
-    ] as const) {
-      writeFileSync(`${sshPath}.policy`, policy)
-      const route = await resolveRoute(false)
-      try {
-        expect(await receive(route, address.port)).toBe(expected)
-      } finally {
-        await route.close()
-      }
+    writeFileSync(
+      `${sshPath}.policy`,
+      'channel 0: open failed: administratively prohibited: refused'
+    )
+    writeFileSync(`${sshPath}.log`, '')
+    const shared = await resolveRoute(false)
+    try {
+      expect(launchHostRelay).not.toHaveBeenCalled()
+      expect(readFileSync(`${sshPath}.log`, 'utf8')).not.toContain('-S none')
+      expect(await receive(shared, address.port)).toBe('private channel')
+    } finally {
+      await shared.close()
     }
-    expect(launchHostRelay).toHaveBeenLastCalledWith(connection, expect.any(AbortSignal), {
-      nonInteractive: true
-    })
+    // A standalone -W login cannot vouch for a later exec login either.
+    vi.spyOn(connection, 'getSystemSshBuildArgsOptions').mockReturnValue(login)
+    const standalone = await resolveRoute(false)
+    try {
+      expect(launchHostRelay).not.toHaveBeenCalled()
+      expect(standalone.forwardingBlocked).toBe(true)
+    } finally {
+      await standalone.close()
+    }
     await connection.disconnect()
   }
 )

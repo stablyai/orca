@@ -41,7 +41,7 @@ export async function probeSsh2BrowserEgress(
  * channel policy refusal matches the ssh2 route's relay condition. */
 export async function probeStdioBrowserEgress(
   open: (target: typeof EGRESS_PROBE_TARGET) => Promise<SystemSshCommandChannel>
-): Promise<TcpForwardingVerdict | 'login-required' | 'mux-refusal'> {
+): Promise<TcpForwardingVerdict | 'login-required'> {
   const channel = await open(EGRESS_PROBE_TARGET)
   try {
     await waitForChannelClose(channel, 'Browser SSH forward', EGRESS_PROBE_TIMEOUT_MS)
@@ -56,7 +56,7 @@ export async function probeStdioBrowserEgress(
     // A mux client receives the same answer for a policy refusal and a
     // closed probe port. Keep destination enforcement on the SSH channel.
     if (/stdio forwarding request failed: session open refused by peer/i.test(error.message)) {
-      return 'mux-refusal'
+      return 'unverifiable'
     }
     if (
       !(error instanceof SystemSshCommandExitError) ||

@@ -134,7 +134,7 @@ export function buildSshArgsForSocket(
       const capture = 'if test "$1" = HOSTNAME; then echo "$2" > "$3" || :; fi'
       args.push(
         '-o',
-        `KnownHostsCommand=/bin/sh -c '${capture}' orca %I %f ${quoteSshConfigPath(options.probeObservation.file)}`
+        `KnownHostsCommand=/bin/sh -c '${capture}' orca %I %f ${quoteResolvedTokenPath(options.probeObservation.file)}`
       )
     }
   }
@@ -193,7 +193,7 @@ function appendHostKeyPolicyArgs(
     const files = [...(sessionFile ? [sessionFile] : []), ...(enrollment?.secondaryFiles ?? [])]
     args.push(
       '-o',
-      `UserKnownHostsFile=${files.map(quoteSshConfigPath).join(' ') || 'none'}`,
+      `UserKnownHostsFile=${files.map(quoteResolvedTokenPath).join(' ') || 'none'}`,
       '-o',
       'UpdateHostKeys=no'
     )
@@ -230,6 +230,12 @@ function restrictKnownHostsCommand(command: string): string {
     )
   }
   return `KnownHostsCommand=${quoteSshConfigPath(process.execPath)} -e '${REVOCATIONS_ONLY}' -- ${command}`
+}
+
+// UserKnownHostsFile and KnownHostsCommand arguments expand tokens even
+// inside quotes. GlobalKnownHostsFile consumes the literal path instead.
+function quoteResolvedTokenPath(path: string): string {
+  return quoteSshConfigPath(path.replaceAll('%', '%%'))
 }
 
 function quoteSshConfigPath(path: string): string {

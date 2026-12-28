@@ -61,6 +61,16 @@ function checkForwardLogin(attempt: ForwardAttempt): Promise<boolean> {
   return attempt.authenticated
 }
 
+function forwardAttemptFailure(stderr: string): ForwardChannelOpenFailure | null {
+  if (
+    isAuthError(new Error(stderr)) ||
+    /host key verification failed|connection closed before login/i.test(stderr)
+  ) {
+    return 'login-failed'
+  }
+  return lastChannelOpenFailure(stderr)
+}
+
 /** A preflight -G cannot constrain a later -L. Keep the requested listener
  * under Orca's ownership and recheck each new channel, even on a live master. */
 async function startReroutedForward(
@@ -80,7 +90,7 @@ async function startReroutedForward(
     await waitForChannelClose(probe, 'System SSH port forward', SSH_CREDENTIAL_TIMEOUT_MS)
   }
   login.sessionSignal?.throwIfAborted()
-  let latest: ForwardAttempt = { failure: null }
+  let latest: ForwardAttempt | undefined
   const destination = { host: options.remoteHost, port: options.remotePort }
   const isCurrent = (live: SshConnection) =>
     !login.sessionSignal?.aborted &&
@@ -92,6 +102,7 @@ async function startReroutedForward(
         throw new Error('SSH connection is no longer current')
       }
       const attempt: ForwardAttempt = { failure: null }
+      const readinessProbe = owner === 'managed' && !latest
       latest = attempt
       const loginFailed = (): void => {
         // A slow socket check cannot retire a successor's listener.
@@ -100,9 +111,19 @@ async function startReroutedForward(
           retire('The SSH forward could not establish a login. Reconnect to the host.')
         }
       }
-      // A rejected trust refresh happens before a login is attempted. Close
-      // just this socket and recheck the source on the next connection.
-      const channel = await openSystemSshForwardChannel(target, destination, login, signal)
+      // The service may remain quiet after sshd opens the probe stream.
+      // Observe only the startup channel, then restore normal logging.
+      const onConfirmed = (): void => {
+        attempt.authenticated = Promise.resolve(true)
+      }
+      // A rejected trust refresh closes only this socket, before login.
+      const channel = await openSystemSshForwardChannel(
+        target,
+        destination,
+        login,
+        signal,
+        readinessProbe ? { onConfirmed } : undefined
+      )
       if (!isCurrent(conn) || signal.aborted) {
         channel.close()
         throw new Error('SSH connection is no longer current')
@@ -111,11 +132,7 @@ async function startReroutedForward(
       let stderr = ''
       channel.stderr.on('data', (chunk: Buffer) => {
         stderr = (stderr + chunk.toString()).slice(-4096)
-        attempt.failure =
-          lastChannelOpenFailure(stderr) ??
-          (isAuthError(new Error(stderr)) || /host key verification failed/i.test(stderr)
-            ? 'login-failed'
-            : null)
+        attempt.failure = forwardAttemptFailure(stderr)
       })
       channel.once('close', (code: number | null) => {
         if (channel._closeRequested || signal.aborted || !isCurrent(conn)) {
@@ -126,11 +143,15 @@ async function startReroutedForward(
           return
         }
         if (code === 0 || channel.readableDidRead || /channel \d+: open failed:/i.test(stderr)) {
-          attempt.authenticated = Promise.resolve(true)
+          onConfirmed()
           return
         }
-        // A generic mux refusal or a child exiting without output says
-        // nothing about the health of other streams on this login.
+        // A standalone child has no shared login to retire. Startup still
+        // needs independent evidence, and each new socket rechecks trust.
+        if (!attempt.master) {
+          return
+        }
+        // A generic mux refusal says nothing about the other streams.
         void checkForwardLogin(attempt).then((alive) => {
           if (!alive) {
             loginFailed()
@@ -148,11 +169,14 @@ async function startReroutedForward(
   return {
     ...forward,
     logsInPerChannel: true,
-    lastChannelOpenFailure: () => latest.failure,
+    lastChannelOpenFailure: () => latest?.failure ?? null,
     hasAuthenticatedLogin: async () => {
       const attempt = latest
       return (
-        (await checkForwardLogin(attempt)) && latest === attempt && forward.isLive?.(conn) === true
+        !!attempt &&
+        (await checkForwardLogin(attempt)) &&
+        latest === attempt &&
+        forward.isLive?.(conn) === true
       )
     }
   }

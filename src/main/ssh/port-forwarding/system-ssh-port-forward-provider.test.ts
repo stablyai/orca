@@ -27,6 +27,12 @@ case " $* " in
     echo 'ORCA-SYSTEM-SSH-OK' ;;
   *" -W localhost:8000 "*)
     if [ -f "$0.early" ]; then exit 1; fi
+    if [ -f "$0.quiet" ]; then
+      case " $* " in
+        *" LogLevel=DEBUG2 "*) cat "$0.quiet" >&2 ;;
+      esac
+      exec cat >/dev/null
+    fi
     if [ -f "$0.failure" ]; then cat "$0.failure" >&2; exit 255; fi
     echo 'requested destination' ;;
   *" -O check "*)
@@ -206,7 +212,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
   it.each([
     ['dev@jump: Permission denied (publickey).', 'login-failed'],
     ['Connection closed before login completed.', 'login-failed'],
-    ['', 'login-failed'],
+    ['', 'unverifiable'],
     ['channel 0: open failed: administratively prohibited: open failed', 'refused'],
     ['channel 0: open failed: connect failed: Connection refused', 'allowed']
   ])(
@@ -307,17 +313,89 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
     }
   )
 
-  function managedWithoutBridge() {
+  function managedWithoutBridge(listenTimeoutMs?: number) {
     const provider = new SystemSshPortForwardProvider()
     return new OrcadManagedTunnelTransportProvider({
       forwards: [provider],
       askingForward: provider,
       stdio: { canHandle: () => false, start: vi.fn() },
       probe: async () => 'unverifiable',
-      checkForward: checkForwardChannel,
+      checkForward: (forward, options) =>
+        checkForwardChannel(forward, { ...options, listenTimeoutMs }),
       reserveLocalPort: async () => {}
     })
   }
+
+  it.each([true, false])(
+    'requires confirmation of the exact standalone stream for a quiet managed destination (matching id %s)',
+    async (matching) => {
+      const conn = connection()
+      vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+        sshPath,
+        hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust: async () => undefined }
+      })
+      writeFileSync(
+        `${sshPath}.quiet`,
+        [
+          'debug1: channel 2: new stdio-forward [stdio-forward]',
+          `debug2: channel ${matching ? 2 : 3}: open confirm rwindow 64 rmax 64`,
+          ''
+        ].join('\n')
+      )
+      const started = managedWithoutBridge(750).start(conn, request)
+      if (!matching) {
+        await expect(started).rejects.toThrow('no route')
+        return
+      }
+      const forward = await started
+      try {
+        expect(forward.isLive?.(conn)).toBe(true)
+        rmSync(`${sshPath}.quiet`)
+        await expect(checkForwardChannel(forward)).resolves.toBe('allowed')
+        expect(readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n').at(-1)).not.toContain(
+          'LogLevel=DEBUG2'
+        )
+      } finally {
+        await forward.close()
+      }
+    }
+  )
+
+  it.each(['fixed', 'managed'])(
+    'preserves the %s listener after an ambiguous standalone exit and rechecks trust on retry',
+    async (kind) => {
+      const conn = connection()
+      let changed = false
+      const refreshTrust = vi.fn(async () => (changed ? { files: [], changed } : undefined))
+      vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+        sshPath,
+        loginSocket: kind === 'managed' ? join(folder, 'private') : undefined,
+        hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust }
+      })
+      const provider =
+        kind === 'fixed' ? new SharedLoginPortForwardProvider() : managedWithoutBridge()
+      const onUnexpectedClose = vi.fn()
+      const forward = await provider.start(conn, { ...request, onUnexpectedClose })
+      try {
+        // A managed binding already passed its readiness check. New trust
+        // forbids using the old socket, as on a platform without multiplexing.
+        changed = kind === 'managed'
+        const previousChecks = refreshTrust.mock.calls.length
+        writeFileSync(`${sshPath}.early`, '')
+        await expect(checkForwardChannel(forward)).resolves.toBe('unverifiable')
+        expect(forward.isLive?.(conn)).toBe(true)
+        expect(onUnexpectedClose).not.toHaveBeenCalled()
+        rmSync(`${sshPath}.early`)
+        await expect(checkForwardChannel(forward)).resolves.toBe('allowed')
+        expect(refreshTrust).toHaveBeenCalledTimes(previousChecks + 2)
+        expect(masterRequests()).toEqual([])
+        const calls = readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n')
+        expect(calls.slice(-2).every((args) => args.includes('-S none'))).toBe(true)
+      } finally {
+        await forward.close()
+      }
+    }
+  )
 
   it('hands off an authenticated managed listener after an ambiguous mux response without a bridge', async () => {
     const conn = connection()

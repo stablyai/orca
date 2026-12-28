@@ -7,7 +7,30 @@ import { closeTestStores, createSqliteTestStore } from '../../persistence/persis
 import { parseSshGOutput } from '../config/ssh-g-config-resolution'
 import { resolveEffectiveSshEndpoint } from '../connection/ssh-connect-config'
 import { SshConnectionStore } from '../targets/ssh-connection-store'
-import { buildSshArgs } from './system-ssh-args'
+import { buildSshArgs, buildSshArgsForSocket } from './system-ssh-args'
+
+it('quotes literal percent signs only in token-expanding trust paths', () => {
+  const args = buildSshArgsForSocket(
+    { id: 'test', label: 'test', host: 'fixture', port: 22, username: 'dev' },
+    {
+      hostKeyPolicy: {
+        strict: false,
+        ask: true,
+        knownHostsKey: 'fixture',
+        refreshTrust: async () => undefined,
+        sessionFile: '/tmp/literal%q/known hosts',
+        globalFiles: ['/tmp/global%q/known hosts']
+      },
+      probeObservation: { file: '/tmp/literal%q/probe' }
+    },
+    null
+  )
+  expect(args).toContain('UserKnownHostsFile="/tmp/literal%%q/known hosts"')
+  expect(args).toContain('GlobalKnownHostsFile="/tmp/global%q/known hosts"')
+  expect(args.find((arg) => arg.startsWith('KnownHostsCommand='))).toContain(
+    'orca %I %f "/tmp/literal%%q/probe"'
+  )
+})
 
 it('keeps alias routing until the user edits the host or port', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-args-'))

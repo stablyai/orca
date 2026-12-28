@@ -171,7 +171,7 @@ export async function resolveSshBrowserNetworkExecutionRoute(
       throw new Error('browser_tunnel_execution_host_unavailable')
     }
     if (connection.getSystemSshBuildArgsOptions().hostKeyPolicy) {
-      return await createPrivateSshExecutionRoute(base, launchHostRelay, allowPrompts)
+      return await createPrivateSshExecutionRoute(base, allowPrompts)
     }
     return createSystemSshExecutionRoute(
       base,
@@ -218,7 +218,6 @@ function createSsh2ExecutionRoute(
  * boundary: no loopback SOCKS listener and no unauthenticated second login. */
 async function createPrivateSshExecutionRoute(
   base: SshBrowserNetworkRouteBase,
-  launchHostRelay: LaunchHostRelay,
   allowPrompts: boolean
 ): Promise<BrowserNetworkExecutionRoute> {
   let login = silentSystemSshForwardBuildArgsOptions(base.connection)
@@ -227,7 +226,6 @@ async function createPrivateSshExecutionRoute(
     isSshBrowserNetworkRouteBaseCurrent(base) &&
     base.connection.getSystemSshBuildArgsOptions().hostKeyPolicy === login.hostKeyPolicy
   const open = async (
-    options: typeof login,
     destination: BrowserNetworkTunnelOpen,
     signal: AbortSignal,
     timeoutMs?: number,
@@ -239,9 +237,9 @@ async function createPrivateSshExecutionRoute(
     const channel = await openSystemSshForwardChannel(
       target,
       destination,
-      wait ? { ...options, env: { ...options.env, ...wait.env } } : options,
+      wait ? { ...login, env: { ...login.env, ...wait.env } } : login,
       signal,
-      timeoutMs
+      timeoutMs ? { timeoutMs } : undefined
     )
     if (!isCurrent() || signal.aborted) {
       channel.close()
@@ -250,36 +248,19 @@ async function createPrivateSshExecutionRoute(
     return channel
   }
   const signal = base.invalidation.signal
-  const probe = async () => {
-    const verdict = await probeStdioBrowserEgress((destination) => open(login, destination, signal))
-    if (verdict !== 'mux-refusal' || !login.loginSocket || login.disableControlMaster) {
-      return verdict
+  // A private -W process and a later exec can authenticate separately,
+  // even with the same options. Its verdict can report a blocked forward,
+  // but cannot authorize a command relay on another login.
+  const verdict = await probeStdioBrowserEgress((destination) => open(destination, signal)).catch(
+    (error: unknown) => {
+      base.releaseInvalidation()
+      base.invalidation.abort()
+      throw error
     }
-    // A mux client cannot distinguish a closed port from a policy refusal.
-    // Ask once without the socket or prompts. Only a definite policy answer
-    // can move traffic off the original, authenticated SSH forwarding path.
-    const independent = { ...login, loginSocket: undefined, disableControlMaster: true }
-    const direct = await probeStdioBrowserEgress((destination) =>
-      open(independent, destination, signal)
-    )
-    return direct === 'refused' ? direct : verdict
-  }
-  const verdict = await probe().catch((error: unknown) => {
-    base.releaseInvalidation()
-    base.invalidation.abort()
-    throw error
-  })
+  )
   if (!isCurrent()) {
     base.releaseInvalidation()
     throw new Error('browser_tunnel_execution_host_stale')
-  }
-  // Match the ssh2 route. Only an explicit forwarding policy refusal allows
-  // switching to a relay that makes destination decisions outside sshd.
-  if (verdict === 'refused') {
-    const relay = await createSshHostRelayRoute(base, launchHostRelay)
-    if (relay) {
-      return relay
-    }
   }
   // A silent probe can succeed on a master that expires before the next
   // channel. Only the local owner may authorize a later login.
@@ -300,7 +281,6 @@ async function createPrivateSshExecutionRoute(
     base,
     (destination, operation, wait) =>
       open(
-        login,
         destination,
         AbortSignal.any([signal, operation]),
         wait ? interactiveTimeout : BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS,
