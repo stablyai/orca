@@ -1,0 +1,15 @@
+# The window's memory after heavy output: v1.4.324 against main. Written before any run of this part.
+WHY      In the DESKTOP rounds of lab/mem (12 runners) the window's renderer held a median of about 260 MB 6.5 min after 3 x seq 1 1000000 on main df685fdae38, and about 172 MB on v1.4.324. All of it private.
+BUILDS   r324 = the published app. m27 = the published adhoc of df685fdae38. now, now2 = main 64251819ec0 twice (identical-build control). pre51 / post51 = parent of #86051 (467e42b6568) and #86051 itself (3e2a08ec327).
+         now, pre51 and post51 are built from source and put into the m27 package (out/main, out/preload, out/renderer); native parts stay those of m27. The Node daemon in all.
+RUNNERS  4 on x64 and 4 on arm64, all builds on each runner, order rotated by runner. At most 8 jobs.
+SESSION  5 terminals, the first four idle; 60 s idle; 3 x seq 1 1000000 in the fifth; readings 10 s, 60 s and 390 s after it, for r324, m27, now and now2 also 1200 s after it. Then a forced full garbage collection (LIVE = what is really in use).
+         Then the other four terminals each print 6000 coloured lines of 100 characters and a forced collection again: (new - old) / 4 is the size of one full terminal. Then quit, start, 60 s, forced collection: what the window holds after a restart.
+READ     smaps of the renderer (own = Anonymous) and Runtime.getHeapUsage (used, total, backing stores), which starts no collection.
+RELEASED A session has released when the renderer holds 195 MB or less (in the rounds before: released 189 or less, not released 207 or more).
+RULES    1 REAL    the higher level is confirmed for a build if it released at 390 s in at most 3 of 8 runners and r324 in at least 7 of 8.
+         2 LASTING if the same still holds at 1200 s. If main has then released in at least 7 of 8, it is LATER, not lasting.
+         3 KEPT    main keeps more only if LIVE is more than 5 MB higher than r324 in at least 7 of 8 runners; otherwise the difference is garbage that was not collected.
+         4 CAUSE   #86051 is the cause if pre51 meets the r324 side of rule 1 and post51 the main side. If pre51 already fails, the search goes between 3876b1899dc and 467e42b6568; if post51 still releases, between post51 and m27.
+         5 CONTROL now and now2 must be on the same side in rule 1 and within 5 MB (median of the pairs) on LIVE, else nothing is concluded for `now`.
+         Lost sessions are reported and not replaced unless the script was at fault.

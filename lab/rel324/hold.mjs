@@ -1,0 +1,29 @@
+/* oxlint-disable eslint/curly, eslint/no-unused-vars, eslint/max-lines -- throwaway lab script, never merged */
+/* lab/hold/METHOD.md: one session of one build. */
+import fs from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import * as d from './drive.mjs'
+const { step, run, sleep } = d, F = { fatal: true }, LONG = process.env.LONG === '1', q = (ms) => sleep(process.env.TRIAL ? ms / 10 : ms)
+const cdp = async (f) => { const c = await d.app.page.context().newCDPSession(d.app.page); try { return await f(c) } finally { await c.detach().catch(() => {}) } }
+const heap = () => cdp(async (c) => Object.fromEntries(Object.entries(await c.send('Runtime.getHeapUsage')).map(([k, v]) => [k, Math.round(v / 104857.6) / 10])))
+const collect = () => cdp(async (c) => { for (let i = 0; i < 3; i++) { await c.send('HeapProfiler.collectGarbage'); await sleep(1500) } })
+const read = async (label, n) => {
+  const r = spawnSync('python3', ['-I', `${d.HERE}/../mem/smaps.py`, 'orca'], { encoding: 'utf8', maxBuffer: 1 << 28 }); fs.writeFileSync(`${d.OUT}/smaps-${label}.json`, r.stdout)
+  const own = (re) => Math.round(JSON.parse(r.stdout).procs.filter((p) => re.test(p.cmd)).reduce((s, p) => s + ['own', 'program', 'files'].reduce((a, g) => a + p[g].Anonymous, 0), 0) / 1024)
+  n[label] = { renderer: own(/--type=renderer/), main: own(/--remote-debugging-port/), ...(await heap()) }; d.log(label, n[label])
+}
+d.profile(); d.policy('node')
+await step('five terminals', async (n) => { await d.start(); await d.openProject(); await d.term().waitFor({ timeout: 30000 }); await sleep(2500); await d.clear(); while ((await d.tabs().count()) < 5) await d.newTerminal(); await run('true') }, F)
+await step('memory', async (n) => {
+  await q(60000); await read('idle', n)
+  n.out = []; for (let i = 0; i < 3; i++) { const t = Date.now(); await run('seq 1 1000000', 60000); n.out.push(Date.now() - t) }
+  await q(10000); await read('work10', n); await q(50000); await read('work60', n); await q(330000); await read('work390', n); if (LONG) { await q(810000); await read('work1200', n) }
+  await collect(); await read('live', n)
+}, F)
+await step('size of a full terminal', async (n) => {
+  for (let i = 0; i < 4; i++) { await d.pick(i); await run(`for i in $(seq 6000); do printf '\\033[3%dm%06d %093d\\033[0m\\n' $((i%7+1)) $i $i; done`, 60000) }
+  await sleep(3000); await collect(); await read('full', n)
+  n.lines = await d.app.page.evaluate(() => document.querySelectorAll('.xterm').length)
+})
+await step('after a restart', async (n) => { await d.quit(); await d.start(); await d.openProject(); await d.term().waitFor({ timeout: 30000 }); await d.clear(); await q(60000); await read('again60', n); await collect(); await read('again', n) })
+await d.quit().catch(() => {})
