@@ -1,20 +1,20 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
-import { getEffectiveKeybindingsForAction } from '../../../../shared/keybindings/effective'
-import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { getEffectiveKeybindingsForAction } from '#shared/keybindings/effective'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../shared/worktree/types'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Bot } from '../../../../shared/bot-types'
+} from '#shared/workspace/identity/workspace-scope'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Bot } from '#shared/bot-types'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { resolveActiveWorkspaceDeleteIntent } from './active-workspace-delete-target'
 import {

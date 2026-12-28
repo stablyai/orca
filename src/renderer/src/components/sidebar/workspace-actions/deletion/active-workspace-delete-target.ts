@@ -14,8 +14,8 @@ import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import type { AppState } from '@/store/types'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
-import { isHome, type BotHomeOwner } from '../../../../shared/bots/workspaces/bot-homes'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { isHome, type BotHomeOwner } from '#shared/bots/workspaces/bot-homes'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 export function resolveActiveWorkspaceDeleteIntent(
   state: AppState,
