@@ -375,6 +375,7 @@ export class MuseHookService {
     }
     const { configHomes, incomplete } = readManagedMuseAccountConfigHomes()
     let managedProfileFailed = incomplete
+    let firstManagedError: AgentHookInstallStatus | null = null
     for (const configHome of configHomes) {
       try {
         const profileError = this.removeFromConfigPath(
@@ -383,6 +384,7 @@ export class MuseHookService {
         )
         if (profileError) {
           managedProfileFailed = true
+          firstManagedError ??= profileError
           console.warn(
             '[muse] Failed to remove managed hooks for Muse account:',
             profileError.configPath,
@@ -391,6 +393,13 @@ export class MuseHookService {
         }
       } catch (error) {
         managedProfileFailed = true
+        firstManagedError ??= {
+          agent: 'muse',
+          state: 'error',
+          configPath: getMuseConfigPath(configHome),
+          managedHooksPresent: true,
+          detail: errorMessage(error)
+        }
         console.warn('[muse] Failed to remove managed hooks for Muse account:', error)
       }
     }
@@ -400,11 +409,20 @@ export class MuseHookService {
     if (defaultError) {
       return defaultError
     }
-    if (!managedProfileFailed) {
-      try {
-        unlinkSync(managedHooksPath)
-      } catch {}
+    if (managedProfileFailed) {
+      return (
+        firstManagedError ?? {
+          agent: 'muse',
+          state: 'error',
+          configPath: getMuseConfigPath(),
+          managedHooksPresent: true,
+          detail: 'Could not remove Orca managed hooks from all Muse accounts'
+        }
+      )
     }
+    try {
+      unlinkSync(managedHooksPath)
+    } catch {}
     return this.getStatus()
   }
 }

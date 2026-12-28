@@ -44,7 +44,7 @@ import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './ope
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 
 function ensureMuseManagedHooksForPty(
-  baseEnv: Readonly<Record<string, string>>,
+  museConfigHome: string | undefined,
   opts: Pick<
     BuildPtyHostEnvOptions & PtyHookSelection,
     'isWsl' | 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'allowLocalHook'
@@ -52,8 +52,7 @@ function ensureMuseManagedHooksForPty(
 ): void {
   if (
     opts.isWsl ||
-    baseEnv.ORCA_DATA_ACCOUNT_PROVIDER !== 'muse' ||
-    !baseEnv.ORCA_DATA_ACCOUNT_CONFIG_HOME ||
+    !museConfigHome ||
     !opts.agentStatusHooksEnabled ||
     !isTuiAgentEnabled('muse', opts.disabledTuiAgents) ||
     opts.allowLocalHook?.('muse') === false
@@ -61,7 +60,7 @@ function ensureMuseManagedHooksForPty(
     return
   }
   try {
-    ensureMuseManagedHooksForConfigHome(baseEnv.ORCA_DATA_ACCOUNT_CONFIG_HOME)
+    ensureMuseManagedHooksForConfigHome(museConfigHome)
   } catch (error) {
     console.warn('[muse] Failed to install managed hooks for Muse account:', error)
   }
@@ -79,8 +78,11 @@ export function buildPtyHostEnv(
   const { allowLocalHook, disabledTuiAgents } = opts
   const openCode = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath, allowLocalHook)
   const command = resolveSetupAgentSequenceLaunchCommand(baseEnv, opts.launchCommand)
-  applyManagedDataAccountEnvironment(baseEnv, { ...opts, launchCommand: command })
-  ensureMuseManagedHooksForPty(baseEnv, opts)
+  const { museConfigHome } = applyManagedDataAccountEnvironment(baseEnv, {
+    ...opts,
+    launchCommand: command
+  })
+  ensureMuseManagedHooksForPty(museConfigHome, opts)
   const claudeAllowed = allowLocalHook?.('claude') !== false || opts.awaitingHookDecision
   const viewOptions = claudeAllowed ? opts : { ...opts, agentStatusHooksEnabled: false }
   claude.applyClaudeAgentViewEnv(baseEnv, viewOptions)
