@@ -37,7 +37,7 @@ export function askingAgentOf(context: AgentContext): OwnerMessageAuthor | null 
       askerHost: null
     }
   }
-  const terminal = runtime.verifyOrchestrationCompatibilityCaller(
+  const terminal = runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(
     context.orchestrationCompatibilityEvidence,
     { currentRuntimeLaunchSufficient: true }
   )

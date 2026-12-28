@@ -52,7 +52,7 @@ export const OWNER_MESSAGE_METHODS = [
       if (replies && kind !== 'question') {
         throw new InvalidArgumentError('Only a question takes --option.')
       }
-      const settings = context.runtime.requireStore().getSettings()
+      const settings = context.runtime.parts.host.requireStore().getSettings()
       if (settings.experimentalAppRail !== true || settings.experimentalActivityCenter !== true) {
         throw new OrchestrationError(
           'activity_off',
@@ -73,14 +73,16 @@ export const OWNER_MESSAGE_METHODS = [
           { effectsApplied: false }
         )
       }
-      const message = context.runtime.getOrchestrationDb().ownerMessages.add(author, {
-        kind,
-        title,
-        // A body file written on Windows reads the same as any other.
-        body: (body ?? '').replace(/\r\n?/g, '\n'),
-        replies,
-        ...authorAgentOf(context.runtime, author)
-      })
+      const message = context.runtime.parts.orchestration
+        .getOrchestrationDb()
+        .ownerMessages.add(author, {
+          kind,
+          title,
+          // A body file written on Windows reads the same as any other.
+          body: (body ?? '').replace(/\r\n?/g, '\n'),
+          replies,
+          ...authorAgentOf(context.runtime, author)
+        })
       changed(context)
       return { message }
     }
@@ -95,7 +97,7 @@ export const OWNER_MESSAGE_METHODS = [
       if (replies && kind !== 'question') {
         throw new InvalidArgumentError('Only a question takes --option.')
       }
-      const message = context.runtime
+      const message = context.runtime.parts.orchestration
         .getOrchestrationDb()
         .ownerMessages.update(kind, id, author, { title, body, replies })
       changed(context)
@@ -109,7 +111,7 @@ export const OWNER_MESSAGE_METHODS = [
     params: OwnerMessagesList,
     handler: async ({ kind, all, callerProcessId }, context) => {
       const author = await authorOf(context, callerProcessId)
-      const db = context.runtime.getOrchestrationDb()
+      const db = context.runtime.parts.orchestration.getOrchestrationDb()
       const messages = db.ownerMessages.listOf(author, kind, all === true)
       const answered = messages.filter((message) => message.answerText !== null)
       if (answered.length > 0) {
@@ -125,7 +127,7 @@ export const OWNER_MESSAGE_METHODS = [
     params: OwnerMessagesRemove,
     handler: async ({ kind, id, note, callerProcessId }, context) => {
       const author = await authorOf(context, callerProcessId)
-      const message = context.runtime
+      const message = context.runtime.parts.orchestration
         .getOrchestrationDb()
         .ownerMessages.removeOwn(kind, id, author, note)
       changed(context)
@@ -141,7 +143,10 @@ export const OWNER_MESSAGE_METHODS = [
     handler: (_params, context) => {
       ownerOnly(context, OWNER_ONLY)
       // Never creates the database: a host no agent wrote on has nothing to list.
-      const messages = context.runtime.getExistingOrchestrationDb()?.ownerMessages.listOpen() ?? []
+      const messages =
+        context.runtime.parts.orchestration
+          .getExistingOrchestrationDb()
+          ?.ownerMessages.listOpen() ?? []
       return { messages: atCurrentPanes(messages) }
     }
   }),
@@ -152,7 +157,7 @@ export const OWNER_MESSAGE_METHODS = [
     params: OwnerMessagesOwnerClear,
     handler: ({ id, revision }, context) => {
       ownerOnly(context, OWNER_ONLY)
-      const db = context.runtime.getExistingOrchestrationDb()
+      const db = context.runtime.parts.orchestration.getExistingOrchestrationDb()
       const message = db?.ownerMessages.get(id)
       // Setting aside a question the owner read in an older wording would skip the new one.
       if (
@@ -176,7 +181,7 @@ export const OWNER_MESSAGE_METHODS = [
     params: OwnerMessagesOwnerArchive,
     handler: async (args, context) => {
       ownerOnly(context, OWNER_ONLY)
-      const db = context.runtime.getExistingOrchestrationDb()
+      const db = context.runtime.parts.orchestration.getExistingOrchestrationDb()
       if (!db) {
         return { messages: [], truncated: false }
       }
@@ -196,7 +201,7 @@ export const OWNER_MESSAGE_METHODS = [
     params: OwnerMessagesOwnerArchiveBody,
     handler: async (args, context) => {
       ownerOnly(context, OWNER_ONLY)
-      const db = context.runtime.getExistingOrchestrationDb()
+      const db = context.runtime.parts.orchestration.getExistingOrchestrationDb()
       const body = db
         ? await orchestrationReader().read(db, 'ownerMessageArchiveBody', args, context.signal)
         : null
@@ -210,7 +215,7 @@ export const OWNER_MESSAGE_METHODS = [
     params: null,
     handler: async (_params, context) => {
       ownerOnly(context, OWNER_ONLY)
-      const db = context.runtime.getExistingOrchestrationDb()
+      const db = context.runtime.parts.orchestration.getExistingOrchestrationDb()
       const sources = db
         ? await orchestrationReader().read(db, 'ownerMessageArchiveSources', {}, context.signal)
         : []
@@ -224,7 +229,7 @@ export const OWNER_MESSAGE_METHODS = [
     params: OwnerMessagesOwnerDeleteArchived,
     handler: (which, context) => {
       ownerOnly(context, OWNER_ONLY)
-      const result = context.runtime
+      const result = context.runtime.parts.orchestration
         .getExistingOrchestrationDb()
         ?.ownerMessages.deleteArchived(which) ?? { deleted: 0, kept: [] }
       if (result.deleted > 0) {

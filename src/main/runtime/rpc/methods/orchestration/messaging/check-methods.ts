@@ -54,7 +54,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
     presentReply: (result, params, context) =>
       revealOwnAnswers(
         context,
-        context.runtime.getOrchestrationDb(),
+        context.runtime.parts.orchestration.getOrchestrationDb(),
         result,
         params.callerProcessId
       ),

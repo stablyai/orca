@@ -30,8 +30,11 @@ function chatIsReachable(runtime: OrcaRuntimeService, sessionId: string): boolea
     return false
   }
   return (
-    structuredSessionMailReach(store, found.record, runtime.getOrchestrationDb()).kind ===
-    'reachable'
+    structuredSessionMailReach(
+      store,
+      found.record,
+      runtime.parts.orchestration.getOrchestrationDb()
+    ).kind === 'reachable'
   )
 }
 
@@ -71,7 +74,7 @@ function askerUnavailable(question: OwnerMessage): OrchestrationError {
 
 function askerHandle(runtime: OrcaRuntimeService, question: OwnerMessage): string {
   const handle = askerHandleOf(runtime, {
-    ...runtime.getOrchestrationDb().ownerMessages.askerOf(question.id),
+    ...runtime.parts.orchestration.getOrchestrationDb().ownerMessages.askerOf(question.id),
     paneKey: question.paneKey,
     orcaSessionId: question.orcaSessionId
   })
@@ -87,7 +90,7 @@ export async function confirmProcessAsker(
   runtime: OrcaRuntimeService,
   question: OwnerMessage
 ): Promise<void> {
-  const { processIncarnation, launchTokenHash } = runtime
+  const { processIncarnation, launchTokenHash } = runtime.parts.orchestration
     .getOrchestrationDb()
     .ownerMessages.askerOf(question.id)
   if (
@@ -121,7 +124,7 @@ export function answerQuestionAndMailAsker(
   text: string,
   revision: number
 ): { question: OwnerMessage; first: boolean } {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   // Ahead of the recipient: an owner who read an old wording needs that said, whoever could hear it.
   if (existing.state === 'open' && existing.revision !== revision) {
     throw questionChanged(existing)
@@ -149,7 +152,7 @@ export function answerQuestionAndMailAsker(
     return result
   })
   if (answered.first && mailbox) {
-    runtime.notifyMessageArrived(mailbox.to, 'status')
+    runtime.parts.mail.notifyMessageArrived(mailbox.to, 'status')
   }
   return answered
 }

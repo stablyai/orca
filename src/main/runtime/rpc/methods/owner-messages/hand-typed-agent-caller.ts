@@ -116,7 +116,7 @@ function agentRunsUnder(
 
 /** The local terminal a handle names; null for any other. */
 function localTerminal(runtime: OrcaRuntimeService, terminalHandle: string) {
-  const authority = runtime.getOrchestrationDispatchAuthority(terminalHandle)
+  const authority = runtime.parts.orchestration.getOrchestrationDispatchAuthority(terminalHandle)
   if (
     !authority?.ptyId ||
     !authority.processIncarnation ||
@@ -166,7 +166,7 @@ export async function handTypedAgentPane(
     return null
   }
   // The terminal may have been replaced while its processes were read.
-  const current = runtime.getOrchestrationDispatchAuthority(terminalHandle)
+  const current = runtime.parts.orchestration.getOrchestrationDispatchAuthority(terminalHandle)
   return agentMark &&
     current?.processIncarnation === terminal.processIncarnation &&
     current.paneKey === terminal.paneKey
