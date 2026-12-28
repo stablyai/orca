@@ -143,7 +143,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
       // A refused check deleted nothing; recovery must not delete the folder anyway.
       if (
         error instanceof CheckoutIdentityRefusal ||
-        error instanceof CompanionChangesRefusal ||
+        (args.keepCompanionChanges && error instanceof CompanionChangesRefusal) ||
         native
       ) {
         throw error

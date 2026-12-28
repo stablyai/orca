@@ -95,12 +95,6 @@ export async function assertCompanionMembersCleanForRemoval(args: {
     try {
       await assertCompanionSubmodulesSafe(member, args)
     } catch (error) {
-      // An unchecked repository's refusal says to force; a phone's delete already did.
-      if (args.force && args.checkForcedChanges && error instanceof WorktreeStatusRefusal) {
-        console.warn(`[worktrees] could not check companion ${member.displayName}`, error)
-        unreadableMembers.push(member.displayName)
-        continue
-      }
       if (
         error instanceof WorktreeStatusRefusal ||
         (error instanceof Error && error.message === SUBMODULE_REMOVAL_REFUSAL)
@@ -129,18 +123,14 @@ export async function assertCompanionMembersCleanForRemoval(args: {
       unreadableMembers.push(member.displayName)
     }
   }
-  // Only a phone's delete gets here forced, and the phone has no other force to offer.
-  const wayOut = args.force
-    ? 'delete the workspace on the computer with `orca worktree rm --force`'
-    : 'force-remove the workspace'
   if (dirtyMembers.length > 0) {
     throw new CompanionChangesRefusal(
-      `Companion repositories have uncommitted changes: ${dirtyMembers.join(', ')}. Commit or stash changes, or ${wayOut}.`
+      `Companion repositories have uncommitted changes: ${dirtyMembers.join(', ')}. Commit or stash changes, or force-remove the workspace.`
     )
   }
   if (unreadableMembers.length > 0) {
     throw new CompanionChangesRefusal(
-      `Could not verify git status for companion repositories: ${unreadableMembers.join(', ')}. Check repository health or ${wayOut}.`
+      `Could not verify git status for companion repositories: ${unreadableMembers.join(', ')}. Check repository health or force-remove the workspace.`
     )
   }
 }

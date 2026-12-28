@@ -27,7 +27,7 @@ import {
   assertCompanionMembersCleanForRemoval,
   assertCompanionSubmodulesSafe
 } from './companion-removal-preflight'
-import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
+import { runTaskFolderGit } from './task-folder-git'
 import {
   assertPathContainedWithoutIntermediateSymlinks,
   assertRealTaskFolderRoot,
@@ -213,8 +213,12 @@ export async function cleanupCompanionMembersForWorktree(args: {
           }))
           await assertCompanionSubmodulesSafe(member, args)
           // Terminals wrote until teardown ended, and Git's --force would delete that work.
-          if (args.keepCompanionChanges && (await isTaskFolderGitDirty(member.checkoutPath))) {
-            throw new Error('uncommitted changes')
+          if (args.keepCompanionChanges) {
+            await assertCompanionMembersCleanForRemoval({
+              ...args,
+              members: [member],
+              checkForcedChanges: true
+            })
           }
           await removeCompanionCheckout(member, checkedOutBranch, args)
         } else if (!args.force) {
