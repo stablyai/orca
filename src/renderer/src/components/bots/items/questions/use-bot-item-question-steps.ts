@@ -40,6 +40,7 @@ import {
 } from '../comments/bot-item-comment-draft'
 import { botItemHeldAnswersScope, useBotItemHeldAnswers } from './bot-item-held-answers'
 import { useBotItemReopenedLine } from './bot-item-other-drafts'
+import { orderedOpenQuestionLines, useBotItemSelectedLine } from './bot-item-quick-reply-nav'
 import type {
   BotItemQuestionSteps,
   BotItemQuickReplyActions,
@@ -103,13 +104,17 @@ export function useBotItemQuestionSteps(
     lines,
     picks
   )
+  const lineNav = useBotItemSelectedLine(boxScope, askId, lines, picks, skipped)
+  const [selected, selectLine, clearSelected] = lineNav
   const eligible = (index: number): boolean =>
     lines.includes(index) && !skipped.includes(index) && (!picks[index] || index === reopened)
   // The line the box's draft answers, taken when its first words arrived (typed, pasted, dictated or
   // restored alike: the box's draft store says). A one-question ask's line goes once its answer is
   // on its way.
   const open = waiting
-    ? lines.filter(eligible).map((index) => botItemAskLine(askId, shape, index))
+    ? orderedOpenQuestionLines(lines, eligible, reopened ?? selected).map((index) =>
+        botItemAskLine(askId, shape, index)
+      )
     : oneLine && !pending.some((entry) => !entry.failed && entry.intent?.askId === oneLine.eventId)
       ? [oneLine]
       : []
@@ -178,22 +183,30 @@ export function useBotItemQuestionSteps(
       if (!over && index === reopened) {
         setReopenedAt(null)
       }
+      if (!over && words) {
+        clearSelected(index)
+      }
       if (!words && held[index]) {
         hold(stored(index, null))
       }
       return over
     }
   )
-  const reopen = useLatestHandler((index: number) => {
-    setReopenedAt({ askId, index })
-    // A draft keeps the line it started on; an empty box names the reopened line, "Replying to" shown.
+  const bindEmptyBox = (index: number): void => {
     if (boxEmpty) {
       target.bind(`${askId}:${index}`)
       target.show()
     }
+  }
+  const reopen = useLatestHandler((index: number) => {
+    selectLine(null)
+    setReopenedAt({ askId, index })
+    // A draft keeps the line it started on; an empty box names the reopened line, "Replying to" shown.
+    bindEmptyBox(index)
   })
   const bind = useLatestHandler((index: number) => {
     setReopenedAt(null)
+    selectLine(index)
     setSkipped(index, false)
     target.bind(`${askId}:${index}`)
     if (held[index]) {
@@ -202,8 +215,15 @@ export function useBotItemQuestionSteps(
   })
   // A draft on the line skipped keeps its words and answers no line.
   const skip = (index: number, on: boolean): void => {
-    if (on && !boxEmpty && target.line?.id === `${askId}:${index}`) {
-      target.none()
+    if (on) {
+      if (!boxEmpty && target.line?.id === `${askId}:${index}`) {
+        target.none()
+      }
+      clearSelected(index)
+    } else {
+      setReopenedAt(null)
+      selectLine(index)
+      bindEmptyBox(index)
     }
     setSkipped(index, on)
   }
@@ -228,6 +248,7 @@ export function useBotItemQuestionSteps(
           }
           hold(stored(apply.index, posting[apply.index] ?? null))
         }
+        selectLine(null)
         const skipped = lines.filter((index) => !posting[index])
         post(comment, skipped.length ? skipped : undefined)
         return 'sent'
@@ -252,6 +273,7 @@ export function useBotItemQuestionSteps(
         if (!result || 'heldAskId' in result) {
           target.release()
           settle(line)
+          clearSelected(line)
         }
         return result
       }
@@ -300,6 +322,7 @@ export function useBotItemQuestionSteps(
         bind,
         reopened,
         reopen,
+        selected,
         skipped,
         skip: canSkip ? skip : undefined,
         send: sendPicks,

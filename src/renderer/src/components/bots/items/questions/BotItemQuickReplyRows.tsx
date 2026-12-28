@@ -218,6 +218,7 @@ export function BotItemQuickReplyRows({
         // No replies: the comment box is the answer field, as it takes files too.
         <button
           type="button"
+          data-bot-item-choice=""
           className={cn(
             QUICK_REPLY_ROW,
             'text-muted-foreground outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50'

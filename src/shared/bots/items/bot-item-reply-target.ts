@@ -128,6 +128,15 @@ function parseKept(text: string): Kept | null {
   return null
 }
 
+/** The line id explicitly bound by the owner in `scope`, if any. */
+export function readBotItemExplicitReplyTargetId(
+  store: BotItemReplyTargetStore,
+  scope: string
+): string | null {
+  const bound = parseKept(store.read(botItemReplyTargetKey(scope)))?.bound
+  return typeof bound === 'object' && bound !== null && bound.explicit ? bound.id : null
+}
+
 type Asked = {
   open: readonly BotItemWaitingLine[]
   /** Lines a draft started on keeps naming, though the box can't name them anew (picked ones). */
