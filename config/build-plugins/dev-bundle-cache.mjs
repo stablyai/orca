@@ -18,8 +18,16 @@ const INPUTS = [
   'node_modules/.modules.yaml'
 ]
 
+function checkDirectory(directory, since) {
+  const info = fs.lstatSync(directory)
+  if (!info.isDirectory() || info.ctimeMs >= since) {
+    throw new Error('Cannot verify directory')
+  }
+}
+
 // pnpm may leave the old target readable after relinking an import.
 function packages(directory, key, since) {
+  checkDirectory(directory, since)
   for (const item of fs.readdirSync(directory, { withFileTypes: true })) {
     if (item.name.startsWith('.')) {
       continue
@@ -28,6 +36,9 @@ function packages(directory, key, since) {
     if (item.name.startsWith('@')) {
       packages(dir, key, since)
     } else if (item.isDirectory() || item.isSymbolicLink()) {
+      if (fs.lstatSync(dir).ctimeMs >= since) {
+        throw new Error('Package changed during build')
+      }
       key.update(
         JSON.stringify([dir, fs.realpathSync.native(dir), content(`${dir}/package.json`, since)])
       )
@@ -36,10 +47,7 @@ function packages(directory, key, since) {
 }
 
 function visit(directory, consume, since, sourceKey) {
-  const info = fs.lstatSync(directory)
-  if (!info.isDirectory() || info.ctimeMs >= since) {
-    throw new Error('Cannot verify directory')
-  }
+  checkDirectory(directory, since)
   for (const item of fs.readdirSync(directory, { withFileTypes: true })) {
     const file = `${directory}/${item.name}`
     if (sourceKey && item.name === 'node_modules') {
@@ -115,18 +123,33 @@ function sources(since) {
 }
 
 function dependencies(files, since) {
-  return fingerprint(
-    files.map((file) => {
-      if (
-        !path.isAbsolute(file) ||
-        !file.includes('/node_modules/') ||
-        file.split('/').includes('..')
-      ) {
-        throw new Error('Unknown dependency')
+  const directories = new Set()
+  const entries = files.map((file) => {
+    const root = file.indexOf('/node_modules/')
+    if (!path.isAbsolute(file) || root === -1 || file.split('/').includes('..')) {
+      throw new Error('Unknown dependency')
+    }
+    let dir = path.posix.dirname(file)
+    while (dir.length > root && !directories.has(dir)) {
+      directories.add(dir)
+      dir = path.posix.dirname(dir)
+    }
+    return [file, content(file, since)]
+  })
+  // A bundled import can resolve through a nested node_modules or a sibling in pnpm's store.
+  const key = createHash('sha256').update(fingerprint(entries))
+  for (const dir of directories) {
+    if (dir.endsWith('/node_modules')) {
+      packages(dir, key, since)
+    } else {
+      checkDirectory(dir, since)
+      const nested = `${dir}/node_modules`
+      if (!directories.has(nested) && fs.lstatSync(nested, { throwIfNoEntry: false })) {
+        packages(nested, key, since)
       }
-      return [file, content(file, since)]
-    })
-  )
+    }
+  }
+  return key.digest('hex')
 }
 
 function outputs(since) {
@@ -151,6 +174,7 @@ export function planDevBuild(root, args, env) {
     args.length ||
     process.cwd() !== root ||
     env.ORCA_BACKGROUND_LAUNCH !== '1' ||
+    env.ORCA_DEV_BUNDLE_REUSE !== '1' ||
     env.CI ||
     env.ORCA_BUILD_IDENTITY ||
     env.ORCA_ELECTRON_VITE_CLI ||
@@ -162,7 +186,7 @@ export function planDevBuild(root, args, env) {
   const since = Date.now() - TIMESTAMP_SLACK_MS
   const flags = fingerprint(
     Object.entries(env).filter(([key]) =>
-      /^(ORCA_|VITE_|MAIN_VITE_|PRELOAD_VITE_|TSRS_|NODE_OPTIONS$|NODE_ENV$)/.test(key)
+      /^(ORCA_|ELECTRON_|VITE_|MAIN_VITE_|PRELOAD_VITE_|TSRS_|NODE_OPTIONS$|NODE_ENV$)/.test(key)
     )
   )
   const skipCli = env.ORCA_SKIP_DEV_CLI_PREPARE === '1'
@@ -177,7 +201,8 @@ export function planDevBuild(root, args, env) {
       dependencies(saved.files, since) === saved.deps &&
       outputs(since) === saved.build
     ) {
-      return { reuse: true }
+      const expected = { since, build: saved.build, cli: skipCli ? null : saved.cli }
+      return { reuse: true, record: () => ({ [RECORD]: JSON.stringify(expected) }) }
     }
   } catch {
     // A missing or unverifiable manifest is a normal cold start.
@@ -197,8 +222,7 @@ export function planDevBuild(root, args, env) {
   }
 }
 
-function publish(record, modules, entries) {
-  const { key, flags, since, cli } = JSON.parse(record)
+function publish({ key, flags, since, cli }, modules, entries) {
   if (sources(since) !== key || (cli && cliOutputs(Infinity) !== cli)) {
     return
   }
@@ -235,10 +259,31 @@ function publish(record, modules, entries) {
 
 /** @param {import('electron-vite').UserConfig} config */
 export function withDevBundleRecorder(config, env) {
-  const record = env[RECORD]
+  const value = env[RECORD]
   delete env[RECORD]
-  if (!record || !config.main || !config.preload || !config.renderer) {
+  if (!value || !config.main || !config.preload || !config.renderer) {
     return config
+  }
+  const record = JSON.parse(value)
+  if (record.build) {
+    // Ports and the dev server take time to prepare. Refuse an intervening write to out/.
+    const verify = {
+      name: 'orca-dev-bundle-verify',
+      configureServer() {
+        return () => {
+          if (
+            (record.cli && cliOutputs(record.since) !== record.cli) ||
+            outputs(record.since) !== record.build
+          ) {
+            throw new Error('Dev outputs changed during startup. Restart after the build finishes.')
+          }
+        }
+      }
+    }
+    return {
+      ...config,
+      renderer: { ...config.renderer, plugins: [config.renderer.plugins, verify] }
+    }
   }
   const modules = new Set()
   const entries = []

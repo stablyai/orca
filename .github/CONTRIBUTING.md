@@ -19,6 +19,8 @@ pnpm dev
 
 `pnpm dev` in a linked Git worktree uses its own profile and ports, so instances in different worktrees run side by side.
 
+For repeated background launches in a checkout where you own `out/`, set `ORCA_BACKGROUND_LAUNCH=1` and `ORCA_DEV_BUNDLE_REUSE=1` for `pnpm dev`. An unchanged CLI, main process and preload can skip compilation after verification. The renderer still supports hot reload. A first launch does extra verification work. Leave reuse off when another build may write to the same checkout during the session.
+
 See [`docs/development.md`](https://github.com/stablyai/orca/blob/main/docs/development.md) for per-OS packages, Corepack and Windows notes, dev profiles and seeding, cross-architecture and Linux (Docker) builds, and troubleshooting.
 
 ## Branch Naming
