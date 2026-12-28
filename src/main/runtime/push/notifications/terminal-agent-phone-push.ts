@@ -26,7 +26,7 @@ import {
 } from '../../../../shared/bots/work/bot-spawned-agent-mute'
 import { agentTurnNotificationFields } from '../../../../shared/notifications/agent-turn-notification-fields'
 import { agentPushTurnId } from '../mobile-push-delivery-policy'
-import { reservePhoneAlertCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
+import { reservePhoneAlertCooldown } from '#shared/notifications/notification-burst-cooldown'
 import { isNotificationSourceEnabled } from '../../../../shared/notifications/notification-source-gate'
 import type {
   NotificationDispatchRequest,

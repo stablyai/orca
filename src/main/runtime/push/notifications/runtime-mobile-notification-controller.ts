@@ -10,7 +10,7 @@ import {
 import {
   reserveNotificationCooldown,
   reservePhoneAlertCooldown
-} from '../../../../shared/notifications/notification-burst-cooldown'
+} from '#shared/notifications/notification-burst-cooldown'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import {
@@ -208,7 +208,7 @@ export class RuntimeMobileNotificationController {
             ]),
             event,
             event.emittedAt
-          ))
+          ) !== null)
       event = {
         ...event,
         legacySocketAllowed,

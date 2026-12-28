@@ -135,16 +135,16 @@ export class PushDispatcher {
             0,
             alertId ? 'request' : covered?.receipts
           )
-          for (const { slot, registration } of batch) {
+          for (const { slots, registration } of batch) {
             const { registrationId, tokenDigest } = registration
-            if (slot && tokenDigest) {
+            if (slots && tokenDigest) {
               const receipt = queued.then((results) => {
                 const result = results.get(registrationId)
                 return (
                   result && { digest: tokenDigest, registrationId, receiptId: result.receiptId }
                 )
               })
-              this.slots.recordDelivery(slot, receipt, alertId)
+              this.slots.recordDelivery(slots, receipt, alertId)
             }
           }
         }
@@ -199,8 +199,8 @@ export class PushDispatcher {
         return [target]
       }
       const holder = pushBurstHolder(deviceId, registration.tokenDigest)
-      const slot = this.slots.reserve(holder, event, event.emittedAt)
-      return slot ? [{ ...target, slot }] : []
+      const slots = this.slots.reserve(holder, event, event.emittedAt)
+      return slots ? [{ ...target, slots }] : []
     })
     if (targets.length === 0) {
       return null

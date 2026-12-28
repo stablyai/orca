@@ -1,7 +1,7 @@
 import { isAgentNeedsInputAlert } from './mobile-push-alert'
 
 export const NOTIFICATION_COOLDOWN_MS = 5000
-const MAX_RECENT_NOTIFICATION_KEYS = 100
+const MAX_RECENT_NOTIFICATION_KEYS = 50
 
 export function isNotificationCooldownActive(lastSentAt: number | undefined, now: number): boolean {
   // Two-sided so stamps reserved out of order still collapse, while a backwards clock step
@@ -9,8 +9,12 @@ export function isNotificationCooldownActive(lastSentAt: number | undefined, now
   return lastSentAt !== undefined && Math.abs(now - lastSentAt) < NOTIFICATION_COOLDOWN_MS
 }
 
-function pruneRecentNotifications(recentNotifications: Map<string, number>, now: number): void {
-  if (recentNotifications.size <= MAX_RECENT_NOTIFICATION_KEYS) {
+function pruneRecentNotifications(
+  recentNotifications: Map<string, number>,
+  now: number,
+  limit = MAX_RECENT_NOTIFICATION_KEYS
+): void {
+  if (recentNotifications.size <= limit) {
     return
   }
 
@@ -20,7 +24,7 @@ function pruneRecentNotifications(recentNotifications: Map<string, number>, now:
     }
   }
 
-  while (recentNotifications.size > MAX_RECENT_NOTIFICATION_KEYS) {
+  while (recentNotifications.size > limit) {
     const oldest = recentNotifications.keys().next()
     if (oldest.done) {
       break
@@ -43,26 +47,41 @@ export function reserveNotificationCooldown(
   return true
 }
 
-/** A workspace's phone alerts share one window, but a pane's question yields only to that pane's own alerts. */
+type PhoneAlert = { attentionKey?: string; paneKey?: string; source?: string; agentState?: string }
+
+export function phoneAlertPane(alert: PhoneAlert) {
+  return alert.attentionKey || !alert.paneKey
+    ? undefined
+    : { key: alert.paneKey, needsInput: isAgentNeedsInputAlert(alert.source, alert.agentState) }
+}
+
+export function notificationSlotKey(scope: string, subject: string): string {
+  return JSON.stringify([scope, subject])
+}
+
+/** A question may pass another pane's alert without extending the workspace's window. */
 export function reservePhoneAlertCooldown(
-  recentNotifications: Map<string, number>,
+  recent: Map<string, number>,
   workspaceKey: string,
-  alert: { attentionKey?: string; paneKey?: string; source?: string; agentState?: string },
-  now: number
-): boolean {
-  if (alert.attentionKey || !alert.paneKey) {
-    return reserveNotificationCooldown(recentNotifications, workspaceKey, now)
+  alert: PhoneAlert,
+  now: number,
+  limit = 2 * MAX_RECENT_NOTIFICATION_KEYS
+): string[] | null {
+  const pane = phoneAlertPane(alert)
+  const key = pane && notificationSlotKey(workspaceKey, pane.key)
+  const held = isNotificationCooldownActive(recent.get(workspaceKey), now)
+  if ((held && !pane?.needsInput) || (key && isNotificationCooldownActive(recent.get(key), now))) {
+    return null
   }
-  const paneKey = JSON.stringify([workspaceKey, alert.paneKey])
-  if (isNotificationCooldownActive(recentNotifications.get(paneKey), now)) {
-    return false
+
+  const slots = held ? [] : [workspaceKey]
+  if (key) {
+    slots.push(key)
   }
-  // A question sent inside another pane's window leaves that window as it was.
-  if (
-    !reserveNotificationCooldown(recentNotifications, workspaceKey, now) &&
-    !isAgentNeedsInputAlert(alert.source, alert.agentState)
-  ) {
-    return false
+  for (const slot of slots) {
+    recent.delete(slot)
+    recent.set(slot, now)
   }
-  return reserveNotificationCooldown(recentNotifications, paneKey, now)
+  pruneRecentNotifications(recent, now, limit)
+  return slots
 }

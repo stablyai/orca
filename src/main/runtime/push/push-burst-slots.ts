@@ -1,7 +1,9 @@
 import {
   isNotificationCooldownActive,
+  notificationSlotKey,
+  phoneAlertPane,
   reservePhoneAlertCooldown
-} from '../../../shared/notifications/notification-burst-cooldown'
+} from '#shared/notifications/notification-burst-cooldown'
 import {
   NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS,
   NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS,
@@ -13,7 +15,7 @@ import { allowsMobilePushDelivery } from '../../../shared/notifications/mobile-p
 import type { MobileNotificationDispatchEvent } from './notifications/runtime-mobile-notification-controller'
 
 // Keyed news is announced once by its producer, so only its own repeat may collapse it.
-export function pushBurstSubject(event: { attentionKey?: string; worktreeId?: string }): string {
+function pushBurstSubject(event: { attentionKey?: string; worktreeId?: string }): string {
   return event.attentionKey ?? event.worktreeId ?? 'global'
 }
 
@@ -42,8 +44,14 @@ export function pushAlertId(
   return id.length <= NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS ? id : undefined
 }
 
-function slotKey(holder: string, subject: string): string {
-  return JSON.stringify([holder, subject])
+function coveragePane({ pane, subject, alertId }: PushCoverageRequest) {
+  if (pane || !alertId || alertId === subject) {
+    return pane
+  }
+  // Older mirrors sent only pushAlertId's state:turn:pane. The pane itself can contain colons.
+  const [, agentState, paneKey] =
+    /^(blocked|waiting|needs-input|done|finished):[^:]+:(.+)$/.exec(alertId) ?? []
+  return phoneAlertPane({ source: 'agent-task-complete', agentState, paneKey })
 }
 
 const digestHolder = (tokenDigest: string): string => `digest:${tokenDigest}`
@@ -90,10 +98,12 @@ export function mirrorCoverage(
   if (!tokenDigests.length) {
     return
   }
+  const pane = phoneAlertPane(event)
   return coverage
     .ask(event.executionHost, {
       tokenDigests,
       subject: pushBurstSubject(event),
+      pane: pane && pane.key.length <= NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS ? pane : undefined,
       alertId: pushAlertId(event)
     })
     .catch((error: unknown) => {
@@ -102,8 +112,8 @@ export function mirrorCoverage(
     })
 }
 
-// A busy host can evict all five-second slots while its first mirror wakes. Bound receipts separately.
-const MAX_PUSH_DELIVERIES = 256
+// Up to two keys per queued alert. Each eligible phone reserves its own pair.
+const MAX_PUSH_DELIVERY_KEYS = 2 * 256
 
 type QueuedPush = { digest: string; registrationId: string; receiptId?: string }
 
@@ -116,29 +126,53 @@ export class PushBurstSlots {
 
   constructor(private readonly now: () => number = Date.now) {}
 
-  /** The slot this push holds for a pushBurstHolder key, or null while an earlier push holds it. */
-  reserve(holder: string, event: MobileNotificationDispatchEvent, at: number): string | null {
-    const slot = slotKey(holder, pushBurstSubject(event))
-    const held = isNotificationCooldownActive(this.reservedAt.get(slot), at)
-    if (!reservePhoneAlertCooldown(this.reservedAt, slot, event, at)) {
-      return null
+  reserve(holder: string, event: MobileNotificationDispatchEvent, at: number): string[] | null {
+    const workspace = notificationSlotKey(holder, pushBurstSubject(event))
+    const slots = reservePhoneAlertCooldown(
+      this.reservedAt,
+      workspace,
+      event,
+      at,
+      MAX_PUSH_DELIVERY_KEYS
+    )
+    for (const slot of slots ?? []) {
+      this.deliveries.delete(slot)
     }
-    if (held) {
-      // A question inside another pane's window: that window keeps answering for the alert that opened it.
-      return slotKey(slot, pushAlertId(event) ?? '')
-    }
-    this.deliveries.delete(slot)
-    return slot
+    return slots
   }
 
-  recordDelivery(slot: string, queued: Promise<QueuedPush | undefined>, alertId?: string): void {
-    this.deliveries.set(slot, { queued, alertId, recordedAt: this.now() })
-    if (this.deliveries.size > MAX_PUSH_DELIVERIES) {
-      const oldest = this.deliveries.keys().next()
-      if (!oldest.done) {
-        this.deliveries.delete(oldest.value)
+  recordDelivery(slots: string[], queued: Promise<QueuedPush | undefined>, alertId?: string): void {
+    const delivery = { queued, alertId, recordedAt: this.now() }
+    for (const slot of slots) {
+      this.deliveries.set(slot, delivery)
+      if (this.deliveries.size > MAX_PUSH_DELIVERY_KEYS) {
+        const oldest = this.deliveries.keys().next()
+        if (!oldest.done) {
+          this.deliveries.delete(oldest.value)
+        }
       }
     }
+  }
+
+  private coverageSlot(
+    workspace: string,
+    pane: PushCoverageRequest['pane'],
+    alertId: string | undefined,
+    now: number
+  ): string {
+    if (!pane) {
+      return workspace
+    }
+    const key = notificationSlotKey(workspace, pane.key)
+    // Keep the original receipt available after another pane opens the next workspace window.
+    if (
+      pane.needsInput ||
+      isNotificationCooldownActive(this.reservedAt.get(key), now) ||
+      (alertId && this.deliveries.get(key)?.alertId === alertId)
+    ) {
+      return key
+    }
+    return workspace
   }
 
   async coveredDigests(
@@ -146,6 +180,7 @@ export class PushBurstSlots {
     request: PushCoverageRequest
   ): Promise<PushCoverageResult> {
     const askedAt = this.now()
+    const pane = coveragePane(request)
     // A stalled retry must not cost the other phones their coverage.
     let answerNow = (): void => {}
     const late = new Promise<undefined>((resolve) => {
@@ -156,10 +191,10 @@ export class PushBurstSlots {
     try {
       const answers = await Promise.all(
         Array.from(new Set(request.tokenDigests), async (digest) => {
-          const slot = slotKey(digestHolder(digest), request.subject)
-          const question = request.alertId && this.deliveries.get(slotKey(slot, request.alertId))
-          const at = question ? question.recordedAt : this.reservedAt.get(slot)
-          const delivery = question || this.deliveries.get(slot)
+          const workspace = notificationSlotKey(digestHolder(digest), request.subject)
+          const slot = this.coverageSlot(workspace, pane, request.alertId, askedAt)
+          const at = this.reservedAt.get(slot)
+          const delivery = this.deliveries.get(slot)
           if (!delivery) {
             return
           }

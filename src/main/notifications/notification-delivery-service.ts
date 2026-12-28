@@ -11,9 +11,10 @@ import { translateMain } from '../i18n/main-i18n'
 import { agentPushTurnId } from '../runtime/push/mobile-push-delivery-policy'
 import { isAgentNeedsInputAlert } from '../../shared/notifications/mobile-push-alert'
 import {
+  notificationSlotKey,
   reserveNotificationCooldown,
   reservePhoneAlertCooldown
-} from '../../shared/notifications/notification-burst-cooldown'
+} from '#shared/notifications/notification-burst-cooldown'
 import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import {
@@ -87,7 +88,7 @@ export function createNotificationDeliveryService(
     if (request.attentionKey || !request.paneKey) {
       return reserveNotificationCooldown(recentDesktopNotifications, workspaceKey, now)
     }
-    const paneKey = JSON.stringify([workspaceKey, request.paneKey])
+    const paneKey = notificationSlotKey(workspaceKey, request.paneKey)
     const needsInput = isAgentNeedsInputAlert(request.source, request.agentState)
     const cooldownKey = needsInput ? paneKey : workspaceKey
     if (!reserveNotificationCooldown(recentDesktopNotifications, cooldownKey, now)) {
