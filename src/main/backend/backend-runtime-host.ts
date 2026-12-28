@@ -85,6 +85,7 @@ import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-s
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import { adoptOrcaRootTraceAtEntry } from '../agent-hooks/installation/orca-root-trace'
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
+import { prepareNodeTerminalFastPath } from '../runtime/node-terminal-fast-path'
 import { installBackendTelemetry, type BackendTelemetryHost } from './backend-telemetry-host'
 
 export type DesktopBackendRuntimeHost = {
@@ -292,6 +293,11 @@ export async function startDesktopBackendRuntimeHost(args: {
           control,
           registerCleanup,
           profileStateAuthority
+        })
+        await prepareNodeTerminalFastPath(store, {
+          userDataPath: config.paths.userData,
+          appVersion: config.build,
+          isPackaged: config.isPackaged
         })
       },
       getUsageTelemetry: () => backendTelemetry?.usageTelemetry,
