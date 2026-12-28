@@ -414,6 +414,8 @@
   --chat-foreground-strong: var(--foreground);
   --chat-foreground-faint: var(--muted-foreground);
   --chat-code-foreground: color-mix(in srgb, var(--foreground) 85%, var(--card));
+  --chat-code-surface: color-mix(in srgb, var(--foreground) 3.5%, transparent);
+  --chat-code-border: color-mix(in srgb, var(--foreground) 7%, transparent);
   color: var(--foreground);
 }
 
