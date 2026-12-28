@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { copyFile, rm, stat, utimes } from 'node:fs/promises'
-import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
+import path from 'node:path'
+import { toWindowsWslUncPath, toWslExecutionSpace } from '#shared/file-access/wsl-paths'
 import {
   buildCheckpointEnv,
   CHECKPOINT_IDENTITY_ENV,
@@ -29,9 +30,11 @@ export async function captureWslCheckpoint(
   const revLines = revResult.exitCode === 0 ? revResult.stdout.split(/\r?\n/) : []
   const rawCommon = revLines[0] ?? ''
   const rawIndex = revLines[1] ?? ''
-  const topLevel = revLines[2] || target.cwd
+  const linuxCwd = toWslExecutionSpace(target.cwd)
+  const topLevel = revLines[2] || linuxCwd
+  // Git in the distro resolves relative paths against the Linux cwd, not a \\wsl.localhost UNC spelling.
   const resolveWslPath = (raw: string): string | null =>
-    raw ? (raw.startsWith('/') ? raw : `${target.cwd.replace(/\/+$/, '')}/${raw}`) : null
+    raw ? path.posix.resolve(linuxCwd, raw) : null
   const gitCommonDir = resolveWslPath(rawCommon)
   const wslUserIndex = resolveWslPath(rawIndex)
   const cleanHead = await resolveCleanHead(target)
