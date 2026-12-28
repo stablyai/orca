@@ -54,6 +54,20 @@
       "placeholder": "E-mail",
       "title": "Saisissez votre e-mail professionnel",
       "unknownCompany": "Cet e-mail n’est pas configuré pour la connexion d’entreprise."
+    },
+    "signedOut": {
+      "title": "Vous êtes déconnecté",
+      "message": "Reconnectez-vous pour voir vos ordinateurs.",
+      "line": "Vous avez été déconnecté d’Orca.",
+      "signIn": "Se connecter"
+    },
+    "computers": {
+      "unreachable": "Impossible de joindre Orca",
+      "unreachableDetail": "Vérifiez votre connexion internet.",
+      "tryAgain": "Réessayer",
+      "companyRule": "Impossible d’ouvrir {{name}}",
+      "companyRuleDetail": "Votre entreprise n’autorise pas son ouverture depuis un téléphone.",
+      "online": "En ligne"
     }
   },
   "accounts": {
@@ -4904,6 +4918,7 @@
     "useCloseActions": {
       "closeFailed": "Impossible de fermer l’onglet. Réessayez.",
       "closeFailedDesktopNotReady": "Impossible de fermer l’onglet. Orca est encore en cours de chargement sur votre ordinateur. Réessayez dans un instant.",
+      "closeFailedPinned": "Détachez cet onglet sur votre ordinateur avant de le fermer ici.",
       "chatNameEmpty": "Le nom du chat ne peut pas être vide",
       "chatRenameChangedElsewhere": "La discussion a été renommée ailleurs.",
       "chatRenameNotConfirmed": "Réessayez."
@@ -7067,7 +7082,8 @@
       "noFilterMatches": "Aucun espace de travail ne correspond aux filtres",
       "reopen": "Rouvrir pour mettre à jour",
       "reopenDetail": "Cet hôte fournit une liste d'espaces de travail dans un format que cette page ne reconnaît pas encore.",
-      "loading": "Chargement des espaces de travail…"
+      "loading": "Chargement des espaces de travail…",
+      "computerOffline": "Cet ordinateur est hors ligne"
     },
     "workspaceListSections": {
       "all": "Tous",
