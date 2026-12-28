@@ -59,6 +59,7 @@ export type BackendCoreHost = {
   desktopPairing?: typeof desktopPairing
   startDesktopSsh?(runtime: OrcaRuntimeService, store: Store): Promise<void>
   helperRuntime?: {
+    macosLoginSessionWatch: boolean
     beforeDaemonSpawn(): Promise<void>
     prepare(store: Store): Promise<void>
     cancel(): void

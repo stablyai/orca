@@ -64,7 +64,7 @@ export async function activateBackendRuntime(
     loginEnvironment,
     timed,
     registerCleanup,
-    host.helperRuntime?.beforeDaemonSpawn
+    host.helperRuntime
   )
   // A failed profile open must release a pending cold launch before daemon cleanup waits for it.
   if (host.helperRuntime) {
