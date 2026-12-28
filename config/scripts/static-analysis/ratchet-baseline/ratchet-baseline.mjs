@@ -17,21 +17,26 @@ export function listTrackedFiles(root, pathspecs) {
 }
 
 /** Tracked files with their text; one deleted in the working tree is skipped. */
-export function readTrackedSources(root, pathspecs, include = () => true) {
+export function readTrackedSources(root, pathspecs, include) {
+  return new Map(trackedSourceEntries(root, pathspecs, include))
+}
+
+export function* trackedSourceEntries(root, pathspecs, include = () => true) {
   const files = listTrackedFiles(root, pathspecs).filter(include)
   const snapshot = openTreeSnapshot(root)
   if (snapshot) {
-    return snapshot.read(files)
+    yield* snapshot.entries(files)
+    return
   }
-  const sources = new Map()
   for (const rel of files) {
+    let text
     try {
-      sources.set(rel, fs.readFileSync(path.join(root, rel), 'utf8'))
+      text = fs.readFileSync(path.join(root, rel), 'utf8')
     } catch {
-      // Deleted in the working tree but still tracked.
+      continue
     }
+    yield [rel, text]
   }
-  return sources
 }
 
 // A cold cache makes each read a disk wait; overlapping them turned a minute of sequential waits into seconds.
