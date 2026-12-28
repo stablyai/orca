@@ -1,7 +1,7 @@
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useTabAgent } from '@/lib/agent-session/tab-identity/use-tab-agent'
 import { revealWorkerPane } from '@/lib/open-orchestration-worker'
@@ -29,7 +29,9 @@ export function BoundWorkerTitle({
   density?: BoundWorkerTitleDensity
 }): React.JSX.Element {
   const t = useTranslate()
-  const tab = useAppStore((state) => findBoundWorkerTab(state.tabsByWorktree, boundTo))
+  const tab = useAppStoreKey('tabsByWorktree', (tabsByWorktree) =>
+    findBoundWorkerTab(tabsByWorktree, boundTo)
+  )
   const link = boundWorkerLink(
     boundTo,
     tab,

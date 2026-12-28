@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { pruneWorkspaceCleanupSelection } from '../browse/workspace-cleanup-presets'
 import {
   useWorkspaceCleanupRemoval,
@@ -47,9 +48,9 @@ function removeSetMembers(current: Set<string>, removedIdentities: readonly stri
 
 /** Keeps scan/removal and review selection ownership mounted while the closed dialog drops its projection tree. */
 export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLifecycle {
-  const activeModal = useAppStore((s) => s.activeModal)
+  const activeModal = useAppStoreKey('activeModal')
   const closeModal = appStoreActions.closeModal
-  const loading = useAppStore((s) => s.workspaceCleanupLoading)
+  const loading = useAppStoreKey('workspaceCleanupLoading')
   const open = activeModal === 'workspace-cleanup'
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [bulkPickedIds, setBulkPickedIds] = useState<Set<string>>(() => new Set())

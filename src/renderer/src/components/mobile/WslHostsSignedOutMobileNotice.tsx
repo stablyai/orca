@@ -10,7 +10,7 @@ import {
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount, useBotHostOrcaAccounts } from '@/lib/bot-host-orca-account'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   useWslHostServerFilesMissing,
   useWslHostsEnabled,
@@ -109,7 +109,8 @@ function ActiveMobileNotice(): React.JSX.Element | null {
   const enabled = useWslHostsEnabled()
   const serverFilesMissing = useWslHostServerFilesMissing()
   const active = enabled && !serverFilesMissing
-  const readyDistros = useAppStore(
+  const readyDistros = useAppStoreFields(
+    ['runtimeEnvironments', 'wslHostStatuses'],
     useShallow((s) =>
       active
         ? s.runtimeEnvironments.filter(

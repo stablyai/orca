@@ -110,13 +110,15 @@
   color: var(--foreground);
 }
 
-/* CSS highlights paint search Ranges without DOM mutation; only color/background are supported (markdown-preview-search.ts). */
-.markdown-preview ::highlight(markdown-preview-search-match) {
+/* A positive web selector lets Electron skip the descendant rules Firefox needs. */
+:where(html.native-shell) .markdown-preview::highlight(markdown-preview-search-match),
+:where(html.web-shell) .markdown-preview ::highlight(markdown-preview-search-match) {
   background-color: color-mix(in srgb, var(--markdown-search-match) 50%, transparent);
   color: inherit;
 }
 
-.markdown-preview ::highlight(markdown-preview-search-active-match) {
+:where(html.native-shell) .markdown-preview::highlight(markdown-preview-search-active-match),
+:where(html.web-shell) .markdown-preview ::highlight(markdown-preview-search-active-match) {
   background-color: color-mix(in srgb, var(--markdown-search-match-active) 60%, transparent);
   color: inherit;
 }
@@ -418,6 +420,37 @@
   margin-inline-start: 0;
   margin-right: 0.35em;
   transform: scaleX(-1);
+}
+
+/* Keep Lightning CSS's language fallback for web clients that predate :dir(). */
+@supports not selector(:dir(rtl)) {
+  .markdown-body
+    details.orca-details
+    > summary:is(
+      :lang(ae),
+      :lang(ar),
+      :lang(arc),
+      :lang(bcc),
+      :lang(bqi),
+      :lang(ckb),
+      :lang(dv),
+      :lang(fa),
+      :lang(glk),
+      :lang(he),
+      :lang(ku),
+      :lang(mzn),
+      :lang(nqo),
+      :lang(pnb),
+      :lang(ps),
+      :lang(sd),
+      :lang(ug),
+      :lang(ur),
+      :lang(yi)
+    )::after {
+    margin-inline-start: 0;
+    margin-right: 0.35em;
+    transform: scaleX(-1);
+  }
 }
 
 .markdown-body details.orca-details[open] > summary::after {
@@ -731,8 +764,15 @@
 }
 
 .markdown-body img {
+  /* Why: preflight blocks images; GitHub keeps README badges, logos and icons on their line. */
+  display: inline;
   max-width: 100%;
   border-radius: 6px;
+}
+
+/* Why: preflight's height: auto ignores a lone height attribute; a cap keeps aspect when narrow. */
+.markdown-body img[height]:not([width]) {
+  max-height: attr(height px, none);
 }
 
 .markdown-light .orca-hl {

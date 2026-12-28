@@ -9,8 +9,8 @@ import {
 import { WEBHOOK_HOOK_ID_PATTERN } from '../../../../../../shared/connector-webhook-contract'
 import { NativeChatInlineVisual } from './NativeChatInlineVisual'
 import { NativeChatWebhookCard } from '../../NativeChatWebhookCard'
-import type { NativeChatVisualOwner } from './native-chat-visual-owner'
-import { useNativeChatVisualOwner } from './native-chat-visual-owner'
+import type { NativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   NATIVE_CHAT_VISUAL_PLACEHOLDER_PROPERTIES,
   nativeChatVisualRemarkPlugins

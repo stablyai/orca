@@ -26,7 +26,6 @@ export function NewWorkspacePageScreen() {
     [serverWorktrees, worktrees]
   )
   const hostLabelById = useHostLabelById(client, connected, hostId)
-  const worktreePaths = useMemo(() => worktrees.map((worktree) => worktree.path), [worktrees])
 
   return (
     <NewWorktreeModalController
@@ -35,7 +34,6 @@ export function NewWorkspacePageScreen() {
       hostCapabilities={hostCapabilities}
       hostId={hostId}
       hostLabelById={hostLabelById}
-      existingWorktreePaths={worktreePaths}
       existingWorktrees={worktrees}
       projectActivity={projectActivity}
       openExternalUrl={openExternalLink}

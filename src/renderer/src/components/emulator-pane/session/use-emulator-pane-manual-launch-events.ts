@@ -1,11 +1,14 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
-import type { EmulatorPaneSession } from './emulator-pane-types'
+import type { EmulatorPaneSession } from '@/lib/simulator/runtime/emulator-pane-types'
 import {
   EMULATOR_MANUAL_LAUNCH_FAILED_EVENT,
   EMULATOR_MANUAL_LAUNCH_STARTED_EVENT
 } from '@/lib/simulator/launch/simulator-launch-coordination'
-import { SIMULATOR_DEFAULT_TAB_LABEL } from '@/lib/simulator/tabs/simulator-tab-label'
+import {
+  SIMULATOR_DEFAULT_TAB_LABEL,
+  SIMULATOR_STARTING_TAB_LABEL
+} from '@/lib/simulator/tabs/simulator-tab-label'
 import { translate } from '@/i18n/i18n'
 
 type UseEmulatorPaneManualLaunchEventsArgs = {
@@ -37,7 +40,7 @@ export function useEmulatorPaneManualLaunchEvents({
       setLoading(true)
       setError(null)
       if (tabId) {
-        useAppStore.getState().setTabLabel(tabId, 'Starting…')
+        useAppStore.getState().setTabLabel(tabId, SIMULATOR_STARTING_TAB_LABEL)
       }
     }
     window.addEventListener(EMULATOR_MANUAL_LAUNCH_STARTED_EVENT, onStarted)

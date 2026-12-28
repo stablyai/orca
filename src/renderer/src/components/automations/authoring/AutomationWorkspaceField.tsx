@@ -12,6 +12,7 @@ import { WorkspaceCombobox } from './WorkspaceCombobox'
 import type { AutomationDraft } from './AutomationEditorDialog'
 
 type AutomationWorkspaceFieldProps = {
+  invalid?: boolean
   draft: AutomationDraft
   worktrees: Worktree[]
   repoMap: Map<string, Repo>
@@ -20,6 +21,7 @@ type AutomationWorkspaceFieldProps = {
 }
 
 export function AutomationWorkspaceField({
+  invalid,
   draft,
   worktrees,
   repoMap,
@@ -27,6 +29,10 @@ export function AutomationWorkspaceField({
   onDraftChange
 }: AutomationWorkspaceFieldProps): React.JSX.Element {
   const t = useTranslate()
+  const workspaceLabel = t(
+    'auto.components.automations.AutomationEditorDialog.b28b140eaf',
+    'Workspace'
+  )
   const repo = repoMap.get(draft.projectId)
   const showCreateFromPicker = !repo || !isFolderRepo(repo) || draft.baseBranch.trim() !== ''
   return (
@@ -34,7 +40,7 @@ export function AutomationWorkspaceField({
       labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
       label={
         <span className="inline-flex items-center gap-1">
-          {t('auto.components.automations.AutomationEditorDialog.b28b140eaf', 'Workspace')}
+          {workspaceLabel}
           <Tooltip>
             <TooltipTrigger asChild>
               <button
@@ -61,6 +67,7 @@ export function AutomationWorkspaceField({
       <div className="grid gap-2">
         <ToggleGroup
           type="single"
+          aria-label={workspaceLabel}
           spacing={1}
           value={draft.workspaceMode}
           onValueChange={(workspaceMode) =>
@@ -83,6 +90,7 @@ export function AutomationWorkspaceField({
         </ToggleGroup>
         {draft.workspaceMode === 'existing' ? (
           <WorkspaceCombobox
+            invalid={invalid}
             worktrees={worktrees}
             value={draft.workspaceId}
             triggerClassName={`min-w-0 ${pickerTriggerClassName}`}

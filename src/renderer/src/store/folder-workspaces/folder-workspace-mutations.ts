@@ -2,17 +2,18 @@ import { createFolderWorkspaceCreateAction } from './folder-workspace-creation'
 import { createFolderWorkspaceDeleteAction } from './folder-workspace-removal'
 import { assertWorkspaceAttachmentWriteCapability } from '../../runtime/workspace-links/runtime-workspace-attachment-capabilities'
 import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachments'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import { WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { assertRuntimeEnvironmentCapability } from '../../runtime/rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client-target'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
-import { FolderWorkspaceUpdateCoordinator } from './folder-workspace-update-coordinator'
-import type { FolderWorkspaceUpdates, RepoSlice } from '../repos/repo-state'
+import {
+  getFolderWorkspaceUpdateCoordinator,
+  type FolderWorkspaceUpdateField
+} from './folder-workspace-update-coordinator'
+import type { RepoSlice } from '../repos/repo-state'
 import {
   folderWorkspaceOwnerTarget,
   folderWorkspaceUpdateInvalidatesPathStatus,
@@ -22,43 +23,35 @@ import {
   getFolderWorkspaceUpdateIdentity,
   reconcileFailedFolderWorkspaceUpdate
 } from './folder-workspace-catalog'
-import '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { isLocalSharedUnreadUpdate } from '../slices/workspace-attention/shared-workspace-unread'
+import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 
-export type FolderWorkspaceUpdateField = keyof FolderWorkspaceUpdates
-
-export type FolderWorkspaceUpdateCoordinatorInstance =
-  FolderWorkspaceUpdateCoordinator<FolderWorkspaceUpdateField>
-
-export type RepoSliceGet = Parameters<StateCreator<AppState>>[1]
-
-export const folderWorkspaceUpdateCoordinators = new WeakMap<
-  RepoSliceGet,
-  FolderWorkspaceUpdateCoordinatorInstance
->()
-
-export function getFolderWorkspaceUpdateCoordinator(
-  get: RepoSliceGet
-): FolderWorkspaceUpdateCoordinatorInstance {
-  const existing = folderWorkspaceUpdateCoordinators.get(get)
-  if (existing) {
-    return existing
-  }
-  const created = new FolderWorkspaceUpdateCoordinator<FolderWorkspaceUpdateField>()
-  folderWorkspaceUpdateCoordinators.set(get, created)
-  return created
+/** Folder create/update/delete bodies; createRepoSlice loads them on first call. Update and delete
+ *  take the store as it was when the caller invoked them, since they read it before their first await. */
+export type FolderWorkspaceMutationBodies = {
+  createFolderWorkspace: RepoSlice['createFolderWorkspace']
+  updateFolderWorkspace: (
+    callState: AppState,
+    ...args: Parameters<RepoSlice['updateFolderWorkspace']>
+  ) => ReturnType<RepoSlice['updateFolderWorkspace']>
+  deleteFolderWorkspace: (
+    callState: AppState,
+    ...args: Parameters<RepoSlice['deleteFolderWorkspace']>
+  ) => ReturnType<RepoSlice['deleteFolderWorkspace']>
 }
 
 export function createFolderWorkspaceMutationActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
-): Pick<RepoSlice, 'createFolderWorkspace' | 'updateFolderWorkspace' | 'deleteFolderWorkspace'> {
+  set: AppStoreSet,
+  get: AppStoreGet
+): FolderWorkspaceMutationBodies {
   return {
     createFolderWorkspace: createFolderWorkspaceCreateAction(set, get),
 
-    updateFolderWorkspace: async (folderWorkspaceId, updates, options) => {
+    updateFolderWorkspace: async (callState, folderWorkspaceId, updates, options) => {
       const folderWorkspaceUpdates = getFolderWorkspaceUpdateCoordinator(get)
-      const state = get()
+      const state = callState
       const executionHostId =
         options?.executionHostId ??
         (state.activeWorktreeId === folderWorkspaceKey(folderWorkspaceId)
@@ -74,6 +67,18 @@ export function createFolderWorkspaceMutationActions(
         return false
       }
       const ownerHostId = executionHostId ?? getRuntimeTargetHostId(target)
+      // Shared-agent unread marks stay local; the owner's host refuses writes and owns its own marks.
+      if (isSharedBotHost(ownerHostId) && isLocalSharedUnreadUpdate(updates)) {
+        set((s) => ({
+          folderWorkspaces: selectFolderWorkspaces(s).map((workspace) =>
+            workspace.id === folderWorkspaceId &&
+            getFolderWorkspaceHostId(workspace, s.projectGroups) === ownerHostId
+              ? { ...workspace, ...updates }
+              : workspace
+          )
+        }))
+        return true
+      }
       const sourceWorkspace = state.folderWorkspaces.find(
         (workspace) =>
           workspace.id === folderWorkspaceId &&
@@ -118,7 +123,7 @@ export function createFolderWorkspaceMutationActions(
           target.kind === 'local'
             ? await window.api.folderWorkspaces.update({ folderWorkspaceId, updates })
             : (
-                await callRuntimeRpc<{ folderWorkspace: FolderWorkspace | null }>(
+                await callRuntimeRpc(
                   target,
                   'folderWorkspace.update',
                   { folderWorkspaceId, updates },

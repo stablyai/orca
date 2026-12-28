@@ -1,6 +1,9 @@
 import type { ChildProcess } from 'node:child_process'
+import { isMainThread } from 'node:worker_threads'
 import { spawnProcess } from '@orca/process-host'
+import { listProcSocketHolders, MAX_PROC_SOCKET_HOLDERS } from './linux-proc-socket-holders'
 import {
+  DIRECT_LINUX_PORTS,
   PORT_SCAN_COMMAND_TIMEOUT_MS,
   PortScanCommandTimeoutError
 } from './port-scan-command-protocol'
@@ -75,11 +78,33 @@ export class LinuxSocketHolderFilter {
   }
 }
 
-/** Run the listing as one process; `track` registers it for shutdown kills and returns its release. */
-export function runLinuxSocketHolderListing(
+let direct = DIRECT_LINUX_PORTS && !isMainThread
+const LISTING_TIMEOUT = 'Linux socket listing timed out'
+
+export async function runLinuxSocketHolderListing(
   inodes: readonly number[],
-  track: (child: ChildProcess) => () => void
+  track: (child: ChildProcess) => () => void,
+  stopping: () => boolean,
+  deadline: number
 ): Promise<{ stdout: string; spawnMs: number }> {
+  let expiresAt: number | undefined
+  if (direct && inodes.length <= MAX_PROC_SOCKET_HOLDERS) {
+    expiresAt = Math.min(deadline, performance.now() + PORT_SCAN_COMMAND_TIMEOUT_MS)
+    const result = await listProcSocketHolders(inodes, expiresAt, stopping).catch(
+      () => 'unavailable' as const
+    )
+    if (stopping()) {
+      throw new Error('Port scanning is shutting down.')
+    }
+    if (typeof result !== 'string') {
+      return { stdout: result.stdout, spawnMs: 0 }
+    }
+    direct = false
+    console.warn(`[workspace-ports] Direct listing ${result}. Using ls for this worker.`)
+    if (result === 'timed out' || performance.now() >= expiresAt) {
+      throw new PortScanCommandTimeoutError(LISTING_TIMEOUT, true)
+    }
+  }
   const filter = new LinuxSocketHolderFilter(new Set(inodes))
   const startedAt = Date.now()
   const child = spawnProcess({
@@ -108,8 +133,10 @@ export function runLinuxSocketHolderListing(
       }
     }
     const timer = setTimeout(
-      () => settle(new PortScanCommandTimeoutError('Linux socket listing timed out')),
-      PORT_SCAN_COMMAND_TIMEOUT_MS
+      () => settle(new PortScanCommandTimeoutError(LISTING_TIMEOUT, expiresAt !== undefined)),
+      expiresAt === undefined
+        ? PORT_SCAN_COMMAND_TIMEOUT_MS
+        : Math.max(1, Math.ceil(expiresAt - performance.now()))
     )
     child.once('error', (error) => settle(error))
     child.stdout?.setEncoding('utf8')

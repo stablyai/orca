@@ -1,5 +1,7 @@
 // Keep transport envelopes separate from status vocabulary; re-export through agent-status-types for existing consumers.
 
+export const AGENT_STATUS_BACKEND_READY = 'agentStatus:backendReady'
+
 import type { StructuredHostStatus } from '../../agent-hook-listener/listener-event'
 import type { ProgramStatusFacet } from '../../program-status/facet'
 import type {
@@ -91,6 +93,8 @@ export type AgentStatusIpcPayload = ParsedAgentStatusPayload & {
   executionHost?: 'shared'
   /** Resume identity update only; the status-shaped fields are transport placeholders. */
   providerSessionOnly?: boolean
+  /** The pane's agent process ended (its presence says so); a resume-only row stays for resume alone. */
+  agentEnded?: true
   /** Live-only Command Code turn boundary key; not persisted to last-status.json. */
   promptInteractionKey?: string
   /** See AgentStatusEntry.programStatus. Live-only; older peers ignore it. */

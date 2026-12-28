@@ -26,13 +26,10 @@ import { claudeStreamJsonExitError } from './sdk-transport/claude-stream-json-ex
 import { withObservedProviderExit } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import type { ProviderProcessCloseOptions } from '../provider-process/provider-process-close'
 import { withLostProviderOutcome } from '../provider-process/provider-process-exit-status'
+import { isRecord } from '#shared/validation/record'
 
 /** Bound output draining after proven exit so inherited pipes cannot hold close open. */
 export const CLAUDE_READER_DRAIN_AFTER_EXIT_MS = 2_000
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 export type ClaudeStreamJsonLaunch = {
   /** Orca's resolved user CLI; the SDK falls back to a bundled binary that is not installed. */
@@ -60,6 +57,8 @@ export type ClaudeStreamJsonConnectionHandlers = {
   canUseTool?: CanUseTool
   /** `request_user_dialog` control; the CLI only emits kinds declared in `supportedDialogKinds`. */
   onUserDialog?: OnUserDialog
+  /** An MCP server's request for input; without it the SDK declines every one. */
+  onElicitation?: ClaudeAgentSdk.OnElicitation
   /** A transport/process fault; a physical root exit arrives marked observed and is followed by onExit. */
   onFault?: (error: Error) => void
   /** Report observed root exit once; expected stays true even after an unproven close attempt. */
@@ -121,6 +120,7 @@ export async function openClaudeStreamJsonConnection(
       pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
       spawnClaudeCodeProcess: spawner.spawn,
       ...spawner.agentEndedCanUseTool(handlers.canUseTool),
+      ...spawner.agentEndedOnElicitation(handlers.onElicitation),
       ...(handlers.onUserDialog ? { onUserDialog: handlers.onUserDialog } : {})
     }
   })
@@ -150,8 +150,7 @@ export async function openClaudeStreamJsonConnection(
   }
   const waitUntilReadable = (): Promise<void> => readingBarrier?.promise ?? Promise.resolve()
   // Share descendant evidence across close retries and fault cleanup.
-  const rootSettled = (): boolean => managed.rootVerdict === 'exited'
-  const tree = spawner.treeReaper(rootSettled)
+  const tree = spawner.treeReaper(() => managed.rootVerdict === 'exited')
 
   // Observe descendants on first output to avoid startup scans while still catching natural-exit races.
   let outputObservationArmed = false
@@ -272,6 +271,10 @@ export async function openClaudeStreamJsonConnection(
     closePromise ??= (async () => {
       closing = true
       resumeReading()
+      const refresh = child.waitForClaudeRefresh?.()
+      if (refresh) {
+        await refresh
+      }
       // Capture before stopping: exited roots can leave reparented descendants undiscoverable.
       await (tree.refresh?.() ?? tree.capture())
       inbox.end()
@@ -301,9 +304,8 @@ export async function openClaudeStreamJsonConnection(
     return closePromise
   }
 
-  const controls = createClaudeControlSurface(session)
   return {
-    ...controls,
+    ...createClaudeControlSurface(session),
     startupFailure: startup.failure,
     exited: exited.promise,
     spawned: spawner.spawned,

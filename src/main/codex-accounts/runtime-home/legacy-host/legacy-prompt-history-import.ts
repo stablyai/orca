@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { link, lstat, open, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { track } from '../../../telemetry/client'
 import { isHardLinkUnsupportedError } from '../../../codex/history/rollouts/codex-rollout-copy'
-import type { CODEX_LEGACY_HISTORY_IMPORT_OUTCOMES } from '../../../../shared/telemetry/schemas/telemetry-codex-legacy-history-event-schemas'
+import type { CODEX_LEGACY_HISTORY_IMPORT_OUTCOMES } from '#shared/telemetry/schemas/telemetry-codex-legacy-history-event-schemas'
 
 type LegacyHistoryImportOutcome = (typeof CODEX_LEGACY_HISTORY_IMPORT_OUTCOMES)[number]
 

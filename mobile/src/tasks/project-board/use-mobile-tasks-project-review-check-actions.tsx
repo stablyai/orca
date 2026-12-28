@@ -18,12 +18,14 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
     activeGitHubProjectHost,
     client,
     findProjectRowRepo,
+    isProjectRowOpen,
+    patchOpenProjectRowDetail,
     projectMutating,
     projectReviewersDraft,
     projectRowDetail,
+    reportProjectRowError,
     setProjectMutating,
     setProjectReviewersDraft,
-    setProjectRowDetail,
     setProjectRowDetailError,
     setProjectRowDetailRefreshSeq
   } = model
@@ -79,17 +81,17 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
           }
           return Array.from(byLogin.values())
         })()
-        setProjectRowDetail((current) =>
-          current?.provider === 'github'
-            ? { ...current, reviewRequests: nextReviewRequests }
-            : current
-        )
-        if (!logins) {
+        patchOpenProjectRowDetail(row, (detail) => ({
+          ...detail,
+          reviewRequests: nextReviewRequests
+        }))
+        if (!logins && isProjectRowOpen(row)) {
           setProjectReviewersDraft('')
         }
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(
+        reportProjectRowError(
+          row,
           err instanceof Error
             ? err.message
             : translate('tasks.itemActions.requestReviewersFailed', 'Failed to request reviewers')
@@ -135,11 +137,10 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
           { timeoutMs: 30_000 }
         )
         const checks = githubPullRequestChecksRead.interpret(reply)
-        setProjectRowDetail((current) =>
-          current?.provider === 'github' ? { ...current, checks } : current
-        )
+        patchOpenProjectRowDetail(row, (detail) => ({ ...detail, checks }))
       } catch (err) {
-        setProjectRowDetailError(
+        reportProjectRowError(
+          row,
           err instanceof Error
             ? err.message
             : translate('tasks.itemActions.refreshChecksFailed', 'Failed to refresh checks')
@@ -184,10 +185,13 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
               translate('tasks.itemActions.rerunChecksFailed', 'Failed to rerun checks')
           )
         }
-        setProjectRowDetailRefreshSeq((current) => current + 1)
+        if (isProjectRowOpen(row)) {
+          setProjectRowDetailRefreshSeq((current) => current + 1)
+        }
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(
+        reportProjectRowError(
+          row,
           err instanceof Error
             ? err.message
             : translate('tasks.itemActions.rerunChecksFailed', 'Failed to rerun checks')
@@ -237,21 +241,18 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
             )
           )
         }
-        setProjectRowDetail((current) =>
-          current?.provider === 'github'
-            ? {
-                ...current,
-                files: current.files.map((candidate) =>
-                  candidate.path === file.path
-                    ? { ...candidate, viewerViewedState: viewed ? 'VIEWED' : 'UNVIEWED' }
-                    : candidate
-                )
-              }
-            : current
-        )
+        patchOpenProjectRowDetail(row, (detail) => ({
+          ...detail,
+          files: detail.files.map((candidate) =>
+            candidate.path === file.path
+              ? { ...candidate, viewerViewedState: viewed ? 'VIEWED' : 'UNVIEWED' }
+              : candidate
+          )
+        }))
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(
+        reportProjectRowError(
+          row,
           err instanceof Error
             ? err.message
             : translate(

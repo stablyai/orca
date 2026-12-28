@@ -2,6 +2,7 @@ import type { Repo } from '../../../../../src/shared/repository/repo-types'
 import {
   canonicalExecutionHostId,
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../src/shared/execution-host/execution-host'
@@ -14,7 +15,9 @@ import type {
   PickerListItem,
   PickerListSection
 } from '../../../components/sheets/picker-list-entries'
+import { getRepoHostIdentity } from '../../../../../src/shared/repository/repo-host-identity'
 import { translate, type Translate } from '../../../i18n/mobile-i18n'
+import { isSameMobileWorkspaceRepo } from '../../../worktree/repositories/new-workspace-dialog-repo-selection'
 import { getTranslatedHostContextLabel } from '../../../worktree/row-presentation/worktree-host-context-labels'
 
 /** Below this count a project list is scannable without section headers; matches desktop ProjectCombobox. */
@@ -41,15 +44,37 @@ export type NewWorkspaceRunTargetOption<TRepo extends WorkspaceRepo> = {
   repo: TRepo
 }
 
+function getCheckoutOptionId(repo: WorkspaceRepo): string {
+  return `project-checkout:${getRepoHostIdentity(repo)}`
+}
+
+/** Same-host checkouts of one project; each gets its own row, as in the desktop's picker. */
+function getSameHostCheckoutOptionIds(repos: readonly WorkspaceRepo[]): Set<string> {
+  const idsByProjectHost = new Map<string, Set<string>>()
+  for (const repo of repos) {
+    const key = JSON.stringify([getProjectIdentityKey(repo), getRepoExecutionHostId(repo)])
+    const ids = idsByProjectHost.get(key) ?? new Set<string>()
+    idsByProjectHost.set(key, ids.add(getCheckoutOptionId(repo)))
+  }
+  return new Set([...idsByProjectHost.values()].flatMap((ids) => (ids.size > 1 ? [...ids] : [])))
+}
+
 export function buildNewWorkspaceProjectOptions<TRepo extends WorkspaceRepo>(
   repos: readonly TRepo[],
   preferredHostId?: ExecutionHostId | null,
-  t: Translate = translate
+  t: Translate = translate,
+  hostLabelById?: ReadonlyMap<ExecutionHostId, string>
 ): NewWorkspaceProjectOption<TRepo>[] {
   const canonicalPreferredHost = preferredHostId ? canonicalExecutionHostId(preferredHostId) : null
   const options = new Map<string, NewWorkspaceProjectOption<TRepo>>()
   const hostIdsByProject = new Map<string, Set<string>>()
+  const checkoutOptionIds = getSameHostCheckoutOptionIds(repos)
   for (const repo of repos) {
+    const checkoutId = getCheckoutOptionId(repo)
+    if (checkoutOptionIds.has(checkoutId)) {
+      options.set(checkoutId, { id: checkoutId, label: repo.displayName, repo })
+      continue
+    }
     const id = getProjectIdentityKey(repo)
     const hostId = getRepoExecutionHostId(repo)
     const hostIds = hostIdsByProject.get(id) ?? new Set<string>()
@@ -70,6 +95,11 @@ export function buildNewWorkspaceProjectOptions<TRepo extends WorkspaceRepo>(
     }
   }
   return [...options.values()].map((option) => {
+    if (checkoutOptionIds.has(option.id)) {
+      const target = getNewWorkspaceRunTarget(option.repo, t, null, hostLabelById)
+      const isLocal = target.hostId === LOCAL_EXECUTION_HOST_ID
+      return { ...option, detail: isLocal ? target.detail : `${target.label} · ${target.detail}` }
+    }
     const providerIdentity = getProjectProviderIdentity(option.repo)
     const providerDetail = providerIdentity
       ? `${providerIdentity.owner}/${providerIdentity.repo}`
@@ -84,6 +114,23 @@ export function buildNewWorkspaceProjectOptions<TRepo extends WorkspaceRepo>(
         : '')
     return detail ? { ...option, detail } : option
   })
+}
+
+/** The picker row for the picked repo: its own checkout row when it has one, else its project's. */
+export function getSelectedNewWorkspaceProjectOption<TRepo extends WorkspaceRepo>(
+  options: readonly NewWorkspaceProjectOption<TRepo>[],
+  selectedRepo: TRepo | null
+): NewWorkspaceProjectOption<TRepo> | null {
+  if (!selectedRepo) {
+    return null
+  }
+  const checkoutId = getCheckoutOptionId(selectedRepo)
+  const projectId = getProjectIdentityKey(selectedRepo)
+  return (
+    options.find((option) => option.id === checkoutId) ??
+    options.find((option) => option.id === projectId) ??
+    null
+  )
 }
 
 export type NewWorkspaceProjectActivity = {
@@ -126,21 +173,24 @@ export function getRecentNewWorkspaceProjectIds<
       }
     }
   }
-  const latestByProjectId = new Map<string, number>()
+  const optionIds = new Set(options.map((option) => option.id))
+  const latestByOptionId = new Map<string, number>()
   for (const repo of repos) {
-    const projectId = getProjectIdentityKey(repo)
+    // A clone with its own row ranks by its own activity, not its project's.
+    const checkoutId = getCheckoutOptionId(repo)
+    const optionId = optionIds.has(checkoutId) ? checkoutId : getProjectIdentityKey(repo)
     for (const row of rowsByRepoId.get(repo.id) ?? []) {
       const at = row.lastActivityAt ?? 0
-      if (isActivityOfRepo(row, repo) && at > (latestByProjectId.get(projectId) ?? 0)) {
-        latestByProjectId.set(projectId, at)
+      if (isActivityOfRepo(row, repo) && at > (latestByOptionId.get(optionId) ?? 0)) {
+        latestByOptionId.set(optionId, at)
       }
     }
   }
-  const active = options.filter((option) => (latestByProjectId.get(option.id) ?? 0) > 0)
+  const active = options.filter((option) => (latestByOptionId.get(option.id) ?? 0) > 0)
   active.sort((a, b) =>
     compareRecentRank(
-      { hasActivity: true, ts: latestByProjectId.get(a.id) ?? 0 },
-      { hasActivity: true, ts: latestByProjectId.get(b.id) ?? 0 }
+      { hasActivity: true, ts: latestByOptionId.get(a.id) ?? 0 },
+      { hasActivity: true, ts: latestByOptionId.get(b.id) ?? 0 }
     )
   )
   return active.map((option) => option.id)
@@ -215,21 +265,23 @@ export function getNewWorkspaceRunTarget(
 
 export function buildNewWorkspaceRunTargetOptions<TRepo extends WorkspaceRepo>(
   repos: readonly TRepo[],
-  projectId: string | null,
+  selectedRepo: TRepo | null,
   t: Translate,
   localPlatform: NodeJS.Platform | null = null,
   hostLabelById?: ReadonlyMap<ExecutionHostId, string>
 ): NewWorkspaceRunTargetOption<TRepo>[] {
-  if (!projectId) {
+  if (!selectedRepo) {
     return []
   }
+  const projectId = getProjectIdentityKey(selectedRepo)
   const options = new Map<string, NewWorkspaceRunTargetOption<TRepo>>()
   for (const repo of repos) {
     if (getProjectIdentityKey(repo) !== projectId) {
       continue
     }
     const hostId = getRepoExecutionHostId(repo)
-    if (!options.has(hostId)) {
+    // A host with several checkouts shows the picked one; the project picker lists the others.
+    if (!options.has(hostId) || isSameMobileWorkspaceRepo(repo, selectedRepo)) {
       // Keyed by host: a repo id names one repo per host, so two hosts can share one.
       options.set(hostId, {
         id: hostId,

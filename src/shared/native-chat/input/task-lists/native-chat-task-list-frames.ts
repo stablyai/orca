@@ -1,7 +1,7 @@
-import { isRecord } from '../../../agent-status/child-work/agent-status-child-work-value-guards'
 import { normalizeNativeChatTaskList } from './native-chat-task-list'
 import { CODEX_PLAN_UPDATED_FRAME_KIND } from '../../transcript/notices/native-chat-provider-frame-summary'
 import type { NativeChatMessage } from '../../native-chat-types'
+import { isPlainRecord } from '../../../validation/plain-record'
 
 type TaskListFrame = {
   provider: string
@@ -30,8 +30,9 @@ export const isTaskListProviderFrame = (frame: { provider: string; kind: string 
 
 function itemsFrame(planId: string, entries: readonly unknown[]): AntigravityPlanFrame {
   const steps = entries.flatMap((entry) => {
-    const title = isRecord(entry) && typeof entry.content === 'string' ? entry.content.trim() : ''
-    return isRecord(entry) && title ? [{ title, status: entry.status }] : []
+    const title =
+      isPlainRecord(entry) && typeof entry.content === 'string' ? entry.content.trim() : ''
+    return isPlainRecord(entry) && title ? [{ title, status: entry.status }] : []
   })
   return steps.length > 0
     ? { kind: 'items', input: { planId, steps } }
@@ -55,7 +56,7 @@ export function readAntigravityPlanFrame(
   } catch {
     return null
   }
-  if (!isRecord(payload)) {
+  if (!isPlainRecord(payload)) {
     return null
   }
   if (frame.kind === 'plan_removed') {
@@ -65,7 +66,7 @@ export function readAntigravityPlanFrame(
   if (frame.kind === 'plan') {
     return Array.isArray(payload.entries) ? itemsFrame(ACP_STANDARD_PLAN_ID, payload.entries) : null
   }
-  const plan = isRecord(payload.plan) ? payload.plan : null
+  const plan = isPlainRecord(payload.plan) ? payload.plan : null
   const planId = scopedId(plan?.planId)
   if (!plan || !planId) {
     return null

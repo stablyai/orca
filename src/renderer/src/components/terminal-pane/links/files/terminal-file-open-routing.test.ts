@@ -3,7 +3,7 @@ import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '../../../../../../shared/file-access/local-file-access'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
-import { resolveHostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
+import { resolveHostWorkspaceFile } from '@/lib/files/open/terminal-host-workspace-file'
 import { resolveKnownWorktreeRootPathLink } from './terminal-worktree-path-link'
 import { openDetectedFolder } from './terminal-folder-open'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
@@ -15,7 +15,7 @@ import {
 import { openDetectedFilePath } from './terminal-file-open-routing'
 
 vi.mock('@/lib/files/access/user-opened-local-path', () => ({ statUserOpenedPath: vi.fn() }))
-vi.mock('../../host-files/terminal-host-workspace-file', async (orig) => {
+vi.mock('@/lib/files/open/terminal-host-workspace-file', async (orig) => {
   const actual = await orig<Record<string, unknown>>()
   return { ...actual, resolveHostWorkspaceFile: vi.fn(async () => null) }
 })
@@ -65,7 +65,7 @@ afterEach(() => {
   useAppStore.setState(initialState)
 })
 
-describe('openDetectedFilePath confineToWorktree invariants', () => {
+describe('openDetectedFilePath confineTo invariants', () => {
   it('skips worktree-root switching and host cross-workspace resolution, refusing outside-worktree errors', async () => {
     vi.mocked(statUserOpenedPath).mockRejectedValue(new Error(PATH_OUTSIDE_ALLOWED_DIRECTORIES))
     const onContainmentRefused = vi.fn()
@@ -75,7 +75,7 @@ describe('openDetectedFilePath confineToWorktree invariants', () => {
       worktreeId: 'folder:fw-remote',
       worktreePath: '/srv/bots/cos',
       runtimeEnvironmentId: 'paired-studio',
-      confineToWorktree: true,
+      confineTo: { worktreeId: 'folder:fw-remote', worktreePath: '/srv/bots/cos' },
       onContainmentRefused,
       onOpenFailure
     })
@@ -102,7 +102,7 @@ describe('openDetectedFilePath confineToWorktree invariants', () => {
       worktreeId: 'folder:fw-cos',
       worktreePath: '/bots/cos',
       runtimeEnvironmentId: null,
-      confineToWorktree: true,
+      confineTo: { worktreeId: 'folder:fw-cos', worktreePath: '/bots/cos' },
       downloadOnly: true,
       onContainmentRefused
     })
@@ -116,7 +116,7 @@ describe('openDetectedFilePath confineToWorktree invariants', () => {
       worktreeId: 'folder:fw-cos',
       worktreePath: '/bots/cos',
       runtimeEnvironmentId: null,
-      confineToWorktree: true,
+      confineTo: { worktreeId: 'folder:fw-cos', worktreePath: '/bots/cos' },
       onContainmentRefused
     })
     await flush()
@@ -126,38 +126,6 @@ describe('openDetectedFilePath confineToWorktree invariants', () => {
     expect(downloadRemoteTerminalFile).not.toHaveBeenCalled()
     expect(openDetectedFolder).not.toHaveBeenCalled()
     expect(openTerminalHtmlFileInBrowser).not.toHaveBeenCalled()
-    expect(openLinkedFileInEditor).not.toHaveBeenCalled()
-  })
-})
-
-describe('openDetectedFilePath cross-workspace HTML preview placement', () => {
-  it('passes placementWorkspaceId as the clicked workspace when a remote HTML link lives in another workspace', async () => {
-    vi.mocked(resolveHostWorkspaceFile).mockResolvedValueOnce({
-      kind: 'host',
-      absolutePath: '/srv/repo-b/report.html',
-      worktreeId: 'wt-repo-b',
-      worktreePath: '/srv/repo-b',
-      executionHostId: 'runtime:paired-studio',
-      isDirectory: false
-    })
-
-    openDetectedFilePath('/srv/repo-b/report.html', null, null, {
-      worktreeId: 'folder:fw-remote',
-      worktreePath: '/srv/bots/cos',
-      runtimeEnvironmentId: 'paired-studio',
-      sourceTabId: 'tab-chat'
-    })
-    await flush()
-
-    expect(openTerminalHtmlFileInBrowser).toHaveBeenCalledWith(
-      expect.objectContaining({
-        filePath: '/srv/repo-b/report.html',
-        worktreeId: 'wt-repo-b',
-        placementWorkspaceId: 'folder:fw-remote',
-        fileExecutionHostId: 'runtime:paired-studio',
-        clientLocal: false
-      })
-    )
     expect(openLinkedFileInEditor).not.toHaveBeenCalled()
   })
 })

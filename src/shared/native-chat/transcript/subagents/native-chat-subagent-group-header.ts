@@ -3,11 +3,7 @@
 import { normalizeSubagentState, summarizeSubagentGroup } from './native-chat-subagent-summary'
 import type { NativeChatSubagentEntry, NativeChatSubagentState } from '../../native-chat-types'
 import { formatContextTokenCount } from '../../native-chat-context-usage-summary'
-import {
-  englishCopyText,
-  type CopyValues,
-  type CountedCopy
-} from '../../../i18n/counted-copy-english'
+import type { CopyValues, CountedCopy } from '../../../i18n/counted-copy-english'
 
 export const NATIVE_CHAT_SUBAGENT_GROUP_COPY = {
   stateCompleted: 'completed',
@@ -36,10 +32,6 @@ export type NativeChatSubagentGroupSay = (
   id: NativeChatSubagentGroupCopyId,
   values?: CopyValues
 ) => string
-
-/** Any surface without translations. */
-export const sayNativeChatSubagentGroupEnglish: NativeChatSubagentGroupSay = (id, values) =>
-  englishCopyText(NATIVE_CHAT_SUBAGENT_GROUP_COPY[id], values)
 
 /** Single-child verdicts omit count; multi-child verdicts include it, except completed means the whole group finished. */
 export function subagentStateLabel(

@@ -38,19 +38,9 @@ import { maybePushMode2031Flip } from '../emulation/terminal-mode-2031-replies'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { windowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { getTerminalFontSizeOverride } from './terminal-font-size-overrides'
-import {
-  composeActiveTerminalTheme,
-  hexToRgba,
-  isHexColor,
-  publishTerminalViewAttributesAtAppStart
-} from './terminal-view-attributes-startup'
+import { composeActiveTerminalTheme } from './terminal-view-attributes-startup'
 
-export {
-  composeActiveTerminalTheme,
-  hexToRgba,
-  isHexColor,
-  publishTerminalViewAttributesAtAppStart
-}
+export { composeActiveTerminalTheme }
 
 // Value equality over composed ITheme objects (flat string slots plus the extendedAnsi array); gates the options.theme write.
 function composedTerminalThemesEqual(a: ITheme | undefined, b: ITheme): boolean {
@@ -77,16 +67,28 @@ function composedTerminalThemesEqual(a: ITheme | undefined, b: ITheme): boolean 
   return extA.length === extB.length && extA.every((value, i) => value === extB[i])
 }
 
-export function applyTerminalAppearance(
-  manager: PaneManager,
-  configuredSettings: GlobalSettings,
-  systemPrefersDark: boolean,
-  paneTransports: Map<number, PtyTransport>,
-  effectiveMacOptionAsAlt: EffectiveMacOptionAsAlt,
-  paneMode2031: Map<number, boolean>,
-  paneLastThemeMode: Map<number, 'dark' | 'light'>,
+type TerminalAppearanceInputs = {
+  settings: GlobalSettings
+  systemPrefersDark: boolean
+  paneTransports: Map<number, PtyTransport>
+  effectiveMacOptionAsAlt: EffectiveMacOptionAsAlt
+  paneMode2031: Map<number, boolean>
+  paneLastThemeMode: Map<number, 'dark' | 'light'>
   // A newly created pane needs only its own options; siblings already hold the current appearance.
   targetPane?: ManagedPane
+}
+
+export function applyTerminalAppearance(
+  manager: PaneManager,
+  {
+    settings: configuredSettings,
+    systemPrefersDark,
+    paneTransports,
+    effectiveMacOptionAsAlt,
+    paneMode2031,
+    paneLastThemeMode,
+    targetPane
+  }: TerminalAppearanceInputs
 ): void {
   const appearance = resolveEffectiveTerminalAppearance(configuredSettings, systemPrefersDark)
   const settings = terminalSettingsUnderForcedColors(configuredSettings, appearance)
@@ -174,6 +176,8 @@ export function applyTerminalAppearance(
     )
     // Why only 'true': 'left'/'right' are handled in the keydown policy, which needs Option composable at the xterm level.
     pane.terminal.options.macOptionIsMeta = effectiveMacOptionAsAlt === 'true'
+    // Why: xterm reads this on each double-click; undefined restores its default, as at creation.
+    pane.terminal.options.wordSeparator = settings.terminalWordSeparator
     manager.setPaneLigaturesEnabled(pane.id, ligaturesEnabled)
     manager.setPaneInlineImagesEnabled(
       pane.id,

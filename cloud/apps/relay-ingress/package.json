@@ -1,7 +1,7 @@
 {
   "name": "@orca-cloud/relay-ingress",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
@@ -17,11 +17,11 @@
     "@orca-cloud/relay-contract": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.5",
     "@types/ws": "^8.18.2",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.5",
-    "ws": "^8.22.2"
+    "vitest": "^5.1.2",
+    "ws": "^8.23.2"
   }
 }

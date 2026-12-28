@@ -17,11 +17,37 @@ function deriveWindowsShortVersionMetadata(version) {
   }
 }
 
-function buildElectronBuilderExtraMetadata({ versionOverride, packageVersion }) {
+const WINDOWS_SIGNING_PROVIDERS = new Set(['signpath', 'azure', 'unsigned'])
+
+function resolveWindowsSigningProvider(rawValue) {
+  if (rawValue === undefined || rawValue === null) {
+    return 'unsigned'
+  }
+  const normalized = String(rawValue).trim().toLowerCase()
+  if (normalized === '') {
+    return 'unsigned'
+  }
+  if (!WINDOWS_SIGNING_PROVIDERS.has(normalized)) {
+    throw new Error(
+      `Invalid ORCA_WINDOWS_SIGNING_PROVIDER "${rawValue}"; expected signpath, azure, or unsigned`
+    )
+  }
+  return normalized
+}
+
+function buildElectronBuilderExtraMetadata({
+  versionOverride,
+  packageVersion,
+  isWindowsBuild = false,
+  windowsSigningProvider
+}) {
   const effectiveVersion = versionOverride || packageVersion
   return {
     ...(versionOverride ? { version: versionOverride } : {}),
-    ...deriveWindowsShortVersionMetadata(effectiveVersion)
+    ...deriveWindowsShortVersionMetadata(effectiveVersion),
+    ...(isWindowsBuild
+      ? { orcaSigningProvider: resolveWindowsSigningProvider(windowsSigningProvider) }
+      : {})
   }
 }
 
@@ -49,5 +75,6 @@ function isWindowsElectronBuilderTarget({
 module.exports = {
   buildElectronBuilderExtraMetadata,
   deriveWindowsShortVersionMetadata,
-  isWindowsElectronBuilderTarget
+  isWindowsElectronBuilderTarget,
+  resolveWindowsSigningProvider
 }
