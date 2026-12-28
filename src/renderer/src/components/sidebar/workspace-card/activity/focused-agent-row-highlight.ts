@@ -1,4 +1,6 @@
-import { useAppStore } from '@/store'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import type { AppState } from '@/store/types'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
@@ -75,5 +77,33 @@ export function getFocusedAgentPaneKeyForWorktree(
 }
 
 export function useFocusedAgentPaneKey(worktreeId: string): string | null {
-  return useAppStore((state) => getFocusedAgentPaneKeyForWorktree(state, worktreeId))
+  const active = useAppStoreKey('activeWorktreeId', (id) => id === worktreeId)
+  return useAppStoreFieldsWhen(
+    active,
+    [
+      'activeView',
+      'startPages',
+      'activeWorktreeId',
+      'activeTabType',
+      'activeTabId',
+      'tabsByWorktree',
+      'terminalLayoutsByTabId',
+      'agentStatusByPaneKey',
+      'migrationUnsupportedByPtyId',
+      'activeGroupIdByWorktree',
+      'groupsByWorktree',
+      'unifiedTabsByWorktree'
+    ],
+    (state) =>
+      selectStartPageShown(state)
+        ? null
+        : getFocusedAgentPaneKeyForWorktree(
+            {
+              ...state,
+              getActiveTab: (id) => selectActiveTabForWorktree(state, id)
+            },
+            worktreeId
+          ),
+    null
+  )
 }
