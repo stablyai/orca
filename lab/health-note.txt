@@ -1,0 +1,18 @@
+HEALTH-CHECK FIX: DROPPED on 28 December. Code: local branch nwparker/ssh-switch-fresh-health-check (5efbec92787, 50dbd07943f), never pushed.
+
+The delay it was for: a switch can wait for a health check begun before the update finished. Seen in 3 of 208 ordinary switches, about
+1.5 s each. Two attempts to force it in real switches failed (health-rule.txt).
+
+Result: run 52230780310 missed the rule. Plain switches took 1.07 s longer with the fix (90% interval 0.97 to 1.17); 69 of 96 were delayed
+with it, 1 of 96 without. Frozen servers were reported and recovered in 64 of 64, and no edit was lost.
+
+Cause: dropping the old check started a new one at once, while the old connection was still up but about to be torn down. The new check
+failed, and the switch waited about 1.4 s for the failure handling. The second commit made it worse: every past caller started a new check,
+also callers whose check had long finished. The first commit alone still fails when other requests keep coming.
+
+Why the first proof was wrong: its made-up SSH had no connection teardown, so a check on the old connection still got an answer. That gave
+"1400 ms down to 1-3 ms". gap2.ts here tears the connection down and shows the fault without a real switch:
+  bun lab/gap2.ts <checkout> plain|fixed      (fixed: drop the check before the rebuild, as the fix did)
+
+A correct version would start the new check only once the new connection is up, and hand over only callers that are still waiting. It needs
+gap2.ts and the timed switches of health-rule.txt again. Anything built for the wrong "Connected" card also needs a test with a real teardown.
