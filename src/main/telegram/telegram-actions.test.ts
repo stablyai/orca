@@ -415,6 +415,14 @@ describe('orca telegram actions via connector.act', () => {
     expect(JSON.stringify(await act('find', undefined))).not.toContain('Telegram group)')
     expect(await say(ref)).toContain('"target"')
     expect(sendCalls()).toMatchObject([{ chat_id: GROUP }, { chat_id: SAM }, { chat_id: GROUP }])
+
+    // A group the owner listed under a person's name: nobody gets a post meant for the other.
+    bot.members = [...others, member(String(GROUP), 'Sam', { kind: 'group' })]
+    const refusal = await say('Sam')
+    expect(refusal).toContain('"ambiguous"')
+    expect(refusal).toContain(ref)
+    expect(refusal).toContain(`telegram:${SCOUT}:${SAM}`)
+    expect(sendCalls()).toHaveLength(3)
   })
 
   it('enforces waking-conversation guard, look-around reads, and non-bot session checks', async () => {

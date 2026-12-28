@@ -258,6 +258,8 @@ export async function deliverLarkTopicTurn(params: {
     params.text ||
     (params.routed.isGroup && params.routed.mentionedBot ? `@${params.routed.bot.name}` : '')
   const routed = { ...params.routed, text }
+  const forwarded = params.extraContext?.some((item) => item.kind === 'forwarded')
+  const wordless = images.length === 0 && !params.text
   const input = {
     agent: routed.bot.agent,
     target: { kind: 'bot' as const, botId: routed.bot.id },
@@ -267,7 +269,8 @@ export async function deliverLarkTopicTurn(params: {
       account: larkReplyAccount(routed.app.appId),
       ...(routed.app.installationId ? { bindingId: routed.app.installationId } : {})
     },
-    ...(images.length > 0 ? { images } : {})
+    ...(images.length > 0 ? { images } : {}),
+    ...(forwarded || wordless ? { notAnAnswer: true as const } : {})
   }
   const ctxParams = { ...params, hasImages: images.length > 0, startedAt: performance.now() }
   if (routed.isGroup && !routed.event.threadId && !routed.senderName) {

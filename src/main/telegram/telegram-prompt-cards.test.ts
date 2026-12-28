@@ -273,6 +273,14 @@ it('keeps a question from before masking open on a tap, and takes its token out'
   expect(h.edits('right?')).toEqual([
     'Is Bearer [login token removed] right?\n\nReply in this chat to answer.'
   ])
+
+  // One that v1.4.324 cut has no line that says so.
+  const long = `Which beds? ${'water the roses '.repeat(300)}`
+  h.setOpenAsync({ itemId: 'a-2', text: long })
+  await h.tap('', { data: 'p:cut-before:0', messageText: long.slice(0, 4096).trim() })
+  expect(h.edits('Which beds?')).toEqual([
+    expect.stringMatching(/\n\nReply in this chat to answer\.$/)
+  ])
 })
 
 it('never rewrites a settled Telegram card on double tap, two people, or after Orca answers', async () => {

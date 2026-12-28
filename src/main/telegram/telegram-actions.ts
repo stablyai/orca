@@ -35,6 +35,8 @@ type Dest = {
   kind: 'owner' | 'member' | 'group'
   name: string
   username?: string
+  /** A group's name on Who can ask. */
+  listedName?: string
   label: string
   seen: boolean
   lastSeenAt: number
@@ -145,7 +147,10 @@ const knownGroups = (host: TelegramActionHost, bot: Bot, links: readonly Link[])
       [...new Set(host.stateStore.listGroupChats(botId))].map((chatId): Dest => {
         const label = `${chatId} (Telegram group${tag ? ` · ${tag}` : ''})`
         const at = { botId, client, ownerUserId, chatId, label }
-        return { ...at, kind: 'group', name: String(chatId), seen: true, lastSeenAt: 0 }
+        const listedName = botMembersFrom(bot.members, 'telegram').find(
+          (m) => m.kind === 'group' && m.workspaceId === botId && m.id === String(chatId)
+        )?.name
+        return { ...at, kind: 'group', name: String(chatId), listedName, seen: true, lastSeenAt: 0 }
       })
     )
     .toSorted((a, b) => Number(isListed(bot, b)) - Number(isListed(bot, a)))
@@ -208,14 +213,17 @@ function matchDestinations(entries: readonly Dest[], rawQuery?: string, seenOnly
   const isExact = (e: Dest) =>
     Boolean(needle) &&
     (e.username?.toLowerCase() === needle ||
-      (!personOnly && (e.name.toLowerCase() === needle || String(e.chatId) === needle)))
+      (!personOnly &&
+        (e.name.toLowerCase() === needle ||
+          e.listedName?.toLowerCase() === needle ||
+          String(e.chatId) === needle)))
   return entries
     .filter(
       (e) =>
         (!seenOnly || e.seen) &&
         (!personOnly || e.kind !== 'group') &&
         (!needle ||
-          `${e.label} ${e.name} ${e.username ?? ''} ${e.chatId} telegram:${e.botId}:${e.chatId}`
+          `${e.label} ${e.name} ${e.listedName ?? ''} ${e.username ?? ''} ${e.chatId} telegram:${e.botId}:${e.chatId}`
             .toLowerCase()
             .includes(needle))
     )
