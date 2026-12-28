@@ -152,7 +152,7 @@ describe('orca.chat between Orca and a plugin', () => {
       () => Promise.reject(new Error('refused https://chat.example.com/xoxo-secret/send')),
       () => new Promise(() => undefined)
     ]
-    const { connect, lines } = await start(() => ({
+    const { connect, events, lines } = await start(() => ({
       ...ME,
       send: () => answers.shift()!(),
       close: () => undefined
@@ -174,6 +174,9 @@ describe('orca.chat between Orca and a plugin', () => {
     const hanging = connection.send(POST)
     await vi.advanceTimersByTimeAsync(30_000)
     expect(await hanging).toEqual({ kind: 'unknown' })
+    // A stuck plugin would lose every other post the same way.
+    expect(events).toEqual(['ended: a post got no answer'])
+    expect(await connection.send(POST)).toEqual({ kind: 'later' })
   })
 
   // Getting past a message that was not saved would lose it: the app is told only the last one.
