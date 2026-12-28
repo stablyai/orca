@@ -1,3 +1,4 @@
+import { translateMain } from '../i18n/main-i18n'
 import type { BackendDocumentDirect } from './backend-document-peers'
 import type { IPtyProvider } from '../providers/pty/provider-contract'
 import type { PtyIpcSession } from '../ipc/pty/session'
@@ -98,6 +99,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
   })
   setRuntimeDesktopSurface({
     showNotification: () => false,
+    translateNotification: translateMain,
     hasWindow: (id) => windowSurface?.hasWindow?.(id) ?? false,
     hasLiveRenderer: (id) => windowSurface?.hasLiveRenderer?.(id) ?? false,
     sendToWindow: (id, ch, payload) => windowSurface?.sendToWindow?.(id, ch, payload) ?? false,

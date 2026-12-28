@@ -30,6 +30,10 @@ import {
   BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
   BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS
 } from './backend-desktop-state-ipc-channels'
+import {
+  BACKEND_ORCA_PROFILES_HOST_SEND_CHANNELS,
+  BACKEND_ORCA_PROFILES_IPC_INVOKE_CHANNELS
+} from './backend-orca-profiles-ipc-channels'
 import { BACKEND_SKILLS_IPC_INVOKE_CHANNELS } from './backend-skills-ipc-channels'
 import { BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS } from './backend-window-graph-ipc-channels'
 import {
@@ -108,6 +112,7 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
   ...NOTEBOOK_IPC_CHANNELS,
   ...BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS,
+  ...BACKEND_ORCA_PROFILES_IPC_INVOKE_CHANNELS,
   ...BACKEND_SKILLS_IPC_INVOKE_CHANNELS,
   ...BACKEND_TERMINAL_SERVICE_IPC_INVOKE_CHANNELS,
   ...BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS
@@ -155,6 +160,7 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   'agentStatus:restartOffersChanged',
   'agentStatus:awakeLease',
   'preflight:wslDistroRunning',
+  ...BACKEND_ORCA_PROFILES_HOST_SEND_CHANNELS,
   ...BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
   ...BACKEND_LOCAL_TOOLS_HOST_SEND_CHANNELS,
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
@@ -294,6 +300,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       channel: z.enum(BACKEND_CORE_IPC_HOST_SEND_CHANNELS),
       args: z.array(z.unknown()).max(4)
     }),
+    z.object({ op: z.literal('openExternal'), url: z.string() }),
     z.object({ op: z.literal('trash'), path: z.string().min(1) }),
     z.object({
       op: z.literal('jiraGrant'),

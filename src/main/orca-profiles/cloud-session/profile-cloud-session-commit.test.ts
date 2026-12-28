@@ -191,6 +191,28 @@ describe('commitExchangedCloudSession', () => {
     expect(existsSync(getOrcaCloudSessionPath(profileId, userDataPath))).toBe(false)
   })
 
+  it('revokes both sessions when signing out during a replacement save', async () => {
+    vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
+    vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
+    const seal = Promise.withResolvers<Buffer>()
+    const sealing = Promise.withResolvers<void>()
+    setSecretStore({
+      ...getSecretStore(),
+      encryptStringAsync: () => {
+        sealing.resolve()
+        return seal.promise
+      }
+    })
+    const saving = commit(exchangeFor('user-b', 'b-token'))
+    await sealing.promise
+    const leaving = signOutCurrentOrcaProfile(userDataPath)
+    seal.resolve(Buffer.from('sealed'))
+    expect((await saving).status).toBe('cancelled')
+    expect((await leaving).auth.state).toBe('local')
+    expect(storedRefreshToken()).toBeNull()
+    expect((await revokedTokens()).sort()).toEqual(['a-token', 'b-token'])
+  })
+
   it('retains the rotation across a lost sealing reply without writing plaintext', async () => {
     const path = getOrcaCloudSessionPath(profileId, userDataPath)
     const original = readFileSync(path, 'utf8')

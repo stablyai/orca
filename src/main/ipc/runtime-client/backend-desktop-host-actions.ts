@@ -195,6 +195,19 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
   }
+  if (parsed.op === 'openExternal') {
+    try {
+      const { allowedAccountUrl } = await import('./backend-account-url')
+      const url = await allowedAccountUrl(parsed.url)
+      if (url && !signal?.aborted) {
+        await shell.openExternal(url)
+        return null
+      }
+    } catch {
+      // Shell failures can include the entire sign-in or console link.
+    }
+    throw new Error('orca_cloud_auth_browser_open_failed')
+  }
   if (parsed.op === 'trash') {
     try {
       await shell.trashItem(parsed.path)

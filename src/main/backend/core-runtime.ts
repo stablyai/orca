@@ -1,3 +1,4 @@
+import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { startOrcadWithHost } from '../orcad/host-lifecycle/orcad-lifecycle'
@@ -12,6 +13,7 @@ import { activateBackendServices, type BackendServiceCleanup } from './service-c
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 
 export type BackendExposedCoreServices = {
+  orcaAccount: OrcaAccountService
   stats: StatsCollector
   automations: AutomationService
   getAdditionalCodexHomePaths: () => readonly string[]
@@ -28,6 +30,7 @@ export type BackendCoreHost = {
   initializeHomeWorkspace?: boolean
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
+  openBrowser?(url: string): Promise<void>
   options: OrcadOptions
   agentHookEnv?: 'development' | 'production'
   agentHookEndpointNamespace?: string

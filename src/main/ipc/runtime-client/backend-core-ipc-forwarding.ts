@@ -125,6 +125,18 @@ export function createBackendCoreIpcForwarder(
       }
     }
     const senderWindow = resolveCoreSenderWindow(event.sender, channel)
+    // A sender can outlive its window registration. Never reuse earlier trust for deletion.
+    if (
+      (channel === 'orcaProfiles:accountDeletionPreview' ||
+        channel === 'orcaProfiles:accountDeletionStart') &&
+      (!senderWindow || !event.senderFrame || event.sender.getType() !== 'window')
+    ) {
+      return {
+        status: 'failed',
+        error: 'unauthorized_sender',
+        ...(channel === 'orcaProfiles:accountDeletionStart' && { errorCode: 'unauthorized_sender' })
+      }
+    }
     options.trackSender(event.sender)
     const controller = new AbortController()
     activeControllers.add(controller)

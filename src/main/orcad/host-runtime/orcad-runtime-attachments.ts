@@ -2,7 +2,6 @@ import { loadStoredBotGroups } from '../../bots/groups/bot-group-runtime-registr
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { Store } from '../../persistence/loading-store/store'
-import type { OrcadRelay } from '../orcad-relay'
 import type { AiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -31,8 +30,9 @@ export async function attachOrcadRuntimeServices(args: {
   store: Store
   userDataPath: string
   registerCleanup: (cleanup: BackendServiceCleanup) => void
+  openBrowser?: (url: string) => Promise<void>
   attachAccounts: () => void
-}): Promise<OrcadRelay> {
+}): ReturnType<typeof installOrcadRelayAndAccount> {
   const { runtime, store, userDataPath, registerCleanup } = args
   // Open existing assignments before attaching the status store can restart a limited worker.
   await loadStoredBotGroups(runtime)
@@ -64,7 +64,7 @@ export async function attachOrcadRuntimeServices(args: {
   installHostPRCache(store, runtime)
   const { installOrcadEmulatorBridge } = await import('./orcad-emulator-bridge')
   installOrcadEmulatorBridge(runtime, registerCleanup)
-  const relay = await installOrcadRelayAndAccount(runtime, registerCleanup)
+  const services = await installOrcadRelayAndAccount(runtime, registerCleanup, args.openBrowser)
   const { configureSharedCloudServices } = await import('../../backend/shared-runtime-construction')
   configureSharedCloudServices(runtime, {
     userDataPath,
@@ -88,7 +88,7 @@ export async function attachOrcadRuntimeServices(args: {
   const { watchRemovedRuntimeEnvironmentTransports } =
     await import('../../runtime/environments/catalog/runtime-environment-removed-transports')
   registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath))
-  return relay
+  return services
 }
 
 /** Starts session search plus the rule and speech services paired clients read through this host. */

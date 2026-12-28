@@ -45,6 +45,7 @@ import { clearRelayRegionPreferenceCache } from '../../runtime/mobile-cloud-rela
 
 import {
   commitExchangedCloudSession,
+  pendingAccountCommit,
   type CloudSessionCommitGuards
 } from '../cloud-session/profile-cloud-session-commit'
 import * as connectAttempts from './profile-cloud-connect-attempts'
@@ -167,6 +168,11 @@ export async function signOutCurrentOrcaProfile(
   const signOutEpoch = invalidateOutstandingCloudConnectAttempts()
   const active = ensureActiveOrcaProfile(userDataPath)
   const configState = getOrcaCloudAuthConfig()
+  // A superseded account change restores the old session before we revoke it.
+  const pending = pendingAccountCommit(active.profile.id, userDataPath)
+  if (pending) {
+    await pending
+  }
   const session = readCloudSession(active.profile.id, userDataPath)
   // Fence before network I/O so in-flight refreshes cannot save after sign-out.
   invalidateCloudSessionChanges(active.profile.id, userDataPath)

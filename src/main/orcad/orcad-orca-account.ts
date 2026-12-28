@@ -1,3 +1,5 @@
+import { ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL } from '#shared/orca-profiles/orca-profile-channels'
+import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { botAccountSwitchBlocker } from '../bots/chats/bot-account-switch-blocker'
 import { OrcaAccountService } from '../orca-profiles/orca-account-service'
@@ -15,12 +17,13 @@ import { scheduleTeamPolicyRefresh } from '../orca-profiles/cloud-auth/team-poli
 /** The daemon's relay host and its Orca account, which signs the relay in and out. */
 export async function installOrcadRelayAndAccount(
   runtime: Parameters<typeof installOrcadOrcaAccount>[0],
-  registerCleanup: (cleanup: BackendServiceCleanup) => void
-): Promise<OrcadRelay> {
+  registerCleanup: (cleanup: BackendServiceCleanup) => void,
+  openBrowser?: (url: string) => Promise<void>
+): Promise<{ relay: OrcadRelay; orcaAccount: OrcaAccountService }> {
   const { createOrcadRelay } = await import('./orcad-relay')
   const relay = createOrcadRelay(registerCleanup)
-  installOrcadOrcaAccount(runtime, relay, registerCleanup)
-  return relay
+  const orcaAccount = installOrcadOrcaAccount(runtime, relay, registerCleanup, openBrowser)
+  return { relay, orcaAccount }
 }
 
 /** The daemon's connector host, loaded on first use like its relay. */
@@ -31,7 +34,7 @@ export async function installOrcadConnectorHost(
   return installOrcadConnector(...args)
 }
 
-/** orcad's Orca account: signed in only through a client that relays the code, never a browser here. */
+/** Only the desktop host can start browser sign-in here. */
 export function installOrcadOrcaAccount(
   runtime: {
     bots: Pick<BotController, 'list'>
@@ -43,18 +46,21 @@ export function installOrcadOrcaAccount(
   },
   relay: Pick<OrcadRelay, 'accountChanged' | 'signOutStarted'>,
   registerCleanup: (cleanup: BackendServiceCleanup) => void,
+  openBrowser?: (url: string) => Promise<void>,
   /** The profile orcad serves, chosen at startup. */
   profileId = orcadServedProfileId()
-): void {
+): OrcaAccountService {
   if (profileId) {
     runtime.serveOrcaProfile(profileId)
   }
   const account = new OrcaAccountService({
-    openBrowser: async () => {
-      throw new Error(
-        'This server has no browser. Sign it in from a paired client or `orca auth login`.'
-      )
-    },
+    openBrowser:
+      openBrowser ??
+      (async () => {
+        throw new Error(
+          'This server has no browser. Sign it in from a paired client or `orca auth login`.'
+        )
+      }),
     accountBoundLinks: botAccountSwitchBlocker({
       bots: () => runtime.bots,
       profileId: () => profileId
@@ -64,13 +70,17 @@ export function installOrcadOrcaAccount(
       onAuthMutation: () => {
         relay.accountChanged()
         runtime.getConnectorCloud()?.accountChanged()
+        broadcastToAllWindows(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL)
       },
       onSignedIn: () => runtime.getConnectorCloud()?.signedIn(),
       onBeforeSignOut: () => {
         relay.signOutStarted()
         runtime.getConnectorCloud()?.signOutStarted()
       },
-      onAfterSignOut: () => runtime.getConnectorCloud()?.signOutFinished()
+      onAfterSignOut: () => {
+        runtime.getConnectorCloud()?.signOutFinished()
+        broadcastToAllWindows(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL)
+      }
     }
   })
   const server = new OrcaServerSignIn({ account })
@@ -83,4 +93,5 @@ export function installOrcadOrcaAccount(
   // No browser here: Google sign-in prints its link and takes the pasted address, or a paired desktop's.
   installGoogleConnect(new GoogleConnect())
   registerCleanup(() => installGoogleConnect(null))
+  return account
 }
