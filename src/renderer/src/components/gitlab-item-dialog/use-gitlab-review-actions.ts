@@ -59,10 +59,8 @@ export function useGitLabReviewActions(
       if (ownsResult()) {
         setReviewerOptions(dedupeGitLabUsers(users))
       }
-    } catch (error) {
-      if (ownsResult()) {
-        showGitLabMutationError(error)
-      }
+    } catch {
+      // Options stay unset so the next click asks again.
     } finally {
       if (mountedRef.current) {
         setReviewerOptionsLoading(false)

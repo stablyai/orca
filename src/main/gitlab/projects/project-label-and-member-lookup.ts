@@ -72,7 +72,7 @@ export async function listAssignableUsers(
     )
     return members.map(mapGitLabUser).filter((user): user is GitLabAssignableUser => user !== null)
   } catch (error) {
-    throw new Error('Failed to load reviewers', { cause: error })
+    throw new Error('Failed to load assignees', { cause: error })
   } finally {
     release()
   }
