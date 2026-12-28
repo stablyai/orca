@@ -16,7 +16,7 @@ import { hasModifier } from './parser'
 import { keybindingValidationFailure } from './keybinding-diagnostic-copy'
 
 export * from './input-key-identities'
-import { keyTokenFromInput } from './input-key-identities'
+import { isWindowsAltCodeDigit, keyTokenFromInput } from './input-key-identities'
 
 // Why: the platform primary modifier canonicalizes to Mod (Cmd on macOS / Ctrl elsewhere), mirroring normal capture.
 export function canonicalDoubleTapToken(
@@ -44,7 +44,8 @@ export function keybindingFromInputWithOptions(
       options
     )
   }
-  const key = keyTokenFromInput(input, platform)
+  // Matching ignores Alt code digits, so a recorded one would never fire.
+  const key = isWindowsAltCodeDigit(input, platform) ? null : keyTokenFromInput(input, platform)
   if (!key) {
     return keybindingValidationFailure('modifierOnly')
   }
