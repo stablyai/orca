@@ -44,9 +44,11 @@ export function resolveMobileBotLinkSource(
   runtimeId: string | undefined,
   newSideChat: true | undefined
 ): BotHomeSource | undefined {
-  const sourceRuntimeId = runtimeId ?? (newSideChat ? computer.runtimeId : undefined)
-  return sourceRuntimeId && computer.installationId
-    ? { sourceId: computer.installationId, runtimeId: sourceRuntimeId }
+  if (runtimeId) {
+    return { sourceId: computer.installationId, runtimeId }
+  }
+  return newSideChat && computer.runtimeId && computer.installationId
+    ? { sourceId: computer.installationId, runtimeId: computer.runtimeId }
     : undefined
 }
 

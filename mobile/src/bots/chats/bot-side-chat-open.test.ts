@@ -126,6 +126,17 @@ describe('resolveMobileBotLinkSource', () => {
     ).toBeUndefined()
   })
 
+  it('keeps an explicit runtime pin even when installationId is absent', () => {
+    expect(resolveMobileBotLinkSource({ runtimeId: 'rt-1' }, 'rt-explicit', undefined)).toEqual({
+      sourceId: undefined,
+      runtimeId: 'rt-explicit'
+    })
+    expect(resolveMobileBotLinkSource({}, 'rt-explicit', true)).toEqual({
+      sourceId: undefined,
+      runtimeId: 'rt-explicit'
+    })
+  })
+
   it('leaves non-side-chat opens without explicit runtimeId unbound', () => {
     expect(
       resolveMobileBotLinkSource(
