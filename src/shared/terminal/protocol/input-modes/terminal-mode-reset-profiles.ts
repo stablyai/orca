@@ -18,9 +18,10 @@ export const RESET_GRAPHIC_RENDITION = '\x1b[0m'
 const ENABLE_AUTOWRAP = '\x1b[?7h'
 // Last so restoring the cursor cannot reapply stale attributes or wrapping.
 const SAVE_GROUNDED_CURSOR = '\x1b7'
+// Before a snapshot replay: it restates only active tracking, and older hosts omit the encoding, so keep that.
+export const RESET_MOUSE_TRACKING = '\x1b[?9l\x1b[?1000l\x1b[?1002l\x1b[?1003l'
 // Every mouse mode the daemon can re-arm from a snapshot: protocols 9/1000/1002/1003 + SGR encodings 1006/1016.
-export const RESET_MOUSE_REPORTING =
-  '\x1b[?9l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1016l'
+export const RESET_MOUSE_REPORTING = `${RESET_MOUSE_TRACKING}\x1b[?1006l\x1b[?1016l`
 
 // Why: serialized panes can end with a live pen, but the following shell assumes default attributes.
 export const POST_REPLAY_MODE_RESET = `${RESET_GRAPHIC_RENDITION}${RESET_TERMINAL_CURSOR_STYLE}${RESET_KITTY_KEYBOARD_PROTOCOL}${RESET_MODIFY_OTHER_KEYS}\x1b[?25h${RESET_MOUSE_REPORTING}\x1b[?1004l\x1b[?2004l${ENABLE_AUTOWRAP}${SAVE_GROUNDED_CURSOR}`
@@ -75,8 +76,8 @@ export const RESET_AFTER_BYTE_GAP = `${ABORT_TRUNCATED_CONTROL_STRING}${RELEASE_
 // Start from default pen/G0; ground modes only when the serializer can reassert them.
 // Keep G1–G3: snapshots never reassert them, and screen/tmux designate G1 once then use SO/SI for box drawing.
 const REPLAY_BASELINE_IN_PLACE_RESET = `${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x0f\x1b(B\x1b[?7h\x1b[?45l\x1b[4l`
-// ?6l homes the cursor; mouse reporting is grounded here because serializers only emit active modes.
-const REPLAY_BASELINE_TERMINAL_RESET = `${REPLAY_BASELINE_IN_PLACE_RESET}${RESET_MOUSE_REPORTING}\x1b[?6l`
+// ?6l homes the cursor.
+const REPLAY_BASELINE_TERMINAL_RESET = `${REPLAY_BASELINE_IN_PLACE_RESET}${RESET_MOUSE_TRACKING}\x1b[?6l`
 
 // Margins belong to the buffer; ?1049 carries none and clears them only on a real swap.
 const REPLAY_BASELINE_BUFFER_RESET = '\x1b[r'

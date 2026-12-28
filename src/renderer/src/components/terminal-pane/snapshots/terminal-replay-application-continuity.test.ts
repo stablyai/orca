@@ -112,24 +112,19 @@ describe('real TUI shapes survive a replay', () => {
     }
   })
 
-  // SerializeAddon omits inactive mouse modes; ground them before replay so a hidden exit does not strand mouse tracking, while still re-arming active modes.
-  it('clears stranded mouse reporting when a replay returns to none and preserves active reporting', async () => {
+  // A stale tracking mode leaves the wheel dead; a lost encoding garbles a live TUI's reports.
+  it('drops mouse tracking the app turned off and keeps the encoding an older host omits', async () => {
     const model = createRendererParityTerminal({ cols: 20, rows: 4 })
     const pane = new Terminal({ cols: 20, rows: 4, allowProposedApi: true })
     try {
-      await writeToTerminal(model.terminal, '\x1b[?1049h\x1b[?1002h\x1b[?1006hview')
+      await writeToTerminal(model.terminal, 'inline')
       await writeToTerminal(pane, '\x1b[?1049h\x1b[?1002h\x1b[?1006hview')
 
-      // While hidden, the TUI leaves alt-screen and disables mouse reporting.
-      await writeToTerminal(model.terminal, '\x1b[?1002l\x1b[?1006l\x1b[?1049linline')
-
       await replayInto(pane, model, true)
-
       expect(pane.modes.mouseTrackingMode).toBe('none')
-      expect(readTerminalMouseEncoding(pane)).toBe('default')
 
-      // Active mouse reporting + SGR encoding in the snapshot must still survive the baseline reset.
-      await writeToTerminal(model.terminal, '\x1b[?1049h\x1b[?1002h\x1b[?1006hdiff')
+      // The model never saw ?1006h, so its snapshot carries no encoding.
+      await writeToTerminal(model.terminal, '\x1b[?1049h\x1b[?1002hdiff')
       await replayInto(pane, model, false)
 
       expect(pane.modes.mouseTrackingMode).toBe('drag')
