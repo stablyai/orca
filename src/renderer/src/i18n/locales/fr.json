@@ -8262,7 +8262,7 @@
         "SkillFreshnessStatusPill": {
           "updateAvailable": "Mise à jour disponible",
           "upToDate": "À jour",
-          "installed": "Installés",
+          "installed": "Installé",
           "details": "Détails",
           "needsAttention": "Examiner le skill",
           "checking": "Vérification...",
@@ -10541,7 +10541,7 @@
         },
         "AgentSkillSetupPanel": {
           "5289300939": "Non installé",
-          "9fcebceb2a": "Installés",
+          "9fcebceb2a": "Installé",
           "68a468752e": "Vérification...",
           "c689392435": "Revérifier",
           "installLabel": "Installer",
@@ -10562,7 +10562,7 @@
           "d83834f5e6": "Détection des agents installés…",
           "024bd95089": "agents",
           "e8da2af684": "Disponibles à l'installation",
-          "ed3e110e61": "détecté",
+          "ed3e110e61": "détecté(s)",
           "03e1a5081a": "sur {{value0}}",
           "25a41a9aad": "Détecter à nouveau les agents installés sur ce serveur",
           "remoteDetectionFailed": "Impossible de détecter les agents installés. Vérifiez la connexion à l'hôte puis réessayez.",
@@ -10834,7 +10834,7 @@
           "506f2acf7a": "Réinitialisation de l'accès...",
           "statusGranted": "Accordée",
           "statusUnsupported": "macOS uniquement",
-          "statusNotEnabled": "Non activé",
+          "statusNotEnabled": "Non activée",
           "794807aa21": "Confidentialité et sécurité de macOS en attente ; une demande plus récente ou une réinitialisation peut la remplacer"
         },
         "DeveloperPermissionsPane": {
@@ -10866,7 +10866,7 @@
           "statusGranted": "Accordée",
           "statusDenied": "Refusée",
           "statusNotRequested": "Non demandée",
-          "statusRestricted": "Restreint",
+          "statusRestricted": "Restreinte",
           "statusUnsupported": "macOS uniquement",
           "statusEntitled": "Habilitée",
           "statusCheckManually": "Vérifier manuellement",
@@ -11313,7 +11313,7 @@
           "5f539ff331": "Téléphones appairés"
         },
         "MobileSettingsPane": {
-          "b5a2ed83ff": "App Store",
+          "b5a2ed83ff": "l’App Store",
           "installIntro": "Installez Orca Mobile depuis",
           "installOutro": ", puis appairez ci-dessous.",
           "androidApkLabel": "APK Android",
@@ -11455,8 +11455,8 @@
           "a2b3505c77": "Fichier de révision créé"
         },
         "PrivacyPane": {
-          "36e0e2e63b": "variable d'environnement. Supprimez-la et redémarrez pour réactiver.",
-          "79a0f3c16c": "La télémétrie est désactivée par la",
+          "36e0e2e63b": "(variable d’environnement). Supprimez-la et redémarrez pour réactiver la télémétrie.",
+          "79a0f3c16c": "La télémétrie est désactivée par",
           "e3970bbbf5": "La télémétrie est désactivée car une variable d'environnement CI est définie. Supprimez-la et redémarrez.",
           "fe904ac984": "Partager les données d'utilisation anonymes",
           "77410e0566": "Politique de confidentialité",
@@ -11526,8 +11526,8 @@
           "f828e1de19": "- partagé avec votre équipe",
           "673a7fd10e": "Vérification...",
           "5426ecbdcb": "Les scripts locaux ne s'exécuteront pas",
-          "95a0411b3e": "template",
-          "175daba180": "Exemple",
+          "95a0411b3e": "d’exemple",
+          "175daba180": "Modèle",
           "623e0c9f31": "`orca.yaml` n'a pas pu être analysé",
           "07ba35bc68": "Vérifiez l'indentation sous `scripts:`. Les clés de hook doivent être indentées de deux espaces, et les lignes de commande de quatre.",
           "787ca433ef": "Les clés de premier niveau prises en charge incluent {{keys}}. Placez `setup` et `archive` sous `scripts`.",
@@ -11892,9 +11892,9 @@
           "74bcecd5ec": "Effacer",
           "a4ff6143f8": "Effacer la sélection de police",
           "b661b034ec": "· Par défaut :",
-          "builtin_themes": "Intégrée",
+          "builtin_themes": "Intégrés",
           "ceefb9d7f1": "Aucun thème trouvé.",
-          "imported_themes": "Importé",
+          "imported_themes": "Importés",
           "search_terminal_themes": "Rechercher des thèmes de terminal",
           "plugin_themes": "Plugins",
           "delete_imported_theme": "Supprimer {{value0}}"
@@ -11959,7 +11959,7 @@
           "fb09da4345": "Modèle de commande",
           "0740d30915": "Commande personnalisée",
           "ee0e5c2a48": "Utiliser l'agent par défaut",
-          "bf84dea6af": "Utilisez des variables pour inclure du contexte. Par défaut suit votre agent préféré.",
+          "bf84dea6af": "Utilisez des variables pour inclure du contexte. Par défaut, l’action utilise votre agent préféré.",
           "a79c567194": "Recettes d'action",
           "cf01d41bce": "Agent, arguments CLI et modèle de commande utilisés par chaque bouton IA de contrôle de code source.",
           "b5f46664d3": "Échec de l'enregistrement de l'action IA par défaut du contrôle de code source : {{value0}}",
@@ -12154,8 +12154,8 @@
           "04569feb07": "Toujours désactivées, même pour les polices qui en proposent.",
           "7234abcd08": "Toujours activées. Les polices sans ligatures s'affichent simplement telles quelles.",
           "855a76343a": "Importer depuis Ghostty",
-          "4415beb958": "désactivé",
-          "4e7d41a9f0": "activé",
+          "4415beb958": "désactivées",
+          "4e7d41a9f0": "activées",
           "dimUnfocusedPanes": "Assombrir les volets sans focus.",
           "kitty_import": "Importer depuis Kitty",
           "4adb9364f4": "Forme du curseur",
@@ -14759,7 +14759,7 @@
                 "cta": {
                   "skillLabel": "Skill d'agent :",
                   "checking": "Vérification...",
-                  "installed": "Installés",
+                  "installed": "Installé",
                   "notInstalled": "Non installé",
                   "recheck": "Revérifier",
                   "copyFailed": "Échec de la copie de la commande.",
@@ -16132,7 +16132,7 @@
           "manageShare": "Gérer",
           "share": "Partager",
           "serversCaption": "Serveurs",
-          "updatesCount_one": "{{count}} mises à jour disponibles",
+          "updatesCount_one": "{{count}} mise à jour disponible",
           "addServer": "Ajouter un serveur",
           "pasteAccessLink": "Coller un lien d’accès",
           "checkForUpdates": "Rechercher des mises à jour",
@@ -19065,9 +19065,9 @@
           "FloatingTerminalOrchestrationDialog": {
             "f726054620": "Permet aux agents de transmettre le contexte et de coordonner le travail via Orca.",
             "1cd3f8af64": "Skill d'orchestration",
-            "6f0aed26b8": "Installez le CLI Orca et la skill d'orchestration pour que les agents puissent se coordonner via Orca.",
+            "6f0aed26b8": "Installez le CLI Orca et le skill d’orchestration pour que les agents puissent se coordonner via Orca.",
             "05d7aabc20": "Non installé",
-            "630c0ac8c8": "Installés",
+            "630c0ac8c8": "Installé",
             "dfd021ce46": "Vérification...",
             "543f325a14": "Activer l'orchestration"
           },
@@ -19101,7 +19101,7 @@
       "feature": {
         "wall": {
           "AgentCapabilitiesSetupAction": {
-            "b8dc9dd8a2": "Installés",
+            "b8dc9dd8a2": "Installée",
             "1b51644c2d": "Laissez les agents contrôler le bureau : déplacer le curseur, cliquer et taper dans n'importe quelle application.",
             "362a07517d": "Computer Use",
             "5e8fe5a72d": "Donnez aux agents un accès direct au navigateur d'Orca pour tester des pages, capturer des captures d'écran et agir sur ce qu'ils voient.",
@@ -19301,7 +19301,7 @@
             "capability": {
               "setup": {
                 "status": {
-                  "8eccfcb314": "Installés",
+                  "8eccfcb314": "Installée",
                   "5c9293e51a": "vérification de l'accès à l'app",
                   "aa8e143a2f": "Impossible de vérifier l'installation",
                   "9b33e7fb13": "Vérification de l'installation",
