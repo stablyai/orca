@@ -28,6 +28,7 @@ export type ProjectNode = {
   hasExplicitPaths: boolean
   referencePaths: string[]
   truncated: boolean
+  discoveryTruncated: boolean
 }
 
 export const MAX_READ_CONCURRENCY = 4
@@ -77,19 +78,20 @@ export async function resolveProjectWithExtends(
   ]
   // TypeScript 5.0+ array `extends` gives later entries precedence over earlier ones.
   let truncated = Boolean(parsed.truncated)
+  let discoveryTruncated = Boolean(parsed.discoveryTruncated)
   let inheritanceIncomplete = Boolean(parsed.extendsTruncated)
   const unvisitedExt: string[] = []
   for (const ext of parsed.extendsPaths.toReversed()) {
     const resolved = resolveRelativeConfigPath(configDir, ext, '.json')
     if (resolved === null) {
-      truncated = inheritanceIncomplete = true
+      truncated = discoveryTruncated = inheritanceIncomplete = true
     } else if (!visited.has(resolved)) {
       unvisitedExt.push(resolved)
     }
   }
   let { config, scope } = parsed
   if (unvisitedExt.length > 0 && depth >= MAX_EXTENDS_DEPTH) {
-    truncated = inheritanceIncomplete = true
+    truncated = discoveryTruncated = inheritanceIncomplete = true
   } else if (unvisitedExt.length > 0) {
     const parents = await mapBudgetedBatches(
       unvisitedExt,
@@ -97,14 +99,17 @@ export async function resolveProjectWithExtends(
       ctx.budget,
       (ext) => resolveProjectWithExtends(ctx, ext, templateConfigDir, depth + 1, new Set(visited))
     )
-    inheritanceIncomplete ||= parents.length < unvisitedExt.length
+    if (parents.length < unvisitedExt.length) {
+      inheritanceIncomplete = discoveryTruncated = true
+    }
     for (const parent of parents) {
       if (!parent) {
         ctx.budget.hadReadError = true
-        inheritanceIncomplete = true
+        inheritanceIncomplete = discoveryTruncated = true
         continue
       }
       truncated ||= parent.truncated
+      discoveryTruncated ||= parent.discoveryTruncated
       config = mergeExtendedTsconfig(config, {
         ...parent.project,
         hasExplicitPaths: parent.hasExplicitPaths
@@ -127,6 +132,7 @@ export async function resolveProjectWithExtends(
     project,
     hasExplicitPaths: Boolean(config.hasExplicitPaths),
     referencePaths: resolvedRefs,
-    truncated
+    truncated,
+    discoveryTruncated
   }
 }

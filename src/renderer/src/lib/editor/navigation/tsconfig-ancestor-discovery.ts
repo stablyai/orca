@@ -10,11 +10,13 @@ export type TsconfigPathsProbe = (filePaths: string[]) => Promise<(boolean | nul
 export type LoadedTsconfigGraph = {
   config: TsconfigPathsConfig | null
   cacheable: boolean
+  discoveryIncomplete?: boolean
 }
 
 export type AncestorDiscoveryResult = {
   config: TsconfigPathsConfig | null
   incomplete: boolean
+  discoveryIncomplete?: boolean
   withheld?: boolean
 }
 
@@ -170,7 +172,7 @@ export async function loadOwningAncestorConfig(args: {
     loadGraph
   } = args
   if (signal?.aborted) {
-    return { config: null, incomplete: true }
+    return { config: null, incomplete: true, discoveryIncomplete: true }
   }
   const ignoreCase = isCaseInsensitiveRuntimeRoot(worktreePath)
   const ownershipOptions = ignoreCase ? { ignoreCase: true } : undefined
@@ -189,13 +191,17 @@ export async function loadOwningAncestorConfig(args: {
     }
   }
   if (candidates.length === 0) {
-    return { config: null, incomplete: ancestorTruncated }
+    return { config: null, incomplete: ancestorTruncated, discoveryIncomplete: ancestorTruncated }
   }
   const probeKey = `${cacheScopeKey}\0${worktreePath}\0${candidates.join('\0')}`
   const cachedProbe = ancestorProbeCache.get(probeKey)
   if (cachedProbe !== undefined) {
     if (cachedProbe.length === 0) {
-      return { config: null, incomplete: ancestorTruncated }
+      return {
+        config: null,
+        incomplete: ancestorTruncated,
+        discoveryIncomplete: ancestorTruncated
+      }
     }
     let firstCached: TsconfigPathsConfig | null = null
     let sawUncached = false
@@ -217,7 +223,11 @@ export async function loadOwningAncestorConfig(args: {
       }
     }
     if (!sawUncached) {
-      return { config: firstCached, incomplete: ancestorTruncated }
+      return {
+        config: firstCached,
+        incomplete: ancestorTruncated,
+        discoveryIncomplete: ancestorTruncated
+      }
     }
   } else if (passive) {
     let sawUncheckedNearer = false
@@ -233,7 +243,7 @@ export async function loadOwningAncestorConfig(args: {
         ).length > 0
       ) {
         return sawUncheckedNearer
-          ? { config: null, incomplete: true, withheld: true }
+          ? { config: null, incomplete: true, discoveryIncomplete: true, withheld: true }
           : { config: cachedGraph, incomplete: false }
       }
       if (!cachedGraph && ancestorMissingCache.get(candidateKey) !== true) {
@@ -243,7 +253,7 @@ export async function loadOwningAncestorConfig(args: {
     if (
       selectOwningProjectsForFile(rootProjects, importerRelativePath, ownershipOptions).length > 0
     ) {
-      return { config: null, incomplete: true }
+      return { config: null, incomplete: true, discoveryIncomplete: true }
     }
   }
   const probe = await probeAncestorCandidates({
@@ -257,13 +267,14 @@ export async function loadOwningAncestorConfig(args: {
     signal
   })
   if (signal?.aborted) {
-    return { config: null, incomplete: true }
+    return { config: null, incomplete: true, discoveryIncomplete: true }
   }
   let incomplete = probe.indeterminate
+  let discoveryIncomplete = probe.indeterminate
   let firstLoaded: TsconfigPathsConfig | null = null
   for (const candidate of probe.existing) {
     if (signal?.aborted) {
-      return { config: null, incomplete: true }
+      return { config: null, incomplete: true, discoveryIncomplete: true }
     }
     const key = `${cacheScopeKey}\0${worktreePath}\0${candidate}`
     let graph = ancestorCache.get(key)
@@ -272,10 +283,13 @@ export async function loadOwningAncestorConfig(args: {
       setBoundedGeneration(ancestorCacheGenerations, key, loadGen, CACHE_MAX_WORKTREES * 8)
       const loaded = await loadGraph(candidate)
       if (signal?.aborted) {
-        return { config: null, incomplete: true }
+        return { config: null, incomplete: true, discoveryIncomplete: true }
       }
       if (!loaded.cacheable) {
         incomplete = true
+        if (loaded.discoveryIncomplete) {
+          discoveryIncomplete = true
+        }
       }
       if (!loaded.config) {
         continue
@@ -290,8 +304,12 @@ export async function loadOwningAncestorConfig(args: {
       selectOwningProjectsForFile(graph.projects ?? [], importerRelativePath, ownershipOptions)
         .length > 0
     ) {
-      return { config: graph, incomplete }
+      return { config: graph, incomplete, discoveryIncomplete }
     }
   }
-  return { config: firstLoaded, incomplete: incomplete || ancestorTruncated }
+  return {
+    config: firstLoaded,
+    incomplete: incomplete || ancestorTruncated,
+    discoveryIncomplete: discoveryIncomplete || ancestorTruncated
+  }
 }

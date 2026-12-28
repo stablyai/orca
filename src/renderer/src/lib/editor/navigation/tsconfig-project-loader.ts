@@ -75,6 +75,7 @@ async function loadTsconfigGraphFromEntry(
     { configPath: entryPath, initialText: rawText }
   ]
   let truncated = false
+  let discoveryTruncated = false
   for (let depth = 0; depth <= MAX_REFERENCE_DEPTH && frontier.length > 0; depth += 1) {
     const nextFrontier: { configPath: string }[] = []
     let offset = 0
@@ -113,6 +114,7 @@ async function loadTsconfigGraphFromEntry(
           continue
         }
         truncated ||= loaded.truncated
+        discoveryTruncated ||= loaded.discoveryTruncated
         projects.push(loaded.project)
         for (const refPath of loaded.referencePaths.filter((ref) => !visitedRefs.has(ref))) {
           if (depth < MAX_REFERENCE_DEPTH) {
@@ -120,6 +122,7 @@ async function loadTsconfigGraphFromEntry(
             nextFrontier.push({ configPath: refPath })
           } else {
             truncated = true
+            discoveryTruncated = true
           }
         }
       }
@@ -127,13 +130,17 @@ async function loadTsconfigGraphFromEntry(
     if (frontier.length === 0) {
       break
     }
-    truncated ||=
+    const refOverflow =
       offset < frontier.length || (projects.length >= MAX_PROJECTS && nextFrontier.length > 0)
+    truncated ||= refOverflow
+    discoveryTruncated ||= refOverflow
     frontier = nextFrontier
   }
+  const discoveryIncomplete =
+    discoveryTruncated || budget.hadReadError || Boolean(budget.signal?.aborted)
   const cacheable = !truncated && !budget.hadReadError && !budget.signal?.aborted
   if (projects.length === 0) {
-    return { config: null, cacheable }
+    return { config: null, cacheable, discoveryIncomplete }
   }
   const [root, ...rest] = projects
   const merged = mergeTsconfigConfigs(root, rest)
@@ -143,17 +150,18 @@ async function loadTsconfigGraphFromEntry(
     rest.length === 0 ? merged.rules : merged.rules.map((rule) => ({ ...rule, isExclusive: false }))
   return {
     config: { ...merged, rules, projects, ...(ignoreCase ? { ignoreCase: true } : {}) },
-    cacheable
+    cacheable,
+    discoveryIncomplete
   }
 }
 
 async function loadTsconfigUncached(
   ctx: GraphCtx
-): Promise<{ config: TsconfigPathsConfig; cacheable: boolean }> {
+): Promise<{ config: TsconfigPathsConfig; cacheable: boolean; discoveryIncomplete: boolean }> {
   let sawTransportError = false
   for (const name of ['tsconfig.json', 'jsconfig.json']) {
     if (ctx.budget.signal?.aborted) {
-      return { config: EMPTY_CONFIG, cacheable: false }
+      return { config: EMPTY_CONFIG, cacheable: false, discoveryIncomplete: true }
     }
     const fileData = await ctx.readFile(joinWorktreePath(ctx.worktreePath, name)).catch(() => {
       sawTransportError = true
@@ -164,11 +172,16 @@ async function loadTsconfigUncached(
     }
     const loaded = await loadTsconfigGraphFromEntry(ctx, name, fileData.content)
     if (loaded.config) {
-      return { config: loaded.config, cacheable: loaded.cacheable && !sawTransportError }
+      return {
+        config: loaded.config,
+        cacheable: loaded.cacheable && !sawTransportError,
+        discoveryIncomplete: sawTransportError || Boolean(loaded.discoveryIncomplete)
+      }
     }
     sawTransportError ||= !loaded.cacheable
   }
-  return { config: EMPTY_CONFIG, cacheable: !sawTransportError && !ctx.budget.signal?.aborted }
+  const discoveryIncomplete = sawTransportError || Boolean(ctx.budget.signal?.aborted)
+  return { config: EMPTY_CONFIG, cacheable: !discoveryIncomplete, discoveryIncomplete }
 }
 
 /** Loads & caches `tsconfig.json` / `jsconfig.json` paths (with extends, references, and ancestor discovery). */
@@ -190,9 +203,13 @@ export async function loadWorktreeTsconfigPaths(
       const generation = ++nextLoadGeneration
       setBoundedGeneration(configCacheGenerations, key, generation, CACHE_MAX_WORKTREES * 4)
       const ctx: GraphCtx = { worktreePath, readFile, budget: makeBudget(options) }
-      const run = loadTsconfigUncached(ctx).then(({ config, cacheable }) => {
+      const run = loadTsconfigUncached(ctx).then(({ config, cacheable, discoveryIncomplete }) => {
         if (!cacheable) {
-          return { ...config, incomplete: true }
+          return {
+            ...config,
+            incomplete: true,
+            ...(!discoveryIncomplete ? { incompleteFromUnhandledExtendsOnly: true } : {})
+          }
         }
         if (configCacheGenerations.get(key) === generation) {
           configCache.set(key, config)
@@ -230,14 +247,23 @@ export async function loadWorktreeTsconfigPaths(
     return { ...EMPTY_CONFIG, incomplete: true }
   }
   const incomplete = Boolean(rootConfig.incomplete || ancestor.incomplete)
+  const rootUnhandledOnly =
+    !rootConfig.incomplete || rootConfig.incompleteFromUnhandledExtendsOnly === true
+  const unhandledOnly = incomplete && rootUnhandledOnly && !ancestor.discoveryIncomplete
+  const incompleteMeta = incomplete
+    ? {
+        incomplete: true,
+        ...(unhandledOnly ? { incompleteFromUnhandledExtendsOnly: true } : {})
+      }
+    : {}
   if (!ancestor.config) {
-    return incomplete ? { ...rootConfig, incomplete: true } : rootConfig
+    return incomplete ? { ...rootConfig, ...incompleteMeta } : rootConfig
   }
   const ignoreCase = isCaseInsensitiveRuntimeRoot(worktreePath)
   return {
     ...mergeTsconfigConfigs(ancestor.config, [rootConfig]),
     projects: mergeUniqueByPath(ancestor.config.projects, rootConfig.projects, ignoreCase),
     ...(ignoreCase ? { ignoreCase: true } : {}),
-    ...(incomplete ? { incomplete: true } : {})
+    ...incompleteMeta
   }
 }

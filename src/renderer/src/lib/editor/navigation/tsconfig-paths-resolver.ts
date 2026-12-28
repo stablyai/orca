@@ -38,6 +38,8 @@ export type TsconfigPathsConfig = {
   hasExplicitBaseUrl?: boolean
   hasExplicitPaths?: boolean
   incomplete?: boolean
+  /** True only when `incomplete` stems solely from unhandled package-based `extends`. */
+  incompleteFromUnhandledExtendsOnly?: boolean
   ignoreCase?: boolean
   rules: readonly TsconfigPathRule[]
   projects?: readonly TsconfigProject[]
@@ -51,6 +53,7 @@ export type ParsedTsconfig = {
   invalid?: boolean
   truncated?: boolean
   extendsTruncated?: boolean
+  discoveryTruncated?: boolean
 }
 
 const EMPTY_SCOPE: TsconfigProjectScope = {
@@ -112,11 +115,14 @@ export function parseTsconfigPathsJson(
     const clean = rawPath.trim().replace(/\\/g, '/')
     return clean.endsWith('.json') ? clean : `${clean.replace(/\/+$/, '')}/tsconfig.json`
   })
+  const discoveryTruncated =
+    dedupedExtends.length > MAX_EXTENDS_PER_CONFIG || validRefs.length > MAX_REFERENCE_CONFIGS
   const extendsTruncated = hasUnhandledExtends || dedupedExtends.length > MAX_EXTENDS_PER_CONFIG
-  const truncated = extendsTruncated || validRefs.length > MAX_REFERENCE_CONFIGS
+  const truncated = extendsTruncated || discoveryTruncated
   const meta = {
     ...(truncated ? { truncated: true } : {}),
-    ...(extendsTruncated ? { extendsTruncated: true } : {})
+    ...(extendsTruncated ? { extendsTruncated: true } : {}),
+    ...(discoveryTruncated ? { discoveryTruncated: true } : {})
   }
   const compilerOptions: unknown = Reflect.get(raw, 'compilerOptions')
   if (typeof compilerOptions !== 'object' || compilerOptions === null) {
@@ -304,7 +310,10 @@ export function buildTsconfigAliasCandidates(
       ? selectOwningProjectsForFile(projects, importerRelativePath, ownershipOptions)[0]
       : undefined
   const fallbackOwner =
-    importerRelativePath && !owner && hasProjects && !config.incomplete
+    importerRelativePath &&
+    !owner &&
+    hasProjects &&
+    (!config.incomplete || config.incompleteFromUnhandledExtendsOnly === true)
       ? selectImportedFallbackProject(projects, importerRelativePath, ownershipOptions)
       : undefined
   if (importerRelativePath && !owner && !fallbackOwner && (hasProjects || config.incomplete)) {
