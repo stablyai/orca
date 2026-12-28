@@ -55,7 +55,7 @@ type RefusedLiveRebuild = Pick<
   'connection' | 'transportGeneration' | 'pairingRevision'
 >
 
-/** Repeating these over the same connection and pairing gives the same answer. */
+/** Refusals a redial must not keep probing the host for; SSH reconnecting or a request tries again. */
 function isStandingRebuildRefusal(error: unknown): boolean {
   return (
     error instanceof OrcadManagedIdentityError ||
