@@ -46,6 +46,7 @@ function promptPane(cleared: () => boolean) {
   const runtime = {
     getTerminalPtyIdForHandle: () => 'pty-1',
     parts: {
+      mail: { notifyMessageArrived: () => {} },
       output: {
         subscribeToTerminalData: (_pty: string, listener: () => void) => {
           repaint = listener
@@ -62,8 +63,7 @@ function promptPane(cleared: () => boolean) {
                   : { satisfied: false, blockedReason: 'codex-trust-workspace' }
               )
       }
-    },
-    notifyMessageArrived: () => {}
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wait reads only the terminal methods faked above.
   return { runtime: runtime as unknown as OrcaRuntimeService, repaint: () => repaint?.() }
