@@ -13,6 +13,7 @@ import {
   numpadCodeKeyTokenFromInput,
   shouldUseMacOptionComposedCaptureFallback,
   isPunctuationKeyToken,
+  isWindowsAltCodeDigit,
   keyStandsInForKeycap
 } from './input-key-identities'
 
@@ -104,7 +105,7 @@ export function digitKeyMatches(
 ): boolean {
   const logicalKey = logicalKeyTokenFromInput(input)
   if (logicalKey && logicalKey.length === 1 && logicalKey >= '0' && logicalKey <= '9') {
-    return logicalKey === digit
+    return logicalKey === digit && !isWindowsAltCodeDigit(input, platform)
   }
   // Range probes try all nine digits per keydown; reject other codes before the fallbacks, without building strings.
   const code = input.code ?? ''
