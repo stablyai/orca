@@ -29,7 +29,7 @@
       "unsureTitle": "No se pudo confirmar la eliminación",
       "unsureMessage": "Comprueba tu conexión a Internet y vuelve a intentarlo o envía un correo a help@stably.ai.",
       "failedTitle": "No se pudo eliminar tu cuenta",
-      "failedMessage": "No se cambió nada. Vuelve a intentarlo o envía un correo a help@stably.ai.",
+      "failedMessage": "Vuelve a intentarlo o envía un correo a help@stably.ai.",
       "failed": "No se pudo eliminar tu cuenta. No se cambió nada. Vuelve a intentarlo o envía un correo a help@stably.ai."
     },
     "noComputer": {
@@ -8760,7 +8760,9 @@
         "later": "Más tarde hoy",
         "monday": "Lunes",
         "week": "En una semana",
-        "inHours": "En {{count}} horas"
+        "inHours_one": "En {{count}} hora",
+        "inHours_other": "En {{count}} horas",
+        "inHours_many": "En {{count}} horas"
       },
       "readFailedTitle": "No se pudieron cargar los elementos",
       "readFailedClosedPage": "No se pudieron leer más elementos cerrados.",
@@ -9461,6 +9463,7 @@
       "kindGithub": "Hilo de GitHub",
       "kindAutomation": "Ejecución de automatización",
       "kindSide": "Chat secundario",
+      "personHome": "Home de {{name}}",
       "replyingState": "Respondiendo",
       "showMoreWorkers_many": "Mostrar {{count}} workers más",
       "showMoreWorkers_one": "Mostrar {{count}} worker más",

@@ -1,5 +1,6 @@
 import { openingFence } from './markdown-code-fence'
 import {
+  BARE_MARKER_ATTRIBUTE,
   BLANK_BEFORE_ATTRIBUTE,
   ITEM_BLOCKS_ATTRIBUTE,
   LIST_RUN_ATTRIBUTE,
@@ -127,7 +128,8 @@ export function renderListItems(
         const blockAttrs =
           (repeated || reset ? ` data-list-reset="${scope.nextListReset++}"` : '') +
           (holdsBlocks ? ` ${ITEM_BLOCKS_ATTRIBUTE}=""` : '') +
-          (item.blankBefore ? ` ${BLANK_BEFORE_ATTRIBUTE}=""` : '')
+          (item.blankBefore ? ` ${BLANK_BEFORE_ATTRIBUTE}=""` : '') +
+          (item.bareMarker ? ` ${BARE_MARKER_ATTRIBUTE}=""` : '')
         if (kind === 'task') {
           const checked = item.task === true
           const numberAttr =

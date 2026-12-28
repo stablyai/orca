@@ -53,7 +53,7 @@ async function syncFederatedDispatchPages(
   if (!isCurrent()) {
     return { imported: 0, sent: 0, acknowledgedThrough: 0 }
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const federated = db.federatedDispatches.getFederatedDispatch(dispatchId)
   const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!federated || !dispatch) {
@@ -62,7 +62,9 @@ async function syncFederatedDispatchPages(
       `Federated Dispatch ${dispatchId} was not found.`
     )
   }
-  const currentServer = await runtime.resolveOrchestrationWorkerServer(federated.environment_id)
+  const currentServer = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(
+    federated.environment_id
+  )
   if (currentServer.peerFingerprint !== federated.peer_fingerprint) {
     throw new OrchestrationError(
       'peer_changed',
@@ -86,7 +88,7 @@ async function syncFederatedDispatchPages(
     (federated.protocol_version >= ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION &&
       (federated.to_home_acknowledged_sequence ?? 0) < federated.to_home_imported_sequence)
 
-  const pulledResponse = await runtime.callOrchestrationWorkerServer(
+  const pulledResponse = await runtime.parts.orchestration.callOrchestrationWorkerServer(
     federated.environment_id,
     'orchestration.federationPull',
     {
@@ -171,7 +173,7 @@ async function syncFederatedDispatchPages(
     }
     cursor = item.sequence
     if (stored.message.read === 0) {
-      runtime.notifyMessageArrived(stored.message.to_handle, stored.message.type)
+      runtime.parts.mail.notifyMessageArrived(stored.message.to_handle, stored.message.type)
     }
     imported += stored.duplicate ? 0 : 1
   }
@@ -194,7 +196,7 @@ async function syncFederatedDispatchPages(
       Math.max(getFederationAckedThrough(ackLease, ackIdentity), durableAcknowledgedThrough)
   ) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unchanged ack receipt cast; the gate flags it only because this diff adds the autoRelease opt-in inside its span.
-    const delivered = (await runtime.callOrchestrationWorkerServer(
+    const delivered = (await runtime.parts.orchestration.callOrchestrationWorkerServer(
       federated.environment_id,
       'orchestration.federationAck',
       {
@@ -251,7 +253,7 @@ async function syncFederatedDispatchPages(
   while (outgoing.length > 0 && isCurrent()) {
     let sentThrough = outgoing.at(-1)!.sequence
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federationImport returns this receipt; the acknowledgment is validated below.
-    const delivered = (await runtime.callOrchestrationWorkerServer(
+    const delivered = (await runtime.parts.orchestration.callOrchestrationWorkerServer(
       federated.environment_id,
       'orchestration.federationImport',
       { dispatchId, items: outgoing },

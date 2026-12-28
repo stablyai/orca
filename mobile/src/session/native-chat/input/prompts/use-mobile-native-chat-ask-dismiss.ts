@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import {
+  type TerminalAskWait,
   claimMobileNativeChatPromptDraft,
   mobileNativeChatPromptDraftKey,
   retireMobileNativeChatPromptDrafts
@@ -12,6 +13,8 @@ export function useMobileNativeChatAskDismiss(args: {
   ask: AskPrompt | null
   /** The host wait's start for a status-backed ask; null for a transcript-only one. */
   startedAt: number | null
+  /** Only a live wait can claim an unsent draft. */
+  draftWait: TerminalAskWait | null
   scopeKey: string | null
   sessionId: string | null
   sessionKey: string | null
@@ -32,7 +35,7 @@ export function useMobileNativeChatAskDismiss(args: {
     [args.ask]
   )
   const dismiss = useMobileNativeChatPromptDismiss({ ...args, kind: 'ask', card })
-  const { observing, scopeKey, sessionId, startedAt, statusKnown } = args
+  const { observing, scopeKey, sessionId, draftWait, statusKnown } = args
   const { content } = dismiss
   useEffect(() => {
     if (observing && scopeKey !== null && (statusKnown || content !== null)) {
@@ -42,13 +45,13 @@ export function useMobileNativeChatAskDismiss(args: {
     }
   }, [observing, statusKnown, scopeKey, sessionId, content])
   useEffect(() => {
-    if (observing && scopeKey !== null && content !== null && startedAt !== null) {
+    if (observing && scopeKey !== null && content !== null && draftWait !== null) {
       claimMobileNativeChatPromptDraft(
         mobileNativeChatPromptDraftKey(scopeKey, sessionId, content),
-        startedAt
+        draftWait
       )
     }
-  }, [observing, scopeKey, sessionId, content, startedAt])
+  }, [observing, scopeKey, sessionId, content, draftWait])
   return {
     askKey: args.ask?.replyAsMessage
       ? JSON.stringify([args.scopeKey, args.sessionKey, dismiss.content])

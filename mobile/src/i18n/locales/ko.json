@@ -29,7 +29,7 @@
       "unsureTitle": "삭제 여부를 확인하지 못했습니다",
       "unsureMessage": "인터넷 연결을 확인하고 다시 시도하거나 help@stably.ai로 이메일을 보내세요.",
       "failedTitle": "계정을 삭제하지 못했습니다",
-      "failedMessage": "변경된 사항은 없습니다. 다시 시도하거나 help@stably.ai로 이메일을 보내세요.",
+      "failedMessage": "다시 시도하거나 help@stably.ai로 이메일을 보내세요.",
       "failed": "계정을 삭제하지 못했습니다. 변경된 사항은 없습니다. 다시 시도하거나 help@stably.ai로 이메일을 보내세요."
     },
     "noComputer": {
@@ -9105,7 +9105,8 @@
         "later": "오늘 중",
         "monday": "월요일",
         "week": "일주일 후",
-        "inHours": "{{count}}시간 후"
+        "inHours_one": "{{count}}시간 후",
+        "inHours_other": "{{count}}시간 후"
       },
       "readFailedTitle": "항목을 불러오지 못함",
       "readFailedClosedPage": "닫힌 항목을 더 읽지 못했습니다.",
@@ -9799,6 +9800,7 @@
       "kindGithub": "GitHub 스레드",
       "kindAutomation": "자동화 실행",
       "kindSide": "사이드 채팅",
+      "personHome": "{{name}}의 홈",
       "replyingState": "답변 중",
       "showMoreWorkers_one": "워커 {{count}}개 더 보기",
       "showMoreWorkers_other": "워커 {{count}}개 더 보기",

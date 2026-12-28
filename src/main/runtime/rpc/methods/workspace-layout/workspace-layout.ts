@@ -28,6 +28,7 @@ import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import { listEnvironments } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { openTeammateLayoutStream } from '../../../../bots/team-share/teammate-layout-stream'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 let layoutSubscriptionSeq = 0
 
@@ -48,7 +49,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
       const { layout } = runtime.parts
       // Main's and secondary windows' first snapshot waits for the restore reserve.
       if (windowKey !== undefined) {
-        await runtime.windowOwnership.ready
+        await runtime.parts.window.windowOwnership.ready
         if (signal?.aborted) {
           emitFrame({ type: 'end' })
           return
@@ -251,7 +252,7 @@ export const LAYOUT_APPLY_METHODS = [
     handler: async (
       params,
       { runtime, clientCapabilities, pairedDeviceId, windowKey, connectionId }
-    ) => {
+    ): Promise<RpcResultByMethod['layout.apply']> => {
       const { command } = params
       // Two title syncs that pick different sessions for a tab would overwrite each other forever.
       if (
@@ -289,7 +290,7 @@ export const LAYOUT_APPLY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: LayoutReopenHeldPanesParams,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['layout.reopenHeldPanes']> =>
       runtime.parts.restoredPanes.reopenHeldTerminalPanes(params.panes)
   }),
   // The user's Start on panes held for a stopped WSL distro; main's frames show their start.

@@ -1,4 +1,6 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
+import type { WorkspaceLookupsPart } from '../../workspaces/catalog/workspace-lookups-part'
 import type { RuntimeProjectsPart } from '../../repositories/runtime-projects-part'
 import type { OrchestrationEntryCaller } from '../addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../orchestration-error'
@@ -25,10 +27,12 @@ const sessionIdOf = (from: string): string | undefined =>
  */
 export async function resolveFederatedChildParent(args: {
   runtime: DispatchCallerWorkspaceRuntime &
-    Pick<
-      OrcaRuntimeService,
-      'showManagedWorktree' | 'resolveActorBotOwner' | 'getRuntimeId' | 'bots'
-    >
+    Pick<OrcaRuntimeService, 'resolveActorBotOwner' | 'bots'> & {
+      parts: {
+        host: Pick<RuntimeHostPart, 'getRuntimeId'>
+        catalog: Pick<WorkspaceLookupsPart, 'showManagedWorktree'>
+      }
+    }
   projects: Pick<RuntimeProjectsPart, 'resolveCallerParentForAnotherStore'>
   worktree: 'new-child' | 'new-top-level'
   from: string
@@ -73,7 +77,7 @@ export async function resolveFederatedChildParent(args: {
   }
   const notNested = async (why: string) => {
     const [name, botOwner] = await Promise.all([
-      runtime
+      runtime.parts.catalog
         .showManagedWorktree(`id:${callerId}`)
         .then((worktree) => worktree.displayName || worktree.id)
         .catch(() => callerId),
@@ -92,7 +96,10 @@ export async function resolveFederatedChildParent(args: {
       envParentWorkspace: `id:${callerId}`,
       ...(callerAgentSessionId ? { callerAgentSessionId } : {})
     },
-    await readCallerStoreInstallationId(runtime.getRuntimeId(), getCanonicalUserDataPath())
+    await readCallerStoreInstallationId(
+      runtime.parts.host.getRuntimeId(),
+      getCanonicalUserDataPath()
+    )
   )
   if ('reason' in resolved) {
     throw new OrchestrationError(
