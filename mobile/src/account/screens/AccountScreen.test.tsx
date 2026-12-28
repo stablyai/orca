@@ -1,4 +1,4 @@
-import { act, create } from 'react-test-renderer'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { AccountDeleteSheet } from './AccountDeleteSheet'
 
@@ -74,8 +74,9 @@ const sheet = () => shown.sheet.step
 
 async function openAccount(): Promise<() => Promise<void>> {
   const { AccountScreen } = await import('./AccountScreen')
-  const drawn = await act(async () => create(<AccountScreen />))
-  return () => act(async () => drawn.update(<AccountScreen />))
+  let drawn: ReactTestRenderer | undefined
+  await act(async () => void (drawn = create(<AccountScreen />)))
+  return () => act(async () => drawn?.update(<AccountScreen />))
 }
 
 beforeEach(() => {
