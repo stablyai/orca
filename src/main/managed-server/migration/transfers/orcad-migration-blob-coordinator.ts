@@ -9,11 +9,11 @@ import {
   orcadMigrationBlobIdentity,
   orcadMigrationBlobKindUnsupportedBlocker,
   sameOrcadMigrationBlob
-} from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
+} from '#shared/orcad-migration/orcad-migration-blob-transfer'
 import type {
   OrcadMigrationCatalogState,
   OrcadMigrationManifest
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-manifest'
 
 export type OrcadMigrationBlobSource = {
   /** Return the descriptor's exact hashed bytes at offset, up to maxBytes. */

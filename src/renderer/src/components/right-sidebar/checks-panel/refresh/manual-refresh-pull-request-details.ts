@@ -1,8 +1,9 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import { checksPanelLoadErrorMessage } from '../review-data/checks-panel-forge-owner'
-import type { ChecksPanelManualRefreshInput } from './manual-refresh-dependencies'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 const CHECKS_POLL_MIN_MS = 30_000
 const CHECKS_POLL_MAX_MS = 120_000
@@ -13,23 +14,20 @@ function checksSignature(checks: readonly PRCheckDetail[]): string {
 
 /** Reads the refreshed PR's checks and comments; results land only while `isCurrent` holds. */
 export function loadRefreshedPullRequestDetails(
-  model: ChecksPanelManualRefreshInput,
-  repo: NonNullable<ChecksPanelManualRefreshInput['repo']>,
+  {
+    checksRead,
+    commentsRead,
+    readTracking
+  }: Pick<ChecksPanelGroups, 'checksRead' | 'commentsRead' | 'readTracking'>,
+  repo: NonNullable<ChecksPanelGroups['workspace']['repo']>,
   branch: string,
   refreshedPR: PRInfo,
   isCurrent: () => boolean
 ) {
-  const {
-    fetchPRChecks,
-    fetchPRComments,
-    pollIntervalRef,
-    prevChecksRef,
-    setChecks,
-    setChecksError,
-    setChecksLoading,
-    setComments,
-    setCommentsLoading
-  } = model
+  const { setChecks, setChecksError, setChecksLoading } = checksRead
+  const { setComments, setCommentsLoading } = commentsRead
+  const { pollIntervalRef, prevChecksRef } = readTracking
+  const { fetchPRChecks, readPRComments: fetchPRComments } = appStoreActions
   const repoOptions = { repoId: repo.id, repoOwnerExecutionHostId: getRepoExecutionHostId(repo) }
   // Pass fresh headSha directly; the closure predates force-pushes and PR-number changes.
   const refreshedChecks = fetchPRChecks(

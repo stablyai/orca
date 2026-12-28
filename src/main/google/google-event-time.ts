@@ -2,7 +2,7 @@
 // offset, or a bare local time in the event's zone; lengths like 30m, 1h or 1h30m.
 import { GoogleToolError } from './google-api-client'
 import { addDays, LOCAL_TIME, timeInstant } from './google-time-zone'
-import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
+import { hasImpossibleLeadingDate } from '#shared/validation/calendar-date'
 
 /** An event's length when only its start is given. */
 export const DEFAULT_EVENT_MINUTES = 30

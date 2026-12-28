@@ -3,6 +3,7 @@ import type {
   DiffReviewScope
 } from '../../../../../src/shared/file-review/diff-comment-types'
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
+import { isRecord } from '../../../../../src/shared/validation/record'
 
 export type CreateMobileDiffCommentInput = {
   worktreeId: string
@@ -17,10 +18,6 @@ export type CreateMobileDiffCommentInput = {
   scope?: DiffReviewScope
   diffIdentity?: string
   unstagedDiffContentId?: string
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function normalizeScope(value: unknown): DiffReviewScope | undefined {
@@ -128,7 +125,7 @@ export function removeMobileDiffComments(
   return comments.filter((comment) => !ids.has(comment.id))
 }
 
-function deliveredCommentMatches(comment: DiffComment, delivered: DiffComment): boolean {
+export function deliveredCommentMatches(comment: DiffComment, delivered: DiffComment): boolean {
   return (
     comment.id === delivered.id &&
     comment.body === delivered.body &&

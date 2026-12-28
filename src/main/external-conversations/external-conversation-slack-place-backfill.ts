@@ -1,11 +1,11 @@
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { ReadonlyAutomationRun } from '../../shared/automations/history/automation-run'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { ReadonlyAutomationRun } from '#shared/automations/history/automation-run'
 import type {
   ExternalConversationLink,
   SlackPlace
-} from '../../shared/connectors/external-conversation-link'
-import { parseSlackPlace } from '../../shared/connectors/slack-mirror-state'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+} from '#shared/connectors/external-conversation-link'
+import { parseSlackPlace } from '#shared/connectors/slack-mirror-state'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { writeWorkspaceRecord } from '../runtime/workspaces/metadata/workspace-activity-records'
 import { linksOf, type ExternalConversationLinkStore } from './external-conversation-links'
 

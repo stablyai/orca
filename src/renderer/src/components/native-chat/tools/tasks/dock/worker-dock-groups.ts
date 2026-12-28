@@ -14,8 +14,10 @@ export type WorkerDockIdentity = {
   changedAt?: number | null
   ownerActionsAvailable?: boolean
   settlement?: string | null
-  /** An ended workflow run. */
+  /** Finished work. */
   ended?: boolean
+  /** It ended before the user's latest send. */
+  seen?: boolean
 }
 
 type Rows = ReadonlyMap<string, WorkerDockRowView>
@@ -141,7 +143,14 @@ export function useWorkerDockTop(
   loadWindow: (anchor: string) => void
 ): { top: WorkerDockIdentity | undefined; topRow: WorkerDockRowView | undefined } {
   const top = useMemo(
-    () => workerDockTopRow(workerDockOpenIdentities(identities), rows),
+    () =>
+      workerDockTopRow(
+        // An old run's failure is its row's to show, never the pill's mark.
+        workerDockOpenIdentities(identities).map((row) =>
+          row.seen && row.state === 'failed' ? { ...row, state: 'idle' } : row
+        ),
+        rows
+      ),
     [identities, rows]
   )
   const topRow = top ? rows.get(top.id) : undefined

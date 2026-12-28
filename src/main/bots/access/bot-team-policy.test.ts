@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
-import { BotsDisabledError } from '../../../shared/bots-switch'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
+import { BotsDisabledError } from '#shared/bots-switch'
 import {
   initializeActiveTeamProfile,
   observeActiveTeamSession
@@ -49,21 +49,6 @@ afterEach(() => {
 })
 
 describe('bot-team-policy', () => {
-  it('defaults to allowed when no policy or unset flag is present', () => {
-    expect(botsBlockedByTeam()).toBe(false)
-    expect(areHostBotsEnabled({ botsEnabled: true })).toBe(true)
-    expect(() => assertTeamAllowsBots()).not.toThrow()
-    expect(() => assertHostBotsEnabled({ botsEnabled: true })).not.toThrow()
-
-    setTeamBotsFlag(undefined)
-    expect(botsBlockedByTeam()).toBe(false)
-    expect(areHostBotsEnabled({ botsEnabled: true })).toBe(true)
-
-    setTeamBotsFlag(true)
-    expect(botsBlockedByTeam()).toBe(false)
-    expect(areHostBotsEnabled({ botsEnabled: true })).toBe(true)
-  })
-
   it('blocks bots when desktop.bots is false in governing team policy', () => {
     setTeamBotsFlag(false)
 

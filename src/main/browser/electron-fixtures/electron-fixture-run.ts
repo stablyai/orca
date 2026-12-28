@@ -2,7 +2,7 @@ import { runProcess } from '@orca/process-host'
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { build } from 'vite'
+import { build, type Plugin } from 'vite'
 import { resolveElectronProbeLaunch } from './electron-probe-display-launch'
 import {
   ELECTRON_FIXTURE_PRIVATE_DISPLAY_ENV,
@@ -18,7 +18,7 @@ export type ElectronFixtureRun = Awaited<ReturnType<typeof runProcess>> & {
 export async function runElectronFixture(
   entry: string,
   env: NodeJS.ProcessEnv = {},
-  options: { isolatedEnvironment?: boolean } = {}
+  options: { isolatedEnvironment?: boolean; plugins?: Plugin[] } = {}
 ): Promise<ElectronFixtureRun> {
   // Inside the repo, so a package the bundle leaves external resolves from its node_modules.
   const cache = join(import.meta.dirname, '../../../../node_modules/.cache')
@@ -28,6 +28,7 @@ export async function runElectronFixture(
     await build({
       configFile: false,
       logLevel: 'silent',
+      plugins: options.plugins,
       // A Node build: builtins stay external and packages resolve their Node entries, not browser stubs.
       ssr: { noExternal: true },
       build: {

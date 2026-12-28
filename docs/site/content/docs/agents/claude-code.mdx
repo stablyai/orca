@@ -3,17 +3,17 @@ title: Claude Code in Orca
 description: Run Anthropic's Claude Code in Orca with automatic ~/.claude setup, live usage tracking, one-click account hot-swapping, and subagent transcript navigation.
 ---
 
-Claude Code is Anthropic's agentic CLI. Orca runs it as a first-class terminal agent, with account-aware session start, usage tracking, and account hot-swapping.
+Claude Code is Anthropic's agentic CLI. Orca runs it in [Chat UI](/docs/agents/native-chat) or in a terminal tab, with automatic `~/.claude` discovery, live usage tracking, one-click account hot-swapping, and subagent transcript navigation.
 
 ## Setup
 
-1. Install Claude Code (`npm i -g @anthropic-ai/claude-code` or follow Anthropic's docs).
-1. Log in once from any terminal.
-1. Orca picks up `~/.claude` automatically — no extra config needed.
+1. Install Claude Code (`npm i -g @anthropic-ai/claude-code` or follow [Anthropic's docs](https://docs.anthropic.com/claude/docs/claude-code)).
+1. Sign in once from any terminal by running `claude`.
+1. Open **Settings → Agents** and click **Refresh** if Claude Code does not appear yet. Orca picks up `~/.claude` automatically. If `claude` lives outside `PATH`, expand the **Claude Code** row and enter its full path in **Command**.
 
 ## Launching
 
-In any worktree, open a terminal and pick **Claude Code** from the agent combobox. Orca launches it with the worktree as the working directory and a status-line hook that emits OSC title events Orca uses for state dots.
+In any worktree, choose **Claude Code** in the workspace launcher or the terminal's **agent combobox**. Orca starts it in the worktree's directory and wires status hooks so live working, waiting, and done states appear in the sidebar. Choose **Chat** or **CLI** on the Claude Code row in **Settings → Agents** to control whether new sessions open in Chat UI or a terminal.
 
 ## Usage & rate limits
 
@@ -30,3 +30,9 @@ Background subagents and Agent Teams teammates can show as expandable child rows
 ## Hooks & memory
 
 Claude Code supports per-repo hooks and memory files. Orca surfaces these under [Agent hooks & memory](/docs/agents/hooks-memory).
+
+## Next steps
+
+- [Chat UI](/docs/agents/native-chat) — use structured chat, `/plan`, inline visuals, and queued follow-ups with Claude Code.
+- [Usage & rate-limit tracking](/docs/agents/usage-tracking) — monitor 5-hour and weekly limits and control polling.
+- [MCP servers](/docs/agents/mcp-servers) — add an MCP server once and share its sign-in across Claude accounts.

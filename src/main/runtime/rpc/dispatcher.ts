@@ -141,27 +141,27 @@ export class RpcDispatcher {
       return
     }
     const { method, request, params, caller } = admission
+    const signals = [options?.signal, options?.connectionSignal]
     const featureWait = rpcMethodFeatureWait(
       resolveOrcadFeatureRequirement(method.requires, params),
-      [options?.signal, options?.connectionSignal]
+      signals
     )
-    if (featureWait) {
-      try {
+    try {
+      if (featureWait) {
         await featureWait
-      } catch (error) {
-        reply(mapDispatcherError(request, meta, error))
+      }
+      if (!isStreamingMethod(method)) {
+        const trace = { scope: 'remote-server', method: request.method, params, signals } as const
+        const response = await traceTrackedRpcCall(trace, async () => {
+          const invocation = this.invokeUnary({ method, request, params, caller }, options)
+          const result = await trackOrchestrationRequest(request.method, invocation)
+          return successResponse(request.id, meta, result)
+        })
+        reply(response)
         return
       }
-    }
-
-    if (!isStreamingMethod(method)) {
-      try {
-        const invocation = this.invokeUnary({ method, request, params, caller }, options)
-        const result = await trackOrchestrationRequest(request.method, invocation)
-        reply(successResponse(request.id, meta, result))
-      } catch (error) {
-        reply(mapDispatcherError(request, meta, error))
-      }
+    } catch (error) {
+      reply(mapDispatcherError(request, meta, error))
       return
     }
 
@@ -217,18 +217,18 @@ export class RpcDispatcher {
   ): Promise<unknown> {
     const { runtime, pinnedCallerScope: scope } = this
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
-    // Runtime test fakes may omit client-hosted browser routing.
-    const clientHostedBrowser = await (runtime.routeClientHostedBrowserRpc?.(
+    const { browserRpcRouting } = runtime.parts.browser
+    const clientHostedBrowser = await browserRpcRouting.routeToClientPages(
       request.method,
       params,
       context.caller
-    ) ?? { handled: false as const })
+    )
     if (clientHostedBrowser.handled) {
       const { result } = clientHostedBrowser
       recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
       return result
     }
-    const desktopBrowser = await (runtime.routeDesktopBrowserBridgeRpc?.(
+    const desktopBrowser = await browserRpcRouting.routeToDesktopBridge(
       request.method,
       params,
       request.orchestrationCompatibilityEvidence
@@ -237,7 +237,7 @@ export class RpcDispatcher {
             orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
           }
         : context
-    ) ?? { handled: false as const })
+    )
     if (desktopBrowser.handled) {
       return desktopBrowser.result
     }
@@ -309,7 +309,7 @@ export class RpcDispatcher {
     )
     if (request.method.startsWith('orchestration.')) {
       queueMicrotask(() => {
-        void runtime.refreshAgentSenderAssociations?.().catch((error) => {
+        void runtime.parts.tabs.refreshAgentSenderAssociations().catch((error) => {
           console.warn('[runtime] Sender identity publication failed', error)
         })
       })

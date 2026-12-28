@@ -5,7 +5,7 @@ export const BUNDLED_SKILL_OLD_MARKER = '.orca-old-'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 
-import type { BundledSkillBackupRefusal } from '../../../shared/skills/bundled/bundled-skill-plan'
+import type { BundledSkillBackupRefusal } from '#shared/skills/bundled/bundled-skill-plan'
 import type { BundledSkillFilesystem } from './bundled-skill-filesystem'
 import { filesystemErrorCode } from './bundled-skill-filesystem-error'
 

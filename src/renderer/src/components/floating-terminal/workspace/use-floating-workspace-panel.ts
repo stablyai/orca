@@ -11,7 +11,7 @@ import { translate } from '@/i18n/i18n'
 import {
   TOGGLE_FLOATING_TERMINAL_EVENT,
   requestFloatingTerminalOpenMaximized
-} from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
+} from '@/store/workspaces/floating/floating-workspace-open-intent'
 import { createFloatingWorkspaceTourInteractionSnapshot } from '@/components/floating-terminal/workspace/floating-workspace-tour-interaction-snapshot'
 import { persistFloatingTerminalPanelOpen } from '@/store/workspaces/floating/floating-terminal-panel-view-state'
 import { useAppStore } from '../../../store/index'

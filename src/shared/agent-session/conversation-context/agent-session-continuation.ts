@@ -1,7 +1,12 @@
 import { splitOpenCodeSqliteCandidate } from '../lifecycle/provider-handles/opencode-sqlite-session-path'
 import { buildBoundedSessionTranscript } from './agent-session-fork-context'
-import { normalizeAgentSessionConversationName } from '../conversation-naming/agent-session-conversation-name'
-import { defaultAgentChatLabel } from '../conversation-naming/agent-session-chat-label'
+import {
+  AGENT_LABEL,
+  CONTINUE_OPENING,
+  NEXT_MESSAGE_OPENING,
+  READ_ONLY_LINE,
+  TITLE_LABEL
+} from './agent-session-continuation-source-title'
 import type { LaunchSource } from '../../telemetry/schemas/telemetry-property-schemas'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 
@@ -31,18 +36,6 @@ export type AgentSessionContinuationRequest = {
   /** Live session being handed off, so a bot Home Chat can adopt the continuation as its new Home. */
   replacedSessionId?: string
 }
-
-const CONTINUE_OPENING = 'Continue work from the prior Orca session using the context below.'
-const NEXT_MESSAGE_OPENING =
-  'The saved chat history below provides context for the new user message that follows it.'
-const READ_ONLY_LINE =
-  'The prior provider session is read-only context; do not resume or modify it.'
-const AGENT_LABEL = 'Original agent: '
-const TITLE_LABEL = 'Session: '
-
-/** The name a chat handed off before it was named records: the opening line clipped to a seed. */
-// A literal, since the name generator would pull Zod into the session scan worker.
-const OPENING_NAME_SEED = 'Continue work from the prior Orca session using…'
 
 function markdownFenceFor(value: string): string {
   const matches = value.match(/`+/g)
@@ -133,32 +126,6 @@ export function buildAgentSessionContinuationPrompt(
       ? 'Use the current user message for instructions.'
       : 'Briefly state where the previous session stopped. If work remains, continue it. If the prior task appears complete, say so and wait for my next instruction. Ask me only if the session context and workspace do not provide enough information to proceed.'
   ].join('\n')
-}
-
-/** The source title recorded in a buildAgentSessionContinuationPrompt prompt; null otherwise. */
-export function readAgentSessionContinuationSourceTitle(prompt: string): string | null {
-  // Session scans ask this of every prompt, so a long pasted one must not be split first.
-  if (!prompt.startsWith(CONTINUE_OPENING) && !prompt.startsWith(NEXT_MESSAGE_OPENING)) {
-    return null
-  }
-  const lines = prompt.split(/\r?\n/, 5)
-  if (
-    (lines[0] !== CONTINUE_OPENING && lines[0] !== NEXT_MESSAGE_OPENING) ||
-    lines[1] !== READ_ONLY_LINE ||
-    lines[2] !== ''
-  ) {
-    return null
-  }
-  const agent = lines[3]?.startsWith(AGENT_LABEL) ? lines[3].slice(AGENT_LABEL.length) : null
-  const line = agent === null ? lines[3] : lines[4]
-  const title = line?.startsWith(TITLE_LABEL)
-    ? normalizeAgentSessionConversationName(line.slice(TITLE_LABEL.length))
-    : null
-  // A source chat handed off before it was named carries the opening line's seed as its title; that
-  // is no name, so a later hand-off must seed from its own prompt rather than repeat the boilerplate.
-  return title && title !== defaultAgentChatLabel(agent) && title !== OPENING_NAME_SEED
-    ? title
-    : null
 }
 
 function buildContextSection(args: {

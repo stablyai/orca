@@ -4,6 +4,7 @@ import type { TreeSitterGrammarId } from './language-grammar-registry'
 import { NAMED_REEXPORT_PATTERN, parseNamedReexportItem } from './named-reexport-specifiers'
 import {
   collectSymbolCaptures,
+  isModuleLevelDefinition,
   isOversizedOrMinifiedSource,
   nodeToSite,
   withParsedTree,
@@ -100,19 +101,6 @@ function findDefaultExportTarget(tree: Tree): DefaultExportTarget {
     sites: [nodeToSite(declarationName ?? value ?? statement)],
     identifierName: !declarationName && value?.type === 'identifier' ? value.text : null
   }
-}
-
-const MODULE_LEVEL_ANCESTOR =
-  /^(?:program|export_statement|expression_statement|function_signature|internal_module|module|variable_declarator|\w+_(?:declaration|pattern))$/
-
-/** False for names declared inside a function, class, object or block. */
-function isModuleLevelDefinition(name: Node): boolean {
-  for (let ancestor = name.parent; ancestor; ancestor = ancestor.parent) {
-    if (!MODULE_LEVEL_ANCESTOR.test(ancestor.type)) {
-      return false
-    }
-  }
-  return true
 }
 
 /**

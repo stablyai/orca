@@ -11,7 +11,7 @@ import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import {
   isLiveBrowserWebContentsId,
   resolveTabRegistrationWaiters
-} from './browser-tab-registration-wait'
+} from '../../browser/guest-lifecycle/browser-tab-registration-wait'
 import { registerBrowserGuestViewHandlers } from './browser-guest-view-ipc'
 import { registerBrowserGuestDiscardHandlers } from './browser-guest-discard-ipc'
 import { registerBrowserGuestReadFaviconHandler } from './browser-guest-read-favicon-ipc'

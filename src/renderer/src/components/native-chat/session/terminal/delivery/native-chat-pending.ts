@@ -1,61 +1,8 @@
 import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
-import { setBoundedScopeCacheEntry } from '../../../../../../../shared/native-chat/input/composer/native-chat-scope-cache'
-import {
-  NATIVE_CHAT_PENDING_SEND_LIMIT,
-  type NativeChatPendingSend
-} from '../../../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
-import type { NativeChatLaunchPrompt } from '@/components/native-chat/drafts/native-chat-launch-prompt'
-import {
-  assignNativeChatPendingOccurrence,
-  normalizeNativeChatPendingText,
-  nativeChatPendingContentKey
-} from '../../../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
+import type { NativeChatLaunchPrompt } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt'
+import { normalizeNativeChatPendingText } from '../../../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
 import { normalizedNativeChatUserMessageText } from '../../../../../../../shared/native-chat/transcript/images/native-chat-image-transcript-markers'
 import { skillInvocationTexts } from '../../../../../../../shared/native-chat/transcript/messages/native-chat-command-envelope'
-
-export type NativeChatPendingSendScope = {
-  paneKey: string
-  agent: string
-}
-
-const pendingSendCache = new Map<string, NativeChatPendingSend[]>()
-let pendingSendCounter = 0
-
-function pendingSendScopeKey(scope: NativeChatPendingSendScope): string {
-  return `${scope.paneKey}\0${scope.agent}`
-}
-
-export function readPendingSendCache(scope: NativeChatPendingSendScope): NativeChatPendingSend[] {
-  return [...(pendingSendCache.get(pendingSendScopeKey(scope)) ?? [])]
-}
-
-export function writePendingSendCache(
-  scope: NativeChatPendingSendScope,
-  pending: NativeChatPendingSend[]
-): NativeChatPendingSend[] {
-  const next = pending.slice(-NATIVE_CHAT_PENDING_SEND_LIMIT)
-  const key = pendingSendScopeKey(scope)
-  if (next.length === 0) {
-    pendingSendCache.delete(key)
-  } else {
-    // Bound abandoned-send scope keys too; crash/early close can bypass normal empty-drain cleanup.
-    setBoundedScopeCacheEntry(pendingSendCache, key, next)
-  }
-  return [...next]
-}
-
-export function appendPendingSendCache(
-  scope: NativeChatPendingSendScope,
-  entry: NativeChatPendingSend
-): NativeChatPendingSend[] {
-  const contentKey = nativeChatPendingContentKey(entry)
-  // Why: a resend replaces its failed copy; kept, that copy would claim the resend's row and pin it.
-  const existing = readPendingSendCache(scope).filter(
-    (candidate) => !candidate.delivery || nativeChatPendingContentKey(candidate) !== contentKey
-  )
-  const next = assignNativeChatPendingOccurrence(existing, entry)
-  return writePendingSendCache(scope, [...existing, next])
-}
 
 function launchPromptLanded(
   entry: NativeChatLaunchPrompt,
@@ -105,9 +52,4 @@ export function shouldPruneLaunchPrompt(
   messages: NativeChatMessage[]
 ): boolean {
   return launchPromptLanded(entry, messages, true)
-}
-
-export function nextNativeChatPendingSendId(now = Date.now()): string {
-  pendingSendCounter += 1
-  return `${now}-${pendingSendCounter}`
 }
