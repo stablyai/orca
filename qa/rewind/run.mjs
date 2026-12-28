@@ -239,6 +239,48 @@ if (PHASE === 'more') {
   })
 }
 
+// #90597: a rewind that fails at one file, in a distro and in a plain Windows repo with Windows Git; then with a file held open on C:.
+if (PHASE === 'fault') {
+  const fs = await import('node:fs'), { createHash } = await import('node:crypto'), { dirname } = await import('node:path'), hash = (p) => createHash('sha256').update(readFileSync(p)).digest('hex')
+  const walk = (d, rel = '') => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.name === '.git' && !rel ? [] : e.isDirectory() ? walk(join(d, e.name), rel + e.name + '/') : [rel + e.name]))
+  const SIDES = {
+    home: (n) => { const p = PLACES.home + '/' + n; return { cwd: unc(p), distro: D, linux: p, script: '/home/u/' + n + '.sh', seen: '/tmp/' + n + '.seen', real: (x) => unc(x), git: (...a) => sh('cd ' + q(p) + '; git ' + a.map(q).join(' ')) } },
+    windows: (n) => { const p = 'C:\\qarw\\win-' + BUILD + '\\' + n; return { cwd: p, distro: null, linux: '/mnt/c/qarw/win-' + BUILD + '/' + n, script: 'C:/qarw/' + n + '.sh', seen: 'C:/qarw/' + n + '.seen', real: (x) => x, git: (...a) => winGit(p, ...a) } } }
+  const put = (r, files) => { for (const [n, x] of Object.entries(files)) { const p = join(r.cwd, n); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, x) } }
+  const files = (r) => Object.fromEntries(walk(r.cwd).sort().map((n) => [n, hash(join(r.cwd, n))])), same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  const differ = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((n) => a[n] !== b[n]).map((n) => n + ': ' + (b[n] ? (a[n] ? 'other content' : 'extra') : 'MISSING'))
+  const FLT = ['a0.flt', 'm.flt', 'z.flt'], start = (r) => {
+    if (r.distro) make(r.linux); else { fs.rmSync(r.cwd, { recursive: true, force: true }); mkdirSync(r.cwd, { recursive: true }); r.git('init', '-q', '-b', 'main'); for (const [k, v] of [['user.name', 'qa'], ['user.email', 'qa@example.invalid'], ['core.autocrlf', 'false']]) r.git('config', k, v) }
+    put(r, { '.gitignore': 'data/\n', '.gitattributes': '*.flt filter=qa\n', ...Object.fromEntries([...FLT, 'c.txt', 'p.txt', 'y.txt'].map((n) => [n, 'tracked ' + n + '\n'])) })
+    r.git('config', 'filter.qa.clean', 'cat'); r.git('config', 'filter.qa.smudge', 'cat'); r.git('add', '.'); r.git('commit', '-qm', 'one')
+    put(r, { 'data/user.db': 'user row\n', 'p.txt': 'edited by the user\n', 'mine.txt': 'untracked of the user\n' }) }
+  const agentWork = (r, change) => { fs.renameSync(join(r.cwd, 'data'), join(r.cwd, 'moved')); put(r, Object.fromEntries([...change, 'c.txt', 'y.txt', 'agent-new.txt'].map((n) => [n, 'agent ' + n + '\n']))); fs.rmSync(join(r.cwd, 'p.txt')) }
+  const goal = (before) => Object.fromEntries(Object.entries(before).map(([n, h]) => [n.replace('data/', 'moved/'), h]).sort(([a], [b]) => (a < b ? -1 : 1)))
+  const backup = (r, res) => { const d = res.partlyRestored?.backupDir; if (!d) return null; const there = existsSync(d); return { there, hashes: there ? walk(d, '/').map((n) => hash(join(d, n))) : [] } }
+  await guarded('warm-up', async () => { make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); await chat(unc('/home/u/qarw/warm')).capture() })
+  log('Git on Windows ' + winGit('C:\\', '--version').trim())
+  for (const side of ['home', 'windows']) for (const [where, bad] of [['first', 'a0.flt'], ['middle', 'm.flt'], ['last', 'z.flt'], ['last, every .flt file changed', 'z.flt']]) await guarded('fault ' + side + ' ' + where, async () => {
+    const name = 'fault: ' + side + ', the failing file is ' + where, all = where.includes('every'), r = SIDES[side]('f-' + bad.replace(/\W/g, '') + (all ? '-all' : '')); start(r); await sleep(2500)
+    const before = files(r), c = chat(r.cwd, 'one', r.distro), cap = await c.capture(), ready = (await c.row())?.status; agentWork(r, all ? FLT : [bad]); fs.rmSync(r.real(r.seen), { force: true })
+    // Notes which files are back already, then fails for this one file.
+    writeFileSync(r.real(r.script), 'x=$(cat; echo .)\ncase "$x" in "tracked ' + bad + '"*) ;; *) printf "%s" "${x%.}"; exit 0;; esac\nfor f in ' + FLT.join(' ') + ' c.txt p.txt y.txt agent-new.txt; do echo "$f=$(cat $f 2>/dev/null || echo GONE)" >> ' + r.seen + '; done\nexit 1\n')
+    r.git('config', 'filter.qa.smudge', 'sh ' + r.script); r.git('config', 'filter.qa.required', 'true')
+    const agent = files(r), res = await c.restore(), after = files(r), left = leftovers(r.linux), kept = backup(r, res), seen = existsSync(r.real(r.seen)) ? readFileSync(r.real(r.seen), 'utf8').trim().split('\n') : []
+    const more = { filesBack: same(agent, after), differ: differ(agent, after), restore: res, seenWhenItFailed: seen, left, backup: kept && { there: kept.there, files: kept.hashes.length }, capture: ready, captureMs: cap.ms, warnings: c.warnings }
+    verdict(name, ready !== 'ready' || res.ok || !seen.length ? null : more.filesBack && !res.partlyRestored && !left.length && res.reason === 'file-restore-failed', more)
+    r.git('config', '--remove-section', 'filter.qa'); const r2 = await c.restore(), end = files(r); verdict(name + ', second try without the fault', r2.ok === true && same(end, goal(before)), { restore: r2, differ: differ(goal(before), end), left: leftovers(r.linux) })
+  })
+  const holdOpen = async (file, share) => { const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "$f=[IO.File]::Open('" + file + "','Open','Read','" + share + "'); 'held'; [void][Console]::In.ReadLine(); $f.Dispose()"], { stdio: ['pipe', 'pipe', 'inherit'], env, windowsHide: true }); await new Promise((ok, no) => { p.stdout.once('data', ok); p.once('exit', () => no(new Error('SETUP holder ended'))) }); return () => new Promise((ok) => { p.once('exit', ok); p.stdin.end('\n') }) }
+  for (const share of ['Read', 'None', 'ReadWrite']) for (const [what, held] of [['the file the agent added', 'agent-new.txt'], ['a tracked file the agent changed', 'y.txt'], ["the user's file in the renamed ignored folder", 'moved/user.db']]) await guarded('held ' + share + ' ' + held, async () => {
+    const name = 'held open, sharing ' + share + ': ' + what, r = SIDES.windows('h-' + share + '-' + held.replace(/\W/g, '')); start(r); await sleep(2500)
+    const before = files(r), c = chat(r.cwd, 'one', null), cap = await c.capture(), ready = (await c.row())?.status; agentWork(r, FLT)
+    const agent = files(r), release = await holdOpen(join(r.cwd, held), share); let res; try { res = await c.restore() } finally { await release() }
+    const after = files(r), left = leftovers(r.linux), kept = backup(r, res), want = res.ok ? goal(before) : agent, lost = res.ok ? [] : Object.keys(agent).filter((n) => after[n] !== agent[n] && !kept?.hashes.includes(agent[n]))
+    verdict(name, ready !== 'ready' ? null : same(want, after) ? !left.length || Boolean(res.partlyRestored) : Boolean(!res.ok && kept?.there && !lost.length), { result: res.ok ? 'rewound' : 'failed', files: same(want, after) ? (res.ok ? 'as before the message' : 'as the agent left them') : 'NOT as wanted', differ: differ(want, after), inNeitherFolderNorBackup: lost, restore: res, backup: kept && { there: kept.there, files: kept.hashes.length }, left, capture: ready, captureMs: cap.ms, warnings: c.warnings })
+    if (!res.ok) { const r2 = await c.restore(), end = files(r); verdict(name + ', again after it was closed', r2.ok === true && same(end, goal(before)), { restore: r2, differ: differ(goal(before), end), left: leftovers(r.linux) }) }
+  })
+}
+
 if (PHASE === 'big') for (const [place, p, n] of [['home', '/home/u/qarw/big', 40000], ['mnt-c', '/mnt/c/qarw/big', 8000]]) await guarded(`case 3 big ${place}`, async () => {
   if (BUILD === 'main') { make(p); const t = Date.now(); sh(`cd ${q(p)}; python3 - <<'P'
 import os,random
