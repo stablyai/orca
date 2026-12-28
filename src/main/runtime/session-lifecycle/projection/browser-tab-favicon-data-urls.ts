@@ -121,14 +121,14 @@ export class BrowserTabFaviconDataUrls {
   }
 }
 
-const runtimeFavicons = new WeakMap<object, BrowserTabFaviconDataUrls>()
+const faviconsByTabs = new WeakMap<object, BrowserTabFaviconDataUrls>()
 
-/** Inline with this runtime's cache; a finished icon republishes at a new version, since viewers drop same-version republishes. */
+/** Inline with this tabs part's cache; a finished icon republishes at a new version, since viewers drop same-version republishes. */
 export function inlineRuntimeBrowserTabFavicons(
   tabs: Pick<SessionTabLists, 'touchSessionTabList'>,
   snapshot: RuntimeMobileSessionTabsSnapshot
 ): RuntimeMobileSessionTabsSnapshot {
-  let favicons = runtimeFavicons.get(tabs)
+  let favicons = faviconsByTabs.get(tabs)
   if (!favicons) {
     favicons = new BrowserTabFaviconDataUrls({
       fetchFor: (browserPageId) =>
@@ -138,7 +138,7 @@ export function inlineRuntimeBrowserTabFavicons(
       onInlined: (worktreeId) =>
         tabs.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
     })
-    runtimeFavicons.set(tabs, favicons)
+    faviconsByTabs.set(tabs, favicons)
   }
   return favicons.inline(snapshot)
 }
