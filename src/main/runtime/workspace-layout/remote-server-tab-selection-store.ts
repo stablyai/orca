@@ -81,7 +81,11 @@ export class RemoteServerTabSelectionStore {
   }
 
   initialize(profileDirectory: string): void {
-    this.file.initialize(profileDirectory)
+    this.file.initialize(profileDirectory, (environmentIds) => {
+      for (const environmentId of environmentIds) {
+        this.notify(environmentId, [])
+      }
+    })
   }
 
   ready(): Promise<void> {

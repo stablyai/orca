@@ -79,15 +79,15 @@ export function resolvePluginActiveAgent(
     ? sources.readPureClientRemoteFocus?.(environmentId, input.worktreeId)
     : undefined
   const tab = focusedTab(sources, input.worktreeId, host, pure)
+  const environment = environmentId ? { environmentId } : {}
   if (!tab) {
-    return { activeAgent: tab, target: {} }
+    return { activeAgent: tab, target: environment }
   }
   const remote = pure?.isPureClient
     ? pure.tabFrame
     : environmentId
       ? sources.getRemoteLayoutSnapshotWorkspace?.(environmentId, input.worktreeId)
       : undefined
-  const environment = environmentId ? { environmentId } : {}
   return tab.kind === 'chat'
     ? {
         activeAgent: chatActiveAgent(sources, tab, remote),
@@ -174,17 +174,18 @@ function terminalActiveAgent(
         candidate.providerSessionOnly !== true &&
         (paneKey ? candidate.paneKey === paneKey : candidate.paneKey.startsWith(`${tab.tabId}:`))
     )
-  // Why: with no known focused pane, a tab of several panes names no one agent.
+  // Why: with no known focused pane, a tab of several panes names no one agent, here or on its host.
   const rows = paneKey || new Set(tabRows.map((row) => row.paneKey)).size <= 1 ? tabRows : []
   const row = rows.toSorted((a, b) => b.stateStartedAt - a.stateStartedAt)[0]
   const hostTabId = hostTerminalTabId(tab.tabId)
-  const remoteStatus = remote?.tabs.find(
+  const remotePanes = (remote?.tabs ?? []).filter(
     (candidate) =>
       candidate.type === 'terminal' &&
       candidate.parentTabId === hostTabId &&
       (tab.leafId === null || candidate.leafId === tab.leafId)
   )
-  const status = remoteStatus?.type === 'terminal' ? remoteStatus.agentStatus : null
+  const remotePane = remotePanes.length === 1 ? remotePanes[0] : undefined
+  const status = remotePane?.type === 'terminal' ? remotePane.agentStatus : null
   return {
     surface: 'terminal',
     orcaSessionId: row?.orcaSessionId ?? status?.orcaSessionId ?? null,

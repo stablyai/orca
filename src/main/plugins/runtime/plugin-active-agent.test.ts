@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { RemoteLayoutSnapshotWorkspace } from '#shared/remote-runtime/session-graph/remote-layout-snapshot'
@@ -5,7 +8,10 @@ import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/publishe
 import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import { RemoteServerTabFrames } from '../../runtime/workspace-layout/remote-server-tab-frames'
-import { RemoteServerTabSelectionStore } from '../../runtime/workspace-layout/remote-server-tab-selection-store'
+import {
+  REMOTE_SERVER_TAB_SELECTION_FILE_NAME,
+  RemoteServerTabSelectionStore
+} from '../../runtime/workspace-layout/remote-server-tab-selection-store'
 import {
   resolvePluginActiveAgent as resolveWithTarget,
   type PluginActiveAgentSources
@@ -202,6 +208,57 @@ describe('resolvePluginActiveAgent', () => {
         agent: 'codex'
       })
       expect(resolved.target).toEqual({ tabId: MIRROR, leafId: 'leaf-b', environmentId: 'env-1' })
+    })
+
+    it('names no agent of a split tab whose focused pane is unknown', () => {
+      const pane = (leafId: string, agentType: string) => ({
+        type: 'terminal',
+        id: `term1::${leafId}`,
+        parentTabId: 'term1',
+        leafId,
+        agentStatus: { agentType, orcaSessionId: agentType, providerSession: { id: agentType } }
+      })
+      const split = fake<RemoteLayoutSnapshotWorkspace>({
+        tabs: [pane('leaf-a', 'codex'), pane('leaf-b', 'claude')]
+      })
+      const unfocused = {
+        ...withHost(split, [terminalTab], 't'),
+        getWorkspaceSession: () => session([terminalTab], 't', { terminalLayoutsByTabId: {} })
+      }
+      expect(resolvePluginActiveAgent(unfocused, input)).toEqual({
+        surface: 'terminal',
+        orcaSessionId: null,
+        providerSessionId: null,
+        terminalId: null,
+        agent: null
+      })
+    })
+
+    it('keeps watching the host while an editor is focused', () => {
+      const editor = [{ id: 'e', contentType: 'editor', entityId: '/work/a.ts' }]
+      expect(resolveWithTarget(withHost(undefined, editor, 'e'), input)).toEqual({
+        activeAgent: null,
+        target: { environmentId: 'env-1' }
+      })
+    })
+
+    it('reports a saved tab selection that loads after the first read', async () => {
+      const directory = await mkdtemp(join(tmpdir(), 'orca-tab-selection-'))
+      const selection = { groups: { g1: { activeTabId: 'c2', recentTabIds: [] } } }
+      await writeFile(
+        join(directory, REMOTE_SERVER_TAB_SELECTION_FILE_NAME),
+        JSON.stringify({ version: 1, servers: { 'env-1': { [WT]: selection } } })
+      )
+      const store = new RemoteServerTabSelectionStore()
+      const loaded: unknown[] = []
+      store.onTabSelectionChanged((environmentId) =>
+        loaded.push([environmentId, store.get(environmentId)?.[WT]])
+      )
+      store.initialize(directory)
+      await store.ready()
+      expect(loaded).toEqual([['env-1', selection]])
+      store.dispose()
+      await rm(directory, { recursive: true, force: true })
     })
 
     it('still answers when the host sent no layout yet', () => {
