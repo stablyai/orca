@@ -3,8 +3,8 @@ import type { GitHubHostAuthBatch } from '../../github/repositories/github-enter
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { gitExecOptions, type LocalGitExecOptions } from '../refs/resolution/repo-default-base-ref'
 import { withRepositoryGitCause } from '../repository-git-cause'
-import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
 import { parseHostedRemote, type HostedRemote } from './hosted-remote-url'
+import { resolveSelfHostedRemote } from './self-hosted-remote'
 
 /** Git reads that share one deadline. A failed read is empty; `checkpoint` throws once time is up. */
 export type DeadlineGit = {
@@ -71,11 +71,11 @@ export async function readHostedRemotes(
   if (hostedRemotes.size === 0) {
     for (const [remote, url] of urls) {
       git.checkpoint()
-      const enterprise = await git.waitFor(
-        resolveEnterpriseGitHubRemote(repoPath, url, options, authBatch)
+      const selfHosted = await git.waitFor(
+        resolveSelfHostedRemote(repoPath, remote, url, options, authBatch)
       )
-      if (enterprise) {
-        hostedRemotes.set(remote, enterprise)
+      if (selfHosted) {
+        hostedRemotes.set(remote, selfHosted)
       }
     }
   }

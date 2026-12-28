@@ -1,0 +1,45 @@
+import type { GitHubHostAuthBatch } from '../../github/repositories/github-enterprise-repository'
+import type { LocalGitExecOptions } from '../refs/resolution/repo-default-base-ref'
+import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
+import type { HostedRemote } from './hosted-remote-url'
+
+/** The repository a remote names on a server that `gh` or `glab` is signed in to. */
+export async function resolveSelfHostedRemote(
+  repoPath: string,
+  remoteName: string,
+  remoteUrl: string,
+  options: LocalGitExecOptions = {},
+  batch?: GitHubHostAuthBatch
+): Promise<HostedRemote | null> {
+  return (
+    (await resolveEnterpriseGitHubRemote(repoPath, remoteUrl, options, batch)) ??
+    (await resolveSelfManagedGitLabRemote(repoPath, remoteName, remoteUrl, options))
+  )
+}
+
+async function resolveSelfManagedGitLabRemote(
+  repoPath: string,
+  remoteName: string,
+  remoteUrl: string,
+  options: LocalGitExecOptions
+): Promise<HostedRemote | null> {
+  // Static imports would close a cycle through the local Git provider.
+  const { getGlabHostWebLocation, getGlabKnownHosts } =
+    await import('../../gitlab/projects/gitlab-known-host-probe')
+  const { getProjectRefForRemote } =
+    await import('../../gitlab/projects/gitlab-project-ref-resolution')
+  const knownHosts = await getGlabKnownHosts(undefined, options)
+  const project = await getProjectRefForRemote(repoPath, remoteName, knownHosts, undefined, options)
+  if (!project) {
+    return null
+  }
+  // SSH remotes name neither the web scheme and port nor the subfolder of the instance; glab does.
+  const web = getGlabHostWebLocation(project.host, undefined, options)
+  const subfolder = project.subfolder ?? web?.subfolder
+  return {
+    host: project.host,
+    path: subfolder ? `${subfolder}/${project.path}` : project.path,
+    provider: 'gitlab',
+    webOrigin: /^https?:/i.test(remoteUrl) ? new URL(remoteUrl).origin : web?.origin
+  }
+}
