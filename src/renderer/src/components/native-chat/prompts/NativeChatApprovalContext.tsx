@@ -152,7 +152,7 @@ export function NativeChatApprovalRequest({
   ) : url !== null ? (
     <NativeChatUrlTarget url={url} />
   ) : quietDetail.text !== null ? (
-    <div className={cn('space-y-1', roomy && 'rounded-lg bg-foreground/5 px-3 py-2.5')}>
+    <div className={cn('space-y-1', roomy && 'rounded-md bg-foreground/5 px-3 py-2.5')}>
       <div
         ref={quietDetailRef}
         data-native-chat-approval-detail="true"

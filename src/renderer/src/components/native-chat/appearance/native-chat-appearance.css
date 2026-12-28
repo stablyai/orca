@@ -392,6 +392,61 @@
   animation-timeline: scroll(self);
 }
 
+/* Cards that wait on the reader. Read where they are drawn, so a chat's own palette and the security
+   surface's tokens apply: the theme's color in light, the question hue in dark. */
+.needs-you-tone {
+  --needs-you: var(--primary);
+  --needs-you-text: color-mix(in srgb, var(--primary) 70%, var(--foreground));
+}
+
+.dark .needs-you-tone:not([data-native-chat-scheme='light'] *),
+[data-native-chat-scheme='dark'] .needs-you-tone {
+  --needs-you: var(--color-orange-500);
+  --needs-you-text: var(--color-orange-300);
+}
+
+.needs-you-wash {
+  position: relative;
+  isolation: isolate;
+}
+
+.needs-you-wash::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: calc(var(--spacing) * 20);
+  max-height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--needs-you) 9%, transparent),
+    color-mix(in srgb, var(--needs-you) 3%, transparent) 55%,
+    transparent
+  );
+}
+
+@media (forced-colors: active) {
+  .needs-you-wash::before {
+    display: none;
+  }
+}
+
+/* An approval's label takes its own row only in a pane tall enough to keep the answers in view. */
+@container (height >= 520px) {
+  .native-chat-approval-header:has(> [data-native-chat-approval-label]) {
+    > [data-native-chat-approval-label] {
+      display: block;
+    }
+
+    > [data-native-chat-approval-request] {
+      grid-area: 2 / 1 / auto / -1;
+      margin-top: var(--spacing);
+    }
+  }
+}
+
 .native-chat-question-card-scroll {
   scroll-timeline: --native-chat-question-scroll block;
   /* Keep the active editing line and caret clear of the pinned footer edge while scrolling. */
