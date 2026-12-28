@@ -48,18 +48,8 @@ function lineAt(node: Text, offset: number, content: string): number | null {
   const prefix = document.createRange()
   prefix.selectNodeContents(pre ?? block)
   if (!pre) {
-    // A callout hides its marker line only when it shared the first paragraph with the body.
-    const callout = block.closest<HTMLElement>('[data-callout]')
-    if (callout && callout.querySelector('p')?.contains(node)) {
-      const from = Number(callout.dataset.firstParagraphOffset)
-      const marker = /\[!([a-z]+)\][ \t]*\r?\n/iy
-      marker.lastIndex = from
-      if (
-        Number.isInteger(from) &&
-        marker.exec(content)?.[1].toLowerCase() === callout.dataset.callout
-      ) {
-        start++
-      }
+    if (node.parentElement?.closest('[data-callout] p[data-callout-body]')) {
+      start++
     }
     // Restart after the last multiline code span. Its hidden breaks affect the text after it too.
     for (const code of block.querySelectorAll<HTMLElement>('code[data-code-last-line]')) {

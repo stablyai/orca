@@ -1,4 +1,4 @@
-import type { Blockquote, Nodes } from 'mdast'
+import type { Blockquote, Nodes, Paragraph } from 'mdast'
 
 const GITHUB_CALLOUT_KINDS = ['note', 'tip', 'important', 'warning', 'caution'] as const
 export type GitHubCalloutKind = (typeof GITHUB_CALLOUT_KINDS)[number]
@@ -19,7 +19,9 @@ export function readGitHubCalloutKind(value: unknown): GitHubCalloutKind | null 
 }
 
 /** Strips a callout marker from a blockquote and returns its kind, or null when it has none. */
-function takeGitHubCalloutMarker(node: Blockquote): GitHubCalloutKind | null {
+function takeGitHubCalloutMarker(
+  node: Blockquote
+): { kind: GitHubCalloutKind; body?: Paragraph } | null {
   const markerIndex = node.children.findIndex(
     (child) => child.type !== 'html' || !HTML_COMMENTS_ONLY.test(child.value)
   )
@@ -50,18 +52,19 @@ function takeGitHubCalloutMarker(node: Blockquote): GitHubCalloutKind | null {
     // `[!NOTE]*aside*`: an inline sibling shares the marker's line.
     return null
   }
-  return kind
+  // Only a paragraph that survived losing its marker still spans the hidden source line.
+  return node.children[markerIndex] === paragraph ? { kind, body: paragraph } : { kind }
 }
 
 /** Mark alerts while keeping markers inside Markdown lists and quoted examples literal. */
 export function forEachGitHubCallout(
   node: Nodes,
-  mark: (quote: Blockquote, kind: GitHubCalloutKind) => void
+  mark: (quote: Blockquote, kind: GitHubCalloutKind, body?: Paragraph) => void
 ): void {
   if (node.type === 'blockquote') {
-    const kind = takeGitHubCalloutMarker(node)
-    if (kind) {
-      mark(node, kind)
+    const marker = takeGitHubCalloutMarker(node)
+    if (marker) {
+      mark(node, marker.kind, marker.body)
     }
   } else if (node.type !== 'list' && 'children' in node) {
     node.children.forEach((child) => forEachGitHubCallout(child, mark))
