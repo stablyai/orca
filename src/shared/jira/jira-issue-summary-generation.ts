@@ -68,8 +68,30 @@ const WRAPPING_QUOTE_PAIRS = [
 ] as const
 
 // Only a pair that wraps the whole line is decoration. If the inner text uses
-// the same quotes, the outer marks belong to separate quoted terms. The ASCII
-// apostrophe is exempt because it also appears inside words.
+// the same quotes, the outer marks belong to separate quoted terms. ASCII
+// apostrophes inside words or at possessive endings are not quotes.
+function hasSeparateSingleQuotedTerms(inner: string): boolean {
+  let depth = 0
+  let possessive = false
+  for (let index = inner.indexOf("'"); index !== -1; index = inner.indexOf("'", index + 1)) {
+    const before = inner[index - 1] ?? ''
+    const after = inner[index + 1] ?? ''
+    if (/[\p{L}\p{M}\p{N}]/u.test(before) && /[\p{L}\p{M}\p{N}]/u.test(after)) {
+      continue
+    }
+    if (index > 0 && /\s/u.test(before)) {
+      depth += 1
+    } else if (depth > 0) {
+      depth -= 1
+    } else if (before === '' || !/[sS]/u.test(before)) {
+      return true
+    } else {
+      possessive = true
+    }
+  }
+  return depth > 0 && possessive
+}
+
 function unwrapWrappingQuotePairs(text: string): string {
   let current = text
   while (current.length >= 2) {
@@ -78,7 +100,9 @@ function unwrapWrappingQuotePairs(text: string): string {
       ([opener, closer]) =>
         current.startsWith(opener) &&
         current.endsWith(closer) &&
-        (opener === "'" || (!inner.includes(opener) && !inner.includes(closer)))
+        (opener === "'"
+          ? !hasSeparateSingleQuotedTerms(inner)
+          : !inner.includes(opener) && !inner.includes(closer))
     )
     if (!wrapsWholeLine) {
       break
