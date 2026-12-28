@@ -1,3 +1,4 @@
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { chromeResourceType } from './browser-extension-request-classification'
 import type { ObservedWebRequestDetails } from '../../sessions/requests/browser-session-web-request-observer'
 import { chromeFrameDocument } from '../tabs-and-windows/browser-extension-frame-projection'
@@ -40,7 +41,13 @@ function requestHeaderList(headers: Record<string, string>): { name: string; val
 function responseHeaderList(headers: Record<string, string[]>): { name: string; value: string }[] {
   return Object.entries(headers)
     .filter(([name]) => !HIDDEN_RESPONSE_HEADERS.has(name.toLowerCase()))
-    .flatMap(([name, values]) => values.map((value) => ({ name, value })))
+    .flatMap(([name, values]) => {
+      const redact = name.toLowerCase() === 'location'
+      return values.map((value) => ({
+        name,
+        value: redact ? redactKagiSessionToken(value) : value
+      }))
+    })
 }
 
 type WebRequestFrameFields = Pick<
@@ -79,7 +86,7 @@ export function toChromeWebRequestDetails(
   const type = chromeResourceType(details.resourceType)
   return {
     requestId: String(details.id),
-    url: details.url,
+    url: redactKagiSessionToken(details.url),
     method: details.method,
     ...frame,
     ...tab,
@@ -95,7 +102,7 @@ export function toChromeWebRequestDetails(
     ...(details.statusLine !== undefined ? { statusLine: details.statusLine } : {}),
     ...(details.fromCache !== undefined ? { fromCache: details.fromCache } : {}),
     ...(details.ip ? { ip: details.ip } : {}),
-    ...(details.redirectURL ? { redirectUrl: details.redirectURL } : {}),
+    ...(details.redirectURL ? { redirectUrl: redactKagiSessionToken(details.redirectURL) } : {}),
     ...(details.error ? { error: details.error } : {})
   }
 }

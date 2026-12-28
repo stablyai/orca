@@ -193,3 +193,30 @@ it('suppresses page context menus and strips file:// metadata even without docum
     editable: false
   })
 })
+
+it('redacts Kagi session tokens from linkUrl and srcUrl in click data', () => {
+  const item = createContextMenuItem([], {
+    id: 'copy',
+    title: 'Copy',
+    contexts: ['link', 'image']
+  })[0]
+  expect(
+    buildContextMenuOnClickData({
+      item,
+      target: {
+        contexts: new Set(['link', 'image']),
+        pageUrl: 'https://kagi.com/search?token=page-secret&q=orca',
+        frameUrl: 'https://kagi.com/frame?token=frame-secret&q=orca',
+        linkUrl: 'https://kagi.com/search?token=link-secret&q=docs',
+        srcUrl: 'https://kagi.com/img?token=src-secret&id=1'
+      },
+      frameId: 0,
+      editable: false
+    })
+  ).toMatchObject({
+    pageUrl: 'https://kagi.com/search?q=orca',
+    frameUrl: 'https://kagi.com/frame?q=orca',
+    linkUrl: 'https://kagi.com/search?q=docs',
+    srcUrl: 'https://kagi.com/img?id=1'
+  })
+})

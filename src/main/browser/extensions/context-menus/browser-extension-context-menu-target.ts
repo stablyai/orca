@@ -52,8 +52,8 @@ export function redactContextMenuTarget(target: ContextMenuTarget): ContextMenuT
     ...rest,
     pageUrl: isFileUrl(target.pageUrl) ? '' : redactKagiSessionToken(target.pageUrl),
     ...(frameUrl && !isFileUrl(frameUrl) ? { frameUrl: redactKagiSessionToken(frameUrl) } : {}),
-    ...(linkUrl && !isFileUrl(linkUrl) ? { linkUrl } : {}),
-    ...(srcUrl && !isFileUrl(srcUrl) ? { srcUrl } : {}),
+    ...(linkUrl && !isFileUrl(linkUrl) ? { linkUrl: redactKagiSessionToken(linkUrl) } : {}),
+    ...(srcUrl && !isFileUrl(srcUrl) ? { srcUrl: redactKagiSessionToken(srcUrl) } : {}),
     ...(!hasFileDocument && selectionText ? { selectionText } : {})
   }
 }
