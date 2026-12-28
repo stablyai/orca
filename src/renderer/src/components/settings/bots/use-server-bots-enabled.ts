@@ -34,8 +34,8 @@ export function useServerBotsEnabled(
     hostId: ExecutionHostId
     answer: SettingsAnswer | null
   } | null>(null)
-  // An answer older than the one shown is dropped, so two quick changes never swap back. One waiting
-  // for a newer request is not: that request may fail.
+  // Only the newest read counts. A save's answer counts unless a newer one is shown, as the read
+  // after it may fail.
   const latestRequest = useRef(0)
   const shownRequest = useRef(0)
   const answer = read?.hostId === hostId ? read.answer : null
@@ -47,7 +47,7 @@ export function useServerBotsEnabled(
       const id = ++latestRequest.current
       void callRuntimeRpc<SettingsAnswer>(botHostTarget(hostId), 'settings.get').then(
         (latest) => {
-          if (current && id > shownRequest.current) {
+          if (current && id === latestRequest.current) {
             shownRequest.current = id
             setRead({ hostId, answer: latest })
           }

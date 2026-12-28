@@ -7,9 +7,16 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
+import type { BotRef } from './bot-hosts'
 import { keepBotHostList } from './bot-host-kept-lists'
 import { reuseEqualJson } from '../../../shared/reuse-equal-json'
-import type { BotWorkIntro } from '#shared/bots/settings/bot-work-intro'
+import {
+  BOT_WORK_TOPICS,
+  type BotWorkIntro,
+  type BotWorkTopic
+} from '#shared/bots/settings/bot-work-intro'
+import type { BotWorkChoicesEdit } from '#shared/bots/settings/bot-work-choices'
 import type { BotNeedsYouCounts } from '../../../shared/bots/core/bot-change-scope'
 import {
   botHostEntryFacts,
@@ -142,6 +149,25 @@ export function publishBots(
   reflatten()
   publishAttention(hostId, entry, needsYou, pairedServerAskBotIds)
   listeners.notify()
+}
+
+let workSaves: ReadonlySet<string> = new Set()
+
+export const botWorkSaveKey = (bot: BotRef, topic: BotWorkTopic): string =>
+  `${botHostKey(bot.hostId, bot.id)} ${topic}`
+
+/** The work choices whose shown answer isn't saved yet, by `botWorkSaveKey`; a new set per change. */
+export const readBotWorkSaves = (): ReadonlySet<string> => workSaves
+
+export function markBotWorkSaves(bot: BotRef, updates: BotWorkChoicesEdit, saving: boolean): void {
+  const keys = BOT_WORK_TOPICS.filter((topic) => updates[topic] !== undefined).map((topic) =>
+    botWorkSaveKey(bot, topic)
+  )
+  if (keys.length > 0) {
+    const others = [...workSaves].filter((key) => !keys.includes(key))
+    workSaves = new Set(saving ? [...others, ...keys] : others)
+    listeners.notify()
+  }
 }
 
 /** An items notice's counts: the host's bots' Needs you counts change without a list read. */
