@@ -18,8 +18,16 @@ import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
 import { loadOrCreateProfileIndex, readProfileIndex } from '../profile-index-store'
 import { getOrcaProfileIndexPath } from '../profile-storage-paths'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
-import type { OrcaCloudSession, OrcaCloudSessionReadResult } from './profile-cloud-session-store'
 import {
+  currentDesktopSession,
+  orcaCloudSessionKey,
+  pendingSessionSave,
+  requireSavedSession,
+  type OrcaCloudSession,
+  type OrcaCloudSessionReadResult
+} from './profile-cloud-session-store'
+import {
+  loadCloudSessionOnMiss,
   readCloudSession,
   restoreCloudSession,
   sessionFromExchange,
@@ -72,7 +80,21 @@ export async function commitExchangedCloudSession(
 ): Promise<CloudSessionCommitOutcome> {
   let outcome: CloudSessionCommitOutcome | undefined
   try {
+    const { profileId, userDataPath, exchange } = args
+    const load = loadCloudSessionOnMiss(profileId, userDataPath)
+    if (load) {
+      await load
+    }
     outcome = installExchangedSession(args)
+    const key = orcaCloudSessionKey(profileId, userDataPath)
+    const save = pendingSessionSave(key)
+    if (save && outcome.status === 'committed') {
+      await save
+      requireSavedSession(key)
+      if (currentDesktopSession(key)?.refreshToken !== exchange.refreshToken) {
+        outcome = { status: 'cancelled' }
+      }
+    }
     return outcome
   } catch (error) {
     return { status: 'refused', error: errorMessage(error) }

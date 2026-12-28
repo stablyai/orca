@@ -28,6 +28,7 @@ export type BackendDesktopCoreClient = {
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
   prepareRestart(): Promise<void>
+  settleCloudSessions(): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
   approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
@@ -72,6 +73,12 @@ export function createBackendDesktopCoreCalls(
     async saveNativeUiState(updates) {
       if ((await invoke({ call: 'saveNativeUiState', args: { updates } })) !== true) {
         throw new Error('Backend did not confirm the saved window state.')
+      }
+    },
+
+    async settleCloudSessions() {
+      if ((await invoke({ call: 'settleCloudSessions' })) !== true) {
+        throw new Error('Backend did not confirm session saves.')
       }
     },
 

@@ -2,7 +2,6 @@ import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   OrcaCloudSignInProgress,
-  OrcaProfileAuthStatus,
   OrcaProfileListResult
 } from '../../../shared/orca-profiles/orca-profiles'
 import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
@@ -50,9 +49,7 @@ export function registerOrcaProfileHandlers(
     multiProfileUi: isMultiProfileUiEnabled()
   }))
 
-  ipcMain.handle('orcaProfiles:authStatus', (): OrcaProfileAuthStatus =>
-    orcaAccount.getAuthStatus()
-  )
+  ipcMain.handle('orcaProfiles:authStatus', () => orcaAccount.readAuthStatus())
 
   ipcMain.handle('orcaProfiles:signInProgress', (): OrcaCloudSignInProgress | null =>
     getOrcaCloudSignInProgress()

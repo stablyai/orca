@@ -10,6 +10,7 @@ import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-e
 import {
   clearOrcaCloudSession,
   flushUnsavedOrcaCloudSessions,
+  loadDesktopSession,
   orcaCloudSessionKey,
   readOrcaCloudSession,
   saveOrcaCloudSession,
@@ -74,6 +75,16 @@ function relink(
     owner.linkVersion++
   }
   return list
+}
+
+export function loadCloudSessionOnMiss(
+  profileId: string,
+  userDataPath: string
+): Promise<OrcaCloudSession | undefined> | undefined {
+  if (!ownerOf(profileId, userDataPath).signedOut) {
+    return loadDesktopSession(profileId, userDataPath)
+  }
+  return undefined
 }
 
 export function readCloudSession(

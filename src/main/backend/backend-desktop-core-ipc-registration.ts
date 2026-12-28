@@ -56,6 +56,12 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         }
         return true
       }
+      if (req.call === 'settleCloudSessions') {
+        const { settleCloudSessions } =
+          await import('../orca-profiles/cloud-session/profile-cloud-session-refresh')
+        await settleCloudSessions()
+        return true
+      }
       if (req.call === 'prepareRestart') {
         const { preserveStateBeforeUpdateRestart } =
           await import('../core-desktop/update-restart-preservation')

@@ -1,9 +1,10 @@
+import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { englishTranslate } from '../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
-import { getSecretStore } from '../../../shared/secure-storage/secret-store'
+import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import {
   OrcaCloudSessionStorageRefusedError,
   sealedStorageRefusal
@@ -76,10 +77,82 @@ export function getOrcaCloudSessionPath(profileId: string, userDataPath: string)
 }
 
 // Disk may hold spent tokens: retry unsaved rotations on reads/quit until saved or superseded.
-const unsavedRotations = new Map<
-  string,
-  { profileId: string; userDataPath: string; session: OrcaCloudSession }
->()
+const unsavedRotations = new Map<string, { session: OrcaCloudSession; retry: () => void }>()
+const saves = new Map<string, Promise<void>>()
+const loads = new Map<string, Promise<OrcaCloudSession | undefined>>()
+
+export function usesDesktopSessionPort(): boolean {
+  return hasSecretStore() && !!getSecretStore().encryptStringAsync
+}
+
+function encryptedSession(cipher: Buffer): PersistedEncryptedSession {
+  return {
+    version: 1,
+    format: sealedSessionFormat(getSecretStore()),
+    savedAt: Date.now(),
+    ciphertext: cipher.toString('base64')
+  }
+}
+
+// The pending entry is also the write fence. A replacement supersedes it and sign-out removes it.
+async function sealPendingSessions(key: string, path: string): Promise<void> {
+  try {
+    for (;;) {
+      const pending = unsavedRotations.get(key)
+      if (!pending) {
+        return
+      }
+      const { session } = pending
+      try {
+        const secrets = getSecretStore()
+        if (!secrets.encryptStringAsync || !secrets.isEncryptionAvailable('electron-sync')) {
+          return
+        }
+        const cipher = await secrets.encryptStringAsync(JSON.stringify(session), 'electron-sync')
+        const current = () => unsavedRotations.get(key) === pending
+        if (current()) {
+          await writeSecureFileAsync(path, JSON.stringify(encryptedSession(cipher), null, 2), {
+            durable: 'compatible',
+            shouldPublish: current,
+            onPublished: () => {
+              unsavedRotations.delete(key)
+              rememberMemorySession(key, { session, persistence: 'encrypted' })
+            }
+          })
+        }
+      } catch {
+        if (unsavedRotations.get(key) === pending) {
+          // Keep the newest tokens for retry. A lost port says nothing about the existing file.
+          return
+        }
+      }
+    }
+  } finally {
+    saves.delete(key)
+  }
+}
+
+export function currentDesktopSession(key: string): OrcaCloudSession | undefined {
+  return unsavedRotations.get(key)?.session ?? memorySessions.get(key)?.session
+}
+
+export function pendingSessionSave(key: string): Promise<void> | undefined {
+  return saves.get(key)
+}
+
+// A failed rotation must be retried before another request can spend it.
+export function requireSavedSession(key: string): void {
+  if (unsavedRotations.has(key)) {
+    throw new Error('orca_cloud_session_save_failed')
+  }
+}
+
+export async function settleSessionSaves(): Promise<void> {
+  flushUnsavedOrcaCloudSessions()
+  while (saves.size) {
+    await Promise.all(saves.values())
+  }
+}
 
 function writeOrcaCloudSession(
   profileId: string,
@@ -95,13 +168,10 @@ function writeOrcaCloudSession(
     throw new OrcaCloudSessionStorageRefusedError(refusal)
   }
   if (secrets.isEncryptionAvailable()) {
-    const encrypted: PersistedEncryptedSession = {
-      version: 1,
-      format: sealedSessionFormat(secrets),
-      savedAt: Date.now(),
-      ciphertext: secrets.encryptString(JSON.stringify(session)).toString('base64')
-    }
-    writeSecureJsonFile(getOrcaCloudSessionPath(profileId, userDataPath), encrypted)
+    writeSecureJsonFile(
+      getOrcaCloudSessionPath(profileId, userDataPath),
+      encryptedSession(secrets.encryptString(JSON.stringify(session)))
+    )
     rememberMemorySession(cacheKey, { session, persistence: 'encrypted' })
     return 'encrypted'
   }
@@ -130,6 +200,34 @@ export function saveOrcaCloudSession(
   options: { spentOnFailure?: boolean; requireSealed?: boolean } = {}
 ): OrcaCloudSessionPersistence {
   const key = orcaCloudSessionKey(profileId, userDataPath)
+  if (usesDesktopSessionPort()) {
+    const secrets = getSecretStore()
+    const refusal = options.requireSealed ? sealedStorageRefusal(secrets) : null
+    if (refusal) {
+      throw new OrcaCloudSessionStorageRefusedError(refusal)
+    }
+    loads.delete(key)
+    const persistence = secrets.isEncryptionAvailable('electron-sync') ? 'encrypted' : 'memory-only'
+    rememberMemorySession(key, { session, persistence })
+    if (persistence === 'memory-only') {
+      unsavedRotations.delete(key)
+      observeActiveTeamSession(userDataPath, profileId, session)
+      return persistence
+    }
+    const retry = () => {
+      if (!saves.has(key)) {
+        const path = getOrcaCloudSessionPath(profileId, userDataPath)
+        saves.set(
+          key,
+          Promise.resolve().then(() => sealPendingSessions(key, path))
+        )
+      }
+    }
+    unsavedRotations.set(key, { session, retry })
+    retry()
+    observeActiveTeamSession(userDataPath, profileId, session)
+    return persistence
+  }
   try {
     const persistence = writeOrcaCloudSession(
       profileId,
@@ -145,7 +243,17 @@ export function saveOrcaCloudSession(
       throw error
     }
     // Losing rotated tokens would replay spent disk tokens and risk revoking the family.
-    unsavedRotations.set(key, { profileId, userDataPath, session })
+    unsavedRotations.set(key, {
+      session,
+      retry: () => {
+        try {
+          writeOrcaCloudSession(profileId, userDataPath, session)
+          unsavedRotations.delete(key)
+        } catch {
+          // Retry on the next read or quit flush.
+        }
+      }
+    })
     observeActiveTeamSession(userDataPath, profileId, session)
     try {
       rmSync(getOrcaCloudSessionPath(profileId, userDataPath), { force: true })
@@ -156,22 +264,9 @@ export function saveOrcaCloudSession(
   }
 }
 
-function retryUnsavedRotation(key: string): void {
-  const unsaved = unsavedRotations.get(key)
-  if (!unsaved) {
-    return
-  }
-  try {
-    writeOrcaCloudSession(unsaved.profileId, unsaved.userDataPath, unsaved.session)
-    unsavedRotations.delete(key)
-  } catch {
-    // Retry unsaved rotation on the next read or quit flush.
-  }
-}
-
 export function flushUnsavedOrcaCloudSessions(): void {
-  for (const key of unsavedRotations.keys()) {
-    retryUnsavedRotation(key)
+  for (const pending of unsavedRotations.values()) {
+    pending.retry()
   }
 }
 
@@ -180,10 +275,14 @@ export function readOrcaCloudSession(
   userDataPath: string
 ): OrcaCloudSessionReadResult {
   const cacheKey = orcaCloudSessionKey(profileId, userDataPath)
-  retryUnsavedRotation(cacheKey)
+  unsavedRotations.get(cacheKey)?.retry()
   const unsaved = unsavedRotations.get(cacheKey)
   if (unsaved) {
-    return { status: 'found', session: unsaved.session, persistence: 'memory-only' }
+    return {
+      status: 'found',
+      session: unsaved.session,
+      persistence: saves.has(cacheKey) ? 'encrypted' : 'memory-only'
+    }
   }
   const memorySession = memorySessions.get(cacheKey)
   if (memorySession) {
@@ -202,23 +301,19 @@ export function readOrcaCloudSession(
   }
 
   try {
+    if (usesDesktopSessionPort()) {
+      return unreadableSession()
+    }
     const result = decodeStoredOrcaCloudSession(readFileSync(path, 'utf-8'))
     if (result.status === 'found' && result.persistence !== 'none') {
       rememberMemorySession(cacheKey, { session: result.session, persistence: result.persistence })
     }
     return result
   } catch (error) {
-    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
     if (isUnreadableError(error)) {
-      return {
-        status: 'unreadable',
-        persistence: 'none',
-        error: translate(
-          'orcaProfiles.session.errors.readFailed',
-          'Cannot read the saved Orca account session: the read failed.'
-        )
-      }
+      return unreadableSession()
     }
+    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
     return {
       status: 'decrypt-failed',
       persistence: 'none',
@@ -228,6 +323,48 @@ export function readOrcaCloudSession(
       )
     }
   }
+}
+
+function unreadableSession(): OrcaCloudSessionReadResult {
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+  return {
+    status: 'unreadable',
+    persistence: 'none',
+    error: translate(
+      'orcaProfiles.session.errors.readFailed',
+      'Cannot read the saved Orca account session: the read failed.'
+    )
+  }
+}
+
+export function loadDesktopSession(
+  profileId: string,
+  userDataPath: string
+): Promise<OrcaCloudSession | undefined> | undefined {
+  if (!usesDesktopSessionPort()) {
+    return
+  }
+  const key = orcaCloudSessionKey(profileId, userDataPath)
+  if (memorySessions.has(key) || unsavedRotations.has(key)) {
+    return
+  }
+  const loading = loads.get(key)
+  if (loading) {
+    return loading
+  }
+  const load = readStoredTeamPolicySession(profileId, userDataPath).then((session) => {
+    if (loads.get(key) !== load) {
+      return undefined
+    }
+    loads.delete(key)
+    if (session) {
+      rememberMemorySession(key, { session, persistence: 'encrypted' })
+      observeActiveTeamSession(userDataPath, profileId, session)
+    }
+    return session
+  })
+  loads.set(key, load)
+  return load
 }
 
 export async function readStoredTeamPolicySession(
@@ -246,6 +383,7 @@ export async function readStoredTeamPolicySession(
 
 export function clearOrcaCloudSession(profileId: string, userDataPath: string): void {
   const key = orcaCloudSessionKey(profileId, userDataPath)
+  loads.delete(key)
   unsavedRotations.delete(key)
   memorySessions.delete(key)
   observeActiveTeamSession(userDataPath, profileId, undefined)

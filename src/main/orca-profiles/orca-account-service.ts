@@ -13,6 +13,8 @@ import type {
   SignOutCurrentOrcaProfileArgs,
   SignOutCurrentOrcaProfileResult
 } from '../../shared/orca-profiles/orca-profiles'
+import { usesDesktopSessionPort } from './cloud-session/profile-cloud-session-store'
+import { loadCloudSessionOnMiss } from './cloud-session/profile-cloud-session-owner'
 import { getProfileUserDataPath } from './profile-storage-paths'
 import {
   connectCurrentOrcaProfile,
@@ -97,6 +99,15 @@ export class OrcaAccountService {
     return links.refusal(transition.nextUserId, transition.currentUserId)
   }
 
+  readAuthStatus(): OrcaProfileAuthStatus | Promise<OrcaProfileAuthStatus> {
+    const auth = this.getAuthStatus()
+    const load =
+      auth.cloud && auth.persistence === 'none'
+        ? loadCloudSessionOnMiss(auth.activeProfileId, this.userDataPath())
+        : undefined
+    return load ? load.then(() => this.getAuthStatus()) : auth
+  }
+
   getAuthStatus(): OrcaProfileAuthStatus {
     return getCurrentOrcaProfileAuthStatus(this.userDataPath())
   }
@@ -177,7 +188,12 @@ export class OrcaAccountService {
   async refreshAuth(options?: {
     notifyUnchanged?: boolean
   }): Promise<RefreshCurrentOrcaProfileAuthResult> {
-    const previous = options?.notifyUnchanged === false ? this.getAuthStatus() : undefined
+    const status =
+      options?.notifyUnchanged === false || usesDesktopSessionPort()
+        ? this.readAuthStatus()
+        : undefined
+    const auth = status instanceof Promise ? await status : status
+    const previous = options?.notifyUnchanged === false ? auth : undefined
     const result = await refreshCurrentOrcaProfileAuth(this.userDataPath())
     const statusChanged =
       result.status === 'refreshed' ||
