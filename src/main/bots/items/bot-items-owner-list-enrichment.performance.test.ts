@@ -21,10 +21,7 @@ import { BotItemsStore } from './bot-items-store'
 const wholeList = { whole: true, more: false, parts: [] }
 const BOT = makeTestBot({ id: 'bot-1' })
 beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }))
-afterEach(() => {
-  vi.useRealTimers()
-  vi.restoreAllMocks()
-})
+afterEach(() => void (vi.useRealTimers(), vi.restoreAllMocks()))
 
 function makeHost(count: number): BotItemsHost {
   const store = BotItemsStore.open(':memory:')
@@ -68,13 +65,17 @@ async function callOwnerList(
 ): Promise<BotItemsListRead> {
   const method = BOT_ITEMS_OWNER_METHODS.find((m) => m.name === 'bots.items.owner.list')!
   const params = method.params.parse({ botId: 'bot-1', summary: true, ...rawParams })
-  const bots = { assertEnabled: () => {}, list: () => [BOT] }
-  const runtime = { bots, botItems: host, getOrchestrationDb: () => null }
-  const context = { signal, runtime }
+  const runtime = {
+    bots: { assertEnabled: () => {}, list: () => [BOT] },
+    botItems: host,
+    getOrchestrationDb: () => null
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these context fields.
-  return (await method.handler(params, context as unknown as RpcContext)) as BotItemsListRead
+  return (await method.handler(params, {
+    signal,
+    runtime
+  } as unknown as RpcContext)) as BotItemsListRead
 }
-
 function workerForRef(ref: string): BotWorkWorker {
   return {
     dispatchId: `${ref}_latest`,
@@ -91,7 +92,6 @@ function workerForRef(ref: string): BotWorkWorker {
     settledAt: 200
   }
 }
-
 function openPr(number: number): BotItemPullRequest {
   return {
     shown: true,
@@ -104,7 +104,6 @@ function openPr(number: number): BotItemPullRequest {
     checkedAt: 1_000
   }
 }
-
 function snapshot(ids: readonly string[], body: string | null = null) {
   const report = { subject: 'Done', body }
   return {
@@ -114,7 +113,6 @@ function snapshot(ids: readonly string[], body: string | null = null) {
     stale: async () => false
   }
 }
-
 function spyProbes(join: BotItemLinkJoin) {
   return vi.spyOn(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: intercept only workspace PR reads.
@@ -131,9 +129,7 @@ describe('bots.items.owner.list bounded worker enrichment contract', () => {
       const snapshots = vi
         .spyOn(LinkedWorkerStates.prototype, 'readStates')
         .mockImplementation(async (ids) => snapshot(ids))
-      let activePr = 0
-      let peakPr = 0
-      let startedPr = 0
+      let [activePr, peakPr, startedPr] = [0, 0, 0]
       const stalled = Promise.withResolvers<void>()
       let stallMode = false
       spyProbes(host.join).mockImplementation(async () => {
@@ -360,21 +356,28 @@ it.each([10, 100])(
   }
 )
 
-it('suppresses stale idle on a turn edge during a stalled PR read', async () => {
-  const { ids, join } = workers(1)
+it('suppresses stale and unbound idle during a stalled PR read', async () => {
+  const { ids, join } = workers(2)
   const edge = join.phases.notifier(() => null, vi.fn())
   const held = Promise.withResolvers<null>()
+  let stall = true
   spyProbes(join).mockImplementation((worker) => {
-    Object.assign(worker, { state: 'working', phaseKey: 'session', turnEnded: true })
-    edge('session', null, true)
-    return held.promise
+    Object.assign(worker, { state: 'working', phaseKey: worker.dispatchId, turnEnded: true })
+    if (stall && worker.dispatchId === ids[0]) {
+      edge(worker.dispatchId, null, true)
+    }
+    return stall ? held.promise : Promise.resolve(null)
   })
   const list = join.readLinkedWorkers(ids, { ownerList: true })
   await vi.advanceTimersByTimeAsync(6000)
-  expect((await list).get(ids[0]!)?.worker?.turnEnded).toBe(false)
+  const timedOut = await list
+  expect(timedOut.get(ids[0]!)?.worker?.turnEnded).toBe(false)
+  expect(timedOut.get(ids[1]!)?.worker?.turnEnded).toBe(false)
+  stall = false
   held.resolve(null)
+  const healthy = await join.readLinkedWorkers(ids, { ownerList: true })
+  expect(healthy.get(ids[1]!)?.worker?.turnEnded).toBe(true)
 })
-
 it('marks dropped rows unresolved past the list retry budget', async () => {
   const { ids, join } = workers(1)
   const onDeadlineExpired = vi.fn()
@@ -386,7 +389,6 @@ it('marks dropped rows unresolved past the list retry budget', async () => {
   expect((await join.readLinkedWorkers(ids, { ownerList: true, onDeadlineExpired })).size).toBe(0)
   expect(onDeadlineExpired).toHaveBeenCalledWith({ unresolvedWorkerRefs: ids })
 })
-
 it('reuses finished snapshots through five list timeouts on one checkout', async () => {
   const { ids, join } = workers(100)
   const held = Promise.withResolvers<null>()
@@ -401,7 +403,6 @@ it('reuses finished snapshots through five list timeouts on one checkout', async
   expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
   held.resolve(null)
 })
-
 it.each(['expiry', 'abort'])('withdraws a queued fingerprint check on %s', async (reason) => {
   const { ids, join } = workers(1)
   const postMessage = vi.fn()
@@ -434,7 +435,6 @@ it.each(['expiry', 'abort'])('withdraws a queued fingerprint check on %s', async
   await held
   expect(postMessage).toHaveBeenCalledOnce()
 })
-
 it.each([10, 100])(
   'keeps complete reports across overlapping compact reads of %i workers',
   async (count) => {
@@ -487,7 +487,6 @@ it.each([10, 100])(
     }
   }
 )
-
 it.each([100, 1000])('indexes %i prior Closed links at most once per refresh', async (count) => {
   let visits = 0
   const { join } = workers(0)
@@ -526,7 +525,6 @@ it.each([100, 1000])('indexes %i prior Closed links at most once per refresh', a
     expect(visits).toBe(timeout ? count : 0)
   }
 })
-
 it('retains finished PRs on stale retry and leaves two slots for detail', async () => {
   const { ids: refs, join } = workers(10)
   const keep = vi.fn()

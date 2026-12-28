@@ -154,7 +154,9 @@ export class LinkedWorkerPhases {
         } else if (key && this.edges.hasWriteSince([key], edge)) {
           this.suppressIdle(reads, ref)
           retry = true
-        } else if (install && changed && !inconclusive) {
+        } else if (changed && !install) {
+          this.suppressIdle(reads, ref)
+        } else if (changed && !inconclusive) {
           updates.set(ref, key)
         }
       }
