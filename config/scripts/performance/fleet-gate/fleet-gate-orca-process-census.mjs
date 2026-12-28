@@ -256,7 +256,14 @@ function machineTicks() {
   const cpu = fs.readFileSync('/proc/stat', 'utf8').split('\n', 1)[0]
   const fields = cpu.trim().split(/\s+/).slice(1, 9).map(Number)
   const total = fields.reduce((sum, ticks) => sum + ticks, 0)
-  const processes = new Map(linuxProc.pids().map((pid) => [pid, linuxProc.stat(pid)]))
+  const processes = new Map([[process.pid, linuxProc.stat(process.pid)]])
+  for (const pid of linuxProc.pids().filter((id) => id !== process.pid)) {
+    try {
+      processes.set(pid, linuxProc.stat(pid))
+    } catch {
+      // Unreadable processes stay in the machine total as competing load.
+    }
+  }
   const children = Map.groupBy(processes.keys(), (pid) => processes.get(pid)?.ppid)
   let own = 0
   const tree = new Set([process.pid])

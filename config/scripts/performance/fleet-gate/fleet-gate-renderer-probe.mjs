@@ -17,32 +17,6 @@ function installPageCounters() {
     frameCount: 0
   }
   let typingEcho = null
-  const stripAnsi = (text) => {
-    let out = ''
-    for (let i = 0; i < text.length; i += 1) {
-      if (text.charCodeAt(i) !== 27) {
-        out += text[i]
-        continue
-      }
-      const next = text[i + 1]
-      if (next === '[') {
-        i += 2
-        while (i < text.length && (text.charCodeAt(i) < 64 || text.charCodeAt(i) > 126)) {
-          i += 1
-        }
-      } else if (next === ']') {
-        i += 2
-        while (i < text.length && text.charCodeAt(i) !== 7) {
-          if (text.charCodeAt(i) === 27 && text[i + 1] === '\\') {
-            i += 1
-            break
-          }
-          i += 1
-        }
-      }
-    }
-    return out
-  }
   const ptyFor = ({ worktreeId, tabId, ptyId }) => {
     const state = window.__store.getState()
     const layout = state.terminalLayoutsByTabId?.[tabId]
@@ -142,13 +116,28 @@ function installPageCounters() {
         throw new Error('No focused PTY')
       }
       let echoed = 0
+      // PTY messages can split an escape anywhere. Retain only the parser state.
+      let state = 'text'
       const unsubscribe = window.api.pty.onData((payload) => {
         if ((targetPtyId && payload.id !== targetPtyId) || typeof payload.data !== 'string') {
           return
         }
-        for (const ch of stripAnsi(payload.data)) {
-          const expected = echoed % 20 === 19 ? ' ' : 'a'
-          if (ch === expected) {
+        for (const ch of payload.data) {
+          if (state === 'osc' || state === 'osc-escape') {
+            if (ch === '\x07' || (state === 'osc-escape' && ch === '\\')) {
+              state = 'text'
+            } else {
+              state = ch === '\x1b' ? 'osc-escape' : 'osc'
+            }
+          } else if (ch === '\x1b') {
+            state = 'escape'
+          } else if (state === 'escape') {
+            state = ch === '[' ? 'csi' : ch === ']' ? 'osc' : 'text'
+          } else if (state === 'csi') {
+            if (ch >= '@' && ch <= '~') {
+              state = 'text'
+            }
+          } else if (ch === (echoed % 20 === 19 ? ' ' : 'a')) {
             echoed += 1
           }
         }

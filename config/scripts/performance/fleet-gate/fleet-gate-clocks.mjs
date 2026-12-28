@@ -155,7 +155,10 @@ export async function startClocks(app) {
   return cdp
 }
 
-export async function startReading(page, cdp, result, spawn) {
+export async function startReading(app, page, cdp, result, spawn) {
+  if (page !== (await app.firstWindow())) {
+    throw new Error('INCOMPLETE: screencast window changed')
+  }
   const row = page
     .locator('[data-worktree-sidebar] [data-worktree-row-key] [data-worktree-title-inline-rename]')
     .first()

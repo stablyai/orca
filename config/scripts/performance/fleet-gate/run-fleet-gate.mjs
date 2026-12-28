@@ -138,7 +138,7 @@ async function daemonsStopped(userDataDir) {
 
 /** Launches one hidden copy on userDataDir; close() quits it (gracefully first) and is safe to call twice. */
 async function launchCopy(opts) {
-  const { buildDir, runDir, userDataDir, extraEnv = {} } = opts
+  const { buildDir, runDir, userDataDir, label, outDir, extraEnv = {} } = opts
   let cdp
   if (stopping) {
     throw new Error('gate is stopping')
@@ -207,12 +207,9 @@ async function launchCopy(opts) {
       opts.result.probeState = await installMainProbeIn(app)
       cdp = await startClocks(app)
     }
-    const page = await waitForAppWindow(app, { ...opts, stderrTail })
+    const page = await waitForAppWindow(app, { label, userDataDir, outDir, stderrTail })
     if (opts.result?.mode) {
-      if (page !== (await app.firstWindow())) {
-        throw new Error('INCOMPLETE: screencast window changed')
-      }
-      await startReading(page, cdp, opts.result, spawn)
+      await startReading(app, page, cdp, opts.result, spawn)
       opts.result.startBlock = (await snapshotMainProbe(app)).stallMaxMs
     }
     return { app, page, close, ownershipText: () => ownershipText }
@@ -357,8 +354,9 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
   const label = `${arm}-${sha.slice(0, 11)}`
   const copy = { buildDir, runDir, userDataDir, label, outDir, extraEnv, result }
   const { app, page, close } = await launchCopy(copy)
-  const stopMachine = mode && startMachineWatcher()
+  let stopMachine
   try {
+    stopMachine = mode ? startMachineWatcher() : undefined
     if (result.probeState === 'installed-without-invoke') {
       result.incomplete.push('main probe could not count invoke(): R→M would miss requests')
     }
@@ -421,11 +419,11 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
       )
     }
   } finally {
-    if (stopMachine) {
-      result.machine = stopMachine()
+    try {
+      result.machine = stopMachine?.()
+    } finally {
+      await close().finally(() => removeRunDir(runDir))
     }
-    await close()
-    removeRunDir(runDir)
   }
   return result
 }
