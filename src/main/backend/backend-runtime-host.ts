@@ -1,3 +1,4 @@
+import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
 import * as desktopPairing from './backend-desktop-pairing'
@@ -123,10 +124,18 @@ export async function startDesktopBackendRuntimeHost(args: {
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
-  const callHost = (params: BackendRuntimeCoreIpcHostParams) =>
-    control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params, abortSignal)
-  const notifyHost = async (params: BackendRuntimeCoreIpcHostParams): Promise<void> => {
-    await callHost(params).catch(() => {})
+  const callHost = (params: BackendRuntimeCoreIpcHostParams, dispatch?: BackendRpcDispatch) =>
+    control.call(
+      BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
+      params,
+      abortSignal,
+      dispatch && { dispatch }
+    )
+  const notifyHost = async (
+    params: BackendRuntimeCoreIpcHostParams,
+    dispatch?: BackendRpcDispatch
+  ): Promise<void> => {
+    await callHost(params, dispatch).catch(() => {})
   }
   const hostSend = (
     senderId: number | null,
@@ -144,15 +153,16 @@ export async function startDesktopBackendRuntimeHost(args: {
   const sendToDocument = (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
-    args: unknown[]
+    args: unknown[],
+    dispatch?: BackendRpcDispatch
   ) => {
     const documentId = senderId === null ? undefined : documentLifecycle.current(senderId)
-    return notifyHost({ op: 'send', senderId, channel, args, documentId })
+    return notifyHost({ op: 'send', senderId, channel, args, documentId }, dispatch)
   }
   const coreIpcHost = createBackendCoreIpcHost({
     push: (senderId, channel, args) => documentLifecycle.push(senderId, channel, args),
-    sendToRenderer: (senderId, channel, sendArgs) =>
-      sendBackendHostPush(sendToDocument, senderId, channel, sendArgs)
+    sendToRenderer: (senderId, channel, sendArgs, dispatch) =>
+      sendBackendHostPush(sendToDocument, senderId, channel, sendArgs, dispatch)
   })
   registerCleanup(() => coreIpcHost.dispose())
   const terminalIpcHost = createBackendTerminalIpcHost(

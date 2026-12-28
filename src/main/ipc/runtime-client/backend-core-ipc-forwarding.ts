@@ -1,3 +1,4 @@
+import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
 import { BACKEND_EPHEMERAL_VM_WRITES } from '#shared/backend/backend-ephemeral-vm-ipc-channels'
 import {
   BrowserWindow,
@@ -172,6 +173,8 @@ export function createBackendCoreIpcForwarder(
       }
     }
     options.trackSender(event.sender)
+    const provision: BackendRpcDispatch | undefined =
+      channel === 'ephemeralVm:provision' ? {} : undefined
     const controller = new AbortController()
     activeControllers.add(controller)
     // User file mutations must finish once accepted even if the issuing window closes or reloads.
@@ -199,7 +202,8 @@ export function createBackendCoreIpcForwarder(
           senderId: event.sender.id,
           ...(senderWindow && { senderWindow })
         },
-        controller.signal
+        controller.signal,
+        provision && { dispatch: provision }
       )
       if (channel === 'aiVault:getScanProgress' && typeof args[0] === 'string') {
         options.noteAiVaultScanProgress?.(args[0], result !== null && result !== undefined)
@@ -210,7 +214,8 @@ export function createBackendCoreIpcForwarder(
       }
       return result
     } catch (error) {
-      throw coreIpcError(error)
+      // Only a provision posted to the core may have allocated provider resources.
+      throw provision && !provision.sent ? error : coreIpcError(error)
     } finally {
       activeControllers.delete(controller)
       lifetime?.signal.removeEventListener('abort', abortCall)
