@@ -168,7 +168,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       input.signal?.throwIfAborted()
       const commit = fallback.admitting(() => {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
-        assertAcpInteractionMode(session.options, input.executionOptions?.interactionMode)
+        if (!session.turns.steerCancel.is('recycling')) {
+          assertAcpInteractionMode(session.options, input.executionOptions?.interactionMode)
+        }
         assertLiveInputTurn(liveTurnId, session.lane.openTurnId)
         const fresh = !session.turns.running
         session.turns.dispatch(

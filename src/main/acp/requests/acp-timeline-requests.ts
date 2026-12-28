@@ -43,7 +43,10 @@ export function acpPermissionPresentation(
   const plan = dialect?.planApproval?.(toolCall)
   const untitled = !plan && !toolCall.title
   const trackedEdit =
-    dialect?.permissionUsesEditInput && toolCall.kind === 'edit' && !toolCall.content?.length
+    !plan &&
+    dialect?.permissionUsesEditInput &&
+    toolCall.kind === 'edit' &&
+    !toolCall.content?.length
   const announced = untitled || trackedEdit ? call?.() : undefined
   const toolName = untitled
     ? (dialect?.toolName?.(toolCall) ?? toolCall.name ?? announced?.name)

@@ -330,3 +330,18 @@ it('distinguishes session IDs from a resume picker or a title search', () => {
   expect(parse(['resume', '--last'])).toEqual({ target: null })
   expect(parse(['resume', 'a title'])).toEqual({ target: null })
 })
+
+it('keeps the plan text when an approval is tagged as an edit', () => {
+  const translator = new AcpTimelineTranslator({ sessionId: 's', dialect: spec.dialect })
+  translator.openPrompt('p', 1)
+  const ask = translator.request(
+    'session/request_permission',
+    {
+      sessionId: 's',
+      toolCall: { toolCallId: 'plan', kind: 'edit', rawInput: { proposed_plan: 'Update README' } },
+      options: [{ optionId: 'implement', name: 'Implement', kind: 'allow_once' }]
+    },
+    1
+  ).presentation
+  expect(ask?.body).toMatchObject({ kind: 'approval', detail: 'Update README' })
+})

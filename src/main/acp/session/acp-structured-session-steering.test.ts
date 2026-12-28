@@ -281,3 +281,40 @@ describe('ACP orchestration mail steering', () => {
     }
   )
 })
+
+it('admits a Plan follow-up while the cancelled child is being recycled', async () => {
+  const exit = Promise.withResolvers<void>()
+  const { adapter } = await openChat(undefined, 'omp', {
+    dialect: acpLaunchSpecFor('trae')!.dialect,
+    stopGraceMs: 1,
+    onClose: async (child) => {
+      await exit.promise
+      child.exit()
+      return true
+    }
+  })
+  const input = {
+    sessionId: HOST_TEST_SESSION,
+    fence: 1,
+    body: {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text: 'Check this too' }]
+    }
+  }
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    await adapter.dispatch({ ...input, clientMessageId: 'interrupt' })
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(
+      adapter.dispatch({
+        ...input,
+        clientMessageId: 'follow-up',
+        executionOptions: { interactionMode: 'plan' }
+      })
+    ).resolves.toEqual({ state: 'admitted' })
+  } finally {
+    vi.useRealTimers()
+    exit.resolve()
+  }
+})
