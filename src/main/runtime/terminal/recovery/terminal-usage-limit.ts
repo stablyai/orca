@@ -147,7 +147,9 @@ export class TerminalUsageLimit {
     }
     const eligibleRow =
       row && !row.structuredHost && !row.providerSessionOnly && row.agentType ? row : null
-    if (held && !limitedUnderCommands(eligibleRow, change.at)) {
+    // A delayed warm callback replays the held event after the command may have ended.
+    const stillHeld = held && !(retry && eligibleRow?.state === 'done')
+    if (stillHeld && !limitedUnderCommands(eligibleRow, change.at)) {
       this.noteChildWorkActive(change, eligibleRow, switchingEnabled)
       return
     }
@@ -166,7 +168,7 @@ export class TerminalUsageLimit {
         entry,
         retry,
         eligibleRow,
-        held || isAgentPaneIdlePhase(this.deps.phaseOf(change.paneKey))
+        stillHeld || isAgentPaneIdlePhase(this.deps.phaseOf(change.paneKey))
       )
     ) {
       return
@@ -386,11 +388,11 @@ export class TerminalUsageLimit {
           : phase === 'working' && limitedUnderCommands(current, this.deps.now()))
       )
     }
-    const isCurrent = () =>
+    const samePaneAndTurn = () =>
       this.outcomeByPane.get(paneKey) === entry &&
       !entry.superseded &&
-      this.deps.now() < deadline &&
       isTerminalPaneCurrent(this.deps, atRest, terminal, pane, entry.stateStartedAt)
+    const isCurrent = () => this.deps.now() < deadline && samePaneAndTurn()
     const captured = worker ?? capture?.(pane)
     const result = await continueLimitedTerminal({
       dispatchId: entry.dispatchId === undefined ? captured?.dispatchId : entry.dispatchId,
@@ -418,7 +420,12 @@ export class TerminalUsageLimit {
       canContinue: () => this.outcomeByPane.get(paneKey) === entry && !entry.superseded
     })
     // A pre-stop refusal still gets the ordinary attempt when the last command exits.
-    if (commandsRunning && result.outcome === 'unmoved' && !captured?.stopStarted && isCurrent()) {
+    if (
+      commandsRunning &&
+      result.outcome === 'unmoved' &&
+      !captured?.stopStarted &&
+      samePaneAndTurn()
+    ) {
       entry.resolvedAccount = undefined
     }
     return result

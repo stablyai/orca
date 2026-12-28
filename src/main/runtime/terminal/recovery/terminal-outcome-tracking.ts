@@ -180,7 +180,8 @@ export const canRetryTerminalWarm = (
   current === retry &&
   retry.unhydrated === true &&
   !retry.superseded &&
-  row?.stateStartedAt === retry.stateStartedAt &&
+  row !== null &&
+  (row.stateStartedAt === retry.stateStartedAt || row.state === 'done') &&
   terminalRowTurnEndedAt(row) === retry.turnEndedAt &&
   atRest
 

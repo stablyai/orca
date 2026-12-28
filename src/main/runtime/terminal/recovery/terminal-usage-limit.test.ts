@@ -1,4 +1,3 @@
-import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -23,12 +22,7 @@ import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import { createClaudeAutomaticTerminalAdapter } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import { AgentTerminalLaunches } from '../launch/agent-terminal-launches'
-import {
-  createClaudeHookGate,
-  makeMoverTestDouble,
-  makeOnwardTestAdapter,
-  type AccountPane
-} from './terminal-usage-limit-gate.test-fixture'
+import { createClaudeHookGate, startOnwardMove } from './terminal-usage-limit-gate.test-fixture'
 import {
   endHeldCommand,
   heldEnd,
@@ -79,6 +73,7 @@ vi.mock('posthog-node', () => ({
 }))
 
 function makeClaudeHarness(options?: {
+  now?: () => number
   row?: AgentStatusIpcPayload | null
   switchingEnabled?: boolean
   continuesAfterLimit?: boolean
@@ -217,7 +212,7 @@ function makeClaudeHarness(options?: {
       currentPane.pty.ptyId === PTY_ID ? (row ?? null) : (options?.replacementRow?.() ?? null),
     phaseOf: () => (row?.state === 'working' ? 'working' : 'done'),
     readCooldowns: () => cooldowns,
-    now: () => NOW
+    now: options?.now ?? (() => NOW)
   })
   return {
     trigger,
@@ -262,6 +257,30 @@ describe('TerminalUsageLimit', () => {
         { properties: { commands_running: true, result: 'turn_started' } }
       ])
     })
+  })
+
+  it('retries once at idle after account selection expired before stop', async () => {
+    let now = NOW
+    const row = heldLimit()
+    const delivered: string[] = []
+    const h = makeClaudeHarness({
+      row,
+      now: () => now,
+      switchImpl: async () => {
+        now += 90_000
+        return undefined
+      },
+      followup: { deliver: async (id) => delivered.push(id) === 1 }
+    })
+    h.trigger.observe(heldEnd)
+    expect(await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({ outcome: 'unmoved' })
+    expect(h.restarted).toHaveLength(0)
+    h.setHostAccount('acc-b')
+    const retry = endHeldCommand(h.trigger, row)
+    h.trigger.observe(movedToDone(), row)
+    expect(await retry).toEqual({ outcome: 'moved', continued: true })
+    expect(h.restarted).toHaveLength(1)
+    expect(delivered).toEqual(['pty-1-next'])
   })
 
   it.each(['restore', 'drag'])('continues once on reattach after %s', async (scenario) => {
@@ -727,90 +746,44 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
   it('keeps Codex and Antigravity onward behavior unchanged', async () => {
     for (const provider of ['codex', 'antigravity'] as const) {
       for (const stampChanged of [false, true]) {
-        let host = 'acc-a'
-        let pane: AccountPane = {
-          agent: provider,
-          paneKey: PANE_KEY,
-          session: { key: 'session_id', id: 'sess-1' },
-          pty: { ...makePty('pty-a'), incarnationId: 'inc-a' },
-          account: 'acc-a'
-        }
-        const failRow = (at: number, error: string) =>
-          makeRow({
-            agentType: provider,
-            stateStartedAt: at,
-            mainAgent: {
-              state: 'done',
-              outcome: 'failure',
-              stateStartedAt: at,
-              failure: { error, message: 'text' }
-            }
-          })
-        let row: AgentStatusIpcPayload | null = failRow(NOW - 1000, 'usage_limit_exceeded')
-        const movedToB = Promise.withResolvers<void>()
-        const gate = Promise.withResolvers<boolean>()
-        const moves: string[] = []
-        const adapter = makeOnwardTestAdapter({
-          provider,
-          panes: () => [pane],
-          paneForKey: () => pane,
-          host: () => host,
-          limit: (r) =>
-            r.mainAgent?.failure?.error === 'usage_limit_exceeded'
-              ? { resetsAt: NOW + 60_000 }
-              : null,
-          onSwitch: (cut) => ({
-            ...cut,
-            movedTo: (host = host === 'acc-a' ? 'acc-b' : 'acc-c')
-          })
-        })
-        const mover = makeMoverTestDouble(async (_p, _t, _pane, opts) => {
-          const target = opts?.target ?? ''
-          moves.push(target)
-          pane = {
-            ...pane,
-            pty: { ...makePty(`pty-${target}`), incarnationId: `inc-${target}` },
-            account: target
-          }
-          opts?.beforeFollowup?.(pane.pty.ptyId)
-          if (target === 'acc-b') {
-            movedToB.resolve()
-          }
-          return {
-            moved: true as const,
-            ptyId: pane.pty.ptyId,
-            followupAccepted: target === 'acc-b' ? gate.promise : Promise.resolve(true)
-          }
-        })
-        const trigger = new TerminalUsageLimit({
-          isSwitchingEnabled: () => true,
-          adapters: () => new Map([[provider, adapter]]),
-          paneMover: () => mover,
-          hostLaunchHome: async () => ({ variable: 'HOME', path: '/tmp/a' }),
-          readHookRow: () => row,
-          phaseOf: () => 'done',
-          readCooldowns: () => undefined,
-          now: () => NOW
-        })
-        trigger.observe(movedToDone())
-        expect((await withTimeoutResult(movedToB.promise, 2000)).ok).toBe(true)
-        row = stampChanged
-          ? makeRow({
-              agentType: provider,
-              stateStartedAt: NOW - 500,
-              mainAgent: { state: 'done', stateStartedAt: NOW - 500 }
-            })
-          : null
-        if (stampChanged) {
-          trigger.observe(movedToDone())
-        }
-        gate.resolve(true)
-        await trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
-        row = failRow(NOW, provider === 'codex' ? 'unauthorized' : 'authentication_failed')
+        const { trigger, moves, fail } = await startOnwardMove(provider, stampChanged)
+        fail(provider === 'codex' ? 'unauthorized' : 'authentication_failed')
         trigger.observe(movedToDone({ at: NOW + 10 }))
         await trigger.awaitLimitSwitch(PANE_KEY, NOW)
         expect(moves).toEqual(stampChanged ? ['acc-b'] : ['acc-b', 'acc-c'])
       }
     }
   })
+
+  it.each(['idle first', 'warm first'])(
+    'continues the same held turn once with %s',
+    async (scenario) => {
+      const { trigger, moves, adapter, fail } = await startOnwardMove('antigravity')
+      const warm = Promise.withResolvers<boolean>()
+      adapter.terminal!.warm = () => warm.promise
+      const row = fail('usage_limit_exceeded')
+      row.state = 'working'
+      row.workingMode = 'monitoring'
+      row.mainAgent!.failure!.message = 'Individual quota reached.'
+      vi.useFakeTimers()
+      try {
+        trigger.observe(heldEnd)
+        await vi.advanceTimersByTimeAsync(90_000)
+        expect(await trigger.awaitLimitSwitch(PANE_KEY, NOW)).toEqual({ outcome: 'unmoved' })
+      } finally {
+        vi.useRealTimers()
+      }
+      row.state = 'done'
+      row.stateStartedAt = NOW + 10
+      if (scenario === 'idle first') {
+        trigger.observe(movedToDone())
+      }
+      warm.resolve(true)
+      await warm.promise
+      const retry = trigger.awaitLimitSwitch(PANE_KEY, NOW + 10)
+      trigger.observe(movedToDone())
+      expect(await retry).toEqual({ outcome: 'moved', continued: true })
+      expect(moves).toEqual(['acc-b', 'acc-c'])
+    }
+  )
 })
