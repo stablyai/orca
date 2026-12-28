@@ -6,7 +6,7 @@ import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusI
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
-import type { BotBoardCard } from '../../../../../shared/bots/bot-board-snapshot'
+import type { BotBoardCard } from '#shared/bots/bot-board-snapshot'
 import { BotAvatarTile } from '../avatars/BotAvatar'
 import { BotRowLineText } from '../sidebar/rows/BotRowActivityLine'
 

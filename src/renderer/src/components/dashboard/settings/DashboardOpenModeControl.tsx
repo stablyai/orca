@@ -1,5 +1,5 @@
 import { SettingsSegmentedControl } from '../../settings/form-controls/SettingsFormControls'
-import type { AgentDashboardMode } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { AgentDashboardMode } from '#shared/ui-chrome/ui-chrome-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 /** A board's "Open as" choice: beside the sidebar, or in its own window. */

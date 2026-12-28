@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { BOT_BOARD_MAX_CARDS } from '../../../../../shared/bots/bot-board-snapshot'
+import { BOT_BOARD_MAX_CARDS } from '#shared/bots/bot-board-snapshot'
 import { useBotBoardSnapshot } from './bot-board-card-sources'
 import { useBotDashboardFacts } from './use-bot-dashboard-facts'
 

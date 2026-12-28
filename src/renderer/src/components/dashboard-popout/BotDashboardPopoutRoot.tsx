@@ -11,7 +11,7 @@ import {
   EMPTY_BOT_BOARD_SNAPSHOT,
   type BotBoardCard,
   type BotBoardSnapshot
-} from '../../../../shared/bots/bot-board-snapshot'
+} from '#shared/bots/bot-board-snapshot'
 import { useDashboardPopoutCloseShortcut } from './use-dashboard-popout-close-shortcut'
 
 /** Back to the main window: main docks the board, closes this window and opens the sheet there. */

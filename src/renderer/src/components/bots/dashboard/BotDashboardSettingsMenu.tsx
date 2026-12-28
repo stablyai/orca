@@ -10,7 +10,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { DashboardOpenModeControl } from '@/components/dashboard/settings/DashboardOpenModeControl'
-import type { AgentDashboardMode } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { AgentDashboardMode } from '#shared/ui-chrome/ui-chrome-types'
 
 /** The Bots board's settings: where it opens, as the Agent Dashboard's "Open as". */
 export function BotDashboardSettingsMenu({

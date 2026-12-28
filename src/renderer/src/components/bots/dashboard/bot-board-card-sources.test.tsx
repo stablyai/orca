@@ -3,11 +3,11 @@
 import { act, render } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import { expect, it, vi } from 'vitest'
-import type { BotBoardCard } from '../../../../../shared/bots/bot-board-snapshot'
+import type { BotBoardCard } from '#shared/bots/bot-board-snapshot'
 import type { BotDashboardFact } from './use-bot-dashboard-facts'
 import { useBotBoardSnapshot } from './bot-board-card-sources'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { makeTestBot } from '../../../../../shared/bots/core/bot.test-fixture'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 
 // The card hook stands in for the bot's live status; the collector under test is the real one.
 let lane: BotBoardCard['lane'] = 'needsYou'

@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
+import { keyTokenFromInput } from '#shared/keybindings/input-key-identities'
 
 /** The boards' search box: Cmd/Ctrl+K hint while empty, a clear button once typed in. */
 export function DashboardSearchField({

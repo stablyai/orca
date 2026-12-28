@@ -4,7 +4,7 @@ import type {
   DashboardRevealAgentArgs,
   DashboardSnapshot
 } from '../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { BotBoardOpenArgs, BotBoardSnapshot } from '../../../shared/bots/bot-board-snapshot'
+import type { BotBoardOpenArgs, BotBoardSnapshot } from '#shared/bots/bot-board-snapshot'
 import type { PreloadApi } from '../../api-types'
 
 function onChannel<T>(channel: string, callback: (payload: T) => void): () => void {

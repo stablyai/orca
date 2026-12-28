@@ -4,18 +4,18 @@ import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activi
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotOthersWorkScope, useBotOwnChats } from '@/lib/bot-own-work'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { formatAgentToolPreview } from '../../../../../shared/agent-status/presentation/agent-row-tool-preview'
-import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { botFallback } from '../../../../../shared/bots/avatars/bot-avatar-fallback'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { formatAgentToolPreview } from '#shared/agent-status/presentation/agent-row-tool-preview'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { botFallback } from '#shared/bots/avatars/bot-avatar-fallback'
 import {
   BOT_BOARD_MAX_AVATAR_SRC,
   clipBotBoardText,
   type BotBoardCard
-} from '../../../../../shared/bots/bot-board-snapshot'
-import type { BotRowLine, BotRowPlace } from '../../../../../shared/bots/sidebar/bot-row-line'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
+} from '#shared/bots/bot-board-snapshot'
+import type { BotRowLine, BotRowPlace } from '#shared/bots/sidebar/bot-row-line'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { useBotAvatarLook } from '../avatars/bot-avatar-image'
 import { useBotRowDetails } from '../sidebar/rows/BotHoverDetails'
 import { askOf } from '../needs-you/BotHoverNeedsYou'

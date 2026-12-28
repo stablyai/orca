@@ -20,13 +20,13 @@ import {
 } from '@/components/dashboard/board/DashboardSearchField'
 import { FilterOptionCount } from '@/components/dashboard/board/FilterOptionCount'
 import { toggleDashboardFilter } from '@/components/dashboard/board/agent-board-filtering'
-import type { BotBoardCard, BotBoardSnapshot } from '../../../../../shared/bots/bot-board-snapshot'
+import type { BotBoardCard, BotBoardSnapshot } from '#shared/bots/bot-board-snapshot'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
   BOT_DASHBOARD_LANES,
   matchesBotDashboardQuery,
   type BotDashboardLane
-} from '../../../../../shared/bots/bot-dashboard-lanes'
+} from '#shared/bots/bot-dashboard-lanes'
 import { BotDashboardCard } from './BotDashboardCard'
 
 export type BotDashboardFilters = { hosts: string[]; groups: string[] }

@@ -7,7 +7,7 @@ import {
   admitBotBoardOpenArgs,
   admitBotBoardSnapshot,
   type BotBoardSnapshot
-} from '../../../shared/bots/bot-board-snapshot'
+} from '#shared/bots/bot-board-snapshot'
 import {
   closeDashboardPopout,
   createOrFocusDashboardPopout,
