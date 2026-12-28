@@ -75,7 +75,6 @@ export async function resetDaemonFolderAccess(
     currentIdentity !== null &&
     sameEndpointIdentity(identity, currentIdentity) &&
     currentTarget !== null &&
-    currentTarget.canonicalPath === target.canonicalPath &&
     currentTarget.cwdClass === target.cwdClass
   if (!sameContext) {
     return { outcome: 'probed', mismatch: null }
