@@ -23,10 +23,11 @@ for (const n of ['copyFile', 'utimes', 'rm', 'stat']) { const real = fsp[n]; fsp
 let scratch = []
 for (const n of ['mkdir', 'writeFile', 'rename', 'copyFile', 'open']) { const real = fsp[n]; fsp[n] = async function (...a) { const mine = a.slice(0, 2).map(String).find((x) => /orca-(rewind-backup|checkpoint-clock)/.test(x)); try { const r = await real.apply(this, a); if (mine) scratch.push(`${n} ${mine}`); return r } catch (e) { if (mine) scratch.push(`${n} FAILED ${e.code} errno ${e.errno}: ${String(e.message).slice(0, 260)}`); throw e } } }
 const indexUse = () => { const c = steps.includes('copyFile'), u = steps.some((x) => /^utimes \d/.test(x)), rms = steps.filter((x) => x === 'rm').length; return !steps.some((x) => x.startsWith('copyFile')) ? 'not tried' : c && u && rms === 1 ? 'reused' : 'tried, not used' }
+const short = (x) => (x.length > 800 ? x.slice(0, 200) + ' [...] ' + x.slice(-600) : x)
 const { RewindCheckpointService, sqliteCheckpointStorage, turnCheckpointRef } = createRequire(import.meta.url)(LIB)
 
 function chat(cwd, itemId = 'one', wslDistro = D) {
-  const { storage } = sqliteCheckpointStorage(), warnings = [], w = (m, x) => warnings.push(`${m} ${x?.error?.message ?? ''}`.trim().slice(0, 300))
+  const { storage } = sqliteCheckpointStorage(), warnings = [], w = (m, x) => warnings.push(short(`${m} ${x?.error?.message ?? ''} ${x?.error?.stderr ?? ''}`.trim()))
   const service = new RewindCheckpointService(storage, { warn: w, error: w }), id = { sessionId: `chat-${BUILD}`, itemId }
   return { warnings, service, id, storage, ref: turnCheckpointRef(id.sessionId, itemId), row: () => storage.read({ kind: 'lookup', ...id }),
     capture: async () => { steps = []; const t = performance.now(); await service.captureTurnBaseline({ ...id, cwd, wslDistro }); const ms = Math.round(performance.now() - t); return { ms, index: indexUse(), steps } },
@@ -39,7 +40,7 @@ const plainTree = (p) => sh(`cd ${q(p)}; export GIT_INDEX_FILE=/tmp/qa-oracle; r
 const savedTree = (p, ref) => sh(`cd ${q(p)}; git rev-parse ${q(ref + '^{tree}')}`, { ok: false }).trim()
 const show = (p, ref, f) => sh(`cd ${q(p)}; git show ${q(`${ref}:${f}`)}`, { ok: false })
 /** Scratch files of Orca that are still there. */
-const leftovers = (repo) => [...sh(`{ ls -d /tmp/orca-* 2>/dev/null; find ${q(repo)}/.git -name 'orca-*' 2>/dev/null; } || true`).split('\n').filter(Boolean), ...readdirSync(tmpdir()).filter((x) => /^orca-(checkpoint|rewind)/.test(x)).map((x) => 'windows temp: ' + x)]
+const leftovers = (repo) => [...sh(`{ ls -d /tmp/orca-* 2>/dev/null; find ${q(repo)}/.git -name 'orca-*' ! -name orca-checkpoint-indexes 2>/dev/null; } || true`).split('\n').filter(Boolean), ...readdirSync(tmpdir()).filter((x) => /^orca-(checkpoint|rewind)/.test(x)).map((x) => 'windows temp: ' + x)]
 
 const sorted = (x) => x.trim().split('\n').sort().join('\n')
 const PLACES = { home: `/home/u/qarw/${BUILD}`, 'mnt-c': `/mnt/c/qarw/${BUILD}` }
@@ -60,7 +61,8 @@ async function rewind(name, repo, work, cwd, { keepRow = false } = {}) {
   verdict(name, Object.values(f).every(Boolean) && rest.statusSame && rest.noLeftovers, { userFile: f.userDb ? 'KEPT' : 'DELETED', ...f, ...rest, row: row?.status, captureMs: cap.ms, index: cap.index, restore: r, left, warnings: c.warnings })
   if (!f.userDb || !f.ok) log('files after:\n' + after)
 }
-const guarded = async (name, f) => { if (PHASE === 'eight' && !/^(warm-up|case 8 home)$/.test(name)) return; try { await f() } catch (e) { verdict(name, null, String(e?.stack ?? e).slice(0, 700)) } }
+const ONLY = process.env.QA_ONLY && new RegExp(process.env.QA_ONLY)
+const guarded = async (name, f) => { if (ONLY && !/warm-up/.test(name) && !ONLY.test(name)) return; if (PHASE === 'eight' && !/^(warm-up|case 8 home)$/.test(name)) return; try { await f() } catch (e) { verdict(name, null, String(e?.stack ?? e).slice(0, 700)) } }
 
 const hold = spawn('wsl.exe', ['-d', D, '-u', 'u', '--exec', 'sleep', '7000'], { stdio: 'ignore', env, windowsHide: true })
 await sleep(3000)
@@ -270,6 +272,21 @@ if (PHASE === 'fault') {
     verdict(name, ready !== 'ready' || res.ok || !seen.length ? null : more.filesBack && !res.partlyRestored && !left.length && res.reason === 'file-restore-failed', more)
     r.git('config', '--remove-section', 'filter.qa'); const r2 = await c.restore(), end = files(r); verdict(name + ', second try without the fault', r2.ok === true && same(end, goal(before)), { restore: r2, differ: differ(goal(before), end), left: leftovers(r.linux) })
   })
+  for (const side of ['home', 'windows']) await guarded('ordinary ' + side, async () => {
+    const r = SIDES[side]('ord'); start(r); await sleep(2500); const before = files(r), c = chat(r.cwd, 'one', r.distro); await c.capture(); agentWork(r, FLT); const res = await c.restore(), end = files(r), left = leftovers(r.linux)
+    verdict('fault: ' + side + ', an ordinary rewind without a fault', res.ok === true && same(end, goal(before)) && !left.length, { restore: res, differ: differ(goal(before), end), left, warnings: c.warnings })
+  })
+  // A Linux symlink to a folder outside the repo, which has files; the agent leaves it, edits behind it, or puts it in place of a tracked folder.
+  for (const how of ['untouched', 'agent edits a file behind it', 'agent replaces a tracked folder by it']) for (const fails of [false, true]) await guarded('linked folder ' + how + fails, async () => {
+    const n = 'lf' + how.length + (fails ? 'f' : ''), r = SIDES.home(n), p = r.linux, o = '/home/u/outside-' + n, swap = how.includes('replaces'); start(r)
+    sh('rm -rf ' + o + '; mkdir -p ' + o + "; printf 'outside\\n' > " + o + "/x.txt; printf 'outside\\n' > " + o + '/only.txt; cd ' + q(p) + '; ' + (swap ? "mkdir dir; printf 'tracked\\n' > dir/x.txt; git add dir; git commit -qm dir" : 'ln -s ' + o + ' dir')); await sleep(2500)
+    const all = (d) => sh('cd ' + q(d) + "; find . -name .git -prune -o -printf '%P %y %l\\n' | sort; find . -name .git -prune -o -type f -print0 | sort -z | xargs -0 -r sha256sum"), c = chat(r.cwd), before = all(p); await c.capture(); const ready = (await c.row())?.status
+    sh('cd ' + q(p) + "; printf 'agent\\n' > c.txt; printf 'agent\\n' > m.flt; printf 'agent\\n' > agent-new.txt; " + (swap ? 'rm -rf dir; ln -s ' + o + ' dir' : how.includes('edits') ? "printf 'agent\\n' > dir/x.txt" : 'true'))
+    if (fails) { writeFileSync(r.real(r.script), 'exit 1\n'); r.git('config', 'filter.qa.smudge', 'sh ' + r.script); r.git('config', 'filter.qa.required', 'true') }
+    const agent = all(p), outside = all(o), res = await c.restore(), end = all(p), left = leftovers(p), outsideSame = all(o) === outside, right = end === (fails ? agent : before)
+    verdict('fault: /home, linked folder, ' + how + (fails ? ', the rewind fails' : ''), ready !== 'ready' ? null : res.ok === !fails && right && outsideSame && !left.length && !res.partlyRestored, { restore: res, files: right ? 'right' : 'NOT right', outside: outsideSame ? 'unchanged' : 'CHANGED', left, capture: ready, warnings: c.warnings })
+    if (!right) log('before:\n' + before + 'agent:\n' + agent + 'after:\n' + end)
+  })
   const holdOpen = async (file, share) => { const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "$f=[IO.File]::Open('" + file + "','Open','Read','" + share + "'); 'held'; [void][Console]::In.ReadLine(); $f.Dispose()"], { stdio: ['pipe', 'pipe', 'inherit'], env, windowsHide: true }); await new Promise((ok, no) => { p.stdout.once('data', ok); p.once('exit', () => no(new Error('SETUP holder ended'))) }); return () => new Promise((ok) => { p.once('exit', ok); p.stdin.end('\n') }) }
   for (const share of ['Read', 'None', 'ReadWrite']) for (const [what, held] of [['the file the agent added', 'agent-new.txt'], ['a tracked file the agent changed', 'y.txt'], ["the user's file in the renamed ignored folder", 'moved/user.db']]) await guarded('held ' + share + ' ' + held, async () => {
     const name = 'held open, sharing ' + share + ': ' + what, r = SIDES.windows('h-' + share + '-' + held.replace(/\W/g, '')); start(r); await sleep(2500)
@@ -309,6 +326,13 @@ if (PHASE === 'recheck') {
     const plain = at === null, k = plain ? 'p' : at ? 's' : 'r', p = '/home/u/qarw/old/k3' + k, l = plain ? p : p + '-link', file = join(out, 'row-k3' + k + '.json')
     if (BUILD === 'main') { make(p); if (!plain) sh('rm -f ' + q(l) + '; ln -s ' + q(p + at) + ' ' + q(l)); const w = plain ? p : p + at; user(w); await sleep(2500); const c = chat(unc(l)); await c.capture(); const row = await c.row(); agentWork(w); writeFileSync(file, JSON.stringify(row)); return log('saved ' + JSON.stringify(row)) }
     const saved = JSON.parse(readFileSync(file, 'utf8')); if (plain) return check("3 main's checkpoint of an ordinary /home folder", { cwd: saved.cwd, repo: p, work: p, saved, want: { ok: true } }); await check("3 main's checkpoint through a link to " + (at ? 'a subfolder' : 'the repo root'), { cwd: saved.cwd, repo: p, work: p + at, saved, want: { reason: 'folder-changed', pre: 'folder-changed' } })
+  })
+  await guarded('no clock', async () => {
+    const p = '/home/u/qarw/old/k3n', file = join(out, 'row-k3n.json')
+    if (BUILD === 'main') { make(p); user(p); await sleep(2500); const c = chat(unc(p)); await c.capture(); const row = await c.row(); agentWork(p); writeFileSync(file, JSON.stringify({ ...row, workspaceClockMs: null })); return }
+    const row = JSON.parse(readFileSync(file, 'utf8')), c = chat(row.cwd); await c.storage.write({ kind: 'upsert', row }); const r = await c.service.restoreForRewind({ sessionId: row.sessionId, itemId: row.itemId, operationId: 'op', isWorkspaceBusy: busy }), get = (x) => sh('cat ' + q(p + '/' + x) + ' 2>/dev/null || printf GONE').trim(), left = leftovers(p)
+    const f = { tracked: get('a.txt'), userEdit: get('b.txt'), agentFile: get('agent-new.txt'), userFile: get('moved/user.db') === 'user row' ? 'KEPT' : 'DELETED' }
+    verdict("recheck: main's checkpoint of an ordinary /home folder, its clock removed", r.ok === true && r.keptFilesOfUnknownAge === true && f.tracked === 'tracked' && f.userEdit === 'edited by the user' && f.agentFile === 'agent' && f.userFile === 'KEPT' && !left.length, { restore: r, ...f, left, warnings: c.warnings })
   })
   await guarded('C:', async () => { const p = PLACES['mnt-c'] + '/k4'; make(p); await check('4 chat folder C:\\..., Git in the distro', { cwd: 'C:\\qarw\\' + BUILD + '\\k4', repo: p, work: p, want: { clockOnly: true, clock: true } }) })
   const net = (...a) => { const r = spawnSync('net.exe', ['use', ...a], { encoding: 'utf8', env }); return 'exit ' + r.status + ' ' + (r.stdout + r.stderr).trim().replace(/\s+/g, ' ') }

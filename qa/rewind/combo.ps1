@@ -1,0 +1,1 @@
+$env:QA_ONLY='^case 5 home$|symlink to a subfolder|^moved |^old null|^no clock|^letter'; foreach($b in 'main','pr'){ foreach($p in 'again','recheck'){ node qa/rewind/run.mjs $b "$pwd\out-$b\lib.cjs" $p } }
