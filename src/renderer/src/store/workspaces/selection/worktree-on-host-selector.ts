@@ -5,6 +5,7 @@ import { getIndexedWorktreesById as getCachedWorktreesById } from '../../slices/
 import { selectWorktreesByRepo } from '../catalog/workspace-record-fields'
 import { worktreeCopyOwnerKey } from '../../slices/worktrees/metadata/worktree-copy-review-clear'
 import { findSoleHostCopy } from '../../../../../shared/worktree/host-qualified-identity'
+import { worktreeOwnerMatchesHost } from '../../../lib/workspace/ownership/workspace-catalog-owner-index'
 
 /**
  * The one copy of `worktreeId` on `hostId` (STA-4343). Ids repeat across hosts, so a lookup that
@@ -17,7 +18,7 @@ export function getWorktreeOnHostFromState(
 ): Worktree | undefined {
   const rows = getCachedWorktreesById(selectWorktreesByRepo(state), worktreeId)
   return findSoleHostCopy(
-    hostId ? rows.filter((row) => row.hostId === hostId) : rows,
+    hostId ? rows.filter((row) => worktreeOwnerMatchesHost(row, hostId)) : rows,
     worktreeCopyOwnerKey
   )
 }
