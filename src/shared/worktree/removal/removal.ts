@@ -1,5 +1,5 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
-import type { GitWorktreeInfo, Worktree } from '../types'
+import type { GitWorktreeInfo } from '../types'
 import {
   ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX,
   isArchiveHookRemovalError
@@ -267,10 +267,4 @@ export function isStructuredSessionForceDeleteReason(
 export type WorktreeRemovalTarget = {
   id: string
   executionHostId: ExecutionHostId | null
-}
-
-export function toWorktreeRemovalTarget(
-  worktree: Pick<Worktree, 'id' | 'hostId'>
-): WorktreeRemovalTarget {
-  return { id: worktree.id, executionHostId: worktree.hostId ?? null }
 }

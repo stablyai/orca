@@ -3527,7 +3527,8 @@
       "closeFailedPinned": "Unpin this tab on your computer before closing it here.",
       "chatNameEmpty": "A chat name can't be empty",
       "chatRenameChangedElsewhere": "The chat was renamed elsewhere.",
-      "chatRenameNotConfirmed": "Try again."
+      "chatRenameNotConfirmed": "Try again.",
+      "terminalRenameNotConfirmed": "Check the current terminal name before trying again."
     },
     "useContentCreateActions": {
       "noteCreateFailed": "Failed to create markdown note",
@@ -8661,6 +8662,15 @@
       "movedSince": "{{reason}} {{name}} stays where you moved it.",
       "leftMoved": "{{reason}} {{name}} is under {{bot}} now; move it back from its menu."
     },
+    "sendTask": {
+      "menu": "Send to bot…",
+      "title": "Send to bot in a new chat",
+      "note": "What should it do?",
+      "send": "Send",
+      "moreWorkspaceActions": "More workspace actions",
+      "notSent": "Couldn't send this to {{bot}}. Try again.",
+      "unavailable": "{{bot}} can't take this now. Pick another bot."
+    },
     "import": {
       "oldBot": "Old bot",
       "importedAs": "Imported before as {{bot}}",
@@ -10736,7 +10746,7 @@
       "unsureTitle": "Couldn’t confirm deletion",
       "unsureMessage": "Check your internet connection and try again, or email help@stably.ai.",
       "failedTitle": "Couldn’t delete your account",
-      "failedMessage": "Nothing was changed. Try again, or email help@stably.ai.",
+      "failedMessage": "Try again, or email help@stably.ai.",
       "failed": "Couldn’t delete your account. Nothing was changed. Try again, or email help@stably.ai."
     },
     "noComputer": {
