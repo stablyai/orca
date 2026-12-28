@@ -29,7 +29,7 @@ export async function readAntigravityListedEfforts(
     ) {
       return undefined
     }
-    const catalog = await runtime.structuredAgentModelCatalog()
+    const catalog = await runtime.parts.chatHost.structuredAgentModelCatalog()
     const waiting = { waitForListing: true, deadline: Date.now() + LISTING_WAIT_MS }
     const read = async (options: { savedOnly?: true; relist?: true } | typeof waiting) => {
       const listing = await catalog?.read({ agent, progress: false, ...options })

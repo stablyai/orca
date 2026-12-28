@@ -6,7 +6,7 @@ import type { RuntimeClientSourceControlAi } from './runtime-client-settings-sha
 export function projectSourceControlLaunchRecipes(
   settings: Partial<Pick<GlobalSettings, 'sourceControlAi' | 'commitMessageAi'>>
 ): RuntimeClientSourceControlAi {
-  const { enabled, actions } = normalizeSourceControlAiSettings(
+  const { enabled, actions, prCreationDefaults } = normalizeSourceControlAiSettings(
     settings.sourceControlAi,
     settings.commitMessageAi
   )
@@ -17,6 +17,7 @@ export function projectSourceControlLaunchRecipes(
         const recipe = actions?.[actionId]
         return recipe ? [[actionId, recipe]] : []
       })
-    )
+    ),
+    prCreationDefaults
   }
 }
