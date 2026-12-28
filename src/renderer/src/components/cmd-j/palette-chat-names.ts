@@ -31,10 +31,13 @@ export type PaletteChatRoom = Omit<PaletteChat, 'sessionId' | 'updatedAt'> & {
 }
 /** By their id. */
 export type PaletteChatRooms = ReadonlyMap<string, PaletteChatRoom>
+type NamedChat = PaletteChat & { folded: string }
 type Host = {
   hostId: ExecutionHostId
   feed: StructuredAgentSessionStatusFeedOwner
-  chats: (PaletteChat & { folded: string })[]
+  chats: NamedChat[]
+  /** Those of `chats` that `scope` lists where they are now; dropped by a new read or a move. */
+  listable?: { scope: ReadonlySet<string>; chats: NamedChat[] }
   /** Something changed since `chats` was read. */
   old: boolean
   readAt: number
@@ -96,6 +99,7 @@ function readHost(host: Host): void {
   host.old = false
   host.readAt = performance.now()
   host.readOf = feedState(host)
+  host.listable = undefined
   host.chats = []
   for (const sessionId of host.feed.getChatPlaces()?.byId.keys() ?? []) {
     const chat = readChat(host, sessionId)
@@ -103,6 +107,27 @@ function readHost(host: Host): void {
       host.chats.push({ ...chat, folded: foldName(chat.name) })
     }
   }
+}
+
+/** Settled once, so a key costs a chat no lookup of its place. */
+function listableChats(host: Host, scope: ReadonlySet<string>): NamedChat[] {
+  if (host.listable?.scope !== scope) {
+    const places = host.feed.getChatPlaces()
+    const allowed = new Map<string, boolean>()
+    const chats = host.chats.filter(({ sessionId }) => {
+      const workspaceId = places?.byId.get(sessionId)?.workspace.id
+      if (!workspaceId) {
+        return false
+      }
+      const inScope = allowed.get(workspaceId) ?? scope.has(paletteChatId(host.hostId, workspaceId))
+      allowed.set(workspaceId, inScope)
+      return inScope
+    })
+    // Until it is followed, nothing tells of a move.
+    host.listable = host.release && { scope, chats }
+    return chats
+  }
+  return host.listable.chats
 }
 
 /** One opening's saved chat names, from the feeds that already hold them. */
@@ -142,14 +167,16 @@ export function createPaletteChatNames() {
       }
       return folded === normalized ? 0 : folded.startsWith(normalized) ? 1 : 2
     }
+    const isBefore = (tier: number, chat: PaletteChat, other: (typeof best)[number]): boolean =>
+      tier < other.tier || (tier === other.tier && chat.updatedAt > other.chat.updatedAt)
     const add = (tier: number, chat: PaletteChat): void => {
       count += 1
-      const at = best.findLastIndex(
-        (other) =>
-          other.tier < tier || (other.tier === tier && other.chat.updatedAt >= chat.updatedAt)
-      )
-      if (at + 1 < limit) {
-        best.splice(at + 1, 0, { tier, chat })
+      let at = best.length
+      while (at > 0 && isBefore(tier, chat, best[at - 1]!)) {
+        at -= 1
+      }
+      if (at < limit) {
+        best.splice(at, 0, { tier, chat })
         best.length = Math.min(best.length, limit)
       }
     }
@@ -157,19 +184,10 @@ export function createPaletteChatNames() {
       if (host.old && performance.now() - host.readAt >= MIN_MS_BETWEEN_READS) {
         readHost(host)
       }
-      const places = host.feed.getChatPlaces()
-      const allowed = new Map<string, boolean>()
-      for (const chat of host.chats) {
+      for (const chat of listableChats(host, scope)) {
         const tier = tierOf(chat.folded)
-        // Where it is now, so a deleted or moved chat never waits for the next read.
-        const workspaceId = tier < 3 && places?.byId.get(chat.sessionId)?.workspace.id
-        if (workspaceId) {
-          const inScope =
-            allowed.get(workspaceId) ?? scope.has(paletteChatId(host.hostId, workspaceId))
-          allowed.set(workspaceId, inScope)
-          if (inScope && !listed.has(chat.id)) {
-            add(tier, chat)
-          }
+        if (tier < 3 && !listed.has(chat.id)) {
+          add(tier, chat)
         }
       }
       for (const room of rooms.values()) {
@@ -211,6 +229,7 @@ export function createPaletteChatNames() {
     }
     const stop = host.feed.subscribeChatPlaces((change) => {
       readSoon()
+      host.listable = undefined
       const byId = host.feed.getChatPlaces()?.byId
       if (!change || [...change].some((sessionId) => !byId?.has(sessionId))) {
         changed()
