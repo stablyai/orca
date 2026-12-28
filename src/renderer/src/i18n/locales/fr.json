@@ -4937,7 +4937,7 @@
         "ceb08a733d": "Fichier",
         "85a8170279": "Aucun commentaire pour le moment.",
         "14423484db": "Aucune description.",
-        "da4174b00f": "Édition",
+        "da4174b00f": "Modifier",
         "93f79a3fc1": "Enregistrer",
         "f72fad3b16": "Annuler",
         "717b706849": "Chargement des étiquettes",
@@ -5424,9 +5424,9 @@
       "QuickOpen": {
         "1dbd3f59ff": "Déplacer",
         "73b2c581f1": "Fermer",
-        "95fccbae88": "Esc",
-        "61b1c871a6": "Ouvert",
-        "250e5b2dfb": "Enter",
+        "95fccbae88": "Échap",
+        "61b1c871a6": "Ouvrir",
+        "250e5b2dfb": "Entrée",
         "74e2e1b3e4": "Aucun fichier correspondant.",
         "722a21e1a8": "Chargement des fichiers...",
         "9e97f08d0f": "Rechercher un fichier à ouvrir",
@@ -5884,9 +5884,9 @@
       "WorktreeJumpPalette": {
         "ac037cfac2": "Déplacer",
         "75499e01d9": "Fermer",
-        "66b5a67bee": "Esc",
-        "45def60329": "Ouvert",
-        "f65d992a11": "Enter",
+        "66b5a67bee": "Échap",
+        "45def60329": "Ouvrir",
+        "f65d992a11": "Entrée",
         "c5081f2814": "Worktree actuel",
         "52404f8096": "Onglet actuel",
         "739bda980c": "principal",
@@ -6083,7 +6083,7 @@
                 "c0e576e96b": "Annuler",
                 "c3e829b4d9": "Enregistrer",
                 "463d030ae4": "Supprimer",
-                "8564f58542": "Édition",
+                "8564f58542": "Modifier",
                 "5f104bf855": "Aucun commentaire pour le moment."
               },
               "LabelsEditor": {
@@ -6160,7 +6160,7 @@
         },
         "PRFilterPickers": {
           "472c12ae03": "Effacer",
-          "pressEnterToUseValue": "Appuyez sur Enter pour utiliser la valeur saisie.",
+          "pressEnterToUseValue": "Appuyez sur Entrée pour utiliser la valeur saisie.",
           "useTypedValue": "Utiliser <value/>",
           "clearSelected": "Effacer ({{count}})",
           "loading": "Chargement…",
@@ -6401,7 +6401,7 @@
             "191f0bc98e": "Fermer",
             "662b8ec3f8": "Échec du scan de nettoyage des espaces de travail",
             "0e2d235c63": "Analyse des espaces de travail prête",
-            "4a35c08764": "À examiner",
+            "4a35c08764": "Examiner",
             "47123d0108": "Collecte des informations sur les espaces de travail. Vous pouvez fermer cette fenêtre et revenir plus tard.",
             "mergedStatus": "Fusionné",
             "74f6c16279": "Retour"
@@ -7028,7 +7028,7 @@
             "d7d496a451": "La page du navigateur n'existe plus",
             "7726ce9970": "L'onglet émulateur mobile n'existe plus",
             "chooseAction": "Choisissez une action.",
-            "searchProvider": "Rechercher {{value0}}",
+            "searchProvider": "Rechercher sur {{value0}}",
             "openPage": "Ouvrir la page",
             "omniboxPlaceholderWithHistory": "Recherchez les onglets ouverts, l’historique, les fichiers, les URL, les agents…"
           },
@@ -7050,7 +7050,7 @@
             "b775303755": "Exécuter la commande rapide : {{value0}}",
             "37e1bb90ce": "Exécuter : {{value0}}",
             "77ac113df0": "Démarrer {{value0}} : {{value1}}",
-            "7b1c9d6ae1": "Exécution"
+            "7b1c9d6ae1": "Exécuter"
           },
           "shell": {
             "icons": {
@@ -7360,7 +7360,7 @@
           "WorkspaceSpaceCompactPanel": {
             "a471aa9c24": "Mis à jour",
             "f4d2651498": "Analysé",
-            "6a5dc3c61a": "À examiner",
+            "6a5dc3c61a": "Examiner",
             "c361440dc0": "Beta",
             "8ff597593d": "Espace",
             "0582df6d2e": "Analyser",
@@ -7399,7 +7399,7 @@
             "ef890d31b9": "Tous",
             "c28643d3da": "Aller à l'espace de travail",
             "66870929fb": "Issue",
-            "fb2069acb7": "À examiner",
+            "fb2069acb7": "Revue",
             "b9b4a3a25d": "Branche",
             "c432278ec7": "Buffers de l'éditeur",
             "0bc756efaf": "Modifications Git",
@@ -9054,10 +9054,10 @@
           "homeFolder": "Dossier personnel"
         },
         "SleepTwinWorkspaceDialog": {
-          "title": "Sleep Workspace",
+          "title": "Mettre en veille l’espace de travail",
           "alsoSleeps": "Met également en veille la copie sur {{hosts}}",
-          "cancel": "Cancel",
-          "confirm": "Sleep"
+          "cancel": "Annuler",
+          "confirm": "Mettre en veille"
         },
         "RemoveFolderDialog": {
           "4dc5b5065b": "Supprimer",
@@ -9630,7 +9630,7 @@
               "b81b4e40ca": "Actualisez l'espace et réessayez si la liste des espaces de travail semble obsolète.",
               "7243145cd6": "Aucun espace de travail supprimable sélectionné",
               "ae57cbf6e4": "Échec de la suppression de l'espace de travail",
-              "7488ed8711": "Affichage",
+              "7488ed8711": "Afficher",
               "2b20ce87b3": "Forcer la suppression",
               "4f3876c0f5": "Échec de la suppression forcée",
               "workspaceListChanged": "Liste des espaces de travail modifiée"
@@ -9999,7 +9999,7 @@
         },
         "MarkdownImageLightbox": {
           "image": "Image",
-          "expand": "Développer l'image"
+          "expand": "Agrandir l’image"
         },
         "WorktreeDeveloperMenu": {
           "developer": "Développeur",
@@ -10028,7 +10028,7 @@
           "connectedTooltip": "Projet sur hôte SSH",
           "connectedName": "Projet sur l'hôte SSH {{value0}}",
           "connectingName": "Connexion à l'hôte SSH {{value0}}",
-          "authFailedName": "Reconnexion à l'hôte SSH {{value0}} — échec d'authentification",
+          "authFailedName": "Reconnecter l’hôte SSH {{value0}} — échec d’authentification",
           "retryName": "Relancer la connexion SSH vers {{value0}}",
           "connectName": "Se connecter à l'hôte SSH {{value0}}",
           "authFailedTooltip": "{{value0}} · échec d'authentification",
@@ -10818,7 +10818,7 @@
         "ComputerUsePane": {
           "1735461723": "Permet aux agents d'inspecter et de piloter des applications de bureau locales.",
           "93255aaf18": "Compétence Orca Computer Use",
-          "45f8e22c2e": "Ouvert",
+          "45f8e22c2e": "Ouvrir",
           "d95d1cfab8": "Actualiser",
           "0c29da5805": "Prêt",
           "3383ea1aab": "Impossible de réinitialiser les autorisations Computer Use",
@@ -11234,7 +11234,7 @@
         },
         "McpConfigFileRow": {
           "b145eb6009": "env:",
-          "e720c139cd": "Ouvert"
+          "e720c139cd": "Ouvrir"
         },
         "McpConfigSection": {
           "4d16a0d9ac": "Vérifié",
@@ -11478,7 +11478,7 @@
           "c36912efd5": "Exécutez-les depuis le bouton Commandes rapides de la barre d'onglets, ou faites un clic droit dans n'importe quel terminal.",
           "3d9dc558e8": "Cette commande rapide sera retirée de votre liste enregistrée.",
           "9fcfc29519": "Insérer",
-          "9b3e338d62": "Enter",
+          "9b3e338d62": "Entrée",
           "4ccc63da87": "Agent",
           "0252ddd578": "Aucun texte de commande",
           "2bb9e38e93": "Sans titre",
@@ -11523,9 +11523,9 @@
           "8c2893fae0": "S'exécute comme un script shell unique. Enregistré sur cette machine.",
           "40a446ae16": "- rien que pour vous, sur cette machine",
           "2d03a514db": "local",
-          "7e4427b4a2": "pour changer.",
-          "b113344b6a": "Édition",
-          "f828e1de19": "- partagés avec votre équipe",
+          "7e4427b4a2": "pour changer ce script.",
+          "b113344b6a": "Modifiez",
+          "f828e1de19": "- partagé avec votre équipe",
           "673a7fd10e": "Vérification...",
           "5426ecbdcb": "Les scripts locaux ne s'exécuteront pas",
           "95a0411b3e": "template",
@@ -14748,8 +14748,8 @@
           "more": "+{{count}} autres",
           "plural": "Les enregistrements globaux ne modifieront pas {{count}} dépôts ayant leurs propres recettes.",
           "recipe": "Recette",
-          "review": "À examiner",
-          "reviewFirst": "Vérifier d'abord",
+          "review": "Examiner",
+          "reviewFirst": "Examiner le premier",
           "singular": "Les enregistrements globaux ne modifieront pas 1 dépôt ayant sa propre recette.",
           "tooltipTitle": "Substitutions au niveau dépôt",
           "surface": "Chat ou CLI"
@@ -16931,7 +16931,7 @@
             "1a3df04ae1": "Ouvrir",
             "bce4d4e44f": "« {{value0}} » téléchargé",
             "e26010014a": "Ignoré par .gitignore",
-            "a06551beee": "Enter",
+            "a06551beee": "Entrée",
             "66a29dde82": "Copier le chemin relatif",
             "42e10cbf57": "Copier les chemins relatifs",
             "b5d436aa30": "Copier le chemin",
@@ -17004,7 +17004,7 @@
             "c9d106547a": "Transférer",
             "c7e920aa7c": "annoncé comme {{value0}}",
             "e740075063": "Supprimer",
-            "b3548e59f4": "Édition",
+            "b3548e59f4": "Modifier",
             "fe2730d050": "Copier {{value0}}",
             "b22b128b2a": "Ouvrir dans le navigateur",
             "75aeea592f": "Ouvrir {{value0}} dans le navigateur",
@@ -17085,7 +17085,7 @@
             "3596b9668d": "Copier le chemin"
           },
           "SourceControlEntryContextMenu": {
-            "a1f2c8d901": "Affichage"
+            "a1f2c8d901": "Afficher"
           },
           "SourceControl": {
             "1406954883": "Effacer toutes les notes...",
@@ -17409,16 +17409,16 @@
             "b0da3a4d3e": "Recette de lancement déjà enregistrée",
             "bff4795a6d": "Modifiez l'agent, les arguments ou le modèle de prompt pour mettre à jour la recette enregistrée.",
             "5c75b24735": "Personnalisez ce que reçoit l'agent avant qu'Orca ne le démarre.",
-            "repoAgentOverrideNote": "Ce dépôt remplace votre défaut global ({{global}}) et exécute actuellement {{effective}}. Enregistrez dans ce dépôt pour changer ce qui s'exécute ici."
+            "repoAgentOverrideNote": "Ce dépôt remplace votre valeur par défaut globale ({{global}}) et exécute actuellement {{effective}}. Enregistrez dans ce dépôt pour changer ce qui s’exécute ici."
           },
           "SourceControlTextGenerationDialog": {
-            "c5b7fa7cb6": "Enregistrer comme défaut global",
-            "7f1ec309a4": "Enregistrer comme défaut pour tous les dépôts",
+            "c5b7fa7cb6": "Enregistrer comme valeur par défaut globale",
+            "7f1ec309a4": "Enregistrer comme valeur par défaut pour tous les dépôts",
             "5959da1e4d": "Enregistrer pour ce dépôt uniquement",
             "d054d5e0a0": "Les paramètres ne sont pas chargés."
           },
           "SourceControlTextGenerationDialogForm": {
-            "25fcd8e49a": "Enregistrer les défauts",
+            "25fcd8e49a": "Enregistrer les valeurs par défaut",
             "d91b0a189d": "Enregistrer la recette",
             "1f6fcfb6cf": "Modèle de commande",
             "551ffd111b": "--model sonnet",
@@ -17449,7 +17449,7 @@
                 "c1f6fc006a": "Répondre",
                 "2ba0a32bdd": "bot",
                 "6cc6eace26": "Supprimer",
-                "03ca88f623": "Édition",
+                "03ca88f623": "Modifier",
                 "d3923d18fe": "Aller au commentaire",
                 "1abb17aac9": "Plus",
                 "74c6885b8a": "Plus d'actions de commentaire",
@@ -17503,7 +17503,7 @@
                 "b4e8a1c902": "En file d'attente",
                 "e8b4c1a903": "Résolu · {{value0}}",
                 "c3a8e5d710": "À examiner · {{value0}}",
-                "a7f0c7e8d1": "File",
+                "a7f0c7e8d1": "Mettre en file",
                 "8a621a2c4f": "Groupés",
                 "b13f85d75c": "Chronologie",
                 "f5cf324efa": "Options d'affichage des commentaires",
@@ -19452,7 +19452,7 @@
               "step": {
                 "0f47ff17c6": "Modifier",
                 "5538eb6743": "Terminé",
-                "open_step": "Ouvert",
+                "open_step": "Ouvrir",
                 "close_step": "Fermer"
               }
             }
@@ -20267,7 +20267,7 @@
         },
         "CheckRunJobs": {
           "5a8e1d4f23": " · ",
-          "copy": "Copier des tâches",
+          "copy": "Copier les jobs",
           "stepsSucceeded_one": "{{count}} réussie",
           "stepsSucceeded_other": "{{count}} réussies",
           "stepsSucceeded_many": "{{count}} réussies",
@@ -20430,7 +20430,7 @@
         "LargeDiffLoadPrompt": {
           "a0af0198aa": "Les différences importantes ne sont pas rendues par défaut.",
           "c3d9f4a712": "La taille de cette différence n'est pas encore connue, elle se charge donc sur demande.",
-          "f7fa7a40d0": "Charge différentielle"
+          "f7fa7a40d0": "Charger le diff"
         },
         "richMarkdownImageInsertionFeedback": {
           "importedFileKept": "Insertion d'image annulée car la destination a changé. Le fichier importé a été conservé.",
@@ -20556,7 +20556,7 @@
             "109a791e7b": "Enregistrer",
             "bb0a55f856": "Enregistrement…",
             "0203bed775": "Annuler",
-            "6978871a3d": "Ouvert",
+            "6978871a3d": "Ouvrir",
             "cce596969e": "Supprimer la note",
             "cad3384faa": "Modifier la note",
             "508ee678a5": "Ouvrir dans le navigateur",
@@ -20999,7 +20999,7 @@
             "5c3d530a68": "Téléchargé",
             "4bb7424d6b": "Annulé",
             "6e776f9ef9": "Échec du téléchargement",
-            "756bfc25c9": "Ouvert",
+            "756bfc25c9": "Ouvrir",
             "09a9489aa5": "Afficher",
             "2a4c4b8e1f": "Copier",
             "fileUrlUnsupported": "Cet onglet du navigateur ne peut pas ouvrir les fichiers locaux. Utilisez plutôt \"Ouvrir l'aperçu sur le côté\" sur le fichier."
@@ -21285,7 +21285,7 @@
           "25060635c6": "Ajouter",
           "d207ab4c25": "Partir d'un modèle",
           "15e0bfb13b": "Supprimer",
-          "f4612e3f78": "Édition",
+          "f4612e3f78": "Modifier",
           "2faecab10b": "Exécuter maintenant",
           "13118faadf": "Projet inconnu",
           "73f630b49d": "Annuler",
@@ -21799,7 +21799,7 @@
           "22b22034bc": "Terminal autonome indisponible dans Activité.",
           "afdc2139a8": "Terminal de l'agent fermé. Ouvrez un nouveau terminal dans cet espace de travail pour continuer.",
           "markThreadRead": "Marquer le sujet comme lu",
-          "clearCompleted": "Effacer terminé",
+          "clearCompleted": "Retirer les agents terminés",
           "none": "Aucun",
           "search": "Recherche",
           "activityOptions": "Options d'activité",
