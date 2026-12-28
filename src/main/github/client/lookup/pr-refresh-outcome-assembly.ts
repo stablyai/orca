@@ -9,6 +9,7 @@ import type {
   PRMergeableState,
   GitHubPRStack
 } from '../../../../shared/github/pull-requests/pull-request-types'
+import { mergeMethodsForStackLookup } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
 import { mapPRState } from '../../api/github-read-response'
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import { prRefreshUpstreamError } from './../gh-error-predicates'
@@ -96,7 +97,14 @@ export function assemblePRRefreshFoundOutcome(args: {
               : data.mergeQueueRequired
           }
         : {}),
-      ...(mergeMethodSettings ? { mergeMethodSettings } : {}),
+      ...(mergeMethodSettings
+        ? {
+            mergeMethodSettings: mergeMethodsForStackLookup(
+              mergeMethodSettings,
+              !!stack || data.stackMetadataChecked === true
+            )
+          }
+        : {}),
       ...(viewerCanMerge !== undefined ? { viewerCanMerge } : {}),
       ...(data.mergeStateStatus !== undefined ? { mergeStateStatus: data.mergeStateStatus } : {}),
       ...(stack ? { stack } : {}),
