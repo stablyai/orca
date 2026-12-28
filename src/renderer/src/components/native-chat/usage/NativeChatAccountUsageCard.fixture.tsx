@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { AgentSessionUsageAccount } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
+import type { AgentSessionUsageAccount } from '#shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { NativeChatAccountUsageCard } from './NativeChatAccountUsageCard'
 
 const fixture = (runningAccount?: AgentSessionUsageAccount) =>

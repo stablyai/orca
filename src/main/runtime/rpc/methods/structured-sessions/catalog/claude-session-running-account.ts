@@ -1,10 +1,10 @@
-import { getManagedAccountDisplayName } from '../../../../../../shared/agent-accounts/managed-account-display-names'
+import { getManagedAccountDisplayName } from '#shared/agent-accounts/managed-account-display-names'
 import {
   agentSessionAccountHome,
   agentSessionAccountHomesEqual
-} from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionUsageAccount } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
-import { acquiredAgentSessionAccount } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionUsageAccount } from '#shared/agent-session/lifecycle/accounts/agent-session-account-usage'
+import { acquiredAgentSessionAccount } from '#shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import { getClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   claudeStateFileAsync,
