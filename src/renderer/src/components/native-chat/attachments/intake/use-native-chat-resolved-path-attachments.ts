@@ -1,13 +1,19 @@
+import type { NativeChatResolvedPathSink } from './use-native-chat-workspace-file-drop'
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { translate } from '@/i18n/i18n'
 import { NATIVE_FILE_DROP_MAX_PATHS } from '../../../../../../shared/file-import/native-file-drop'
-import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
-import type { NativeChatComposerInput } from '../../composer/editor/native-chat-composer-input'
+import {
+  formatNativeChatFileReference,
+  quoteNativeChatFileReference
+} from '#shared/native-chat/input/composer/agent-image-paste'
+import type {
+  AttachmentInsertion,
+  NativeChatComposerInput
+} from '../../composer/editor/native-chat-composer-input'
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { nativeChatAttachmentOwnerChangedNotice } from './native-chat-attachment-notices'
 import {
   nativeChatWorkspaceAttachmentMismatchNotice,
-  type NativeChatResolvedPathOperation,
   type NativeChatResolvedPathOptions
 } from '../uploads/native-chat-resolved-path-ownership'
 
@@ -18,7 +24,12 @@ type ResolvedAttachmentPath = {
 
 type ResolvedAttachmentBatch = {
   paths: ResolvedAttachmentPath[]
-  operation?: NativeChatResolvedPathOperation
+  insertion?: AttachmentInsertion
+} & Pick<NativeChatResolvedPathOptions, 'operation'>
+
+function cancelBatch({ operation, insertion }: ResolvedAttachmentBatch): void {
+  operation?.cancel()
+  insertion?.dispose()
 }
 
 type Args = {
@@ -51,11 +62,7 @@ export function useNativeChatResolvedPathAttachments({
   setNotice,
   textareaRef
 }: Args): {
-  attachResolvedPaths: (
-    paths: string[],
-    connectionId?: string | null,
-    options?: NativeChatResolvedPathOptions
-  ) => void
+  attachResolvedPaths: NativeChatResolvedPathSink
   disabledRef: RefObject<boolean>
   flushPendingAttachments: () => void
 } {
@@ -68,22 +75,23 @@ export function useNativeChatResolvedPathAttachments({
     if (disabled) {
       const batches = pendingResolvedBatchesRef.current
       pendingResolvedBatchesRef.current = []
-      batches.forEach(({ operation }) => operation?.cancel())
+      batches.forEach(cancelBatch)
       pendingPathLimitRejectedRef.current = false
     }
   }, [disabled])
 
   const insertFileReferences = useCallback(
-    (paths: string[]) => {
+    (paths: string[], staged = false) => {
       if (paths.length === 0) {
         return
       }
       const input = textareaRef.current
       if (input?.insertFileReferences) {
-        input.insertFileReferences(paths)
+        input.insertFileReferences(paths, staged)
         return
       }
-      const insertion = `${paths.map(formatNativeChatFileReference).join(' ')} `
+      const format = staged ? quoteNativeChatFileReference : formatNativeChatFileReference
+      const insertion = `${paths.map(format).join(' ')} `
       const caretAtInsert = input?.selectionStart ?? caret
       setDraft((prev) => {
         const before = prev.slice(0, caretAtInsert)
@@ -136,7 +144,6 @@ export function useNativeChatResolvedPathAttachments({
         const clientLocalBlocked =
           paths.some(({ targetOwnerIsCurrent }) => !targetOwnerIsCurrent) &&
           attachmentTargetBlocked(false)
-        const filePaths: string[] = []
         let attached = false
         for (const batch of current) {
           const attachable = batch.paths.filter(({ targetOwnerIsCurrent }) =>
@@ -145,10 +152,23 @@ export function useNativeChatResolvedPathAttachments({
           if (attachable.length === 0) {
             continue
           }
+          if (batch.paths[0]?.preserveUploadNotice?.()) {
+            preserveNotice = true
+          }
+          const filePaths: string[] = []
+          const placements: AttachmentInsertion[] = []
+          let staged = false
           if (batch.operation) {
-            attached =
-              batch.operation.apply(intoScope ? null : (paths) => filePaths.push(...paths)) ||
-              attached
+            const collect = (
+              paths: string[],
+              points: AttachmentInsertion[] = [],
+              pathsStaged = false
+            ): void => {
+              staged ||= pathsStaged
+              filePaths.push(...paths)
+              placements.push(...points)
+            }
+            attached = batch.operation.apply(intoScope ? null : collect) || attached
           } else {
             const images = attachable.filter(
               ({ path }) => acceptsImages && isAgentInlineImagePath(path)
@@ -159,20 +179,26 @@ export function useNativeChatResolvedPathAttachments({
             )
             attached = true
           }
+          const insertion = placements[0] ?? batch.insertion
+          if (insertion && filePaths.length) {
+            insertion.insert(filePaths, placements.length ? placements : undefined, staged)
+            placements.forEach((p) => p.dispose())
+          } else {
+            insertFileReferences(filePaths, staged)
+          }
         }
-        insertFileReferences(filePaths)
         if (!intoScope) {
           if (ownedBlocked || clientLocalBlocked) {
             noteAttachmentTargetBlocked()
           } else if (attached && !preserveNotice) {
             setNotice(null)
           }
-          if (attached && focus) {
+          if (attached && focus && !current.some((batch) => batch.operation)) {
             requestAnimationFrame(() => textareaRef.current?.focus())
           }
         }
       } finally {
-        batches.forEach(({ operation }) => operation?.cancel())
+        batches.forEach(cancelBatch)
       }
     },
     [
@@ -195,8 +221,9 @@ export function useNativeChatResolvedPathAttachments({
       const batches = pendingResolvedBatchesRef.current
       pendingResolvedBatchesRef.current = []
       if (disabledRef.current) {
-        batches.forEach(({ operation }) => operation?.cancel())
+        batches.forEach(cancelBatch)
       } else {
+        batches.forEach((batch) => batch.insertion?.dispose())
         applyRef.current(
           batches.filter(({ operation }) => operation),
           false,
@@ -250,6 +277,7 @@ export function useNativeChatResolvedPathAttachments({
             return
           }
           pendingResolvedBatchesRef.current.push({
+            insertion: operation ? undefined : textareaRef.current?.captureInsertion?.(),
             paths: paths.map((path) => ({ path, connectionId, ...pathOptions })),
             operation
           })
@@ -273,6 +301,7 @@ export function useNativeChatResolvedPathAttachments({
       mountedRef,
       noteAttachmentTargetBlocked,
       resolvedBatchIsCurrent,
+      textareaRef,
       setNotice
     ]
   )
@@ -283,7 +312,7 @@ export function useNativeChatResolvedPathAttachments({
     pendingResolvedBatchesRef.current = []
     pendingPathLimitRejectedRef.current = false
     if (disabledRef.current) {
-      batches.forEach(({ operation }) => operation?.cancel())
+      batches.forEach(cancelBatch)
       return
     }
     applyResolvedPaths(batches, false, preserveNotice)

@@ -62,6 +62,7 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } 
   mcpServersChanged: 'host',
   accountSelectedElsewhere: 'host',
   workspaceCleanupRunFinished: 'host',
+  codexHistorySizeChanged: 'host',
   restartOffersChanged: 'host',
   sleepingMailChanged: 'host',
   // The owner's Agents-list read marks, across workspaces; a teammate writes none (teammate-rules.ts).
@@ -71,6 +72,8 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } 
   revealTerminalSession: act((worktreeId, opts) => ({ worktreeId, ptyId: opts.ptyId }), true),
   publishAgentLaunchTab: act((request) => ({ worktreeId: request.worktreeId }), true),
   agentLaunchPaneVerdict: notice((event) => ({ worktreeId: event.worktreeId })),
+  agentHookNotice: notice((ptyId) => ({ ptyId })),
+  agentHeldForUnsentText: notice((ptyId) => ({ ptyId })),
   rememberLaunchRecipe: notice((_recipe, worktreeId) => ({ worktreeId })),
   resolveLegacyWorkerTerminalRecovery: notice((_paneKey, _resolution, ptyId) => ({ ptyId })),
   splitTerminal: act((_tabId, _paneRuntimeId, opts) => ({ worktreeId: opts.worktreeId })),
@@ -96,7 +99,10 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } 
   startupDraftNotPasted: notice(({ worktreeId }) => ({ worktreeId })),
   browserDriverChanged: notice((browserPageId) => ({ browserPageId })),
   browserRemoteViewersChanged: notice((browserPageId) => ({ browserPageId })),
-  clientHostedBrowserRowsChanged: notice((event) => ({ worktreeId: event.worktreeId }))
+  clientHostedBrowserRowsChanged: notice((event) => ({ worktreeId: event.worktreeId })),
+  emulatorAutoAttach: act((worktreeId) => ({ worktreeId })),
+  emulatorPaneFocus: notice((worktreeId) => ({ worktreeId })),
+  emulatorSessionEnded: notice((worktreeId) => ({ worktreeId }))
 }
 
 type PayloadField = 'worktreeId' | 'fallbackWorktreeId' | 'ptyId' | 'browserPageId'
@@ -119,6 +125,7 @@ export const DESKTOP_CHANNEL_TABLE: Readonly<Record<string, DesktopChannelRow>> 
   'browser:pane-focus': { kind: 'notice', fields: ['worktreeId', 'browserPageId'] },
   'emulator:pane-focus': { kind: 'notice', fields: ['worktreeId'] },
   'ui:emulatorAutoAttach': { kind: 'act', fields: ['worktreeId'] },
+  'emulator:session-ended': { kind: 'notice', fields: ['worktreeId'] },
   'agentStatus:set': { kind: 'notice', fields: [] },
   'agentStatus:clear': { kind: 'notice', fields: [] },
   'agentStatus:migrationUnsupported': { kind: 'notice', fields: [] },

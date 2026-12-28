@@ -3,6 +3,7 @@ import type {
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { parseUsageNumber } from '../usage-number'
+import { formatUsageLimitResetClock } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 
 const SESSION_WINDOW_MINUTES = 300
 const WEEKLY_WINDOW_MINUTES = 10080
@@ -34,7 +35,11 @@ type KimiUsageRatio = {
 type KimiUsageResponse = {
   usage?: KimiUsageDetail
   limits?: KimiUsageLimit[]
-  usages?: { limit_month_total?: KimiUsageRatio }
+  usages?: {
+    limit_5h?: KimiUsageRatio
+    limit_7d?: KimiUsageRatio
+    limit_month_total?: KimiUsageRatio
+  }
 }
 
 function windowToMinutes(window: KimiUsageWindow | undefined): number | null {
@@ -59,17 +64,10 @@ function windowToMinutes(window: KimiUsageWindow | undefined): number | null {
 }
 
 function parseResetDescription(isoString: string | undefined): string | null {
-  if (!isoString) {
-    return null
-  }
-  const date = new Date(isoString)
-  if (Number.isNaN(date.getTime())) {
-    return null
-  }
-  const isToday = date.toDateString() === new Date().toDateString()
-  return isToday
-    ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : date.toLocaleDateString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+  const resetsAt = isoString ? Date.parse(isoString) : Number.NaN
+  return Number.isNaN(resetsAt)
+    ? null
+    : formatUsageLimitResetClock(resetsAt, Date.now(), undefined, { short: true })
 }
 
 function toWindow(
@@ -115,8 +113,10 @@ function mapRatioWindow(
 }
 
 export function mapKimiUsageResponse(data: KimiUsageResponse): ProviderRateLimits {
-  // Top-level usage is weekly; limits carries shorter rolling windows, including the 5h session.
-  const weekly = mapWindow(data.usage, WEEKLY_WINDOW_MINUTES)
+  // Kimi still sends the weekly `usage` after removing that quota; `usages` lists the limits it enforces.
+  const { limit_5h, limit_7d, limit_month_total } = data.usages ?? {}
+  const weeklyRemoved = !limit_7d && Boolean(limit_5h || limit_month_total)
+  const weekly = weeklyRemoved ? null : mapWindow(data.usage, WEEKLY_WINDOW_MINUTES)
   let session: RateLimitWindow | null = null
   for (const limit of data.limits ?? []) {
     const minutes = windowToMinutes(limit.window) ?? SESSION_WINDOW_MINUTES
@@ -134,7 +134,7 @@ export function mapKimiUsageResponse(data: KimiUsageResponse): ProviderRateLimit
     }
   }
   // Current plans report the monthly pool as a 0..1 ratio; limit_month_code is a slice of it.
-  const monthly = mapRatioWindow(data.usages?.limit_month_total, MONTHLY_WINDOW_MINUTES)
+  const monthly = mapRatioWindow(limit_month_total, MONTHLY_WINDOW_MINUTES)
   return {
     provider: 'kimi',
     session,

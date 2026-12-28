@@ -58,12 +58,16 @@ type LifecycleRuntime = {
   ) => Promise<{ id: string; repoId: string; hostId?: string | null }>
 }
 
-type ObservingRuntime = {
-  listTerminals: (
-    selector: string,
-    limit: number,
-    opts: { requireFreshPtyLiveness?: boolean }
-  ) => Promise<unknown>
+export type ObservingRuntime = {
+  parts: {
+    queries: {
+      listTerminals: (
+        selector: string,
+        limit: number,
+        opts: { requireFreshPtyLiveness?: boolean }
+      ) => Promise<unknown>
+    }
+  }
 }
 
 export function runWorkspaceLifecycleCommand<T>(
@@ -119,7 +123,7 @@ function isProvenSessionRefusal(error: unknown): boolean {
 export function observeTerminals(runtime: ObservingRuntime, selector: string) {
   return async (): Promise<void> => {
     try {
-      await runtime.listTerminals(selector, 1, { requireFreshPtyLiveness: true })
+      await runtime.parts.queries.listTerminals(selector, 1, { requireFreshPtyLiveness: true })
     } catch (error) {
       // Any other answer (the workspace is gone, say) is the host answering.
       if (terminalLostContact(error)) {
@@ -253,6 +257,7 @@ export function queueWorkspaceDelete<T>(
   requested: Partial<Record<RemovalFlag, boolean>> &
     Pick<RemoveManagedWorktreeOptions, 'deleteBranch'> & {
       approvedNestedWorktrees?: readonly NestedWorktreeRemovalApproval[]
+      replyBeforeCallerStop?: boolean
     },
   resolve: () => Promise<RuntimeWorktreeRemovalTarget>,
   run: (
@@ -271,7 +276,10 @@ export function queueWorkspaceDelete<T>(
   }
   const options: LifecycleDeleteOptions = {
     // A reviewed nested delete must not share a plain delete's reply, which refuses the nesting.
-    key: `${getRuntimeWorktreeRemovalOptionsKey(removal)}${requested.approvedNestedWorktrees ? `:nested:${JSON.stringify(requested.approvedNestedWorktrees)}` : ''}`,
+    // A caller-first delete owns its own early-reply callback and must never coalesce with another.
+    key: requested.replyBeforeCallerStop
+      ? null
+      : `${getRuntimeWorktreeRemovalOptionsKey(removal)}${requested.approvedNestedWorktrees ? `:nested:${JSON.stringify(requested.approvedNestedWorktrees)}` : ''}`,
     force: removal.allowUnverifiedPtyStop,
     label: getExplicitWorktreeIdSelector(selector) ?? selector
   }

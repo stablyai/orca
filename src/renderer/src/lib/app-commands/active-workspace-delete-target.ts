@@ -4,17 +4,17 @@ import {
   runWorktreeContextMenuDeleteIntent,
   type WorktreeContextMenuDeleteIntent
 } from '@/components/sidebar/workspace-actions/context-menu/worktree-context-menu-delete-intent'
-import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
-import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { useAppStore } from '@/store/index'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import type { AppState } from '@/store/types'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
-import { isHome, type BotHomeOwner } from '../../../../shared/bots/bot-homes'
+import { isHome, type BotHomeOwner } from '../../../../shared/bots/workspaces/bot-homes'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 export function resolveActiveWorkspaceDeleteIntent(

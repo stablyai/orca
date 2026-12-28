@@ -93,6 +93,7 @@ export type EditorTabView =
       branchCompare?: BranchCompareSnapshot
       commitCompare?: CommitCompareSnapshot
       branchOldPath?: string
+      stagedInSubmodule?: boolean
       combinedAlternate?: CombinedDiffAlternate
       combinedAreaFilter?: string
       branchEntriesSnapshot?: GitBranchChangeEntry[]
@@ -107,4 +108,5 @@ export type EditorTabView =
     }
   | { mode: 'conflict-review'; conflictReview?: ConflictReviewState }
   | { mode: 'git-graph' }
+  | { mode: 'pull-request' }
   | { mode: 'check-details'; checkRunDetails?: OpenCheckRunDetailsState }

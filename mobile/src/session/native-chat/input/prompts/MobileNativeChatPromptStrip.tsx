@@ -37,6 +37,7 @@ export function MobileNativeChatPromptStrip({
         accessibilityRole="button"
         accessibilityLabel={`${t('chat.promptStrip.expand', 'Expand')}: ${prompt.title}`}
         accessibilityState={{ expanded: false, disabled: stopHeld }}
+        aria-expanded={false}
         hitSlop={8}
         // A Stop on its way keeps the question folded, so its answers can't race it.
         disabled={stopHeld}

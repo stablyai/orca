@@ -7,5 +7,4 @@ export type FederationRuntime = Pick<
   | 'resolveOrchestrationWorkerServer'
   | 'callOrchestrationWorkerServer'
   | 'notifyMessageArrived'
-  | 'reconcileLegacyWorkerTerminals'
 >

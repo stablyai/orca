@@ -1,12 +1,11 @@
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { workspaceRootGroupId } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '../../record-transitions/keyed-record-transitions'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 export function findTabAndWorktree(
   tabsByWorktree: Record<string, Tab[]>,
@@ -119,13 +118,22 @@ export function ensureWorktreeGroup(
   if (existing) {
     return { group: existing, created: false }
   }
-  // Switch point: the root group id main and the Loader mint for a workspace with no group.
-  const groupId = ORCA_LAYOUT_OWNER_IS_MAIN ? workspaceRootGroupId(worktreeId) : createBrowserUuid()
+  // The root group id main and the Loader mint for a workspace with no group.
+  const groupId = workspaceRootGroupId(worktreeId)
   return { group: { id: groupId, worktreeId, activeTabId: null, tabOrder: [] }, created: true }
 }
 
 export function updateGroup(groups: TabGroup[], updated: TabGroup): TabGroup[] {
   return groups.map((g) => (g.id === updated.id ? updated : g))
+}
+
+function commitUnifiedTabBuckets(
+  tabsByWorktree: Record<string, Tab[]>,
+  replacements: Iterable<readonly [workspaceId: string, tabs: Tab[]]>
+): { unifiedTabsByWorktree: Record<string, Tab[]> } {
+  return {
+    unifiedTabsByWorktree: replaceTabBuckets(tabsByWorktree, replacements)
+  }
 }
 
 /** Patch one tab; return null if absent so callers can return {} to Zustand. */
@@ -146,9 +154,111 @@ export function patchTab(
   }
   const { worktreeId } = found
   const tabs = tabsByWorktree[worktreeId] ?? []
-  return {
-    unifiedTabsByWorktree: replaceTabBuckets(tabsByWorktree, [
-      [worktreeId, tabs.map((t) => (t.id === tabId ? { ...t, ...patch } : t))]
-    ])
+  return commitUnifiedTabBuckets(tabsByWorktree, [
+    [worktreeId, tabs.map((t) => (t.id === tabId ? { ...t, ...patch } : t))]
+  ])
+}
+
+export type TabLabelUpdate = {
+  tabId: string
+  label: string
+  /** Optional workspace hint to avoid scanning all worktrees. */
+  worktreeId?: string
+}
+
+function applyLabelsToWorkspaceTabs(
+  tabs: Tab[],
+  labelByTabId: ReadonlyMap<string, string>,
+  alreadyCloned: boolean,
+  matchedTabIds: Set<string>
+): Tab[] | null {
+  let nextTabs: Tab[] | null = alreadyCloned ? tabs : null
+  let changed = false
+  for (let i = 0; i < tabs.length; i++) {
+    const tab = tabs[i]
+    const nextLabel = labelByTabId.get(tab.id)
+    if (nextLabel === undefined) {
+      continue
+    }
+    matchedTabIds.add(tab.id)
+    if (tab.label !== nextLabel) {
+      nextTabs ??= tabs.slice()
+      nextTabs[i] = { ...tab, label: nextLabel }
+      changed = true
+    }
   }
+  return changed ? nextTabs : null
+}
+
+/** Patch labels across many tabs in one record update, cloning each touched workspace array once. */
+export function patchTabLabels(
+  tabsByWorktree: Record<string, Tab[]>,
+  updates: readonly TabLabelUpdate[]
+): { unifiedTabsByWorktree: Record<string, Tab[]> } | null {
+  if (updates.length === 0) {
+    return null
+  }
+  // Last update wins per tab, matching sequential setTabLabel calls.
+  const finalByTabId = new Map<string, TabLabelUpdate>()
+  for (const update of updates) {
+    finalByTabId.set(update.tabId, update)
+  }
+  const hintedByWorktree = new Map<string, Map<string, string>>()
+  const unresolved = new Map<string, string>()
+  for (const { tabId, label, worktreeId } of finalByTabId.values()) {
+    if (worktreeId !== undefined && Object.hasOwn(tabsByWorktree, worktreeId)) {
+      let bucket = hintedByWorktree.get(worktreeId)
+      if (!bucket) {
+        bucket = new Map()
+        hintedByWorktree.set(worktreeId, bucket)
+      }
+      bucket.set(tabId, label)
+    } else {
+      unresolved.set(tabId, label)
+    }
+  }
+  const replacements = new Map<string, Tab[]>()
+  for (const [worktreeId, labelByTabId] of hintedByWorktree) {
+    const tabs = tabsByWorktree[worktreeId] ?? []
+    const matchedTabIds = new Set<string>()
+    const nextTabs = applyLabelsToWorkspaceTabs(tabs, labelByTabId, false, matchedTabIds)
+    if (nextTabs) {
+      replacements.set(worktreeId, nextTabs)
+    }
+    if (matchedTabIds.size < labelByTabId.size) {
+      for (const [tabId, label] of labelByTabId) {
+        if (!matchedTabIds.has(tabId)) {
+          unresolved.set(tabId, label)
+        }
+      }
+    }
+  }
+  if (unresolved.size > 0) {
+    for (const [worktreeId, originalTabs] of ownWorkspaceEntries(tabsByWorktree)) {
+      const existingReplacement = replacements.get(worktreeId)
+      const baseTabs = existingReplacement ?? originalTabs
+      const matchedTabIds = new Set<string>()
+      const nextTabs = applyLabelsToWorkspaceTabs(
+        baseTabs,
+        unresolved,
+        existingReplacement !== undefined,
+        matchedTabIds
+      )
+      if (nextTabs) {
+        replacements.set(worktreeId, nextTabs)
+      }
+      if (matchedTabIds.size > 0) {
+        for (const tabId of matchedTabIds) {
+          unresolved.delete(tabId)
+        }
+        if (unresolved.size === 0) {
+          break
+        }
+      }
+    }
+  }
+  if (replacements.size === 0) {
+    return null
+  }
+  return commitUnifiedTabBuckets(tabsByWorktree, replacements)
 }

@@ -3,31 +3,89 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { useAppStore } from '@/store'
-import { ORCA_EDITOR_SAVE_FILE_EVENT } from '@/components/editor/autosave/editor-autosave'
-import type { EditorSaveFileDetail } from '@/components/editor/autosave/editor-autosave'
+import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
+import { ORCA_EDITOR_SAVE_FILE_EVENT } from '@/lib/editor/autosave/editor-autosave'
+import type { EditorSaveFileDetail } from '@/lib/editor/autosave/editor-autosave'
 import {
   clearFileExplorerUndoHistory,
+  commitFileExplorerOp,
+  getFileExplorerHistoryMark,
   redoFileExplorer,
   undoFileExplorer
-} from './fileExplorerUndoRedo'
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
 import { useFileDeletion } from './useFileDeletion'
+import { tryHandleUndoAfterFileOperation } from '../selection/file-explorer-undo-shortcut'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
-vi.mock('@/components/dismiss/confirmation/confirmation-dialog-context', () => ({
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
+vi.mock('@/lib/confirmation/confirmation-dialog-context', () => ({
   useConfirmationDialog: () => async () => true
 }))
 
+let mainLayout: TabsDrawnFromMain | null = null
+
 afterEach(() => {
+  mainLayout?.close()
+  mainLayout = null
   clearFileExplorerUndoHistory()
   useAppStore.setState(useAppStore.getInitialState(), true)
   vi.unstubAllGlobals()
 })
 
-function renderDeletionOnDisk(disk: Map<string, Buffer>): {
+function fileNode(name: string, isSymlink = false): TreeNode {
+  return {
+    name,
+    path: `/repo/${name}`,
+    relativePath: name,
+    isDirectory: false,
+    isSymlink,
+    depth: 0,
+    operationOwner: { kind: 'local' }
+  }
+}
+
+function renderDeletionOnDisk(
+  disk: Map<string, Buffer>,
+  links: ReadonlySet<string> = new Set()
+): {
   closeFile: ReturnType<typeof vi.fn>
   deleteFile: (name: string, isSymlink?: boolean) => Promise<void>
+  deleteSearchRow: (name: string, path?: string) => Promise<void>
+  deleteBatch: (names: string[]) => Promise<void>
+  startDelete: (name: string, isSymlink?: boolean) => void
+  waitForDeleteEnd: () => Promise<void>
+  holdNextRefresh: () => { started: Promise<void>; release: () => void }
 } {
   vi.stubGlobal('api', {
+    ui: {
+      onAppMenuPaste: () => () => {},
+      onWindowShortcutConsumed: () => () => {}
+    },
     fs: {
+      // Reads follow links, but a folder's listing marks them. `C:` names the drive's current
+      // folder, not its root `C:\`, so it lists none of the root's files.
+      readDir: async ({ dirPath }: { dirPath: string }) => {
+        const prefix = /[\\/]$/.test(dirPath) ? dirPath : `${dirPath}/`
+        return [...disk.keys()]
+          .filter((path) => path.startsWith(prefix))
+          .map((path) => ({
+            name: path.slice(prefix.length),
+            isDirectory: false,
+            isSymlink: links.has(path)
+          }))
+      },
       readFile: async ({ filePath }: { filePath: string }) => {
         const bytes = disk.get(filePath)
         if (!bytes) {
@@ -46,32 +104,67 @@ function renderDeletionOnDisk(disk: Map<string, Buffer>): {
   })
   const closeFile = vi.fn()
   const setSelectedPaths = vi.fn()
+  let heldRefresh: { started: () => void; released: Promise<void> } | null = null
+  const holdNextRefresh = (): { started: Promise<void>; release: () => void } => {
+    const started = Promise.withResolvers<void>()
+    const released = Promise.withResolvers<void>()
+    heldRefresh = { started: started.resolve, released: released.promise }
+    return { started: started.promise, release: released.resolve }
+  }
+  const refreshDir = async (): Promise<void> => {
+    const hold = heldRefresh
+    heldRefresh = null
+    if (hold) {
+      hold.started()
+      await hold.released
+    }
+  }
   const { result } = renderHook(() =>
     useFileDeletion({
       activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       openFiles: [],
       closeFile,
-      refreshDir: async () => {},
+      refreshDir,
       setSelectedPaths,
       isWindows: false
     })
   )
-  const deleteFile = async (name: string, isSymlink = false): Promise<void> => {
+  const startDelete = (name: string, isSymlink = false): void => {
     setSelectedPaths.mockClear()
+    result.current.requestDelete(fileNode(name, isSymlink))
+  }
+  const waitForDeleteEnd = (): Promise<void> =>
+    vi.waitFor(() => expect(setSelectedPaths).toHaveBeenLastCalledWith(new Set()))
+  const deleteFile = async (name: string, isSymlink = false): Promise<void> => {
     await act(async () => {
-      result.current.requestDelete({
-        name,
-        path: `/repo/${name}`,
-        relativePath: name,
-        isDirectory: false,
-        isSymlink,
-        depth: 0,
-        operationOwner: { kind: 'local' }
-      })
-      await vi.waitFor(() => expect(setSelectedPaths).toHaveBeenLastCalledWith(new Set()))
+      startDelete(name, isSymlink)
+      await waitForDeleteEnd()
     })
   }
-  return { closeFile, deleteFile }
+  const deleteSearchRow = async (name: string, path = `/repo/${name}`): Promise<void> => {
+    await act(async () => {
+      setSelectedPaths.mockClear()
+      // FileExplorerSearchPane's toTreeNode builds a row from a listed path, with no link flag.
+      result.current.requestDelete({ ...fileNode(name), path, isSymlink: undefined })
+      await waitForDeleteEnd()
+    })
+  }
+  const deleteBatch = async (names: string[]): Promise<void> => {
+    await act(async () => {
+      setSelectedPaths.mockClear()
+      result.current.requestDeleteAll(names.map((name) => fileNode(name)))
+      await waitForDeleteEnd()
+    })
+  }
+  return {
+    closeFile,
+    deleteFile,
+    deleteSearchRow,
+    deleteBatch,
+    startDelete,
+    waitForDeleteEnd,
+    holdNextRefresh
+  }
 }
 
 it('undoes a delete only when the file text can be written back as the same entry', async () => {
@@ -96,12 +189,30 @@ it('undoes a delete only when the file text can be written back as the same entr
   expect(disk.has('/repo/link.md')).toBe(false)
 })
 
+it('undoes a delete from a search row only when its folder lists no link', async () => {
+  const disk = new Map([
+    ['/repo/notes.md', Buffer.from('notes\n')],
+    // A link reads as its target's text.
+    ['/repo/link.md', Buffer.from('# rules\n')]
+  ])
+  const { deleteSearchRow } = renderDeletionOnDisk(disk, new Set(['/repo/link.md']))
+
+  await deleteSearchRow('link.md')
+  await undoFileExplorer()
+  expect(disk.has('/repo/link.md')).toBe(false)
+
+  await deleteSearchRow('notes.md')
+  await undoFileExplorer()
+  expect(disk.get('/repo/notes.md')?.toString()).toBe('notes\n')
+})
+
 it('redoes a delete only while the file and its open tab hold the text Undo restored', async () => {
   const disk = new Map([['/repo/notes.md', Buffer.from('first\n')]])
   const { closeFile, deleteFile } = renderDeletionOnDisk(disk)
   await deleteFile('notes.md')
   await undoFileExplorer()
 
+  mainLayout = await drawTabsFromMain(useAppStore)
   const store = useAppStore.getState()
   store.openFile({
     filePath: '/repo/notes.md',
@@ -110,6 +221,7 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
     language: 'markdown',
     mode: 'edit'
   })
+  await mainLayout.settle()
   const tabId = useAppStore.getState().openFiles[0].id
   await expect(redoFileExplorer()).resolves.toBe(true)
   expect(disk.has('/repo/notes.md')).toBe(false)
@@ -141,4 +253,85 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
   }
   expect(disk.get('/repo/notes.md')?.toString()).toBe('first\ntyped after undo\n')
   expect(closeFile).toHaveBeenCalledTimes(1)
+})
+
+it('keeps Undo off older operations while a delete runs and after it fails', async () => {
+  const disk = new Map([['/repo/notes.md', Buffer.from('notes\n')]])
+  const { startDelete } = renderDeletionOnDisk(disk)
+  const undoOlder = vi.fn(async () => {})
+  commitFileExplorerOp(getFileExplorerHistoryMark(), { undo: undoOlder, redo: async () => {} })
+  const deletePath = vi.spyOn(window.api.fs, 'deletePath')
+  const writeFile = vi.spyOn(window.api.fs, 'writeFile')
+  const pressUndo = (): boolean =>
+    tryHandleUndoAfterFileOperation({
+      event: new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', metaKey: true }),
+      platform: 'darwin',
+      keybindings: undefined
+    })
+  const holdDelete = async (): Promise<PromiseWithResolvers<void>> => {
+    const held = Promise.withResolvers<void>()
+    deletePath.mockClear().mockImplementationOnce(async ({ targetPath }) => {
+      await held.promise
+      disk.delete(targetPath)
+    })
+    startDelete('notes.md')
+    await vi.waitFor(() => expect(deletePath).toHaveBeenCalled())
+    return held
+  }
+
+  await act(async () => {
+    const held = await holdDelete()
+    expect(pressUndo()).toBe(true)
+    held.resolve()
+    await vi.waitFor(() => expect(writeFile).toHaveBeenCalled())
+  })
+  expect(disk.get('/repo/notes.md')?.toString()).toBe('notes\n')
+
+  await act(async () => {
+    const held = await holdDelete()
+    const undo = undoFileExplorer()
+    held.reject(new Error('EACCES'))
+    await expect(undo).resolves.toBe(false)
+  })
+  expect(pressUndo()).toBe(true)
+  expect(undoOlder).not.toHaveBeenCalled()
+})
+
+it('reaches the older delete once the awaited one is undone', async () => {
+  const disk = new Map([
+    ['/repo/a.md', Buffer.from('a\n')],
+    ['/repo/b.md', Buffer.from('b\n')]
+  ])
+  const { startDelete } = renderDeletionOnDisk(disk)
+  const pressUndo = (): boolean =>
+    tryHandleUndoAfterFileOperation({
+      event: new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', metaKey: true }),
+      platform: 'darwin',
+      keybindings: undefined
+    })
+  const deletePath = vi.spyOn(window.api.fs, 'deletePath')
+  const writeFile = vi.spyOn(window.api.fs, 'writeFile')
+  await act(async () => {
+    startDelete('a.md')
+    await vi.waitFor(() => expect(disk.has('/repo/a.md')).toBe(false))
+  })
+  const held = Promise.withResolvers<void>()
+  deletePath.mockClear().mockImplementationOnce(async ({ targetPath }) => {
+    await held.promise
+    disk.delete(targetPath)
+  })
+  await act(async () => {
+    startDelete('b.md')
+    await vi.waitFor(() => expect(deletePath).toHaveBeenCalled())
+    expect(pressUndo()).toBe(true)
+    expect(pressUndo()).toBe(true)
+    held.resolve()
+    await vi.waitFor(() => expect(writeFile).toHaveBeenCalled())
+  })
+  expect([...disk.keys()]).toEqual(['/repo/b.md'])
+  await act(async () => {
+    expect(pressUndo()).toBe(true)
+    await vi.waitFor(() => expect(writeFile).toHaveBeenCalledTimes(2))
+  })
+  expect([...disk.keys()].sort()).toEqual(['/repo/a.md', '/repo/b.md'])
 })

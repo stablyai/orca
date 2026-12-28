@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import { BotItemBody } from './BotItemView'
 
 const workingSince = Date.now() - 20 * 60_000
@@ -51,6 +51,7 @@ export const workingNoComments = defineFixture({
           item,
           events,
           eventsRead: true,
+          refreshed: true,
           hasEarlier: false,
           failed: false,
           deleted: false,
@@ -74,6 +75,7 @@ export const emptyTimeline = defineFixture({
           item: { ...item, links: [] },
           events: [],
           eventsRead: true,
+          refreshed: true,
           hasEarlier: false,
           failed: false,
           deleted: false,

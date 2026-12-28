@@ -3,6 +3,10 @@ import { elementScroll, useVirtualizer, type VirtualizerOptions } from '@tanstac
 import { VIRTUALIZED_LIST_OVERSCAN } from '@/components/ui/virtualized-list'
 import type { NativeChatToolRunScroll } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import type { NativeChatToolRunRow } from './native-chat-tool-run-rows'
+import {
+  measureExactRowElementHeight,
+  useBoundedVirtualizerRowMeasure
+} from '../../viewport/virtualization/use-native-chat-row-measure'
 
 /** A tool line's `min-h-6.5`; measured rows replace it. */
 const ROW_ESTIMATE_PX = 26
@@ -67,6 +71,7 @@ export function useNativeChatToolRunWindow({
       : { scrollToFn: elementScroll }),
     initialMeasurementsCache: initialMeasurementsCache ?? [],
     estimateSize,
+    measureElement: measureExactRowElementHeight,
     enabled,
     getItemKey,
     overscan: VIRTUALIZED_LIST_OVERSCAN,
@@ -137,9 +142,10 @@ export function useNativeChatToolRunWindow({
           end: measurements[index]?.end ?? (index + 1) * estimateSize(index)
         }))
   }
+  const measureRow = useBoundedVirtualizerRowMeasure(virtualizer)
   return {
     virtualizer,
-    measureRow: virtualizer.measureElement,
+    measureRow,
     totalSize,
     drawn,
     drawsEveryRow: drawsAll

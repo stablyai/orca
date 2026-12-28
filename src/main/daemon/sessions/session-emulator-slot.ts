@@ -157,13 +157,17 @@ export class SessionEmulatorSlot {
     this.handleIdleExpiry(false)
   }
 
-  write(data: string): Promise<void> {
+  private activateEmulator(): HeadlessEmulator | null {
     if (this.isInactive()) {
-      return Promise.resolve()
+      return null
     }
     const emulator = this.ensureResident()
     this.noteActivity()
-    return emulator.write(data)
+    return emulator
+  }
+
+  writeFireAndForget = (data: string): void => {
+    this.activateEmulator()?.writeFireAndForget(data)
   }
 
   resize(cols: number, rows: number): void {
@@ -188,12 +192,7 @@ export class SessionEmulatorSlot {
   }
 
   isCursorOnEmptyPromptLine(): boolean {
-    if (this.isInactive()) {
-      return false
-    }
-    const emulator = this.ensureResident()
-    this.noteActivity()
-    return emulator.isCursorOnEmptyPromptLine()
+    return this.activateEmulator()?.isCursorOnEmptyPromptLine() ?? false
   }
 
   getCwd(): string | null {
@@ -234,7 +233,7 @@ export class SessionEmulatorSlot {
     }
     const emulator = this.ensureResident()
     this.noteActivity()
-    return emulator.getSnapshot(opts)
+    return emulator.hasWriteGap ? null : emulator.getSnapshot(opts)
   }
 
   getVisibleProjection(): BaseVisibleProjectionSnapshot | null {
@@ -250,7 +249,7 @@ export class SessionEmulatorSlot {
     }
     const emulator = this.ensureResident()
     this.noteActivity()
-    return projectResidentVisibleProjection(emulator)
+    return emulator.hasWriteGap ? null : projectResidentVisibleProjection(emulator)
   }
 
   markDisposed(): void {

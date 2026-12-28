@@ -109,7 +109,7 @@ export type AutomationHostCatalogInput = {
   referencedStableKeys?: Iterable<string>
 }
 
-/** Positive-evidence gates for absence. Missing data is never removal (invariant 4). */
+/** Positive-evidence gates for absence. Missing data is never removal. */
 export type AutomationCatalogHydrationEvidence = {
   runtimeCatalogSettled: boolean
   desktopSshHydrated: boolean

@@ -1,6 +1,6 @@
 /// <reference types="chrome" />
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
   BrowserExtensionApiError,
@@ -10,7 +10,10 @@ import {
 } from '../api-runtime/browser-extension-namespace-registry'
 import { hasBrowserExtensionHostPermission } from '../permissions/browser-extension-permission-grants'
 import { listBrowserExtensionTabs } from '../tabs-and-windows/browser-extension-tab-model'
-import { browserExtensionHostPatternsInSession } from '../permissions/browser-extension-session-permissions'
+import {
+  browserExtensionHostPatternsForRequest,
+  browserExtensionHostPatternsInSession
+} from '../permissions/browser-extension-session-permissions'
 
 /** Each extension session has one cookie store; Chrome names the regular store "0". */
 const STORE_ID = '0'
@@ -117,9 +120,9 @@ export function observeBrowserExtensionCookieChanges(session: Electron.Session):
   observedSessions.add(session)
   session.cookies.on('changed', (_event, cookie, cause, removed) => {
     const url = cookieUrl(cookie)
-    emitBrowserExtensionEvent({ session }, 'cookies', 'onChanged', (extension) =>
+    emitBrowserExtensionEvent({ session, perRequest: true }, 'cookies', 'onChanged', (extension) =>
       hasBrowserExtensionHostPermission(
-        browserExtensionHostPatternsInSession(extension, session),
+        browserExtensionHostPatternsForRequest(extension, session),
         url
       )
         ? [{ removed, cookie: toChromeCookie(cookie), cause: CAUSES[cause] ?? 'explicit' }]

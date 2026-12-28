@@ -4,6 +4,8 @@ import {
   Text,
   View,
   VirtualizedList,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type ViewStyle,
   type VirtualizedListInstance
 } from 'react-native'
@@ -28,6 +30,11 @@ import {
   scrollOffsetForPreviewLine
 } from './mobile-file-preview-line-column'
 import {
+  createPreviewHighlightScheduler,
+  visibleHighlightBlockRange,
+  type PreviewHighlightScheduler
+} from './mobile-file-preview-highlight-blocks'
+import {
   createMobileFilePreviewDocument,
   type MobileFilePreviewDocument
 } from './mobile-file-preview-syntax'
@@ -44,32 +51,39 @@ const noop = () => {}
 const getPreviewLineCount = (document: MobileFilePreviewDocument): number => document.lineCount
 const getPreviewLine = (document: MobileFilePreviewDocument, index: number): PreviewLine =>
   document.getLine(index)
+const keyExtractor = (line: PreviewLine): string => String(line.newLineNumber)
 // codeListContent's top padding: room above line 1, so it doesn't sit against the bar.
 const LIST_TOP = spacing.sm
+const FALLBACK_VIEWPORT_HEIGHT = MOBILE_FILE_PREVIEW_LINE_HEIGHT * 40
 
 /** Source on the diff screen's renderer: a pinned line-number gutter, lines that scroll sideways, the target line tinted. */
 export function MobileFilePreviewSourceText({
   relativePath,
   content,
+  language,
   truncated,
   byteLength,
-  initialLine
+  initialLine,
+  accessibilityLabel
 }: {
   relativePath: string
   content: string
+  language?: string
   truncated?: boolean
   byteLength?: number
   initialLine?: number
+  accessibilityLabel?: string
 }) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const insets = useSafeAreaInsets()
   const document = useMemo(
-    () => createMobileFilePreviewDocument(relativePath, content),
-    [content, relativePath]
+    () => createMobileFilePreviewDocument(relativePath, content, language),
+    [content, language, relativePath]
   )
   const [charWidth, setCharWidth] = useState(0)
   const [measuredLineHeight, setMeasuredLineHeight] = useState(0)
   const [viewport, setViewport] = useState({ width: 0, height: 0 })
+  const [highlightRevision, setHighlightRevision] = useState(0)
   const effectiveLineHeight =
     measuredLineHeight > 0 ? measuredLineHeight : MOBILE_FILE_PREVIEW_LINE_HEIGHT
   const [expanded, setExpanded] = useState<{
@@ -140,6 +154,74 @@ export function MobileFilePreviewSourceText({
   const listRef = useRef<VirtualizedListInstance>(null)
   const revealedRef = useRef<string | null>(null)
   const revealKey = initialLine ? `${relativePath}:${initialLine}` : null
+  const schedulerRef = useRef<PreviewHighlightScheduler | null>(null)
+  const scrollOffsetRef = useRef(0)
+  const lastPathRef = useRef(relativePath)
+  const layoutRef = useRef({ height: 0, lineHeight: MOBILE_FILE_PREVIEW_LINE_HEIGHT })
+
+  const resolveOffset = useCallback(
+    (viewportHeight: number, lineHeight: number) => {
+      if (!revealKey || revealedRef.current === revealKey) {
+        return scrollOffsetRef.current
+      }
+      const height = viewportHeight > 0 ? viewportHeight : FALLBACK_VIEWPORT_HEIGHT
+      if (target) {
+        return scrollOffsetForPreviewLine(target, {
+          topInset: LIST_TOP,
+          viewportHeight: height,
+          lineHeight
+        })
+      }
+      return Math.max(0, LIST_TOP + document.lineCount * lineHeight + bottomPadding - height)
+    },
+    [bottomPadding, document.lineCount, revealKey, target]
+  )
+
+  const syncVisibleRange = useCallback(
+    (offset: number, viewportHeight: number, lineHeight: number) => {
+      schedulerRef.current?.setVisibleRange(
+        visibleHighlightBlockRange(document, offset, viewportHeight, LIST_TOP, lineHeight)
+      )
+    },
+    [document]
+  )
+
+  useEffect(() => {
+    layoutRef.current = { height: viewport.height, lineHeight: effectiveLineHeight }
+    syncVisibleRange(
+      resolveOffset(viewport.height, effectiveLineHeight),
+      viewport.height,
+      effectiveLineHeight
+    )
+  }, [effectiveLineHeight, resolveOffset, syncVisibleRange, viewport.height])
+
+  // Paint plain text on frame 1, then highlight visible blocks + overscan asynchronously.
+  useEffect(() => {
+    if (lastPathRef.current !== relativePath) {
+      lastPathRef.current = relativePath
+      scrollOffsetRef.current = 0
+      revealedRef.current = null
+    }
+    if (!document.highlightable) {
+      schedulerRef.current = null
+      return undefined
+    }
+    const scheduler = createPreviewHighlightScheduler(document, () =>
+      setHighlightRevision((revision) => revision + 1)
+    )
+    schedulerRef.current = scheduler
+    const { height, lineHeight } = layoutRef.current
+    const initialOffset = resolveOffset(height, lineHeight)
+    scrollOffsetRef.current = initialOffset
+    syncVisibleRange(initialOffset, height, lineHeight)
+    return () => {
+      scheduler.dispose()
+      if (schedulerRef.current === scheduler) {
+        schedulerRef.current = null
+      }
+    }
+  }, [document, relativePath, resolveOffset, syncVisibleRange])
+
   useEffect(() => {
     if (
       !revealKey ||
@@ -149,19 +231,36 @@ export function MobileFilePreviewSourceText({
     ) {
       return
     }
+    const offset = resolveOffset(viewport.height, measuredLineHeight)
     revealedRef.current = revealKey
-    const listEnd = LIST_TOP + document.lineCount * measuredLineHeight + bottomPadding
-    listRef.current?.scrollToOffset({
-      offset: target
-        ? scrollOffsetForPreviewLine(target, {
-            topInset: LIST_TOP,
-            viewportHeight: viewport.height,
-            lineHeight: measuredLineHeight
-          })
-        : Math.max(0, listEnd - viewport.height),
-      animated: false
-    })
-  }, [bottomPadding, document.lineCount, measuredLineHeight, revealKey, target, viewport.height])
+    scrollOffsetRef.current = offset
+    syncVisibleRange(offset, viewport.height, measuredLineHeight)
+    listRef.current?.scrollToOffset({ offset, animated: false })
+  }, [measuredLineHeight, resolveOffset, revealKey, syncVisibleRange, viewport.height])
+
+  const getItemLayout = useCallback(
+    (_data: unknown, index: number) => ({
+      length: effectiveLineHeight,
+      offset: LIST_TOP + index * effectiveLineHeight,
+      index
+    }),
+    [effectiveLineHeight]
+  )
+
+  const listExtraData = useMemo(
+    () => ({ highlightRevision, expandedLimits, numberWidth, rowFrame, target }),
+    [expandedLimits, highlightRevision, numberWidth, rowFrame, target]
+  )
+
+  const handleScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const offset = event.nativeEvent.contentOffset.y
+      const height = event.nativeEvent.layoutMeasurement.height || layoutRef.current.height
+      scrollOffsetRef.current = offset
+      syncVisibleRange(offset, height, layoutRef.current.lineHeight)
+    },
+    [syncVisibleRange]
+  )
 
   return (
     <View style={[styles.scroll, { paddingBottom: insets.bottom }]}>
@@ -190,21 +289,24 @@ export function MobileFilePreviewSourceText({
       <VirtualizedList
         ref={listRef}
         data={document}
+        extraData={listExtraData}
         getItemCount={getPreviewLineCount}
         getItem={getPreviewLine}
+        initialNumToRender={32}
+        maxToRenderPerBatch={32}
         windowSize={7}
         removeClippedSubviews={Platform.OS === 'android'}
+        onScroll={handleScroll}
+        accessibilityLabel={accessibilityLabel}
         style={styles.scroll}
         contentContainerStyle={[styles.codeListContent, { paddingBottom: bottomPadding }]}
-        keyExtractor={(line: PreviewLine) => String(line.newLineNumber)}
-        getItemLayout={(_data, index) => ({
-          length: effectiveLineHeight,
-          offset: LIST_TOP + index * effectiveLineHeight,
-          index
-        })}
+        keyExtractor={keyExtractor}
+        getItemLayout={getItemLayout}
         onLayout={(event) => {
           const { width, height } = event.nativeEvent.layout
-          setViewport({ width, height })
+          setViewport((current) =>
+            current.width === width && current.height === height ? current : { width, height }
+          )
         }}
         renderItem={renderLine}
       />

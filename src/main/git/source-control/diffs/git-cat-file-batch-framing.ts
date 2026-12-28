@@ -117,17 +117,18 @@ export class GitCatFileBatchParser {
     const slice = this.buffer.subarray(0, neededWithTrail)
     this.buffer = this.buffer.subarray(neededWithTrail)
     this.state.bodyChunks.push(slice)
-    const full =
-      this.state.bodyChunks.length === 1
-        ? this.state.bodyChunks[0]
-        : Buffer.concat(this.state.bodyChunks)
+    const singleChunk = this.state.bodyChunks.length === 1
+    const full = singleChunk
+      ? this.state.bodyChunks[0]
+      : Buffer.concat(this.state.bodyChunks, this.state.expectedBytes + 1)
     if (full[this.state.expectedBytes] !== 0x0a) {
       return { kind: 'desync' }
     }
     const payload = full.subarray(0, this.state.expectedBytes)
+    // Only a single chunk can still alias stdout.
     const outcome: BatchBlobOutcome =
       this.state.objectType === 'blob'
-        ? { kind: 'blob', buffer: Buffer.from(payload) }
+        ? { kind: 'blob', buffer: singleChunk ? Buffer.from(payload) : payload }
         : { kind: 'fallback' }
     this.state = { mode: 'header' }
     return { kind: 'resolved', outcome }

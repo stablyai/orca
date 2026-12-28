@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { getEffectiveKeybindingsForAction } from '../../../../shared/keybindings/effective'
@@ -17,7 +17,10 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { Bot } from '../../../../shared/bot-types'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { resolveActiveWorkspaceDeleteIntent } from './active-workspace-delete-target'
-import { createAppCommandHandlers, type AppShortcutState } from './app-command-handlers'
+import {
+  createAppCommandHandlers,
+  type AppShortcutState
+} from '@/app-shell/app-commands/app-command-handlers'
 
 const initial = useAppStore.getState()
 
@@ -157,14 +160,14 @@ describe('workspace.deleteActive', () => {
     ).toBe(true)
   })
 
-  it('opens the standard delete modal for the active feature worktree', () => {
+  it('opens the standard delete modal for the active feature worktree', async () => {
     useAppStore.setState({
       activeWorktreeId: FEATURE_WT.id,
       activeWorkspaceKey: worktreeWorkspaceKey(FEATURE_WT.id)
     })
 
     expect(makeHandlers().get('workspace.deleteActive')?.()).toBe(true)
-    expect(useAppStore.getState().activeModal).toBe('delete-worktree')
+    await vi.waitFor(() => expect(useAppStore.getState().activeModal).toBe('delete-worktree'))
     expect(useAppStore.getState().modalData).toMatchObject({ worktreeId: FEATURE_WT.id })
   })
 

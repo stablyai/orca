@@ -70,7 +70,9 @@ export async function writeBotHomeFile(
     botHomePath(home, relativePath),
     content,
     undefined,
-    diskPrecondition
+    diskPrecondition,
+    undefined,
+    { recoverLostReply: true }
   )
   if (result.ok) {
     saveListeners.forEach((listener) => listener({ home, relativePath, content }))

@@ -1,10 +1,16 @@
-import { shallow } from 'zustand/shallow'
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
+import { shallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useCallback, useRef, useState } from 'react'
+import { Fragment, useCallback, useRef, useState } from 'react'
 import { FilePlus, Globe, Smartphone, TerminalSquare, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAppStore } from '../../../store/index'
-import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import {
+  useOptionalShortcutLabel,
+  useShortcutKeyComboDetails
+} from '@/lib/keyboard/useShortcutLabel'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -21,6 +27,7 @@ import {
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useMeasuredWidth } from '@/components/right-sidebar/layout/right-sidebar-measured-width'
 import { Button } from '@/components/ui/button'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   Command,
@@ -41,13 +48,16 @@ export function SplitPaneLanding({
   worktreeId,
   groupId,
   autoFocus,
-  onClosePane
+  onClosePane,
+  header
 }: {
   worktreeId: string
   groupId: string
   autoFocus: boolean
   /** Absent when this is the workspace's only pane. */
   onClosePane: (() => void) | undefined
+  /** Context shown above the card, e.g. that this workspace's tabs are in other windows. */
+  header?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const listRef = useRef<HTMLDivElement>(null)
@@ -66,7 +76,7 @@ export function SplitPaneLanding({
       []
     )
   )
-  const worktreePath = useFileListWorktree(worktreeId)?.path ?? null
+  const worktreePath = workspaceFileRoot(useFileListWorktree(worktreeId))
   // Why: paired web clients without host streaming hide these, as the tab bar's + menu does.
   const [browserEnabled, emulatorEnabled] = useAppStoreWithHostStatuses((state, statuses) => {
     const policy = getWorkspaceClientCreationActionPolicy(state, worktreeId, statuses)
@@ -80,6 +90,12 @@ export function SplitPaneLanding({
   const browserShortcut = useOptionalShortcutLabel('tab.newBrowser')
   const markdownShortcut = useOptionalShortcutLabel('tab.newMarkdown')
   const emulatorShortcut = useOptionalShortcutLabel('tab.newSimulator')
+  const tabCloseShortcutCombos = useShortcutKeyComboDetails('tab.close')
+  // Why: the tab-close binding closes only a marked split landing (isSplitLandingGroup), not an all-tabs-elsewhere pane.
+  const closesWithTabShortcut =
+    useAppStoreEntry('splitLandingGroupIds', groupId) === worktreeId &&
+    worktreeId !== FLOATING_TERMINAL_WORKTREE_ID
+  const closePaneShortcutCombos = closesWithTabShortcut ? tabCloseShortcutCombos : []
 
   const openTerminal = (): void => {
     void openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId).catch(
@@ -221,10 +237,11 @@ export function SplitPaneLanding({
         <div
           className={
             onClosePane
-              ? 'flex min-h-full w-full flex-col items-center justify-center px-4 pt-4 pb-10'
-              : 'flex min-h-full w-full flex-col items-center justify-center px-4 py-10'
+              ? 'flex min-h-full w-full flex-col items-center justify-center gap-6 px-4 pt-4 pb-10'
+              : 'flex min-h-full w-full flex-col items-center justify-center gap-6 px-4 py-10'
           }
         >
+          {header}
           <div ref={measureCard} className="split-pane-landing @container w-full max-w-[380px]">
             <Command
               density="card"
@@ -249,6 +266,7 @@ export function SplitPaneLanding({
               />
               <CommandList
                 ref={listRef}
+                data-focus-behavior="page"
                 onPointerMoveCapture={() => {
                   selectionDuringGestureRef.current = selected
                 }}
@@ -338,7 +356,19 @@ export function SplitPaneLanding({
               </Button>
             </TooltipTrigger>
             <TooltipContent side="bottom" align="end" sideOffset={4}>
-              {closePaneLabel}
+              <span className="inline-flex items-center gap-1.5">
+                <span>{closePaneLabel}</span>
+                {closePaneShortcutCombos.map((shortcut, index) => (
+                  <Fragment key={JSON.stringify([shortcut.keys, shortcut.doubleTap])}>
+                    {index > 0 ? <span>{', '}</span> : null}
+                    <ShortcutKeyCombo
+                      keys={shortcut.keys}
+                      doubleTap={shortcut.doubleTap}
+                      size="compact"
+                    />
+                  </Fragment>
+                ))}
+              </span>
             </TooltipContent>
           </Tooltip>
         </div>

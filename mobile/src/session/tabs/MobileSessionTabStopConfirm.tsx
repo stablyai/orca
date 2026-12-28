@@ -4,37 +4,13 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { MobileSessionTabSummary } from './mobile-session-tab-rows'
 import { finishedMobileSessionTabs } from './mobile-session-tabs-sheet-sections'
-import type { AgentDotState } from '../../worktree/agent-lineage/agent-row-display'
+import type { MobileSessionTabStop } from './mobile-session-tab-stop'
 
-/** A close that asks first: one that would stop an agent mid-turn or mid-question, or a batch of finished tabs. */
-export type MobileSessionTabStop = {
-  tabs: readonly MobileSessionTab[]
-  title: string
-  kind: 'working' | 'waiting' | 'finished'
-}
-
-/** Whether closing an agent in this state stops it mid-turn or mid-question; failed or finished agents just close. */
-export function mobileSessionTabStopKind(
-  state: AgentDotState | undefined
-): 'working' | 'waiting' | null {
-  switch (state) {
-    case 'working':
-    case 'monitoring':
-      return 'working'
-    case 'waiting':
-    case 'blocked':
-    case 'permission':
-      return 'waiting'
-    case 'done':
-    case 'failed':
-    case 'idle':
-    case 'interrupted':
-    case 'unconfirmed':
-    case 'unverifiable':
-    case undefined:
-      return null
-  }
-}
+export {
+  mobileSessionTabStopPrompt,
+  useMobileSessionKeepRunningOnClose,
+  type MobileSessionTabStop
+} from './mobile-session-tab-stop'
 
 /** The confirm for a close that asks first; `ask` opens it, confirming closes every tab named. */
 export function useMobileSessionTabStopConfirm(

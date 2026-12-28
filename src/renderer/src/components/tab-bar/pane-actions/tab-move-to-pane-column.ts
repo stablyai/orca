@@ -2,10 +2,9 @@ import { useAppStore } from '../../../store/index'
 import type { TabSplitDirection } from '../../../store/slices/tabs/tabs-slice-contract'
 import { mirrorWebRuntimeTabMove } from '../../../runtime/web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
 import {
-  isDesktopCreatedTabInFrameDrawnServerWorkspace,
+  isTabUnplacedByServerFrames,
   serverTabCount
 } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   dropTabThroughLayoutOwner,
   type TabDropCompletion
@@ -38,7 +37,7 @@ function canMoveTabToNewPaneColumnFromState(
     }
     // A group needs two server-owned tabs to split; desktop-only tabs cannot populate the server’s new group.
     return (
-      !isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, unifiedTabId) &&
+      !isTabUnplacedByServerFrames(worktreeId, unifiedTabId) &&
       serverTabCount(worktreeId, group.tabOrder) > 1
     )
   }
@@ -72,7 +71,6 @@ export function moveTabToNewPaneColumn(args: {
     return false
   }
   if (
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
     dropTabThroughLayoutOwner(
       worktreeId,
       {
@@ -112,7 +110,6 @@ export function moveTabToGroup(
   const { worktreeId, unifiedTabId, groupId, index } = args
   const at = index === undefined ? {} : { index }
   if (
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
     dropTabThroughLayoutOwner(
       worktreeId,
       { kind: 'move', tabId: unifiedTabId, groupId, ...at },

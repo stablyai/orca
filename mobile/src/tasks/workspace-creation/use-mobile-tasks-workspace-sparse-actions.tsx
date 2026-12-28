@@ -1,5 +1,6 @@
+import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
-import type { WorkspaceCreateProjectionModel as WorkspaceSourceEffectsModel } from '../project-board/use-mobile-tasks-workspace-create-projection'
+import type { WorkspaceCreationForm } from './use-workspace-creation'
 import type { SparsePreset } from '../../../../src/shared/worktree/create-types'
 import { useCallback, useEffect } from 'react'
 import { sortSparsePresetsByName } from '../mobile-tasks-project-workspace-types'
@@ -8,7 +9,7 @@ import {
   sshRepoStateRead
 } from '../../new-workspace/creation/mobile-workspace-source-operations'
 
-export function useMobileTasksWorkspaceSparseActions(model: WorkspaceSourceEffectsModel) {
+export function useMobileTasksWorkspaceSparseActions(model: WorkspaceCreationForm) {
   const {
     canSaveWorkspaceSparseDraft,
     client,
@@ -92,7 +93,12 @@ export function useMobileTasksWorkspaceSparseActions(model: WorkspaceSourceEffec
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the preset's `id`, `name` and `directories` — everything the drawer sorts, lowercases or joins — and types the rest; `repoId`, `createdAt` and `updatedAt` are declared non-optional by SparsePreset but absent from the recorded preset, so defaulting them here would put numbers in the drawer's state the host never sent.
       const saved = repoSparsePresetSaveRun.interpret(reply) as SparsePreset | undefined
       if (!saved) {
-        throw new Error('Failed to save sparse preset.')
+        throw new Error(
+          translate(
+            'tasks.workspaceCreationErrors.saveSparsePresetFailed',
+            'Failed to save sparse preset.'
+          )
+        )
       }
       setWorkspaceSparsePresets((current) => {
         const withoutSaved = current.filter((preset) => preset.id !== saved.id)
@@ -106,7 +112,12 @@ export function useMobileTasksWorkspaceSparseActions(model: WorkspaceSourceEffec
     } catch (err) {
       triggerError()
       setWorkspaceSparsePresetsError(
-        err instanceof Error ? err.message : 'Failed to save sparse preset.'
+        err instanceof Error
+          ? err.message
+          : translate(
+              'tasks.workspaceCreationErrors.saveSparsePresetFailed',
+              'Failed to save sparse preset.'
+            )
       )
     } finally {
       setWorkspaceSparseSaving(false)
@@ -151,7 +162,13 @@ export function useMobileTasksWorkspaceSparseActions(model: WorkspaceSourceEffec
           setWorkspaceSshState({
             targetId: workspaceCreateTargetConnectionId,
             status: 'error',
-            error: err instanceof Error ? err.message : 'Failed to read SSH connection state.',
+            error:
+              err instanceof Error
+                ? err.message
+                : translate(
+                    'newWorkspace.errors.sshStateReadFailed',
+                    'Failed to read SSH connection state.'
+                  ),
             reconnectAttempt: 0
           })
         }
@@ -162,11 +179,8 @@ export function useMobileTasksWorkspaceSparseActions(model: WorkspaceSourceEffec
     }
   }, [client, tasksSupported, workspaceCreateDraft, workspaceCreateTargetConnectionId])
   return {
-    ...model,
     startNewWorkspaceSparsePreset,
     startEditWorkspaceSparsePreset,
     saveWorkspaceSparsePreset
   }
 }
-
-export type WorkspaceSparseActionsModel = ReturnType<typeof useMobileTasksWorkspaceSparseActions>

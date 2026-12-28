@@ -53,3 +53,7 @@ export { default as Wifi01Icon } from '@hugeicons/core-free-icons/Wifi01Icon'
 export { default as WifiOff01Icon } from '@hugeicons/core-free-icons/WifiOff01Icon'
 export { default as Sun03Icon } from '@hugeicons/core-free-icons/Sun03Icon'
 export { default as Moon02Icon } from '@hugeicons/core-free-icons/Moon02Icon'
+// ArrowUp02Icon is Send on the composer (Paper's IconButton board), not one of the 52.
+export { default as ArrowUp02Icon } from '@hugeicons/core-free-icons/ArrowUp02Icon'
+// ArrowDown01Icon is the pop-up button's chevron (Paper's Menu board), not one of the 52.
+export { default as ArrowDown01Icon } from '@hugeicons/core-free-icons/ArrowDown01Icon'

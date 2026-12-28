@@ -29,7 +29,7 @@ import { normalizeOsc52ClipboardDefaultOn } from '../../../../../shared/terminal
 import { normalizeTerminalCursorStyleDefault } from '../../../../../shared/terminal/appearance/terminal-cursor-style-settings'
 import { normalizeDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { normalizeUiLanguage } from '../../../../../shared/i18n/ui-language'
-import { migratePortugueseUiLanguageOnLoad } from '../../../../../shared/i18n/portuguese-ui-language-migration'
+import { migratePortugueseUiLanguageOnLoad } from '#shared/settings/portuguese-ui-language-migration'
 import { normalizeNewTabMenuLayout } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 
 /** A browser-saved settings blob with each load-time migration applied. */
@@ -82,7 +82,13 @@ export function stripBrowserLocalRuntimeSettings(
     'terminalThemeDark',
     'terminalThemeLight',
     'terminalUseSeparateLightTheme',
+    'terminalScrollbackRows',
+    'terminalWordSeparator',
+    'terminalCopyTrimsGutter',
     'defaultWorktreeHostId',
+    'terminalRemotePredictiveEcho',
+    'terminalRemotePredictiveEchoStyle',
+    'hostSettingOverrides',
     // What the host accepts from a desktop; a browser never writes those, so it keeps no copy.
     'hostSettingWrites'
   ]) {
@@ -224,4 +230,59 @@ export function runtimeChatPermissionSetting(
   return isAgentChatPermissionMode(settings.nativeChatPermissionMode)
     ? { nativeChatPermissionMode: settings.nativeChatPermissionMode }
     : {}
+}
+
+export function isStoredSettingsObject(raw: string | null): boolean {
+  if (!raw) {
+    return false
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+  } catch {
+    return false
+  }
+}
+
+/** Workspace root and nesting settings owned by the paired serving host. */
+export function runtimeWorkspaceDirectorySettings(
+  settings: Partial<GlobalSettings>
+): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
+  return {
+    ...(typeof settings.workspaceDir === 'string' ? { workspaceDir: settings.workspaceDir } : {}),
+    ...(typeof settings.nestWorkspaces === 'boolean'
+      ? { nestWorkspaces: settings.nestWorkspaces }
+      : {})
+  }
+}
+
+export function runtimeWorkspaceDirectorySettingUpdates(
+  updates: Partial<GlobalSettings>
+): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
+  return {
+    ...(typeof updates.workspaceDir === 'string' ? { workspaceDir: updates.workspaceDir } : {}),
+    ...(typeof updates.nestWorkspaces === 'boolean'
+      ? { nestWorkspaces: updates.nestWorkspaces }
+      : {})
+  }
+}
+
+export function isSameRuntimeEnvironment(
+  current: { id: string; pairingRevision?: number; createdAt: number } | null,
+  requested: { id: string; pairingRevision?: number; createdAt: number }
+): boolean {
+  return (
+    current?.id === requested.id &&
+    (current.pairingRevision ?? current.createdAt) ===
+      (requested.pairingRevision ?? requested.createdAt)
+  )
+}
+
+export function stripStaleEnvironmentRuntimeSettings(settings: Partial<GlobalSettings>): void {
+  delete settings.worktreeCardDetailsRow
+  delete settings.experimentalWorktreeCardV2
+  delete settings.worktreeCardStyleInSettings
+  delete settings.experimentalNewWorktreeCardStyle
+  delete settings.workspaceDir
+  delete settings.nestWorkspaces
 }

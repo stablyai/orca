@@ -1,12 +1,6 @@
 export { unroutedProviderRelayRunLiveness } from './provider-relay-unrouted-run-liveness'
-import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import {
-  relayedPlacementRootExited,
-  type AgentSessionRunDaemon,
-  type AgentSessionRunPlacement
-} from '../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionDeathEvidence } from '../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { providerRelayChannel, providerRelayChannelBound } from './provider-relay-channel'
@@ -19,27 +13,29 @@ import {
   keptProviderRelayOutstanding,
   lookupProviderRelayInstance,
   beginProviderRelayRunAsk,
+  listProviderRelayInstance,
   noteProviderRelayRunVerdict,
   providerRelayRunAskAwaitsProof,
   providerRelayRunAskCurrent,
+  providerRelayRunAskProvenGone,
   placeKeptProviderRelay,
   providerRelayMayKeep,
-  providerRelayAgentReattachable
+  providerRelayAgentReattachable,
+  type ProviderRelayRunGoneProof,
+  type ProviderRelayRunUnknownRequirement
 } from './provider-relay-launch-inventory'
 import {
   providerRelayAttachedByOther,
   sharedProviderRelayPartEnded
 } from './provider-relay-shared-agents'
 import { providerRelayRoute } from './provider-relay-route'
-import { watchProviderRelayClient } from './provider-relay-instance-signals'
-import { agentProvenGone, provenGone } from './provider-relay-exit-probes'
+import { providerRelayInstanceClient } from './provider-relay-instance-signals'
+import { processesProvenGone } from './provider-relay-exit-probes'
 import { settleEndedProviderRelayTree } from './provider-relay-ended-tree-proof'
 import { currentPlacement } from './provider-relay-placed-records'
 import { noteKeptProviderRelayUnderNewerOrca } from './provider-relay-kept-rebind'
-import {
-  isNewerDaemonRelayClient,
-  newerDaemonRelayClientInstance
-} from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
+import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
+import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { providerRelayRequirementsMet } from '../daemon/protocol/daemon-provider-relay-protocol'
 
 /** `kept`: its daemon start holds it. `gone`: proven ended. `unknown`: its daemon can't say yet. */
@@ -62,11 +58,16 @@ export type ProviderRelayRunRecord = {
 }
 
 const DEFAULT_WAIT_MS = 3_000
-const CONNECT_WAIT_MS = 1_000
 
 export type ProviderRelayRunGateOptions = {
   /** Require daemon/app subtree-close proof before treating an exited relay as gone (e.g. chat delete). */
   requireTreeCloseProof?: boolean
+}
+
+type DecideOutcome = {
+  verdict: ProviderRelayRunLiveness
+  goneProof?: ProviderRelayRunGoneProof
+  unknownReq?: ProviderRelayRunUnknownRequirement
 }
 
 /**
@@ -75,6 +76,8 @@ export type ProviderRelayRunGateOptions = {
  * can't be reached, by its daemon and agent processes both proven gone. `fresh` asks the daemon
  * again (sends, failed attaches, retries after `unknown`). An `observe` read leaves the chat's
  * recovery state to its own asks while accounting for the relay owner in lifecycle checks.
+ * `batch` asks again as `fresh` does, through one full listing that every concurrent ask of the
+ * same daemon start joins.
  */
 export async function providerRelayRunLiveness(
   record: ProviderRelayRunRecord,
@@ -82,33 +85,37 @@ export async function providerRelayRunLiveness(
     waitMs?: number
     fresh?: boolean
     observe?: boolean
+    batch?: boolean
     requireTreeCloseProof?: boolean
   } = {}
 ): Promise<ProviderRelayRunLiveness> {
   const waitMs = options.waitMs ?? DEFAULT_WAIT_MS
-  const fresh = options.fresh === true
+  const fresh = options.batch ? 'batch' : options.fresh === true
   const requireTreeCloseProof = options.requireTreeCloseProof === true
   if (options.observe === true) {
-    return decide(record, waitMs, fresh, null, requireTreeCloseProof)
+    return (await decide(record, waitMs, fresh, null, requireTreeCloseProof)).verdict
   }
   const ask = beginProviderRelayRunAsk(record.sessionId)
-  let verdict: ProviderRelayRunLiveness | null = null
+  let outcome: DecideOutcome | null = null
   try {
-    verdict = await decide(record, waitMs, fresh, ask, requireTreeCloseProof)
-    return verdict
+    outcome = await decide(record, waitMs, fresh, ask, requireTreeCloseProof)
+    return outcome.verdict
   } finally {
-    noteProviderRelayRunVerdict(record.sessionId, ask, verdict)
+    const { verdict = null, goneProof, unknownReq } = outcome ?? {}
+    if (noteProviderRelayRunVerdict(record.sessionId, ask, verdict, goneProof, unknownReq)) {
+      forgetListedProviderRelayChat(record.sessionId)
+    }
   }
 }
 
 async function decide(
   record: ProviderRelayRunRecord,
   waitMs: number,
-  fresh: boolean,
+  fresh: boolean | 'batch',
   /** The ask's number; null observes only. */
   ask: number | null,
   requireTreeCloseProof: boolean
-): Promise<ProviderRelayRunLiveness> {
+): Promise<DecideOutcome> {
   const forget = (): void => {
     if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
       forgetListedProviderRelayChat(record.sessionId)
@@ -120,27 +127,24 @@ async function decide(
   const placement = currentPlacement(record)
   if (!route || !providerRelayMayKeep(record.provider, local) || placement?.kind !== 'relayed') {
     forget()
-    return 'gone'
+    return { verdict: 'gone' }
   }
   const settleOwnRetention = retainProviderRelayObservation(
     placement.daemon.instance,
     placement.relayId,
     requireTreeCloseProof
   )
-  const client = await instanceClient(route.all, placement.daemon.instance, waitMs)
-  const listed = client
-    ? await withTimeout(
-        lookupProviderRelayInstance(
-          client,
-          placement.daemon.instance,
-          placement.relayId,
-          fresh,
-          ask === null
-        ),
-        waitMs,
-        null
-      )
-    : null
+  const client = await providerRelayInstanceClient(route.all, placement.daemon.instance, waitMs)
+  const observe = ask === null
+  const lookUp = async (client: DaemonClient) => {
+    const { instance } = placement.daemon
+    // Then the lookup reads this listing's answer.
+    if (fresh === 'batch' && !(await listProviderRelayInstance(client, instance, true, observe))) {
+      return null
+    }
+    return lookupProviderRelayInstance(client, instance, placement.relayId, fresh === true, observe)
+  }
+  const listed = client ? await withTimeout(lookUp(client), waitMs, null) : null
   if (client && listed) {
     const { reportsOutputEnded } = listed
     const info =
@@ -191,7 +195,7 @@ async function decide(
           forgetListedProviderRelayChat(record.sessionId)
         }
       }
-      return 'kept'
+      return { verdict: 'kept' }
     }
     if (
       ask !== null &&
@@ -203,7 +207,28 @@ async function decide(
         .catch(() => {})
     }
     forget()
-    return 'gone'
+    return {
+      verdict: 'gone',
+      goneProof: {
+        instance: placement.daemon.instance,
+        relayId: placement.relayId,
+        fresh: listed.fresh,
+        treeCloseProven: info === null || info.treeCloseUnproven !== true,
+        retention: listed.info === null && listed.sameStart ? 'observation' : 'none'
+      }
+    }
+  }
+  const req: ProviderRelayRunUnknownRequirement = {
+    instance: placement.daemon.instance,
+    relayId: placement.relayId,
+    requireTreeCloseProof,
+    requireFresh: fresh !== false
+  }
+  const adopt = (): DecideOutcome | null =>
+    adoptConcurrentGone(record.sessionId, ask, req, settleOwnRetention, forget)
+  const alreadyGone = adopt()
+  if (alreadyGone) {
+    return alreadyGone
   }
   // Its daemon start can't answer: only proven process exit ends the run. A daemon can lose its
   // endpoint and keep its agents, and a supervised agent may outlive its daemon for a grace.
@@ -219,15 +244,32 @@ async function decide(
     waitMs,
     requireTreeCloseProof
   )
-  if (proven !== 'unproven') {
-    if (proven === 'daemon-and-agent-gone') {
+  if (
+    proven !== 'unproven' &&
+    (ask === null || providerRelayRunAskAwaitsProof(record.sessionId, ask))
+  ) {
+    const allGone = proven === 'daemon-and-agent-gone'
+    if (allGone) {
       settleProviderRelay(placement.daemon.instance, placement.relayId)
     } else {
       // Only settle observation-only retention so spawn/delete ownership stays covered for census.
       settleOwnRetention()
     }
     forget()
-    return 'gone'
+    return {
+      verdict: 'gone',
+      goneProof: {
+        instance: placement.daemon.instance,
+        relayId: placement.relayId,
+        fresh: true,
+        treeCloseProven: allGone,
+        retention: allGone ? 'all' : 'observation'
+      }
+    }
+  }
+  const concurrentlyGone = adopt()
+  if (concurrentlyGone) {
+    return concurrentlyGone
   }
   if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
     // Its refusal says why: a newer Orca's daemon this app can't connect to needs an update.
@@ -236,83 +278,37 @@ async function decide(
       route.heldByNewerOrca?.(placement.daemon.instance) === true
     )
   }
-  return 'unknown'
+  return { verdict: 'unknown', unknownReq: req }
 }
 
-/** The connected client whose hello names this daemon start, if any answers in time. */
-async function instanceClient(
-  all: () => Promise<DaemonClient[]>,
-  instance: string,
-  waitMs: number
-): Promise<DaemonClient | null> {
-  const clients = await withTimeout(
-    all().catch(() => []),
-    waitMs,
-    []
+function adoptConcurrentGone(
+  chatKey: string,
+  ask: number | null,
+  req: ProviderRelayRunUnknownRequirement,
+  settleOwnRetention: () => void,
+  forget: () => void
+): DecideOutcome | null {
+  if (ask === null) {
+    return null
+  }
+  const prior = providerRelayRunAskProvenGone(
+    chatKey,
+    ask,
+    req.instance,
+    req.relayId,
+    req.requireTreeCloseProof,
+    req.requireFresh
   )
-  for (const client of clients) {
-    watchProviderRelayClient(client)
+  if (!prior) {
+    return null
   }
-  const named = (client: DaemonClient) => client.getDaemonIdentity()?.launchNonce === instance
-  const found = clients.find(named)
-  if (found) {
-    return found
+  if (prior.retention === 'all') {
+    settleProviderRelay(req.instance, req.relayId)
+  } else if (prior.retention === 'observation') {
+    settleOwnRetention()
   }
-  // A client not connected yet has no hello to read; give each one short connect. A newer daemon
-  // known to be another start stays unconnected: only one a chat here names is ever connected.
-  const waiting = clients.filter(
-    (client) =>
-      client.getDaemonIdentity() === null &&
-      (newerDaemonRelayClientInstance(client) ?? instance) === instance
-  )
-  await Promise.all(
-    waiting.map((client) =>
-      client.ensureConnectedWithin(Math.min(waitMs, CONNECT_WAIT_MS)).catch(() => {})
-    )
-  )
-  return waiting.find(named) ?? null
-}
-
-/** One daemon start's proof, shared by every chat asking within 2 s; bounded by daemon starts. */
-const DAEMON_PROOF_FRESH_MS = 2_000
-const daemonProofs = new Map<string, { at: number; gone: Promise<boolean> }>()
-
-function daemonProvenGone(daemon: AgentSessionRunDaemon, hostId: string): Promise<boolean> {
-  const cached = daemonProofs.get(daemon.instance)
-  if (cached && Date.now() - cached.at < DAEMON_PROOF_FRESH_MS) {
-    return cached.gone
-  }
-  const gone = provenGone(
-    { hostId, pid: daemon.pid, processStartTimeMs: Math.round(daemon.startedAtMs), spawnToken: '' },
-    false
-  )
-  for (const [key, old] of daemonProofs) {
-    if (Date.now() - old.at >= DAEMON_PROOF_FRESH_MS) {
-      daemonProofs.delete(key)
-    }
-  }
-  daemonProofs.set(daemon.instance, { at: Date.now(), gone })
-  return gone
-}
-
-async function processesProvenGone(
-  record: Pick<ProviderRelayRunRecord, 'lease' | 'ownerObservation'>,
-  asker: Parameters<typeof agentProvenGone>[0],
-  placement: Extract<AgentSessionRunPlacement, { kind: 'relayed' }>,
-  deadlineMs: number,
-  requireTreeCloseProof: boolean
-): Promise<'daemon-and-agent-gone' | 'agent-gone' | 'unproven'> {
-  const { daemon, agent } = placement
-  // A live daemon normally decides alone; once Orca already proved this non-pooled run's root
-  // exited (and subtree proof is not required), proving the agent process itself gone is enough.
-  const daemonGone = await daemonProvenGone(daemon, agent.hostId)
-  if (!daemonGone && (requireTreeCloseProof || !relayedPlacementRootExited(record, placement))) {
-    return 'unproven'
-  }
-  if (!(await agentProvenGone(asker, agent, deadlineMs))) {
-    return 'unproven'
-  }
-  return daemonGone ? 'daemon-and-agent-gone' : 'agent-gone'
+  forget()
+  return { verdict: 'gone', goneProof: prior }
 }
 
 /**
@@ -323,18 +319,11 @@ let runGate:
   | ((chatKey: string, options?: ProviderRelayRunGateOptions) => Promise<ProviderRelayRunLiveness>)
   | null = null
 
-export function installProviderRelayRunGate(gate: typeof runGate): void {
-  runGate = gate
-}
-
-export function providerRelayRunGateInstalled(): boolean {
-  return runGate !== null
-}
-
-export async function providerRelayRunGate(
+export const installProviderRelayRunGate = (gate: typeof runGate): void => void (runGate = gate)
+export const providerRelayRunGateInstalled = (): boolean => runGate !== null
+export const providerRelayRunGate = async (
   chatKey: string,
   fallback: ProviderRelayRunLiveness,
   options?: ProviderRelayRunGateOptions
-): Promise<ProviderRelayRunLiveness> {
-  return runGate ? runGate(chatKey, options).catch(() => 'unknown' as const) : fallback
-}
+): Promise<ProviderRelayRunLiveness> =>
+  runGate ? runGate(chatKey, options).catch(() => 'unknown' as const) : fallback

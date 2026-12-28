@@ -1,7 +1,6 @@
 // Virtualizer owns row anchoring (the fallback anchor covers rows it drops); scroll hook owns follow intent. Use container coordinates and never reattach a parked reader from geometry alone.
 
-import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { elementScroll, useVirtualizer } from '@tanstack/react-virtual'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import {
@@ -9,18 +8,19 @@ import {
   type NativeChatRowTypography,
   DEFAULT_ROW_TYPOGRAPHY
 } from './native-chat-row-height-estimate'
-import { nativeChatPinnedRowIndexes, nativeChatTranscriptRange } from './native-chat-pinned-rows'
 import { useNativeChatRowMeasure } from './use-native-chat-row-measure'
-import { nativeChatSlotKey } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import { useNativeChatRestoreFindAnchor } from '../find/NativeChatFindLayoutAnchor'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { useNativeChatViewportAlign } from './use-native-chat-viewport-align'
 import type { NativeChatTranscriptWindow } from './native-chat-transcript-window-types'
 import { hasUnseenScrollWrite, useNativeChatScrollMargin } from './use-native-chat-scroll-margin'
-import { useNativeChatRetiredMeasurements } from './use-native-chat-retired-measurements'
 import {
+  useNativeChatItemLayout,
+  useNativeChatRetiredMeasurements
+} from './use-native-chat-retired-measurements'
+import {
+  useNativeChatWindowRange,
   measureNativeChatRowElement,
-  mermaidDiagramCountChanged,
   syncVirtualizerKeptRowSizesOnSwap,
   useNativeChatKeptRowSizesEffects,
   useNativeChatKeptRowSizesState
@@ -31,8 +31,6 @@ import { geometryOf, type ScrollGeometry } from '../scroll/native-chat-autoscrol
 
 /** Overscan by row because chat rows vary widely in height and rendering cost. */
 export const NATIVE_CHAT_WINDOW_OVERSCAN = 6
-
-const FALLBACK_ROW_PX = 48
 
 export function useNativeChatTranscriptWindow({
   scrollRef,
@@ -67,27 +65,15 @@ export function useNativeChatTranscriptWindow({
     scrollOffset: virtualizerScrollOffset
   })
   const readerTakeoverFrameRef = useRef<number | null>(null)
-  const pinned = useMemo(
-    () => nativeChatPinnedRowIndexes({ count: slots.length, revealIndex, newRowsMarkerIndex }),
-    [slots.length, revealIndex, newRowsMarkerIndex]
-  )
   // Keep measured offsets through content-only growth to preserve the end anchor; rebuild only on structural changes.
-  // Encoded only when the slots change: scroll and range renders reuse it.
-  const keySlots = stageBesideStreamedText(slots)
-  const encodedItemKeys = useMemo(() => JSON.stringify(keySlots.map(nativeChatSlotKey)), [keySlots])
-  const itemKeys = useMemo(() => JSON.parse(encodedItemKeys) as string[], [encodedItemKeys])
-  const estimateSize = useCallback(
-    (index: number) => slots[index]?.estimatedHeight ?? FALLBACK_ROW_PX,
-    [slots]
-  )
+  const { keySlots, itemKeys, newKeys, estimateSize } = useNativeChatItemLayout(slots)
   const getItemKey = useCallback((index: number) => itemKeys[index] ?? index, [itemKeys])
-  // Pinned-set identity must invalidate cached mounted indexes so reveals mount their row; measurement memoization stays separate.
-  const rangeExtractor = useCallback(
-    (range: { startIndex: number; endIndex: number; overscan: number; count: number }) =>
-      nativeChatTranscriptRange(range, pinned),
-    [pinned]
+  const windowRange = useNativeChatWindowRange(
+    slots.length,
+    revealIndex,
+    newRowsMarkerIndex,
+    transcriptKey
   )
-
   const scaledGapPx = NATIVE_CHAT_ROW_GAP_PX * typography.spacingScale
   const [jumpDrawnAboveState, setJumpDrawnAboveState] = useState<{
     key: string | undefined
@@ -99,7 +85,7 @@ export function useNativeChatTranscriptWindow({
       setJumpDrawnAboveState((previous) => nextKeyedTranscriptState(previous, transcriptKey, px)),
     [transcriptKey]
   )
-  const { kept, keepRows, initialMeasurementsCache } = useNativeChatKeptRowSizesState(
+  const { kept, keepRows, initialMeasurementsCache, swapping } = useNativeChatKeptRowSizesState(
     typography.spacingScale,
     transcriptKey
   )
@@ -111,14 +97,15 @@ export function useNativeChatTranscriptWindow({
     getItemKey,
     initialMeasurementsCache,
     measureElement: measureNativeChatRowElement,
-    rangeExtractor,
+    rangeExtractor: windowRange.rangeExtractor,
     overscan: NATIVE_CHAT_WINDOW_OVERSCAN,
     gap: scaledGapPx,
     scrollMargin,
     scrollPaddingStart: jumpDrawnAbovePx, // A jump's row drawn above its top lands by its first line.
     // A hidden pane has no boxes to measure; retain its last visible row sizes.
     useCachedMeasurements: !isVisible,
-    anchorTo: 'end',
+    // End anchoring measures incoming rows before their kept heights are seeded on a swap.
+    anchorTo: swapping ? 'start' : 'end',
     followOnAppend: false,
     // Distances are nonnegative: disable geometry-only resize pinning, retaining prepend anchoring.
     scrollEndThreshold: -1,
@@ -136,7 +123,10 @@ export function useNativeChatTranscriptWindow({
     }
   })
   syncVirtualizerKeptRowSizesOnSwap(virtualizer, transcriptKey, kept)
-  const virtualItems = virtualizer.getVirtualItems()
+  const virtualItems = windowRange.items(
+    virtualizer,
+    isVisible && !unfoldedForFind && revealIndex < 0
+  )
   useLayoutEffect(() => {
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
@@ -144,7 +134,6 @@ export function useNativeChatTranscriptWindow({
     kept,
     keepRows,
     transcriptKey,
-    scrollRef,
     virtualizer,
     virtualItems
   })
@@ -156,7 +145,7 @@ export function useNativeChatTranscriptWindow({
   }, [])
   useEffect(() => finishReaderTakeover, [finishReaderTakeover])
 
-  useNativeChatRetiredMeasurements({ itemKeys, scrollRef, virtualizer, transcriptKey })
+  useNativeChatRetiredMeasurements(itemKeys, virtualizer, transcriptKey)
 
   const {
     alignToViewportTop,
@@ -184,25 +173,22 @@ export function useNativeChatTranscriptWindow({
     endAlign
   })
 
-  // Compensate rows above the reader, excluding visible/first jump-target measurements, unseen scroll writes and backward-reader scrolling (except a diagram swapping with its source); preserve landed jumps.
+  // Compensate any resize of a row entirely above the reader, in either scroll direction, except unseen scroll writes and a jump target's first measurement; preserve landed jumps.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
     const offset = instance.scrollOffset ?? 0
-    if (hasUnseenScrollWrite(offset, scrollRef.current)) {
+    // Private in virtual-core 3.20; a held correction is the virtualizer's own, not an unseen write.
+    if (hasUnseenScrollWrite(offset, scrollRef.current, instance['_holdOffset'])) {
       return false
     }
     if (pinsEndGrowth(item.index, instance.measurementsCache)) {
       return true
     }
     return (
-      !(item.index === revealIndex && !instance.itemSizeCache.has(item.key)) &&
-      item.end <= offset &&
-      (instance.scrollDirection !== 'backward' ||
-        !instance.itemSizeCache.has(item.key) ||
-        isAlignHeld() ||
-        mermaidDiagramCountChanged(instance, item.key))
+      !(item.index === revealIndex && !instance.itemSizeCache.has(item.key)) && item.end <= offset
     )
   }
 
+  const hasSlots = slots.length > 0
   const scrollToEnd = useCallback(() => {
     const container = scrollRef.current
     if (!isVisible || !container) {
@@ -211,7 +197,7 @@ export function useNativeChatTranscriptWindow({
     finishReaderTakeover()
     endAlign()
     // Without windowed rows the virtualizer sees zero height, but unwindowed failure rows may still fill the container.
-    if (virtualizer.scrollElement && slots.length > 0) {
+    if (virtualizer.scrollElement && hasSlots) {
       virtualizer.scrollToEnd({ behavior: 'auto' })
       return
     }
@@ -224,10 +210,10 @@ export function useNativeChatTranscriptWindow({
   }, [
     endAlign,
     finishReaderTakeover,
+    hasSlots,
     isVisible,
     programmaticScrollMarks,
     scrollRef,
-    slots.length,
     virtualizer
   ])
 
@@ -311,6 +297,7 @@ export function useNativeChatTranscriptWindow({
   }, [])
 
   return {
+    newKeys,
     virtualItems,
     totalSize: virtualizer.getTotalSize(),
     scrollMargin,

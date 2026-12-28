@@ -1,9 +1,15 @@
 import type { SubmissionRejectionFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalNotAnswered } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
-import { AcpAuthRequiredError, type AcpAgentError } from '../transport/acp-errors'
+import type { AcpPromptRequestObserver } from '../protocol/acp-prompt-request'
+import {
+  AcpAuthRequiredError,
+  AcpCompactionExitUnprovenError,
+  type AcpAgentError
+} from '../transport/acp-errors'
 import { acpCompactPrompt } from './acp-compaction-turn'
 import { settleAcpAgentPromptError } from './acp-agent-prompt-error'
 import { acpPromptErrorDetail, acpPromptRejection } from './acp-prompt-failure'
@@ -19,7 +25,11 @@ export type AcpInFlightTurn = {
 }
 
 export type AcpTurnSettlementSink = {
-  accept: (clientMessageId: string, joined?: AgentJournalItemIdentity) => void
+  accept: (
+    clientMessageId: string,
+    joined?: AgentJournalItemIdentity,
+    notAnswered?: AgentJournalNotAnswered
+  ) => void
   reject: (clientMessageId: string, fact: SubmissionRejectionFact) => void
   unknown: (clientMessageId: string, reason: string) => void
 }
@@ -46,26 +56,33 @@ export function sendAcpTurnPrompt(
   handlers: {
     onResult: (result: PromptResponse) => void
     onError: (error: unknown) => void
+    busyObserver?: AcpPromptRequestObserver
   },
   earlier?: AcpEarlierPromptAnswer
 ): void {
+  const { busyObserver } = handlers
   const meta = deps.lane.translator.injectsPromptIdentity
     ? { promptId, requestId: promptId }
     : undefined
   let settled = false
-  const onResult = (result: PromptResponse): void => {
-    if (settled) {
-      return
+  const once =
+    <T>(handle: (answer: T) => void) =>
+    (answer: T): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      try {
+        // This prompt answered first, so text held for a hidden command's reply was its own.
+        deps.lane.translator.context.hidden.release()
+      } finally {
+        handle(answer)
+      }
     }
-    settled = true
-    handlers.onResult(result)
-  }
-  const onError = (error: unknown): void => {
-    if (settled) {
-      return
-    }
-    settled = true
-    handlers.onError(error)
+  const onResult = once(handlers.onResult)
+  const onError = once(handlers.onError)
+  if (!earlier) {
+    deps.lane.translator.context.hidden.makeWay()
   }
   // Overlapping prompts settle and promote in wire frame order; single-prompt dialects keep async settlement.
   const answered = earlier
@@ -73,8 +90,8 @@ export function sendAcpTurnPrompt(
       ? earlier(onResult, onError)
       : earlier()
     : deps.dialect?.promptSteers
-      ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError)
-      : deps.connection.prompt(entry.send.prompt, meta)
+      ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError, busyObserver)
+      : deps.connection.prompt(entry.send.prompt, meta, undefined, undefined, busyObserver)
   entry.sent = true
   answered.then(onResult, onError)
 }
@@ -142,9 +159,11 @@ export function rejectAcpPreOpenSend(
   const detail = acpPromptErrorDetail(dialect, error)
   const signedOut = deps.lane.translator.authenticationRequired(error)
   const noModel = deps.modelRefusal?.(error)
+  const predictionDenied =
+    !signedOut && !noModel && dialect.promptFailure?.(error, 0)?.predictionPermissionDenied === true
   sink.reject(
     clientMessageId,
-    acpPromptRejection(detail, signedOut, noModel, dialect.signInAccount)
+    acpPromptRejection(detail, signedOut, noModel, dialect.signInAccount, predictionDenied)
   )
 }
 
@@ -164,7 +183,9 @@ export function settleAcpActiveAgentFailure(
       sink.accept(send.clientMessageId)
     }
   }
-  return lane.translator.sessionLost(error) ? error : undefined
+  return error instanceof AcpCompactionExitUnprovenError || lane.translator.sessionLost(error)
+    ? error
+    : undefined
 }
 
 export function settleAcpUnexpectedError(
@@ -179,7 +200,11 @@ export function settleAcpUnexpectedError(
 export function settleAcpEndedTurns(
   deps: Pick<AcpStructuredTurnsDeps, 'dialect' | 'lane' | 'modelRefusal' | 'now'>,
   sink: AcpTurnSettlementSink,
-  inFlight: { active: AcpInFlightTurn | null; steering: readonly AcpInFlightTurn[] },
+  inFlight: {
+    active: AcpInFlightTurn | null
+    steering: readonly AcpInFlightTurn[]
+    steerStop: AgentJournalNotAnswered | undefined
+  },
   reason: string,
   cause: Error | undefined
 ): void {
@@ -190,7 +215,7 @@ export function settleAcpEndedTurns(
   for (const { entry, opened } of entries) {
     const { send } = entry
     if (entry.settled?.ok) {
-      sink.accept(send.clientMessageId)
+      sink.accept(send.clientMessageId, undefined, opened ? undefined : inFlight.steerStop)
     } else if (cause instanceof AcpAuthRequiredError) {
       if (opened) {
         settleAcpActiveAgentFailure(deps, sink, send, cause)

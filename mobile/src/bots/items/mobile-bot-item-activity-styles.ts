@@ -1,8 +1,49 @@
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
-import { spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 export const styles = themedStyleSheet((colors) => ({
+  earlierButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: LIST_ROW_PADDING
+  },
+  earlierLabel: {
+    fontSize: typography.bodySize,
+    lineHeight: 20,
+    fontWeight: '500',
+    color: colors.textSecondary
+  },
+  // As tall as the Show earlier button it stands in for, on the rows' text edges.
+  earlierFailed: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: LIST_ROW_PADDING,
+    paddingRight: LIST_ROW_PADDING - spacing.xs
+  },
+  earlierFailedText: { flex: 1, minWidth: 0, fontSize: 13, color: colors.textSecondary },
+  foldedAsk: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 44,
+    marginVertical: spacing.xs,
+    paddingHorizontal: LIST_ROW_PADDING,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.surface,
+    backgroundColor: colors.sheetGroup
+  },
+  foldedAskIcon: { width: 14, alignItems: 'center', justifyContent: 'center' },
+  foldedAskText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: typography.bodySize,
+    lineHeight: 20,
+    color: colors.textMuted
+  },
+  foldedAskAnswer: { color: colors.textSecondary },
   event: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -33,5 +74,10 @@ export const styles = themedStyleSheet((colors) => ({
     textDecorationLine: 'line-through'
   },
   added: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textPrimary },
-  meta: { fontSize: typography.metaSize, color: colors.textMuted, fontVariant: ['tabular-nums'] }
+  meta: {
+    ...type.meta,
+    color: colors.textMuted,
+    alignSelf: 'center',
+    flexShrink: 0
+  }
 }))

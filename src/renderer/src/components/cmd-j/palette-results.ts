@@ -106,7 +106,11 @@ function settingsWord(t: Translate = translate): string {
   return t('auto.components.WorktreeJumpPalette.settingsBadge', 'Settings').toLowerCase()
 }
 
-function keywordParts(section: SettingsNavSection, t?: Translate): string[] {
+function keywordParts(
+  section: SettingsNavSection,
+  sectionTitles: ReadonlySet<string>,
+  t?: Translate
+): string[] {
   const baseId = section.id.startsWith('repo-') ? 'repo' : section.id
   const idWords = baseId.replace(/-/g, ' ')
   const paneLevelEntries = section.searchEntries.filter((entry) => !entry.targetSectionId)
@@ -123,6 +127,10 @@ function keywordParts(section: SettingsNavSection, t?: Translate): string[] {
     section.title,
     ...suffixed,
     ...(SETTINGS_ALIASES[baseId] ?? []),
+    // Grouped page titles ("Skills & MCP"); one a section already has as its title would list every member.
+    ...(section.searchKeywords ?? []).filter(
+      (keyword) => !sectionTitles.has(normalizeCmdJPaletteQuery(keyword))
+    ),
     ...paneLevelEntries.map((entry) => entry.title)
   ]
 }
@@ -140,6 +148,7 @@ export function buildCmdJSettingsResults(
   sections: readonly SettingsNavSection[],
   t?: Translate
 ): CmdJSettingsResult[] {
+  const sectionTitles = new Set(sections.map((section) => normalizeCmdJPaletteQuery(section.title)))
   return sections.flatMap((section, order) => {
     const paneResult: CmdJSettingsResult = {
       id: `settings:${section.id}`,
@@ -149,7 +158,7 @@ export function buildCmdJSettingsResults(
       icon: section.icon,
       sectionId: section.id,
       order,
-      configKeywords: uniqueNormalizedCmdJPaletteKeywords(keywordParts(section, t))
+      configKeywords: uniqueNormalizedCmdJPaletteKeywords(keywordParts(section, sectionTitles, t))
     }
     const targetedResults = section.searchEntries
       .filter((entry) => entry.targetSectionId)
@@ -259,6 +268,21 @@ function compareRanked(a: RankedResult, b: RankedResult): number {
   return a.result.id.localeCompare(b.result.id)
 }
 
+export function prepareCmdJMiddleQuery(query: string) {
+  if (isCmdJPaletteQueryTooLarge(query)) {
+    return null
+  }
+  const normalizedQuery = normalizeCmdJPaletteQuery(query)
+  if (
+    !isCmdJPaletteQueryLongEnough(normalizedQuery) ||
+    isCmdJPaletteQueryOverTokenLimit(normalizedQuery)
+  ) {
+    return null
+  }
+  const queryTokens = uniqueCmdJPaletteQueryTokens(normalizedQuery)
+  return queryTokens.length > 0 ? { normalizedQuery, queryTokens } : null
+}
+
 export function rankCmdJMiddleResults({
   query,
   settingsResults,
@@ -268,17 +292,11 @@ export function rankCmdJMiddleResults({
   settingsResults: readonly CmdJSettingsResult[]
   actionResults: readonly CmdJActionResult[]
 }): CmdJRankedMiddleResult[] {
-  if (isCmdJPaletteQueryTooLarge(query)) {
+  const prepared = prepareCmdJMiddleQuery(query)
+  if (!prepared) {
     return []
   }
-  const normalizedQuery = normalizeCmdJPaletteQuery(query)
-  if (
-    !isCmdJPaletteQueryLongEnough(normalizedQuery) ||
-    isCmdJPaletteQueryOverTokenLimit(normalizedQuery)
-  ) {
-    return []
-  }
-  const queryTokens = uniqueCmdJPaletteQueryTokens(normalizedQuery)
+  const { normalizedQuery, queryTokens } = prepared
   const settings = settingsResults
   const actions = actionResults
   const actionVerbKeywords = actions.flatMap((action) => action.verbKeywords)

@@ -41,6 +41,8 @@ export function useNativeChatUsageLimitAutoContinue(
   continueAt: number | undefined
   /** The account the chat moved to, out of quota itself until `continueAt`. */
   limitedAccount: string | undefined
+  /** This cut's turn while another saved account may take it over (display only). */
+  switchHold: boolean
 } {
   const capability = useStructuredAgentSessionHostCapabilityState(
     target,
@@ -105,6 +107,12 @@ export function useNativeChatUsageLimitAutoContinue(
           turnItemId,
           resetsAt
         })
+  )
+  const switchHold = useSyncExternalStore(
+    subscribe,
+    () =>
+      turnItemId !== undefined &&
+      feed.getSnapshot().get(sessionId)?.usageLimitSwitch?.turnItemId === turnItemId
   )
   const turnEndedAt = cut?.turnEndedAt
   // A row on screen when its cut ages out hides the automatic line; the host alone decides sends.
@@ -209,19 +217,15 @@ export function useNativeChatUsageLimitAutoContinue(
     () => ({
       auto,
       unavailable,
-      // A move onto an account itself out of quota waits for that account, even past this reset.
-      continueAt:
-        resetsAt === undefined || continueAt === undefined
-          ? resetsAt
-          : limitedAccount !== undefined
-            ? continueAt
-            : Math.min(resetsAt, continueAt),
+      // The host's time, as its refusals use: past this reset while the account still shows spent.
+      continueAt,
       limitedAccount:
         (limitedAccount &&
           limitedAccountMethod &&
           antigravityChatAuthMethodLabel(limitedAccountMethod, t)) ||
-        limitedAccount
+        limitedAccount,
+      switchHold
     }),
-    [auto, unavailable, resetsAt, continueAt, limitedAccount, limitedAccountMethod, t]
+    [auto, unavailable, continueAt, limitedAccount, limitedAccountMethod, t, switchHold]
   )
 }

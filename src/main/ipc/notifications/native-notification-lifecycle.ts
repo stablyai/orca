@@ -2,7 +2,6 @@ import type { Notification } from 'electron'
 import { closeDesktopNotification } from '../../notifications/desktop-notification'
 
 const NOTIFICATION_DISPLAY_CONFIRMATION_TIMEOUT_MS = 2500
-const NOTIFICATION_RELEASE_FALLBACK_MS = 5 * 60 * 1000
 const NOTIFICATION_HISTORY_LIMIT = 256
 const retainedHistoryNotifications = new Map<Notification, () => void>()
 
@@ -19,7 +18,6 @@ export function retainNotificationUntilRelease(
 ): () => void {
   activeNotifications.add(notification)
   let released = false
-  let releaseTimer: ReturnType<typeof setTimeout> | null = null
 
   function release(): void {
     if (released) {
@@ -29,10 +27,6 @@ export function retainNotificationUntilRelease(
     activeNotifications.delete(notification)
     notification.removeListener('close', onClose)
     retainedHistoryNotifications.delete(notification)
-    if (releaseTimer) {
-      clearTimeout(releaseTimer)
-      releaseTimer = null
-    }
     onRelease?.()
   }
 
@@ -45,20 +39,14 @@ export function retainNotificationUntilRelease(
   }
 
   notification.on('close', onClose)
-  if (process.platform === 'win32' || process.platform === 'linux') {
-    retainedHistoryNotifications.set(notification, release)
-    if (retainedHistoryNotifications.size > NOTIFICATION_HISTORY_LIMIT) {
-      const oldest = retainedHistoryNotifications.entries().next().value
-      if (oldest) {
-        // Remove the toast too, so history never contains a target whose handler we discarded.
-        closeDesktopNotification(oldest[0])
-        oldest[1]()
-      }
-    }
-  } else {
-    releaseTimer = setTimeout(release, NOTIFICATION_RELEASE_FALLBACK_MS)
-    if (typeof releaseTimer.unref === 'function') {
-      releaseTimer.unref()
+  // Bounded by count, not time: a notification stays clickable in the system's history for hours.
+  retainedHistoryNotifications.set(notification, release)
+  if (retainedHistoryNotifications.size > NOTIFICATION_HISTORY_LIMIT) {
+    const oldest = retainedHistoryNotifications.entries().next().value
+    if (oldest) {
+      // Remove the toast too, so history never contains a target whose handler we discarded.
+      closeDesktopNotification(oldest[0])
+      oldest[1]()
     }
   }
 

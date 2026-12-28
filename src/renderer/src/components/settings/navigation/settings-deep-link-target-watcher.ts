@@ -16,6 +16,8 @@ export function watchForSettingsDeepLinkTarget(args: {
   cancelOnInteraction?: boolean
   /** Cancel on the user's own pointer or key input only, not on the page's programmatic scroll or focus. */
   cancelOnUserInput?: boolean
+  /** Also cancel on wheel input, which scrolls the pane without a pointer or key event. */
+  cancelOnWheel?: boolean
   onCancel?: () => void
 }): SettingsDeepLinkTargetWatch {
   const root = args.root ?? (typeof document === 'undefined' ? null : document.body)
@@ -33,7 +35,9 @@ export function watchForSettingsDeepLinkTarget(args: {
   const interactionEvents = args.cancelOnInteraction
     ? ['pointerdown', 'click', 'keydown', 'input', 'focusin', 'scroll']
     : args.cancelOnUserInput
-      ? ['pointerdown', 'keydown']
+      ? args.cancelOnWheel
+        ? ['pointerdown', 'keydown', 'wheel']
+        : ['pointerdown', 'keydown']
       : []
   const finish = (): void => {
     if (settled) {

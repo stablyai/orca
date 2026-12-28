@@ -4,6 +4,18 @@ import type {
   ProfileStateWriterResponse
 } from './profile-state-writer-protocol'
 
+export type ProfileStateWriterConnectionOptions = {
+  workerPath?: string
+  /** One diagnostic warning; delay alone never fails the request. */
+  slowWarningMs?: number
+  onFailure?: (error: Error) => void
+  onSaveDelayChanged?: (delayed: boolean) => void
+  onSlowInitialization?: () => void
+  reportInitializationFailure?: boolean
+  /** Monotonic clock; replace in tests to model stalled main loops. */
+  clock?: () => number
+}
+
 export type SuccessfulProfileStateWriterResponse = Extract<ProfileStateWriterResponse, { ok: true }>
 export type PendingProfileStateWriterRequest = {
   id: number
