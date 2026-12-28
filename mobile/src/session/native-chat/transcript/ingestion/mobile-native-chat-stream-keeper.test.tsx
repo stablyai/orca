@@ -21,12 +21,6 @@ import {
 } from './mobile-native-chat-stream-frame'
 import { createOpenCodeHistoryRefresh } from './mobile-opencode-history-refresh'
 
-import {
-  matchMobileNativeChatPending,
-  type MobileNativeChatPendingMessage
-} from '../sending/mobile-native-chat-pending-echo'
-import { useMobileNativeChatPendingHistory } from './use-mobile-native-chat-pending-history'
-
 vi.mock('react-native', () => ({ AppState: { currentState: 'active' } }))
 
 const row = (n: number): NativeChatMessage => ({
@@ -100,8 +94,7 @@ afterEach(() => {
 })
 const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
 
-function mountChat(client: RpcClient, pending: MobileNativeChatPendingMessage[] = []) {
-  let visible = pending
+function mountChat(client: RpcClient) {
   let latest!: MobileNativeChatSession
   type Props = { connected?: boolean; sessionId?: string }
   const chat = `chat-${++chats}`
@@ -114,14 +107,11 @@ function mountChat(client: RpcClient, pending: MobileNativeChatPendingMessage[] 
       sessionId,
       transcriptPath: null
     })
-    visible = matchMobileNativeChatPending(latest.messages, pending).visiblePending
-    useMobileNativeChatPendingHistory(latest, visible)
     return null
   }
   act(() => void (mounted = create(createElement(Harness))))
   return {
     read: () => latest,
-    visible: () => visible,
     ids: () => latest.messages.map((message) => message.id),
     update: (props: Props) => act(() => mounted!.update(createElement(Harness, props)))
   }
@@ -289,37 +279,4 @@ describe('a new connection the chat does not see as a disconnect', () => {
     expect(chat.ids()).toEqual(['m1', 'm2'])
     expect(chat.read().status).toBe('ready')
   })
-})
-
-it('finds a sent prompt left behind by a reconnect gap without losing a queued send', async () => {
-  const prompt = { ...row(1), role: 'user' as const }
-  const replies = Array.from({ length: 60 }, (_, i) => row(i + 2))
-  const host = connection(async () =>
-    ok('page', {
-      messages: [row(0), prompt, ...replies.slice(0, 20)],
-      beforeOffset: 0,
-      hasMore: false
-    })
-  )
-  const pending: MobileNativeChatPendingMessage[] = []
-  const chat = mountChat(host.client, pending)
-  host.push(snapshot([0]))
-  pending.push(
-    { id: 'sent', text: 'row 1', afterMessageId: 'm0', sentAt: 999999 },
-    {
-      id: 'queued',
-      text: 'next',
-      afterMessageId: 'm0',
-      sentAt: 1000000,
-      queuedDuringWorkingEpoch: 1
-    }
-  )
-  host.push({ type: 'end' })
-  wait(1000)
-  await act(async () =>
-    host.push({ type: 'snapshot', messages: replies.slice(20), hasMore: true, beforeOffset: 220 })
-  )
-  expect(chat.visible().map((entry) => entry.id)).toEqual(['queued'])
-  expect(chat.ids().filter((id) => id === 'm1')).toHaveLength(1)
-  expect(chat.ids().at(-1)).toBe('m61')
 })

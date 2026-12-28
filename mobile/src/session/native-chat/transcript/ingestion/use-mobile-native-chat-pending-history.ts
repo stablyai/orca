@@ -9,18 +9,15 @@ export function useMobileNativeChatPendingHistory(
   session: MobileNativeChatSession | null,
   pending: readonly MobileNativeChatPendingMessage[]
 ): void {
-  const search = useRef<{ id: string; head: string; pages: number } | null>(null)
+  const pagesBySend = useRef(new Map<string, number>())
   useEffect(() => {
     if (
       !session?.hasMore ||
       session.status !== 'ready' ||
       session.olderPages !== 'idle' ||
+      !session.messages.length ||
       !pending.length
     ) {
-      return
-    }
-    const head = session.messages[0]?.id
-    if (!head) {
       return
     }
     const boundaries = nativeChatPendingBoundaries(pending, session.messages)
@@ -33,12 +30,11 @@ export function useMobileNativeChatPendingHistory(
     if (!missing) {
       return
     }
-    const previous = search.current?.id === missing.id ? search.current : null
-    const pages = previous?.pages ?? 0
-    if (previous?.head === head || pages >= NATIVE_CHAT_MAX_FILL_PAGES) {
+    const pages = pagesBySend.current.get(missing.id) ?? 0
+    if (pages >= NATIVE_CHAT_MAX_FILL_PAGES) {
       return
     }
-    search.current = { id: missing.id, head, pages: pages + 1 }
+    pagesBySend.current.set(missing.id, pages + 1)
     session.loadEarlier()
   }, [session, pending])
 }
