@@ -21,6 +21,7 @@ import {
 import { sendReplayingAmbiguousDelivery } from '../../new-workspace/creation/replay-on-ambiguous-delivery'
 import { structuredSessionOperationId } from '../native-chat/agent-session/structured-session-operation-id'
 import { rememberMobileCreatedStructuredSession } from '../native-chat/agent-session/mobile-created-structured-sessions'
+import { offlineWslRefusalText } from '../../automations/automation-offline-wsl-project-text'
 import { translate } from '../../i18n/mobile-i18n'
 import {
   reservedAgentLaunchFields,
@@ -33,9 +34,6 @@ export const PROMPTED_AGENT_LAUNCH_TIMEOUT_MS = 90_000
 
 export const AGENT_LAUNCH_UPDATE_REQUIRED_MESSAGE =
   'Update Orca on this host to start an agent from your phone.'
-
-// host-status-gates keeps re-reading a failed status in the background, so the user need not act.
-export const AGENT_LAUNCH_STATUS_UNREADABLE_MESSAGE = "Could not read this host's status. Retrying…"
 
 export function agentLaunchUnconfirmedMessage(): string {
   return translate(
@@ -178,7 +176,8 @@ function classifyLaunchRefusal(
       return {
         kind: 'failed',
         message:
-          message || translate('session.agentLaunch.startFailed', "Couldn't start the agent.")
+          offlineWslRefusalText(message, translate) ??
+          (message || translate('session.agentLaunch.startFailed', "Couldn't start the agent."))
       }
     }
   }

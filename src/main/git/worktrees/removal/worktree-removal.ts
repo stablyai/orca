@@ -34,13 +34,19 @@ import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-
 import { bumpWorktreeScanGeneration, listWorktreeGraph } from '../catalog/worktree-scan-cache'
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
-import { recheckSubmoduleCheckoutBeforeForce } from './worktree-removal-preflight'
+import {
+  UNFORCED_WORKTREE_REMOVE_ARGS,
+  recheckSubmoduleCheckoutBeforeForce
+} from './worktree-removal-preflight'
+import { removeUnusedSharedLinkExcludes } from '../content-paths/shared-link-excludes'
 import { removeWindowsCheckout, usesNativeWindowsRemoval } from './windows-worktree-removal'
-import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
-import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
+import {
+  needsWindowsWorktreeRegistrationRemoval,
+  removeMissingWorktreeRegistration
+} from './missing-worktree-registration-removal'
 import {
   captureHostPreGitRemoveState,
   combineRemovalSignals,
@@ -96,6 +102,7 @@ export async function removeWorktree(
   } else if (usesNativeWindowsRemoval(worktreePath, workerOptions)) {
     await assertWindowsCheckoutMissing(worktreePath)
   }
+  await removeUnusedSharedLinkExcludes(repoPath, workerOptions)
   return result
 }
 
@@ -129,11 +136,9 @@ async function performRemoveWorktree(
     ...finalizationOptions,
     ...(options.checkoutDeleteSignal ? { signal: options.checkoutDeleteSignal } : {})
   }
-  const args = ['worktree', 'remove']
-  if (force) {
-    args.push('--force')
-  }
-  args.push('--', worktreePath)
+  const args = force
+    ? ['worktree', 'remove', '--force', '--', worktreePath]
+    : [...UNFORCED_WORKTREE_REMOVE_ARGS, '--', worktreePath]
   const targetPath =
     removedWorktree && 'path' in removedWorktree && typeof removedWorktree.path === 'string'
       ? removedWorktree.path
@@ -163,11 +168,7 @@ async function performRemoveWorktree(
         )
       })
       // Release only this administrative entry, and never override a newly acquired Git lock.
-      if (
-        (await listWorktreesStrict(repoPath, options)).some((row) =>
-          areWorktreePathsEqual(row.path, worktreePath)
-        )
-      ) {
+      if (await needsWindowsWorktreeRegistrationRemoval(repoPath, worktreePath, options)) {
         await assertWindowsCheckoutMissing(worktreePath)
         await removeMissingWorktreeRegistration(repoPath, worktreePath, { ...options, force })
       }

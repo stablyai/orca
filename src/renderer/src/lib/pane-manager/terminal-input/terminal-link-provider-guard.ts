@@ -1,6 +1,7 @@
 import type { ILinkProvider, Terminal } from '@xterm/xterm'
 import '@/diagnostics/crash-reporting/crash-diagnostics'
 import { recordRendererCrashBreadcrumb } from '../../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 /** Convert synchronous provideLinks errors to no-link results. Pathological wrapped lines can make web-links LinkComputer throw RangeError into window.onerror and kill the renderer; degrading one hover preserves retry on mouse movement. */
 export function guardLinkProvider(provider: ILinkProvider, label: string): ILinkProvider {
@@ -18,7 +19,7 @@ export function guardLinkProvider(provider: ILinkProvider, label: string): ILink
           provider: label,
           bufferLineNumber,
           errorName: error instanceof Error ? error.name : typeof error,
-          errorMessage: error instanceof Error ? error.message : String(error)
+          errorMessage: errorMessage(error)
         })
         // Resolve only if the throwing provider has not delivered already; callbacks must remain single-shot.
         if (!callbackInvoked) {

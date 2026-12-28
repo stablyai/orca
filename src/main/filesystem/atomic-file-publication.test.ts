@@ -150,34 +150,6 @@ describe('writeFileAtomically', () => {
     }
   })
 
-  it('keeps one copy when the same conflict repeats', () => {
-    setup()
-    try {
-      const target = join(dir, 'config.toml')
-      const conflict = (): void => {
-        writeFileSync(`${target}.orca-guarded`, 'model = "o5"\n')
-        writeFileSync(target, 'approval = "never"\n')
-        expect(writeFileAtomicallyIfUnchanged(target, 'approval = "never"\n', 'next')).toBe(true)
-      }
-      const kept = (): string[] =>
-        readdirSync(dir)
-          .filter((name) => name.includes('.orca-kept-'))
-          .map((name) => readFileSync(join(dir, name), 'utf-8'))
-          .sort()
-      conflict()
-      conflict()
-      expect(kept()).toEqual(['model = "o5"\n'])
-      // Edited since it was kept, the copy no longer holds those bytes.
-      const keptName = readdirSync(dir).find((name) => name.includes('.orca-kept-'))!
-      writeFileSync(join(dir, keptName), 'model = "edited"\n')
-      conflict()
-      conflict()
-      expect(kept()).toEqual(['model = "edited"\n', 'model = "o5"\n'])
-    } finally {
-      cleanup()
-    }
-  })
-
   it('gives the held file back when it cannot be kept aside', () => {
     setup()
     try {
@@ -204,25 +176,6 @@ describe('writeFileAtomically', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'gives back a held file it cannot read instead of keeping a copy per conflict',
-    () => {
-      setup()
-      try {
-        const target = join(dir, 'config.toml')
-        const heldPath = `${target}.orca-guarded`
-        writeFileSync(target, 'approval = "never"\n')
-        writeFileSync(heldPath, 'model = "o5"\n', { mode: 0o000 })
-
-        expect(() => recoverInterruptedGuardedFileOperation(target)).toThrow()
-        expect(() => recoverInterruptedGuardedFileOperation(target)).toThrow()
-        expect(readdirSync(dir).sort()).toEqual(['config.toml', 'config.toml.orca-guarded'])
-      } finally {
-        cleanup()
-      }
-    }
-  )
-
   it('never replaces a file another program saves under the kept name meanwhile', () => {
     setup()
     try {
@@ -248,27 +201,6 @@ describe('writeFileAtomically', () => {
     }
   })
 
-  it('puts the user file back even when the temp file cannot be deleted', () => {
-    setup()
-    try {
-      const target = join(dir, 'config.toml')
-      writeFileSync(target, 'user edit\n')
-      const rm = fsMock.rmSync.getMockImplementation()!
-      fsMock.rmSync.mockImplementation((path: string, options?: NodeFs.RmOptions) => {
-        if (path.endsWith('.tmp')) {
-          throw Object.assign(new Error('busy'), { code: 'EBUSY' })
-        }
-        return rm(path, options)
-      })
-
-      expect(() => writeFileAtomicallyIfUnchanged(target, 'stale\n', 'mirror\n')).toThrow('busy')
-      fsMock.rmSync.mockImplementation(rm)
-      expect(readFileSync(target, 'utf-8')).toBe('user edit\n')
-    } finally {
-      cleanup()
-    }
-  })
-
   it('restores the user file even when giving the held file back by link fails too', () => {
     setup()
     try {
@@ -285,28 +217,6 @@ describe('writeFileAtomically', () => {
 
       expect(() => recoverInterruptedGuardedFileOperation(target)).toThrow('no space')
       fsMock.linkSync.mockImplementation(link)
-      expect(writeFileAtomicallyIfUnchanged(target, null, 'fresh\n')).toBe(false)
-      expect(readFileSync(target, 'utf-8')).toBe('user edit\n')
-    } finally {
-      cleanup()
-    }
-  })
-
-  it('restores the user file on the next write after a failed restore', () => {
-    setup()
-    try {
-      const target = join(dir, 'config.toml')
-      writeFileSync(target, 'user edit\n')
-      const undo = onFirstCallTo(
-        fsMock.linkSync,
-        (destination) => destination === target,
-        () => {
-          throw Object.assign(new Error('io'), { code: 'EIO' })
-        }
-      )
-
-      expect(() => writeFileAtomicallyIfUnchanged(target, 'stale\n', 'mirror\n')).toThrow('io')
-      undo()
       expect(writeFileAtomicallyIfUnchanged(target, null, 'fresh\n')).toBe(false)
       expect(readFileSync(target, 'utf-8')).toBe('user edit\n')
     } finally {

@@ -7,8 +7,8 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { answerMobileGoogleSetup } from '../../session/native-chat/transcript/bot-cards/mobile-google-setup-store'
 import type { MobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import type { BotAccessRequests } from '../use-bot-access-requests'
+import type { PhoneBot } from '../core/host-bots-operations'
+import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { githubOrgsOf } from './connector-entry-rows'
 import type { AccountConnectorPage, ConnectorPage } from './connector-pages'
 import { MobileBotComposioConnect, MobileBotComposioFixKey } from './MobileBotComposio'
@@ -23,6 +23,7 @@ import { MobileBotLinearSetup } from './MobileBotLinearSetup'
 import type { useConnectorPeople } from './MobileConnectorAccountParts'
 import type { PhoneGoogle } from './phone-google-accounts'
 import type { PhoneGitHubView, PhoneLinearView } from './use-phone-connector-account'
+import type { TeammateConnection } from './use-teammate-connection'
 
 export type AccountPagesContext = {
   client: RpcClient | null
@@ -36,6 +37,7 @@ export type AccountPagesContext = {
   banner: ReactNode
   showToast: (message: string, durationMs?: number) => void
   save: (updates: BotUpdateParams['updates']) => Promise<boolean>
+  setConnection: TeammateConnection | null
   removeMember: (member: BotMember) => void
   onAskInChat?: ((draft: string) => void) | null
   linear: { view: PhoneLinearView; refresh: () => Promise<void> }
@@ -95,6 +97,7 @@ export function MobileBotConnectorAccountPage(
     hostBots: props.hostBots,
     access: props.access,
     save: props.save,
+    setConnection: props.setConnection,
     removeMember: props.removeMember
   }
 

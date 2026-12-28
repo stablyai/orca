@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
 import {
+  DEV_CLI_NOT_BUILT_HINT,
   ensurePosixDevCliReplayShim,
   isRuntimeStartingDevCliCommand,
   prepareDevCliTerminalWrappers
@@ -23,7 +24,7 @@ const cliEntry =
 delete process.env.ORCA_CLI_HANDOFF
 
 if (!existsSync(cliEntry)) {
-  console.error("orca-dev: CLI not built yet. Run 'pnpm run build:cli' first.")
+  console.error(DEV_CLI_NOT_BUILT_HINT)
   process.exit(1)
 }
 

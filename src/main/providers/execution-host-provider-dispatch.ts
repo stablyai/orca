@@ -78,12 +78,6 @@ export function requireReachableGitRoute(hostId: string | null | undefined): Loc
   return requireLocalRoute(resolveGitRouteForHost(hostId))
 }
 
-export function requireReachableFilesystemRoute(
-  hostId: string | null | undefined
-): LocalFilesystemRoute {
-  return requireLocalRoute(resolveFilesystemRouteForHost(hostId))
-}
-
 function requireLocalRoute<TLocal extends LocalRoute>(
   route: TLocal | RuntimeRoute | SshRoute
 ): TLocal {

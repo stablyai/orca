@@ -1,0 +1,223 @@
+import { rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
+import {
+  createBoundRun,
+  createDatabase,
+  createRuntime,
+  driveToLiveIdle,
+  insertDirectRunMessage,
+  PANE_KEY,
+  pointerCount,
+  PTY_ID,
+  temporaryDirectories,
+  TERMINAL_HANDLE
+} from './orchestration-mailbox-notification-test-harness'
+
+vi.mock('electron', () => ({
+  app: { getPath: vi.fn(() => tmpdir()), isPackaged: false },
+  BrowserWindow: { fromId: vi.fn(() => null) },
+  ipcMain: { on: vi.fn(), removeListener: vi.fn() },
+  webContents: { fromId: vi.fn(() => null) }
+}))
+
+afterEach(() => {
+  vi.clearAllTimers()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  for (const directory of temporaryDirectories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+function codexRow(open: boolean, receivedAt: number): AgentStatusIpcPayload {
+  return {
+    paneKey: PANE_KEY,
+    connectionId: null,
+    agentType: 'codex',
+    state: open ? 'waiting' : 'working',
+    prompt: 'Build the page',
+    ...(open
+      ? {
+          toolName: 'request_user_input_async',
+          interactivePrompt: '{"questions":[{"question":"Which color?"}]}'
+        }
+      : {}),
+    receivedAt,
+    stateStartedAt: receivedAt
+  }
+}
+
+async function codexAskingWithMail() {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-codex-question-mail-hold-')
+  let row: AgentStatusIpcPayload | null = null
+  const { runtime, write } = await createRuntime(db, {
+    foregroundProcess: 'codex',
+    getAgentStatusSnapshotForPane: (paneKey) => (row && paneKey === PANE_KEY ? [row] : [])
+  })
+  await driveToLiveIdle(runtime)
+  await vi.advanceTimersByTimeAsync(4_000)
+  runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;⠋ Codex\x07', 2)
+  row = codexRow(true, Date.now())
+  const run = createBoundRun(db, 'Codex question')
+  return {
+    db,
+    runtime,
+    write,
+    setRow: (next: AgentStatusIpcPayload) => (row = next),
+    sendMail: () => {
+      insertDirectRunMessage(db, run.id, 'Worker finished')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    }
+  }
+}
+
+it("types no mail over Codex's open async question, and delivers mid-turn once it is answered", async () => {
+  const codex = await codexAskingWithMail()
+  try {
+    codex.sendMail()
+    // Longer than a hook row stays fresh: one command can run that long without another hook.
+    for (let minute = 0; minute < 31; minute++) {
+      codex.runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;⠋ Codex\x07', 3)
+      await vi.advanceTimersByTimeAsync(60_000)
+    }
+    expect(codex.write).not.toHaveBeenCalled()
+
+    codex.setRow(codexRow(false, Date.now()))
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(codex.write)).toBe(1)
+  } finally {
+    codex.db.close()
+  }
+})
+
+it.each([
+  { left: 'an earlier process', respawned: true, title: '⠋ Codex' },
+  { left: 'a turn that ended', respawned: false, title: 'Codex done' }
+])('delivers past a question left by $left', async ({ respawned, title }) => {
+  const codex = await codexAskingWithMail()
+  try {
+    await vi.advanceTimersByTimeAsync(1_000)
+    if (respawned) {
+      codex.runtime.parts.input.agentPromptLifecycles.startGeneration(PTY_ID)
+    }
+    codex.runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b]0;${title}\x07`, 3)
+    codex.sendMail()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(codex.write)).toBe(1)
+  } finally {
+    codex.db.close()
+  }
+})
+
+// Rows as Codex 0.160 to 0.180 paint them.
+const CODEX_HEADER = '  >_ OpenAI Codex (v0.160.0)\n     ~/scratch\n\n'
+const CODEX_EMPTY_COMPOSER = `${CODEX_HEADER}› Ask Codex to do anything\n\n  GPT-6.1-Sol medium · ~/scratch\n  ? for shortcuts`
+const CODEX_SHORTCUT_HELP = CODEX_EMPTY_COMPOSER.replace('? for shortcuts', '? / esc close')
+const CODEX_PLAN_MENU = `${CODEX_HEADER}  Implement this plan?
+
+› 1. Yes, implement this plan          Switch to Default and start coding.
+  2. No, stay in Plan mode             Continue planning with the model.
+
+  enter select · esc back`
+const CODEX_APPROVAL = `  Would you like to run the following command?
+
+  $ touch approved.txt
+
+› 1. Yes, proceed (y)
+  2. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel`
+const CODEX_QUESTION = `  Which color?
+
+› 1. Red
+  2. Blue
+
+  tab to add notes | enter to submit answer | esc to interrupt`
+const CODEX_TEXT_ENTRY = `  Custom review instructions
+▌ only the tests
+
+  Press enter to confirm or esc to go back`
+const CODEX_TRANSCRIPT = `/ T R A N S C R I P T / / /
+
+› Explain this codebase
+
+Browsing · ↑↓/jk scroll · ⌃t details · ↵ rewind · esc back`
+
+async function codexRestoredAsDone(shown: string) {
+  vi.useFakeTimers()
+  const screen = shown.replaceAll('\n', '\r\n')
+  const db = createDatabase('orca-codex-restored-done-mail-')
+  const size = { cols: 120, rows: 40 }
+  const savedRow = { ...codexRow(false, Date.now() - 60_000), state: 'done' as const }
+  const { runtime, write } = await createRuntime(db, {
+    foregroundProcess: 'codex',
+    size,
+    getAgentStatusSnapshotForPane: (paneKey) => (paneKey === PANE_KEY ? [savedRow] : [])
+  })
+  vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue({ state: 'done' })
+  await runtime.parts.queries.listTerminals()
+  insertDirectRunMessage(db, createBoundRun(db, 'Codex restored as done').id, 'Worker finished')
+  runtime.parts.screens.seedHeadlessTerminal(PTY_ID, screen, size)
+  runtime.parts.screens.seedTerminalRestoreTail(PTY_ID, { text: screen })
+  runtime.startReattachedOutputClock(PTY_ID)
+  runtime.restoreReattachedAgentStatus(PTY_ID)
+  return { db, runtime, write }
+}
+
+it.each([
+  { shown: 'plan menu', screen: CODEX_PLAN_MENU },
+  { shown: 'command approval', screen: CODEX_APPROVAL },
+  { shown: 'question', screen: CODEX_QUESTION },
+  { shown: 'text entry', screen: CODEX_TEXT_ENTRY },
+  { shown: 'transcript', screen: CODEX_TRANSCRIPT }
+])(
+  'types no mail into the $shown of a Codex restored as done, and delivers once it closes',
+  async ({ screen }) => {
+    const { db, runtime, write } = await codexRestoredAsDone(screen)
+    try {
+      await vi.advanceTimersByTimeAsync(15 * 60_000)
+      expect(write).not.toHaveBeenCalled()
+
+      const composer = CODEX_EMPTY_COMPOSER.replaceAll('\n', '\r\n')
+      runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b[H\x1b[2J${composer}`, 1)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(pointerCount(write)).toBe(1)
+    } finally {
+      db.close()
+    }
+  }
+)
+
+it.each([
+  { shown: 'shortcut help under its composer', screen: CODEX_SHORTCUT_HELP },
+  {
+    shown: 'transcript browsing above its composer',
+    screen: CODEX_EMPTY_COMPOSER.replace(
+      '? for shortcuts',
+      'Browsing · ↑↓/jk scroll · ←→/hl prompts · ⌃t details · ↵ rewind · esc back'
+    )
+  },
+  {
+    shown: 'a focused activity row above its composer',
+    screen: CODEX_EMPTY_COMPOSER.replace(
+      '? for shortcuts',
+      '↑ previous · ↓ next · enter expand · esc back'
+    )
+  },
+  {
+    shown: 'a side pane with keys of its own',
+    screen: `${CODEX_EMPTY_COMPOSER.replace('? for shortcuts', '')}${' '.repeat(80)}│ enter open · esc back`
+  }
+])('delivers to a Codex restored as done that shows $shown', async ({ screen }) => {
+  const { db, write } = await codexRestoredAsDone(screen)
+  try {
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(1)
+  } finally {
+    db.close()
+  }
+})

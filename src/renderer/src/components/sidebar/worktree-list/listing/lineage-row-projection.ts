@@ -53,8 +53,8 @@ const NEW_STYLE_GUIDE_OFFSET = 8
 const LEGACY_GUIDE_OFFSET = LINEAGE_CHILDREN_INLINE_OFFSET - LEGACY_STATUS_LANE_CENTER
 // Why: ends the elbow on the child card's left border (ml-1 margin + 1px border).
 const BRANCH_END_INSET = WORKTREE_CARD_SURFACE_LEFT_INSET
-// Why: a compact line starts with its name, so its connector stands under the name's first letter.
-const COMPACT_GUIDE_SHIFT = 6
+// Why: a compact line starts with its agent's logo, so its connector stands under the logo's middle.
+const COMPACT_GUIDE_SHIFT = 5
 
 export type LineageRowProjection = ReturnType<typeof buildLineageRowProjection>
 
@@ -179,7 +179,7 @@ export function buildLineageRowProjection(
       if (parent !== null) {
         branch = {
           x: guideX(index),
-          to: frame.left + BRANCH_END_INSET + guideShift,
+          to: frame.left + BRANCH_END_INSET,
           last: frame.end === frames[parent].end
         }
         // Why: this runs for every row before virtualization, so extend the parent's shared rail list

@@ -221,7 +221,7 @@ export function useWorkspaceCleanupRemoval({
         setConfirmCandidates([])
       }
     }
-    const reportBrowseResult = (result: WorkspaceCleanupRemoveResult): void => {
+    const reportBrowseResult = (result: WorkspaceCleanupRemoveResult): boolean => {
       const settlement = browseAttempt.settle(result)
       for (const entry of [...settlement.failures, ...(settlement.keptReplacementFolders ?? [])]) {
         clearQueuedDeleteState(entry.worktreeId, entry.executionHostId)
@@ -230,6 +230,10 @@ export function useWorkspaceCleanupRemoval({
         setRowFailures((current) => mergeWorkspaceCleanupRowFailures(current, settlement))
         onDeselect(settlement.removedIdentities)
       }
+      return (
+        !result.keptReplacementFolders?.length &&
+        settlement.removedIdentities.length === result.removedIdentities.length
+      )
     }
     const handleRemovalError = (): void => {
       runReporter.onError()
@@ -269,8 +273,8 @@ export function useWorkspaceCleanupRemoval({
         onResult: (result) => {
           runReporter.onResult(result)
           settle()
-          reportBrowseResult(result)
-          if (mountedRef.current && result.failures.length === 0) {
+          const allRemovalsCurrent = reportBrowseResult(result)
+          if (mountedRef.current && result.failures.length === 0 && allRemovalsCurrent) {
             onBatchComplete?.()
           }
         },

@@ -76,12 +76,17 @@ export function formatActiveToolLabel(descriptor: NativeChatActiveToolDescriptor
 }
 
 /** Tense-free command/tool arguments; surrounding activity text carries state so this never claims a just-finished call still runs. */
-export function describeLatestToolCall(call: NativeChatToolCallBlock): string {
+export function describeLatestToolCall(call: NativeChatToolCallBlock): {
+  label: string
+  /** The whole command `label` stands for; null when the call is not a command. */
+  command: string | null
+} {
   const { toolName, preview, isCommand } = describeActiveToolCall(call)
   if (isCommand) {
-    return nativeChatCommandRow(toolName, call.input)?.text || preview || toolName
+    const row = nativeChatCommandRow(toolName, call.input)
+    return { label: row?.text || preview || toolName, command: row?.command ?? null }
   }
-  return preview ? `${toolName} ${preview}` : toolName
+  return { label: preview ? `${toolName} ${preview}` : toolName, command: null }
 }
 
 /** Newest active call; lifecycle-less blocks count only during a known working turn so restored orphan calls cannot spin forever. */
@@ -103,11 +108,4 @@ export function selectActiveToolCall(
     }
   }
   return null
-}
-
-/** Fallback summary when no per-tool summary is available. */
-export function formatToolCallCount(callCount: number): string {
-  return callCount === 1
-    ? NATIVE_CHAT_TOOL_ACTIVITY_COPY.countOne
-    : NATIVE_CHAT_TOOL_ACTIVITY_COPY.countN.replaceAll('{{value0}}', String(callCount))
 }

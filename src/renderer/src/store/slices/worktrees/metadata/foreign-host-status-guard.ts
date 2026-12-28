@@ -1,15 +1,15 @@
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet } from '../listing/worktree-slice-types'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import {
   withoutForeignHostStatus,
   type StatusColumnOwner
 } from '../../../workspaces/status/host-workspace-status-columns'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { AppState, AppStoreGet } from '../../../types'
 
 /** The card's host and runtime owner; null when neither the caller nor the store knows its host. */
 function statusOwner(
-  state: ReturnType<WorktreeSliceGet>,
+  state: AppState,
   worktreeId: string,
   executionHostId: ExecutionHostId | undefined
 ): StatusColumnOwner | null {
@@ -27,7 +27,7 @@ function statusOwner(
 /** Every status write path keeps a card out of another paired host's columns. */
 export function guardUpdateWorktreeMetaHostStatus(
   update: WorktreeSlice['updateWorktreeMeta'],
-  get: WorktreeSliceGet
+  get: AppStoreGet
 ): WorktreeSlice['updateWorktreeMeta'] {
   return (worktreeId, updates, options) => {
     const owner = statusOwner(get(), worktreeId, options?.executionHostId)
@@ -45,7 +45,7 @@ export function guardUpdateWorktreeMetaHostStatus(
 
 export function guardUpdateWorktreesMetaHostStatus(
   update: WorktreeSlice['updateWorktreesMeta'],
-  get: WorktreeSliceGet
+  get: AppStoreGet
 ): WorktreeSlice['updateWorktreesMeta'] {
   return (entries) => {
     const state = get()

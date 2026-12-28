@@ -7,6 +7,14 @@ import {
   buildBackgroundTaskGroupsFromViews
 } from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-roster'
 import {
+  finishedWorkCounts,
+  workflowRunFailureCount,
+  workflowRunReason,
+  workflowRunView
+} from '../../../../../../src/shared/agent-status/presentation/workflow-run-view'
+import type { StructuredSessionBackgroundTasksView } from '../../../../../../src/shared/agent-session/view/structured-session-background-tasks-view'
+import type { AgentChildWorkView } from '../../../../../../src/shared/agent-status/child-work/agent-status-child-work-view'
+import {
   compareWorkerDockEntries,
   type WorkerDockEntry
 } from '../../../../../../src/shared/orchestration/dock/worker-dock'
@@ -46,7 +54,8 @@ import {
   type LiveRailPill,
   type LiveRailTask,
   type LiveRailWork,
-  type LiveRailWorker
+  type LiveRailWorker,
+  type LiveRailWorkflow
 } from './mobile-native-chat-live-rail-model'
 import { MobileNativeChatLivePill, type LivePillStop } from './MobileNativeChatLivePill'
 import { MobileNativeChatRunningSheet } from './MobileNativeChatRunningSheet'
@@ -62,6 +71,7 @@ type Props = {
 
 const NO_TASKS: readonly LiveRailTask[] = []
 const NO_IDS: ReadonlySet<string> = new Set()
+const NO_WORKFLOWS: readonly LiveRailWorkflow[] = []
 
 /** What runs past the agent's turn, above the composer: one pill per kind of work, each with its
  *  time; the only pill fills the row and carries Stop; any pill opens the Running sheet. */
@@ -70,7 +80,15 @@ function MobileNativeChatLiveRailImpl(props: Props): React.JSX.Element {
   return props.backgroundTasks ? (
     <WithTaskStops {...props} backgroundTasks={props.backgroundTasks} />
   ) : (
-    <Rail {...props} tasks={NO_TASKS} unlisted={false} hostClockOffsetMs={0} stops={null} />
+    <Rail
+      {...props}
+      tasks={NO_TASKS}
+      finished={NO_TASKS}
+      workflows={NO_WORKFLOWS}
+      unlisted={false}
+      hostClockOffsetMs={0}
+      stops={null}
+    />
   )
 }
 
@@ -99,10 +117,28 @@ function WithTaskStops(props: Props & { backgroundTasks: MobileStructuredBackgro
       .flatMap((group) => group.tasks.flatMap((entry) => stillRunning(entry.row)))
       .map((row) => ({ row, stopId: backgroundTaskRowStopId(row, view.supportsStop) }))
   }, [view, rowContext, say])
+  const workflows = useMemo(
+    () => workflowRuns(view.show ? (view.children ?? []) : [], view, tasks, t),
+    [view, tasks, t]
+  )
+  const finished = useMemo((): readonly LiveRailTask[] => {
+    const agents = view.finishedRuns?.filter((each) => !each.workflow)
+    return agents?.length
+      ? buildBackgroundTaskGroupsFromViews(agents, rowContext).flatMap((group) =>
+          group.tasks.map(({ row }) => ({ row, stopId: null }))
+        )
+      : NO_TASKS
+  }, [view.finishedRuns, rowContext])
+  const listed = useMemo(() => {
+    const inTree = new Set(workflows.map((workflow) => workflow.id))
+    return tasks.filter((task) => !inTree.has(task.row.id))
+  }, [tasks, workflows])
   return (
     <Rail
       {...props}
-      tasks={tasks}
+      tasks={listed}
+      finished={finished}
+      workflows={workflows}
       unlisted={view.show && view.incomplete}
       hostClockOffsetMs={rowContext.hostClockOffsetMs}
       stops={{ ...stops, offersStopAll: view.offersStopAll, supportsStop: view.supportsStop }}
@@ -115,11 +151,15 @@ function Rail({
   workerDock,
   workerApprovals,
   tasks,
+  finished,
+  workflows,
   unlisted,
   hostClockOffsetMs,
   stops
 }: Props & {
   tasks: readonly LiveRailTask[]
+  finished: readonly LiveRailTask[]
+  workflows: readonly LiveRailWorkflow[]
   unlisted: boolean
   hostClockOffsetMs: number
   stops: TaskStops | null
@@ -140,8 +180,8 @@ function Rail({
     [workerDock, workerApprovals]
   )
   const work: LiveRailWork = useMemo(
-    () => ({ tasks, unlisted, workers, plan: taskList }),
-    [tasks, unlisted, workers, taskList]
+    () => ({ tasks, finished, workflows, unlisted, workers, plan: taskList }),
+    [tasks, finished, workflows, unlisted, workers, taskList]
   )
   const pills = useMemo(() => liveRailPills(work), [work])
   const ticks = open || pills.some((pill) => pill.startedAt !== null)
@@ -231,6 +271,42 @@ function Rail({
   )
 }
 
+/** Runs that carry a progress snapshot: the running ones keep their task row's Stop. */
+function workflowRuns(
+  running: readonly AgentChildWorkView[],
+  { finishedRuns = [], lastSendAt }: StructuredSessionBackgroundTasksView,
+  tasks: readonly LiveRailTask[],
+  t: Translate
+): LiveRailWorkflow[] {
+  const rows = new Map(tasks.map((task) => [task.row.id, task]))
+  return [...running, ...finishedRuns].flatMap((view) => {
+    const task = rows.get(view.id) ?? null
+    // A running row that can no longer vouch for its run takes the tree's marks with it.
+    const run = workflowRunView(view, { unverifiable: task?.row.displayState === 'unverifiable' })
+    const ended = view.membership === 'settled'
+    const finished = run && ended ? finishedWorkCounts(view, run, lastSendAt) : null
+    return run
+      ? [
+          {
+            id: view.id,
+            title: view.description ?? view.name ?? t('chat.liveRail.workflow', 'Workflow'),
+            run,
+            error:
+              run.state === 'failed' && view.lastMessage
+                ? workflowRunReason(view.lastMessage)
+                : null,
+            startedAt: view.firstObservedAt,
+            waiting: task?.row.displayState === 'waiting',
+            ended,
+            done: finished?.done ?? 0,
+            failures: finished ? finished.failed : workflowRunFailureCount(run),
+            task
+          }
+        ]
+      : []
+  })
+}
+
 /** As the desktop's dock: a settled or stopping worker never reads as waiting on you. */
 function withApprovals(
   rows: readonly WorkerDockEntry[],
@@ -280,11 +356,13 @@ function pillTime(
     return null
   }
   // Task starts are host-stamped; worker starts are read as the dock does, on this clock.
-  return liveRailClock((pill.kind === 'tasks' ? hostNow : now) - pill.startedAt)
+  return liveRailClock(
+    (pill.kind === 'tasks' || pill.kind === 'workflows' ? hostNow : now) - pill.startedAt
+  )
 }
 
 function loneDetail(t: Translate, pill: LiveRailPill, hostNow: number): string | null {
-  if (pill.task) {
+  if (pill.task && pill.kind === 'tasks') {
     return mobileAgentChildRowText(pill.task.row, hostNow, t).trail || null
   }
   if (pill.worker && pill.kind !== 'needs-you') {

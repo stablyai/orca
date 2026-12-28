@@ -9,7 +9,7 @@ import {
   lookAroundOffNoteBody,
   tidyUpOffNoteBody,
   type LookAroundOffNote
-} from '../../../../../../shared/bots/bot-look-around-off-note'
+} from '../../../../../../shared/bots/look-around/bot-look-around-off-note'
 import { NativeChatHostSetupContext } from '../../host-access/native-chat-host-setup'
 import { AGENT_SESSION_HOST_STATUS_COPY } from '../../../../../../shared/agent-session/view/agent-session-host-status-rows'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../../../shared/agent-session/journal/agent-session-turn-notice'
@@ -22,6 +22,10 @@ import {
   AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND,
   agentPermissionNextMessageText
 } from '../../../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
+import {
+  BOT_OFFLINE_SKILLS_FRAME_KIND,
+  botOfflineSkillsText
+} from '#shared/native-chat/transcript/notices/bot-offline-skills-notice'
 import {
   CODEX_MODEL_REROUTE_FRAME_KIND,
   codexModelRerouteText
@@ -194,6 +198,33 @@ function AccountSwitchNote({ notice }: { notice: AgentAccountSwitchNotice }): Re
     </div>
   )
 }
+
+// A bot's chat that started without the skills of its offline WSL projects.
+export const offlineSkills = defineFixture({
+  width: 600,
+  render: () => {
+    const notice = { bot: 'Scout', inWsl: ['api', 'web'], onDrive: ['tools'] }
+    const head = JSON.stringify(notice)
+    return (
+      <div className="bg-chat-pane p-4">
+        <NativeChatNoticeRow
+          block={{
+            type: 'text',
+            text: botOfflineSkillsText(notice),
+            tone: 'notice',
+            presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+            providerFrame: {
+              provider: 'orca',
+              kind: BOT_OFFLINE_SKILLS_FRAME_KIND,
+              payload: { head, byteLength: head.length, digest: 'synthetic', truncated: false }
+            }
+          }}
+          agentName="Claude"
+        />
+      </div>
+    )
+  }
+})
 
 // A chat still running a turn when the account was switched.
 export const accountSwitch = defineFixture({

@@ -1,5 +1,5 @@
-// Local Unix socket/named pipe RPC: NDJSON, 1-MB frames, 32 connections, Unix mode 0600 and 30s idle timeout suspended during dispatch.
-// Own per-connection cancellation and opt-in long-poll keepalives (design §3.1).
+// Local Unix socket/named pipe RPC: NDJSON, 1-MB frames, 512 connections, Unix mode 0600 and 30s idle timeout suspended during dispatch.
+// Own per-connection cancellation and opt-in long-poll keepalives.
 import { createServer, type Server, type Socket } from 'node:net'
 import { Buffer } from 'node:buffer'
 import { chmodSync, existsSync, rmSync } from 'node:fs'
@@ -10,10 +10,8 @@ import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../../../shared/remote-r
 const RUNTIME_RPC_SOCKET_IDLE_TIMEOUT_MS = 30_000
 // Drop non-critical streaming binary frames when the local socket buffer backs up.
 const UNIX_STREAM_BINARY_HIGH_WATER_BYTES = 512 * 1024
-import { AGENT_WAIT_LONG_POLL_CAP } from '../server/runtime-rpc-long-poll'
-
-// 32 baseline connections (16 shared long polls + 16 short RPCs) plus the separate agent-wait pool.
-export const MAX_RUNTIME_RPC_CONNECTIONS = 32 + AGENT_WAIT_LONG_POLL_CAP
+// Each CLI wait holds its own connection, so leave room for new calls beside a waiting fleet.
+const MAX_RUNTIME_RPC_CONNECTIONS = 512
 const DEFAULT_KEEPALIVE_INTERVAL_MS = 10_000
 
 export type UnixSocketTransportOptions = {
@@ -72,6 +70,10 @@ export class UnixSocketTransport implements RpcTransport {
         server.off('error', reject)
         resolve()
       })
+    })
+    // Without a listener, a failed accept (EMFILE) would crash the runtime.
+    server.on('error', (error) => {
+      console.warn('[unix-socket-transport] accept failed:', error)
     })
 
     if (this.kind === 'unix') {
@@ -168,7 +170,7 @@ export class UnixSocketTransport implements RpcTransport {
     })
   }
 
-  // Only opted-in long polls arm keepalives; short RPCs pay no timer cost (design §3.1).
+  // Only opted-in long polls arm keepalives; short RPCs pay no timer cost.
   private dispatchMessage(
     socket: Socket,
     connectionId: string,

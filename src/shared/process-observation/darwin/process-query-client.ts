@@ -125,6 +125,17 @@ export function createProcessQueryClient(
     }
   }
 
+  const hasQuarantinedPathPid = (): boolean => {
+    const now = monotonicNow()
+    for (const [pid, until] of quarantinedPathPids) {
+      if (now < until) {
+        return true
+      }
+      quarantinedPathPids.delete(pid)
+    }
+    return false
+  }
+
   const readProcessTable = async (query: LibprocQuery): Promise<LibprocProcessRow[] | null> => {
     const scan = isScanQuery(query)
     if (scan) {
@@ -175,7 +186,7 @@ export function createProcessQueryClient(
 
   const isTableStalled = (): boolean =>
     monotonicNow() < scanQuarantinedUntil || tableLane.abandonedCount() > 0
-  const isPathStalled = (): boolean => pathLane.abandonedCount() > 0 || quarantinedPathPids.size > 0
+  const isPathStalled = (): boolean => pathLane.abandonedCount() > 0 || hasQuarantinedPathPid()
 
   return {
     isOutOfProcessHelper: true,

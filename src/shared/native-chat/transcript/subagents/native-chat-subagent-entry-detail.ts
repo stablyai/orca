@@ -3,6 +3,8 @@
 import { englishTranslate, type CopyTranslate } from '../../../i18n/english-translate'
 import { formatAgentToolPreviewLine } from '../../../agent-status/presentation/agent-tool-preview'
 import { createMarkdownCodeSpanScanner } from '../../../markdown/markdown-code-span-scanner'
+import { createMarkdownFenceTracker } from '../../../markdown/markdown-fence-scanner'
+import { stripInlineMarkdown } from '../../../markdown/markdown-plain-inline'
 import { claudeListedModelLabel } from '../../../agent-session/options/model-catalog/claude-model-list-probe'
 import {
   nativeChatSessionChoiceShortLabel,
@@ -18,7 +20,8 @@ export function subagentEntryDetail(entry: NativeChatSubagentEntry): string | nu
     working && entry.operation
       ? formatAgentToolPreviewLine(
           { toolName: entry.operation.toolName, toolInput: entry.operation.input },
-          false
+          false,
+          true
         )
       : ''
   // Lines become separate clauses, so list items don't run together on one row.
@@ -33,28 +36,42 @@ export function subagentEntryDetail(entry: NativeChatSubagentEntry): string | nu
 
 /** What the subagent said, without the markdown marks a plain row or preview can't render. */
 export function subagentMessageText(markdown: string): string {
-  const { masked, restore } = maskCodeSpans(markdown)
-  return restore(
-    masked
-      .replace(/^\s*(?:```|~~~).*$/gm, '')
-      // An address with no spaces may hold escaped parentheses or one balanced level, as in
-      // app/(marketing)/page.tsx; any other ends at its first `)`.
-      .replace(/!?\[([^[\]]*)\]\((?:(?:[^()\\\s]|\\.|\((?:[^()\\\s]|\\.)*\))*|[^)]*)\)/g, '$1')
-      .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+)/gm, '')
-      .replace(/[`*~]|__/g, '')
-  ).trim()
+  const { masked, restore } = maskCode(markdown)
+  const unmarked = masked
+    // An address with no spaces may hold escaped parentheses or one balanced level, as in
+    // app/(marketing)/page.tsx; any other ends at its first `)`.
+    .replace(/!?\[([^[\]]*)\]\((?:(?:[^()\\\s]|\\.|\((?:[^()\\\s]|\\.)*\))*|[^)]*)\)/g, '$1')
+    .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+)/gm, '')
+    // Line separators keep the breaks, which stripInlineMarkdown would turn into spaces.
+    .replace(/\n/g, '\u2028')
+  return restore(stripInlineMarkdown(unmarked).replace(/\u2028/g, '\n')).trim()
 }
 
-// Code spans are literal, so each one becomes an opaque token the stripping passes cannot touch.
-function maskCodeSpans(text: string): { masked: string; restore: (value: string) => string } {
+// Code is literal, so each fenced line and span becomes an opaque token the stripping passes cannot touch.
+function maskCode(markdown: string): { masked: string; restore: (value: string) => string } {
   let sentinelCode = 0xe000
-  while (text.includes(String.fromCharCode(sentinelCode))) {
+  while (markdown.includes(String.fromCharCode(sentinelCode))) {
     sentinelCode += 1
   }
   const sentinel = String.fromCharCode(sentinelCode)
+  const contents: string[] = []
+  const mask = (code: string): string => `${sentinel}${contents.push(code) - 1}${sentinel}`
+  const fences = createMarkdownFenceTracker()
+  let fenceIndent = 0
+  const text = markdown
+    .split('\n')
+    .map((line) => {
+      const indent = line.length - line.trimStart().length
+      if (!fences.insideFence) {
+        fenceIndent = indent
+      }
+      // Only indent past the opener's makes a delimiter code: a list indents its whole fence.
+      const unindented = line.slice(Math.min(indent, fenceIndent)).trimEnd()
+      return fences.consume(unindented) ? '' : fences.insideFence ? mask(line) : line
+    })
+    .join('\n')
   const spans = createMarkdownCodeSpanScanner(text)
   const backtickRuns = /`+/g
-  const contents: string[] = []
   let masked = ''
   let cursor = 0
   for (let run = backtickRuns.exec(text); run; run = backtickRuns.exec(text)) {
@@ -66,8 +83,7 @@ function maskCodeSpans(text: string): { masked: string; restore: (value: string)
     while (text[closerStart - 1] === '`') {
       closerStart -= 1
     }
-    masked += `${text.slice(cursor, run.index)}${sentinel}${contents.length}${sentinel}`
-    contents.push(text.slice(backtickRuns.lastIndex, closerStart))
+    masked += text.slice(cursor, run.index) + mask(text.slice(backtickRuns.lastIndex, closerStart))
     cursor = end
     backtickRuns.lastIndex = end
   }
@@ -76,6 +92,14 @@ function maskCodeSpans(text: string): { masked: string; restore: (value: string)
     masked: masked + text.slice(cursor),
     restore: (value) => value.replace(token, (_, at: string) => contents[Number(at)])
   }
+}
+
+/** The task's own name: empty when the host had none and wrote its `subagent` placeholder, whose ordinal stays. */
+export function subagentGivenName(label: string): string {
+  return label
+    .trim()
+    .replace(/^subagent(?=\s+\d+$|$)/i, '')
+    .trim()
 }
 
 /** `claude-opus-5-5` reads as `Opus 5.5`, `gpt-5.5` as `GPT-5.5`: the chat already names the provider. */
@@ -100,7 +124,7 @@ export function subagentRoleLabel(
 
 /** `Opus 5.5 · High`, from whichever the provider reported. */
 export function subagentEntryRunsOn(
-  entry: NativeChatSubagentEntry,
+  entry: Pick<NativeChatSubagentEntry, 'model' | 'effort'>,
   say: NativeChatSessionOptionSay
 ): string | null {
   const model = entry.model?.trim() ? subagentModelLabel(entry.model) : null

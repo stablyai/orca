@@ -12,8 +12,7 @@ import {
 } from './agent-status-batch-update'
 import { projectAgentPaneConversation } from '../conversation/agent-pane-conversation'
 import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type {
   AgentStatusBatchTransaction,
   AgentStatusBatchUpdate,
@@ -46,8 +45,8 @@ export type AgentStatusRuntime = {
 }
 
 export function createAgentStatusRuntime(
-  storeSet: Parameters<StateCreator<AppState>>[0],
-  storeGet: Parameters<StateCreator<AppState>>[1],
+  storeSet: AppStoreSet,
+  storeGet: AppStoreGet,
   getActions: () => Pick<
     AgentStatusSlice,
     'setAgentStatus' | 'recordAgentProviderSession' | 'setAgentProgramStatus'

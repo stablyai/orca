@@ -5,7 +5,8 @@ import {
   nativeChatUserMessageFolds
 } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-user-message-fold'
 import { chatStylesSheet } from '../../../../components/markdown/mobile-markdown-chat-ramp'
-import { spacing, typography, pressedStyle } from '../../../../theme/mobile-theme'
+import { spacing, pressedStyle } from '../../../../theme/mobile-theme'
+import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import type { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
@@ -64,7 +65,7 @@ export function MobileNativeChatUserMessageFold({
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
         >
-          <Text style={styles.toggleText}>
+          <Text style={[styles.toggleText, chatMetaType(fontScale)]}>
             {open
               ? t('chat.nativeChatUserMessageFold.showLess', 'Show less')
               : recovery?.load === 'failed'
@@ -85,7 +86,6 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
   },
   toggleText: {
     color: colors.chatForegroundStrong,
-    fontSize: typography.metaSize,
     fontWeight: '600'
   }
 }))

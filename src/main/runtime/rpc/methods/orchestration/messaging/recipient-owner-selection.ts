@@ -1,5 +1,28 @@
-import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
+import type { OrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../../shared/orchestration/orchestration-session-caller-codes'
+import type { DispatchContextRow, RunRow } from '../../../../orchestration/db/orchestration-records'
+import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import type { BareRecipientResolution } from './recipient-routing'
+
+/** Whether someone reads the Run's mailbox now: a pane, or a chat that mail can still reach. */
+export function ownerRunHasReader(
+  run:
+    | Pick<
+        RunRow,
+        | 'coordinator_pane_key'
+        | 'coordinator_orca_session_id'
+        | 'coordinator_orca_session_id_generation'
+        | 'consumer_generation'
+      >
+    | undefined,
+  chatReachable: (id: OrcaSessionId) => boolean
+): boolean {
+  if (!run) {
+    return false
+  }
+  const chat = currentRunCoordinatorOrcaSessionId(run)
+  return chat === null ? run.coordinator_pane_key !== null : chatReachable(chat)
+}
 
 /** Shared action order; supplied readers may be command queries or covered invocation-local facts. */
 export function selectBareRecipientOwner(params: {
@@ -11,17 +34,25 @@ export function selectBareRecipientOwner(params: {
   /** A refusal for a terminal another Orca's Task holds; local owners above still take precedence. */
   legacyAttachment?: () => BareRecipientResolution | undefined
   ownerRunIds: () => string[]
-  /** The handle is a chat: while `fallback` can reach it, its former Runs only get mail sent in them. */
-  chatRecipient: boolean
+  /** A chat or plain terminal: while `fallback` can reach it, its former Runs only get mail sent in them. */
+  readsOwnMail: boolean
+  /** Whether anyone reads the named Run's mailbox now; asked only when the handle is a closed chat. */
+  ownerRunReadable: (runId: string) => boolean
   /** Whether the sender coordinates the named Run. */
   senderCoordinates?: (runId: string) => boolean
+  /** Routes a closed chat's mail to its Run even while nobody reads it. */
+  noSenderToRefuse?: true
   fallback: () => BareRecipientResolution
 }): BareRecipientResolution {
   const { handle } = params
   const boundRuns = params.boundRuns()
+  const boundReach =
+    boundRuns.length > 0 && params.readsOwnMail && !params.noSenderToRefuse
+      ? params.fallback()
+      : undefined
   const addressedRunId = params.explicitRunId ?? params.senderRunId
   const boundRun = boundRuns.find((run) => run.id === addressedRunId) ?? boundRuns[0]
-  if (boundRun) {
+  if (boundRun && !isNotLive(boundReach)) {
     const mismatch = runMismatch(handle, boundRun.id, params.explicitRunId)
     return mismatch ?? { ok: true, to: `run:${boundRun.id}`, runId: boundRun.id }
   }
@@ -45,20 +76,29 @@ export function selectBareRecipientOwner(params: {
   }
 
   const owners = params.ownerRunIds()
-  const chatReach = owners.length > 0 && params.chatRecipient ? params.fallback() : undefined
+  const directReach =
+    boundReach ?? (owners.length > 0 && params.readsOwnMail ? params.fallback() : undefined)
   const senderRunId = params.senderRunId
   // runId is cleared so trg_messages_route_coordinator_mail does not rewrite the row to run:<id>.
   const handBack =
-    chatReach?.ok &&
+    directReach?.ok &&
     senderRunId !== undefined &&
     owners.includes(senderRunId) &&
     params.senderCoordinates?.(senderRunId)
-      ? { ...chatReach, runId: undefined }
+      ? { ...directReach, runId: undefined }
       : undefined
-  const ownerRunIds = chatReach?.ok
-    ? owners.filter((id) => id === params.explicitRunId || (id === senderRunId && !handBack))
+  const ownerRunIds = directReach?.ok
+    ? owners.filter((id) => (id === senderRunId ? !handBack : id === params.explicitRunId))
     : owners
   const selectedRunId = selectHistoricalRun(ownerRunIds, params)
+  // Only the Run the mail is about may take it; one nobody reads would hold it silently.
+  if (
+    !params.noSenderToRefuse &&
+    isNotLive(directReach) &&
+    !(selectedRunId ? [selectedRunId] : ownerRunIds).every(params.ownerRunReadable)
+  ) {
+    return directReach
+  }
   if (ownerRunIds.length > 0 && !selectedRunId) {
     return ambiguous(
       handle,
@@ -70,7 +110,13 @@ export function selectBareRecipientOwner(params: {
     return mismatch ?? { ok: true, to: `run:${selectedRunId}`, runId: selectedRunId }
   }
 
-  return handBack ?? chatReach ?? params.fallback()
+  return handBack ?? directReach ?? params.fallback()
+}
+
+function isNotLive(
+  reach: BareRecipientResolution | undefined
+): reach is Extract<BareRecipientResolution, { ok: false }> {
+  return reach?.ok === false && reach.code === CODES.notLive
 }
 
 function selectDispatch<T extends Pick<DispatchContextRow, 'id' | 'run_id'>>(
