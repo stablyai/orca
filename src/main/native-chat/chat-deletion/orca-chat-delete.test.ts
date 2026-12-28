@@ -26,11 +26,11 @@ const deletingRuntime = () =>
     bots: { list: () => [] },
     // Only the host's list holds the chat here.
     parts: {
+      orchestration: { getExistingOrchestrationDb: () => null },
       chatHost: { ensureStructuredAgentSessionHost: async () => {} },
       chats: { chatTabPeople: () => [] },
       tabClose: { closeChatTabs: async () => ({ hostList: true }) }
-    },
-    getExistingOrchestrationDb: () => null
+    }
   }) as unknown as OrcaRuntimeService
 
 const recordTurn = (state: 'running' | 'completed') =>

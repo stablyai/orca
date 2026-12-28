@@ -84,7 +84,7 @@ export class BotItemsHost {
 
   constructor(private readonly deps: BotItemsHostDeps) {
     this.join = new BotItemLinkJoin(deps.workRuntime, deps.githubCache, deps.automations)
-    const db = () => deps.workRuntime.getOrchestrationDb()
+    const db = () => deps.workRuntime.parts.orchestration.getOrchestrationDb()
     this.workerLinks = new BotItemWorkerLinks({
       store: () => this.openedTracked(),
       db,

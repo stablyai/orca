@@ -172,7 +172,7 @@ export function reserveGroupMailTurn(
   if (notice?.message !== 'mail-notice') {
     throw new Error('The group mail provenance cannot be verified.')
   }
-  const db = groups.runtime.getOrchestrationDb()
+  const db = groups.runtime.parts.orchestration.getOrchestrationDb()
   const mails = notice.messages
     .map(({ messageId }) => db.inbox.getMessageById(messageId))
     .filter((mail) => mail !== undefined)

@@ -141,9 +141,11 @@ it('claims an item answer for the chat it actually mails and replays the same an
     caller: { kind: 'paired-device', deviceId: 'owner-phone' },
     pairedDeviceId: 'owner-phone',
     runtime: {
-      getOrchestrationDb: () => mail,
-      getExistingOrchestrationDb: () => mail,
       parts: {
+        orchestration: {
+          getOrchestrationDb: () => mail,
+          getExistingOrchestrationDb: () => mail
+        },
         chatHost: { ensureStructuredAgentSessionHost: async () => {} },
         chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' },
         mail: { notifyMessageArrived: () => {} }

@@ -51,7 +51,7 @@ export function admitOrchestrationPeerCall(
     )
   }
   const caller = peerCoordinatorCaller(
-    runtime
+    runtime.parts.orchestration
       .getOrchestrationDb()
       .peerRuns.admitPeerRun({ peerFingerprint: fingerprint, peerRun: peerRun.data }),
     peerRun.data.coordinatorApprovalsEnabled === true

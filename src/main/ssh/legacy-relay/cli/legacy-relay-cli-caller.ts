@@ -70,7 +70,7 @@ export function resolveLegacyRelayCliCaller(
   if (hostedPane && !isEquivalentPaneKey(hostedPane, paneKey)) {
     throw new Error(LEGACY_RELAY_CLI_UNVERIFIED)
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const own = (row: DispatchContextRow | undefined) =>
     row?.assignee_handle === handle && samePane(row.assignee_pane_key, paneKey) ? row : undefined
   const active = own(db.dispatchLookup.getActiveDispatchForIdentity(handle, paneKey))

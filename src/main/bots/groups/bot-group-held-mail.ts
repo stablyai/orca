@@ -52,7 +52,7 @@ async function recheckHolds(runtime: OrcaRuntimeService, db: OrchestrationDb): P
       if (
         isHostShuttingDown() ||
         db.isClosed ||
-        runtime.getExistingOrchestrationDbForReceipts() !== db ||
+        runtime.parts.orchestration.getExistingOrchestrationDbForReceipts() !== db ||
         !heldGroupMail.get(db)?.size
       ) {
         break

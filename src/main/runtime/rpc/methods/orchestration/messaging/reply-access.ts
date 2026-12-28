@@ -31,7 +31,7 @@ export function replyAccess({
   caller
 }: OrchestrationAccessRuleInput<z.infer<typeof ReplyParams>>): ReplyAccess {
   const { runtime, legacyCoordinatorRunId } = ctx
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const original = db.inbox.getMessageById(params.id)
   if (!original) {
     throw new Error(`Message not found: ${params.id}`)

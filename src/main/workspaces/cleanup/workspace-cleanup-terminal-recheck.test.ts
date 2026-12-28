@@ -157,7 +157,7 @@ describe('workspace cleanup terminal recheck at removal', () => {
       branch: 'bot/late-dispatch',
       pr: makePR({ state: 'merged' }),
       beforeRemove: ({ worktreeId, runtime }) => {
-        runtime
+        runtime.parts.orchestration
           .getExistingOrchestrationDb()!
           .db.prepare(`INSERT INTO worker_dispatches (dispatch_id, state, worktree_id)
                     VALUES ('late-dispatch', 'ready', ?)`)

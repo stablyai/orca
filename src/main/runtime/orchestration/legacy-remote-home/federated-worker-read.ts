@@ -47,7 +47,7 @@ export async function readFederatedWorkerOutput(args: {
     return legacy
   }
   try {
-    const remote = (await args.runtime.callOrchestrationWorkerServer(
+    const remote = (await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
       args.server.environmentId,
       'orchestration.federationReadOutput',
       {

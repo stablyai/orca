@@ -327,6 +327,6 @@ export async function sendGroupMessage(args: {
     for (const message of messages) {
       runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
     }
-    armStrandedGroupMessages(runtime, db, messages)
+    armStrandedGroupMessages(runtime, messages)
   })
 }

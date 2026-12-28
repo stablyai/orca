@@ -27,7 +27,7 @@ export async function deliverPeerMailToBot(
    *  `alsoOnAdmitted` commits with the request's admission. */
   pulled?: { environmentId: string; serverName: string; alsoOnAdmitted: () => void }
 ): Promise<'delivered' | { to: string; body?: string }> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   // The label is no party here, so the request reads as the owner's own.
   const sender = {
     address: params.senderLabel,

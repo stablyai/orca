@@ -58,7 +58,9 @@ export function resolveDispatchCreator(
       ? { kind: 'session', orcaSessionId: caller.orcaSessionId, ...turnSource }
       : { kind: 'system' }
   }
-  const authority = runtime.getOrchestrationDispatchAuthority?.(caller.terminalHandle)
+  const authority = runtime.parts.orchestration.getOrchestrationDispatchAuthority(
+    caller.terminalHandle
+  )
   return {
     kind: 'terminal',
     handle: caller.terminalHandle,

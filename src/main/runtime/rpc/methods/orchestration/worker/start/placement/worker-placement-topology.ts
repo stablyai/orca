@@ -69,7 +69,7 @@ export type WorkerSetupReceipt = {
 }
 
 export function requireWorkerAuthority(runtime: OrcaRuntimeService, terminalHandle: string) {
-  const authority = runtime.getOrchestrationDispatchAuthority(terminalHandle)
+  const authority = runtime.parts.orchestration.getOrchestrationDispatchAuthority(terminalHandle)
   const paneKey = authority?.paneKey ?? runtime.getTerminalPaneKey(terminalHandle)
   const processIncarnation =
     authority?.processIncarnation ?? runtime.getTerminalProcessIncarnation(terminalHandle)

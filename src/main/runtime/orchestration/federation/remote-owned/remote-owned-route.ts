@@ -90,7 +90,7 @@ export async function routeRemoteOwnedCall(
     return LOCAL
   }
   const values: Values = params && typeof params === 'object' ? { ...params } : {}
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const subject = STAYS_HERE.has(request.method) ? undefined : remoteSubject(db, access, values)
   if (!subject) {
     const on = access.server && stringField(values, access.server)
@@ -165,8 +165,8 @@ async function routeServerCall(
     return LOCAL
   }
   checkDeclaredOrchestrationAccess(access, values, ctx)
-  const server = await runtime.resolveOrchestrationWorkerServer(on)
-  const db = runtime.getOrchestrationDb()
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(on)
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (request.method === 'orchestration.workerList') {
     const runId = stringField(values, 'run')
     // A Run lists what it placed there, as its coordinator; no Run lists the server as a whole.
@@ -187,7 +187,7 @@ async function routeServerCall(
         handled: true,
         result: link
           ? await forwardToLink(runtime, { link }, request.method, access, values)
-          : await runtime.callOrchestrationWorkerServer(
+          : await runtime.parts.orchestration.callOrchestrationWorkerServer(
               server.environmentId,
               request.method,
               forwarded,
@@ -242,7 +242,7 @@ async function routeServerCall(
     server.environmentId,
     requestId ?? randomUUID()
   )
-  const answer = await runtime.callOrchestrationWorkerServer(
+  const answer = await runtime.parts.orchestration.callOrchestrationWorkerServer(
     server.environmentId,
     request.method,
     { request: forward.key },
@@ -290,7 +290,7 @@ async function forwardToLink(
   asPerson = false
 ): Promise<unknown> {
   const { link, dispatchId } = subject
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const server = await remoteServerName(runtime, link.environment_id)
   const params = paramsForServer(access, values)
   try {

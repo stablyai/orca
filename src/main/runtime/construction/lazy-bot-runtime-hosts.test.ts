@@ -33,7 +33,7 @@ async function coldRuntime() {
   runtime.parts.crew.setOrchestrationDb(db)
   onTestFinished(() => {
     runtime.botChatTreeIndex?.dispose()
-    runtime.stopOrchestrationFederationRelay()
+    runtime.parts.orchestration.stopOrchestrationFederationRelay()
     db.close()
   })
   const address = botGroupRoomMailAddress(room.id)

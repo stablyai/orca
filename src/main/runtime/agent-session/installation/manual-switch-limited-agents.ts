@@ -209,7 +209,7 @@ export async function usageLimitedAgents(
   }
   if (!runtime.parts.orchestration.openedDb) {
     await loadOrchestrationDbClassIfPresent({})
-    runtime.getExistingOrchestrationDbForReceipts()
+    runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   }
   const assignment = (id: string) => {
     const db = runtime.parts.orchestration.openedDb

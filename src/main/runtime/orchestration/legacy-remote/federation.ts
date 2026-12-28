@@ -96,7 +96,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             )?.repoId
       })
 
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       // Synchronous through the insert, so a racing start on the same terminal is refused before any wait.
       const releaseTerminalClaim = claimTerminalForRemoteAttach(db, params.terminal, runtime, {
         dispatchId: params.dispatchId,

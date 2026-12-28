@@ -210,8 +210,10 @@ async function createHarness(
     },
     botWork: { pullRequests: async () => [] },
     requireStore: () => ({ getSettings: () => ({}) }),
-    parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } },
-    getOrchestrationDb: () => db
+    parts: {
+      orchestration: { getOrchestrationDb: () => db },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+    }
   } as unknown as OrcaRuntimeService
   const bots = runtimeBotConversations(runtimeStub)
   const host: ExternalConversationHost = {

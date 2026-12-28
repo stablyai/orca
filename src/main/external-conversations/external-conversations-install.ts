@@ -20,7 +20,7 @@ import {
 import { SlackMirror } from './slack-mirror'
 import { connectorTurnImages } from './connector-turn-images'
 import type { SlackMirrorCloud } from './slack-mirror-cloud'
-import { DeliveryReceipts, type DeliveryReceiptDb } from './external-conversation-delivery-receipts'
+import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import { orchestrationDbClassLoading } from '../runtime/orchestration/db/orchestration-db-class'
 import {
   findLinkForSession,
@@ -36,7 +36,6 @@ import { usageLimitReplyPause } from './external-conversation-reply-pause'
 import { liveEmptyTurnRetry } from './external-conversation-reply-empty-retry'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 import { endRestartCutTurns, heldTurnEnds } from './external-conversation-restart-cuts'
-import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { threadActsFor } from '../../shared/bots/access/bot-acts-for'
 import {
@@ -53,6 +52,7 @@ import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
 import { runtimeChatHost } from './external-conversation-chat'
 import { wakeReplyDrainers } from './connector-replies-filled'
 import { LocalTurnReplyQueue, type EnqueueLocalTurnReply } from './local-turn-reply-queue'
+import type { RuntimeOrchestrationPart } from '../runtime/orchestration/runtime-orchestration-part'
 
 /** The seam is local and subscribes to nothing until watched, so it lives for the process, built on first use. */
 export function installExternalConversations(
@@ -63,11 +63,13 @@ export function installExternalConversations(
       })
     | null,
   runtime: ChatHostRuntime & {
-    getOrchestrationDb: () => DeliveryReceiptDb & OrchestrationDb
-    getExistingOrchestrationDb: BotConversationActsForSources['getExistingOrchestrationDb']
     listAutomationRuns: BotConversationActsForSources['listAutomationRuns']
     showAutomation: BotConversationActsForSources['showAutomation']
     parts: {
+      orchestration: Pick<
+        RuntimeOrchestrationPart,
+        'getOrchestrationDb' | 'getExistingOrchestrationDb'
+      >
       agents: { agentTransitions: Pick<AgentTransitionDetector, 'latestRow' | 'subscribe'> }
       events: Pick<RuntimeEvents, 'onWorktreeLifecycle'>
       chats: {
@@ -154,7 +156,7 @@ export function installExternalConversations(
       replyAdmitted: (sessionId) => replyOutbox?.admitted(sessionId),
       store,
       receipts: new DeliveryReceipts(
-        () => runtime.getOrchestrationDb(),
+        () => runtime.parts.orchestration.getOrchestrationDb(),
         orchestrationDbClassLoading
       ),
       onWorkspaceRemoved: (listener) =>

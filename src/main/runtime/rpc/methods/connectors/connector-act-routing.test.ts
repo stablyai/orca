@@ -37,7 +37,11 @@ function makeContext(options?: { features?: string[] | null; cloudStatus?: strin
       },
       getConnectorCloud: () => cloud,
       getExternalConversationSeam: () => ({ replyTarget: () => wakingTarget }),
-      getOrchestrationDb: () => ({ botRequests: { getBotRequest: () => undefined } })
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => ({ botRequests: { getBotRequest: () => undefined } })
+        }
+      }
     }
   } as unknown as Parameters<typeof CONNECTOR_ACT_METHOD.handler>[1]
 }

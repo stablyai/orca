@@ -91,7 +91,8 @@ export const BOT_METHODS = [
       const sid = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
       const caller = sid ? botOfSession(runtime.bots, sid) : null
       // A worker in the bot's home is not the bot: its owner's choices are not for it.
-      const isChat = sid && !isWorkerSession(sid, () => runtime.getOrchestrationDb())
+      const isChat =
+        sid && !isWorkerSession(sid, () => runtime.parts.orchestration.getOrchestrationDb())
       const callerChoices =
         caller && isChat ? { choices: runtime.bots.workChoices(caller) } : undefined
       const records = params.withoutChats
@@ -100,7 +101,7 @@ export const BOT_METHODS = [
       // A paired client reads each server itself, so only a host's own callers fan out.
       const paired =
         params.allComputers && context.pairedDeviceId === undefined
-          ? readPairedBotRosters(runtime).then((rosters) => {
+          ? readPairedBotRosters(runtime.parts.orchestration).then((rosters) => {
               runtime.pairedBotRosters.remember(rosters, { complete: true })
               return rosters
             })

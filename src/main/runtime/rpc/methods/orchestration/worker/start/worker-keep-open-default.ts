@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../../orchestration/runtime-orchestration-part'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { botOfSession } from '../../../../../../bots/chats/bot-session-tabs'
 
@@ -64,7 +65,9 @@ export function startedForBot(
 
 /** Tells the CLI whether to keep the worker open when it asked nothing; older CLIs ignore it. */
 export function withKeepOpenDefault<T>(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'bots'>,
+  runtime: Pick<OrcaRuntimeService, 'bots'> & {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+  },
   worktree: string | undefined,
   receipt: T
 ): T {
@@ -76,7 +79,7 @@ export function withKeepOpenDefault<T>(
     return receipt
   }
   const keepOpenByDefault = workerKeepOpenByDefault(
-    runtime.getOrchestrationDb(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     worktree,
     dispatchId,
     (sessionId) => botOfSession(runtime.bots, sessionId) !== null

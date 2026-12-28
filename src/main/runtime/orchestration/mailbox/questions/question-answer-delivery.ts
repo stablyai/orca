@@ -1,5 +1,6 @@
 import type { OrchestrationAskResult } from '#shared/orchestration/mailbox/orchestration-ask-result'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { AgentMailPart } from '../agent-mail-part'
 import { OrchestrationError } from '../../orchestration-error'
 
@@ -62,8 +63,11 @@ export function askedQuestionReceipt(
 
 /** The older waiting form of ask, kept for callers that still wait (older CLIs, --wait, --resume). */
 export async function waitForQuestionAnswer(args: {
-  runtime: Pick<OrcaRuntimeService, 'waitForMessage' | 'getOrchestrationDb'> & {
-    parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
+  runtime: Pick<OrcaRuntimeService, 'waitForMessage'> & {
+    parts: {
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+      mail: Pick<AgentMailPart, 'notifyMessageArrived'>
+    }
   }
   questionId: string
   readQuestion: () => QuestionState | undefined
@@ -109,7 +113,7 @@ export async function waitForQuestionAnswer(args: {
     if (current.status === 'answered') {
       // This caller shows the answer, so its Dispatch mail must not deliver it again.
       if (current.answer_message_id) {
-        args.runtime
+        args.runtime.parts.orchestration
           .getOrchestrationDb()
           .inbox.markAsReadAndDelivered([current.answer_message_id], { kind: 'orca' })
       }
@@ -128,7 +132,9 @@ export async function waitForQuestionAnswer(args: {
     // for a late answer.
     const notice = current.told ? unreadNotice(args.runtime, current) : undefined
     if (current.told && notice) {
-      args.runtime.getOrchestrationDb().inbox.markAsReadAndDelivered([notice.id], { kind: 'orca' })
+      args.runtime.parts.orchestration
+        .getOrchestrationDb()
+        .inbox.markAsReadAndDelivered([notice.id], { kind: 'orca' })
       return {
         ...unanswered,
         notice: notice.body,
@@ -152,10 +158,10 @@ export async function waitForQuestionAnswer(args: {
 
 /** The unread notice telling this question's worker it went unanswered. */
 function unreadNotice(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: { parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> } },
   question: QuestionState
 ): { id: string; body: string } | undefined {
-  const row = runtime
+  const row = runtime.parts.orchestration
     .getOrchestrationDb()
     .db.prepare(
       `SELECT id, body FROM messages WHERE thread_id = ? AND to_handle = ? AND id <> ? AND read = 0

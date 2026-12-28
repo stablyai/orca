@@ -161,7 +161,9 @@ async function requireRemoteComputer(groups: BotGroupRuntime, environmentId: str
   }
   let name = environmentId
   try {
-    name = (await groups.runtime.resolveOrchestrationWorkerServer(environmentId)).name
+    name = (
+      await groups.runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
+    ).name
     return await requirePeerMailServer(groups.runtime, environmentId, true, 'question')
   } catch (error) {
     if (error instanceof OrchestrationError && error.code === 'server_mail_unsupported') {
@@ -209,7 +211,7 @@ export async function deliverRemoteAsks(
             }
             return
           }
-          const conversation = groups.runtime
+          const conversation = groups.runtime.parts.orchestration
             .getOrchestrationDb()
             .peerMail.openHomePeerMailConversation({
               environmentId: server.environmentId,

@@ -43,8 +43,12 @@ function open() {
     ]
   }
   const runtime = {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
+    parts: {
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db
+      }
+    },
     listAutomationRuns: () => [],
     bots,
     notifyBotGroupsChanged: () => {}

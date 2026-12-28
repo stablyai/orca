@@ -66,7 +66,7 @@ export async function sendToBot(
     >
 ): Promise<{ receipt: unknown; nudge: () => void } | null> {
   const { runtime } = context
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const reach = botAddressReach(runtime, db, mail.to, mail.sender)
   const found = await receivingBot(runtime, reach, mail.to)
   if (!found) {

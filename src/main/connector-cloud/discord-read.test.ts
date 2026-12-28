@@ -127,7 +127,7 @@ function rpcContext(
       lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
       getConnectorCloud: () => cloud,
       getExternalConversationSeam: () => ({ replyTarget: () => wakingTarget }),
-      getOrchestrationDb: () => ({ getBotRequest: () => undefined })
+      parts: { orchestration: { getOrchestrationDb: () => ({ getBotRequest: () => undefined }) } }
     }
   } as unknown as Parameters<typeof CONNECTOR_ACT_METHOD.handler>[1]
 }

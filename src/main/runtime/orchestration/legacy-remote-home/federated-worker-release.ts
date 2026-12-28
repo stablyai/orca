@@ -61,7 +61,7 @@ export async function resolveExecutionHostCapability(
     expectedRuntimeEpoch: args.federated.remote_runtime_epoch,
     capability,
     probe: () =>
-      args.runtime.callOrchestrationWorkerServer(
+      args.runtime.parts.orchestration.callOrchestrationWorkerServer(
         args.server.environmentId,
         'status.get',
         undefined,
@@ -70,7 +70,7 @@ export async function resolveExecutionHostCapability(
         { expectedEnvironmentPairingRevision: args.server.pairingRevision }
       ) as Promise<RuntimeStatus>
   })
-  args.runtime
+  args.runtime.parts.orchestration
     .getOrchestrationDb()
     .federatedDispatches.updateFederatedDispatchRuntimeEpoch(args.dispatchId, resolved.runtimeEpoch)
   return resolved
@@ -88,7 +88,7 @@ export async function retainFederatedWorker(
     return null
   }
   const remote = parseRemoteReleaseReceipt(
-    await args.runtime.callOrchestrationWorkerServer(
+    await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
       args.server.environmentId,
       'orchestration.federationRetain',
       { dispatchId: args.dispatchId },
@@ -116,7 +116,7 @@ export async function releaseFederatedWorker(
   }
 ): Promise<WorkerReleaseReceipt & { remoteOutput?: unknown }> {
   const cache = getOrchestrationPeerCapabilityCache(args.runtime)
-  const homeWorker = args.runtime
+  const homeWorker = args.runtime.parts.orchestration
     .getOrchestrationDb()
     .workerDispatches.getWorkerDispatch(args.dispatchId)
   const homeSettledState =
@@ -143,7 +143,7 @@ export async function releaseFederatedWorker(
   let remote: RemoteReleaseReceipt
   try {
     remote = parseRemoteReleaseReceipt(
-      await args.runtime.callOrchestrationWorkerServer(
+      await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
         args.server.environmentId,
         'orchestration.federationRelease',
         homeSettledState
@@ -189,7 +189,10 @@ export async function releaseFederatedWorker(
   }
   try {
     // Converge the home projection idempotently without repeating a host-confirmed terminal close.
-    applyConfirmedFederatedReleaseHomeProjection(args.runtime.getOrchestrationDb(), args.dispatchId)
+    applyConfirmedFederatedReleaseHomeProjection(
+      args.runtime.parts.orchestration.getOrchestrationDb(),
+      args.dispatchId
+    )
     return receipt
   } catch (error) {
     const detail = errorMessage(error)

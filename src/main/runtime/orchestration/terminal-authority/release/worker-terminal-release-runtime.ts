@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import type { PtyHostPart } from '../../../terminal/lifecycle/pty-host-part'
 import type { PtyRegistryPart } from '../../../terminal/lifecycle/pty-registry-part'
@@ -14,17 +15,20 @@ import type { AgentWorkersPart } from '../../workers/agent-workers-part'
 /** What looking at a worker needs, here or on its server; has no local close. */
 export type WorkerObservationRuntime = Pick<
   OrcaRuntimeService,
-  | 'resolveOrchestrationWorkerServer'
-  | 'callOrchestrationWorkerServer'
-  | 'getOrchestrationFleetAgentStatusSnapshot'
-  | 'getOrchestrationDb'
   | 'resolveTerminalHandleByProcessIncarnation'
   | 'getTerminalPaneKey'
   | 'getTerminalProcessIncarnation'
-  | 'getOrchestrationDispatchAuthority'
 > &
   ChatHostRuntime & {
     parts: {
+      orchestration: Pick<
+        RuntimeOrchestrationPart,
+        | 'resolveOrchestrationWorkerServer'
+        | 'callOrchestrationWorkerServer'
+        | 'getOrchestrationFleetAgentStatusSnapshot'
+        | 'getOrchestrationDb'
+        | 'getOrchestrationDispatchAuthority'
+      >
       agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'>
       ptyHost: Pick<PtyHostPart, 'inspectTerminalProcessIncarnationLiveness'>
       queries: Pick<TerminalQueriesPart, 'showTerminal'>
@@ -47,8 +51,9 @@ export type BoundTerminalCloseRuntime = Pick<
 export type WorkerTerminalReleaseRuntime = WorkerObservationRuntime &
   BoundTerminalCloseRuntime &
   StructuredSessionSurfaceRuntime &
-  Pick<OrcaRuntimeService, 'bots' | 'getExistingOrchestrationDb'> & {
+  Pick<OrcaRuntimeService, 'bots'> & {
     parts: {
+      orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>
       mail: Pick<AgentMailPart, 'forgetStructuredSessionMail' | 'notifyMessageArrived'>
       workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession' | 'isWorkerAgentInTurn'>
       tabs: Pick<SessionTabLists, 'listMobileSessionTabs'>

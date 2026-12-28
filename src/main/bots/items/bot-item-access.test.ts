@@ -30,8 +30,12 @@ let directory = ''
 let db: OrchestrationDb
 let store: BotItemsStore
 const sources = {
-  getOrchestrationDb: () => db,
-  getExistingOrchestrationDb: () => db,
+  parts: {
+    orchestration: {
+      getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db
+    }
+  },
   listAutomationRuns: () => [],
   showAutomation: () => {
     throw new Error('none')

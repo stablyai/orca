@@ -111,7 +111,7 @@ export function sendFederatedControlMail(args: {
   return recordReceiptBeforeNudge(
     recordMutationReceipt,
     receipt,
-    () => runtime.ensureOrchestrationFederationRelay(messageRunId),
+    () => runtime.parts.orchestration.ensureOrchestrationFederationRelay(messageRunId),
     { kind: 'federation', ...(messageRunId ? { runId: messageRunId } : {}) }
   )
 }

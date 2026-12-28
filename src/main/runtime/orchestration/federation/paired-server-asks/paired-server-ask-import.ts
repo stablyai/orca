@@ -4,6 +4,7 @@
 // that server's prompt; one for no active agent is declined.
 import { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import { isGeneratedId } from '../../db/generated-id'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
@@ -102,11 +103,13 @@ export function declinePairedServerAsk(
 
 /** A held ask is declined once: its row goes, and its asker is told, even when it can't be read. */
 export function declineHeldPairedServerAsk(
-  runtime: Pick<OrcaRuntimeService, 'readMachineName' | 'getOrchestrationDb'>,
+  runtime: Pick<OrcaRuntimeService, 'readMachineName'> & {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+  },
   row: PairedServerAskRow,
   reason?: PairedServerDeclineReason
 ): void {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const ask = ClientAskPayload.safeParse(safeJson(row.payload))
   if (dropPairedServerAsk(db, row.message_id)) {
     declinePairedServerAsk(

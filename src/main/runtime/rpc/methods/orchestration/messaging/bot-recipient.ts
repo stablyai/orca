@@ -98,7 +98,10 @@ export function mayReachBot(
   to: string,
   sender: OrchestrationCallerIdentity
 ): boolean {
-  return botAddressReach(runtime, runtime.getOrchestrationDb(), to, sender).kind !== 'none'
+  return (
+    botAddressReach(runtime, runtime.parts.orchestration.getOrchestrationDb(), to, sender).kind !==
+    'none'
+  )
 }
 
 /** The bot an address reaches, or null when it reaches no bot. */

@@ -27,14 +27,14 @@ export async function openMutationReceiptAccess(
   if (loading) {
     await loading
   }
-  const existingDb = runtime.getExistingOrchestrationDbForReceipts()
+  const existingDb = runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   if (!existingDb && requireExisting) {
     throw retryNotReplayable(requestId, 'receipt_absent')
   }
   if (!existingDb && method === 'agent.send') {
     await refuseUnsupportedFreshAgentSend(runtime, params)
   }
-  const db = existingDb ?? runtime.getOrchestrationDbForReceipts()
+  const db = existingDb ?? runtime.parts.orchestration.getOrchestrationDbForReceipts()
   const callerFingerprint =
     callerFingerprintOverride ??
     (requireExisting

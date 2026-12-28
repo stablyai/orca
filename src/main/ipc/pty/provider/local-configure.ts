@@ -165,7 +165,7 @@ export function configureLocalPtyProvider(args: {
     }
     stampWslOrchestrationCompatibilityHost(
       env,
-      runtime?.getOrchestrationCompatibilityHostId?.(),
+      runtime?.parts.orchestration.getOrchestrationCompatibilityHostId(),
       ctx?.isWsl === true ? ctx.wslDistro : null
     )
     stampRuntimeSourceEnv(

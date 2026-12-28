@@ -143,6 +143,7 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
     }))
     const runtimeStub = {
       parts: {
+        orchestration: { getExistingOrchestrationDb: () => null },
         commands: { hostPRCache: null, listHostPRCacheWorktrees },
         overview: {
           getWorktreePs: async () => ({
@@ -173,8 +174,7 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
         // User activates the workspace and starts an agent while PR backfill is in flight.
         activatedDuringBackfill = true
         return { kind: 'found', pr: makePR({ headSha: headOid }), fetchedAt: now }
-      }),
-      getExistingOrchestrationDb: () => null
+      })
     }
     const rules = { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } }
     const workspaces = await collectWorkspaceCleanupWorkspaces({
@@ -294,6 +294,7 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
       })
       const runtimeStub = {
         parts: {
+          orchestration: { getExistingOrchestrationDb: () => null },
           commands: { hostPRCache: null },
           overview: {
             getWorktreePs: () =>
@@ -318,8 +319,7 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
                 ]
               })
           }
-        },
-        getExistingOrchestrationDb: () => null
+        }
       }
       const workspaces = await collectWorkspaceCleanupWorkspaces({
         store,

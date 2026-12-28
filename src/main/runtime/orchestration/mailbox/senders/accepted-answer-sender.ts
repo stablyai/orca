@@ -10,7 +10,7 @@ export function acceptedAnswerSender(
   role: string,
   caller?: OrchestrationCallerIdentity
 ): () => string | undefined {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const binding = () => {
     try {
       if (role.startsWith('run:')) {

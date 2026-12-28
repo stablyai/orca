@@ -58,13 +58,9 @@ export function createManualScanBotHoldsPass(args: {
 }): ManualScanBotHoldsPass {
   const automationIndex = buildBotAutomationIndex(args.store)
   const crossStoreLineage = args.store.getAllCrossStoreWorkspaceLineage()
-  const getOrchestrationDb =
-    memoizeOrchestrationDbGetter(
-      args.getOrchestrationDb ??
-        (args.runtime.getExistingOrchestrationDb
-          ? () => args.runtime.getExistingOrchestrationDb!()
-          : undefined)
-    ) ?? (() => null)
+  const getOrchestrationDb = memoizeOrchestrationDbGetter(
+    args.getOrchestrationDb ?? (() => args.runtime.parts.orchestration.getExistingOrchestrationDb())
+  )
   let ownInstallationIdPromise: Promise<string | undefined> | undefined
   let botHomeKeys: ReadonlySet<string> | undefined
   let existingBotItemsStorePromise:

@@ -30,10 +30,10 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
         dispatchId: params.dispatchId,
         runtimeEpoch: runtime.getRuntimeId(),
         items: (params.replayUnacknowledged
-          ? runtime
+          ? runtime.parts.orchestration
               .getOrchestrationDb()
               .relayAcks.listPendingFederationRelay(params.dispatchId, 'to_home', params.limit)
-          : runtime.getOrchestrationDb().relayReports.listFederationRelay({
+          : runtime.parts.orchestration.getOrchestrationDb().relayReports.listFederationRelay({
               dispatchId: params.dispatchId,
               direction: 'to_home',
               afterSequence: params.afterSequence ?? 0,
@@ -83,7 +83,7 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
           `Federation acknowledgment for ${params.dispatchId} contains conflicting settlements.`
         )
       }
-      runtime.getOrchestrationDb().relayAcks.acknowledgeFederationRelay({
+      runtime.parts.orchestration.getOrchestrationDb().relayAcks.acknowledgeFederationRelay({
         dispatchId: params.dispatchId,
         direction: 'to_home',
         throughSequence: params.throughSequence,
@@ -120,7 +120,7 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: FederationImportParams,
     handler: (params, { runtime, authenticatedCallerFingerprint }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const attachment = requireHomeAttachment(
         runtime,
         params.dispatchId,
@@ -215,7 +215,7 @@ function requireHomeAttachment(
   dispatchId: string,
   callerFingerprint: string | undefined
 ) {
-  const attachment = runtime
+  const attachment = runtime.parts.orchestration
     .getOrchestrationDb()
     .remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   if (!attachment || attachment.home_peer_fingerprint !== callerFingerprint) {

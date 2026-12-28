@@ -230,7 +230,7 @@ export async function composeDesktopCore(
   await loadStoredBotGroups(runtime)
   if (!native.isServeMode()) {
     // Converted only by the desktop quit.
-    runtime.allowOrchestrationDbConversion()
+    runtime.parts.orchestration.allowOrchestrationDbConversion()
     setOrchestrationPreRetirementHook(createOrchestrationDailyOutcomeReporter(store))
   }
   const { windowOwnership } = runtime.parts.window

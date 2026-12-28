@@ -70,10 +70,10 @@ export type PairedBotRoster =
 /** Each paired server's bots, read in parallel; `only` limits the read to those server ids. A server
  *  that can't be read now says so in place of its bots. */
 export async function readPairedBotRosters(
-  runtime: PairedBotServers,
+  orchestration: PairedBotServers,
   only?: ReadonlySet<string>
 ): Promise<PairedBotRoster[]> {
-  const servers = await runtime.listOrchestrationWorkerServers().catch(() => [])
+  const servers = await orchestration.listOrchestrationWorkerServers().catch(() => [])
   const read = servers.filter((server) => !only || only.has(server.environmentId))
   return await Promise.all(
     read.map(async ({ environmentId, name }): Promise<PairedBotRoster> => {
@@ -84,7 +84,7 @@ export async function readPairedBotRosters(
         // and without chats, which this list drops. The deadline also covers the queue and the
         // connection setup before the send, so an offline server can't hold up the list.
         const answered = await withTimeoutResult(
-          runtime.callOrchestrationWorkerServer(
+          orchestration.callOrchestrationWorkerServer(
             environmentId,
             'bots.roster',
             { withoutChats: true },
@@ -138,7 +138,7 @@ export type PairedBotRosterCache = {
 /** The paired servers' bots without waiting on the network: what each was last read to hold, while
  *  a read in the background brings it up to date for the next ask. A server that can't be read keeps
  *  its last answer, under the name and `--on` it has now. */
-export function pairedBotRosterCache(runtime: PairedBotServers): PairedBotRosterCache {
+export function pairedBotRosterCache(orchestration: PairedBotServers): PairedBotRosterCache {
   const known = new Map<string, CachedPairedBotRoster>()
   const reading = new Set<string>()
   const remember: PairedBotRosterCache['remember'] = (rosters, options) => {
@@ -168,14 +168,14 @@ export function pairedBotRosterCache(runtime: PairedBotServers): PairedBotRoster
       return
     }
     stale.forEach((id) => reading.add(id))
-    void readPairedBotRosters(runtime, new Set(stale))
+    void readPairedBotRosters(orchestration, new Set(stale))
       .then((rosters) => remember(rosters))
       .catch(() => {})
       .finally(() => stale.forEach((id) => reading.delete(id)))
   }
   return {
     read: async (servers) => {
-      const all = await runtime.listOrchestrationWorkerServers().catch(() => [])
+      const all = await orchestration.listOrchestrationWorkerServers().catch(() => [])
       const asked = all.filter((server) => servers.has(server.environmentId))
       refresh(asked.map((server) => server.environmentId))
       return asked.map(({ environmentId, name }) => ({

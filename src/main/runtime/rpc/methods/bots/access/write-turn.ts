@@ -19,7 +19,7 @@ export async function readBotWriteTurn(
   }
   const { turn, conversation } = await readBotTurn(
     runtime,
-    runtime.getOrchestrationDb(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     callerSessionId
   )
   return { bot, turn, inConversation: conversation !== null }

@@ -35,7 +35,7 @@ export function resolveWorkerStartRun(
     taskReferences: readonly string[]
   }
 ): { bindRun: () => WorkerStartRunBinding; helperCreator?: DispatchContextRow } {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const coordinator = args.coordinator
   const coordinated = coordinator ? db.runs.getCurrentRunForCoordinator(coordinator) : undefined
   let dispatchCreator: ReturnType<typeof resolveDispatchCreator> | undefined
@@ -146,7 +146,7 @@ export function qualifyLiveWorkerFollowUp(
   runId: string,
   followUp: Parameters<ReturnType<typeof createWorkerFollowUpQualification>>[1]
 ) {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   return requireOrchestrationAdmission(
     createWorkerFollowUpQualification({
       coordinated: () =>
@@ -159,7 +159,7 @@ export function qualifyLiveWorkerFollowUp(
       cohort: (incarnation, host) => readCustodyCohort(db, incarnation, host),
       caller: () =>
         liveDispatchCreatorEvaluation(db, resolveDispatchCreator(runtime, from, session)),
-      maxDepth: () => runtime.getNestedWorkerMaxDepth()
+      maxDepth: () => runtime.parts.orchestration.getNestedWorkerMaxDepth()
     })(runId, followUp)
   )
 }

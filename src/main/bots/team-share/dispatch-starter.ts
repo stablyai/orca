@@ -45,7 +45,7 @@ export function dispatchStarterOf(
       return botHomeKey({ accountId: teammate.accountId })
     }
     // A worker's terminal (anywhere, kept open after its Run) does its Run's starter's work.
-    const run = sources
+    const run = sources.parts.orchestration
       .getOrchestrationDb()
       .dispatchLookup.getLatestDispatchForTerminal(creator.handle, creator.paneKey)
     if (run && !creator.orcaSessionId) {

@@ -250,9 +250,11 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
             : saved
         }
       },
-      parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } },
-      requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) }),
-      getExistingOrchestrationDbForReceipts: () => db
+      parts: {
+        orchestration: { getExistingOrchestrationDbForReceipts: () => db },
+        chatHost: { ensureStructuredAgentSessionHost: async () => undefined }
+      },
+      requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host subset the sync reads.
     setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)

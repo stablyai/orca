@@ -11,6 +11,7 @@ import type { BotItemSource } from '../../../../../bots/items/bot-items-schema'
 import { createCanonicalOrcaSessionResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
 import { isBotOwnChat } from '../../../../../bots/chats/bot-own-chat'
 import {
@@ -33,14 +34,15 @@ export type BotItemWriter = {
 
 type CallerRuntime = Pick<
   OrcaRuntimeService,
-  | 'bots'
-  | 'lookAround'
-  | 'botItems'
-  | 'getOrchestrationDb'
-  | 'getExistingOrchestrationDb'
-  | 'listAutomationRuns'
-  | 'showAutomation'
->
+  'bots' | 'lookAround' | 'botItems' | 'listAutomationRuns' | 'showAutomation'
+> & {
+  parts: {
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'getOrchestrationDb' | 'getExistingOrchestrationDb'
+    >
+  }
+}
 
 /** The items a call may reach, by the caller the host verified (a chat's or worker's session, a
  *  paired Orca), else the terminal its call names; never a claimed session id. */
@@ -131,7 +133,7 @@ export function itemsWriter(
   }
   const rootOf = createCanonicalOrcaSessionResolver(store)
   const root = (id: string) => (isOrcaSessionId(id) ? rootOf(id) : id)
-  if (!isBotOwnChat(record, runtime.getOrchestrationDb(), store)) {
+  if (!isBotOwnChat(record, runtime.parts.orchestration.getOrchestrationDb(), store)) {
     throw new BotItemError('invalid_argument', ONLY_BOT_CHATS)
   }
   const chatId = root(sessionId)

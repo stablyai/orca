@@ -26,6 +26,7 @@ import {
 import { botChatTakingMailNow, type BotChatReadRuntime } from './chat-reach'
 import { refuseUndeliverableSessionRecipientWith } from '../../orchestration/messaging/session-recipient'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import {
   isBotBackgroundRun,
   type BotBackgroundRuns
@@ -33,7 +34,9 @@ import {
 
 /** A bot's chats on this host once the chat host is open; with `all`, its closed ones too. */
 export function readBotChatsNow(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'lookAround'>,
+  runtime: Pick<OrcaRuntimeService, 'lookAround'> & {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+  },
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   all = false,
@@ -41,7 +44,7 @@ export function readBotChatsNow(
 ): BotChatRow[] {
   const rows = listBotChats(
     readAgentSessionRecordStore(),
-    runtime.getOrchestrationDb(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     bot,
     callerSessionId,
     runtime.lookAround,

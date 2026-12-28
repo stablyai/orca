@@ -130,7 +130,7 @@ export async function deleteCheckedWorkspace(args: {
     }
     const readOrchestration = () =>
       readBotOrchestrationSnapshot({
-        getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+        getOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
         worktreeIds: [worktreeId],
         bots: [],
         records: null

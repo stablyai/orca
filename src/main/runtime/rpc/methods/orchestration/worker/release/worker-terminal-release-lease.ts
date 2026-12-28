@@ -17,7 +17,8 @@ export function workerTerminalLeaseIsCurrent(
   if (isStructuredWorkerHandle(resource.terminal_handle)) {
     return structuredWorkerTerminalLeaseIsCurrent(db, dispatchId, worker, resource)
   }
-  const authority = runtime.getOrchestrationDispatchAuthority(liveTerminalHandle)
+  const authority =
+    runtime.parts.orchestration.getOrchestrationDispatchAuthority(liveTerminalHandle)
   // Exited PTYs keep identity/host evidence but cannot mint launch authority.
   return Boolean(
     worker?.agent_terminal_handle === resource.terminal_handle &&

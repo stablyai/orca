@@ -27,7 +27,7 @@ export const sessionCreator = (sessionId: string): DispatchCreator => {
  *  owner's when absent), still to be bound to the worker it places. */
 export function stampedDispatch(r: Rig, creator: DispatchCreator, scope?: RpcCallerScope) {
   stubUserData()
-  const db = r.runtime.getOrchestrationDb()
+  const db = r.runtime.parts.orchestration.getOrchestrationDb()
   const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: `work-${randomUUID()}` })
   // A coordinator Run's Dispatch carries the starter its Run was stamped with.
   const starter =
@@ -42,7 +42,7 @@ export function stampedDispatch(r: Rig, creator: DispatchCreator, scope?: RpcCal
 
 /** As the start binds its Dispatch to the worker it made. */
 function bindDispatch(r: Rig, dispatchId: string, handle: string, paneKey: string | undefined) {
-  r.runtime
+  r.runtime.parts.orchestration
     .getOrchestrationDb()
     .db.prepare(
       'UPDATE dispatch_contexts SET assignee_handle = ?, assignee_pane_key = ? WHERE id = ?'

@@ -162,7 +162,7 @@ async function resolveBotReassignTarget(
   if (requestedChat !== undefined) {
     const s = readAgentSessionRecordStore()
     const rec = s?.getRecord(sid)
-    if (!s || !rec || !isBotOwnChat(rec, runtime.getOrchestrationDb(), s)) {
+    if (!s || !rec || !isBotOwnChat(rec, runtime.parts.orchestration.getOrchestrationDb(), s)) {
       fail(
         'invalid_argument',
         'Items can only be reassigned to a bot chat, never an ephemeral worker.'

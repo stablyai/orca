@@ -13,7 +13,7 @@ export function requireHomeAttachment(
   dispatchId: string,
   callerFingerprint: string | undefined
 ): RemoteDispatchAttachmentRow {
-  const attachment = runtime
+  const attachment = runtime.parts.orchestration
     .getOrchestrationDb()
     .remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   if (!attachment || attachment.home_peer_fingerprint !== callerFingerprint) {
@@ -37,7 +37,7 @@ export async function inspectRemoteAttachment(
   /** Set only on a proven-exact attachment parked on a prompt that needs a human. */
   agentWait?: RuntimeTerminalInteractiveWait | null
 }> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const attachment = db.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   if (!attachment?.terminal_handle) {
     return { terminal: null, exact: false, status: 'unattached' }
@@ -66,7 +66,7 @@ export async function inspectRemoteAttachment(
   if (!verdict) {
     // New local PTYs lack register verdicts until inventory arrives; host-owned connected state can prove life.
     // Disconnected or SSH-scoped contact still proves neither life nor exit.
-    const currentHostScope = runtime.getOrchestrationDispatchAuthority?.(
+    const currentHostScope = runtime.parts.orchestration.getOrchestrationDispatchAuthority(
       attachment.terminal_handle
     )?.hostScope
     const persistedHostScope = parseWorkerTerminalHostScope(
@@ -99,7 +99,7 @@ export async function observeRemoteAttachmentLiveness(
   dispatchId: string
 ): Promise<Awaited<ReturnType<typeof inspectRemoteAttachment>>> {
   const observation = await inspectRemoteAttachment(runtime, dispatchId)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const attachment = db.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   const incarnation = attachment?.process_incarnation
   if (!attachment?.terminal_handle || !incarnation) {

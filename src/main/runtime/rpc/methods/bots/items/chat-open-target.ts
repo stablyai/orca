@@ -8,6 +8,7 @@ import {
 import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
 import { botItemChatOpenTarget } from '../../../../../bots/chats/bot-mail-chat'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabPlaceCheck } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
 import { defineMethod } from '../../../core'
@@ -16,12 +17,12 @@ import { resolveItem } from './write-support'
 
 type RunStartedChatSources = Pick<
   OrcaRuntimeService,
-  'botItems' | 'getExistingOrchestrationDb' | 'listAutomationRuns' | 'showAutomation'
->
+  'botItems' | 'listAutomationRuns' | 'showAutomation'
+> & { parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'> } }
 
 /** Waits also run in chats they did not start. */
 function automationRunStartedChat(runtime: RunStartedChatSources, chatId: string): boolean {
-  const acts = runtime.getExistingOrchestrationDb()?.botConversationActsFor
+  const acts = runtime.parts.orchestration.getExistingOrchestrationDb()?.botConversationActsFor
   if (acts?.getBotConversationActsFor(chatId)?.automationId) {
     return true
   }

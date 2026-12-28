@@ -42,8 +42,12 @@ function createWorkerChain(hops: number): string[] {
 function createRuntime(): BotWorkRuntime {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: local failed workers with no terminals read only the DB and an empty status snapshot.
   return {
-    getOrchestrationDb: () => db,
-    getOrchestrationFleetAgentStatusSnapshot: () => []
+    parts: {
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getOrchestrationFleetAgentStatusSnapshot: () => []
+      }
+    }
   } as unknown as BotWorkRuntime
 }
 

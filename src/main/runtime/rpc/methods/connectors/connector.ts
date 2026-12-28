@@ -226,7 +226,11 @@ export const CONNECTOR_METHODS = [
       const answered = (conversation: { source: string; externalId: string }) =>
         runningTurnAnswersConversation(runtime, sessionId, conversation).catch(() => false)
       const placed = await wakeReplyPlace(bot.id, target, answered, () =>
-        readBotTurnOrigin(runtime, runtime.getOrchestrationDb(), sessionId).catch(() => null)
+        readBotTurnOrigin(
+          runtime,
+          runtime.parts.orchestration.getOrchestrationDb(),
+          sessionId
+        ).catch(() => null)
       )
       return placed ?? { place: null }
     }

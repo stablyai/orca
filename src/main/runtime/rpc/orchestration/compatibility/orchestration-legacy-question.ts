@@ -24,7 +24,7 @@ export async function handleLegacyAsk(args: {
   if (!dispatch || dispatch.contract_version !== LEGACY_CONTRACT_VERSION) {
     return undefined
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (!params.resume) {
     if (!params.to) {
       throw new OrchestrationError('invalid_argument', 'Legacy ask requires --to.')

@@ -124,7 +124,7 @@ const SET = defineMethod({
         writer.actor.chatId === item.chatId &&
         (await shouldSuppressSlackOriginAsk(
           context.runtime,
-          context.runtime.getOrchestrationDb(),
+          context.runtime.parts.orchestration.getOrchestrationDb(),
           writer.sessionId,
           writer.actor.chatId,
           slackOrigin
@@ -275,7 +275,7 @@ const LINK = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
-    const db = context.runtime.getOrchestrationDb()
+    const db = context.runtime.parts.orchestration.getOrchestrationDb()
     const requested = params.refs.map((ref) => parseWritableItemLink(ref, item.number))
     const startedBy: Record<string, string | null> =
       item.ownerBotId === writer.bot.id

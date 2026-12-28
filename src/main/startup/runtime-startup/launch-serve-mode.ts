@@ -66,7 +66,7 @@ export async function launchServeMode(
   )
   await runtime.parts.recovery.refreshRestoredOrchestrationAuthority()
   await runtime.parts.recovery.reconcileLegacyWorkerTerminals()
-  runtime.startupWorkerAuthority.finish()
+  runtime.parts.orchestration.startupWorkerAuthority.finish()
   void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
   // Main places unshown live terminals before any client attaches.
 

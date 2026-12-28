@@ -345,7 +345,7 @@ describe('agents here messaging agents on a paired computer', () => {
     })
     await ask({ type: 'question', subject: 'Not taken yet' })
 
-    withdrawClientAsksOf(runtime, ['term_s'])
+    withdrawClientAsksOf(runtime.parts.orchestration, ['term_s'])
 
     const items = (await pull()).items
     expect(items.map((item) => [item.kind, JSON.parse(item.payload)])).toEqual([

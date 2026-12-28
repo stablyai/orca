@@ -2,6 +2,7 @@
 // store: cleanup asks each paired server once per run for its saved cross-store links
 // (`worktree.lineageList`, as the desktop's lineage refresh does). Saved links don't depend on a Git scan.
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 import { readCallerStoreInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
@@ -42,15 +43,21 @@ export type PairedFolderChildren = {
   children: { identity: string; parentWorkspaceKey: string; parentInstanceId: string }[]
 }
 
-export type PairedFolderChildrenRuntime = Pick<
-  OrcaRuntimeService,
-  'listOrchestrationWorkerServers' | 'callOrchestrationWorkerServer' | 'getRuntimeId'
->
+export type PairedFolderChildrenRuntime = Pick<OrcaRuntimeService, 'getRuntimeId'> & {
+  parts: {
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'listOrchestrationWorkerServers' | 'callOrchestrationWorkerServer'
+    >
+  }
+}
 
 export async function readPairedFolderChildren(
   runtime: PairedFolderChildrenRuntime
 ): Promise<PairedFolderChildren> {
-  const servers = await runtime.listOrchestrationWorkerServers().catch(() => null)
+  const servers = await runtime.parts.orchestration
+    .listOrchestrationWorkerServers()
+    .catch(() => null)
   if (!servers) {
     return { complete: false, children: [] }
   }
@@ -77,7 +84,7 @@ export async function readPairedFolderChildren(
         const { environmentId } = servers[index]
         // Only query already-connected servers so cleanup never wakes idle managed SSH or WSL hosts.
         answers[index] = await withTimeout(
-          runtime
+          runtime.parts.orchestration
             .callOrchestrationWorkerServer(
               environmentId,
               'worktree.lineageList',

@@ -4,9 +4,9 @@ import { pendingBotWorkResume } from '../../runtime/construction/bot-work-allowe
 import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { releaseVerifiedGroupMail } from './bot-group-held-mail'
 import { removeBotGroupHome } from '../workspaces/bot-home-workspace'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { requireStructuredHost } from '../chats/bot-chat-session'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 
 /** Gives each group saved before groups had homes its own home, and closes the spare bot session
  *  its room hung on. */
@@ -95,21 +95,21 @@ export async function migrateBotGroupHomes(
 }
 
 export function isBotGroupHomeFolderWorkspace(
-  runtime: Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>,
+  orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>,
   folderWorkspaceId: string
 ): boolean {
-  const orchestration = runtime.getExistingOrchestrationDb?.()
+  const db = orchestration.getExistingOrchestrationDb()
   return (
-    orchestration?.botGroups.botGroupStorageState() === 'populated' &&
-    orchestration.botGroups.records.botGroupOwnsFolder(folderWorkspaceId)
+    db?.botGroups.botGroupStorageState() === 'populated' &&
+    db.botGroups.records.botGroupOwnsFolder(folderWorkspaceId)
   )
 }
 
 export function assertNotBotGroupHomeFolderWorkspace(
-  runtime: Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>,
+  orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>,
   folderWorkspaceId: string
 ): void {
-  if (isBotGroupHomeFolderWorkspace(runtime, folderWorkspaceId)) {
+  if (isBotGroupHomeFolderWorkspace(orchestration, folderWorkspaceId)) {
     throw new Error(
       'Cannot delete a bot group home folder workspace directly. Delete the bot group instead.'
     )

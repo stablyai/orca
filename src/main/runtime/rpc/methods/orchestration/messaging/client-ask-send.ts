@@ -118,7 +118,7 @@ export async function sendClientAsk(args: {
     { installationId: client.installationId, computer: client.name },
     client.bots
   )
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const environmentId = clientEnvironmentId(client.deviceId, client.installationId)
   const conversation = db.peerMail.openHomePeerMailConversation({
     environmentId,

@@ -48,7 +48,7 @@ export async function checkedWorkerOrigin(
   // Refused before the worker starts: a full item would leave it running unlinked.
   const links = await store.links(item.uid)
   const continues = followUpOf
-    ? lineageAncestors(context.runtime.getOrchestrationDb(), followUpOf)
+    ? lineageAncestors(context.runtime.parts.orchestration.getOrchestrationDb(), followUpOf)
     : []
   const linked = links.some((link) => link.kind === 'dispatch' && continues.includes(link.ref))
   if (!linked) {

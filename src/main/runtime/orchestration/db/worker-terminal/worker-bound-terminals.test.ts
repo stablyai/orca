@@ -122,11 +122,11 @@ describe('terminals bound to a worker', () => {
         panes.delete(handle)
       },
       runtime: {
-        getExistingOrchestrationDb: () => db,
         getTerminalPaneKey: (handle: string) => panes.get(handle) ?? null,
         getTerminalHandleForPaneKey: (paneKey: string) =>
           [...panes].find(([, pane]) => pane === paneKey)?.[0] ?? null,
         parts: {
+          orchestration: { getExistingOrchestrationDb: () => db },
           workers: setupTerminals,
           tabClose: {
             closeTerminal: async (handle: string) => {

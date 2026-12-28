@@ -106,7 +106,11 @@ export async function withRunCheckNext(
   // A batch is capped, so a take that leaves unread mail behind is the one case that needs another check.
   const taken = TakenRunCheck.safeParse(result)
   if (taken.success) {
-    return withTakenRunCheckNext(runtime.getOrchestrationDb(), result, taken.data.runId)
+    return withTakenRunCheckNext(
+      runtime.parts.orchestration.getOrchestrationDb(),
+      result,
+      taken.data.runId
+    )
   }
   const empty = EmptyRunCheck.safeParse(result)
   return empty.success && (await awaitsWorkerReports(runtime, empty.data.runId))
@@ -134,7 +138,7 @@ export function withAnswerNext<T extends object>(receipt: T): T & { next: string
 
 /** A worker still runs and worker-list owes no action: each running worker's stop or exit sends mail. */
 async function awaitsWorkerReports(runtime: OrcaRuntimeService, runId: string): Promise<boolean> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const workers: Awaited<ReturnType<typeof projectWorkerListFleet>>['workers'] = []
   // Settled history projects to no action, so a long Run's past workers are never projected here.
   // The seed reads the whole fleet's unsettled rows, so it runs off main. The hint is optional: a read

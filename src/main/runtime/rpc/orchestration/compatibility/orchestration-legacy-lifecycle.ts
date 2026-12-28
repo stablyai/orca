@@ -44,7 +44,7 @@ export async function handleLegacyLifecycleSend(args: {
   if (!params.to) {
     throw new OrchestrationError('invalid_argument', 'Legacy lifecycle mail requires --to.')
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (!db.legacyCandidates.isLegacyCoordinatorDeliveryTarget(dispatch.run_id, params.to)) {
     throw new OrchestrationError(
       'request_mismatch',

@@ -169,7 +169,7 @@ export async function sendBotItemMail(
   runtime: OrcaRuntimeService,
   owed: BotItemMail
 ): Promise<boolean> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const id = botItemMailId(owed.id)
   if (db.inbox.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
     return true

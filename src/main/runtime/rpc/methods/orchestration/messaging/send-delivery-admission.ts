@@ -114,7 +114,7 @@ export async function admitImmediateDispatchDelivery(
   dispatchId?: string
 ): Promise<boolean> {
   const { runtime, revalidateLegacyCoordinator } = ctx
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (runtime.parts.mail.hasMessageWaiterFor(to, type)) {
     return true
   }
@@ -160,7 +160,7 @@ export function admitPointToPointDelivery(
     ? admitImmediateDispatchDelivery(ctx, to, type, dispatchId)
     : admitQueuedTerminalDelivery(
         runtime.parts.mail,
-        runtime.getOrchestrationDb(),
+        runtime.parts.orchestration.getOrchestrationDb(),
         to,
         type,
         federated
@@ -175,7 +175,7 @@ export function finishPointToPointReceipt(
   federated: boolean,
   type?: string
 ): unknown {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const settled = type === 'worker_done' ? settledDispatchId(sent.receipt) : undefined
   followThroughWorkerReport(runtime, db, settled)
   const skip = federated || type === 'worker_done' || type === 'heartbeat'

@@ -222,8 +222,8 @@ export function usePairedServerRig() {
   })
 
   afterEach(() => {
-    computer.runtime.stopOrchestrationFederationRelay()
-    server.runtime.stopOrchestrationFederationRelay()
+    computer.runtime.parts.orchestration.stopOrchestrationFederationRelay()
+    server.runtime.parts.orchestration.stopOrchestrationFederationRelay()
     computer.db.close()
     server.db.close()
     rmSync(dir, { recursive: true, force: true })
@@ -247,7 +247,7 @@ export function usePairedServerRig() {
   }
 
   async function listening(): Promise<void> {
-    computer.runtime.ensureOrchestrationFederationRelay()
+    computer.runtime.parts.orchestration.ensureOrchestrationFederationRelay()
     // The first pull loads its handlers, which can outlast the default second on a busy runner.
     await vi.waitFor(() => expect(listeningClients(server.runtime, 'install_a')).toHaveLength(1), {
       timeout: 10_000

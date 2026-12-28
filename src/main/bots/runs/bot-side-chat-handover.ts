@@ -149,9 +149,7 @@ export async function handOverBotChatToHome(
     }
     const { reason, chatTitle, targetSessionId: tgt, readRequests = [] } = input
     const isRep = reason === 'replaced'
-    let db = rt.getExistingOrchestrationDb
-      ? rt.getExistingOrchestrationDb()
-      : rt.getOrchestrationDb()
+    let db = rt.parts.orchestration.getExistingOrchestrationDb()
     const matchIds = new Set<string>([...fromIds, chatId])
     const move = (to: OrcaSessionId) => {
       if (!db) {
@@ -219,7 +217,7 @@ export async function handOverBotChatToHome(
         const ensured = await mod.botHomeTakingItems(rt, bot, homeOf, chatId, chatIds, totalItems)
         // Fall back to saved Home id so transient Home-open errors never strand SQLite custody.
         target = toOrcaId(ensured) ?? (isRep ? null : toOrcaId(botHome(bot, homeOf)))
-        db ??= rt.getExistingOrchestrationDb?.() ?? null
+        db ??= rt.parts.orchestration.getExistingOrchestrationDb() ?? null
         runs = readSideChatRuns(db, fromIds, true)
         questions = readSideChatOpenQuestions(db, fromIds)
       }
@@ -251,7 +249,7 @@ export async function handOverBotChatToHome(
     }
     let notified = false
     if (runs.runIds.length || items.length || activeAutos.length) {
-      db ??= rt.getOrchestrationDb()
+      db ??= rt.parts.orchestration.getOrchestrationDb()
     }
     if (db && !unreadNoticesCover(db, { threadId: dedupeThread, to }, work)) {
       try {

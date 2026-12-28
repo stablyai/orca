@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { PeerMailClientAsksPull } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -43,13 +44,14 @@ export type PairedServerAsks = {
   wire: z.infer<typeof PeerMailClientAsksPull>
 }
 
-type Runtime = Pick<
-  OrcaRuntimeService,
-  | 'getRuntimeId'
-  | 'readMachineName'
-  | 'resolveOrchestrationWorkerServer'
-  | 'callOrchestrationWorkerServer'
->
+type Runtime = Pick<OrcaRuntimeService, 'getRuntimeId' | 'readMachineName'> & {
+  parts: {
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+    >
+  }
+}
 
 /** What the server said it can do under one pairing: null when it can't send asks. */
 export type ServerAsksSupport = { serverInstallationId: string } | null
@@ -185,7 +187,7 @@ async function statusSupport(
   onPlatform: (platform: string) => void
 ): Promise<ServerAsksSupport> {
   const status = ServerStatus.safeParse(
-    await runtime.callOrchestrationWorkerServer(
+    await runtime.parts.orchestration.callOrchestrationWorkerServer(
       server.environmentId,
       'status.get',
       undefined,
@@ -218,7 +220,9 @@ export async function pairedServerAsksFor(
   if (!installationId) {
     return null
   }
-  const server = options.server ?? (await runtime.resolveOrchestrationWorkerServer(environmentId))
+  const server =
+    options.server ??
+    (await runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId))
   const support = await readServerAsksSupport(runtime, server, {
     fresh: options.fresh,
     immediate: true

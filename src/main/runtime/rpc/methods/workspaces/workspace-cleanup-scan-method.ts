@@ -38,7 +38,7 @@ export const WORKSPACE_CLEANUP_SCAN_METHOD = defineMethod({
     })
     return scanWorkspaceCleanup(runtime.requireStore(), remoteScanArgs(params, connectionId), {
       signal,
-      getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+      getOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
       botHoldsRuntime: runtime
     })
   }
@@ -80,7 +80,7 @@ export const WORKSPACE_CLEANUP_SCAN_STREAM_METHOD = defineStreamingMethod({
       }
       const result = await scanWorkspaceCleanup(store, scanArgs, {
         signal: controller.signal,
-        getOrchestrationDb: () => ctx.runtime.getExistingOrchestrationDb(),
+        getOrchestrationDb: () => ctx.runtime.parts.orchestration.getExistingOrchestrationDb(),
         botHoldsRuntime: ctx.runtime,
         onProgress: (progress) => {
           if (!stream.isClosed()) {

@@ -16,7 +16,7 @@ export async function stopRemoteWorker(
   dispatchId: string,
   forward: RemoteForwardKey | undefined
 ): Promise<unknown> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const server = await remoteServerName(runtime, link.environment_id)
   const owed = oweRemoteDispatchStop(db, dispatchId, forward?.key ?? `stop:${randomUUID()}`)
   if (!owed) {
@@ -25,7 +25,7 @@ export async function stopRemoteWorker(
       `Worker Dispatch ${dispatchId} was not found.`
     )
   }
-  runtime.ensureOrchestrationFederationRelay(link.run_id)
+  runtime.parts.orchestration.ensureOrchestrationFederationRelay(link.run_id)
   // The server knows this attempt by its stop key; the caller knows only its own request ID.
   const stopKey = forward && { key: remoteStopKey(owed.record), requestId: forward.requestId }
   try {
@@ -49,7 +49,7 @@ async function settleUnansweredStop(
   dispatchId: string
 ) {
   const server = await remoteServerName(runtime, link.environment_id)
-  settleRemoteAttemptHere(runtime.getOrchestrationDb(), dispatchId, 'stopped')
+  settleRemoteAttemptHere(runtime.parts.orchestration.getOrchestrationDb(), dispatchId, 'stopped')
   return {
     dispatchId,
     state: 'stop_requested',
@@ -68,7 +68,7 @@ export async function settleUnansweredAbandon(
   dispatchId: string
 ) {
   const server = await remoteServerName(runtime, link.environment_id)
-  settleRemoteAttemptHere(runtime.getOrchestrationDb(), dispatchId, 'abandoned')
+  settleRemoteAttemptHere(runtime.parts.orchestration.getOrchestrationDb(), dispatchId, 'abandoned')
   return {
     dispatchId,
     state: 'abandoned',

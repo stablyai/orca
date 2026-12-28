@@ -545,6 +545,7 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       runtime: {
         onClientEvent: () => () => {},
         parts: {
+          orchestration: { getExistingOrchestrationDb: () => null },
           commands: {
             hostPRCache: null,
             listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] })
@@ -556,8 +557,7 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
               return { truncated: false, worktrees: [] }
             }
           }
-        },
-        getExistingOrchestrationDb: () => null
+        }
       } as unknown as OrcaRuntimeService,
       store: partialRuntimeStore({
         getRepos: () => [repo],

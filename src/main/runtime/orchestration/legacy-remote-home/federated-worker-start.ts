@@ -71,10 +71,12 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   const createsWorktree = createMode !== undefined
   assertWorkerLaunchPreferencesCreateTerminal(params)
   validateFederatedWorkerStartPlacement(params, createsWorktree)
-  const server = await runtime.resolveOrchestrationWorkerServer(params.on as string)
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(
+    params.on as string
+  )
   const pairingFence = { expectedEnvironmentPairingRevision: server.pairingRevision }
   const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
-  const status = (await runtime.callOrchestrationWorkerServer(
+  const status = (await runtime.parts.orchestration.callOrchestrationWorkerServer(
     server.environmentId,
     'status.get',
     undefined,
@@ -121,7 +123,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   const runId = args.bindRunId()
   const started = db.workerStarts.createStartingWorkerDispatch({
     creator: startingDispatchCreator(runtime, params.from, args.callerSession, args.callerScope),
-    maxDepth: runtime.getNestedWorkerMaxDepth(),
+    maxDepth: runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     taskId: task?.id,
     taskSpec: params.spec,
     taskTitle: params.taskTitle,
@@ -184,7 +186,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
         warning = joinWorkerStartWarnings(dropped.warning, childWarning)
       },
       send: ({ model, effort }) =>
-        runtime.callOrchestrationWorkerServer(
+        runtime.parts.orchestration.callOrchestrationWorkerServer(
           server.environmentId,
           'orchestration.federationAttachStart',
           {
@@ -236,7 +238,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     if (isReadyRemoteFederatedWorkerStartReceipt(remote)) {
       recordReadyFederatedDispatch(db, started.dispatch.id, remote)
       const readyWorker = workerDispatches.markWorkerDispatchReady(started.dispatch.id)
-      runtime.ensureOrchestrationFederationRelay(runId)
+      runtime.parts.orchestration.ensureOrchestrationFederationRelay(runId)
       const reportsTurnStops = status.capabilities?.includes(
         ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
       )
@@ -261,7 +263,9 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
               name: server.name,
               dispatchId: started.dispatch.id,
               cli: params.from
-                ? agentOrcaCli(runtime.getTerminalOrchestrationCliTarget(params.from))
+                ? agentOrcaCli(
+                    runtime.parts.orchestration.getTerminalOrchestrationCliTarget(params.from)
+                  )
                 : 'orca'
             }
       )

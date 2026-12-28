@@ -1,6 +1,7 @@
 // A create's tab, for the person its creator named before the chat existed.
 import type { NewChatTabPerson, TabPerson } from '../../../../../bots/team-share/teammate-rules'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import type { ChatTabsPart } from '../../../../session-tabs/chat/chat-tabs-part'
 import {
   stampHomeChatActsFor,
@@ -31,8 +32,11 @@ export function withCreateTabPerson(
   return { ...prepared, tab, attachParams }
 }
 
-type AttachPersonRuntime = Pick<OrcaRuntimeService, 'bots' | 'getOrchestrationDb'> & {
-  parts: { chats: Pick<ChatTabsPart, 'teammateChatList'> }
+type AttachPersonRuntime = Pick<OrcaRuntimeService, 'bots'> & {
+  parts: {
+    orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    chats: Pick<ChatTabsPart, 'teammateChatList'>
+  }
 }
 
 /** A person's chat, made or attached at any location: stamped with whom it acts for when it is

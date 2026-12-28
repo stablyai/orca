@@ -83,7 +83,10 @@ export function listLocalBotGroupsForOwnership(
     return []
   }
   try {
-    if (!botGroupRuntimes.has(runtime) && !runtime.getExistingOrchestrationDb?.()) {
+    if (
+      !botGroupRuntimes.has(runtime) &&
+      !runtime.parts.orchestration.getExistingOrchestrationDb()
+    ) {
       return []
     }
     return runtimeBotGroups(runtime).ownershipGroupRefs()
@@ -174,12 +177,13 @@ export class BotGroupRuntime {
 
   constructor(
     readonly runtime: OrcaRuntimeService,
-    readonly db = runtime.getOrchestrationDb()
+    readonly db = runtime.parts.orchestration.getOrchestrationDb()
   ) {
     this.store = new BotGroupStore(db)
   }
 
-  readonly ownsDatabase = () => !this.db.isClosed && this.runtime.getOrchestrationDb() === this.db
+  readonly ownsDatabase = () =>
+    !this.db.isClosed && this.runtime.parts.orchestration.getOrchestrationDb() === this.db
 
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */
   changed(groupId?: string): void {

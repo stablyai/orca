@@ -144,7 +144,10 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
 
     const rawRuntime = {
       bots: { list: () => [BOT] },
-      parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } },
+      parts: {
+        orchestration: { getOrchestrationDb: () => null },
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+      },
       openAgentSessionRecordStore: async () => ({
         getOperationRow: () => undefined,
         getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } }),
@@ -157,7 +160,6 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
           return { ok: true as const, value: {} }
         }
       }),
-      getOrchestrationDb: () => null,
       getExternalConversationSeam: () => null,
       requireStore: () => ({
         getRepos: () => [],

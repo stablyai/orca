@@ -26,12 +26,14 @@ function makeHostRuntime(
 ): OrcaRuntimeService {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federated stop/release reads only these runtime hooks.
   return {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
     getRuntimeId: () => runtimeEpoch,
     getTerminalPaneKey: () => null,
     getTerminalProcessIncarnation: () => null,
     parts: {
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db
+      },
       mail: { notifyMessageArrived: () => {} },
       ptyHost: { inspectTerminalProcessIncarnationLiveness: async () => liveness },
       queries: {
@@ -57,12 +59,16 @@ function makeHomeRuntime(
 ): WorkerTerminalReleaseRuntime {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: releaseFederatedWorker reads only these runtime hooks.
   return {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
     getRuntimeId: () => 'home-epoch-1',
-    callOrchestrationWorkerServer: async (_envId: string, method: string, params: unknown) =>
-      execHandler(method, params),
-    parts: { mail: { notifyMessageArrived: () => {} } }
+    parts: {
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db,
+        callOrchestrationWorkerServer: async (_envId: string, method: string, params: unknown) =>
+          execHandler(method, params)
+      },
+      mail: { notifyMessageArrived: () => {} }
+    }
   } as unknown as WorkerTerminalReleaseRuntime
 }
 

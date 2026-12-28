@@ -1,7 +1,6 @@
 // A bot's own chat that a restart caught idle, or still starting, holds the other agents' mail it had
 // not taken. Once this start knows which chats the last run cut, the others may be started to take it.
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { allowBotChatRestartWake } from '../../runtime/orchestration/mailbox/structured-pointer/restored-mail-admission'
 import type { StructuredAgentSessionLaunchContinuationOnce } from '../../runtime/agent-session/lifecycle/structured-agent-session-launch-continuation'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -10,11 +9,12 @@ import type { BotController } from '../core/bot-controller'
 import { closeFinishedBotChatsOnStart } from './bot-finished-chat-sweeps'
 import { isBotOwnChat } from './bot-own-chat'
 import { botOfSession } from './bot-session-tabs'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 
 type BotChatRestartWakeRuntime = {
   bots: Pick<BotController, 'list' | 'enabled'>
-  getOrchestrationDb: () => OrchestrationDb
   parts: {
+    orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
     chats: {
       structuredAgentSessionLaunchContinuation: Pick<
         StructuredAgentSessionLaunchContinuationOnce,
@@ -33,7 +33,9 @@ function wakeableBotChat(runtime: BotChatRestartWakeRuntime, sessionId: string):
   }
   const store = readAgentSessionRecordStore()
   const record = store?.getRecord(sessionId)
-  return Boolean(store && record && isBotOwnChat(record, runtime.getOrchestrationDb(), store))
+  return Boolean(
+    store && record && isBotOwnChat(record, runtime.parts.orchestration.getOrchestrationDb(), store)
+  )
 }
 
 /** Detached from the chat host's install, which startup restoration waits on before the continuation

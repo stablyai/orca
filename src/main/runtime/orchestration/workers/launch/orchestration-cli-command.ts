@@ -18,6 +18,7 @@ import {
   resolveStructuredWorkerIdentity,
   structuredWorkerSession
 } from '../../terminal-authority/structured-sessions/structured-worker-authority'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 
 export type OrcaCliName = 'orca' | 'orca-dev' | 'orca-ide'
 /** What an agent is told to run: a name, or this app's launcher by absolute path. */
@@ -134,8 +135,10 @@ export function resolveDispatchCliTarget(
 /** Resolve delivery target; re-checks live foreground on reused explicit terminals that may switch provider during readiness wait. */
 export async function resolveDeliveryDispatchCliTarget(
   runtime: {
-    getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget
-    parts: { agents: Pick<PaneAgentsPart, 'identifyLiveTerminalAgent'> }
+    parts: {
+      agents: Pick<PaneAgentsPart, 'identifyLiveTerminalAgent'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getTerminalOrchestrationCliTarget'>
+    }
   },
   handle: string,
   options: { recheckLiveForeground: boolean; fallbackAgent?: string | null }
@@ -144,7 +147,7 @@ export async function resolveDeliveryDispatchCliTarget(
     ? await runtime.parts.agents.identifyLiveTerminalAgent(handle)
     : null
   return resolveDispatchCliTarget(
-    runtime.getTerminalOrchestrationCliTarget(handle),
+    runtime.parts.orchestration.getTerminalOrchestrationCliTarget(handle),
     observedAgent,
     options.fallbackAgent
   )

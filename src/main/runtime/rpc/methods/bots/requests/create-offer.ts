@@ -57,7 +57,7 @@ const OfferDestinationAgents = lazyZodSchema(() =>
 
 async function resolveOfferServer(runtime: OrcaRuntimeService, selector: string) {
   try {
-    return await runtime.resolveOrchestrationWorkerServer(selector)
+    return await runtime.parts.orchestration.resolveOrchestrationWorkerServer(selector)
   } catch (error) {
     if (error instanceof RuntimeEnvironmentStoreError && error.code === 'invalid_argument') {
       throw new InvalidArgumentError(error.message)
@@ -121,7 +121,7 @@ async function readBotOfferDestination(
 ): Promise<{ destination: BotOfferDestination; nameTaken: boolean }> {
   const read = async <T>(method: string, schema: z.ZodType<T>, params?: unknown): Promise<T> => {
     const result = schema.safeParse(
-      await runtime.callOrchestrationWorkerServer(
+      await runtime.parts.orchestration.callOrchestrationWorkerServer(
         server.environmentId,
         method,
         params,

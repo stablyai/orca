@@ -21,7 +21,7 @@ export type TaskDispatchResult = 'dispatched' | 'dispatched-unobserved' | 'stale
 
 /** The pane, process and host a Dispatch to `handle` records; the census reads the same. */
 function assigneeAuthority(runtime: CoordinatorRuntime, handle: string) {
-  const dispatchAuthority = runtime.getOrchestrationDispatchAuthority?.(handle)
+  const dispatchAuthority = runtime.parts.orchestration.getOrchestrationDispatchAuthority(handle)
   return {
     assigneePaneKey:
       dispatchAuthority?.paneKey ?? runtime.getTerminalPaneKey?.(handle) ?? undefined,
@@ -104,7 +104,7 @@ export async function dispatchTaskToWorker(params: {
 
   // Dev workers need orca-dev to reach the dev socket.
   const devMode = isOrcaDevProfile(process.env)
-  const cliTarget = runtime.getTerminalOrchestrationCliTarget?.(targetHandle)
+  const cliTarget = runtime.parts.orchestration.getTerminalOrchestrationCliTarget(targetHandle)
   const preamble = buildDispatchPreamble({
     taskId: task.id,
     dispatchId: dispatch.id,
@@ -125,14 +125,14 @@ export async function dispatchTaskToWorker(params: {
   }
 
   const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
-    runsOnNativeWindows: cliTarget?.runsOnNativeWindows
+    runsOnNativeWindows: cliTarget.runsOnNativeWindows
   })
   if (usesBriefPointer) {
     db.dispatchBriefs.recordDispatchBriefContext(dispatch.id, {
       ...(strippedSpec !== task.spec ? { taskSpecOverride: strippedSpec } : {}),
       ...(baseDrift ? { baseDrift } : {}),
       ...(gateContext ? { gateContext } : {}),
-      ...(cliTarget?.runsInAntigravity !== undefined
+      ...(cliTarget.runsInAntigravity !== undefined
         ? { runsInAntigravity: cliTarget.runsInAntigravity }
         : {}),
       coordinatorHandle: params.coordinatorHandle
