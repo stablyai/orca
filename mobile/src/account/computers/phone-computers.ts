@@ -2,6 +2,7 @@ import { replaceEqualDeep } from '@tanstack/react-query'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 import type { ListedComputer } from '../../../../src/shared/connector-computer-contract'
 import { dropSharedHostListLoad } from '../../host-catalog/host-list-load-sharing'
+import { forgetHostInstallation } from '../../host-descriptors/direct-pairing-installations'
 import { isLeftover, loadStoredHostProfiles } from '../../host-catalog/host-metadata-store'
 import { loadHostCatalog } from '../../host-catalog/host-store'
 import { startPreProfilePairing } from '../../pairing/pre-profile-pairing-coordinator'
@@ -148,11 +149,15 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     const attempt = startPreProfilePairing({ offer, timeoutMs: PAIRING_TIMEOUT_MS, openedBy })
     signal.addEventListener('abort', attempt.dispose)
     const paired = await attempt.result.then(
-      () => true,
-      () => false
+      ({ hostId }) => hostId,
+      () => null
     )
     // Asked of the list, as one paired by code meanwhile stays that.
     const after = renew && !paired ? null : await kept(publicKey)
+    if (paired && after?.status === 'opened' && after.hostId !== paired) {
+      // Nothing was stored under it, but what the computer said of itself was remembered.
+      forgetHostInstallation(paired)
+    }
     return after ?? { status: signal.aborted ? 'cancelled' : 'failed' }
   }
 

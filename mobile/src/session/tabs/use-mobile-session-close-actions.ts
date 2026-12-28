@@ -131,15 +131,23 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
         scheduleDelayedAction(() => void fetchSessionTabs(), 300)
       }
     } else {
-      await terminalRenameWrite.mutate({ terminal: target.handle, title }, { onPhase })
-      setTerminals((prev) => {
-        const next = prev.map((terminal) =>
-          terminal.handle === target.handle ? { ...terminal, title: title || 'Terminal' } : terminal
+      try {
+        await terminalRenameWrite.mutate(
+          { terminal: target.handle, title, worktreeId },
+          { onPhase }
         )
-        terminalsRef.current = next
-        return next
-      })
-      scheduleDelayedAction(() => void fetchTerminals(), 300)
+        setTerminals((prev) => {
+          const next = prev.map((terminal) =>
+            terminal.handle === target.handle
+              ? { ...terminal, title: title || 'Terminal' }
+              : terminal
+          )
+          terminalsRef.current = next
+          return next
+        })
+      } finally {
+        scheduleDelayedAction(() => void fetchTerminals(), 300)
+      }
     }
     // A sheet reopened for another tab while this one was in flight stays open.
     setRenameTarget((current) => (current === target ? null : current))
