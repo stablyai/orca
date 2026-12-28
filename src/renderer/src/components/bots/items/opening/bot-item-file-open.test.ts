@@ -9,7 +9,7 @@ import { openTerminalHtmlFileInBrowser } from '@/components/terminal-pane/links/
 import { openLinkedFileInEditor } from '@/components/terminal-pane/links/files/terminal-file-link-editor-open'
 import {
   downloadAndOpenRemoteTerminalFile,
-  downloadRemoteTerminalFile
+  runTerminalFileDownload
 } from '@/components/terminal-pane/links/files/terminal-remote-file-download-open'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '../../../../../../shared/file-access/local-file-access'
@@ -39,8 +39,7 @@ vi.mock('@/components/terminal-pane/links/files/terminal-file-link-editor-open',
 }))
 vi.mock('@/components/terminal-pane/links/files/terminal-remote-file-download-open', () => ({
   downloadAndOpenRemoteTerminalFile: vi.fn(async () => true),
-  downloadRemoteTerminalFile: vi.fn(async () => true),
-  downloadRemoteTerminalFolder: vi.fn(async () => true)
+  runTerminalFileDownload: vi.fn(async () => undefined)
 }))
 
 const LOCAL_CTX: BotItemFileContext = {
@@ -218,8 +217,12 @@ describe('handleBotItemFileLinkClick invariants', () => {
 
     expect(resolveHostWorkspaceFile).not.toHaveBeenCalled()
     expect(openTerminalHtmlFileInBrowser).not.toHaveBeenCalled()
+    expect((remoteReq.secondaryActions ?? []).map((a) => a.label)).toEqual([
+      'Download…',
+      'Download & reveal in Finder'
+    ])
     expect(downloadAndOpenRemoteTerminalFile).not.toHaveBeenCalled()
-    expect(downloadRemoteTerminalFile).not.toHaveBeenCalled()
+    expect(runTerminalFileDownload).not.toHaveBeenCalled()
     expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("isn't in this bot's folder"))
   })
 })
