@@ -38,6 +38,8 @@ export type ProviderTimelineStream = {
   /** True once a non-final save ran while tail writes were enabled and may need a closing fold. */
   mayHaveTail: boolean
   savedAt: number
+  /** When its first words were seen; a slow save must not start the row after its end. */
+  startedAt?: number
   pending: number
   closing: boolean
   /** Once a write finds a settled turn, later text cannot land. */

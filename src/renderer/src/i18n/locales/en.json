@@ -26123,6 +26123,14 @@
         "boldBrightDescription": "Use brighter versions of the eight base ANSI colors for bold text."
       },
       "TerminalInteraction": {
+        "animateSplits": "Animate terminal splits",
+        "animateSplitsDescription": "Smoothly resize panes when you split or close a terminal.",
+        "equalizeSplits": "Equalize terminal splits",
+        "equalizeSplitsDescription": "Share space evenly in a row or column when you split or close a pane.",
+        "balance": "balance",
+        "equalizeSplitsFailed": "Could not turn off equal terminal splits.",
+        "equalizeSplitsNotice": "Terminal splits now share space equally.",
+        "turnOff": "Turn off",
         "copyTrimsGutterDescription": "Remove only the leading spaces shared by all selected lines.",
         "copyOnSelectDescription": "Copy selected text in terminals and chats automatically.",
         "scrollOnUserInputDescription": "Jump to the latest output when you type or paste.",

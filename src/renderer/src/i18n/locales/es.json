@@ -24832,7 +24832,8 @@
       },
       "needsYou": {
         "tag": "Te necesita",
-        "answered": "Respondida"
+        "answered": "Respondida",
+        "count": "Te necesita · {{count}}"
       },
       "botFold": {
         "count": "{{count}} actualizaciones",

@@ -24535,7 +24535,8 @@
       },
       "needsYou": {
         "tag": "확인 필요",
-        "answered": "답변함"
+        "answered": "답변함",
+        "count": "확인 필요 · {{count}}"
       },
       "botFold": {
         "count": "업데이트 {{count}}개",

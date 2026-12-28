@@ -27022,7 +27022,8 @@
       },
       "needsYou": {
         "tag": "Precisa de você",
-        "answered": "Respondida"
+        "answered": "Respondida",
+        "count": "Precisa de você · {{count}}"
       },
       "botFold": {
         "count": "{{count}} atualizações",

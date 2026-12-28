@@ -25,6 +25,7 @@ import {
   type ProviderTimelineStream,
   type ProviderTimelineStreamStart
 } from './provider-timeline-text-stream'
+import { endedJournalReasoning } from '../agent-session-journal/item-lifecycle/journal-reasoning-row'
 import { splitProviderTimelineTextBlocks } from './provider-timeline-text-blocks'
 import { providerTimelineKeyPart } from './provider-timeline-identity'
 import { ProviderTimelineTextSnapshots } from './provider-timeline-text-snapshots'
@@ -134,7 +135,7 @@ export class ProviderTimelineTextStreams {
   private snapshot(stream: ProviderTimelineStream) {
     return stream.snapshot === undefined
       ? this.coalescer.snapshot(stream.id)
-      : { text: stream.snapshot }
+      : { text: stream.snapshot, truncated: false }
   }
 
   /** Flush preceding text before the event’s own writes; closing streams fold any appended tail. */
@@ -192,13 +193,12 @@ export class ProviderTimelineTextStreams {
   }
 
   planClose(plan: ProviderTimelinePlan, stream: ProviderTimelineStream, finalText?: string): void {
-    if (finalText === undefined) {
-      const owed = this.snapshot(stream)
-      if (owed && providerTimelineCloseSaves(stream, owed.text.length)) {
-        this.planText(plan, stream, owed.text, false, true)
-      }
-    } else {
-      this.planText(plan, stream, finalText, true, true)
+    const kept = this.snapshot(stream)
+    const text = finalText ?? kept?.text
+    // A reply's end is news even when its words are all saved, but never worth writing cut text over them.
+    const saves = finalText !== undefined || (stream.channel === 'assistant' && !kept?.truncated)
+    if (text !== undefined && (saves || providerTimelineCloseSaves(stream, text.length))) {
+      this.planText(plan, stream, text, finalText !== undefined, true, Date.now())
     }
     this.planRelease(plan, (each) => each === stream)
   }
@@ -267,14 +267,19 @@ export class ProviderTimelineTextStreams {
     stream: ProviderTimelineStream,
     text: string,
     providerFinal = false,
-    final = false
+    final = false,
+    endedAt?: number
   ): void {
     const empty = providerFinal ? text.length === 0 : text.trim().length === 0
     if (stream.snapshot === undefined && stream.queuedLength === 0 && empty) {
       plan.onAdmitted(() => this.coalescer.markFlushed(stream.id))
       return
     }
+    stream.startedAt ??= endedAt ?? Date.now()
     const resolution = providerTimelineTextResolution(stream, text, final)
+    if (endedAt !== undefined && stream.channel === 'assistant') {
+      Object.assign(resolution.body, endedJournalReasoning(endedAt))
+    }
     plan.item(
       {
         reservedBytes: estimateStructuredAgentSessionItemBytes(
@@ -282,7 +287,7 @@ export class ProviderTimelineTextStreams {
           resolution.body
         ),
         resolution,
-        options: { ...stream.producer, turnScope: stream.scope }
+        options: { ...stream.producer, turnScope: stream.scope, observedAt: stream.startedAt }
       },
       false,
       (outcome, committed) => {
