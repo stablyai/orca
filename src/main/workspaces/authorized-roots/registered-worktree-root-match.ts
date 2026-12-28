@@ -1,8 +1,12 @@
 import { resolve } from 'node:path'
-import { isDescendantOrEqualAsync } from '../../filesystem/local-file-io/filesystem-path-containment'
-import type { Repo } from '../../../shared/repository/repo-types'
+import {
+  isDescendantOrEqualAsync,
+  isDescendantOrEqualExact
+} from '../../filesystem/local-file-io/filesystem-path-containment'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { hasLocalTaskFolderRoot } from '../../ipc/filesystem/access/local-task-folder-roots'
+import { hasLocalTaskFolderRoot } from '../../filesystem/access/local-task-folder-roots'
 
 export function resolveRegisteredRootPath(pathValue: string): string {
   if (
@@ -56,4 +60,27 @@ export function isRecordedLocalRoot(
     }
   }
   return hasLocalTaskFolderRoot(store, targetPath)
+}
+
+/** The repo of the recorded worktree that holds `targetPath`, unless a checked root already covers it. */
+export function findUncheckedWorktreeRepoId(
+  targetPath: string,
+  repoIds: Pick<ReadonlySet<string>, 'has'>,
+  checkedRoots: readonly string[],
+  store: Pick<RuntimeStore, 'getAllWorktreeMeta'>
+): string | null {
+  for (const id of Object.keys(store.getAllWorktreeMeta())) {
+    const recorded = splitWorktreeIdForFilesystem(id)
+    if (!recorded || !repoIds.has(recorded.repoId)) {
+      continue
+    }
+    const root = resolve(recorded.worktreePath)
+    if (
+      isDescendantOrEqualExact(targetPath, root) &&
+      !checkedRoots.some((checked) => isDescendantOrEqualExact(root, checked))
+    ) {
+      return recorded.repoId
+    }
+  }
+  return null
 }

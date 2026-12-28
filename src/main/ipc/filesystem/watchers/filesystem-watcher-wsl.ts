@@ -1,27 +1,15 @@
 /** Poll inside WSL so distro shutdown kills the watcher instead of Windows UNC polling repeatedly waking it. */
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
-import type { WebContents } from 'electron'
 import type { Event as WatcherEvent } from '@parcel/watcher'
-import { queueWatcherEvents } from './filesystem-watcher-event-batch'
+import { queueWatcherEvents } from '../../../filesystem/local-watchers/filesystem-watcher-event-batch'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { createWslWatcherProcessExit, createWslWatcherStartup } from './wsl-watcher-process-exit'
 import * as watcherChildRegistry from '../../../filesystem/watcher-process/child-lifecycle/parcel-watcher-child-registry'
-import { createDebouncedBatch, type DebouncedBatch } from './filesystem-watcher-batch-control'
+import { createDebouncedBatch } from '../../../filesystem/local-watchers/filesystem-watcher-batch-control'
 import { buildSnapshotScript, spawnWslWatcherProcess } from './wsl-watcher-spawn'
+import type { WatchedRoot } from '../../../filesystem/local-watchers/watched-root'
 import { trackWslDistroSeenRunning } from '../../../wsl/discovery/wsl-distro-seen-running'
-
-export type WatcherSubscription = {
-  unsubscribe(): Promise<void>
-}
-
-export type WatchedRoot = {
-  subscription: WatcherSubscription
-  listeners: Map<number, WebContents>
-  batch: DebouncedBatch
-  // Renderer paths must use real spelling, never folded comparison keys.
-  rootPath: string
-}
 
 export type WslWatcherDeps = {
   ignoreDirs: string[]

@@ -1,5 +1,5 @@
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { toGitLabJobLogExcerptResult } from '../../../shared/source-control/checks/gitlab/gitlab-job-log-excerpt'
+import { toGitLabJobLogExcerptResult } from '#shared/source-control/checks/gitlab/gitlab-job-log-excerpt'
 import type { Store } from '../../persistence/loading-store/store'
 import { getJobTrace, retryJob } from '../../gitlab/pipelines/pipeline-job-mutations'
 import type { ProjectRef } from '../../gitlab/projects/project-ref-parser'

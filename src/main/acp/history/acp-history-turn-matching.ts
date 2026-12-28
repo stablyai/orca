@@ -7,14 +7,17 @@ import type { AcpIdentifiedHistoryTurn } from './acp-history-replay'
 import type { AcpHistoryScope } from './acp-history-translation'
 import {
   acpHistoryHasOutput,
-  acpPromptDigest,
-  type AcpNativeTurn
+  type AcpNativeTurn,
+  type AcpPromptWords
 } from './acp-history-turn-content'
+import { AcpUnansweredPrompts } from './acp-history-unanswered-prompts'
 
 export type AcpHistoryCandidate = { source: AcpIdentifiedHistoryTurn; items: AcpHistoryItem[] }
 export type AcpHistoryReadJournal = {
   /** Chat-sent turns in sequence order. */
   natives: readonly AcpNativeTurn[]
+  /** What was sent while a turn ran, by that turn. */
+  followups: ReadonlyMap<string, readonly { words: AcpPromptWords }[]>
   selfOpenedTurns: ReadonlySet<string>
   latestTurnItemId: string | null
   /** Whether any row was adopted from the provider session. */
@@ -110,32 +113,37 @@ function firstNativeFrom(
   return low
 }
 
-/** Chat-sent turns that can be named only by their text: they saved no output and nothing else claimed them. */
-function unclaimedNativesByText(
-  natives: readonly AcpNativeTurn[],
-  claimed: ReadonlySet<number>,
+/** Uses up each sent prompt whose answer already places it, so the same words sent elsewhere can't claim it. */
+function settlePlacedPrompts(
+  unanswered: AcpUnansweredPrompts,
+  candidates: readonly AcpHistoryCandidate[],
+  { kind, matched }: TurnMatches,
+  edges: ReadonlyMap<string, number>,
   check: () => void
-): Map<string, OrderedAvailability> {
-  const byText = new Map<string, number[]>()
-  for (const [index, native] of natives.entries()) {
+): void {
+  const seen = new Set<string>()
+  const opened = new Set<number>()
+  for (const { source } of candidates) {
     check()
-    if (!native.output && native.text !== null && !claimed.has(index)) {
-      const ranks = byText.get(native.text) ?? []
-      ranks.push(index)
-      byText.set(native.text, ranks)
+    const { turn: id, words } = source
+    const exact = matched.get(id)
+    const place = exact ?? (kind.get(id) === 'native' ? (edges.get(id) ?? 0) - 1 : -1)
+    const prompt = words?.join('\n')
+    if (!prompt || place < 0 || seen.has(id)) {
+      continue
+    }
+    seen.add(id)
+    if (exact !== undefined && !opened.has(exact) && unanswered.opened(prompt, exact)) {
+      opened.add(exact)
+    } else {
+      unanswered.settle(prompt, place)
     }
   }
-  const available = new Map<string, OrderedAvailability>()
-  for (const [text, ranks] of byText) {
-    check()
-    available.set(text, new OrderedAvailability(ranks, check))
-  }
-  return available
 }
 
-/** Pairs leftover replayed prompts with same-text chat-sent turns, never crossing a turn already placed. */
+/** Pairs leftover replayed prompts with chat-sent ones of the same words, never crossing a turn already placed. */
 function matchByPromptText(
-  natives: readonly AcpNativeTurn[],
+  { natives, followups }: Pick<AcpHistoryReadJournal, 'natives' | 'followups'>,
   candidates: readonly AcpHistoryCandidate[],
   { kind, matched }: TurnMatches,
   boundaries: ReadonlyMap<string, number>,
@@ -162,7 +170,8 @@ function matchByPromptText(
       anchors.set(index, true)
     }
   }
-  const available = unclaimedNativesByText(natives, claimed, check)
+  const unanswered = new AcpUnansweredPrompts(natives, followups, claimed, check)
+  settlePlacedPrompts(unanswered, candidates, { kind, matched }, edges, check)
   let floor = -1
   for (const [index, candidate] of candidates.entries()) {
     check()
@@ -180,25 +189,22 @@ function matchByPromptText(
     if (kind.has(id) || candidate.items.some((item) => acpHistoryHasOutput(item.body))) {
       continue
     }
-    const text = candidate.source.textOnly ? acpPromptDigest(candidate.source.user.blocks) : null
-    if (text === null) {
+    const prompt = candidate.source.words?.join('\n')
+    if (!prompt) {
       continue
     }
     const nextAnchor = anchors.after(index)
     const nextId = nextAnchor && candidates[nextAnchor.value].source.turn
-    const ceiling =
-      nextId === undefined
-        ? natives.length
-        : (matched.get(nextId) ?? edges.get(nextId) ?? natives.length)
-    const group = available.get(text)
-    const next = group?.after(floor)
-    if (!group || !next || next.value >= ceiling) {
+    const next = nextId === undefined ? undefined : matched.get(nextId)
+    // The next placed prompt can be one sent into the same turn.
+    const ceiling = next === undefined ? (edges.get(nextId ?? '') ?? natives.length) : next + 1
+    const native = unanswered.claim(prompt, floor, ceiling)
+    if (native === undefined) {
       continue
     }
     kind.set(id, 'native')
-    matched.set(id, next.value)
-    floor = next.value
-    group.set(next.index, false)
+    matched.set(id, native)
+    floor = native
     for (const position of occurrences.get(id) ?? []) {
       check()
       if (position > index) {
@@ -276,7 +282,7 @@ export function matchAcpHistoryTurns(
     }
   }
   if (!byPromptId) {
-    matchByPromptText(natives, candidates, { kind, matched }, boundaries, check)
+    matchByPromptText(journal, candidates, { kind, matched }, boundaries, check)
   }
   return { natives, kind, matched }
 }

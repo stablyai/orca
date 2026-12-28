@@ -115,7 +115,10 @@ export function classifyMainBuildModule(
       sets.zodLightWorkerIds.has(id) ||
       sets.zodIsolatedWorkerIds.has(id))
   ) {
-    return `${UNPACKED_CHUNK_PREFIX}worker-shared`
+    // Only desktop main requires these; in worker-shared, every small worker would load them.
+    return normalizedId.includes('/src/main/shell-environment/')
+      ? `${UNPACKED_CHUNK_PREFIX}worker-login-shell`
+      : `${UNPACKED_CHUNK_PREFIX}worker-shared`
   }
   if (sets.sessionScannerIds.has(id) && sets.daemonIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`
@@ -127,7 +130,8 @@ export function classifyMainBuildModule(
     if (isMainStatic || sets.zodIsolatedStaticIds.has(id)) {
       return `${UNPACKED_CHUNK_PREFIX}scanner-startup`
     }
-    return isDesktopStatic
+    // One module the SQLite reader worker shares would otherwise load all of session-scanner there.
+    return isDesktopStatic || sets.zodLightWorkerIds.has(id)
       ? `${UNPACKED_CHUNK_PREFIX}session-scanner-desktop`
       : `${UNPACKED_CHUNK_PREFIX}session-scanner`
   }

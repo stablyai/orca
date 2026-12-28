@@ -1,21 +1,21 @@
-import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   dropAllBotClaims,
   dropClaimsForItemGone,
   pruneStaleClaimsForRows,
   releaseWindowClaims,
   type ItemGoneEvent
-} from '../../../shared/window-ownership/window-claim-mutations'
-import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership/window-claim-restore'
+} from '#shared/window-ownership/window-claim-mutations'
+import type { RestoredWindowClaimRecord } from '#shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
   cloneWindowClaim,
   type WindowClaims,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { diffWorkspaceOwners } from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-claims'
+import { diffWorkspaceOwners } from '#shared/window-ownership/window-owner-resolution'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
