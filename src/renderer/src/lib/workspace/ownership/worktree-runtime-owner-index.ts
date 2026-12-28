@@ -314,22 +314,24 @@ export function findIndexedProjectGroupOwner<T extends ProjectGroupOwnerRecord>(
 }
 
 /** All known publications in catalog order, including rival owners of the same id. */
-export function findIndexedWorktrees(
-  worktreesByRepo: Record<string, readonly WorktreeOwnerRecord[]> | undefined,
+export function findIndexedWorktrees<W extends WorktreeOwnerRecord = WorktreeOwnerRecord>(
+  worktreesByRepo: Record<string, readonly W[]> | undefined,
   worktreeId: string,
   executionHostId?: ExecutionHostId
-): readonly WorktreeOwnerRecord[] {
-  if (!worktreesByRepo) {
-    return NO_DETECTED_WORKTREES
+): readonly W[] {
+  if (worktreesByRepo) {
+    resolveIndexedWorktreeOwner(worktreesByRepo, worktreeId)
   }
-  resolveIndexedWorktreeOwner(worktreesByRepo, worktreeId)
-  const index = worktreeOwnerIndexCache.get(worktreesByRepo)
+  const index = worktreesByRepo ? worktreeOwnerIndexCache.get(worktreesByRepo) : undefined
   const locations = index?.locationsById.get(worktreeId)
-  return index && locations
-    ? getStableHostMatches(index.matchResults, worktreeId, executionHostId, () =>
-        Array.isArray(locations) ? locations.map((entry) => entry.owner) : locations.owner
-      )
-    : NO_DETECTED_WORKTREES
+  const rows =
+    index && locations
+      ? getStableHostMatches(index.matchResults, worktreeId, executionHostId, () =>
+          Array.isArray(locations) ? locations.map((entry) => entry.owner) : locations.owner
+        )
+      : NO_DETECTED_WORKTREES
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the index is built from and cached on this exact record, so its owners are the caller's W rows.
+  return rows as readonly W[]
 }
 
 /** Directory lookups retain first-publication precedence even when owner evidence is ambiguous. */

@@ -32,6 +32,7 @@ import {
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { DetectedWorktree, Worktree } from '../../../../../../shared/worktree/types'
 import type { AppState } from '../../../types'
 import type { OpenFile } from '../types/open-file'
 import type { OpenCheckRunDetailsState } from '../../../../../../shared/editor/views/editor-tab-view-types'
@@ -192,7 +193,7 @@ function isTabOwnerRoute(tab: WorktreeOperationRoute, row: WorktreeOperationRout
 export function findCheckRunDetailsOwner(
   state: AppState,
   file: CheckRunDetailsOwnerFile
-): { worktree: WorktreeOperationOwnerRecord; repo: Repo } | null {
+): { worktree: Worktree | DetectedWorktree; repo: Repo } | null {
   // Rebuilt local/direct-SSH views lack provenance; main's published tab still qualifies their owner.
   const tabRoute = hasOpenFileExecutionHostEvidence(file)
     ? getTabRoute(file)
@@ -201,7 +202,7 @@ export function findCheckRunDetailsOwner(
     ...findIndexedWorktreeOwners(selectWorktreesByRepo(state), file.worktreeId),
     ...findIndexedDetectedWorktrees(selectDetectedWorktreesByRepo(state), file.worktreeId)
   ]
-  const matches = new Map<string, { worktree: WorktreeOperationOwnerRecord; repo: Repo | null }>()
+  const matches = new Map<string, { worktree: Worktree | DetectedWorktree; repo: Repo | null }>()
   const runtime = tabRoute && runtimeOf(tabRoute)
   for (const row of rows) {
     const selectedRepo = runtime

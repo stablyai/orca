@@ -48,9 +48,8 @@ export function resolveCheckRunDetailsFixOwner(worktreeId: string, tabId?: strin
   const file = tabId ? store.openFiles.find((candidate) => candidate.id === tabId) : undefined
   const owner = file ? findCheckRunDetailsOwner(store, file) : null
   const hostId = owner ? worktreeOwnerHostIds(owner.worktree)[0] : undefined
-  const worktree = hostId
-    ? store.getKnownWorktreeById(worktreeId, hostId)
-    : findFirstIndexedWorktree(selectWorktreesByRepo(store), worktreeId)
+  const worktree =
+    owner?.worktree ?? findFirstIndexedWorktree(selectWorktreesByRepo(store), worktreeId)
   const repo =
     owner?.repo ?? store.repos.find((candidate) => candidate.id === worktree?.repoId) ?? null
   return { worktree: worktree ?? null, repo, hostId }
