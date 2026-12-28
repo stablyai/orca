@@ -275,17 +275,19 @@ describe('multi-window ownership write gates and writer attribution', () => {
     ])
     const closeSurfaceMock = vi.fn(async () => {})
     const runtime = {
-      windowOwnership: {
-        ready: Promise.resolve(),
-        ownerOf: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY,
-        hasSecondaryClaims: () => true,
-        getWindowView: () => ({ activeWorkspace: null, activeRepoId: null }),
-        updateWindowView: () => {},
-        groups: {
-          ownerOfTab: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY
-        }
-      },
       parts: {
+        window: {
+          windowOwnership: {
+            ready: Promise.resolve(),
+            ownerOf: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY,
+            hasSecondaryClaims: () => true,
+            getWindowView: () => ({ activeWorkspace: null, activeRepoId: null }),
+            updateWindowView: () => {},
+            groups: {
+              ownerOfTab: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY
+            }
+          }
+        },
         catalog: {
           resolveWorkspaceIdentity: (key: string) =>
             key === SHARED_BOT_FOLDER
