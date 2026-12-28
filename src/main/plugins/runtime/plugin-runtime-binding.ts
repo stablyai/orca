@@ -295,11 +295,16 @@ export function watchPluginWorkspaceContext(input: {
   let focused: { hostKey: string; worktreeId: string } | null = null
   let checkSeq = 0
   let disposed = false
+  const forget = (): void => {
+    last = null
+    focused = null
+    // A read still running belongs to subscribers that left.
+    checkSeq++
+  }
   const check = async (): Promise<void> => {
     timer = null
     if (!input.events.wantsEvent('workspace.changed')) {
-      last = null
-      focused = null
+      forget()
       return
     }
     const seq = ++checkSeq
@@ -318,8 +323,7 @@ export function watchPluginWorkspaceContext(input: {
   const schedule = (): void => {
     // Nobody listens: no timer, and the next subscriber is told the current context anyway.
     if (!input.events.wantsEvent('workspace.changed')) {
-      last = null
-      focused = null
+      forget()
       return
     }
     timer ??= setTimeout(() => void check(), input.delayMs ?? WORKSPACE_CHANGE_DEBOUNCE_MS)
@@ -335,8 +339,7 @@ export function watchPluginWorkspaceContext(input: {
   const stopTabs =
     input.delegate.onWorkspaceTabsChanged?.((change) => {
       if (!input.events.wantsEvent('workspace.changed')) {
-        last = null
-        focused = null
+        forget()
         return
       }
       // Exact keys: the tab list is read by exact host and worktree id.

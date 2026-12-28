@@ -116,8 +116,6 @@ function terminalIdForRow(terminals: readonly TerminalMatch[], row: PluginTabRow
 // anywhere in the title clears it: frames must not learn it. Scan `://` linearly so long titles
 // without a URL never backtrack quadratically.
 const OPAQUE_URL_SCHEME = /\b(?:about|data|blob|javascript|view-source|mailto|file):/i
-// Editor tabs are keyed by their file path; a path, `file:` URL or drive letter names the file.
-const PATH_SHAPED_ID = /[\\/]|^[a-z]:|^file:/i
 
 function isSchemeChar(code: number): boolean {
   return (
@@ -158,8 +156,9 @@ function containsUrlScheme(title: string): boolean {
   }
 }
 
+// Editor ids embed the file path, raw or percent-encoded, so every one is hashed.
 function publicTabId(row: PluginTabRow): string {
-  return row.kind === 'editor' && PATH_SHAPED_ID.test(row.id)
+  return row.kind === 'editor'
     ? `editor:${createHash('sha256').update(row.id).digest('hex').slice(0, 16)}`
     : row.id
 }
@@ -172,7 +171,7 @@ function publicTabTitle(row: PluginTabRow): string {
 }
 
 /** The public `tabs` of a workspace context; `terminals` are the ones the context lists. Paths
- *  and URLs never appear: a path-keyed editor tab gets a stable hashed id, a URL title is empty. */
+ *  and URLs never appear: an editor tab gets a stable hashed id, a URL title is empty. */
 export function projectPluginWorkspaceTabs(
   rows: readonly PluginTabRow[],
   terminals: readonly TerminalMatch[]

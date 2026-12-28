@@ -226,10 +226,12 @@ export class SessionTabListsPart implements Lists {
 
   emitMobileSessionTabsSnapshot(snapshot: RuntimeMobileSessionTabsSnapshot): void {
     this.wired.announcements.emit(snapshot)
+    this.workspaceTabObservers.notifyLocal(snapshot.worktree)
   }
 
   publishSessionTabs(worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot): void {
     this.wired.announcements.storeAndEmit(worktreeId, snapshot)
+    this.workspaceTabObservers.notifyLocal(worktreeId)
   }
 
   republishMobileSessionTabsSnapshot(worktreeId: string): void {

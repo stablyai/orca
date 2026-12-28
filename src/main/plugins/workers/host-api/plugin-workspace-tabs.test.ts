@@ -106,7 +106,13 @@ describe('plugin workspace tabs', () => {
       { id: 'c1', kind: 'chat', title: 'chat c1', terminalId: null, orcaSessionId: ORCA_CHAT_ID },
       { id: 'p1:a', kind: 'terminal', title: 'p1:a', terminalId: 'h-a', orcaSessionId: null },
       { id: 'p1:b', kind: 'terminal', title: 'p1:b', terminalId: 'h-b', orcaSessionId: null },
-      { id: 'f1', kind: 'editor', title: 'a.ts', terminalId: null, orcaSessionId: null },
+      {
+        id: expect.stringMatching(/^editor:[0-9a-f]{16}$/),
+        kind: 'editor',
+        title: 'a.ts',
+        terminalId: null,
+        orcaSessionId: null
+      },
       { id: 'p2:a', kind: 'terminal', title: 'p2:a', terminalId: null, orcaSessionId: null },
       { id: 'b1', kind: 'browser', title: 'Docs', terminalId: null, orcaSessionId: null }
     ])
@@ -116,10 +122,14 @@ describe('plugin workspace tabs', () => {
   it('keeps URLs and file paths out of tabs, for workers and frames alike', () => {
     const windowsFile = file('C:\\Users\\me\\secret.ts')
     const posixFile = file('/Users/me/secret.ts')
+    // The id a restored or moved editor tab gets (`buildOwnedEditorFileId`).
+    const ownedFile = file(
+      `editor:${encodeURIComponent('repo::/work/tree')}:local:${encodeURIComponent('/Users/me/secret.ts')}`
+    )
     const urlBrowser = browser('b1', 'https://internal.example/secret')
     const embeddedBrowser = browser('b2', 'Report — https://example.test/report?key=synthetic')
     const rows = pluginTabRowsFromSnapshot({
-      tabs: [windowsFile, posixFile, urlBrowser, embeddedBrowser]
+      tabs: [windowsFile, posixFile, ownedFile, urlBrowser, embeddedBrowser]
     })
     const context = projectPluginWorkspaceContext(
       { worktreeId: 'repo::/work/tree', branch: 'main', displayName: 'tree' },
@@ -130,14 +140,14 @@ describe('plugin workspace tabs', () => {
     const event = pluginFrameEventPayload('workspace.changed', { context })
 
     const ids = context?.tabs?.map((tab) => tab.id) ?? []
-    expect(ids).toHaveLength(4)
-    expect(ids[0]).toMatch(/^editor:[0-9a-f]{16}$/)
-    expect(ids[1]).toMatch(/^editor:[0-9a-f]{16}$/)
-    expect(ids[0]).not.toBe(ids[1])
-    expect(ids[2]).toBe('b1')
-    expect(ids[3]).toBe('b2')
-    expect(context?.tabs?.[2].title).toBe('')
+    expect(ids).toHaveLength(5)
+    for (const id of ids.slice(0, 3)) {
+      expect(id).toMatch(/^editor:[0-9a-f]{16}$/)
+    }
+    expect(new Set(ids).size).toBe(5)
+    expect(ids.slice(3)).toEqual(['b1', 'b2'])
     expect(context?.tabs?.[3].title).toBe('')
+    expect(context?.tabs?.[4].title).toBe('')
     const again = projectPluginWorkspaceContext(
       { worktreeId: 'repo::/work/tree', branch: 'main', displayName: 'tree' },
       [],

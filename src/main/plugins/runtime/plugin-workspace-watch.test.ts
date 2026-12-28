@@ -291,4 +291,62 @@ describe('workspace.changed tabs', () => {
     })
     expect(seen).toEqual(['B:b1', 'B:b2', 'B:b3'])
   })
+
+  it('ignores a read of an earlier focus that outlives its last subscriber', async () => {
+    vi.useFakeTimers()
+    const runtime = pairedRuntime(remoteLayouts(), () => 'local')
+    const context = (id: string) => ({ worktreeId: id, path: '/p', branch: '', displayName: id })
+    let releaseA = (): void => {}
+    const slowA = new Promise<ReturnType<typeof context>>((resolve) => {
+      releaseA = () => resolve(context('A'))
+    })
+    let read = (): Promise<ReturnType<typeof context>> => slowA
+    let notifyTabs: (change: {
+      executionHostId: string
+      worktreeId: string | null
+    }) => void = () => {}
+    const delegate = pluginRuntimeDelegate(
+      {
+        ...runtime,
+        parts: {
+          ...runtime.parts,
+          workers: { resolveActiveWorktreeContext: () => read() },
+          tabs: {
+            ...runtime.parts.tabs,
+            onWorkspaceTabsChanged: (listener) => {
+              notifyTabs = listener
+              return () => {}
+            }
+          }
+        }
+      },
+      () => []
+    )
+    const emitted: string[] = []
+    let wanted = true
+    watchPluginWorkspaceContext({
+      delegate,
+      events: {
+        emitEvent: (_event, payload) =>
+          emitted.push(JSON.stringify(payload).match(/"displayName":"(\w+)"/)?.[1] ?? ''),
+        wantsEvent: () => wanted
+      },
+      onSessionWritten: () => () => {},
+      onStateWritten: () => () => {},
+      delayMs: 10
+    })
+
+    notifyTabs({ executionHostId: 'local', worktreeId: null })
+    await vi.advanceTimersByTimeAsync(20)
+    wanted = false
+    read = () => Promise.resolve(context('B'))
+    notifyTabs({ executionHostId: 'local', worktreeId: 'B' })
+    wanted = true
+    releaseA()
+    await vi.advanceTimersByTimeAsync(20)
+    notifyTabs({ executionHostId: 'local', worktreeId: 'B' })
+    await vi.advanceTimersByTimeAsync(20)
+
+    expect(emitted).toEqual(['B'])
+  })
 })
