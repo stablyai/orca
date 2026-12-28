@@ -25,7 +25,7 @@ vi.mock('./bot-host-refresh', () => ({
 }))
 
 import { updateBot } from './bot-catalog'
-import { publishBots, readHostBots } from './bot-catalog-snapshot'
+import { botWorkSaveKey, publishBots, readBotWorkSaves, readHostBots } from './bot-catalog-snapshot'
 
 type Deferred<T> = {
   promise: Promise<T>
@@ -256,5 +256,140 @@ describe('updateBot optimistic rollback', () => {
     await expect(updateBot(initial, malicious)).rejects.toThrow('rejected')
     expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false)
     expect('polluted' in {}).toBe(false)
+  })
+
+  it('does not poison the queue when applyBotUpdates throws (e.g. >200 members)', async () => {
+    const existingMembers: Bot['members'] = Array.from({ length: 200 }, (_, i) => ({
+      id: `U-${i}`,
+      name: `Member ${i}`,
+      source: 'slack' as const
+    }))
+    const initial = makeBot({ id: 'bot-member-limit', name: 'Before', members: existingMembers })
+    publishBots([initial], undefined, LOCAL_EXECUTION_HOST_ID)
+
+    await expect(
+      updateBot(initial, { addMembers: [{ id: 'U-overflow', name: 'Overflow', source: 'slack' }] })
+    ).rejects.toThrow()
+    expect(mocks.callBotRpc).not.toHaveBeenCalled()
+    expect(currentBot(initial.id)?.members).toHaveLength(200)
+
+    // Subsequent normal edits must still work and settle cleanly
+    mocks.callBotRpc.mockResolvedValueOnce({ bot: { ...initial, name: 'After' } })
+    await updateBot(initial, { name: 'After' })
+    expect(currentBot(initial.id)?.name).toBe('After')
+
+    mocks.callBotRpc.mockResolvedValueOnce({
+      bot: { ...initial, name: 'After', slackMirror: false }
+    })
+    await updateBot(initial, { slackMirror: false })
+    expect(currentBot(initial.id)?.slackMirror).toBe(false)
+  })
+
+  it('prevents an older out-of-order write A from overwriting newer confirmed write B', async () => {
+    const initial = makeBot({ id: 'bot-seq-winner', name: 'Init', paused: false })
+    publishBots([initial], undefined, LOCAL_EXECUTION_HOST_ID)
+
+    const reqA = deferred<{ bot: Bot }>()
+    const reqB = deferred<{ bot: Bot }>()
+    const reqC = deferred<{ bot: Bot }>()
+    mocks.callBotRpc
+      .mockReturnValueOnce(reqA.promise)
+      .mockReturnValueOnce(reqB.promise)
+      .mockReturnValueOnce(reqC.promise)
+
+    const pA = updateBot(initial, { name: 'A' })
+    const pB = updateBot(initial, { name: 'B' })
+    expect(currentBot(initial.id)?.name).toBe('B')
+
+    // B succeeds before A settles
+    reqB.resolve({ bot: { ...initial, name: 'B' } })
+    await pB
+    expect(currentBot(initial.id)?.name).toBe('B')
+
+    // Starting C while A is still pending must keep name='B', not replay stale A='A'
+    const pC = updateBot(initial, { paused: true })
+    expect(currentBot(initial.id)?.name).toBe('B')
+    expect(currentBot(initial.id)?.paused).toBe(true)
+
+    // C fails -> paused reverts, name stays 'B'
+    reqC.reject(new Error('C failed'))
+    await expect(pC).rejects.toThrow('C failed')
+    expect(currentBot(initial.id)?.name).toBe('B')
+    expect(currentBot(initial.id)?.paused).toBe(false)
+
+    // A finally succeeds -> older seq must not overwrite confirmed 'B'
+    reqA.resolve({ bot: { ...initial, name: 'A' } })
+    await pA
+    expect(currentBot(initial.id)?.name).toBe('B')
+  })
+
+  it('preserves unrelated fields published by other paths (e.g. shares) when updateBot rolls back', async () => {
+    const initial = makeBot({ id: 'bot-shares-preserve', paused: false })
+    publishBots([initial], undefined, LOCAL_EXECUTION_HOST_ID)
+
+    const reqPause = deferred<{ bot: Bot }>()
+    mocks.callBotRpc.mockReturnValueOnce(reqPause.promise)
+
+    const pPause = updateBot(initial, { paused: true })
+    expect(currentBot(initial.id)?.paused).toBe(true)
+
+    // Another code path publishes an updated `shares` list while `paused` is still in flight
+    const updatedShares: Bot['shares'] = [
+      {
+        kind: 'account',
+        shareId: 'share-1',
+        accountId: 'acc-1',
+        name: 'Sam',
+        email: 'sam@example.com',
+        addedAt: 1
+      }
+    ]
+    const withShares: Bot = { ...currentBot(initial.id)!, shares: updatedShares }
+    publishBots([withShares], undefined, LOCAL_EXECUTION_HOST_ID)
+    expect(currentBot(initial.id)?.shares).toEqual(updatedShares)
+
+    // `updateBot` fails -> only `paused` reverts; `shares` stays intact
+    reqPause.reject(new Error('pause failed'))
+    await expect(pPause).rejects.toThrow('pause failed')
+    expect(currentBot(initial.id)?.paused).toBe(false)
+    expect(currentBot(initial.id)?.shares).toEqual(updatedShares)
+  })
+
+  it('reverts codeWork and clears saving state when updateBot({ codeWork: "self" }) fails', async () => {
+    const initial = makeBot({ id: 'bot-codework-set' })
+    expect(Object.hasOwn(initial, 'codeWork')).toBe(false)
+    publishBots([initial], undefined, LOCAL_EXECUTION_HOST_ID)
+
+    const req = deferred<{ bot: Bot }>()
+    mocks.callBotRpc.mockReturnValueOnce(req.promise)
+    const saveKey = botWorkSaveKey(initial, 'codeWork')
+
+    const promise = updateBot(initial, { codeWork: 'self' })
+    expect(currentBot(initial.id)?.codeWork).toBe('self')
+    expect(readBotWorkSaves().has(saveKey)).toBe(true)
+
+    req.reject(new Error('codeWork refused'))
+    await expect(promise).rejects.toThrow('codeWork refused')
+    expect(Object.hasOwn(currentBot(initial.id)!, 'codeWork')).toBe(false)
+    expect(currentBot(initial.id)?.codeWork).toBeUndefined()
+    expect(readBotWorkSaves().has(saveKey)).toBe(false)
+  })
+
+  it('restores codeWork to "workers" when resetting it via codeWork: null fails', async () => {
+    const initial = makeBot({ id: 'bot-codework-reset', codeWork: 'workers' })
+    publishBots([initial], undefined, LOCAL_EXECUTION_HOST_ID)
+
+    const req = deferred<{ bot: Bot }>()
+    mocks.callBotRpc.mockReturnValueOnce(req.promise)
+    const saveKey = botWorkSaveKey(initial, 'codeWork')
+
+    const promise = updateBot(initial, { codeWork: null })
+    expect(currentBot(initial.id)?.codeWork).toBeUndefined()
+    expect(readBotWorkSaves().has(saveKey)).toBe(true)
+
+    req.reject(new Error('reset refused'))
+    await expect(promise).rejects.toThrow('reset refused')
+    expect(currentBot(initial.id)?.codeWork).toBe('workers')
+    expect(readBotWorkSaves().has(saveKey)).toBe(false)
   })
 })

@@ -3,13 +3,12 @@ import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotMemoryHistoryView } from '../../../shared/bots/soul-memory/bot-memory-history'
 import type { BotListWait } from '../../../shared/bots/automations/bot-list-waits'
-import {
-  applyBotUpdates,
-  type BotCreateParams,
-  type BotDeleteParams,
-  type BotSessionStartParams,
-  type BotTakeOverParams,
-  type BotUpdateParams
+import type {
+  BotCreateParams,
+  BotDeleteParams,
+  BotSessionStartParams,
+  BotTakeOverParams,
+  BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
 import type { BotConnectionChange } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -51,6 +50,7 @@ import {
   refreshBots
 } from './bot-host-refresh'
 import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
+import { beginPendingBotWrite, settlePendingBotWrite } from './bot-catalog-pending-writes'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -322,63 +322,6 @@ export async function createBot(
   return stampBotHost(listedHostId, bot)
 }
 
-type PendingBotWrite = {
-  token: symbol
-  updates: BotUpdateParams['updates']
-}
-
-type PendingBotWritesEntry = {
-  confirmed: Bot
-  pending: PendingBotWrite[]
-}
-
-const pendingBotWrites = new Map<string, PendingBotWritesEntry>()
-
-function pendingBotWriteKey(target: BotRef): string {
-  return `${target.hostId}\u0000${target.id}`
-}
-
-function replayPendingBotWrites(entry: PendingBotWritesEntry): Bot {
-  return entry.pending.reduce((bot, write) => applyBotUpdates(bot, write.updates), entry.confirmed)
-}
-
-function beginPendingBotWrite(
-  target: BotRef,
-  currentBot: Bot,
-  updates: BotUpdateParams['updates']
-): { token: symbol; optimistic: Bot } {
-  const key = pendingBotWriteKey(target)
-  const token = Symbol('bot-update')
-  let entry = pendingBotWrites.get(key)
-  if (!entry) {
-    entry = { confirmed: currentBot, pending: [] }
-    pendingBotWrites.set(key, entry)
-  }
-  entry.pending.push({ token, updates })
-  return { token, optimistic: replayPendingBotWrites(entry) }
-}
-
-function settlePendingBotWrite(target: BotRef, token: symbol, ok: boolean): Bot | null {
-  const key = pendingBotWriteKey(target)
-  const entry = pendingBotWrites.get(key)
-  if (!entry) {
-    return null
-  }
-  const index = entry.pending.findIndex((write) => write.token === token)
-  if (index === -1) {
-    return null
-  }
-  const [settled] = entry.pending.splice(index, 1)
-  if (ok) {
-    entry.confirmed = applyBotUpdates(entry.confirmed, settled.updates)
-  }
-  const next = replayPendingBotWrites(entry)
-  if (entry.pending.length === 0) {
-    pendingBotWrites.delete(key)
-  }
-  return next
-}
-
 function replaceBotInHost(hostId: ExecutionHostId, botId: string, next: Bot): void {
   const currentList = readHostBots(hostId)
   if (!currentList.some((entry) => entry.id === botId)) {
@@ -398,11 +341,7 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
   const existing = listed.find((entry) => entry.id === target.id)
   const pending = existing ? beginPendingBotWrite(target, existing, updates) : null
   if (pending) {
-    publish(
-      listed.map((entry) => (entry.id === target.id ? pending.optimistic : entry)),
-      undefined,
-      hostId
-    )
+    replaceBotInHost(hostId, target.id, pending.next)
   }
   markBotWorkSaves(target, updates, true)
   const endUpdate = beginBotHostUpdate(hostId)
@@ -412,13 +351,14 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
       updates
     })
     if (pending) {
-      settlePendingBotWrite(target, pending.token, true)
+      settlePendingBotWrite(target, pending.token, true, undefined)
     }
     return stampBotHost(hostId, bot)
   } catch (error) {
     // The list isn't read again while its computer is away, so the refused answer would stay shown.
     if (pending) {
-      const next = settlePendingBotWrite(target, pending.token, false)
+      const current = readHostBots(hostId).find((entry) => entry.id === target.id)
+      const next = settlePendingBotWrite(target, pending.token, false, current)
       if (next) {
         replaceBotInHost(hostId, target.id, next)
       }
