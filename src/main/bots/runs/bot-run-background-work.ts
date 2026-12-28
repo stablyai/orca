@@ -1,6 +1,5 @@
 import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
-import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalSnapshot,
   AgentJournalTurnLifecycle
@@ -83,15 +82,13 @@ export function resolveRunBackgroundWork(
     return { outcome: 'failure' as const, message: '', interrupted: true as const }
   }
   const { items } = journal
-  const positions = new Map(items.map((item) => [item.itemId, item.sequence]))
-  /** Where the first message joined each turn; Infinity when unknown, so its calls stay the run's own. */
+  /** When the agent took the first message into each turn; Infinity when unknown, so its calls stay the run's own. */
   const joinedAt = new Map<string, number>()
   for (const s of journal.submissions) {
     const turnItemId = s.answeredInTurn?.turnItemId
     if (s.dispatchState !== 'rejected' && turnItemId) {
-      // A queued message's row moves to its handover; its submission keeps the earlier position.
-      const row = positions.get(agentJournalSubmissionKey(s.clientMessageId))
-      const at = row ?? s.submittedSequence ?? Infinity
+      // Not its handover: the agent can still launch its own work before it reads the message.
+      const at = s.resolvedAt ?? Infinity
       joinedAt.set(turnItemId, Math.min(joinedAt.get(turnItemId) ?? Infinity, at))
     }
   }
@@ -170,7 +167,7 @@ export function resolveRunBackgroundWork(
   const joinedLaunches = new Set<string>()
   // A helper that was already working may be working for this run once it is messaged, so all work holds.
   let messagedHelper = false
-  for (const { body, sequence, turnScope } of items) {
+  for (const { body, observedAt, turnScope } of items) {
     if (
       body.kind !== 'tool-call' ||
       turnScope?.kind !== 'turn' ||
@@ -179,7 +176,7 @@ export function resolveRunBackgroundWork(
       continue
     }
     const itemId = turnScope.turnItemId
-    if (isJoined({ itemId }) && sequence > (joinedAt.get(itemId) ?? Infinity)) {
+    if (isJoined({ itemId }) && observedAt > (joinedAt.get(itemId) ?? Infinity)) {
       if (body.callId) {
         joinedLaunches.add(body.callId)
       }

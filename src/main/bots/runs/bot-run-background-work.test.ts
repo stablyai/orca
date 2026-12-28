@@ -216,9 +216,9 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
       notifyTurnEnd()
     },
     queuePrompt,
-    steerQueuedIntoTurn: (turnUuid: string, clientMessageId: string) => {
+    handOverPrompt,
+    readIntoTurn: (turnUuid: string, clientMessageId: string) => {
       const turn = claudeTurnLifecycleIdentity(CLAUDE_SESSION, turnUuid)
-      handOverPrompt(clientMessageId)
       acceptPrompt(clientMessageId, `u-${clientMessageId}`, { turn, via: 'steer' })
       notifyTurnEnd()
     }
@@ -623,24 +623,33 @@ describe('automation runs with late Claude background work', () => {
     }
   )
 
-  it.each([{ queuedEarlier: false }, { queuedEarlier: true }])(
-    'waits for work a follow-up turn started before a message joined it (queued earlier: $queuedEarlier)',
-    async ({ queuedEarlier }) => {
+  it.each([
+    { sent: 'before the follow-up turn', handedOver: 'after' },
+    { sent: 'during the follow-up turn', handedOver: 'after' },
+    { sent: 'during the follow-up turn', handedOver: 'before' }
+  ])(
+    'waits for work started before the agent read a message sent $sent (handed over $handedOver the launch)',
+    async ({ sent, handedOver }) => {
       vi.useFakeTimers()
       const h = createRunHarness()
       const run = watchRun(h, h.openRunPrompt())
       h.launchSubagentTurn('one', 'Started stage one.')
-      if (queuedEarlier) {
+      if (sent === 'before the follow-up turn') {
         h.queuePrompt('joined-1', 'How is it going?')
       }
       h.frame(taskNotif('tn-one', 'agent_one', 'toolu_one'))
+      if (sent === 'during the follow-up turn') {
+        h.queuePrompt('joined-1', 'How is it going?')
+      }
+      if (handedOver === 'before') {
+        h.handOverPrompt('joined-1')
+      }
       h.frame(bgToolUse('l-two', 'toolu_two', 'Agent', { run_in_background: true }))
       h.frame(taskStarted('agent_two', 'toolu_two', 'local_agent'))
-      if (queuedEarlier) {
-        h.steerQueuedIntoTurn('tn-one', 'joined-1')
-      } else {
-        h.steerIntoTurn('tn-one', 'joined-1', 'How is it going?')
+      if (handedOver === 'after') {
+        h.handOverPrompt('joined-1')
       }
+      h.readIntoTurn('tn-one', 'joined-1')
       h.frame(assistantText('reply', 'Stage two is running.'))
       h.frame(successResult('r-joined'))
       h.notifyTurnEnd()
