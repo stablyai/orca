@@ -27,7 +27,10 @@ export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void 
   const inWindow = !activeWorktreeId || activeWorktreeId === state.activeWorktreeId
   const reveal = (): void => {
     // Read now: a close this press waited for may have emptied the workspace since.
-    if (inWindow && !useAppStore.getState().activeWorktreeId) {
+    const current = useAppStore.getState()
+    // A workspace the user began creating during the wait keeps the window.
+    const startedCreation = current.activePendingCreationId !== state.activePendingCreationId
+    if (inWindow && !current.activeWorktreeId && !startedCreation) {
       // Same activation as history replay: entries may be folder workspace keys, and this is a user open.
       activateAndRevealWorkspace(worktreeId, { navigationIntent: 'user-open' })
     }
