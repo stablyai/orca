@@ -1,0 +1,104 @@
+[data-effort-step] {
+  --offset: 1.14em;
+}
+[data-effort-step='-1'] {
+  --offset: -1.14em;
+}
+[data-effort-dial] {
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, black 10% 90%, transparent);
+}
+[data-effort-dial] > span {
+  animation: effort-in 290ms cubic-bezier(0.25, 0.1, 0.2, 1);
+}
+[data-effort-dial] > span:first-child {
+  animation-name: effort-out;
+}
+@keyframes effort-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--offset));
+  }
+  52% {
+    opacity: 1;
+    transform: translateY(calc(-0.044 * var(--offset)));
+  }
+  76% {
+    transform: none;
+  }
+}
+@keyframes effort-out {
+  52%,
+  to {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--offset)));
+  }
+}
+
+[data-effort-dust] {
+  pointer-events: none;
+  position: absolute;
+  top: 5%;
+  width: var(--size);
+  height: var(--size);
+  translate: -50% -50%;
+  animation: effort-scatter ease-out both;
+}
+[data-effort-step='-1'] [data-effort-dust] {
+  top: 95%;
+}
+[data-effort-dust]::before,
+[data-effort-step='1'] [data-effort-dust]::after {
+  content: '';
+  position: absolute;
+  inset: 0 39%;
+  background: currentColor;
+  border-radius: 1em;
+}
+[data-effort-dust]::after {
+  transform: rotate(90deg);
+}
+@keyframes effort-scatter {
+  from {
+    opacity: 0;
+    transform: scale(0.73);
+  }
+  20% {
+    opacity: var(--alpha);
+    transform: translate(calc(0.38 * var(--dx)), calc(0.38 * var(--dy))) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(0.76);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-effort-nudge] {
+    --nudge: -0.16em;
+    animation: effort-nudge 220ms ease-out;
+  }
+  [data-effort-nudge='-1'] {
+    --nudge: 0.16em;
+  }
+}
+@keyframes effort-nudge {
+  40% {
+    transform: translateY(var(--nudge));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-effort-dust],
+  [data-effort-dial] > span:first-child {
+    display: none;
+  }
+  [data-effort-dial] > span {
+    animation: effort-tint 150ms ease-out;
+  }
+}
+@keyframes effort-tint {
+  from {
+    color: var(--chat-foreground-strong);
+  }
+}

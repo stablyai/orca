@@ -2,7 +2,7 @@ import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/ag
 import type * as Journal from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { legacyAgentSessionQuestionAnswers } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import { normalizeNativeChatTaskList } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
+import { journalTaskList } from '#shared/agent-session/journal/agent-session-journal-task-list'
 import { readAntigravityPlanFrame } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
@@ -96,10 +96,10 @@ function extractEditedPath(tool: Journal.AgentJournalToolCallItem): string | nul
 
 function applyPlanToolCall(
   activePlans: Map<string, string[]>,
+  itemId: string,
   tool: Journal.AgentJournalToolCallItem
 ): void {
-  const normalized =
-    tool.state === 'failed' ? null : normalizeNativeChatTaskList(tool.name, tool.input)
+  const normalized = tool.state === 'failed' ? null : journalTaskList(itemId, tool)
   if (!normalized) {
     return
   }
@@ -123,6 +123,7 @@ function applyPlanToolCall(
 
 function applyPlanStatusFrame(
   activePlans: Map<string, string[]>,
+  itemId: string,
   status: Journal.AgentJournalStatusItem
 ): void {
   const parsed = readAntigravityPlanFrame(status.providerFrame)
@@ -133,7 +134,7 @@ function applyPlanStatusFrame(
     activePlans.delete(parsed.planId)
     return
   }
-  applyPlanToolCall(activePlans, {
+  applyPlanToolCall(activePlans, itemId, {
     kind: 'tool-call',
     name: 'update_steps',
     state: 'completed',
@@ -222,13 +223,14 @@ function recordQuestionDecision(
 function recordToolCall(
   bucket: TurnBucket,
   activePlans: Map<string, string[]>,
+  itemId: string,
   body: Journal.AgentJournalToolCallItem
 ): void {
   const editedPath = extractEditedPath(body)
   if (editedPath) {
     bucket.filesChanged.add(editedPath)
   }
-  applyPlanToolCall(activePlans, body)
+  applyPlanToolCall(activePlans, itemId, body)
   const cmd = extractToolCommand(body)
   if (!cmd) {
     return
@@ -283,7 +285,7 @@ export function buildTurnBuckets(items: readonly Journal.AgentJournalRenderItem[
       continue
     }
     if (body.kind === 'status') {
-      applyPlanStatusFrame(activePlans, body)
+      applyPlanStatusFrame(activePlans, item.itemId, body)
     } else if (body.kind === 'message' && body.role === 'user') {
       if (body.sentAs === 'goal') {
         continue
@@ -302,7 +304,7 @@ export function buildTurnBuckets(items: readonly Journal.AgentJournalRenderItem[
     } else if (body.kind === 'diff') {
       recordDiffPaths(ensureBucket(), body)
     } else if (body.kind === 'tool-call') {
-      recordToolCall(ensureBucket(), activePlans, body)
+      recordToolCall(ensureBucket(), activePlans, item.itemId, body)
     } else if (body.kind === 'approval' || body.kind === 'question') {
       if (body.resolution.state === 'pending') {
         hasPendingInteraction = true
