@@ -26,6 +26,7 @@ import { createPreviewGridClaim } from './geometry/preview-grid-claim'
 import { createPreviewBoxFit } from './geometry/preview-terminal-box-fit'
 import { openStandaloneTerminal } from '../../standalone-terminal/open-standalone-terminal'
 import type { StandaloneTerminal } from '../../standalone-terminal/open-standalone-terminal'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { terminalPreviewApiFor } from './transport/terminal-preview-api'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { closeLinkActionRequest } from '@/components/link-actions/link-action-request'
@@ -140,14 +141,15 @@ export function AgentTerminalPreview({
     let standalone: StandaloneTerminal | null = null
     let terminal: Terminal | null = null
     const previewApi = terminalPreviewApiFor(ptyId)
+    const localBackend = !isRemoteRuntimePtyId(ptyId) && !!previewApi.onDeliveryChanged
     let linkDefaults: PreviewTerminalLinkHandler | undefined
     let linkInteraction: ReturnType<typeof installDashboardPreviewLinkInteraction> | null = null
     const sendInput = (data: string): boolean | Promise<boolean> => {
-      if (previewApi.onDeliveryChanged && window.api.pty?.refuseLineSuffix?.(ptyId, data)) {
+      if (localBackend && window.api.pty?.refuseLineSuffix?.(ptyId, data)) {
         return false
       }
       const result = previewApi.input(ptyId, data)
-      if (!previewApi.onDeliveryChanged) {
+      if (!localBackend) {
         return result
       }
       return Promise.resolve(result)
