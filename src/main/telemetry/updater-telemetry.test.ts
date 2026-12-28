@@ -1,194 +1,95 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { AppUpdateOutcome as O } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
 import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
 import type { Store } from '../persistence/loading-store/store'
-
-type Captured = { event: string; properties: Record<string, unknown> }
-const { captured } = vi.hoisted(() => {
+type Cap = { event: string; properties: Record<string, unknown> }
+const { cap } = vi.hoisted(() => {
+  const cap: Cap[] = []
   Object.assign(globalThis, {
     ORCA_BUILD_IDENTITY: 'stable',
     ORCA_POSTHOG_WRITE_KEY: 'phc_test_key'
   })
-  const list: Captured[] = []
-  return { captured: list }
+  return { cap }
 })
-
-vi.mock('posthog-node', () => ({
-  PostHog: class {
-    optedOut = false
-    capture(msg: Captured) {
-      captured.push(msg)
-    }
-    optIn = () => Promise.resolve()
-    optOut = () => Promise.resolve()
-    on = () => () => {}
-    flush = () => Promise.resolve()
-    shutdown = () => Promise.resolve()
+vi.mock('posthog-node', () => {
+  const ok = () => Promise.resolve()
+  const b = { optedOut: false, optIn: ok, optOut: ok, flush: ok, shutdown: ok, on: () => () => {} }
+  function PostHog() {
+    return { ...b, capture: (m: Cap) => cap.push(m) }
   }
-}))
-vi.mock('#shared/app-lifecycle/app-environment', () => ({
-  getAppEnvironment: () => ({
-    getVersion: () => '1.5.0',
-    isPackaged: () => false,
-    getPath: () => tmpdir()
-  }),
-  hasAppEnvironment: () => true
-}))
-
+  return { PostHog }
+})
+vi.mock('#shared/app-lifecycle/app-environment', () => {
+  const e = { getVersion: () => '1.5.0', isPackaged: () => false, getPath: () => tmpdir() }
+  return { getAppEnvironment: () => e, hasAppEnvironment: () => true }
+})
 import { appOpenedSettingProps } from './app-opened-setting-props'
 import { initTelemetry, shutdownTelemetry } from './client'
 import { bindUpdaterTelemetrySession, recordAppUpdateOutcome } from './updater-telemetry'
 import { recordUpdaterOutcome, setUpdaterOutcomeSink } from '../updater/lifecycle/updater-state'
 import { reportUpdateBlockedMarker } from '../updater/update-blocked-marker'
-
-const tempDirs: string[] = []
-
-function makeStore(optedIn: boolean, extra?: Partial<GlobalSettings>): Store {
-  const settings: GlobalSettings = {
-    ...getDefaultSettings('/tmp'),
-    ...extra,
-    telemetry: { installId: 'install-updater-test', optedIn, existedBeforeTelemetryRelease: false }
-  }
-  const stub = {
-    getSettings: () => settings,
-    updateSettings: () => settings,
-    getActivityBarPosition: () => 'top' as const,
-    getRepos: () => []
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test store stub implements every method read by initTelemetry and appOpenedSettingProps.
-  return stub as unknown as Store
+type Out = (s: O['stage'], t: O['trigger'], r: O['result'], n: O['reason']) => O
+const out: Out = (stage, trigger, result, reason) => ({ stage, trigger, result, reason })
+const dl = (r: O['result'], n: O['reason']) => out('download', 'background', r, n)
+const ins = (t: O['trigger'], r: O['result'], n: O['reason']) => out('install', t, r, n)
+const parse = (v: unknown) => eventSchemas.app_update_outcome.safeParse(v).success
+const evs = () => cap.filter((c) => c.event === 'app_update_outcome')
+const boom = () => {
+  throw new Error('exploded')
 }
-
-const TELEMETRY_OVERRIDE_ENV_VARS = [
-  'DO_NOT_TRACK',
-  'ORCA_TELEMETRY_DISABLED',
-  'CI',
-  'GITHUB_ACTIONS',
-  'GITLAB_CI',
-  'CIRCLECI',
-  'TRAVIS',
-  'BUILDKITE',
-  'JENKINS_URL',
-  'TEAMCITY_VERSION'
-] as const
-
-beforeEach(() => {
-  for (const envVar of TELEMETRY_OVERRIDE_ENV_VARS) {
-    vi.stubEnv(envVar, '')
-  }
-})
-
+const dirs: string[] = []
+const ENVS =
+  'DO_NOT_TRACK ORCA_TELEMETRY_DISABLED CI GITHUB_ACTIONS GITLAB_CI CIRCLECI TRAVIS BUILDKITE JENKINS_URL TEAMCITY_VERSION'
+function makeStore(optedIn: boolean, extra?: Partial<GlobalSettings>): Store {
+  const telemetry = { installId: 't', optedIn, existedBeforeTelemetryRelease: false }
+  const s: GlobalSettings = { ...getDefaultSettings('/tmp'), ...extra, telemetry }
+  const stub = { getSettings: () => s, updateSettings: () => s, getRepos: () => [] }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub implements telemetry methods.
+  return { ...stub, getActivityBarPosition: () => 'top' as const } as unknown as Store
+}
+async function runSession(optedIn: boolean, fn: () => Promise<void> | void) {
+  let start: (() => void) | undefined
+  initTelemetry(makeStore(optedIn), (s) => void (start = s))
+  await fn()
+  start?.()
+  await shutdownTelemetry()
+}
+beforeEach(() => ENVS.split(' ').forEach((k) => vi.stubEnv(k, '')))
 afterEach(async () => {
   vi.unstubAllEnvs()
+  setUpdaterOutcomeSink(null)
+  bindUpdaterTelemetrySession(null)
   await shutdownTelemetry()
-  captured.length = 0
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true })
-  }
+  cap.length = 0
+  dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }))
 })
-
-describe('updater telemetry', () => {
-  it('stamps resolved automatic_update_mode onto app_opened setting props', () => {
-    expect(appOpenedSettingProps(makeStore(true).getSettings()).automatic_update_mode).toBe('auto')
-    expect(
-      appOpenedSettingProps(makeStore(true, { automaticUpdateMode: 'off' }).getSettings())
-        .automatic_update_mode
-    ).toBe('off')
-    expect(
-      appOpenedSettingProps(makeStore(true, { automaticUpdates: false }).getSettings())
-        .automatic_update_mode
-    ).toBe('notify')
-  })
-
-  it('emits fixed-enum app_update_outcome when opted in, suppresses when opted out, and rejects extra fields', async () => {
-    // Schema rejects raw error text or undeclared properties.
-    expect(
-      eventSchemas.app_update_outcome.safeParse({
-        stage: 'download',
-        trigger: 'background',
-        result: 'failed',
-        reason: 'download_error',
-        errorMessage: 'secret path'
-      }).success
-    ).toBe(false)
-
-    // Opted out: emits nothing.
-    const starts: (() => void)[] = []
-    initTelemetry(makeStore(false), (start) => {
-      starts.push(start)
-    })
-    recordUpdaterOutcome({
-      stage: 'download',
-      trigger: 'background',
-      result: 'failed',
-      reason: 'download_stalled'
-    })
-    starts.pop()?.()
-    await shutdownTelemetry()
-    expect(captured.filter((c) => c.event === 'app_update_outcome')).toHaveLength(0)
-
-    // Opted in: emits fixed enum fields including update-blocked marker wiring.
-    initTelemetry(makeStore(true), (start) => {
-      starts.push(start)
-    })
+it('updater telemetry stamps mode, validates schema, respects consent, wires markers, and isolates sinks', async () => {
+  const mode = (e?: Partial<GlobalSettings>) =>
+    appOpenedSettingProps(makeStore(true, e).getSettings()).automatic_update_mode
+  const got = [mode(), mode({ automaticUpdateMode: 'off' }), mode({ automaticUpdates: false })]
+  expect(got).toEqual(['auto', 'off', 'notify'])
+  const bad = { ...dl('failed', 'download_error'), errorMessage: 'secret path' }
+  expect([parse(bad), parse(ins('quit', 'handoff', 'none'))]).toEqual([false, true])
+  await runSession(false, () => recordUpdaterOutcome(dl('failed', 'download_stalled')))
+  expect(evs()).toHaveLength(0)
+  await runSession(true, async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-blocked-marker-'))
-    tempDirs.push(dir)
-    const markerPath = join(dir, 'update-blocked.txt')
-    writeFileSync(markerPath, '\uFEFFpid=4242\r\nimage=C:\\Users\\alice\\Orca.exe\r\n', 'utf16le')
-    await reportUpdateBlockedMarker(markerPath, vi.fn())
-    starts.pop()?.()
-    await shutdownTelemetry()
-
-    const events = captured.filter((c) => c.event === 'app_update_outcome')
-    expect(events).toHaveLength(1)
-    expect(events[0]?.properties).toMatchObject({
-      stage: 'install',
-      trigger: 'quit',
-      result: 'deferred',
-      reason: 'blocked_by_process'
-    })
-    expect(events[0]?.properties).not.toHaveProperty('imageName')
-    expect(events[0]?.properties).not.toHaveProperty('pid')
+    dirs.push(dir)
+    const m = join(dir, 'update-blocked.txt')
+    writeFileSync(m, '\uFEFFpid=4242\r\nimage=C:\\Users\\alice\\Orca.exe\r\n', 'utf16le')
+    await reportUpdateBlockedMarker(m, vi.fn())
   })
-
-  it('accepts handoff install outcomes and isolates throwing telemetry sinks', () => {
-    expect(
-      eventSchemas.app_update_outcome.safeParse({
-        stage: 'install',
-        trigger: 'quit',
-        result: 'handoff',
-        reason: 'none'
-      }).success
-    ).toBe(true)
-
-    setUpdaterOutcomeSink(() => {
-      throw new Error('sink exploded')
-    })
-    expect(() =>
-      recordUpdaterOutcome({
-        stage: 'download',
-        trigger: 'background',
-        result: 'succeeded',
-        reason: 'none'
-      })
-    ).not.toThrow()
-    setUpdaterOutcomeSink(null)
-
-    bindUpdaterTelemetrySession(() => {
-      throw new Error('tracker exploded')
-    })
-    expect(
-      recordAppUpdateOutcome({
-        stage: 'install',
-        trigger: 'manual',
-        result: 'handoff',
-        reason: 'none'
-      })
-    ).toBe(false)
-    bindUpdaterTelemetrySession(null)
-  })
+  const events = evs()
+  const props = events[0]?.properties ?? {}
+  expect([events.length, 'imageName' in props, 'pid' in props]).toEqual([1, false, false])
+  expect(props).toMatchObject(ins('quit', 'deferred', 'blocked_by_process'))
+  setUpdaterOutcomeSink(boom)
+  expect(() => recordUpdaterOutcome(dl('succeeded', 'none'))).not.toThrow()
+  bindUpdaterTelemetrySession(boom)
+  expect(recordAppUpdateOutcome(ins('manual', 'handoff', 'none'))).toBe(false)
 })

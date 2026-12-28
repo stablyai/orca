@@ -1,36 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import {
-  AUTO_UPDATE_CHECK_INTERVAL_MS,
-  nextAutoUpdateCheckDelayMs,
-  normalizeAutomaticUpdateMode,
-  resolveAutomaticUpdateMode
-} from './automatic-update-mode'
+import * as M from './automatic-update-mode'
+
+const eq = (a: unknown, b: unknown) => expect(a).toEqual(b)
 
 describe('automatic-update-mode', () => {
-  it('defaults unset desktop settings to auto while preserving explicit off, notify, and legacy false', () => {
-    expect(normalizeAutomaticUpdateMode(undefined)).toBe('auto')
-    expect(normalizeAutomaticUpdateMode(undefined, undefined)).toBe('auto')
-    expect(normalizeAutomaticUpdateMode(undefined, true)).toBe('auto')
-    expect(normalizeAutomaticUpdateMode(undefined, false)).toBe('notify')
-    expect(normalizeAutomaticUpdateMode('off')).toBe('off')
-    expect(normalizeAutomaticUpdateMode('off', false)).toBe('off')
-    expect(normalizeAutomaticUpdateMode('notify')).toBe('notify')
-    expect(normalizeAutomaticUpdateMode('notify', false)).toBe('notify')
-    expect(normalizeAutomaticUpdateMode('auto')).toBe('auto')
-    expect(normalizeAutomaticUpdateMode('auto', true)).toBe('auto')
-    expect(normalizeAutomaticUpdateMode('auto', false)).toBe('notify')
-    expect(resolveAutomaticUpdateMode(undefined)).toBe('auto')
-    expect(resolveAutomaticUpdateMode({})).toBe('auto')
-    expect(resolveAutomaticUpdateMode({ automaticUpdateMode: 'off' })).toBe('off')
-    expect(resolveAutomaticUpdateMode({ automaticUpdates: false })).toBe('notify')
+  it('defaults unset to auto while preserving explicit off, notify, and legacy false', () => {
+    const [n, r, U] = [M.normalizeAutomaticUpdateMode, M.resolveAutomaticUpdateMode, undefined]
+    eq([n(U), n(U, U), n(U, true), n(U, false)], ['auto', 'auto', 'auto', 'notify'])
+    eq([n('off'), n('off', false), n('notify')], ['off', 'off', 'notify'])
+    eq([n('notify', false), n('auto'), n('auto', true)], ['notify', 'auto', 'auto'])
+    eq([n('auto', false), r(U), r({})], ['notify', 'auto', 'auto'])
+    eq([r({ automaticUpdateMode: 'off' }), r({ automaticUpdates: false })], ['off', 'notify'])
   })
 
-  it('computes the next 6-hour check delay and treats null or future timestamps as due now', () => {
-    expect(AUTO_UPDATE_CHECK_INTERVAL_MS).toBe(6 * 60 * 60 * 1000)
-    const now = 1_700_000_000_000
-    expect(nextAutoUpdateCheckDelayMs(null, now)).toBe(0)
-    expect(nextAutoUpdateCheckDelayMs(now + 1_000, now)).toBe(0)
-    expect(nextAutoUpdateCheckDelayMs(now - 2 * 60 * 60 * 1000, now)).toBe(4 * 60 * 60 * 1000)
-    expect(nextAutoUpdateCheckDelayMs(now - 6 * 60 * 60 * 1000, now)).toBe(0)
+  it('computes 6h check delay and treats null or future timestamps as due now', () => {
+    const [hr, now, d] = [60 * 60 * 1000, 1_700_000_000_000, M.nextAutoUpdateCheckDelayMs]
+    eq([M.AUTO_UPDATE_CHECK_INTERVAL_MS, d(null, now), d(now + 1_000, now)], [6 * hr, 0, 0])
+    eq([d(now - 2 * hr, now), d(now - 6 * hr, now)], [4 * hr, 0])
   })
 })
