@@ -57,7 +57,7 @@ async function reopen(v) {
     // The last workspace opens by itself; a click here would be part of the time.
     await d.see(/T\d+ row 8000;/, 15000).catch(async () => { n.clicked = true; await d.openProject(); await d.see(/T\d+ row 8000;/, 30000) })
     n.first = (await d.app.page.evaluate(() => window.__shownAt)) - at
-    await d.term().click(); for (let i = 0; i < 20; i++) { await d.app.page.keyboard.press('x'); await sleep(100) }
+    await d.clear(); await d.term().click(); for (let i = 0; i < 20; i++) { await d.app.page.keyboard.press('x'); await sleep(100) }
     await d.app.page.keyboard.press('Control+u')
     let q = 0, last = cpu(); n.peakMb = 0
     while (q < 4 && Date.now() - at < 90000) { await sleep(500); const c = cpu(); q = c - last < 40 ? q + 1 : 0; last = c; n.peakMb = Math.max(n.peakMb, mb()) }
@@ -72,11 +72,11 @@ async function reopen(v) {
 }
 const B = ['before', 'same', 'next']
 for (let r = 0; r < 6; r++) for (let i = 0; i < 3; i++) await reopen(B[(i + r) % 3])
-if (N === 12) for (const v of ['before', 'old', 'next']) for (const slow of [800]) await step(`click ${v}`, async (n) => {
+if (N === 12) for (const v of ['before', 'old', 'next']) for (const slow of [1500]) await step(`click ${v}`, async (n) => {
   await sleep(6000); await d.quit(); swap(v); await sleep(1500); process.env.LAB_SLOW = slow; await d.start(); delete process.env.LAB_SLOW; await watch()
   await d.see(/T\d+ row 8000;/, 40000); n.first = (await d.app.page.evaluate(() => window.__shownAt)) - d.app.at
   n.clicks = []
-  for (const i of [N - 3, 1]) { const t = Date.now(); await d.tabs().nth(i).click(); await d.see(new RegExp(`T${i} row 8000;`), 40000); const ms = Date.now() - t; const c = await cells(); n.clicks.push({ i, ms, rows: rows(c.lines.map((l) => l[0]).join('\n'), i) }) }
+  for (const i of [N - 3, N - 4, 1]) { const t = Date.now(); await d.tabs().nth(i).click(); await d.see(new RegExp(`T${i} row 8000;`), 40000); const ms = Date.now() - t; const c = await cells(); n.clicks.push({ i, ms, rows: rows(c.lines.map((l) => l[0]).join('\n'), i) }) }
   await sleep(8000); const o = overlays(); n.lastDone = Math.max(...o.map((x) => x.at + x.ms)) - d.app.at
 })
 await d.quit().catch(() => {})

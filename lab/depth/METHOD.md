@@ -7,4 +7,7 @@ RULE     On each runner: median of `next` minus median of `before`. PASS for a n
 DEPTH    0 terminals short (< 4,900 of 5,000 lines) in every reopen of `next`.
 AFTER    From the first text on, 20 keys at 100 ms: time from key to its letter on screen (in the page), and the longest gap between two frames in the 5 s after the first text.
          `next` must not be over `before` by more than 5 ms at the median or 50 ms in the longest frame gap (medians over runners, same interval test with these limits).
-CLICK    12 terminals, every rebuild made 800 ms slower. Right after the first text: click a hidden terminal that is still waiting. Time until its last line shows. Reported for all builds.
+CLICK    12 terminals, every rebuild made 1,500 ms slower. Right after the first text: click a hidden terminal that is still waiting. Time until its last line shows. Reported for all builds.
+
+CHANGED after one trial runner (12 terminals, script check, its numbers are not counted): dialogs are closed before the keys are typed, because three first reopens stopped there; the click test uses
+1,500 ms instead of 800 ms, so that waiting behind others and rebuilding itself can be told apart. Counted runners are 1-8.
