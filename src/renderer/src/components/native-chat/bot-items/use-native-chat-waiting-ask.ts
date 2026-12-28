@@ -73,7 +73,7 @@ export function useNativeChatWaitingAsk(
           return []
         }
         const key = liveItemKey(owner, item.uid)
-        return noted.has(key) ? [{ owner, key, uid: item.uid }] : []
+        return noted.has(key) ? [{ owner, key, uid: item.uid, lastEventId: item.lastEventId }] : []
       })
     )
   }, [notedKeys, owners, lists, now])
@@ -105,7 +105,11 @@ export function useNativeChatWaitingAsk(
     for (const [index, entry] of ambiguous.entries()) {
       const { owner, uid } = entry
       const item = live[index]
-      if (item?.status === 'needs_you' && !isBotItemSnoozed(item, now)) {
+      if (
+        item?.status === 'needs_you' &&
+        item.lastEventId === entry.lastEventId &&
+        !isBotItemSnoozed(item, now)
+      ) {
         byBot.get(owner.id)?.set(uid, botItemHostWaitingAsk(item))
       }
     }

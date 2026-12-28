@@ -170,7 +170,9 @@ export function useBotNeedsYouLists(
   const snapshot = useShallow((owners: readonly BotRef[]) =>
     owners.map((bot) => {
       const key = botRefKey(bot)
-      return needsYouItemsRead.landed(key) ? needsYouItemsRead.snapshot(key) : null
+      return needsYouItemsRead.landed(key) && !needsYouItemsRead.refreshFailed(key)
+        ? needsYouItemsRead.snapshot(key)
+        : null
     })
   )
   return useSyncExternalStore(subscribe, () => snapshot(bots))
