@@ -1,3 +1,4 @@
+import { BACKEND_EPHEMERAL_VM_WRITES } from '#shared/backend/backend-ephemeral-vm-ipc-channels'
 import {
   BrowserWindow,
   ipcMain,
@@ -52,6 +53,7 @@ export type BackendCoreIpcForwarder = {
 }
 
 const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>([
+  ...BACKEND_EPHEMERAL_VM_WRITES,
   ...BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS,
   ...BACKEND_PLUGIN_WRITES
 ])

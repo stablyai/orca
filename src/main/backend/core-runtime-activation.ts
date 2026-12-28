@@ -249,7 +249,15 @@ export async function activateBackendRuntime(
   await (await import('../runtime/construction/bot-subsystems-slot')).loadBotSubsystems()
   const getAdditionalCodexHomePaths = (): readonly string[] =>
     codexAccountHomes.listSessionHomes().concat(accountLaunch?.listCodexSessionHomes() ?? [])
+  const workspaceServices = isDesktop
+    ? await import('../runtime/construction/desktop-workspace-services')
+    : undefined
+  const userDataPath = () => runtimeUserDataPath
   const { runtime } = createSharedOrcaRuntime({
+    workspaceSleepPlatform: workspaceServices?.desktopWorkspaceSleepPlatform(
+      profileStore,
+      userDataPath
+    ),
     store: profileStore,
     stats,
     agentSessionClaimSigner: loadAgentSessionClaimSigner(runtimeUserDataPath, runtimeUserDataPath),
@@ -276,7 +284,12 @@ export async function activateBackendRuntime(
     }
   })
   activeRuntime = runtime
-  if (isDesktop) {
+  if (workspaceServices) {
+    // Install sleep holds before terminal restore or SSH startup can dial a sleeping VM.
+    workspaceServices.installDesktopWorkspaceVmWaker(runtime, userDataPath)
+    const { wireRecipeWorkspaceRemoval } =
+      await import('../ephemeral-vm/recipe-workspace-removal-wiring')
+    wireRecipeWorkspaceRemoval(runtime, profileStore, userDataPath)
     bindFirstCliLaunch({ store: profileStore, sendToPty: runtime.parts.window.sendAgentHookNotice })
   }
   bindOrcadStopTerminalAdmission(runtime.parts.ptyHost.terminalUpdateAdmission)
