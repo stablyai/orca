@@ -1,4 +1,3 @@
-import { readFetchResponseTextWithinLimit } from '#shared/network/fetch-response-body'
 import { createHash } from 'node:crypto'
 import type { Session } from 'electron'
 import type {
@@ -69,7 +68,7 @@ async function clearCursorSessionCookies(cursorSession: Session): Promise<void> 
   await cursorSession.clearStorageData({ storages: ['cookies'] })
 }
 
-export type CursorUsageSession = Pick<CursorAuthSession, 'source' | 'token'> & { maxBytes?: number }
+export type CursorUsageSession = Pick<CursorAuthSession, 'source' | 'token'>
 
 export type CursorDashboardResponse = {
   status: number
@@ -77,19 +76,14 @@ export type CursorDashboardResponse = {
   bodyText: string
 }
 
-async function readResponsePayload(
-  res: Response,
-  maxBytes?: number
-): Promise<CursorDashboardResponse> {
+async function readResponsePayload(res: Response): Promise<CursorDashboardResponse> {
   const retryAfter = res.headers.get('retry-after')
   if (res.status < 200 || res.status >= 300) {
     // Cancel unused error bodies immediately so large 401/429/5xx payloads are neither buffered nor leaked.
     await res.body?.cancel().catch(() => undefined)
     return { status: res.status, retryAfter, bodyText: '' }
   }
-  const bodyText = await (
-    maxBytes ? readFetchResponseTextWithinLimit(res, maxBytes) : res.text()
-  ).catch(() => '')
+  const bodyText = await res.text().catch(() => '')
   return { status: res.status, retryAfter, bodyText }
 }
 
@@ -104,7 +98,6 @@ export async function fetchCursorDashboard(
     method?: 'GET' | 'POST'
     signal?: AbortSignal
     timeoutMs?: number
-    maxBytes?: number
     networkProxySettings?: NetworkProxySettings
   } = {}
 ): Promise<CursorDashboardResponse> {
@@ -168,10 +161,7 @@ export async function fetchCursorDashboard(
             requestSignal
           )
         : await waitForPromiseWithSignal(cursorSession.fetch(url, fetchInit), requestSignal)
-      return await waitForPromiseWithSignal(
-        readResponsePayload(res, options.maxBytes),
-        requestSignal
-      )
+      return await waitForPromiseWithSignal(readResponsePayload(res), requestSignal)
     } finally {
       await waitForPromiseWithSignal(
         clearCursorSessionCookies(cursorSession).catch(() => undefined),
@@ -223,7 +213,6 @@ export async function fetchCursorDashboardJson(
   const provenance = cursorAccountFingerprint(session)
   const res = await fetchCursorDashboard(url, session.token, {
     method,
-    maxBytes: session.maxBytes,
     signal,
     networkProxySettings
   })

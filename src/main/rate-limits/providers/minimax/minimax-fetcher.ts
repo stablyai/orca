@@ -35,7 +35,6 @@ export type FetchMiniMaxRateLimitsOptions = {
   apiKey?: string | null
   signal?: AbortSignal
   partition?: string
-  maxBytes?: number
 }
 
 async function fetchMiniMaxResponseWithCookie(args: {
@@ -168,7 +167,6 @@ export async function fetchMiniMaxRateLimits(
       return await parseMiniMaxUsageResponse(
         fetchResult,
         options.models,
-        options.maxBytes,
         options.partition ? cookie : undefined
       )
     } catch (error) {

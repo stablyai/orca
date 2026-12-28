@@ -6,7 +6,6 @@ import {
 } from '../rate-limits/providers/minimax/minimax-request-context'
 import { OPENCODE_SESSION_PARTITION } from '../rate-limits/providers/opencode-go/opencode-go-request-session'
 
-const MAX_REPLY_BYTES = 2 * 1024 * 1024
 const busy = new Set<string>()
 const miniMaxJars = new Set([MINIMAX_SESSION_PARTITION])
 
@@ -50,7 +49,6 @@ export async function readCookieLimits(params: unknown, signal: AbortSignal): Pr
     throw new Error('Invalid usage reading')
   }
   const reading = parsed.data
-  const maxBytes = MAX_REPLY_BYTES
   signal.throwIfAborted()
   if (reading.provider === 'minimax-clear') {
     await Promise.all(
@@ -69,7 +67,7 @@ export async function readCookieLimits(params: unknown, signal: AbortSignal): Pr
     const { fetchMiniMaxRateLimits } =
       await import('../rate-limits/providers/minimax/minimax-fetcher')
     return withPartition(MINIMAX_SESSION_PARTITION, signal, 17_000, (partition, signal) =>
-      fetchMiniMaxRateLimits({ ...reading, partition, signal, maxBytes })
+      fetchMiniMaxRateLimits({ ...reading, partition, signal })
     )
   }
   if (reading.provider === 'opencode-go') {
@@ -83,18 +81,21 @@ export async function readCookieLimits(params: unknown, signal: AbortSignal): Pr
       (partition, signal, setDeadline) =>
         fetchOpenCodeGoRateLimits(cookie, workspaceIdOverride, proxy, signal, {
           partition,
-          setDeadline,
-          maxBytes
+          setDeadline
         })
     )
   }
   const { fetchCursorSessionLimits } =
     await import('../rate-limits/providers/cursor/cursor-fetcher')
   const { source, token, proxy } = reading
-  return fetchCursorSessionLimits(
-    { source, token, maxBytes },
+  const reply = await fetchCursorSessionLimits(
+    { source, token },
     { networkProxySettings: proxy, signal }
   ).catch(() => {
     throw new Error('Cursor usage request failed')
   })
+  if (reply.result.planType?.includes(token.raw)) {
+    throw new Error('Invalid Cursor plan')
+  }
+  return reply
 }

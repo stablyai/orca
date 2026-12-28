@@ -1,4 +1,3 @@
-import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   logMiniMaxFetchFailure,
@@ -83,7 +82,6 @@ function handleMiniMaxPayloadError(
 export async function parseMiniMaxUsageResponse(
   fetchResult: MiniMaxFetchResponse,
   models: MiniMaxModelList,
-  maxBytes?: number,
   cookie?: string
 ): Promise<ProviderRateLimits> {
   const httpError = handleMiniMaxHttpError(fetchResult)
@@ -92,9 +90,7 @@ export async function parseMiniMaxUsageResponse(
   }
   let payload: MiniMaxUsageResponse
   try {
-    const value: unknown = maxBytes
-      ? await readFetchResponseJsonWithinLimit(fetchResult.response, maxBytes)
-      : await fetchResult.response.json()
+    const value: unknown = await fetchResult.response.json()
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
       return makeMiniMaxError('Invalid MiniMax usage response', 'parse')
     }
