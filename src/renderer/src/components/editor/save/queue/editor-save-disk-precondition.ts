@@ -148,6 +148,11 @@ export function editorSaveGrant(
   })()
 }
 
+/** Why the text, not the disk: U+FFFD stands for bytes the tab couldn't read, whatever the file holds now. */
+export function hasUnreadableText(content: string): boolean {
+  return content.includes('\uFFFD')
+}
+
 export function writeEditorSave(
   context: RuntimeFileOperationArgs,
   filePath: string,
@@ -157,8 +162,7 @@ export function writeEditorSave(
   beforeSend?: () => void,
   grant?: EditorSaveGrant | Promise<EditorSaveGrant>
 ): Promise<FileWriteResult> {
-  // Why the text, not the disk: U+FFFD stands for bytes the tab couldn't read, whatever the file holds now.
-  if (write.kind === 'explicit-overwrite' && !write.convertToUtf8 && content.includes('\uFFFD')) {
+  if (write.kind === 'explicit-overwrite' && !write.convertToUtf8 && hasUnreadableText(content)) {
     return Promise.resolve({ ok: false, diskConflict: 'not-utf8' })
   }
   const precondition =

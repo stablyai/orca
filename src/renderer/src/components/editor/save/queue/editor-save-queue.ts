@@ -37,6 +37,7 @@ import type { FileWriteResult } from '../../../../../../shared/file-write/file-w
 import {
   editorSavePrecondition,
   editorSaveGrant,
+  hasUnreadableText,
   writeEditorSave,
   type EditorSaveResult,
   type EditorSaveTrigger
@@ -137,6 +138,10 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       return nothingToWrite
     }
     const buffered = store.getState().editorDrafts[fileId] ?? request.fallbackContent
+    // Asked before the save transforms, so Cancel leaves the draft as it was.
+    if (trigger === 'overwrite' && hasUnreadableText(buffered) && !hasEditorBytesDraft(fileId)) {
+      return 'not-utf8'
+    }
     const transformed = editorSaveTransform(store, liveFile, request, buffered)
     const transformedContent = transformed ? await transformed : buffered
     if (
