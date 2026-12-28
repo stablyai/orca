@@ -52,14 +52,16 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   replaceHandler('ephemeralVm:resumeWorkspace', async (_event, args: { workspaceId: string }) => {
     const { toWorkspaceLifecycleResult } =
       await import('../ephemeral-vm/workspace-lifecycle-result')
-    return toWorkspaceLifecycleResult(() => runtime.wakeWorkspaceVm(args.workspaceId))
+    return toWorkspaceLifecycleResult(() =>
+      runtime.parts.workspaces.wakeWorkspaceVm(args.workspaceId)
+    )
   })
   // Suspend VM with nothing open; a workspace with open panels sleeps, which suspends it after.
   replaceHandler('ephemeralVm:suspendWorkspace', async (_event, args: { workspaceId: string }) => {
     const { toWorkspaceLifecycleResult } =
       await import('../ephemeral-vm/workspace-lifecycle-result')
     return toWorkspaceLifecycleResult(async () => {
-      await runtime.suspendWorkspaceVm(args.workspaceId)
+      await runtime.parts.workspaces.suspendWorkspaceVm(args.workspaceId)
       return null
     })
   })

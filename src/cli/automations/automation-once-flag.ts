@@ -7,14 +7,26 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { getTimezoneFlags } from './automation-timezone-flag'
 
 const TIME_WITHOUT_OFFSET = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?))?$/
+// Comments such as `(EST)`, which Date.parse skips, and the hyphens in `6-Nov-2027` are not offsets.
+const NOT_A_ZONE = /\(.*?\)|(?<=[a-z]{3}|(?:^|[^:.+\-\d])(?:\w+-)?\d+)-/gis
+// What Date.parse reads as a zone: Z, UTC, GMT or a US zone, or a signed offset after the time.
+const OWN_ZONE = /(?:^|[^a-z])(?:z|utc?|gmt|[ecmp][sd]t)(?![a-z])|:\d{1,2}.*[+-]\d/is
+// Date.parse also skips this, along with any zone appended to it.
+const UNCLOSED_COMMENT = /\([^)]*$/
 
 /** A time without a UTC offset is on --timezone's clock, else on this computer's. */
 function parseDeadline(raw: string, timezone: string | undefined): number {
   const [, date, time = '00:00'] = TIME_WITHOUT_OFFSET.exec(raw) ?? []
-  if (!date) {
+  const text = raw.replace(UNCLOSED_COMMENT, '')
+  if (!date && (!timezone || OWN_ZONE.test(text.replace(NOT_A_ZONE, '')))) {
     return Date.parse(raw)
   }
-  const wall = Date.parse(`${date}T${time.replace(/^\d:/, '0$&')}Z`)
+  const wall = Date.parse(
+    date
+      ? `${date}T${time.replace(/^\d:/, '0$&')}Z`
+      : // ISO text such as `2027-11T17:00` takes only the short form.
+        `${text}${/\dT\d/i.test(text) ? 'Z' : ' UTC'}`
+  )
   return Number.isNaN(wall) ? wall : automationScheduleCalendar(timezone).instantOf(wall)
 }
 
