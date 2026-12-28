@@ -89,7 +89,7 @@ export type ConnectorHelloSaid = {
   triggers: ConnectorTrigger[]
   /** The key teammates seal held messages to; null from a machine without one (it holds nothing). */
   hostKey: string | null
-  /** Whether this machine advertises `item.ask.card` (host setting opted in and itemAnswer wired). */
+  /** Whether this machine advertises `item.ask.card` (itemAnswer wired). */
   itemAskCard: boolean
   /** Whether this machine advertises `shares.phones`. */
   sharePhones: boolean
@@ -111,7 +111,7 @@ export function connectorHelloSaid(
   const triggers = machine.triggers()
   // Only from a machine that takes share_send: without it, the cloud holds nothing for this machine.
   const hostKey = machine.shareSend?.hostKey() ?? null
-  const itemAskCard = Boolean(machine.itemAnswer && machine.itemAskCardsEnabled?.() === true)
+  const itemAskCard = machine.itemAnswer !== undefined
   const sharePhones = machine.takesSharePhones?.() === true
   const teams =
     cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_FEATURE) ??

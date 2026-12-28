@@ -3545,17 +3545,6 @@
         "disabledAfterFailure": "背景輔助程式啟動失敗，已在此版本中自動暫停使用 Bun AOT。請重新開啟此設定再試一次。",
         "stayOnStandard": "繼續使用標準執行環境"
       },
-      "slackQuestionCards": {
-        "title": "Bots 的 Slack 提問卡片",
-        "description": "當項目需要你回答時，bots 會在 Slack 中以卡片提問。",
-        "kw": {
-          "slack": "slack",
-          "question": "問題",
-          "cards": "卡片",
-          "bots": "機器人",
-          "items": "項目"
-        }
-      },
       "shallowCloneRepack": {
         "title": "整理淺層複製中的 Git 儲存空間",
         "description": "當只含部分歷史記錄的複製累積過多 Git pack 檔案時將其合併，讓 Git 維持快速。Orca 已對完整複製執行此操作。需要 Git 2.56 或更新版本。",

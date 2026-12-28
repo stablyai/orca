@@ -4,7 +4,7 @@ import {
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE
 } from '#shared/connector-cloud-features'
-import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
+import { slackQuestionCardsOffered } from './bot-item-question-origin-card'
 import {
   cycleKey,
   reconcileUnlinkedOpenIntents,
@@ -50,6 +50,7 @@ export class BotItemSlackDrain {
       receipts: new Map(),
       noted: new Set(),
       deferred: new Set(),
+      cardsRefused: false,
       settleGen: 0,
       confirmTimers: new Map(),
       confirmGen: new Map()
@@ -61,6 +62,7 @@ export class BotItemSlackDrain {
   dispose = () => this.stopEpoch('disposed', true)
   onHello = () => {
     if (!this.disposed) {
+      this.rt.cardsRefused = false
       this.rt.retries.clear()
       this.rt.deferred.clear()
       this.rt.settleGen += 1
@@ -70,6 +72,12 @@ export class BotItemSlackDrain {
       this.refreshNeeded = true
       this.nudge()
     }
+  }
+
+  /** Whether a question asked now gets a card. Before the first hello it does: the card waits for one. */
+  cardsOffered = (): boolean => {
+    const features = this.deps.cloudFeatures()
+    return !this.rt.cardsRefused && (!features || slackQuestionCardsOffered(features))
   }
 
   refreshOpenCards = (): void => {
@@ -110,7 +118,7 @@ export class BotItemSlackDrain {
           await this.guarded((ep, sig) => this.drainPass(ep, sig))
         } else if (this.refreshNeeded && !this.disposed) {
           this.refreshNeeded = false
-          const canRefresh = () => this.cloudSupportsRefresh() && this.isEnabled()
+          const canRefresh = () => this.cloudSupportsRefresh()
           if (canRefresh()) {
             await this.guarded((ep, sig) => runRefreshPass(this.rt, ep, sig, canRefresh))
           }
@@ -134,22 +142,11 @@ export class BotItemSlackDrain {
       if (this.rt.stale(epoch, signal)) {
         return
       }
-      if (!this.isEnabled()) {
-        const hostId = await this.deps.hostId()
-        if (hostId && !this.rt.stale(epoch, signal)) {
-          await store.retireSlackIntents({ hostId, all: true }, 'continue_in_orca', this.rt.now())
-        }
-      } else {
-        await reconcileUnlinkedOpenIntents({ rt: this.rt, store, epoch, signal })
-      }
+      await reconcileUnlinkedOpenIntents({ rt: this.rt, store, epoch, signal })
       if (!this.rt.stale(epoch, signal)) {
         this.nudge()
       }
     })
-
-  private isEnabled(): boolean {
-    return this.deps.enabled ? this.deps.enabled() : BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
-  }
 
   private cloudSupportsRefresh(): boolean {
     const features = this.deps.cloudFeatures()
@@ -177,9 +174,7 @@ export class BotItemSlackDrain {
       ) {
         return
       }
-      if (this.isEnabled()) {
-        this.refreshOpenCards()
-      }
+      this.refreshOpenCards()
       this.armRefresh()
     }, SLACK_ITEM_ASK_REFRESH_INTERVAL_MS)
   }
@@ -205,22 +200,6 @@ export class BotItemSlackDrain {
             this.nudge()
           }
         })
-
-  /** Host opted out: retire all open intents for this host with `continue_in_orca` and flush now. */
-  onDisabled = (): Promise<void> =>
-    this.guarded(async (epoch, signal) => {
-      const [hostId, store] = await Promise.all([this.deps.hostId(), this.deps.existingStore()])
-      if (!hostId || !store || this.rt.stale(epoch, signal)) {
-        return
-      }
-      if (
-        (await store.retireSlackIntents({ hostId, all: true }, 'continue_in_orca', this.rt.now())) >
-          0 &&
-        !this.rt.stale(epoch, signal)
-      ) {
-        this.nudge()
-      }
-    })
 
   private async guarded(fn: (epoch: number, signal: AbortSignal) => Promise<void>): Promise<void> {
     if (this.disposed) {
@@ -265,7 +244,8 @@ export class BotItemSlackDrain {
 
   private async drainPass(epoch: number, signal: AbortSignal): Promise<void> {
     // In-memory gates only: every item write lands here, before the filesystem or bots DB worker.
-    if (!this.deps.cloudFeatures()?.has(CONNECTOR_ITEM_ASK_CARD_FEATURE)) {
+    // What the cloud offers gates new cards alone, never the closing of one.
+    if (!this.deps.cloudFeatures()) {
       return
     }
     const accountId = this.deps.knownAccountId()

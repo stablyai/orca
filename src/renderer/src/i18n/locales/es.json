@@ -2443,17 +2443,6 @@
           "startup": "inicio"
         }
       },
-      "slackQuestionCards": {
-        "title": "Tarjetas de preguntas de Slack para Bots",
-        "description": "Cuando un elemento requiere tu respuesta, los bots te envían una pregunta en una tarjeta de Slack.",
-        "kw": {
-          "slack": "slack",
-          "question": "pregunta",
-          "cards": "tarjetas",
-          "bots": "bots",
-          "items": "elementos"
-        }
-      },
       "shallowCloneRepack": {
         "title": "Ordenar el almacenamiento de Git en clones superficiales",
         "description": "Combina los archivos pack de Git cuando un clon con historial parcial acumula demasiados, para que Git siga siendo rápido. Orca ya lo hace con los clones completos. Requiere Git 2.56 o posterior.",

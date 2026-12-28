@@ -116,11 +116,11 @@ describe('bot item Slack origin provenance and transactional intents', () => {
   const dirs: string[] = []
   afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })))
 
-  const openDb = (options?: { slackIntentsEnabled?: boolean }) => {
+  const openDb = () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-slack-intents-'))
     dirs.push(dir)
     const path = join(dir, 'bot-items.sqlite')
-    return { path, store: BotItemsStore.open(path, options) }
+    return { path, store: BotItemsStore.open(path) }
   }
 
   const addItem = (
@@ -211,7 +211,7 @@ describe('bot item Slack origin provenance and transactional intents', () => {
   })
 
   it('coalesces re-asks in one cycle, suppresses bare moves, and keeps pending terminals ahead of later cycles across restarts', () => {
-    const { path, store } = openDb({ slackIntentsEnabled: true })
+    const { path, store } = openDb()
     const uid = addItem(store)
 
     store.set(uid, { status: 'needs_you' }, BOT, 2000)
@@ -258,7 +258,7 @@ describe('bot item Slack origin provenance and transactional intents', () => {
     const cycle2 = store.get(uid)!.questionEvent!
     store.dispose()
 
-    const reopened = BotItemsStore.open(path, { slackIntentsEnabled: true })
+    const reopened = BotItemsStore.open(path)
     expect(reopened.slackIntentsDirty()).toEqual([
       expect.objectContaining({
         itemUid: uid,
@@ -279,7 +279,7 @@ describe('bot item Slack origin provenance and transactional intents', () => {
   })
 
   it('retires intents on suppression, other-chat asks, reassign, worker pickup, bulk status, forgetBot, and rolls back on failure', () => {
-    const { store } = openDb({ slackIntentsEnabled: true })
+    const { store } = openDb()
 
     const uidSuppressed = addItem(store, 'Suppressed')
     store.set(uidSuppressed, { status: 'needs_you', comment: 'First ask' }, BOT, 2000)
@@ -347,7 +347,7 @@ describe('bot item Slack origin provenance and transactional intents', () => {
   })
 
   it('reconciles downgraded-build writes after the checkpoint and associates reopening prose actions', () => {
-    const { path, store } = openDb({ slackIntentsEnabled: true })
+    const { path, store } = openDb()
     const uid1 = addItem(store, 'Downgraded close')
     const uid2 = addItem(store, 'Downgraded reopen prose')
     store.set(uid1, { status: 'needs_you', comment: 'Wait on this?' }, BOT, 2000)
@@ -398,7 +398,7 @@ describe('bot item Slack origin provenance and transactional intents', () => {
       .run(reopenCommentEv, uid2)
     raw.close()
 
-    const recovered = BotItemsStore.open(path, { slackIntentsEnabled: true })
+    const recovered = BotItemsStore.open(path)
     expect(recovered.reconcileSlackIntents(3200).reconciledEvents).toBe(3)
     expectSingleIntent(recovered, uid1, { state: 'terminal', terminalReason: 'done', revision: 2 })
     expectSingleIntent(recovered, uid2, {

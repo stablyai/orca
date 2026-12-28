@@ -153,8 +153,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     /** Experimental, macOS: the terminal host answers for its terminals, so they keep Local Network
      *  access. Unset means no choice, so a later default can still apply. */
     experimentalMacTerminalHostIdentity?: boolean
-    /** Experimental: bots post Slack question cards for qualifying Needs you items. Host-owned; default off. */
-    experimentalSlackQuestionCards?: boolean
     /** Experimental: combine pack files in shallow clones too. Host-owned; default off. */
     experimentalShallowCloneRepack?: boolean
     /** Experimental: threads and workspaces share one sidebar list. Unset means no choice, so a

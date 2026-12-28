@@ -117,20 +117,23 @@ const SET = defineMethod({
       ? { chatQuestion: { sessionId: writer.sessionId, itemId: awaited } }
       : {}
     let suppressSlackOriginCard: true | undefined
+    let slackQuestion: keyof typeof SLACK_QUESTION_WORDS | undefined
     if (status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))) {
       const slackOrigin = await store.itemSlackOrigin(item.uid)
-      if (
-        slackOrigin &&
-        writer.actor.chatId === item.chatId &&
-        (await shouldSuppressSlackOriginAsk(
+      if (slackOrigin && writer.actor.chatId === item.chatId) {
+        const elsewhere = await shouldSuppressSlackOriginAsk(
           context.runtime,
           context.runtime.getOrchestrationDb(),
           writer.sessionId,
           writer.actor.chatId,
           slackOrigin
-        ))
-      ) {
-        suppressSlackOriginCard = true
+        )
+        slackQuestion = elsewhere
+          ? undefined
+          : awaited
+            ? 'already_there'
+            : slackCardFor(context.runtime, item.ownerBotId)
+        suppressSlackOriginCard = slackQuestion === 'card' ? undefined : true
       }
     }
     const changes = {
@@ -155,7 +158,11 @@ const SET = defineMethod({
       Object.entries(changes).filter(([, value]) => value !== undefined)
     )
     const outcome = await store.set(item.uid, defined, writer.actor)
-    const result = await writeResult(context, outcome, writer)
+    const written = await writeResult(context, outcome, writer)
+    const result =
+      slackQuestion && written.eventId !== null
+        ? { ...written, slackQuestion: SLACK_QUESTION_WORDS[slackQuestion] }
+        : written
     if (closing && !outcome.unchanged) {
       void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(
         (error: unknown) => console.warn('[bots] could not close finished task chat', error)
@@ -332,6 +339,21 @@ function startersOf(
       link.kind === 'dispatch' ? [[link.ref, dispatchStarterBotId(db, link.ref, bots)]] : []
     )
   )
+}
+
+/** What `item set` tells an assistant whose question belongs in the Slack thread it works in. */
+const SLACK_QUESTION_WORDS = {
+  card: "Orca posts this question in the Slack thread as a card, after your reply. Don't repeat it there.",
+  ask: 'Orca posts no card for this question: ask it in your reply there, in plain words, with its options.',
+  already_there:
+    'Your open question is already in the Slack thread, so Orca posts no card for this one.'
+} as const
+
+/** A card only where one comes: the cloud posts them, and the owner didn't turn off this assistant's. */
+function slackCardFor(runtime: RpcContext['runtime'], botId: string): 'card' | 'ask' {
+  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  const wanted = bot?.paused === false && bot.notifications.needsPermission
+  return wanted && runtime.botItems.slackDrain?.cardsOffered() ? 'card' : 'ask'
 }
 
 export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK]

@@ -2368,17 +2368,6 @@
         "disabledAfterFailure": "도우미 시작에 실패하여 이 버전에서는 자동으로 일시 중지되었습니다. 다시 시도하려면 켜세요.",
         "stayOnStandard": "표준 런타임 계속 사용"
       },
-      "slackQuestionCards": {
-        "title": "Bots용 Slack 질문 카드",
-        "description": "항목에 답변이 필요하면 Bots가 Slack에서 카드로 질문합니다.",
-        "kw": {
-          "slack": "슬랙",
-          "question": "질문",
-          "cards": "카드",
-          "bots": "봇",
-          "items": "항목"
-        }
-      },
       "shallowCloneRepack": {
         "title": "얕은 클론에서 Git 스토리지 정리",
         "description": "부분 기록이 있는 클론에 Git 팩 파일이 너무 많이 쌓이면 이를 합쳐 Git이 빠르게 유지되도록 합니다. Orca는 전체 클론에서 이미 이 작업을 수행합니다. Git 2.56 이상이 필요합니다.",

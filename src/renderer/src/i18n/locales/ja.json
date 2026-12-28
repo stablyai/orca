@@ -2390,17 +2390,6 @@
           "startup": "起動"
         }
       },
-      "slackQuestionCards": {
-        "title": "Bots 用の Slack 質問カード",
-        "description": "項目への回答が必要なときに、Bots が Slack のカードで質問します。",
-        "kw": {
-          "slack": "slack",
-          "question": "質問",
-          "cards": "カード",
-          "bots": "ボット",
-          "items": "アイテム"
-        }
-      },
       "shallowCloneRepack": {
         "title": "シャロークローン内の Git ストレージを整理",
         "description": "部分的な履歴を持つクローンに Git のパックファイルがたまりすぎたときにまとめて、Git の速度を保ちます。Orca は完全なクローンではすでにこれを行っています。Git 2.56 以降が必要です。",

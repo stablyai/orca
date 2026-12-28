@@ -4,8 +4,8 @@ import {
   sanitizeSlackItemAskPayload,
   sanitizeSlackItemAskTitle
 } from '../../connector-cloud/connector-slack-text'
-import { botItemLinkMatchesOrigin } from './bot-item-answer-format'
-import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
+import { botItemLinkMatchesOrigin, slackAnswerGiven } from './bot-item-answer-format'
+import { slackQuestionCardsOffered } from './bot-item-question-origin-card'
 import {
   cancelConfirm,
   cycleKey,
@@ -21,6 +21,8 @@ import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
 import * as bo from '../../telemetry/bot-outcomes'
 
 const RETRY_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000] as const
+/** The cloud's word for a new card it won't post while they are switched off. */
+const CARDS_OFF = 'cards_off'
 const PERMANENT_HTTP = new Set([400, 403, 404, 413, 422])
 type Intent = BotItemSlackIntentRecord
 
@@ -38,6 +40,12 @@ const retire = async (c: DrainPassCtx, i: Intent, r: ask.ConnectorItemAskTermina
   c.rt.requestRerun(),
   false
 )
+
+/** Given up for good, so switching cards on again later never asks an old question a second time. */
+async function cardsOff(ctx: DrainPassCtx, i: Intent, num: number): Promise<boolean> {
+  await noteOnce(ctx.rt, i, num, 'question cards are switched off for now')
+  return await retire(ctx, i, 'continue_in_orca')
+}
 
 async function sendAndSettle(
   ctx: DrainPassCtx,
@@ -76,6 +84,10 @@ async function sendAndSettle(
   }
   const { status, receiptId, error } = res.value
   const openOk = req.state === 'open' && (status === 'posted' || status === 'queued')
+  if (error === CARDS_OFF && num !== undefined) {
+    rt.cardsRefused = true
+    return await cardsOff(ctx, i, num)
+  }
   if (status !== 'retired' && status !== 'stale' && !openOk) {
     const done = recordRetry(rt, rKey, null)
     if (done && num !== undefined) {
@@ -109,6 +121,7 @@ export async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promi
   cancelConfirm(ctx.rt, cKey)
   ctx.rt.receipts.delete(cKey)
   const item = await ctx.store.get(i.itemUid)
+  const answer = i.terminalReason === 'answered' ? await slackAnswerGiven(ctx.store, i) : null
   if (ctx.rt.stale(ctx.epoch, ctx.signal)) {
     return false
   }
@@ -125,17 +138,14 @@ export async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promi
     state: 'terminal',
     reason: i.terminalReason ?? 'moved_on',
     ...(title ? { title } : {}),
-    ...(itemNumber !== undefined ? { itemNumber } : {})
+    ...(itemNumber !== undefined ? { itemNumber } : {}),
+    ...(answer ? { answer } : {})
   })
 }
 
 export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<boolean> {
   const { rt, store, epoch, signal } = ctx
   const rKey = revKey(i.itemUid, i.cycle, i.revision)
-  if (!(rt.deps.enabled ? rt.deps.enabled() : BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED)) {
-    rt.retries.delete(rKey)
-    return false
-  }
   // Check synchronous bot authority before paying DB worker RPCs or link lookups.
   const bot = rt.deps.bot(i.botId)
   if (!bot) {
@@ -167,6 +177,10 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
       i,
       badItem && (item.status === 'done' || item.status === 'canceled') ? item.status : 'moved_on'
     )
+  }
+  const features = rt.deps.cloudFeatures()
+  if (i.ackedRevision === 0 && features && !slackQuestionCardsOffered(features)) {
+    return await cardsOff(ctx, i, item.number)
   }
   if (rt.deps.replyPending) {
     const gen = rt.settleGen

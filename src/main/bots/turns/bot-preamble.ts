@@ -33,7 +33,6 @@ import {
 import { fenceQuotedText } from '../../../shared/quoted-text-fence'
 import { BOT_QUIET_MARKER } from '../../../shared/bot-quiet-result'
 import { BOT_ITEMS_UI_READY } from '../../../shared/bot-items-ui'
-import { botItemSlackQuestionCardsEnabled } from '../items/bot-item-question-origin-card'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   BOT_SHELL_QUOTING,
@@ -228,9 +227,7 @@ function cachedBotRulesSections(
 ): BotRulesSections {
   const sharing = teamSharingOn()
   const slackQuestionCards =
-    botItemSlackQuestionCardsEnabled() &&
-    bot !== null &&
-    botSlackApps({ slack: bot.slack ?? null, slackApps: bot.slackApps }).length > 0
+    bot !== null && botSlackApps({ slack: bot.slack ?? null, slackApps: bot.slackApps }).length > 0
   const choices = bot?.choices ?? BOT_WORK_CHOICE_DEFAULTS
   const key = `${agent}:${sharing ? 1 : 0}:${slackQuestionCards ? 1 : 0}:${hasWakeConnection ? 1 : 0}:${choices.codeWork}:${choices.questions}:${cli}`
   const cached = botRulesByKey.get(key)
