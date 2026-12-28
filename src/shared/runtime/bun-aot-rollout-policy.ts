@@ -32,8 +32,8 @@ export const BUN_AOT_STAGED_HELPERS = [
   'linux-daemon-v4',
   'macos-daemon-v4',
   'windows-daemon-v4',
-  // The server on SSH and WSL Linux hosts, whatever the desktop's own platform. Never use the names
-  // without v2: releases that read them can stop a healthy server.
+  // The server on SSH and WSL Linux hosts, whatever the desktop's own platform. Never use the names without v2;
+  // docs/telemetry/bun-aot-rollout-dashboard.md says why, and what to check before raising these.
   'linux-server-v2',
   // The same server on arm64 hosts, which ramp apart.
   'linux-server-arm64-v2',

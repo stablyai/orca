@@ -26,7 +26,11 @@ type FakeRemote = {
   /** Null: the file is missing. */
   readiness: string | null
   readinessError: string | null
+  uptimeSeconds: number
+  serverCpuPerSecond: number
+  childCpu: number
   childCpuPerSecond: number
+  childLeavesAfterMs: number
   threadState: string
 }
 const remote = vi.hoisted((): FakeRemote => ({
@@ -34,7 +38,11 @@ const remote = vi.hoisted((): FakeRemote => ({
   answering: [],
   readiness: null,
   readinessError: null,
+  uptimeSeconds: 1000,
+  serverCpuPerSecond: 0,
+  childCpu: 0,
   childCpuPerSecond: 0,
+  childLeavesAfterMs: Infinity,
   threadState: 'S'
 }))
 
@@ -61,9 +69,13 @@ function runHostCheck(script: string): Promise<string> {
     const files: Record<string, string> = {
       'pid-file': `${PID}\n`,
       'readiness-file': remote.readiness ?? '',
-      '/proc/uptime': '1000 0',
-      [`/proc/${PID}/stat`]: stat('S', 1, 0),
-      [`/proc/${CHILD_PID}/stat`]: stat('S', PID, (now / 1000) * remote.childCpuPerSecond),
+      '/proc/uptime': `${remote.uptimeSeconds} 0`,
+      [`/proc/${PID}/stat`]: stat('S', 1, (now / 1000) * remote.serverCpuPerSecond),
+      [`/proc/${CHILD_PID}/stat`]: stat(
+        'S',
+        PID,
+        remote.childCpu + (now / 1000) * remote.childCpuPerSecond
+      ),
       [`/proc/${PID}/task/${PID}/stat`]: stat('S', 1, 0),
       [`/proc/${PID}/task/77/stat`]: stat(remote.threadState, 1, 0)
     }
@@ -71,7 +83,8 @@ function runHostCheck(script: string): Promise<string> {
   }
   const readdirSync = (path: string): string[] => {
     const own = path === `/proc/${PID}/task` ? [`${PID}`, '77'] : []
-    return path === '/proc' ? ['uptime', `${PID}`, `${CHILD_PID}`] : own
+    const child = now > remote.childLeavesAfterMs ? [] : [`${CHILD_PID}`]
+    return path === '/proc' ? ['uptime', `${PID}`, ...child] : own
   }
   const get = ({ port }: { port: number }, onAnswer: () => void) => ({
     on: (event: string, listener: () => void) => {
@@ -149,7 +162,11 @@ beforeEach(() => {
     answering: [],
     readiness: `starting\n${readyLine(PID)}`,
     readinessError: null,
+    uptimeSeconds: 1000,
+    serverCpuPerSecond: 0,
+    childCpu: 0,
     childCpuPerSecond: 0,
+    childLeavesAfterMs: Infinity,
     threadState: 'S'
   })
 })
@@ -199,7 +216,13 @@ it.each([null, '', 'starting\n'])(
 // Stopping a start in the middle of a data upgrade could damage that data.
 it.each([
   ['its child process works', { readiness: '', childCpuPerSecond: 2 }],
+  [
+    'it works on after a busy child left it',
+    { readiness: '', childCpu: 600, childLeavesAfterMs: 10_000, serverCpuPerSecond: 4 }
+  ],
   ['a thread waits for the disk', { readiness: '', threadState: 'D' }],
+  ['a thread waits for its turn on a busy host', { readiness: '', threadState: 'R' }],
+  ['it is younger than 3 minutes', { readiness: '', uptimeSeconds: 170 }],
   ['its port file cannot be read', { readinessError: 'EACCES' }],
   ['its port file names another process', { readiness: readyLine(PID + 1) }]
 ])('keeps a server without a known port while %s', async (_what, state) => {

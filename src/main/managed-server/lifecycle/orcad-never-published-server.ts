@@ -30,12 +30,13 @@ export async function findHungUnpublishedServer(
     `const seen = (dir) => fs.readdirSync(dir).filter((name) => Number(name) > 0).flatMap((id) => { try { return [[id, stat(dir + '/' + id)]]; } catch { return []; } });`,
     // Children too: the start may be waiting for one that does the work.
     `const family = () => { const all = seen('/proc'); const ids = new Set([pid]); for (let size = 0; size !== ids.size;) { size = ids.size; for (const [id, now] of all) if (ids.has(now[1])) ids.add(id); } return all.filter(([id]) => ids.has(id)); };`,
-    // Threads too: a start waiting for a slow disk uses no CPU, and its main thread only looks asleep.
-    `const onDisk = (id) => { try { return seen('/proc/' + id + '/task').some(([, now]) => now[0] === 'D'); } catch { return false; } };`,
-    `const cpu = (group) => group.reduce((sum, [, now]) => sum + Number(now[11]) + Number(now[12]) + Number(now[13]) + Number(now[14]), 0);`,
-    `let looks = 0; let first;`,
-    `const look = () => { try { const group = family(); first ??= cpu(group);`,
-    `if (!unpublished() || !same() || cpu(group) - first >= ${IDLE_CPU_TICKS} || group.some(([id]) => onDisk(id))) return done('OTHER');`,
+    // Threads too: a start waiting for a slow disk or an overloaded host uses no CPU, and its main thread only looks asleep.
+    `const waits = (id) => { try { return seen('/proc/' + id + '/task').some(([, now]) => 'DR'.includes(now[0])); } catch { return false; } };`,
+    // Per process, increases only: one that ends takes its CPU time with it and would hide later work.
+    `let used = 0; let last; const cpu = (group) => { const next = new Map(group.map(([id, now]) => [id + ' ' + now[19], Number(now[11]) + Number(now[12]) + Number(now[13]) + Number(now[14])]));`,
+    `if (last) for (const [key, ticks] of next) used += Math.max(0, ticks - (last.get(key) ?? 0)); last = next; return used; };`,
+    `let looks = 0; const look = () => { try { const group = family();`,
+    `if (!unpublished() || !same() || cpu(group) >= ${IDLE_CPU_TICKS} || group.some(([id]) => waits(id))) return done('OTHER');`,
     `if (++looks > ${LOOKS}) return done('HUNG ' + pid + ' ' + started); setTimeout(look, ${LOOK_EVERY_MS}); } catch { done('OTHER'); } };`,
     `look();`
   ].join(' ')
