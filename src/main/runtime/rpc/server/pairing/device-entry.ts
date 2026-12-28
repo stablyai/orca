@@ -5,7 +5,7 @@ import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/p
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import type { NetworkSourceClass } from '../../transports/websocket/source-admission/network-source-class'
-import type { SavedLiveActivity } from '../../../../../shared/notifications/live-activity-contract'
+import type { SavedLiveActivity } from '#shared/notifications/live-activity-contract'
 import { createPairingTokenMatcher, hasDeviceTokenCredential } from './device-token-hash'
 
 export type DeviceOrcaAccount = { id: string; name: string; computer?: string }

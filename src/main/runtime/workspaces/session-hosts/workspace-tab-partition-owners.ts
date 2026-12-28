@@ -1,6 +1,6 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { workspaceSessionListsTerminalTab } from '#shared/workspace-session/workspace-session-terminal-tab-close'
 
 export function workspaceTabPartitionOwners(
   store: RuntimeStore | null,

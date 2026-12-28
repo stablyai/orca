@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { DeviceRegistry } from '../../rpc/server/pairing/device-registry'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { LiveActivityPush } from '../../../../shared/notifications/live-activity-contract'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { LiveActivityPush } from '#shared/notifications/live-activity-contract'
 import { HostLiveActivities } from './host-live-activities'
 
 const registration = {

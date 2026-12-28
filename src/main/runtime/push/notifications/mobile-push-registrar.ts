@@ -1,10 +1,10 @@
-import type { LiveActivityRegistration } from '../../../../shared/notifications/live-activity-contract'
+import type { LiveActivityRegistration } from '#shared/notifications/live-activity-contract'
 import type {
   MobilePushTestResult,
   MobilePushRegisterInput,
   MobilePushRegisterResult
-} from '../../../../shared/notifications/mobile-push-contract'
-import type * as Rpc from '../../../../shared/rpc-contract/notifications/notifications-params'
+} from '#shared/notifications/mobile-push-contract'
+import type * as Rpc from '#shared/rpc-contract/notifications/notifications-params'
 
 /** The desktop push service, once it exists; absent on hosts that never started one. */
 export type MobilePushRegistrar = {

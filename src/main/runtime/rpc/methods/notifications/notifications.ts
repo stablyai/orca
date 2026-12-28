@@ -2,7 +2,7 @@ import {
   LiveActivityRegistrationParams,
   LiveActivitySessionParams,
   LiveActivityRemovalParams
-} from '../../../../../shared/notifications/live-activity-contract'
+} from '#shared/notifications/live-activity-contract'
 import type { z } from 'zod'
 import { createNotificationStreamFilter } from './notification-stream-policy'
 import { defineStreamingMethod, defineMethod, type RpcContext } from '../../core'

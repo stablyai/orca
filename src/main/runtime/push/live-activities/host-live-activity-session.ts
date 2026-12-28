@@ -1,6 +1,6 @@
 import type { TrackedActivity } from './host-live-activity-record'
 import type { LiveActivityRuntime } from './live-activity-runtime'
-import { sessionTabPaneKey } from '../../../../shared/remote-runtime/session-graph/session-tab-pane-key'
+import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 import { liveActivitySessionId } from './agent-overview-content'
 
 export function resolveHostLiveActivitySession(

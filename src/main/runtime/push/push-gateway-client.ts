@@ -21,7 +21,7 @@ import { PushGatewaySession } from './push-gateway-session'
 import type {
   LiveActivityBootstrap,
   LiveActivityPush
-} from '../../../shared/notifications/live-activity-contract'
+} from '#shared/notifications/live-activity-contract'
 
 const RegisterResponseSchema = lazyZodSchema(() =>
   z.object({ registrationId: z.string().min(1).max(512) })

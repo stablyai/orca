@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { agentOverviewContent } from './agent-overview-content'
 
 it('keeps fresh authority evidence over a restored or restamped alias of the same conversation', () => {

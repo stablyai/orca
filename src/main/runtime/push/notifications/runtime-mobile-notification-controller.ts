@@ -4,7 +4,7 @@ import type {
 } from './runtime-mobile-notification-events'
 import type { MobilePushRegistrar } from './mobile-push-registrar'
 export type { MobilePushRegistrar } from './mobile-push-registrar'
-import type { LiveActivityRegistration } from '../../../../shared/notifications/live-activity-contract'
+import type { LiveActivityRegistration } from '#shared/notifications/live-activity-contract'
 import {
   NotificationAttentionReadFrontiers,
   notificationWasAcknowledged

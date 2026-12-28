@@ -3,7 +3,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { liveActivityRuntime } from './live-activity-runtime'
 import type { DeviceRegistry } from '../../rpc/server/pairing/device-registry'
 import type { PushGatewayClient } from '../push-gateway-client'
-import type { LiveActivityRegistration } from '../../../../shared/notifications/live-activity-contract'
+import type { LiveActivityRegistration } from '#shared/notifications/live-activity-contract'
 
 export abstract class DesktopLiveActivityService {
   protected readonly liveActivities: HostLiveActivities

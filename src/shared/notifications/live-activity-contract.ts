@@ -90,17 +90,6 @@ export type LiveActivityHostContent = {
   sessions: LiveActivitySession[]
   complete: boolean
 }
-export type LiveActivityContent = LiveActivitySessionContent & {
-  schemaVersion: 2
-  counts: LiveActivityCounts
-  sessions: (Omit<LiveActivitySession, 'elapsedSeconds'> & {
-    scopeId: string
-    stateStartedAt: number
-  })[]
-  knownSources: number
-  totalSources: number
-  complete: boolean
-}
 
 export type LiveActivityPush = {
   schemaVersion: 2

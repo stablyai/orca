@@ -1,11 +1,11 @@
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   agentVerdictDisplayMark,
   agentTurnEndedOnPurpose
-} from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
-import { isAgentStatusFresh } from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import type { RuntimeMobileSessionClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { LiveActivitySessionContent } from '../../../../shared/notifications/live-activity-contract'
+} from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
+import type { RuntimeMobileSessionClientTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { LiveActivitySessionContent } from '#shared/notifications/live-activity-contract'
 
 export function sessionLiveActivityContent(
   tab: RuntimeMobileSessionClientTab | undefined,

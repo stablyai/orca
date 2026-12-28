@@ -2,8 +2,8 @@ import type { LiveActivityDeviceBinding } from './live-activity-device-binding'
 import type {
   LiveActivityHostContent,
   LiveActivityRegistration
-} from '../../../../shared/notifications/live-activity-contract'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/notifications/live-activity-contract'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export type TrackedActivity = {
   input: LiveActivityRegistration

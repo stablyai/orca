@@ -1,7 +1,7 @@
 import type { TrackedActivity } from './host-live-activity-record'
 import type { LiveActivityRuntime } from './live-activity-runtime'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { worktreeIdentityKey } from '../../../../shared/worktree/id'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { worktreeIdentityKey } from '#shared/worktree/id'
 
 export type LiveActivityCensusRuntime = Pick<
   LiveActivityRuntime,

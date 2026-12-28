@@ -1,22 +1,22 @@
 import {
   isAgentStatusFresh,
   agentStatusEvidenceObservedAt
-} from '../../../../shared/agent-status/contracts/agent-status-freshness'
+} from '#shared/agent-status/contracts/agent-status-freshness'
 import { createHmac } from 'node:crypto'
 import type {
   LiveActivityHostContent,
   LiveActivityState
-} from '../../../../shared/notifications/live-activity-contract'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { sessionTabPaneKey } from '../../../../shared/remote-runtime/session-graph/session-tab-pane-key'
-import { worktreeIdentityKey } from '../../../../shared/worktree/id'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/notifications/live-activity-contract'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionClientTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
+import { worktreeIdentityKey } from '#shared/worktree/id'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { sessionLiveActivityContent } from './session-live-activity-content'
 import {
   agentTurnEndedOnPurpose,
   agentVerdictDisplayMark
-} from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+} from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 
 const PRIORITY: Record<LiveActivityState, number> = {
   attention: 0,
