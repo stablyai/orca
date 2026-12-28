@@ -262,14 +262,17 @@ export async function mintAutomaticMobilePairingOffer(
     webClientUrl,
     offerExpiresAt,
     connectionMode: 'automatic',
-    pairingUrl: encodePairingOffer({
-      v: PAIRING_OFFER_VERSION,
-      endpoint: directEndpoint,
-      deviceToken,
-      publicKeyB64,
-      pairedDeviceId: candidateDeviceId,
-      scope: 'mobile',
-      relay: relayPairing.relay
-    })
+    pairingUrl: encodePairingOffer(
+      {
+        v: PAIRING_OFFER_VERSION,
+        endpoint: directEndpoint,
+        deviceToken,
+        publicKeyB64,
+        pairedDeviceId: candidateDeviceId,
+        scope: 'mobile',
+        relay: relayPairing.relay
+      },
+      relayPairing.now
+    )
   }
 }

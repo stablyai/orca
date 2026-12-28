@@ -96,7 +96,6 @@ function createTestContext(
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      clearOptimisticReconcileToken: () => {},
       parts: {
         browser: { releaseRemovedWorktreeHostSessions: () => {} },
         commands: {
@@ -104,6 +103,7 @@ function createTestContext(
           closeFileWatchersForRemoval: async () => {}
         },
         stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
+        workspaces: { clearOptimisticReconcileToken: () => {} },
         workspaceRemoval: { publishWorktreeRemovalChange: () => {} }
       }
     },

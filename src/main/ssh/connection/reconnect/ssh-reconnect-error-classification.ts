@@ -27,6 +27,19 @@ function sshErrorLevel(err: Error): unknown {
   return 'level' in err ? err.level : undefined
 }
 
+const UNANSWERED_AGENT_SIGNATURE_LEVEL = 'agent-signature-unanswered'
+
+export function createUnansweredAgentSignatureError(): Error {
+  return Object.assign(new Error(SSH2_STARTUP_TIMEOUT_MESSAGE), {
+    level: UNANSWERED_AGENT_SIGNATURE_LEVEL
+  })
+}
+
+/** The agent was still waiting for approval, so a redial would only queue another request. */
+export function isUnansweredAgentSignatureError(err: Error): boolean {
+  return sshErrorLevel(err) === UNANSWERED_AGENT_SIGNATURE_LEVEL
+}
+
 export function isAuthError(err: Error): boolean {
   const msg = err.message.toLowerCase()
   return (
@@ -40,7 +53,8 @@ export function isAuthError(err: Error): boolean {
     /permission denied(?:, please try again\.?| \([^)]*(?:publickey|password|keyboard-interactive|gssapi|hostbased)[^)]*\))/.test(
       msg
     ) ||
-    sshErrorLevel(err) === 'client-authentication'
+    sshErrorLevel(err) === 'client-authentication' ||
+    isUnansweredAgentSignatureError(err)
   )
 }
 
