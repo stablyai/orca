@@ -24330,6 +24330,7 @@
         "unavailableFolderChanged": "Orca can't confirm this drive letter still leads to the folder the snapshot was taken in.",
         "unavailableExpired": "The file snapshot for this message is no longer available.",
         "filesRestoreFailedAfterRewind": "Chat was rewound, but workspace files could not be restored. File changes on disk were kept.",
+        "filesKeptAfterRewind": "Some files were kept because Orca couldn't tell whether they were there before this message.",
         "filesPartlyRestored": "Chat was rewound, but the files in {{folder}} may be only partly restored. A backup of your previous files was kept in {{backupDir}}.",
         "filesRestorePartialAfterRewind": "Chat was rewound, but workspace file restore and rollback did not finish cleanly. A backup of your previous files was kept on disk."
       },
@@ -34247,7 +34248,8 @@
         "intercom": "Search conversations, contacts and articles",
         "discord": "Channels, threads, and direct messages",
         "telegram": "Groups, topics, and direct messages",
-        "lark": "Groups, threads, and direct messages"
+        "lark": "Groups, threads, and direct messages",
+        "teams": "Channels, threads, and direct messages"
       },
       "mcp": {
         "adding": "Adding {{app}}…",
@@ -34627,7 +34629,8 @@
       "webhooksHostChat": "Webhooks need {{host}} signed in to Orca Cloud. I’ll make it once it is.",
       "eventsHostChat": "{{source}} events need {{host}} signed in to Orca Cloud. I’ll save this rule once it is.",
       "webhooksNotReaching": "Orca Cloud isn’t reaching {{name}}, so it can’t make webhooks yet.",
-      "discord": "Discord connects through Orca Cloud. Sign in to Orca to continue."
+      "discord": "Discord connects through Orca Cloud. Sign in to Orca to continue.",
+      "teams": "Microsoft Teams connects through Orca Cloud. Sign in to Orca to continue."
     },
     "tabs": {
       "homeDetail": "Home: the bot's main chat. Its memory, automations and requests from others land here.",
@@ -35847,6 +35850,41 @@
     "offlineSkills": {
       "inWsl": "Skills not loaded from offline WSL projects: {{projects}}. To use them, copy their skill folders into {{bot}}'s own skills in its settings.",
       "onDrive": "Skills not loaded from offline projects on a Windows drive: {{projects}}. See each project in the sidebar for how to open it, then start a new chat."
+    },
+    "teams": {
+      "setup": {
+        "close": "Close",
+        "retry": "Try again",
+        "checking": "Checking Teams…",
+        "continue": "Continue with Microsoft",
+        "waiting": "Finish signing in to Microsoft in your browser…",
+        "signedInAt": "signed in at {{company}}",
+        "title": "Connect Microsoft Teams",
+        "details": "Details",
+        "nothingNew": "Nothing new from Teams yet."
+      },
+      "problem": {
+        "signInNext": "Use your work account. If you did, your admin may have limited Orca to certain people: ask them to add you.",
+        "notTheMaker": "Someone else began setting {{name}} up at {{company}}.",
+        "notTheMakerUnnamed": "Someone else at your company began setting {{name}} up.",
+        "notTheMakerNext": "Microsoft lets only that person finish. Ask them, or sign in with the account you began with.",
+        "anotherAccount": "Use another account",
+        "signIn": "The Microsoft sign-in didn’t finish."
+      },
+      "prepare": {
+        "seen": "This is how people see it in Teams.",
+        "check": "Check the name and picture first. Changing them later needs your Teams admin again."
+      },
+      "unknown": "Orca can’t check {{name}} in Teams.",
+      "errors": {
+        "off": "Microsoft Teams isn’t available for this Orca account.",
+        "rateLimited": "Too many tries. Wait a minute, then try again.",
+        "unanswered": "Microsoft didn’t answer. Try again.",
+        "signedOut": "Sign in to Orca Cloud to connect Microsoft Teams.",
+        "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
+        "unknownBot": "Orca Cloud doesn’t know this assistant. Try again in a minute.",
+        "otherHost": "This assistant belongs to another computer. Connect it there."
+      }
     }
   },
   "plugins": {
