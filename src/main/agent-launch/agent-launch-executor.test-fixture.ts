@@ -100,8 +100,10 @@ export function harness(options: {
     requireStore: () => ({
       getSettings: () => (options.settings === undefined ? STRUCTURED_PREFERENCE : options.settings)
     }),
-    getStructuredAgentSessionCreateSupport,
-    parts: { catalog: { listRepos: () => options.repos ?? [] } }
+    parts: {
+      chatHost: { getStructuredAgentSessionCreateSupport },
+      catalog: { listRepos: () => options.repos ?? [] }
+    }
   }
   return {
     calls,
