@@ -15,6 +15,7 @@ env:
   GO: ${{ github.ref_name == 'nwparker/scratch-trim-go' }}
 jobs:
   measure:
+    if: github.ref_name == 'nwparker/scratch-trim-go' || contains(github.event.head_commit.message, 'with trial')
     strategy:
       fail-fast: false
       max-parallel: 16
