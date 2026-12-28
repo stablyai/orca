@@ -2,7 +2,7 @@ import { notShared, defineMethod, InvalidArgumentError } from '../../core'
 import {
   PluginGetSettingsParams,
   PluginSetSettingParams
-} from '../../../../../shared/rpc-contract/plugins/plugins-params'
+} from '#shared/rpc-contract/plugins/plugins-params'
 import {
   pluginDeclaredSettingsHost,
   readPluginDeclaredSettings,
@@ -28,7 +28,7 @@ const readSettings = (
 
 export const PLUGIN_SETTINGS_METHODS = [
   defineMethod({
-    name: 'plugins.getSettings',
+    name: 'plugins.getDeclaredSettings',
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: PluginGetSettingsParams,
@@ -50,7 +50,7 @@ export const PLUGIN_SETTINGS_METHODS = [
     }
   }),
   defineMethod({
-    name: 'plugins.setSetting',
+    name: 'plugins.setDeclaredSetting',
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: PluginSetSettingParams,

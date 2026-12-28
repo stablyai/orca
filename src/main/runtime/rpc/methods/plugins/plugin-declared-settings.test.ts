@@ -69,7 +69,7 @@ function get(key?: string) {
   return dispatcher.dispatch({
     id: 'get',
     authToken: 'test-owner-token',
-    method: 'plugins.getSettings',
+    method: 'plugins.getDeclaredSettings',
     params: { pluginKey: 'local.settings-probe', key }
   })
 }
@@ -78,7 +78,7 @@ function set(key: string, value: unknown) {
   return dispatcher.dispatch({
     id: 'set',
     authToken: 'test-owner-token',
-    method: 'plugins.setSetting',
+    method: 'plugins.setDeclaredSetting',
     params: { pluginKey: 'local.settings-probe', key, value }
   })
 }
@@ -113,7 +113,7 @@ it('refuses mobile, invalid values and undeclared keys before changing persisten
       {
         id: 'mobile-set',
         authToken: 'test-owner-token',
-        method: 'plugins.setSetting',
+        method: 'plugins.setDeclaredSetting',
         params: { pluginKey: 'local.settings-probe', key: 'label', value: 'changed' }
       },
       { callerScope: { kind: 'mobile' } }
@@ -124,7 +124,7 @@ it('refuses mobile, invalid values and undeclared keys before changing persisten
       {
         id: 'mobile-get',
         authToken: 'test-owner-token',
-        method: 'plugins.getSettings',
+        method: 'plugins.getDeclaredSettings',
         params: { pluginKey: 'local.settings-probe' }
       },
       { callerScope: { kind: 'mobile' } }
@@ -144,7 +144,7 @@ it('refuses mobile, invalid values and undeclared keys before changing persisten
     await dispatcher.dispatch({
       id: 'missing',
       authToken: 'test-owner-token',
-      method: 'plugins.getSettings',
+      method: 'plugins.getDeclaredSettings',
       params: { pluginKey: 'local.missing' }
     })
   ).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })

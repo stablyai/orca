@@ -1,6 +1,6 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import type { PluginDeclaredSettingsSnapshot } from '../../shared/plugins/contributions/plugin-settings-values'
-import type { PluginJsonValue } from '../../shared/plugins/workers/plugin-host-api-storage-schemas'
+import type { PluginDeclaredSettingsSnapshot } from '#shared/plugins/contributions/plugin-settings-values'
+import type { PluginJsonValue } from '#shared/plugins/workers/plugin-host-api-storage-schemas'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { printPluginResult, requirePluginPathArg } from './plugin-cli-output'
 import { callPlugins, requirePluginKey } from './plugin-runtime'
@@ -9,7 +9,7 @@ export const PLUGIN_SETTINGS_HANDLERS: Record<string, CommandHandler> = {
   'plugin settings get': async (ctx) => {
     const result = await callPlugins<PluginDeclaredSettingsSnapshot & { pluginKey: string }>(
       ctx,
-      'plugins.getSettings',
+      'plugins.getDeclaredSettings',
       {
         pluginKey: requirePluginKey(ctx),
         key: ctx.flags.get('key')
@@ -46,7 +46,7 @@ export const PLUGIN_SETTINGS_HANDLERS: Record<string, CommandHandler> = {
     }
     const result = await callPlugins<{ pluginKey: string; key: string; value: PluginJsonValue }>(
       ctx,
-      'plugins.setSetting',
+      'plugins.setDeclaredSetting',
       { pluginKey, key, value }
     )
     printPluginResult(
