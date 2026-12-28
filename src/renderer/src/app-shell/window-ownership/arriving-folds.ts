@@ -40,7 +40,7 @@ const botClaimsOf = ({ claims }: WindowClaims) =>
   claims.flatMap((claim) => (claim.kind === 'bot' ? [claim] : []))
 
 /** What this window holds under each heading, however grouped. */
-function heldByHeading(): Map<string, string[]> {
+function heldByHeading() {
   const held = new Map<string, string[]>()
   const add = (key: string, workspace: string): void => {
     held.set(key, held.get(key) ?? [])
@@ -91,7 +91,7 @@ function heldByHeading(): Map<string, string[]> {
       add(botFolderFoldKey(folder.id), home)
     }
   }
-  return held
+  return { held, folders }
 }
 
 /** What moves here arrives folded as it was where it left; a heading this window already has keeps its state. */
@@ -110,9 +110,10 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
     return
   }
 
+  const { held, folders } = heldByHeading()
   const arrived = new Map(
-    [...heldByHeading()].filter(
-      ([key, held]) => !isWholeListGroupKey(key) && held.every((ws) => leftFrom.has(ws))
+    [...held].filter(
+      ([key, homes]) => !isWholeListGroupKey(key) && homes.every((ws) => leftFrom.has(ws))
     )
   )
   for (const workspace of leftFrom.keys()) {
@@ -124,6 +125,18 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
       collapsedGroups.filter((key) => arrived.get(key)?.some((ws) => leftFrom.get(ws) === window))
     )
   )
+  // Main's shared layout can already include an avatar reveal missing from the native snapshot.
+  for (const folder of folders) {
+    const key = botFolderFoldKey(folder.id)
+    if (!arrived.get(key)?.every((ws) => leftFrom.get(ws) === MAIN_WINDOW_KEY)) {
+      continue
+    }
+    if (folder.folded) {
+      folded.add(key)
+    } else {
+      folded.delete(key)
+    }
+  }
   const chatFoldsOf = (
     folds: WindowFolds['botChatFolds'],
     isLeft: (from: string | undefined) => boolean

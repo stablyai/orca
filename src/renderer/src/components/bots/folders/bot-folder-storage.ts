@@ -128,6 +128,10 @@ export async function saveFolders(
     } else {
       localStorage.removeItem(key)
     }
+    // An immediate move can seed a new window before the sidebar's mirror effect runs.
+    if (!isWebClientLocation() && !isSecondaryAppWindow()) {
+      void mirrorFolders(next)
+    }
     notifyBotFolders(raw)
     return true
   }

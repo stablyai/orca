@@ -74,10 +74,14 @@ export function BotTreeFolderHeading({
           </span>
         )}
       </button>
-      <div className={cn('contents', hideInDragPreview)}>
-        {needsYou}
-        {folder.folded && <BotTreeFolderFaces folderId={folder.id} members={asking} tree={tree} />}
-      </div>
+      {needsYou && (
+        <div className="contents in-data-[worktree-sidebar-drag-preview]:hidden">{needsYou}</div>
+      )}
+      {folder.folded && (
+        <div className={cn('contents', hideInDragPreview)}>
+          <BotTreeFolderFaces folderId={folder.id} members={asking} tree={tree} />
+        </div>
+      )}
       <div className="shrink-0 can-hover:w-0 can-hover:overflow-hidden can-hover:group-hover/bot-tree-folder:w-auto can-hover:focus-within:w-auto can-hover:has-[[data-state=open]]:w-auto">
         {menu}
       </div>

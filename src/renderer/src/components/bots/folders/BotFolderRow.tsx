@@ -40,9 +40,12 @@ import { BotFolderNeedsYou } from '../needs-you/BotFolderNeedsYou'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from '../sidebar/rows/BotRowText'
 import { BOT_SIDEBAR_ROW_CLASS_NAME } from '../sidebar/rows/BotSidebarRow'
 import type { BotSidebarSelectionEntry as Entry } from '../sidebar/ordering/use-bot-sidebar-selection'
-import { BotSidebarTreeContext, useBotTreeFolderHeaderPress } from '../use-bot-sidebar-tree'
-import { BotTreeFolderHeading } from '../BotTreeFolderHeading'
-import { botFolderSizeLabel } from '../bot-folder-size-label'
+import {
+  BotSidebarTreeContext,
+  useBotTreeFolderHeaderPress
+} from '@/components/bots/use-bot-sidebar-tree'
+import { BotTreeFolderHeading } from '@/components/bots/BotTreeFolderHeading'
+import { botFolderSizeLabel } from '@/components/bots/bot-folder-size-label'
 
 function FolderActions({ row, context = false }: { row: FolderRow<Entry>; context?: boolean }) {
   const t = useTranslate()

@@ -1,16 +1,20 @@
 // @vitest-environment happy-dom
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, expect, it, vi } from 'vitest'
+import { applyOwnershipSnapshot } from '@/app-shell/window-ownership/arriving-folds'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { botFolderFoldKey } from '#shared/bots/folders/bot-folder-mirror'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import { moveToFolder, type FolderLayout } from './bot-sidebar-folders'
-import { readBotFolders, unfoldBotFolder } from './bot-folder-storage'
+import { readBotFolderEntryFolded, readBotFolders, unfoldBotFolder } from './bot-folder-storage'
 
 afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
-  useAppStore.setState({ collapsedGroups: new Set() })
+  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
+  useAppStore.setState({ collapsedGroups: new Set(), botChatFolds: {} })
 })
 
 const botKey = 'runtime:primary/reviewer'
@@ -33,6 +37,52 @@ const missingSource: FolderLayout = {
   folders: foldedFolders.folders.filter(({ id }) => id !== 'source')
 }
 const foldedGroups = [botFolderFoldKey('source'), botFolderFoldKey('destination')]
+
+it.each([
+  { alreadyHere: false, folded: false },
+  { alreadyHere: true, folded: true }
+])(
+  'carries an avatar reveal before the native mirror catches up (already here: $alreadyHere)',
+  ({ alreadyHere, folded }) => {
+    vi.stubGlobal('navigator', {
+      locks: { request: async (_: string, run: () => boolean) => run() }
+    })
+    localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(foldedFolders))
+    expect(unfoldBotFolder(botKey, () => true, { id: 'source', onFailure: vi.fn() })).toBe(true)
+    expect(readBotFolderEntryFolded(botKey, 'source')).toBe(false)
+
+    const windowKey = 'target'
+    const claims = (['runtime:primary', 'runtime:other'] as const).map((hostId) => ({
+      kind: 'bot' as const,
+      hostId,
+      botId: 'reviewer',
+      homeWorkspaceKey: 'folder:home'
+    }))
+    const owners = claims.map(({ hostId, homeWorkspaceKey }) => [
+      workspaceIdentityOf(hostId, homeWorkspaceKey),
+      windowKey
+    ])
+    vi.stubGlobal('api', {
+      ownership: { windowKey, windowKind: 'bot' },
+      ui: { set: async () => {} }
+    })
+    useAppStore.setState({ collapsedGroups: new Set(foldedGroups) })
+    setWindowOwnershipSnapshot(
+      {
+        claims: alreadyHere ? [{ windowKey, claims: claims.slice(1) }] : [],
+        ownerByWorkspace: alreadyHere ? Object.fromEntries(owners.slice(1)) : {}
+      },
+      { hydrated: true }
+    )
+    applyOwnershipSnapshot({
+      claims: [{ windowKey, claims }],
+      ownerByWorkspace: Object.fromEntries(owners),
+      foldsByWindow: { main: { collapsedGroups: foldedGroups, botChatFolds: {} } }
+    })
+    expect(readBotFolderEntryFolded(botKey, 'source')).toBe(folded)
+    expect(useAppStore.getState().collapsedGroups.has('bot-folder:destination')).toBe(true)
+  }
+)
 
 it.each([
   { windowKind: 'main', reason: 'a stale avatar', layout: moved, current: true },
@@ -59,9 +109,10 @@ it.each([
 )
 
 it.each([
-  ['moves the bot', moved],
-  ['deletes the source', missingSource]
-] as const)('preserves saved folds if another window %s before commit', async (_name, next) => {
+  ['another window moves the bot', moved, true],
+  ['another window deletes the source', missingSource, true],
+  ['the request expires', foldedFolders, false]
+] as const)('preserves saved folds if %s before commit', async (_name, next, stillCurrent) => {
   const onFailure = vi.fn()
   const waiting = Promise.withResolvers<() => boolean>()
   const finished = Promise.withResolvers<boolean>()
@@ -74,8 +125,10 @@ it.each([
     }
   })
   localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(foldedFolders))
-  expect(unfoldBotFolder(botKey, () => true, { id: 'source', onFailure })).toBe(true)
+  let current = true
+  expect(unfoldBotFolder(botKey, () => current, { id: 'source', onFailure })).toBe(true)
   const commit = await waiting.promise
+  current = stillCurrent
   const before = JSON.stringify(next)
   localStorage.setItem(BOT_FOLDER_KEY, before)
 
