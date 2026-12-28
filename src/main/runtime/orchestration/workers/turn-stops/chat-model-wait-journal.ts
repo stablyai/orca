@@ -17,7 +17,8 @@ export type ChatModelWaitJournal = {
       items: readonly AgentJournalRenderItem[] | null,
       removedIds?: readonly string[]
     ) => void,
-    onSeed: (state: 'ready' | 'ended') => void,
+    /** `incomplete`: the running tools could not be read, so none running is unproven. */
+    onSeed: (state: 'ready' | 'ended' | 'incomplete') => void,
     /** `any`: seeds running tools of every agent and scope, not only the root turn's own. */
     tools?: 'root' | 'any'
   ) => () => void
@@ -89,7 +90,7 @@ export const hostJournal: ChatModelWaitJournal = {
       } catch (error) {
         if (!signal.aborted) {
           warn(error)
-          onSeed('ready')
+          onSeed('incomplete')
         }
       } finally {
         if (seed === current) {
