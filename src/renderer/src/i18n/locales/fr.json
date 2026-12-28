@@ -157,7 +157,7 @@
       "certificateChallengeChanged": "La demande de certificat a changé. Rechargez la page et examinez le nouvel avertissement.",
       "certificateChallengeUnavailable": "Cette demande de certificat n'est plus disponible. Rechargez la page pour en demander une nouvelle.",
       "certificateProceedFailed": "Orca n'a pas pu approuver cette demande de certificat. Rechargez la page et réessayez.",
-      "sshRoutedHint": "Cette page parcourt l'hôte SSH de l'espace de travail : l'hôte peut être déconnecté ou incapable d'accéder à ce site.",
+      "sshRoutedHint": "Cette page passe par l'hôte SSH de l'espace de travail : l'hôte peut être déconnecté ou incapable d'accéder à ce site.",
       "recheckSshRoute": "Exécuter la vérification de la connexion",
       "notRunningTitle": "Rien ne tourne encore sur {{host}}",
       "notRunningDescription": "Démarrez le serveur de développement de cette adresse.",
@@ -211,20 +211,20 @@
       "connectionLostBody": "Réessayez lorsque le serveur sera de nouveau connecté.",
       "download": {
         "started": "Téléchargement de {{filename}}…",
-        "completed": "Téléchargé {{filename}}",
+        "completed": "{{filename}} téléchargé",
         "canceled": "Téléchargement annulé.",
         "failed": "Impossible de terminer le téléchargement."
       },
       "hostPaneOfflineTitle": "Cet appareil n'est plus connecté",
-      "hostPaneNamedTitle": "À l'affiche le {{device}}",
+      "hostPaneNamedTitle": "Affichage sur {{device}}",
       "hostPaneTitle": "Affichage sur un autre appareil",
-      "hostPaneOfflineDescription": "Cette page reste répertoriée afin que vous puissiez la fermer à partir d'ici. Il reviendra lorsque l'appareil se reconnectera.",
+      "hostPaneOfflineDescription": "Cette page reste répertoriée afin que vous puissiez la fermer à partir d'ici. Elle reviendra lorsque l'appareil se reconnectera.",
       "hostPaneDescription": "Cette page s'affiche sur l’ordinateur associé qui l'a ouverte.",
       "hostRowClose": "Fermer la page hébergée",
       "hostRowCloseFailed": "Impossible de fermer cette page. L'appareil qui l'héberge est peut-être occupé : réessayez.",
-      "hostRowOfflineNamed": "Hors ligne — a été hébergé le {{device}}",
+      "hostRowOfflineNamed": "Hors ligne — était hébergé sur {{device}}",
       "hostRowOffline": "Hors ligne : l'appareil qui l'héberge s'est arrêté",
-      "hostRowNamed": "Hébergé le {{device}}",
+      "hostRowNamed": "Hébergé sur {{device}}",
       "hostRow": "Hébergé sur un autre appareil",
       "teammatePaneTitle": "Ouvert sur l’ordinateur de {{name}}",
       "teammatePaneDescription": "Les onglets du navigateur de {{name}} s’affichent sur son propre ordinateur."
@@ -255,12 +255,12 @@
       "browseLocally": "Naviguer en local",
       "forwardingBlockedTitle": "Le serveur SSH bloque le trafic du navigateur",
       "sshUnavailableTitle": "Connexion SSH indisponible",
-      "forwardingBlockedDescription": "Ce serveur refuse le transfert TCP (souvent « AllowTcpForwarding no » dans sa configuration sshd), nécessaire à sa navigation. Demandez à son administrateur d'autoriser le transfert ou naviguez plutôt à partir de cet appareil.",
-      "sshUnavailableDescription": "Les pages de cet espace de travail parcourent son hôte SSH et cette connexion n'est pas disponible pour le moment. Reconnectez l'hôte, puis réessayez.",
+      "forwardingBlockedDescription": "Ce serveur refuse le transfert TCP (souvent « AllowTcpForwarding no » dans sa configuration sshd), nécessaire pour naviguer par son intermédiaire. Demandez à son administrateur d'autoriser le transfert ou naviguez plutôt à partir de cet appareil.",
+      "sshUnavailableDescription": "Les pages de cet espace de travail passent par son hôte SSH et cette connexion n'est pas disponible pour le moment. Reconnectez l'hôte, puis réessayez.",
       "showDetails": "Afficher les détails"
     },
     "sshEgress": {
-      "routedTooltip": "Parcourir {{value0}}",
+      "routedTooltip": "Navigation via {{value0}}",
       "localTooltip": "Navigation depuis cet appareil, et non depuis {{value0}}",
       "routedDetail": "Le trafic et le DNS transitent par {{value0}}.",
       "localDetail": "Les pages se chargent depuis cette machine et son réseau.",
@@ -271,7 +271,7 @@
       "settingsLink": "Paramètres de routage"
     },
     "remoteEgress": {
-      "clientHostedTooltip": "Parcourir {{value0}}",
+      "clientHostedTooltip": "Navigation via {{value0}}",
       "streamedTooltip": "Navigation sur {{value0}}",
       "clientHostedDetail": "La page s'affiche sur cet appareil. Le trafic réseau et le DNS passent par l'hôte distant.",
       "streamedDetail": "La page s'exécute sur l'hôte distant et est diffusée sur cet appareil.",
@@ -337,7 +337,7 @@
         "notAuthorized": "Non autorisé",
         "profileNotFound": "Profil de session introuvable.",
         "invalidBrowserProfile": "Nom de profil de navigateur invalide.",
-        "browserNotFound": "Aucun navigateur trouvé sur ce système.",
+        "browserNotFound": "Navigateur introuvable sur ce système.",
         "browserProfileDatabaseMissing": "Aucune base de données de cookies trouvée pour le profil « {{profile}} ».",
         "fileUnreadable": "Impossible de lire le fichier sélectionné.",
         "fileInvalidJson": "Le fichier ne contient pas de JSON valide.",
@@ -1152,7 +1152,7 @@
         "resetRequiredCommand": "Réinitialisez-le à partir de la ligne de commande : orca browser identity set --mode <mode> --reset",
         "optionClean": "Nettoyé",
         "optionCleanTooltip": "Supprime les jetons Orca et Electron pour correspondre aux sessions Chrome importées.",
-        "optionNative": "Indigène",
+        "optionNative": "Natif",
         "optionNativeTooltip": "Conserve l'identité intégrée d'Electron pour les sites qui rejettent l'identité nettoyée.",
         "restartRequired": "Redémarrage requis",
         "unavailable": "L'identité du navigateur n'est pas disponible."
@@ -13715,7 +13715,7 @@
             "c638ae989d": "terminal",
             "d3f1c48677": "Notifiez quand un terminal en arrière-plan émet un caractère de cloche (bell).",
             "193e1f107c": "tâche",
-            "dd9d3e5f0f": "idle",
+            "dd9d3e5f0f": "inactif",
             "5f7472d3fb": "terminé",
             "7fa07e9600": "agent",
             "10d83ef8dc": "Notifiez quand un agent de codage passe de l'état actif à l'état inactif.",
@@ -15464,7 +15464,7 @@
           "keywordPermission": "autorisation",
           "keywordHtml": "HTML",
           "keywordMarkdown": "Markdown",
-          "keywordUpload": "télécharger",
+          "keywordUpload": "téléverser",
           "09f41ce46c": "Afficher le bouton Artefacts",
           "7b2b114099": "Ouvrir Artefacts"
         },
@@ -23669,6 +23669,7 @@
         "queueAfterStop": "Mettez un message en file d'attente pour l'exécuter après l'arrêt",
         "sendAfterStop": "Envoyez un message pour l'exécuter après l'arrêt",
         "thinking": "Réflexion en cours",
+        "thinkingFor": "Réflexion depuis {{duration}}",
         "workingFor": "En cours depuis {{value0}}",
         "workedFor": "A travaillé pendant {{value0}}",
         "interruptedAfter": "Interrompu après {{value0}}",
@@ -26081,6 +26082,14 @@
     },
     "settings": {
       "TerminalInteraction": {
+        "animateSplits": "Animer les divisions de terminal",
+        "animateSplitsDescription": "Redimensionne les volets en douceur lorsque vous divisez ou fermez un terminal.",
+        "equalizeSplits": "Égaliser les divisions de terminal",
+        "equalizeSplitsDescription": "Répartit l’espace uniformément dans une ligne ou une colonne lorsque vous divisez ou fermez un volet.",
+        "balance": "équilibrer",
+        "equalizeSplitsFailed": "Impossible de désactiver l’égalisation des divisions de terminal.",
+        "equalizeSplitsNotice": "Les divisions de terminal partagent désormais l’espace équitablement.",
+        "turnOff": "Désactiver",
         "copyTrimsGutterDescription": "Supprimez uniquement les espaces initiaux communs à toutes les lignes sélectionnées.",
         "copyOnSelectDescription": "Copiez automatiquement le texte sélectionné dans les terminaux et les chats.",
         "scrollOnUserInputDescription": "Allez à la sortie la plus récente lorsque vous tapez ou collez.",
@@ -26180,7 +26189,7 @@
         "usageLimitContinueUpdateFailed": "Impossible de mettre à jour le paramètre sur {{host}}.",
         "idleStopTitle": "Arrêter les agents inactifs après",
         "idleStopCopy": "Libérez de la mémoire jusqu’à ce que votre prochain message relance l’agent. Choisissez Jamais pour les agents qui travaillent entre les tours.",
-        "idleStopSearchIdle": "idle",
+        "idleStopSearchIdle": "inactif",
         "idleStopSearchTimeout": "délai",
         "idleStopSearchKeepAlive": "maintenir actif",
         "idleStopNever": "Jamais",
@@ -26839,7 +26848,7 @@
       },
       "mobile": {
         "remote": {
-          "localDescription": "Le téléphone doit être sur le même réseau ou sur Tailscale que {{host}}.",
+          "localDescription": "Le téléphone doit être sur le même réseau que {{host}} ou connecté au même réseau Tailscale.",
           "offline": "{{host}} est hors ligne. Reconnectez-vous à {{host}} pour associer un téléphone.",
           "overview": "Votre téléphone se connecte directement à {{host}}.",
           "pathGroup": "Comment le téléphone joint {{host}}",
@@ -26870,10 +26879,10 @@
           "mobileSignedOutShort": "Déconnecté",
           "mobileExpiredShort": "Connexion expirée",
           "mobileUpdateFirstShort": "Mettez d’abord Orca à jour",
-          "mobileSingleSignedOut": "n’est pas connecté — nécessaire pour l’accès direct depuis le téléphone.",
+          "mobileSingleSignedOut": "n’est pas connecté à Orca — nécessaire pour l’accès direct depuis le téléphone.",
           "mobileSingleExpired": "connexion expirée — nécessaire pour l’accès direct depuis le téléphone.",
           "mobileSingleUpdateFirst": "nécessite une mise à jour d’Orca pour l’accès direct depuis le téléphone.",
-          "mobileSingleCantSave": "impossible d’enregistrer la connexion : {{reason}}"
+          "mobileSingleCantSave": "ne peut pas enregistrer la connexion : {{reason}}"
         }
       },
       "TerminalPredictiveEcho": {
@@ -30704,7 +30713,7 @@
     "notNow": "Pas maintenant",
     "global": {
       "title": "Exécuter sous Windows les nouveaux projets sur un lecteur Windows",
-      "why": "Les nouveaux projets que vous ajoutez sur un lecteur Windows (comme C:\\) s’exécutent dans WSL par défaut. Orca met fin à cette prise en charge : Utiliser Windows fait donc s’exécuter sous Windows les nouveaux projets sur un lecteur Windows, où les agents devront peut-être vous reconnecter.",
+      "why": "Les nouveaux projets que vous ajoutez sur un lecteur Windows (comme C:\\) s’exécutent dans WSL par défaut. Orca met fin à cette prise en charge : Utiliser Windows fait donc s’exécuter sous Windows les nouveaux projets sur un lecteur Windows, où vous devrez peut-être vous reconnecter à vos agents.",
       "useWindows": "Utiliser Windows",
       "dontAskAgain": "Ne plus demander",
       "movedWorkspace": "Les agents de l’espace de travail de {{name}} dans {{from}} démarreront avec la configuration de {{to}} ; ses terminaux continueront de démarrer dans {{from}}.",
@@ -30713,7 +30722,7 @@
     },
     "project": {
       "title": "Exécuter {{name}} sous Windows",
-      "why": "{{name}} se trouve sur un lecteur Windows mais s’exécute dans {{distro}}. Orca arrête cette prise en charge ; exécutez-le plutôt sous Windows (recommandé). Les agents devront peut-être se reconnecter sous Windows.",
+      "why": "{{name}} se trouve sur un lecteur Windows mais s’exécute dans {{distro}}. Orca arrête cette prise en charge ; exécutez-le plutôt sous Windows (recommandé). Vous devrez peut-être vous reconnecter à vos agents sous Windows.",
       "whyMixed": "Orca exécute déjà Git pour {{name}} sous Windows, mais démarre ses agents et ses terminaux dans {{distro}}. Orca met fin à cette prise en charge mixte. Exécutez-les aussi sous Windows (recommandé), ou clonez le projet dans {{distro}} pour les y garder. Vous devrez peut-être vous reconnecter à vos agents sous Windows.",
       "ownTerminal": "Vous pouvez toujours ouvrir vous-même un terminal {{distro}}.",
       "cloneOffer": "Pour continuer à travailler dans {{distro}}, clonez plutôt le dépôt dedans. Les modifications non validées ne sont pas copiées.",
@@ -31377,7 +31386,7 @@
       "sharedAutomationBlocked": "Il partage une automatisation avec un autre projet, et Orca ne peut pas encore déplacer certaines de leurs données enregistrées : les deux restent donc sur cet ordinateur.",
       "savedStateClash": "Ses données enregistrées entrent en conflit avec un autre projet de ce déplacement : il reste donc sur cet ordinateur.",
       "outsideWorkspaceTabsMore": "Il a des onglets ouverts dans des dossiers que cette distro ne peut pas atteindre ({{paths}} et {{more}} de plus). Montez leurs lecteurs dans WSL, ou fermez les terminaux, fichiers et onglets de navigateur de ces espaces de travail, puis cliquez sur Revérifier. Les chats peuvent rester ouverts.",
-      "outsideWorkspaceTabs": "Il a des onglets ouverts dans un dossier que cette distro ne peut pas atteindre ({{paths}}). Montez son lecteur dans WSL, ou fermez-y les terminaux, fichiers et onglets de navigateur, puis cliquez sur Revérifier. Les chats peuvent rester ouverts.",
+      "outsideWorkspaceTabs": "Il a des onglets ouverts à des emplacements que cette distro ne peut pas atteindre ({{paths}}). Pour chaque dossier, montez son lecteur dans WSL, ou fermez-y les terminaux, fichiers et onglets de navigateur. Cliquez ensuite sur Revérifier. Les chats peuvent rester ouverts.",
       "folderNotInDistro": "Son dossier n’existe pas dans cette distro : il reste donc sur cet ordinateur."
     },
     "reloadToast": {
@@ -31457,7 +31466,7 @@
       "autoMovedNoticeSkippedNamed_one": "{{count}} projet est resté sur cet ordinateur car son dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
       "autoMovedNoticeSkippedNamed_many": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} et {{others}} autres"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} et {{others}} de plus"
     },
     "bridgePrompt": {
       "label": "Déplacer les projets vers l'hôte {{distro}}",

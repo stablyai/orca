@@ -31,8 +31,8 @@ function makeHostRuntime(
     getRuntimeId: () => runtimeEpoch,
     getTerminalPaneKey: () => null,
     getTerminalProcessIncarnation: () => null,
-    inspectTerminalProcessIncarnationLiveness: async () => liveness,
     parts: {
+      ptyHost: { inspectTerminalProcessIncarnationLiveness: async () => liveness },
       queries: {
         showTerminal: async () => {
           throw new Error('terminal_not_found')
