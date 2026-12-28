@@ -5,13 +5,13 @@ export async function prepareBackendDaemon(
   loginEnvironment: Promise<unknown>,
   timed: ReturnType<typeof createOrcadStartupTiming>['time'],
   registerCleanup: (cleanup: BackendServiceCleanup) => void,
-  runtimeReady?: Promise<void>
+  beforeDaemonSpawn?: () => Promise<void>
 ) {
   const { startOrcadDaemon, stopOrcadDaemon } =
     await import('../orcad/daemon/orcad-daemon-supervision')
   // Adoption overlaps profile loading. Only a new daemon needs the desktop runtime choice.
   const daemonStartup = loginEnvironment.then(() =>
-    timed('daemon', () => startOrcadDaemon(process.platform, runtimeReady))
+    timed('daemon', () => startOrcadDaemon(process.platform, beforeDaemonSpawn))
   )
   // Observed now: an early abort may never reach the await below.
   void daemonStartup.catch(() => {})

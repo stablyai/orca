@@ -94,7 +94,7 @@ export type DaemonSpawnerOptions = {
 }
 
 export type DaemonLaunchPolicy = {
-  runtimeReady?: Promise<void>
+  beforeDaemonSpawn?: () => Promise<void>
   isRestartInFlight?: () => boolean
   macosLoginSessionWatch?: boolean
   startupTimeoutMs?: number

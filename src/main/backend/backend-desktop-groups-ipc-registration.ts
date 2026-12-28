@@ -1,3 +1,12 @@
+import { lstat, readdir } from 'node:fs/promises'
+import { basename, dirname } from 'node:path'
+import { isFileMissing } from '#shared/errors/errno-code'
+import {
+  bunAotRuntimeBundledPath,
+  bunAotRuntimeInstallPath
+} from '../bun-runtime/bun-aot-runtime-download'
+import { daemonJitInstallPath } from '../bun-runtime/daemon-jit-download'
+import { findReadyDaemonJitRuntime } from '../bun-runtime/daemon-jit-store'
 import { observeInstalledBunAotRuntime } from '#shared/runtime/desktop-bun-aot-runtime'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import {
@@ -55,7 +64,58 @@ export function registerBackendDesktopGroups({
   }
 }
 
-export async function prepareBackendBunRuntime(
+// Presence alone gates launch. The normal boot checks decide whether the file can run.
+async function hasDaemonRuntimeCandidate(): Promise<boolean> {
+  const app = getAppEnvironment()
+  const userData = app.getPath('userData')
+  const version = app.getVersion()
+  const installed = bunAotRuntimeInstallPath(userData, version)
+  const staged = daemonJitInstallPath(userData, version)
+  const present = await readdir(dirname(installed)).then(
+    (names) => names.includes(basename(installed)) || names.includes(basename(staged)),
+    (error: unknown) => !isFileMissing(error)
+  )
+  if (present) {
+    return true
+  }
+  if (!app.isPackaged()) {
+    return false
+  }
+  const bundled = bunAotRuntimeBundledPath(process.resourcesPath)
+  if (
+    bundled &&
+    (await lstat(bundled).then(
+      () => true,
+      (error: unknown) => !isFileMissing(error)
+    ))
+  ) {
+    return true
+  }
+  // macOS publishes the signed daemon as an app bundle outside the downloads folder.
+  return (
+    process.platform === 'darwin' && Boolean(await findReadyDaemonJitRuntime(userData, version))
+  )
+}
+
+export function createBackendBunRuntime(publish: (path: string | null, held: boolean) => void) {
+  const ready = Promise.withResolvers<void>()
+  void ready.promise.catch(() => {})
+  let gate: Promise<void> | undefined
+  return {
+    beforeDaemonSpawn() {
+      gate ??= hasDaemonRuntimeCandidate().then((present) => (present ? ready.promise : undefined))
+      return gate
+    },
+    async prepare(store: Store) {
+      ready.resolve(prepareBackendBunRuntime(store, publish))
+      await ready.promise
+      gate = ready.promise
+    },
+    cancel: () => ready.reject(new Error('Backend startup stopped'))
+  }
+}
+
+async function prepareBackendBunRuntime(
   store: Store,
   publish: (path: string | null, held: boolean) => void
 ): Promise<void> {

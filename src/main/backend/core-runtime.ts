@@ -58,7 +58,11 @@ export type BackendCoreHost = {
   ): void
   desktopPairing?: typeof desktopPairing
   startDesktopSsh?(runtime: OrcaRuntimeService, store: Store): Promise<void>
-  prepareHelperRuntime?(store: Store): Promise<void>
+  helperRuntime?: {
+    beforeDaemonSpawn(): Promise<void>
+    prepare(store: Store): Promise<void>
+    cancel(): void
+  }
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
   prepareFirstRunEducation?(

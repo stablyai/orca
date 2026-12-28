@@ -60,16 +60,16 @@ export async function activateBackendRuntime(
   const { time: timed, report } = createOrcadStartupTimingForHost(host.onProgress)
   // Overlap login-shell probing with imports and store startup.
   const loginEnvironment = timed('login-env', adoptWslHostLoginEnvironmentLogged)
-  const helperRuntime = host.prepareHelperRuntime ? Promise.withResolvers<void>() : null
-  void helperRuntime?.promise.catch(() => {})
   const { ready: daemonStartup } = await prepareBackendDaemon(
     loginEnvironment,
     timed,
     registerCleanup,
-    helperRuntime?.promise
+    host.helperRuntime?.beforeDaemonSpawn
   )
   // A failed profile open must release a pending cold launch before daemon cleanup waits for it.
-  registerCleanup(() => helperRuntime?.reject(new Error('Backend startup stopped')))
+  if (host.helperRuntime) {
+    registerCleanup(host.helperRuntime.cancel)
+  }
   const { attachSharedRuntimeHostPorts, bindSharedRuntimeAgentHooks, createSharedOrcaRuntime } =
     await import('./shared-runtime-construction')
   const { createOrcadRuntimeRpcServer } = await import('../orcad/host-runtime/orcad-runtime-rpc')
@@ -158,9 +158,7 @@ export async function activateBackendRuntime(
   profileShutdown.store = profileStore
   setGiteaApiBaseUrlResolver(() => profileStore.getSettings().giteaApiBaseUrl)
   await host.prepareFirstRunEducation?.(profileStore, profileStateAuthority)
-  if (helperRuntime && host.prepareHelperRuntime) {
-    helperRuntime.resolve(host.prepareHelperRuntime(profileStore))
-  }
+  await host.helperRuntime?.prepare(profileStore)
   installOrcadDaemonProviderRelayRoute(daemonStartup, profileStore)
   const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
   const usageClients = installOrcadUsageService(
@@ -215,7 +213,7 @@ export async function activateBackendRuntime(
   const chatJournal = await startOrcadAgentSessionRecordStoreOpen(profileStore)
 
   // Install the daemon provider before PTY handlers can route their first call.
-  await Promise.all([daemonStartup, helperRuntime?.promise])
+  await daemonStartup
 
   // Runtime constructor callbacks use this index only after it is installed.
   let sessionSearch: { apply(settings: AiVaultSearchSettings): void; dispose(): void } | null = null
