@@ -47,7 +47,8 @@ function inside(node: Nodes, source: string, inLink: boolean): string {
 function write(node: Nodes, source: string, inLink: boolean): string {
   const raw = source.slice(startOf(node), endOf(node))
   if (node.type === 'html') {
-    return raw.replace(/<br\s*\/?>/gi, '\n').replace(FORMATTING_TAG, '')
+    const text = raw.replace(/<br\s*\/?>/gi, '\n').replace(FORMATTING_TAG, '')
+    return inLink ? text : withoutPings(text)
   }
   if (node.type === 'image') {
     const label = node.alt || node.url

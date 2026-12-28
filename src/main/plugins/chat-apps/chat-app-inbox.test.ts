@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -15,6 +15,7 @@ import {
 import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../../native-chat/agent-session-journal/journal-domain-submission-admission'
 import Database from '../../sqlite/sync-database'
+import type { AgentSessionAwaitedQuestion } from '#shared/agent-session/agent-session-wire'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
@@ -36,7 +37,12 @@ const BEN = { id: 'ben', name: 'Ben' }
 const OWNER = { id: 'noor', name: 'Noor' }
 
 type Folder = ReturnType<NonNullable<ExternalConversationLinkStore['getFolderWorkspaces']>>[number]
-type Sent = { session: string; text: string; delivery: { account: string; deliveryId: string } }
+type Sent = {
+  session: string
+  text: string
+  body: AgentJournalMessageItem
+  delivery: { account: string; deliveryId: string }
+}
 
 const world = chatAppTestWorld()
 
@@ -50,6 +56,8 @@ let taken: Sent[]
 let owed: JournalConnectorReplyRow[]
 /** Runs when a chat is handed a message; `save` writes it into the chat. */
 let onSend: (save: () => void) => Promise<void> | void
+/** What the assistant asks while it works on, by its chat. */
+let asking: Record<string, AgentSessionAwaitedQuestion>
 
 const member = ({ id, name }: typeof MAYA) =>
   ({ id, name, source: 'plugin', workspaceId: ACCOUNT }) as const
@@ -64,6 +72,7 @@ beforeEach(() => {
   taken = []
   owed = []
   onSend = (save) => save()
+  asking = {}
 })
 afterEach(() => {
   chats.close()
@@ -124,7 +133,7 @@ function answerAll() {
 }
 
 /** `claimedBy`: who sends the pair code after the first connect. */
-async function startOrca(claimedBy: typeof OWNER | null = OWNER) {
+async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true) {
   await world.setTestSecrets()
   const tries = world.plugin.tries.length
   const { bindChatAppPlugins } = await import('./chat-app-plugin-slot')
@@ -153,13 +162,19 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER) {
         taken.push({
           session: envelope.sessionId,
           text: JSON.stringify(body.blocks),
+          body,
           delivery: body.connectorDelivery!
         })
       })
       return { ok: true, value: { ...envelope, submission: { dispatchState: 'accepted' } } }
     },
     subscribeTurnCompletions: () => () => {},
-    publishedWork: () => null,
+    publishedWork: (sessionId: string) => {
+      const asksIn = asking[sessionId] && taken.find(({ session }) => session === sessionId)
+      const asyncQuestionOpener = { itemId: 'opener', body: asksIn?.body }
+      return asksIn ? { actionablePrompts: [], asyncQuestionOpener } : null
+    },
+    readStatusSummary: (sessionId: string) => ({ awaitsQuestion: asking[sessionId] }),
     currentWork: async () => null,
     conversation: async () => ({ journal: { queuedMessages: { returned: async () => [] } } })
   } as unknown as ConversationChat
@@ -220,7 +235,15 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER) {
   if (started.status !== 'ready') {
     throw new Error(started.status)
   }
+  world.quitOrca = async () => {
+    host.stop()
+    seam.dispose('connectors_disabled')
+  }
+  const state = chatAppStatePath(world.folder)
   const saved = started.host.list().length > 0
+  if (!connects) {
+    return { host, keeper: started.host, state }
+  }
   if (!saved) {
     const input = { ...APP, botId: 'bot-1', login: { token: 'first' } }
     const claim = await started.host.connectListed(input)
@@ -232,11 +255,6 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER) {
   }
   await world.passed(0)
   await expect.poll(() => world.plugin.tries.length).toBeGreaterThan(tries)
-  world.quitOrca = async () => {
-    host.stop()
-    seam.dispose('connectors_disabled')
-  }
-  const state = chatAppStatePath(world.folder)
   return { host, keeper: started.host, state }
 }
 
@@ -483,6 +501,22 @@ it('goes on with a reply to its answer, and in the thread the app opened for it'
   expect(world.plugin.posts[1]).toMatchObject({ thread: 't1', replyTo: 'q3' })
 })
 
+it('answers in the thread that somebody opens under its answer', async () => {
+  const { host } = await startOrca()
+  // Some apps give each post the thread that a reply would open.
+  world.plugin.onPost = () => ({ kind: 'done', id: 'a1', thread: 'a1' })
+  await write({ id: 'q1' })
+  owed = [answerTo('q1', 'A lost index.')]
+  host.repliesFilled()
+  await expect.poll(() => owed).toEqual([])
+  await write({ id: 'q2', thread: 'a1', addressed: 'nobody' })
+  expect(new Set(taken.map(({ session }) => session)).size).toBe(1)
+  owed = [answerTo('q1', 'Fixed now.')]
+  host.repliesFilled()
+  await expect.poll(() => owed).toEqual([])
+  expect(world.plugin.posts[1]).toMatchObject({ thread: 'a1' })
+})
+
 it('sends nothing on the first connection once the app has shut the assistant out', async () => {
   const { host } = await startOrca()
   await dm({ id: 'q1' })
@@ -521,7 +555,12 @@ const IN_DIRECT = { chat: { id: 'dm', kind: 'direct' as const } }
 const WHICH = { kind: 'unsupported', promptId: 'p1', text: 'Which one?', byReply: true }
 
 /** Shows `prompt` in the chat, and gives `message` to it as what somebody writes then. */
-async function answerIn(place: string, prompt: object, message: Partial<ChatIncoming>) {
+async function answerIn(
+  place: string,
+  prompt: object,
+  message: Partial<ChatIncoming>,
+  shownBefore?: object
+) {
   const { ChatAppQuestions } = await import('./chat-app-questions')
   const key = { source: 'plugin' as const, externalId: `${ACCOUNT}:${place}` }
   const answer = vi.fn(async () => ({ outcome: 'accepted' }))
@@ -543,8 +582,15 @@ async function answerIn(place: string, prompt: object, message: Partial<ChatInco
   const say = vi
     .fn(async () => ({ kind: 'done', id: 'post-1', sentAt: ASKED_AT }))
     .mockResolvedValueOnce({ kind: 'later', id: '', sentAt: 0 })
+  const nothing = () => undefined
+  const state = {
+    ready: async () => undefined,
+    question: () => shownBefore,
+    asked: nothing,
+    settled: nothing
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
-  const deps = { seam: () => seam, host: () => ({}), outbox: { say } } as never
+  const deps = { seam: () => seam, host: () => ({}), outbox: { say }, state } as never
   const questions = new ChatAppQuestions(deps)
   questions.watch()
   await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(1))
@@ -552,7 +598,7 @@ async function answerIn(place: string, prompt: object, message: Partial<ChatInco
   questions.watch(true)
   await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(2))
   await new Promise((resolve) => setImmediate(resolve))
-  const written = { id: 'q2', sender: MAYA, text: 'the blue one', addressed: 'me' as const }
+  const written = { id: 'q2', sender: MAYA, text: 'the blue one', addressed: 'nobody' as const }
   const room = { id: 'room:1', kind: 'group' as const }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real seam and asker are not reached.
   const unread = [seam, key, 'room/q2', {}] as unknown as [never, typeof key, string, never]
@@ -562,11 +608,13 @@ async function answerIn(place: string, prompt: object, message: Partial<ChatInco
 
 it.each([
   ['a reply to the question', { replyTo: { id: 'post-1' } }, true],
-  ['other words in the group', {}, false],
-  ['a reply to something else', { replyTo: { id: 'post-0' } }, false],
+  ['words to the assistant in a group', { addressed: 'me' as const, sentAt: ASKED_AT + 1 }, true],
+  ['words to nobody in a group', { sentAt: ASKED_AT + 1 }, false],
+  ['words to somebody else', { addressed: 'others' as const, sentAt: ASKED_AT + 1 }, false],
+  ['a reply to something else', { replyTo: { id: 'post-0' }, addressed: 'me' as const }, false],
   ['later words in a direct chat', { ...IN_DIRECT, sentAt: ASKED_AT + 1 }, true],
   ['words written with the question', { ...IN_DIRECT, sentAt: ASKED_AT }, false],
-  ['words that nobody knows the time of', IN_DIRECT, false]
+  ['words that nobody knows the time of', IN_DIRECT, true]
 ])('takes %s as the answer: %s', async (_what, message, answers) => {
   const place = 'chat' in message ? 'dm:direct' : 'room%3A1:reply/q1'
   const { isDone, answers: given } = await answerIn(place, WHICH, message)
@@ -599,7 +647,8 @@ it.each([
   // In a group nobody sees what Orca itself asks.
   const isDirect = 'raisedBy' in prompt
   const place = isDirect ? 'dm:direct' : 'room%3A1:thread/t1'
-  const message = { ...(isDirect ? IN_DIRECT : { thread: 't1' }), text, sentAt: ASKED_AT + 1 }
+  const inThread = { thread: 't1', addressed: 'me' as const }
+  const message = { ...(isDirect ? IN_DIRECT : inThread), text, sentAt: ASKED_AT + 1 }
   const { isDone, answers, said } = await answerIn(place, prompt, message)
   expect(isDone).toBe(choice !== undefined)
   expect(answers.map((call: unknown[]) => call[3])).toEqual(choice ? [{ optionId: choice }] : [])
@@ -613,16 +662,104 @@ it('tells the plugin after a restart which message of each chat it took last', a
   expect(world.plugin.last.input.seen).toBeUndefined()
   const sentAt = Date.now()
   await write({ id: 'q2', sentAt })
-  // The app repeats an older one, which must not bring back everything after it.
+  // A late one, and one that the app brings again without its time, bring nothing after them back.
   await write({ id: 'q1', sentAt: sentAt - 1 })
+  await write({ id: 'q1' })
   await dm({ id: 'hello', sender: BEN })
   await world.quitOrca()
   await startOrca()
   expect(world.plugin.last.input.seen).toEqual({
-    since: expect.any(Number),
+    since: sentAt,
     chats: { dm: expect.anything(), 'room:1': { message: 'q2', sentAt } }
   })
   expect(world.plugin.last.input.seen!.chats.dm!.message).toBe('hello')
+})
+
+// Else nobody could talk to the assistant any more.
+it('takes other words as a message when it only remembers the question', async () => {
+  const shownBefore = { promptId: 'p0', post: 'post-0', choices: options, isAside: false }
+  const message = { ...IN_DIRECT, text: 'thanks' }
+  const { isDone, said } = await answerIn('dm:direct', APPROVAL, message, shownBefore)
+  expect(isDone).toBe(false)
+  expect(said).toHaveLength(2)
+})
+
+const DRINKS = {
+  itemId: 'drinks',
+  text: 'Tea or coffee?',
+  singlePick: true as const,
+  options: [{ label: 'Tea' }, { label: 'Coffee' }]
+}
+
+/** The assistant asks in the room and works on. */
+async function askDrinks() {
+  await startOrca()
+  world.plugin.onPost = () => ({ kind: 'done', id: 'card', sentAt: Date.now() - 1 })
+  await write({ thread: 't1' })
+  const { session } = taken[0]!
+  asking[session] = DRINKS
+  // Orca looks for open questions when it connects.
+  world.plugin.startAgain()
+  world.plugin.last.input.listener.ended('the plugin stopped')
+  await expect
+    .poll(async () => {
+      await world.passed(1_000)
+      return world.plugin.posts
+    })
+    .toMatchObject([{ text: expect.stringContaining('2. Coffee') }])
+  return session
+}
+
+it('brings a choice to the assistant that works on meanwhile', async () => {
+  const session = await askDrinks()
+  await write({ id: 'pick', thread: 't1', text: '2', sentAt: Date.now() })
+  expect(taken).toMatchObject([{ session }, { session, text: expect.stringContaining('Coffee') }])
+  await write({ id: 'pick', thread: 't1', text: '2', sentAt: Date.now() })
+  expect(taken).toHaveLength(2)
+  expect(world.plugin.posts).toHaveLength(1)
+})
+
+it.each([true, false])('knows its question after a restart; still open: %s', async (isOpen) => {
+  const session = await askDrinks()
+  await world.quitOrca()
+  asking = isOpen ? asking : {}
+  await startOrca()
+  await write({ id: 'pick', thread: 't1', text: '2', sentAt: Date.now() })
+  if (isOpen) {
+    expect(taken[1]).toMatchObject({ session, text: expect.stringContaining('Coffee') })
+    expect(world.plugin.posts).toHaveLength(1)
+  } else {
+    // A lone "2" would be an order.
+    expect(taken).toHaveLength(1)
+    expect(world.plugin.posts[1]).toMatchObject({ text: expect.stringContaining('is closed') })
+  }
+})
+
+it('keeps nothing of an account whose login is lost once it is removed', async () => {
+  await startOrca()
+  await write()
+  await world.quitOrca()
+  const { chatAppAccountsPath } = await import('./chat-app-account-store')
+  rmSync(chatAppAccountsPath(world.folder))
+  const { state, keeper } = await startOrca(null, false)
+  expect(readFileSync(state, 'utf8')).toContain('Maya')
+  await keeper.disconnectListed('bot-1', ACCOUNT)
+  expect(JSON.parse(readFileSync(state, 'utf8')).accounts).toEqual({})
+})
+
+it('gives the start of a thread also with a reply to a later post of it', async () => {
+  await startOrca()
+  const threadStart = { id: 't1', sender: BEN, text: 'The printer is broken' }
+  const replyTo = { id: 'p2', text: 'It smells' }
+  await write({ id: 't1', sender: BEN, thread: 't1', text: threadStart.text, addressed: 'nobody' })
+  await write({ thread: 't1', threadStart, replyTo })
+  await write({ thread: 't1', threadStart, replyTo })
+  expect(taken[0]!.text.split('The printer is broken')).toHaveLength(2)
+  expect(taken[0]!.text).toContain('It smells')
+  expect(taken[1]!.text).not.toContain('The printer is broken')
+  // One that Orca did not hear itself.
+  await write({ thread: 't2', threadStart: { ...threadStart, id: 't2' }, replyTo })
+  expect(taken[2]!.text).toContain('The printer is broken')
 })
 
 it('gives the assistant the start of a thread only once', async () => {

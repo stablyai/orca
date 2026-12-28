@@ -34,6 +34,17 @@ const planSchema = lazyZodSchema(() =>
 /** What is left to send of an answer, first post first. `tried`: it was on its way, and nobody knows
  *  whether it arrived. */
 export type ChatAppPlan = z.infer<typeof planSchema>
+const questionSchema = lazyZodSchema(() =>
+  z.object({
+    promptId: z.string(),
+    post: z.string().optional(),
+    sentAt: z.number().optional(),
+    choices: z.array(z.object({ id: z.string(), label: z.string() })).optional(),
+    isAside: z.boolean()
+  })
+)
+/** An open question of the assistant, as it was posted. */
+export type ChatAppShownQuestion = z.infer<typeof questionSchema>
 const accountSchema = lazyZodSchema(() =>
   z.object({
     seen: z.array(z.tuple([z.string(), z.number()])),
@@ -42,6 +53,7 @@ const accountSchema = lazyZodSchema(() =>
     groups: z.array(z.string()),
     threads: z.array(z.tuple([z.string(), z.string()])).default([]),
     plans: z.array(z.tuple([z.string(), planSchema])).default([]),
+    questions: z.array(z.tuple([z.string(), questionSchema])).default([]),
     since: z.number().optional(),
     last: z
       .array(
@@ -66,7 +78,9 @@ class AccountState {
   /** Threads that the app opened for a post of ours, and the conversation that went on there. */
   readonly threads: Map<string, string>
   readonly plans: Map<string, ChatAppPlan>
-  /** When it was connected for the first time. */
+  /** The last question of each conversation. */
+  readonly questions: Map<string, ChatAppShownQuestion>
+  /** When the first message that Orca took was written, by the clock of the app. */
   since: number | undefined
   /** The newest message that Orca took in each chat. */
   readonly last: Map<string, ChatSeen['chats'][string]>
@@ -78,6 +92,7 @@ class AccountState {
     this.groups = new Set(saved?.groups)
     this.threads = new Map(saved?.threads)
     this.plans = new Map(saved?.plans)
+    this.questions = new Map(saved?.questions)
     this.since = saved?.since
     this.last = new Map(saved?.last)
   }
@@ -90,6 +105,7 @@ class AccountState {
       groups: [...this.groups],
       threads: [...this.threads],
       plans: [...this.plans],
+      questions: [...this.questions],
       since: this.since,
       last: [...this.last]
     }
@@ -169,7 +185,9 @@ export class ChatAppStateStore {
   wasTaken(account: string, chat: string, message: string): boolean {
     const state = this.accounts.get(account)
     const key = messageKey(chat, message)
-    return Boolean(state?.seen.has(key) || state?.chained.has(key))
+    return Boolean(
+      state?.seen.has(key) || state?.chained.has(key) || state?.last.get(chat)?.message === message
+    )
   }
 
   chainOf(account: string, chat: string, message: string): string | undefined {
@@ -193,25 +211,35 @@ export class ChatAppStateStore {
     this.file.changed()
   }
 
-  connected(account: string, now: number): void {
-    const state = this.of(account)
-    if (state.since === undefined) {
-      state.since = now
-      this.file.changed()
-    }
-  }
-
-  /** Undefined until it was connected once: what was written before is nobody's question. */
+  /** Undefined until the first message: what was written before is nobody's question. */
   seen(account: string): ChatSeen | undefined {
     const { since, last } = this.accounts.get(account) ?? {}
-    return since === undefined ? undefined : { since, chats: Object.fromEntries(last ?? []) }
+    return last?.size ? { since, chats: Object.fromEntries(last) } : undefined
   }
 
-  /** Never goes back when the app repeats an older one. */
+  /** For a new message. Never goes back when the app brings an older one late. */
   passed(account: string, { id: message, chat, sentAt }: ChatIncoming): void {
-    const { last } = this.of(account)
-    if ((sentAt ?? Infinity) >= (last.get(chat.id)?.sentAt ?? 0)) {
-      keep(last, chat.id, { message, sentAt }, MAX_LAST)
+    const state = this.of(account)
+    state.since ??= sentAt
+    if ((sentAt ?? Infinity) >= (state.last.get(chat.id)?.sentAt ?? 0)) {
+      keep(state.last, chat.id, { message, sentAt }, MAX_LAST)
+    }
+    this.file.changed()
+  }
+
+  question(account: string, conversation: string): ChatAppShownQuestion | undefined {
+    return this.accounts.get(account)?.questions.get(conversation)
+  }
+
+  asked(account: string, conversation: string, question: ChatAppShownQuestion): void {
+    keep(this.of(account).questions, conversation, question, MAX_PLANS)
+    this.file.changed()
+  }
+
+  /** Unless another one was asked meanwhile. */
+  settled(account: string, conversation: string, promptId: string): void {
+    if (this.question(account, conversation)?.promptId === promptId) {
+      this.of(account).questions.delete(conversation)
       this.file.changed()
     }
   }

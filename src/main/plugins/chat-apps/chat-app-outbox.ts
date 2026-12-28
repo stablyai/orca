@@ -378,8 +378,9 @@ export class ChatAppOutbox {
         if (result.id) {
           state.take(account.id, chat, result.id, externalId, now())
         }
-        if (result.thread && result.thread !== thread) {
-          state.threadOpened(account.id, chat, result.thread, externalId)
+        const around = threadAround(result)
+        if (around && around !== thread) {
+          state.threadOpened(account.id, chat, around, externalId)
         }
       }
       return result

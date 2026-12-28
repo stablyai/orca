@@ -26,10 +26,11 @@ declare module 'orca/chat' {
     }): Promise<Connection>
   }
   export type Login = Record<string, string>
-  /** What Orca has from before. Pass on what came since, oldest first; twice does no harm. */
+  /** What Orca has from before. Fetch each chat again from the time named here, with the messages of
+   *  that very time, and pass them on, oldest first. Orca drops the ones it knows. */
   export interface Seen {
-    since: number // when the account was first connected: for a chat that is not in the list
-    chats: Record<string, { message: string; sentAt?: number }> // the newest message of each
+    since?: number // for a chat that is not in the list; from the first message Orca ever took
+    chats: Record<string, { message: string; sentAt?: number } | undefined> // the newest of each
   }
 
   export interface Connection {
@@ -119,7 +120,7 @@ declare module 'orca/chat' {
   export interface Sent {
     id?: string // without it the post cannot be edited
     thread?: string // the thread it is in now; not one that only a reply would open
-    sentAt?: number // when the app says it was posted
+    sentAt?: number // milliseconds since 1970, by the clock that Incoming.sentAt has
   }
 
   // Optional parts. Orca does not call these yet. Each adds to the types above; leave out what

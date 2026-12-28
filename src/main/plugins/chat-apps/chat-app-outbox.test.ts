@@ -125,8 +125,10 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
   }
   app = () => ({ kind: 'unknown' })
   const { outbox } = startOrca()
+  const state = { ready: async () => undefined, question: () => undefined }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
-  const questions = new ChatAppQuestions({ seam: () => seam, host: () => ({}), outbox } as never)
+  const deps = { seam: () => seam, host: () => ({}), outbox, state } as never
+  const questions = new ChatAppQuestions(deps)
   questions.watch()
   await expect.poll(() => asked.length).toBe(1)
   await new Promise((resolve) => setImmediate(resolve))
@@ -203,18 +205,21 @@ it('keeps the thread that the app opens in a chat of two for that one answer', a
 it('keeps a long answer together when the app names a thread that only a reply would open', async () => {
   app = ({ id }) => ({ kind: 'done', id, thread: id })
   owe(LONG)
+  owe(LONG, { place: 'room:reply/q1', message: 'q1' })
   startOrca(12)
   await expect.poll(waiting).toBe(0)
-  expect(asked.map(({ thread }) => thread)).toEqual([undefined, undefined, undefined])
+  expect(asked.map(({ thread }) => thread)).toEqual(Array(6).fill(undefined))
 })
 
 it('rings nobody with a name in an answer, and leaves code and addresses as they are', async () => {
   const kept = 'see `@here`, a@example.com and [@maya](https://example.com/@maya)'
-  owe(`Thanks @ben and @all, ${kept}, https://example.com/@ben`)
+  owe(`Thanks @ben and @all, ${kept}, https://example.com/@ben\n\n<div>\n@all\n</div>`)
   startOrca()
   await expect.poll(waiting).toBe(0)
   const quiet = '@\u200b'
-  expect(texts()).toEqual([`Thanks ${quiet}ben and ${quiet}all, ${kept}, https://example.com/@ben`])
+  const [first, block] = texts()[0]!.split(/\n+/)
+  expect(first).toBe(`Thanks ${quiet}ben and ${quiet}all, ${kept}, https://example.com/@ben`)
+  expect(block).toBe(`${quiet}all`)
 })
 
 it('knows that a post did not go which still waited for another one of the chat', async () => {

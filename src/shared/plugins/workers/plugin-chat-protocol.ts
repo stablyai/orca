@@ -218,7 +218,7 @@ export type ChatLogin = Record<string, string>
 /** What Orca has of an account from before, so that the plugin can pass on what came since. */
 const seenSchema = lazyZodSchema(() =>
   z.object({
-    since: z.number(),
+    since: z.number().optional(),
     chats: z.record(z.string(), z.object({ message: z.string(), sentAt: z.number().optional() }))
   })
 )

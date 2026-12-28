@@ -93,6 +93,9 @@ type Live = {
   gone: AbortController
 }
 
+const lengthOf = ({ text, replyTo, threadStart }: ChatIncoming): number =>
+  text.length + (replyTo?.text?.length ?? 0) + (threadStart?.text?.length ?? 0)
+
 /** Orca's half of `orca.chat` for one worker process. */
 export function createPluginWorkerChatConnections(
   channel: PluginWorkerRequestChannel,
@@ -174,8 +177,7 @@ export function createPluginWorkerChatConnections(
     if (live.full) {
       return CLOSED
     }
-    const { text, replyTo, threadStart } = message
-    const characters = [text, replyTo?.text, threadStart?.text].join('').length
+    const characters = lengthOf(message)
     if (
       waiting.messages >= MAX_WAITING_MESSAGES ||
       waiting.characters + characters > MAX_WAITING_CHARACTERS
