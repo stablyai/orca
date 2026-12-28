@@ -1,3 +1,4 @@
+import { isDeadlineAbortError } from '../../git/command-runner/process-capture/abort-error'
 import { glabApiWithHeaders } from './glab-request-admission'
 import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { parseGlabJsonList } from './glab-api-response'
@@ -69,15 +70,20 @@ export async function consumeGitLabPages<T>(
   let consumedItems = 0
   let page: number | undefined = 1
   while (page !== undefined) {
-    signal?.throwIfAborted()
+    if (signal?.aborted) {
+      if (allowPartial && page > 1) {
+        break
+      }
+      signal.throwIfAborted()
+    }
     let remainingMs: number | undefined
     if (deadline !== undefined) {
       remainingMs = deadline - Date.now()
       if (remainingMs <= 0) {
-        if (page === 1) {
-          throw new Error('Timed out reading GitLab list.')
+        if (allowPartial && page > 1) {
+          break
         }
-        break
+        throw new Error('Timed out reading GitLab list.')
       }
     }
     let pageItems: T[]
@@ -106,6 +112,9 @@ export async function consumeGitLabPages<T>(
       pageItems = parseGlabJsonList<T>(body)
       nextPageHeader = headers['x-next-page']
     } catch (error) {
+      if (allowPartial && page > 1 && isDeadlineAbortError(signal, deadline, error)) {
+        break
+      }
       // A prefix must not pass for the full list; callers keep what they last showed.
       if (page > 1) {
         throw new GitLabIncompletePaginationError(`GitLab list incomplete after page ${page - 1}`, {

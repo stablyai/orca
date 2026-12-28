@@ -18,6 +18,10 @@ import {
 } from '../repositories/github-api-repository'
 import { acquire, release } from '../execution/github-operation-slots'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
+import {
+  isDeadlineAbortError,
+  raceWithSignal
+} from '../../git/command-runner/process-capture/abort-error'
 
 export function buildRepositoryLabelsApiArgs(
   owner: string,
@@ -258,11 +262,19 @@ async function fetchBoundedRows(
       }
       break
     }
-    // The signal also ends retries, backoff and queue waits, which a per-attempt timeout doesn't.
-    const { stdout } = await ghExecFileAsync(
-      ['api', `${path}?per_page=${CANDIDATE_PAGE_SIZE}&page=${page}`, '--jq', jq],
-      { ...ghOptions, signal: deadline.signal, timeout: Math.max(1, remainingMs) }
-    )
+    let stdout: string
+    try {
+      // The signal also ends retries, backoff and queue waits, which a per-attempt timeout doesn't.
+      ;({ stdout } = await ghExecFileAsync(
+        ['api', `${path}?per_page=${CANDIDATE_PAGE_SIZE}&page=${page}`, '--jq', jq],
+        { ...ghOptions, signal: deadline.signal, timeout: Math.max(1, remainingMs) }
+      ))
+    } catch (error) {
+      if (page > 1 && isDeadlineAbortError(deadline.signal, deadline.at, error)) {
+        break
+      }
+      throw error
+    }
     const lines = stdout.split('\n').filter((line) => line.trim())
     const remainingRows = maxRows - rows.length
     for (const line of lines.slice(0, remainingRows)) {
@@ -292,11 +304,10 @@ export async function readGitHubReviewerCandidates(
     deadlineController.abort(choicesDeadlineError(deadlineController.signal))
   }, CHOICES_BUDGET_MS)
   try {
-    const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
-      repoPath,
-      prRepo,
-      connectionId,
-      localGitOptions
+    const { ownerRepo, ghOptions } = await raceWithSignal(
+      resolveGitHubRepoExecution(repoPath, prRepo, connectionId, localGitOptions),
+      deadline.signal,
+      () => choicesDeadlineError(deadline.signal)
     )
     if (!ownerRepo) {
       throw new Error('Could not resolve the GitHub pull request repository.')

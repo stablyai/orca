@@ -4,6 +4,7 @@ import type {
   HostedReviewReviewerCandidates
 } from '#shared/rpc-contract/source-control/hosted-review-params'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+import { raceWithSignal } from '../../git/command-runner/process-capture/abort-error'
 import { resolveExactGitLabReviewProject } from '../merge-requests/merge-request-project-resolution'
 import { mapGitLabUser, type GitLabRawUser } from './gitlab-assignable-user-mapping'
 import { acquire, release } from '../requests/glab-request-admission'
@@ -111,6 +112,15 @@ const CHOICES_BUDGET_MS = 25_000
 const REVIEWER_CANDIDATES_MAX_PAGES = 10
 const REVIEWER_CANDIDATES_MAX_USERS = REVIEWER_CANDIDATES_MAX_PAGES * 100
 
+function choicesDeadlineError(signal: AbortSignal): Error {
+  if (signal.reason instanceof Error) {
+    return signal.reason
+  }
+  const error = new Error('Timed out loading GitLab reviewer choices.')
+  error.name = 'AbortError'
+  return error
+}
+
 /** Reviewer choices for one exact merge request project: inherited members, people only. */
 export async function readGitLabReviewerCandidates(
   repoPath: string,
@@ -122,14 +132,13 @@ export async function readGitLabReviewerCandidates(
   const deadlineAt = Date.now() + CHOICES_BUDGET_MS
   const deadlineController = new AbortController()
   const deadlineTimer = setTimeout(() => {
-    deadlineController.abort(new Error('Timed out loading GitLab reviewer choices.'))
+    deadlineController.abort(choicesDeadlineError(deadlineController.signal))
   }, CHOICES_BUDGET_MS)
   try {
-    const project = await resolveExactGitLabReviewProject(
-      repoPath,
-      projectRef,
-      connectionId,
-      localGitOptions
+    const project = await raceWithSignal(
+      resolveExactGitLabReviewProject(repoPath, projectRef, connectionId, localGitOptions),
+      deadlineController.signal,
+      () => choicesDeadlineError(deadlineController.signal)
     )
     if (!project) {
       throw new Error('Could not resolve the GitLab merge request project.')
