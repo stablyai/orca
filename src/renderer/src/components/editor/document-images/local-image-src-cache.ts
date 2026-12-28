@@ -30,7 +30,8 @@ import {
   ORCA_WORKTREE_FILE_CHANGE_EVENT,
   type WorktreeFileChangeEventDetail
 } from '@/runtime/files/watching/worktree-file-change-event'
-import { isChatImageOnHost, isLocalImageCacheKeyOnChangedHost } from './local-image-src-path'
+import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { isLocalImageCacheKeyOnChangedHost } from './local-image-src-path'
 import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
 import {
   createNormalizedPathInsideOrEqualMatcher,
@@ -54,24 +55,11 @@ export const inFlightBlobUrlLoads = new Map<string, Promise<string | null>>()
 // Files changed since their last read began; a cached URL stays on screen until its reread ends.
 const changedImageKeys = new Set<string>()
 
-const retryOnFailure = new WeakSet<Promise<string | null>>()
+const retryOnFailure = new Set<string>()
 
 function retryFailedChatImages(event: Event): void {
-  if (!(event instanceof CustomEvent) || typeof event.detail !== 'string') {
-    return
-  }
-  for (const key of listLocalImageCacheKeysWithListeners()) {
-    if (blobUrlCache.has(key) || !isChatImageOnHost(key, event.detail)) {
-      continue
-    }
-    const read = inFlightBlobUrlLoads.get(key)
-    if (read) {
-      retryOnFailure.add(read)
-    } else if (document.visibilityState === 'hidden') {
-      changedImageKeys.add(key)
-    } else {
-      requestLocalImageRetry(key)
-    }
+  if (event instanceof CustomEvent && typeof event.detail === 'string') {
+    rereadChangedImages(new Set(listLocalImageCacheKeysWithListeners()), event.detail)
   }
 }
 
@@ -176,17 +164,13 @@ export function getCurrentLocalImageUrl(key: string): string | undefined {
 /** Changes from here on need another read. */
 export function beginLocalImageRead(key: string): void {
   changedImageKeys.delete(key)
-  const read = inFlightBlobUrlLoads.get(key)
-  if (read) {
-    retryOnFailure.delete(read)
-  }
+  retryOnFailure.delete(key)
 }
 
 /** However often the file changed during this read, it is read once more. */
 export function finishLocalImageRead(key: string, url: string | null): void {
-  const read = inFlightBlobUrlLoads.get(key)
   inFlightBlobUrlLoads.delete(key)
-  const failed = read && retryOnFailure.has(read) && !url && !blobUrlCache.has(key)
+  const failed = retryOnFailure.delete(key) && !url && !blobUrlCache.has(key)
   if (changedImageKeys.has(key) || (failed && hasLocalImageCacheKeyListeners(key))) {
     rereadChangedImages(new Set([key]))
   } else if (url === null && blobUrlCache.has(key) && !isImmutableLocalImageCacheKey(key)) {
@@ -256,6 +240,7 @@ function dropLocalImages(shouldDrop: (key: string) => boolean, keepFirstReads = 
   for (const key of inFlightBlobUrlLoads.keys()) {
     if (shouldDrop(key) && !kept.has(key)) {
       inFlightBlobUrlLoads.delete(key)
+      retryOnFailure.delete(key)
     }
   }
   for (const key of changedImageKeys) {
@@ -286,9 +271,30 @@ export function isLocalImageInUse(key: string): boolean {
 }
 
 /** One read at a time per image: a running read is followed by the next one when it ends. */
-function rereadChangedImages(keys: Set<string>): void {
-  dropLocalImages((key) => keys.has(key) && !isLocalImageInUse(key))
+function rereadChangedImages(keys: Set<string>, recoveredHost?: string): void {
+  if (recoveredHost === undefined) {
+    dropLocalImages((key) => keys.has(key) && !isLocalImageInUse(key))
+  }
   for (const key of keys) {
+    const parts = key.split('\0')
+    if (parts[1] && Number(parts[1]) !== getRuntimeEnvironmentRevision(parts[0])) {
+      continue
+    }
+    if (recoveredHost !== undefined) {
+      const access = parts.length === 6 ? parts[3] : parts[9]
+      if (parts[0] !== recoveredHost || access !== 'chat-image' || blobUrlCache.has(key)) {
+        continue
+      }
+      const watched = parts[8] && createNormalizedPathInsideOrEqualMatcher(parts[8])
+      const path = normalizeRuntimePathForComparison(localImageCacheKeyPath(key))
+      if (watched && watched(path) && !isImmutableLocalImageCacheKey(key)) {
+        continue
+      }
+      if (inFlightBlobUrlLoads.has(key)) {
+        retryOnFailure.add(key)
+        continue
+      }
+    }
     if (isLocalImageInUse(key)) {
       changedImageKeys.add(key)
       // A hidden window reads nothing: `refreshWhenShown` picks these up.
@@ -331,6 +337,7 @@ export function resetLocalImageCacheState(): void {
   blobUrlCacheBytes.clear()
   clearLocalImageCachePins()
   inFlightBlobUrlLoads.clear()
+  retryOnFailure.clear()
   changedImageKeys.clear()
   cacheGeneration = 0
   cacheListeners.clear()

@@ -186,6 +186,7 @@ it('recovers a pasted image when its interrupted read fails after the host retur
   })
   const first = read()
   connections.get('host')?.('reconnecting')
+  connections.get('host')?.('workspace-window-closed')
   connections.get('host')?.('connected')
   release()
   interrupted.reject(new Error('disconnected'))

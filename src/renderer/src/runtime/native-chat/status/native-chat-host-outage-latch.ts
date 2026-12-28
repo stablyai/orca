@@ -59,14 +59,15 @@ export function createNativeChatHostOutageLatch() {
       }
     },
     track: (environmentId: string) => {
-      let inOutage = false
+      let awaitingConnection = false
       let timer: ReturnType<typeof setTimeout> | undefined
       const unsubscribe = subscribeRuntimeHostConnectionState(environmentId, (state) => {
         const kind = nativeChatHostOutageKind(state)
         if (kind === null) {
-          const recovered = inOutage && state === 'connected'
-          inOutage = false
+          const recovered = awaitingConnection && state === 'connected'
+          awaitingConnection = awaitingConnection && !recovered
           clearTimeout(timer)
+          timer = undefined
           publish(null)
           if (recovered && typeof window !== 'undefined') {
             window.dispatchEvent(
@@ -78,8 +79,8 @@ export function createNativeChatHostOutageLatch() {
         if (kind === 'offline') {
           publish({ environmentId, kind: 'offline' })
         }
-        if (!inOutage) {
-          inOutage = true
+        awaitingConnection = true
+        if (timer === undefined) {
           timer = setTimeout(() => {
             if (!earned) {
               publish({ environmentId, kind: 'reconnecting' })
