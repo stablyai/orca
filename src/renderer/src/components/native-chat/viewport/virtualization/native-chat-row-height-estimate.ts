@@ -44,12 +44,14 @@ export type NativeChatRowChromeMetrics = {
 export type NativeChatRowTypography = {
   lineHeightPx: number
   charsPerLine: number
+  columnWidthPx: number
   /** Spacing and controls relative to the default; bounded separately from message text. */
   spacingScale: number
 }
 export const DEFAULT_ROW_TYPOGRAPHY: NativeChatRowTypography = {
   lineHeightPx: 22,
   charsPerLine: 96,
+  columnWidthPx: 736,
   spacingScale: 1
 }
 const PROSE_MIN_LINES = 1
@@ -58,12 +60,11 @@ const USER_BUBBLE_CHROME_PX = 20
 /** In-flow user footer: `gap-0.5` + `mt-0.5` (4px) above `h-6` (24px). */
 const USER_META_ROW_PX = 28
 const USER_FOLD_TOGGLE_PX = 24
-const IMAGE_STRIP_PX = 88
-/** A viewed image's box and caption (`h-40` + `mb-5`), and the strip's `gap-3` between images. */
-const VIEWED_IMAGE_PX = 180
-const VIEWED_IMAGE_GAP_PX = 12
-/** A viewed image's `basis-40`, which decides how many share a row. */
-const VIEWED_IMAGE_BASIS_PX = 160
+/** `size-20` thumbnails, `gap-1.5` apart, over the strip's `mb-2`. */
+const THUMBNAIL_STRIP = { basis: 80, row: 80, gap: 6, end: 8 }
+/** Viewed images: `basis-40`, `h-40` with `mb-5` for the caption, `gap-3` apart. The estimated line of
+ *  operation text already covers one caption. */
+const VIEWED_IMAGE_STRIP = { basis: 160, row: 180, gap: 12, end: 8 - 20 }
 /** Header margin and vertical padding; its summary can occupy two text lines. */
 const TOOL_RUN_CHROME_PX = 16
 /** A reasoning row draws only its one-line trigger (`min-h-6`) until opened; opening remeasures it. */
@@ -221,13 +222,15 @@ function drawsWork(metrics: NativeChatRowContentMetrics): boolean {
   return metrics.toolCount + metrics.subagentGroupCount + metrics.backgroundTaskCount > 0
 }
 
-function viewedImageRows(imageCount: number, { charsPerLine }: NativeChatRowTypography): number {
-  // The default column is 736px at 96 characters; both shrink with the chat's font size.
-  const columnPx = (charsPerLine * 736) / DEFAULT_ROW_TYPOGRAPHY.charsPerLine
-  const perRow = Math.floor(
-    (columnPx + VIEWED_IMAGE_GAP_PX) / (VIEWED_IMAGE_BASIS_PX + VIEWED_IMAGE_GAP_PX)
-  )
-  return Math.ceil(imageCount / Math.max(1, perRow))
+/** Images wrap at their `basis`, as the strip's flex row does. */
+function imageStripHeight(
+  imageCount: number,
+  { basis, row, gap, end }: typeof THUMBNAIL_STRIP,
+  { columnWidthPx, spacingScale }: NativeChatRowTypography
+): number {
+  const perRow = Math.max(1, Math.floor((columnWidthPx / spacingScale + gap) / (basis + gap)))
+  const rows = Math.ceil(imageCount / perRow)
+  return rows * row + (rows - 1) * gap + end
 }
 
 export function estimateNativeChatRowHeight(
@@ -265,13 +268,8 @@ export function estimateNativeChatRowHeight(
       height += (USER_BUBBLE_CHROME_PX + USER_META_ROW_PX) * scale
     }
     if (content.imageCount > 0) {
-      // The estimated line of operation text covers one row's filename caption.
-      height +=
-        (content.viewedImages
-          ? 168 +
-            (viewedImageRows(content.imageCount, typography) - 1) *
-              (VIEWED_IMAGE_PX + VIEWED_IMAGE_GAP_PX)
-          : IMAGE_STRIP_PX) * scale
+      const strip = content.viewedImages ? VIEWED_IMAGE_STRIP : THUMBNAIL_STRIP
+      height += imageStripHeight(content.imageCount, strip, typography) * scale
     }
     if (content.toolCount > 0) {
       // A run is one collapsed header by default; its members only exist while open.

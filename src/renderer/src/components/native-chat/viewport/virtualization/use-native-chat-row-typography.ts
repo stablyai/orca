@@ -22,10 +22,16 @@ export function useNativeChatRowTypography(
   const style = useNativeChatStoreAppearanceStyle(columnWidthPx, enabled)
   const lineHeightPx = style['--chat-estimated-line-height']
   const charsPerLine = style['--chat-estimated-chars-per-line']
+  const estimatedColumnWidthPx = style['--chat-estimated-column-width']
   const spacingScale = style['--chat-estimated-spacing-scale']
   const typography = useMemo(
-    () => ({ lineHeightPx, charsPerLine, spacingScale }),
-    [lineHeightPx, charsPerLine, spacingScale]
+    () => ({
+      lineHeightPx,
+      charsPerLine,
+      columnWidthPx: estimatedColumnWidthPx,
+      spacingScale
+    }),
+    [lineHeightPx, charsPerLine, estimatedColumnWidthPx, spacingScale]
   )
   return { measureContent, typography }
 }

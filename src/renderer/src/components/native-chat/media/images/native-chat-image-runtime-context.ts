@@ -10,7 +10,11 @@ import {
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { resolveNativeChatTabDirectory } from '../../pane/routing/native-chat-tab-directory'
+import {
+  resolveNativeChatTabDirectory,
+  resolveNativeChatTabDirectoryResolution
+} from '../../pane/routing/native-chat-tab-directory'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { useMemo } from 'react'
 import { shallow } from '@/store/shallow'
@@ -26,9 +30,12 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 
 /** The transcript must not read until ownership and its path are both known. */
 export type NativeChatImageRuntimeContext = RuntimeFileOperationArgs | null
+/** Null while the place is not known yet; `unreachable` once nothing still loading can name it. */
+type NativeChatImageRoute = NativeChatImageRuntimeContext | 'unreachable'
 
 const ROUTE_FIELDS = [
   ...workspaceOwnerKeys,
+  'workspaceSessionReady',
   'floatingWorkspacePath',
   'structuredSessionLaunchDirectoryByTabId',
   'sshConnectionStates',
@@ -41,6 +48,7 @@ type OwnerState = RouteState & Pick<AppState, 'tabsByWorktree' | 'unifiedTabsByW
 // Catalog routing is independent of the addressed launch pin and SSH generation.
 function selectNativeChatImageRouteState(state: OwnerState) {
   return {
+    workspaceSessionReady: state.workspaceSessionReady,
     settings: state.settings,
     repos: state.repos,
     worktreesByRepo: selectWorktreesByRepo(state),
@@ -139,12 +147,41 @@ function resolveNativeChatImageRouteContext(
   return context
 }
 
+/** Whether an unresolved place is settled: the catalogs are in and no saved host still has to list it. */
+function isNativeChatImageRouteUnreachable(
+  state: Parameters<typeof resolveNativeChatImageRouteContext>[0] &
+    Pick<AppState, 'workspaceSessionReady'>,
+  tabId: string,
+  owner: string | null
+): boolean {
+  if (
+    !owner ||
+    !state.workspaceSessionReady ||
+    !state.runtimeEnvironmentCatalogHydrated ||
+    resolveNativeChatTabDirectoryResolution(state, tabId, owner).status === 'awaiting-pin'
+  ) {
+    return false
+  }
+  if (selectDetectedWorktreesByRepo(state)[getRepoIdFromWorktreeId(owner)]?.authoritative) {
+    return true
+  }
+  const resolution = resolveWorktreeOperationRouteResult(state, owner)
+  const restored = parseExecutionHostId(state.restoredRuntimeHostIdByWorkspaceSessionKey[owner])
+  const environmentId =
+    (resolution.kind === 'resolved' ? resolution.route.runtimeEnvironmentId : null) ??
+    (restored?.kind === 'runtime' ? restored.environmentId : null)
+  return !state.runtimeEnvironments.some(({ id }) => id === environmentId)
+}
+
 function withSshExpectation(
   state: Pick<OwnerState, 'sshConnectionStates' | 'sshStateByEnvironment'>,
-  context: NativeChatImageRuntimeContext
-): NativeChatImageRuntimeContext {
-  const host = parseExecutionHostId(context?.expectedExecutionHostId)
-  if (context && host?.kind === 'ssh') {
+  context: NativeChatImageRoute
+): NativeChatImageRoute {
+  if (context === null || context === 'unreachable') {
+    return context
+  }
+  const host = parseExecutionHostId(context.expectedExecutionHostId)
+  if (host?.kind === 'ssh') {
     try {
       const expectation = captureDirectSshMutationExpectation(
         state,
@@ -178,12 +215,12 @@ function createNativeChatImageOwnerSelector(tabId: string) {
 }
 
 /** Keep equal resolved contexts stable without re-deriving routes for unrelated owner inputs. */
-function createNativeChatImageRuntimeContextSelector(tabId: string) {
+function createNativeChatImageRouteSelector(tabId: string) {
   const selectOwner = createNativeChatImageOwnerSelector(tabId)
   let previousInputs: ReturnType<typeof selectOwner> | undefined
-  let baseRoute: NativeChatImageRuntimeContext = null
-  let context: NativeChatImageRuntimeContext = null
-  return (state: OwnerState): NativeChatImageRuntimeContext => {
+  let baseRoute: NativeChatImageRoute = null
+  let context: NativeChatImageRoute = null
+  return (state: OwnerState): NativeChatImageRoute => {
     const ownerState = selectOwner(state)
     if (!previousInputs || !shallow(previousInputs, ownerState)) {
       previousInputs = ownerState
@@ -191,15 +228,15 @@ function createNativeChatImageRuntimeContextSelector(tabId: string) {
         ownerState.owner && ownerState.floatingTab
           ? { [ownerState.owner]: [ownerState.floatingTab] }
           : {}
-      baseRoute = resolveNativeChatImageRouteContext(
-        {
-          ...ownerState,
-          unifiedTabsByWorktree,
-          structuredSessionLaunchDirectoryByTabId: ownerState.pin ? { [tabId]: ownerState.pin } : {}
-        },
-        tabId,
-        ownerState.owner
-      )
+      const routeState = {
+        ...ownerState,
+        unifiedTabsByWorktree,
+        structuredSessionLaunchDirectoryByTabId: ownerState.pin ? { [tabId]: ownerState.pin } : {}
+      }
+      const { owner } = ownerState
+      baseRoute =
+        resolveNativeChatImageRouteContext(routeState, tabId, owner) ??
+        (isNativeChatImageRouteUnreachable(routeState, tabId, owner) ? 'unreachable' : null)
     }
     const resolved = withSshExpectation(state, baseRoute)
     context = shallow(context, resolved) ? context : resolved
@@ -207,10 +244,10 @@ function createNativeChatImageRuntimeContextSelector(tabId: string) {
   }
 }
 
-export function useNativeChatImageRuntimeContext(tabId: string): NativeChatImageRuntimeContext {
-  const selectContext = useMemo(() => createNativeChatImageRuntimeContextSelector(tabId), [tabId])
+export function useNativeChatImageRoute(tabId: string): NativeChatImageRoute {
+  const selectRoute = useMemo(() => createNativeChatImageRouteSelector(tabId), [tabId])
   return useAppStoreFields(
     [...ROUTE_FIELDS, 'tabsByWorktree', 'unifiedTabsByWorktree'],
-    selectContext
+    selectRoute
   )
 }

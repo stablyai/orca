@@ -44,6 +44,7 @@ export function NativeChatImageTile({
   onOpen,
   unavailable,
   viewed,
+  unreachable,
   preview,
   onRemoteImageLoaded,
   swapVersion,
@@ -58,6 +59,8 @@ export function NativeChatImageTile({
   /** Drawn instead of the tile when the image has no preview. */
   unavailable?: ReactNode
   viewed?: boolean
+  /** A missing `runtimeContext` is settled, not still loading. */
+  unreachable?: boolean
   preview?: TilePreview
   onRemoteImageLoaded?: (url: string) => void
   swapVersion?: (block: ImageRef) => void
@@ -107,6 +110,7 @@ export function NativeChatImageTile({
       onOpen={onOpen}
       unavailable={unavailable}
       viewed={viewed}
+      unreachable={unreachable}
       preview={preview}
       swapVersion={swapVersion}
       className={className}
@@ -132,6 +136,7 @@ function NativeChatImageTileContent({
   onOpen,
   unavailable,
   viewed,
+  unreachable,
   preview,
   swapVersion,
   className = 'size-20',
@@ -144,6 +149,8 @@ function NativeChatImageTileContent({
   /** Drawn instead of the tile when the image has no preview. */
   unavailable?: ReactNode
   viewed?: boolean
+  /** A missing `runtimeContext` is settled, not still loading. */
+  unreachable?: boolean
   preview?: TilePreview
   swapVersion?: (block: ImageRef) => void
   className?: string
@@ -254,11 +261,10 @@ function NativeChatImageTileContent({
   // A failed read may just be cache pressure. The viewer gets its own attempt when selected.
   const rejected = thumbnail.blocked || displaySrc === thumbnailErrorSrc
   const verdict = rejected ? null : showPreview ? displaySrc : undefined
-  // An unresolved owner is still pending; only an image that names no file or URL has nothing to load.
-  const gone = useStickyFailure(
-    failed || rejected || !(block.url?.trim() || block.path),
-    Boolean(showPreview)
-  )
+  const failedForGood = useStickyFailure(failed || rejected, Boolean(showPreview))
+  // Not sticky: a place found later loads again.
+  const gone =
+    failedForGood || (!source && (unreachable === true || !(block.url?.trim() || block.path)))
   useLayoutEffect(() => {
     if (register && key && verdict !== undefined) {
       return register(key, verdict)

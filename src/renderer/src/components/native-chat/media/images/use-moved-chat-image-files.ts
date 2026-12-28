@@ -23,6 +23,8 @@ export function useMovedChatImageFiles(
   contextOf: (block: ImageRef, stored: ImageContext) => ImageContext
   hold: WslHostHold | null
   waits: (block: ImageRef) => boolean
+  /** Whether a block without a context has none still to come. */
+  unreachable: boolean
 } {
   const owner = useContext(NativeChatMarkdownImageOwnerContext)
   const moved = enabled ? owner?.wslMovedFileLinkContext : undefined
@@ -56,6 +58,7 @@ export function useMovedChatImageFiles(
         : (owner?.movedFiles ?? null)
     },
     hold,
+    unreachable: owner?.filesUnreachable === true && hold === null,
     waits: (block) => hold !== null && namesProjectFile(block)
   }
 }

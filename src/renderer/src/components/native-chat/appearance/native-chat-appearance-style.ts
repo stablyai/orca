@@ -73,6 +73,7 @@ export type NativeChatAppearanceStyle = CSSProperties &
     '--chat-content-max-width': string
     '--chat-estimated-line-height': number
     '--chat-estimated-chars-per-line': number
+    '--chat-estimated-column-width': number
     '--chat-estimated-spacing-scale': number
   }
 
@@ -273,6 +274,7 @@ export function nativeChatAppearanceStyle(
       1,
       Math.floor((((96 * columnWidthPx) / 736) * 14) / fontSize)
     ),
+    '--chat-estimated-column-width': columnWidthPx,
     '--chat-estimated-spacing-scale': uiFontSize / 14,
     '--chat-code-font-family': codeFont,
     ...(appearance.fontFamily
