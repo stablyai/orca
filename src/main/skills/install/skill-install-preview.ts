@@ -78,6 +78,7 @@ async function previewWithContext(
   const current = await inspectSkillCanonicalState({
     canonicalPath: path,
     receipt,
+    knownDigests: request.knownDigests,
     manifest: {
       schemaVersion: 1,
       packageId: request.package.packageId,

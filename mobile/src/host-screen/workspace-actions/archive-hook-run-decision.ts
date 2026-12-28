@@ -16,7 +16,7 @@ import type { RowClients } from './use-host-worktree-delete'
 
 type ArchiveHookDecision =
   /** `unreachable`: a read got no reply, so whether a script must run first is unknown. */
-  | { kind: 'run' | 'skip' | 'unreachable' }
+  | { kind: 'run' | 'skip' | 'unreachable'; approvedScript?: true }
   | {
       kind: 'ask'
       prompt: OrcaHookTrustPrompt
@@ -64,6 +64,9 @@ export async function decideArchiveHookRun(
     if (archiveTrust === null) {
       return { kind: 'run' }
     }
+    if (archiveTrust.contentHash === args.approvedArchiveHash) {
+      return { kind: 'run', approvedScript: true }
+    }
     // Trust lives on the paired desktop, whichever host owns the workspace.
     const uiReply = await replyOrNull(() =>
       newWorkspaceUiStateRead.request(args.desktopClient, undefined, READ_OPTIONS)
@@ -83,7 +86,6 @@ export async function decideArchiveHookRun(
       groupId !== null ||
       isFolderWorkspaceInstanceId(args.item.worktreeId)
     if (
-      archiveTrust.contentHash === args.approvedArchiveHash ||
       isOrcaHookTrusted(trust, args.repos, trustRepoId, 'archive', archiveTrust.contentHash, {
         sharedFolderArchive
       })
@@ -100,6 +102,7 @@ export async function decideArchiveHookRun(
         repoName: args.item.repo,
         scriptContent: archiveTrust.scriptContent,
         contentHash: archiveTrust.contentHash,
+        changed: args.approvedArchiveHash !== undefined,
         previouslyApproved: wasOrcaHookPreviouslyApproved(trust, trustRepoId, 'archive'),
         versionOnly: usesVersionedOrcaHookTrust(args.repos, trustRepoId),
         ...(sharedFolderArchive ? { sharedFolder: sharedFolder ?? null } : {})

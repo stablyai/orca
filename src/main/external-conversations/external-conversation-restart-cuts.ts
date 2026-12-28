@@ -168,14 +168,12 @@ export function heldTurnEnds(seam: () => Pick<ExternalConversationSeam, 'tellTur
  *  so do kept chats whose agent ended before its reattach, cut after it. */
 export function endRestartCutTurns(
   store: ExternalConversationLinkStore,
-  launch:
-    | {
-        continued: Promise<{
-          cutByLastRun: ReadonlySet<string>
-          goneCut?: Promise<ReadonlySet<string>>
-        }>
-      }
-    | undefined,
+  launch: {
+    continued: Promise<{
+      cutByLastRun: ReadonlySet<string>
+      goneCut?: Promise<ReadonlySet<string>>
+    }>
+  },
   signal: AbortSignal,
   tell: (event: TurnEnded) => void
 ): void {
@@ -205,7 +203,7 @@ export function endRestartCutTurns(
       ends.forEach(tell)
     }
   }
-  void launch?.continued
+  void launch.continued
     .then(async ({ cutByLastRun, goneCut }) => {
       const handled = new Set(cutByLastRun)
       await end(handled, true)

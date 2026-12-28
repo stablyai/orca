@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useRepoById } from '@/store/repos/use-repository-catalog'
+import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { useContextWorkspaceStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import { useWorktreeMenuData } from './use-worktree-menu-data'
@@ -38,7 +38,7 @@ export type WorktreeContextMenuProps = {
   contentClassName?: string
   selectedWorktrees?: readonly Worktree[]
   onContextMenuSelect?: (event: React.MouseEvent<HTMLElement>) => readonly Worktree[]
-  onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: string) => void
+  onAssignWorkspaceStatus?: (worktreeKeys: readonly string[], status: string) => void
   onOpenChange?: (open: boolean) => void
   onLifecycleComplete?: () => void
   /** The row stands for a workspace open in another window: alone, its menu only shows it or brings it back. */
@@ -65,7 +65,7 @@ export function useWorktreeContextMenuModel({
   const projectGroups = useAppStoreKey('projectGroups')
   const createProjectGroup = appStoreActions.createProjectGroup
   const moveProjectToGroup = appStoreActions.moveProjectToGroup
-  const repo = useRepoById(worktree.repoId)
+  const repo = useAppStoreKey('repos', (repos) => findRepoOfTwinSafeWorktree(repos, worktree))
   const deleteState = useAppStoreKey('deleteStateByWorktreeId', (states) =>
     getDeleteStateForWorktreeHost(worktree, states)
   )

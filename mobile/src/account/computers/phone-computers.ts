@@ -1,3 +1,4 @@
+import { replaceEqualDeep } from '@tanstack/react-query'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 import type { ListedComputer } from '../../../../src/shared/connector-computer-contract'
 import { dropSharedHostListLoad } from '../../host-catalog/host-list-load-sharing'
@@ -6,16 +7,18 @@ import { loadHostCatalog } from '../../host-catalog/host-store'
 import { startPreProfilePairing } from '../../pairing/pre-profile-pairing-coordinator'
 import { isScanRunning, subscribeRunningScans } from '../../pairing/running-scans'
 import { phoneAccount, type PhoneAccount } from '../phone-account'
+import { hasLeft, isReadable, readAccountList, type AccountList } from './account-computers'
 import { computersServiceUrl } from '../sign-in-service-url'
 import { askForCode, listComputers, type OpenRefusal } from './computers-service'
 
 const PAIRING_TIMEOUT_MS = 25_000
 
 export type PhoneComputersState = {
-  /** The account's computers as this sign-in last had them. */
-  computers: readonly ListedComputer[]
-  /** Only `listed` with no computers means there are none. */
-  list: 'unknown' | 'listed' | 'unreachable'
+  /** The last list this sign-in read, whatever failed since; null until there is one. */
+  list: AccountList | null
+  /** `off`: this build lists none. `unreachable`: the newest try got no readable answer. */
+  problem: 'off' | 'unreachable' | null
+  signedIn: boolean
 }
 
 export type OpenResult = { status: 'opened'; hostId: string } | { status: OpenRefusal }
@@ -27,16 +30,20 @@ export type PhoneComputers = {
   getState: () => PhoneComputersState
   subscribe: (listener: () => void) => () => void
   refresh: () => Promise<void>
-  /** Makes a listed computer one of this phone's hosts. Waits while it is off, until `signal`. */
-  open: (computer: ListedComputer, signal: AbortSignal) => Promise<OpenResult>
+  /**
+   * Makes a listed computer one of this phone's hosts. Waits while it is off, until `signal`. `renew`:
+   * also when it is one already, as it no longer lets the phone in.
+   */
+  open: (computer: ListedComputer, signal: AbortSignal, renew?: boolean) => Promise<OpenResult>
   /** Runs while the app does. Returns its stop. */
   start: (removeHost: RemoveHost) => () => void
 }
 
-const UNKNOWN: PhoneComputersState = { computers: [], list: 'unknown' }
+const UNKNOWN: PhoneComputersState = { list: null, problem: null, signedIn: false }
+const SWITCHED_OFF: PhoneComputersState = { ...UNKNOWN, problem: 'off' }
 
 const OFF: PhoneComputers = {
-  getState: () => UNKNOWN,
+  getState: () => SWITCHED_OFF,
   subscribe: () => () => {},
   refresh: async () => {},
   open: async () => ({ status: 'failed' }),
@@ -64,7 +71,12 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     if (current !== undefined) {
       // Together, so one that is slow keeps no other's connection open.
       await Promise.allSettled(
-        hosts.filter((host) => isLeftover(host, hosts, current)).map(({ id }) => removeHost(id))
+        hosts
+          .filter(
+            (host) =>
+              isLeftover(host, hosts, current) || (host.openedBy && hasLeft(host, state.list))
+          )
+          .map(({ id }) => removeHost(id))
       )
     }
   }
@@ -80,7 +92,7 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     // One still running answers for the sign-in before.
     refreshing = null
     dropSharedHostListLoad()
-    show(UNKNOWN)
+    show({ ...UNKNOWN, signedIn: !!current })
     void removeLeftovers().catch(() => {})
   }
 
@@ -94,17 +106,28 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
   }
 
   function refresh(): Promise<void> {
-    const askedBy = signIn
-    refreshing ??= listComputers(serviceUrl, account)
-      .then((computers) => {
-        if (askedBy && askedBy === signIn) {
-          show(computers ? { computers, list: 'listed' } : { ...state, list: 'unreachable' })
+    if (!signIn || refreshing) {
+      return refreshing ?? Promise.resolve()
+    }
+    const asked: Promise<void> = listComputers(serviceUrl, account)
+      .catch(() => null)
+      .then((answer) => {
+        // Another sign-in has its own, which this one must not touch.
+        if (refreshing !== asked) {
+          return
+        }
+        refreshing = null
+        const list = answer ? readAccountList(answer, state.list) : state.list
+        const problem = answer && isReadable(answer) ? null : 'unreachable'
+        const before = state.list
+        show(replaceEqualDeep<PhoneComputersState>(state, { list, problem, signedIn: true }))
+        if (list?.complete && state.list !== before) {
+          // Or one that left would be back after a restart, until the next list.
+          void removeLeftovers().catch(() => {})
         }
       })
-      .finally(() => {
-        refreshing = null
-      })
-    return refreshing
+    refreshing = asked
+    return asked
   }
 
   async function kept(publicKey: string): Promise<OpenResult | null> {
@@ -115,9 +138,10 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
   async function pair(
     { computerId, publicKey }: ListedComputer,
     openedBy: string,
-    signal: AbortSignal
+    signal: AbortSignal,
+    renew: boolean
   ): Promise<OpenResult> {
-    const before = await kept(publicKey)
+    const before = renew ? null : await kept(publicKey)
     if (before) {
       return before
     }
@@ -134,13 +158,21 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     }
     const attempt = startPreProfilePairing({ offer, timeoutMs: PAIRING_TIMEOUT_MS, openedBy })
     signal.addEventListener('abort', attempt.dispose)
-    await attempt.result.catch(() => {})
+    const paired = await attempt.result.then(
+      () => true,
+      () => false
+    )
     // Asked of the list, as one paired by code meanwhile stays that.
-    return (await kept(publicKey)) ?? { status: signal.aborted ? 'cancelled' : 'failed' }
+    const after = renew && !paired ? null : await kept(publicKey)
+    return after ?? { status: signal.aborted ? 'cancelled' : 'failed' }
   }
 
   /** One at a time: a newer tap ends the one before. */
-  async function open(computer: ListedComputer, signal: AbortSignal): Promise<OpenResult> {
+  async function open(
+    computer: ListedComputer,
+    signal: AbortSignal,
+    renew = false
+  ): Promise<OpenResult> {
     const by = account.signInKey()
     if (!by) {
       return { status: 'signed-out' }
@@ -152,7 +184,7 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     if (signal.aborted) {
       stop.abort()
     }
-    const end = await pair(computer, by, stop.signal).catch((): OpenResult => ({
+    const end = await pair(computer, by, stop.signal, renew).catch((): OpenResult => ({
       status: 'failed'
     }))
     if (account.signInKey() !== by) {

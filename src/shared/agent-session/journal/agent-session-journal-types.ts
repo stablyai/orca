@@ -120,6 +120,8 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
   codexHelperPreview?: true
   /** A snapshot can precede the helper's full history. */
   codexHelperSnapshot?: true
+  /** Earlier unanswered calls with this ID at import. Zero distinguishes a known first call from an older transcript. */
+  dshPrecedingCalls?: number
   state: AgentJournalToolCallState
   /** Only beside `state: 'failed'`, which builds that predate it read as they always did. Read
    *  both through `agentJournalToolCallLifecycle`. */
