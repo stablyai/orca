@@ -84,6 +84,10 @@ describe('assertWorktreeCleanForRemoval with tolerated shared links', () => {
     const paths = Array.from({ length: 4096 }, (_, i) => `?? f${String(i).padStart(5, '0')}`)
     const sample = paths.slice(0, 20)
     await expect(check(sample)).rejects.toMatchObject({ stdout: sample.join('\n') })
+    const first19 = sample.slice(0, 19)
+    await expect(check([...first19, '?? two\r\nlines.txt'])).rejects.toMatchObject({
+      stdout: [...first19, '?? two\\r\\nlines.txt'].join('\n')
+    })
 
     const refusal = await check(paths).catch((error: unknown) => error)
     assert.instanceOf(refusal, WorktreeStatusRefusal)

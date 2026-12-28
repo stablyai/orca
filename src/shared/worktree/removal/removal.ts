@@ -130,12 +130,17 @@ export const SUBMODULE_DIRTY_REMOVAL_DETAIL =
 export const MAX_DIRTY_WORKTREE_STATUS_LINES = 20
 
 export function summarizeDirtyWorktreeStatus(
-  status: string,
+  status: string | readonly string[],
   limit = MAX_DIRTY_WORKTREE_STATUS_LINES
 ): string {
-  const lines = status.split(/\r?\n/).filter((line) => line.length > 0)
+  const lines =
+    typeof status === 'string'
+      ? status.split(/\r?\n/).filter((line) => line.length > 0)
+      : status
+          .filter((entry) => entry.length > 0)
+          .map((entry) => entry.replace(/\r/g, '\\r').replace(/\n/g, '\\n'))
   if (lines.length <= limit) {
-    return status
+    return typeof status === 'string' ? status : lines.join('\n')
   }
   const omitted = lines.length - limit
   return [

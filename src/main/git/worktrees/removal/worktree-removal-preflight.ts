@@ -167,8 +167,8 @@ export async function assertWorktreeCleanForRemoval(
     return
   }
 
-  const status = blockingEntries ? blockingEntries.join('\n') : stdout
-  throw new WorktreeStatusRefusal(await dirtyDetail(), summarizeDirtyWorktreeStatus(status))
+  const detail = await dirtyDetail()
+  throw new WorktreeStatusRefusal(detail, summarizeDirtyWorktreeStatus(blockingEntries ?? stdout))
 }
 
 /**
