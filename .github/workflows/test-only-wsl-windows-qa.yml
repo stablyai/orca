@@ -160,7 +160,7 @@ jobs:
     name: rewindmnt
     if: contains(github.event.head_commit.message, '[rewind-mnt]')
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       QA_OUT: ${{ github.workspace }}\qa-out\r1
     defaults:
@@ -205,8 +205,8 @@ jobs:
         timeout-minutes: 12
         run: ./qa/distros.ps1
       - name: The drive through the share, and a second Linux mount
-        timeout-minutes: 25
-        run: ./qa/rewind/mnt.ps1
+        timeout-minutes: 50
+        run: '& "./qa/rewind/$((Get-Content qa/rewind/probe -Raw).Trim()).ps1"'
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

@@ -19,6 +19,9 @@ const unc = (p, host = 'wsl.localhost') => `\\\\${host}\\${D}${p.replaceAll('/',
 // Which steps the scratch index went through; recorded only, the real call always runs.
 let steps = []
 for (const n of ['copyFile', 'utimes', 'rm', 'stat']) { const real = fsp[n]; fsp[n] = async function (...a) { const mine = a.slice(0, 2).map(String).some((x) => /orca-checkpoint-index-[0-9a-f-]+$/.test(x)); try { const r = await real.apply(this, a); if (mine) steps.push(n === 'stat' ? `stat ${r.mtimeMs}` : n === 'utimes' ? `utimes ${a[1]}` : n); return r } catch (e) { if (mine) steps.push(`${n} FAILED ${e.code}`); throw e } } }
+// Where the clock file and the backup go, and which file calls fail there.
+let scratch = []
+for (const n of ['mkdir', 'writeFile', 'rename', 'copyFile', 'open']) { const real = fsp[n]; fsp[n] = async function (...a) { const mine = a.slice(0, 2).map(String).find((x) => /orca-(rewind-backup|checkpoint-clock)/.test(x)); try { const r = await real.apply(this, a); if (mine) scratch.push(`${n} ${mine}`); return r } catch (e) { if (mine) scratch.push(`${n} FAILED ${e.code} errno ${e.errno}: ${String(e.message).slice(0, 260)}`); throw e } } }
 const indexUse = () => { const c = steps.includes('copyFile'), u = steps.some((x) => /^utimes \d/.test(x)), rms = steps.filter((x) => x === 'rm').length; return !steps.some((x) => x.startsWith('copyFile')) ? 'not tried' : c && u && rms === 1 ? 'reused' : 'tried, not used' }
 const { RewindCheckpointService, sqliteCheckpointStorage, turnCheckpointRef } = createRequire(import.meta.url)(LIB)
 
@@ -148,6 +151,28 @@ if (PHASE === 'mnt') {
   sh(`rm -f ${q(t)}/w.txt`); verdict(`probe (${LABEL}): the drive through the share`, 'info', { ...r, shareUser: sh('id -un').trim(), defaultUser: spawnSync('wsl.exe', ['-d', D, '--exec', 'id', '-un'], { encoding: 'utf8', env }).stdout.trim(), admin: spawnSync('net.exe', ['session'], { env }).status === 0 })
   if (r.repo !== 'EPERM' && r.repo !== 'EACCES') await guarded(`case 5 mnt-c ${LABEL}`, () => rewind(`case 5 mnt-c (${LABEL})`, t, t, unc(t)))
   if (LABEL === 'as is') for (const m of ['tmpfs', 'ext4']) await guarded(`case 5 ${m}`, async () => { const at = `/srv/qa-${m}`, p = `${at}/${BUILD}`; spawnSync('wsl.exe', ['-d', D, '-u', 'root', '--exec', 'sh', '-c', `mountpoint -q ${at} || { mkdir -p ${at}; ${m === 'tmpfs' ? `mount -t tmpfs none ${at}` : `truncate -s 200M /srv/qa.img; mkfs.ext4 -q /srv/qa.img; mount -o loop /srv/qa.img ${at}`}; chown u:u ${at}; }`], { env }); if (!sh(`stat -f -c %T ${at}`).includes(m === 'ext4' ? 'ext' : m)) throw new Error('SETUP: not mounted'); make(p); log(`${m}: device over the share ${await dev(unc(p))}, in Linux ${sh(`stat -c %d /tmp ${p}`).trim().replace('\n', ' and ')}`); await rewind(`case 5 on a second Linux mount (${m})`, p, p, unc(p)) })
+}
+
+// A linked worktree on another Linux disk than its repo
+if (PHASE === 'disk') {
+  spawnSync('wsl.exe', ['-d', D, '-u', 'root', '--exec', 'sh', '-c', 'mountpoint -q /data || { mkdir -p /data; truncate -s 300M /srv/data.img; mkfs.ext4 -q /srv/data.img; mount -o loop /srv/data.img /data; chown u:u /data; }'], { env })
+  log(`disks: ${sh(`stat -c '%n %d' /home /tmp /data; grep ' /data ' /proc/self/mountinfo`).trim().replaceAll('\n', ' | ')}`)
+  const hashes = (p) => sh(`cd ${q(p)}; find . -name .git -prune -o \\( -type f -o -type l \\) -print | sort | while read -r f; do printf '%s %s ' "$f" "$(stat -c %a "$f")"; sha256sum < "$f"; done`)
+  const one = async (name, repo, work, { user = '', agent, fails, back }) => {
+    make(repo); if (work !== repo) sh(`cd ${q(repo)}; rm -rf ${q(work)}; git worktree prune; git worktree add -q ${q(work)} -b wt`); sh(`cd ${q(work)}; printf 'edited by the user\\n' > b.txt; ${user}`); await sleep(2500)
+    if (!existsSync(unc(work) + '\\a.txt')) return verdict(name, null, 'SETUP: the share does not show this disk')
+    const before = hashes(work), c = chat(unc(work)); scratch = []; const cap = await c.capture(), row = await c.row(); await sleep(300); sh(`cd ${q(work)}; ${agent}`); const left0 = hashes(work), r = await c.restore(), after = hashes(work), left = leftovers(repo), want = back ? back(before) : left0
+    const f = { result: fails ? r.ok === false && r.reason === 'file-restore-failed' && !r.partlyRestored : r.ok === true, files: sorted(after) === sorted(want), noLeftovers: !left.length }
+    verdict(name, Object.values(f).every(Boolean), { ...f, restore: r, devices: { repo: String((await fsp.stat(unc(repo), { bigint: true })).dev), worktree: String((await fsp.stat(unc(work), { bigint: true })).dev) }, clock: row?.workspaceClockMs ?? null, gitCommonDir: row?.gitCommonDir, scratch, left, captureMs: cap.ms, warnings: c.warnings })
+    if (!f.files) log(`before the message:\n${before}as the agent left it:\n${left0}after the rewind:\n${after}`)
+  }
+  const edit = "printf 'agent\\n' > a.txt", add = "printf 'agent new\\n' > agent-new.txt", H = `/home/u/qarw/${BUILD}`, X = `/data/${BUILD}`
+  await guarded('disk warm-up', async () => { make('/home/u/qarw/warm'); await chat(unc('/home/u/qarw/warm')).capture() })
+  await guarded('disk A', () => one('disk A: repo in /home, worktree in /data, one edit and one new file', H + '/da', X + '-wta', { agent: `${edit}; ${add}`, fails: true }))
+  await guarded('disk B', () => one('disk B: the same without a new file', H + '/db', X + '-wtb', { agent: edit, back: (x) => x }))
+  await guarded('disk C', () => one('disk C: several edits, one deleted, one ignored file of the user', H + '/dc', X + '-wtc', { user: "mkdir data; printf 'user row\\n' > data/user.db", agent: `${edit}; printf 'agent\\n' > b.txt; printf 'agent\\n' > sub/a.txt; rm sub/b.txt; ${add}`, fails: true }))
+  await guarded('disk C2', () => one('disk C, and the agent renames the ignored folder', H + '/dc2', X + '-wtc2', { user: "mkdir data; printf 'user row\\n' > data/user.db", agent: `${edit}; rm sub/b.txt; mv data moved; ${add}`, fails: true }))
+  await guarded('disk D', () => one('disk D: repo entirely in /data, edit, delete, new file, renamed ignored folder', X + '-repo', X + '-repo', { user: "mkdir data; printf 'user row\\n' > data/user.db", agent: `${edit}; rm sub/b.txt; mv data moved; ${add}`, back: (x) => x.replace('./data/user.db', './moved/user.db') }))
 }
 
 if (PHASE === 'more') {
