@@ -112,6 +112,7 @@ export function botShareListedBots(
       avatarRevision: bot.avatarRevision,
       avatarRevisionEpoch: bot.avatarRevisionEpoch,
       paused: bot.paused,
+      ...(bot.slackMirror !== undefined ? { slackMirror: bot.slackMirror } : {}),
       createdAt: bot.createdAt,
       updatedAt: bot.updatedAt,
       notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },

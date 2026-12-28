@@ -308,16 +308,48 @@ export async function createBot(
   return stampBotHost(listedHostId, bot)
 }
 
+/**
+ * Undoes only the fields an optimistic `updateBot` changed that no later update has overwritten.
+ * Returns null when nothing on `current` still matches the failed optimistic values.
+ */
+export function revertFailedBotUpdate(current: Bot, previous: Bot, optimistic: Bot): Bot | null {
+  const prevRecord: Record<string, unknown> = { ...previous }
+  const optRecord: Record<string, unknown> = { ...optimistic }
+  const curRecord: Record<string, unknown> = { ...current }
+  const keys = new Set([...Object.keys(prevRecord), ...Object.keys(optRecord)])
+  let next: Record<string, unknown> | null = null
+
+  for (const key of keys) {
+    if (optRecord[key] === prevRecord[key] || curRecord[key] !== optRecord[key]) {
+      continue
+    }
+    if (!next) {
+      next = { ...curRecord }
+    }
+    if (Object.hasOwn(prevRecord, key)) {
+      next[key] = prevRecord[key]
+    } else {
+      delete next[key]
+    }
+  }
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every copied or deleted key comes directly from `current` and `previous`, both valid `Bot` records.
+  return next as Bot | null
+}
+
 /** Shown at once, so a second change made before the first lands builds on it. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { hostId } = target
-  publish(
-    readHostBots(hostId).map((entry) =>
-      entry.id === target.id ? applyBotUpdates(entry, updates) : entry
-    ),
-    undefined,
-    hostId
-  )
+  const listed = readHostBots(hostId)
+  const previous = listed.find((entry) => entry.id === target.id) ?? null
+  const optimistic = previous ? applyBotUpdates(previous, updates) : null
+  if (previous && optimistic) {
+    publish(
+      listed.map((entry) => (entry.id === target.id ? optimistic : entry)),
+      undefined,
+      hostId
+    )
+  }
   const endUpdate = beginBotHostUpdate(hostId)
   try {
     const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.update', {
@@ -325,6 +357,20 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
       updates
     })
     return stampBotHost(hostId, bot)
+  } catch (error) {
+    if (previous && optimistic) {
+      const currentList = readHostBots(hostId)
+      const current = currentList.find((entry) => entry.id === target.id)
+      const reverted = current ? revertFailedBotUpdate(current, previous, optimistic) : null
+      if (reverted) {
+        publish(
+          currentList.map((entry) => (entry.id === target.id ? reverted : entry)),
+          undefined,
+          hostId
+        )
+      }
+    }
+    throw error
   } finally {
     await endUpdate()
   }
