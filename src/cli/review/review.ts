@@ -81,11 +81,22 @@ async function pickReviewers(ctx: HandlerContext, worktree: string): Promise<str
   return defaults.map((reviewer) => reviewer.id)
 }
 
-export function formatAiReviewRun(run: AiReviewRunStatus | null, interrupted?: boolean): string {
-  if (!run) {
-    return interrupted ? 'That review was interrupted.' : 'No AI review has run in this workspace.'
+export function formatAiReviewRun(
+  run: AiReviewRunStatus | null,
+  interrupted?: boolean,
+  requestedRunId?: string
+): string {
+  if (interrupted) {
+    // The status reply carries the latest run, which can be a later one; it keeps its own state.
+    const lost = requestedRunId
+      ? `Review ${requestedRunId} was interrupted.`
+      : 'That review was interrupted.'
+    return run ? `${lost}\nLatest: ${formatAiReviewRun(run)}` : lost
   }
-  const header = `Review ${run.runId} (${aiReviewRangeLabel(run.range)}): ${interrupted ? 'interrupted' : run.state}`
+  if (!run) {
+    return 'No AI review has run in this workspace.'
+  }
+  const header = `Review ${run.runId} (${aiReviewRangeLabel(run.range)}): ${run.state}`
   const rows = run.reviewers.map((reviewer) => {
     const detail =
       reviewer.state === 'done'
@@ -112,6 +123,15 @@ function formatFindings(findings: readonly DiffComment[]): string {
       return `${finding.id}  ${finding.filePath}:${lines}  [${tag?.reviewerLabel ?? '?'} ${tag?.severity ?? ''}] ${tag?.title ?? ''}`
     })
     .join('\n')
+}
+
+// A finished run whose reviewers did not all finish is a failed review for shell callers.
+function reviewSucceeded({ run, interrupted }: StatusResult): boolean {
+  return (
+    !interrupted &&
+    run?.state === 'done' &&
+    run.reviewers.every((reviewer) => reviewer.state === 'done')
+  )
 }
 
 async function waitForRun(
@@ -149,10 +169,19 @@ export const REVIEW_HANDLERS: Record<string, CommandHandler> = {
     const settled = started.result.skipped && started.result.run.state !== 'running'
     if (ctx.flags.get('no-wait') === true || settled) {
       printResult(started, ctx.json, ({ run }) => formatAiReviewRun(run))
+      if (settled && !reviewSucceeded(started.result)) {
+        process.exitCode = 1
+      }
       return
     }
-    const finished = await waitForRun(ctx, worktree, started.result.run.runId)
-    printResult(finished, ctx.json, ({ run, interrupted }) => formatAiReviewRun(run, interrupted))
+    const runId = started.result.run.runId
+    const finished = await waitForRun(ctx, worktree, runId)
+    printResult(finished, ctx.json, ({ run, interrupted }) =>
+      formatAiReviewRun(run, interrupted, runId)
+    )
+    if (!reviewSucceeded(finished.result)) {
+      process.exitCode = 1
+    }
   },
   'review findings': async (ctx) => {
     const worktree = await worktreeSelector(ctx)
@@ -189,7 +218,9 @@ export const REVIEW_HANDLERS: Record<string, CommandHandler> = {
       worktree,
       ...(runId ? { runId } : {})
     })
-    printResult(status, ctx.json, ({ run, interrupted }) => formatAiReviewRun(run, interrupted))
+    printResult(status, ctx.json, ({ run, interrupted }) =>
+      formatAiReviewRun(run, interrupted, runId)
+    )
   },
   'review cancel': async (ctx) => {
     const worktree = await worktreeSelector(ctx)
