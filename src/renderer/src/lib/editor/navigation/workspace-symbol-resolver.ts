@@ -256,13 +256,14 @@ async function findSymbolsInFiles(
         return []
       }
       const testPenalty = isTestFile(candidate.relativePath, candidate.grammar.family) ? -40 : 0
-      const lines = fileData.content.split('\n')
+      let lines: string[] | undefined
       const matched: ScoredSymbolHit[] = []
       for (const sym of symbols) {
         const matchScore = scoreWorkspaceSymbolMatch(sym.name, query)
         if (matchScore <= 0) {
           continue
         }
+        lines ??= fileData.content.split('\n')
         matched.push({
           name: sym.name,
           kind: sym.kind,
