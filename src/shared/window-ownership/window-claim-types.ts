@@ -122,8 +122,12 @@ export type WindowFolds = {
   readonly departedWorkspaces?: readonly string[]
   /** Identifies the pending Bot folder choices main released for this move. */
   readonly botFolderHandoffId?: string
-  /** An intermediate window may be showing a main-window choice that can still fail. */
-  readonly botFolderOrigins?: readonly (readonly [string, string])[]
+  /** A native candidate follows its move across pop-outs. Only a committed edit confirms it. */
+  readonly botFolderOrigins?: readonly (readonly [
+    id: string,
+    transfer: string,
+    candidate?: boolean
+  ])[]
   /** Committed folds behind previews, used if the app exits before settlement. */
   readonly savedBotFolderFolds?: readonly (readonly [string, boolean])[]
   /** Provisional mirror values for older receivers. They may have been withdrawn since publication. */

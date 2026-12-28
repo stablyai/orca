@@ -2,6 +2,7 @@
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, expect, it, vi } from 'vitest'
 import { applyOwnershipSnapshot } from '@/app-shell/window-ownership/arriving-folds'
+import { restoreBotFolderOrigins } from '@/app-shell/window-ownership/bot-folder-arrivals'
 import { makeBot } from '@/components/automations/automations-page-fixtures'
 import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
@@ -16,6 +17,7 @@ import {
 import { workspaceIdentityOf, type WindowFolds } from '#shared/window-ownership/window-claims'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import {
+  receivingBotFolderOrigins,
   shareBotFolderFolds,
   snapshotBotFolderHandoff,
   stopReceivingBotFolds
@@ -26,6 +28,7 @@ import {
   readBotFolderEntryFolded,
   readBotFolders,
   saveFolders,
+  startBotFolderReveal,
   toggleBotFolder,
   unfoldBotFolder
 } from './bot-folder-storage'
@@ -244,9 +247,16 @@ it.each([true, false])(
   }
 )
 
-it.each([true, false])(
-  'waits for the saved change from folded=%s when only the native preview arrived',
-  (folded) => {
+it.each([
+  { folded: true, via: 'direct' },
+  { folded: false, via: 'direct' },
+  { folded: true, via: 'reload' },
+  { folded: false, via: 'forward' },
+  { folded: true, via: 'withdrawn preview' },
+  { folded: false, via: 'later click' }
+])(
+  'waits for the saved change from folded=$folded when only the native preview arrived ($via)',
+  ({ folded, via }) => {
     const { folder } = mainWindow(folded)
     const preview: WindowFolds = {
       collapsedGroups: folded ? ['bot-folder:destination'] : foldedGroups,
@@ -254,15 +264,51 @@ it.each([true, false])(
       pendingBotFolderFolds: [['source', !folded]],
       botFolderHandoffId: 'missing'
     }
-    expect(arrive(preview, 'empty')).toBe(folded)
+    if (via === 'withdrawn preview') {
+      shareBotFolderFolds(readBotFolders(), new Map([['source', { folded: !folded }]]))
+      expect(arrive(preview, 'empty')).toBe(!folded)
+      const key = `${BOT_FOLDER_KEY}.handoff`
+      const oldValue = localStorage.getItem(key)
+      localStorage.removeItem(key)
+      window.dispatchEvent(new StorageEvent('storage', { key, oldValue }))
+      expect(readBotFolderEntryFolded(botKey, 'source')).toBe(folded)
+    } else {
+      expect(arrive(preview, 'empty')).toBe(folded)
+    }
+    const origins = receivingBotFolderOrigins()
+    if (via === 'reload') {
+      stopReceivingBotFolds()
+      restoreBotFolderOrigins(origins)
+    } else if (via === 'forward') {
+      stopReceivingBotFolds()
+      const owners = (windowKey: string) => ({
+        claims: [{ windowKey, claims }],
+        ownerByWorkspace: Object.fromEntries(workspaces.map((ws) => [ws, windowKey]))
+      })
+      setWindowOwnershipSnapshot(owners('relay'), { hydrated: true })
+      applyOwnershipSnapshot({
+        ...owners('target'),
+        foldsByWindow: {
+          relay: { collapsedGroups: [], botChatFolds: {}, botFolderOrigins: origins }
+        }
+      })
+    }
     const oldValue = localStorage.getItem(BOT_FOLDER_KEY)
     const newValue = JSON.stringify({
       folders: [{ ...folder, folded: !folded }, foldedFolders.folders[1]],
       loose: []
     })
-    localStorage.setItem(BOT_FOLDER_KEY, newValue)
+    if (via !== 'later click') {
+      localStorage.setItem(BOT_FOLDER_KEY, newValue)
+    }
     window.dispatchEvent(new StorageEvent('storage', { key: BOT_FOLDER_KEY, oldValue, newValue }))
+    if (via === 'later click') {
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: BOT_FOLDER_KEY, oldValue: newValue, newValue: oldValue })
+      )
+    }
     expect(readBotFolderEntryFolded(botKey, 'source')).toBe(!folded)
+    expect(receivingBotFolderOrigins()).toEqual([])
   }
 )
 
@@ -305,6 +351,29 @@ it('rolls back two folders independently when a pop-out forwards one departure i
   expect(withdraw('source')).toEqual(['bot-folder:destination', 'bot-folder:source'])
 })
 
+it('waits for a malformed departure to be repaired without reopening expired ones', () => {
+  mainWindow(false)
+  const key = `${BOT_FOLDER_KEY}.handoff`
+  const transfer = 'session:2'
+  const latest = 'session:3'
+  localStorage.setItem(
+    key,
+    JSON.stringify({ sent: [{ transfer, manual: {} }, { transfer: latest }], latest })
+  )
+  const move = (botFolderHandoffId: string) =>
+    arrive({ collapsedGroups: [], botChatFolds: {}, botFolderHandoffId }, 'empty')
+  expect(move('session:1')).toBe(false)
+  expect(receivingBotFolderOrigins()).toEqual([])
+  expect(move(latest)).toBe(false)
+  expect(receivingBotFolderOrigins()).toEqual([])
+  expect(move(transfer)).toBe(false)
+  shareBotFolderFolds(readBotFolders(), new Map(), new Map([['source', true]]))
+  snapshotBotFolderHandoff(transfer)
+  window.dispatchEvent(new StorageEvent('storage', { key }))
+  expect(readBotFolderEntryFolded(botKey, 'source')).toBe(true)
+  expect(receivingBotFolderOrigins()).toEqual([])
+})
+
 it('carries the latest click and ignores a superseded save failure', async () => {
   const { folder, handoff, api } = mainWindow(true)
   const finish = deferSaves()
@@ -331,8 +400,12 @@ it.each([
     const { folder, handoff, api } = mainWindow(folded, 'failed')
     const finish = deferSaves()
     toggleBotFolder(folder)
+    const key = `${BOT_FOLDER_KEY}.handoff`
+    const beforeMove = localStorage.getItem(key)
     const pending = handoff()
     expect(arrive(pending, target)).toBe(!folded)
+    // A pre-move notification can arrive after the recipient already read the departure.
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: beforeMove }))
     if (override) {
       // Pick the temporary value locally, even though the two clicks leave it looking unchanged.
       toggleBotFolder(folder)
@@ -348,7 +421,10 @@ it.each([
   }
 )
 
-function returnToMain(collapsedGroups: string[]) {
+function returnToMain(
+  collapsedGroups: string[],
+  botFolderOrigins?: WindowFolds['botFolderOrigins']
+) {
   setBotHostListing({
     hosts: claims.map(({ hostId }) => ({ hostId, state: 'live' })),
     updateNeeded: []
@@ -359,9 +435,28 @@ function returnToMain(collapsedGroups: string[]) {
   applyOwnershipSnapshot({
     claims: [],
     ownerByWorkspace: {},
-    foldsByWindow: { target: { collapsedGroups, botChatFolds: {} } }
+    foldsByWindow: { target: { collapsedGroups, botChatFolds: {}, botFolderOrigins } }
   })
 }
+
+it('resumes an inherited fold when the branch returns before the pop-out receives its release', async () => {
+  const { api, handoff } = mainWindow(false)
+  arrive(handoff(), 'empty')
+  vi.stubGlobal('api', api)
+  vi.stubGlobal('navigator', { locks: { request: async (_: string, run: () => boolean) => run() } })
+  const finish = startBotFolderReveal(botKey, () => true)
+  returnToMain(foldedGroups)
+  applyOwnershipSnapshot({
+    claims: [{ windowKey: 'target', claims }],
+    ownerByWorkspace: Object.fromEntries(workspaces.map((ws) => [ws, 'target'])),
+    foldsByWindow: { main: { collapsedGroups: [], botChatFolds: {}, botFolderHandoffId: 'out' } }
+  })
+  returnToMain(foldedGroups, [['source', 'out']])
+  expect(readBotFolders()[0]?.folded).toBe(false)
+  finish(false)
+  await setImmediate()
+  expect(readBotFolders()[0]?.folded).toBe(true)
+})
 
 it('saves a returning fold after a transient storage write failure without another move', async () => {
   const { api, handoff } = mainWindow(false)
