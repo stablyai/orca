@@ -9,6 +9,9 @@ fetch_full_pack() {
   git fetch --refetch --no-tags --no-write-fetch-head --no-filter --depth="$1" origin "$(git rev-parse HEAD)"
 }
 
-fetch_full_pack "${1:-1}" || fetch_full_pack "${1:-1}" ||
+TIMEFORMAT='Checkout fetch took %R s (%U s user, %S s system)'
+time fetch_full_pack "${1:-1}" || time fetch_full_pack "${1:-1}" ||
   echo "::warning::Full pack unavailable. Git will fetch missing files during checkout."
-git sparse-checkout disable || git sparse-checkout disable
+
+TIMEFORMAT='Checkout expansion took %R s (%U s user, %S s system)'
+time git sparse-checkout disable || time git sparse-checkout disable
