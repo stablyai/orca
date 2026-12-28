@@ -97,11 +97,11 @@ export async function startBotGroupThread(
     const environmentId = runtimeTargetEnvironmentId(botTarget(group))
     const openTab =
       environmentId !== null && serverLayoutApplyRoute(environmentId, workspace) === null
-    const { group: saved, threadId } = await callBotGroupRpc(
-      group,
-      'bots.groups.newThread',
-      { groupId: group.id, rootPostId, ...(openTab ? {} : { openTab: false }) }
-    )
+    const { group: saved, threadId } = await callBotGroupRpc(group, 'bots.groups.newThread', {
+      groupId: group.id,
+      rootPostId,
+      ...(openTab ? {} : { openTab: false })
+    })
     await beforeOpen?.(saved, threadId, intent?.navigate ?? ((action) => action()))
     await refreshBotHostGroups(group.hostId)
     const label = botGroupRoomLabel(saved, threadId)
