@@ -4,16 +4,25 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Eye, Laptop, Mail, Moon, UserRound, Users, type LucideIcon } from 'lucide-react-native'
-import type { SharedBotPhoneRequest } from '../../../../src/shared/bots/bot-share-phone'
-import type { AgentCardService } from '../../../../src/shared/bots/agent-card-contract'
-import { agentCardAvatar, agentCardServices } from '../../../../src/shared/bots/shared-agent-card'
-import { aroundOwner, ownerShortName } from '../../../../src/shared/bots/shared-bot-owner-name'
+import type { SharedBotPhoneRequest } from '../../../../src/shared/bots/sharing/bot-share-phone'
+import type { AgentCardService } from '../../../../src/shared/bots/sharing/agent-card-contract'
+import {
+  agentCardAvatar,
+  agentCardServices
+} from '../../../../src/shared/bots/shared-with-me/shared-agent-card'
+import {
+  aroundOwner,
+  ownerShortName
+} from '../../../../src/shared/bots/shared-with-me/shared-bot-owner-name'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
-import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
-import { MobileConnectorSourceIcon, MobileGoogleMark } from '../../bots/MobileConnectorSourceIcon'
+import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
+import {
+  MobileConnectorSourceIcon,
+  MobileGoogleMark
+} from '../../bots/connectors/MobileConnectorSourceIcon'
 import { phoneSharedAgents } from '../../bots/shared-agents/phone-shared-agents'
 import { watchPhoneSharedAgents } from '../../bots/shared-agents/phone-shared-agent-watch'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'

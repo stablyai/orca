@@ -1,6 +1,6 @@
 import { expect } from '@stablyai/playwright-test'
 import type { Locator, Page } from '@stablyai/playwright-test'
-import { getActiveTabId } from './store'
+import { getActiveTabId } from '../../e2e/desktop/renderer-probes/store'
 
 export const SORTABLE_TAB = '[data-testid="sortable-tab"]'
 

@@ -1,0 +1,302 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { awaitingCurrentRequestsAuthority } from '../../../../../../src/shared/agent-session/requests/agent-session-current-requests'
+import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
+import { parseAskFromStatus } from '../../../../../../src/shared/native-chat/input/native-chat-ask'
+import { nativeChatAskDismissKey } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-dismiss-key'
+import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
+import { actionableStructuredPrompts } from './mobile-structured-actionable-prompt'
+import type { MobileNativeChatAskDrafts } from './use-mobile-native-chat-ask-answers'
+
+export type TerminalAskWait = {
+  startedAt: number
+  source: 'lead' | 'entry' | 'update' | 'snapshot'
+  authorityId?: string
+  legacyRowStart?: number
+}
+
+type TerminalContinuity = 'gap' | 'continuous'
+
+type PromptDraft = Pick<MobileNativeChatAskDrafts, 'saved' | 'step'> & {
+  /** The note typed to go with a decline. */
+  words?: string
+  wait?: TerminalAskWait | null
+  occurrence?: number
+  discards?: number
+  /** Only questions edited while the wait was unknown can move to a different wait. */
+  pending?: MobileNativeChatAskDrafts['saved']
+}
+
+// In memory for this app session, as an item's answer card is kept.
+const drafts = new Map<string, PromptDraft>()
+
+/** `chat` names the chat on its host, `occurrence` one asking of the prompt. */
+export function mobileNativeChatPromptDraftKey(
+  chat: string,
+  ...occurrence: readonly (string | number | null)[]
+): string {
+  return `${chat}\0${JSON.stringify(occurrence)}`
+}
+
+function earlierWait(
+  draft: PromptDraft,
+  wait: TerminalAskWait | null,
+  continuity?: TerminalContinuity
+): boolean {
+  const previous = draft.wait
+  if (!previous || !wait) {
+    return false
+  }
+  // A child can take over a lead's wait without changing the row time.
+  if (previous.source === 'lead' || wait.source === 'lead') {
+    if (previous.source === wait.source) {
+      return previous.startedAt !== wait.startedAt
+    }
+    // An older host can omit the lead without changing the row.
+    return previous.legacyRowStart == null || previous.legacyRowStart !== wait.legacyRowStart
+  }
+  if (previous.startedAt === wait.startedAt) {
+    return false
+  }
+  // A lease can restate a later wait as a snapshot on the same receiver.
+  if (wait.authorityId !== undefined && wait.authorityId === previous.authorityId) {
+    return true
+  }
+  // After a gap or remount, keep unedited answers only for an explicit replay.
+  return (
+    wait.source !== 'snapshot' &&
+    (wait.source === 'entry' ||
+      continuity === 'gap' ||
+      (continuity === undefined && !draft.pending))
+  )
+}
+
+function hasEarlierAnswers(
+  draft: PromptDraft,
+  wait: TerminalAskWait | null,
+  continuity?: TerminalContinuity
+): boolean {
+  return (
+    earlierWait(draft, wait, continuity) &&
+    (!draft.pending ||
+      Object.entries(draft.saved ?? {}).some(
+        ([question, answer]) =>
+          !draft.pending?.[question] && (answer.picks.length > 0 || answer.other !== '')
+      ))
+  )
+}
+
+// A frozen card can miss several claims in Terminal view before it sees the current wait.
+function occurrenceOf(
+  draft: PromptDraft,
+  wait: TerminalAskWait | null,
+  continuity: TerminalContinuity = 'continuous'
+): number {
+  return (draft.occurrence ?? 0) + (hasEarlierAnswers(draft, wait, continuity) ? 1 : 0)
+}
+
+function held(
+  key: string,
+  wait: TerminalAskWait | null,
+  terminal?: TerminalContinuity
+): PromptDraft | undefined {
+  const draft = drafts.get(key)
+  if (!draft || !earlierWait(draft, wait, terminal === 'gap' ? 'gap' : undefined)) {
+    return draft
+  }
+  return {
+    saved: draft.pending,
+    step: draft.pending ? draft.step : undefined,
+    occurrence: occurrenceOf(draft, wait, terminal),
+    discards: (draft.discards ?? 0) + (draft.pending || terminal === 'continuous' ? 0 : 1)
+  }
+}
+
+function save(
+  key: string,
+  change: PromptDraft,
+  wait: TerminalAskWait | null = null,
+  editedKey?: string
+): void {
+  const draft = held(key, wait)
+  const next = { ...draft, ...change, wait: wait ?? draft?.wait }
+  if (wait !== null) {
+    next.pending = undefined
+  } else if (change.saved && draft?.wait != null) {
+    next.pending =
+      editedKey === undefined
+        ? change.saved
+        : { ...draft.pending, [editedKey]: change.saved[editedKey]! }
+  }
+  setBoundedScopeCacheEntry(drafts, key, next)
+}
+
+export function readMobileNativeChatDeclineWords(key: string | undefined): string {
+  return (key !== undefined && drafts.get(key)?.words) || ''
+}
+
+export function saveMobileNativeChatDeclineWords(key: string | undefined, words: string): void {
+  if (key !== undefined) {
+    save(key, { words })
+  }
+}
+
+/** An ask card's picks, typed words and step under `key`, read when the card mounts. */
+export function mobileNativeChatAskDrafts(
+  key: string | undefined,
+  wait: TerminalAskWait | null = null
+): MobileNativeChatAskDrafts | undefined {
+  return key === undefined
+    ? undefined
+    : {
+        get saved() {
+          return held(key, wait)?.saved
+        },
+        get step() {
+          return held(key, wait)?.step
+        },
+        onChange: (saved, editedKey) => save(key, { saved }, wait, editedKey),
+        onStep: (step) => save(key, { step }, wait)
+      }
+}
+
+/** Remount a repeated question only when the card would keep answers from the previous wait. */
+export function useMobileNativeChatAskCardOccurrence(
+  key: string | undefined,
+  wait: TerminalAskWait | null
+): number {
+  const draft = key === undefined ? undefined : drafts.get(key)
+  const claimed = draft ? occurrenceOf(draft, wait) : 0
+  const discards = draft?.discards ?? 0
+  const [card, setCard] = useState({ key, wait, claimed, discards, occurrence: 0 })
+  if (
+    card.key === key &&
+    card.wait === wait &&
+    card.claimed === claimed &&
+    card.discards === discards
+  ) {
+    return card.occurrence
+  }
+  // An unstamped update can drop cached answers during a gap while the card stays frozen.
+  const reset =
+    card.key === key &&
+    draft &&
+    (card.claimed !== claimed ||
+      (card.wait === null && (card.discards !== discards || hasEarlierAnswers(draft, wait))))
+  const occurrence = card.occurrence + (reset ? 1 : 0)
+  setCard({ key, wait, claimed, discards, occurrence })
+  return occurrence
+}
+
+/** The host took the answer. */
+export function dropMobileNativeChatPromptDraft(key: string | undefined): void {
+  if (key !== undefined) {
+    drafts.delete(key)
+  }
+}
+
+/** Drops the chat's drafts for prompts answered elsewhere or asked again. */
+export function retireMobileNativeChatPromptDrafts(
+  chat: string,
+  openKeys: () => readonly string[]
+): void {
+  const held = [...drafts.keys()].filter((key) => key.startsWith(`${chat}\0`))
+  if (held.length > 0) {
+    const open = new Set(openKeys())
+    held.filter((key) => !open.has(key)).forEach((key) => drafts.delete(key))
+  }
+}
+
+/** Bind unresolved edits to the confirmed wait and discard answers from a previous one. */
+export function claimMobileNativeChatPromptDraft(
+  key: string,
+  wait: TerminalAskWait,
+  terminal?: TerminalContinuity
+): void {
+  const draft = held(key, wait, terminal)
+  if (draft && (draft.wait !== wait || draft.pending)) {
+    setBoundedScopeCacheEntry(drafts, key, { ...draft, wait, pending: undefined })
+  }
+}
+
+// Relays re-date rows on replay. A Claude lead's own wait time survives a fresh receiver.
+export function useTerminalAskWait(
+  status: AgentStatusEntry | null | undefined
+): TerminalAskWait | null {
+  const live =
+    (status?.state === 'waiting' || status?.state === 'blocked') && !status.restoredUnconfirmed
+      ? status
+      : null
+  const lead =
+    live?.agentType === 'claude' && live.mainAgent?.state === live.state ? live.mainAgent : null
+  const startedAt = lead?.stateStartedAt ?? live?.stateStartedAt
+  const observation = live?.interactivePromptObservation ?? live?.observation
+  const authorityId = observation?.authorityId
+  const snapshot = observation?.origin === 'hook' && observation.kind === 'snapshot'
+  // Without a receiver stamp, a cold replay can have the same times as a live entry.
+  const update = authorityId === undefined || (live && live.updatedAt > live.stateStartedAt)
+  const source = lead ? 'lead' : snapshot ? 'snapshot' : update ? 'update' : 'entry'
+  const legacyRowStart =
+    lead || (live?.agentType === 'claude' && !live.mainAgent && !authorityId)
+      ? live?.stateStartedAt
+      : undefined
+  return useMemo<TerminalAskWait | null>(
+    () => (startedAt == null ? null : { startedAt, source, authorityId, legacyRowStart }),
+    [startedAt, source, authorityId, legacyRowStart]
+  )
+}
+
+/** In Terminal view the chat observer is off, but a live ask can still confirm the wait. */
+export function useClaimTerminalAskDraft(
+  chat: string | null,
+  status: AgentStatusEntry | null | undefined
+): void {
+  const sessionId = status?.providerSession?.id
+  const prompt = status?.interactivePrompt
+  const wait = useTerminalAskWait(status)
+  const tool = status?.toolName
+  const ended =
+    !status?.restoredUnconfirmed && (status?.state === 'working' || status?.state === 'done')
+  const last = useRef<{ chat: string; key?: string } | null>(null)
+  useEffect(() => {
+    if (!chat || drafts.size === 0) {
+      last.current = null
+      return
+    }
+    if (!wait || !sessionId || !prompt) {
+      if (ended) {
+        last.current = { chat }
+      }
+      return
+    }
+    const ask = parseAskFromStatus(prompt, tool)
+    if (!ask || ask.replyAsMessage) {
+      return
+    }
+    const key = mobileNativeChatPromptDraftKey(chat, sessionId, nativeChatAskDismissKey(ask))
+    const previous = last.current
+    claimMobileNativeChatPromptDraft(
+      key,
+      wait,
+      previous?.chat !== chat ? undefined : previous.key === key ? 'continuous' : 'gap'
+    )
+    last.current = { chat, key }
+  }, [chat, ended, sessionId, prompt, wait, tool])
+}
+
+/** Only a live read proves a prompt over; a saved copy or a read still under way doesn't. */
+export function useRetireStructuredPromptDrafts(
+  sessionKey: string,
+  state: StructuredAgentSessionState,
+  savedAt: number | null
+): void {
+  useEffect(() => {
+    if (state.status === 'ready' && savedAt === null && !awaitingCurrentRequestsAuthority(state)) {
+      retireMobileNativeChatPromptDrafts(sessionKey, () =>
+        actionableStructuredPrompts(state).map((prompt) =>
+          mobileNativeChatPromptDraftKey(sessionKey, prompt.itemId, prompt.revision)
+        )
+      )
+    }
+  }, [sessionKey, state, savedAt])
+}

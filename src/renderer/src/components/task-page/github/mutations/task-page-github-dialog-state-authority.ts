@@ -7,14 +7,14 @@ import {
 import {
   deleteLastConfirmedClientValue,
   getLastConfirmedClientValue
-} from './task-page-github-confirmed-client-values'
+} from '@/store/github/task-records/task-page-github-confirmed-client-values'
 import {
   getTaskPageGitHubMutationQueryKey,
   notifyTaskPageGitHubMutationRegistry,
   setLastConfirmedClientValue
-} from './task-page-github-work-item-mutation-registry'
-import { markTaskPageGitHubFamiliesDirty } from '../refresh/task-page-github-work-item-quiet-state'
-import { taskPageGitHubItemKey } from './task-page-github-work-item-mutation-keys'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { markTaskPageGitHubFamiliesDirty } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
+import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 
 function markStateFamilyDirty(repoId: string, itemId: string): void {
   const queryKey = getTaskPageGitHubMutationQueryKey()

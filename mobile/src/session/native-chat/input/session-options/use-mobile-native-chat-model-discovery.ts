@@ -140,7 +140,8 @@ const discoveredModel = z.object({
   supportsFastMode: z.boolean().optional(),
   isDefault: z.boolean().optional(),
   contextWindowTokens: z.number().optional(),
-  resolvedModel: z.string().optional()
+  resolvedModel: z.string().optional(),
+  hidden: z.boolean().optional()
 })
 
 const discoveryResult = z.union([

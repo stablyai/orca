@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import type { TeamUpdateRestart } from '../../../shared/updater/update-status-types'
+import type { TeamUpdateRestart } from '#shared/updater/update-status-types'
 import { TeamUpdateRestartController } from './team-update-restart'
 import { TeamUpdateRestartRecordStore } from './team-update-restart-record'
 

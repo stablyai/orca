@@ -33,6 +33,10 @@ export class FakeApp {
   /** Rejects an authorize request for any scope the client wasn't registered with. */
   bindScopes = false
   registeredScope = ''
+  /** Answers `/register` with 400 when the client asks for a grant type the server doesn't offer. */
+  rejectUnknownGrants = false
+  /** Whether the token endpoint ever issues a refresh token. */
+  refreshTokens = true
   /** The authorization server its resource metadata names; its own origin when empty. */
   authorizationServer = ''
 
@@ -123,6 +127,16 @@ export class FakeApp {
         json(400, { error: 'invalid_client_metadata' })
         return
       }
+      if (this.rejectUnknownGrants) {
+        const offered = Array.isArray(this.metadata.grant_types_supported)
+          ? this.metadata.grant_types_supported
+          : ['authorization_code', 'refresh_token']
+        const asked = Array.isArray(rest.grant_types) ? rest.grant_types : []
+        if (asked.some((grant) => !offered.includes(grant))) {
+          json(400, { error: 'invalid_client_metadata' })
+          return
+        }
+      }
       this.registeredScope = (this.registrationScope === 'keep' && scope) || this.defaultScope
       json(201, {
         ...rest,
@@ -166,7 +180,7 @@ export class FakeApp {
         access_token: `access-${this.issued}`,
         token_type: 'Bearer',
         expires_in: 3600,
-        ...(this.rotate || params.get('grant_type') === 'authorization_code'
+        ...(this.refreshTokens && (this.rotate || params.get('grant_type') === 'authorization_code')
           ? { refresh_token: `refresh-${this.issued}` }
           : {})
       })

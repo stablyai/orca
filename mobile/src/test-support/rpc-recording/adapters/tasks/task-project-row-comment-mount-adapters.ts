@@ -211,11 +211,10 @@ export function taskProjectRowCommentMountAdapters(
             .load<typeof UseMobileTasksProjectWorkspaceCommentActionsModule>(
               'mobile/src/tasks/project-board/use-mobile-tasks-project-workspace-comment-actions.tsx'
             )
-            .useMobileTasksProjectWorkspaceCommentActions(model),
+            .useMobileTasksProjectWorkspaceCommentActions(model, () => {}),
         fixture: {
           ...boardFixture,
           projectRowItem: row,
-          openWorkspaceCreate: () => {},
           projectCommentDraft: 'a project comment',
           projectEditingCommentDraft: 'an edited comment',
           projectEditingCommentId: '501',

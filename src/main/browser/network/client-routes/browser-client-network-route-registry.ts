@@ -1,5 +1,5 @@
-import type { BrowserHostLeaseAuthority } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserNetworkExecutionHost } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
+import type { BrowserHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserNetworkExecutionHost } from '#shared/browser/client-hosting/browser-network-execution-host'
 import type { BrowserClientPageNetworkRoute } from './browser-client-page-network-route'
 import type { BrowserRouteViewer } from '../../routing/sessions/browser-route-session-policy'
 import {
@@ -13,8 +13,7 @@ import {
 } from '../../routing/identity/browser-execution-host-storage-identity'
 import { createRouteRetirement, waitForRoute } from './browser-client-network-route-settlement'
 import { resolveBrowserHostReconnectDelay } from '../../client-hosts/leases/browser-host-lease-reconnect-delay'
-import '../execution-routes/browser-network-execution-route'
-import { parseBrowserNetworkExecutionHostKey } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
+import { parseBrowserNetworkExecutionHostKey } from '#shared/browser/client-hosting/browser-network-execution-host'
 
 type BrowserClientNetworkRoute = {
   start(): Promise<{ host: string; port: number }>

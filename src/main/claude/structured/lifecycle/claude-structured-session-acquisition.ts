@@ -1,10 +1,13 @@
+import { withoutBlockedFullAccessWords } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { claudeChatConnectionOpener } from '../../relay/claude-kept-agent-connection'
+import { allowedClaudeLaunchOptions } from '../launch/claude-structured-permission-options'
 import { claudeLaunchPermissions } from '../permissions/claude-structured-inbound-control'
 import * as replay from '../turns/claude-replay-turn-resolution'
 import { claudeFrameSendFacts } from '../turns/claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
+import { reportClaudeHeldSends } from '../dispatch/claude-held-send-reports'
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import * as proof from '../startup/claude-structured-init-proof'
 import { withClaudeConfigDirEnv } from '../launch/claude-config-dir-pin'
@@ -106,16 +109,21 @@ export async function acquireClaudeSession(
     }
     observedLeafUuid = readClaudeTranscriptEntryUuid(message) ?? observedLeafUuid
     const leafAtFrame = observedLeafUuid
+    const idle = claudeSessionStateEndsTurn(message)
     if (liveSession) {
       liveSession.leafUuid = observedLeafUuid
       observations.observeClaudeSessionFrameFacts(liveSession, message)
       if (message.type === 'result' && sessions.get(sessionId) === liveSession) {
         reportClaudeOptions(liveSession, sessions, input, deps.requestTimeoutMs, attempt, callbacks)
       }
-      if (claudeSessionStateEndsTurn(message) && sessions.get(sessionId) === liveSession) {
+      if (idle && sessions.get(sessionId) === liveSession) {
         settleClaudeTurnEndWaiters(liveSession)
       }
     }
+    const commandAnswer =
+      liveSession && (idle || (message.type === 'result' && isRootClaudeFrame(message)))
+        ? replay.claudeCommandAnswer(liveSession, message)
+        : undefined
     // Publish the echoed turn before settling its send to avoid transient idle status.
     const settlements: ClaudeLateDispatchOutcome[] = []
     const turnOrigin = liveSession
@@ -154,6 +162,7 @@ export async function acquireClaudeSession(
             ...(requestedAt === null || requestedAt === undefined ? {} : { requestedAt }),
             ...(turnOrigin?.clientMessageId ? { clientMessageId: turnOrigin.clientMessageId } : {}),
             ...sendFacts,
+            ...(commandAnswer && { commandAnswer }),
             ...observedAt
           })
           // Final snapshots and the turn settlement must reach the journal before its leaf can move.
@@ -179,8 +188,15 @@ export async function acquireClaudeSession(
       openChat(
         {
           pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
-          prefixArgs: launch.prefixArgs,
-          options: launch.options,
+          // Again after the waits: a team rule can arrive while the launch resolves.
+          prefixArgs:
+            launch.prefixArgs &&
+            withoutBlockedFullAccessWords(
+              'claude',
+              [...launch.prefixArgs],
+              launch.configuredProgram
+            ),
+          options: allowedClaudeLaunchOptions(launch.options),
           cwd: launch.cwd,
           env: withClaudeConfigDirEnv(launch.env, launch.claudeConfigDir),
           ...(launch.beforeSpawn ? { beforeSpawn: launch.beforeSpawn } : {}),
@@ -258,6 +274,7 @@ export async function acquireClaudeSession(
     })
     session.reportedOptions = observedOptions
     liveSession = session
+    reportClaudeHeldSends(session, () => deps.onHeldSendsChanged?.({ sessionId }))
     session.firstRootInit = firstRootInit
     session.orderedPermissionMode = permissions.orderedMode
     session.liveFullAccess = permissions.liveFullAccess

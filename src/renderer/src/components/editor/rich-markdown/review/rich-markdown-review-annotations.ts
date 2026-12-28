@@ -4,6 +4,7 @@ import type { DiffComment } from '../../../../../../shared/file-review/diff-comm
 import type { RichMarkdownAnnotationHighlightRange } from './rich-markdown-annotation-highlight'
 import {
   getRichMarkdownLineRangeFromBlocks,
+  getRichMarkdownRangeBounds,
   getRichMarkdownRangeStart
 } from './rich-markdown-range-bounds'
 import type { RichMarkdownReviewNotePosition } from './rich-markdown-review-note-layout'
@@ -30,6 +31,8 @@ export type RichMarkdownAnnotationTarget = RichMarkdownComposerState & {
   selectedText: string
   top: number
   buttonTop: number
+  /** Text a box that comes back after its view left starts with. */
+  body?: string
 }
 
 export function clampRichMarkdownAnnotationTarget(
@@ -74,7 +77,7 @@ export function getRichMarkdownAnnotationHighlightRanges(
 
 export function getRichMarkdownAnnotationHighlightRangesForComment(
   editor: Editor,
-  comment: DiffComment,
+  comment: Pick<DiffComment, 'lineNumber' | 'selectedText' | 'startLine'>,
   markdownSourceLineOffset: number,
   prebuiltBlocks?: readonly RichMarkdownCommentBlock[]
 ): RichMarkdownAnnotationHighlightRange[] {
@@ -224,20 +227,55 @@ export function getRichMarkdownAnnotationTarget(
   const rootRect = root.getBoundingClientRect()
   // Clamp the add-note button to the visible shell when long selections extend below it.
   const buttonTop = getRichMarkdownAnnotationButtonTop(rect.bottom - rootRect.top, rootRect.height)
-  const popoverTop = Math.max(
-    RICH_MARKDOWN_ANNOTATION_EDGE_PADDING_PX,
-    Math.min(
-      // Why: the draft sits in the rail beside the text, so align it with the selection's first line.
-      rect.top - rootRect.top,
-      rootRect.height - RICH_MARKDOWN_ANNOTATION_POPOVER_MIN_HEIGHT_PX
-    )
-  )
   return {
     ...getRichMarkdownSelectionRange(editor),
     from: editor.state.selection.from,
     to: editor.state.selection.to,
     selectedText,
-    top: popoverTop,
+    top: getRichMarkdownAnnotationPopoverTop(rect.top - rootRect.top, rootRect.height),
     buttonTop
   }
+}
+
+function getRichMarkdownAnnotationPopoverTop(
+  selectionTopInRoot: number,
+  rootHeight: number
+): number {
+  return Math.max(
+    RICH_MARKDOWN_ANNOTATION_EDGE_PADDING_PX,
+    Math.min(
+      // Why: the draft sits in the rail beside the text, so align it with the selection's first line.
+      selectionTopInRoot,
+      rootHeight - RICH_MARKDOWN_ANNOTATION_POPOVER_MIN_HEIGHT_PX
+    )
+  )
+}
+
+/** Where a kept note reopens: on its selected text while that is still here, else the start of the block at its line. */
+export function getRichMarkdownAnnotationTargetForAnchor(
+  editor: Editor,
+  root: HTMLElement,
+  anchor: Pick<RichMarkdownAnnotationTarget, 'lineNumber' | 'selectedText' | 'startLine'>
+): RichMarkdownAnnotationTarget {
+  const blocks = getRichMarkdownCommentBlocks(editor)
+  const bounds = getRichMarkdownRangeBounds(
+    getRichMarkdownAnnotationHighlightRangesForComment(editor, anchor, 0, blocks)
+  )
+  const block = blocks.find((candidate) => candidate.endLine >= anchor.lineNumber) ?? blocks.at(-1)!
+  const from = bounds?.from ?? block.from
+  const to = bounds?.to ?? block.from
+  const lines = getRichMarkdownLineRangeFromBlocks(
+    blocks.filter((candidate) => candidate.from <= to && from <= candidate.to)
+  ) ?? { lineNumber: block.endLine }
+  let top = RICH_MARKDOWN_ANNOTATION_EDGE_PADDING_PX
+  try {
+    const rootRect = root.getBoundingClientRect()
+    top = getRichMarkdownAnnotationPopoverTop(
+      editor.view.coordsAtPos(from).top - rootRect.top,
+      rootRect.height
+    )
+  } catch {
+    // A view without layout keeps the box at the top of the rail.
+  }
+  return { ...lines, from, to, selectedText: anchor.selectedText, top, buttonTop: top }
 }

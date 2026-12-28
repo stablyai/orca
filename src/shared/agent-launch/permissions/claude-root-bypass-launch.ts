@@ -64,8 +64,8 @@ function previousTakesNextWord(
 ): boolean {
   if (previousRole?.startsWith('option:')) {
     const name = previousRole.slice('option:'.length)
-    const inlineValue = previous !== name
-    return inlineValue ? CLAUDE_VARIADIC.includes(name) : !switches.has(name)
+    // Claude ends even a variadic option at an inline `--option=value`.
+    return previous === name && !switches.has(name)
   }
   if (previousRole?.startsWith('value:')) {
     return CLAUDE_VARIADIC.includes(previousRole.slice('value:'.length))

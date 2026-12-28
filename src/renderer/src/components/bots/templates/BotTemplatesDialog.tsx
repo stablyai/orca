@@ -10,16 +10,22 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { NewBotDialog } from '../NewBotDialog'
+import { NewBotDialog } from '../create/NewBotDialog'
 import { openBotShareLink } from '../sharing/bot-share-receive-open'
-import { templateProposal } from '../../../../../shared/bots/bot-proposal'
-import type { BotTemplate, BotTemplateCategory } from '../../../../../shared/bots/bot-templates'
+import { templateProposal } from '../../../../../shared/bots/create/bot-proposal'
+import type {
+  BotTemplate,
+  BotTemplateCategory
+} from '../../../../../shared/bots/create/bot-templates'
 import {
   botTemplateGroups,
   botTemplateMatch,
   type BotTemplateMatch
-} from '../../../../../shared/bots/bot-template-view'
-import { botTemplateBotName, botTemplateText } from '../../../../../shared/bots/bot-template-text'
+} from '../../../../../shared/bots/create/bot-template-view'
+import {
+  botTemplateBotName,
+  botTemplateText
+} from '../../../../../shared/bots/create/bot-template-text'
 import { BotTemplateDetail } from './BotTemplateDetail'
 import { BotTemplateRow } from './BotTemplateRow'
 import { botTemplateCategoryLabel } from './bot-template-labels'
@@ -46,6 +52,9 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
   const t = useTranslate()
   const asked = useAppStoreKey('modalData', (modalData) =>
     typeof modalData.templateId === 'string' ? modalData.templateId : null
+  )
+  const onBotMade = useAppStoreKey('modalData', (modalData) =>
+    typeof modalData.onCreated === 'function' ? modalData.onCreated : null
   )
   const lastSelected = useAppStoreKey('botTemplateSelected')
   const remember = appStoreActions.selectBotTemplate
@@ -351,7 +360,14 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
       {creating ? (
         <NewBotDialog
           open
-          onOpenChange={(next) => (next ? null : setCreating(null))}
+          onOpenChange={(next, made) => {
+            if (made) {
+              onBotMade?.(made)
+            }
+            if (!next) {
+              setCreating(null)
+            }
+          }}
           proposal={
             creating.template
               ? templateProposal(creating.template, {

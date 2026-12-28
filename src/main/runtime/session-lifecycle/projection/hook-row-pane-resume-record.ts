@@ -2,14 +2,14 @@ import {
   liveResumeRecord,
   statusRetainsResumableIdentity,
   type ResumeRecordTab
-} from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+} from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import type {
   SleepingAgentLaunchConfig,
   SleepingAgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { isLocalHookConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { resumeStatusFromHookRow } from '../../terminal/stop/hook-status-resume-records'
 import type { PreKillPaneResumeLaunchConfig } from '../../terminal/recovery/restored-pane-start'
 
@@ -23,8 +23,8 @@ export function isPaneLocalHookRow(row: AgentStatusIpcPayload, worktreeId: strin
 
 /**
  * The resume record a pane's own hook rows imply when no record was saved: a host whose daemon
- * restarted under it (only layout-owner builds record hook status), or an agent typed into a
- * shell. The execution host's hook store owns agent status, so it names the conversation.
+ * restarted under it, or an agent typed into a shell. The execution host's hook store owns agent
+ * status, so it names the conversation.
  */
 export function hookRowPaneResumeRecord(args: {
   rows: readonly AgentStatusIpcPayload[]

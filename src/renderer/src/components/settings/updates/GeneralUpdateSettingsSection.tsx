@@ -7,6 +7,7 @@ import { appStoreActions } from '@/store/actions'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { GeneralRemoteServerUpdates } from './GeneralRemoteServerUpdates'
 import { ReleaseChannelSection } from './ReleaseChannelSection'
 import { UpdateDelaySetting } from './UpdateDelaySetting'
@@ -112,7 +113,7 @@ export function GeneralUpdateSettingsSection({
               'auto.components.UpdateCard.restartToInstallFailed',
               'Could not restart to install the update.'
             ),
-            { description: error instanceof Error ? error.message : String(error) }
+            { description: readIpcErrorDetail(error) }
           )
         }
       })
@@ -127,7 +128,7 @@ export function GeneralUpdateSettingsSection({
           'auto.components.settings.GeneralUpdateSettingsSection.02dc082e70',
           'Could not start the update download.'
         ),
-        { description: String((error as Error)?.message ?? error) }
+        { description: readIpcErrorDetail(error) }
       )
     })
   }

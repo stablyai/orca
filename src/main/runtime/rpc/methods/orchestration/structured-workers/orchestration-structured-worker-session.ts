@@ -11,16 +11,14 @@ import {
   agentSessionFailureDetailText,
   quotedProviderDetail
 } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
-import type {
-  AgentJournalMessageItem,
-  AgentJournalSubmission
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { antigravityListedFamilySelection } from '../../../../../acp/acp-dialects/antigravity-dialect'
 import type { AgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { mintAgentSessionOperationId } from '../../../../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { structuredPointerCallerKey } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
@@ -52,7 +50,7 @@ const handlesBySessionId = new Map<string, string>()
 /** Every stop/release/abandon must drop identity and parked mail across the worker's /clear lineage, even after restart lost its binding. */
 export function releaseStructuredWorkerSession(
   workerSessionId: string | null | undefined,
-  runtime?: Pick<OrcaRuntimeService, 'forgetStructuredSessionMail'>
+  mail: Pick<AgentMailPart, 'forgetStructuredSessionMail'>
 ): void {
   if (!workerSessionId) {
     return
@@ -62,11 +60,8 @@ export function releaseStructuredWorkerSession(
     handlesBySessionId.delete(workerSessionId)
     structuredWorkerIdentities.forget(handle)
   }
-  if (!runtime?.forgetStructuredSessionMail) {
-    return
-  }
   for (const sessionId of structuredWorkerSession({ sessionId: workerSessionId }).lineage) {
-    runtime.forgetStructuredSessionMail(sessionId)
+    mail.forgetStructuredSessionMail(sessionId)
   }
 }
 
@@ -123,9 +118,11 @@ async function stampWorkerChat(
   sessionId: string,
   dispatchId: string
 ): Promise<void> {
-  const dispatch = runtime.getOrchestrationDb().getDispatchContextById(dispatchId)
+  const dispatch = runtime.parts.orchestration
+    .getOrchestrationDb()
+    .dispatches.getDispatchContextById(dispatchId)
   if (dispatch) {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     stampWorkerChatActsFor(runtime, worktreeId, sessionId, dispatch.starter_person ?? 'owner')
   }
 }
@@ -164,7 +161,7 @@ export async function createStructuredWorkerSession(args: {
     created = await createStructuredAgentSessionForWorktreeLazily({
       runtime: args.runtime,
       ensureHost: async () => {
-        await args.runtime.ensureStructuredAgentSessionHost()
+        await args.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
         return requireInstalledHost()
       },
       caller: { callerKey: structuredPointerCallerKey(args.dispatchId) },
@@ -261,7 +258,7 @@ type StructuredWorkerPreambleHost = StructuredAgentTurnHost & {
 
 /** Delivers the dispatch preamble as the worker's first turn. `pending`: the worker's agent had
  *  not taken it within the wait; the host still holds it for that agent, and never re-sends it.
- *  `starting`: likewise held, because that agent is still starting. */
+ *  `starting`: likewise held, because that agent is still starting; names the held message. */
 export async function sendStructuredWorkerPreamble(args: {
   host: StructuredWorkerPreambleHost
   sessionId: string
@@ -271,13 +268,7 @@ export async function sendStructuredWorkerPreamble(args: {
   from: AgentMessageSource
   /** The worker start's readiness budget, which the agent's start counts against. */
   budgetMs?: number
-}): Promise<'accepted' | 'pending' | 'starting'> {
-  const body: AgentJournalMessageItem = {
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'text', text: args.preamble }],
-    from: args.from
-  }
+}): Promise<'accepted' | 'pending' | { state: 'starting'; clientMessageId: string }> {
   if (args.host.deps.store.selectWritableRecord(args.sessionId).kind === 'missing') {
     throw new Error('The structured worker session has no durable record to dispatch into.')
   }
@@ -289,7 +280,12 @@ export async function sendStructuredWorkerPreamble(args: {
     callerKey: structuredPointerCallerKey(args.dispatchId),
     ...(args.budgetMs === undefined ? {} : { budgetMs: args.budgetMs }),
     turn: {
-      body,
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: args.preamble }],
+        from: args.from
+      },
       delivery: 'now',
       operationId: mintAgentSessionOperationId(Date.now()),
       expectedRuntimeFence: fence
@@ -299,7 +295,8 @@ export async function sendStructuredWorkerPreamble(args: {
     throw new Error(`The dispatch preamble was refused: ${outcome.refusal.message}`)
   }
   const state = outcome.kind === 'queued' ? 'pending' : preambleDispatchState(outcome.submission)
-  return state === 'pending' && args.host.reads.agentStarting(args.sessionId) ? 'starting' : state
+  const starting = state === 'pending' && args.host.reads.agentStarting(args.sessionId)
+  return starting ? { state: 'starting', clientMessageId: outcome.clientMessageId } : state
 }
 
 /** A sent preamble's verdict: acknowledged, or held for its agent; anything else throws. */

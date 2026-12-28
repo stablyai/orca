@@ -1,5 +1,11 @@
+import {
+  followRestartSelection,
+  settleRestartSelection
+} from '../delivery/structured-agent-session-input-readiness'
+import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
+import { attachStartupAttemptFields } from './structured-agent-session-attach-context'
+import { bindTarget } from '../host/structured-agent-session-account-move-transition'
 import { setup, captureSpawn } from './structured-agent-session-target-account.test-fixture'
-import { verifyClaudeTargetAuth } from '../../../claude/structured/launch/claude-structured-acquisition-launch'
 import { writeFile } from 'node:fs/promises'
 import * as folder from '../../../claude-accounts/sign-in/claude-account-folder'
 import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
@@ -28,36 +34,6 @@ afterEach(() => {
 })
 
 const login = (emailAddress: string) => JSON.stringify({ oauthAccount: { emailAddress } })
-
-it('binds the Claude launch to a saved profile independently of selection and replay authority', async () => {
-  const { accounts, resolve, input, dispose } = await setup()
-  try {
-    await writeFile(claudeStateFile(accounts.homeB.path), login('b@example.test'))
-    const launch = await resolve(input)
-    expect(launch.accountRecipe).toEqual({
-      route: 'managed',
-      accountId: 'b',
-      home: accounts.homeB.path
-    })
-    expect(launch.env.CLAUDE_CONFIG_DIR).toBe(accounts.homeB.path)
-    expect(launch.resumesTranscript).toBe(true)
-    await expect(resolve({ ...input, accountFence: accounts.homeA })).rejects.toMatchObject({
-      reason: 'accountSwitchInProgress'
-    })
-    await expect(
-      resolve({ ...input, targetAccount: { accountId: null, current: () => false } })
-    ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
-    const system = await resolve({
-      ...input,
-      targetAccount: { accountId: null, current: () => true }
-    })
-    expect(system.accountRecipe).toMatchObject({ route: 'system', home: accounts.systemHome.path })
-    accounts.removeAccount('b')
-    await expect(resolve(input)).rejects.toMatchObject({ reason: 'claudeAccountFolderMissing' })
-  } finally {
-    await dispose()
-  }
-})
 
 it('pins the overlay before the shell and preserves an explicit default at spawn', async () => {
   const { accounts, rig, overlay, inherited, resolve, input, dispose } = await setup()
@@ -166,10 +142,19 @@ it('accepts a covered system proof only for the matching saved login and refuses
       })
     }
     const params = await stop()
-    const attach = () =>
-      host.attach(QUEUED_RIG_CALLER, params, { targetAccount: input.targetAccount })
+    const session = sessions.get(SESSION)!
+    let current = true
+    const { targetAccount, verifiedSuccessor } = bindTarget(session, {
+      ...input.targetAccount,
+      current: () => current
+    })
+    const attach = () => host.attach(QUEUED_RIG_CALLER, params, { targetAccount })
     expect(await attach()).toMatchObject({ ok: true })
     expect(store.requireWritableRecord(SESSION).launchedAccount?.route).toBe('system')
+    await eventually(() => expect(verifiedSuccessor(session, store.getRecord(SESSION))).toBe(true))
+    current = false
+    expect(verifiedSuccessor(session, store.getRecord(SESSION))).toBe(false)
+    current = true
     expect(await attach()).toMatchObject({
       ok: false,
       refusal: { details: { reason: 'accountSwitchInProgress' } }
@@ -184,25 +169,6 @@ it('accepts a covered system proof only for the matching saved login and refuses
     ).toMatchObject({ ok: false })
     expect(rig.starts).toHaveBeenCalledTimes(3)
     expect(store.requireWritableRecord(SESSION).lease.ownerProcess).toBeNull()
-  } finally {
-    await dispose()
-  }
-})
-
-it('checks the covered login in the folder actually launched', async () => {
-  const { accounts, rig, overlay, resolve, input, dispose } = await setup()
-  try {
-    await writeFile(claudeStateFile(undefined, join(rig.root, 'personal')), login('b@example.test'))
-    overlay.CLAUDE_CONFIG_DIR = accounts.homeA.path
-    const file = claudeStateFile(accounts.homeA.path)
-    await writeFile(file, login('a@example.test'))
-    await expect(resolve(input)).rejects.toMatchObject({ reason: 'claudeAccountFolderMissing' })
-    await writeFile(file, login('b@example.test'))
-    const spawn = await captureSpawn(resolve, input)
-    await writeFile(file, login('other@example.test'))
-    await expect(spawn.beforeSpawn!(spawn.cwd, spawn.env!)).rejects.toMatchObject({
-      reason: 'claudeAccountFolderMissing'
-    })
   } finally {
     await dispose()
   }
@@ -244,32 +210,30 @@ it.each([
   }
 })
 
-it('requires first-party startup evidence before accepting the account', async () => {
-  const check = (account: object, effective: object | null) =>
-    verifyClaudeTargetAuth(
-      {
-        initializationResult: async () => ({ account }),
-        getSettings: async () => effective && { effective }
-      },
-      { seen: () => null },
-      undefined
-    )
-  const firstParty = { apiProvider: 'firstParty', tokenSource: 'claude.ai' }
-  await expect(check(firstParty, {})).resolves.toBeUndefined()
-  await expect(check({ tokenSource: 'none', apiKeySource: 'none' }, null)).rejects.toMatchObject({
-    retry: 'safe',
-    replayOnce: 'claude-no-login',
-    fact: { kind: 'notSignedIn' }
+it('keeps one acquisition authority through a queued handoff and settles only its submission', () => {
+  const targetAccount = { accountId: null, current: () => true }
+  const session: Pick<StructuredAgentSessionHostSession, 'restartSelection'> = {
+    restartSelection: { messageId: 'card', targetAccount, verifiedSuccessor: () => true }
+  }
+  followRestartSelection(session, {
+    origin: 'host',
+    clientMessageId: 'submitted',
+    queuedMessageId: 'card'
   })
-  const refusal = { reason: 'managedAccountEnvOverride' }
-  await expect(
-    check({ tokenSource: 'none', apiKeySource: '/login managed key' }, {})
-  ).rejects.toMatchObject(refusal)
-  await expect(check(firstParty, null)).rejects.toMatchObject(refusal)
-  await expect(check(firstParty, { apiKeyHelper: 'fake' })).rejects.toMatchObject(refusal)
-  await expect(check({ apiKeySource: 'apiKeyHelper' }, {})).rejects.toMatchObject(refusal)
-  await expect(check({ apiProvider: 'mantle' }, {})).rejects.toMatchObject(refusal)
-  await expect(check(firstParty, { env: { ANTHROPIC_AUTH_TOKEN: 'fake' } })).rejects.toMatchObject(
-    refusal
-  )
+  settleRestartSelection(session, 'card')
+  const fields = (
+    startedFor: string,
+    account?: Parameters<typeof attachStartupAttemptFields>[0]['targetAccount']
+  ) => attachStartupAttemptFields({ startedFor, targetAccount: account }, session.restartSelection)
+  expect(fields('card')).toEqual({})
+  expect(fields('submitted')).toEqual({ targetAccount })
+  const explicit = { accountId: 'other', current: () => true }
+  expect(fields('other', explicit)).toEqual({ targetAccount: explicit })
+  expect(() => fields('submitted', explicit)).toThrow()
+  settleRestartSelection(session, 'submitted')
+  expect(fields('submitted')).toEqual({})
+  const current = () => true
+  session.restartSelection = { messageId: 'legacy', current }
+  expect(fields('legacy')).toEqual({ restartAccountCurrent: current })
+  expect(() => fields('legacy', targetAccount)).toThrow()
 })

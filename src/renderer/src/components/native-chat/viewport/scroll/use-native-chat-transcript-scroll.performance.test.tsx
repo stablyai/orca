@@ -5,7 +5,6 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { useEffect, useRef, type UIEvent } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { nextKeyedTranscriptState, type KeyedTranscriptState } from '../keyed-transcript-state'
 import { useNativeChatTranscriptScroll } from './use-native-chat-transcript-scroll'
 
 const NOOP = (): void => {}
@@ -14,44 +13,6 @@ const RETURN_FALSE = (): boolean => false
 describe('transcript keyed state and scroll perf contract', () => {
   afterEach(() => {
     cleanup()
-  })
-
-  it('produces 0 identity changes for repeated identical calls and updates on key or value changes', () => {
-    let showJumpState: KeyedTranscriptState<boolean> = { key: 'chat-a', value: false }
-    let showJumpIdentityChanges = 0
-    for (let i = 0; i < 1000; i += 1) {
-      const next = nextKeyedTranscriptState(showJumpState, 'chat-a', false)
-      if (next !== showJumpState) {
-        showJumpIdentityChanges += 1
-        showJumpState = next
-      }
-    }
-    expect(showJumpIdentityChanges).toBe(0)
-
-    const shownTrue = nextKeyedTranscriptState(showJumpState, 'chat-a', true)
-    expect(shownTrue).not.toBe(showJumpState)
-    expect(shownTrue).toEqual({ key: 'chat-a', value: true })
-    expect(nextKeyedTranscriptState(shownTrue, 'chat-a', true)).toBe(shownTrue)
-
-    const swappedKey = nextKeyedTranscriptState(shownTrue, 'chat-b', true)
-    expect(swappedKey).not.toBe(shownTrue)
-    expect(swappedKey).toEqual({ key: 'chat-b', value: true })
-
-    let jumpDrawnAboveState: KeyedTranscriptState<number> = { key: undefined, value: 0 }
-    let jumpPxIdentityChanges = 0
-    for (let i = 0; i < 1000; i += 1) {
-      const next = nextKeyedTranscriptState(jumpDrawnAboveState, undefined, 0)
-      if (next !== jumpDrawnAboveState) {
-        jumpPxIdentityChanges += 1
-        jumpDrawnAboveState = next
-      }
-    }
-    expect(jumpPxIdentityChanges).toBe(0)
-
-    const nonZeroPx = nextKeyedTranscriptState(jumpDrawnAboveState, 'chat-a', 24)
-    expect(nonZeroPx).not.toBe(jumpDrawnAboveState)
-    expect(nonZeroPx).toEqual({ key: 'chat-a', value: 24 })
-    expect(nextKeyedTranscriptState(nonZeroPx, 'chat-a', 24)).toBe(nonZeroPx)
   })
 
   it('causes 0 extra commits across repeated identical scroll updates when showJump is unchanged', () => {

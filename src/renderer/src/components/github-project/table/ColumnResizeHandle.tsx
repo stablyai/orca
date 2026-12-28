@@ -2,18 +2,19 @@ import React, { useEffect, useRef, useState } from 'react'
 import type { ColumnPair, ResizeColumnPair } from './column-widths'
 import { useTranslate } from '@/i18n/use-translate'
 
+export type GetPairWidths = (index: number) => Pick<ColumnPair, 'widthA' | 'widthB'>
+
 type Props = {
   fieldId: string
   fieldName?: string
   columnIndex: number
   nextFieldId: string
-  currentWidth: number
-  nextWidth: number
+  getPairWidths: GetPairWidths
   onResize: ResizeColumnPair
 }
 
 export default function ColumnResizeHandle(props: Props): React.JSX.Element {
-  const { fieldName, currentWidth, nextWidth, fieldId, nextFieldId, columnIndex, onResize } = props
+  const { fieldName, getPairWidths, fieldId, nextFieldId, columnIndex, onResize } = props
   const t = useTranslate()
   const [drag, setDrag] = useState<
     (ColumnPair & { startX: number; onResize: ResizeColumnPair }) | null
@@ -45,8 +46,7 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
       columnIndex,
       pxA: cell.getBoundingClientRect().width,
       pxB: next.getBoundingClientRect().width,
-      widthA: currentWidth,
-      widthB: nextWidth
+      ...getPairWidths(columnIndex)
     }
   }
 

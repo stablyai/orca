@@ -116,6 +116,7 @@ export function browserWorkspaceEqual(a: BrowserWorkspace, b: BrowserWorkspace):
     a.id === b.id &&
     a.worktreeId === b.worktreeId &&
     a.label === b.label &&
+    a.isPairedDesktopPage === b.isPairedDesktopPage &&
     a.sessionProfileId === b.sessionProfileId &&
     a.activePageId === b.activePageId &&
     sameStringArray(a.pageIds ?? [], b.pageIds ?? []) &&

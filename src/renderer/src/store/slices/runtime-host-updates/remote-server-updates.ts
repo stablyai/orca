@@ -1,5 +1,5 @@
 import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
 import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-entry'
@@ -40,17 +40,18 @@ export type RemoteServerUpdatesSlice = {
 }
 
 type SliceCreator = StateCreator<AppState, [], [], RemoteServerUpdatesSlice>
-export type RemoteServerUpdatesSet = Parameters<SliceCreator>[0]
 
 /** Kept per store, so separate stores (and tests) never share a running check or batch. */
 export type RemoteServerUpdatesInFlight = {
   /** The running check's track (no `options` on the default one); the stored options lag behind it. */
   runningCheck?: { options?: UpdateCheckOptions }
-  /** Servers in the running batch, with the pairing revision its calls are pinned to. */
+  /** Servers in the running batches, with the pairing revision its calls are pinned to. */
   batchPairings: Map<string, number>
+  /** The run each queued or updating server belongs to; a server leaves once its own update settles. */
+  runOwners: Map<string, object>
 }
 
-export function runOwedRecheck(get: () => AppState, set: RemoteServerUpdatesSet): void {
+export function runOwedRecheck(get: () => AppState, set: AppStoreSet): void {
   const state = get()
   if (
     state.remoteServerUpdatesRecheckOwed &&
@@ -63,10 +64,10 @@ export function runOwedRecheck(get: () => AppState, set: RemoteServerUpdatesSet)
 }
 
 export const createRemoteServerUpdatesSlice: SliceCreator = (set, get) =>
-  createSlice(set, get, { batchPairings: new Map() })
+  createSlice(set, get, { batchPairings: new Map(), runOwners: new Map() })
 
 const createSlice = (
-  set: RemoteServerUpdatesSet,
+  set: AppStoreSet,
   get: () => AppState,
   inFlight: RemoteServerUpdatesInFlight
 ): RemoteServerUpdatesSlice => {

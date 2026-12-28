@@ -1,10 +1,11 @@
 import { realpathSync } from 'node:fs'
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   observeResolvedFilePath,
   observeResolvedFilePathError
 } from '../../../filesystem/file-content-observation'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { unixSocketPathFits } from '../../../../shared/network/unix-socket-path-limit'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { unixSocketPathFits } from '#shared/network/unix-socket-path-limit'
 import { upsertTableSettingsInContent } from '../settings/codex-config-settings-upsert'
 import {
   createTomlLineScanState,
@@ -89,8 +90,9 @@ export function stripCodexDaemonOverride(config: string): string {
   if (!config.includes(CODEX_DAEMON_OVERRIDE_MARKER)) {
     return config
   }
-  const usesCrlf = config.includes('\r\n')
-  const lines = config.split('\n')
+  const { bom, text } = splitByteOrderMark(config)
+  const usesCrlf = text.includes('\r\n')
+  const lines = text.split('\n')
   const kept: string[] = []
   let featuresHeaderIndex = -1
   let removedFromFeatures = false
@@ -131,5 +133,5 @@ export function stripCodexDaemonOverride(config: string): string {
   while (kept.at(-1)?.trim() === '') {
     kept.pop()
   }
-  return kept.length === 0 ? '' : joinPreservingTrailingNewline(kept, usesCrlf)
+  return kept.length === 0 ? '' : `${bom}${joinPreservingTrailingNewline(kept, usesCrlf)}`
 }

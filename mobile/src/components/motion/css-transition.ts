@@ -1,7 +1,13 @@
 import Animated, { cubicBezier, type CSSTransitionProperties } from 'react-native-reanimated'
 import type { MotionCurve } from './sheet-motion-values'
 
-export type TransitionedProperty = 'transform' | 'backgroundColor' | 'width' | 'height' | 'opacity'
+export type TransitionedProperty =
+  | 'transform'
+  | 'backgroundColor'
+  | 'width'
+  | 'height'
+  | 'opacity'
+  | 'filter'
 
 /**
  * A state change eased by a CSS transition on a `MotionView`: Reanimated runs it on the UI

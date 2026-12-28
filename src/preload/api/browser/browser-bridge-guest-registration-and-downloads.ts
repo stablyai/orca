@@ -3,6 +3,7 @@ import { browserGuestDiscardApi } from './browser-bridge-guest-discard'
 import type { BrowserGuestMetadata } from '../../../shared/browser/guest-lifecycle/browser-guest-metadata'
 import type { BrowserDevToolsDockBounds } from '../../../shared/browser/devtools/browser-devtools-dock'
 import { ipcRenderer } from 'electron'
+import { trackClipboardWrite } from '../clipboard-write-revision'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { BrowserViewportOverride } from '../../../shared/browser/workspaces/browser-workspace-types'
 import type {
@@ -20,6 +21,8 @@ import type { PreloadApi } from '../../api-types'
 
 export const browserGuestRegistrationAndDownloadsApi = {
   ...browserGuestDiscardApi,
+  onClientPageGuestDestroyed: (callback: (webContentsId: number) => void): (() => void) =>
+    subscribeToIpc('browser:clientPageGuestDestroyed', (_event, id: number) => callback(id)),
   onClientPageRendererRequest: browserClientPageRendererRequests.subscribe,
   readClientHostId: (): string | null => readBrowserClientHostIdArgument(process.argv),
   getGuestMetadata: (args: {
@@ -111,7 +114,7 @@ export const browserGuestRegistrationAndDownloadsApi = {
   copyImageAt: (args: {
     browserPageId: string
     point: { x: number; y: number }
-  }): Promise<boolean> => ipcRenderer.invoke('browser:copyImageAt', args),
+  }): Promise<boolean> => trackClipboardWrite(ipcRenderer.invoke('browser:copyImageAt', args)),
   insertDictationText: (args: { browserPageId: string; text: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:insertDictationText', args),
   setViewportOverride: (args: {
@@ -132,8 +135,6 @@ export const browserGuestRegistrationAndDownloadsApi = {
   }): void => ipcRenderer.send('browser:reportViewportScrollState', args),
   setAnnotationViewportBridge: (args): Promise<boolean> =>
     ipcRenderer.invoke('browser:setAnnotationViewportBridge', args),
-  publishClientPageMetadata: (args) =>
-    ipcRenderer.invoke('browser:publishClientPageMetadata', args),
   onGuestLoadFailed: (
     callback: (args: {
       browserPageId: string

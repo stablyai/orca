@@ -19,6 +19,7 @@ export const GENERAL_SETTING_ANCHORS = {
   lineHeight: 'general-editor-line-height',
   ligatures: 'general-editor-ligatures',
   fontSmoothing: 'general-editor-font-smoothing',
+  ambiguousCharacters: 'general-editor-ambiguous-characters',
   editorWrap: 'general-editor-word-wrap',
   editorKeybindings: 'general-editor-keybindings',
   minimap: 'general-editor-minimap',
@@ -33,7 +34,8 @@ export const GENERAL_SETTING_ANCHORS = {
   diffTree: 'general-editor-diff-tree',
   markdownView: 'general-editor-markdown-view',
   spellcheck: 'general-editor-spellcheck',
-  reviewNotes: 'general-editor-review-notes'
+  reviewNotes: 'general-editor-review-notes',
+  settingsFile: 'general-settings-file'
 } as const
 
 // A search result for a General sub-page opens that page at this row.
@@ -64,6 +66,7 @@ const GENERAL_SETTING_OWNER_MAP = {
   [GENERAL_SETTING_ANCHORS.lineHeight]: 'editor',
   [GENERAL_SETTING_ANCHORS.ligatures]: 'editor',
   [GENERAL_SETTING_ANCHORS.fontSmoothing]: 'editor',
+  [GENERAL_SETTING_ANCHORS.ambiguousCharacters]: 'editor',
   [GENERAL_SETTING_ANCHORS.editorWrap]: 'editor',
   [GENERAL_SETTING_ANCHORS.editorKeybindings]: 'editor',
   [GENERAL_SETTING_ANCHORS.minimap]: 'editor',
@@ -79,6 +82,7 @@ const GENERAL_SETTING_OWNER_MAP = {
   [GENERAL_SETTING_ANCHORS.markdownView]: 'editor',
   [GENERAL_SETTING_ANCHORS.spellcheck]: 'editor',
   [GENERAL_SETTING_ANCHORS.reviewNotes]: 'editor',
+  [GENERAL_SETTING_ANCHORS.settingsFile]: null,
   'general-editor-settings': 'editor'
 } satisfies Record<GeneralSettingAnchor | 'general-editor-settings', GeneralSubPage | null>
 

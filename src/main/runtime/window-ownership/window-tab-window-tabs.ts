@@ -1,9 +1,6 @@
-// What a tab window shows, for its title and the Window menu (T2b): its tabs in strip order and the one in front.
+// What a tab window shows, for its title and the Window menu: its tabs in strip order and the one in front.
 
-import {
-  workspaceIdentityOf,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import { activeGroupOf, claimedGroupsOf } from './window-group-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'

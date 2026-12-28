@@ -15,8 +15,16 @@ export function translateSshArgsToSftpArgs(sshArgs: readonly string[]): string[]
   while (index < sshArgs.length) {
     const flag = sshArgs[index]!
     if (flag === '--') {
-      // Everything after `--` is the destination, which both clients spell the same way.
-      sftpArgs.push(...sshArgs.slice(index))
+      sftpArgs.push(flag)
+      const destination = sshArgs[index + 1]
+      if (destination !== undefined) {
+        const hostStart = destination.lastIndexOf('@') + 1
+        const userPrefix = destination.slice(0, hostStart)
+        const host = destination.slice(hostStart)
+        // sftp reads an unbracketed colon as the start of a remote path.
+        const bracket = host.includes(':') && !(host.startsWith('[') && host.endsWith(']'))
+        sftpArgs.push(bracket ? `${userPrefix}[${host}]` : destination, ...sshArgs.slice(index + 2))
+      }
       return sftpArgs
     }
     const value = sshArgs[index + 1]

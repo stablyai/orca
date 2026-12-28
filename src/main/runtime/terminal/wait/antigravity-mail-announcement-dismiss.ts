@@ -9,7 +9,7 @@ import {
 } from './antigravity-announcement-dismiss'
 import type { StatuslessMailAdmissionDeps } from './statusless-agent-mail-readiness'
 import { hasAntigravityAnnouncementBanner } from './antigravity-readiness-screen'
-import type { LaunchedAgentForeground } from './launched-agent-foreground'
+import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 import type { PtyDeliveryHold } from './terminal-delivery-hold'
 
 type DismissalState = {

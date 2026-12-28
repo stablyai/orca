@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { ShieldAlert, TriangleAlert } from 'lucide-react-native'
-import type { BotShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
+import type { BotShareFlagSpot } from '../../../../src/shared/bots/sharing/bot-share-flag-spots'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'

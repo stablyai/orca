@@ -7,7 +7,7 @@ import {
   SettingsGroupInsetList
 } from '@/components/settings/section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useHostBots } from '@/lib/bot-catalog'
 import { useBotHostPagesOpen } from '@/lib/bot-host-page'
 import { botLinearCalls } from '@/lib/bot-connector-host-calls'
@@ -16,7 +16,7 @@ import { connectAnotherAccount, useConnectorConnect } from '@/lib/connector-conn
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { refreshBotLinear, useBotLinear } from '@/lib/bot-linear-state'
 import type { ConnectorLinearWorkspace } from '../../../../../shared/connector-bot-linear-contract'
-import { ConnectorDefaultBotPicker } from '../ConnectorDefaultBotPicker'
+import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
 import { botLinearErrorMessage, linearWorkspaceLabel } from './bot-linear-copy'
 
 function DefaultBotPicker({

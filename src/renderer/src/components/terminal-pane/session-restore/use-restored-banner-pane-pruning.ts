@@ -1,16 +1,15 @@
 import { useEffect } from 'react'
 import { pruneSessionRestoredBannerPaneIds } from './session-restored-banner-pane-state'
-import type { TerminalPaneMountedController } from '../mounting/use-terminal-pane-lifecycle-stage'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function useRestoredBannerPanePruning({
-  managerRef,
-  terminalManager,
-  paneCount,
-  setSessionRestoredBannerPaneIds
-}: Pick<
-  TerminalPaneMountedController,
-  'managerRef' | 'terminalManager' | 'paneCount' | 'setSessionRestoredBannerPaneIds'
->): void {
+  paneHost,
+  restoredBanner,
+  mount
+}: Pick<TerminalPaneGroups, 'paneHost' | 'restoredBanner' | 'mount'>): void {
+  const { managerRef, paneCount } = paneHost
+  const { setSessionRestoredBannerPaneIds } = restoredBanner
+  const { terminalManager } = mount
   useEffect(() => {
     const manager = managerRef.current
     if (!terminalManager || manager !== terminalManager) {

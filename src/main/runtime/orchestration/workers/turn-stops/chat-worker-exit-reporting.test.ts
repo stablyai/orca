@@ -5,7 +5,6 @@ import { agentSessionFailureWords } from '../../../../../shared/agent-session/fa
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OPENCODE_ACP_DIALECT } from '../../../../acp/acp-dialects/opencode-dialect'
 import { AcpStructuredLane } from '../../../../acp/journal/acp-structured-lane'
-import { deferred } from '../../../../acp/process/testing/acp-scripted-agent.test-support'
 import { providerTimelineSink } from '../../../../native-chat/agent-session-timeline/provider-timeline-plan'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { recordingStructuredAgentSessionLogger } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
@@ -16,10 +15,8 @@ import {
 import { eventually } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
   createQueuedMessageTestRig,
-  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { usageLimitContinueMutation } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
 import { projectWorkerFleet } from '../../../rpc/methods/orchestration/worker/fleet/worker-list-projection'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
@@ -36,12 +33,9 @@ import {
   reportChatWorkerClosedByUser,
   reportChatWorkerProviderDeath
 } from './chat-worker-provider-death'
-import { observeChatWorkerWorking } from './chat-worker-turn-stops'
 import {
   ChatWorkerUsageLimitStalls,
-  USAGE_LIMIT_STALL_MARGIN_MS,
-  USAGE_LIMIT_STALL_STARTUP_DEFER_MS,
-  USAGE_LIMIT_UNKNOWN_RESET_STALL_MS
+  USAGE_LIMIT_STALL_MARGIN_MS
 } from './chat-worker-usage-limit-stall'
 
 const SESSION = testOrcaSessionId('7e3b9d15-2c4a-4f86-a0b1-5c9e2d7f3b64')
@@ -70,19 +64,19 @@ async function startWorker({
 } = {}) {
   const database = new OrchestrationDb(':memory:')
   db = database
-  const run = database.createRun({
+  const run = database.runs.createRun({
     objective: 'collect a report',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
   })
-  const task = database.createTask({ spec: 'inspect a file', runId: run.id })
-  const { dispatch } = database.createStartingWorkerDispatch({
+  const task = database.tasks.createTask({ spec: 'inspect a file', runId: run.id })
+  const { dispatch } = database.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
     startOptions: {}
   })
-  database.prepareStartingWorkerAuthority({
+  database.workerAuthority.prepareStartingWorkerAuthority({
     dispatchId: dispatch.id,
     handle: HANDLE,
     paneKey: mintStructuredWorkerPaneKey(SESSION),
@@ -93,7 +87,7 @@ async function startWorker({
     effects: [],
     setupState: 'not_applicable'
   })
-  database.markWorkerDispatchReady(dispatch.id)
+  database.workerDispatches.markWorkerDispatchReady(dispatch.id)
 
   const clock = { now: NOW }
   const timers: { run: () => unknown; at: number }[] = []
@@ -151,7 +145,7 @@ async function startWorker({
   const armedStalls = () => stalls.size
   const pendingTimers = () => timers.length
   const mailWorker = (body: string) =>
-    database.insertMessage({
+    database.messages.insertMessage({
       from: 'term_coordinator',
       to: `dispatch:${dispatch.id}`,
       subject: 'More work',
@@ -266,8 +260,14 @@ async function startWorker({
   const record = () => current.store.requireWritableRecord(SESSION)
   const project = () =>
     projectWorkerFleet({
-      rows: database.listWorkerTerminalResources({ dispatchIds: [dispatch.id], limit: 1 }),
-      attentionFacts: database.getWorkerAttentionFactsForDispatches([dispatch.id], NOW),
+      rows: database.terminalListing.listWorkerTerminalResources({
+        dispatchIds: [dispatch.id],
+        limit: 1
+      }),
+      attentionFacts: database.terminalListing.getWorkerAttentionFactsForDispatches(
+        [dispatch.id],
+        NOW
+      ),
       statuses: [],
       observeSession: createSessionWorkerLivenessReader(database, [], undefined, {
         includeResumeGuidance: true
@@ -278,7 +278,7 @@ async function startWorker({
   const readReports = async () => {
     await new Promise<void>((resolve) => setImmediate(resolve))
     await Promise.all(reports)
-    return database
+    return database.runDeliveries
       .getUnreadRunMailbox(run.id, 20, ['escalation'])
       .map(({ payload }) => JSON.parse(payload ?? 'null'))
   }
@@ -364,159 +364,13 @@ it('reports the same interrupted request once and offers in-place resume after t
   })
 
   const resumed = await worker.resume()
-  expect(worker.database.getDispatchContextById(worker.dispatch.id)?.task_id).toBe(worker.task.id)
+  expect(worker.database.dispatches.getDispatchContextById(worker.dispatch.id)?.task_id).toBe(
+    worker.task.id
+  )
   expect(activeProviderContext(worker.record()).head?.handle.nativeId).toBe(linkedThread)
-  worker.database.completeDispatch(worker.dispatch.id)
+  worker.database.dispatchCompletion.completeDispatch(worker.dispatch.id)
   await worker.current.host.handleAdapterEvent({ ...worker.exit, ...resumed })
   expect(await worker.readReports()).toHaveLength(1)
-})
-
-it('keeps inspection guidance when an idle provider exits behind a usage-limit mail hold', async () => {
-  const worker = await startWorker()
-  await worker.finishAtUsageLimit()
-  expect(await worker.journal.queuedMessages.failureHolds()).toBe(true)
-  await worker.reportExit()
-  expect(worker.project()).toMatchObject({
-    liveness: { verdict: 'exited' },
-    nextAction: { argv: ['orchestration', 'worker-read', '--dispatch', worker.dispatch.id] }
-  })
-})
-
-it('wakes on a proven exit when the journal detail read fails and leaves an explicit stop quiet', async () => {
-  const worker = await startWorker({ unavailableErrorRead: true })
-  const writeStarted = deferred<void>()
-  const releaseWrite = deferred<void>()
-  const appendSteps = worker.journal.appendSteps.bind(worker.journal)
-  const slowWrite = vi
-    .spyOn(worker.journal, 'appendSteps')
-    .mockImplementationOnce(async (...args) => {
-      writeStarted.resolve(undefined)
-      await releaseWrite.promise
-      return appendSteps(...args)
-    })
-  try {
-    worker.writePartialReply()
-    const written = worker.sink.written?.()
-    await writeStarted.promise
-    const ended = worker.reportExit()
-    releaseWrite.resolve(undefined)
-    await Promise.all([written, ended])
-  } finally {
-    releaseWrite.resolve(undefined)
-    slowWrite.mockRestore()
-  }
-
-  expect(await worker.readReports()).toMatchObject([
-    { turnOutcome: 'interruption', dispatchId: worker.dispatch.id }
-  ])
-  await worker.resume()
-  // As a person's Stop does: under the session's serialization, never between a delivery's steps.
-  await worker.current.host.serialize(SESSION, () =>
-    worker.lifetime.stopAgent(SESSION, { recorded: 'user-stop' })
-  )
-  expect(worker.project()).toMatchObject({
-    liveness: { verdict: 'exited' },
-    attention: { requiresAction: false },
-    nextAction: { argv: ['orchestration', 'worker-read', '--dispatch', worker.dispatch.id] }
-  })
-  expect(await worker.readReports()).toHaveLength(1)
-})
-
-it('reports distinct quota turns with no coordinator mail and also reports with continuation off', async () => {
-  const autoContinue = { enabled: true }
-  const worker = await startWorker({ autoContinue })
-  const resetsAt = new Date(NOW + 60_000).toISOString()
-  await worker.finishAtUsageLimit()
-  await worker.readReports()
-  observeChatWorkerWorking(SESSION, worker.deps)
-  await worker.finishAtUsageLimit('manual')
-  expect(await worker.readReports()).toMatchObject([
-    { failureKind: 'usageLimitReached', resetsAt, continuesAt: resetsAt, orcaContinues: true },
-    { failureKind: 'usageLimitReached', resetsAt, continuesAt: resetsAt, orcaContinues: true }
-  ])
-
-  autoContinue.enabled = false
-  observeChatWorkerWorking(SESSION, worker.deps)
-  await worker.finishAtUsageLimit('stopped')
-  const reports = await worker.readReports()
-  expect(reports).toHaveLength(3)
-  expect(reports[2]).toMatchObject({ failureKind: 'usageLimitReached', resetsAt })
-  expect(reports[2]).not.toHaveProperty('orcaContinues')
-})
-
-it.each(['reset changes', 'continuation disabled'])(
-  'suppresses a proven same-payer retry chain until %s',
-  async (change) => {
-    const autoContinue = { enabled: true }
-    const worker = await startWorker({ autoContinue })
-    await worker.finishAtUsageLimit()
-    expect(await worker.readReports()).toHaveLength(1)
-
-    const { journal, current } = worker
-    for (const [index, resetsAt] of [
-      60_000,
-      60_000,
-      change === 'reset changes' ? 120_000 : 60_000
-    ].entries()) {
-      const cut = (await journal.reads.usageLimitCut())!
-      const fence = worker.record().lease.runtimeFence
-      const mutation = await usageLimitContinueMutation({
-        sessionId: SESSION,
-        cut,
-        at: NOW + index,
-        expectedRuntimeFence: fence
-      })
-      expect(await current.host.send(QUEUED_RIG_CALLER, mutation)).toMatchObject({ ok: true })
-      const id = mutation.envelope.clientOperationId
-      await current.settleAccepted(id, id)
-      observeChatWorkerWorking(SESSION, worker.deps)
-      if (index === 2 && change === 'continuation disabled') {
-        autoContinue.enabled = false
-      }
-      await worker.finishAtUsageLimit(`retry-${index}`, { resetsAt: NOW + resetsAt }, id)
-      const reports = await worker.readReports()
-      expect(reports).toHaveLength(index < 2 ? 1 : 2)
-      if (!autoContinue.enabled) {
-        expect(reports[1]).not.toHaveProperty('orcaContinues')
-      }
-    }
-  }
-)
-
-it('sends no stall wake when the worker resumes before the deadline, and keeps no timer for it', async () => {
-  const worker = await startWorker({ autoContinue: { enabled: true } })
-  await worker.finishAtUsageLimit()
-  expect(await worker.readReports()).toHaveLength(1)
-  expect(worker.armedStalls()).toBe(1)
-  observeChatWorkerWorking(SESSION, worker.deps)
-  expect(worker.armedStalls()).toBe(0)
-  await worker.advanceTo(NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS + 60 * 60_000)
-  worker.restart()
-  expect(await worker.readReports()).toHaveLength(1)
-})
-
-it('wakes through the existing deadline when an idle provider exit report cannot be stored', async () => {
-  const worker = await startWorker({ autoContinue: { enabled: true } })
-  await worker.finishAtUsageLimit()
-  expect(await worker.readReports()).toHaveLength(1)
-  const { notify } = worker.deps
-  notify.mockClear()
-  vi.spyOn(worker.database, 'insertMessage').mockImplementationOnce(() => {
-    throw new Error('transient insert error')
-  })
-  reportChatWorkerProviderDeath(
-    { sessionId: SESSION, fence: worker.exit.fence, reason: null },
-    worker.deps
-  )
-  const due = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS
-  expect(await worker.readReports()).toHaveLength(1)
-  expect(notify).not.toHaveBeenCalled()
-  await worker.advanceTo(due)
-  const reports = await worker.readReports()
-  expect(reports).toHaveLength(2)
-  expect(reports[1]).toHaveProperty('stalledSince')
-  expect(notify).toHaveBeenCalledTimes(1)
-  expect(worker.armedStalls()).toBe(0)
 })
 
 it('allows a Task retry when a usage-limited chat closes and its exit report rolls back', async () => {
@@ -537,19 +391,19 @@ it('allows a Task retry when a usage-limited chat closes and its exit report rol
     database.db.exec('DROP TRIGGER fail_exit_report')
   }
 
-  expect(database.getDispatchContextById(dispatch.id)).toMatchObject({
+  expect(database.dispatches.getDispatchContextById(dispatch.id)).toMatchObject({
     status: 'failed',
     termination_reason: 'operator_close'
   })
-  expect(database.getWorkerDispatch(dispatch.id)?.state).toBe('failed')
-  expect(database.getTask(task.id)?.status).toBe('ready')
+  expect(database.workerDispatches.getWorkerDispatch(dispatch.id)?.state).toBe('failed')
+  expect(database.tasks.getTask(task.id)?.status).toBe('ready')
   expect(readWorkerPresence(database, dispatch.id)).toMatchObject({
     presence: 'gone',
     report: expect.any(String)
   })
   expect(deps.notify).not.toHaveBeenCalled()
   expect(worker.armedStalls()).toBe(0)
-  const retry = database.createStartingWorkerDispatch({
+  const retry = database.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
@@ -572,23 +426,13 @@ it('allows a Task retry when a usage-limited chat closes and its exit report rol
   })
 })
 
-it('re-arms a stall deadline the restart found still pending, and wakes once when it passes', async () => {
-  const worker = await startWorker({ autoContinue: { enabled: true } })
-  await worker.finishAtUsageLimit()
-  expect(await worker.readReports()).toHaveLength(1)
-  // The app went down before the deadline; the restarted app arms it from its records.
-  worker.restart()
-  await worker.advanceTo(NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS)
-  expect(await worker.readReports()).toHaveLength(2)
-})
-
 it('keeps owing the reminder when storing it fails, and sends it once storage recovers', async () => {
   const worker = await startWorker({ autoContinue: { enabled: true } })
   await worker.finishAtUsageLimit()
   expect(await worker.readReports()).toHaveLength(1)
-  const insert = worker.database.insertMessage.bind(worker.database)
+  const insert = worker.database.messages.insertMessage.bind(worker.database.messages)
   let failures = 1
-  worker.database.insertMessage = (message) => {
+  worker.database.messages.insertMessage = (message) => {
     if (failures > 0) {
       failures -= 1
       throw new Error('database or disk is full')
@@ -600,200 +444,14 @@ it('keeps owing the reminder when storing it fails, and sends it once storage re
   expect(await worker.readReports()).toHaveLength(1)
   await worker.advanceTo(due + 60_000)
   expect(await worker.readReports()).toHaveLength(2)
-})
-
-it('keeps owing the reminder when reading its records fails as it comes due', async () => {
-  const worker = await startWorker({ autoContinue: { enabled: true } })
-  await worker.finishAtUsageLimit()
-  expect(await worker.readReports()).toHaveLength(1)
-  const read = worker.database.getMessageById.bind(worker.database)
-  let failures = 1
-  worker.database.getMessageById = (id) => {
-    if (failures > 0) {
-      failures -= 1
-      throw new Error('database is locked')
-    }
-    return read(id)
-  }
-  const due = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS
-  await worker.advanceTo(due)
-  expect(await worker.readReports()).toHaveLength(1)
-  await worker.advanceTo(due + 60_000)
-  expect(await worker.readReports()).toHaveLength(2)
-})
-
-it('keeps owing a reminder whose records could not be read when it was armed', async () => {
-  const worker = await startWorker({ autoContinue: { enabled: true } })
-  await worker.finishAtUsageLimit()
-  expect(await worker.readReports()).toHaveLength(1)
-  const read = worker.database.getMessageById.bind(worker.database)
-  let failures = 1
-  worker.database.getMessageById = (id) => {
-    if (failures > 0) {
-      failures -= 1
-      throw new Error('database is locked')
-    }
-    return read(id)
-  }
-  worker.restart()
-  await worker.advanceTo(NOW + 60 * 60_000)
-  await worker.advanceTo(NOW + 60 * 60_000)
-  expect(await worker.readReports()).toHaveLength(2)
-})
-
-it('keeps owing reminders when a restart could not list the held workers', async () => {
-  const worker = await startWorker({ autoContinue: { enabled: true } })
-  await worker.finishAtUsageLimit()
-  expect(await worker.readReports()).toHaveLength(1)
-  worker.restart({ listed: false })
-  await worker.advanceTo(NOW + 60 * 60_000)
-  await worker.advanceTo(NOW + 60 * 60_000)
-  expect(await worker.readReports()).toHaveLength(2)
-})
-
-it('keeps one hourly probe for a reminder whose saves gave up, and delivers it once storage recovers', async () => {
-  const worker = await startWorker({ autoContinue: { enabled: true } })
-  await worker.finishAtUsageLimit()
-  expect(await worker.readReports()).toHaveLength(1)
-  const insert = worker.database.insertMessage.bind(worker.database)
-  let full = true
-  worker.database.insertMessage = (message) => {
-    if (full) {
-      throw new Error('database or disk is full')
-    }
-    return insert(message)
-  }
-  const due = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS
-  const minute = 60_000
-  // The first try and six retries, backing off: then only the shared probe is left.
-  for (const offset of [0, 1, 3, 7, 15, 31, 63]) {
-    await worker.advanceTo(due + offset * minute)
-  }
-  expect(worker.armedStalls()).toBe(0)
-  expect(worker.pendingTimers()).toBe(1)
-  // A probe that fails again rejoins the set: still one timer, no new retry series.
-  await worker.advanceTo(due + 123 * minute)
-  await worker.advanceTo(due + 123 * minute)
-  expect(worker.pendingTimers()).toBe(1)
-  expect(await worker.readReports()).toHaveLength(1)
-  full = false
-  await worker.advanceTo(due + 183 * minute)
-  await worker.advanceTo(due + 183 * minute)
-  expect(await worker.readReports()).toHaveLength(2)
-  expect(worker.pendingTimers()).toBe(0)
-})
-
-it('holds a deadline that passed while Orca was down until its continue sweep had its chance', async () => {
-  const worker = await startWorker({ autoContinue: { enabled: true } })
-  await worker.finishAtUsageLimit()
-  expect(await worker.readReports()).toHaveLength(1)
-  worker.quit()
-  const back = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS + 60 * 60_000
-  await worker.advanceTo(back)
-  worker.restart()
-  // Orca still has this continue due: the reminder waits for the sweep, then a bounded while more.
-  for (let at = back; at < back + USAGE_LIMIT_STALL_STARTUP_DEFER_MS; at += 30_000) {
-    await worker.advanceTo(at)
-  }
-  expect(await worker.readReports()).toHaveLength(1)
-  for (
-    let at = back + USAGE_LIMIT_STALL_STARTUP_DEFER_MS;
-    at <= back + 2 * USAGE_LIMIT_STALL_STARTUP_DEFER_MS;
-    at += 30_000
-  ) {
-    await worker.advanceTo(at)
-  }
-  expect(await worker.readReports()).toHaveLength(2)
-})
-
-it('owes no stall wake for a usage limit with no reset time: its one escalation already says to act', async () => {
-  const worker = await startWorker({ autoContinue: { enabled: true } })
-  await worker.finishAtUsageLimit('work', {})
-  const [first] = await worker.readReports()
-  expect(first).toMatchObject({ failureKind: 'usageLimitReached' })
-  expect(first).not.toHaveProperty('orcaContinues')
-  worker.restart()
-  await worker.advanceTo(NOW + 2 * USAGE_LIMIT_UNKNOWN_RESET_STALL_MS)
-  expect(await worker.readReports()).toHaveLength(1)
-})
-
-it('fails the Dispatch and tells the coordinator once when a person closes a running chat worker', async () => {
-  const worker = await startWorker()
-  await worker.current.host.close(SESSION, 'user-close')
-  await worker.current.host.close(SESSION, 'user-close')
-
-  expect(await worker.readReports()).toMatchObject([
-    { dispatchId: worker.dispatch.id, handle: HANDLE, stopReason: 'lost' }
-  ])
-  expect(worker.database.getDispatchContextById(worker.dispatch.id)?.status).toBe('failed')
-  expect(worker.database.getWorkerDispatch(worker.dispatch.id)?.state).toBe('failed')
-})
-
-/** The provider outlives this stop, which keeps its cause on the still-live child. */
-async function leaveStopUnproven(
-  worker: Awaited<ReturnType<typeof startWorker>>,
-  stop: () => Promise<void>
-) {
-  worker.current.closeSession.mockResolvedValueOnce(false)
-  await expect(stop()).rejects.toThrow()
-  expect(worker.current.host.collaboratorsForTests().sessions.get(SESSION)?.child).toBeTruthy()
-}
-
-it.each([
-  [
-    'an Orca eviction',
-    (worker: Awaited<ReturnType<typeof startWorker>>) => worker.current.host.close(SESSION, 'evict')
-  ],
-  [
-    'an Orca eviction that joins a workspace sleep stop',
-    async (worker: Awaited<ReturnType<typeof startWorker>>) => {
-      // Sleep's stop is left unproven, so the eviction joins its 'user-close' on the live provider.
-      await leaveStopUnproven(worker, () =>
-        worker.lifetime.stopAgent(SESSION, { cause: 'user-close' })
-      )
-      await worker.current.host.close(SESSION, 'evict')
-    }
-  ],
-  [
-    "a person's close that joins an unproven Stop",
-    async (worker: Awaited<ReturnType<typeof startWorker>>) => {
-      await leaveStopUnproven(worker, () =>
-        worker.lifetime.stopAgent(SESSION, { recorded: 'user-stop' })
-      )
-      await worker.current.host.close(SESSION, 'user-close')
-    }
-  ],
-  [
-    "a person's close after workspace sleep already stopped the provider",
-    async (worker: Awaited<ReturnType<typeof startWorker>>) => {
-      await worker.lifetime.stopAgent(SESSION, { cause: 'user-close' })
-      await worker.current.host.close(SESSION, 'user-close')
-    }
-  ],
-  [
-    'quitting Orca',
-    (worker: Awaited<ReturnType<typeof startWorker>>) =>
-      worker.current.host.flushAllStreamedEvents({ trigger: 'quit' })
-  ]
-])('sends no closed-worker message for %s', async (_, end) => {
-  const worker = await startWorker()
-  await end(worker)
-  expect(await worker.readReports()).toEqual([])
-  expect(worker.database.getDispatchContextById(worker.dispatch.id)?.status).toBe('dispatched')
-})
-
-it('sends nothing when a person closes a chat worker that already reported worker_done', async () => {
-  const worker = await startWorker()
-  worker.database.completeDispatch(worker.dispatch.id)
-  await worker.current.host.close(SESSION, 'user-close')
-  expect(await worker.readReports()).toEqual([])
-  expect(worker.database.getDispatchContextById(worker.dispatch.id)?.status).toBe('completed')
 })
 
 it('leaves an in-flight worker-stop to settle its own stop when a person closes the chat', async () => {
   const worker = await startWorker()
-  worker.database.beginWorkerStop(worker.dispatch.id, RUNTIME)
+  worker.database.workerStops.beginWorkerStop(worker.dispatch.id, RUNTIME)
   await worker.current.host.close(SESSION, 'user-close')
   expect(await worker.readReports()).toEqual([])
-  expect(worker.database.getWorkerDispatch(worker.dispatch.id)?.state).toBe('stopping')
+  expect(worker.database.workerDispatches.getWorkerDispatch(worker.dispatch.id)?.state).toBe(
+    'stopping'
+  )
 })

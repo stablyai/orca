@@ -3,16 +3,16 @@ import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { readRasterImageDimensions } from '../../../../shared/file-preview/raster-image-dimensions'
-import { readNodeFileHandleWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
-import { isRasterImagePreviewDimensions } from '../../../../shared/file-preview/raster-image-preview-limits'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { readRasterImageDimensions } from '#shared/file-preview/raster-image-dimensions'
+import { readNodeFileHandleWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { isRasterImagePreviewDimensions } from '#shared/file-preview/raster-image-preview-limits'
 import {
   resolveGitPathValue,
   resolveWorktreeHostPath
-} from '../../../../shared/git/metadata/git-metadata-path'
-import { gitRepositoryPathKey } from '../../../../shared/git/metadata/git-repository-path-key'
+} from '#shared/git/metadata/git-metadata-path'
+import { gitRepositoryPathKey } from '#shared/git/metadata/git-repository-path-key'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitReadOptionsForWorktree,

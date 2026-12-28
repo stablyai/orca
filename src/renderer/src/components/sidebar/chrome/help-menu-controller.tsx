@@ -3,6 +3,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { restartOrcaFromUi } from '@/lib/app-restart/restart-orca-from-ui'
+import type { HelpMenuItems } from './HelpMenuItems'
 import type * as SidebarFeedbackDialogModule from '../sidebar-feedback/SidebarFeedbackDialog'
 
 // Keep feedback off the boot graph; menu warming and selection share the same lazy module entry.
@@ -14,36 +15,11 @@ const SidebarFeedbackDialog = lazyWithRetry(
   { reloadKey: 'sidebar-feedback-dialog' }
 )
 
-const LazyHelpMenuItems = lazyWithRetry(
-  () => import('./HelpMenuItems').then((module) => ({ default: module.HelpMenuItems })),
-  { reloadKey: 'help-menu-items' }
-)
-
-const LazyMilestonesMenuItem = lazyWithRetry(
-  () => import('./HelpMenuItems').then((module) => ({ default: module.MilestonesMenuItemContent })),
-  { reloadKey: 'milestones-menu-item' }
-)
-
 export type SetupMilestones = { done: number; total: number }
-
-/** Help's Milestones row (opens the setup guide). `badge` shows done/total as text (the rail's account menu). */
-export function MilestonesMenuItem({
-  milestones,
-  progress = 'ring'
-}: {
-  milestones: SetupMilestones
-  progress?: 'ring' | 'badge'
-}): React.JSX.Element {
-  return (
-    <React.Suspense fallback={null}>
-      <LazyMilestonesMenuItem milestones={milestones} progress={progress} />
-    </React.Suspense>
-  )
-}
 
 /** Help's menu rows and feedback dialog, so the same Help can open from its own button or as a More submenu. */
 export type HelpMenuController = {
-  items: React.ReactNode
+  itemProps: React.ComponentProps<typeof HelpMenuItems>
   dialog: React.ReactNode
   handleMenuOpenChange: (open: boolean) => void
 }
@@ -89,18 +65,14 @@ export function useHelpMenuController(
   }
 
   return {
-    items: (
-      <React.Suspense fallback={null}>
-        <LazyHelpMenuItems
-          milestones={milestones}
-          dividers={dividers}
-          isRestartingOrca={isRestartingOrca}
-          onRestartOrca={handleRestartOrca}
-          onOpenFeedback={handleOpenFeedback}
-          lastShowOnboardingAtRef={lastShowOnboardingAtRef}
-        />
-      </React.Suspense>
-    ),
+    itemProps: {
+      milestones,
+      dividers,
+      isRestartingOrca,
+      onRestartOrca: handleRestartOrca,
+      onOpenFeedback: handleOpenFeedback,
+      lastShowOnboardingAtRef
+    },
     dialog: (
       <>
         {feedbackDialogMounted ? (

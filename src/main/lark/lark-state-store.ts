@@ -13,7 +13,7 @@ import {
   type LarkThreadRecord
 } from './lark-state-codec'
 
-export type { LarkPendingStatusCard, LarkSeenPerson, LarkThreadRecord }
+export type { LarkPendingStatusCard, LarkThreadRecord }
 
 export const LARK_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1_000
 const PRUNE_EVERY_INSERTS = 100
@@ -147,14 +147,11 @@ export class LarkStateStore {
     return listForApp(this.seenPeople.values(), appId, (entry) => entry.lastSeenAt)
   }
 
-  upsertThread(input: {
-    appId: string
-    threadId: string
-    rootMessageId: string
-    chatId: string
-    botId: string
-    now?: number
-  }): void {
+  upsertThread(
+    input: Omit<LarkThreadRecord, 'createdAt' | 'updatedAt' | 'lastHandledCreateTime'> & {
+      now?: number
+    }
+  ): void {
     const { now = Date.now(), ...fields } = input
     const key = pairKey(fields.appId, fields.threadId)
     const existing = this.threads.get(key)

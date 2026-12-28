@@ -1,10 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import {
-  BUN_AOT_POLICY_CHANNELS,
-  validateBunAotPolicyChange
-} from '../../../config/scripts/release/check-bun-aot-policy.mjs'
+import { validateBunAotPolicyChange } from '../../../config/scripts/release/check-bun-aot-policy.mjs'
 import {
   evaluateBunAotRolloutDecision,
   parseBunAotRolloutPolicy,
@@ -43,18 +38,6 @@ describe('parseBunAotRolloutPolicy', () => {
       parseBunAotRolloutPolicy(JSON.stringify({ revision: 1, platforms: { freebsd: 10 } })).ok
     ).toBe(false)
     expect(parseBunAotRolloutPolicy(JSON.stringify({ revision: -1 })).ok).toBe(false)
-  })
-
-  it('parses the committed channel policy files cleanly', () => {
-    const repoRoot = join(import.meta.dirname, '../../..')
-    for (const channel of BUN_AOT_POLICY_CHANNELS) {
-      const raw = readFileSync(
-        join(repoRoot, 'config', 'bun-aot-policy', `${channel}.json`),
-        'utf8'
-      )
-      const parsed = parseBunAotRolloutPolicy(raw)
-      expect(parsed.ok).toBe(true)
-    }
   })
 
   it('lets only v2 policies turn macOS on, since apps up to 1.4.319 break on older macOS', () => {

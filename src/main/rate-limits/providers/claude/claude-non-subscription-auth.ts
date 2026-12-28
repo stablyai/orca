@@ -1,6 +1,9 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import {
+  CLAUDE_NON_SUBSCRIPTION_ENV,
+  isNonSubscriptionEnvInUse
+} from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { readClaudeGlobalConfig } from '../../../claude/configuration/claude-global-config'
 import { claudeManagedSettingsFile } from '../../../claude/configuration/claude-managed-settings-file'
 import { withoutRejectedClaudeApiKey } from '../../../claude/configuration/claude-rejected-api-key'
@@ -10,10 +13,7 @@ import { hostShellEnvironment } from '../../../runtime/agent-session/environment
 import { readClaudeSettingsFile } from './claude-settings-proxy'
 
 // An OAuth token is a subscription login, which the fetch handles before this check.
-const BILLING_ENV = [
-  ...CLAUDE_NON_SUBSCRIPTION_ENV.filter((name) => name !== 'CLAUDE_CODE_OAUTH_TOKEN'),
-  'CLAUDE_CODE_USE_FOUNDRY'
-]
+const BILLING_ENV = CLAUDE_NON_SUBSCRIPTION_ENV.filter((name) => name !== 'CLAUDE_CODE_OAUTH_TOKEN')
 
 export async function readClaudeAuthSources(
   configDir?: string,
@@ -68,11 +68,8 @@ export async function claudeUsesNonSubscriptionAuth(
   return false
 
   async function inUse(name: string, value: string): Promise<boolean> {
-    if (name.startsWith('CLAUDE_CODE_USE_')) {
-      return isTruthy(value)
-    }
     if (name !== 'ANTHROPIC_API_KEY') {
-      return isSet(value)
+      return isNonSubscriptionEnvInUse(name, value)
     }
     // Claude skips an env API key the user declined; Orca's launches apply the same rule.
     const env = await withoutRejectedClaudeApiKey({ ...configEnv, ANTHROPIC_API_KEY: value })
@@ -82,9 +79,4 @@ export async function claudeUsesNonSubscriptionAuth(
 
 function isSet(value: unknown): boolean {
   return typeof value === 'string' && value.trim() !== ''
-}
-
-// Claude turns its CLAUDE_CODE_USE_* switches on only for these values.
-function isTruthy(value: string): boolean {
-  return ['1', 'true', 'yes', 'on'].includes(value.trim().toLowerCase())
 }

@@ -7,6 +7,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { FileContent } from '../loading/editor-panel-content-types'
 
 // IPC/RPC preserve fs syscall/path text; match through the last quote because filenames can contain apostrophes.
@@ -14,7 +15,7 @@ const MISSING_FILE_MESSAGE = /ENOENT: no such file or directory, \w+ '(.+)'/
 
 /** True only when the failure names this exact file as missing — never a worktree or host lookup. */
 export function isPathSpecificMissingFileError(error: unknown, filePath: string): boolean {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   const missingPath = MISSING_FILE_MESSAGE.exec(message)?.[1]
   return (
     missingPath !== undefined &&
@@ -22,7 +23,7 @@ export function isPathSpecificMissingFileError(error: unknown, filePath: string)
   )
 }
 
-/** On proven file absence after a prior load, retain content and mark deleted; path-specific read errors support hosts without existence probes. */
+/** On proven file absence after a prior load or under a draft, retain content and mark deleted; path-specific read errors support hosts without existence probes. */
 export function applyEditorFileLoadFailure(args: {
   error: unknown
   fileId: string
@@ -32,11 +33,12 @@ export function applyEditorFileLoadFailure(args: {
   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
 }): void {
   const tab = args.tabs.find((file) => file.id === args.fileId)
+  const hasDraft =
+    tab?.isDirty === true && useAppStore.getState().editorDrafts[args.fileId] !== undefined
   if (
     !tab ||
     tab.mode !== 'edit' ||
-    tab.isDirty ||
-    !tab.lastKnownDiskSignature ||
+    (!hasDraft && (tab.isDirty || !tab.lastKnownDiskSignature)) ||
     !isPathSpecificMissingFileError(args.error, args.filePath)
   ) {
     args.setFileContents((prev) => ({ ...prev, [args.fileId]: args.failure }))
@@ -48,9 +50,13 @@ export function applyEditorFileLoadFailure(args: {
   args.setFileContents((prev) => {
     const existing = prev[args.fileId]
     if (!existing || existing.loadError !== undefined) {
-      return { ...prev, [args.fileId]: args.failure }
+      // Why stale: the tab shows its draft, and the disk is read again once the file may be back.
+      const draftOnly: FileContent = { content: '', isBinary: false, isStale: true }
+      return { ...prev, [args.fileId]: hasDraft ? draftOnly : args.failure }
     }
-    return existing.isStale ? { ...prev, [args.fileId]: { ...existing, isStale: false } } : prev
+    return existing.isStale && !hasDraft
+      ? { ...prev, [args.fileId]: { ...existing, isStale: false } }
+      : prev
   })
 }
 
@@ -71,11 +77,7 @@ export function getEditorFileLoadFailureContent(
     hostConnection.phase === 'connecting' &&
     readConnectionId !== undefined &&
     readConnectionId === hostConnection.targetId
-  const message = hostConnecting
-    ? WORKTREE_OWNER_NOT_READY_ERROR
-    : err instanceof Error
-      ? err.message
-      : String(err)
+  const message = hostConnecting ? WORKTREE_OWNER_NOT_READY_ERROR : errorMessage(err)
   // Why: a host may put prose on the message and the machine token on `.code`;
   // classifiers downstream must see the token, not only its rendering (#21041).
   const loadErrorCode = !hostConnecting && err instanceof RuntimeRpcCallError ? err.code : undefined

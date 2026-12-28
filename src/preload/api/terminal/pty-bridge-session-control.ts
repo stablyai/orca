@@ -143,7 +143,9 @@ export const ptySessionControlApi = {
     enter: boolean
   ): Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }> =>
     invokePty('pty:evaluateDraftHook', { id, data, inputKind, enter }),
-  onWriteUnavailable: (callback: (payload: { id: string }) => void): (() => void) => {
+  onWriteUnavailable: (
+    callback: (payload: { id: string; inputClosed?: true }) => void
+  ): (() => void) => {
     return subscribeToPty('pty:writeUnavailable', callback)
   },
   resize: (id: string, cols: number, rows: number, cell?: PtyCellSize): void => {
@@ -203,6 +205,9 @@ export const ptySessionControlApi = {
   setRendererPtyVisible: (id: string, visible: boolean): void => {
     sendPty('pty:setRendererPtyVisible', { id, visible })
   },
+  prioritizeRestore: (id: string): void => {
+    sendPty('pty:prioritizeRestore', id)
+  },
   setHiddenRendererPty: (
     id: string,
     hidden: boolean,
@@ -219,7 +224,7 @@ export const ptySessionControlApi = {
   },
   killFenced: (request: PtyFencedTerminationRequest): Promise<PtyFencedTerminationOutcome> =>
     invokePty('pty:killFenced', request),
-  kill: (id: string, opts?: { keepHistory?: boolean; replaced?: boolean }): Promise<void> =>
+  kill: (id: string, opts?: { keepHistory?: boolean; replaced?: boolean }): Promise<void | false> =>
     invokePty('pty:kill', {
       id,
       keepHistory: opts?.keepHistory ?? false,
@@ -248,6 +253,8 @@ export const ptySessionControlApi = {
     opts?: { scrollbackRows?: number }
   ): Promise<PtyMainBufferSnapshot | null> =>
     ipcRenderer.invoke('pty:getMainBufferSnapshot', { id, opts }),
+  getPlaceholderImages: (id: string, imageIds: number[]): Promise<string[]> =>
+    ipcRenderer.invoke('pty:getPlaceholderImages', { id, imageIds }),
   getRendererDeliveryDebugSnapshot: (): Promise<{
     pendingPtyCount: number
     pendingChars: number

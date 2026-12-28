@@ -33,7 +33,7 @@ it('fails a finish whose staged file reports a lost write on close, and removes 
   context.downloadSessions.set('finish', {
     destinationPath: path.join(dir, 'report.pdf'),
     tempPath,
-    destinationExisted: false,
+    destinationVersion: null,
     handle,
     cleanupTimer: setTimeout(() => {}, 0),
     disposeRendererLifetime: () => {}

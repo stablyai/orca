@@ -39,6 +39,18 @@ export async function getTerminalContentForPtyId(
   )
 }
 
+/** Unlike waitForTerminalOutput, this does not depend on which pane has focus. */
+export async function waitForPtyOutput(
+  page: Page,
+  ptyId: string,
+  expected: string,
+  timeoutMs: number
+): Promise<void> {
+  await expect
+    .poll(() => getTerminalContentForPtyId(page, ptyId, 4000), { timeout: timeoutMs })
+    .toContain(expected)
+}
+
 export async function waitForPtyPaneMounted(
   page: Page,
   ptyId: string,

@@ -47,16 +47,6 @@ export function notifyPublication(publish: () => void) {
     console.warn('[linear] issue publication failed:', error)
   }
 }
-export function abandonLinearIssueReads() {
-  // oxlint-disable-next-line unicorn/no-useless-spread -- Why: callbacks can synchronously register replacement scopes.
-  for (const scoped of [...reads.values()]) {
-    // oxlint-disable-next-line unicorn/no-useless-spread -- Why: callbacks can synchronously register replacement demand.
-    for (const read of [...scoped]) {
-      read.abandon()
-    }
-  }
-}
-
 export function publishLinearIssuePatch(
   scope: LinearReadScope,
   id: string,

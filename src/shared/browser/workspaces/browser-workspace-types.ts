@@ -125,6 +125,8 @@ export type BrowserWorkspace = {
   pageIds?: string[]
   /** Layout owner: the tab's page runs on this paired desktop, not on the server. */
   clientHost?: BrowserTabClientHost
+  /** Another paired desktop's page in a workspace a server owns: shown here, but not activity here. */
+  isPairedDesktopPage?: true
   // Mirror active-page title/URL/loading into the outer workspace entry for existing tab-strip consumers.
   url: string
   title: string

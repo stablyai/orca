@@ -1,4 +1,5 @@
 import { readdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { SkillTransactionStartupRecoveryReport } from './skill-transaction-startup-recovery'
 
 const EMPTY_RECOVERY_REPORT: SkillTransactionStartupRecoveryReport = {
@@ -22,4 +23,24 @@ export async function recoverPendingSkillTransactionsLazy(
   }
   const { recoverPendingSkillTransactions } = await import('./skill-transaction-startup-recovery')
   return recoverPendingSkillTransactions(stateDirectory)
+}
+
+/** Whichever process owns the core replays skill journals an earlier run left unfinished. */
+export function startSkillTransactionRecovery(
+  userDataPath: string
+): Promise<SkillTransactionStartupRecoveryReport> {
+  const recovery = recoverPendingSkillTransactionsLazy(join(userDataPath, 'skill-installs'))
+  void recovery
+    .then(({ scanned, recovered, failures, truncated }) => {
+      if (scanned || failures.length || truncated) {
+        console.info('[skills] startup transaction recovery:', {
+          scanned,
+          recovered,
+          failures: failures.map((failure) => failure.code),
+          truncated
+        })
+      }
+    })
+    .catch((error) => console.warn('[skills] startup transaction recovery failed:', error))
+  return recovery
 }

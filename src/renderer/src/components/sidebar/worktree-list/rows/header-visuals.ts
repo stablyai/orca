@@ -8,6 +8,7 @@ import {
   OTHER_WINDOWS_GROUP_KEY,
   PINNED_GROUP_KEY
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { NO_PROJECT_GROUP_KEY } from '../listing/no-project-rows'
 import type { WorkspaceStatusDefinition } from '../../../../../../shared/worktree/types'
 import {
   ConductorDoneIcon,
@@ -83,7 +84,7 @@ const OTHER_WINDOWS_GROUP_META = {
   icon: AppWindow
 } as const
 
-type SidebarHeaderVisual = {
+export type SidebarHeaderVisual = {
   icon: React.ComponentType<{ className?: string }>
   tone: string
   /** Set for headers the builder leaves unnamed: Pinned, All and the PR lanes. */
@@ -130,6 +131,7 @@ export function canCollapseSectionHeader(
     row.count > 0 &&
     (Boolean(row.repo) ||
       Boolean(row.projectGroup) ||
+      row.key === NO_PROJECT_GROUP_KEY ||
       hasWorkspaceStatus ||
       row.key === PINNED_GROUP_KEY ||
       row.key === OTHER_WINDOWS_GROUP_KEY)

@@ -34,6 +34,7 @@ export type StructuredAgentSessionEvictedBy =
   | 'workspace-removal'
   | 'bot-chat-replaced'
   | 'bot-chat-finished'
+  | 'bot-chat-close-requested'
   | 'bot-chat-orphaned'
   | 'bot-take-over-refused'
   | 'bot-request-refused'

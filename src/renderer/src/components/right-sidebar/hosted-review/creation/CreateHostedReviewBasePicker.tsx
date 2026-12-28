@@ -210,6 +210,10 @@ export function CreateHostedReviewBasePicker({
         <div
           id={resultsId}
           role="listbox"
+          aria-label={t(
+            'auto.components.right.sidebar.CreateHostedReviewBasePicker.205ef284fa',
+            'Base branch'
+          )}
           className="max-h-40 overflow-auto rounded-md border border-input bg-popover p-1 shadow-xs scrollbar-sleek"
         >
           {baseResults.map((ref, index) => {

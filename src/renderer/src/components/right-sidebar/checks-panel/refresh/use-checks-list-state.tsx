@@ -7,8 +7,8 @@ import type {
 } from '../../../../../../shared/github/checks/check-types'
 import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
 import { sortChecksBySeverity } from '../../../../../../shared/source-control/checks/pr-check-severity-order'
-import { summarizeProviderChecks } from '../../../../../../shared/source-control/checks/provider-check-summary'
-import { createCheckRunDetailsRequestId } from '@/components/editor/check-details/actions/check-run-details-tab'
+import { getCheckCounts } from '@/components/github/pr-check-counts'
+import { createCheckRunDetailsRequestId } from '@/store/slices/editor/checks/check-run-details-tab'
 import { translate } from '@/i18n/i18n'
 import { useCheckDetailsResize } from '../logs/check-details-resize'
 import {
@@ -76,13 +76,13 @@ export function useChecksListState({
   )
   // Share the pill's classifier for skipped passes and completed-without-verdict unresolved checks.
   const {
-    passed: passingCount,
-    failed: inclusiveFailingCount,
-    cancelled: cancelledCount = 0,
+    passing: passingCount,
+    failing: failingCount,
+    cancelled: cancelledCount,
+    needsAction: needsActionCount,
     pending: pendingCount,
     neutral: neutralCount
-  } = summarizeProviderChecks(checks)
-  const failingCount = inclusiveFailingCount - cancelledCount
+  } = getCheckCounts(checks)
 
   // Reconcile during render so each checks poll commits once instead of twice.
   const [reconciledFor, setReconciledFor] = useState<{
@@ -331,6 +331,7 @@ export function useChecksListState({
     passingCount,
     failingCount,
     cancelledCount,
+    needsActionCount,
     pendingCount,
     neutralCount,
     toggleCheckExpanded,

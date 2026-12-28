@@ -1,10 +1,7 @@
 import { createCwdContainment, isOnCallerFilesystem } from './caller-cwd-containment'
 import { getCallerExecutionHostId } from './caller-host-worktree-selection'
 import { resolveQualifiedFolderWorkspaceResult } from '../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
-import type { Repo } from '../../shared/repository/repo-types'
-import type { RuntimeWorktreeListResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { CatalogRow } from './workspace-catalog-row'
 import type { RuntimeClient } from '../runtime/client'
@@ -32,8 +29,8 @@ export async function readEnclosingWorkspaceCatalog(
   cwd: string
 ): Promise<CatalogRow[]> {
   const [worktrees, folders] = await Promise.all([
-    client.call<RuntimeWorktreeListResult>('worktree.list', { limit: 10_000 }),
-    readOptional(client.call<{ folderWorkspaces: FolderWorkspace[] }>('folderWorkspace.list'))
+    client.call('worktree.list', { limit: 10_000 }),
+    readOptional(client.call('folderWorkspace.list'))
   ])
   const rows: CatalogRow[] = worktrees.result.worktrees
   const allFolders = folders?.result.folderWorkspaces ?? []
@@ -42,8 +39,10 @@ export async function readEnclosingWorkspaceCatalog(
   }
   // Hosts come first: only a folder on the caller's own filesystem may be resolved locally.
   const [groups, repos] = await Promise.all([
-    readOptional(client.call<{ groups: ProjectGroup[] }>('projectGroup.list')),
-    readOptional(client.call<{ repos: Repo[] }>('repo.list'))
+    readOptional(client.call('projectGroup.list')),
+    readOptional(
+      client.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list')
+    )
   ])
   const contains = createCwdContainment(cwd, getCallerExecutionHostId())
   const folderRows = allFolders.flatMap((folder): CatalogRow[] => {

@@ -1,4 +1,4 @@
-import { inheritLaunchReadoptions } from '@/components/native-chat/drafts/native-chat-launch-draft-continuity'
+import { inheritLaunchReadoptions } from '@/store/native-chat/drafts/native-chat-launch-draft-continuity'
 import type { SshRepoReadoption } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {

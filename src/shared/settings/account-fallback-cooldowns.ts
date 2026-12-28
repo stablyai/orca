@@ -28,12 +28,19 @@ const hostReading = (obs: UsageObs, p: MP, k: string, h = hostKey(p, k)) =>
     wslDistro: null
   })
 const isModelB = (b?: string) => b === 'c.fableWeekly' || b === 'c.ordinaryWeekly'
+// Usage readings carry no Opus or Sonnet weekly meter, so nothing here shows room for 'c.ordinaryWeekly'.
+const fin = (n?: number | null): n is number => typeof n === 'number' && Number.isFinite(n)
 const winFor = (r: ProviderRateLimits, b: string) =>
-  ({ 'c.fableWeekly': r.fableWeekly, 'c.5h': r.session, 'c.7d': r.weekly })[b] ??
-  (b === 'c.ordinaryWeekly' ? r.weekly : null)
+  ({ 'c.fableWeekly': r.fableWeekly, 'c.5h': r.session, 'c.7d': r.weekly })[b]
+const codexBucket = (b: string) =>
+  b === 'x.w.299' ? 'x.w.300' : b === 'x.w.10079' ? 'x.w.10080' : b
+export const cooldownBucketWindow = (r: ProviderRateLimits, b: string) =>
+  winFor(r, b) ??
+  [r.session, r.weekly, r.monthly].find(
+    (x) => x && codexBucket(`x.w.${x.windowMinutes}`) === codexBucket(b)
+  )
 const bucketRoom = (r: ProviderRateLimits, b?: string) => {
-  const ws = [r.session, r.weekly, r.monthly]
-  const w = b ? (winFor(r, b) ?? ws.find((x) => `x.w.${x?.windowMinutes}` === b)) : null
+  const w = b ? cooldownBucketWindow(r, b) : null
   const ov = rlWin.overageCarriesTurns(r.extraUsage)
   return ov || (!b || b === 'all' ? rlWin.rateLimitShowsRoom(r) : (w?.usedPercent ?? 100) < 100)
 }
@@ -42,7 +49,7 @@ const isRoomReadingAfter = (cur: Reading, since: number, b?: string) =>
   cur.usageMetadata?.source !== 'live-session' &&
   cur.updatedAt > since &&
   bucketRoom(cur, b)
-const showsRoomAfter = (r: Reading, since: number, now: number, b?: string) =>
+export const showsRoomAfter = (r: Reading, since: number, now: number, b?: string) =>
   isRoomReadingAfter(r && withoutResetWindows(r, now), since, b)
 export const roomReadingAt = (obs: UsageObs, p: MP, key: string, since: number, now: number) => {
   const [d, r] = [decodeKey(p, key), hostReading(obs, p, key)]
@@ -61,43 +68,92 @@ export const createProviderRecoveryCheck =
     Boolean(
       tr?.(rKey(p, raw), s, now) || (d?.bucket === 'all' && tr?.(hostKey(p, raw, d), s, now))
     ) || roomReadingAt(obs, p, raw, s, now) !== undefined
-export const accountCooldownStands = (
-  u: number | undefined,
-  fb: number | undefined,
-  r: Reading,
-  now: number,
-  b?: string
-) => isActive(u, now) && (fb !== u || !showsRoomAfter(r, u - DEFAULT_ACCOUNT_COOLDOWN_MS, now, b))
+/** A mark blocks until its end, or until a reading newer than the refusal shows room in its limit. */
 export const cooldownHolds = (s: CS, p: P, k: string, r: Reading, now: number) => {
   const [cd, fb] = [s.accountCooldowns?.[p]?.[k], s.accountFallbackCooldowns?.[p]?.[k]]
-  return accountCooldownStands(cd, fb, r, now, decodeKey(p, k)?.bucket)
+  // Marks saved by older versions have no refusal time, and every reading held is newer than those.
+  const since = (fb ?? 0) - DEFAULT_ACCOUNT_COOLDOWN_MS
+  const bucket = decodeKey(p, k)?.bucket
+  // Paid usage says nothing about a dated limit without a meter, such as an Opus week.
+  const unmetered = cd !== fb && r && bucket && bucket !== 'all' && !cooldownBucketWindow(r, bucket)
+  return isActive(cd, now) && (Boolean(unmetered) || !showsRoomAfter(r, since, now, bucket))
 }
 export const hasActiveFallbackCooldown = (s: CS, p: MP, now: number) =>
   Object.entries(s.accountFallbackCooldowns?.[p] ?? {}).some(
     ([k, u]) => isActive(u, now) && s.accountCooldowns?.[p]?.[k] === u
   )
-type ObsArg = UsageObs | ((provider: MP) => UsageObs)
+type CM = Record<string, number>
+type UsageSource = {
+  cachedAccountUsage(p: MP, f?: boolean): UsageObs
+  cachedUsageRevision?(): number
+}
+type IndexedUsage = {
+  service: UsageSource
+  revision?: number
+  observations: UsageObs
+}
+type ObsArg = UsageObs | UsageSource | null
+type Shared = { raw: CM; fb?: CM; rev?: number; at: number; until: number; cd: CM }
+const shared = new WeakMap<object, Partial<Record<MP, Shared>>>()
 export const effectiveProviderCooldowns = (
   s: CS,
   p: P,
-  obsArg: ObsArg,
+  source: ObsArg,
   now: number,
-  onFallbackReading?: (reading: ProviderRateLimits, until: number) => void
+  indexed?: IndexedUsage
 ) => {
   const raw = s.accountCooldowns?.[p]
-  if (!raw || (p !== 'claude' && p !== 'codex') || !hasActiveFallbackCooldown(s, p, now)) {
+  if (!raw || (p !== 'claude' && p !== 'codex')) {
     return raw
   }
-  const obs = typeof obsArg === 'function' ? obsArg(p) : obsArg
-  return Object.fromEntries(
-    Object.entries(raw).filter(([k, until]) => {
-      const reading = hostReading(obs, p, k)
-      if (reading && until > now && s.accountFallbackCooldowns?.[p]?.[k] === until) {
-        onFallbackReading?.(reading, until)
-      }
-      return cooldownHolds(s, p, k, reading, now)
-    })
-  )
+  const fb = s.accountFallbackCooldowns?.[p]
+  const svc = source && 'cachedAccountUsage' in source ? source : undefined
+  const rev = svc?.cachedUsageRevision?.()
+  const hit = svc && shared.get(svc)?.[p]
+  if (hit?.raw === raw && hit.fb === fb && hit.rev === rev && now >= hit.at && now < hit.until) {
+    return hit.cd
+  }
+  const entries = Object.entries(raw)
+  let until = now + 10_001
+  let hasActive = false
+  for (const [, u] of entries) {
+    if (isActive(u, now)) {
+      hasActive = true
+      until = Math.min(until, u)
+    }
+  }
+  if (!hasActive) {
+    return raw
+  }
+  const prebuilt =
+    svc && indexed && indexed.service === svc && indexed.revision === rev
+      ? indexed.observations
+      : undefined
+  const obs =
+    prebuilt ??
+    (source && 'cachedAccountUsage' in source
+      ? source.cachedAccountUsage(p, true)
+      : (source ?? undefined))
+  const cd = !obs?.size
+    ? raw
+    : Object.fromEntries(
+        entries.filter(([k, markUntil]) => {
+          const reading = hostReading(obs, p, k)
+          if (reading && isActive(markUntil, now)) {
+            const { session, weekly, monthly, fableWeekly } = reading
+            for (const w of [session, weekly, monthly, fableWeekly]) {
+              if (fin(w?.resetsAt) && w.resetsAt > now) {
+                until = Math.min(until, w.resetsAt)
+              }
+            }
+          }
+          return cooldownHolds(s, p, k, reading, now)
+        })
+      )
+  if (svc && rev !== undefined) {
+    shared.set(svc, { ...shared.get(svc), [p]: { raw, fb, rev, at: now, until, cd } })
+  }
+  return cd
 }
 export const activeCooldownKeys = (s: CS, p: P, obsArg: ObsArg, now: number) =>
   Object.entries(effectiveProviderCooldowns(s, p, obsArg, now) ?? {})
@@ -114,8 +170,7 @@ const keySig = (p: P, k: string, d = decodeKey(p, k)) => d && `${payerKey(d.paye
 export function applyManagedCooldownUpdates(
   s: CS,
   p: P,
-  explicit: Readonly<Record<string, number>>,
-  guessed: Readonly<Record<string, number>>,
+  { explicit, guessed, refusedAt }: cdCodec.CooldownUpdates,
   now: number,
   alwaysReturn = false
 ) {
@@ -124,8 +179,8 @@ export function applyManagedCooldownUpdates(
   for (const [k, u] of Object.entries(s.accountCooldowns?.[p] ?? {})) {
     if (isActive(u, now)) {
       nextC[k] = u
-      if (marks[k] === u) {
-        nextM[k] = u
+      if (marks[k] !== undefined) {
+        nextM[k] = marks[k]
       }
     }
   }
@@ -147,19 +202,18 @@ export function applyManagedCooldownUpdates(
         (ek) => nextM[ek] === nextC[ek] && (changed = delete nextC[ek] && delete nextM[ek])
       )
       const prior = nextC[k]
-      const pg = prior !== undefined && nextM[k] === prior
-      const rep = prior === undefined || (isGuess ? pg && u > prior : pg || u > prior)
-      if (!rep && (isGuess || marks[k] === undefined)) {
+      const wasGuess = nextM[k] === prior
+      const replace =
+        prior === undefined || (isGuess ? wasGuess && u > prior : wasGuess || u > prior)
+      const end = replace ? u : prior
+      const stamp = Math.max(nextM[k] ?? 0, refusedAt[k] + DEFAULT_ACCOUNT_COOLDOWN_MS)
+      const mark = isGuess && wasGuess ? end : stamp === end ? stamp + 1 : stamp
+      // Antigravity saves no refusal time, so an unchanged end changes nothing.
+      if (prior === end && (nextM[k] === mark || p === 'antigravity')) {
         continue
       }
-      if (rep) {
-        nextC[k] = u
-      }
-      if (isGuess) {
-        nextM[k] = u
-      } else {
-        delete nextM[k]
-      }
+      nextC[k] = end
+      nextM[k] = mark
       changed = true
     }
   }

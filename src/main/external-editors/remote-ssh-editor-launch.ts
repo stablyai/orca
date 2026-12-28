@@ -11,14 +11,15 @@ import {
 import { resolveVsCodeSshAuthority } from '../ssh/external-editors/vscode-ssh-authority'
 import { resolveZedSshUrl } from '../ssh/external-editors/zed-ssh-url'
 
-export function resolveRemoteSshEditorLaunchSpec(
+export async function resolveRemoteSshEditorLaunchSpec(
   command: string | undefined,
   pathValue: string,
   target: SshTarget,
   options: { platform?: NodeJS.Platform; fileExists?: (path: string) => boolean } = {}
-):
+): Promise<
   | { ok: true; launchSpec: ExternalEditorLaunchSpec }
-  | Exclude<ShellOpenExternalEditorResult, { ok: true }> {
+  | Exclude<ShellOpenExternalEditorResult, { ok: true }>
+> {
   const editorCommand = resolveExternalEditorExecutable(command, options)
   const editorKind = editorCommand ? getRemoteSshEditorKind(editorCommand) : null
   if (!editorCommand || !editorKind) {
@@ -32,7 +33,7 @@ export function resolveRemoteSshEditorLaunchSpec(
     }
     spawnArgs = [zedUrl.url]
   } else {
-    const authority = resolveVsCodeSshAuthority(target)
+    const authority = await resolveVsCodeSshAuthority(target)
     if (!authority.ok) {
       return authority
     }

@@ -65,7 +65,7 @@ export function useStructuredAgentSessionQueueBatch(
     stopping: args.stopping,
     prompt: args.hasPendingPrompt,
     editing,
-    working: (args.isWorking && !joinsTurn) || busy || unconfirmed,
+    working: (args.sendsWait && !joinsTurn) || busy || unconfirmed,
     unavailable:
       !batchCurrent ||
       !args.enabled ||

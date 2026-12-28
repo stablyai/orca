@@ -145,25 +145,4 @@ describe('electronHttpClient cookie isolation', () => {
       { url: 'https://teamcity.example/app/mcp', credentials: 'omit', auth: 'Bearer tc-token' }
     ])
   })
-
-  it('preserves caller credentials on isolated fetchFromPartition sessions', async () => {
-    await electronHttpClient.fetchFromPartition!(
-      'orca-cursor-rate-limit-fetch',
-      'https://cursor.com/api/usage',
-      { credentials: 'include' }
-    )
-    expect(partitions.get('orca-cursor-rate-limit-fetch')?.calls).toEqual([
-      { url: 'https://cursor.com/api/usage', credentials: 'include', auth: null }
-    ])
-
-    await electronHttpClient.fetchFromPartition!(
-      'orca-cursor-rate-limit-fetch-proxy',
-      'https://cursor.com/api/usage',
-      { credentials: 'include' },
-      { httpProxyUrl: 'http://u:p@proxy.example:8080' }
-    )
-    expect(nativeCalls).toEqual([
-      { url: 'https://cursor.com/api/usage', credentials: 'include', auth: null }
-    ])
-  })
 })

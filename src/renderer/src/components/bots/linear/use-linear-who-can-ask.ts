@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useBotLinearRead } from '@/lib/bot-linear-state'
 import { botLinearCalls } from '@/lib/bot-connector-host-calls'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { linearMembersOf, type BotLinear } from '../../../../../shared/bot-types'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { botLinearErrorMessage, linearWorkspaceLabel } from './bot-linear-copy'
 
 /** A bot's Linear row › People with access: the people in its Linear workspace the owner lets ask.

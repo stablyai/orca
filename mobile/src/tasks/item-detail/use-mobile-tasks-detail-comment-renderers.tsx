@@ -1,3 +1,4 @@
+import { hiddenCommentLabel } from '../../../../src/shared/github/comments/hidden-comment-label'
 import type { TaskCreateActionsModel } from '../task-list/use-mobile-tasks-task-create-actions'
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
@@ -153,13 +154,15 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
                     author: commentAuthor(root, t)
                   }
                 )
-              : t(
-                  'tasks.detailCommentRenderers.resolvedCommentBy',
-                  'Resolved comment by {{author}}',
-                  {
-                    author: commentAuthor(root, t)
-                  }
-                )}
+              : root.hiddenReason
+                ? hiddenCommentLabel(root.hiddenReason, commentAuthor(root, t), t)
+                : t(
+                    'tasks.detailCommentRenderers.resolvedCommentBy',
+                    'Resolved comment by {{author}}',
+                    {
+                      author: commentAuthor(root, t)
+                    }
+                  )}
           </Text>
           <Text style={styles.detailSectionMeta}>
             {count > 1 ? countLabel : t('tasks.detailCommentRenderers.show', 'Show')}

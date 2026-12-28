@@ -109,6 +109,19 @@ function cappedUntrusted(label: string, text: string, hint: string): string {
   return `${untrustedContent(label, clipped)}\n${truncationNote(text.length, hint, clipped.length)}`
 }
 
+export function cliFlagArgument(flag: string, value: string): string {
+  // Why: `--flag --val` reads `--val` as another flag; `--flag=--val` stays one value, quoted whole for PowerShell.
+  return value.startsWith('--')
+    ? quoteCliCommandArgument(`--${flag}=${value}`)
+    : `--${flag} ${quoteCliCommandArgument(value)}`
+}
+
+export function cliPositionalArgument(flag: string, value: string): string {
+  return value.startsWith('--') || value === '-h'
+    ? quoteCliCommandArgument(`--${flag}=${value}`)
+    : quoteCliCommandArgument(value)
+}
+
 export const accountFlag = (account: string, serverFlag?: string) =>
   ` --account ${quoteCliCommandArgument(account)}${serverFlag ? ` ${serverFlag}` : ''}`
 
@@ -119,7 +132,7 @@ export function pageFlags(
   serverFlag?: string
 ): string {
   const size = limit === undefined ? '' : ` --limit ${limit}`
-  return `--page ${quoteCliCommandArgument(token)}${size}${accountFlag(account, serverFlag)}`
+  return `${cliFlagArgument('page', token)}${size}${accountFlag(account, serverFlag)}`
 }
 
 export function formatGmailSearch(
@@ -128,8 +141,11 @@ export function formatGmailSearch(
   limit?: number,
   serverFlag?: string
 ): string {
+  const leftOut = view.spamAndTrashLeftOut
+    ? ['Spam and Trash were not searched; add in:anywhere to include them.']
+    : []
   if (view.threads.length === 0) {
-    return `No mail for ${view.account} matches ${JSON.stringify(query)}.`
+    return [`No mail for ${view.account} matches ${JSON.stringify(query)}.`, ...leftOut].join('\n')
   }
   const about = view.estimate !== undefined ? ` (about ${view.estimate})` : ''
   const lines = view.threads.map((thread) =>
@@ -147,9 +163,10 @@ export function formatGmailSearch(
       lines.join('\n'),
       'Narrow the search or pass a smaller --limit.'
     ),
+    ...leftOut,
     ...(view.nextPageToken
       ? [
-          `Next page: ${resolveInvokedCliCommand()} gmail search ${quoteCliCommandArgument(query)} ${pageFlags(view.nextPageToken, view.account, limit, serverFlag)}`
+          `Next page: ${resolveInvokedCliCommand()} gmail search ${cliPositionalArgument('query', query)} ${pageFlags(view.nextPageToken, view.account, limit, serverFlag)}`
         ]
       : [])
   ].join('\n')
@@ -169,12 +186,21 @@ export function formatGmailRead(view: GmailReadView, ref: string, serverFlag?: s
           `[Orca: characters ${message.part.from}–${message.part.to} of ${message.part.of} in this message]`
         ]
       : []
+    const unsent = `${message.ref} is a draft${message.draftInTrash ? ' in Trash' : ''}, not sent`
+    const draft = message.draft
+      ? [
+          message.draftRef
+            ? `[Orca: ${unsent}: ${message.draftRef}; revise it with ${resolveInvokedCliCommand()} gmail draft --draft ${message.draftRef}${accountFlag(view.account, serverFlag)}]`
+            : `[Orca: ${unsent}]`
+        ]
+      : []
     return [
+      ...draft,
       untrustedContent(message.ref, [...headers, '', message.body || '(no text)'].join('\n')),
       ...part,
       ...message.attachments.map(
         (file) =>
-          `[Orca: attachment ${file.ref}: ${inlineUntrusted(file.name, 120)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${formatFileSize(file.size)}`}; --download ${file.ref} saves it]`
+          `[Orca: attachment ${file.ref}: ${inlineUntrusted(file.name, 120)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${formatFileSize(file.size)}`}; --download ${file.ref}${accountFlag(view.account, serverFlag)} saves it]`
       )
     ].join('\n')
   })
@@ -184,7 +210,7 @@ export function formatGmailRead(view: GmailReadView, ref: string, serverFlag?: s
     ...messages,
     ...(view.nextOffset !== undefined
       ? [
-          `More: ${resolveInvokedCliCommand()} gmail read ${quoteCliCommandArgument(ref)} --offset ${view.nextOffset}${accountFlag(view.account, serverFlag)}`
+          `More: ${resolveInvokedCliCommand()} gmail read ${cliPositionalArgument('ref', ref)} --offset ${view.nextOffset}${accountFlag(view.account, serverFlag)}`
         ]
       : [])
   ].join('\n')
@@ -210,7 +236,7 @@ export function formatCalendarList(view: CalendarListView, serverFlag?: string):
     `\`${resolveInvokedCliCommand()} calendar get <ref>\` shows one in full.`,
     ...(view.nextPageToken
       ? [
-          `Next page: ${resolveInvokedCliCommand()} calendar list --calendar ${quoteCliCommandArgument(view.calendar.id)} --from ${quoteCliCommandArgument(view.from)} --to ${quoteCliCommandArgument(view.to)} ${pageFlags(view.nextPageToken, view.account, undefined, serverFlag)}`
+          `Next page: ${resolveInvokedCliCommand()} calendar list ${cliFlagArgument('calendar', view.calendar.id)} --from ${quoteCliCommandArgument(view.from)} --to ${quoteCliCommandArgument(view.to)} ${pageFlags(view.nextPageToken, view.account, undefined, serverFlag)}`
         ]
       : [])
   ].join('\n')

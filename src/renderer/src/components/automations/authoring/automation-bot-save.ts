@@ -27,7 +27,7 @@ import {
   isSameBotTarget,
   trimmedBotTarget
 } from '../../../../../shared/automations/bot-automation-target-edit'
-import { botAutomationSetup } from '../../../../../shared/bots/bot-agent-setup'
+import { botAutomationSetup } from '../../../../../shared/bots/settings/bot-agent-setup'
 import { isBotAgent } from '../../../../../shared/bot-types'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import { automationHostRecoveryActions } from '../hosts/automation-host-status-descriptors'

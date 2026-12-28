@@ -1,5 +1,5 @@
-import type { KeybindingOverrides } from '../../../shared/keybindings/types'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import {
   clearPtyWindowHolder,
@@ -32,6 +32,7 @@ export function installDesktopWindowOwnershipAdapter(
   deps: DesktopWindowOwnershipAdapterDeps
 ): DesktopWindowOwnershipAdapter {
   const { runtime, nativeSettings, isQuitting, onQuitAborted, getKeybindings } = deps
+  const { windowOwnership } = runtime.parts.window
 
   const movePtyToOwnerKey = (
     ptyId: string,
@@ -61,14 +62,14 @@ export function installDesktopWindowOwnershipAdapter(
     getKeybindings
   })
 
-  runtime.windowOwnership.setPorts({
+  windowOwnership.setPorts({
     windows: host.windows,
     persistence: host.persistence,
     ptys: {
       movePtyToWindow: (ptyId, targetWindowKey, heldInput) =>
         movePtyToOwnerKey(ptyId, targetWindowKey, heldInput),
       bindPtyToWindow: (ptyId, ownerWindowKey) => {
-        // Route main rebinds through movePtyToWindow too so prior secondary holders detach cleanly (F9).
+        // Route main rebinds through movePtyToWindow too so prior secondary holders detach cleanly.
         movePtyToOwnerKey(ptyId, ownerWindowKey)
       },
       clearPtyHolder: (ptyId) => {
@@ -77,25 +78,25 @@ export function installDesktopWindowOwnershipAdapter(
     }
   })
 
-  // Wire M1's reveal-routing resolver; WindowOwnershipReader is wired once at runtime creation (H4).
-  // R4: a bound PTY in a split workspace reveals in the window drawing its tab.
+  // Wire the reveal-routing resolver; WindowOwnershipReader is wired once at runtime creation.
+  // A bound PTY in a split workspace reveals in the window drawing its tab.
   setWorkspaceOwnerWindowResolver((worktreeId, ptyId) => {
-    const ptyOwner = ptyId ? runtime.windowOwnership.groups.ownerOfPty(ptyId) : undefined
+    const ptyOwner = ptyId ? windowOwnership.groups.ownerOfPty(ptyId) : undefined
     return ptyOwner
       ? appWindowByKey(ptyOwner)
-      : ownerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
+      : ownerWindow(runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId))
   })
 
-  const unsubscribeOwnershipState = runtime.windowOwnership.onStateChanged(() => {
+  const unsubscribeOwnershipState = windowOwnership.onStateChanged(() => {
     scheduleRebuildAppMenu()
   })
   const unsubscribeBotsWritten = runtime.onBotsWritten(() => {
-    if (runtime.windowOwnership.hasSecondaryClaims()) {
+    if (windowOwnership.hasSecondaryClaims()) {
       scheduleRebuildAppMenu()
     }
   })
   const rehydrationLifecycle = installDesktopWindowRehydrationLifecycle(
-    runtime.windowOwnership.runtimeRehydration
+    windowOwnership.runtimeRehydration
   )
   const windowTitleStatus = installWindowTitleStatusSync(runtime)
   scheduleRebuildAppMenu()

@@ -1,39 +1,42 @@
-// A notice from Orca or the host as a card: a tinted tile, the sentence, and at most one fix under it,
-// all on one column. Long words clamp to three lines; the whole sentence and the host's own words open
-// in a sheet.
+// A notice from Orca or the host. One with a fix is a card: the chat waits on you. Any other is its
+// sentence as a line, and only its mark is coloured. Long words clamp to three lines; the whole sentence
+// and the host's own words open in a sheet.
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { ChevronRight, type LucideIcon } from 'lucide-react-native'
+import { Text, View } from 'react-native'
+import type { LucideIcon } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { feedback, radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
+import { MobileNativeChatCard } from '../kit/MobileNativeChatCard'
+import type { MobileNativeChatCardAction } from '../kit/MobileNativeChatCardButton'
 import {
-  MobileNativeChatCardButton,
-  type MobileNativeChatCardAction
-} from '../kit/MobileNativeChatCardButton'
+  MobileNativeChatNotificationRow,
+  NOTIFICATION_MARK
+} from '../kit/MobileNativeChatNotificationRow'
 import {
-  mobileNativeChatToneTile,
+  mobileNativeChatToneInk,
   type MobileNativeChatStatusTone
 } from '../kit/MobileNativeChatStatusCard'
-import {
-  CHAT_CARD_GAP,
-  CHAT_CARD_INSET,
-  CHAT_CARD_SLOT,
-  chatCardEdge
-} from '../kit/mobile-native-chat-card-layout'
-import {
-  chatMetaType,
-  chatRowType,
-  MONO_SIZE,
-  scaledType
-} from '../messages/mobile-native-chat-message-styles'
+import { MONO_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatEventSheet } from '../messages/MobileNativeChatEventSheet'
+import { MobileNativeChatLongPressContent } from '../message-content/MobileNativeChatLongPressContent'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 
-const TILE = CHAT_CARD_SLOT
-const SHOWN_LINES = 3
+/** Words this short read as a card's heading. */
+const HEADING = 44
+/** Letters that surely fit one row of a narrow phone, whichever they are and wherever words break. */
+const NARROW = 24
+
+/** Whether a line's three rows may cut the words: counted on a narrow phone, wide scripts as two. */
+function mayClip(text: string, fontScale: number): boolean {
+  const rows = text
+    .split('\n')
+    .map((part) => part.length + (part.match(/[\u2e80-\uffef]/g)?.length ?? 0))
+    .reduce((total, width) => total + Math.max(1, Math.ceil((width * fontScale) / NARROW)), 0)
+  return rows > 3
+}
 
 export type MobileNativeChatNoticeCardProps = {
   icon: LucideIcon
@@ -66,106 +69,40 @@ export function MobileNativeChatNoticeCard({
 }: MobileNativeChatNoticeCardProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const toolStyles = useThemedStyles(toolStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
-  const [pressed, setPressed] = useState(false)
-  const [heights, setHeights] = useState({ whole: 0, shown: 0 })
-  const opens = Boolean(details) || heights.whole > heights.shown + 1
-  const { ink, tile } = mobileNativeChatToneTile(colors, muted ? 'neutral' : tone)
-  const words = chatRowType(fontScale)
-  const { lineHeight } = words
-  const tileLift = Math.max(0, (lineHeight - TILE) / 2)
-  const NoteIcon = note?.icon
+  const ink = mobileNativeChatToneInk(useMobileColors(), muted ? 'neutral' : tone)
+  // A heading takes no full stop.
+  const heading = text.length > HEADING ? text : text.replace(/[.。]$/u, '')
+  const line = <Icon size={NOTIFICATION_MARK} strokeWidth={2} color={ink} />
+  const show = details || (!action && mayClip(text, fontScale)) ? () => setOpen(true) : undefined
   return (
-    <View style={[styles.card, pressed && styles.pressed]}>
-      {opens ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={text}
-          accessibilityHint={t('chat.notice.opensDetails', 'Shows the whole notice')}
-          onPress={() => setOpen(true)}
-          onLongPress={onLongPress}
-          onPressIn={() => setPressed(true)}
-          onPressOut={() => setPressed(false)}
-          style={styles.toggle}
+    <MobileNativeChatLongPressContent onLongPress={onLongPress} style={undefined}>
+      {action ? (
+        <MobileNativeChatCard
+          icon={<Icon size={CHAT_CARD_ICON} strokeWidth={2} color={ink} />}
+          title={heading}
+          question={text.length > HEADING}
+          text={note?.text ?? actionNote}
+          onOpen={show}
+          onOpenHint={t('pullRequest.markdownBlocks.details', 'Details')}
+          later={{ label: heading, icon: line }}
+          actions={[action]}
+          fontScale={fontScale}
         />
-      ) : null}
-      {/* The tile centres on the first line, whatever the text size. */}
-      <View
-        pointerEvents="none"
-        style={[styles.tile, { backgroundColor: tile, marginTop: tileLift }]}
-      >
-        <Icon size={16 * Math.min(fontScale, 1.3)} strokeWidth={2.2} color={ink} />
-      </View>
-      <View
-        pointerEvents="box-none"
-        style={[styles.words, { paddingTop: Math.max(0, (TILE - lineHeight) / 2) }]}
-      >
-        <View
-          pointerEvents={opens ? 'none' : 'auto'}
-          accessibilityElementsHidden={opens}
-          importantForAccessibility={opens ? 'no-hide-descendants' : 'auto'}
-        >
-          <Text
-            selectable={!opens && INLINE_TEXT_SELECTION}
-            numberOfLines={SHOWN_LINES}
-            onLayout={(event) => {
-              const shown = event.nativeEvent.layout.height
-              setHeights((was) => (was.shown === shown ? was : { ...was, shown }))
-            }}
-            style={[styles.text, muted && styles.quiet, words]}
-          >
-            {text}
-          </Text>
-          {/* Unclamped and unseen: taller than the shown words means they were cut. */}
-          <Text
-            aria-hidden
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            onLayout={(event) => {
-              const whole = event.nativeEvent.layout.height
-              setHeights((was) => (was.whole === whole ? was : { ...was, whole }))
-            }}
-            style={[styles.text, styles.measure, words]}
-          >
-            {text}
-          </Text>
-        </View>
-        {note ? (
-          <View pointerEvents="none" style={styles.note}>
-            {NoteIcon ? (
-              <NoteIcon
-                size={14 * Math.min(fontScale, 1.3)}
-                strokeWidth={2.4}
-                color={note.done ? colors.statusGreen : colors.textSecondary}
-              />
-            ) : null}
-            <Text style={[styles.quiet, chatMetaType(fontScale)]}>{note.text}</Text>
-          </View>
-        ) : null}
-        {action ? (
-          <View pointerEvents="box-none" style={styles.actionRow}>
-            <MobileNativeChatCardButton action={action} />
-            {actionNote ? (
-              <Text
-                pointerEvents="none"
-                numberOfLines={1}
-                style={[styles.actionNote, chatMetaType(fontScale)]}
-              >
-                {actionNote}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
-      {opens && !action ? (
-        <View pointerEvents="none" style={[styles.chevron, { marginTop: tileLift }]}>
-          <ChevronRight size={16} strokeWidth={2} color={colors.textMuted} />
-        </View>
-      ) : null}
-      {opens ? (
+      ) : (
+        <MobileNativeChatNotificationRow
+          leading={line}
+          title={text}
+          preview={note?.text}
+          dimmed={muted}
+          wraps
+          onPress={show}
+          onLongPress={show ? onLongPress : undefined}
+          fontScale={fontScale}
+        />
+      )}
+      {show ? (
         <MobileNativeChatEventSheet
           visible={open}
           onClose={() => setOpen(false)}
@@ -189,45 +126,10 @@ export function MobileNativeChatNoticeCard({
           ) : null}
         </MobileNativeChatEventSheet>
       ) : null}
-    </View>
+    </MobileNativeChatLongPressContent>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  card: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: CHAT_CARD_GAP,
-    padding: CHAT_CARD_INSET,
-    ...chatCardEdge(colors)
-  },
-  pressed: { opacity: feedback.pressedOpacity },
-  toggle: { ...StyleSheet.absoluteFill, borderRadius: radii.surface },
-  tile: {
-    width: TILE,
-    height: TILE,
-    borderRadius: radii.tile,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  words: { flex: 1, minWidth: 0 },
-  text: { color: colors.textPrimary },
-  quiet: { color: colors.textSecondary },
-  chevron: { height: TILE, marginLeft: -spacing.xs, justifyContent: 'center' },
-  measure: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 },
-  note: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xsm,
-    marginTop: spacing.xs
-  },
-  actionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: spacing.md,
-    rowGap: spacing.xs,
-    marginTop: spacing.md
-  },
-  actionNote: { flexShrink: 1, color: colors.textMuted }
+  text: { color: colors.textPrimary }
 }))
