@@ -1,5 +1,6 @@
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { parsePluginConversation } from '#shared/connectors/plugin-chat-accounts'
 import type { ChatMessageAt } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ConversationEvent } from '../../external-conversations/external-conversation-events'
 import type { DiscardableReplyJournal } from '../../local-connectors/disconnect-replies'
@@ -19,6 +20,7 @@ const MOST_TRIES = 5
 /** A "working" post. `at`: once the app has it. */
 type Post = {
   account: string
+  conversation: string
   deliveryIds: string[]
   at?: ChatMessageAt
   text?: string
@@ -67,7 +69,12 @@ export class ChatAppWorkingPosts {
     const way = `${account}\0${deliveryId}`
     this.onTheWay.add(way)
     if (hasSigns) {
-      this.save(account, { statusRef: question, deliveryIds: [deliveryId], isSign: true })
+      this.save(account, {
+        statusRef: question,
+        deliveryIds: [deliveryId],
+        conversation: externalId,
+        isSign: true
+      })
       this.calls.set(question, live.busy(question, true))
     }
     const running = this.posts.get(externalId)
@@ -76,7 +83,12 @@ export class ChatAppWorkingPosts {
       this.savePost(running)
     } else if (hasPosts) {
       const nextEditAt = Date.now() + EDIT_GAP_MS
-      const post: Post = { account, deliveryIds: [deliveryId], nextEditAt }
+      const post: Post = {
+        account,
+        conversation: externalId,
+        deliveryIds: [deliveryId],
+        nextEditAt
+      }
       this.posts.set(externalId, post)
       void this.deps.outbox
         .working(account, externalId, turnStatusText({}), question.message)
@@ -95,9 +107,9 @@ export class ChatAppWorkingPosts {
     }
   }
 
-  private savePost({ account, at, deliveryIds }: Post): void {
+  private savePost({ account, conversation, at, deliveryIds }: Post): void {
     if (at) {
-      this.save(account, { statusRef: at, deliveryIds: [...deliveryIds] })
+      this.save(account, { statusRef: at, deliveryIds: [...deliveryIds], conversation })
     }
   }
 
@@ -108,8 +120,10 @@ export class ChatAppWorkingPosts {
   }
 
   handle(event: ConversationEvent): void {
-    const post = this.posts.get(event.conversation.externalId)
-    const live = post && this.deps.outbox.connectionOf(post.account)
+    const { externalId } = event.conversation
+    const { account } = parsePluginConversation(externalId)
+    const post = this.posts.get(externalId)
+    const live = post && this.deps.outbox.connectionOf(account)
     if (live && event.kind === 'activity') {
       const [text] = cutPosts(escapePostText(turnStatusText(event)), live.limits.text)
       const { at } = post
@@ -127,12 +141,18 @@ export class ChatAppWorkingPosts {
         })
         this.calls.set(at, edit)
       }
-    } else if (post && event.kind === 'unlinked') {
-      post.deliveryIds = []
-      this.savePost(post)
-      this.clean(post.account)
-    } else if (post && event.kind === 'turn-ended') {
-      this.clean(post.account)
+    } else if (event.kind === 'unlinked') {
+      if (post) {
+        post.deliveryIds = []
+      }
+      for (const shown of this.deps.state.shown(account)) {
+        if (shown.conversation === externalId) {
+          this.save(account, { ...shown, deliveryIds: [] })
+        }
+      }
+      this.clean(account)
+    } else if (event.kind === 'turn-ended') {
+      this.clean(account)
     }
   }
 
@@ -194,7 +214,9 @@ export class ChatAppWorkingPosts {
     const live = this.deps.outbox.connectionOf(account)
     const tries = this.deps.state.shown(account).map(async ({ statusRef: at, isSign }) => {
       await this.calls.get(at)
-      await (isSign ? live?.busy(at, false) : live?.remove(at))
+      if (live?.can.includes(isSign ? 'busy' : 'remove')) {
+        await (isSign ? live.busy(at, false) : live.remove(at))
+      }
     })
     await withTimeout(Promise.all(tries), LEAVE_MS, [])
   }

@@ -178,17 +178,26 @@ it('leaves no post of a question that the chat did not take', async () => {
   expect(texts()).toEqual([])
 })
 
-it.each(['turn-ended', 'unlinked'])('leaves no post after %s without an answer', async (kind) => {
-  const { ask, working } = await startOrca()
+it.each([
+  ['turn-ended', ['edit', 'remove', 'busy']],
+  ['unlinked', ['edit', 'remove', 'busy']],
+  ['turn-ended', ['busy']],
+  ['unlinked', ['busy']]
+] as const)('leaves nothing after %s without an answer, with %s', async (kind, has) => {
+  can = [...has]
+  const { ask, state } = await startOrca()
   ask('q1')()
-  await expect.poll(texts).toEqual([WORKING])
+  await expect.poll(() => state.shown(ID)).toHaveLength(has.length === 1 ? 1 : 2)
+  await expect.poll(() => [...signs]).toEqual(['q1'])
+  await state.saved()
+  const { working } = await startOrca()
   if (kind === 'turn-ended') {
     saved.rows.length = 0
   }
   const conversation = { source: 'plugin', externalId: ROOM }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what is read of such an event.
   working.handle({ kind, conversation } as ConversationEvent)
-  await expect.poll(texts).toEqual([])
+  await expect.poll(() => [...signs, ...texts()]).toEqual([])
 })
 
 it('says what the assistant does as plain words that ring nobody', async () => {

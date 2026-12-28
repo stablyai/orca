@@ -41,6 +41,7 @@ const workingSchema = lazyZodSchema(() =>
   z.object({
     statusRef: z.object({ chat: z.string(), thread: z.string().optional(), message: z.string() }),
     deliveryIds: z.array(z.string()),
+    conversation: z.string(),
     isSign: z.literal(true).optional()
   })
 )
