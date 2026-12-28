@@ -93,9 +93,12 @@ export class HeadlessTabClose {
     const { window, records } = this.deps
     // After main teardown, renderer relay is advisory and cannot block flush or fail the close.
     try {
-      window
-        .windowNotifierFor(of)
-        ?.closeTerminal(parentTabId, records.tabWorkspaceOf(of), expectedTerminal)
+      const notifier = window.windowNotifierFor(of)
+      if (expectedTerminal) {
+        notifier?.closeTerminal(parentTabId, records.tabWorkspaceOf(of), expectedTerminal)
+      } else {
+        notifier?.closeTerminal(parentTabId, records.tabWorkspaceOf(of))
+      }
     } catch (error) {
       console.warn('[runtime] failed to notify renderer after headless terminal close', {
         parentTabId,

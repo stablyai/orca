@@ -113,50 +113,33 @@ export class ListedTabClose {
     if (echoRefusal) {
       return echoRefusal
     }
-    const stop = captureTerminalStop(
-      this.deps.records,
-      tab.parentTabId,
-      expectedTerminal,
-      options.expectedTerminalHandle
-    )
+    const { parentTabId, leafId } = tab
+    const handle = options.expectedTerminalHandle
+    const stop = captureTerminalStop(this.deps.records, parentTabId, expectedTerminal, handle)
     const stillCurrent = (wholeTab: boolean) => {
       const latest = refusals.read(worktreeId, tabId, options, observedPtyIds)
       if (!isListed(latest) || isDocument(latest) || latest.tab.id !== tab.id || !stop?.canStop()) {
         return false
       }
-      if (
-        wholeTab &&
-        latest.snapshot.tabs.some(
+      if (wholeTab) {
+        const session = this.deps.sessions.getWorkspaceSessionForWorktree(worktreeId)
+        const saved = session?.remoteSessionIdsByTabId?.[parentTabId]
+        const split = latest.snapshot.tabs.some(
           (row) =>
-            row.type === 'terminal' &&
-            row.parentTabId === tab.parentTabId &&
-            row.leafId !== tab.leafId
+            row.type === 'terminal' && row.parentTabId === parentTabId && row.leafId !== leafId
         )
-      ) {
-        return false
-      }
-      if (wholeTab && expectedTerminal) {
-        const saved =
-          this.deps.sessions.getWorkspaceSessionForWorktree(worktreeId)?.remoteSessionIdsByTabId?.[
-            tab.parentTabId
-          ]
-        if (saved && saved !== expectedTerminal.ptyId && parseAppSshPtyId(saved)) {
+        if (split || (saved && saved !== stop.terminal.ptyId && parseAppSshPtyId(saved))) {
           return false
         }
       }
       const current = refusals.expectedTerminal(latest)
       return (
-        current?.ptyId === expectedTerminal?.ptyId &&
-        current?.incarnationId === expectedTerminal?.incarnationId
+        current?.ptyId === stop.terminal.ptyId &&
+        current.incarnationId === stop.terminal.incarnationId
       )
     }
-    const main = await mainRows.close(
-      worktreeId,
-      tabId,
-      tab,
-      options,
-      stop && { ...stop, stillCurrent }
-    )
+    const guarded = stop && { ...stop, stillCurrent }
+    const main = await mainRows.close(worktreeId, tabId, tab, options, guarded)
     if (main === 'stale-terminal' || (!main && expectedTerminal && !stillCurrent(closesTab))) {
       return refusals.refuseStaleTerminal(worktreeId)
     }
@@ -164,7 +147,7 @@ export class ListedTabClose {
       return this.committed(worktreeId, closedIds)
     }
     if (!closesTab) {
-      await panes.closeListed(worktreeId, tab, expectedTerminal)
+      await panes.closeListed(worktreeId, tab, stop)
       return this.committed(worktreeId, closedIds)
     }
     const headlessClose = this.headlessCloseOptions(ask)

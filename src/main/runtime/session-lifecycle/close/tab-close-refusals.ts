@@ -114,26 +114,21 @@ export class TabCloseRefusals {
   }
 
   /** Null refuses a stale handle. Only user closes carry a stop target to the window. */
-  expectedTerminal({
-    worktreeId,
-    observedPtyIds,
-    options,
-    snapshot,
-    tab
-  }: ListedAsk): TerminalCloseMatch | null | undefined {
+  expectedTerminal(ask: ListedAsk): TerminalCloseMatch | null | undefined {
+    const { worktreeId, observedPtyIds, options, snapshot, tab } = ask
     const { sessionRowTerminals } = this.deps.tabEdits
-    const { expectedTerminalHandle } = options
-    if (!expectedTerminalHandle) {
+    const { expectedTerminalHandle: handle } = options
+    if (handle === undefined) {
       return undefined
     }
-    if (tab.type !== 'terminal') {
+    const user = isUserClose(options.reason)
+    if (tab.type !== 'terminal' || (!user && typeof handle !== 'string')) {
       return null
     }
-    if (typeof expectedTerminalHandle !== 'string') {
-      if ('emptyLeafId' in expectedTerminalHandle) {
+    if (typeof handle !== 'string') {
+      if ('emptyLeafId' in handle) {
         if (
-          !isUserClose(options.reason) ||
-          tab.leafId !== expectedTerminalHandle.emptyLeafId ||
+          tab.leafId !== handle.emptyLeafId ||
           tab.ptyId ||
           tab.incarnationId ||
           tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId]
@@ -142,14 +137,9 @@ export class TabCloseRefusals {
         }
         return { worktreeId, leafId: tab.leafId, ptyId: null, incarnationId: null }
       }
-      const { dormantSshPtyId: ptyId } = expectedTerminalHandle
+      const { dormantSshPtyId: ptyId } = handle
       // Only the same dormant SSH binding can be stopped without a live handle.
-      if (
-        !isUserClose(options.reason) ||
-        tab.ptyId !== ptyId ||
-        !parseAppSshPtyId(ptyId) ||
-        observedPtyIds?.has(ptyId)
-      ) {
+      if (tab.ptyId !== ptyId || !parseAppSshPtyId(ptyId) || observedPtyIds?.has(ptyId)) {
         return null
       }
       const { records, tabs } = this.deps
@@ -165,7 +155,7 @@ export class TabCloseRefusals {
         dormant: true
       }
     }
-    if (isUserClose(options.reason)) {
+    if (user) {
       // The mobile projection uses the live leaf while its published row catches up.
       const { records, ptyHost } = this.deps
       const ptyId = records.leaves.get(records.getLeafKey(tab.parentTabId, tab.leafId))?.ptyId
@@ -179,7 +169,7 @@ export class TabCloseRefusals {
       return sessionRowTerminals.matchingTerminal(
         worktreeId,
         current,
-        expectedTerminalHandle,
+        handle,
         snapshot.publicationEpoch?.startsWith('headless') === false
       )
     }
@@ -187,7 +177,7 @@ export class TabCloseRefusals {
       (row) =>
         row.type === 'terminal' &&
         row.parentTabId === tab.parentTabId &&
-        sessionRowTerminals.matchingTerminal(worktreeId, row, expectedTerminalHandle)
+        sessionRowTerminals.matchingTerminal(worktreeId, row, handle)
     )
     return retained ? undefined : null
   }
