@@ -28,7 +28,7 @@ import {
   type TreeSitterGrammarId
 } from './language-grammar-registry'
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
-import { extractGoPackageName, resolvePackageSiblingDefinitions } from './package-sibling-resolver'
+import { extractGoPackageName } from './package-sibling-resolver'
 import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
 import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
@@ -202,10 +202,7 @@ export async function resolveSymbolDefinitions(
   if (request.signal?.aborted) {
     return []
   }
-  const goPackage = await resolveImportedGoPackage(sameFile, request, cacheScopeKey, host, findDefs)
-  if (request.signal?.aborted) {
-    return []
-  }
+  const goPackage = sameFile?.goPackageQualifier ?? null
   // `store.New` names the imported package's `New`, never one in this file or package.
   if (sameFile && goPackage) {
     sameFile = { ...sameFile, targets: [], ownDeclTargets: [], outOfScopeTargets: [] }
@@ -350,29 +347,6 @@ export async function resolveSymbolDefinitions(
     resolutionCache.set(cacheKey, results)
   }
   return results
-}
-
-/** Drops an inferred package when a sibling file declares the qualifier, as in `var logger = ...`. */
-async function resolveImportedGoPackage(
-  sameFile: SameFileDefinitions | null,
-  request: ResolveDefinitionRequest,
-  cacheScopeKey: string,
-  host: DefinitionSearchHost,
-  findDefs: typeof findDefinitionsInText
-): Promise<GoPackageQualifier | null> {
-  const qualifier = sameFile?.goPackageQualifier ?? null
-  if (!qualifier?.isInferred || !request.worktreePath) {
-    return qualifier
-  }
-  const siblingHits = await resolvePackageSiblingDefinitions({
-    ...request,
-    family: 'go',
-    symbolName: qualifier.name,
-    cacheScopeKey,
-    host,
-    findDefs
-  })
-  return siblingHits.length > 0 ? null : qualifier
 }
 
 /** Every file can, unless the symbol is qualified by an imported package that the file is not part of. */

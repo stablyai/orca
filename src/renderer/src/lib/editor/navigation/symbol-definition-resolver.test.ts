@@ -458,7 +458,6 @@ func (box) New() int { return 1 }
 func a() { _ = store.New() }
 func b() { _ = st.New() }
 func c() { _ = yaml.New() }
-func d() { _ = weird.New() }
 func e() { _ = errors.New("x") }
 func f() { store := store.New(); _ = store }
 func g(store box) { _ = store.New() }
@@ -471,7 +470,7 @@ func m(store box, n store.New) {}
 `
   const files: Record<string, string> = {
     '/repo/api/caller.go': caller,
-    '/repo/api/logger.go': 'package api\nvar logger box\n',
+    '/repo/api/globals.go': 'package api\nvar logger box\n',
     '/repo/api/server.go': 'package api\nfunc New() int { return 2 }\n',
     '/repo/odd/odd.go': 'package weird\nfunc New() int { return 3 }\n',
     '/repo/store/store.go': 'package store\n// New opens it.\nfunc New() int { return 4 }\n',
@@ -519,18 +518,17 @@ func m(store box, n store.New) {}
     ['api/caller.go', 13, ['store/store.go:3']],
     ['api/caller.go', 14, ['store/store.go:3']],
     ['api/caller.go', 15, ['yaml/v3/yaml.go:2']],
-    ['api/caller.go', 16, ['odd/odd.go:2']],
-    ['api/caller.go', 17, []],
-    ['api/caller.go', 18, ['store/store.go:3']],
-    ['api/caller.go', 25, ['store/store.go:3']],
+    ['api/caller.go', 16, []],
+    ['api/caller.go', 17, ['store/store.go:3']],
+    ['api/caller.go', 24, ['store/store.go:3']],
     ['store/store_test.go', 4, ['store/store.go:3']],
     // Values, including ones that shadow the import, keep the caller's own method.
+    ['api/caller.go', 18, ['api/caller.go:12']],
     ['api/caller.go', 19, ['api/caller.go:12']],
     ['api/caller.go', 20, ['api/caller.go:12']],
     ['api/caller.go', 21, ['api/caller.go:12']],
     ['api/caller.go', 22, ['api/caller.go:12']],
-    ['api/caller.go', 23, ['api/caller.go:12']],
-    ['api/caller.go', 24, ['api/caller.go:12']]
+    ['api/caller.go', 23, ['api/caller.go:12']]
   ]
   const actual: typeof expected = []
   for (const [relativePath, line] of expected) {
@@ -542,5 +540,6 @@ func m(store box, n store.New) {}
   const hoverNewOnLine = (line: number) =>
     resolveSymbolHoverPreview(requestNewOnLine('api/caller.go', line), host, () => 'go')
   expect(await hoverNewOnLine(13)).toBeNull()
-  expect((await hoverNewOnLine(19))?.locationLabel).toBe('api/caller.go:12')
+  expect((await hoverNewOnLine(18))?.locationLabel).toBe('api/caller.go:12')
+  expect((await hoverNewOnLine(21))?.locationLabel).toBe('api/caller.go:12')
 })

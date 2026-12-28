@@ -5,12 +5,10 @@ export type GoPackageQualifier = {
   name: string
   /** Import path when the file renames the import, so `name` may differ from the package clause. */
   aliasedPath: string | null
-  /** True when the import path does not spell `name`, so a package-level variable in a sibling file could also bind it. */
-  isInferred: boolean
 }
 
 const MAJOR_VERSION_SEGMENT = /^v\d+$/
-const QUALIFIED_NODE_TYPES = ['selector_expression', 'qualified_type']
+const OTHER_DECLARATION_TYPE = /^(?!import_)\w+_declaration$/
 
 /** Finds the imported package that qualifies the symbol at the 1-based cursor. */
 export function findGoPackageQualifier(
@@ -25,33 +23,40 @@ export function findGoPackageQualifier(
     .map((index) => tree.rootNode.descendantForPosition({ row: lineNumber - 1, column: index }))
     .find((node) => node?.text === symbolName)
   const qualifier = symbol && readQualifier(symbol.parent)
-  if (!qualifier || qualifier.id === symbol.id || isDeclaredInFile(qualifier)) {
+  if (!qualifier || qualifier.id === symbol.id) {
     return null
   }
-  const name = qualifier.text
-  const unaliasedPaths: string[] = []
-  for (const spec of tree.rootNode.descendantsOfType('import_spec')) {
+  const imported = findImportedPackage(tree, qualifier.text)
+  return imported && !isDeclaredInFile(qualifier) ? imported : null
+}
+
+function findImportedPackage(tree: Tree, name: string): GoPackageQualifier | null {
+  let imported: GoPackageQualifier | null = null
+  for (const spec of listImportSpecs(tree)) {
     const path = spec?.childForFieldName('path')?.text.slice(1, -1)
     if (!spec || !path) {
       continue
     }
     const alias = spec.childForFieldName('name')
-    if (!alias) {
-      unaliasedPaths.push(path)
-    } else if (alias.text === name) {
-      return { name, aliasedPath: path, isInferred: false }
+    if (alias?.text === name) {
+      return { name, aliasedPath: path }
+    }
+    if (!alias && likelyPackageNames(path).includes(name)) {
+      imported = { name, aliasedPath: null }
     }
   }
-  if (unaliasedPaths.some((path) => likelyPackageNames(path).includes(name))) {
-    return { name, aliasedPath: null, isInferred: false }
+  return imported
+}
+
+/** Go puts imports before every other declaration, so the rest of the file is never walked. */
+function listImportSpecs(tree: Tree): (Node | null)[] {
+  const specs: (Node | null)[] = []
+  let node = tree.rootNode.firstNamedChild
+  while (node && !OTHER_DECLARATION_TYPE.test(node.type)) {
+    specs.push(...node.descendantsOfType('import_spec'))
+    node = node.nextNamedSibling
   }
-  // Go rejects unused imports, so one whose likely names never appear must be used under another name.
-  const usedNames = new Set(
-    tree.rootNode.descendantsOfType(QUALIFIED_NODE_TYPES).map((node) => readQualifier(node)?.text)
-  )
-  return unaliasedPaths.some((path) => !likelyPackageNames(path).some((n) => usedNames.has(n)))
-    ? { name, aliasedPath: null, isInferred: true }
-    : null
+  return specs
 }
 
 /** Whether a file with this package clause, in this directory, can belong to the imported package. */
