@@ -238,8 +238,8 @@ export async function getGiteaPullRequestForBranch(
       linkedPRNumber,
       (pulls) => findVisible(pulls, noteUnverifiedFork)
     )
-    // Another scan cannot tell whose fork it is either.
-    return hasUnverifiedFork ? null : found
+    // The shared scan still accepts a recent fork PR.
+    return hasUnverifiedFork ? undefined : found
   }
   const isInspected = options.active || options.userRefresh
   let direct: RawGiteaPullRequest | null | undefined
