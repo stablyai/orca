@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type React from 'react'
 import { Check, LoaderCircle, Pencil, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -30,6 +31,15 @@ export function PullRequestHeaderTitle({
   inputRef: React.RefObject<HTMLInputElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
+  const editButtonRef = useRef<HTMLButtonElement>(null)
+  const restoreEditFocusRef = useRef(false)
+  const editingTitle = edit?.editingTitle ?? false
+  useEffect(() => {
+    if (!editingTitle && restoreEditFocusRef.current) {
+      restoreEditFocusRef.current = false
+      editButtonRef.current?.focus()
+    }
+  }, [editingTitle])
   const editLabel = t('pullRequestSidebar.editTitle', 'Edit title')
   if (edit?.editingTitle) {
     const saveLabel = t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')
@@ -42,7 +52,10 @@ export function PullRequestHeaderTitle({
           className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm font-semibold text-foreground outline-none focus:ring-1 focus:ring-ring"
           value={edit.titleDraft}
           onChange={(event) => edit.setTitleDraft(event.target.value)}
-          onKeyDown={edit.handleTitleKeyDown}
+          onKeyDown={(event) => {
+            restoreEditFocusRef.current = event.key === 'Escape'
+            edit.handleTitleKeyDown(event)
+          }}
           disabled={edit.titleSaving}
         />
         <Button
@@ -51,7 +64,10 @@ export function PullRequestHeaderTitle({
           variant="ghost"
           aria-label={saveLabel}
           title={saveLabel}
-          onClick={() => void edit.handleSaveTitle()}
+          onClick={() => {
+            restoreEditFocusRef.current = false
+            void edit.handleSaveTitle()
+          }}
           disabled={edit.titleSaving}
         >
           {edit.titleSaving ? (
@@ -66,7 +82,10 @@ export function PullRequestHeaderTitle({
           variant="ghost"
           aria-label={cancelLabel}
           title={cancelLabel}
-          onClick={edit.handleCancelEdit}
+          onClick={() => {
+            restoreEditFocusRef.current = false
+            edit.handleCancelEdit()
+          }}
           disabled={edit.titleSaving}
         >
           <X className="size-4" />
@@ -90,6 +109,7 @@ export function PullRequestHeaderTitle({
         // Its space is always kept, so showing the pencil never rewraps the title.
         <span className="-mt-[3px] -mr-1.5 flex shrink-0 can-hover:not-group-hover/title:not-focus-within:opacity-0">
           <Button
+            ref={editButtonRef}
             type="button"
             size="icon-xs"
             variant="ghost-muted"

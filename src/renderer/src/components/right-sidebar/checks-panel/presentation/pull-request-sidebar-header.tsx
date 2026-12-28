@@ -7,6 +7,7 @@ import {
 } from '@/i18n/hosted-review-localized-copy'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { formatPrCommentRelativeTime } from '#shared/source-control/review-comments/pr-comment-time'
@@ -14,6 +15,7 @@ import {
   getTerminalUrlOrcaBrowserHint,
   getTerminalUrlSystemBrowserHint
 } from '../../../terminal-pane/links/terminal-link-open-hints'
+import { HostedReviewActionError } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import { PullRequestPrimaryButton } from '../../hosted-review/provider-actions/pull-request-primary-button'
 import type { PullRequestHeaderActions } from '../../hosted-review/provider-actions/use-pull-request-header-actions'
 import type { ChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
@@ -102,7 +104,9 @@ export function PullRequestSidebarHeader({
   const openLabel = modifierHint ? `${openOnHost}. ${modifierHint}` : openOnHost
   return (
     <div className="flex flex-col px-3 pt-3 pb-2 text-[13px] leading-5">
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div
+        className={cn(actions.actionError ? 'mb-1.5' : 'mb-3', 'flex flex-wrap items-center gap-2')}
+      >
         {/* Grows far faster than the main button, which fills the row only once it wraps. */}
         <div className="flex h-8 min-w-0 grow-[99999] items-center">
           {pickerSlot ?? (
@@ -134,6 +138,11 @@ export function PullRequestSidebarHeader({
           className="flex-[1_0_auto]"
         />
       </div>
+      {actions.actionError && (
+        <div className="mb-3 min-w-0 leading-normal" role="alert">
+          <HostedReviewActionError message={actions.actionError} />
+        </div>
+      )}
       <PullRequestHeaderTitle
         title={review.title}
         openLabel={openLabel}

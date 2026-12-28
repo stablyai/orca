@@ -110,7 +110,11 @@ function Header({ panel, ...state }: State & { panel: HTMLElement | null }): Rea
         handleStartEdit: () => setEditing(true),
         handleCancelEdit: () => setEditing(false),
         handleSaveTitle: async () => setEditing(false),
-        handleTitleKeyDown: noop
+        handleTitleKeyDown: (event) => {
+          if (event.key === 'Escape') {
+            setEditing(false)
+          }
+        }
       }}
       titleInputRef={inputRef}
       isRefreshing={state.refreshing ?? false}
@@ -146,14 +150,16 @@ function Panel({ states, tall }: { states: State[]; tall: boolean }): React.JSX.
 const at = (
   width: number,
   states: State[],
-  interact?: ComponentFixture['interact']
+  interact?: ComponentFixture['interact'],
+  options?: { setup?: ComponentFixture['setup']; tall?: boolean }
 ): ComponentFixture =>
   defineFixture({
     width: width + FRAME_PADDING,
+    setup: options?.setup,
     interact,
     render: () => (
       <ConfirmationDialogProvider>
-        <Panel states={states} tall={Boolean(interact)} />
+        <Panel states={states} tall={options?.tall ?? Boolean(interact)} />
       </ConfirmationDialogProvider>
     )
   })
@@ -167,6 +173,16 @@ const openMenu: ComponentFixture['interact'] = async (frame) => {
 const focusPencil: ComponentFixture['interact'] = async (frame) => {
   const visibly = { preventScroll: true, focusVisible: true }
   frame.querySelector<HTMLElement>('[aria-label="Edit title"]')?.focus(visibly)
+  await settle()
+}
+const stubFailedMerge: ComponentFixture['setup'] = () => {
+  window.api.gh.mergePR = async () => ({
+    ok: false,
+    error: 'Pull Request is not mergeable: required status check "ci/build" has not succeeded.'
+  })
+}
+const clickMerge: ComponentFixture['interact'] = async (frame) => {
+  frame.querySelector<HTMLButtonElement>('[data-size=sidebar-primary]')?.click()
   await settle()
 }
 
@@ -210,3 +226,6 @@ export const pencil260 = at(260, [OPEN], focusPencil)
 export const pencil350 = at(350, [OPEN], focusPencil)
 export const pencil420 = at(420, [OPEN], focusPencil)
 export const pencil800 = at(800, [OPEN], focusPencil)
+export const open350 = at(350, [OPEN])
+export const failedMerge220 = at(220, [OPEN], clickMerge, { setup: stubFailedMerge, tall: false })
+export const failedMerge350 = at(350, [OPEN], clickMerge, { setup: stubFailedMerge, tall: false })
