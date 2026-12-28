@@ -1,4 +1,5 @@
 import {
+  bindRemoteAiVaultList,
   isAiVaultScanCancelledError,
   type AiVaultListArgs,
   type AiVaultListResult
@@ -7,6 +8,7 @@ import {
   abandonRemoteSessionScanOnCancel,
   throwIfAiVaultScanCancelled
 } from '../scan-lifecycle/ai-vault-scan-cancellation'
+import { nextRemoteScanId } from '../listing/remote-chat-history'
 import { aiVaultScanIssueResult } from '../listing/session-list-results'
 
 export type RuntimeAiVaultHostInfo = {
@@ -32,8 +34,6 @@ export type RuntimeAiVaultScanner = (
   options?: RuntimeAiVaultScanOptions
 ) => Promise<AiVaultListResult>
 
-let nextRemoteScanId = 0
-
 /** Degrade host failures to issues; cancellation still propagates. */
 export async function scanRuntimeAiVaultSessions(args: {
   hostInfo: RuntimeAiVaultHostInfo
@@ -49,6 +49,7 @@ export async function scanRuntimeAiVaultSessions(args: {
       'Agent Session History is not available for this execution host.'
     )
   }
+  const scanId = nextRemoteScanId()
   try {
     const result = await abandonRemoteSessionScanOnCancel(
       args.scanner(
@@ -59,8 +60,7 @@ export async function scanRuntimeAiVaultSessions(args: {
       ),
       signal
     )
-    // Stamp the reply after the RPC so cache hits keep their identity without changing fingerprints.
-    return { ...result, remoteScanIds: { [args.hostInfo.executionHostId]: ++nextRemoteScanId } }
+    return bindRemoteAiVaultList(result, args.hostInfo.executionHostId, scanId)
   } catch (error) {
     // RPC rejections keep the message but lose Error.name, so classify on both.
     if (isAiVaultScanCancelledError(error)) {

@@ -327,5 +327,9 @@ export async function deleteOrcaChat(
       await dropUnreadBotRequests(runtime, bot.id, 'chat-deleted', record.sessionId)
     }
   }
-  return { outcome: 'deleted' }
+  // A persisted /clear chain can own more than one history row. The caller
+  // knows only the requested ID, even after the host committed the whole chat.
+  return chat.records.length > 1
+    ? { outcome: 'deleted', deletedSessionIds: chat.records.map((record) => record.sessionId) }
+    : { outcome: 'deleted' }
 }

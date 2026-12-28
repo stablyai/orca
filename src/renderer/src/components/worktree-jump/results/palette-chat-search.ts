@@ -52,7 +52,6 @@ export async function searchChats(
   const matches: (ChatMatch & { score: number; fit: number })[] = []
   let remaining = EXTRA_PAGES
   let stopped = false
-  let answered = false
   for (let round = 0; round < MAX_PAGES_PER_PROJECT && pages.length; round++) {
     const results = await mapWithConcurrency(pages, CONCURRENCY, async ({ projectKey, cursor }) => {
       if (cancelled() || stopped) {
@@ -81,22 +80,21 @@ export async function searchChats(
     }
     const next: Page[] = []
     for (const [index, response] of results.entries()) {
-      if (response?.kind === 'unavailable') {
-        if (response.reason !== 'scope-unknown') {
-          return response.reason === 'disabled' || response.reason === 'no-service' ? [] : null
-        }
-        answered = true
+      if (response?.kind === 'unavailable' && response.reason !== 'scope-unknown') {
+        return []
       }
       if (response?.kind !== 'results') {
         continue
       }
-      answered = true
       for (const hit of response.hits) {
         if (!hit.structuredSession || (hit.executionHostId && hit.executionHostId !== hostId)) {
           continue
         }
+        const session = aiVaultSearchHitToSession(hit, hostId)
+        // Index hits and list rows must agree when a deletion arrives during search.
+        session.hostPairingRevision = pairing
         matches.push({
-          session: aiVaultSearchHitToSession(hit, hostId),
+          session,
           snippet: hit.evidence?.snippet,
           score: hit.score,
           fit: title ? aiVaultTitleFit(hit.title, title) : 0
@@ -113,9 +111,6 @@ export async function searchChats(
       break
     }
     pages = next
-  }
-  if (!answered) {
-    return null
   }
   // Only merge independent rankings. A single scope already has the host's exact ordering.
   if (projectKeys.length > 1) {

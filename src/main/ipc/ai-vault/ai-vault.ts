@@ -12,6 +12,10 @@ import type { AiVaultSessionPathRemover } from '../../ai-vault/deletion/session-
 import { configureAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-scan-roots'
 import { resetAiVaultSessionListCacheForTests } from '../../ai-vault/listing/cached-session-list'
 import type { AiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-scan-roots'
+import {
+  currentRemoteScanId,
+  omitDeletedRemoteChats
+} from '../../ai-vault/listing/remote-chat-history'
 import { deleteAiVaultSession, registerAiVaultDeleteHandler } from './ai-vault-delete'
 import { listAiVaultSubagentSessions } from './ai-vault-subagent-list'
 import {
@@ -260,11 +264,16 @@ export function registerAiVaultHandlers(
       typeof args?.requestToken === 'string' && args.requestToken.length <= 128
         ? args.requestToken
         : undefined
+    // A forced refresh can join another window's older forced scan.
+    const remoteScanBefore = args?.captureRemoteScanOrder ? currentRemoteScanId() : undefined
     const controller = listCancellations.begin(event, requestToken)
     try {
       await handlerOptions.ensureStructuredSessionOwnership?.()
       const result = await listAiVaultSessions(args, { signal: controller?.signal })
-      return projectStructuredAiVaultSessions(result, OPENS_EVERY_STRUCTURED_CHAT)
+      const projected = omitDeletedRemoteChats(
+        projectStructuredAiVaultSessions(result, OPENS_EVERY_STRUCTURED_CHAT)
+      )
+      return remoteScanBefore === undefined ? projected : { ...projected, remoteScanBefore }
     } catch (error) {
       // Expected cancellation is a result so Electron does not log rejected IPC as an error.
       if (!isAiVaultScanCancelledError(error)) {

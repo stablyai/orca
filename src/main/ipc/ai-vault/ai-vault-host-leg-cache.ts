@@ -2,14 +2,17 @@ import type { AiVaultProjectionDependency } from './ai-vault-projection-dependen
 import { MAX_TIMER_DELAY_MS } from '../../../shared/concurrency/timer-delay'
 import { AiVaultScanCoordinator } from '../../ai-vault/scan-lifecycle/ai-vault-scan-coordinator'
 import { aiVaultSessionListCacheGeneration } from '../../ai-vault/listing/cached-session-list'
-import type { AiVaultListResult } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  AI_VAULT_HOST_LEG_CACHE_TTL_MS,
+  type AiVaultListResult
+} from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   aiVaultCachedDepthServes,
   truncateAiVaultListResult,
   type AiVaultSessionDepth
 } from '../../../shared/ai-vault/scanning/ai-vault-session-depth'
 
-export const AI_VAULT_CACHE_TTL_MS = 15_000
+export const AI_VAULT_CACHE_TTL_MS = AI_VAULT_HOST_LEG_CACHE_TTL_MS
 const LAST_FULL_HOST_LEGS_TTL_MS = 10 * 60_000
 
 type CachedHostLeg = {
@@ -153,6 +156,7 @@ function rememberFullHostLeg(
       return {
         ...previous.result,
         scannedAt: result.scannedAt,
+        remoteChatProjections: result.remoteChatProjections,
         remoteScanIds: result.remoteScanIds
       }
     }

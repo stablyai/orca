@@ -137,6 +137,10 @@ const aiVaultListResultEnvelopeSchema = lazyZodSchema(() =>
         .string()
         .regex(/^[0-9a-f]{64}$/)
         .optional(),
+      chatProjection: z
+        .object({ instance: z.uuid(), sequence: z.int().positive() })
+        .optional()
+        .catch(undefined),
       unchanged: z.literal(true).optional()
     })
     .refine(
@@ -205,6 +209,7 @@ export function parseAiVaultListResult(value: unknown): AiVaultListResult {
     issues,
     scannedAt: envelope.data.scannedAt,
     ...(envelope.data.fingerprint ? { fingerprint: envelope.data.fingerprint } : {}),
+    ...(envelope.data.chatProjection ? { chatProjection: envelope.data.chatProjection } : {}),
     ...(envelope.data.unchanged ? { unchanged: true as const } : {})
   }
 }

@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { AiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { currentRemoteScanId } from './remote-chat-history'
 import { sessionSortTime } from '../parsing/session-scanner-accumulator'
 import {
   requestedAiVaultSessionDepth,
@@ -36,7 +37,15 @@ export function aiVaultScanIssueResult({
 
 // Cancelled scans keep the existing list instead of repainting with this empty body.
 export function cancelledAiVaultListResult(): AiVaultListResult {
-  return { sessions: [], issues: [], scannedAt: new Date().toISOString(), cancelled: true }
+  const lastRemoteScanId = currentRemoteScanId()
+  return {
+    sessions: [],
+    issues: [],
+    scannedAt: new Date().toISOString(),
+    cancelled: true,
+    // Completed host legs can still be cached even when the combined request is cancelled.
+    ...(lastRemoteScanId ? { remoteScanThrough: lastRemoteScanId } : {})
+  }
 }
 
 // Restamp the shared host-local cache for runtime callers, preserving the scanner's session-ID recipe.
@@ -69,12 +78,14 @@ export function mergeAiVaultListResults(
   const depth = requestedAiVaultSessionDepth({ limit: rawLimit, unlimited })
   const byId = new Map<string, AiVaultSession>()
   const issues: AiVaultScanIssue[] = []
+  const projections: AiVaultListResult['remoteChatProjections'] = {}
   const remoteScanIds: AiVaultListResult['remoteScanIds'] = {}
   let hiddenRowCount = 0
   for (const result of results) {
     for (const session of result.sessions) {
       byId.set(session.id, session)
     }
+    Object.assign(projections, result.remoteChatProjections)
     Object.assign(remoteScanIds, result.remoteScanIds)
     issues.push(...result.issues)
     hiddenRowCount += result.hiddenRowCount ?? 0
@@ -84,6 +95,7 @@ export function mergeAiVaultListResults(
       sessions: [...byId.values()].sort(
         (left, right) => sessionSortTime(right) - sessionSortTime(left)
       ),
+      ...(Object.keys(projections).length ? { remoteChatProjections: projections } : {}),
       ...(Object.keys(remoteScanIds).length ? { remoteScanIds } : {}),
       ...(hiddenRowCount > 0 ? { hiddenRowCount } : {}),
       issues,

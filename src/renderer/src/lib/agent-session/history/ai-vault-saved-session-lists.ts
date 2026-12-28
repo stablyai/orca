@@ -214,7 +214,9 @@ export async function saveAiVaultSessionList(
 }
 
 /** Drops a deleted session from every saved list so no scope repaints it before its rescan. */
-export async function forgetSavedAiVaultSession(sessionId: string): Promise<void> {
+export async function forgetSavedAiVaultSession(
+  matches: (session: AiVaultSession) => boolean
+): Promise<void> {
   if (!savedListsAvailable()) {
     return
   }
@@ -230,10 +232,10 @@ export async function forgetSavedAiVaultSession(sessionId: string): Promise<void
         return
       }
       const value: unknown = cursor.value
-      if (isStoredList(value) && value.sessions.some((session) => session.id === sessionId)) {
+      if (isStoredList(value) && value.sessions.some(matches)) {
         cursor.update({
           ...value,
-          sessions: value.sessions.filter((session) => session.id !== sessionId)
+          sessions: value.sessions.filter((session) => !matches(session))
         })
       }
       cursor.continue()

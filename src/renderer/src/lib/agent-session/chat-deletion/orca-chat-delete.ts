@@ -3,12 +3,16 @@ import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { forgetAiVaultSessionResult } from '../history/ai-vault-session-result-cache'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { resolveContinuedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import {
+  capturePreviousRuntimeEnvironmentRevisions,
+  resolveContinuedRuntimeEnvironmentRevision
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
@@ -20,6 +24,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import {
   AGENT_SESSION_DELETE_RUNTIME_CAPABILITY,
+  deletedChatSessionIds,
   orcaChatDeleteRefusalText,
   type OrcaChatDeleteResult
 } from '../../../../../shared/agent-session/chat-deletion/orca-chat-delete'
@@ -30,6 +35,8 @@ export type OrcaChatDeleteTarget = {
   sessionId: string
   /** The pairing that listed the chat (Session History's row); else the current one when asked. */
   pairingRevision?: number
+  /** Local cache key for this transcript before it was resumed as a chat. */
+  historyRowId?: string
 }
 
 function runtimeEnvironmentOf(hostId: ExecutionHostId): string | null {
@@ -81,6 +88,13 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
         toast.error(translate('chats.delete.failed', "Couldn't delete the chat"))
         return false
       }
+      const readPreviousPairings =
+        environmentId && pairingRevision !== undefined
+          ? capturePreviousRuntimeEnvironmentRevisions(
+              pairingEnvironmentId(environmentId),
+              pairingRevision
+            )
+          : undefined
       if (
         environmentId &&
         hostLabel &&
@@ -123,6 +137,17 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
         )
         // Not found: another delete got there first, so the chat is gone all the same.
         if (result.outcome === 'deleted' || result.reason === 'not-found') {
+          // Every chat menu goes through this confirmation. The transcript ID can differ from the chat ID.
+          forgetAiVaultSessionResult(target.historyRowId, {
+            hostId: target.hostId,
+            sessionId: target.sessionId,
+            pairingRevision,
+            previousPairings: readPreviousPairings?.(),
+            deletedSessionIds:
+              result.outcome === 'deleted'
+                ? deletedChatSessionIds(target.sessionId, result)
+                : undefined
+          })
           return true
         }
         toast.error(orcaChatDeleteRefusalText(translate, result.reason))

@@ -256,6 +256,53 @@ export function resolveContinuedRuntimeEnvironmentRevision(
   return current
 }
 
+/** Earlier pairings proven to lead to a known revision on the current machine. */
+export function previousRuntimeEnvironmentRevisions(
+  environmentId: string,
+  revision: number,
+  prior: readonly number[] = []
+): number[] | undefined {
+  const continued = continuedRevisionsByEnvironmentId.get(environmentId)
+  const current = registrations.get(environmentId)
+  if (!continued || !current || unprovenRegistrations.has(current)) {
+    return undefined
+  }
+  // Windows can have overlapping histories (5 → 6 and 6 → 7). Follow only
+  // predecessors of the receipt, never a newer registration or a pending one.
+  const known = new Set([revision, ...prior])
+  const previous = [...continued.keys()].filter((from) => {
+    if (
+      known.has(from) ||
+      resolveContinuedRuntimeEnvironmentRevision(environmentId, from) !== current.revision
+    ) {
+      return false
+    }
+    for (let next = continued.get(from); next !== undefined; next = continued.get(next)) {
+      if (known.has(next)) {
+        return true
+      }
+      if (next === current.revision) {
+        break
+      }
+    }
+    return false
+  })
+  return previous.length ? previous : undefined
+}
+
+/** A prompt can outlive its host. Accept proof that arrives during the wait only for that registration. */
+export function capturePreviousRuntimeEnvironmentRevisions(
+  environmentId: string,
+  revision: number
+) {
+  const registration = registrations.get(environmentId)
+  const known = previousRuntimeEnvironmentRevisions(environmentId, revision)
+  return () =>
+    registration && registrations.get(environmentId) === registration
+      ? (previousRuntimeEnvironmentRevisions(environmentId, revision) ?? known)
+      : known
+}
+
 /** True while a re-pair that may continue `revision` is still waiting for its host identity. */
 export function isRuntimeEnvironmentContinuationPending(
   environmentId: string,

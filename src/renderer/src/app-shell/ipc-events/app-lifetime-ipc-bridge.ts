@@ -56,6 +56,7 @@ import { registerBotDeepLinkIpcBridge } from './bot-deep-link-ipc-bridge'
 import { registerProjectCatalogIpcBridge } from '@/app-shell/ipc-events/workspace-catalog/project-catalog-ipc-bridge'
 import { registerRateLimitIpcBridge } from '@/app-shell/ipc-events/native-app/rate-limit-ipc-bridge'
 import { registerAccountSwitchIpcBridges } from '@/lib/provider-accounts/account-switch-ipc-bridges'
+import { observeAiVaultChatDeletions } from '@/lib/agent-session/history/ai-vault-session-result-cache'
 import { registerRuntimeClientIpcBridge } from '@/app-shell/ipc-events/runtime-events/runtime-client-ipc-bridge'
 import { startActivityMarkHostSync } from '@/runtime/activity-marks/activity-mark-host-sync'
 import {
@@ -118,6 +119,8 @@ export function installAppLifetimeIpcEvents(): () => void {
   )
   if (!isPairedWebClientWindow()) {
     unsubs.push(
+      // A desktop window may be the only one that saw a re-pair, even before History opens.
+      observeAiVaultChatDeletions(),
       installSharedBotHostCatalog(followSharedHostsInRepoCatalog(useAppStore)),
       installSharedBotHomeCatalog(useAppStore),
       installSharedBotNewChatSwap()

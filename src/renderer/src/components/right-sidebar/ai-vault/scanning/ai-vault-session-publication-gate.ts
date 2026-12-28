@@ -1,5 +1,9 @@
 import { startTransition } from 'react'
-import type { AiVaultListResult } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  afterAiVaultSessionRemoval,
+  type AiVaultListResult,
+  type AiVaultSession
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   hasInputBeenQuietFor,
   scheduleAfterInputQuiet
@@ -10,7 +14,7 @@ const AI_VAULT_PUBLICATION_MAX_WAIT_MS = 1_000
 
 export class AiVaultSessionPublicationGate {
   private generation = 0
-  private cancelPending: (() => void) | null = null
+  private pending: { result: AiVaultListResult; cancel: () => void } | null = null
 
   private published = 0
 
@@ -28,21 +32,22 @@ export class AiVaultSessionPublicationGate {
     this.cancel()
     const generation = this.generation
     // Counted when it lands: a cancelled publication must not drop a saved list still on its way.
-    const land = () => {
+    const land = (next: AiVaultListResult) => {
       this.published += 1
-      startTransition(() => apply(result))
+      startTransition(() => apply(next))
     }
     if (hasInputBeenQuietFor(AI_VAULT_PUBLICATION_QUIET_MS)) {
-      land()
+      land(result)
       return
     }
-    this.cancelPending = scheduleAfterInputQuiet(
+    const cancel = scheduleAfterInputQuiet(
       () => {
-        if (generation !== this.generation) {
+        if (generation !== this.generation || !this.pending) {
           return
         }
-        this.cancelPending = null
-        land()
+        const next = this.pending.result
+        this.pending = null
+        land(next)
       },
       {
         delayMs: 0,
@@ -51,11 +56,21 @@ export class AiVaultSessionPublicationGate {
         maxWaitMs: AI_VAULT_PUBLICATION_MAX_WAIT_MS
       }
     )
+    this.pending = { result, cancel }
+  }
+
+  // Even an empty result must land so the new scope can leave its loading state.
+  removeDeletedSessions(matches: (session: AiVaultSession) => boolean): void {
+    const pending = this.pending
+    if (pending?.result.sessions.some(matches)) {
+      const sessions = pending.result.sessions.filter((session) => !matches(session))
+      pending.result = afterAiVaultSessionRemoval(pending.result, sessions)
+    }
   }
 
   cancel(): void {
     this.generation += 1
-    this.cancelPending?.()
-    this.cancelPending = null
+    this.pending?.cancel()
+    this.pending = null
   }
 }

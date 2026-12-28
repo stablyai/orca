@@ -14,7 +14,10 @@ import { createAiVaultAppliedScanBuilder, useAppliedAiVaultScan } from './ai-vau
 import { useAiVaultSessionHostRefreshEvents } from '../scope/ai-vault-host-refresh-events'
 import { isAiVaultScopeListAskedByPerson } from '../scope/ai-vault-host-scope-choice'
 import { AiVaultPendingRefresh, type AiVaultRefreshArgs } from './ai-vault-pending-refresh'
-import { aiVaultSessionResultCacheKey } from '@/lib/agent-session/history/ai-vault-session-result-cache'
+import {
+  aiVaultSessionResultCacheKey,
+  subscribeAiVaultSessionDeletions
+} from '@/lib/agent-session/history/ai-vault-session-result-cache'
 import {
   refreshAiVaultSessionList,
   type AiVaultConditionalSnapshot,
@@ -249,7 +252,14 @@ export function useAiVaultSessionRefresh(
   useEffect(() => {
     mountedRef.current = true
     const publicationGate = publicationGateRef.current
+    const unsubscribe = subscribeAiVaultSessionDeletions((matches) => {
+      publicationGate.removeDeletedSessions(matches)
+      if (conditionalSnapshotRef.current?.result.sessions.some(matches)) {
+        conditionalSnapshotRef.current = null
+      }
+    })
     return () => {
+      unsubscribe()
       mountedRef.current = false
       partialStateRef.current = null
       publicationGate.cancel()

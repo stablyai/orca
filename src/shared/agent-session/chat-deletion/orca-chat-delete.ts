@@ -14,8 +14,21 @@ export type ChatDeleteSettings = {
 }
 
 export type OrcaChatDeleteResult =
-  | { outcome: 'deleted' }
+  | { outcome: 'deleted'; deletedSessionIds?: readonly string[] }
   | { outcome: 'refused'; reason: OrcaChatDeleteRefusal }
+
+/** Older hosts and single-session deletes only acknowledge the requested ID. */
+export function deletedChatSessionIds(
+  requested: string,
+  receipt: object
+): readonly string[] | undefined {
+  const ids = 'deletedSessionIds' in receipt ? receipt.deletedSessionIds : undefined
+  return Array.isArray(ids) &&
+    ids.includes(requested) &&
+    ids.every((id) => typeof id === 'string' && id.length > 0)
+    ? ids
+    : undefined
+}
 
 type ChatDeleteTranslate = (
   key: string,

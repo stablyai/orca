@@ -257,6 +257,8 @@ export type AiVaultListArgs = {
   scopeOnly?: boolean
   executionHostScope?: ExecutionHostScope
   requestToken?: string
+  /** Desktop only. Capture the shared scan order on the first list after a deletion. */
+  captureRemoteScanOrder?: boolean
   /** An automatic refresh (focus, a new session), not the user: it is no use of an idle host and
    *  never wakes one. A host never receives it; it only tags this client's call to the host. */
   background?: boolean
@@ -280,9 +282,33 @@ export function boundedAiVaultScopeArgs(
     : { scopePaths: scopePaths.slice(0, AI_VAULT_SCOPE_PATHS_MAX_COUNT) }
 }
 
+export const AI_VAULT_HOST_LEG_CACHE_TTL_MS = 15_000
+
+export type AiVaultChatProjection = { instance: string; sequence: number }
+
+// A null instance is local receipt order for a host that predates projection clocks.
+export type AiVaultTitlePosition = (
+  | AiVaultChatProjection
+  | { instance: null; sequence: number }
+) & {
+  /** The same file scan may be projected again for a different History scope. */
+  scannedAt: string
+}
+let legacyReceipt = 0
+
 export type AiVaultListResult = {
-  /** Client-local receipt per remote list RPC. A merged list may reuse individual host replies. */
+  /** Optional on the wire. Order of the ownership read, after the host scanned the files. */
+  chatProjection?: AiVaultChatProjection
+  /** Bound to the requested hosts by the reading client. */
+  remoteChatProjections?: Partial<Record<ExecutionHostId, AiVaultTitlePosition>>
+  /** Client-local request order per remote list RPC. Cache hits retain the original call's ID. */
   remoteScanIds?: Partial<Record<ExecutionHostId, number>>
+  /** Positions removed by desktop IPC, so the next title doesn't move into the search limit. */
+  retiredRemoteRows?: { index: number; executionHostId: ExecutionHostId }[]
+  /** Last desktop RPC issued before this list entered main, including other windows' scans. */
+  remoteScanBefore?: number
+  /** Last issued client-local RPC when a cancelled list has no per-host results. */
+  remoteScanThrough?: number
   /** Local scan entry that produced this result; absent for remote and merged results. */
   scanId?: string
   fingerprint?: string
@@ -297,6 +323,54 @@ export type AiVaultListResult = {
   wslReaderPreparing?: true
   /** Set only by the desktop IPC boundary: this scan was superseded, so its empty body means "nothing to apply". */
   cancelled?: true
+}
+
+// A remote reply reports only the host's ownership read. Request IDs and row
+// positions belong to the receiving client, including in the browser.
+export function bindRemoteAiVaultList(
+  result: AiVaultListResult,
+  host: ExecutionHostId,
+  scanId: number
+): AiVaultListResult {
+  const {
+    retiredRemoteRows: _retired,
+    remoteScanBefore: _before,
+    remoteScanThrough: _through,
+    remoteChatProjections: _projections,
+    chatProjection,
+    ...reply
+  } = result
+  const instance = chatProjection?.instance
+  const sequence = chatProjection?.sequence
+  // Browser RPCs don't pass through the desktop's list result parser.
+  const valid =
+    typeof instance === 'string' &&
+    /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(instance) &&
+    typeof sequence === 'number' &&
+    Number.isSafeInteger(sequence) &&
+    sequence > 0
+  // Keep the old client's completion order across cache hits. The separate
+  // request ID must still date from before the RPC for deletion receipts.
+  const position = valid ? { instance, sequence } : { instance: null, sequence: ++legacyReceipt }
+  return {
+    ...reply,
+    remoteScanIds: { [host]: scanId },
+    remoteChatProjections: { [host]: { ...position, scannedAt: result.scannedAt } }
+  }
+}
+
+/** A deletion changes the rows and invalidates a conditional reply. It doesn't
+ * change how far the host scanned, including rows it had already hidden. */
+export function afterAiVaultSessionRemoval(
+  result: AiVaultListResult,
+  sessions: AiVaultSession[]
+): AiVaultListResult {
+  return {
+    ...result,
+    sessions,
+    hiddenRowCount: (result.hiddenRowCount ?? 0) + (result.sessions.length - sessions.length),
+    fingerprint: undefined
+  }
 }
 
 export function aiVaultAgentLabel(agent: AiVaultAgent): string {

@@ -261,6 +261,7 @@ function withRuntimeExecutionHost(
     ...(result.hiddenRowCount ? { hiddenRowCount: result.hiddenRowCount } : {}),
     issues: result.issues.map((issue) => ({ ...issue, executionHostId })),
     scannedAt: result.scannedAt,
+    ...(result.chatProjection ? { chatProjection: result.chatProjection } : {}),
     ...(result.fingerprint ? { fingerprint: result.fingerprint } : {})
   }
 }

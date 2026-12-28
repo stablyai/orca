@@ -2,7 +2,7 @@ import {
   createSessionSearchClient,
   unavailableSessionSearchStatus
 } from '../../../../../shared/ai-vault/search/ai-vault-search-client'
-import { unwrapRuntimeRpcResult } from '../../../runtime/rpc/calls/runtime-rpc-result'
+import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
@@ -20,9 +20,10 @@ import type {
   AiVaultSessionTitlesArgs,
   AiVaultSessionTitlesResult
 } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
-import type {
-  AiVaultListArgs,
-  AiVaultListResult
+import {
+  bindRemoteAiVaultList,
+  type AiVaultListArgs,
+  type AiVaultListResult
 } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   normalizeExecutionHostId,
@@ -98,6 +99,7 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
       }
       const hostPairingRevision = environment.pairingRevision ?? environment.createdAt
       // Why: no local filesystem in the browser, so every history scan runs on and is stamped as the paired runtime host.
+      const scanId = ++nextRemoteScanId
       return callRuntimeResult<AiVaultListResult>('aiVault.listSessions', {
         includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions,
         includeArchived: args?.includeArchived,
@@ -111,9 +113,7 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
         ...(args?.scopeOnly === true ? { scopeOnly: true } : {}),
         executionHostId
       }).then((result) => ({
-        ...result,
-        // Each call checks titles again, even when the host reuses a scan or replies unchanged.
-        remoteScanIds: { [executionHostId]: ++nextRemoteScanId },
+        ...bindRemoteAiVaultList(result, executionHostId, scanId),
         // Fence later host mutations on these rows to the pairing that listed them.
         sessions: result.sessions?.map((session) => ({ ...session, hostPairingRevision }))
       }))

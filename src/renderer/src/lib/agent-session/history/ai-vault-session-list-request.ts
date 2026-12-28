@@ -10,9 +10,12 @@ import type { AiVaultSessionLimit } from './ai-vault-session-limit'
 import {
   aiVaultSessionResultCacheKey,
   cacheAiVaultSessionResult,
+  filterDeletedAiVaultSessions,
   readCachedAiVaultSessionResult,
-  readLastAiVaultSessionResult
+  readLastAiVaultSessionResult,
+  subscribeAiVaultSessionDeletions
 } from './ai-vault-session-result-cache'
+import { recentTitleDeletions, type TitleDeletion } from './ai-vault-session-title-replay'
 import type { SavedAiVaultSessionList } from './ai-vault-saved-session-lists'
 
 /** Match panel requests so readers share host/renderer caches instead of evicting one another. */
@@ -104,7 +107,51 @@ export async function refreshAiVaultSessionList(
   options: AiVaultSessionListOptions,
   previous?: AiVaultConditionalSnapshot
 ): Promise<AiVaultListResult> {
+  // A web list cannot be cancelled and may still replay the pre-delete snapshot.
+  const relevant = (item: TitleDeletion) =>
+    !item.host || request.executionHostScope === 'all' || request.executionHostScope === item.host
+  const atDispatch = recentTitleDeletions().filter(relevant)
+  const deleted: TitleDeletion[] = []
+  const unsubscribe = subscribeAiVaultSessionDeletions((_, item) => {
+    if (!relevant(item)) {
+      return
+    }
+    item.pending++
+    deleted.push(item)
+  })
+  try {
+    const result = await requestSessionList(request, options, atDispatch, previous)
+    return filterDeletedAiVaultSessions(
+      aiVaultSessionResultCacheKey(
+        request.executionHostScope,
+        request.scopePaths,
+        request.scopeOnly
+      ),
+      result,
+      deleted,
+      atDispatch,
+      options.force === true
+    )
+  } finally {
+    unsubscribe()
+    for (const item of deleted) {
+      item.pending--
+    }
+  }
+}
+
+async function requestSessionList(
+  request: AiVaultSessionListRequest,
+  options: AiVaultSessionListOptions,
+  atDispatch: readonly TitleDeletion[],
+  previous?: AiVaultConditionalSnapshot
+): Promise<AiVaultListResult> {
   const args = aiVaultSessionListArgs(request, options)
+  if (
+    atDispatch.some(({ host, freshFrom }) => host && host !== 'local' && freshFrom === undefined)
+  ) {
+    args.captureRemoteScanOrder = true
+  }
   if (
     request.sessionLimit !== 'unlimited' &&
     parseRoutableExecutionHostId(request.executionHostScope)?.kind === 'runtime'
@@ -120,7 +167,11 @@ export async function refreshAiVaultSessionList(
     typeof args.afterFingerprint !== 'string' ||
     result.fingerprint !== args.afterFingerprint
   ) {
-    const full = await window.api.aiVault.listSessions(aiVaultSessionListArgs(request, options))
+    const fullArgs = aiVaultSessionListArgs(request, options)
+    if (args.captureRemoteScanOrder) {
+      fullArgs.captureRemoteScanOrder = true
+    }
+    const full = await window.api.aiVault.listSessions(fullArgs)
     if (full.unchanged) {
       throw new Error('Session refresh did not return the requested full history')
     }
@@ -130,6 +181,8 @@ export async function refreshAiVaultSessionList(
     ...previous.result,
     scannedAt: result.scannedAt,
     fingerprint: result.fingerprint,
-    remoteScanIds: result.remoteScanIds
+    remoteChatProjections: result.remoteChatProjections,
+    remoteScanIds: result.remoteScanIds,
+    remoteScanBefore: result.remoteScanBefore
   }
 }

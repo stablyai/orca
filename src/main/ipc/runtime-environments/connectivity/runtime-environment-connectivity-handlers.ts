@@ -19,6 +19,7 @@ import {
   type RecordRuntimeEnvironmentAnswer,
   type WindowCallArgs
 } from '../../../runtime/environments/connectivity/runtime-environment-window-call'
+import { observeRemoteChatDelete } from '../../../ai-vault/listing/remote-chat-history'
 import { manuallyDisconnectedResponse } from '../../../runtime/environments/requests/runtime-environment-call-failure'
 import { desktopChatCreationHistory } from '../../../runtime/client/navigation/desktop-chat-creation-history'
 import {
@@ -277,7 +278,9 @@ function registerPassiveCallHandler(
       }
       const relayed = relayedWslHostCall(getUserDataPath(), args)
       if (relayed) {
-        return relayed
+        const response = await relayed
+        observeRemoteChatDelete(args, response)
+        return response
       }
       // Un-scope before answerSharedHostFirst and main-side observers so held sends and records stay raw.
       const rawParams = prepareSharedHostOutboundParams(args.selector, args.method, args.params)
@@ -295,6 +298,7 @@ function registerPassiveCallHandler(
             readDesktopConnectorAccount
           )
       )
+      observeRemoteChatDelete(args, response)
       return scopeSharedHostWindowResponse(args.selector, args.method, response)
     }
   )

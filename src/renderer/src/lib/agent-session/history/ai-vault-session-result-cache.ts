@@ -1,5 +1,6 @@
 import {
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
+  afterAiVaultSessionRemoval,
   type AiVaultListResult,
   type AiVaultSession
 } from '#shared/ai-vault/contracts/ai-vault-types'
@@ -7,6 +8,7 @@ import {
   aiVaultSessionInScope,
   createAiVaultScopeCwdMatcher
 } from '#shared/ai-vault/scanning/ai-vault-scope-cwd-match'
+import { chatDeletionChannel, matchDeletedChat, type DeletedChat } from './ai-vault-chat-deletions'
 import { createListenerSet } from '#shared/collections/listener-set'
 import type { ExecutionHostId, ExecutionHostScope } from '#shared/execution-host/execution-host'
 import {
@@ -20,30 +22,62 @@ import {
   readSavedAiVaultSessionList,
   type SavedAiVaultSessionList
 } from './ai-vault-saved-session-lists'
+import { borrowedTitle, hasNewerScan, protectsTitle, titleReconciler } from './ai-vault-title-order'
 import {
+  beforeDeletion,
   completeList,
+  countTitleSlot,
+  observeTitleReply,
+  originalTitleSlots,
+  preserveTitleRanks,
+  predatesDeletion,
+  recentTitleDeletions,
+  rememberDeletedTitle,
+  rememberTitleScans,
+  titleReadScope,
   incomingTitles,
   indexTitleChat,
+  indexTitleSlots,
   retireTitle,
   sameTitle,
+  sameSource,
   unavailableTitleHosts,
   type CachedSessionResult,
+  type SessionResultUpdate,
   type TitleChats,
+  type TitleDeletion,
   type TitleSlot
 } from './ai-vault-session-title-replay'
 
 const MAX_CACHED_SESSION_SCOPES = 8
 
-const cachedSessionResults = new Map<string, CachedSessionResult>()
+type SessionList = CachedSessionResult & {
+  // Scoped to the cache entry so eviction or a new snapshot releases the deleted IDs.
+  removed?: {
+    fingerprint: string
+    rows: Map<string, { slot: TitleSlot; pairingRevision?: number; deletion: TitleDeletion }>
+  }
+}
+const cachedSessionResults = new Map<string, SessionList>()
 
 const listeners = createListenerSet()
 export const subscribeAiVaultSessionResults = listeners.subscribe
-type DeletionListener = (matches: (session: AiVaultSession) => boolean) => void
+type DeletionListener = (
+  matches: (session: AiVaultSession) => boolean,
+  deletion: TitleDeletion
+) => void
 const deletionListeners = new Set<DeletionListener>()
+const siblingDeletions = chatDeletionChannel(dropSession)
 const snapshots = new Map<ExecutionHostId, readonly AiVaultSession[]>()
 const NO_SESSIONS: readonly AiVaultSession[] = []
 
+export function observeAiVaultChatDeletions(): () => void {
+  siblingDeletions.listen()
+  return siblingDeletions.close
+}
+
 export function subscribeAiVaultSessionDeletions(listener: DeletionListener): () => void {
+  siblingDeletions.listen()
   deletionListeners.add(listener)
   return () => deletionListeners.delete(listener)
 }
@@ -149,34 +183,31 @@ export async function readLastAiVaultSessionResult(args: {
     : { limit: last.limit, result: last.result }
 }
 
-type SessionResultUpdate = {
-  key: string
-  executionHostScope: ExecutionHostScope
-  limit: AiVaultSessionLimit
-  scopePaths: readonly string[]
-  scopeOnly?: boolean
-  result: AiVaultListResult
-  replaceHostEntries: boolean
-}
-
 export function cacheAiVaultSessionResult(args: SessionResultUpdate): void {
   const { executionHostScope: host, result } = args
   if (result.cancelled) {
     return
   }
+  siblingDeletions.listen()
   const previous = cachedSessionResults.get(args.key)
+  acknowledgeDeletions(args)
   cachedSessionResults.delete(args.key)
-  const titleSessions = supersedeTitles(args, previous)
-  cachedSessionResults.set(args.key, {
+  const refresh = titleReadScope(args, previous)
+  const reconcile = titleReconciler(args, previous, args.replaceHostEntries, cachedSessionResults)
+  const entry: SessionList = {
+    removed:
+      previous?.removed && (!result.fingerprint || unavailableTitleHosts(args).partial)
+        ? previous.removed
+        : undefined,
     executionHostScope: host,
     limit: args.limit,
     result,
-    titleSessions,
-    refresh: args.replaceHostEntries
-      ? { paths: args.scopeOnly ? args.scopePaths : [], scans: result.remoteScanIds }
-      : previous?.refresh,
+    titleSessions: supersedeTitles(args, previous, refresh, reconcile),
+    refresh,
     stale: false
-  })
+  }
+  rememberTitleScans(entry, previous, args.replaceHostEntries, reconcile)
+  cachedSessionResults.set(args.key, entry)
   while (cachedSessionResults.size > MAX_CACHED_SESSION_SCOPES) {
     const oldestKey = cachedSessionResults.keys().next().value
     if (oldestKey === undefined) {
@@ -187,74 +218,121 @@ export function cacheAiVaultSessionResult(args: SessionResultUpdate): void {
   publishSessionResults()
 }
 
+// A clean rescan confirms deletions in every covered scope, so an identical recreation can return.
+function acknowledgeDeletions(args: SessionResultUpdate): void {
+  const { result } = args
+  if (!result.remoteScanIds || !completeList(args) || originalTitleSlots.has(result)) {
+    return
+  }
+  const { unavailable } = unavailableTitleHosts(args)
+  const scope =
+    args.scopeOnly && args.scopePaths.length
+      ? createAiVaultScopeCwdMatcher(args.scopePaths.slice(0, AI_VAULT_SCOPE_PATHS_MAX_COUNT))
+      : undefined
+  for (const entry of cachedSessionResults.values()) {
+    if (!entry.removed) {
+      continue
+    }
+    for (const [id, { slot, deletion }] of entry.removed.rows) {
+      const host = slot.executionHostId
+      if (
+        result.remoteScanIds[host] !== undefined &&
+        !beforeDeletion(deletion, result.remoteScanIds[host]) &&
+        !unavailable(host) &&
+        !hasNewerScan(entry, result, host) &&
+        (!scope || aiVaultSessionInScope(scope, slot))
+      ) {
+        entry.removed.rows.delete(id)
+      }
+    }
+    if (!entry.removed.rows.size) {
+      entry.removed = undefined
+    }
+  }
+}
+
 function supersedeTitles(
   args: SessionResultUpdate,
-  previous: CachedSessionResult | undefined
+  previous: CachedSessionResult | undefined,
+  refresh: readonly string[] | undefined,
+  reconcile: (host: ExecutionHostId) => boolean
 ): readonly TitleSlot[] | undefined {
   const { executionHostScope: host, result, replaceHostEntries: force } = args
-  const failed = unavailableTitleHosts(args)
+  const { partial, unavailable } = unavailableTitleHosts(args)
   const complete = completeList(args)
-  const paths = args.scopeOnly && args.scopePaths.length ? args.scopePaths : undefined
+  const scope = args.scopeOnly ? args.scopePaths : refresh
+  const paths = scope?.length ? scope : undefined
+  const entries: CachedSessionResult[] = []
+  for (const entry of cachedSessionResults.values()) {
+    // History must rescan sibling scopes even when a partial reply preserves their titles.
+    if (force && entry.executionHostScope === host) {
+      entry.incomplete = true
+    }
+    if (!entry.stale && (host === 'all' || titleSessionsForHost(entry, host))) {
+      entries.push(entry)
+    }
+  }
   if (host !== 'all') {
-    if (!result.sessions.length && failed.size) {
+    if (previous && protectsTitle(previous, result, host)) {
+      return previous.titleSessions ?? previous.result.sessions
+    }
+    if (!result.sessions.length && partial) {
       return previous && titleSessionsForHost(previous, host)
     }
-    if (force && !paths && complete && !failed.size) {
+    if (
+      force &&
+      !paths &&
+      complete &&
+      !partial &&
+      !(previous && hasNewerScan(previous, result, host)) &&
+      !entries.some((entry) => hasNewerScan(entry, result, host))
+    ) {
       markAiVaultSessionResultsStale(host, 'rescan')
-      return
+      return originalTitleSlots.get(result)
     }
   }
 
   const sessions =
-    force || host === 'local'
-      ? result.sessions
-      : incomingTitles(result, previous, cachedSessionResults.values())
+    host === 'local' || (force && !result.remoteScanIds)
+      ? (originalTitleSlots.get(result) ?? result.sessions)
+      : incomingTitles(result, previous, entries)
   const filtered = sessions === result.sessions ? undefined : sessions
-  const entries = [...cachedSessionResults.values()].filter(
-    (entry) => !entry.stale && (host === 'all' || titleSessionsForHost(entry, host))
-  )
-  const prior = previous && !previous.stale && (paths || failed.size) ? previous : undefined
-  if (!prior && (!entries.length || (!force && !sessions.length))) {
+  const prior = previous?.stale ? undefined : previous
+  if (!prior && !entries.length) {
     return filtered
   }
-  const chats: TitleChats = new Map()
-  for (const session of sessions) {
-    if ('id' in session && (host === 'all' || session.executionHostId === host)) {
-      indexTitleChat(chats, session)
-    }
-  }
-  const scope = force || prior ? paths : undefined
-  const local = scope && createAiVaultScopeCwdMatcher(scope)
+  const chats = indexTitleSlots(sessions, host)
+  const local = paths && createAiVaultScopeCwdMatcher(paths)
   const remote =
-    scope && scope.length > AI_VAULT_SCOPE_PATHS_MAX_COUNT
-      ? createAiVaultScopeCwdMatcher(scope.slice(0, AI_VAULT_SCOPE_PATHS_MAX_COUNT))
+    paths && paths.length > AI_VAULT_SCOPE_PATHS_MAX_COUNT
+      ? createAiVaultScopeCwdMatcher(paths.slice(0, AI_VAULT_SCOPE_PATHS_MAX_COUNT))
       : local
   const inScope = (session: TitleSlot) => {
     const match = session.executionHostId === 'local' ? local : remote
     return match && aiVaultSessionInScope(match, session)
   }
-  const unavailable = (id: ExecutionHostId) => failed.has(id) || failed.has('all')
 
   // A scoped request may have reused a full list. Keep uncovered titles it alone held.
-  const carry = uncoveredTitles(prior, chats, unavailable, paths ? inScope : undefined)
+  const scoped = args.scopeOnly && paths
+  const carry = uncoveredTitles(prior, result, chats, unavailable, scoped ? inScope : undefined)
 
-  const retain = (slot: TitleSlot, limit: AiVaultSessionLimit): TitleSlot | undefined => {
+  const retain = (slot: TitleSlot, entry: CachedSessionResult): TitleSlot => {
     const id = slot.executionHostId
-    if (host !== 'all' && host !== id) {
+    if (
+      (host !== 'all' && host !== id) ||
+      protectsTitle(entry, result, id, slot) ||
+      (previous && protectsTitle(previous, result, id, slot))
+    ) {
       return slot
     }
     const rows = chats.get(id)
     // A remote can return no rows after its last chat is deleted. Its receipt distinguishes
     // that successful empty scan from a host omitted from the merged request.
-    const scanned =
-      id === 'local' ||
-      id === host ||
-      rows !== undefined ||
-      result.remoteScanIds?.[id] !== undefined
-    const covered = force && complete && !unavailable(id) && scanned
-    if (covered && paths && inScope(slot)) {
-      // A complete scoped rescan leaves an unlimited list with just its other scopes.
-      return limit === 'unlimited' ? undefined : retireTitle(slot)
+    const scan = result.remoteScanIds?.[id]
+    const scanned = id === 'local' || id === host || rows !== undefined || scan !== undefined
+    const covered = refresh && complete && !unavailable(id) && scanned && reconcile(id)
+    if (force && covered && paths && inScope(slot)) {
+      return retireTitle(slot)
     }
     if (!('id' in slot)) {
       return slot
@@ -262,31 +340,25 @@ function supersedeTitles(
     const chat = slot.structuredSession
     const next = chat && rows?.get(chat.sessionId)
     if (!next) {
-      return covered && !paths ? retireTitle(slot) : slot
+      const replace = force || args.limit === 'unlimited' || borrowedTitle(entry, slot)
+      return replace && covered && (!paths || inScope(slot)) ? retireTitle(slot) : slot
     }
     // Preserve equal titles in place so switching scopes cannot reorder ties.
     return (id !== 'local' && next.hostPairingRevision !== slot.hostPairingRevision) ||
       sameTitle(next, slot)
       ? slot
-      : retireTitle(slot)
+      : retireTitle(slot, !force && sameSource(next, slot))
   }
-  pruneTitles(entries, retain, carry, force ? host : undefined)
+  pruneTitles(entries, retain, carry)
   const kept = [...carry.values()].flatMap((rows) => [...rows.values()])
   return kept.length ? [...sessions, ...kept] : filtered
 }
 
-// A carried title must have occupied a searchable slot in its original list.
-function countTitleSlot(counts: Map<ExecutionHostId, number>, slot: TitleSlot): boolean {
-  const host = slot.executionHostId
-  const count = (counts.get(host) ?? 0) + 1
-  counts.set(host, count)
-  return count <= AI_VAULT_SESSION_LIMIT_STEP
-}
-
 function uncoveredTitles(
   prior: CachedSessionResult | undefined,
+  result: AiVaultListResult,
   chats: TitleChats,
-  unavailable: (host: ExecutionHostId) => boolean,
+  keepMissing: (host: ExecutionHostId) => boolean,
   inScope?: (session: AiVaultSession) => boolean | undefined
 ): TitleChats {
   const carry: TitleChats = new Map()
@@ -302,7 +374,11 @@ function uncoveredTitles(
     if (!chat || prior.rescannedHosts?.has(id) || chats.get(id)?.has(chat.sessionId)) {
       continue
     }
-    if ((unavailable(id) && !chats.has(id)) || (inScope && !inScope(session))) {
+    if (
+      keepMissing(id) ||
+      protectsTitle(prior, result, id, session) ||
+      (inScope && !inScope(session))
+    ) {
       indexTitleChat(carry, session)
     }
   }
@@ -311,25 +387,19 @@ function uncoveredTitles(
 
 function pruneTitles(
   entries: CachedSessionResult[],
-  retain: (session: TitleSlot, limit: AiVaultSessionLimit) => TitleSlot | undefined,
-  carry: TitleChats,
-  refreshedHost?: ExecutionHostScope
+  retain: (session: TitleSlot, entry: CachedSessionResult) => TitleSlot,
+  carry: TitleChats
 ): void {
   for (const entry of entries) {
-    if (entry.executionHostScope === refreshedHost) {
-      entry.incomplete = true
-    }
+    entry.observedTitles = entry.observedTitles?.filter((row) => retain(row, entry) === row)
     const titles = entry.titleSessions ?? entry.result.sessions
     const counts = carry.size ? new Map<ExecutionHostId, number>() : undefined
     let remaining: TitleSlot[] | undefined
     for (let i = 0; i < titles.length; i++) {
       const slot = titles[i]
-      const session = retain(slot, entry.limit)
+      const session = retain(slot, entry)
       if (session !== slot) {
         remaining ??= titles.slice(0, i)
-      }
-      if (session === undefined) {
-        continue
       }
       remaining?.push(session)
       if (!counts || !countTitleSlot(counts, session) || !('id' in session)) {
@@ -374,29 +444,92 @@ export function invalidateAiVaultSessionResults(host: ExecutionHostScope): void 
   publishSessionResults()
 }
 
+/** Reconnecting can return the very same pre-delete snapshot as a full response. */
+export function filterDeletedAiVaultSessions(
+  key: string,
+  result: AiVaultListResult,
+  deleted: readonly TitleDeletion[],
+  atDispatch = recentTitleDeletions(),
+  force = false
+): AiVaultListResult {
+  observeTitleReply(result, deleted, atDispatch, force)
+  const removed = cachedSessionResults.get(key)?.removed
+  const rows = removed && removed.fingerprint === result.fingerprint ? removed.rows : undefined
+  const retired = result.retiredRemoteRows
+  if (!retired?.length && !rows && !deleted.length && !atDispatch.length) {
+    return result
+  }
+  const isRemovalReplay = (row: AiVaultSession) => {
+    const prior = rows?.get(row.id)
+    if (!prior || prior.pairingRevision !== row.hostPairingRevision) {
+      return false
+    }
+    // A recreated chat can have the identical fingerprint. Only a clean,
+    // forced scan that started after deletion can override that snapshot.
+    const scan = result.remoteScanIds?.[row.executionHostId]
+    return (
+      !force ||
+      result.issues.length > 0 ||
+      result.wslReaderPreparing ||
+      scan === undefined ||
+      beforeDeletion(prior.deletion, scan)
+    )
+  }
+  const sessions = result.sessions.filter(
+    (row) =>
+      !isRemovalReplay(row) &&
+      !deleted.some((item) => item.matches(row)) &&
+      !predatesDeletion(result, row, atDispatch)
+  )
+  if (!retired?.length && sessions.length === result.sessions.length) {
+    return result
+  }
+  return preserveTitleRanks(result, sessions)
+}
+
 /** Drops a deleted session from every kept list, so no scope paints it while it rescans. */
 export function forgetAiVaultSessionResult(
-  sessionId: string,
-  chat?: { hostId: ExecutionHostId; sessionId: string }
+  sessionId: string | undefined,
+  chat?: DeletedChat
 ): void {
-  // Search and the history list can represent one chat with different transcripts.
-  const matches = (session: AiVaultSession) =>
-    chat && session.structuredSession
-      ? session.executionHostId === chat.hostId &&
-        session.structuredSession.sessionId === chat.sessionId
-      : session.id === sessionId
+  dropSession(sessionId, chat, true)
+  if (chat) {
+    siblingDeletions.send(chat, { historyRowId: sessionId })
+  }
+}
+
+function dropSession(id: string | undefined, chat: DeletedChat | undefined, persist: boolean) {
+  const matches = chat ? matchDeletedChat(chat, id) : (session: AiVaultSession) => session.id === id
+  const deletion = rememberDeletedTitle(matches, chat?.hostId)
   for (const entry of cachedSessionResults.values()) {
+    entry.observedTitles = entry.observedTitles?.filter((row) => !matches(row))
     const titles = entry.titleSessions ?? entry.result.sessions
     entry.titleSessions = titles.map((slot) =>
       'id' in slot && matches(slot) ? retireTitle(slot) : slot
     )
-    const sessions = entry.result.sessions.filter((session) => !matches(session))
+    const sessions = entry.result.sessions.filter((session) => {
+      if (!matches(session)) {
+        return true
+      }
+      const { fingerprint } = entry.result
+      if (fingerprint && entry.removed?.fingerprint !== fingerprint) {
+        entry.removed = { fingerprint, rows: new Map() }
+      }
+      entry.removed?.rows.set(session.id, {
+        slot: retireTitle(session),
+        pairingRevision: session.hostPairingRevision,
+        deletion
+      })
+      return false
+    })
     if (sessions.length !== entry.result.sessions.length) {
-      entry.result = { ...entry.result, sessions, fingerprint: undefined }
+      entry.result = afterAiVaultSessionRemoval(entry.result, sessions)
       entry.incomplete = true
     }
   }
-  deletionListeners.forEach((listener) => listener(matches))
+  deletionListeners.forEach((listener) => listener(matches, deletion))
   publishSessionResults()
-  void forgetSavedAiVaultSession(sessionId)
+  if (persist) {
+    void forgetSavedAiVaultSession(matches)
+  }
 }
