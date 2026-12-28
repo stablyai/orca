@@ -58,33 +58,24 @@ type Restatement = {
   settlesClaudePermission: boolean
 }
 
-function isLiveClaudeSessionClear(args: {
-  fromAgentHook: boolean
-  isReplay: boolean | undefined
-  inheritedFromActivePane: boolean
-  continuesOwnerSession: boolean | undefined
-  incoming: IncomingAgentHookEvent
-  sender: AgentProcessIdentity | undefined
+function isLiveClaudeSessionClear(
+  fromAgentHook: boolean,
+  payload: AgentHookEventPayload,
+  identity: { inheritedFromActivePane: boolean },
+  rootContext: { continuesOwnerSession?: boolean },
+  incoming: IncomingAgentHookEvent,
+  sender: AgentProcessIdentity | undefined,
   enriched: Row
-}): boolean {
-  const {
-    fromAgentHook,
-    isReplay,
-    inheritedFromActivePane,
-    continuesOwnerSession,
-    incoming,
-    sender,
-    enriched
-  } = args
+): boolean {
   return (
     fromAgentHook &&
-    isReplay !== true &&
-    !inheritedFromActivePane &&
+    payload.isReplay !== true &&
+    !identity.inheritedFromActivePane &&
     enriched.payload.agentType === 'claude' &&
     enriched.hookEventName === 'SessionStart' &&
     enriched.payload.sessionBoundary === true &&
     enriched.payload.hasEarlierTurns !== true &&
-    continuesOwnerSession === true &&
+    rootContext.continuesOwnerSession === true &&
     (!enriched.agentPresence ||
       (enriched.agentPresence.agent === 'claude' &&
         (!enriched.agentPresence.process ||
@@ -387,15 +378,15 @@ export class AgentStatusApplier {
     )
     this.parts.rowTiming.noteTurnCompleted(enriched.paneKey, enriched.payload.turnCompletedAt)
     const fromAgentHook = origin === 'hook' && !restatement
-    const sessionCleared = isLiveClaudeSessionClear({
+    const sessionCleared = isLiveClaudeSessionClear(
       fromAgentHook,
-      isReplay: payload.isReplay,
-      inheritedFromActivePane: identity.inheritedFromActivePane,
-      continuesOwnerSession: rootContext.continuesOwnerSession,
+      payload,
+      identity,
+      rootContext,
       incoming,
       sender,
       enriched
-    })
+    )
     return this.parts.writer.writeNextRow(enriched, {
       rowBefore,
       onCommitted: liftRestartTokenFence,
