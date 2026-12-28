@@ -15,6 +15,7 @@ import {
 } from '../../antigravity/accounts/native-account-store'
 import { parseAntigravityNativeCredential } from '../../antigravity/credentials/native-credential-codec'
 import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
+import { parseUsageReadingSeriesKey } from '#shared/agent-usage/rate-limits/usage-readings-types'
 import { earliestOtherCoolingDownAccountResetAt } from '../../runtime/agent-session/installation/usage-limit-account-usage'
 import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
 import { track } from '../../telemetry/client'
@@ -334,6 +335,56 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
     expect(state.antigravity).toBeNull()
   })
 
+  it('does not restore an ownerless reading after hide, recovery with account A, and show', async () => {
+    const h = locked()
+    let visible = true
+    h.rateLimits.setProviderUsagePolicyResolver((provider) =>
+      provider === 'antigravity' ? (visible ? 'enabled' : 'disabled') : 'disabled'
+    )
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(42, START))
+    const first = await h.rateLimits.refreshAntigravity({ allowDisabled: false })
+    expect(first.antigravity?.weekly?.usedPercent).toBe(42)
+
+    visible = false
+    h.rateLimits.reconcileProviderUsage()
+    h.setReadError(null)
+    await h.rateLimits.syncAntigravityAccountsSnapshot()
+
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(17, START + 1_000))
+    visible = true
+    h.rateLimits.reconcileProviderUsage()
+    const immediately = await h.rateLimits.getState()
+    expect(immediately.antigravity?.weekly?.usedPercent).not.toBe(42)
+    expect(immediately.antigravityAccounts).toHaveLength(1)
+  })
+
+  it('remembers saved accounts opened only by the inactive pass when the vault locks again', async () => {
+    const bob = makeAccount('bob')
+    const h = createHarness([active, bob], active.credentials, new Error('locked'))
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(42, START))
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValue(okRead(7))
+
+    await h.rateLimits.refreshAntigravity({ allowDisabled: false })
+    h.setReadError(null)
+    await h.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+    h.setReadError(new Error('locked'))
+
+    const state = await h.rateLimits.refreshAntigravity({ allowDisabled: false })
+    expect(state.antigravity?.status).toBe('error')
+    expect(state.antigravity?.weekly).toBeNull()
+  })
+
+  it('remembers saved accounts loaded only by listAccounts when the vault locks again', async () => {
+    const h = createHarness([active], active.credentials)
+    await h.service.listAccounts()
+    expect(h.service.savedAccounts.loaded).toBe(true)
+    h.setReadError(new Error('locked'))
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(42, START))
+    const state = await h.rateLimits.refreshAntigravity({ allowDisabled: false })
+    expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(0)
+    expect(state.antigravity?.status).toBe('error')
+  })
+
   it('remembers a loaded host after switching to WSL and back', async () => {
     const h = createHarness([active], active.credentials)
     await h.rateLimits.syncAntigravityAccountsSnapshot()
@@ -409,7 +460,11 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
 
     await historyStore.flush()
     const snapshot = await historyStore.getSnapshot()
-    expect(Object.keys(snapshot.series).filter((key) => key.startsWith('antigravity:'))).toEqual([])
+    expect(
+      Object.keys(snapshot.series).filter(
+        (key) => parseUsageReadingSeriesKey(key)?.provider === 'antigravity'
+      )
+    ).toEqual([])
 
     // Second unreadable refresh must not emit a duplicate telemetry event for the same runtime.
     await harness.rateLimits.refreshAntigravity({ allowDisabled: false })
@@ -462,7 +517,11 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
 
     await historyStore.flush()
     const snapshot = await historyStore.getSnapshot()
-    expect(Object.keys(snapshot.series).filter((key) => key.startsWith('antigravity:'))).toEqual([])
+    expect(
+      Object.keys(snapshot.series).filter(
+        (key) => parseUsageReadingSeriesKey(key)?.provider === 'antigravity'
+      )
+    ).toEqual([])
   })
 
   it('returns ownerless usage on target and WSL lanes when accounts cannot be opened', async () => {

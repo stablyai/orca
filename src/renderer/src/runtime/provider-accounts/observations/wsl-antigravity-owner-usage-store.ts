@@ -280,7 +280,10 @@ export function dropUnattributedWslUsage(distro: string): void {
   }
   const entry = entries.get(key)
   if (entry?.usage.kind === 'read' && isUnattributedAntigravityReading(entry.usage.reading)) {
-    storeEntry(key, { ...entry, usage: { kind: 'read', reading: null } })
+    storeEntry(key, {
+      ...entry,
+      usage: { kind: 'read', reading: antigravityAccountUnconfirmedUsage(`wsl:${key}`) }
+    })
   }
 }
 

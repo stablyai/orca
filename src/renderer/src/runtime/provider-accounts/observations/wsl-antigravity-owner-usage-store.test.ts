@@ -1,4 +1,10 @@
 import { expect, it, vi } from 'vitest'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
+import {
+  buildStatusBarUsageSettings,
+  getVisibleUsageProvider
+} from '../../../components/status-bar/composition/status-bar-provider-visibility'
+import { wslOwnerRateLimits } from '../../../components/status-bar/usage/wsl-owner-rate-limits'
 import { callAntigravityAccounts } from '../sign-in/runtime-antigravity-accounts-client'
 import {
   readWslAntigravityOwnerUsage,
@@ -9,7 +15,7 @@ vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async () => ({ accounts: [{ id: 'active' }], resolvedWslDistro: 'Ubuntu' })
 }))
 
-it('drops only ownerless quota when a WSL list recovers, without another request', async () => {
+it('drops only ownerless quota when a WSL list recovers, without another request, keeping the item visible', async () => {
   const read = vi.fn(async ({ wslDistro }: { wslDistro: string }) => ({
     accounts: [],
     reading: {
@@ -31,7 +37,42 @@ it('drops only ownerless quota when a WSL list recovers, without another request
       reading: { status: 'ok' }
     })
     await callAntigravityAccounts({ kind: 'local' }, { runtime: 'wsl', wslDistro: null }, 'List')
-    expect(readWslAntigravityOwnerUsage('ubuntu')?.usage).toEqual({ kind: 'read', reading: null })
+    const recovered = readWslAntigravityOwnerUsage('ubuntu')
+    expect(recovered?.usage).toMatchObject({
+      kind: 'read',
+      reading: {
+        provider: 'antigravity',
+        status: 'error',
+        weekly: null,
+        usageMetadata: { authProvenance: 'wsl:ubuntu' }
+      }
+    })
+    const empty = { kind: 'value', reading: null } as const
+    const rateLimits = wslOwnerRateLimits(
+      createEmptyRateLimitState({}),
+      'Ubuntu',
+      {
+        claude: empty,
+        codex: empty,
+        antigravity: {
+          kind: 'value',
+          reading: recovered?.usage.kind === 'read' ? recovered.usage.reading : null
+        }
+      },
+      { ownerLabel: 'Ubuntu', notShown: 'x' },
+      undefined,
+      recovered?.accounts ?? []
+    )
+    const settings = buildStatusBarUsageSettings({
+      rateLimits,
+      settings: null,
+      remoteOwned: true,
+      isWslOwner: true,
+      detectedAgentIds: ['antigravity']
+    })
+    expect(getVisibleUsageProvider('antigravity', rateLimits.antigravity, settings)?.status).toBe(
+      'error'
+    )
     await callAntigravityAccounts(
       { kind: 'local' },
       { runtime: 'wsl', wslDistro: 'Debian' },

@@ -42,7 +42,11 @@ export async function readInactiveAntigravityAccounts(
   signal?: AbortSignal
 ): Promise<InactiveAntigravityCandidatesSnapshot> {
   const vault = signal?.aborted ? null : await deps.store.read()
-  if (!vault || signal?.aborted || !hasSavedAntigravityAccounts(vault)) {
+  if (!vault || signal?.aborted) {
+    return { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] }
+  }
+  deps.savedAccounts.loaded = hasSavedAntigravityAccounts(vault)
+  if (!deps.savedAccounts.loaded) {
     return { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] }
   }
   const { login, activeAccountId } = await resolvePromptFreeLogin(deps, vault, false, signal)
