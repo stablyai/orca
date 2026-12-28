@@ -129,10 +129,20 @@ describe('tree-sitter definition queries', () => {
 
 describe('import-path-resolver', () => {
   it('extracts PHP paths with uppercase require keywords', () => {
-    const line = "REQUIRE_ONCE __DIR__ . '/Config.php';"
-    expect(
-      extractImportSpecifierAtColumn(line, line.indexOf('Config.php') + 1, 'php')?.specifier
-    ).toBe('./Config.php')
+    for (const line of [
+      "REQUIRE_ONCE __DIR__ . '/Config.php';",
+      "<?php /* REQUIRE ' */ require 'Config.php';"
+    ]) {
+      expect(
+        extractImportSpecifierAtColumn(line, line.indexOf('Config.php') + 1, 'php')?.specifier
+      ).toBe('./Config.php')
+    }
+    for (const call of [
+      "<?php $obj->REQUIRE('Config.php');",
+      "<?php $obj -> Include('Config.php');"
+    ]) {
+      expect(extractImportSpecifierAtColumn(call, call.indexOf('Config.php') + 1, 'php')).toBeNull()
+    }
   })
 
   it('blocks path traversal above worktree root and handles POSIX and Windows roots', () => {
