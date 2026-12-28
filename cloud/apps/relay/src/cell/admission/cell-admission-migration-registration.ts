@@ -1,5 +1,13 @@
-import { isRelayCellConnectionHardCap, relayCellAdmissionBounds, type RelayCellConnectionHardCap } from '@orca-cloud/relay-contract/admission-budgets'
-import { RELAY_DEFAULT_REGION, RELAY_REGIONS, type RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
+import {
+  isRelayCellConnectionHardCap,
+  relayCellAdmissionBounds,
+  type RelayCellConnectionHardCap
+} from '@orca-cloud/relay-contract/admission-budgets'
+import {
+  RELAY_DEFAULT_REGION,
+  RELAY_REGIONS,
+  type RelayRegion
+} from '@orca-cloud/relay-contract/relay-regions'
 import {
   decodeMembership,
   encodeMembership,
@@ -196,10 +204,10 @@ async function insertCell(
      VALUES (?, ?, 1, ?, 0, 0, ?, ?)`,
     [cell.id, cell.url, cell.capacityRequests, now, now]
   )
-  await transaction.query(
-    `INSERT INTO relay_cell_regions (cell_id, region) VALUES (?, ?)`,
-    [cell.id, cell.region]
-  )
+  await transaction.query(`INSERT INTO relay_cell_regions (cell_id, region) VALUES (?, ?)`, [
+    cell.id,
+    cell.region
+  ])
   await transaction.query(
     `INSERT INTO relay_cell_admission (cell_id, admission_state, updated_at)
      VALUES (?, 'migration-only', ?)`,
@@ -298,10 +306,9 @@ async function cellRegion(database: RelayDatabase, cellId: string): Promise<unkn
 
 async function admissionState(database: RelayDatabase, cellId: string): Promise<unknown> {
   return (
-    await database.query(
-      `SELECT admission_state FROM relay_cell_admission WHERE cell_id = ?`,
-      [cellId]
-    )
+    await database.query(`SELECT admission_state FROM relay_cell_admission WHERE cell_id = ?`, [
+      cellId
+    ])
   )[0]?.admission_state
 }
 
