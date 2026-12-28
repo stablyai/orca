@@ -119,7 +119,8 @@ describe('Codex tools run from a script', () => {
 
   it('shows a recorded command once, and its script only while nothing else does', () => {
     const rows = withoutRecordedCodexScripts(
-      lines.flatMap((line, index) => decodeCodexTranscriptLine(line, `line-${index}`) ?? [])
+      lines.flatMap((line, index) => decodeCodexTranscriptLine(line, `line-${index}`) ?? []),
+      'codex'
     )
     const tools = rows.flatMap(({ blocks }) =>
       blocks.flatMap((block) =>
@@ -160,6 +161,13 @@ describe('Codex tools run from a script', () => {
 
   it.each([
     ['a report of its own', "await tools.apply_patch('p');text('report')", [edit], 'report'],
+    ['an empty result of its own', "await tools.exec_command(a);text('{}')", [command], '{}'],
+    [
+      'a shortened result',
+      'const r=await tools.exec_command(a);r.output=r.output.slice(0,2);text(r)',
+      [command],
+      finished
+    ],
     ['a silent loop', 'for (const c of cs) await tools.exec_command({cmd:c})', [command], ''],
     [
       'a loop',
@@ -191,7 +199,7 @@ describe('Codex tools run from a script', () => {
     const decoded = lines.flatMap(
       (line, index) => decodeCodexTranscriptLine(line, `l-${index}`) ?? []
     )
-    const rows = withoutRecordedCodexScripts(decoded)
+    const rows = withoutRecordedCodexScripts(decoded, 'codex')
 
     expect(rows.map(({ id }) => id)).toEqual(['l-0', 'exec-0', 'l-2'])
     expect(JSON.stringify(rows)).not.toContain('held back')

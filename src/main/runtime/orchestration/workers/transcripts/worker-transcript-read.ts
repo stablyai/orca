@@ -218,7 +218,7 @@ async function readResolvedWorkerTranscript(
       return { ok: false, reason: 'source_changed', warnings: [] }
     }
     // Before the bounds, which could clip the output that keeps a script row.
-    const rows = withoutRecordedCodexScripts(page.messages)
+    const rows = withoutRecordedCodexScripts(page.messages, args.agent)
     const forwardBoundCandidate =
       args.offset === undefined
         ? undefined

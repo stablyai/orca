@@ -15,7 +15,7 @@ export function surfaceNativeChatHarnessTurns(
 ): NativeChatMessage[] {
   const commandNames = new Set(getVerifiedNativeChatCommands(agent).map((command) => command.name))
   return surfaceNativeChatCommandOutputs(
-    surfaceSkillInvocationUserTurns(withoutRecordedCodexScripts(messages), commandNames),
+    surfaceSkillInvocationUserTurns(withoutRecordedCodexScripts(messages, agent), commandNames),
     agent
   )
 }

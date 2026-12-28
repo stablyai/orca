@@ -1,3 +1,5 @@
+import type { AgentType } from '../../agent-status/contracts/agent-status-types'
+import { resolveNativeChatTranscriptAgent } from '../native-chat-agent-support'
 import type { NativeChatMessage } from '../native-chat-types'
 
 /** Codex runs tools from a script (`exec`); each tool's own record carries an id of this form. */
@@ -8,15 +10,19 @@ export function isCodexScriptItemId(id: string): boolean {
 const TOOL_REFERENCE = /\btools\b/g
 const RECORDED_CALL = /\btools\.(?:exec_command|write_stdin|apply_patch)\(/g
 const SCRIPT_COMPLETED = /^Script completed\nWall time [\d.]+ seconds\nOutput:\n/
-/** What a finished command or a patch returns; a running command has a session id, not an exit code. */
-const FINISHED_TOOL_RESULT =
-  /^(?:\{\}|\{"chunk_id":"\w+","wall_time_seconds":[\d.e+-]+,"exit_code":-?\d+,.*\})$/
+/** What a finished command returns before its output; a running one has no exit code. */
+const FINISHED_COMMAND =
+  /^\{"chunk_id":"\w+","wall_time_seconds":[\d.e+-]+,"exit_code":-?\d+,(?:"original_token_count":\d+,)?"output":/
+const PATCH_RESULT = '{}'
 
-type OpenScript = { callId: string; row: number; calls: number; records: number[] }
+type OpenScript = { row: number; input: unknown; firstRecord: number }
 
 // The transcript is prepared again on every update, but its rows keep their identity.
 const callCounts = new WeakMap<NativeChatMessage, number>()
-const resultCounts = new WeakMap<NativeChatMessage, number>()
+const printedResults = new WeakMap<
+  NativeChatMessage,
+  { records: readonly NativeChatMessage[]; matches: boolean }
+>()
 const withoutOutput = new WeakMap<NativeChatMessage, NativeChatMessage>()
 
 function cached<T>(
@@ -34,39 +40,43 @@ function cached<T>(
 }
 
 /**
- * Drops a script whose output is only the results of its recorded tools. Any other script stays,
+ * Drops a script that printed exactly the results its tools recorded. Any other script stays,
  * and its commands then omit their raw output, which the script may have trimmed or held back.
  */
 export function withoutRecordedCodexScripts(
-  messages: readonly NativeChatMessage[]
+  messages: readonly NativeChatMessage[],
+  agent: AgentType
 ): readonly NativeChatMessage[] {
+  if (resolveNativeChatTranscriptAgent(agent) !== 'codex') {
+    return messages
+  }
   const dropped = new Set<number>()
   const withheld = new Set<number>()
-  let open: OpenScript[] = []
+  const recordRows: number[] = []
+  const open = new Map<string, OpenScript>()
   for (const [row, message] of messages.entries()) {
     const [block] = message.blocks
     if (isCodexScriptItemId(message.id)) {
       withheld.add(row)
-      open.forEach((script) => script.records.push(row))
+      recordRows.push(row)
     } else if (block?.type === 'tool-call' && block.name === 'exec' && block.callId) {
-      const { input } = block
-      const calls = cached(callCounts, message, () => recordedCallCount(input))
-      if (calls > 0) {
-        open.push({ callId: block.callId, row, calls, records: [] })
-      }
-    } else if (block?.type === 'tool-result' && open.length > 0) {
-      const script = open.find(({ callId }) => callId === block.callId)
-      if (!script) {
+      open.set(block.callId, { row, input: block.input, firstRecord: recordRows.length })
+    } else if (block?.type === 'tool-result' && block.callId) {
+      const script = open.get(block.callId)
+      open.delete(block.callId)
+      const recorded = script ? recordRows.length - script.firstRecord : 0
+      if (!script || recorded === 0) {
         continue
       }
-      open = open.filter((other) => other !== script)
-      const { calls, records } = script
-      if (
-        records.length === calls &&
-        cached(resultCounts, message, () => finishedResultCount(block.output)) === calls
-      ) {
+      const calls = cached(callCounts, messages[script.row], () => recordedCallCount(script.input))
+      if (calls !== recorded) {
+        continue
+      }
+      const rows = recordRows.slice(script.firstRecord)
+      const records = rows.map((record) => messages[record])
+      if (printedOnlyRecordedResults(message, block.output, records)) {
         dropped.add(script.row).add(row)
-        records.forEach((record) => withheld.delete(record))
+        rows.forEach((record) => withheld.delete(record))
       }
     }
   }
@@ -97,12 +107,43 @@ function recordedCallCount(script: unknown): number {
   return script.match(TOOL_REFERENCE)?.length === calls ? calls : 0
 }
 
-/** Zero when the script printed anything of its own or has not finished. */
-function finishedResultCount(output: string): number {
+/** Whether the script finished and printed each record's own result once, and nothing else. */
+function printedOnlyRecordedResults(
+  message: NativeChatMessage,
+  output: string,
+  records: readonly NativeChatMessage[]
+): boolean {
+  const known = printedResults.get(message)
+  if (known?.records.every((record, index) => record === records[index])) {
+    return known.matches
+  }
+  const matches = matchesRecordedResults(output, records)
+  printedResults.set(message, { records, matches })
+  return matches
+}
+
+function matchesRecordedResults(output: string, records: readonly NativeChatMessage[]): boolean {
   const header = SCRIPT_COMPLETED.exec(output)?.[0]
   if (header === undefined) {
-    return 0
+    return false
   }
   const lines = output.slice(header.length).split('\n').filter(Boolean)
-  return lines.every((line) => FINISHED_TOOL_RESULT.test(line)) ? lines.length : 0
+  if (lines.length !== records.length) {
+    return false
+  }
+  const printed = lines.map((line) =>
+    line === PATCH_RESULT ? line : line.slice(FINISHED_COMMAND.exec(line)?.[0].length ?? 0)
+  )
+  // Commands run side by side can end in another order than the script printed them.
+  const recorded = records.map(recordedResult).toSorted()
+  return printed.toSorted().every((result, index) => result === recorded[index])
+}
+
+function recordedResult({ blocks }: NativeChatMessage): string {
+  const [call] = blocks
+  if (call?.type === 'tool-call' && call.name === 'Diff') {
+    return PATCH_RESULT
+  }
+  const result = blocks.find((block) => block.type === 'tool-result')
+  return `${JSON.stringify(result?.output ?? '')}}`
 }
