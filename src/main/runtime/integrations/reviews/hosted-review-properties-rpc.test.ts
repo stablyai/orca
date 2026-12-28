@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { glabExecFileAsync } from '../../../git/command-runner/hosted-cli/glab-exec-file'
+import { updateMRReviewers } from '../../../gitlab/merge-requests/merge-request-review-mutations'
 import { _resetKnownHostsCache } from '../../../gitlab/projects/gitlab-known-host-probe'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
@@ -449,4 +450,219 @@ it('bounds sequential GitLab candidate pages', async () => {
   const twentyPageReply = await readGitLab('twenty-pages')
   expect(twentyPageReply).toMatchObject({ ok: true })
   expect(Reflect.get(twentyPageReply, 'result')).toHaveLength(20)
+})
+
+it('reads one reviewer snapshot and lists teams only when the viewer may', async () => {
+  const repo: Repo = {
+    id: 'fork',
+    path: '/local/fork',
+    displayName: 'Fork',
+    badgeColor: '#000',
+    addedAt: 0
+  }
+  const runtime = new OrcaRuntimeService(
+    partialRuntimeStore({ getRepos: () => [repo], getProjects: () => [] })
+  )
+  const dispatcher = new RpcDispatcher({
+    runtime,
+    methods: [],
+    lazyGroups: LAZY_INTEGRATION_RPC_METHOD_GROUPS
+  })
+  const target = {
+    provider: 'github',
+    number: 7,
+    prRepo: { host: 'github.com', owner: 'acme', repo: 'app' }
+  }
+  const call = (method: string) =>
+    dispatcher.dispatch({ id: method, authToken: '', method, params: { repo: 'fork', target } })
+  const gh = vi.mocked(ghExecFileAsync)
+  gh.mockReset()
+  gh.mockResolvedValueOnce({
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          viewerPermission: 'WRITE',
+          pullRequest: {
+            number: 7,
+            viewerCanClose: true,
+            viewerCanReopen: true,
+            viewerCanUpdate: true,
+            viewerCanLabel: true,
+            author: { login: 'dev' },
+            reviewRequests: {
+              nodes: [
+                { requestedReviewer: { __typename: 'User', login: 'Maya', avatarUrl: 'a' } },
+                {
+                  requestedReviewer: { __typename: 'Team', slug: 'web', combinedSlug: 'acme/web' }
+                },
+                // Null nodes and reviewer kinds added later are skipped, not fatal.
+                null,
+                { requestedReviewer: { __typename: 'FutureReviewer' } }
+              ],
+              pageInfo: { hasNextPage: false }
+            },
+            latestReviews: {
+              nodes: [
+                { state: 'CHANGES_REQUESTED', author: { login: 'maya', avatarUrl: 'a' } },
+                { state: 'APPROVED', author: { login: 'li', avatarUrl: 'b' } },
+                { state: 'DISMISSED', author: { login: 'sam', avatarUrl: 'c' } },
+                null
+              ],
+              pageInfo: { hasNextPage: false }
+            }
+          }
+        }
+      }
+    }),
+    stderr: ''
+  })
+  await expect(call('hostedReview.properties')).resolves.toMatchObject({
+    ok: true,
+    result: {
+      author: 'dev',
+      reviewers: [
+        { kind: 'user', login: 'Maya', requested: true, state: 'CHANGES_REQUESTED' },
+        { kind: 'team', slug: 'web', combinedSlug: 'acme/web', requested: true },
+        { kind: 'user', login: 'li', requested: false, state: 'APPROVED' },
+        { kind: 'user', login: 'sam', requested: false, state: 'DISMISSED' }
+      ]
+    }
+  })
+  gh.mockResolvedValueOnce({ stdout: '{"login":"maya","avatar_url":"a"}\n', stderr: '' })
+  gh.mockResolvedValueOnce({ stdout: '{"slug":"web"}\n{"slug":"web"}\n', stderr: '' })
+  await expect(call('hostedReview.reviewerCandidates')).resolves.toMatchObject({
+    ok: true,
+    result: { users: [{ login: 'maya' }], teams: [{ slug: 'web', combinedSlug: 'acme/web' }] }
+  })
+  // Both reads share one deadline signal that also stops retries after the client gives up.
+  const [, assignees] = gh.mock.calls.at(-2) ?? []
+  const [, teamsCall] = gh.mock.calls.at(-1) ?? []
+  expect(assignees?.signal).toBeInstanceOf(AbortSignal)
+  expect(assignees?.signal).toBe(teamsCall?.signal)
+  expect(assignees?.timeout).toBeLessThanOrEqual(25_000)
+  gh.mockResolvedValueOnce({ stdout: '{"login":"maya","avatar_url":"a"}\n', stderr: '' })
+  gh.mockRejectedValueOnce(new Error('HTTP 403: Must have admin rights to Repository.'))
+  await expect(call('hostedReview.reviewerCandidates')).resolves.toMatchObject({
+    ok: true,
+    result: { users: [{ login: 'maya' }], teams: null }
+  })
+})
+
+it('keeps GitLab reviewer ids, authorizes candidate hosts, and sends 0 to clear reviewers', async () => {
+  _resetKnownHostsCache()
+  const repo: Repo = {
+    id: 'local',
+    path: '/local/app',
+    displayName: 'App',
+    badgeColor: '#000',
+    addedAt: 0
+  }
+  const runtime = new OrcaRuntimeService(
+    partialRuntimeStore({ getRepos: () => [repo], getProjects: () => [] })
+  )
+  const dispatcher = new RpcDispatcher({
+    runtime,
+    methods: [],
+    lazyGroups: LAZY_INTEGRATION_RPC_METHOD_GROUPS
+  })
+  const glab = vi.mocked(glabExecFileAsync)
+  glab.mockReset()
+  const mr = (gid: string) =>
+    JSON.stringify({
+      data: {
+        project: {
+          mergeRequest: {
+            iid: '7',
+            allowsMultipleReviewers: false,
+            userPermissions: { updateMergeRequest: true, adminMergeRequest: true },
+            author: { username: 'dev' },
+            reviewers: {
+              nodes: [
+                {
+                  id: gid,
+                  username: 'maya',
+                  avatarUrl: null,
+                  mergeRequestInteraction: { reviewState: 'APPROVED' }
+                }
+              ],
+              pageInfo: { hasNextPage: false }
+            }
+          }
+        }
+      }
+    })
+  const target = {
+    provider: 'gitlab',
+    number: 7,
+    projectRef: { host: 'gitlab.example:8443', path: 'team/app' }
+  }
+  const read = (method: string, override = target) =>
+    dispatcher.dispatch({
+      id: method,
+      authToken: '',
+      method,
+      params: { repo: 'local', target: override }
+    })
+  glab.mockResolvedValueOnce({ stdout: 'gitlab.example:8443:\n', stderr: '' })
+  glab.mockResolvedValueOnce({ stdout: mr('gid://gitlab/User/42'), stderr: '' })
+  await expect(read('hostedReview.properties')).resolves.toMatchObject({
+    ok: true,
+    result: {
+      allowsMultipleReviewers: false,
+      reviewers: [{ kind: 'user', login: 'maya', id: 42, state: 'APPROVED' }]
+    }
+  })
+  // An id GitLab can't take back in a write leaves the snapshot out rather than incomplete.
+  glab.mockResolvedValueOnce({ stdout: mr('gid://gitlab/Bot/x'), stderr: '' })
+  const partial = await read('hostedReview.properties')
+  expect(Reflect.get(Reflect.get(partial, 'result'), 'reviewers')).toBeUndefined()
+
+  // Reviewer candidates authorize the host in repo context, pin GITLAB_HOST, and dedupe inherited members.
+  glab.mockResolvedValueOnce({
+    stdout:
+      'HTTP/1.1 200 OK\r\nX-Next-Page: \r\n\r\n[{"id":42,"username":"maya","avatar_url":"a"},{"id":42,"username":"maya","avatar_url":"a"}]',
+    stderr: ''
+  })
+  await expect(read('hostedReview.reviewerCandidates')).resolves.toMatchObject({
+    ok: true,
+    result: { users: [{ id: 42, login: 'maya', avatarUrl: 'a' }], teams: null }
+  })
+  const [membersArgs, membersOpts] = glab.mock.calls.at(-1) ?? []
+  expect(membersArgs).toEqual(
+    expect.arrayContaining([
+      'api',
+      '-i',
+      '--hostname',
+      'gitlab.example:8443',
+      'projects/team%2Fapp/members/all?per_page=100&page=1'
+    ])
+  )
+  expect(membersOpts?.signal).toBeInstanceOf(AbortSignal)
+  expect(membersOpts?.env?.GITLAB_HOST).toBe('gitlab.example:8443')
+
+  // Unconfigured gitlab.com must not be synthesized unconditionally for explicit-host candidate reads.
+  glab.mockRejectedValueOnce(new Error('no default host'))
+  glab.mockRejectedValueOnce(new Error('not logged in'))
+  await expect(
+    read('hostedReview.reviewerCandidates', {
+      ...target,
+      projectRef: { host: 'gitlab.com', path: 'team/app' }
+    })
+  ).resolves.toMatchObject({ ok: false })
+
+  // Clearing the last GitLab reviewer sends reviewer_ids=0 on the pinned authorized host.
+  glab.mockResolvedValueOnce({ stdout: '{"reviewers":[{"id":7,"username":"a"}]}', stderr: '' })
+  glab.mockResolvedValueOnce({ stdout: '{"reviewers":[]}', stderr: '' })
+  await updateMRReviewers('/local/app', 7, [7, 42], undefined, null, target.projectRef)
+  await updateMRReviewers('/local/app', 7, [], undefined, null, target.projectRef)
+  const [setArgs, setOpts] = glab.mock.calls.at(-2) ?? []
+  const [clearArgs, clearOpts] = glab.mock.calls.at(-1) ?? []
+  expect(setArgs).toEqual(
+    expect.arrayContaining(['--hostname', 'gitlab.example:8443', '-f', 'reviewer_ids=7,42'])
+  )
+  expect(clearArgs).toEqual(
+    expect.arrayContaining(['--hostname', 'gitlab.example:8443', '-f', 'reviewer_ids=0'])
+  )
+  expect(setOpts?.env?.GITLAB_HOST).toBe('gitlab.example:8443')
+  expect(clearOpts?.env?.GITLAB_HOST).toBe('gitlab.example:8443')
 })
