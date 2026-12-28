@@ -15756,7 +15756,6 @@
           "openSkillsDescription": "Ein Paket veröffentlichen, über einen Link installieren oder installierte und geteilte Skills verwalten.",
           "searchDescription": "Skills über einen nicht gelisteten Link teilen. Alle, die den Link haben, können sie installieren.",
           "linksReconnect": "Erneut anmelden, um geteilte Links zu verwalten.",
-          "linksUnavailable": "Geteilte Links sind derzeit nicht verfügbar.",
           "linkRevoked": "Link widerrufen",
           "revokeFailed": "Orca konnte diesen Link nicht widerrufen.",
           "activeLinks": "Aktive Freigabelinks",

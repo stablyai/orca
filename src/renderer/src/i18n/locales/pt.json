@@ -9305,7 +9305,6 @@
           "openSkillsDescription": "Publique um pacote, instale a partir de um link, ou gerencie skills instaladas e compartilhadas.",
           "searchDescription": "Compartilhe suas skills com um link não listado. Qualquer pessoa que o tiver pode instalá-las.",
           "linksReconnect": "Entre novamente para gerenciar links compartilhados.",
-          "linksUnavailable": "Os links compartilhados estão indisponíveis agora.",
           "linkRevoked": "Link revogado",
           "revokeFailed": "O Orca não conseguiu revogar este link.",
           "activeLinks": "Links compartilhados ativos",

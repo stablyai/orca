@@ -112,7 +112,7 @@ it('keeps sign-in guidance when a refresh needs reconnection', async () => {
   expect(result.current.error).toBe('Sign in again to manage shared links.')
 })
 
-it('shows sign-in guidance over a revoke error from the same refresh', async () => {
+it('keeps the list when a revoke fails and still shows refresh sign-in guidance', async () => {
   const refresh = Promise.withResolvers<ShareInventory>()
   const result = await renderLoadedShares({
     listOwnedShares: vi.fn().mockResolvedValueOnce(inventory).mockReturnValueOnce(refresh.promise),
@@ -123,7 +123,8 @@ it('shows sign-in guidance over a revoke error from the same refresh', async () 
 
   act(() => result.current.refresh())
   await act(() => result.current.revoke(firstShare))
-  expect(result.current.error).toBe('Orca could not revoke this link.')
+  expect(result.current.shares).toEqual([firstShare, secondShare])
+  expect(result.current.error).toBeNull()
 
   await act(async () => refresh.resolve(reconnectRequired))
   expect(result.current.error).toBe('Sign in again to manage shared links.')
@@ -191,7 +192,7 @@ it.each(['refresh', 'revoke'] as const)(
   }
 )
 
-it('keeps pending revokes busy independently and preserves a sibling revoke failure', async () => {
+it('keeps pending revokes busy independently and a failed one out of the list error', async () => {
   const refresh = Promise.withResolvers<ShareInventory>()
   const first = Promise.withResolvers<SkillCloudOperation<void>>()
   const second = Promise.withResolvers<SkillCloudOperation<void>>()
@@ -209,12 +210,12 @@ it('keeps pending revokes busy independently and preserves a sibling revoke fail
 
   await act(async () => second.resolve(reconnectRequired))
   expect(result.current.busyShareIds).toEqual(new Set(['first']))
-  const revokeError = result.current.error
-  expect(revokeError).not.toBeNull()
+  expect(result.current.shares).toEqual([firstShare, secondShare])
+  expect(result.current.error).toBeNull()
 
   await act(async () => refresh.reject(new Error('Offline')))
   await act(async () => first.resolve(revokeSuccess))
   expect(result.current.busyShareIds).toEqual(new Set())
   expect(result.current.shares).toEqual([secondShare])
-  expect(result.current.error).toBe(revokeError)
+  expect(result.current.error).toBe("Couldn't refresh links")
 })

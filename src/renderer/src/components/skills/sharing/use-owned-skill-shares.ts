@@ -10,12 +10,12 @@ function reconnectError(): string {
   )
 }
 
-function revokeStatusError(status: string): string {
+function revokeError(status: string | null): string {
   return status === 'reconnect-required'
     ? reconnectError()
     : translate(
-        'auto.components.settings.shareSkills.linksUnavailable',
-        'Shared links are unavailable right now.'
+        'auto.components.settings.shareSkills.revokeFailed',
+        'Orca could not revoke this link.'
       )
 }
 
@@ -38,13 +38,11 @@ export type OwnedSkillShares = {
   revoke: (share: SkillCloudOwnedShare) => Promise<void>
 }
 
-type SharedLinksError = { generation: number; message: string; needsSignIn: boolean }
-
 export function useOwnedSkillShares(): OwnedSkillShares {
   const [shares, setShares] = useState<SkillCloudOwnedShare[]>([])
   const [loading, setLoading] = useState(true)
   const [busyShareIds, setBusyShareIds] = useState<ReadonlySet<string>>(() => new Set())
-  const [error, setError] = useState<SharedLinksError | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const generation = useRef(0)
   const revokedDuringLoad = useRef<Set<string> | null>(null)
   const pendingRevokes = useRef(new Set<string>())
@@ -55,14 +53,7 @@ export function useOwnedSkillShares(): OwnedSkillShares {
     revokedDuringLoad.current = revokedIds
     const reportError = (status: string | null): void => {
       if (generation.current === current) {
-        const message = refreshStatusError(status)
-        // Sign-in guidance outranks a same-generation revoke error; only signing in fixes both.
-        const needsSignIn = status === 'reconnect-required'
-        setError((previous) =>
-          !needsSignIn && previous?.generation === current
-            ? previous
-            : { generation: current, message, needsSignIn }
-        )
+        setError(refreshStatusError(status))
       }
     }
     setLoading(true)
@@ -76,8 +67,7 @@ export function useOwnedSkillShares(): OwnedSkillShares {
         return
       }
       setShares(operation.value.filter((share) => !revokedIds.has(share.id)))
-      // A revoke that failed during this refresh still needs a newer inventory read.
-      setError((previous) => (previous && previous.generation < current ? null : previous))
+      setError(null)
     } catch {
       reportError(null)
     } finally {
@@ -103,31 +93,18 @@ export function useOwnedSkillShares(): OwnedSkillShares {
     }
     pending.add(share.id)
     setBusyShareIds(new Set(pending))
-    const reportError = (message: string, needsSignIn: boolean): void => {
-      const current = generation.current
-      setError((previous) =>
-        previous?.needsSignIn && previous.generation === current
-          ? previous
-          : { generation: current, message, needsSignIn }
-      )
-    }
     try {
       const operation = await window.api.skills.revokeShare(share.id)
       if (operation.status !== 'ok') {
-        reportError(revokeStatusError(operation.status), operation.status === 'reconnect-required')
+        // The list is still good, so a failed unshare must not replace it.
+        toast.error(revokeError(operation.status))
         return
       }
       revokedDuringLoad.current?.add(share.id)
       setShares((current) => current.filter((candidate) => candidate.id !== share.id))
       toast.success(translate('auto.components.settings.shareSkills.linkRevoked', 'Link revoked'))
     } catch {
-      reportError(
-        translate(
-          'auto.components.settings.shareSkills.revokeFailed',
-          'Orca could not revoke this link.'
-        ),
-        false
-      )
+      toast.error(revokeError(null))
     } finally {
       pending.delete(share.id)
       setBusyShareIds(new Set(pending))
@@ -137,7 +114,7 @@ export function useOwnedSkillShares(): OwnedSkillShares {
   return {
     shares,
     loading,
-    error: error?.message ?? null,
+    error,
     busyShareIds,
     refresh: () => void load(),
     revoke

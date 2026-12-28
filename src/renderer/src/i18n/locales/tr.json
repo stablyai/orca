@@ -15759,7 +15759,6 @@
           "openSkillsDescription": "Bir paket yayınlayın, bir bağlantıdan yükleyin veya yüklü ve paylaşılan becerileri yönetin.",
           "searchDescription": "Becerilerinizi listelenmeyen bir bağlantıyla paylaşın. Bağlantıya sahip herkes bunları yükleyebilir.",
           "linksReconnect": "Paylaşılan bağlantıları yönetmek için tekrar oturum açın.",
-          "linksUnavailable": "Paylaşılan bağlantılar şu anda kullanılamıyor.",
           "linkRevoked": "Bağlantı iptal edildi",
           "revokeFailed": "Orca bu bağlantıyı iptal edemedi.",
           "activeLinks": "Etkin paylaşılan bağlantılar",

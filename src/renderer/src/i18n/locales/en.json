@@ -15776,7 +15776,6 @@
           "openSkillsDescription": "Publish a bundle, install from a link, or manage installed and shared skills.",
           "searchDescription": "Share your skills with an unlisted link. Anyone who has it can install them.",
           "linksReconnect": "Sign in again to manage shared links.",
-          "linksUnavailable": "Shared links are unavailable right now.",
           "linkRevoked": "Link revoked",
           "revokeFailed": "Orca could not revoke this link.",
           "activeLinks": "Active shared links",

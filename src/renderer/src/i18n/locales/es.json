@@ -14893,7 +14893,6 @@
           "howToDescription": "Publica una habilidad o un paquete, por ejemplo una colección de 30 habilidades, en un solo enlace.",
           "openSkillsDescription": "Publica un paquete, instala habilidades desde un enlace o administra las instaladas y compartidas.",
           "linksReconnect": "Inicia sesión de nuevo para gestionar los enlaces compartidos.",
-          "linksUnavailable": "Los enlaces compartidos no están disponibles en este momento.",
           "linkRevoked": "Enlace revocado",
           "revokeFailed": "Orca no pudo revocar este enlace.",
           "activeLinks": "Enlaces compartidos activos",

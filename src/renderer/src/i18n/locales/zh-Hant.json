@@ -15761,7 +15761,6 @@
           "openSkillsDescription": "發布套件、從連結安裝或管理已安裝和已分享的技能。",
           "searchDescription": "透過未列出的連結分享你的技能。任何擁有它的人都可以安裝它們。",
           "linksReconnect": "再次登入以管理共用連結。",
-          "linksUnavailable": "共用連結目前不可用。",
           "linkRevoked": "連結已撤銷",
           "revokeFailed": "Orca 無法撤銷此連結。",
           "activeLinks": "啟用的共用連結",

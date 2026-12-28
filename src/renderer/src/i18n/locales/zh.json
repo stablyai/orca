@@ -14654,7 +14654,6 @@
           "openSkillsDescription": "发布技能包、从链接安装，或管理已安装和已分享的技能",
           "searchDescription": "通过非公开链接分享技能，任何拥有链接的人都可以安装",
           "linksReconnect": "请重新登录以管理分享链接",
-          "linksUnavailable": "分享链接当前不可用",
           "linkRevoked": "链接已撤销",
           "revokeFailed": "Orca 无法撤销此链接，",
           "activeLinks": "有效的分享链接",
