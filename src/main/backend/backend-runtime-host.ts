@@ -4,6 +4,8 @@ import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants
 import { startBackendSsh } from './backend-ssh-ipc-registration'
 import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host'
 import { createBackendNoticeSurface } from './backend-notifications'
+import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
+import { installBackendHttpClient } from './backend-desktop-sync'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
@@ -82,6 +84,7 @@ export type DesktopBackendRuntimeHost = {
 export async function startDesktopBackendRuntimeHost(args: {
   incarnation: string
   config: BackendBootstrap
+  desktopRequest?: ElectronRequestFactory
   control: BackendPortRpc
   registerWorkerReceiver: (receive: ReturnType<typeof installBackendHeavyWorkerHost>) => void
   abortSignal: AbortSignal
@@ -212,27 +215,13 @@ export async function startDesktopBackendRuntimeHost(args: {
         )
       },
       prepareFirstRunEducation: async (store, startup, profileStateAuthority) => {
+        registerCleanup(installBackendHttpClient(store, callHost, args.desktopRequest, abortSignal))
         backendBrowser.bindStore(store, startup)
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
         }
         await prepareBackendFirstRunEducation(store, config)
-        // Push saved proxy settings before telemetry or hooks can emit; main waits for this per backend run.
-        const pushProxySettings = (settings: ReturnType<Store['getSettings']>): void => {
-          void notifyHost({
-            op: 'proxySettings',
-            httpProxyUrl: settings.httpProxyUrl,
-            httpProxyBypassRules: settings.httpProxyBypassRules
-          })
-        }
-        pushProxySettings(store.getSettings())
-        const unsubscribeProxySettings = store.onSettingsChanged?.((updates, next) => {
-          if ('httpProxyUrl' in updates || 'httpProxyBypassRules' in updates) {
-            pushProxySettings(next)
-          }
-        })
-        registerCleanup(() => unsubscribeProxySettings?.())
         backendTelemetry = installBackendTelemetry({
           config,
           store,
