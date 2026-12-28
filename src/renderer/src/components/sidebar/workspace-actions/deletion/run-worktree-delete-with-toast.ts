@@ -9,10 +9,7 @@ import {
 } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
-import {
-  isSameWorktreeInstance,
-  type WorktreeDeleteWithToastOptions
-} from './worktree-delete-request'
+import { isSameWorktreeCopy, type WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { showLazyDeleteWorktreeFailureToast } from './load-delete-worktree-failure-toast'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
@@ -60,10 +57,10 @@ export function runWorktreeDeleteWithToast(
       worktreeId,
       target.executionHostId ?? undefined
     )
-  const refusedInstanceId = currentRow()?.instanceId
+  const refusedRow = currentRow()
   // A toast can outlive its workspace; its buttons must never act on a replacement at the same path.
   const refuseReplacedWorkspace = (): boolean => {
-    if (isSameWorktreeInstance(currentRow()?.instanceId, refusedInstanceId)) {
+    if (isSameWorktreeCopy(currentRow(), refusedRow)) {
       return false
     }
     showWorkspaceListChangedToast()
@@ -128,7 +125,7 @@ export function runWorktreeDeleteWithToast(
       worktreeId,
       executionHostId: target.executionHostId,
       dismissWhenRowRemoved: true,
-      instanceId: refusedInstanceId,
+      instanceId: refusedRow?.instanceId,
       worktreeName,
       nestedRemovalTarget: route ? target : undefined,
       onNestedDeleted: () => options.onForceDeleted?.(target),
