@@ -29,7 +29,7 @@ export function pythonPackageImportsName(
   const importText = stripPythonTripleQuotedStrings(initContent)
   return (
     PYTHON_STAR_IMPORT.test(importText) ||
-    findPythonNamedBinding(importText, name, initRelativePath) === 'reexport'
+    findPythonNamedBinding(initContent, name, initRelativePath) === 'reexport'
   )
 }
 

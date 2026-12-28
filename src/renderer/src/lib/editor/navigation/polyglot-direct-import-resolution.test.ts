@@ -77,7 +77,14 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       '/repo/app/pkg/__init__.py': ['example = "#\\', 'from .other import \\', 'refund#"', ''].join(
         '\n'
       ),
-      '/repo/app/pkg/refund.py': ['def run():', '    return 3', ''].join('\n')
+      '/repo/app/pkg/refund.py': ['def run():', '    return 3', ''].join('\n'),
+      '/repo/app/reexp/__init__.py': [
+        '# comment mentioning """',
+        '"""package docstring"""',
+        'from ..billing import refund',
+        ''
+      ].join('\n'),
+      '/repo/app/reexp/refund.py': ['def shadow():', '    return 4', ''].join('\n')
     }
     const searchFiles = vi.fn(async () => ({
       files: [{ filePath: '/repo/app/other.py', relativePath: 'app/other.py', matches: [] }],
@@ -199,6 +206,23 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       host
     )
     expect(submoduleDefs.map((d) => `${d.relativePath}:${d.line}`)).toEqual(['app/pkg/refund.py:1'])
+
+    // 5. A `#` comment with `"""` before a docstring in `__init__.py` must not hide a real re-export.
+    const reexportDefs = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/app/use_reexp.py',
+        relativePath: 'app/use_reexp.py',
+        languageId: 'python',
+        sourceText: ['from .reexp import refund', 'refund()'].join('\n'),
+        lineText: 'refund()',
+        lineNumber: 2,
+        column: 1,
+        symbolName: 'refund'
+      },
+      host
+    )
+    expect(reexportDefs.map((d) => `${d.relativePath}:${d.line}`)).toEqual(['app/billing.py:4'])
 
     expect(searchFiles).not.toHaveBeenCalled()
   })
