@@ -208,8 +208,25 @@ it.skipIf(process.platform === 'win32')(
     expect(existsSync(join(stagedFallback, ANTIGRAVITY_UNIFIED_SESSION_FILE))).toBe(true)
     expect(linuxSpy).not.toHaveBeenCalled()
 
-    // A locked keyring must not break discovery; it falls back to agy's own active slot.
     rmSync(markerPath)
+    const absentFolder = join(root, 'probe-absent')
+    await agyDiscoveryHomeArgs(absentFolder, sourceHome, { env: {}, userHome: root })
+    const stagedAbsent = join(absentFolder, 'agy-home', 'antigravity-cli')
+    expect(readFileSync(join(stagedAbsent, ANTIGRAVITY_UNIFIED_TOKEN_FILE), 'utf8')).toBe(
+      unifiedBody
+    )
+    expect(existsSync(join(stagedAbsent, ANTIGRAVITY_UNIFIED_SESSION_FILE))).toBe(true)
+
+    linuxSpy.mockRejectedValue(
+      new linuxCredentials.AntigravityKeyringToolMissingError('secret-tool', 'missing')
+    )
+    const unknownFolder = join(root, 'probe-unknown')
+    await agyDiscoveryHomeArgs(unknownFolder, sourceHome, { env: {}, userHome: root })
+    const stagedUnknown = join(unknownFolder, 'agy-home', 'antigravity-cli')
+    expect(existsSync(join(stagedUnknown, ANTIGRAVITY_UNIFIED_TOKEN_FILE))).toBe(false)
+    expect(existsSync(join(stagedUnknown, ANTIGRAVITY_UNIFIED_SESSION_FILE))).toBe(false)
+
+    // A locked keyring must not break discovery; it falls back to agy's own active slot.
     const legacyBody = '{"account":"linux-legacy"}'
     writeFileSync(join(appData, ANTIGRAVITY_LEGACY_TOKEN_FILE), legacyBody, { mode: 0o600 })
     linuxSpy.mockRejectedValue(new Error('Your Linux keyring is locked'))

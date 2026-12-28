@@ -140,7 +140,7 @@ export async function agyDiscoveryHomeArgs(
       keyringBypassed,
       env
     }
-    const copySlot = await resolveAgyCopySlot(location)
+    const copySlot = await resolveAgyCopySlot({ ...location, purpose: 'discovery' })
     // A locked keyring leaves the fallback unknown; the probe still answers from agy's own slot.
     const slot =
       copySlot.slot === 'unreadable' ? await resolveActiveAntigravitySlot(location) : copySlot.slot

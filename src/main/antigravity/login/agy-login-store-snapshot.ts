@@ -132,7 +132,7 @@ export async function readAgyLoginStoreSnapshot(
     keyringBypassed,
     env: process.env,
     signal: options?.signal,
-    requireConfirmedFileLogin: true
+    purpose: 'snapshot'
   })
   if (slot === 'unreadable') {
     return UNREADABLE
