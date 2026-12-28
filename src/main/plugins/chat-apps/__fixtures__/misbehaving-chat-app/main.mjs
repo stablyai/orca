@@ -29,13 +29,16 @@ const TRICKS = {
   'result without sense': { send: (_post, { nth }) => [null, 'done', () => 'done'][nth - 1] },
   'later at once': { send: () => ({ kind: 'later', afterMs: 0 }) },
   'later for years': { send: () => ({ kind: 'later', afterMs: 1e15 }) },
-  'somebody else': { me: ({ first }) => (first ? 'scout' : 'helper') },
+  'somebody else': {
+    connect: ({ first }) => (first ? undefined : wait(300)),
+    me: ({ first }) => (first ? 'scout' : 'helper')
+  },
 
   // Floods
   'messages without end': {
-    open: ({ chat, note }) => {
+    open: ({ chat, note, first }) => {
       let refused = 0
-      for (let n = 0; n < 12_000; n++) {
+      for (let n = 0; first && n < 12_000; n++) {
         chat.received(message(`m${n}`)).catch(() => (refused += 1) === 1 && note('refused'))
       }
     }
@@ -114,15 +117,32 @@ const TRICKS = {
   // Two connections
   'connects too late': { connect: ({ before }) => (before === 1 ? wait(400) : undefined) },
   'talks after the end': {
-    open: ({ chat, first }) => first && (globalThis.old = chat),
-    send: async () => {
+    connect: ({ chat, first }) => void (first && (globalThis.old = chat)),
+    send: async (_post, { note }) => {
       await globalThis.old.received(message('from the old one')).catch(() => {})
       await globalThis.old.status({ state: 'signed-out' })
+      note('talked')
     }
   },
 
   // An update in the middle
   'slow post': { send: (_post, { first, nth }) => first && nth === 2 && wait(600) }
+}
+
+/** Other processes with an open connection that still run. */
+function othersAlive(log) {
+  const open = new Set()
+  for (const [, pid, what] of readFileSync(log, 'utf8').matchAll(/^(\d+) (open|closed)$/gm)) {
+    open[what === 'open' ? 'add' : 'delete'](Number(pid))
+  }
+  open.delete(process.pid)
+  return [...open].filter((pid) => {
+    try {
+      return process.kill(pid, 0)
+    } catch {
+      return false
+    }
+  })
 }
 
 export default function activate(orca) {
@@ -138,6 +158,7 @@ export default function activate(orca) {
         return wrong
       }
       note('open')
+      othersAlive(login.log).forEach((pid) => note(`beside ${pid}`))
       setTimeout(() => trick.open?.(it), 20)
       return {
         me: { id: trick.me?.(it) ?? 'scout', name: 'Scout' },
@@ -146,7 +167,8 @@ export default function activate(orca) {
         async send({ text }) {
           it.nth += 1
           note(`post ${text}`)
-          return (await trick.send?.({ text }, it)) || { kind: 'done' }
+          const result = await trick.send?.({ text }, it)
+          return result === undefined || result === false ? { kind: 'done' } : result
         },
         async close() {
           await trick.close?.(it)

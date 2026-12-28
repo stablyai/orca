@@ -1,10 +1,15 @@
-import { describe, expect, it, vi } from 'vitest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { fingerprintPluginConsent } from '../../../shared/plugins/approval/plugin-consent-fingerprint'
 import {
   pluginManifestSchema,
   type PluginManifest
 } from '../../../shared/plugins/manifest/plugin-manifest'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import { PluginService } from '../plugin-service'
+import { installTestPlugin } from '../plugin-service.test-fixture'
 import { installCatalogReleaseWithApproval } from './plugin-update-approval'
 
 const KEY = 'samples.demo'
@@ -62,7 +67,7 @@ async function runUpdate(options: {
   repositoryMoved?: boolean
   dev?: boolean
   disabledDuringInstall?: boolean
-  goneDuringWait?: boolean
+  disabledDuringWait?: boolean
   enableIfData?: boolean
 }) {
   const previous = discovered(options.before, 'sha-old', options.dev)
@@ -70,7 +75,6 @@ async function runUpdate(options: {
   let current = previous
   const consents: Record<string, string> = {}
   const disabled: string[] = []
-  let isGone = false
   const steps: string[] = []
   if (options.approved !== false) {
     consents[KEY] = previous.consentFingerprint
@@ -86,16 +90,17 @@ async function runUpdate(options: {
         getPluginConsents: () => consents,
         getDisabledPlugins: () => disabled
       },
-      // While it is being removed, its files are still there.
       findValidPlugin: () => current,
-      findApprovedPlugin: () => (isGone ? null : current),
+      isBeingRemoved: () => false,
       refresh: async () => {
         steps.push('new version runs')
         current = next
       },
       replaceVersion: async (_key, replace) => {
         steps.push('no post under way')
-        isGone = options.goneDuringWait === true
+        if (options.disabledDuringWait) {
+          disabled.push(KEY)
+        }
         const result = await replace()
         steps.push('posts may go')
         return result
@@ -149,11 +154,11 @@ describe('catalog update approval', () => {
     ])
   })
 
-  // The wait for a post can take 30 seconds, and approving the update would bring it back.
-  it('installs nothing when the plugin was turned off or removed while an update waited', async () => {
+  // The wait for a post can take 30 seconds, and approving the update would turn it on again.
+  it('installs nothing when the plugin was turned off while an update waited', async () => {
     const before = SAMPLES['trusted-worker']()
     const after = { ...before, version: '1.1.0' }
-    const { outcome, steps } = await runUpdate({ before, after, goneDuringWait: true })
+    const { outcome, steps } = await runUpdate({ before, after, disabledDuringWait: true })
     expect(outcome.ok).toBe(false)
     expect(steps).not.toContain('installed')
   })
@@ -239,4 +244,66 @@ describe('catalog update approval', () => {
       }
     }
   })
+})
+
+describe('an update of a plugin that is installed for real', () => {
+  /** An approved translation, and `update`, which brings one that works. */
+  async function startOrca(translation: string) {
+    const userDataPath = await mkdtemp(join(tmpdir(), 'orca-plugin-update-'))
+    const install = (version: string, file: string) =>
+      installTestPlugin(
+        userDataPath,
+        {
+          id: 'demo',
+          version,
+          contributes: { languagePacks: [{ locale: 'fr', path: 'fr.json' }] }
+        },
+        { 'fr.json': file }
+      )
+    const old = await install('1.0.0', translation)
+    const consents = { [KEY]: old.consentFingerprint }
+    const service = new PluginService({
+      userDataPath,
+      hostVersion: '1.4.0',
+      isPluginSystemEnabled: () => true,
+      getDisabledPlugins: () => [],
+      getPluginConsents: () => consents,
+      getDevPluginPaths: () => []
+    })
+    onTestFinished(async () => {
+      await service.dispose()
+      await rm(userDataPath, { recursive: true, force: true })
+    })
+    await service.initialize()
+    const update = () =>
+      installCatalogReleaseWithApproval({
+        pluginKey: KEY,
+        pluginService: service,
+        install: async () => {
+          const next = await install('1.1.0', '{"greeting":"Bonjour"}')
+          return { ok: true, ...next, version: '1.1.0', resolvedCommit: null }
+        },
+        approve: async (_key, fingerprint) => {
+          consents[KEY] = fingerprint
+        }
+      })
+    return { service, update }
+  }
+
+  it('repairs a plugin whose content is broken', async () => {
+    const { service, update } = await startOrca('{')
+    expect(service.activationError(KEY)).not.toBeNull()
+    expect(await update()).toMatchObject({ ok: true, needsReview: false })
+    expect(service.findValidPlugin(KEY)?.manifest.version).toBe('1.1.0')
+  })
+
+  it('does not bring back a plugin that is being removed', async () => {
+    const { service, update } = await startOrca('{"greeting":"Salut"}')
+    const files = Promise.withResolvers<void>()
+    const removed = service.removePlugin(KEY, () => files.promise)
+    await vi.waitFor(() => expect(service.isBeingRemoved(KEY)).toBe(true))
+    expect(await update()).toMatchObject({ ok: false })
+    files.resolve()
+    await removed
+  }, 5_000)
 })

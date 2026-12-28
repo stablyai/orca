@@ -39,7 +39,7 @@ type AutoUpdatePluginService = {
   getDiscovered: () => readonly DiscoveredPlugin[]
   findValidPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   refresh: () => Promise<void>
-  findApprovedPlugin: PluginService['findApprovedPlugin']
+  isBeingRemoved: PluginService['isBeingRemoved']
   replaceVersion: PluginService['replaceVersion']
 }
 

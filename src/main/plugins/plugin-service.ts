@@ -322,6 +322,12 @@ export class PluginService {
     logWarning: (pluginKey) => this.installed.captureLog(pluginKey, 'warn')
   }
 
+  /** Its files are still there, but it must not come back. */
+  readonly isBeingRemoved = (pluginKey: string): boolean => {
+    const plugin = this.findValidPlugin(pluginKey)
+    return plugin !== null && this.installed.isRemoving(plugin)
+  }
+
   readonly removePlugin = (pluginKey: string, remove: () => Promise<void>): Promise<void> =>
     this.enqueue(() => this.installed.remove(pluginKey, remove))
 

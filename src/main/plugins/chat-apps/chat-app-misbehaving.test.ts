@@ -1,5 +1,5 @@
 import { build } from 'esbuild'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -189,11 +189,16 @@ class World {
     return lines.filter(([, what]) => what?.startsWith(word)).map(([, what]) => what!)
   }
 
+  savedLogins(): string {
+    const file = join(this.folder, 'accounts.enc')
+    return existsSync(file) ? readFileSync(file, 'utf8') : ''
+  }
+
   get posts(): string[] {
     return this.seen('post').map((line) => line.slice('post '.length))
   }
 
-  /** A connection counts until the app has closed it or its process is gone. */
+  /** In one process; `beside` in the log tells of two that ran at the same time. */
   mostOpen(): number {
     let most = 0
     const open = new Map<string, number>()
@@ -202,7 +207,6 @@ class World {
       if (what === 'open') {
         for (const other of open.keys()) {
           if (other !== pid) {
-            // Orca waits for the end of a process before the next one connects.
             open.delete(other)
           }
         }
@@ -270,7 +274,7 @@ const TABLE: Row[] = [
       world.owe(LONG)
       await until(() => expect(world.left).toBe(0))
       expect(world.posts).toEqual(PARTS)
-      expect(codes(world)).toHaveLength(2)
+      expect(codes(world)).toEqual(['answerUnsure', 'answerUnsure', 'answerUnsure'])
     }
   },
   {
@@ -282,6 +286,7 @@ const TABLE: Row[] = [
       await until(posts(world, ['short']))
       await passed(10_000)
       expect(world.posts.length).toBeLessThanOrEqual(11)
+      await eventually(() => expect(world.posts.length).toBeGreaterThan(1))
       expect(world.left).toBe(1)
     }
   },
@@ -302,8 +307,9 @@ const TABLE: Row[] = [
     trick: 'somebody else',
     see: async (world) => {
       await reconnect()
-      await eventually(() => expect(world.state).toBe('other-bot'))
+      await until(() => expect(world.seen('connect')).toHaveLength(2))
       world.owe('short')
+      await eventually(() => expect(world.state).toBe('other-bot'))
       await passed(MINUTE)
       expect(world.posts).toEqual([])
     }
@@ -313,12 +319,17 @@ const TABLE: Row[] = [
     orca: 'takes what fits, then reconnects; its process and its answers go on',
     trick: 'messages without end',
     see: async (world) => {
+      const { chat } = world.service.runningWorker(KEY)!
       const busy = Promise.withResolvers<void>()
       world.onMessage = () => busy.promise
       await until(() => expect(world.seen('refused')).toHaveLength(1))
       busy.resolve()
-      await eventually(() => expect(world.seen('connect').length).toBeGreaterThan(1))
+      await eventually(() => expect(world.seen('connect')).toHaveLength(2))
       expect(world.messages.length).toBeGreaterThanOrEqual(10_000)
+      world.owe('short')
+      await eventually(() => expect(world.left).toBe(0))
+      expect(codes(world)).toEqual([])
+      expect(world.service.runningWorker(KEY)!.chat).toBe(chat)
     }
   },
   {
@@ -345,8 +356,10 @@ const TABLE: Row[] = [
     orca: 'keeps the last ones',
     trick: 'log without end',
     see: async (world) => {
-      await until(() => expect(world.messages).toEqual(['after']))
-      expect(world.service.getLogs(KEY).length).toBeLessThanOrEqual(1_000)
+      const lines = () => world.service.getLogs(KEY).map(({ line }) => line)
+      await until(() => expect(lines()).toContain('line 4999'))
+      expect(lines()).not.toContain('line 0')
+      expect(lines().length).toBeLessThanOrEqual(1_000)
     }
   },
   {
@@ -438,6 +451,8 @@ const TABLE: Row[] = [
       await until(() => expect(world.state).toBe('connected'))
       world.owe('short')
       await until(() => expect(world.left).toBe(0))
+      expect(world.seen('talked')).toHaveLength(1)
+      expect(codes(world)).toEqual([])
       expect(world.messages).toEqual([])
       expect(world.state).toBe('connected')
     }
@@ -498,6 +513,7 @@ describe('a chat app that misbehaves on purpose', () => {
     expect(await world.connect(trick)).toMatchObject({ ok: true })
     await see(world)
     expect(world.mostOpen()).toBeLessThanOrEqual(1)
+    expect(world.seen('beside')).toEqual([])
     await passUntil(world.turnOff())
     expect(world.service.runningWorker(KEY)).toBeNull()
   })
@@ -511,6 +527,7 @@ describe('a chat app that misbehaves on purpose', () => {
     await passUntil(result)
     expect(await result).toMatchObject({ ok: false, ...refusal })
     await eventually(() => expect(world.keeper.list()).toEqual([]))
+    expect(world.savedLogins()).not.toContain(trick)
     await world.running()
     expect(await world.connect('nothing wrong')).toMatchObject({ ok: true })
     expect(world.mostOpen()).toBe(1)
