@@ -20,6 +20,7 @@ export type AiVaultSessionListRequest = {
   scopePaths: readonly string[]
   /** Workspace and Project list only their own sessions; All and the tab move lookup leave it off. */
   scopeOnly?: boolean
+  associationRevision?: string
   executionHostScope: ExecutionHostScope
   sessionLimit: AiVaultSessionLimit
 }
@@ -53,6 +54,7 @@ export function readCachedAiVaultSessionList(
   request: AiVaultSessionListRequest
 ): AiVaultListResult | null {
   return readCachedAiVaultSessionResult({
+    associationRevision: request.associationRevision,
     key: aiVaultSessionResultCacheKey(
       request.executionHostScope,
       request.scopePaths,
@@ -83,6 +85,7 @@ export function cacheAiVaultSessionList(
   options: { replaceHostEntries: boolean }
 ): void {
   cacheAiVaultSessionResult({
+    associationRevision: request.associationRevision,
     key: aiVaultSessionResultCacheKey(
       request.executionHostScope,
       request.scopePaths,

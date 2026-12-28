@@ -16,6 +16,7 @@ const MAX_CACHED_SESSION_SCOPES = 8
 
 type CachedSessionResult = {
   executionHostScope: ExecutionHostScope
+  associationRevision?: string
   limit: AiVaultSessionLimit
   result: AiVaultListResult
   /** Outdated by a rescan or a chat link change: shown while refreshing, never reused as current. */
@@ -46,6 +47,7 @@ function cachedHistory(result: AiVaultListResult): AiVaultListResult {
 }
 
 export function readCachedAiVaultSessionResult(args: {
+  associationRevision?: string
   key: string
   limit: AiVaultSessionLimit
   scopePaths: readonly string[]
@@ -60,7 +62,14 @@ export function readCachedAiVaultSessionResult(args: {
   }
   cachedSessionResults.delete(args.key)
   cachedSessionResults.set(args.key, cached)
-  return truncateAiVaultListResult(cached.result, args.limit, args.scopePaths)
+  const current =
+    args.associationRevision !== undefined &&
+    cached.associationRevision === args.associationRevision
+  return truncateAiVaultListResult(
+    current ? cached.result : cachedHistory(cached.result),
+    args.limit,
+    args.scopePaths
+  )
 }
 
 /** The last list this scope showed, current or not, from this run or a previous one, at the depth it holds. */
@@ -74,7 +83,7 @@ export async function readLastAiVaultSessionResult(args: {
   if (!last) {
     return null
   }
-  const result = cached ? cached.result : cachedHistory(last.result)
+  const result = cachedHistory(last.result)
   return aiVaultSessionDepthCovers(last.limit, args.limit)
     ? {
         limit: args.limit,
@@ -86,6 +95,7 @@ export async function readLastAiVaultSessionResult(args: {
 export function cacheAiVaultSessionResult(args: {
   key: string
   executionHostScope: ExecutionHostScope
+  associationRevision?: string
   limit: AiVaultSessionLimit
   scopePaths: readonly string[]
   result: AiVaultListResult
@@ -98,7 +108,8 @@ export function cacheAiVaultSessionResult(args: {
   cachedSessionResults.set(args.key, {
     executionHostScope: args.executionHostScope,
     limit: args.limit,
-    result: cachedHistory(args.result),
+    result: args.result,
+    associationRevision: args.associationRevision,
     stale: false
   })
   while (cachedSessionResults.size > MAX_CACHED_SESSION_SCOPES) {

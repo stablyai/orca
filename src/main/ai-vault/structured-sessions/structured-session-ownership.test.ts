@@ -10,12 +10,31 @@ import { partialRuntimeStore } from '../../runtime/construction/test-context/run
 import { createScopedWorktreeReads } from '../../runtime/workspaces/catalog/scoped-worktree-row-resolution'
 import { createStoreWorkspaceDirectoryReader } from '../../runtime/workspaces/catalog/store-workspace-directory-resolution'
 import { parseResumeInvocations } from './resume-invocations'
-import { assertLegacyAiVaultResumeCommandAllowed } from './structured-session-ownership'
-import { installOwnership, PROVIDER_SESSION } from './structured-session-ownership.test-support'
+import {
+  assertLegacyAiVaultResumeCommandAllowed,
+  projectStructuredAiVaultSessions,
+  visiblePartialSessions
+} from './structured-session-ownership'
+import {
+  installOwnership,
+  PROVIDER_SESSION,
+  listResult,
+  historySession
+} from './structured-session-ownership.test-support'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 
 // The host is process-wide: a shared test runner must not hand this partial one to the next file.
 afterEach(() => setStructuredAgentSessionHost(null))
+
+it('omits unverified local journal rows from partial and final history without dropping CLI rows', () => {
+  setStructuredAgentSessionHost(null)
+  const cli = historySession()
+  const sessions = [historySession({ filePath: 'history.db#orca-journal:side' }), cli]
+  expect(visiblePartialSessions(sessions)).toEqual([cli])
+  expect(
+    projectStructuredAiVaultSessions({ ...listResult(), sessions }, () => true).sessions
+  ).toEqual([cli])
+})
 
 it.each([
   // The line Session History copies for a real-home Codex session.

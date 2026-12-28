@@ -79,6 +79,16 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   let held: (() => void) | null = null
 
   const applyEvent = (event: AgentSessionStatusEvent): void => {
+    const observeRetirement = (
+      note: Pick<AgentSessionConversationName, 'sessionId' | 'forkedFrom'>
+    ) => {
+      if (
+        note.forkedFrom?.sideChat === 'closed' &&
+        names.get(note.sessionId)?.forkedFrom?.sideChat !== 'closed'
+      ) {
+        associations.revision += 1
+      }
+    }
     const touched = new Set<string>()
     let wholeHost = false
     if (event.type === 'snapshot') {
@@ -98,14 +108,17 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       // Paired-host frames are unchecked; the names fold ignores a malformed list, so must this.
       for (const note of Array.isArray(event.conversationNames) ? event.conversationNames : []) {
         if (typeof note?.sessionId === 'string') {
+          observeRetirement(note)
           touched.add(note.sessionId)
         }
       }
       for (const session of event.sessions) {
+        observeRetirement(session)
         confirmedSessions.add(session.sessionId)
         knownSleep.set(session.sessionId, agentSessionStatusSleptAt(session))
       }
     } else if (event.type === 'status') {
+      observeRetirement(event.session)
       confirmedSessions.add(event.session.sessionId)
       knownSleep.set(event.session.sessionId, agentSessionStatusSleptAt(event.session))
     } else if (event.type === 'removed' && Array.isArray(event.sessionIds)) {
@@ -162,6 +175,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       return
     }
     generation += 1
+    associations.revision += 1
     namingActiveSessionIds = null
     confirmedSessions.clear()
     revokeAgentSessionStatusLiveInPlace(snapshot)
@@ -257,6 +271,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     reconnectAttempt = 0
     // Teardown has no active readers; next subscription owns re-confirmation.
     const observed = confirmedSessions.size > 0 || namingActiveSessionIds !== null
+    associations.revision += 1
     namingActiveSessionIds = null
     confirmedSessions.clear()
     // Readers that outlive activation (hooks that activate conditionally) must see lost observation too.

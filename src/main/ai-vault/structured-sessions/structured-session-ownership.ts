@@ -61,15 +61,19 @@ function sideChatState(ownership: StructuredProviderSessionOwnership) {
     ?.forkedFrom?.sideChat
 }
 
+function requiresChatOwner(row: AiVaultListResult['sessions'][number]): boolean {
+  return (
+    row.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+    (isCursorAcpSessionRow(row) || isOrcaJournalSessionPath(row.filePath))
+  )
+}
+
 /** Partial scans have no final projection yet. Only check the rows in this batch. */
 export function visiblePartialSessions(sessions: AiVaultListResult['sessions']) {
   const lookup = historyRowOwnershipLookup()
-  if (!lookup) {
-    return sessions
-  }
   return sessions.filter((row) => {
-    const owner = lookup(row)
-    return !owner || sideChatState(owner) !== 'closed'
+    const owner = row.executionHostId === LOCAL_EXECUTION_HOST_ID && lookup?.(row)
+    return owner ? sideChatState(owner) !== 'closed' : !requiresChatOwner(row)
   })
 }
 
@@ -82,26 +86,16 @@ export function projectStructuredAiVaultSessions(
   const listed = listsChatOnce ? mergeCodexPaginatedSessionRows(result.sessions) : result.sessions
   const owner = historyRowOwnershipLookup()
   const deleted = historyRowOfDeletedChat()
-  if (!owner) {
-    return listed === result.sessions
-      ? result
-      : {
-          ...result,
-          sessions: listed,
-          hiddenRowCount: (result.hiddenRowCount ?? 0) + result.sessions.length - listed.length
-        }
-  }
   const rows = listed.flatMap(
     (session): HistoryRowWithOwner<(typeof result.sessions)[number]>[] => {
       const local = session.executionHostId === LOCAL_EXECUTION_HOST_ID
       if (local && deleted?.(session)) {
         return []
       }
-      const ownership = local ? owner(session) : null
+      const ownership = local ? (owner?.(session) ?? null) : null
       if (!ownership) {
         // A chat forgotten since the scan: its journal or ACP row no longer opens anywhere.
-        return local &&
-          (isCursorAcpSessionRow(session) || isOrcaJournalSessionPath(session.filePath))
+        return requiresChatOwner(session)
           ? []
           : [{ row: session, ownership, filePath: session.filePath }]
       }
