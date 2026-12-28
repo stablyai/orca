@@ -98,7 +98,7 @@ class MailboxRuntime extends OrcaRuntimeService {
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeService>) {
     super(...args)
     // The fixture repo's one checkout, as Git would list it: main's real starts resolve it.
-    this.repoScans.readCatalog = async () => {
+    this.parts.catalog.repoScans.readCatalog = async () => {
       const checkout = {
         head: 'HEAD',
         branch: 'refs/heads/main',
