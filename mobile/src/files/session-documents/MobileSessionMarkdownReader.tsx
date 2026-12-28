@@ -402,6 +402,7 @@ function MarkdownPreviewDrawer({
         <MobileFileMarkdownPreview
           {...preview}
           mode="preview"
+          requireRemoteImageApproval
           onOpenFile={(path) => afterClose(() => onOpenFile(path))}
         />
       </MarkdownLinkHandlerContext>

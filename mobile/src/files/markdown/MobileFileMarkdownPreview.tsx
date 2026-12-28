@@ -26,6 +26,8 @@ type Props = {
   connected: boolean
   worktreeId?: string
   initialLine?: number
+  /** Session drafts can contain remote URLs that were never saved to the host. */
+  requireRemoteImageApproval?: boolean
   onOpenFile?: (pathText: string) => void
 }
 
@@ -36,6 +38,7 @@ export function MobileFileMarkdownPreview({
   truncated,
   byteLength,
   initialLine,
+  requireRemoteImageApproval,
   client,
   connected,
   worktreeId,
@@ -74,6 +77,7 @@ export function MobileFileMarkdownPreview({
                     key={`${worktreeId}:${relativePath}:${href}`}
                     client={client ?? null}
                     connected={connected}
+                    requireRemoteImageApproval={requireRemoteImageApproval}
                     worktreeId={worktreeId}
                     documentPath={relativePath}
                     href={href}

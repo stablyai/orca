@@ -22,6 +22,7 @@ const INLINE_PLACEHOLDER_WIDTH = 64
 type Props = {
   client: MobileFilePreviewRpcSender | null
   connected?: boolean
+  requireRemoteImageApproval?: boolean
   worktreeId: string
   documentPath: string
   href: string
@@ -33,7 +34,7 @@ type Props = {
 
 export function MobileMarkdownPreviewImage(props: Props) {
   const inTable = useContext(MarkdownTableContext)
-  if (!inTable || !/^https?:\/\//i.test(props.href)) {
+  if ((!inTable && !props.requireRemoteImageApproval) || !/^https?:\/\//i.test(props.href)) {
     return <PreviewImage {...props} />
   }
   // The paired host fetches these bytes. A chat approval only covers loading on the phone.
