@@ -1,6 +1,15 @@
 import { createHash } from 'node:crypto'
+import type { Stats } from 'node:fs'
+import { basename } from 'node:path'
+import { aiVaultSessionLogFilePath } from '#shared/ai-vault/session-display/ai-vault-session-log-resource'
 import type { ConversationReferenceRead, ConversationSource } from '#shared/conversation-reference'
-import { wslGatedStat } from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import {
+  wslGatedLstat,
+  wslGatedStat
+} from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { isMissingTranscriptPathError } from './discovery/session-path-absence'
+import { listAntigravityChunkPaths } from './scanners/antigravity/antigravity-chunk-fs'
+import { isAntigravityChunkTranscriptPath } from './scanners/antigravity/session-scanner-antigravity-paths'
 import { parseAgentSessionFile } from './parsing/session-scanner-agent-parser'
 import {
   splitOpenCodeSqliteCandidate,
@@ -28,6 +37,48 @@ export type ConversationTranscriptRead = {
   wslOpenCodeReaders?: readonly OpenCodeWslRuntime[]
 }
 
+function fileRevision(stat: Stats): string {
+  return JSON.stringify([stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs])
+}
+
+async function transcriptRevision(
+  agent: ConversationTranscriptRead['source']['agent'],
+  path: string,
+  signal?: AbortSignal
+) {
+  const main = await wslGatedStat(path, 'exact', signal)
+  const signature = fileRevision(main)
+  if (agent === 'antigravity' && isAntigravityChunkTranscriptPath(path)) {
+    const hash = createHash('sha256').update(signature)
+    const chunks = await listAntigravityChunkPaths(path, signal)
+    if (!chunks) {
+      throw new Error('The source conversation file is unavailable.')
+    }
+    for (const chunk of chunks) {
+      const stat = await wslGatedLstat(chunk, 'exact', signal)
+      if (!stat.isFile()) {
+        throw new Error('The source conversation file is unavailable.')
+      }
+      hash.update(JSON.stringify(basename(chunk))).update(fileRevision(stat))
+    }
+    return { main, revision: hash.digest('hex'), split: true }
+  }
+  const log = aiVaultSessionLogFilePath({ agent, filePath: path })
+  if (log && log !== path) {
+    const hash = createHash('sha256').update(signature)
+    try {
+      hash.update(fileRevision(await wslGatedStat(log, 'exact', signal)))
+    } catch (error) {
+      // Metadata can exist before the first message file is created.
+      if (!isMissingTranscriptPathError(error)) {
+        throw error
+      }
+    }
+    return { main, revision: hash.digest('hex'), split: true }
+  }
+  return { main, revision: signature, split: false }
+}
+
 export async function readConversationTranscript(
   input: ConversationTranscriptRead,
   signal?: AbortSignal
@@ -47,7 +98,8 @@ export async function readConversationTranscript(
   if (!path) {
     throw new Error('The source conversation file is unavailable.')
   }
-  const before = await wslGatedStat(path, 'exact', signal)
+  const beforeRead = await transcriptRevision(source.agent, path, signal)
+  const before = beforeRead.main
   const version = createHash('sha256')
     .update(
       JSON.stringify([
@@ -63,6 +115,7 @@ export async function readConversationTranscript(
     .digest('hex')
   const messages: SourceMessage[] = []
   let incomplete = false
+  let skipped = false
   const candidatePath =
     sqlite ||
     ((source.agent === 'opencode' || source.agent === 'opencode2' || source.agent === 'zcode') &&
@@ -92,12 +145,16 @@ export async function readConversationTranscript(
             reset: () => {
               messages.length = 0
               incomplete = false
+              skipped = false
             },
             markIncomplete: () => {
               incomplete = true
             }
           },
-          signal
+          signal,
+          (records) => {
+            skipped ||= records.length > 0
+          }
         )
       )
     )
@@ -106,17 +163,23 @@ export async function readConversationTranscript(
   if (!session || session.sessionId !== source.sessionId) {
     throw new Error('The source file no longer matches the referenced conversation.')
   }
-  const after = await wslGatedStat(path, 'exact', signal)
-  if (
-    incomplete ||
-    before.ino !== after.ino ||
-    before.size !== after.size ||
-    before.mtimeMs !== after.mtimeMs
-  ) {
+  const after = await transcriptRevision(source.agent, path, signal)
+  signal?.throwIfAborted()
+  if (incomplete || beforeRead.revision !== after.revision) {
     throw new Error('The conversation changed while reading it. Retry without --cursor.')
   }
-  return {
-    ...scopedConversationPage(id, version, messages, request, input.scope ?? {}),
-    ...conversationProject(session.cwd)
+  const page = scopedConversationPage(
+    id,
+    version,
+    messages,
+    request,
+    input.scope ?? {},
+    beforeRead.split ? beforeRead.revision : ''
+  )
+  if (skipped) {
+    page.warnings.push(
+      'Some source records were skipped because they exceeded the reader’s size limit.'
+    )
   }
+  return { ...page, ...conversationProject(session.cwd) }
 }

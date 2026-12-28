@@ -112,22 +112,28 @@ function assertSubset(
   }
 }
 
+function previousSelection({ guard, legacy }: ReferenceScope): ConversationSelection {
+  return (
+    guard?.selection ??
+    (legacy?.fromMessage !== undefined
+      ? { kind: 'messages', first: legacy.fromMessage, last: legacy.messageCount - 1 }
+      : { kind: 'all' })
+  )
+}
+
 export function scopedConversationPage(
   id: string,
   identity: string,
   messages: SourceMessage[],
   request: ConversationReferenceRead,
-  scope: ReferenceScope
+  scope: ReferenceScope,
+  cursorRevision = ''
 ): SourcePage {
   const { guard, change, legacy } = scope
   if (guard && guard.digest !== digest(identity, messages, guard.through)) {
     return changed()
   }
-  const previous: ConversationSelection =
-    guard?.selection ??
-    (legacy?.fromMessage !== undefined
-      ? { kind: 'messages', first: legacy.fromMessage, last: legacy.messageCount - 1 }
-      : { kind: 'all' })
+  const previous = previousSelection(scope)
   const mode = guard?.follow ?? (legacy ? 'snapshot' : 'live')
   const stop = mode === 'snapshot' ? (guard?.through ?? legacy!.messageCount) : messages.length
   if (stop > messages.length) {
@@ -169,7 +175,8 @@ export function scopedConversationPage(
     : before
   const page = collectConversationReferencePage(
     id,
-    version,
+    // File changes invalidate a continuation without moving a pinned excerpt or its citations.
+    version + cursorRevision,
     request,
     first,
     selection.kind === 'excerpt' ? selection.start : 0
