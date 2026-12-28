@@ -1,6 +1,7 @@
 // Single-intent open and terminal sync execution for BotItemSlackDrain.
 import * as ask from '#shared/connector-item-ask-contract'
 import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '#shared/connector-cloud-features'
+import type { ConnectorFailure } from '../../connector-cloud/connector-cloud-request'
 import { sanitizeSlackItemAskTitle } from '../../connector-cloud/connector-slack-text'
 import { slackAnswerGiven } from './bot-item-answer-format'
 import { slackQuestionCardsOffered } from './bot-item-question-origin-card'
@@ -46,6 +47,41 @@ async function cardsOff(ctx: DrainPassCtx, i: Intent, num: number): Promise<bool
   return await retire(ctx, i, 'continue_in_orca')
 }
 
+async function sendFailed(
+  ctx: DrainPassCtx,
+  i: Intent,
+  req: ask.ConnectorItemAskSyncRequest,
+  res: ConnectorFailure,
+  num?: number
+): Promise<boolean> {
+  const { rt, store } = ctx
+  const rKey = revKey(i.itemUid, i.cycle, i.revision)
+  if (res.status === 401) {
+    rt.retries.delete(rKey)
+    ctx.postPass?.failIf(req.state === 'open', rKey, 'unauthorized')
+    return false
+  }
+  const perm = res.status !== null && PERMANENT_HTTP.has(res.status)
+  const done = recordRetry(rt, rKey, res.retryAfterMs, perm)
+  if (done && num !== undefined) {
+    await noteOnce(
+      rt,
+      i,
+      num,
+      perm
+        ? (res.error ?? `${rt.deps.local?.name ?? 'Slack'} refused it`)
+        : `${rt.deps.local?.name ?? 'Orca Cloud'} couldn't post it`
+    )
+  }
+  const r = bo.slackPostFailureReasonForHttpStatus(res.status)
+  ctx.postPass?.failIf(done && req.state === 'open', rKey, r)
+  // A local card that can't be closed is given up, so the item's next question still goes out.
+  if (done && rt.deps.local && req.state === 'terminal') {
+    return await store.ackSlackIntent(i.itemUid, i.cycle, i.revision)
+  }
+  return false
+}
+
 async function sendAndSettle(
   ctx: DrainPassCtx,
   i: Intent,
@@ -62,30 +98,7 @@ async function sendAndSettle(
     return false
   }
   if (!res.ok) {
-    if (res.status === 401) {
-      rt.retries.delete(rKey)
-      ctx.postPass?.failIf(req.state === 'open', rKey, 'unauthorized')
-      return false
-    }
-    const perm = res.status !== null && PERMANENT_HTTP.has(res.status)
-    const done = recordRetry(rt, rKey, res.retryAfterMs, perm)
-    if (done && num !== undefined) {
-      await noteOnce(
-        rt,
-        i,
-        num,
-        perm
-          ? (res.error ?? `${rt.deps.local?.name ?? 'Slack'} refused it`)
-          : `${rt.deps.local?.name ?? 'Orca Cloud'} couldn't post it`
-      )
-    }
-    const r = bo.slackPostFailureReasonForHttpStatus(res.status)
-    ctx.postPass?.failIf(done && req.state === 'open', rKey, r)
-    // A local card that can't be closed is given up, so the item's next question still goes out.
-    if (done && rt.deps.local && req.state === 'terminal') {
-      return await store.ackSlackIntent(i.itemUid, i.cycle, i.revision)
-    }
-    return false
+    return await sendFailed(ctx, i, req, res, num)
   }
   const { status, receiptId, error } = res.value
   const openOk = req.state === 'open' && (status === 'posted' || status === 'queued')

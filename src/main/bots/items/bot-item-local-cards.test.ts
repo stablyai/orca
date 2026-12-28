@@ -624,6 +624,21 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
     expect(queues()).toBe(0)
   })
 
+  it('says a tap was answered here even if Orca stopped right after saving it', async () => {
+    const { store, chat, state, start, asked } = setUp()
+    const { uid, cards, key } = await asked()
+    const setCard = vi.spyOn(store, 'setSlackIntentCard').mockImplementation(() => false)
+    state.connected = false
+    expect(await cards.answer(tap(key, 1))).toBe(true)
+    setCard.mockRestore()
+    state.connected = true
+    start()
+    await vi.waitFor(() =>
+      expect(chat[0]!.closed).toEqual({ how: 'answeredHere', label: 'Thursday' })
+    )
+    expect(store.slackIntentsForItem(uid)).toHaveLength(1)
+  })
+
   it('waits until the running reply has gone out', async () => {
     const { chat, state, start, add, ask } = setUp()
     ask(add('Release notes', CHAT), 'Which day?', 'Tuesday', 'Thursday')

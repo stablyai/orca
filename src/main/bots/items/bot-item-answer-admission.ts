@@ -92,8 +92,6 @@ export type BotItemCardAnswer = Pick<
   hostId: string
   externalId: string
   actor: BotItemOwnerActor
-  /** Once written, before the card hears of it. */
-  recorded?: () => Promise<unknown>
 }
 
 /** Records an answer from a card of any app, against the item, its chat and its question as they are now. */
@@ -193,7 +191,6 @@ export async function recordBotItemCardAnswer(
   if (errStage && !outcome?.unchanged) {
     bo.reportSlackQuestionCardAnswered()
   }
-  await delivery.recorded?.()
   deps.changed([item])
   deps.sendOwedMail()
   return { outcome: 'accepted' }

@@ -28,6 +28,8 @@ import type { BotItemCardSource, BotItemSlackIntentRecord } from './bot-item-sla
 // Longer labels can be cut on a phone's button, so the card also lists them.
 const BUTTON_CLIP_CHARS = 30
 const GOES_ON = new Set<unknown>(['working', 'waiting', 'done'])
+/** Marks an answer's request as a tap on a card. */
+const TAP_ID = 'item-card:'
 const CARDS = new Set([CONNECTOR_ITEM_ASK_CARD_FEATURE])
 
 const ShownSchema = lazyZodSchema(() =>
@@ -38,9 +40,7 @@ const ShownSchema = lazyZodSchema(() =>
   })
 )
 /** The message a card is, its question and its words: closing it repeats these, not a later private title. */
-const SavedSchema = lazyZodSchema(() =>
-  ShownSchema.extend({ ref: z.string(), ask: z.number(), tapped: z.boolean().optional() })
-)
+const SavedSchema = lazyZodSchema(() => ShownSchema.extend({ ref: z.string(), ask: z.number() }))
 type Saved = z.infer<typeof SavedSchema>
 
 export type BotItemChatCard = z.infer<typeof ShownSchema> & {
@@ -125,9 +125,9 @@ function wordsOf(title: string, content: ConnectorItemAskContent): z.infer<typeo
 }
 
 function closedCard(
-  { ask, options, tapped }: Saved,
+  { ask, options }: Saved,
   { reason, answer }: Extract<ConnectorItemAskSyncRequest, { state: 'terminal' }>,
-  wentOn: boolean
+  { wentOn, tapped }: { wentOn: boolean; tapped: boolean }
 ): NonNullable<BotItemChatCard['closed']> {
   if (reason !== 'answered') {
     const open = reason === 'continue_in_orca' ? 'answerInOrca' : 'noLongerWaiting'
@@ -205,13 +205,20 @@ export class LocalItemCards {
     const saved = savedCard(intent)
     if (request.state === 'terminal') {
       if (saved) {
-        const [last] =
-          (await (await this.deps.existingStore())?.events(itemUid, intent.desiredEvent - 1, 1)) ??
-          []
+        const store = await this.deps.existingStore()
+        const events = (await store?.eventsBefore(itemUid, intent.desiredEvent + 1, 3)) ?? []
+        const last = events.at(-1)
+        const comment = events.findLast(({ kind }) => kind === 'commented')
+        const tapped = String(comment?.data.requestId ?? '').startsWith(TAP_ID)
         // Typed in the chat, an answer shows only by the assistant going back to work.
         const wentOn =
           last?.kind === 'status' && last.actor.kind === 'bot' && GOES_ON.has(last.data.to)
-        const card = { ...saved, key: '', options: [], closed: closedCard(saved, request, wentOn) }
+        const card = {
+          ...saved,
+          key: '',
+          options: [],
+          closed: closedCard(saved, request, { wentOn, tapped })
+        }
         if ((await this.deps.put(intent, card, saved.ref)) === null) {
           return SIGNED_OUT
         }
@@ -267,15 +274,9 @@ export class LocalItemCards {
       ...open,
       hostId,
       askEventId: open.desiredEvent,
-      deliveryId: `item-card:${randomUUID()}`,
+      deliveryId: `${TAP_ID}${randomUUID()}`,
       answer: { mode: 'structured', answers: [{ optionIndices: [tap.index] }] },
-      actor: tap.role === 'owner' ? { kind: 'owner' } : { kind: 'owner', person },
-      recorded: () =>
-        store.setSlackIntentCard(
-          open.itemUid,
-          open.cycle,
-          JSON.stringify({ ...saved, tapped: true })
-        )
+      actor: tap.role === 'owner' ? { kind: 'owner' } : { kind: 'owner', person }
     })
     return result.outcome === 'accepted'
   }
