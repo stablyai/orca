@@ -1,10 +1,10 @@
-import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import { fixtureCos } from '@/component-fixtures/fixture-bot-panel'
 import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
 import type { BotItemAsk } from '#shared/bots/items/bot-item-ask'
 import type { BotItemCommentImage, BotItemEvent } from '#shared/bots/items/bot-items'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { NativeChatMarkdownImageOwnerContext } from '../../native-chat/media/images/native-chat-markdown-image-owner'
+import { NativeChatMarkdownImageOwnerContext } from '@/components/native-chat/media/images/native-chat-markdown-image-owner'
 import { BotItemCommentCard } from './comments/BotItemCommentCard'
 import type { BotItemQuickReplyActions } from './questions/use-bot-item-question-steps'
 

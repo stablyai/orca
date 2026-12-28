@@ -1,12 +1,49 @@
-// The attachment paths mobile Markdown actually draws through its image renderer. Only direct
-// paragraph and table-cell images (including ones nested in blockquotes, lists and tables) become
-// tiles; images inside emphasis, headings, links or HTML stay inline text, so those attachments must
-// keep their entry in the bottom strip.
+// The attachment paths mobile Markdown actually draws through its image renderer. Direct paragraph
+// and table-cell images (including ones nested in blockquotes, lists, details, tables and
+// footnotes) and slides inside closed `carousel` fences become tiles; images inside emphasis,
+// headings, links or HTML stay inline text, so those attachments must keep their entry in the
+// bottom strip.
+import type { RootContent } from 'mdast'
 import type { BotItemCommentImage } from '../../../../src/shared/bots/items/bot-items'
 import { quoteClaudeInsights } from '../../../../src/shared/markdown/claude-insight-quotes'
+import {
+  isMarkdownCarouselLanguage,
+  parseMarkdownImageCarousel
+} from '../../../../src/shared/markdown/markdown-carousel'
 import { matchBotItemCommentImage } from '../../../../src/shared/bots/bot-item-inline-image-match'
-import { mobileMarkdownImageSources } from '../../components/markdown/blocks/mobile-markdown-image-placement'
+import { codeFenceClosed } from '../../components/markdown/blocks/mobile-markdown-code-nodes'
+import {
+  mobileMarkdownNestedBlocks,
+  mobileMarkdownParagraphImages
+} from '../../components/markdown/blocks/mobile-markdown-image-placement'
 import { parseMobileMarkdownTree } from '../../components/markdown/parsing/mobile-markdown-tree'
+
+function collectMobileRenderedImageSources(
+  nodes: readonly RootContent[],
+  depth: number,
+  out: string[]
+): void {
+  for (const node of nodes) {
+    for (const image of mobileMarkdownParagraphImages(node, depth)) {
+      out.push(image.url)
+    }
+    if (
+      node.type === 'code' &&
+      codeFenceClosed(node) &&
+      isMarkdownCarouselLanguage(node.lang ?? undefined)
+    ) {
+      const slides = parseMarkdownImageCarousel(node.value)
+      if (slides) {
+        for (const slide of slides) {
+          out.push(slide.src)
+        }
+      }
+    }
+    for (const nested of mobileMarkdownNestedBlocks(node, depth)) {
+      collectMobileRenderedImageSources(nested.nodes, nested.depth, out)
+    }
+  }
+}
 
 export function mobileRenderedInlineImagePaths(
   text: string,
@@ -23,8 +60,10 @@ export function mobileRenderedInlineImagePaths(
     return new Set()
   }
   const root = parseMobileMarkdownTree(renderedText, false, true)
+  const sources: string[] = []
+  collectMobileRenderedImageSources(root.children, 0, sources)
   const paths = new Set<string>()
-  for (const href of mobileMarkdownImageSources(root, () => true)) {
+  for (const href of sources) {
     const matched = matchBotItemCommentImage(href, images)
     if (matched) {
       paths.add(matched.path)

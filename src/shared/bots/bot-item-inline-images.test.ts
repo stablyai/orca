@@ -46,6 +46,28 @@ const AMPERSAND_FILE: BotItemCommentImage = {
   name: 'a&b.png',
   bytes: 80
 }
+const HASH_FILE: BotItemCommentImage = {
+  path: '/host/agent-session-attachments/66666666-7777-8888-9999-000000000005/a#b.png',
+  name: 'a#b.png',
+  bytes: 85
+}
+const BAD_PERCENT_FILE: BotItemCommentImage = {
+  path: '/host/agent-session-attachments/66666666-7777-8888-9999-000000000006/a b%ZZ.png',
+  name: 'a b%ZZ.png',
+  bytes: 86
+}
+const RAW_BAD_PERCENT_FILE: BotItemCommentImage = {
+  path: '/host/agent-session-attachments/66666666-7777-8888-9999-000000000007/a%20b%ZZ.png',
+  name: 'a%20b%ZZ.png',
+  bytes: 87
+}
+const INVALID_UTF8_PERCENT_FILE: BotItemCommentImage = {
+  path: '/host/agent-session-attachments/66666666-7777-8888-9999-000000000008/a %FF.png',
+  name: 'a %FF.png',
+  bytes: 88
+}
+const OPEN_INSIGHT = '`★ Insight ─────────────────────────────────────`'
+const CLOSE_INSIGHT = '`─────────────────────────────────────────────────`'
 
 describe('matchBotItemCommentImage', () => {
   const attachments = [COMMITTED_A, COMMITTED_SPACE, COMMITTED_PARENS]
@@ -68,9 +90,35 @@ describe('matchBotItemCommentImage', () => {
     }
     expect(matchBotItemCommentImage('100%20done.png', [literalPercent])).toBe(literalPercent)
     expect(matchBotItemCommentImage('bad%ZZ.png', [COMMITTED_A])).toBeNull()
+    expect(matchBotItemCommentImage('a%20b%ZZ.png', [BAD_PERCENT_FILE])).toBe(BAD_PERCENT_FILE)
+    expect(matchBotItemCommentImage('a%20b%25ZZ.png', [BAD_PERCENT_FILE])).toBe(BAD_PERCENT_FILE)
+    expect(matchBotItemCommentImage('a%20%FF.png', [INVALID_UTF8_PERCENT_FILE])).toBe(
+      INVALID_UTF8_PERCENT_FILE
+    )
+    expect(matchBotItemCommentImage('a%20b%ZZ.png', [RAW_BAD_PERCENT_FILE])).toBe(
+      RAW_BAD_PERCENT_FILE
+    )
+  })
+
+  it('does not throw on lone UTF-16 surrogates in destinations', () => {
+    expect(() => matchBotItemCommentImage('a\uD800.png', [COMMITTED_A])).not.toThrow()
+    expect(matchBotItemCommentImage('a\uD800.png', [COMMITTED_A])).toBeNull()
+  })
+
+  it('does not unescape backslashes a second time after the Markdown parser boundary', () => {
+    expect(matchBotItemCommentImage('a\\#b.png', [HASH_FILE])).toBeNull()
+    expect(matchBotItemCommentImage('a%5C#b.png', [HASH_FILE])).toBeNull()
+    expect(matchBotItemCommentImage('a#b.png', [HASH_FILE])).toBe(HASH_FILE)
   })
 
   it('rejects path traversal, subdirectories, absolute paths, UNC paths, and URI schemes', () => {
+    const encodedTraversalFile: BotItemCommentImage = {
+      path: '/host/agent-session-attachments/66666666-7777-8888-9999-000000000009/..%2Foption-a.png',
+      name: '..%2Foption-a.png',
+      bytes: 89
+    }
+    expect(matchBotItemCommentImage('..%2Foption-a.png', [encodedTraversalFile])).toBeNull()
+    expect(matchBotItemCommentImage('..%2F%ZZoption-a.png', [COMMITTED_A])).toBeNull()
     const unsafe = [
       '../option-a.png',
       './../option-a.png',
@@ -324,5 +372,140 @@ describe('collectBotItemInlineImageMatches', () => {
       []
     )
     expect(fenced.hasRemoteImages).toBe(false)
+  })
+
+  it('does not throw on lone UTF-16 surrogates and keeps attachments in the bottom strip', () => {
+    for (const markdown of ['![x](a\uD800.png)', '<img src="a\uD800.png">']) {
+      const result = collectBotItemInlineImageMatches(markdown, [COMMITTED_A])
+      expect(result.hasInlineImages).toBe(false)
+      expect(result.referencedImages).toEqual([])
+      expect(result.unreferencedImages).toEqual([COMMITTED_A])
+    }
+  })
+
+  it('mirrors desktop Claude Insight quoting so indented lines inside Insight blocks stay code', () => {
+    const indented = [OPEN_INSIGHT, '    ![x](option-a.png)', CLOSE_INSIGHT].join('\n')
+    const indentedResult = collectBotItemInlineImageMatches(indented, [COMMITTED_A])
+    expect(indentedResult.referencedImages).toEqual([])
+    expect(indentedResult.unreferencedImages).toEqual([COMMITTED_A])
+
+    const unindented = [OPEN_INSIGHT, '![x](option-a.png)', CLOSE_INSIGHT].join('\n')
+    const unindentedResult = collectBotItemInlineImageMatches(unindented, [COMMITTED_A])
+    expect(unindentedResult.referencedImages).toEqual([COMMITTED_A])
+    expect(unindentedResult.unreferencedImages).toEqual([])
+  })
+
+  it('ignores images inside GFM surplus table cells that are discarded during rendering', () => {
+    const oneColSurplus = ['| H |', '|---|', '| value | ![x](option-a.png) |'].join('\n')
+    expect(
+      collectBotItemInlineImageMatches(oneColSurplus, [COMMITTED_A]).unreferencedImages
+    ).toEqual([COMMITTED_A])
+
+    const twoColSurplus = ['| a | b |', '| --- | --- |', '| x | y | ![x](option-a.png) |'].join(
+      '\n'
+    )
+    expect(
+      collectBotItemInlineImageMatches(twoColSurplus, [COMMITTED_A]).unreferencedImages
+    ).toEqual([COMMITTED_A])
+
+    const mixedRow = [
+      '| a | b |',
+      '| --- | --- |',
+      '| x | ![in](option-a.png) | ![drop](extra.png) |'
+    ].join('\n')
+    const mixedResult = collectBotItemInlineImageMatches(mixedRow, [COMMITTED_A, COMMITTED_EXTRA])
+    expect(mixedResult.referencedImages).toEqual([COMMITTED_A])
+    expect(mixedResult.unreferencedImages).toEqual([COMMITTED_EXTRA])
+  })
+
+  it('discovers images inside referenced GFM footnotes in reference order and skips unrendered footnotes', () => {
+    const referenced = ['See note.[^x]', '', '[^x]: ![x](option-a.png)'].join('\n')
+    const referencedResult = collectBotItemInlineImageMatches(referenced, [COMMITTED_A])
+    expect(referencedResult.referencedImages).toEqual([COMMITTED_A])
+    expect(referencedResult.unreferencedImages).toEqual([])
+
+    const unreferenced = '[^x]: ![x](option-a.png)'
+    const unreferencedResult = collectBotItemInlineImageMatches(unreferenced, [COMMITTED_A])
+    expect(unreferencedResult.referencedImages).toEqual([])
+    expect(unreferencedResult.unreferencedImages).toEqual([COMMITTED_A])
+
+    const onlyInSurplusCell = [
+      '| H |',
+      '|---|',
+      '| v | [^x] |',
+      '',
+      '[^x]: ![x](option-a.png)'
+    ].join('\n')
+    const surplusFootnoteResult = collectBotItemInlineImageMatches(onlyInSurplusCell, [COMMITTED_A])
+    expect(surplusFootnoteResult.referencedImages).toEqual([])
+    expect(surplusFootnoteResult.unreferencedImages).toEqual([COMMITTED_A])
+
+    const ordered = [
+      'First [^b] then [^a]',
+      '',
+      '[^a]: ![a](option-a.png)',
+      '[^b]: ![b](extra.png)'
+    ].join('\n')
+    const orderedResult = collectBotItemInlineImageMatches(ordered, [COMMITTED_A, COMMITTED_EXTRA])
+    expect(orderedResult.referencedImages).toEqual([COMMITTED_EXTRA, COMMITTED_A])
+  })
+
+  it('collects valid desktop carousel fence slides and leaves invalid carousel fences as code', () => {
+    const validCarousel = [
+      '```carousel',
+      '![First](extra.png)',
+      '<!-- slide -->',
+      '![Second](option-a.png)',
+      '<!-- slide -->',
+      '![Remote](https://example.com/slide.png)',
+      '```'
+    ].join('\n')
+    const validResult = collectBotItemInlineImageMatches(validCarousel, [
+      COMMITTED_A,
+      COMMITTED_EXTRA
+    ])
+    expect(validResult.referencedImages).toEqual([COMMITTED_EXTRA, COMMITTED_A])
+    expect(validResult.unreferencedImages).toEqual([])
+    expect(validResult.hasRemoteImages).toBe(true)
+
+    const invalidCarousel = ['```carousel', 'not an image', '![A](option-a.png)', '```'].join('\n')
+    const invalidResult = collectBotItemInlineImageMatches(invalidCarousel, [COMMITTED_A])
+    expect(invalidResult.referencedImages).toEqual([])
+    expect(invalidResult.unreferencedImages).toEqual([COMMITTED_A])
+  })
+
+  it('does not falsely match escaped backslashes or fail on malformed percent sequences', () => {
+    const escapedBackslash = collectBotItemInlineImageMatches('![x](a\\\\#b.png)', [HASH_FILE])
+    expect(escapedBackslash.referencedImages).toEqual([])
+    expect(escapedBackslash.unreferencedImages).toEqual([HASH_FILE])
+
+    const escapedHash = collectBotItemInlineImageMatches('![x](a\\#b.png)', [HASH_FILE])
+    expect(escapedHash.referencedImages).toEqual([HASH_FILE])
+    expect(escapedHash.unreferencedImages).toEqual([])
+
+    const mixedPercent = collectBotItemInlineImageMatches('![x](<a b%ZZ.png>)', [BAD_PERCENT_FILE])
+    expect(mixedPercent.referencedImages).toEqual([BAD_PERCENT_FILE])
+    expect(mixedPercent.unreferencedImages).toEqual([])
+  })
+
+  it('tracks rendered raw HTML img elements while ignoring HTML comments, links, and file URIs', () => {
+    const rawImg = collectBotItemInlineImageMatches('<img src="option-a.png" alt="Shot">', [
+      COMMITTED_A
+    ])
+    expect(rawImg.referencedImages).toEqual([COMMITTED_A])
+
+    const commented = collectBotItemInlineImageMatches(
+      '<!-- <img src="option-a.png"> -->\n<!-- ![x](extra.png) -->',
+      [COMMITTED_A, COMMITTED_EXTRA]
+    )
+    expect(commented.referencedImages).toEqual([])
+    expect(commented.unreferencedImages).toEqual([COMMITTED_A, COMMITTED_EXTRA])
+
+    const linkAndFileUri = collectBotItemInlineImageMatches(
+      '[Inspect](option-a.png)\n\n![Blocked](file:///etc/passwd.png)',
+      [COMMITTED_A]
+    )
+    expect(linkAndFileUri.referencedImages).toEqual([])
+    expect(linkAndFileUri.unreferencedImages).toEqual([COMMITTED_A])
   })
 })

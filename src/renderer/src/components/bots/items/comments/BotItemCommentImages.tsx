@@ -1,7 +1,7 @@
 // A comment's images, fitted to the card: one at its own size, two side by side, more in rows of three,
 // read from the bot's host. One or two carry user-supplied filenames outside chat.
 // Past six, show five and a "+N" tile. The viewer checks folded images on demand.
-import { useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
 import { Image as ImageIcon } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -9,8 +9,14 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import type { BotItemCommentImage } from '../../../../../../shared/bots/items/bot-items'
 import { matchBotItemCommentImage } from '#shared/bots/bot-item-inline-images'
 import { isNativeChatPastedImagePath } from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
-import { isNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
+import {
+  isNativeChatFileHref,
+  routeNativeChatHref
+} from '#shared/native-chat/file-access/native-chat-href-routing'
 import { classifyRemoteChatImageUrl } from '#shared/native-chat/media/remote-chat-image-url'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { useNativeChatLinkClick } from '@/components/native-chat/links/actions/native-chat-link-click-context'
+import { nativeChatLinkActions } from '@/components/native-chat/links/actions/native-chat-link-target-actions'
 import {
   NativeChatImageTile,
   NativeChatImageViewer
@@ -25,7 +31,11 @@ import {
   transcriptImageTiles,
   type ImageRef
 } from '../../../native-chat/media/images/transcript-image-source'
-import { NativeChatMarkdownImageOwnerContext } from '../../../native-chat/media/images/native-chat-markdown-image-owner'
+import { NativeChatMarkdownImageLinkContext } from '@/components/native-chat/media/images/native-chat-markdown-image-link-context'
+import {
+  NativeChatMarkdownImageOwnerContext,
+  nativeChatTranscriptFileLinkContext
+} from '@/components/native-chat/media/images/native-chat-markdown-image-owner'
 
 const SHOWN = 5
 
@@ -66,6 +76,74 @@ export type BotItemCommentImageGallery = {
   viewerElement: React.JSX.Element
 }
 
+function useLinkedMarkdownImageHrefAction(): {
+  linkedHref: string | undefined
+  openLinkedHref: ((event: MouseEvent<HTMLElement>) => void) | undefined
+} {
+  const linkedHref = useContext(NativeChatMarkdownImageLinkContext)?.trim() || undefined
+  const onLinkClick = useNativeChatLinkClick()
+  const fileLinkContext = nativeChatTranscriptFileLinkContext(
+    useContext(NativeChatMarkdownImageOwnerContext)
+  )
+  const linkedRoute = linkedHref ? routeNativeChatHref(linkedHref) : null
+  const isWebLink = linkedRoute?.kind === 'web' && /^https?:/i.test(linkedRoute.url)
+  const openLinkedHref = useCallback(
+    (event: MouseEvent<HTMLElement>) => {
+      if (!linkedHref) {
+        return
+      }
+      event.stopPropagation()
+      const route = routeNativeChatHref(linkedHref)
+      if (route.kind === 'web' && /^https?:/i.test(route.url)) {
+        event.preventDefault()
+        const actions = nativeChatLinkActions(linkedHref, fileLinkContext)
+        if (actions) {
+          void actions.primary.run()
+        } else {
+          openAppHttpLink(route.url, { event })
+        }
+      } else {
+        onLinkClick?.(event, linkedHref)
+      }
+    },
+    [fileLinkContext, linkedHref, onLinkClick]
+  )
+  return {
+    linkedHref,
+    openLinkedHref: linkedHref && (isWebLink || onLinkClick) ? openLinkedHref : undefined
+  }
+}
+
+function BotItemInlineImageFrame({ children }: { children: ReactNode }): React.JSX.Element {
+  const { openLinkedHref } = useLinkedMarkdownImageHrefAction()
+  return (
+    <span
+      data-bot-item-inline-image=""
+      className="my-1.5 inline-block max-w-full align-top"
+      onClickCapture={
+        openLinkedHref
+          ? (event) => {
+              if (event.metaKey || event.ctrlKey) {
+                openLinkedHref(event)
+              }
+            }
+          : undefined
+      }
+      onAuxClick={
+        openLinkedHref
+          ? (event) => {
+              if (event.button === 1) {
+                openLinkedHref(event)
+              }
+            }
+          : undefined
+      }
+    >
+      {children}
+    </span>
+  )
+}
+
 function BotItemInlineImageChip({
   label,
   attribute
@@ -73,11 +151,33 @@ function BotItemInlineImageChip({
   label: string
   attribute: 'data-bot-item-inline-image-collapsed' | 'data-bot-item-inline-image-fallback'
 }): React.JSX.Element {
+  const { linkedHref, openLinkedHref } = useLinkedMarkdownImageHrefAction()
+  const baseClass =
+    'inline-flex max-w-full items-center gap-1 rounded border border-border bg-muted/50 px-1.5 py-px align-baseline text-xs text-muted-foreground'
+  if (openLinkedHref) {
+    return (
+      <button
+        type="button"
+        {...{ [attribute]: '' }}
+        title={linkedHref}
+        onClick={openLinkedHref}
+        onAuxClick={(event) => {
+          if (event.button === 1) {
+            openLinkedHref(event)
+          }
+        }}
+        className={cn(
+          baseClass,
+          'cursor-pointer transition-colors hover:border-ring hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+        )}
+      >
+        <ImageIcon aria-hidden className="size-3 shrink-0" />
+        <span className="truncate">{label}</span>
+      </button>
+    )
+  }
   return (
-    <span
-      {...{ [attribute]: '' }}
-      className="inline-flex max-w-full items-center gap-1 rounded border border-border bg-muted/50 px-1.5 py-px align-baseline text-xs text-muted-foreground"
-    >
+    <span {...{ [attribute]: '' }} className={baseClass}>
       <ImageIcon aria-hidden className="size-3 shrink-0" />
       <span className="truncate">{label}</span>
     </span>
@@ -203,7 +303,7 @@ export function renderBotItemCommentMarkdownImage({
     if (entry) {
       const tileBlock = trimmedAlt ? { ...entry.block, alt: trimmedAlt } : entry.block
       return (
-        <span data-bot-item-inline-image="" className="my-1.5 inline-block max-w-full align-top">
+        <BotItemInlineImageFrame>
           <NativeChatImageTile
             inline
             block={tileBlock}
@@ -214,7 +314,7 @@ export function renderBotItemCommentMarkdownImage({
             className="min-h-20 min-w-20 max-w-full"
             imageClassName="block h-auto max-h-[280px] w-auto max-w-full object-contain"
           />
-        </span>
+        </BotItemInlineImageFrame>
       )
     }
   }

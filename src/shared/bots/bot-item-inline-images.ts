@@ -1,7 +1,10 @@
 // Collects the inline-image placement of a Bot Item comment: the shared Markdown scanner feeds the
 // strict attachment matcher, and the result drives the bottom-strip and gallery ordering.
 import { classifyRemoteChatImageUrl } from '../native-chat/media/remote-chat-image-url'
-import { forEachMarkdownImageDestination } from './bot-item-inline-image-scan'
+import {
+  forEachMarkdownImageDestination,
+  mayContainMarkdownImage
+} from './bot-item-inline-image-scan'
 import {
   isBotItemInlineEligibleImage,
   matchBotItemCommentImage
@@ -44,7 +47,7 @@ export function collectBotItemInlineImageMatches(
   images: readonly BotItemCommentImage[],
   stagedPaths?: ReadonlySet<string>
 ): BotItemInlineImageMatchResult {
-  if (!markdown || !markdown.includes('![')) {
+  if (!mayContainMarkdownImage(markdown)) {
     return emptyMatchResult(images)
   }
   const eligible = images.filter((image) => isBotItemInlineEligibleImage(image, stagedPaths))

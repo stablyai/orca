@@ -6,9 +6,15 @@ import {
 } from '../../session/native-chat/visual/mobile-native-chat-image-preview'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
+export type BotItemCommentImageRetryRequest = {
+  path: string
+  token: number
+}
+
 type HostImageState = {
   client: RpcClient | null
   worktreeId: string
+  retryToken: number
   uris: Record<string, string | null>
 }
 
@@ -71,22 +77,45 @@ export function useBotItemCommentHostImages(
   source: MobileNativeChatImageSource | null,
   retainedPaths: readonly string[],
   viewerRetryPaths: readonly string[],
-  viewing: number | null
+  viewing: number | null,
+  retry?: BotItemCommentImageRetryRequest | null
 ): Record<string, string | null> {
   const client = source?.client ?? null
   const worktreeId = source?.worktreeId ?? ''
-  const [state, setState] = useState<HostImageState>({ client, worktreeId, uris: {} })
+  const [state, setState] = useState<HostImageState>({
+    client,
+    worktreeId,
+    retryToken: retry?.token ?? 0,
+    uris: {}
+  })
   const retainedSet = new Set(retainedPaths)
   const retainedKey = Array.from(retainedSet).join('\0')
   const viewerRetryKey = viewerRetryPaths.join('\0')
+  const retryPath = retry?.path ?? ''
+  const retryToken = retry?.token ?? 0
 
   const sourceChanged = state.client !== client || state.worktreeId !== worktreeId
+  let currentUris: Record<string, string | null>
   if (sourceChanged) {
-    setState({ client, worktreeId, uris: {} })
+    currentUris = {}
+    setState({ client, worktreeId, retryToken, uris: currentUris })
   } else {
     const pruned = pruneUris(state.uris, retainedSet)
-    if (pruned !== state.uris) {
-      setState({ client, worktreeId, uris: pruned })
+    const retryPending = retry !== null && retry !== undefined && retry.token !== state.retryToken
+    if (retryPending) {
+      if (Object.hasOwn(pruned, retry.path)) {
+        const next = { ...pruned }
+        delete next[retry.path]
+        currentUris = next
+      } else {
+        currentUris = pruned
+      }
+      setState({ client, worktreeId, retryToken: retry.token, uris: currentUris })
+    } else {
+      currentUris = pruned
+      if (pruned !== state.uris) {
+        setState({ client, worktreeId, retryToken: state.retryToken, uris: pruned })
+      }
     }
   }
 
@@ -98,6 +127,7 @@ export function useBotItemCommentHostImages(
     worktreeId
   })
   const lastViewing = useRef<number | null>(viewing)
+  const lastRetryToken = useRef<number>(retryToken)
 
   useEffect(() => {
     const activeInFlight = inFlight.current
@@ -128,6 +158,7 @@ export function useBotItemCommentHostImages(
       activeLoaded.clear()
       activeFailed.clear()
       lastSource.current = { client, worktreeId }
+      lastRetryToken.current = retryToken
     } else {
       for (const [path, controller] of activeInFlight) {
         if (!activeSet.has(path)) {
@@ -154,6 +185,11 @@ export function useBotItemCommentHostImages(
           activeFailed.delete(path)
         }
       }
+    }
+
+    if (retryPath && retryToken !== lastRetryToken.current) {
+      lastRetryToken.current = retryToken
+      activeFailed.delete(retryPath)
     }
 
     if (!client) {
@@ -189,7 +225,7 @@ export function useBotItemCommentHostImages(
           }
         })
     }
-  }, [client, worktreeId, retainedKey, viewing, viewerRetryKey])
+  }, [client, worktreeId, retainedKey, viewing, viewerRetryKey, retryPath, retryToken])
 
-  return sourceChanged ? {} : pruneUris(state.uris, retainedSet)
+  return currentUris
 }

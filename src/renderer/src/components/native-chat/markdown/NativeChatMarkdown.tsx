@@ -392,11 +392,21 @@ export function NativeChatMarkdown({
     () => ({ rowKey, growing: contentGrowing }),
     [rowKey, contentGrowing]
   )
+  const carouselImageRenderer = useMemo<CommentMarkdownCarouselImageRenderer | false>(
+    () =>
+      !renderImages || !chatSyntax
+        ? false
+        : renderImage
+          ? (image) => {
+              const custom = renderImage({ src: image.src, alt: image.alt })
+              return custom !== undefined ? custom : renderNativeChatCarouselImage(image)
+            }
+          : renderNativeChatCarouselImage,
+    [chatSyntax, renderImage, renderImages]
+  )
   return (
     <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>
-      <CommentMarkdownCarouselImageContext.Provider
-        value={renderImages && chatSyntax ? renderNativeChatCarouselImage : false}
-      >
+      <CommentMarkdownCarouselImageContext.Provider value={carouselImageRenderer}>
         <CommentMarkdown
           {...props}
           variant={variant}

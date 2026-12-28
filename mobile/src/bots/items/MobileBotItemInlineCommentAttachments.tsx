@@ -34,7 +34,8 @@ import {
 } from './MobileBotItemCommentAttachments'
 import {
   useBotItemCommentHostImages,
-  useWebCommentImageGridVisible
+  useWebCommentImageGridVisible,
+  type BotItemCommentImageRetryRequest
 } from './use-bot-item-comment-images'
 import {
   mobileInlineImageGalleryImages,
@@ -47,11 +48,13 @@ const INLINE_TABLE_MAX_HEIGHT = 140
 function InlineCommentImage({
   image,
   uri,
-  onOpen
+  onOpen,
+  onRetry
 }: {
   image: MobileCommentImage
   uri: string | null | undefined
   onOpen: () => void
+  onRetry: () => void
 }) {
   const styles = useThemedStyles(mobileBotItemCommentAttachmentStyles)
   const inlineStyles = useThemedStyles(inlineStylesSheet)
@@ -68,20 +71,34 @@ function InlineCommentImage({
           : { width: aspect * maxHeight, height: maxHeight }
         : { width: Math.min(containerWidth, 160), height: Math.min(120, maxHeight) }
       : { width: inTable ? 128 : 160, height: Math.min(120, maxHeight) }
+  const retryLabel = t('bots.items.activity.retry', 'Retry')
 
   return (
     <View
       style={inlineStyles.inlineFrame}
       onLayout={(event: LayoutChangeEvent) => setContainerWidth(event.nativeEvent.layout.width)}
     >
-      {!uri ? (
-        <View style={[styles.tile, size, styles.placeholder]} accessibilityLabel={image.label}>
-          {uri === null ? (
-            <Text style={styles.caption} numberOfLines={1}>
-              {image.label}
-            </Text>
-          ) : null}
-        </View>
+      {uri === null ? (
+        <Pressable
+          onPress={onRetry}
+          style={({ pressed }) => [
+            styles.tile,
+            size,
+            styles.placeholder,
+            pressed && { opacity: feedback.pressedOpacity }
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={`${retryLabel}: ${image.label}`}
+        >
+          <Text style={styles.caption} numberOfLines={1}>
+            {image.label}
+          </Text>
+          <Text style={inlineStyles.retryLabel} numberOfLines={1}>
+            {retryLabel}
+          </Text>
+        </Pressable>
+      ) : !uri ? (
+        <View style={[styles.tile, size, styles.placeholder]} accessibilityLabel={image.label} />
       ) : (
         <Pressable
           onPress={onOpen}
@@ -163,6 +180,10 @@ export function MobileBotItemInlineCommentAttachments({
   const [bottomWidth, setBottomWidth] = useState(0)
   const [all, setAll] = useState(false)
   const [viewing, setViewing] = useState<number | null>(null)
+  const [retry, setRetry] = useState<BotItemCommentImageRetryRequest | null>(null)
+  const retryPath = useCallback((path: string) => {
+    setRetry((current) => ({ path, token: (current?.token ?? 0) + 1 }))
+  }, [])
   const activeViewing = viewing !== null && viewing < galleryImages.length ? viewing : null
   if (viewing !== activeViewing) {
     setViewing(activeViewing)
@@ -182,7 +203,13 @@ export function MobileBotItemInlineCommentAttachments({
     ...(visible && bottomWidth > 0 ? bottomShown.map((image) => image.path) : []),
     ...viewerPaths
   ].filter(Boolean)
-  const uris = useBotItemCommentHostImages(imageSource, retainedPaths, viewerPaths, activeViewing)
+  const uris = useBotItemCommentHostImages(
+    imageSource,
+    retainedPaths,
+    viewerPaths,
+    activeViewing,
+    retry
+  )
   const renderImage = useCallback<MarkdownImageRender>(
     (href, alt, width) => {
       const rawHref = href.trim()
@@ -210,6 +237,7 @@ export function MobileBotItemInlineCommentAttachments({
               image={trimmedAlt ? { ...image, label: trimmedAlt } : image}
               uri={uris[matched.path]}
               onOpen={() => setViewing(index)}
+              onRetry={() => retryPath(matched.path)}
             />
           )
         }
@@ -222,7 +250,7 @@ export function MobileBotItemInlineCommentAttachments({
         </Text>
       ) : null
     },
-    [galleryImages, images, indexByPath, inlineStyles.inlineFallback, uris]
+    [galleryImages, images, indexByPath, inlineStyles.inlineFallback, retryPath, uris]
   )
   return (
     <View ref={Platform.OS === 'web' ? setContainerNode : undefined}>
@@ -257,6 +285,12 @@ export function MobileBotItemInlineCommentAttachments({
 
 const inlineStylesSheet = themedStyleSheet((colors) => ({
   inlineFrame: { width: '100%', marginVertical: spacing.xs },
+  retryLabel: {
+    ...type.footnote,
+    marginTop: spacing.xs,
+    fontWeight: '500',
+    color: colors.accentBlue
+  },
   inlineFallback: {
     ...type.footnote,
     alignSelf: 'flex-start',

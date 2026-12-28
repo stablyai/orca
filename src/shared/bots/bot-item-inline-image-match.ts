@@ -5,11 +5,7 @@ import { isCommittedAgentSessionAttachmentPath } from '../agent-session/agent-se
 import type { BotItemCommentImage } from './items/bot-items'
 
 const SCHEME_PREFIX = /^[A-Za-z][A-Za-z0-9+.-]*:/
-const ASCII_PUNCTUATION_ESCAPE = /\\([!"#$%&'()*+,-./:;<=>?@[\\\]^_`{|}~])/g
-
-function unescapeMarkdownDestination(value: string): string {
-  return value.replace(ASCII_PUNCTUATION_ESCAPE, '$1')
-}
+const PERCENT_RUN = /(?:%[0-9A-Fa-f]{2})+/g
 
 function pathBasename(filePath: string): string {
   const parts = filePath.split(/[\\/]/)
@@ -22,6 +18,50 @@ function safeDecodeURIComponent(value: string): string | null {
   } catch {
     return null
   }
+}
+
+function safeEncodeURIComponent(value: string): string | null {
+  try {
+    return encodeURIComponent(value)
+  } catch {
+    return null
+  }
+}
+
+/** Decodes valid UTF-8 percent sequences inside a run while preserving malformed byte sequences. */
+function decodePercentRun(run: string): string {
+  const whole = safeDecodeURIComponent(run)
+  if (whole !== null) {
+    return whole
+  }
+  let out = ''
+  for (let index = 0; index < run.length;) {
+    let decoded: string | null = null
+    for (let bytes = 1; bytes <= 4 && index + bytes * 3 <= run.length; bytes += 1) {
+      const part = safeDecodeURIComponent(run.slice(index, index + bytes * 3))
+      if (part !== null) {
+        decoded = part
+        index += bytes * 3
+        break
+      }
+    }
+    if (decoded !== null) {
+      out += decoded
+    } else {
+      out += run.slice(index, index + 3)
+      index += 3
+    }
+  }
+  return out
+}
+
+/** Decodes valid percent escapes while keeping malformed escapes (such as `%ZZ`) literal. */
+function decodeAttachmentPercentEscapes(value: string): string {
+  const full = safeDecodeURIComponent(value)
+  if (full !== null) {
+    return full
+  }
+  return value.replace(PERCENT_RUN, decodePercentRun)
 }
 
 /** True for a flat attachment filename: no directories, traversal or NUL bytes. */
@@ -65,20 +105,18 @@ function attachmentFilenameCandidates(rawSrc: string): string[] {
     }
   }
   for (const variant of variants) {
-    const unescaped = unescapeMarkdownDestination(variant)
-    // Character references are already decoded by the Markdown parser/renderer boundary; decoding
-    // again would turn `a&amp;amp;b.png` into `a&b.png` and satisfy a sibling attachment wrongly.
-    const decoded = safeDecodeURIComponent(unescaped) ?? unescaped
-    if (isFlatFilename(decoded)) {
-      push(decoded)
-      push(variant)
-      const encoded = encodeURIComponent(decoded)
-      if (encoded !== decoded) {
-        push(encoded)
-      }
-    } else {
-      // Preserve the legacy raw candidate for percent-encoded separators, but never synthesize one.
-      push(variant)
+    // Escapes and character references are already decoded once at the Markdown parser/renderer
+    // boundary; decoding again would turn `a\\#b.png` into `a#b.png` or `a&amp;amp;b.png` into
+    // `a&b.png` and falsely match a sibling attachment.
+    const decoded = decodeAttachmentPercentEscapes(variant)
+    if (!isFlatFilename(decoded)) {
+      continue
+    }
+    push(decoded)
+    push(variant)
+    const encoded = safeEncodeURIComponent(decoded)
+    if (encoded !== null && encoded !== decoded) {
+      push(encoded)
     }
   }
   return candidates

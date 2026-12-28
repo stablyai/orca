@@ -5,7 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { textCollapses } from '../../../../../../shared/list-overflow'
-import type { NativeChatMarkdownImageRenderer } from '../../../native-chat/markdown/NativeChatMarkdown'
+import type { NativeChatMarkdownImageRenderer } from '@/components/native-chat/markdown/NativeChatMarkdown'
 import { BotItemMarkdown } from '../BotItemMarkdown'
 
 const CLAMP_LINES = 3

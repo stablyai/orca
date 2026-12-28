@@ -4,7 +4,7 @@ import { cn } from '@/lib/class-names'
 import {
   NativeChatMarkdown,
   type NativeChatMarkdownImageRenderer
-} from '../../native-chat/markdown/NativeChatMarkdown'
+} from '@/components/native-chat/markdown/NativeChatMarkdown'
 import { NativeChatDeferredCodeBlock } from '../../native-chat/markdown/code/NativeChatCodeBlock'
 
 // Chat spacing, tightened for item cards: no outer block margins, smaller gaps around code and headings.

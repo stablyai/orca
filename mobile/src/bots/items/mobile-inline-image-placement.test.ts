@@ -9,6 +9,9 @@ const A_PATH = '/host/agent-session-attachments/11111111-2222-3333-4444-55555555
 const B_PATH = '/host/agent-session-attachments/11111111-2222-3333-4444-555555555552/option b.png'
 const QUOTE_PATH = '/host/agent-session-attachments/11111111-2222-3333-4444-555555555553/quote.png'
 const LIST_PATH = '/host/agent-session-attachments/11111111-2222-3333-4444-555555555554/list.png'
+const HASH_PATH = '/host/agent-session-attachments/11111111-2222-3333-4444-555555555555/a#b.png'
+const BAD_PERCENT_PATH =
+  '/host/agent-session-attachments/11111111-2222-3333-4444-555555555556/a b%ZZ.png'
 
 const OPEN_INSIGHT = '`★ Insight ─────────────────────────────────────`'
 const CLOSE_INSIGHT = '`─────────────────────────────────────────────────`'
@@ -75,6 +78,69 @@ describe('mobileRenderedInlineImagePaths', () => {
     const literal = mobileRenderedInlineImagePaths('![x](<option b.png>)', images)
     expect(encoded).toEqual(new Set([B_PATH]))
     expect(literal).toEqual(new Set([B_PATH]))
+  })
+
+  it('includes slides from closed carousel fences and ignores unclosed or invalid carousel fences', () => {
+    const closed = [
+      '```carousel',
+      '![B](option%20b.png)',
+      '<!-- slide -->',
+      '![A](option-a.png)',
+      '```'
+    ].join('\n')
+    expect([...mobileRenderedInlineImagePaths(closed, images)]).toEqual([B_PATH, A_PATH])
+
+    const quoted = ['> ```carousel', '> ![Quote](quote.png)', '> ```'].join('\n')
+    expect(mobileRenderedInlineImagePaths(quoted, images)).toEqual(new Set([QUOTE_PATH]))
+
+    const unclosed = ['```carousel', '![A](option-a.png)'].join('\n')
+    expect(mobileRenderedInlineImagePaths(unclosed, images)).toEqual(new Set())
+
+    const invalid = ['```carousel', 'plain text', '![A](option-a.png)', '```'].join('\n')
+    expect(mobileRenderedInlineImagePaths(invalid, images)).toEqual(new Set())
+  })
+
+  it('deduplicates carousel attachments beyond the 6-image fold threshold in gallery order', () => {
+    const sevenImages: BotItemCommentImage[] = Array.from({ length: 7 }, (_, index) => ({
+      path: `/host/agent-session-attachments/22222222-3333-4444-5555-66666666660${index}/shot-${index}.png`,
+      name: `shot-${index}.png`,
+      bytes: 100 + index
+    }))
+    const carousel = ['```carousel', '![Seventh](shot-6.png)', '```'].join('\n')
+    const rendered = mobileRenderedInlineImagePaths(carousel, sevenImages)
+    expect(rendered).toEqual(new Set([sevenImages[6]!.path]))
+    const ordered = mobileInlineImageGalleryImages(sevenImages, rendered)
+    expect(ordered[0]).toBe(sevenImages[6])
+    expect(sevenImages.filter((image) => !rendered.has(image.path))).toHaveLength(6)
+  })
+
+  it('handles lone surrogates, surplus table cells, footnotes, escaped backslashes, and malformed percent escapes', () => {
+    const extraImages: BotItemCommentImage[] = [
+      ...images,
+      { path: HASH_PATH, name: 'a#b.png', bytes: 500 },
+      { path: BAD_PERCENT_PATH, name: 'a b%ZZ.png', bytes: 600 }
+    ]
+    expect(() => mobileRenderedInlineImagePaths('![x](a\uD800.png)', extraImages)).not.toThrow()
+    expect(mobileRenderedInlineImagePaths('![x](a\uD800.png)', extraImages)).toEqual(new Set())
+
+    const surplusCell = ['| H |', '|---|', '| value | ![x](option-a.png) |'].join('\n')
+    expect(mobileRenderedInlineImagePaths(surplusCell, extraImages)).toEqual(new Set())
+
+    const referencedFootnote = ['See [^x]', '', '[^x]: ![x](option-a.png)'].join('\n')
+    expect(mobileRenderedInlineImagePaths(referencedFootnote, extraImages)).toEqual(
+      new Set([A_PATH])
+    )
+    expect(mobileRenderedInlineImagePaths('[^x]: ![x](option-a.png)', extraImages)).toEqual(
+      new Set()
+    )
+
+    expect(mobileRenderedInlineImagePaths('![x](a\\\\#b.png)', extraImages)).toEqual(new Set())
+    expect(mobileRenderedInlineImagePaths('![x](a\\#b.png)', extraImages)).toEqual(
+      new Set([HASH_PATH])
+    )
+    expect(mobileRenderedInlineImagePaths('![x](<a b%ZZ.png>)', extraImages)).toEqual(
+      new Set([BAD_PERCENT_PATH])
+    )
   })
 })
 
