@@ -12,7 +12,12 @@ import {
   type ClaudeTurnEnd
 } from './claude-turn-lifecycle-item'
 import type { ClaudeCommandTurn } from './claude-command-turn'
-import { createClaudeTurnOpener, type ClaudeTurnSource } from './claude-turn-opening'
+import {
+  createClaudeTurnOpener,
+  mergeClaudeOriginCalls,
+  type ClaudeTurnOrigin,
+  type ClaudeTurnSource
+} from './claude-turn-opening'
 import {
   claudeQuotaTurnEndResolution,
   refineClaudeQuotaTurnEnd
@@ -88,6 +93,10 @@ export class ClaudeOpenTurn {
         this.open(turn, observedAt)
       }
     })
+  }
+
+  get usageLimitAttempt(): object | undefined {
+    return this.current ?? undefined
   }
 
   get id(): string | null {
@@ -213,8 +222,7 @@ export class ClaudeOpenTurn {
     if (this.current?.command && this.current.turnId === turnId) {
       this.usageLimitEvidence = null
       this.inputChoiceWorkObserved = false
-      this.current = null
-      this.cycleTurn = null
+      this.current = this.cycleTurn = null
     }
   }
 
@@ -223,10 +231,23 @@ export class ClaudeOpenTurn {
     frame: Record<string, unknown>,
     source: ClaudeTurnSource | null,
     observedAt: number,
-    origin?: string
+    origin?: ClaudeTurnOrigin
   ): void {
     this.opener.noteOrigin(origin)
     this.opener.ensureOpen(frame, source, observedAt)
+  }
+
+  /** Other work reported while a notice's turn is open, so the reply may answer it too. */
+  addOriginCalls(callIds: readonly string[]): void {
+    const turn = this.current
+    if (!turn?.originTurnItemId) {
+      return
+    }
+    const merged = mergeClaudeOriginCalls(turn.originCallIds, callIds)
+    if (merged.length !== turn.originCallIds?.length) {
+      turn.originCallIds = merged
+      this.publish(turn)
+    }
   }
 
   /** Settle activity and context facts in the same turn revision. */
@@ -252,9 +273,8 @@ export class ClaudeOpenTurn {
       stopped: stopped !== undefined && quotaEnd(stopped.end)
     }
     this.suppressReopenOnFailure(readings.ran || readings.stopped)
-    this.cycleWorkObserved = false
+    this.cycleWorkObserved = this.inputChoiceWorkObserved = false
     this.cycleTurn = null
-    this.inputChoiceWorkObserved = false
     this.usageLimitEvidence = null
     // End suppressed work even when no turn is open, at the real settle time.
     this.deps.endOpenWork(this.current?.sessionId ?? null, settled.completedAt, true)
@@ -269,8 +289,7 @@ export class ClaudeOpenTurn {
           quotaEnd: readings.stopped
         }
       )
-      this.current = null
-      this.cycleTurn = null
+      this.current = this.cycleTurn = null
     }
     this.deps.sink.setActivity?.(null)
   }

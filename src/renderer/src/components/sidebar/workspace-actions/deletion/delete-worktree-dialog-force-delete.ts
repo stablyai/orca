@@ -5,6 +5,7 @@ import {
   toWorktreeRemovalTarget,
   type WorktreeRemovalTarget
 } from '../../../../../../shared/worktree/removal/removal'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { RemoveWorktreeOptions } from '@/store/slices/worktrees/teardown/worktree-removal-options'
 import type { RendererRemoveWorktreeResult } from '@/store/slices/worktrees/teardown/renderer-remove-worktree-result'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
@@ -65,7 +66,7 @@ export function runDialogForceDelete(args: {
           'Failed to delete workspace'
         ),
         {
-          description: err instanceof Error ? err.message : String(err)
+          description: errorMessage(err)
         }
       )
     })

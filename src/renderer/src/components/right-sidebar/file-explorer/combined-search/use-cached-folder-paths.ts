@@ -5,8 +5,8 @@ import {
   buildIgnoredSet,
   isPathIgnored
 } from '../../../../../../shared/git/status/git-path-decoration'
-import { useFileListOperationOwner } from '../navigation/file-explorer-operation-owner'
-import type { DirCache } from '../tree/file-explorer-types'
+import { useFileListOperationOwner } from '@/lib/files/explorer/file-explorer-operation-owner'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import { getWorktreeGitOwnerTarget } from '../../source-control/sync/worktree-git-owner-target'
 import { collectListedFolders } from './listed-folder-paths'
 

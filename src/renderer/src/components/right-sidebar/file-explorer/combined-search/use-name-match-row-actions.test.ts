@@ -23,7 +23,6 @@ function renderActions() {
       connectionId: null,
       runtimeDownloadContext: null,
       deleteShortcutLabel: '',
-      canOpenInOrcaBrowser: () => false,
       openNode: noop,
       pinNode: noop,
       startNewInTree: noop,

@@ -47,7 +47,7 @@ export function MobileEmulatorAgentSetupGuideSteps({
         }}
         onRecheck={() => {
           recordFeatureInteraction('mobile-emulator-agent-setup')
-          void setup.recheckSetup()
+          return setup.recheckSetup()
         }}
       />
     </div>

@@ -21,7 +21,7 @@ import {
   warnHermesProfileOnce
 } from './hermes-arguments-profile'
 import { deliverHermesInstructions } from '../acp/launch/acp-instructions'
-import { hermesSessionEnvGap, publishHermesSessionToolEnv } from './hermes-session-tool-env'
+import { observeHermesChildSessions } from './hermes-child-session-observer'
 
 // UUID, CLI/gateway/compression `YYYYMMDD_HHMMSS_<hex>`, canonical `local-<64 hex>`, cron `cron_<job>_YYYYMMDD_HHMMSS`.
 const HERMES_SESSION_ID =
@@ -209,7 +209,7 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
   // own CLI deletes the listing session once the process exits.
   modelDiscovery: {
     kind: 'session',
-    listingNamesConfiguredModel: false,
+    listingNamesConfiguredModel: true,
     inPrivateFolder: true,
     listsOnDemand: true,
     discardSession: async ({ sessionId, runAgent }) => {
@@ -224,6 +224,7 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
   },
   instructions: deliverHermesInstructions,
   instructionsInWorkspace: true,
+  observeChildSessions: observeHermesChildSessions,
   compaction: true,
   compactionInstructions: true,
   transcriptImport: HERMES_TRANSCRIPT_IMPORT,
@@ -231,8 +232,11 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
   keepsEverySession: true,
   // Tools run in the profile's gateway, which outlives the chat that started it and serves the rest.
   sharedToolProcess: {
-    publishSessionEnv: publishHermesSessionToolEnv,
-    sessionEnvGap: hermesSessionEnvGap,
+    // Loaded with the first Hermes chat; the boot-time launch registry only holds the spec.
+    publishSessionEnv: async (input) =>
+      (await import('./hermes-session-tool-env')).publishHermesSessionToolEnv(input),
+    sessionEnvGap: async (input) =>
+      (await import('./hermes-session-tool-env')).hermesSessionEnvGap(input),
     deliverVisuals: true
   }
 }

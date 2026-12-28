@@ -1,6 +1,11 @@
-import { ipcMain } from 'electron'
+import { app, ipcMain, session } from 'electron'
+import { installServeSimControlOriginPolicy } from '../../emulator/serve-sim-control-origin'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { setAndroidHostClipboard } from '../../emulator/android/android-host-clipboard'
+import {
+  setSimulatorHostClipboard,
+  stopSimulatorClipboardWatches
+} from '../../emulator/simulator-host-clipboard'
 
 export const EMULATOR_IPC_CHANNELS = [
   'emulator:frameStreamStart',
@@ -12,22 +17,35 @@ export const EMULATOR_IPC_CHANNELS = [
 
 export function registerLazyEmulatorHandlers(
   resolveIosVideoStreamUrl: (deviceId: string) => string | null | undefined,
-  androidClipboardSyncEnabled: () => boolean
+  resolveIosDeviceForStreamUrl: (streamUrl: string) => string | null | undefined,
+  androidClipboardSyncEnabled: () => boolean,
+  iosClipboardSyncEnabled: () => boolean,
+  onIosClipboardSyncTurnedOff: (stop: () => void) => void
 ): void {
-  setAndroidHostClipboard({
-    enabled: androidClipboardSyncEnabled,
-    write: (text) =>
-      import('../../window/clipboard/clipboard-text-publisher')
-        .then(({ publishClipboardText }) => publishClipboardText(text, 'ordinary'))
-        .then(
-          () => true,
-          () => {
-            // The cause can name platform state, and the copied text must never reach a log.
-            console.warn('[emulator] could not write the Android clipboard to this computer')
-            return false
-          }
-        )
-  })
+  installServeSimControlOriginPolicy(
+    session.defaultSession,
+    app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
+  )
+  const writeHostClipboard = (
+    text: string,
+    shouldWrite?: () => boolean | Promise<boolean>,
+    afterWrite?: () => unknown
+  ): Promise<boolean> =>
+    import('../../window/clipboard/clipboard-text-publisher')
+      .then(({ publishClipboardText }) =>
+        publishClipboardText(text, 'ordinary', shouldWrite, afterWrite)
+      )
+      .then(
+        () => true,
+        () => {
+          // The cause can name platform state, and the copied text must never reach a log.
+          console.warn('[emulator] could not write a device copy to the clipboard of this computer')
+          return false
+        }
+      )
+  setAndroidHostClipboard({ enabled: androidClipboardSyncEnabled, write: writeHostClipboard })
+  setSimulatorHostClipboard({ enabled: iosClipboardSyncEnabled, write: writeHostClipboard })
+  onIosClipboardSyncTurnedOff(stopSimulatorClipboardWatches)
   registerLazyIpcHandleGroup(EMULATOR_IPC_CHANNELS, async (ipc) => {
     const [
       { registerEmulatorFrameStreamHandlers },
@@ -40,7 +58,7 @@ export function registerLazyEmulatorHandlers(
       import('./emulator-scrcpy-keyboard'),
       import('../../emulator/paired-emulator-video-url')
     ])
-    registerEmulatorFrameStreamHandlers(ipc)
+    registerEmulatorFrameStreamHandlers(resolveIosDeviceForStreamUrl, ipc)
     registerEmulatorVideoStreamHandlers(
       (id, streamUrl) => pairedForwardAvccUrl(streamUrl) ?? resolveIosVideoStreamUrl(id),
       ipc

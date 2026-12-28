@@ -41,7 +41,8 @@ export function useFileExplorerNameFilter({
   displayRootPath,
   showDotfiles,
   listedFolders = NO_FOLDERS,
-  remotePreviewLimit = NAME_MATCH_PREVIEW_LIMIT
+  remotePreviewLimit = NAME_MATCH_PREVIEW_LIMIT,
+  refreshNonce = 0
 }: {
   query: string
   activeWorktreeId: string | null
@@ -52,6 +53,7 @@ export function useFileExplorerNameFilter({
   listedFolders?: readonly string[]
   /** Legacy remote listings can include ignored paths that consume preview slots. */
   remotePreviewLimit?: number
+  refreshNonce?: number
 }): UseFileExplorerNameFilterResult {
   const hasNameFilterQuery = query.trim().length > 0
   const queryTooLarge = useMemo(() => isNameFilterQueryTooLarge(query), [query])
@@ -59,7 +61,8 @@ export function useFileExplorerNameFilter({
     enabled: hasNameFilterQuery && !queryTooLarge,
     worktreeId: activeWorktreeId,
     query,
-    hostFilterWhenCapped: true
+    whenCapped: 'filter-on-host',
+    refreshNonce
   })
   const [showAllQuery, setShowAllQuery] = useState<string | null>(null)
   const showAll = showAllQuery === query

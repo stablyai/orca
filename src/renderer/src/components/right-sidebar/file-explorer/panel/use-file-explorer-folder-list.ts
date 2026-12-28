@@ -18,7 +18,7 @@ import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationRoute,
   useFileListOperationOwner
-} from '../navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 import { listFileExplorerFolders, readListedFolderEntries } from './file-explorer-folder-list'
 import { describeFileExplorerReadError } from './file-explorer-read-error'
 

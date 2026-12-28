@@ -3,17 +3,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 const REFRESH_SPINNER_DELAY_MS = 200
 
 export function useFileExplorerManualRefresh(
-  refreshTree: (() => Promise<unknown>) | null,
-  foldersLoading?: () => boolean
+  refreshTree: () => Promise<unknown>,
+  onRefresh: () => void
 ): {
   isRefreshing: boolean
   showRefreshSpinner: boolean
   handleRefresh: () => void
-  /** Counts manual refreshes, so an open search can walk its folders again. */
-  refreshCount: number
 } {
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const [refreshCount, setRefreshCount] = useState(0)
   const [showRefreshSpinner, setShowRefreshSpinner] = useState(false)
   const isRefreshingRef = useRef(false)
   const spinnerTimerRef = useRef<number | null>(null)
@@ -39,13 +36,6 @@ export function useFileExplorerManualRefresh(
       return
     }
 
-    if (!refreshTree && foldersLoading?.()) {
-      return
-    }
-    setRefreshCount((count) => count + 1)
-    if (!refreshTree) {
-      return
-    }
     isRefreshingRef.current = true
     setIsRefreshing(true)
     // Delay the spinner so fast local refreshes do not flicker while slow SSH refreshes remain visible.
@@ -53,6 +43,7 @@ export function useFileExplorerManualRefresh(
       () => setShowRefreshSpinner(true),
       REFRESH_SPINNER_DELAY_MS
     )
+    onRefresh()
     void refreshTree().finally(() => {
       clearSpinnerTimer()
       isRefreshingRef.current = false
@@ -62,7 +53,7 @@ export function useFileExplorerManualRefresh(
       setShowRefreshSpinner(false)
       setIsRefreshing(false)
     })
-  }, [clearSpinnerTimer, foldersLoading, refreshTree])
+  }, [clearSpinnerTimer, onRefresh, refreshTree])
 
-  return { isRefreshing, showRefreshSpinner, handleRefresh, refreshCount }
+  return { isRefreshing, showRefreshSpinner, handleRefresh }
 }

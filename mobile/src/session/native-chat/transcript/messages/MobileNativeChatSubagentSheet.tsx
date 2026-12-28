@@ -12,6 +12,7 @@ import { useNativeChatProseText } from '../../preferences/native-chat-text-setti
 export function MobileNativeChatSubagentSheet({
   visible,
   onClose,
+  onAfterClose,
   title,
   subtitle,
   text,
@@ -21,6 +22,7 @@ export function MobileNativeChatSubagentSheet({
 }: {
   visible: boolean
   onClose: () => void
+  onAfterClose?: () => void
   title: string
   subtitle: string
   text: string
@@ -32,7 +34,7 @@ export function MobileNativeChatSubagentSheet({
   const prose = useNativeChatProseText(fontScale)
   return (
     <MobileNativeChatSheetLinks onClose={onClose}>
-      <BottomDrawer visible={visible} onClose={onClose}>
+      <BottomDrawer visible={visible} onClose={onClose} onAfterClose={onAfterClose}>
         <SheetHeader title={title} subtitle={subtitle || undefined} onClose={onClose} />
         <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
           {text && markdown ? (

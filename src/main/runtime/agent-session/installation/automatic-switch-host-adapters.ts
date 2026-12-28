@@ -1,17 +1,19 @@
+import { managedSwitchHistory } from '../../../providers/accounts/account-refusals'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { switchTargetHold } from './switch-target-hold'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import { followAgyHostMove } from '../../../providers/accounts/automatic-antigravity-follow'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { roomReadingAt } from '../../../../shared/settings/account-fallback-cooldowns'
 import {
   automaticAccountSwitchAfter,
   type AutomaticAccountSwitchProvider
 } from '../../../../shared/settings/host-owned-settings'
-import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
+import { antigravityChatSignIn } from '../../../antigravity/chat/antigravity-chat-account'
 import type {
   AccountSwitchSettings,
   AccountSwitchStatePatch
@@ -27,7 +29,7 @@ import type { RateLimitService } from '../../../rate-limits/service/rate-limit-s
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
-import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/antigravity-running-pane-account-move'
+import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/antigravity-running-pane-move-types'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { createPersistedPaneAccountOps } from '../../terminal/identity/terminal-pane-account-match'
 import {
@@ -55,6 +57,12 @@ export type HostAutomaticSwitchAdapterDeps = {
     provider: OrderedAccountProvider
   ) => ReturnType<RuntimeAccountController['hostAccountSelection']>
   usageRateLimits: () => RateLimitService | null
+  hasRecoveredAfter?: (
+    provider: OrderedAccountProvider,
+    key: string,
+    since: number,
+    now: number
+  ) => boolean
   structuredAgentLaunchEnv: (
     provider: OrderedAccountProvider,
     settings: AccountSwitchSettings
@@ -66,7 +74,7 @@ export type HostAutomaticSwitchAdapterDeps = {
     getSettings: () => AccountSwitchSettings
     onSettingsChanged?: RuntimeStore['onSettingsChanged']
     updateSettings?: (patch: AccountSwitchStatePatch) => void
-    flushPendingOrThrowAsync?: (opts: {
+    flushPendingOrThrowAsync: (opts: {
       drainToStableGeneration: boolean
       trackedOnly: boolean
     }) => Promise<void>
@@ -100,8 +108,18 @@ export function createHostAutomaticSwitchAdapters(
       revision += 1
     }
   })
-  const claudeTerminal = createClaudeAutomaticTerminalAdapter(terminalRuntime, () => revision)
-  const codexTerminal = createCodexAutomaticTerminalAdapter(terminalRuntime)
+  const rec = (p: OrderedAccountProvider) =>
+    deps.hasRecoveredAfter
+      ? (k: string, s: number, now: number) => deps.hasRecoveredAfter!(p, k, s, now)
+      : (k: string, s: number, now: number) =>
+          roomReadingAt(deps.usageRateLimits()?.cachedAccountUsage(p, true), p, k, s, now) !==
+          undefined
+  const claudeTerminal = createClaudeAutomaticTerminalAdapter(
+    terminalRuntime,
+    () => revision,
+    rec('claude')
+  )
+  const codexTerminal = createCodexAutomaticTerminalAdapter(terminalRuntime, rec('codex'))
   const agyTerminal = createAntigravityAutomaticTerminalAdapter(terminalRuntime)
 
   const managedAdapter = (
@@ -111,16 +129,14 @@ export function createHostAutomaticSwitchAdapters(
     const terminal = provider === 'claude' ? claudeTerminal : codexTerminal
     const otherSavedAccount = createOtherSavedAccountCheck(provider)
     let inFlightSwitch: Promise<void> | null = null
+    const { settings, usageRateLimits } = deps
+    const targetHold = switchTargetHold(provider, settings, usageRateLimits, terminal.hostAccount)
     return {
       provider,
-      targetHold: switchTargetHold(
-        provider,
-        deps.settings,
-        deps.usageRateLimits,
-        terminal.hostAccount
-      ),
+      targetHold,
+      liveAccount: targetHold.liveAccount,
       label,
-      after: () => automaticAccountSwitchAfter(deps.settings(), provider),
+      ...managedSwitchHistory(provider, deps.settings, deps.usageRateLimits),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
       stateKey: (now) => deps.stateKey(provider, now),
       hasOtherAccount: () => otherSavedAccount(deps.settings()),
@@ -135,6 +151,7 @@ export function createHostAutomaticSwitchAdapters(
                   inFlightSwitch = flight
                 },
                 settings: deps.settings,
+                saveState: (patch) => deps.requireStore().updateSettings?.(patch),
                 usageRateLimits: deps.usageRateLimits,
                 structuredAgentLaunchEnv: (s) => deps.structuredAgentLaunchEnv('codex', s),
                 selection: () => deps.hostAccountSelection('codex')
@@ -143,12 +160,12 @@ export function createHostAutomaticSwitchAdapters(
         : {}),
       switch: async (input) => {
         if (inFlightSwitch) {
-          await withTimeoutResult(inFlightSwitch, 15_000)
-          return
+          const wait = await withTimeoutResult(inFlightSwitch, 15_000)
+          return input.stop?.(wait.ok ? 'waiting' : 'timeout')
         }
         const selection = deps.hostAccountSelection(provider)
         if (!selection?.accountMutationIdle()) {
-          return
+          return input.stop?.(selection ? 'waiting' : 'could-not-check')
         }
         let releaseFlight!: () => void
         const flight = new Promise<void>((resolve) => {
@@ -173,6 +190,10 @@ export function createHostAutomaticSwitchAdapters(
                 store.updateSettings?.(patch)
               },
               rateLimits: deps.usageRateLimits(),
+              hasRecoveredAfter: deps.hasRecoveredAfter
+                ? (k: string, s: number, now: number) =>
+                    deps.hasRecoveredAfter!(provider, k, s, now)
+                : undefined,
               markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
               now: Date.now,
               launchEnv: () => ({
@@ -221,10 +242,9 @@ export function createHostAutomaticSwitchAdapters(
       const store = deps.requireStore()
       if (
         !(await (deps.isAgyHostReady ? deps.isAgyHostReady() : deps.isAgyHost())) ||
-        !store.flushPendingOrThrowAsync ||
         !store.updateSettings
       ) {
-        return
+        return input.stop?.('could-not-check')
       }
       const rateLimits = deps.usageRateLimits()
       const { switchAntigravityAfterLimit } =
@@ -240,7 +260,7 @@ export function createHostAutomaticSwitchAdapters(
           store.updateSettings?.(patch)
         },
         flushState: () =>
-          store.flushPendingOrThrowAsync!({
+          store.flushPendingOrThrowAsync({
             drainToStableGeneration: false,
             trackedOnly: true
           }),
@@ -263,8 +283,9 @@ export function createHostAutomaticSwitchAdapters(
   // OpenCode and OpenCode 2 share one profile pool, so one adapter decides both.
   const openCode = dataAdapter('opencode', 'OpenCode')
   const devin = dataAdapter('devin', 'Devin')
+  const muse = dataAdapter('muse', 'Muse')
   onProfileSignIn((provider, id, signedIn) => {
-    const adapter = provider === 'opencode' ? openCode : devin
+    const adapter = provider === 'opencode' ? openCode : provider === 'devin' ? devin : muse
     if (signedIn) {
       adapter.signedIn(id)
     } else {
@@ -279,6 +300,7 @@ export function createHostAutomaticSwitchAdapters(
     ].map((adapter) => [adapter.provider, adapter] as const),
     ['opencode', openCode],
     ['opencode2', openCode],
-    ['devin', devin]
+    ['devin', devin],
+    ['muse', muse]
   ])
 }

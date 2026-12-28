@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { TextStyle } from 'react-native'
 import type { WorkingMotion } from './use-working-motion'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 
 // Web Animations on the element run on the compositor, so a busy page cannot stall them the way
 // a JS-driven Animated loop is stalled; every ring shares one phase, like desktop's spinner.
@@ -22,7 +24,28 @@ function useElementLoop(
     if (sharePhase) {
       animation.startTime = 0
     }
-    return () => animation.cancel()
+    // The chat footer stays mounted while reading older messages. Resume on the shared phase.
+    let observer: IntersectionObserver | undefined
+    if (
+      (keyframes === PULSE || keyframes === SHIMMER) &&
+      typeof IntersectionObserver === 'function'
+    ) {
+      observer = new IntersectionObserver((entries) => {
+        if (animation.playState === 'idle') {
+          return
+        }
+        if (entries.at(-1)?.isIntersecting) {
+          animation.startTime = 0
+        } else {
+          animation.pause()
+        }
+      })
+      observer.observe(element)
+    }
+    return () => {
+      observer?.disconnect()
+      animation.cancel()
+    }
   }, [active, element, keyframes, options, sharePhase])
   return ref
 }
@@ -59,4 +82,36 @@ export function useWorkingSweep(active: boolean): WorkingMotion<never> & { onLay
     style: undefined,
     onLayout: undefined
   }
+}
+
+// The band crosses the words left to right: the gradient is three words wide and slides one way.
+const SHIMMER: Keyframe[] = [{ backgroundPosition: '100% 0' }, { backgroundPosition: '0% 0' }]
+const SHIMMER_TIMING: KeyframeAnimationOptions = { duration: 2000, easing: 'linear' }
+
+/** Live-work words with a soft band of light sweeping through them, as ChatGPT's "Thinking…" does.
+ *  Spread `style` on the Text and pass it `ref`. Reduce Motion holds the words still. */
+export function useWorkingShimmer(
+  shimmering: boolean,
+  base: string,
+  peak: string
+): WorkingMotion<TextStyle> {
+  const reducedMotion = useReduceMotion()
+  const active = shimmering && !reducedMotion
+  const ref = useElementLoop(active, SHIMMER, SHIMMER_TIMING)
+  const style = useMemo(
+    () =>
+      active
+        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes these through as CSS; the page is the only caller of this file.
+          ({
+            color: 'transparent',
+            backgroundImage: `linear-gradient(90deg, ${base} 0%, ${base} 40%, ${peak} 50%, ${base} 60%, ${base} 100%)`,
+            backgroundSize: '300% 100%',
+            backgroundPosition: '100% 0',
+            WebkitBackgroundClip: 'text',
+            backgroundClip: 'text'
+          } as unknown as TextStyle)
+        : undefined,
+    [active, base, peak]
+  )
+  return { ref, style }
 }

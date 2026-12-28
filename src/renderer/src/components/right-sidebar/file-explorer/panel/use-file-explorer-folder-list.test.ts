@@ -28,7 +28,7 @@ vi.mock('@/runtime/files/reads/runtime-directory-page-client', () => ({
 vi.mock('@/runtime/source-control/git/runtime-git-status-client', () => ({
   getRuntimeGitIgnoredPaths: vi.fn()
 }))
-vi.mock('../navigation/file-explorer-operation-owner', () => {
+vi.mock('@/lib/files/explorer/file-explorer-operation-owner', () => {
   const owner = { kind: 'runtime', environmentId: 'env-1', executionHostId: 'host-1' }
   const route = { target: { kind: 'environment', environmentId: 'env-1' } }
   return {

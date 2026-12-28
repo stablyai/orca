@@ -1,11 +1,14 @@
 import { access, constants } from 'node:fs/promises'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { basename, dirname } from 'node:path'
-import type {
-  AiVaultAgent,
-  AiVaultScanIssue
+import {
+  aiVaultHistoryAgents,
+  isAiVaultSessionResumableContent,
+  type AiVaultSession,
+  type AiVaultAgent,
+  type AiVaultScanIssue
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { createAiVaultScopeCwdMatcher } from '../../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
-import { isCursorAcpSessionStorePath } from '../../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { buildOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
 import type {
   AiVaultScanOptions,
@@ -14,161 +17,23 @@ import type {
 } from '../../session-scanner-types'
 import { scopeOnlyScan } from '../../scope/session-scope-cwd'
 import { isMissingTranscriptPathError } from '../../discovery/session-path-absence'
+import {
+  getSessionParseCacheEntry,
+  storeSessionParseCacheEntry
+} from '../../parse-cache/session-parse-cache-store'
 import { recordSessionScanIssue, scanIssueTextFromError } from '../../parsing/session-scan-issues'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import type { OrcaJournalDiscoveryRow } from './orca-journal-sqlite-protocol'
+import {
+  nativePathsCoverSession,
+  nativeSearchableCoverage
+} from './session-scanner-orca-journal-coverage'
+import { parseOrcaJournalSession } from './session-scanner-orca-journal-parser'
 import { discoverOrcaJournalRowsViaWorker } from './session-scanner-orca-journal-worker'
+import { archivedClaudeJournalSessions } from '../claude/session-scanner-claude-archive'
 
 // Embedded ACP sessions for these providers do not write searchable external transcript files.
 const JOURNAL_PRIMARY_AGENTS = new Set<AiVaultAgent>(['devin', 'cursor'])
-
-type NativePathIndex = {
-  hashIds: Set<string>
-  segments: Set<string>
-  basenames: string[]
-  // Streamed paths are matched in place so a huge history adds no copied names; stems index by hash.
-  streamedPaths: string[]
-  streamedStems: Map<number, number | number[]>
-}
-
-function nativeSearchableCoverage(
-  nativeDiscoveries: readonly SessionFileDiscovery[],
-  limitPerAgent: number,
-  streamedPaths: ReadonlyMap<AiVaultAgent, readonly string[]> = new Map()
-): {
-  indexByAgent: Map<AiVaultAgent, NativePathIndex>
-  exhaustiveByAgent: Map<AiVaultAgent, boolean>
-} {
-  const indexByAgent = new Map<AiVaultAgent, NativePathIndex>()
-  const exhaustiveByAgent = new Map<AiVaultAgent, boolean>()
-  const unlimited = !Number.isFinite(limitPerAgent)
-  const indexFor = (agent: AiVaultAgent): NativePathIndex => {
-    let index = indexByAgent.get(agent)
-    if (!index) {
-      index = {
-        hashIds: new Set(),
-        segments: new Set(),
-        basenames: [],
-        streamedPaths: [],
-        streamedStems: new Map()
-      }
-      indexByAgent.set(agent, index)
-    }
-    return index
-  }
-  for (const discovery of nativeDiscoveries) {
-    const index = indexFor(discovery.agent)
-    for (const file of [...discovery.files, ...(discovery.scopeFiles ?? [])]) {
-      // Cursor ACP store.db rows have no searchable text; Orca's journal supplies it.
-      if (discovery.agent === 'cursor' && isCursorAcpSessionStorePath(file.path)) {
-        continue
-      }
-      addNativePath(index, file.path)
-    }
-    const exhausted =
-      unlimited || (discovery.files.length < limitPerAgent && !discovery.scopeFiles?.length)
-    exhaustiveByAgent.set(
-      discovery.agent,
-      (exhaustiveByAgent.get(discovery.agent) ?? true) && exhausted
-    )
-  }
-  for (const [agent, paths] of streamedPaths) {
-    const index = indexFor(agent)
-    for (const path of paths) {
-      addStreamedNativePath(index, path)
-    }
-  }
-  return { indexByAgent, exhaustiveByAgent }
-}
-
-function addNativePath(index: NativePathIndex, path: string): void {
-  const hashAt = path.lastIndexOf('#')
-  if (hashAt !== -1 && hashAt < path.length - 1) {
-    index.hashIds.add(path.slice(hashAt + 1))
-    return
-  }
-  const name = basename(path)
-  index.basenames.push(name)
-  const dotAt = name.lastIndexOf('.')
-  index.segments.add(dotAt > 0 ? name.slice(0, dotAt) : name)
-  for (const segment of path.split(/[\\/]/)) {
-    if (segment) {
-      index.segments.add(segment)
-    }
-  }
-}
-
-// A file-name segment or stem match is also a basename substring match, so only folders need segments.
-function addStreamedNativePath(index: NativePathIndex, path: string): void {
-  const hashAt = path.lastIndexOf('#')
-  if (hashAt !== -1 && hashAt < path.length - 1) {
-    index.hashIds.add(path.slice(hashAt + 1))
-    return
-  }
-  const at = index.streamedPaths.push(path) - 1
-  const [start, end] = stemRange(path)
-  const stem = stemHash(path, start, end)
-  const known = index.streamedStems.get(stem)
-  if (typeof known === 'object') {
-    known.push(at)
-  } else {
-    index.streamedStems.set(stem, known === undefined ? at : [known, at])
-  }
-  const folders = path.slice(0, start).split(/[\\/]/)
-  for (const segment of folders) {
-    if (segment) {
-      index.segments.add(segment)
-    }
-  }
-}
-
-function stemRange(path: string): [number, number] {
-  const start = basenameStart(path)
-  const dotAt = path.lastIndexOf('.')
-  return [start, dotAt > start ? dotAt : path.length]
-}
-
-function stemHash(value: string, start: number, end: number): number {
-  let hash = 0x811c9dc5
-  for (let index = start; index < end; index++) {
-    hash = Math.imul(hash ^ value.charCodeAt(index), 0x01000193)
-  }
-  return hash & 0x3fffffff
-}
-
-function streamedStemMatches(index: NativePathIndex, nativeId: string): boolean {
-  const known = index.streamedStems.get(stemHash(nativeId, 0, nativeId.length))
-  return (typeof known === 'number' ? [known] : (known ?? [])).some((at) => {
-    const path = index.streamedPaths[at]
-    const [start, end] = stemRange(path)
-    return end - start === nativeId.length && path.startsWith(nativeId, start)
-  })
-}
-
-function basenameStart(path: string): number {
-  const posix = path.lastIndexOf('/')
-  return Math.max(posix, process.platform === 'win32' ? path.lastIndexOf('\\') : -1) + 1
-}
-
-function nativePathsCoverSession(
-  index: NativePathIndex | undefined,
-  nativeId: string | null
-): boolean {
-  if (!index || !nativeId) {
-    return false
-  }
-  if (
-    index.hashIds.has(nativeId) ||
-    index.segments.has(nativeId) ||
-    streamedStemMatches(index, nativeId)
-  ) {
-    return true
-  }
-  return (
-    index.basenames.some((name) => name.includes(nativeId)) ||
-    index.streamedPaths.some((path) => path.includes(nativeId, basenameStart(path)))
-  )
-}
 
 export type PreparedOrcaJournalDiscovery =
   | {
@@ -185,8 +50,112 @@ export type PreparedOrcaJournalDiscovery =
       issue: AiVaultScanIssue
     }
 
+// Unlimited scans parse files during discovery. Share the same journal snapshot with both paths.
+const claudeJournalScan = new AsyncLocalStorage<{
+  prepared?: Promise<PreparedOrcaJournalDiscovery | null>
+  byNativeId?: Map<string, OrcaJournalDiscoveryRow>
+  options: AiVaultScanOptions
+}>()
+
+export function withClaudeJournalScan<T>(
+  options: AiVaultScanOptions,
+  run: () => Promise<T>
+): Promise<T> {
+  return claudeJournalScan.run({ options }, run)
+}
+
+export async function recoverClaudeJournalTurns(
+  session: AiVaultSession,
+  platform: NodeJS.Platform
+): Promise<AiVaultSession> {
+  const scan = claudeJournalScan.getStore()
+  if (!scan?.prepared || basename(session.filePath) !== `${session.sessionId}.jsonl`) {
+    return session
+  }
+  const prepared = await scan.prepared
+  if (prepared?.status !== 'ready') {
+    return session
+  }
+  if (!scan.byNativeId) {
+    scan.byNativeId = new Map()
+    for (const row of prepared.rows) {
+      if (row.agent === 'claude' && row.nativeId) {
+        scan.byNativeId.set(row.nativeId, row)
+      }
+    }
+  }
+  const row = scan.byNativeId.get(session.sessionId)
+  if (!row) {
+    return session
+  }
+  const saved = await savedJournalSession(prepared.dbPath, row, platform, scan.options)
+  if (
+    !saved ||
+    saved.agent !== 'claude' ||
+    saved.sessionId !== session.sessionId ||
+    !isAiVaultSessionResumableContent(saved)
+  ) {
+    return session
+  }
+  return {
+    ...saved,
+    ...(session.titleKind === 'named'
+      ? { title: session.title, titleKind: session.titleKind }
+      : {}),
+    cwd: saved.cwd ?? session.cwd,
+    // Child transcripts are located relative to the native parent file.
+    ...(session.subagentTranscriptCount ? { filePath: session.filePath, id: session.id } : {}),
+    subagentTranscriptCount: session.subagentTranscriptCount,
+    queuedMessageCount: session.queuedMessageCount
+  }
+}
+
+/** Shares the parse cache row a journal-only chat uses, so unchanged chats are not read again each scan. */
+async function savedJournalSession(
+  dbPath: string,
+  row: OrcaJournalDiscoveryRow,
+  platform: NodeJS.Platform,
+  options: AiVaultScanOptions
+): Promise<AiVaultSession | null> {
+  const key = buildOrcaJournalSessionPath(dbPath, row.sessionId)
+  const cached = getSessionParseCacheEntry(key)
+  if (
+    cached?.platform === platform &&
+    cached.mtimeMs === row.mtimeMs &&
+    cached.sizeBytes === row.lastSequence
+  ) {
+    return cached.session
+  }
+  const session = await parseOrcaJournalSession({
+    dbPath,
+    orcaSessionId: row.sessionId,
+    platform,
+    signal: options.signal,
+    folderWorkspacePathsById: options.folderWorkspacePathsById,
+    taskFolderRootsByWorkspaceId: options.taskFolderRootsByWorkspaceId
+  })
+  storeSessionParseCacheEntry(key, {
+    agent: row.agent,
+    mtimeMs: row.mtimeMs,
+    sizeBytes: row.lastSequence,
+    platform,
+    session,
+    resume: null
+  })
+  return session
+}
+
 /** Read local journal metadata once so native slot discovery and journal filtering share it. */
-export async function prepareOrcaJournalDiscovery(
+export function prepareOrcaJournalDiscovery(options: AiVaultScanOptions) {
+  const scan = claudeJournalScan.getStore()
+  const prepared = readOrcaJournalDiscovery(options)
+  if (scan) {
+    scan.prepared = prepared
+  }
+  return prepared
+}
+
+async function readOrcaJournalDiscovery(
   options: AiVaultScanOptions
 ): Promise<PreparedOrcaJournalDiscovery | null> {
   const dbPath = options.orcaJournalDbPath
@@ -217,6 +186,7 @@ export async function prepareOrcaJournalDiscovery(
   const rows = await discoverOrcaJournalRowsViaWorker({
     dbPath,
     folderWorkspacePathsById: options.folderWorkspacePathsById,
+    taskFolderRootsByWorkspaceId: options.taskFolderRootsByWorkspaceId,
     issues: dbIssues,
     signal: options.signal
   })
@@ -231,7 +201,8 @@ export async function orcaJournalDiscoveries(
   nativeDiscoveries: readonly SessionFileDiscovery[],
   // Files an Unlimited scan streamed out of discovery instead of listing.
   streamedPaths?: ReadonlyMap<AiVaultAgent, readonly string[]>,
-  prepared?: PreparedOrcaJournalDiscovery | null
+  prepared?: PreparedOrcaJournalDiscovery | null,
+  excludeArchivedClaude?: boolean
 ): Promise<SessionFileDiscovery[]> {
   const resolved = prepared === undefined ? await prepareOrcaJournalDiscovery(options) : prepared
   if (!resolved) {
@@ -263,13 +234,14 @@ export async function orcaJournalDiscoveries(
   const antigravityConversationIdSets = nativeDiscoveries.flatMap((discovery) =>
     discovery.antigravityConversationIds ? [discovery.antigravityConversationIds] : []
   )
-  const rows = rawRows.filter((row) => {
+  const uncoveredRows = rawRows.filter((row) => {
     const matchesScope = inScope ? inScope(row.cwd, dbPath) : false
     if (scopeOnly && !matchesScope) {
       return false
     }
     const primary = JOURNAL_PRIMARY_AGENTS.has(row.agent)
-    const exhausted = exhaustiveByAgent.get(row.agent) ?? true
+    const historyAgents = aiVaultHistoryAgents(row.agent)
+    const exhausted = historyAgents.every((agent) => exhaustiveByAgent.get(agent) ?? true)
     const cappedNativeId = !primary && !exhausted && !matchesScope ? row.nativeId : null
     if (
       cappedNativeId &&
@@ -278,8 +250,14 @@ export async function orcaJournalDiscoveries(
     ) {
       return false
     }
-    return !nativePathsCoverSession(indexByAgent.get(row.agent), row.nativeId)
+    return !historyAgents.some((agent) =>
+      nativePathsCoverSession(indexByAgent.get(agent), row.nativeId)
+    )
   })
+
+  const rows = excludeArchivedClaude
+    ? await withoutArchivedClaudeRows(uncoveredRows, nativeDiscoveries, options.signal)
+    : uncoveredRows
 
   const byAgent = new Map<AiVaultAgent, OrcaJournalDiscoveryRow[]>()
   for (const row of rows) {
@@ -317,4 +295,23 @@ export async function orcaJournalDiscoveries(
     discoveries.push({ agent: 'devin', rootDir, orcaJournal: true, sqliteContainer, files: [] })
   }
   return discoveries
+}
+
+/** The native walk already named every archived session; a scope-only scan, which walks none, checks each row's own buckets. */
+async function withoutArchivedClaudeRows(
+  rows: OrcaJournalDiscoveryRow[],
+  nativeDiscoveries: readonly SessionFileDiscovery[],
+  signal?: AbortSignal
+): Promise<OrcaJournalDiscoveryRow[]> {
+  const claude = nativeDiscoveries.filter(({ agent }) => agent === 'claude')
+  const archived =
+    claude.find(({ archivedSessionIds }) => archivedSessionIds)?.archivedSessionIds ??
+    (await archivedClaudeJournalSessions(
+      rows.filter(({ agent }) => agent === 'claude'),
+      claude.map(({ rootDir }) => rootDir),
+      signal
+    ))
+  return rows.filter(
+    ({ agent, nativeId }) => agent !== 'claude' || nativeId === null || !archived.has(nativeId)
+  )
 }

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Pressable,
   Platform,
@@ -10,7 +10,7 @@ import {
   type ScrollViewInstance
 } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
-import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
+import { MobileNativeChatBreathing } from '../messages/MobileNativeChatBreathing'
 import {
   nativeChatToolActivityCopy,
   nativeChatToolCallCount
@@ -19,17 +19,12 @@ import { nativeChatToolRunWords } from './native-chat-tool-run-words'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { nativeChatToolLineIdentity } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-identity'
+import { isShellActivityToolCall } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
 import { pairNativeChatToolResults } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-pairing'
 import { nativeChatToolRunHeader } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-header'
-import {
-  joinNativeChatToolRunClauses,
-  nativeChatToolRunClauses,
-  nativeChatToolRunSentence
-} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
-import {
-  mobileNativeChatStepDescription,
-  mobileNativeChatTidyCommand
-} from './mobile-native-chat-step-words'
+import { nativeChatToolRunSentence } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
+import { nativeChatCommandDescription } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
+import { callsWithDiffRow } from '../../../../../../src/shared/native-chat/tools/native-chat-companion-diff'
 import { buildEditCards } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
 import {
   isToolCallBlock,
@@ -154,7 +149,7 @@ function ToolRunMembers({
   )
 }
 
-export function ToolRun({
+export const ToolRun = memo(function ToolRun({
   blocks,
   disclosureId,
   asides,
@@ -190,20 +185,11 @@ export function ToolRun({
   const [open, setOpen] = useMobileNativeChatDisclosure(runKey, header.failedCallCount > 0)
   const words = nativeChatToolRunWords(t, locale)
   const calls = header.work.filter(isToolCallBlock)
-  // A lone settled call reads as its kind ("Ran 1 command"), not its raw command; its step says what it was for.
-  const sentence =
-    !live && calls.length === 1
-      ? joinNativeChatToolRunClauses(
-          nativeChatToolRunClauses(calls).map(({ category, count }) =>
-            words.clause(category, count, false)
-          ),
-          words
-        )
-      : nativeChatToolRunSentence(header.work, { live }, words)
+  const sentence = nativeChatToolRunSentence(header.work, { live }, words)
   const latestCall = live ? calls.at(-1) : undefined
   const latestWords =
-    (latestCall ? mobileNativeChatStepDescription(latestCall.input) : null) ??
-    (latestCallLabel ? mobileNativeChatTidyCommand(latestCallLabel) : null)
+    (latestCall ? nativeChatCommandDescription(latestCall.input) : null) ??
+    (latestCallLabel || null)
   const failed = header.failedCallCount > 0
   const fallbackLabel =
     header.fallbackLabel === 'result'
@@ -229,12 +215,25 @@ export function ToolRun({
       fontScale={fontScale}
     />
   )
-  if (flat) {
+  if (flat && (calls.length < 2 || !calls.some(isShellActivityToolCall))) {
+    const interruptedCopy =
+      header.interruptedCallCount > 0
+        ? nativeChatToolActivityCopy(t, { value0: header.interruptedCallCount })
+        : null
     // Its steps sit on the transcript's own columns, one per line, in the order they ran.
     return (
       <View testID={mobileNativeChatMemberId('run')}>
         {viewedImages ? <View style={styles.viewedImages}>{viewedImages}</View> : null}
         {members}
+        {interruptedCopy ? (
+          <Text
+            style={[styles.lineMeta, styles.flatInterrupted, type.meta]}
+            numberOfLines={1}
+            accessibilityLabel={interruptedCopy.interruptedCallsLabel}
+          >
+            {interruptedCopy.interruptedCount}
+          </Text>
+        ) : null}
       </View>
     )
   }
@@ -249,31 +248,29 @@ export function ToolRun({
         accessibilityState={{ expanded: open }}
         accessibilityLiveRegion="polite"
       >
-        {/* The chat's one spinner sits on the step that's running now. */}
-        {live ? (
-          <View style={styles.glyphSlot}>
-            <LoadingSpinner size={14 * fontScale} color={colors.textMuted} />
-          </View>
-        ) : headerIcon ? (
-          <View style={styles.glyphSlot}>
+        {/* The step running now breathes, glyph and words, in place of a spinner. */}
+        {headerIcon ? (
+          <MobileNativeChatBreathing active={live} style={styles.glyphSlot}>
             <MobileNativeChatToolGlyph
               name={failed ? 'alert' : headerIcon}
               size={iconSize}
               color={failed ? colors.statusRed : colors.textMuted}
             />
-          </View>
+          </MobileNativeChatBreathing>
         ) : null}
         {/* While it runs, the run says the step it is on; settled, what it did. */}
-        <Text
-          style={[
-            styles.headerSentence,
-            type.row,
-            live && latestWords && styles.headerSentenceLive
-          ]}
-          numberOfLines={1}
-        >
-          {(live ? latestWords : null) ?? sentence ?? fallbackLabel}
-        </Text>
+        <MobileNativeChatBreathing active={live} style={HEADER_WORDS}>
+          <Text
+            style={[
+              type.row,
+              styles.headerSentence,
+              live && latestWords && styles.headerSentenceLive
+            ]}
+            numberOfLines={1}
+          >
+            {(live ? latestWords : null) ?? sentence ?? fallbackLabel}
+          </Text>
+        </MobileNativeChatBreathing>
         {marks.length > 0 ? (
           <Text
             style={[styles.lineMeta, styles.headerMarks, type.meta, failed && styles.errorText]}
@@ -301,7 +298,7 @@ export function ToolRun({
       ) : null}
     </View>
   )
-}
+})
 
 // Mount pairing only while open so collapsed runs avoid its work.
 function ToolRunMemberList({
@@ -329,6 +326,7 @@ function ToolRunMemberList({
   )
   const { editCards, consumedResults } = useMemo(() => buildEditCards(blocks), [blocks])
   const { resultByCall, pairedResults } = useMemo(() => pairNativeChatToolResults(blocks), [blocks])
+  const shownAsDiff = useMemo(() => callsWithDiffRow(blocks), [blocks])
   const seen = new Map<string, number>()
   // Stable member keys preserve reading position and card state when older calls join above.
   const memberSeen = new Map<string, number>()
@@ -382,6 +380,7 @@ function ToolRunMemberList({
         memberId={mobileNativeChatMemberId(memberIdentity(block))}
         block={block}
         result={block.type === 'tool-call' ? resultByCall.get(block) : undefined}
+        hasDiffRow={shownAsDiff.has(block)}
         disclosureKey={
           disclosureId === undefined ? undefined : `line:${disclosureId}:${lineIdentity}`
         }
@@ -398,3 +397,6 @@ function ToolRunMemberList({
     </>
   )
 }
+
+// Holds the sentence so it can breathe while it runs and still shrink before the marks.
+const HEADER_WORDS = { flexShrink: 1, minWidth: 0 } as const

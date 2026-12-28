@@ -1,13 +1,15 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MobileSocketWiring } from '../../rpc/mobile/mobile-socket-wiring'
 import type { RelayAssignment } from '../director/relay-http-client'
 import type { RelayControlOriginOptions } from './relay-control-origin-options'
+import type { RelayOriginPoolOptions } from './relay-origin-pool-options'
 import { RelayOriginPool } from './relay-origin-pool'
 
 const origins = vi.hoisted(() => {
   class FakeOrigin {
     static openFailure: Error | null = null
     live = false
+    openedWith: { degraded?: boolean } | undefined
     rebind = vi.fn(async (): Promise<void> => {
       throw new Error('relay_rebind_rejected')
     })
@@ -26,7 +28,8 @@ const origins = vi.hoisted(() => {
       return this.live ? {} : null
     }
 
-    async open(): Promise<void> {
+    async open(options?: { degraded?: boolean }): Promise<void> {
+      this.openedWith = options
       if (FakeOrigin.openFailure) {
         throw FakeOrigin.openFailure
       }
@@ -59,8 +62,11 @@ const CELL = 'https://cell.example.test'
 const ASSIGNMENT: RelayAssignment = { v: 1, cellUrl: CELL, assignmentEpoch: 1, lease: 'lease' }
 let hostCount = 0
 
+let random = 0.999
+
 async function openPool(
-  director: typeof fetch = async () => Response.json({ ...ASSIGNMENT, assignmentEpoch: 2 })
+  director: typeof fetch = async () => Response.json({ ...ASSIGNMENT, assignmentEpoch: 2 }),
+  extra: Partial<RelayOriginPoolOptions> = {}
 ): Promise<RelayOriginPool> {
   const pool = new RelayOriginPool({
     directorUrl: 'https://director.example.test',
@@ -74,96 +80,169 @@ async function openPool(
     isCurrent: () => true,
     onStatus: () => {},
     fetch: director,
-    // Puts a failed attempt's retry near the 1 s first-retry cap; each test closes the pool first.
-    random: () => 0.999,
-    now: () => 1_800_000_000_000
+    // Puts every jittered wait near its cap; each test closes the pool first.
+    random: () => random,
+    now: () => 1_800_000_000_000,
+    ...extra
   })
   await pool.openInitial(ASSIGNMENT, 'relay-jwt')
   return pool
 }
 
-describe('RelayOriginPool recovery reporting', () => {
-  afterEach(() => {
-    origins.created.length = 0
-    origins.FakeOrigin.openFailure = null
+/** Runs the pending recovery attempt now (as Pair does); afterMs covers the director's assign pacing. */
+async function runAttempt(pool: RelayOriginPool, afterMs = 10): Promise<void> {
+  let settled = false
+  const attempt = pool.recoveryAttemptSettled().then(() => {
+    settled = true
+  })
+  pool.expediteRecovery()
+  // Step the clock only until the attempt ends, so a retry it schedules is measured from there.
+  for (let ms = 0; !settled && ms <= afterMs; ms++) {
+    await vi.advanceTimersByTimeAsync(ms === 0 ? 0 : 1)
+  }
+  await attempt
+}
+
+function countingDirector(
+  answer: () => Response = () => Response.json({ ...ASSIGNMENT, assignmentEpoch: 2 })
+): { director: typeof fetch; assigns: () => number } {
+  let assigns = 0
+  return {
+    director: async () => {
+      assigns++
+      return answer()
+    },
+    assigns: () => assigns
+  }
+}
+
+function waitMs(pool: RelayOriginPool): number | null {
+  const at = pool.recoveryRetryAt
+  return at === null ? null : at - Date.now()
+}
+
+function setUp(): void {
+  vi.useFakeTimers()
+  random = 0.999
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+}
+
+function tearDown(): void {
+  origins.created.length = 0
+  origins.FakeOrigin.openFailure = null
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+}
+
+describe('RelayOriginPool reconnect spreading', () => {
+  beforeEach(setUp)
+  afterEach(tearDown)
+
+  // random 0.999 puts each wait just under its cap: 3 s abnormal, 10 s drain, 2 s expired token.
+  it.each([
+    [1006, 2_997],
+    [4408, 2_997],
+    [4409, 2_997],
+    [4503, 9_990],
+    [4401, 1_998]
+  ])('waits a jittered spread before re-asking the director after close %i', async (code, ms) => {
+    const { director, assigns } = countingDirector()
+    const pool = await openPool(director)
+    origins.created[0].drop(code)
+
+    expect(waitMs(pool)).toBe(ms)
+    // Waiting out the spread is still a recovery the coordinator must not rebuild over.
+    expect(pool.isRecovering()).toBe(true)
+    await vi.advanceTimersByTimeAsync(ms - 1)
+    expect(assigns()).toBe(0)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(assigns()).toBe(1)
+    pool.closeNow()
   })
 
-  it('reports why the control is down and releases waiters after each recovery attempt', async () => {
-    const pool = await openPool()
+  it('drops the re-assign when a rebind restored the control during the spread', async () => {
+    const { director, assigns } = countingDirector()
+    const statuses: string[] = []
+    const pool = await openPool(director, { onStatus: (status) => statuses.push(status) })
     const [first] = origins.created
-    first.drop(1006)
-    // The director names the same cell again and that cell refuses the host.
-    origins.FakeOrigin.openFailure = new Error('relay_control_closed_4409')
+    // A rotation rebind's 4408 reaches the old socket before the new socket's hello-ack.
+    first.drop(4408)
+    first.live = true
 
-    expect(pool.isRecovering()).toBe(true)
-    expect(pool.controlFailure).toBe('control_closed_1006')
-    await pool.recoveryAttemptSettled()
+    await vi.advanceTimersByTimeAsync(3_000)
 
-    expect(origins.created).toHaveLength(2)
-    expect(pool.isRecovering()).toBe(true)
-    expect(pool.controlFailure).toBe('control_closed_4409')
-    expect(pool.recoveryRetryAt).not.toBeNull()
-    const nextAttempt = pool.recoveryAttemptSettled()
+    expect(assigns()).toBe(0)
+    expect(pool.isRecovering()).toBe(false)
+    expect(pool.controlFailure).toBeNull()
+    expect(statuses.at(-1)).toBe('registered')
     pool.closeNow()
-    await expect(nextAttempt).resolves.toBeUndefined()
-    // Closing cancels the scheduled retry rather than leaving its timer behind.
+  })
+
+  it('keeps backing off across short-lived connections, capped, and resets after a stable one', async () => {
+    const { director } = countingDirector()
+    const pool = await openPool(director)
+    const spreads: (number | null)[] = []
+    for (let flap = 0; flap < 8; flap++) {
+      origins.created.at(-1)!.drop(1006)
+      spreads.push(waitMs(pool))
+      await runAttempt(pool, 6_000)
+      expect(pool.hasLiveControl()).toBe(true)
+    }
+    expect(spreads).toEqual([2_997, 2_997, 3_996, 7_992, 15_984, 31_968, 59_940, 59_940])
+
+    await vi.advanceTimersByTimeAsync(60_000)
+    origins.created.at(-1)!.drop(1006)
+    expect(waitMs(pool)).toBe(2_997)
+    pool.closeNow()
+  })
+
+  it('stops waiting and never re-asks the director once the pool closes mid-spread', async () => {
+    const { director, assigns } = countingDirector()
+    const pool = await openPool(director)
+    origins.created[0].drop(1006)
+    const attempt = pool.recoveryAttemptSettled()
+
+    pool.closeNow()
+    await attempt
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(assigns()).toBe(0)
     expect(pool.recoveryRetryAt).toBeNull()
   })
 
-  it('runs a backed-off retry now on request, unless a Retry-After forbids it', async () => {
-    let retryAfter: string | null = null
-    let assigns = 0
-    const pool = await openPool(async () => {
-      assigns++
-      return new Response(null, {
-        status: 503,
-        headers: retryAfter ? { 'retry-after': retryAfter } : {}
-      })
-    })
-    origins.created[0].drop(1006)
-    await pool.recoveryAttemptSettled()
+  it('refreshes the relay token after a 4401 and backs off while the refresh fails', async () => {
+    const { director, assigns } = countingDirector()
+    const renewAuthorization = vi.fn(async () => false)
+    const pool = await openPool(director, { renewAuthorization })
+    origins.created[0].drop(4401)
+    await runAttempt(pool)
+
+    expect(renewAuthorization).toHaveBeenCalledTimes(1)
+    expect(assigns()).toBe(0)
+    expect(pool.isRecovering()).toBe(true)
     expect(pool.recoveryRetryAt).not.toBeNull()
 
-    retryAfter = '60'
-    const expedited = pool.recoveryAttemptSettled()
-    expect(pool.expediteRecovery()).toBe(true)
-    await expedited
-    expect(assigns).toBe(2)
-    // The director now asked for 60 s: Pair must not override it.
-    expect(pool.expediteRecovery()).toBe(false)
-    expect(assigns).toBe(2)
-    pool.closeNow()
-  })
-
-  it('keeps a coded close when the retry fails without a code', async () => {
-    const pool = await openPool(async () => {
-      throw new TypeError('fetch failed')
-    })
-    origins.created[0].drop(4409)
-
-    await pool.recoveryAttemptSettled()
-
-    expect(pool.isRecovering()).toBe(true)
-    expect(pool.controlFailure).toBe('control_closed_4409')
-    pool.closeNow()
-  })
-
-  it('clears the failure once the control is live again', async () => {
-    const pool = await openPool()
-    const [first] = origins.created
-    first.rebind.mockImplementation(async () => {
-      first.live = true
-    })
-    first.drop(1006)
-    expect(pool.controlFailure).toBe('control_closed_1006')
-
-    await pool.recoveryAttemptSettled()
-
+    renewAuthorization.mockResolvedValue(true)
+    await runAttempt(pool)
+    expect(renewAuthorization).toHaveBeenCalledTimes(2)
+    expect(assigns()).toBe(1)
     expect(pool.hasLiveControl()).toBe(true)
+    pool.closeNow()
+  })
+
+  it('gives up trusting the pool when the director refuses a freshly renewed token too', async () => {
+    const { director, assigns } = countingDirector(() => new Response(null, { status: 401 }))
+    const renewAuthorization = vi.fn(async () => true)
+    const pool = await openPool(director, { renewAuthorization })
+    origins.created[0].drop(1006)
+    await runAttempt(pool)
+    expect(pool.isRecovering()).toBe(true)
+
+    await runAttempt(pool, 6_000)
+    expect(renewAuthorization).toHaveBeenCalledTimes(1)
+    expect(assigns()).toBe(2)
+    // The coordinator rebuilds instead of the pool renewing and re-asking on every step.
     expect(pool.isRecovering()).toBe(false)
-    // The recovered drop's code is never reported again.
-    first.live = false
-    expect(pool.controlFailure).toBeNull()
     pool.closeNow()
   })
 })

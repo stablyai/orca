@@ -1,4 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { SyntaxColorSchemeContext } from '@/lib/syntax-highlighting/syntax-color-scheme'
+import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-style'
 import { NativeChatApprovalCard } from './NativeChatApprovalCard'
 import { NativeChatMessageList } from '../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
@@ -28,7 +30,7 @@ export const fileChanges = defineFixture({
 
 const expandDetails = (frame: HTMLElement): void => {
   frame
-    .querySelector<HTMLButtonElement>('[data-native-chat-approval-actions] [aria-expanded]')
+    .querySelector<HTMLButtonElement>('[data-native-chat-approval-card] [aria-expanded]')
     ?.click()
 }
 
@@ -163,7 +165,51 @@ const replyWords = (value: string, plan = false) => ({
   placeholder: plan ? 'Or tell Claude what to change…' : 'Or tell Claude what to do instead…'
 })
 
-/** The reply line in a tool approval's footer, empty and with words typed. */
+const flaggedScriptApproval = {
+  ...bashApproval,
+  description: 'Check timeouts first, then recheck types and messages',
+  decisionReason:
+    'Dangerous rm operation on possibly-empty variable path: "$S" in `rm -rf "$S"` (use a literal path: $S is set in this command from $(dirname "$(ls -td ${TMPDIR:-/tmp}/tmp.*/check.ts | head -1)"), which prints the current directory (as `.`) when its input is empty)',
+  detail: JSON.stringify({
+    command: `P=src/main/fetch.ts\npython3 -c "\np='$P'; s=open(p).read()\nprint(len(s))\n"\nS=$(dirname "$(ls -td /tmp/tmp.*/check.ts | head -1)")\nrm -rf "$S"`,
+    timeout: 90000
+  })
+}
+
+/** A multi-line script the agent's own check flagged, with a reason and other arguments. */
+export const flaggedScript = defineFixture({
+  width: 760,
+  render: () => (
+    <NativeChatApprovalCard
+      approval={flaggedScriptApproval}
+      onChoose={() => {}}
+      onCancel={() => {}}
+      declineWords={replyWords('')}
+    />
+  )
+})
+
+export const flaggedScriptExpanded = defineFixture({
+  ...flaggedScript,
+  interact: (frame) =>
+    frame
+      .querySelector<HTMLButtonElement>('[data-native-chat-approval-card] [aria-expanded]')
+      ?.click()
+})
+
+export const flaggedScriptInChat = defineFixture({
+  width: 760,
+  render: () => (
+    <div className="native-chat-appearance flex flex-col bg-chat-pane pb-3">
+      <NativeChatMessageList session={transcript} isWorking={false} expandSignal={false} />
+      {flaggedScript.render()}
+    </div>
+  )
+})
+
+export const flaggedScriptNarrow = defineFixture({ ...flaggedScript, width: 360 })
+
+/** The reply field above a tool approval's choices, empty and with words typed. */
 export const replyField = defineFixture({
   width: 720,
   render: () => (
@@ -215,3 +261,41 @@ export const planReplyTyped = defineFixture({
     />
   )
 })
+
+const planWithCode = {
+  ...planApproval,
+  subject: {
+    kind: 'plan' as const,
+    text: '## Plan\n\nAdd `greeting.txt`:\n\n```\nhello from the plan\n```\n\nThen print it:\n\n```ts\nconst text = await readFile("greeting.txt", "utf8")\nconsole.log(text)\n```'
+  }
+}
+
+/** A chat matching a terminal of either scheme; shoot with `--theme both` for the mismatched pairs. */
+const planInTerminalChat = (scheme: 'light' | 'dark') =>
+  defineFixture({
+    width: 760,
+    render: () => (
+      <SyntaxColorSchemeContext.Provider value={scheme}>
+        <div
+          className="native-chat-appearance bg-chat-pane pb-3"
+          data-native-chat-scheme={scheme}
+          style={nativeChatAppearanceStyle({
+            theme: scheme,
+            nativeChatAppearance: { matchTerminalInterface: true },
+            terminalUseSeparateLightTheme: true,
+            terminalThemeLight: 'Builtin Tango Light'
+          })}
+        >
+          <NativeChatApprovalCard
+            approval={planWithCode}
+            onChoose={() => {}}
+            onCancel={() => {}}
+            declineWords={replyWords('', true)}
+          />
+        </div>
+      </SyntaxColorSchemeContext.Provider>
+    )
+  })
+
+export const planCodeInLightChat = planInTerminalChat('light')
+export const planCodeInDarkChat = planInTerminalChat('dark')

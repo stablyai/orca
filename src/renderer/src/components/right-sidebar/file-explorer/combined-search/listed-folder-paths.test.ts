@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { DirCache, TreeNode } from '../tree/file-explorer-types'
+import type { DirCache, TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { collectListedFolders } from './listed-folder-paths'
 
 function folder(path: string, relativePath: string, extra: Partial<TreeNode> = {}): TreeNode {

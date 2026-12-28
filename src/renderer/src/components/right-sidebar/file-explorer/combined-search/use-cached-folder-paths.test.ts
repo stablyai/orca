@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { DirCache, TreeNode } from '../tree/file-explorer-types'
+import type { DirCache, TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { useCachedFolderPaths } from './use-cached-folder-paths'
 
 const { checkIgnored } = vi.hoisted(() => ({ checkIgnored: vi.fn() }))
@@ -13,7 +13,7 @@ vi.mock('../../source-control/sync/worktree-git-owner-target', () => ({
   getWorktreeGitOwnerTarget: () => ({ kind: 'local' })
 }))
 vi.mock('@/lib/workspace/ownership/connection-context', () => ({ getConnectionId: () => null }))
-vi.mock('../navigation/file-explorer-operation-owner', () => {
+vi.mock('@/lib/files/explorer/file-explorer-operation-owner', () => {
   const owner = { kind: 'local' }
   return { useFileListOperationOwner: () => owner, getFileExplorerOperationOwner: () => owner }
 })

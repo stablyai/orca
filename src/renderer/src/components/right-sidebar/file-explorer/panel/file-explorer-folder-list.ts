@@ -138,6 +138,8 @@ export async function listFileExplorerFolders({
             !entry.isDirectory ||
             entry.isSymlink ||
             !shouldIncludeFileExplorerEntry(entry) ||
+            // Why: the tree lists node_modules, but walking it would spend the whole folder budget.
+            name === 'node_modules' ||
             !isListedFolderName(name, windowsPaths) ||
             (!showDotfiles && isDotfileRelativePath(name, worktreePath))
           ) {

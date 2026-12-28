@@ -7,7 +7,7 @@ import {
   editorViewStateCache,
   scrollTopCache,
   setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+} from '@/lib/editor/view-state/editor-view-state-cache'
 
 type MonacoViewStateTrackingParams = {
   editorInstance: editor.IStandaloneCodeEditor
@@ -76,6 +76,9 @@ export function restoreMonacoViewState(
     }
   }
   if (savedViewState || savedScrollTop !== undefined || savedSelections) {
+    // Why: @monaco-editor/react creates the editor while its container is display:none, so Monaco
+    // still holds its 5px minimum size here; re-measure before restoring wrapped offsets.
+    editorInstance.layout(undefined, true)
     // Apply saved state before focusing so immediate typing lands at the restored cursor without a scroll-0 flash.
     applySaved()
     if (canFocus?.() !== false) {

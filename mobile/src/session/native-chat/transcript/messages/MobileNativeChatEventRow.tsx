@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { Check, ChevronRight, MessageCircleQuestion, X } from 'lucide-react-native'
+import { Check, ChevronRight, Clock, MessageCircleQuestion, X } from 'lucide-react-native'
 import { WorkingRing } from '../../../../agents/presentation/AgentStateDot'
 import {
   workerActivityBadgeLabel,
@@ -9,7 +9,7 @@ import {
 import { radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
+import { MobileNativeChatEventSheet } from './MobileNativeChatEventSheet'
 import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
 import {
   PREVIEW_MAX_SCALE,
@@ -36,7 +36,7 @@ export function MobileNativeChatEventIcon({
   staticWorkingBadge = false
 }: {
   children: ReactNode
-  badge?: MobileNativeChatEventBadge | null
+  badge?: MobileNativeChatEventBadge | 'waiting' | null
   staticWorkingBadge?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
@@ -56,6 +56,8 @@ export function MobileNativeChatEventIcon({
             <View style={styles.idle} />
           ) : badge === 'coordinator' ? (
             <MessageCircleQuestion size={8} color={colors.textMuted} strokeWidth={2} />
+          ) : badge === 'waiting' ? (
+            <Clock size={8} color={colors.textMuted} strokeWidth={2} />
           ) : badge === 'passed' ? (
             <View style={styles.passed}>
               <Check size={6} color={colors.bgBase} strokeWidth={4} />
@@ -73,8 +75,8 @@ export function MobileNativeChatEventIcon({
 
 /**
  * One status line in a phone chat: icon · words · preview · action, then its value or time and the
- * chevron at the row's end, all always shown (nothing hovers on a phone). With details the whole row is the button that opens them below, in a quiet fill;
- * the action sits above that button as its own. Its open state lives in the transcript's disclosure store.
+ * chevron at the row's end, all always shown (nothing hovers on a phone). With details the whole row
+ * is the button that opens them in a sheet; the action sits above that button as its own.
  */
 export function MobileNativeChatEventRow({
   icon,
@@ -89,19 +91,21 @@ export function MobileNativeChatEventRow({
   valueTone,
   details,
   onOpen,
-  disclosureKey,
+  sheetTitle,
+  sheetSubtitle,
   fontScale,
   onLongPress,
   wordsLines = 1,
   subtitle,
   testID
 }: {
-  icon: ReactNode
+  /** None starts the words at the row's edge; the row then says its state in `value`. */
+  icon?: ReactNode
   /** Its state on the mark; VoiceOver hears it with the row's words. */
   badge?: MobileNativeChatEventBadge | null
   /** Render a static amber dot instead of a spinner for running/working badges. */
   staticWorkingBadge?: boolean
-  /** The row's words: the name in primary text, the rest muted; given whether its details are open. */
+  /** The row's words: the name, then the rest muted. */
   children: ReactNode | ((open: boolean) => ReactNode)
   /** Muted words after the name, cut first; large text moves them into the details; given whether the details are open. */
   preview?: string | null | ((open: boolean) => string | null)
@@ -113,10 +117,14 @@ export function MobileNativeChatEventRow({
   /** Its state or running time in the row's right column, in place of a time. */
   value?: ReactNode
   valueTone?: 'failed' | 'attention'
-  details?: ReactNode
-  /** Opens the row's details somewhere else (a sheet) instead of under it. */
+  /** What the row opens, in a sheet; given `close`, which shuts it and then runs `after`. */
+  details?: ReactNode | ((close: (after?: () => void) => void) => ReactNode)
+  /** Opens the row's details somewhere else instead of its own sheet. */
   onOpen?: () => void
-  /** Where the transcript remembers whether this row's details are open. */
+  /** The details sheet's title; the row's label by default. */
+  sheetTitle?: string
+  sheetSubtitle?: string
+  /** Kept for callers that still name one; details open in a sheet, so nothing is remembered. */
   disclosureKey?: string
   fontScale: number
   onLongPress?: () => void
@@ -139,7 +147,13 @@ export function MobileNativeChatEventRow({
           : badge
             ? workerActivityBadgeLabel(badge, t)
             : null
-  const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false)
+  const [open, setOpen] = useState(false)
+  // What runs once the sheet is gone, such as opening a worker's chat in its place.
+  const afterClose = useRef<(() => void) | null>(null)
+  const close = (after?: () => void) => {
+    afterClose.current = after ?? null
+    setOpen(false)
+  }
   const time = useMobileNativeChatMessageTimeLabel(timestamp, true)
   const previewWords = typeof preview === 'function' ? preview(open) : preview
   const large = fontScale >= PREVIEW_MAX_SCALE
@@ -153,14 +167,7 @@ export function MobileNativeChatEventRow({
   const type = chatRowType(fontScale)
   const line = { height: type.lineHeight }
   const chevron = toggles ? (
-    <View
-      pointerEvents="none"
-      style={[
-        styles.icon,
-        subtitle ? styles.trailing : line,
-        open && !onOpen && styles.chevronOpen
-      ]}
-    >
+    <View pointerEvents="none" style={[styles.icon, subtitle ? styles.trailing : line]}>
       <ChevronRight
         size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
         color={colors.textMuted}
@@ -175,8 +182,7 @@ export function MobileNativeChatEventRow({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={[label, state, time?.full].filter(Boolean).join(', ')}
-            accessibilityState={onOpen ? undefined : { expanded: open }}
-            onPress={onOpen ?? (() => setOpen(!open))}
+            onPress={onOpen ?? (() => setOpen(true))}
             onLongPress={onLongPress}
             style={styles.toggle}
           >
@@ -184,16 +190,18 @@ export function MobileNativeChatEventRow({
           </Pressable>
         ) : null}
         {/* A row with no button says its state on its mark, read just before its words. */}
-        <View
-          pointerEvents="none"
-          accessible={!toggles && state !== null}
-          accessibilityLabel={!toggles && state ? state : undefined}
-          style={[styles.icon, styles.glyphSlot, line]}
-        >
-          <MobileNativeChatEventIcon badge={badge} staticWorkingBadge={staticWorkingBadge}>
-            {icon}
-          </MobileNativeChatEventIcon>
-        </View>
+        {icon === undefined ? null : (
+          <View
+            pointerEvents="none"
+            accessible={!toggles && state !== null}
+            accessibilityLabel={!toggles && state ? state : undefined}
+            style={[styles.icon, styles.glyphSlot, line]}
+          >
+            <MobileNativeChatEventIcon badge={badge} staticWorkingBadge={staticWorkingBadge}>
+              {icon}
+            </MobileNativeChatEventIcon>
+          </View>
+        )}
         {/* box-none keeps a subtitle's own buttons tappable over the row's button. */}
         <View pointerEvents="box-none" style={subtitle ? styles.stack : styles.wordsBox}>
           <Text
@@ -201,7 +209,7 @@ export function MobileNativeChatEventRow({
             numberOfLines={wordsLines}
             style={[styles.words, type]}
           >
-            {typeof children === 'function' ? children(toggles && open) : children}
+            {typeof children === 'function' ? children(false) : children}
           </Text>
           {subtitle}
         </View>
@@ -234,11 +242,21 @@ export function MobileNativeChatEventRow({
         ) : null}
         {chevron}
       </View>
-      {toggles && open && !onOpen ? (
-        <View style={styles.details}>
+      {toggles && !onOpen ? (
+        <MobileNativeChatEventSheet
+          visible={open}
+          onClose={() => close()}
+          onAfterClose={() => {
+            const after = afterClose.current
+            afterClose.current = null
+            after?.()
+          }}
+          title={sheetTitle ?? label}
+          subtitle={sheetSubtitle}
+        >
           {moved ? <Text style={[styles.moved, type]}>{moved}</Text> : null}
-          {details}
-        </View>
+          {typeof details === 'function' ? details(close) : details}
+        </MobileNativeChatEventSheet>
       ) : null}
     </View>
   )
@@ -277,33 +295,20 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     marginRight: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT - spacing.xsm
   },
-  chevronOpen: { transform: [{ rotate: '90deg' }] },
   wordsBox: { flexShrink: 1, minWidth: 0 },
   stack: { flex: 1, minWidth: 0 },
   words: { color: colors.textSecondary },
   // Centred on the words and their subtitle, past the stack's minimum gap.
   trailing: { flexShrink: 0, alignSelf: 'center', marginLeft: spacing.xxs },
-  name: { color: colors.textPrimary, fontWeight: '500' },
+  // A name in a row is a step's word like any other: the agent's prose is the only primary text.
+  name: { color: colors.textSecondary },
   preview: { flex: 1, minWidth: 0, color: colors.textMuted },
   moved: { color: colors.textMuted },
   action: { flexShrink: 0, justifyContent: 'center' },
   spacer: { flex: 1, minWidth: spacing.sm },
   time: { flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   valueFailed: { color: colors.statusRed },
-  valueAttention: { color: colors.statusAmber },
-  // What a row opens starts under its words, as a tool run's lines and a thought's body do.
-  details: {
-    marginLeft: TRANSCRIPT_TEXT_INDENT,
-    marginTop: spacing.xxs,
-    marginBottom: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingTop: 6,
-    paddingBottom: spacing.sm,
-    gap: spacing.xs,
-    borderRadius: radii.tile,
-    // The quietest fill that still reads on the chat canvas, as the desktop's comment fill.
-    backgroundColor: colors.bgRaised
-  },
+  valueAttention: { color: colors.statusAmberText },
   // A 20 pt avatar overflows the glyph's box evenly, so it fills the column.
   mark: { width: ICON, height: ICON, alignItems: 'center', justifyContent: 'center' },
   badge: {

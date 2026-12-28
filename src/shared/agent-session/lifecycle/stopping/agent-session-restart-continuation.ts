@@ -26,9 +26,20 @@ export function restartContinuationMessage(
     : AGENT_SESSION_RESTART_CONTINUATION_MESSAGE
 }
 
+/** A prompt Orca wrote to continue a chat, not a person; a host may have cut it short. */
+export function isRestartContinuationMessage(prompt: string): boolean {
+  return [
+    AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
+    AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE
+  ].some((message) => prompt.startsWith(message.slice(0, 30)))
+}
+
 /** Attribute the send in our journal, not provider params: Codex allowlists them, older servers cannot be verified, and a Codex-only field would break provider parity. */
 export const AGENT_SESSION_RESTART_CONTINUATION_NOTE =
   'Orca asked this agent to continue after a restart. Your own prompt was not re-sent.'
+
+export const AGENT_SESSION_RESTART_CONTINUATION_ASKED_NOTE =
+  'Orca asked the agent to continue after the restart.'
 
 /** Record what prevented continuation and the next step; the user's next message continues manually. */
 export const AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE =

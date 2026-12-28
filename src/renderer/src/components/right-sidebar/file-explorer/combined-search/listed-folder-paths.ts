@@ -1,6 +1,6 @@
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { isPathIgnored } from '../../../../../../shared/git/status/git-path-decoration'
-import type { DirCache, FileExplorerOperationOwner } from '../tree/file-explorer-types'
+import type { DirCache, FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 
 function sameOwner(
   a: FileExplorerOperationOwner | undefined,

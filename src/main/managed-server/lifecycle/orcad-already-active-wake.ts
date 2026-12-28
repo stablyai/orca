@@ -1,3 +1,4 @@
+import { orcadRecoveryRefusalError } from '../activation/orcad-launch-blocked'
 import { OrcadCrashLoopError, wakeManagedOrcadUnlessCrashLooping } from './orcad-managed-crash-loop'
 import { wakeStoppedManagedOrcad } from './orcad-managed-wake'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
@@ -16,7 +17,7 @@ export async function wakeAlreadyActiveOrcad(
     throw new OrcadCrashLoopError(wake.detail)
   }
   if (wake.outcome === 'recovery-refused') {
-    throw new Error(wake.reason)
+    throw orcadRecoveryRefusalError(wake)
   }
   if (wake.outcome === 'serving') {
     await refreshManagedOrcadSshAuthSock({
