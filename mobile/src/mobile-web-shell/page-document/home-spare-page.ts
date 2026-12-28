@@ -39,7 +39,7 @@ export async function prepareHomeSparePage(
   try {
     for (const hostId of hostIds) {
       const active =
-        (await sharedAppPageFor(hostId, null, null)) ??
+        (await sharedAppPageFor(hostId, () => ({ gates: null, screen: null }))) ??
         (await store.readActiveGeneration(deriveHostCacheKey(hostId)))
       if (active === null) {
         continue
