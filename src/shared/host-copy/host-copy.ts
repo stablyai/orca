@@ -1,3 +1,4 @@
+import { ACCOUNT_SIGN_IN_HOST_COPY } from './account-sign-in-host-copy'
 import { ANTIGRAVITY_HOST_COPY } from './antigravity-host-copy'
 import { GOOGLE_HOST_COPY } from './google-host-copy'
 
@@ -42,6 +43,7 @@ export const HOST_COPY = {
     'This port was found on a different host than the workspace runs on. Rescan first.',
   workspacePortSshStopUnsupported: 'Stopping processes on an SSH host is not supported yet.',
   workspacePortNotOnServer: 'This workspace does not run on this server.',
+  ...ACCOUNT_SIGN_IN_HOST_COPY,
   ...ANTIGRAVITY_HOST_COPY,
   ...GOOGLE_HOST_COPY
 } as const

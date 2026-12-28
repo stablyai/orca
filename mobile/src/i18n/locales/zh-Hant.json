@@ -1922,7 +1922,7 @@
     },
     "agentStateDot": {
       "monitoring": "監控背景任務",
-      "unverifiable": "暫無近期更新"
+      "unverifiable": "無近期更新"
     },
     "authFailedBannerActions": {
       "repair": "重新配對"
@@ -2967,14 +2967,14 @@
     "announce": {
       "typedInto": "已輸入到 {{target}}",
       "insertedIn": "已插入到 {{target}}",
-      "listeningOnPhone": "正在聽。正在此手機上轉寫。",
-      "listeningOn": "正在聽。正在 {{computer}} 上轉寫。",
-      "listeningOnComputer": "正在聽。正在電腦上轉寫。",
+      "listeningOnPhone": "正在聽。正在此手機上轉錄。",
+      "listeningOn": "正在聽。正在 {{computer}} 上轉錄。",
+      "listeningOnComputer": "正在聽。正在電腦上轉錄。",
       "finishing": "正在完成。",
       "inserted": "已插入。",
       "cancelled": "已取消聽寫。",
-      "movedTo": "此手機已停止轉寫。在 {{computer}} 上繼續。",
-      "movedToComputer": "此手機已停止轉寫。在電腦上繼續。",
+      "movedTo": "此手機已停止轉錄。在 {{computer}} 上繼續。",
+      "movedToComputer": "此手機已停止轉錄。在電腦上繼續。",
       "stoppedKept": "聽寫已停止。{{reason}}。錄音已保留。",
       "stoppedKeptGeneric": "聽寫已停止。錄音已保留。",
       "stillListening": "仍在聽。"
@@ -3322,8 +3322,8 @@
       "workspaceListUnavailable": "工作區清單無法使用"
     },
     "search": {
-      "placeholder": "搜尋或新建",
-      "start": "新建",
+      "placeholder": "搜尋或新增",
+      "start": "開始",
       "newWorkspace": "新工作區",
       "newBot": "新 bot",
       "workspaces": "工作區",
@@ -3332,7 +3332,7 @@
       "hint": "搜尋所有電腦上的 bots、工作區和代理程式。"
     },
     "start": {
-      "title": "新建",
+      "title": "開始",
       "sideChatWith": "開始側邊聊天",
       "allBots": "所有 bots",
       "search": "搜尋",
@@ -4173,7 +4173,7 @@
       "hours_other": "{{count}} 小時",
       "minutes_one": "{{count}} 分鐘",
       "minutes_other": "{{count}} 分鐘",
-      "noRecentUpdate": "暫無近期更新",
+      "noRecentUpdate": "無近期更新",
       "noUpdate": "已有 {{value0}} 未更新"
     },
     "agentMessageAttribution": {
@@ -4368,7 +4368,7 @@
       "modelUnavailable": "{{agent}} 無法使用 {{detail}}。請選擇其他模型並重新傳送。",
       "modelUnavailableUpdate": "{{agent}} 無法使用 {{detail}}。請將 {{agent}} 更新到 {{minimumVersion}} 或更新版本，以便重新啟動後繼續使用；或選擇其他模型並重新傳送。",
       "modelNotSelected": "{{agent}} 沒有選擇模型。請檢查模型選擇和 {{agent}} 登入狀態，然後重新傳送。",
-      "noTurnToStop": "{{agent}} 沒有正在執行的輪次可停止。",
+      "noTurnToStop": "{{agent}} 沒有正在執行的回合可停止。",
       "notDelivered": "此訊息未送達。",
       "notDeliveredSendAgain": "此訊息未送達。請重新傳送以繼續。",
       "notSignedIn": "{{agent}} 尚未登入。",
@@ -5354,7 +5354,7 @@
       "updateFailed": "無法更新"
     },
     "voiceTranscribeOn": {
-      "heading": "轉寫位置",
+      "heading": "轉錄位置",
       "automatic": "自動",
       "phone": "此手機",
       "computer": "電腦",
@@ -6807,7 +6807,7 @@
       "notConnected": "{{computer}} 尚未連線到主機，無法使用 {{host}} 上的專案。請在 {{computer}} 上開啟 Orca 並連線。"
     },
     "agentRowDisplay": {
-      "blocked": "已阻塞",
+      "blocked": "受阻",
       "days_one": "{{count}} 天",
       "days_other": "{{count}} 天",
       "done": "已完成",
@@ -6823,7 +6823,7 @@
       "monitoring": "監控背景任務",
       "stopping": "正在停止…",
       "unconfirmed": "無法確認",
-      "unverifiable": "暫無近期更新",
+      "unverifiable": "無近期更新",
       "waiting": "等待輸入",
       "working": "執行中"
     },
@@ -6985,7 +6985,7 @@
       "nextRunTomorrow": "下次執行：明天 {{time}}",
       "nextRunWeekday": "下次執行：{{day}} {{time}}",
       "nextRunDate": "下次執行：{{date}}",
-      "newEachRun": "每次執行都新建",
+      "newEachRun": "每次都建立新工作區",
       "where": "位置",
       "add": "新增",
       "advanced": "進階",
@@ -7188,7 +7188,7 @@
               "b169f943e1": "準備好後合併",
               "autoMergeOn": "自動合併已開啟",
               "039c072f94": "落後",
-              "bf5e4c6c92": "已阻塞",
+              "bf5e4c6c92": "受阻",
               "87fa36ac83": "檢查失敗",
               "4e2507176b": "檢查待處理",
               "def355ff38": "可以合併",
@@ -7213,7 +7213,7 @@
                   "65c847ad1e": "檢查待處理",
                   "382c70faeb": "落後",
                   "195917574e": "檢查中",
-                  "4ecc0d90ee": "已阻塞",
+                  "4ecc0d90ee": "受阻",
                   "49ac4fec10": "檢查失敗",
                   "04a3015a12": "可以合併"
                 }
@@ -7691,7 +7691,7 @@
       "focusPlaceholder": "等我處理的 PR、#eng 中的問題、本週到期的議題",
       "focusDetail": "選填。留空則會檢視所有等你處理的事項。",
       "backToLookAround": "返回四處檢視",
-      "footer": "唯讀。每次四處檢視都會消耗你的代理程式方案額度。"
+      "footer": "唯讀。每次檢視都會消耗你的代理程式方案額度。"
     },
     "connectorOffer": {
       "paused": "已暫停，直到 {{host}} 登入 Orca 為止。",
@@ -7753,7 +7753,7 @@
         "workingCount": "{{count}} 個執行中",
         "filterShow": "顯示來自以下位置的項目",
         "filterEverywhere": "所有位置",
-        "allClearInGroup": "{{group}} 中暫無需要你的項目",
+        "allClearInGroup": "{{group}} 目前沒有需要你處理的項目",
         "showEverywhere": "顯示所有位置",
         "sourceBotSettings": "Bot 設定"
       },
@@ -8515,8 +8515,8 @@
       },
       "empty": {
         "title": "還沒有項目",
-        "needsYou": "暫無需要你的項目。",
-        "allClear": "暫無需要你的項目",
+        "needsYou": "目前沒有需要你處理的項目。",
+        "allClear": "目前沒有需要你處理的項目",
         "filtered": "沒有符合的項目。",
         "work": "{{bot}} 的任務和問題會顯示在這裡。",
         "openHome": "開啟主聊天"
@@ -9427,11 +9427,11 @@
     },
     "failures": {
       "itemsReadOnly": "這個 Orca 比上次變更你的項目時使用的 Orca 舊。請更新 Orca 才能編輯這些項目。",
-      "lookUnfinished": "上次四處檢視沒有完成。",
-      "lookTimedOut": "上次四處檢視在 {{minutes}} 分鐘後被停止。",
-      "lookInterrupted": "上次四處檢視期間 Orca 停止了。",
-      "lookCouldNotStart": "上次四處檢視無法開始。",
-      "lookAsleep": "這台電腦處於睡眠狀態，錯過了上次四處檢視。",
+      "lookUnfinished": "上次檢視沒有完成。",
+      "lookTimedOut": "上次檢視在 {{minutes}} 分鐘後被停止。",
+      "lookInterrupted": "上次檢視期間 Orca 停止了。",
+      "lookCouldNotStart": "上次檢視無法開始。",
+      "lookAsleep": "這台電腦處於睡眠狀態，錯過了上次檢視。",
       "tidyUpUnfinished": "上次整理沒有完成。",
       "tidyUpTimedOut": "上次整理在 {{minutes}} 分鐘後被停止。",
       "tidyUpCouldNotStart": "上次整理無法開始。",
@@ -10495,6 +10495,22 @@
     "claudeLoginAlreadyUsed": "你登入的 {{login}} 已由另一個 Claude 帳戶使用。請以 {{account}} 重新登入。",
     "claudeLoginMismatch": "你登入的是 {{login}}，不是 {{account}}。請以 {{account}} 重新登入，或另行新增剛登入的帳戶。",
     "claudeAccountAlreadyAdded": "此 Claude 帳戶已經新增過了。",
+    "codexCliNotFound": "找不到 Codex CLI。",
+    "codexCliCannotRun": "已找到 Codex CLI，但無法執行：Node.js 可能不在你的 PATH 中。",
+    "codexLoginExited": "Codex 登入命令已結束，結束代碼為 {{code}}。",
+    "codexLoginExitedWithoutCode": "Codex 登入命令已結束，結束代碼未知。",
+    "codexLoginWithoutEmail": "Codex 登入已完成，但 Orca 無法取得帳戶的電子郵件地址。",
+    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自訂供應商 {{provider}}，因此 Orca 無法新增 Codex OAuth 帳戶。請繼續以系統預設帳戶使用此供應商；若要新增 OAuth 帳戶，請先移除 model_provider（或將其設為 \"openai\"）。Orca 未變更你的設定檔。",
+    "codexSignInTimedOut": "Codex 登入花費太久，未能完成。請再試一次。",
+    "codexSignInClosedEarly": "Codex 登入未完成",
+    "claudeCliNotFound": "找不到 Claude Code CLI。請安裝 Claude Code，並確認 `claude` 在你的 PATH 中（若剛安裝完畢，請重新啟動 Orca），然後再試一次。",
+    "claudeCommandExited": "Claude 命令已結束，結束代碼為 {{code}}。",
+    "claudeCommandExitedWithoutCode": "Claude 命令已結束，結束代碼未知。",
+    "claudeSignInDenied": "Claude 登入遭到拒絕。請再試一次。",
+    "claudeSignInTimedOut": "Claude 登入花費太久，未能完成。",
+    "claudePastedCodeRejected": "Claude 不接受這個代碼。請重新開始登入。",
+    "claudeLoginWithoutEmail": "Claude 登入已完成，但 Orca 無法取得帳戶的電子郵件地址。",
+    "claudeSignInFailed": "Claude 登入失敗。請再試一次。",
     "gitAmInProgress": "請先完成或中止進行中的 git am，再提交。",
     "noMergeInProgress": "沒有進行中的合併。",
     "googleSignInNetwork": "Orca 無法從這部電腦連線至 Google。請檢查你的 VPN、代理或 HTTPS 檢查設定，然後再試一次。",
