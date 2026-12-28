@@ -20,45 +20,34 @@ export function keepServerSharedBotHosts(
 ): ServerSharedBotHosts {
   let runtime: OrcaRuntimeService | null = null
   const cloud = () => runtime?.getConnectorCloud() ?? null
-  const account = () => {
-    const connector = cloud()
-    return connector ? connector.signedInAccount() : getActiveOrcaProfileAccount()
-  }
-  // A sign-out or switch made while no server ran is taken up before anyone reads the shares.
-  let left: Promise<void> | null = null
-  const ready = () => (left ??= hosts.leaveOtherAccounts(account()))
-  const hosts: SwitchedSharedBotHosts = createSharedBotHosts({
+  const hosts = createSharedBotHosts({
     userDataPath,
     cloud,
-    account,
+    // Current from the first read on, before the connector runs and while it is fenced to quit.
+    account: getActiveOrcaProfileAccount,
+    onlyAccount: true,
     ownAgents: () => ({
       bots: store.getBots?.() ?? [],
       hostKey: runtime?.parts.host.botShareDevices?.getE2EEPublicKey() ?? null
     }),
     publish: () => {},
-    retireEnded,
-    ready
+    retireEnded
   })
-  void ready()
   return {
     hosts,
     start: (running, isFenced, before) => {
       runtime = running
+      // Already unreadable, the keys of an account left while no server ran go too.
+      const left = hosts.leaveOtherAccounts(getActiveOrcaProfileAccount())
       followSharedBotHosts(hosts, {
         cloud,
         isFenced,
         onOwnKeyReady: (listener) => running.onBotShareHostKeyReady(listener),
-        before: async () => {
-          await before
-          // Again: a sign-in may have landed since. A fenced connector would read as signed out.
-          if (!isFenced()) {
-            await hosts.leaveOtherAccounts(account())
-          }
-        }
+        before: () => Promise.all([before, left])
       })
-      cloud()?.onAccountSwitched((next) => {
+      cloud()?.onAccountSwitched(() => {
         if (!isFenced()) {
-          void hosts.leaveOtherAccounts(next).then(() => hosts.refresh())
+          void hosts.leaveOtherAccounts(null).then(() => hosts.refresh())
         }
       })
     }

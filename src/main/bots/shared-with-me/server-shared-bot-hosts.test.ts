@@ -1,6 +1,6 @@
 // A server keeps the shares its account accepted elsewhere, with keys of its own: never one nobody
 // accepted, never another account's, and none once signed out.
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -10,10 +10,13 @@ import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/pa
 import {
   listSharedHostEnvironments,
   setSharedHosts,
+  sharedHostKey,
   sharedHostsReady
 } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { createOrcadPairedEnvironmentOptions } from '../../orcad/host-runtime/orcad-paired-environment-options'
 import { initializeActiveTeamProfile } from '../../orca-profiles/cloud-auth/active-team-capabilities'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { teammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
 import { withTeamSharingOn } from '../team-share/team-sharing-switch.test-fixture'
 import { keepServerSharedBotHosts } from './server-shared-bot-hosts'
 import { SHARED_BOT_HOSTS_FILENAME } from './shared-bot-host-store'
@@ -50,15 +53,13 @@ const ivy = (state: MineShare['state']): MineShare => ({
 /** Orca Cloud and the sharer, as one server's connector reaches them. */
 function cloud(shares: Record<string, MineShare[]>, first: string | null = 'bea') {
   const world = { account: first, reachable: true, accepts: 0, shares }
-  let switched = (_account: string | null): void => {}
+  let switched = (): void => {}
   const mine = () => world.shares[world.account ?? ''] ?? []
   const connector = {
-    signedInAccount: () => world.account,
     origin: () => 'https://cloud.example',
     invites: { up: true, listen: () => () => true, releaseShares: () => {} },
     onAccountSwitched: (listener: typeof switched) => {
       switched = listener
-      return () => {}
     },
     readShares: async () =>
       world.account === null
@@ -103,9 +104,11 @@ function cloud(shares: Record<string, MineShare[]>, first: string | null = 'bea'
   return {
     world,
     connector,
-    signIn: (account: string | null) => {
+    /** The profile says the account first; the connector then tells its listeners. */
+    signIn: (dir: string, account: string | null) => {
       world.account = account
-      switched(account)
+      openProfile(dir, account)
+      return () => switched()
     }
   }
 }
@@ -128,12 +131,15 @@ function openProfile(dir: string, userId: string | null): void {
   })
 }
 
-function serve(
-  dir: string,
-  { connector, world }: ReturnType<typeof cloud>,
-  opened = world.account
-) {
-  openProfile(dir, opened)
+function serve(dir: string, bea: ReturnType<typeof cloud>, before?: Promise<void>) {
+  openProfile(dir, bea.world.account)
+  const { hosts, start } = keep(dir, bea)
+  start(before)
+  return hosts
+}
+
+/** The server before its connector runs, and that start. */
+function keep(dir: string, { connector }: ReturnType<typeof cloud>) {
   const server = keepServerSharedBotHosts(dir, { getBots: () => [] })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a server's shares use only these members of the runtime.
   const runtime = {
@@ -141,13 +147,37 @@ function serve(
     parts: { host: { botShareDevices: null } },
     onBotShareHostKeyReady: () => () => {}
   } as unknown as Runtime
-  server.start(runtime, () => false)
   cleanups.push(() => server.hosts.stop())
-  return server.hosts
+  return {
+    hosts: server.hosts,
+    start: (before?: Promise<void>) => server.start(runtime, () => false, before)
+  }
 }
 
-const listed = () => listSharedHostEnvironments().map((environment) => environment.name)
+const VIEW = teammateViewOwner(
+  personWorkspaceKey({ botId: 'bot-1', accountId: 'dee', folderWorkspaceId: 'folder-1' })
+)
+/** What any reader of the shared hosts gets: by list, by id, and through a view of a teammate. */
+const listed = () => {
+  const names = listSharedHostEnvironments().map((environment) => environment.name)
+  const byId = ['shared-bot-share-1', VIEW].flatMap((id) => sharedHostKey(id)?.name ?? [])
+  expect(byId).toEqual(names.flatMap((name) => [name, name]))
+  return names
+}
 const saved = (dir: string): string => readFileSync(join(dir, SHARED_BOT_HOSTS_FILENAME), 'utf8')
+
+/** Bea's paired share as a build from before entries named their account left it. */
+async function savedByOlderBuild(dir: string): Promise<string> {
+  const hosts = serve(dir, cloud({ bea: [ivy('ready')] }))
+  await paired(hosts)
+  hosts.stop()
+  const file: { shares: { account?: string; deviceKey: { secretKeyB64: string } }[] } = JSON.parse(
+    saved(dir)
+  )
+  file.shares.forEach((share) => delete share.account)
+  writeFileSync(join(dir, SHARED_BOT_HOSTS_FILENAME), JSON.stringify(file))
+  return file.shares[0].deviceKey.secretKeyB64
+}
 
 /** The first read asks for this server's own offer; the next one opens it. */
 async function paired(hosts: ReturnType<typeof serve>): Promise<void> {
@@ -202,9 +232,11 @@ describe("a server's shared agents", () => {
     const hosts = serve(dir, bea)
     await paired(hosts)
     bea.world.reachable = false
-    bea.signIn(next)
-    await Promise.resolve()
+    const tell = bea.signIn(dir, next)
+    // At once, before anything is told or cleaned up.
     expect(listed()).toEqual([])
+    tell()
+    await hosts.ready()
     await hosts.flushed()
     expect(saved(dir)).not.toContain('secretKeyB64')
   })
@@ -226,18 +258,67 @@ describe("a server's shared agents", () => {
     }
   )
 
-  it('shows none after the account became cy between opening the profile and connecting', async () => {
+  it('shows none when the account becomes cy before the connector runs', async () => {
     const dir = folder()
     const first = serve(dir, cloud({ bea: [ivy('ready')] }))
     await paired(first)
     first.stop()
-    const later = cloud({}, 'cy')
+    const later = cloud({ bea: [ivy('ready')] })
     later.world.reachable = false
-    const hosts = serve(dir, later, 'bea')
-    await hosts.refresh()
+    openProfile(dir, 'bea')
+    const { hosts, start } = keep(dir, later)
+    await sharedHostsReady()
+    expect(listed()).toEqual(['Ivy'])
+    later.signIn(dir, 'cy')
     expect(listed()).toEqual([])
+    // The start waits for the network settings; readers do not.
+    start(new Promise(() => {}))
+    await sharedHostsReady()
+    expect(listed()).toEqual([])
+    await hosts.ready()
     await hosts.flushed()
     expect(saved(dir)).not.toContain('secretKeyB64')
+  })
+
+  it("shows an older build's shares to nobody until the cloud lists them, then with their keys", async () => {
+    const dir = folder()
+    const key = await savedByOlderBuild(dir)
+    const bea = cloud({ bea: [ivy('ready')] })
+    bea.world.reachable = false
+    const hosts = serve(dir, bea)
+    await hosts.refresh()
+    expect(listed()).toEqual([])
+    bea.world.reachable = true
+    await hosts.refresh()
+    expect(listed()).toEqual(['Ivy'])
+    await hosts.flushed()
+    expect(saved(dir)).toContain(key)
+  })
+
+  it("never shows an older build's shares to another account, stopped or switched live", async () => {
+    const dir = folder()
+    const key = await savedByOlderBuild(dir)
+    const cy = cloud({ cy: [] }, 'cy')
+    cy.world.reachable = false
+    const hosts = serve(dir, cy)
+    await hosts.refresh()
+    expect(listed()).toEqual([])
+    cy.world.reachable = true
+    await hosts.refresh()
+    await hosts.flushed()
+    expect(saved(dir)).not.toContain(key)
+    hosts.stop()
+
+    const again = await savedByOlderBuild(dir)
+    const bea = cloud({})
+    bea.world.reachable = false
+    const live = serve(dir, bea)
+    await live.refresh()
+    bea.signIn(dir, 'cy')()
+    await live.ready()
+    await live.flushed()
+    expect(listed()).toEqual([])
+    expect(saved(dir)).not.toContain(again)
   })
 
   it("leaves the file to the window's process in the desktop's backend", async () => {

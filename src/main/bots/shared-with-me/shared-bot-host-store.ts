@@ -62,6 +62,8 @@ export type SharedBotPhone = z.infer<typeof SharedBotPhone>
 const SharedBotHostEntry = lazyZodSchema(() =>
   z.looseObject({
     shareId: BotShareIdSchema,
+    // The Orca account it is kept for, always saved with it; absent from an older build's.
+    account: Text.optional(),
     // The paired-server id the app routes this host's calls by; minted once, kept for the share's life.
     environmentId: Text,
     botId: Text,
@@ -183,6 +185,8 @@ const shareIdOf = (raw: unknown): string | undefined =>
   typeof raw === 'object' && raw !== null && 'shareId' in raw && typeof raw.shareId === 'string'
     ? raw.shareId
     : undefined
+const accountOf = (raw: unknown): unknown =>
+  typeof raw === 'object' && raw !== null && 'account' in raw ? raw.account : undefined
 
 /** Read once at start; every change is kept in memory at once and written behind, in order. */
 export class SharedBotHostStore {
@@ -202,7 +206,11 @@ export class SharedBotHostStore {
   private readonly removed = new Set<string>()
   private readonly removedListeners = new Set<() => void>()
 
-  constructor(userDataPath: string) {
+  constructor(
+    userDataPath: string,
+    /** A server's: only what is kept for this account now is readable. Absent, everything kept is. */
+    private readonly reader?: () => string | null
+  ) {
     this.path = join(userDataPath, SHARED_BOT_HOSTS_FILENAME)
   }
 
@@ -249,21 +257,22 @@ export class SharedBotHostStore {
     return this.readWhole
   }
 
-  /** Whether nothing here is known to be kept for an account other than `account`. A file from before
-   *  the account was saved says nothing; signed out (null), no share is kept for anyone. */
-  keptFor(account: string | null): boolean {
-    const saved = this.kept.top.account
-    return account !== null && (saved === undefined || saved === account)
+  /** The kept shares anyone here may use. One without an account is nobody's until the cloud lists it. */
+  readable(among: readonly SharedBotHostEntry[] = this.entries): readonly SharedBotHostEntry[] {
+    if (!this.reader) {
+      return among
+    }
+    const account = this.reader()
+    return account === null ? [] : among.filter((entry) => entry.account === account)
   }
 
-  /** Saves whose shares these are, once the cloud listed them as `account`. */
-  keepFor(account: string): void {
-    if (this.kept.top.account !== account) {
-      this.kept = { ...this.kept, top: { ...this.kept.top, account } }
-      if (this.entries.length > 0) {
-        this.write(this.entries)
-      }
-    }
+  /** Share ids kept for an account other than `account`; every one for null. */
+  keptForOthers(account: string | null): Set<string> {
+    const others = [...this.entries, ...this.kept.shares].filter((raw) => {
+      const saved = accountOf(raw)
+      return account === null || (saved !== undefined && saved !== account)
+    })
+    return new Set(others.flatMap((raw) => shareIdOf(raw) ?? []))
   }
 
   list(): readonly SharedBotHostEntry[] {

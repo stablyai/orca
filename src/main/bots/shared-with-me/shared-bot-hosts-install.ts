@@ -41,12 +41,11 @@ export function createSharedBotHosts(args: {
   userDataPath: string
   cloud: () => ConnectorCloud | null
   account: () => string | null
+  onlyAccount?: boolean
   ownAgents: () => OwnAgents
   publish: (state: SharedBotHostsState) => void
   /** Drops the saved sessions of shares that ended; orcad saves none, so it passes nothing. */
   retireEnded?: () => Promise<void>
-  /** Kept shares are read by no one before this settles; the load itself when absent. */
-  ready?: () => Promise<void>
 }): SwitchedSharedBotHosts {
   const failures = new SharedBotHostFailures()
   const hosts = new SwitchedSharedBotHosts(
@@ -59,6 +58,7 @@ export function createSharedBotHosts(args: {
       failures,
       invites: runningConnectorInvites(args.cloud),
       account: args.account,
+      onlyAccount: args.onlyAccount,
       connectorOrigin: () => args.cloud()?.origin() ?? null,
       publish: args.publish
     },
@@ -69,7 +69,7 @@ export function createSharedBotHosts(args: {
     keptSharedHostRegistry(
       hosts.store,
       (among) => hosts.listed(among),
-      () => args.ready?.() ?? hosts.ready(),
+      () => hosts.ready(),
       teamSharingOn
     )
   )
