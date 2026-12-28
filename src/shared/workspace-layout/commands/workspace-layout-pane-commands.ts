@@ -27,12 +27,27 @@ import {
 } from '../workspace-layout-model'
 import { retireTerminalPane, withWorkspace } from './workspace-layout-removal'
 import { withPaneSplitRatios } from '../tab-groups/split-ratio-intents'
+import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 
 type PaneCommand = { workspace: string; tabId: string }
 
 function paneTab(model: WorkspaceLayoutModel, command: PaneCommand): LayoutTerminalTab | null {
   const tab = findTerminal(model.workspaces[command.workspace]!, command.tabId)
   return tab?.panes.root ? tab : null
+}
+
+export function insertPaneSplit(
+  root: TerminalPaneLayoutNode,
+  command: CommandOf<'splitPane'>,
+  newLeafId: string
+): TerminalPaneLayoutNode {
+  return insertLeafBeside(
+    root,
+    command.leafId,
+    newLeafId,
+    command.direction === 'vertical' ? 'right' : 'bottom',
+    command.ratio ?? (command.equalize ? 'equalize' : undefined)
+  )
 }
 
 export function splitPane(
@@ -48,14 +63,7 @@ export function splitPane(
     return refuse('pane_not_found')
   }
   const leafId = command.newLeafId ?? context.mintLeafId()
-  const side = command.direction === 'vertical' ? 'right' : 'bottom'
-  const root = insertLeafBeside(
-    tab.panes.root!,
-    command.leafId,
-    leafId,
-    side,
-    command.ratio ?? (command.equalize ? 'equalize' : undefined)
-  )
+  const root = insertPaneSplit(tab.panes.root!, command, leafId)
   const next = updateTab(model, command.workspace, { ...tab, panes: { ...tab.panes, root } })
   if (!next.ok) {
     return next

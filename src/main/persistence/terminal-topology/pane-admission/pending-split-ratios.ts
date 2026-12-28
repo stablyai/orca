@@ -1,33 +1,43 @@
 import { isDeepStrictEqual } from 'node:util'
+import { insertPaneSplit } from '#shared/workspace-layout/commands/workspace-layout-pane-commands'
 import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
 import { removeLayoutLeaf } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { CommandOf } from '#shared/workspace-layout/workspace-layout-command-types'
+
+type SplitStart = CommandOf<'splitPane'> & { newLeafId: string }
+type PendingSplits = Map<SplitRollback, SplitStart>
 
 export type SplitRollback = {
   before?: TerminalPaneLayoutNode
   admitted?: TerminalPaneLayoutNode
-  pending?: Set<SplitRollback>
+  pending?: PendingSplits
 }
 
-const pendingByStore = new WeakMap<object, Map<string, Set<SplitRollback>>>()
+const pendingByStore = new WeakMap<object, Map<string, PendingSplits>>()
 
-/** Keep only starts still in flight in this tab, in admission order. */
+/** A later split that finishes first can still be needed to undo an earlier one. */
 export function trackSplitRatios(
   store: object,
   hostId: string | undefined,
-  tab: { workspace: string; tabId: string },
+  tab: SplitStart,
   rollback: SplitRollback
 ): () => void {
-  const tabs = pendingByStore.get(store) ?? new Map<string, Set<SplitRollback>>()
+  const tabs = pendingByStore.get(store) ?? new Map<string, PendingSplits>()
   pendingByStore.set(store, tabs)
   const key = JSON.stringify([hostId, tab.workspace, tab.tabId])
-  const pending = tabs.get(key) ?? new Set<SplitRollback>()
+  const pending = tabs.get(key) ?? new Map<SplitRollback, SplitStart>()
   tabs.set(key, pending)
-  pending.add(rollback)
+  pending.set(rollback, tab)
   rollback.pending = pending
   return () => {
-    pending.delete(rollback)
     delete rollback.pending
-    if (!pending.size) {
+    for (const start of pending.keys()) {
+      if (start.pending) {
+        break
+      }
+      pending.delete(start)
+    }
+    if (!pending.size && tabs.get(key) === pending) {
       tabs.delete(key)
     }
   }
@@ -49,11 +59,13 @@ export function planSplitWithdrawal(
     before: TerminalPaneLayoutNode
     admitted: TerminalPaneLayoutNode
   }[] = []
-  for (const next of rollback.pending ?? []) {
+  for (const [next, command] of rollback.pending ?? []) {
     if (next === rollback || !next.admitted || !isDeepStrictEqual(next.before, expected)) {
       continue
     }
-    const admitted = removeLayoutLeaf(next.admitted, leafId, true)
+    // Replay on the original proportions. Only a split targeting the missing pane needs promotion.
+    const replayed = insertPaneSplit(root, command, command.newLeafId)
+    const admitted = replayed === root ? removeLayoutLeaf(next.admitted, leafId, true) : replayed
     if (!admitted || admitted === next.admitted) {
       return undefined
     }
@@ -67,6 +79,7 @@ export function planSplitWithdrawal(
   return {
     root,
     commit() {
+      rollback.pending?.delete(rollback)
       for (const { split, before, admitted } of later) {
         split.before = before
         split.admitted = admitted
