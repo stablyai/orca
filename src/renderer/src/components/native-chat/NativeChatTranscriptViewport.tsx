@@ -1,5 +1,6 @@
 import type { ClipboardEvent, HTMLAttributes, ReactNode, Ref } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { NativeChatTableProvider } from './markdown/NativeChatTable'
 import { copyNativeChatSelection } from '../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { NativeChatJumpToLatest } from './viewport/scroll/NativeChatJumpToLatest'
 import {
@@ -54,32 +55,34 @@ export function NativeChatTranscriptViewport({
   const t = useTranslate()
   const disclosures = useNativeChatDisclosures(memoryKey, deferToolRunMount)
   return (
-    <NativeChatDisclosureContext.Provider value={disclosures}>
-      <NativeChatForwardedGestureContext.Provider value={forwardedGesture}>
-        {/* Never shorter than the worker chip that sits on its end (0 without one). An inline-size
+    <NativeChatTableProvider resetKey={memoryKey}>
+      <NativeChatDisclosureContext.Provider value={disclosures}>
+        <NativeChatForwardedGestureContext.Provider value={forwardedGesture}>
+          {/* Never shorter than the worker chip that sits on its end (0 without one). An inline-size
             container, so the scroller's 100cqi is its own outer width in every host. */}
-        <div
-          onCopy={copyNativeChatTranscriptSelection}
-          data-transcript-controls=""
-          className="relative min-h-[var(--native-chat-worker-chip-room,0px)] flex-1 [container-type:inline-size]"
-        >
           <div
-            ref={scrollRef}
-            {...scrollerProps}
-            // Measurement finds this named scroll root independently of utility classes.
-            data-native-chat-scroll
-            aria-label={label ?? t('components.native-chat.transcriptLabel', 'Conversation')}
-            // Browser anchoring would add unattributed movement beside the follow policy's anchor.
-            className="scrollbar-sleek scrollbar-sleek-contained relative h-full overflow-x-hidden overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:outline-none"
+            onCopy={copyNativeChatTranscriptSelection}
+            data-transcript-controls=""
+            className="relative min-h-[var(--native-chat-worker-chip-room,0px)] flex-1 [container-type:inline-size]"
           >
-            <NativeChatTranscriptScrollContext.Provider value={toolRunScroll}>
-              {children}
-            </NativeChatTranscriptScrollContext.Provider>
+            <div
+              ref={scrollRef}
+              {...scrollerProps}
+              // Measurement finds this named scroll root independently of utility classes.
+              data-native-chat-scroll
+              aria-label={label ?? t('components.native-chat.transcriptLabel', 'Conversation')}
+              // Browser anchoring would add unattributed movement beside the follow policy's anchor.
+              className="scrollbar-sleek scrollbar-sleek-contained relative h-full overflow-x-hidden overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:outline-none"
+            >
+              <NativeChatTranscriptScrollContext.Provider value={toolRunScroll}>
+                {children}
+              </NativeChatTranscriptScrollContext.Provider>
+            </div>
+            {overlays}
+            <NativeChatJumpToLatest visible={showJump} onJump={onJump} beside={besideJump} />
           </div>
-          {overlays}
-          <NativeChatJumpToLatest visible={showJump} onJump={onJump} beside={besideJump} />
-        </div>
-      </NativeChatForwardedGestureContext.Provider>
-    </NativeChatDisclosureContext.Provider>
+        </NativeChatForwardedGestureContext.Provider>
+      </NativeChatDisclosureContext.Provider>
+    </NativeChatTableProvider>
   )
 }
