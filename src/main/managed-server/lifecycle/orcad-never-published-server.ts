@@ -14,7 +14,7 @@ const LOOK_EVERY_MS = 5_000
 const IDLE_CPU_TICKS = 100
 /** The server's own lock refresh wakes its event loop: 96 bytes of wchar once a minute on Bun 1.5.0, even in a hang. */
 const REFRESH_LOOKS = 3
-/** Room for the refresh and idle children: an idle Node child, such as the terminal daemon, adds about 120 bytes per watch. */
+/** Room for the refresh and an idle Node child (about 120 bytes per watch). A healthy server's terminal daemon added 794, so a hang after it started may be missed. */
 const IDLE_WRITE_BYTES = 512
 
 /** Null unless it stayed idle for the whole watch, but for its lock refresh: a long data upgrade must never be cut off. */
