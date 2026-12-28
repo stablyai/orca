@@ -1,6 +1,6 @@
 import { getCompileCacheDir } from 'node:module'
 import { dirname } from 'node:path'
-import { INTERNAL_COMPILE_CACHE_SENTINEL } from '../../shared/runtime/internal-compile-cache-env'
+import { INTERNAL_COMPILE_CACHE_SENTINEL } from '#shared/runtime/internal-compile-cache-env'
 
 const GENERATE_COMPILE_CACHE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
 

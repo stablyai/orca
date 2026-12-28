@@ -1,10 +1,7 @@
 // How long each phone opened by sign-in may stay connected: until its newest pass runs out. One paired
 // by QR code has no accountPhone, and nothing here applies to it. One instance keeps the owner's own
 // phones and another the teammates' phones, each only its own devices and passes.
-import {
-  RENEW_PHONE_PASS_METHOD,
-  type RenewPhonePassResult
-} from '../../../../../shared/phone-pass-contract'
+import { RENEW_PHONE_PASS_METHOD, type RenewPhonePassResult } from '#shared/phone-pass-contract'
 import type { PhoneAccountAccess } from '../../../../phone-account-access/phone-account-access'
 import type { AuthenticatedMobileSocket } from '../../mobile/mobile-socket-wiring'
 import type { RemovedPhoneSignOut } from '../../../../phone-account-access/signed-in-phones'

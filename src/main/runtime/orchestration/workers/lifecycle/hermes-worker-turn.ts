@@ -1,4 +1,6 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
+import type { TerminalInputPart } from '../../../terminal/input/terminal-input-part'
 import { selectLatestAgentStatusRow } from '../../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import type { AgentWorkersPart } from '../agent-workers-part'
@@ -8,11 +10,14 @@ const TURN_END_WAIT_MS = 10_000
 
 type HermesTurnRuntime = Pick<
   OrcaRuntimeService,
-  | 'getTerminalPaneKey'
-  | 'readAgentStatusOfPanes'
-  | 'sendTerminal'
-  | 'subscribeAgentStatusRowChanges'
-> & { parts: { workers: Pick<AgentWorkersPart, 'workerStopInput'> } }
+  'getTerminalPaneKey' | 'subscribeAgentStatusRowChanges'
+> & {
+  parts: {
+    agents: Pick<PaneAgentsPart, 'readAgentStatusOfPanes'>
+    input: Pick<TerminalInputPart, 'sendTerminal'>
+    workers: Pick<AgentWorkersPart, 'workerStopInput'>
+  }
+}
 
 export type HermesWorkerTurn = {
   /** Presses Ctrl+C in a running turn; true once it is reported over with no input queued behind it. */
@@ -49,7 +54,7 @@ async function stopHermesTurn(runtime: HermesTurnRuntime, handle: string): Promi
     selectLatestAgentStatusRow({
       handles: new Set([handle]),
       paneKey,
-      hookRows: runtime.readAgentStatusOfPanes([paneKey])
+      hookRows: runtime.parts.agents.readAgentStatusOfPanes([paneKey])
     })
   const row = readRow()
   // Read before Ctrl+C, which counts as input.
@@ -79,7 +84,7 @@ async function interruptTurn(
     }
   })
   const timer = setTimeout(settle, TURN_END_WAIT_MS)
-  runtime
+  runtime.parts.input
     .sendTerminal(
       handle,
       { interrupt: true },

@@ -1,6 +1,7 @@
 import {
   PAIRING_OFFER_VERSION,
   PairingOfferSchema,
+  createPairingOfferSchema,
   type PairingOffer
 } from './mobile-relay-pairing-offer'
 import { normalizePairingBase64 } from './mobile-pairing-base64'
@@ -25,8 +26,10 @@ export type ParsePairingCodeDetailedResult =
   | { ok: true; offer: PairingOffer }
   | { ok: false; reason: PairingCodeParseFailureReason }
 
-export function encodePairingOffer(offer: PairingOffer): string {
-  const json = JSON.stringify(PairingOfferSchema.parse(offer))
+/** `now`: the clock a host's own Relay invite was accepted by, when its local one is wrong. */
+export function encodePairingOffer(offer: PairingOffer, now?: () => number): string {
+  const schema = now ? createPairingOfferSchema(now) : PairingOfferSchema
+  const json = JSON.stringify(schema.parse(offer))
   const base64url = Buffer.from(json, 'utf-8')
     .toString('base64')
     .replace(/\+/g, '-')

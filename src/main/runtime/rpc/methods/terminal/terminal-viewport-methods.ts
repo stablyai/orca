@@ -1,15 +1,15 @@
 import { defineMethod } from '../../core'
-import { TerminalHandle } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+import { TerminalHandle } from '#shared/rpc-contract/terminal/terminal-unary-params'
 import {
   TerminalSetAutoRestoreFit,
   TerminalSetDisplayMode,
   TerminalUnsubscribe,
   TerminalUpdateViewport
-} from '../../../../../shared/rpc-contract/terminal/terminal-viewport-schemas-params'
+} from '#shared/rpc-contract/terminal/terminal-viewport-schemas-params'
 import { canonicalMobileViewportClient } from './terminal-input-delivery'
 import { updateViewportForClient } from './terminal-viewport-update'
-import { TerminalGetAutoRestoreFitParams } from '../../../../../shared/rpc-contract/terminal/terminal-viewport-methods-params'
-import { TerminalAckOutput } from '../../../../../shared/rpc-contract/terminal/terminal-stream-params'
+import { TerminalGetAutoRestoreFitParams } from '#shared/rpc-contract/terminal/terminal-viewport-methods-params'
+import { TerminalAckOutput } from '#shared/rpc-contract/terminal/terminal-stream-params'
 import { acknowledgeTerminalStreamOutput } from './terminal-stream-tokens'
 
 export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
@@ -28,14 +28,14 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
       const client = canonicalMobileViewportClient(params.client, pairedDeviceId)
       // Late-bind desktop subscriber viewport so auto mode still phone-fits.
       if (params.viewport && client?.id) {
-        runtime.updateMobileSubscriberViewport(leaf.ptyId, client.id, params.viewport)
+        runtime.parts.views.updateMobileSubscriberViewport(leaf.ptyId, client.id, params.viewport)
       }
       if (client && client.type === 'mobile' && params.mode !== 'desktop') {
-        runtime.markMobileActor(leaf.ptyId, client.id)
+        runtime.parts.views.markMobileActor(leaf.ptyId, client.id)
       }
-      runtime.setMobileDisplayMode(leaf.ptyId, params.mode)
-      await runtime.applyMobileDisplayMode(leaf.ptyId)
-      return { mode: params.mode, seq: runtime.getLayout(leaf.ptyId)?.seq }
+      runtime.parts.views.setMobileDisplayMode(leaf.ptyId, params.mode)
+      await runtime.parts.views.applyMobileDisplayMode(leaf.ptyId)
+      return { mode: params.mode, seq: runtime.parts.views.getLayout(leaf.ptyId)?.seq }
     }
   }),
   defineMethod({
@@ -50,7 +50,7 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }
-      return { restored: await runtime.reclaimTerminalForDesktop(leaf.ptyId) }
+      return { restored: await runtime.parts.views.reclaimTerminalForDesktop(leaf.ptyId) }
     }
   }),
   defineMethod({
@@ -61,8 +61,10 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
     params: TerminalHandle,
     handler: async (params, { runtime }) => {
       const leaf = runtime.resolveLeafForHandle(params.terminal)
-      const mode = leaf?.ptyId ? runtime.getMobileDisplayMode(leaf.ptyId) : 'auto'
-      const isPhoneFitted = leaf?.ptyId ? runtime.isMobileSubscriberActive(leaf.ptyId) : false
+      const mode = leaf?.ptyId ? runtime.parts.views.getMobileDisplayMode(leaf.ptyId) : 'auto'
+      const isPhoneFitted = leaf?.ptyId
+        ? runtime.parts.views.isMobileSubscriberActive(leaf.ptyId)
+        : false
       return { mode, isPhoneFitted }
     }
   }),
@@ -90,7 +92,7 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
         'refresh',
         params.claim === true
       )
-      return { ...viewportUpdate, seq: runtime.getLayout(leaf.ptyId)?.seq }
+      return { ...viewportUpdate, seq: runtime.parts.views.getLayout(leaf.ptyId)?.seq }
     }
   })
 ]
@@ -136,7 +138,7 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: TerminalGetAutoRestoreFitParams,
     handler: async (_params, { runtime }) => ({
-      ms: runtime.getMobileAutoRestoreFitMs()
+      ms: runtime.parts.views.getMobileAutoRestoreFitMs()
     })
   }),
   defineMethod({
@@ -146,7 +148,7 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: TerminalSetAutoRestoreFit,
     handler: async (params, { runtime }) => ({
-      ms: runtime.setMobileAutoRestoreFitMs(params.ms)
+      ms: runtime.parts.views.setMobileAutoRestoreFitMs(params.ms)
     })
   }),
   defineMethod({

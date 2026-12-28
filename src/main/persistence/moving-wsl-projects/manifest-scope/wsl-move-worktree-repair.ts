@@ -6,16 +6,16 @@
  * `.git` file and its `worktrees/<id>/gitdir`; it never deletes.
  */
 import { resolve } from 'node:path'
-import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   wslMoveSourcePathToLinux,
   type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-mapped-drive-paths'
 import {
   gitTooOldForWorktreeRepair,
   type WslWorktreeRepairBlockedRecord,
   type WslWorktreeRepairResult
-} from '../../../../shared/wsl-move/wsl-worktree-repair-types'
+} from '#shared/wsl-move/wsl-worktree-repair-types'
 import { isForeignLink } from '../../../git/worktrees/removal/worktree-prune-guard'
 import { checkWorktreeFolder } from '../../../git/worktrees/removal/worktree-git-file-link'
 import {

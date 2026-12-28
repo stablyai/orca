@@ -94,7 +94,7 @@ export function recordSettlement(
 export function applyJournalDomainLifecycle(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
-  input: JournalLifecycleBatchInput,
+  input: JournalLifecycleBatchInput & { preserveActivity?: true },
   savedAt: number,
   stopSettle?: JournalStopSettleFact
 ): JournalDomainLifecycleCommit {
@@ -249,7 +249,7 @@ export function applyJournalDomainLifecycle(
           .map((receipt) => receipt.clientMessageId),
         cards: spent.cards.map((card) => card.messageId)
       },
-      { fence: input.fence, observedAt: savedAt }
+      input.preserveActivity ? undefined : { fence: input.fence, observedAt: savedAt }
     )
     if (!oversized) {
       recordSettlement(db, target, id)

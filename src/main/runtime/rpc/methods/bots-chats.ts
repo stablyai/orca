@@ -93,10 +93,10 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
     const focus = params.focus === true && agentLaunchMovesHostWindow(context)
     const opensRoom = focus && (await focusOpensBotGroupRoom(runtime, chat.sessionId))
     if (!opensRoom) {
-      await showBotSessionTab(runtime, bot, chat.sessionId, { activate: focus })
+      await showBotSessionTab(runtime.parts.chats, bot, chat.sessionId, { activate: focus })
     }
     if (focus) {
-      runtime.focusLaunchedChatInHostWindow(
+      runtime.parts.chats.focusLaunchedChatInHostWindow(
         folderWorkspaceKey(bot.folderWorkspaceId),
         chat.sessionId,
         { userInitiated: true, ...(opensRoom ? { roomMemberSessionId: chat.sessionId } : {}) }

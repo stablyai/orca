@@ -626,6 +626,11 @@
   pointer-events: auto;
 }
 
+/* Keep the transcript scrollbar outside the actions' hit area even when the thumb is hidden. */
+.pane-title-bar[data-chromeless] .pane-title-actions:has(> [data-chat-settings]) {
+  margin-right: 12px;
+}
+
 .pane-title-bar[data-chromeless] .pane-title-split-trigger,
 .pane-title-bar[data-chromeless] .pane-title-close {
   position: relative;
@@ -758,6 +763,16 @@
 
 .pane-title-input:focus-visible {
   border-color: var(--ring);
+}
+
+/* A drag from the padding around the terminal must not select text in the rest of the window. */
+.pane {
+  user-select: none;
+}
+
+/* Zero specificity, so a pane child's own user-select still wins. */
+:where(.pane > :not(.xterm-container)) {
+  user-select: text;
 }
 
 /* Use CSS variables for Ghostty-imported window padding; fallbacks mirror DEFAULT_TERMINAL_PADDING_X/Y. */

@@ -50,7 +50,7 @@ export const REPO_METHODS = [
       context.runtime.parts.projects.enrichMissingRepoGitRemoteIdentities()
       // Kept before the snapshot id is taken, so a workspace teammate's id is of their own reply.
       const listed = (await teammateWorkspaceLists(context))?.set.repoIds
-      const repos = context.runtime
+      const repos = context.runtime.parts.catalog
         .listVisibleRepos()
         .filter((repo) => !listed || listed.has(repo.id))
         .map((repo) => projectRepoVisibilityForClient(repo, context))

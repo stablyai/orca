@@ -1,14 +1,14 @@
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { BrowserWebAuthnAccountResponse } from '../../../shared/browser/prompts/browser-webauthn-account'
+import type { BrowserWebAuthnAccountResponse } from '#shared/browser/prompts/browser-webauthn-account'
 import {
   BROWSER_PASSKEY_REQUEST_CANCEL_PAGE_CHANNEL,
   BROWSER_PASSKEY_REQUEST_LIST_CHANNEL,
   type BrowserPasskeyRequestChangedEvent
-} from '../../../shared/browser/prompts/browser-passkey-request'
+} from '#shared/browser/prompts/browser-passkey-request'
 import type {
   BrowserPagePromptResponse,
   BrowserPagePromptResult
-} from '../../../shared/browser/prompts/browser-page-prompt'
+} from '#shared/browser/prompts/browser-page-prompt'
 import {
   cancelBrowserPasskeyRequestsForPage,
   listBrowserPasskeyRequestsForRenderer
