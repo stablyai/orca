@@ -1,8 +1,8 @@
 import { Check, Circle, CircleAlert } from 'lucide-react'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
-import type { NotchLane } from '../../../../shared/notch/notch-status-summary'
-import type { NotchSnapshot } from '../../../../shared/notch/notch-snapshot'
+import type { NotchLane } from '#shared/notch/notch-status-summary'
+import type { NotchSnapshot } from '#shared/notch/notch-snapshot'
 
 const LANE_CLASS: Record<NotchLane, string> = {
   working: 'text-foreground',

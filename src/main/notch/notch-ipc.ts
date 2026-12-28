@@ -8,16 +8,16 @@ import {
   NOTCH_SET_EXPANDED_CHANNEL,
   NOTCH_RENDERER_READY_CHANNEL,
   NOTCH_SET_INTERACTIVE_CHANNEL
-} from '../../shared/notch/notch-snapshot'
+} from '#shared/notch/notch-snapshot'
 import {
   isNotchExpanded,
   isNotchRenderer,
   publishNotchSnapshot,
   setNotchExpanded,
   setNotchInteractive
-} from '../notch/notch-window'
+} from './notch-window'
 import { mainWindow } from '../window/app-window-registry'
-import type { NotchStatusService } from '../notch/notch-status-service'
+import type { NotchStatusService } from './notch-status-service'
 
 const MAX_ACK_PANE_KEYS = 512
 

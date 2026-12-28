@@ -2,7 +2,7 @@ import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolv
 import {
   isWebTerminalSurfaceTabId,
   toWebTerminalSurfaceTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-surface-id'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import type { WorkspaceRevealOptions } from '@/lib/workspace/activation/worktree-activation-outcome'

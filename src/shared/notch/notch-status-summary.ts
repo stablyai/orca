@@ -11,8 +11,6 @@ import type { AgentStatusState } from '../agent-status/contracts/agent-status-ty
 /** The three glyph lanes the bar renders. Mirrors the dashboard's buckets, minus `idle`. */
 export type NotchLane = 'working' | 'attention' | 'done'
 
-export const NOTCH_LANES: readonly NotchLane[] = ['working', 'attention', 'done'] as const
-
 export type NotchStatusObservation = AgentStatusIpcPayload & {
   executionHostId?: ExecutionHostId
   sessionId?: string
@@ -168,9 +166,4 @@ export function buildNotchSummary({
 
   sessions.sort(compareSessions)
   return { counts, sessions }
-}
-
-/** True when the bar should collapse to its dimmed resting glyph. */
-export function isNotchIdle(summary: NotchStatusSummary): boolean {
-  return summary.counts.working === 0 && summary.counts.attention === 0 && summary.counts.done === 0
 }

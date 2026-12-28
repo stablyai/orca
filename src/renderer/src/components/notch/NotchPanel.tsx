@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { NotchBar } from './NotchBar'
 import { NotchSessionList } from './NotchSessionList'
-import type { NotchRow, NotchSnapshot } from '../../../../shared/notch/notch-snapshot'
+import type { NotchRow, NotchSnapshot } from '#shared/notch/notch-snapshot'
 
 function activateRow(row: NotchRow): void {
   if (!row.worktreeId || !row.tabId) {

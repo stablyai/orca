@@ -2,7 +2,7 @@ import type {
   NotchCompletionRead,
   NotchFocusPaneRequest,
   NotchSnapshot
-} from '../../../shared/notch/notch-snapshot'
+} from '#shared/notch/notch-snapshot'
 
 export type NotchApi = {
   onSnapshot: (listener: (snapshot: NotchSnapshot) => void) => () => void

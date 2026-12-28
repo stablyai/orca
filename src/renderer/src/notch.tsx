@@ -5,8 +5,8 @@ import { createRoot } from 'react-dom/client'
 import { useAppStore } from './store'
 import { NotchPanel } from './components/notch/NotchPanel'
 import { I18nProvider } from './i18n/I18nProvider'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { NotchSnapshot } from '../../shared/notch/notch-snapshot'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { NotchSnapshot } from '#shared/notch/notch-snapshot'
 
 document.documentElement.classList.add('dark')
 document.documentElement.dataset.orcaNotch = ''

@@ -1,11 +1,11 @@
-import type { NotchCompletionRead } from '../../shared/notch/notch-snapshot'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../shared/agent-status/contracts/agent-status-freshness'
+import type { NotchCompletionRead } from '#shared/notch/notch-snapshot'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import {
   EMPTY_NOTCH_SUMMARY,
   buildNotchSummary,
   type NotchStatusSummary,
   type NotchStatusObservation
-} from '../../shared/notch/notch-status-summary'
+} from '#shared/notch/notch-status-summary'
 
 export type NotchStatusSource = {
   getStatusSnapshot(): readonly NotchStatusObservation[]

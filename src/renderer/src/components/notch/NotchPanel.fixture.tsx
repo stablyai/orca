@@ -1,13 +1,13 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { NotchPanel } from './NotchPanel'
-import { buildCollapsedBarLayout } from '../../../../shared/notch/notch-bar-geometry'
+import { buildCollapsedBarLayout } from '#shared/notch/notch-bar-geometry'
 import {
   computeNotchPanelMetrics,
   expandedWindowRect,
   collapsedWindowRect
-} from '../../../../shared/notch/notch-panel-rect'
-import { toNotchSnapshot, type NotchRow } from '../../../../shared/notch/notch-snapshot'
-import type { NotchStatusSummary } from '../../../../shared/notch/notch-status-summary'
+} from '#shared/notch/notch-panel-rect'
+import { toNotchSnapshot, type NotchRow } from '#shared/notch/notch-snapshot'
+import type { NotchStatusSummary } from '#shared/notch/notch-status-summary'
 
 const now = Date.now()
 const rows: NotchRow[] = [

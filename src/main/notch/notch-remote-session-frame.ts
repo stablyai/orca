@@ -1,16 +1,16 @@
-import { getAgentRowConversationName } from '../../shared/agent-status/presentation/agent-row-conversation-name'
-import { normalizeAgentProviderSession } from '../../shared/agent-session/lifecycle/agent-session-resume'
+import { getAgentRowConversationName } from '#shared/agent-status/presentation/agent-row-conversation-name'
+import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { parseAiVaultSessionTitlesResult } from '../ai-vault/session-titles/session-title-result-validation'
-import type { AiVaultSessionTitle } from '../../shared/ai-vault/contracts/ai-vault-session-title'
-import { normalizeAgentStatusPayload } from '../../shared/agent-status/contracts/agent-status-types'
-import { withMirroredEvidenceReceipt } from '../../shared/agent-status/contracts/agent-status-freshness'
-import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { AiVaultSessionTitle } from '#shared/ai-vault/contracts/ai-vault-session-title'
+import { normalizeAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import { withMirroredEvidenceReceipt } from '#shared/agent-status/contracts/agent-status-freshness'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   chatPaneKey,
   structuredAgentSessionTabId
-} from '../../shared/agent-session/view/structured-agent-session-projection'
-import { isTerminalLeafId, makePaneKey } from '../../shared/workspace-layout/stable-pane-id'
-import type { NotchStatusObservation } from '../../shared/notch/notch-status-summary'
+} from '#shared/agent-session/view/structured-agent-session-projection'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { NotchStatusObservation } from '#shared/notch/notch-status-summary'
 
 export type NotchRemoteObservation = NotchStatusObservation & {
   hostMainAgentStateStartedAt?: number

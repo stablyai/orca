@@ -1,25 +1,25 @@
-import { NotchRemoteSessions } from './notch-remote-sessions'
+import { NotchRemoteSessions } from '../../notch/notch-remote-sessions'
 import { app, type BrowserWindow, type Event } from 'electron'
-import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
-import { mainProcessState as state } from '../startup/main-process-state'
-import { mainWindow } from '../window/app-window-registry'
-import { focusExistingWindow } from '../startup/main-window/main-window-actions'
-import { registerNotchHandlers } from '../ipc/notch'
-import { translateMain } from '../i18n/main-i18n'
-import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
+import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { mainProcessState as state } from '../main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
+import { focusExistingWindow } from './main-window-actions'
+import { registerNotchHandlers } from '../../notch/notch-ipc'
+import { translateMain } from '../../i18n/main-i18n'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   NOTCH_REVEAL_PANE_CHANNEL,
   NOTCH_VIEWED_PANES_RESET_CHANNEL,
   type NotchFocusPaneRequest
-} from '../../shared/notch/notch-snapshot'
-import { NotchStatusService } from './notch-status-service'
-import { buildNotchRows } from './notch-rows'
+} from '#shared/notch/notch-snapshot'
+import { NotchStatusService } from '../../notch/notch-status-service'
+import { buildNotchRows } from '../../notch/notch-rows'
 import {
   closeNotchWindow,
   closeNotchWindowForQuit,
   createNotchWindow,
   setNotchExpanded
-} from './notch-window'
+} from '../../notch/notch-window'
 
 let service: NotchStatusService | null = null
 let remoteSessions: NotchRemoteSessions | null = null

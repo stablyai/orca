@@ -1,5 +1,5 @@
 import { app, nativeTheme, powerMonitor, shell } from 'electron'
-import { initializeNotchAgentStatus } from '../notch/notch-desktop-lifecycle'
+import { initializeNotchAgentStatus } from './main-window/notch-desktop-lifecycle'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBunAotRuntimeForBoot, startBunAotRuntimeLifecycle } from '../ipc/bun-aot-runtime'

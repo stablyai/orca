@@ -1,9 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  MAX_SESSION_LIST_HEIGHT,
-  sessionListHeight
-} from '../../../../shared/notch/notch-panel-rect'
-import type { NotchRow } from '../../../../shared/notch/notch-snapshot'
+import { MAX_SESSION_LIST_HEIGHT, sessionListHeight } from '#shared/notch/notch-panel-rect'
+import type { NotchRow } from '#shared/notch/notch-snapshot'
 import { NotchSessionRow } from './NotchSessionRow'
 
 export function NotchSessionList({

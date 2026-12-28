@@ -11,8 +11,6 @@ import {
 } from './notch-bar-geometry'
 
 export const EXPANDED_PANEL_WIDTH = 420
-export const EXPANDED_CONTENT_WIDTH = 404
-export const EXPANDED_CURVE_GUTTER = 8
 /** Tallest card the panel must hold, before the list starts scrolling. */
 export const MENU_MAX_HEIGHT = 316
 export const EXPANDED_BOTTOM_PADDING = 8
@@ -176,12 +174,4 @@ export function expandedWindowRect(metrics: NotchPanelMetrics, rowCount: number)
     width: metrics.panelWidth,
     height: Math.min(height, metrics.expandedHeight + metrics.topGap)
   })
-}
-
-/** Width available to expanded content once the curve gutters are removed. */
-export function expandedContentWidth(panelWidth: number): number {
-  if (!Number.isFinite(panelWidth)) {
-    return 1
-  }
-  return Math.min(EXPANDED_CONTENT_WIDTH, Math.max(1, panelWidth - 2 * EXPANDED_CURVE_GUTTER))
 }

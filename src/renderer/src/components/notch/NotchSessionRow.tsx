@@ -2,11 +2,11 @@ import { useRef } from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { agentTypeToIconAgent } from '../../../../shared/agent-status/presentation/agent-type-icon-agent'
-import { formatNotchElapsedSince } from '../../../../shared/notch/notch-duration-format'
-import { SESSION_ROW_HEIGHT } from '../../../../shared/notch/notch-panel-rect'
-import type { NotchRow } from '../../../../shared/notch/notch-snapshot'
-import type { NotchLane } from '../../../../shared/notch/notch-status-summary'
+import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
+import { formatNotchElapsedSince } from '#shared/notch/notch-duration-format'
+import { SESSION_ROW_HEIGHT } from '#shared/notch/notch-panel-rect'
+import type { NotchRow } from '#shared/notch/notch-snapshot'
+import type { NotchLane } from '#shared/notch/notch-status-summary'
 
 const LANE_DOT: Record<NotchLane, string> = {
   working: 'bg-foreground',

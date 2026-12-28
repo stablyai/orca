@@ -13,7 +13,6 @@ import { classifyRuntimeEnvironmentHost } from '../../../shared/remote-runtime/h
 import { subscribeRemoteRuntimeTransport } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 
-export { PASSIVE_SESSION_CLIENT_CAPABILITIES as WSL_HOST_AGENT_AWAKE_CLIENT_CAPABILITIES } from '../../runtime/environments/subscriptions/runtime-environment-passive-session-stream'
 import {
   createPassiveSessionStreamOpener,
   type PassiveSessionTransport

@@ -1,4 +1,4 @@
-import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import type { AppState } from '@/store/types'
 import type { StructuredSubjectRead } from '@/attention/agent-subject-read-actions'
 import { resolveTerminalNotificationOwner } from '@/attention/notification-subject-owner'
@@ -7,13 +7,13 @@ import {
   findTabByIdOrChatAlias,
   isStructuredTab,
   structuredAgentSessionIdOfTab
-} from '../../../../shared/agent-session/view/structured-agent-session-tab'
+} from '#shared/agent-session/view/structured-agent-session-tab'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { toHostSessionPaneKey } from '../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/execution-host/execution-host'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 
 export function notchPaneKeyForSubject(
   state: AppState,

@@ -4,20 +4,20 @@ import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-s
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
 import { registerChromeWindow } from '../window/app-window-lookup'
 import { installPrivilegedWindowNavigationPolicy } from '../window/security/privileged-window-navigation'
-import { buildCollapsedBarLayout } from '../../shared/notch/notch-bar-geometry'
+import { buildCollapsedBarLayout } from '#shared/notch/notch-bar-geometry'
 import {
   collapsedWindowRect,
   computeNotchPanelMetrics,
   expandedWindowRect,
   type NotchDisplayInfo,
   type NotchPanelMetrics
-} from '../../shared/notch/notch-panel-rect'
-import type { NotchStatusSummary } from '../../shared/notch/notch-status-summary'
+} from '#shared/notch/notch-panel-rect'
+import type { NotchStatusSummary } from '#shared/notch/notch-status-summary'
 import {
   NOTCH_SNAPSHOT_CHANNEL,
   toNotchSnapshot,
   type NotchRow
-} from '../../shared/notch/notch-snapshot'
+} from '#shared/notch/notch-snapshot'
 import { readScreenGeometry, type ScreenNotchGeometry } from './screen-geometry'
 
 import { configureNotchWindowVisibility } from './notch-window-visibility'

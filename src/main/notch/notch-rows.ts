@@ -1,7 +1,7 @@
-import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
-import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
-import type { NotchSession } from '../../shared/notch/notch-status-summary'
-import type { NotchRow } from '../../shared/notch/notch-snapshot'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { NotchSession } from '#shared/notch/notch-status-summary'
+import type { NotchRow } from '#shared/notch/notch-snapshot'
 import { buildNotchRowLabel } from './notch-row-label'
 
 export type NotchWorkspaceLookup = {

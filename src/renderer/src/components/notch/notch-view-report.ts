@@ -6,12 +6,12 @@ import { readBotBackgroundSessionTabs } from '@/components/bots/chats/bot-backgr
 import {
   findTabByIdOrChatAlias,
   isStructuredTab
-} from '../../../../shared/agent-session/view/structured-agent-session-tab'
+} from '#shared/agent-session/view/structured-agent-session-tab'
 import {
   collectLayoutLeafIdsInOrder,
   resolveRootlessTerminalLayoutLeafId
-} from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { notchPaneKeyForSubject } from './notch-session-identity'
 
 function viewedPaneKeys(state: AppState, targets: readonly AutoAckTabTarget[]): string[] {

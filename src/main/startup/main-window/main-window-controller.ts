@@ -1,4 +1,4 @@
-import { trackNotchMainWindow } from '../../notch/notch-desktop-lifecycle'
+import { trackNotchMainWindow } from './notch-desktop-lifecycle'
 import { app, type BrowserWindow } from 'electron'
 import { createMainWindow, loadMainWindow } from '../../window/createMainWindow'
 import {

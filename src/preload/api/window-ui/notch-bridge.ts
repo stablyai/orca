@@ -11,7 +11,7 @@ import {
   NOTCH_SNAPSHOT_CHANNEL,
   type NotchSnapshot,
   type NotchFocusPaneRequest
-} from '../../../shared/notch/notch-snapshot'
+} from '#shared/notch/notch-snapshot'
 import type { NotchApi } from './notch-api'
 
 export const notchApi: NotchApi = {

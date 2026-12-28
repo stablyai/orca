@@ -10,7 +10,7 @@ import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-
 import { activateStructuredAgentSessionById } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { openExistingStructuredSession } from '@/lib/agent-session/open/open-existing-structured-session'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import type { NotchFocusPaneRequest } from '../../../../shared/notch/notch-snapshot'
+import type { NotchFocusPaneRequest } from '#shared/notch/notch-snapshot'
 
 function showUnavailable(): void {
   toast.error(translate('notch.sessionUnavailable', 'Could not open this agent session.'))

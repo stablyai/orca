@@ -29,16 +29,6 @@ export const PILL_BOTTOM_INSET = 4
 /** Narrowest notch we'll straddle, so a bogus geometry read can't collapse the wings. */
 export const MIN_NOTCH_WIDTH = 168
 
-const LANE_SIDE: Record<NotchLane, NotchWingSide> = {
-  working: 'left',
-  done: 'left',
-  attention: 'right'
-}
-
-export function sideForLane(lane: NotchLane): NotchWingSide {
-  return LANE_SIDE[lane]
-}
-
 /** Lanes rendered on one side, in fixed order, omitting any with a zero count. */
 export function visibleLanesForSide(summary: NotchStatusSummary, side: NotchWingSide): NotchLane[] {
   const ordered: NotchLane[] = side === 'left' ? ['working', 'done'] : ['attention']

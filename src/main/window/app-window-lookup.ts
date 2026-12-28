@@ -9,10 +9,6 @@ export function registerChromeWindow(window: BrowserWindow): void {
   })
 }
 
-export function isChromeWindow(window: BrowserWindow): boolean {
-  return chromeWindowIds.has(window.id)
-}
-
 /** First live window presenting app UI, or null when only chrome windows remain. */
 export function findAppWindow(): BrowserWindow | null {
   return (
