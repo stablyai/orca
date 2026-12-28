@@ -29,13 +29,8 @@ import {
 } from './groups'
 import type { WorktreeItemRow } from '../listing/renderable-rows'
 import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
-import {
-  composeWorktreeHostIdentity,
-  getWorktreeHostIdentity,
-  getExecutionHostIdFromWorktreeHostIdentity,
-  getWorktreeIdFromHostIdentity
-} from '../../../../../../shared/worktree/host-qualified-identity'
-import type { DraggedWorktreeCopies } from './dragged-worktree-copies'
+import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { expandDraggedCopies, type DraggedWorktreeCopies } from './dragged-worktree-copies'
 
 export type WorktreeStatusDropRequest = {
   pointerY: number
@@ -78,7 +73,7 @@ export function useWorktreeDragSession(args: {
     let naturalDragWorktreeKeys: Set<string> | undefined
     const lineageRows: {
       worktreeId: string
-      hostId: WorktreeItemRow['worktree']['hostId']
+      worktree: WorktreeItemRow['worktree']
       depth: number
     }[] = []
     for (const row of rows) {
@@ -95,7 +90,7 @@ export function useWorktreeDragSession(args: {
       }
       lineageRows.push({
         worktreeId: row.worktree.id,
-        hostId: row.worktree.hostId,
+        worktree: row.worktree,
         depth: row.depth
       })
     }
@@ -108,17 +103,7 @@ export function useWorktreeDragSession(args: {
   )
   // Why by identity: by id, a dragged twin would also pull in its other-host copy's children.
   const getReorderDraggedCopies = useCallback(
-    (copies: DraggedWorktreeCopies): DraggedWorktreeCopies =>
-      expandDraggedWorktreeIdsForVisibleLineage(
-        getWorktreeLineageDragRows().map((row) => ({
-          worktreeId: composeWorktreeHostIdentity(row.hostId, row.worktreeId),
-          depth: row.depth
-        })),
-        copies.map((copy) => composeWorktreeHostIdentity(copy.hostId, copy.id))
-      ).map((identity) => ({
-        id: getWorktreeIdFromHostIdentity(identity),
-        hostId: getExecutionHostIdFromWorktreeHostIdentity(identity)
-      })),
+    (copies: DraggedWorktreeCopies) => expandDraggedCopies(getWorktreeLineageDragRows(), copies),
     [getWorktreeLineageDragRows]
   )
   const getReorderUnitDraggedKeys = useCallback(

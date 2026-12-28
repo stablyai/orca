@@ -7,6 +7,8 @@ import type {
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { expandDraggedWorktreeIdsForVisibleLineage } from './worktree-manual-order'
+import type { StatusTarget } from '../../workspace-status/save-workspace-status-changes'
 import type { AppState } from '../../../../store/types'
 import type { WorktreeMetaBatchUpdate } from '../../../../store/slices/worktrees/metadata/worktree-meta-update-options'
 import { getIndexedAllWorktrees } from '../../../../store/slices/worktrees/listing/worktree-catalog-index'
@@ -14,14 +16,34 @@ import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/wo
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
 /** The cards a drag picked up, by host: a twin on another host shares each card's id. */
-export type DraggedWorktreeCopies = readonly Pick<Worktree, 'id' | 'hostId'>[]
+export type DraggedWorktreeCopies = readonly StatusTarget[]
 
 export function draggedWorktreeCopiesOf(
   pressed: Worktree,
   selected: readonly Worktree[] | undefined,
   useSelection: boolean
 ): DraggedWorktreeCopies {
-  return (useSelection && selected ? selected : [pressed]).map(({ id, hostId }) => ({ id, hostId }))
+  return useSelection && selected ? selected : [pressed]
+}
+
+export function expandDraggedCopies(
+  rows: readonly { worktree: Worktree; depth: number }[],
+  copies: DraggedWorktreeCopies
+): DraggedWorktreeCopies {
+  const byKey = new Map<string, StatusTarget>()
+  const lineage = rows.map(({ worktree, depth }) => {
+    const worktreeId = getWorktreeHostIdentity(worktree)
+    byKey.set(worktreeId, worktree)
+    return { worktreeId, depth }
+  })
+  // Selected folders are absent from Git lineage rows. Preserve every original target.
+  for (const copy of copies) {
+    byKey.set(getWorktreeHostIdentity(copy), copy)
+  }
+  return expandDraggedWorktreeIdsForVisibleLineage(
+    lineage,
+    copies.map(getWorktreeHostIdentity)
+  ).map((key) => byKey.get(key)!)
 }
 
 export function uniqueDraggedIds(copies: DraggedWorktreeCopies): string[] {

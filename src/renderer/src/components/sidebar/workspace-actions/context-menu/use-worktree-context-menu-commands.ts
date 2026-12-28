@@ -1,5 +1,8 @@
 import { useCallback } from 'react'
-import { toast } from 'sonner'
+import {
+  isCurrentStatusTarget,
+  reportStatusFailure
+} from '../../workspace-status/save-workspace-status-changes'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -22,7 +25,6 @@ import { translate } from '@/i18n/i18n'
 import { getWorktreeRowLocalPathOpenOwner } from '@/lib/workspace/ownership/worktree-row-open-in-owner'
 import {
   canCreateChildWorktree,
-  isCurrentStatusTarget,
   planWorkspaceStatusAssignment,
   preserveDeleteSiblingPosition
 } from './worktree-context-menu-policy'
@@ -31,10 +33,6 @@ import type { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeDeleteIdentity } from '../deletion/worktree-delete-request'
-
-function reportStatusFailure() {
-  toast.error(translate('sidebar.workspaceChangeNotSaved', "Couldn't save the change. Try again."))
-}
 
 export type OpenedWorktreeDeleteTarget = {
   worktree: WorktreeDeleteIdentity

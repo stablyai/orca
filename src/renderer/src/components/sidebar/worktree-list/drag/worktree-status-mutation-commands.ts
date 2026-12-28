@@ -1,5 +1,9 @@
 import { useAppStore } from '@/store'
-import { saveWorkspaceStatusChanges } from '../../workspace-status/save-workspace-status-changes'
+import {
+  isCurrentStatusTarget,
+  reportStatusFailure,
+  saveWorkspaceStatusChanges
+} from '../../workspace-status/save-workspace-status-changes'
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
 import type {
@@ -55,6 +59,10 @@ function takeHostStatusDropRows(
 ): { rowsFor: DropWriteRows; worktreeIds: readonly string[] } {
   const state = useAppStore.getState()
   const rowsFor = dropWriteRows(state, draggedCopies)
+  if (draggedCopies?.some((row) => !isCurrentStatusTarget(row, state.getKnownWorktreeById))) {
+    reportStatusFailure()
+    return { rowsFor, worktreeIds: [] }
+  }
   const allowed = (row: Worktree): boolean => isWorkspaceStatusAllowedOnHost(state, row, status)
   let refusedByHost = false
   const accepted: string[] = []

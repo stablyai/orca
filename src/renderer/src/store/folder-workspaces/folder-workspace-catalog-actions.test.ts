@@ -3,7 +3,11 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
-import { isCurrentStatusTarget } from '@/components/sidebar/workspace-actions/context-menu/worktree-context-menu-policy'
+import { isCurrentStatusTarget } from '@/components/sidebar/workspace-status/save-workspace-status-changes'
+import {
+  draggedWorktreeCopiesOf,
+  expandDraggedCopies
+} from '@/components/sidebar/worktree-list/drag/dragged-worktree-copies'
 import {
   finishRemoval,
   prepareRemoval,
@@ -116,11 +120,16 @@ it('does not retarget a pending status edit when a paired folder is replaced', (
   const [pair] = getRenderableFolderWorkspaces([folder], [group])
   const opened = getFolderWorkspaceWorktree(pair.folderWorkspace)
   const { getKnownWorktreeById } = useAppStore.getState()
+  const git = { ...opened, id: 'repo::/path', repoId: 'repo', pairedFolderHostId: undefined }
+  const [, dragged] = expandDraggedCopies(
+    [{ worktree: git, depth: 0 }],
+    draggedWorktreeCopiesOf(git, [git, opened], true)
+  )
   useAppStore.setState({
     projectGroups: [makeGroup(), group],
     folderWorkspaces: [{ ...folder, name: 'New' }]
   })
-  expect(isCurrentStatusTarget(opened, getKnownWorktreeById)).toBe(true)
+  expect(isCurrentStatusTarget(dragged, getKnownWorktreeById)).toBe(true)
   const unconfirmed = getFolderWorkspaceWorktree({ ...folder, connectionResolved: false })
   expect(isCurrentStatusTarget(unconfirmed, getKnownWorktreeById)).toBe(false)
   useAppStore.setState({ folderWorkspaces: [{ ...folder, connectionResolved: false }] })
@@ -129,12 +138,12 @@ it('does not retarget a pending status edit when a paired folder is replaced', (
   useAppStore.setState({
     folderWorkspaces: [{ ...folder, connectionId: null, connectionResolved: true }]
   })
-  expect(isCurrentStatusTarget(opened, getKnownWorktreeById)).toBe(false)
+  expect(isCurrentStatusTarget(dragged, getKnownWorktreeById)).toBe(false)
   useAppStore.setState({
     projectGroups: [group],
     folderWorkspaces: [{ ...folder, createdAt: 200 }]
   })
-  expect(isCurrentStatusTarget(opened, getKnownWorktreeById)).toBe(false)
+  expect(isCurrentStatusTarget(dragged, getKnownWorktreeById)).toBe(false)
 })
 
 it.each([true, false])(
