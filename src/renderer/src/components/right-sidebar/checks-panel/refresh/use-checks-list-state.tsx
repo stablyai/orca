@@ -35,6 +35,7 @@ export type ChecksListProps = {
   detailsStickySurface?: CheckDetailsStickySurface
   getGitLabProjectRef?: () => GitLabProjectRef | null
   githubRepository?: GitHubRepositoryIdentity | null
+  openFirstFailure?: boolean
 }
 
 /** `wakeWslDistro`: the user's own click or Retry, which may start a stopped WSL distro. */
@@ -48,7 +49,8 @@ export function useChecksListState({
   onLoadCheckDetails,
   worktreeId: worktreeIdOverride,
   getGitLabProjectRef,
-  githubRepository
+  githubRepository,
+  openFirstFailure = true
 }: ChecksListProps) {
   const activeWorktree = useActiveWorktree()
   const resolvedWorktreeId = worktreeIdOverride ?? activeWorktree?.id ?? null
@@ -96,7 +98,7 @@ export function useChecksListState({
       setDetailsByCheckKey(nextDetails)
     }
     const autoExpandKey =
-      reconciledFor?.contextKey !== checkDetailsContextKey
+      openFirstFailure && reconciledFor?.contextKey !== checkDetailsContextKey
         ? rows.find((row) => isFailedCheck(row.check))?.key
         : undefined
     const nextExpanded = reconcileExpandedCheckKeys(expandedCheckKeys, rows, autoExpandKey)

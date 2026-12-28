@@ -37158,5 +37158,12 @@
     "showClosedIssues": "Show closed issues",
     "showClosedPullRequests": "Show merged and closed",
     "noTypedSources": "No issues or pull requests yet"
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} passed",
+    "couldNotLoadChecks": "Couldn't load checks",
+    "loadingChecks": "Loading checks",
+    "noChecksYet": "No checks yet",
+    "openOnProvider": "Open on {{provider}}"
   }
 }
