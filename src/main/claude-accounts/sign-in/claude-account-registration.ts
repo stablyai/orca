@@ -119,7 +119,16 @@ export class ClaudeAccountRegistration {
       return
     }
     if (!this.deps.selection.findAccount(signIn.accountId)) {
-      await this.deps.runtimeAuth.removeAccountFolder(signIn.accountId, signInTarget(signIn))
+      const folder = await this.deps.runtimeAuth.removeAccountFolder(
+        signIn.accountId,
+        signInTarget(signIn)
+      )
+      // Cancelling has no warning to show, so a sign-in left in the Keychain fails it as before.
+      if (typeof folder === 'object') {
+        throw new Error(
+          `Orca couldn't delete the unfinished Claude sign-in from the macOS Keychain. To delete it, remove these items in Keychain Access: ${folder.keychainLeft.join(', ')}.`
+        )
+      }
     }
   }
 
