@@ -1,7 +1,7 @@
+import { isDocumentRuntimeMethod } from '#shared/rpc-contract/document-runtime-methods'
 import {
   BACKEND_RUNTIME_CALL_METHOD,
-  BACKEND_RUNTIME_SUBSCRIBE_METHOD,
-  isDocumentRuntimeMethod
+  BACKEND_RUNTIME_SUBSCRIBE_METHOD
 } from '#shared/backend/backend-document-ipc'
 import type {
   RendererStatusPublication,

@@ -1,9 +1,9 @@
+import { isDocumentRuntimeMethod } from '#shared/rpc-contract/document-runtime-methods'
 import {
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
   isDocumentInvokeChannel,
-  isDocumentRuntimeMethod,
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   isDocumentNotifyChannel
 } from '#shared/backend/backend-document-ipc'
