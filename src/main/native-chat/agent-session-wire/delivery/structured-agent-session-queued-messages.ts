@@ -22,7 +22,7 @@ import { AgentSessionJournalError } from '../../agent-session-journal/writing/jo
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { liftStructuredQueueRestartHold } from './structured-agent-session-queued-pause'
-import { isOrchestrationMessage } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import { isOrchestrationMessage } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   admitQueuedMessage,
   hasQueuedAgentMail,
