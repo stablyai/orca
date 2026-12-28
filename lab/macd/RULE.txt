@@ -66,3 +66,6 @@ PUBLISHED Added 2026-12-28 before any of these runs. NEW = published v1.4.325 (t
           from Node to Bun that real users first meet at the update after v1.4.325.
           Every test policy also holds macos-daemon-v5 and macos-daemon-v5-x64 at 100 %, names this version must skip: Node stays Node.
           A fault of the harness is fixed and that part alone rerun; both runs are reported. M4 Air: function only.
+          Harness fault, run 52323244693, Intel `switchoff`: the opt-out was written to orca-data.json, which the app reads only on its first
+          start, so the app was still opted in and its 4 failures say nothing. Fixed: set in the running app, as the setting's own switch
+          does, then quit. The rest of the bar is unchanged; `switchoff` is rerun on Intel, and both runs are reported.

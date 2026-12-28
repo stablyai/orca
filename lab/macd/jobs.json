@@ -4,12 +4,19 @@
   "check": [
     {
       "os": "macos-15",
-      "part": "updater",
-      "smoke": true
+      "part": "fresh switchoff update updater"
+    },
+    {
+      "os": "macos-26",
+      "part": "fresh switchoff update updater"
+    },
+    {
+      "os": "xcode-27",
+      "part": "fresh switchoff update updater"
     },
     {
       "os": "macos-15-intel",
-      "part": "fresh switchoff update"
+      "part": "switchoff updater"
     }
   ]
 }

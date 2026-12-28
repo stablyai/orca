@@ -435,20 +435,21 @@ async function freeze() {
 /** Turned off on the version that is running: when do live terminals leave Bun? */
 async function switchoff() {
   m.install(NEW)
-  const data = join(UD, 'orca-data.json')
-  const optedIn = (on) => {
-    const d = JSON.parse(readFileSync(data, 'utf8'))
-    // Both, as the setting's own switch does.
-    d.settings.experimentalBunAotRuntime = on
-    d.settings.experimentalBunAotRuntimeOptOut = !on
-    writeFileSync(data, JSON.stringify(d))
-  }
+  // In the running app, as the setting's own switch does; orca-data.json is only read on the first start.
+  const optOut = () =>
+    m.page(
+      'window.api.settings.set({ experimentalBunAotRuntime: false, experimentalBunAotRuntimeOptOut: true })'
+    )
   for (const how of ['kill switch', 'opted out']) {
     const bun = await serveOn('bun', ['s1', 's2'])
-    await m.quit()
     if (how === 'opted out') {
-      optedIn(false)
-    } else {
+      await optOut()
+      await delay(5000)
+      verdict((await m.only()).pid === bun.pid, `${how}, app still open: the same Bun daemon`)
+      await m.same(`${how}, app still open`)
+    }
+    await m.quit()
+    if (how === 'kill switch') {
       m.policy(1001, true)
     }
     for (const n of [1, 2]) {
