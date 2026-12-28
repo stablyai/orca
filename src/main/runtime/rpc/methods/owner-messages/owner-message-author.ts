@@ -86,8 +86,9 @@ function heldLaunchAgentOf(context: AgentContext): OwnerMessageAuthor | null {
     return null
   }
   const launchTokenHash = createHash('sha256').update(launchToken).digest('hex')
+  // The pane the caller names, as askingAgentOf proves it: only an exact live pane skips hook attestation.
   const confirmed = orchestration.orchestrationCallerVerifier.confirmAgent(
-    terminal.paneKey,
+    paneKey,
     { processIncarnation: terminal.processIncarnation, launchTokenHash },
     (key) => runtime.getTerminalHandleForPaneKey(key)
   )
