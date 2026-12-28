@@ -6233,7 +6233,7 @@
   "tasks": {
     "composerSource": {
       "baseFailed": "Falha ao determinar a branch base.",
-      "forkPushWarning": "Este PR está com “Allow edits from maintainers” desativado; o GitHub pode rejeitar o push para o fork."
+      "forkPushWarning": "Este PR está com \"Permitir edições de mantenedores\" desativado; o GitHub pode rejeitar o push para o fork."
     },
     "detailCommentRenderers": {
       "commentPlaceholder": "Adicionar um comentário",
@@ -7414,7 +7414,7 @@
       },
       "editor": {
         "CheckRunDetailsPanel": {
-          "91a4c7e2b0": "Verificações canceladas"
+          "91a4c7e2b0": "Cancelado"
         }
       },
       "github": {
