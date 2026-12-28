@@ -70,19 +70,21 @@ test('In 1 hour snoozes for an hour from the choice, by mouse, by keyboard and i
 
     const status = header.getByRole('button', { name: 'In progress' })
     const snooze = page.getByRole('menuitem', { name: 'Snooze', exact: true })
-    const submenu = page.getByRole('menu').last()
-    const hour = submenu.getByRole('menuitem').first()
+    const hour = page.getByRole('menuitem', { name: /^In 1 hour/ })
+    const submenu = page.getByRole('menu').filter({ has: hour })
     const pickerHour = page.getByRole('dialog').getByRole('button', { name: /^In 1 hour/ })
 
+    // The hidden window paints about once a second, so an unforced click outlasts the open submenu.
+    const openByMouse = async (): Promise<void> => {
+      await status.click()
+      await snooze.click({ force: true })
+      await expect(submenu.getByRole('menuitem').first()).toHaveText(/^In 1 hour/)
+    }
     const ways = [
       {
         name: 'mouse',
-        open: async () => {
-          await status.click()
-          await snooze.click()
-          await expect(hour).toHaveText(/^In 1 hour/)
-        },
-        choose: () => hour.click()
+        open: openByMouse,
+        choose: () => hour.click({ force: true })
       },
       {
         name: 'keyboard',
@@ -93,7 +95,6 @@ test('In 1 hour snoozes for an hour from the choice, by mouse, by keyboard and i
           await page.keyboard.press('End')
           await expect(snooze).toBeFocused()
           await page.keyboard.press('ArrowRight')
-          await expect(hour).toHaveText(/^In 1 hour/)
           await expect(hour).toBeFocused()
         },
         choose: () => page.keyboard.press('Enter')
@@ -101,9 +102,8 @@ test('In 1 hour snoozes for an hour from the choice, by mouse, by keyboard and i
       {
         name: 'Pick a time',
         open: async () => {
-          await status.click()
-          await snooze.click()
-          await submenu.getByRole('menuitem', { name: 'Pick a time…' }).click()
+          await openByMouse()
+          await submenu.getByRole('menuitem', { name: 'Pick a time…' }).click({ force: true })
           await expect(pickerHour).toBeVisible()
         },
         choose: () => pickerHour.click()
