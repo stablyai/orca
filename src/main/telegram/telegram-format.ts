@@ -153,6 +153,26 @@ function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): s
 const BLOCK_LINE = /^\s*(?:$|>|#{1,6}(?:\s|$)|[-*+]\s|\d+[.)]\s)/
 const DIVIDER_LINE = /^\s*([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 
+function readIndentedCodeBlock(
+  lines: readonly string[],
+  start: number
+): { codeLines: string[]; nextLine: number } | null {
+  if (!/^ {4}/.test(lines[start] ?? '')) {
+    return null
+  }
+  const codeLines: string[] = []
+  let i = start
+  while (i < lines.length) {
+    const line = lines[i] ?? ''
+    if (line.trim() && !/^ {4}/.test(line)) {
+      break
+    }
+    codeLines.push(line.slice(4))
+    i += 1
+  }
+  return { codeLines, nextLine: i }
+}
+
 /** Past the last line of the paragraph at `start`: bold text, links and code can wrap across its lines. */
 function paragraphEnd(lines: readonly string[], start: number): number {
   let end = start + 1
@@ -195,6 +215,14 @@ export function markdownToTelegramHtml(
   let i = 0
   while (i < lines.length) {
     const line = lines[i] ?? ''
+    const indentedCodeBlock = readIndentedCodeBlock(lines, i)
+    if (indentedCodeBlock) {
+      blocks.push(
+        `<pre><code>${escapeTelegramHtml(indentedCodeBlock.codeLines.join('\n'))}</code></pre>`
+      )
+      i = indentedCodeBlock.nextLine
+      continue
+    }
     const codeBlock = readFencedCodeBlock(lines, i)
     if (codeBlock) {
       const body = escapeTelegramHtml(codeBlock.codeLines.join('\n'))

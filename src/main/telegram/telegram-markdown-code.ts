@@ -13,6 +13,9 @@ const CLOSING_FENCE_RE = /^(`{3,}|~{3,})$/
 const FENCE_LANG_RE = /^[a-zA-Z0-9][a-zA-Z0-9_+#.-]*/
 
 function parseOpeningFence(line: string): CodeFence | null {
+  if ((line.match(/^ */)?.[0].length ?? 0) > 3) {
+    return null
+  }
   const trimmed = line.trimStart()
   const [, run = '', info = ''] = OPENING_FENCE_RE.exec(trimmed) ?? []
   const char = run.charAt(0)

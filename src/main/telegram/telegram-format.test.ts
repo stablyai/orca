@@ -125,6 +125,12 @@ describe('telegram-format', () => {
     )
   })
 
+  it('does not treat four-space-indented backticks as a fenced code block', () => {
+    expect(markdownToTelegramHtml('    ```ts\n    const x = 1\n    ```')).toBe(
+      '<pre><code>```ts\nconst x = 1\n```</code></pre>'
+    )
+  })
+
   it('parses multi-backtick inline code spans per CommonMark rules', () => {
     expect(markdownToTelegramHtml('Use `` `foo` `` or ``a`b`` here')).toBe(
       'Use <code>`foo`</code> or <code>a`b</code> here'
