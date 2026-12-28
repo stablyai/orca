@@ -102,7 +102,10 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       '/repo/app.py': 'from pkg import render\nrender()\n',
       '/repo/pkg/__init__.py': 'from .impl import _build as build\nfrom .sub import render\n',
       '/repo/pkg/impl.py': 'def _build():\n    return 1\n',
-      '/repo/pkg/caller.py': 'from . import build\nfrom . import build as make\nbuild()\nmake()\n',
+      '/repo/pkg/helper.py': 'VALUE = 1\n',
+      '/repo/pkg/api.py': 'from .impl import _build as public\nfrom . import helper\n',
+      '/repo/pkg/caller.py':
+        'from . import build\nfrom . import build as make\nfrom .api import public, helper\nbuild()\nmake()\npublic()\nhelper\n',
       '/repo/pkg/sub/__init__.py': 'from .impl import _render as render\n',
       '/repo/pkg/sub/nested.py': 'from .. import build\nbuild()\n',
       '/repo/pkg/sub/impl.py': 'def _render():\n    return 2\n',
@@ -171,8 +174,10 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     }
 
     const cases: [string, number, string, string[]][] = [
-      ['pkg/caller.py', 3, 'build', ['pkg/impl.py:1']],
-      ['pkg/caller.py', 4, 'make', ['pkg/impl.py:1']],
+      ['pkg/caller.py', 4, 'build', ['pkg/impl.py:1']],
+      ['pkg/caller.py', 5, 'make', ['pkg/impl.py:1']],
+      ['pkg/caller.py', 6, 'public', ['pkg/impl.py:1']],
+      ['pkg/caller.py', 7, 'helper', ['pkg/helper.py:1']],
       ['pkg/sub/nested.py', 2, 'build', ['pkg/impl.py:1']],
       ['app.py', 2, 'render', ['pkg/sub/impl.py:1']],
       ['pkg2/caller.py', 2, 'sub', ['pkg2/sub.py:1']],

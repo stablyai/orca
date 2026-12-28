@@ -58,11 +58,8 @@ export async function resolvePythonFromImport(
         return sites.map((site) => ({ filePath, relativePath: parentPath, ...site }))
       }
     }
-    if (!parentPath.endsWith(`/${PYTHON_PACKAGE_INIT_FILE}`)) {
-      return []
-    }
     if (parentSource !== null && pythonPackageImportsName(parentSource, importedName, parentPath)) {
-      // A star import that lacks the name, or a capped re-export chain, leaves the submodule binding.
+      // A star import that lacks the name, or a capped re-export chain, leaves the submodule binding for packages.
       const reexported = followReexport
         ? await followModuleScopeReexport(
             parentPath,
@@ -78,6 +75,9 @@ export async function resolvePythonFromImport(
       if (reexported.length > 0) {
         return reexported
       }
+    }
+    if (!parentPath.endsWith(`/${PYTHON_PACKAGE_INIT_FILE}`)) {
+      return []
     }
     packageDir = parentPath.slice(0, -PYTHON_PACKAGE_INIT_FILE.length)
   }

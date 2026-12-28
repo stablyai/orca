@@ -33,20 +33,22 @@ export function pythonPackageImportsName(
   )
 }
 
-/** What an explicit import in a package's `__init__.py` binds `name` to; star imports never count. */
+/** What an explicit import in a Python module binds `name` to; star imports never count. */
 export function findPythonNamedBinding(
   importText: string,
   name: string,
-  initRelativePath: string
+  moduleRelativePath: string
 ): 'reexport' | 'submodule' | null {
   const relativeImport = findLocalSymbolImport(importText, name, 'python')
   const absoluteImport = findPythonAbsoluteSymbolImport(importText, name)
   if (!relativeImport && !absoluteImport) {
     return null
   }
+  const isPackageInit =
+    moduleRelativePath === '__init__.py' || moduleRelativePath.endsWith('/__init__.py')
   return (relativeImport !== null &&
-    !(relativeImport.specifier === '.' && relativeImport.importedName === name)) ||
-    (absoluteImport !== null && !absoluteImport.candidates.includes(initRelativePath))
+    !(isPackageInit && relativeImport.specifier === '.' && relativeImport.importedName === name)) ||
+    (absoluteImport !== null && !absoluteImport.candidates.includes(moduleRelativePath))
     ? 'reexport'
     : 'submodule'
 }
