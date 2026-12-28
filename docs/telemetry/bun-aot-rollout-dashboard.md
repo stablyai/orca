@@ -222,9 +222,9 @@ Before raising either of the two `-v2` keys:
 - **Check that few installs still run 1.4.322 to 1.4.324**, or any later release without #89309. The new names keep these apps from moving a host to Bun, but not from harming one that a newer app moved: they look only at the host's records, not at the switch, so on a shared host they can still stop the healthy server. 1.4.322 and 1.4.323 do this over SSH, 1.4.324 also in WSL.
 - **Measure a real Bun server on Linux.** One that has not published its port counts as hanging, and is replaced, if it writes nothing and uses less than 1 second of CPU in 2 minutes (`IDLE_CPU_TICKS`, 100, in `orcad-never-published-server.ts`). That second is an estimate. Measure:
   - An idle server that never becomes ready: its CPU ticks over 120 seconds, to see how far the limit can come down. It must also write nothing, not even a log line, or it is never replaced.
-  - A slow start that is still working, with a large profile on a slow disk: it must not count as hanging.
+  - Slow starts that are still working. None may count as hanging: a large profile being read from a slow disk and from a network folder (reads do not count as work), a start waiting for the network, and one waiting for a lock that another process holds.
   - A start with a real data upgrade: it must not count as hanging either.
-- **Run the check over SSH** on a real Linux host, not only in WSL.
+- **Run the check over SSH** on a real Linux host, not only in WSL. An idle, hanging server must actually be found, and a writing one kept. Only seeing servers kept proves nothing: where `/proc/<pid>/io` is missing or unreadable, no server is ever replaced.
 
 For the sidecar, and for a future daemon under a new name:
 
