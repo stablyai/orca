@@ -10,6 +10,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useRefreshHostClient } from '../../transport/connection/host-client-hooks'
 import type { OpenRefusal } from '../computers/computers-service'
+import { accountOn, usePhoneAccountState } from '../phone-account'
 import { phoneComputers } from '../computers/phone-computers'
 import {
   useAccountComputersRefresh,
@@ -49,12 +50,21 @@ export function OpenAccountComputer({
   const focused = useIsFocused()
   const signInKey = useSignInKey()
   const forbidden = computer?.unavailable === 'company_rule'
-  useLeaveForHome(signInKey === null)
+  // Not known yet at a cold start.
+  const [openedBy, setOpenedBy] = useState(signInKey)
+  if (!openedBy && signInKey) {
+    setOpenedBy(signInKey)
+  }
+  const account = usePhoneAccountState()
+  // An unreadable keychain is no sign-out: the state is off then.
+  const signedOut = signInKey === null || accountOn(account)?.account === null
+  const leaving = signedOut || (!!openedBy && !!signInKey && signInKey !== openedBy)
+  useLeaveForHome(leaving)
   // Often, as it is what tells that the computer went off or came back.
   useAccountComputersRefresh(focused, true)
 
   useEffect(() => {
-    if (!focused || !signInKey || forbidden) {
+    if (!focused || !signInKey || leaving || forbidden) {
       return undefined
     }
     const stop = new AbortController()
@@ -86,9 +96,19 @@ export function OpenAccountComputer({
       stop.abort()
       setRefusal(null)
     }
-  }, [attempt, focused, forbidden, onOpened, publicKey, refreshHostClient, renew, signInKey])
+  }, [
+    attempt,
+    focused,
+    forbidden,
+    leaving,
+    onOpened,
+    publicKey,
+    refreshHostClient,
+    renew,
+    signInKey
+  ])
 
-  const name = named?.name
+  const name = named?.publicKey === publicKey && !leaving ? named.name : undefined
   const retry = () => setAttempt((last) => last + 1)
   const reconnect = { label: t('common.offline.reconnect', 'Reconnect'), onPress: retry }
   return (
