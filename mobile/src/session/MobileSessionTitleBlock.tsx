@@ -52,7 +52,12 @@ export function MobileSessionTitleBlock({
   const subtitleRow = (
     <>
       {status ? <StatusDot state={status.state} verdict={status.verdict} /> : null}
-      <Text style={styles.subtitle} numberOfLines={1}>
+      {/* An outage is said here only, so here it is read out. */}
+      <Text
+        style={styles.subtitle}
+        numberOfLines={1}
+        accessibilityLiveRegion={status ? 'polite' : 'none'}
+      >
         {subtitle}
       </Text>
     </>

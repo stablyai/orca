@@ -64,7 +64,7 @@ export function useHostConnectionInputs(hostId: string | undefined): HostConnect
     }),
     NO_HOST
   )
-  const brief = useCalmConnectionState(state, inputs.lastConnectedAt) === 'connected'
+  const brief = useCalmConnectionState(state, inputs.lastConnectedAt, hostId) === 'connected'
   return brief ? withoutPassingFailures(inputs) : inputs
 }
 

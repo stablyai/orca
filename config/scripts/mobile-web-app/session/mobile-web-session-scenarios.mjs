@@ -145,24 +145,37 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         activePath: 'relay',
         pendingPath: null
       }
+      // Said once, in the header; the composer says what it means for the message.
+      const once = async (reason) => {
+        await shown(reason).waitFor({ timeout: 2_000 })
+        const said = await page.getByText(reason).locator('visible=true').count()
+        if (said !== 1) {
+          throw new Error(`"${reason}" is on the page ${said} times`)
+        }
+        await shown('Sends when Mock Mac is back').waitFor({ timeout: 2_000 })
+      }
       await shown('why is my deploy failing?').waitFor()
 
-      // Quick failures within a short drop warn of nothing.
-      await post({ ...lost, reconnectAttempt: 4, relayHostReachability: 'unreachable' })
-      await page.waitForTimeout(2_000)
-      for (const warning of ["Can't reach Relay", "Can't connect"]) {
-        if (await shown(warning).count()) {
-          throw new Error(`A drop of two seconds already says "${warning}"`)
-        }
-      }
-      // One that lasts does.
-      await shown("Can't reach Relay").waitFor()
-
-      // Relay's word on the computer itself does not wait.
-      await post({ reconnectAttempt: 0 })
-      await shown("Can't reach Relay").waitFor({ state: 'detached' })
+      // Relay's word on the computer itself does not wait, on a page that saw no outage before.
       await post({ ...lost, reconnectAttempt: 1, relayHostReachability: 'host-offline' })
-      await shown('Mock Mac is offline').waitFor({ timeout: 3_000 })
+      await once('Mock Mac is offline')
+      await post({ reconnectAttempt: 0 })
+      await shown('Mock Mac is offline').waitFor({ state: 'detached' })
+      // Past the hold after an outage, in which the next drop would count as the same one.
+      await page.waitForTimeout(3_500)
+
+      // Quick failures warn of nothing for five seconds, and then once.
+      const lostAt = Date.now()
+      await post({ ...lost, reconnectAttempt: 4, relayHostReachability: 'unreachable' })
+      while (Date.now() - lostAt < 4_500) {
+        for (const warning of ["Can't reach Relay", "Can't connect", 'Mock Mac is offline']) {
+          if (await page.getByText(warning).count()) {
+            throw new Error(`"${warning}" shows ${Date.now() - lostAt} ms after a drop`)
+          }
+        }
+        await page.waitForTimeout(100)
+      }
+      await once("Can't reach Relay")
     }
   },
   {

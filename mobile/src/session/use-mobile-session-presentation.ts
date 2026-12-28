@@ -86,7 +86,7 @@ export function useMobileSessionPresentation(
   const showConnectionRetry = sessionRetryAvailable(connectionVerdict, forceReconnectHost !== null)
 
   // Delay reconnect header changes so brief self-healing drops cannot flicker the label.
-  const presentedConnState = useCalmConnectionState(connState, lastConnectedAt)
+  const presentedConnState = useCalmConnectionState(connState, lastConnectedAt, hostId)
   const hostRequestStalled = useHostRequestStalled(client, connState)
   // A session with nothing to draw says it is offline instead of showing an empty frame.
   const showOfflineState = presentedConnState !== 'connected' && nothingActive
@@ -124,7 +124,6 @@ export function useMobileSessionPresentation(
     showEmptyState,
     showOfflineState,
     connectionVerdict,
-    connectionStatusLabel: statusLine?.label ?? null,
     showConnectionRetry,
     connectionEscalated,
     statusDot,
