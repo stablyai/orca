@@ -145,7 +145,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   })
   const paneCommands = useStructuredNativeChatPaneCommands({
     pane: activeProps,
-    handOff,
     sessionContext: controller,
     ownerWorktreeId,
     composerRef,
@@ -190,7 +189,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     props.target,
     props.sessionId,
     controller,
-    surface.find.isOpen
+    surface.find
   )
   useVisibleChatHostAgents(props.target, props.isVisible, props.sessionId)
   const forks = useNativeChatPaneFork(activeProps, controller, ownerWorktreeId)
@@ -259,14 +258,14 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   return (
     <NativeChatAntigravityAuthProvider target={install.antigravityAuth}>
       <NativeChatSlackMirrorContext.Provider value={slackMirror}>
-        <NativeChatSurface surface={surface} working={controller.isWorking} className="relative">
+        <NativeChatSurface
+          surface={surface}
+          findFoldMode={hostFind.foldSearchVariants}
+          working={controller.isWorking}
+          className="relative"
+        >
           <NativeChatSubagentSheetLayer {...subagents.layer}>
-            {nativeChatPaneHeader(
-              activeProps,
-              ownerWorktreeId,
-              surface.appearance.colorScheme,
-              handOff
-            )}
+            {nativeChatPaneHeader(activeProps, ownerWorktreeId, surface.appearance.colorScheme)}
             <NativeChatWorkerAutoCloseBanner pane={activeProps} />
             <NativeChatDockTranscript>
               <NativeChatWorkerChipHost chip={subagents.chip}>

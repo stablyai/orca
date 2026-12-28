@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
-} from '../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 
 // Only the dated live tree and the flat archive beside it may establish credential provenance.
 const ROLLOUT_RELATIVE_PATH = /^\d{4}\/\d{2}\/\d{2}\/rollout-[^/:]+\.jsonl(?:\.zst)?$/

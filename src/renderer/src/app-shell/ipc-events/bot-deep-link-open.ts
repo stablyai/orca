@@ -72,6 +72,11 @@ export function openBotLink(outcome: BotDeepLinkOutcome): void {
     if (source === 'slack' && !readTeamSharingOffered()) {
       return
     }
+    if (source === 'teams') {
+      // Teams has no screen yet, so even a link clicked by hand shows nothing.
+      void redeemConnectorLink(source, token)
+      return
+    }
     void redeemConnectorLink(source, token).then((result) => {
       if (isConnectorSetupOpen()) {
         return

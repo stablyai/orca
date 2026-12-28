@@ -1,6 +1,6 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
-import type { WorkspaceCreateProjectionModel as WorkspaceSourceEffectsModel } from '../project-board/use-mobile-tasks-workspace-create-projection'
+import type { WorkspaceCreationModel } from './use-workspace-creation'
 import type { SparsePreset } from '../../../../src/shared/worktree/create-types'
 import { useCallback, useEffect } from 'react'
 import { sortSparsePresetsByName } from '../mobile-tasks-project-workspace-types'
@@ -9,65 +9,48 @@ import {
   sshRepoStateRead
 } from '../../new-workspace/creation/mobile-workspace-source-operations'
 
-export function useMobileTasksWorkspaceSparseActions(model: WorkspaceSourceEffectsModel) {
+export function useMobileTasksWorkspaceSparseActions(model: WorkspaceCreationModel) {
   const {
     canSaveWorkspaceSparseDraft,
     client,
-    setShowWorkspaceSparsePicker,
-    setWorkspaceSparseDraft,
-    setWorkspaceSparsePresetId,
-    setWorkspaceSparsePresets,
-    setWorkspaceSparsePresetsError,
-    setWorkspaceSparsePresetsLoaded,
-    setWorkspaceSparseSaving,
+    form,
     setWorkspaceSshConnecting,
     setWorkspaceSshState,
     tasksSupported,
-    workspaceCreateDraft,
+    updateForm,
     workspaceCreateTargetConnectionId,
     workspaceCreateTargetRepo,
     workspaceSparseCheckoutAvailable,
-    workspaceSparseDraft,
     workspaceSparseDraftName,
-    workspaceSparseDraftParsed,
-    workspaceSparsePresetId,
-    workspaceSparsePresetsLoaded,
-    workspaceSparsePresetsLoading
+    workspaceSparseDraftParsed
   } = model
+  const { sparseDraft, sparsePresetId, sparsePresetsLoaded, sparsePresetsLoading } = form
   const startNewWorkspaceSparsePreset = useCallback(() => {
-    if (
-      !workspaceSparseCheckoutAvailable ||
-      !workspaceSparsePresetsLoaded ||
-      workspaceSparsePresetsLoading
-    ) {
+    if (!workspaceSparseCheckoutAvailable || !sparsePresetsLoaded || sparsePresetsLoading) {
       return
     }
-    setWorkspaceSparseDraft({ mode: 'new', name: '', directoriesText: '' })
-    setShowWorkspaceSparsePicker(false)
-  }, [
-    workspaceSparseCheckoutAvailable,
-    workspaceSparsePresetsLoaded,
-    workspaceSparsePresetsLoading
-  ])
+    updateForm({
+      sparseDraft: { mode: 'new', name: '', directoriesText: '' },
+      showSparsePicker: false
+    })
+  }, [workspaceSparseCheckoutAvailable, sparsePresetsLoaded, sparsePresetsLoading])
 
   const startEditWorkspaceSparsePreset = useCallback(
     (preset: SparsePreset) => {
-      if (
-        !workspaceSparseCheckoutAvailable ||
-        !workspaceSparsePresetsLoaded ||
-        workspaceSparsePresetsLoading
-      ) {
+      if (!workspaceSparseCheckoutAvailable || !sparsePresetsLoaded || sparsePresetsLoading) {
         return
       }
-      setWorkspaceSparseDraft({
-        mode: 'edit',
-        presetId: preset.id,
-        name: preset.name,
-        directoriesText: preset.directories.join('\n')
+      updateForm({
+        sparseDraft: {
+          mode: 'edit',
+          presetId: preset.id,
+          name: preset.name,
+          directoriesText: preset.directories.join('\n')
+        },
+        showSparsePicker: false
       })
-      setShowWorkspaceSparsePicker(false)
     },
-    [workspaceSparseCheckoutAvailable, workspaceSparsePresetsLoaded, workspaceSparsePresetsLoading]
+    [workspaceSparseCheckoutAvailable, sparsePresetsLoaded, sparsePresetsLoading]
   )
 
   const saveWorkspaceSparsePreset = useCallback(async (): Promise<void> => {
@@ -75,18 +58,17 @@ export function useMobileTasksWorkspaceSparseActions(model: WorkspaceSourceEffec
       !client ||
       !tasksSupported ||
       !workspaceCreateTargetRepo ||
-      !workspaceSparseDraft ||
+      !sparseDraft ||
       !workspaceSparseDraftParsed ||
       !canSaveWorkspaceSparseDraft
     ) {
       return
     }
-    setWorkspaceSparseSaving(true)
-    setWorkspaceSparsePresetsError('')
+    updateForm({ sparseSaving: true, sparsePresetsError: '' })
     try {
       const reply = await repoSparsePresetSaveRun.request(client, {
         repo: `id:${workspaceCreateTargetRepo.id}`,
-        ...(workspaceSparseDraft.presetId ? { id: workspaceSparseDraft.presetId } : {}),
+        ...(sparseDraft.presetId ? { id: sparseDraft.presetId } : {}),
         name: workspaceSparseDraftName,
         directories: workspaceSparseDraftParsed.directories
       })
@@ -100,41 +82,44 @@ export function useMobileTasksWorkspaceSparseActions(model: WorkspaceSourceEffec
           )
         )
       }
-      setWorkspaceSparsePresets((current) => {
-        const withoutSaved = current.filter((preset) => preset.id !== saved.id)
-        return sortSparsePresetsByName([...withoutSaved, saved])
-      })
-      setWorkspaceSparsePresetsLoaded(true)
-      if (workspaceSparseDraft.mode === 'new' || workspaceSparsePresetId === saved.id) {
-        setWorkspaceSparsePresetId(saved.id)
-      }
-      setWorkspaceSparseDraft(null)
+      updateForm(({ sparsePresets }) => ({
+        sparsePresets: sortSparsePresetsByName([
+          ...sparsePresets.filter((preset) => preset.id !== saved.id),
+          saved
+        ]),
+        sparsePresetsLoaded: true,
+        ...(sparseDraft.mode === 'new' || sparsePresetId === saved.id
+          ? { sparsePresetId: saved.id }
+          : {}),
+        sparseDraft: null
+      }))
     } catch (err) {
       triggerError()
-      setWorkspaceSparsePresetsError(
-        err instanceof Error
-          ? err.message
-          : translate(
-              'tasks.workspaceCreationErrors.saveSparsePresetFailed',
-              'Failed to save sparse preset.'
-            )
-      )
+      updateForm({
+        sparsePresetsError:
+          err instanceof Error
+            ? err.message
+            : translate(
+                'tasks.workspaceCreationErrors.saveSparsePresetFailed',
+                'Failed to save sparse preset.'
+              )
+      })
     } finally {
-      setWorkspaceSparseSaving(false)
+      updateForm({ sparseSaving: false })
     }
   }, [
     canSaveWorkspaceSparseDraft,
     client,
     tasksSupported,
     workspaceCreateTargetRepo,
-    workspaceSparseDraft,
+    sparseDraft,
     workspaceSparseDraftName,
     workspaceSparseDraftParsed,
-    workspaceSparsePresetId
+    sparsePresetId
   ])
 
   useEffect(() => {
-    if (!tasksSupported || !client || !workspaceCreateDraft || !workspaceCreateTargetConnectionId) {
+    if (!tasksSupported || !client || !form.target || !workspaceCreateTargetConnectionId) {
       setWorkspaceSshState(null)
       setWorkspaceSshConnecting(false)
       return
@@ -177,13 +162,10 @@ export function useMobileTasksWorkspaceSparseActions(model: WorkspaceSourceEffec
     return () => {
       stale = true
     }
-  }, [client, tasksSupported, workspaceCreateDraft, workspaceCreateTargetConnectionId])
+  }, [client, tasksSupported, form.target, workspaceCreateTargetConnectionId])
   return {
-    ...model,
     startNewWorkspaceSparsePreset,
     startEditWorkspaceSparsePreset,
     saveWorkspaceSparsePreset
   }
 }
-
-export type WorkspaceSparseActionsModel = ReturnType<typeof useMobileTasksWorkspaceSparseActions>

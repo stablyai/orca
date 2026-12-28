@@ -1,8 +1,8 @@
 import type { DaemonPidOwner } from '../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import type { DaemonClient } from '../transport/client/daemon-client'
-import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
-import type { PtyProcessCeilingState } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+import type { DaemonReplaceReason } from '#shared/telemetry/daemon-lifecycle-telemetry'
+import type { PtyProcessCeilingState } from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
 import type { SameProtocolHandoverAttemptFn } from './daemon-live-handover'
 import type { DaemonRespawnThrottle } from './daemon-respawn-throttle'
 

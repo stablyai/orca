@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { lstat, readFile, readdir, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../shared/worktree/id'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '#shared/worktree/id'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 
 const FOLDER_RUNNER_DIR = '.orca'

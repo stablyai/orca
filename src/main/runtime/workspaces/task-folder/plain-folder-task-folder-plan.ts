@@ -70,16 +70,14 @@ async function createMemberBranchResolver(
   { memberId, sourcePath }: ResolvedWorktreeMember,
   settings: PlainFolderTaskSettings,
   gitUsername: string | null,
-  bases: MemberBases
+  bases: MemberBases,
+  hasPrefix: boolean
 ) {
   const wslDistro = parseWslUncPath(sourcePath)?.distro
   const gitOptions = wslDistro ? { wslDistro } : {}
-  const memberSettings = await withStoredBranchPrefixCase(
-    sourcePath,
-    gitOptions,
-    settings,
-    gitUsername
-  )
+  const memberSettings = hasPrefix
+    ? await withStoredBranchPrefixCase(sourcePath, gitOptions, settings, gitUsername)
+    : settings
   const baseBranch = bases.memberBaseBranches?.[memberId] || bases.baseBranch
   return async (nameWithPrefix: (settings: PlainFolderTaskSettings) => string) => ({
     memberId,
@@ -109,7 +107,7 @@ export async function resolvePlainFolderTaskRootPath(
 ): Promise<{
   taskRootPath: string
   branchName: string
-  /** Set only when a prefix applies; other members use `branchName`. */
+  /** Per-repo spelling for generated branches. Explicit names use `branchName`. */
   memberBranchNames: Map<string, string>
 }> {
   const pathSettings = getWorktreePathSettings(args.repo, args.settings)
@@ -133,13 +131,13 @@ export async function resolvePlainFolderTaskRootPath(
       ? name
       : computeValidatedBranchName(name, settings, gitUsername, gitPlatform)
   }
-  const prefixedMembers =
-    nameWithPrefix(args.settings, 1) === baseBranchName
-      ? []
-      : (args.companions ?? []).filter((companion) => companion.kind === 'git')
+  const hasPrefix = nameWithPrefix(args.settings, 1) !== baseBranchName
+  const gitMembers = args.branchNameOverride
+    ? []
+    : (args.companions ?? []).filter((companion) => companion.kind === 'git')
   const memberBranchResolvers = await Promise.all(
-    prefixedMembers.map((member) =>
-      createMemberBranchResolver(member, args.settings, gitUsername, args)
+    gitMembers.map((member) =>
+      createMemberBranchResolver(member, args.settings, gitUsername, args, hasPrefix)
     )
   )
   // Why: deriving the folder from the branch means two names that share a branch also share a folder,

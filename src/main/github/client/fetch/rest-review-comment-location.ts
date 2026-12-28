@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import type { PRComment } from '../../../../shared/github/comments/comment-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { PRComment } from '#shared/github/comments/comment-types'
 
 const locationSchema = lazyZodSchema(() =>
   z.object({

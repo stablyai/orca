@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { handleLarkReadDownload } from './lark-action-read-download'
 

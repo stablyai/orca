@@ -9,9 +9,9 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission,
   AgentJournalMessageItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { writeJournalDomainItemNames } from '../items/journal-domain-item-names'
 import { JournalSqlBatch } from '../sql-writer/journal-sql-batch'

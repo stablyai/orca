@@ -37,6 +37,7 @@ import {
 import { toastProjectRemovalFailure } from './repo-removal-failure-toast'
 import { replayPendingRuntimeRepoRemovalsIfReady } from './pending-runtime-repo-removal-replay'
 import { isRuntimeEnvironmentRegistered } from './runtime-environment-registration'
+import { replaceKeptWorktreeIdsOfHost } from '../slices/worktrees/listing/kept-worktree-ids-by-host'
 import { getKnownRepoWorktreeIds } from './repo-worktree-ids'
 
 /** removeProject body; createRepoSlice keeps the enclosing-removal scope eager and loads this on first use. */
@@ -226,7 +227,11 @@ export function createRemoveProjectBody(
               (worktree) => !worktreeBelongsToHost(worktree, ownerHostId)
             )
             if (remainingDetected.length > 0) {
-              nextDetectedWorktrees[projectId] = { ...detected, worktrees: remainingDetected }
+              nextDetectedWorktrees[projectId] = {
+                ...detected,
+                ...replaceKeptWorktreeIdsOfHost(detected, ownerHostId, null),
+                worktrees: remainingDetected
+              }
             } else {
               delete nextDetectedWorktrees[projectId]
             }
@@ -248,12 +253,10 @@ export function createRemoveProjectBody(
               (!ownerHostId && worktreeIdSet.has(rawId)) ||
               (repoIdFullyRemoved && getRepoIdFromWorktreeId(rawId) === projectId)
           )
-          const survivingRepoIds = new Set(nextRepos.map((r) => r.id))
-          const removedRepoIds = s.repos.filter((r) => !survivingRepoIds.has(r.id)).map((r) => r.id)
           return {
             repos: nextRepos,
             // Why: drop removed repos' sparse-preset maps so they don't outlive the repo for the whole session.
-            ...omitSparsePresetsForRepos(s, removedRepoIds),
+            ...omitSparsePresetsForRepos(s, nextRepos),
             ...mergeProjectCompatibilityForHostRepoChange({
               previous: { projects: s.projects, projectHostSetups: s.projectHostSetups },
               nextRepos,

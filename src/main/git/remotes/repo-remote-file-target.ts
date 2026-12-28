@@ -1,3 +1,5 @@
+import type { GitHubHostAuthBatch } from '../../github/repositories/github-enterprise-repository'
+import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
 import type { HostedRemote } from './hosted-remote-url'
 import {
   createDeadlineGit,
@@ -9,9 +11,9 @@ import {
   type ExactRefRow
 } from './remote-file-target-reads'
 import { resolveSshAliasRemote } from './ssh-alias-remote'
-import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
-import { sourceRefsForTarget } from '../../../shared/git/branches/git-branch-cleanup-fetch'
-import { DEFAULT_BASE_REF_PROBES } from '../../../shared/git/refs/git-default-base-ref'
+import { parseGitRemoteFetchUrls } from '#shared/git/remotes/git-remote-url-index'
+import { sourceRefsForTarget } from '#shared/git/branches/git-branch-cleanup-fetch'
+import { DEFAULT_BASE_REF_PROBES } from '#shared/git/refs/git-default-base-ref'
 import type { LocalGitExecOptions } from '../refs/resolution/repo-default-base-ref'
 
 const REMOTE_FILE_TARGET_TIMEOUT_MS = 5_000
@@ -39,10 +41,11 @@ export async function getRemoteFileTarget(
   let fallback: RemoteFileTarget | null = null
   try {
     const urls = parseGitRemoteFetchUrls(await git.run(['remote', '-v']))
+    const authBatch: GitHubHostAuthBatch = new Map()
     const clone: CloneRemotes = {
       checkpoint: git.checkpoint,
       urls,
-      hostedRemotes: await readHostedRemotes(git, repoPath, options, urls),
+      hostedRemotes: await readHostedRemotes(git, repoPath, options, urls, authBatch),
       fetchSpecs: await readFetchSpecs(git),
       refs: new Map()
     }
@@ -84,23 +87,25 @@ export async function getRemoteFileTarget(
     }
     fallback = select()
 
-    const known = publishedRemote()
-    // A stalled ssh lookup must not cost a link that needs no alias, so ask only where the answer could change it.
-    const aliases = preference
-      .slice(0, known ? preference.indexOf(known) : undefined)
-      .filter(
-        (name) =>
-          urls.has(name) &&
-          !clone.hostedRemotes.has(name) &&
-          (published.has(name) ||
-            (!known &&
-              (commit
-                ? name === onlyRemote
-                : !fallback || name === upstream.remote || name === 'origin')))
-      )
+    // A stalled ssh or gh lookup must not cost a link that needs neither, so ask only where the answer could change it.
+    const contenders = () => {
+      const known = publishedRemote()
+      return preference
+        .slice(0, known ? preference.indexOf(known) : undefined)
+        .filter(
+          (name) =>
+            urls.has(name) &&
+            !clone.hostedRemotes.has(name) &&
+            (published.has(name) ||
+              (!known &&
+                (commit
+                  ? name === onlyRemote
+                  : !fallback || name === upstream.remote || name === 'origin')))
+        )
+    }
     await git.waitFor(
       Promise.all(
-        aliases.map(async (remote) => {
+        contenders().map(async (remote) => {
           const hosted = await resolveSshAliasRemote(repoPath, urls.get(remote) ?? '', options)
           if (hosted) {
             clone.hostedRemotes.set(remote, hosted)
@@ -108,7 +113,22 @@ export async function getRemoteFileTarget(
         })
       )
     )
-    return select()
+    fallback = select()
+
+    for (const remote of contenders()) {
+      git.checkpoint()
+      const hosted = await git.waitFor(
+        resolveEnterpriseGitHubRemote(repoPath, urls.get(remote) ?? '', options, authBatch)
+      )
+      if (hosted) {
+        clone.hostedRemotes.set(remote, hosted)
+        fallback = select()
+        if (published.has(remote)) {
+          break
+        }
+      }
+    }
+    return fallback
   } catch {
     return fallback
   } finally {

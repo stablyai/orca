@@ -1,4 +1,4 @@
-import { splitMoveMarker } from '../../../../shared/native-chat/tools/native-chat-edit-patch-files'
+import { splitMoveMarker } from '#shared/native-chat/tools/native-chat-edit-patch-files'
 import { AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES } from '../../../native-chat/agent-session-wire/publication/history/agent-session-item-wire-form'
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
 import { replacementHunk } from '../../../native-chat/agent-session-timeline/provider-timeline-replacement-patch'

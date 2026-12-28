@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import type { AgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane

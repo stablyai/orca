@@ -55,11 +55,16 @@ const MAIN_BLOCKING_GRAPH_INPUTS = [
 // Ratchets default to SOURCE_ROOTS; list narrower inputs only where a scan is clearly scoped.
 const RATCHET_INPUTS = {
   'check-cloud-file-size-ratchet.mjs': ['cloud/', '.oxlintrc.json'],
+  'check-compat-tag-ratchet.mjs': ['src/', 'mobile/', 'cloud/'],
   'check-daemon-blocking-call-ratchet.mjs': ['src/main/'],
   'check-e2e-typecheck-ratchet.mjs': ['tests/', 'config/tsconfig.e2e.json'],
   'check-focus-read-ratchet.mjs': ['src/renderer/src/', 'src/shared/'],
   'check-host-list-render-ratchet.mjs': ['src/renderer/src/'],
   'check-id-only-store-write-ratchet.mjs': ['src/main/persistence/'],
+  'check-ipc-rpc-twin-ratchet.mjs': [
+    'src/preload/',
+    'src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts'
+  ],
   'check-layout-writer-ratchets.mjs': ['src/main/', 'src/renderer/src/'],
   // Both build the event-loop import graph, so anything that changes graph edges selects them.
   'check-main-blocking-helper-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
@@ -76,6 +81,7 @@ const RATCHET_INPUTS = {
     'mobile/src/',
     'mobile/web-entry/'
   ],
+  'check-older-host-reply-ratchet.mjs': ['src/shared/'],
   'check-react-compiler-compat-ratchet.mjs': ['src/renderer/src/'],
   'check-recurring-timer-ratchet.mjs': [
     'src/main/',
@@ -272,7 +278,7 @@ export const VERIFY_CHECKS = [
     name: 'localization extraction',
     args: [
       'config/scripts/localization/source-extraction/verify-localization-extraction.mjs',
-      '--translation-calls-only'
+      '--changed-only'
     ],
     matches: (files, { readVersions }) => {
       const evidence = translationEvidence(readVersions)
@@ -469,6 +475,7 @@ const MAIN_BLOCKING_RATCHET_SCRIPTS = [
 ]
 
 const FILE_COUNT_RATCHETS = [
+  'check-daemon-blocking-call-ratchet.mjs',
   'check-layout-writer-ratchets.mjs',
   'check-render-path-translate-ratchet.mjs'
 ]

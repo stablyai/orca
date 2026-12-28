@@ -241,20 +241,6 @@ export async function updateOrRecallStatusCard(
   return false
 }
 
-/** The answer is dropped, so its card says Done over nothing: a recall may take that card back. */
-export function releaseFoldedCard(
-  stateStore: LarkStateStore,
-  appId: string,
-  externalId: string,
-  answerDeliveryId: string
-): void {
-  for (const card of stateStore.listPendingStatusCards(appId, externalId)) {
-    if (card.patchFolded && card.patchedAnswerDeliveryId === answerDeliveryId) {
-      writeCardPatchStateInMemory(stateStore, appId, card.messageId, {})
-    }
-  }
-}
-
 /** Leave transient failures for the next orphan sweep without blocking answer delivery. */
 export async function deletePendingStatusCard(
   client: LarkRestClient,

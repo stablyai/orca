@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   buildConfiguredProxyEnv,
   buildLaunchProxyEnv,
@@ -10,9 +10,9 @@ import {
   normalizeProxyUrl,
   withDefaultHttpProxyScheme,
   type NetworkProxySettings
-} from '../../../../shared/network/network-proxy'
-import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+} from '#shared/network/network-proxy'
+import { resolveTuiAgentLaunchEnv } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { claudeManagedSettingsFile } from '../../../claude/configuration/claude-managed-settings-file'
 
 const settingsSchema = lazyZodSchema(() =>

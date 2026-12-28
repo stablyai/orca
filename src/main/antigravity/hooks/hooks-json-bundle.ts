@@ -25,7 +25,7 @@ import {
   type RawEntryActiveFields
 } from './hook-raw-json-fields'
 import { resolveManagedHookTimeout } from './hook-timeout-policy'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export { indexRawAntigravityBundleFields } from './hook-raw-json-fields'
 export { bundleHasStaleManagedCommand, hasManagedCommand } from './hooks-json-status'

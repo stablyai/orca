@@ -14,6 +14,7 @@ import {
   formatTelegramWorkspaceRef,
   parseTelegramRef,
   resolveTelegramHost,
+  telegramLinkProblem,
   type TelegramActionHost
 } from './telegram-action-refs'
 import {
@@ -23,7 +24,12 @@ import {
   telegramGroupBinding,
   type TelegramBotRef
 } from './telegram-addressing'
-import { TelegramApiError, type TelegramChat, type TelegramMessage } from './telegram-api-types'
+import {
+  TelegramApiError,
+  type TelegramChat,
+  type TelegramChatMember,
+  type TelegramMessage
+} from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { listTelegramAttachments, telegramFileLines } from './telegram-media'
 import type { TelegramStateStore } from './telegram-state-store'
@@ -42,16 +48,17 @@ export type TelegramUnaskedMessage = {
 const topicRef = (botId: string, chatId: number, topicId: number): string =>
   formatTelegramMessageRef(botId, chatId, topicId, topicId)
 
+export const isInGroup = ({ status, is_member }: TelegramChatMember): boolean =>
+  ['creator', 'administrator', 'member'].includes(status) ||
+  (status === 'restricted' && is_member === true)
+
 async function isGroupMember(
   client: TelegramBotApiClient,
   chatId: number,
   userId: string
 ): Promise<boolean> {
   try {
-    const member = await client.getChatMember(chatId, Number(userId), AbortSignal.timeout(5_000))
-    return member.status === 'restricted'
-      ? member.is_member === true
-      : member.status !== 'left' && member.status !== 'kicked'
+    return isInGroup(await client.getChatMember(chatId, Number(userId), AbortSignal.timeout(5_000)))
   } catch (error) {
     const status = error instanceof TelegramApiError ? error.httpStatus : 0
     // Without an answer the message is tried again, holding up the ones after it; a refusal stays.
@@ -176,7 +183,8 @@ function onlyMatch(found: readonly LocalTriggerRef[], written: string, none: str
 function personRef(host: TelegramActionHost, links: readonly Link[], written: string) {
   const handle = normalizeTelegramUsername(written).toLowerCase()
   const name = written.toLowerCase()
-  const people = links.flatMap(({ id }) => host.stateStore.listPeople(id))
+  // No rule starts on another bot's message.
+  const people = links.flatMap(({ id }) => host.stateStore.listPeople(id).filter((p) => !p.app))
   return onlyMatch(
     people
       .filter(
@@ -191,22 +199,33 @@ function personRef(host: TelegramActionHost, links: readonly Link[], written: st
   )
 }
 
-async function groupRef(host: TelegramActionHost, links: readonly Link[], written: string) {
+async function groupRef(
+  host: TelegramActionHost,
+  bot: Bot,
+  links: readonly Link[],
+  written: string
+) {
   const groups = await Promise.all(
     links.flatMap(({ id, client }) =>
       host.stateStore.listGroupChats(id).map(async (chatId) => {
         const chat = await chatOf(client, chatId)
-        return { value: formatTelegramChatRef(id, chatId), name: chat?.title, chat }
+        return { id, value: formatTelegramChatRef(id, chatId), name: chat?.title, chat }
       })
     )
   )
-  return onlyMatch(
+  const unanswered = groups.filter(({ chat }) => chat === undefined)
+  const found = onlyMatch(
     groups.filter(({ name }) => name?.toLowerCase() === written.toLowerCase()),
     written,
-    groups.some(({ chat }) => chat === undefined)
+    unanswered.length > 0
       ? NO_ANSWER
       : `No Telegram group the bot has seen is called "${written}". Add the bot to it, send a message there, then try again.`
   )
+  // One of them may have the same name. A dead connection never answers, and hears nothing.
+  if (unanswered.some(({ id }) => !telegramLinkProblem(host, bot, id)?.dead)) {
+    throw new Error(NO_ANSWER)
+  }
+  return found
 }
 
 const linksOf = (host: TelegramActionHost, bot: Bot): Link[] =>
@@ -265,7 +284,7 @@ export async function telegramTriggerRef(
     return await topicOf(links, written)
   }
   if (!written.startsWith('telegram:')) {
-    return await groupRef(host, links, written)
+    return await groupRef(host, bot, links, written)
   }
   const ref = parseTelegramRef(written)
   const link = links.find(({ id }) => id === ref?.telegramBotId)
