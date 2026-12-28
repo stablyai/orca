@@ -299,9 +299,17 @@ export class AntigravityAccountService {
       }
       this.usageReadDeps().parseCredential(selected.credentials)
     }
+    const pending = vault.pendingManualSelection
+    if (pending) {
+      const holder = current && this.resolveLogin(vault.accounts, current)
+      if (holder?.status === 'match' && holder.account.id === pending) {
+        vault.selectedAccountId = pending
+      }
+      delete vault.pendingManualSelection
+    }
     await this.logins.syncReconciled(
       vault,
-      Boolean(current && this.updateSnapshot(vault, current)),
+      Boolean((current && this.updateSnapshot(vault, current)) || pending),
       verified,
       selectedId === undefined,
       rewritesBefore

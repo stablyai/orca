@@ -275,7 +275,10 @@ export class AntigravityLoginReader {
     }
     const vault = await this.store.read()
     const login = await this.known(vault, quiet.fingerprint, persist)
-    if (!vault.selectedAccountId || login?.accountId === vault.selectedAccountId) {
+    if (
+      !vault.selectedAccountId ||
+      (!vault.pendingManualSelection && login?.accountId === vault.selectedAccountId)
+    ) {
       return vault.selectedAccountId ?? ''
     }
     if (this.refused?.fingerprint === quiet.fingerprint) {
