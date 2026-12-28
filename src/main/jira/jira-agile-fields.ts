@@ -26,7 +26,8 @@ export function pickAgileFieldIds(fields: readonly JiraRecord[]): JiraAgileField
     }
     if (
       custom === STORY_POINTS_TYPE ||
-      (custom === NUMBER_FIELD_TYPE && /story points?/i.test(asString(field.name)))
+      (custom === NUMBER_FIELD_TYPE &&
+        /^story points?(?: estimate)?$/i.test(asString(field.name).trim()))
     ) {
       ids.storyPoints ??= []
       if (!ids.storyPoints.includes(id)) {
