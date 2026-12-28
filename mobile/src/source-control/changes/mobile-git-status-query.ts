@@ -31,7 +31,7 @@ export type GitStatusRead =
   | { kind: 'unavailable' }
 
 // As desktop: a failed read proves nothing about the tree, so the last known rows stay, flagged.
-function keepLastRead(previous: GitStatusRead | undefined, read: GitStatusRead): GitStatusRead {
+function keepLastRead(read: GitStatusRead, previous: GitStatusRead | undefined): GitStatusRead {
   if (previous?.kind !== 'ready' || read.kind !== 'ready' || read.status.readError === undefined) {
     return read
   }
@@ -97,24 +97,22 @@ export const gitStatusQuery = defineHostQuery({
   // A rebase or an agent's commits can signal several times a second.
   signal: { events: ['gitStatusChanged'], floorMs: 1_000, matches: namesThisStatus },
   // Rows from an earlier launch are shown but unconfirmed, so that first read runs at full priority.
-  fetch: async (
+  fetch: (
     client,
     target,
     _input: Record<string, never>,
     previous: GitStatusRead | undefined,
     read
   ) =>
-    keepLastRead(
-      previous,
-      await readGitStatus(
-        client,
-        target.worktree ?? '',
-        previous !== undefined && !read.previousFromStore,
-        true,
-        // The first read after a user open (taken first, so an action's read ends it too), or an action's read.
-        takeUserOpen(gitStatusOpenKey(target.worktree ?? '')) || read.live
-      )
+    readGitStatus(
+      client,
+      target.worktree ?? '',
+      previous !== undefined && !read.previousFromStore,
+      true,
+      // The first read after a user open (taken first, so an action's read ends it too), or an action's read.
+      takeUserOpen(gitStatusOpenKey(target.worktree ?? '')) || read.live
     ),
+  keepCached: keepLastRead,
   persist: {
     version: 1,
     dataSchema: z.discriminatedUnion('kind', [
