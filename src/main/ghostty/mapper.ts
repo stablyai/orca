@@ -1,6 +1,6 @@
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { TerminalColorOverrides } from '../../shared/terminal-themes/terminal-color-overrides'
-import { HEX_COLOR_RE } from '../../shared/color/color-validation'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TerminalColorOverrides } from '#shared/terminal-themes/terminal-color-overrides'
+import { HEX_COLOR_RE } from '#shared/color/color-validation'
 import { pointsToCssPx, type PointSetting } from '../terminal-config-import/points-to-css-px'
 import { parsePaddingValue, parseStrictInt } from './numeric-config-values'
 
@@ -96,7 +96,7 @@ const GHOSTTY_BLANK_RESETS_TO_DEFAULT: ReadonlySet<string> = new Set([
 
 export function mapGhosttyToOrca(
   parsed: Record<string, string | string[]>,
-  isMacOS = process.platform === 'darwin'
+  platform: NodeJS.Platform = process.platform
 ): {
   diff: Partial<GlobalSettings>
   unsupportedKeys: string[]
@@ -106,7 +106,7 @@ export function mapGhosttyToOrca(
   const colorOverrides: TerminalColorOverrides = {}
 
   function pointField(key: PointSetting, points: number | null): FieldAssignment | null {
-    const value = pointsToCssPx(key, points, isMacOS)
+    const value = pointsToCssPx(key, points, platform)
     return value === null ? null : { key, value }
   }
 
@@ -114,7 +114,7 @@ export function mapGhosttyToOrca(
     ...GHOSTTY_BOOLEAN_FIELD_PARSERS,
 
     'macos-option-as-alt': (v) => {
-      if (!isMacOS) {
+      if (platform !== 'darwin') {
         return null
       }
       if (v === 'true' || v === 'on') {

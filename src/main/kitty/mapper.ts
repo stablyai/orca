@@ -73,7 +73,7 @@ function kittyPadding(value: string): { x: number; y: number } | null {
 function mapOption(
   key: string,
   value: string,
-  isMacOS: boolean,
+  platform: NodeJS.Platform,
   diff: Partial<GlobalSettings>,
   colors: TerminalColorOverrides
 ): boolean {
@@ -95,7 +95,7 @@ function mapOption(
       return family !== null
     }
     case 'font_size': {
-      const size = pointsToCssPx('terminalFontSize', parseNumber(value, 1, 200), isMacOS)
+      const size = pointsToCssPx('terminalFontSize', parseNumber(value, 1, 200), platform)
       if (size !== null) {
         diff.terminalFontSize = size
       }
@@ -135,8 +135,8 @@ function mapOption(
       if (!padding) {
         return false
       }
-      const x = pointsToCssPx('terminalPaddingX', padding.x, isMacOS)
-      const y = pointsToCssPx('terminalPaddingY', padding.y, isMacOS)
+      const x = pointsToCssPx('terminalPaddingX', padding.x, platform)
+      const y = pointsToCssPx('terminalPaddingY', padding.y, platform)
       if (x === null || y === null) {
         return false
       }
@@ -145,7 +145,7 @@ function mapOption(
       return true
     }
     case 'macos_option_as_alt': {
-      const optionAsAlt = isMacOS ? OPTION_AS_ALT.get(value.toLowerCase()) : undefined
+      const optionAsAlt = platform === 'darwin' ? OPTION_AS_ALT.get(value.toLowerCase()) : undefined
       if (optionAsAlt) {
         diff.terminalMacOptionAsAlt = optionAsAlt
       }
@@ -158,13 +158,13 @@ function mapOption(
 
 export function mapKittyToOrca(
   config: KittyConfig,
-  isMacOS: boolean
+  platform: NodeJS.Platform
 ): { diff: Partial<GlobalSettings>; unsupportedKeys: string[] } {
   const diff: Partial<GlobalSettings> = {}
   const colors: TerminalColorOverrides = {}
   const unsupportedKeys = [...config.unsupportedKeys]
   for (const [key, value] of config.options) {
-    if (!mapOption(key, value, isMacOS, diff, colors)) {
+    if (!mapOption(key, value, platform, diff, colors)) {
       unsupportedKeys.push(key)
     }
   }
