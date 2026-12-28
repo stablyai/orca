@@ -66,9 +66,30 @@ function firstVisibleMatch(
   const geometry = nativeChatFindGeometry(scroller)
   const viewTop = scroller.getBoundingClientRect().top
   let below = -1
-  for (const [index, match] of matches.entries()) {
+  // Limit both the hits and the text measured between them in a sparsely matched log.
+  const batchSize = 128
+  const maxBatchChars = 8192
+  let span: Range | undefined
+  for (let index = 0; index < matches.length; index++) {
+    const match = matches[index]
     const rect = match.getBoundingClientRect()
     if (rect.bottom < viewTop) {
+      const last = matches[index + batchSize - 1]
+      if (
+        index % batchSize === 0 &&
+        rect.width > 0 &&
+        last?.endContainer === match.startContainer &&
+        last.endOffset - match.startOffset <= maxBatchChars
+      ) {
+        span ??= match.cloneRange()
+        span.setStart(match.startContainer, match.startOffset)
+        span.setEnd(last.endContainer, last.endOffset)
+        // Check every fragment of the span. A single bounding box can omit zero-width hits.
+        const boxes = span.getClientRects()
+        if (boxes.length && Array.from(boxes).every((box) => box.bottom < viewTop)) {
+          index += batchSize - 1
+        }
+      }
       continue
     }
     if (geometry.inView(match, bar)) {

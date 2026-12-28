@@ -26990,7 +26990,8 @@
       },
       "needsYou": {
         "tag": "Precisa de você",
-        "answered": "Respondida"
+        "answered": "Respondida",
+        "count": "Precisa de você · {{count}}"
       },
       "botFold": {
         "count": "{{count}} atualizações",
@@ -37485,7 +37486,7 @@
     "location": "Nova thread em…",
     "search": "Buscar espaços de trabalho…",
     "noMatch": "Nenhum espaço de trabalho correspondente",
-    "home": "Início",
+    "home": "Sem projeto",
     "currentLabel": "Atual",
     "noResume": "Este agente do terminal não forneceu uma conversa que possa ser retomada.",
     "findOlder": "Pesquisar em todo o histórico de sessões?",
@@ -37494,8 +37495,8 @@
     "missing": "Esta conversa não está disponível no Histórico de Sessões.",
     "unavailable": "Este espaço de trabalho está indisponível. Escolha outro.",
     "loading": "Aguarde o carregamento das configurações e tente novamente.",
-    "host": "O Início não está disponível neste host. Inicie a thread em um espaço de trabalho aberto.",
-    "homeError": "Não foi possível abrir o Início.",
+    "host": "Threads sem projeto não estão disponíveis neste host. Comece em um espaço de trabalho aberto.",
+    "homeError": "Não foi possível iniciar uma thread sem projeto.",
     "noAgent": "Para iniciar uma thread, escolha um agente padrão disponível nas Configurações.",
     "moved": "O host do espaço de trabalho mudou. Tente novamente.",
     "display": "Exibição de threads",

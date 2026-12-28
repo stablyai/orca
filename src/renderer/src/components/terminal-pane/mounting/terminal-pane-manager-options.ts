@@ -135,6 +135,9 @@ export function createTerminalPaneManagerOptions(
       managerRef,
       shouldPersistLayout: context.shouldPersistLayout
     }),
+    equalizeOnPaneClose: () => settingsRef.current?.terminalEqualizeSplits !== false,
+    animatePaneChanges: () =>
+      isVisibleRef.current && settingsRef.current?.terminalAnimateSplits === true,
     terminalLigaturesEnabled: () =>
       resolveTerminalLigaturesEnabled(
         settingsRef.current?.terminalLigatures,
