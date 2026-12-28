@@ -1,5 +1,5 @@
 import type { IBuffer, IBufferCell, IBufferLine, Terminal } from '@xterm/headless'
-import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
+import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 
 type TerminalWithOscLinks = Terminal & {
   _core?: {
@@ -9,6 +9,11 @@ type TerminalWithOscLinks = Terminal & {
       _dataByLinkId?: { size?: number }
     }
   }
+}
+
+type LineWithOscLinks = IBufferLine & {
+  mayHaveExtendedAttrs?: () => boolean
+  getExtended?: (col: number) => { urlId?: number }
 }
 
 type CellWithOscLink = {
@@ -52,34 +57,36 @@ function collectOscLinkRangesInRows(
   if (!service) {
     return []
   }
-  // Skip the per-cell walk only if neither xterm nor restored metadata holds links.
-  if (hasNoRegisteredOscLinks(service) && restoredLinks.length === 0) {
+  const hasLiveLinks = !hasNoRegisteredOscLinks(service)
+  if (!hasLiveLinks && restoredLinks.length === 0) {
     return []
   }
   const ranges: TerminalOscLinkRange[] = []
-  // Reuse a cell to avoid allocating for every scrollback position.
-  const scratchCell = buffer.getNullCell()
-  for (let row = startRow; row < endRow; row += 1) {
-    const line = buffer.getLine(row)
-    if (!line) {
-      continue
-    }
-    const lineLength = Math.min(terminal.cols, line.length)
-    let currentUrlId = 0
-    let currentStart = -1
-    for (let col = 0; col <= lineLength; col += 1) {
-      const urlId = col < lineLength ? getOscLinkIdAtCell(line, col, scratchCell) : 0
-      if (urlId === currentUrlId) {
+  if (hasLiveLinks) {
+    // Reuse a cell to avoid allocating for every scrollback position.
+    const scratchCell = buffer.getNullCell()
+    for (let row = startRow; row < endRow; row += 1) {
+      const line: LineWithOscLinks | undefined = buffer.getLine(row)
+      if (!line || line.mayHaveExtendedAttrs?.() === false) {
         continue
       }
-      if (currentUrlId && currentStart >= 0) {
-        const uri = service.getLinkData(currentUrlId)?.uri
-        if (uri) {
-          ranges.push({ row: row - startRow, startCol: currentStart, endCol: col, uri })
+      const lineLength = Math.min(terminal.cols, line.length)
+      let currentUrlId = 0
+      let currentStart = -1
+      for (let col = 0; col <= lineLength; col += 1) {
+        const urlId = col < lineLength ? getOscLinkIdAtCell(line, col, scratchCell) : 0
+        if (urlId === currentUrlId) {
+          continue
         }
+        if (currentUrlId && currentStart >= 0) {
+          const uri = service.getLinkData(currentUrlId)?.uri
+          if (uri) {
+            ranges.push({ row: row - startRow, startCol: currentStart, endCol: col, uri })
+          }
+        }
+        currentUrlId = urlId
+        currentStart = urlId ? col : -1
       }
-      currentUrlId = urlId
-      currentStart = urlId ? col : -1
     }
   }
   for (const link of restoredLinks) {
@@ -98,7 +105,7 @@ function collectOscLinkRangesInRows(
       uri: link.uri
     })
   }
-  return dedupeOscLinkRanges(ranges)
+  return restoredLinks.length === 0 ? ranges : dedupeOscLinkRanges(ranges)
 }
 
 function dedupeOscLinkRanges(ranges: TerminalOscLinkRange[]): TerminalOscLinkRange[] {
@@ -113,7 +120,10 @@ function dedupeOscLinkRanges(ranges: TerminalOscLinkRange[]): TerminalOscLinkRan
   })
 }
 
-function getOscLinkIdAtCell(line: IBufferLine, col: number, scratchCell: IBufferCell): number {
+function getOscLinkIdAtCell(line: LineWithOscLinks, col: number, scratchCell: IBufferCell): number {
+  if (line.getExtended) {
+    return line.getExtended(col).urlId ?? 0
+  }
   const cell = line.getCell(col, scratchCell) as (IBufferCell & CellWithOscLink) | undefined
   return cell?.hasExtendedAttrs?.() && cell.extended?.urlId ? cell.extended.urlId : 0
 }

@@ -14,38 +14,24 @@ import {
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
-import '../terminal-pane/layout/terminal-layout-leaf-traversal'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import type { Worktree } from '../../../../shared/worktree/types'
 import { wslHostMovableDistroOfPath } from '../../../../shared/file-access/wsl-paths'
 import type {
   WslMoveBlocker,
-  WslMoveRowRef
+  WslMoveRowRef,
+  WslMoveScopeCounts
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 
 export type WslMoveCatalog = {
   repos: readonly Repo[]
   folders: readonly FolderWorkspace[]
-  repoWorktrees: Record<string, readonly Worktree[]>
   unifiedTabsByWorktree: Record<string, readonly Pick<Tab, 'id' | 'entityId' | 'contentType'>[]>
-  /** Panes, not tabs, are what the terminal blockers count; absent: one pane per tab. */
-  terminalLayoutsByTabId?: Record<string, Pick<TerminalLayoutSnapshot, 'root'> | undefined>
 }
 
 export type WslMoveProjectRow = WslMoveRowRef & { name: string }
 
-export type WslMoveCounts = {
-  projects: number
-  workspaces: number
-  terminals: number
-  chats: number
-}
+export type WslMoveCounts = WslMoveScopeCounts & { projects: number }
 
 /** The distro a local folder lives in when it could move to that distro's host; else null. */
 export const wslMoveDistroOfPath = wslHostMovableDistroOfPath
@@ -67,10 +53,20 @@ export function findWslHostForDistro(
   return null
 }
 
-function localRepo(catalog: WslMoveCatalog, id: string): Repo | undefined {
+export function localRepo(catalog: Pick<WslMoveCatalog, 'repos'>, id: string): Repo | undefined {
   return catalog.repos.find(
     (repo) => repo.id === id && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
   )
+}
+
+/** Whether this computer still lists the project as its own. */
+export function wslMoveRowIsHere(
+  catalog: Pick<WslMoveCatalog, 'repos' | 'folders'>,
+  ref: WslMoveRowRef
+): boolean {
+  return ref.kind === 'repo'
+    ? localRepo(catalog, ref.id) !== undefined
+    : catalog.folders.some((folder) => folder.id === ref.id && isLocalFolder(folder))
 }
 
 export function wslMoveProjectRows(
@@ -92,42 +88,6 @@ export function wslMoveProjectRows(
   ]
 }
 
-function localWorkspaceKeys(catalog: WslMoveCatalog, ref: WslMoveRowRef): string[] {
-  if (ref.kind === 'folder') {
-    return [folderWorkspaceKey(ref.id)]
-  }
-  return (catalog.repoWorktrees[ref.id] ?? [])
-    .filter((worktree) => (worktree.hostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID)
-    .map((worktree) => worktree.id)
-}
-
-/** Counts of what the selected projects hold here, for the preview's summary line. */
-export function wslMoveCounts(
-  catalog: WslMoveCatalog,
-  selected: readonly WslMoveRowRef[]
-): WslMoveCounts {
-  const counts: WslMoveCounts = { projects: selected.length, workspaces: 0, terminals: 0, chats: 0 }
-  for (const ref of selected) {
-    for (const key of localWorkspaceKeys(catalog, ref)) {
-      counts.workspaces += 1
-      for (const tab of catalog.unifiedTabsByWorktree[key] ?? []) {
-        if (tab.contentType === 'terminal') {
-          counts.terminals += terminalPaneCount(catalog, tab)
-        } else if (tab.contentType === 'agent-session') {
-          counts.chats += 1
-        }
-      }
-    }
-  }
-  return counts
-}
-
-function terminalPaneCount(catalog: WslMoveCatalog, tab: Pick<Tab, 'id' | 'entityId'>): number {
-  const layout =
-    catalog.terminalLayoutsByTabId?.[tab.entityId] ?? catalog.terminalLayoutsByTabId?.[tab.id]
-  return Math.max(1, collectLayoutLeafIdsInOrder(layout?.root).length)
-}
-
 function projectOfWorkspaceKey(key: string): WslMoveRowRef {
   const scope = parseWorkspaceKey(key)
   if (scope?.type === 'folder') {
@@ -141,7 +101,7 @@ function projectOfWorkspaceKey(key: string): WslMoveRowRef {
 
 /**
  * The projects a blocker names, for "Skip project". Pane keys resolve through the tab that holds
- * them; automation runs and dispatches name no tab, so they resolve to nothing here.
+ * them, chats through their workspace; automation runs and dispatches name no tab, so they resolve to nothing here.
  */
 export function wslMoveBlockerProjects(
   catalog: WslMoveCatalog,
@@ -149,6 +109,13 @@ export function wslMoveBlockerProjects(
   candidates: readonly WslMoveRowRef[]
 ): WslMoveRowRef[] {
   const found = new Map<string, WslMoveRowRef>()
+  const add = (workspaceKey: string): void => {
+    const ref = projectOfWorkspaceKey(workspaceKey)
+    if (candidates.some((c) => c.kind === ref.kind && c.id === ref.id)) {
+      found.set(`${ref.kind}:${ref.id}`, ref)
+    }
+  }
+  blocker.chats?.forEach((chat) => add(chat.workspaceId))
   for (const id of blocker.ids) {
     const tabId = parsePaneKey(id)?.tabId
     if (!tabId) {
@@ -156,10 +123,7 @@ export function wslMoveBlockerProjects(
     }
     for (const [key, tabs] of Object.entries(catalog.unifiedTabsByWorktree)) {
       if (tabs.some((tab) => tab.entityId === tabId || tab.id === tabId)) {
-        const ref = projectOfWorkspaceKey(key)
-        if (candidates.some((c) => c.kind === ref.kind && c.id === ref.id)) {
-          found.set(`${ref.kind}:${ref.id}`, ref)
-        }
+        add(key)
       }
     }
   }
@@ -171,7 +135,13 @@ export function wslMoveBlockerProjects(
  * checkboxes when main refused the whole-distro preview for a reason a smaller selection may fix.
  */
 export function wslMoveCatalogCandidates(
-  catalog: Pick<WslMoveCatalog, 'repos' | 'folders'>,
+  catalog: {
+    repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[]
+    folders: readonly Pick<
+      FolderWorkspace,
+      'id' | 'folderPath' | 'connectionId' | 'executionHostId'
+    >[]
+  },
   distro: string
 ): { repoIds: string[]; folderWorkspaceIds: string[] } {
   const inDistro = (path: string): boolean =>
@@ -184,6 +154,17 @@ export function wslMoveCatalogCandidates(
       .filter((folder) => isLocalFolder(folder) && inDistro(folder.folderPath))
       .map((folder) => folder.id)
   }
+}
+
+/** The folder of every local project, in either catalog: what a move from Windows could take. */
+export function wslMoveLocalProjectPaths(catalog: {
+  repos: readonly Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>[]
+  folders: readonly Pick<FolderWorkspace, 'folderPath' | 'connectionId' | 'executionHostId'>[]
+}): string[] {
+  return [
+    ...catalog.repos.filter(isLocalRepo).map((repo) => repo.path),
+    ...catalog.folders.filter(isLocalFolder).map((folder) => folder.folderPath)
+  ]
 }
 
 /** The local project holding a workspace, and the distro whose host it could move to. */
@@ -206,11 +187,13 @@ export function wslMoveProjectOfWorkspace(
   return distro ? { ref, distro } : null
 }
 
-function isLocalRepo(repo: Pick<Repo, 'connectionId' | 'executionHostId'>): boolean {
+export function isLocalRepo(repo: Pick<Repo, 'connectionId' | 'executionHostId'>): boolean {
   return getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
 }
 
-function isLocalFolder(folder: Pick<FolderWorkspace, 'connectionId' | 'executionHostId'>): boolean {
+export function isLocalFolder(
+  folder: Pick<FolderWorkspace, 'connectionId' | 'executionHostId'>
+): boolean {
   return (
     (folder.executionHostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID &&
     !folder.connectionId

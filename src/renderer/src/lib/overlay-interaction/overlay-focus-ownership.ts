@@ -43,16 +43,26 @@ export function getOverlayFocusOwners(containing?: Element): HTMLElement[] {
   )
 }
 
+/** Unfocused overlays (e.g. tour callouts) must not block queued terminal focus. */
+export function isFocusInOverlayOwner(): boolean {
+  const active = document.activeElement
+  return (
+    active != null &&
+    getFocusSourcesFor(active, false).some((owner) => overlayFocusContains(owner, active))
+  )
+}
+
 /** Include parent scopes hidden from accessibility by a nested modal. */
 export function getOverlayFocusSources(): HTMLElement[] {
+  return getFocusSourcesFor(document.activeElement, true)
+}
+
+function getFocusSourcesFor(target: Element | null, includeAriaHidden: boolean): HTMLElement[] {
   return getVisibleOverlays({
     ignoreMatches: NON_OWNING_SURFACES,
     ignoreDismissed: true,
-    includeAriaHidden: true
-  }).filter(
-    (owner) =>
-      !hasDismissedFocusScope(owner) && overlayFocusAppliesTo(owner, document.activeElement)
-  )
+    includeAriaHidden
+  }).filter((owner) => !hasDismissedFocusScope(owner) && overlayFocusAppliesTo(owner, target))
 }
 
 export function isOverlayFocusSourceDismissed(owner: HTMLElement): boolean {
@@ -70,6 +80,19 @@ function hasDismissedFocusScope(owner: HTMLElement): boolean {
     }
   }
   return false
+}
+
+const closeListeners = new Set<(owner: HTMLElement | null) => void>()
+
+/**
+ * Only real closes of the shared overlay primitives (after their focus restore), with the closed content. Unlike
+ * `subscribeOverlayFocusChanges`, this does not fire on DOM mutations or when an overlay opens.
+ */
+export function subscribeOverlayCloses(listener: (owner: HTMLElement | null) => void): () => void {
+  closeListeners.add(listener)
+  return () => {
+    closeListeners.delete(listener)
+  }
 }
 
 export function subscribeOverlayFocusChanges(listener: () => void): () => void {
@@ -118,5 +141,7 @@ export function handleOverlayCloseAutoFocus(event: Event, handler?: FocusEventHa
       dismissedOwners.add(owner)
     }
     listeners.forEach((listener) => listener())
+    const closed = owner instanceof HTMLElement ? owner : null
+    closeListeners.forEach((listener) => listener(closed))
   })
 }

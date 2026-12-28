@@ -10,6 +10,25 @@ export function getManagedOrcadFenceEnvironmentId(
   return target?.orcadFence?.environmentId || null
 }
 
+/** Managed hosts cannot serve direct relays unless older retained projects still require their previous relay. */
+export function allowsDirectSshRelay(
+  target: Pick<SshTarget, 'orcadFence' | 'orcadProvisioning'>
+): boolean {
+  if (target.orcadProvisioning) {
+    return false
+  }
+  return !target.orcadFence || Boolean(target.orcadFence.sourceChangedAt)
+}
+
+/** Every server id a managed-host claim names: its fence and any unfinished setup. */
+export function getManagedOrcadClaimEnvironmentIds(
+  target: Pick<SshTarget, 'orcadFence' | 'orcadProvisioning'>
+): string[] {
+  return [target.orcadFence?.environmentId, target.orcadProvisioning?.requestId].filter(
+    (id): id is string => id !== undefined
+  )
+}
+
 /** Reads a legacy `owner` fence, only to migrate it to `orcadFence` on load. */
 export function getLegacyManagedOrcadOwnerEnvironmentId(
   owner: SshTargetOwner | undefined

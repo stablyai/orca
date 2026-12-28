@@ -58,8 +58,32 @@ export function defineBrowserExtensionMethod<Params extends ZodType<unknown[]>>(
 }
 
 const namespaces = new Map<string, BrowserExtensionNamespace>()
+let namespaceLoader: (() => Promise<void>) | null = null
+let namespaceLoadPromise: Promise<void> | null = null
+let namespacesLoaded = false
 
-/** Wave 2+ adds an API by registering here and listing it in the preload's API surface. */
+/** Registers the lazy loader invoked on the first extension API call when namespaces are not loaded yet. */
+export function setBrowserExtensionNamespaceLoader(loader: () => Promise<void>): void {
+  namespaceLoader = loader
+}
+
+export async function ensureBrowserExtensionNamespacesRegistered(): Promise<void> {
+  if (namespacesLoaded || !namespaceLoader) {
+    return
+  }
+  namespaceLoadPromise ??= namespaceLoader().then(
+    () => {
+      namespacesLoaded = true
+    },
+    (error: unknown) => {
+      namespaceLoadPromise = null
+      throw error
+    }
+  )
+  await namespaceLoadPromise
+}
+
+/** Add an API by registering it here and listing it in the preload's API surface. */
 export function registerBrowserExtensionNamespace(
   name: string,
   namespace: BrowserExtensionNamespace
@@ -71,13 +95,10 @@ export function getBrowserExtensionNamespace(name: string): BrowserExtensionName
   return namespaces.get(name) ?? null
 }
 
-export function listBrowserExtensionNamespaces(): [string, BrowserExtensionNamespace][] {
-  return [...namespaces.entries()]
-}
-
 type GrantedPermissionsLookup = (
   extension: Electron.Extension,
-  session: Electron.Session
+  session: Electron.Session,
+  perRequest: boolean
 ) => readonly string[]
 
 let grantedPermissionsLookup: GrantedPermissionsLookup | null = null
@@ -93,22 +114,26 @@ export function setBrowserExtensionGrantedPermissionsLookup(
 export function extensionHasPermission(
   extension: Electron.Extension,
   permission: string,
-  session?: Electron.Session
+  session?: Electron.Session,
+  perRequest = false
 ): boolean {
   const declared: unknown = extension.manifest?.permissions
   if (Array.isArray(declared) && declared.includes(permission)) {
     return true
   }
-  return Boolean(session && grantedPermissionsLookup?.(extension, session).includes(permission))
+  return Boolean(
+    session && grantedPermissionsLookup?.(extension, session, perRequest).includes(permission)
+  )
 }
 
 export function extensionHasNamespacePermission(
   extension: Electron.Extension,
   permission: BrowserExtensionNamespacePermission | undefined,
-  session?: Electron.Session
+  session?: Electron.Session,
+  perRequest = false
 ): boolean {
   return (
     permission === undefined ||
-    [permission].flat().some((name) => extensionHasPermission(extension, name, session))
+    [permission].flat().some((name) => extensionHasPermission(extension, name, session, perRequest))
   )
 }

@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { pluginUpdateGrowsAccess } from '../../../shared/plugins/approval/plugin-update-access-growth'
 import type {
@@ -5,6 +6,7 @@ import type {
   PluginUpdateHold
 } from '../../../shared/plugins/catalog/plugin-update-policy'
 import {
+  getUserPluginsDir,
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
   type ValidDiscoveredPlugin
@@ -20,6 +22,8 @@ import type { PluginPolicySource } from '../activation/plugin-activation-policy'
 import type { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
 import { marketplaceInstallOf } from './plugin-marketplace-install-origin'
 import type { PluginReleaseFirstSeenStore } from './plugin-release-first-seen-store'
+import type { PluginServiceOptions } from '../plugin-service-options'
+import { readPluginRolledBackFromVersion } from '../installation/plugin-rollback-candidate'
 
 // Why half the hold: a release first seen one pass ago is old enough by the second pass, not the third.
 export const PLUGIN_AUTO_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000
@@ -27,7 +31,7 @@ export const PLUGIN_AUTO_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000
 export const PLUGIN_AUTO_UPDATE_HOLD_BACK_MS = 12 * 60 * 60 * 1000
 
 type AutoUpdatePluginService = {
-  readonly options: PluginPolicySource
+  readonly options: PluginPolicySource & Pick<PluginServiceOptions, 'userDataPath'>
   getDiscovered: () => readonly DiscoveredPlugin[]
   findValidPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   refresh: () => Promise<void>
@@ -186,6 +190,11 @@ export class PluginAutoUpdater {
       found.listing.blockedByKillList ||
       compareAppVersions(release.version, plugin.manifest.version) <= 0
     ) {
+      return null
+    }
+    // Why: the user rolled back from this release; only a newer one installs unasked.
+    const pluginDir = join(getUserPluginsDir(pluginService.options.userDataPath), plugin.pluginKey)
+    if ((await readPluginRolledBackFromVersion(pluginDir)) === release.version) {
       return null
     }
     if (!found.officialCatalog) {

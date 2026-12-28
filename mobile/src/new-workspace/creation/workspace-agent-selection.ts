@@ -1,9 +1,6 @@
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import { translate } from '../../i18n/mobile-i18n'
-import {
-  filterEnabledMobileTuiAgents,
-  isMobileTuiAgentEnabled
-} from '../../agents/mobile-tui-agents'
+import type { Translate } from '../../i18n/mobile-i18n'
+import { isMobileTuiAgentEnabled } from '../../agents/mobile-tui-agents'
 import {
   pickQuickWorkspaceAgent,
   resolveQuickWorkspaceAgentSelection
@@ -29,9 +26,9 @@ type ResolveWorkspaceAgentSelectionArgs = WorkspaceAgentSelectionState & {
   detectedAgentIds: Set<string> | null
 }
 
-export function workspaceAgentLabel(agent: WorkspaceAgentChoice): string {
+export function workspaceAgentLabel(t: Translate, agent: WorkspaceAgentChoice): string {
   return agent === 'blank'
-    ? translate('tasks.workspaceAgentSelection.blankTerminal', 'Blank Terminal')
+    ? t('tasks.workspaceAgentSelection.blankTerminal', 'Blank terminal')
     : MOBILE_TUI_AGENT_LABELS[agent]
 }
 
@@ -62,10 +59,6 @@ function detectedTuiAgents(detectedAgentIds: Set<string> | null): TuiAgent[] | n
 
 function asDisabledList(disabled: unknown): unknown[] | null {
   return Array.isArray(disabled) ? disabled : null
-}
-
-export function filterWorkspaceAgents(agents: readonly TuiAgent[], disabled?: unknown): TuiAgent[] {
-  return filterEnabledMobileTuiAgents(agents, disabled)
 }
 
 export function isWorkspaceAgentEnabled(agent: TuiAgent, disabled?: unknown): boolean {

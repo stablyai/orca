@@ -5,6 +5,7 @@ import {
   emitBrowserExtensionEvent,
   getBrowserExtensionProfileIdForSession
 } from '../api-runtime/browser-extension-api-host'
+import { syncBrowserExtensionActiveTabs } from '../api-runtime/browser-extension-contexts'
 import { forgetBrowserExtensionActionTab } from '../actions/browser-extension-action-registry'
 import { forgetSidePanelTabOptions } from '../side-panel/browser-extension-side-panel-options'
 import {
@@ -12,6 +13,7 @@ import {
   publishBrowserExtensionSidePanels
 } from '../side-panel/browser-extension-side-panel-host'
 import { revokeBrowserExtensionActiveTab } from '../permissions/browser-extension-active-tab'
+import { forgetBrowserExtensionInsertedCssForTab } from '../api/scripting-active-tab'
 import {
   emitDiscardedBrowserTabRemoved,
   noteBrowserPageGuestGone,
@@ -22,6 +24,8 @@ import { whenBrowserExtensionsReadyForPage } from '../profile-sessions/browser-e
 import { canExtensionSeeTabUrl } from '../permissions/browser-extension-tab-url-access'
 import {
   describeBrowserExtensionTab,
+  getActiveBrowserPageId,
+  recordActiveBrowserPage,
   replaceActivatedBrowserTabId,
   resolveBrowserExtensionTab
 } from './browser-extension-tab-model'
@@ -127,20 +131,23 @@ function announceRegisteredTab(contents: Electron.WebContents, browserPageId: st
     // Loaded outside the session it was listed in, so that session's tab is simply gone.
     emitDiscardedBrowserTabRemoved(discarded)
   }
-  if (!markAnnounced(contents)) {
-    return
+  if (markAnnounced(contents)) {
+    if (discarded && replaces) {
+      replaceActivatedBrowserTabId(discarded.tabId, webContentsId)
+      emitBrowserExtensionEvent({ session: contents.session }, 'tabs', 'onReplaced', [
+        webContentsId,
+        discarded.tabId
+      ])
+    } else {
+      emitTabCreated(contents)
+    }
+    if (unannouncedChanges.delete(webContentsId)) {
+      emitTabUpdated(contents, { status: contents.isLoading() ? 'loading' : 'complete' })
+    }
   }
-  if (discarded && replaces) {
-    replaceActivatedBrowserTabId(discarded.tabId, webContentsId)
-    emitBrowserExtensionEvent({ session: contents.session }, 'tabs', 'onReplaced', [
-      webContentsId,
-      discarded.tabId
-    ])
-  } else {
-    emitTabCreated(contents)
-  }
-  if (unannouncedChanges.delete(webContentsId)) {
-    emitTabUpdated(contents, { status: contents.isLoading() ? 'loading' : 'complete' })
+  // Why: activeTabChanged can arrive before guest registration or extension startup finishes.
+  if (getActiveBrowserPageId() === browserPageId) {
+    recordActiveBrowserPage(browserPageId)
   }
 }
 
@@ -156,11 +163,16 @@ export function observeBrowserExtensionTabLifecycle(contents: Electron.WebConten
   contents.on('did-stop-loading', () => emitTabUpdated(contents, { status: 'complete' }))
   contents.on('did-navigate', (_event, url) => {
     revokeBrowserExtensionActiveTab(tabId)
+    forgetBrowserExtensionInsertedCssForTab(tabId)
     const profileId = getBrowserExtensionProfileIdForSession(sess)
     if (profileId) {
       forgetBrowserExtensionActionTab(profileId, tabId)
     }
     emitTabUpdated(contents, { url })
+  })
+  contents.on('render-process-gone', () => {
+    revokeBrowserExtensionActiveTab(tabId)
+    forgetBrowserExtensionInsertedCssForTab(tabId)
   })
   contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
     if (isMainFrame) {
@@ -170,6 +182,7 @@ export function observeBrowserExtensionTabLifecycle(contents: Electron.WebConten
   contents.on('page-title-updated', (_event, title) => emitTabUpdated(contents, { title }))
   contents.once('destroyed', () => {
     revokeBrowserExtensionActiveTab(tabId)
+    forgetBrowserExtensionInsertedCssForTab(tabId)
     const profileId = getBrowserExtensionProfileIdForSession(sess)
     if (profileId) {
       forgetBrowserExtensionActionTab(profileId, tabId)
@@ -184,6 +197,7 @@ export function observeBrowserExtensionTabLifecycle(contents: Electron.WebConten
     if (browserPageId) {
       noteBrowserPageGuestGone(browserPageId)
     }
+    syncBrowserExtensionActiveTabs(sess)
     // Why: only announced tabs; action popups and other extension windows are not tabs.
     const announced = announcedTabWindowIds.get(tabId)
     announcedTabWindowIds.delete(tabId)

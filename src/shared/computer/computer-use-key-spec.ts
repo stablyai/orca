@@ -20,9 +20,52 @@ const PRESS_KEY_HINT =
 const CLICK_MODIFIERS_HINT =
   'Click modifiers accept modifier keys only, e.g. CmdOrCtrl or CmdOrCtrl+Shift.'
 
+const MAX_KEY_SPEC_LENGTH = 256
+// Why: native helpers trim ASCII whitespace only, so control, format, and non-ASCII whitespace chars must not pass validation.
+const DISALLOWED_KEY_WHITESPACE_OR_CONTROL = /(?!\t|\r|\n)[\p{Cc}\p{Cf}]|[^\S \t\r\n]/u
+
+function isAsciiWhitespaceCode(code: number): boolean {
+  return code === 0x20 || code === 0x09 || code === 0x0d || code === 0x0a
+}
+
+function trimAsciiWhitespace(value: string): string {
+  let start = 0
+  let end = value.length
+  while (start < end && isAsciiWhitespaceCode(value.charCodeAt(start))) {
+    start += 1
+  }
+  while (end > start && isAsciiWhitespaceCode(value.charCodeAt(end - 1))) {
+    end -= 1
+  }
+  return start === 0 && end === value.length ? value : value.slice(start, end)
+}
+
+export function splitComputerUseKeySpec(key: string): string[] | null {
+  if (key.length > MAX_KEY_SPEC_LENGTH || DISALLOWED_KEY_WHITESPACE_OR_CONTROL.test(key)) {
+    return null
+  }
+  const trimmed = trimAsciiWhitespace(key)
+  if (trimmed.length === 0) {
+    return null
+  }
+  if (trimmed === '+') {
+    return ['+']
+  }
+  const rawParts = trimmed.split('+').map(trimAsciiWhitespace)
+  // Why: a trailing "++" or "+ +" encodes a literal '+' key after the '+' chord separator.
+  const parts =
+    rawParts.length >= 3 && rawParts.at(-1) === '' && rawParts.at(-2) === ''
+      ? [...rawParts.slice(0, -2), '+']
+      : rawParts
+  if (parts.some((part) => part.length === 0)) {
+    return null
+  }
+  return parts
+}
+
 export function computerUseHotkeyValidationMessage(key: string): string | null {
-  const parts = key.split('+').map((part) => part.trim())
-  if (parts.length < 2 || parts.some((part) => part.length === 0)) {
+  const parts = splitComputerUseKeySpec(key)
+  if (!parts || parts.length < 2) {
     return HOTKEY_HINT
   }
 
@@ -41,18 +84,21 @@ export function computerUseHotkeyValidationMessage(key: string): string | null {
 }
 
 export function computerUsePressKeyValidationMessage(key: string): string | null {
-  const trimmed = key.trim()
-  if (trimmed.length === 0) {
-    return PRESS_KEY_HINT
-  }
-  if (trimmed !== '+' && trimmed.includes('+')) {
+  const parts = splitComputerUseKeySpec(key)
+  if (!parts || parts.length !== 1) {
     return PRESS_KEY_HINT
   }
   return null
 }
 
 export function computerUseClickModifiersValidationMessage(modifiers: string): string | null {
-  const parts = modifiers.split('+').map((part) => part.trim())
+  if (
+    modifiers.length > MAX_KEY_SPEC_LENGTH ||
+    DISALLOWED_KEY_WHITESPACE_OR_CONTROL.test(modifiers)
+  ) {
+    return CLICK_MODIFIERS_HINT
+  }
+  const parts = modifiers.split('+').map(trimAsciiWhitespace)
   if (
     parts.length === 0 ||
     parts.length > 4 ||

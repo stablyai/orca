@@ -38,6 +38,7 @@ const signature = (entries: readonly NativeChatWorkerApproval[]): string =>
       [
         approval.approvalId,
         approval.state,
+        approval.allowForSession ? '1' : '0',
         approval.outcome?.by,
         approval.outcome?.decision,
         at

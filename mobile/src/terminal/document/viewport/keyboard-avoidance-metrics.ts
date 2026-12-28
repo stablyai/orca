@@ -3,6 +3,14 @@ import { notify } from '../host-bridge/host-notify'
 import type { TerminalDocumentScope } from '../document-scope'
 import type { TerminalDocumentCell, TerminalDocumentLine } from '../document-terminal-shape'
 
+export type TerminalKeyboardAvoidanceMetrics = {
+  cursorY: number
+  contentBottomRow: number
+  rows: number
+  altScreen: boolean
+  rowPitch: number
+}
+
 export function lineHasVisibleContent(
   scope: TerminalDocumentScope,
   line: TerminalDocumentLine,
@@ -54,6 +62,34 @@ export function computeContentBottomRow(scope: TerminalDocumentScope) {
   return 0
 }
 
+type KeyboardAvoidanceTracker = {
+  last: TerminalKeyboardAvoidanceMetrics | null
+  frameId: number | null
+}
+
+const trackers = new WeakMap<TerminalDocumentScope, KeyboardAvoidanceTracker>()
+
+function trackerOf(scope: TerminalDocumentScope): KeyboardAvoidanceTracker {
+  let tracker = trackers.get(scope)
+  if (!tracker) {
+    tracker = { last: null, frameId: null }
+    trackers.set(scope, tracker)
+  }
+  return tracker
+}
+
+export function resetKeyboardAvoidanceMetrics(scope: TerminalDocumentScope) {
+  const tracker = trackers.get(scope)
+  if (!tracker) {
+    return
+  }
+  if (tracker.frameId !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(tracker.frameId)
+  }
+  tracker.frameId = null
+  tracker.last = null
+}
+
 export function emitKeyboardAvoidanceMetrics(scope: TerminalDocumentScope) {
   if (!scope.term) {
     return
@@ -63,12 +99,46 @@ export function emitKeyboardAvoidanceMetrics(scope: TerminalDocumentScope) {
     alt =
       scope.term.buffer && scope.term.buffer.active && scope.term.buffer.active.type === 'alternate'
   } catch {}
+  const cursorY =
+    scope.term.buffer && scope.term.buffer.active ? scope.term.buffer.active.cursorY : 0
+  const contentBottomRow = alt ? 0 : computeContentBottomRow(scope)
+  const rows = scope.term.rows || 0
+  const rowPitch = getMeasuredCellHeight(scope) * getTotalScale(scope)
+  const tracker = trackerOf(scope)
+  const prev = tracker.last
+  if (
+    prev &&
+    prev.cursorY === cursorY &&
+    prev.contentBottomRow === contentBottomRow &&
+    prev.rows === rows &&
+    prev.altScreen === alt &&
+    prev.rowPitch === rowPitch
+  ) {
+    return
+  }
+  tracker.last = { cursorY, contentBottomRow, rows, altScreen: alt, rowPitch }
   notify(scope, {
     type: 'keyboard-avoidance-metrics',
-    cursorY: scope.term.buffer && scope.term.buffer.active ? scope.term.buffer.active.cursorY : 0,
-    contentBottomRow: alt ? 0 : computeContentBottomRow(scope),
-    rows: scope.term.rows || 0,
+    cursorY,
+    contentBottomRow,
+    rows,
     altScreen: alt,
-    rowPitch: getMeasuredCellHeight(scope) * getTotalScale(scope)
+    rowPitch
+  })
+}
+
+// Coalesce high-frequency onWriteParsed bursts to at most one buffer scan + bridge post per animation frame.
+export function scheduleKeyboardAvoidanceMetrics(scope: TerminalDocumentScope) {
+  const tracker = trackerOf(scope)
+  if (tracker.frameId !== null) {
+    return
+  }
+  if (typeof requestAnimationFrame !== 'function') {
+    emitKeyboardAvoidanceMetrics(scope)
+    return
+  }
+  tracker.frameId = requestAnimationFrame(function () {
+    tracker.frameId = null
+    emitKeyboardAvoidanceMetrics(scope)
   })
 }

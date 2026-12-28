@@ -9,16 +9,38 @@ import {
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
 import type { Repo } from '../../repository/repo-types'
+import type { HostSectionOption } from './host-section-rows'
 
 /** null means "no host filter" — every host is visible. */
+export function getVisibleSidebarHostIds(
+  visibleWorkspaceHostIds: readonly ExecutionHostId[] | null | undefined,
+  workspaceHostScope: ExecutionHostScope
+): readonly ExecutionHostId[] | null {
+  return (
+    visibleWorkspaceHostIds ??
+    (workspaceHostScope === ALL_EXECUTION_HOSTS_SCOPE ? null : [workspaceHostScope])
+  )
+}
+
 export function getVisibleSidebarHostIdSet(
   visibleWorkspaceHostIds: readonly ExecutionHostId[] | null | undefined,
   workspaceHostScope: ExecutionHostScope
 ): Set<ExecutionHostId> | null {
-  const visibleHostIds =
-    visibleWorkspaceHostIds ??
-    (workspaceHostScope === ALL_EXECUTION_HOSTS_SCOPE ? null : [workspaceHostScope])
+  const visibleHostIds = getVisibleSidebarHostIds(visibleWorkspaceHostIds, workspaceHostScope)
   return visibleHostIds ? new Set<ExecutionHostId>(visibleHostIds) : null
+}
+
+/** False when addHostSectionRows cannot split rows by host: one host in view, or only one known. */
+export function mayDrawHostSections(args: {
+  hostOptions: readonly HostSectionOption[]
+  workspaceHostScope: ExecutionHostScope
+  visibleWorkspaceHostIds?: readonly ExecutionHostId[] | null
+}): boolean {
+  const visibleHostIds = getVisibleSidebarHostIds(
+    args.visibleWorkspaceHostIds,
+    args.workspaceHostScope
+  )
+  return (!visibleHostIds || visibleHostIds.length > 1) && args.hostOptions.length > 1
 }
 
 // Use identical host filtering for visible cards and Cmd+1–9 numbering.

@@ -1,6 +1,7 @@
 import { Cpu, File, FileCode, FileJson, FileText, Folder, Image, Puzzle } from 'lucide-react'
 import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/plugin-catalog-release'
 import { formatKeybinding } from '../../../../../shared/keybindings/formatting'
+import { paintableThemeColorOr } from '../../../../../shared/theme/theme-color-value-policy'
 
 /** Colours a theme plugin paints with, read from its live registration or its catalog entry. */
 export type PluginArtPalette = {
@@ -34,12 +35,22 @@ function hashKey(key: string): number {
 // Why two: a theme pair shows its dark and light palettes side by side.
 const THEME_ART_SLOTS = ['first', 'second'] as const
 
+/** The palette minus colors Orca won't paint, which fall back to the live theme's own. */
+function paintablePalette(palette: PluginArtPalette): PluginArtPalette {
+  return {
+    background: paintableThemeColorOr(palette.background, 'var(--background)'),
+    foreground: paintableThemeColorOr(palette.foreground, 'var(--foreground)'),
+    accent: paintableThemeColorOr(palette.accent, 'var(--primary)'),
+    muted: paintableThemeColorOr(palette.muted, 'var(--card)')
+  }
+}
+
 function ThemeArt({ palettes }: { palettes: readonly PluginArtPalette[] }): React.JSX.Element {
   return (
     <div className="absolute inset-0 flex">
       {THEME_ART_SLOTS.flatMap((slot, index) => {
         const palette = palettes[index]
-        return palette ? [{ slot, palette }] : []
+        return palette ? [{ slot, palette: paintablePalette(palette) }] : []
       }).map(({ slot, palette }) => (
         // Why inline colour: these are the plugin's own theme values, painted as its picture.
         <div

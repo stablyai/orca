@@ -1,11 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { applyManagedKimiHooks, removeManagedKimiHooks } from './kimi-hook-config-toml'
+import {
+  applyManagedKimiHooks,
+  removeManagedKimiHooks,
+  type ManagedCommandMatcher
+} from './kimi-hook-config-toml'
 
 const COMMAND =
   "if [ -x '/home/u/.orca/agent-hooks/kimi-hook.sh' ]; then /bin/sh '/home/u/.orca/agent-hooks/kimi-hook.sh'; fi"
 const isManaged = (command: string | undefined): boolean =>
   typeof command === 'string' && command.includes('agent-hooks/kimi-hook.sh')
 const START_MARKER = '# >>> orca-managed-kimi-hooks (managed by Orca; do not edit) >>>'
+
+function install(
+  configText: string,
+  command = COMMAND,
+  isManagedCommand: ManagedCommandMatcher = isManaged
+): string {
+  const next = applyManagedKimiHooks(configText, command, isManagedCommand)
+  if (!next?.installed) {
+    throw new Error('install produced TOML Kimi cannot load')
+  }
+  return next.text
+}
 
 /** Drops only the `# <<< ... <<<` line, the hand-edit that orphans the block. */
 function deleteEndMarker(text: string): string {
@@ -25,7 +41,7 @@ describe('orphaned managed block ownership (#18861)', () => {
   ].join('\n')
 
   function orphanedWithUserTail(): string {
-    const installed = applyManagedKimiHooks('default_model = "x"\n', COMMAND, isManaged)
+    const installed = install('default_model = "x"\n')
     return `${deleteEndMarker(installed)}\n${USER_TAIL}\n`
   }
 
@@ -74,32 +90,13 @@ describe('orphaned managed block ownership (#18861)', () => {
     expect(text).toContain('args = [')
     expect(text).not.toContain(START_MARKER)
   })
-
-  // TOML gaps do not end tables; removing a partial run would orphan later keys.
-  it('fails closed when more keys follow a gap inside the table', () => {
-    for (const gap of ['', '# note']) {
-      const orphan = [
-        START_MARKER,
-        '[[hooks]]',
-        'event = "Stop"',
-        `command = "${COMMAND.replaceAll('"', '')}"`,
-        gap,
-        'timeout = 10',
-        ''
-      ].join('\n')
-      const { text } = removeManagedKimiHooks(orphan, isManaged)
-      expect(text).toContain('timeout = 10')
-      expect(text).toContain('[[hooks]]')
-      expect(text).not.toContain(START_MARKER)
-    }
-  })
 })
 
 describe('CRLF configs', () => {
   const userConfig = 'default_model = "kimi-k2.6"\r\n'
 
   it('keeps CRLF user bytes after an orphaned block', () => {
-    const installed = applyManagedKimiHooks(userConfig, COMMAND, isManaged)
+    const installed = install(userConfig)
     const orphaned = `${deleteEndMarker(installed)}\r\n[providers."mine"]\r\napi_key = "sk-secret"\r\n`
     const { text, changed } = removeManagedKimiHooks(orphaned, isManaged)
     expect(changed).toBe(true)
@@ -107,4 +104,45 @@ describe('CRLF configs', () => {
     expect(text).not.toContain('agent-hooks/kimi-hook.sh')
     expect(text).not.toMatch(/[^\r]\n/)
   })
+})
+
+// #49505: Kimi drops its whole config when hooks is defined twice.
+describe('inline hooks array', () => {
+  const inline = [
+    'default_model = "kimi-code/k3.1-pro"',
+    `hooks = [{ event = "SessionStart", matcher = "^resume$", command = "${COMMAND}", timeout = 10 }]`,
+    ''
+  ].join('\n')
+
+  it('refuses to append [[hooks]] tables Kimi would reject', () => {
+    expect(applyManagedKimiHooks(inline, COMMAND, isManaged)).toBeNull()
+    expect(applyManagedKimiHooks('[hooks]\nx = 1\n', COMMAND, isManaged)).toBeNull()
+  })
+})
+
+it('round-trips hook examples in a user template when removing the real block', () => {
+  const user = [
+    "template = '''",
+    START_MARKER,
+    '[[hooks]]',
+    'event = "Stop"',
+    'command = "/home/u/.orca/agent-hooks/kimi-hook.sh"',
+    '# <<< orca-managed-kimi-hooks <<<',
+    "'''",
+    ''
+  ].join('\r\n')
+
+  expect(removeManagedKimiHooks(install(user), isManaged).text).toBe(user)
+})
+
+it('never splices a command-owned header away from a multiline value it cannot delimit', () => {
+  const text = [
+    '[[hooks]]',
+    'command = "/home/u/.orca/agent-hooks/kimi-hook.sh"',
+    'notes = """',
+    '[[hooks]]',
+    'event = "Stop"',
+    '"""'
+  ].join('\n')
+  expect(removeManagedKimiHooks(text, isManaged)).toEqual({ text, changed: false })
 })

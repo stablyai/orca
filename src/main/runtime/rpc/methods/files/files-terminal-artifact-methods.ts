@@ -3,6 +3,7 @@ import { remoteFileContentBudget } from './files-remote-content-budget'
 import {
   TerminalArtifactFile,
   TerminalArtifactFileChunk,
+  TerminalArtifactFileRead,
   TerminalArtifactFileWrite
 } from '../../../../../shared/rpc-contract/filesystem/files-terminal-artifact-params'
 
@@ -10,18 +11,23 @@ export const FILE_TERMINAL_ARTIFACT_METHODS = [
   defineMethod({
     name: 'files.readTerminalArtifact',
     permission: 'workspace',
-    params: TerminalArtifactFile,
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: TerminalArtifactFileRead,
     handler: async (params, { runtime, clientId }) =>
       runtime.readTerminalArtifactFile(
         params.worktree,
         params.grantId,
         params.absolutePath,
-        clientId
+        clientId,
+        params.forSave
       )
   }),
   defineMethod({
     name: 'files.readTerminalArtifactPreview',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalArtifactFile,
     handler: async (params, { runtime, clientId, clientKind, requestId }) => {
       const budget = remoteFileContentBudget(clientKind, requestId)
@@ -44,6 +50,8 @@ export const FILE_TERMINAL_ARTIFACT_METHODS = [
   defineMethod({
     name: 'files.statTerminalArtifact',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalArtifactFile,
     handler: async (params, { runtime, clientId }) =>
       runtime.statTerminalArtifact(params.worktree, params.grantId, params.absolutePath, clientId)
@@ -51,6 +59,8 @@ export const FILE_TERMINAL_ARTIFACT_METHODS = [
   defineMethod({
     name: 'files.readTerminalArtifactChunk',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalArtifactFileChunk,
     handler: async (params, { runtime, clientId }) =>
       runtime.readTerminalArtifactChunk(
@@ -65,6 +75,8 @@ export const FILE_TERMINAL_ARTIFACT_METHODS = [
   defineMethod({
     name: 'files.writeTerminalArtifact',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalArtifactFileWrite,
     handler: async (params, { runtime, clientId }) =>
       runtime.writeTerminalArtifactFile(

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { ChevronRight, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -49,8 +49,10 @@ export function SparseCheckoutPresetDraftForm({
   const t = useTranslate()
   const id = useId()
   const [nameTouched, setNameTouched] = useState(false)
-  const visibleNameError = nameTouched || draft.name.length > 0 ? nameError : null
-  const directoryError = draft.directoriesText.length > 0 ? parsedDirectories?.error : null
+  const [attempted, setAttempted] = useState(false)
+  const visibleNameError = attempted || nameTouched || draft.name.length > 0 ? nameError : null
+  const directoryError =
+    attempted || draft.directoriesText.length > 0 ? parsedDirectories?.error : null
   // Why: chips must survive a preset whose saved paths no longer parse.
   const selectedDirectories = normalizeSparseDirectoryLines(draft.directoriesText)
   const setDirectories = (next: string[]): void => {
@@ -68,7 +70,10 @@ export function SparseCheckoutPresetDraftForm({
       onSubmit={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        onSave()
+        setAttempted(true)
+        if (canSave && !nameError && parsedDirectories && !parsedDirectories.error) {
+          onSave()
+        }
       }}
     >
       <div className="space-y-3">
@@ -104,6 +109,7 @@ export function SparseCheckoutPresetDraftForm({
           <SparseDirectoryPicker
             rootPath={repoRootPath ?? ''}
             connectionId={repoConnectionId}
+            invalid={!!directoryError}
             selected={selectedDirectories}
             disabled={submitting}
             describedById={`${id}-help ${id}-directory-status`}
@@ -120,9 +126,13 @@ export function SparseCheckoutPresetDraftForm({
             ) : null}
           </p>
         </div>
-        <details className="space-y-2 text-xs text-muted-foreground">
-          <summary className="cursor-pointer">
+        <details className="group space-y-2 text-xs text-muted-foreground">
+          <summary className="flex w-full cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden">
             {t('sparsePreset.details', 'What gets checked out?')}
+            <ChevronRight
+              aria-hidden="true"
+              className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
+            />
           </summary>
           <p>
             {t(

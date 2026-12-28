@@ -1,10 +1,10 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   ORCHESTRATION_WORKER_TRANSCRIPT_METHOD,
   type OrchestrationWorkerTranscript,
   type OrchestrationWorkerTranscriptResult
-} from '../../../../../../shared/orchestration/workers/orchestration-worker-transcript'
-import { WorkerTranscriptParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+} from '#shared/orchestration/workers/orchestration-worker-transcript'
+import { WorkerTranscriptParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import {
   readWorkerResumeSession,
@@ -29,8 +29,11 @@ export function readWorkerTranscript(
 export const ORCHESTRATION_WORKER_TRANSCRIPT_METHODS = [
   defineOrchestrationMethod({
     name: ORCHESTRATION_WORKER_TRANSCRIPT_METHOD,
-    access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
+    // This computer's own log: a paired server's path names a file there, never one here.
+    access: { kind: 'localOnly', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerTranscriptParams,
     // Read only: opening a worker whose terminal is gone shows what it did, never restarts it.
     handler: (params, { runtime }): OrchestrationWorkerTranscriptResult => ({

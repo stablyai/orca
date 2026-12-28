@@ -1,6 +1,7 @@
 // What an automation run's row says, from Orca's own record of the run. The desktop translates each
 // phrase by its key; the phone reads the English.
 import type { AutomationRunMessage, AutomationRunMessageEvent } from './automation-run-message'
+import { SCHEDULED_START_WINDOW_MS } from './scheduling/automation-schedule-spread'
 import {
   AUTOMATION_RUN_COPY,
   type AutomationRunCopyKey,
@@ -23,6 +24,8 @@ const SOURCE_LABELS = {
   github: 'github',
   slack: 'slack',
   linear: 'linear',
+  lark: 'lark',
+  telegram: 'telegram',
   webhook: 'webhook',
   gmail: 'gmail',
   calendar: 'calendar'
@@ -55,7 +58,7 @@ export function automationRunLabel(run: AutomationRunMessage, say: SayAutomation
   return run.trigger === 'event' ? say(automationRunEventSourceKey(run)) : say('scheduled')
 }
 
-function whatKey(event: AutomationRunMessageEvent): string {
+function whatKey(event: { source: string; event: string }): string {
   return `what.${event.source}.${event.event}`
 }
 
@@ -74,14 +77,20 @@ function isCopyKey(key: string): key is AutomationRunCopyKey {
   return Object.hasOwn(AUTOMATION_RUN_COPY, key)
 }
 
-function eventWhat(event: AutomationRunMessageEvent, say: SayAutomationRun): string {
+/** What happened, as a run's row names it ("CI finished", "Review"); Event when this build can't. */
+export function eventWhat(event: { source: string; event: string }, say: SayAutomationRun): string {
   const key = whatKey(event)
   return say(isCopyKey(key) ? key : 'what.other')
 }
 
-/** "#41812" from "stablyai/orca#41812"; any other place as it is. */
-function shortPlace(place: string): string {
-  return /#\d+$/.exec(place)?.[0] ?? place
+// A reused event reads mid-sentence ("Reused comment on #41812"), so its word drops the capital;
+// the place keeps it, as some languages put it first ("ENG-123 の …").
+function eventWord(event: AutomationRunMessageEvent, say: SayAutomationRun): string {
+  const word =
+    event.source === 'webhook'
+      ? say(event.webhook?.sample ? 'sampleCall' : 'webhookCall')
+      : eventWhat(event, say)
+  return event.replayed ? lowerFirst(word) : word
 }
 
 function eventPhrase(
@@ -90,14 +99,11 @@ function eventPhrase(
   say: SayAutomationRun,
   joined: 'reason' | 'facts'
 ): string {
-  if (event.source === 'webhook') {
-    return say(event.webhook?.sample ? 'sampleCall' : 'webhookCall')
-  }
-  const what = eventWhat(event, say)
-  if (!where) {
+  const what = eventWord(event, say)
+  if (event.source === 'webhook' || !where) {
     return what
   }
-  if (event.source === 'slack') {
+  if (event.source === 'slack' || event.source === 'lark' || event.source === 'telegram') {
     return say('whatIn', { what, where })
   }
   return say(joined === 'facts' || DONE_ON.has(whatKey(event)) ? 'whatOn' : 'whatAt', {
@@ -106,12 +112,13 @@ function eventPhrase(
   })
 }
 
-function lowerFirst(text: string): string {
-  return text.charAt(0).toLocaleLowerCase() + text.slice(1)
+// Acronyms ("CI", "PR") and words next to a caseless script ("Issue 作成") keep their capitals.
+export function lowerFirst(text: string): string {
+  return /^\p{Lu}{2}|\p{Lo}/u.test(text) ? text : text.charAt(0).toLocaleLowerCase() + text.slice(1)
 }
 
-// A schedule more than a minute late (the computer slept) says when it was due.
-const LATE_MS = 60_000
+// A run later than its spread and one tick (the computer slept) says when it was due.
+const LATE_MS = SCHEDULED_START_WINDOW_MS
 
 function ranLate(
   run: AutomationRunMessage,
@@ -129,34 +136,6 @@ export type AutomationRunWording = {
   schedule: string
 }
 
-/** Why it ran, in a few words; its own slot, so it survives when the name truncates. */
-export function automationRunReason(
-  run: AutomationRunMessage,
-  state: AutomationRunRowState,
-  ranAt: number | null,
-  { say, formatTime, schedule }: AutomationRunWording
-): string {
-  if (state === 'not-started') {
-    return say('couldNotStart')
-  }
-  if (state === 'queued') {
-    return say('queued')
-  }
-  if (run.wait?.kind === 'deadline') {
-    return say('deadlineReached')
-  }
-  if (run.event) {
-    const phrase = eventPhrase(
-      run.event,
-      run.event.place && shortPlace(run.event.place),
-      say,
-      'reason'
-    )
-    return run.event.replayed ? say('reused', { what: lowerFirst(phrase) }) : phrase
-  }
-  return ranLate(run, ranAt) ? say('due', { time: formatTime(run.scheduledFor) }) : schedule
-}
-
 /** Orca's own line about what happened, where and when. */
 export function automationRunFacts(
   run: AutomationRunMessage,
@@ -168,7 +147,7 @@ export function automationRunFacts(
     const phrase = eventPhrase(event, event.place, say, 'facts')
     const time = formatTime(event.occurredAt)
     return event.replayed
-      ? say('reusedFrom', { what: lowerFirst(phrase), time })
+      ? say('reusedFrom', { what: phrase, time })
       : say('factsAt', { facts: phrase, time })
   }
   if (run.wait?.kind === 'deadline') {
@@ -255,20 +234,4 @@ export function automationRunEventCopyText(
     ...(event.textShortened ? [say('shortened')] : []),
     ...(access ? [access] : [])
   ].join('\n')
-}
-
-/** The row's accessible name, built for the run rather than a heading. */
-export function automationRunAccessibleName(
-  input: { label: string; name: string; reason: string; time: string | null },
-  say: SayAutomationRun
-): string {
-  const { label, name, reason, time } = input
-  if (reason) {
-    return time
-      ? say('accessibleNameAt', { label, name, reason, time })
-      : say('accessibleName', { label, name, reason })
-  }
-  return time
-    ? say('accessibleNameNoReasonAt', { label, name, time })
-    : say('accessibleNameNoReason', { label, name })
 }

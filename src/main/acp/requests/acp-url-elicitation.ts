@@ -1,39 +1,40 @@
 import { z } from 'zod'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import type { AgentJournalUrlApprovalSubject } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { AgentJournalUrlApprovalSubject } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   isUrlApprovalSubject,
   readApprovalUrl,
   URL_APPROVAL_DECLINE_OPTION_ID,
   URL_APPROVAL_OPEN_OPTION_ID
-} from '../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+} from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import {
   pendingAcpResolution,
   type AcpDialect,
   type AcpRequestPresentation
 } from '../acp-dialects/acp-dialect'
 import { AcpRpcError } from '../transport/acp-errors'
-import type { ClientCapabilities } from '../generated/acp-protocol.generated'
+import type { AcpClientCapabilities } from '../protocol/acp-session-runtime-options'
 
 // Longer than any sign-in link; a URL the card cannot show whole is refused.
 const MAX_URL_LENGTH = 8 * 1024
 
-const urlSchema = z.object({
-  mode: z.literal('url'),
-  message: z.string(),
-  elicitationId: z.string().min(1),
-  url: z.string().max(MAX_URL_LENGTH)
-})
-const completeSchema = z.object({ elicitationId: z.string().min(1) })
+const urlSchema = lazyZodSchema(() =>
+  z.object({
+    mode: z.literal('url'),
+    message: z.string(),
+    elicitationId: z.string().min(1),
+    url: z.string().max(MAX_URL_LENGTH)
+  })
+)
+const completeSchema = lazyZodSchema(() => z.object({ elicitationId: z.string().min(1) }))
 
 export function isAcpUrlElicitation(params: unknown): boolean {
   return z.object({ mode: z.literal('url') }).safeParse(params).success
 }
 
-type AcpChatCapabilities = Pick<ClientCapabilities, 'elicitation' | '_meta'>
-
-export function withAcpUrlElicitation(capabilities?: AcpChatCapabilities): AcpChatCapabilities {
+export function withAcpUrlElicitation(capabilities?: AcpClientCapabilities): AcpClientCapabilities {
   return { ...capabilities, elicitation: { ...capabilities?.elicitation, url: {} } }
 }
 

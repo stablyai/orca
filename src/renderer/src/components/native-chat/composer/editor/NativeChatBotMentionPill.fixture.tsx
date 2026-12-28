@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { BotAvatarTile } from '../../../bots/BotAvatar'
+import { BotAvatarTile } from '../../../bots/avatars/BotAvatar'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import {
   NativeChatBotChatTitleContext,
@@ -14,7 +14,7 @@ import {
 } from '../../native-chat-room-context'
 import type { NativeChatBotChatPicker } from '../../native-chat-mention-chats'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
-import { botMentionToken } from '../../../../../../shared/bots/bot-mention-context'
+import { botMentionToken } from '../../../../../../shared/bots/turns/bot-mention-context'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 
@@ -57,7 +57,7 @@ function Composer({
             inputRef={inputRef}
             initialValue={value}
             disabled={false}
-            placeholder="Ask anything, @ to mention bots or files, / for commands"
+            placeholder="Ask anything, @ or /"
             onChange={() => {}}
             onSelect={() => {}}
             className="min-h-14 w-full bg-transparent px-2 py-1 text-sm text-foreground outline-none"

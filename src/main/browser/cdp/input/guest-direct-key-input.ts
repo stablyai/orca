@@ -11,14 +11,10 @@ import {
   sendFrameSessionInput
 } from './guest-frame-input-sessions'
 import { planCdpKeyEvent, type GuestEditCommand } from './guest-key-event-plan'
-import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
-import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
-import { normalizeCdpPointerButton } from './cdp-pointer-targets'
-import { cdpPointerStateFor, releaseCdpPointerButton } from './cdp-pointer-input'
+import { guestHtmlFullscreenExit } from '../../../window/presentation/webview-html-fullscreen-escape'
 import {
   assertRemoteCliPageAccess,
-  trackRemoteCliInput,
-  type HeldInputRelease
+  trackRemoteCliInput
 } from '../../routing/input-ownership/remote-cli-page-admission'
 
 // Main-session CDP keys follow window focus; guest widget events protect the user's input (#20595).
@@ -85,9 +81,39 @@ async function sendToFrameSession(
   method: string,
   params: Record<string, unknown>
 ): Promise<unknown> {
-  return await withAgentInputInjection(webContents, () =>
-    sendFrameSessionInput(webContents, send, sessionId, method, params)
+  return await withAgentInputInjection(
+    webContents,
+    () => sendFrameSessionInput(webContents, send, sessionId, method, params),
+    { keyboard: method === 'Input.dispatchKeyEvent' }
   )
+}
+
+const fullscreenEscapesAwaitingKeyUp = new WeakSet<WebContents>()
+
+/** Agent keys skip Chromium's own fullscreen Escape, so take a plain Escape from the page and exit here. */
+export function consumeGuestFullscreenEscape(
+  webContents: WebContents,
+  params: Record<string, unknown>
+): boolean {
+  if (params.key !== 'Escape') {
+    return false
+  }
+  if (params.type === 'keyUp') {
+    return fullscreenEscapesAwaitingKeyUp.delete(webContents)
+  }
+  if (params.type !== 'keyDown' && params.type !== 'rawKeyDown') {
+    return false
+  }
+  fullscreenEscapesAwaitingKeyUp.delete(webContents)
+  const exitFullscreen = params.modifiers ? undefined : guestHtmlFullscreenExit(webContents)
+  if (!exitFullscreen) {
+    return false
+  }
+  assertRemoteCliPageAccess(webContents.id)
+  assertExpectedPageUrlForStep()
+  exitFullscreen()
+  fullscreenEscapesAwaitingKeyUp.add(webContents)
+  return true
 }
 
 /** Guest input must target its widget or frame session without borrowing window focus. */
@@ -106,16 +132,22 @@ const isTabDown = (params: Record<string, unknown>): boolean =>
 /** Deliver a run of key events along one focus route; callers split runs where focus may move. */
 export async function dispatchPageKeyEvents(
   webContents: WebContents,
-  events: readonly Record<string, unknown>[],
+  requestedEvents: readonly Record<string, unknown>[],
   send: GuestSessionCdpSender,
   guardFocus: AgentInputFocusGuard = NO_FOCUS_GUARD
 ): Promise<unknown> {
   let result: unknown = {}
   if (!isEmbeddedGuest(webContents)) {
     assertExpectedPageUrlForStep()
-    for (const params of events) {
+    for (const params of requestedEvents) {
       result = await send('Input.dispatchKeyEvent', params)
     }
+    return result
+  }
+  const events = requestedEvents.filter(
+    (params) => !consumeGuestFullscreenEscape(webContents, params)
+  )
+  if (events.length === 0) {
     return result
   }
   let start = 0
@@ -190,37 +222,6 @@ export async function dispatchPageKeyEvents(
   throw pageInputRouteUnavailableError()
 }
 
-/** Release input held by a revoked host, routing keys to the focused frame. */
-export async function releaseHeldPageInput(
-  webContents: WebContents,
-  release: HeldInputRelease,
-  guardFocus: AgentInputFocusGuard
-): Promise<unknown> {
-  const send: GuestSessionCdpSender = (method, params, sessionId) =>
-    sendGuestCdpCommand(webContents, method, params, sessionId)
-  // The command's debugger lease may already have detached.
-  const lease = acquireElectronDebugger(webContents)
-  try {
-    if (release.method === 'Input.dispatchKeyEvent') {
-      return await dispatchPageKeyEvent(webContents, release.params, send, guardFocus)
-    }
-    if (release.method !== 'Input.dispatchMouseEvent') {
-      return await send(release.method, release.params)
-    }
-    const button = normalizeCdpPointerButton(String(release.params.button))
-    // Held input belongs to an SSH host's orca CLI, an agent.
-    const state = cdpPointerStateFor(webContents, 'agent')
-    const remaining = { ...state }
-    releaseCdpPointerButton(remaining, button)
-    // Preserve other callers' held buttons when releasing this one.
-    const result = await send(release.method, { ...release.params, buttons: remaining.buttons })
-    releaseCdpPointerButton(state, button)
-    return result
-  } finally {
-    lease.release()
-  }
-}
-
 export type TextInsertionRoute = {
   deliver: (params: Record<string, unknown>) => Promise<unknown>
 }
@@ -247,14 +248,18 @@ export async function routePageTextInsertion(
     const insertText = await prepareGuestTextInsertion(send, route.contextId)
     return {
       deliver: (insertParams) =>
-        withAgentInputInjection(webContents, async () => {
-          assertExpectedPageUrlForStep()
-          if (typeof insertParams.text !== 'string') {
-            throw new BrowserError('invalid_argument', 'Browser text must be a string')
-          }
-          await insertText(webContents, insertParams.text)
-          return {}
-        })
+        withAgentInputInjection(
+          webContents,
+          async () => {
+            assertExpectedPageUrlForStep()
+            if (typeof insertParams.text !== 'string') {
+              throw new BrowserError('invalid_argument', 'Browser text must be a string')
+            }
+            await insertText(webContents, insertParams.text)
+            return {}
+          },
+          { keyboard: false }
+        )
     }
   }
   if (route.kind === 'unknown') {

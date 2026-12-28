@@ -8,7 +8,7 @@ import {
   runtimeHostConnectionStateForEntry
 } from '@/runtime/hosts/connections/runtime-host-connection-state'
 
-/** Published rows can precede PTY handles; missing handles remain unverifiable, never exited (#19735, ssh-execution-boundary.md). Replay on handle/retraction/deadline without authorizing local replacement. Reconnects/outages invalidate the budget; sustained churn may legitimately keep recovery parked. */
+/** Published rows can precede PTY handles; missing handles remain unverifiable, never exited (#19735, docs/agents-md-refs/ssh-execution-boundary.md). Replay on handle/retraction/deadline without authorizing local replacement. Reconnects/outages invalidate the budget; sustained churn may legitimately keep recovery parked. */
 
 type HandleGapWaiter = {
   worktreeId: string

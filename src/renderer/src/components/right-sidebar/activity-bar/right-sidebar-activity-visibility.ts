@@ -1,10 +1,11 @@
 import type { ActivityBarItem } from './activity-bar-buttons'
 
 type RightSidebarActivityVisibilityState = {
+  hasProjectOverview?: boolean
   isFolder: boolean
   isFolderWorkspace: boolean
-  /** The workspace runs on an SSH host, reached directly or through its managed server. */
-  hasSshHost: boolean
+  /** The workspace runs on an SSH host (directly or through its managed server) or a paired server. */
+  hasRemoteHost: boolean
   /** The workspace is a bot's home, whose page keeps only its own panels. */
   isBot: boolean
   /** The workspace is a bot group's home: members' workers attach to each bot's own home, so its folder panels are always empty. */
@@ -16,17 +17,18 @@ type RightSidebarActivityVisibilityState = {
 export function getVisibleRightSidebarActivityItems(
   items: ActivityBarItem[],
   {
+    hasProjectOverview = false,
     isFolder,
     isFolderWorkspace,
-    hasSshHost,
+    hasRemoteHost,
     isBot,
     isGroupHome = false,
     hasChatWorkers = false
   }: RightSidebarActivityVisibilityState
 ): ActivityBarItem[] {
   if (isGroupHome) {
-    // A group's page keeps its Items; its folder panels are always empty.
-    return items.filter((item) => item.botOnly)
+    // Plugin panels are app-wide. A group's own folder has no useful workspace panels.
+    return items.filter((item) => item.botOnly || item.pluginKey)
   }
   if (isBot) {
     // A bot's own tabs lead; Files comes last.
@@ -42,8 +44,8 @@ export function getVisibleRightSidebarActivityItems(
         ? hasChatWorkers
         : (!item.gitOnly ||
             !isFolder ||
-            (isFolderWorkspace && !isGroupHome && item.id === 'source-control')) &&
+            ((isFolderWorkspace || hasProjectOverview) && item.id === 'source-control')) &&
           (!item.folderOnly || (isFolderWorkspace && !isGroupHome)) &&
-          (!item.sshOnly || hasSshHost))
+          (!item.remoteHostOnly || hasRemoteHost))
   )
 }

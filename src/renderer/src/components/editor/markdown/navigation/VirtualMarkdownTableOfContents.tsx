@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, type ReactNode } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { MarkdownTocItem } from './markdown-table-of-contents'
 import { isMarkdownTocItemExpanded } from './markdown-toc-collapse-state'
@@ -26,20 +26,22 @@ export function VirtualMarkdownTableOfContents({
     visit(items, 0)
     return result
   }, [items, collapsedIds])
+  const getItemKey = useCallback((index: number) => rows[index].item.id, [rows])
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => 28,
     overscan: 5,
-    getItemKey: (index) => rows[index].item.id
+    getItemKey
   })
   return (
-    <div ref={scrollRef} className="markdown-toc-list scrollbar-editor">
+    <div ref={scrollRef} data-list-fold-viewport="" className="markdown-toc-list scrollbar-editor">
       <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((row) => (
           <div
             key={row.key}
             data-index={row.index}
+            data-list-fold-key={rows[row.index].item.id}
             ref={virtualizer.measureElement}
             className="absolute left-0 top-0 w-full"
             style={{ transform: `translateY(${row.start}px)` }}

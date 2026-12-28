@@ -41,25 +41,26 @@ export function useTerminalWebViewController(
     fontStyle = DEFAULT_TERMINAL_FONT_STYLE,
     onWebReady,
     onEngineError,
-    onSelectionMode,
-    onSelectionCopy,
-    onSelectionEvicted,
-    onClipboardWrite,
-    onModesChanged,
-    onKeyboardAvoidanceMetrics,
-    onHaptic,
     onTerminalInput,
     onTerminalQueryReply,
     onTerminalInteraction,
     onTerminalTap,
     onFileTap,
     onOpenUrl,
-    onTextScaleChange,
     onCellBoxChange
   } = props
   const { coalesce, pingsOnForegroundRecovery, post } = transport
   const isWebReadyRef = useRef(false)
-  const pendingMessages = useMemo(() => createTerminalWebViewPendingMessages(), [])
+  const onDropPendingWriteRef = useRef<((ackId: number) => void) | null>(null)
+  const pendingMessages = useMemo(
+    () =>
+      createTerminalWebViewPendingMessages((dropped) => {
+        if (dropped.ackId !== undefined) {
+          onDropPendingWriteRef.current?.(dropped.ackId)
+        }
+      }),
+    []
+  )
   const messageIdRef = useRef(0)
   const pendingPingIdRef = useRef<number | null>(null)
   // Await init’s ready after its render chain so follow-up fit uses its measured cell box.
@@ -97,13 +98,31 @@ export function useTerminalWebViewController(
     [pendingMessages, sendToDocument]
   )
 
+  const { hostSettingsRef, syncOnReady, resetSyncedPredictiveEcho, predictiveEchoMethods } =
+    useTerminalDocumentSettingsSync({
+      postMessage,
+      terminalTheme,
+      hostSettings,
+      interactionActive,
+      textScale,
+      fontStyle,
+      isWebReadyRef,
+      sendToDocument
+    })
+
   // Native coalesces busy PTY output to avoid paying bridge/IPC/paint overhead for every stream frame.
   const writeCoalescer = useMemo(
     () => createTerminalDocumentWrites(postMessage, { coalesce }),
     [coalesce, postMessage]
   )
 
-  useEffect(() => () => writeCoalescer.clear(), [writeCoalescer])
+  useEffect(() => {
+    onDropPendingWriteRef.current = writeCoalescer.ackParsed
+    return () => {
+      onDropPendingWriteRef.current = null
+      writeCoalescer.clear()
+    }
+  }, [writeCoalescer])
 
   const confirmWebReady = useCallback(
     (notifyParent: boolean) => {
@@ -115,26 +134,11 @@ export function useTerminalWebViewController(
         onWebReady?.()
       }
       // Reload drops commands; readiness must restore the selected theme even if its React value did not change.
-      sendToDocument({ type: 'set-interaction-active', active: interactionActive })
-      sendToDocument({ type: 'set-theme', terminalTheme })
+      syncOnReady(notifyParent)
       flushPendingMessages()
     },
-    [
-      interactionActive,
-      clearEngineError,
-      clearWebReadyWatchdog,
-      flushPendingMessages,
-      onWebReady,
-      sendToDocument,
-      terminalTheme
-    ]
+    [clearEngineError, clearWebReadyWatchdog, flushPendingMessages, onWebReady, syncOnReady]
   )
-
-  useEffect(() => {
-    if (isWebReadyRef.current) {
-      sendToDocument({ type: 'set-interaction-active', active: interactionActive })
-    }
-  }, [sendToDocument, interactionActive])
 
   const receive = useCallback(
     (msg: Record<string, unknown>) => {
@@ -159,27 +163,23 @@ export function useTerminalWebViewController(
         confirmWebReady(false)
       } else if (msg.type === 'ready') {
         promises.resolveReady()
+      } else if (msg.type === 'write-parsed' && typeof msg.ackId === 'number') {
+        writeCoalescer.ackParsed(msg.ackId)
       } else if (msg.type === 'cell-box') {
         cellBoxRef.current = readTerminalCellBox(msg)
         if (msg.refit === true) {
           onCellBoxChange?.()
         }
       } else {
+        // The pane passes fresh callbacks each render, so `props` costs no extra identity churn.
         dispatchTerminalWebViewNotification(msg, {
+          ...props,
           reportEngineError,
-          onSelectionMode,
-          onSelectionCopy,
-          onSelectionEvicted,
-          onClipboardWrite,
-          onModesChanged,
-          onKeyboardAvoidanceMetrics,
-          onHaptic,
           onTerminalInput: interactionActive ? onTerminalInput : undefined,
           onTerminalInteraction: interactionActive ? onTerminalInteraction : undefined,
           onTerminalTap: interactionActive ? onTerminalTap : undefined,
           onFileTap: interactionActive ? onFileTap : undefined,
-          onOpenUrl: interactionActive ? onOpenUrl : undefined,
-          onTextScaleChange
+          onOpenUrl: interactionActive ? onOpenUrl : undefined
         })
       }
     },
@@ -188,20 +188,13 @@ export function useTerminalWebViewController(
       interactionActive,
       promises,
       reportEngineError,
-      onSelectionMode,
-      onSelectionCopy,
-      onSelectionEvicted,
-      onClipboardWrite,
-      onModesChanged,
-      onKeyboardAvoidanceMetrics,
-      onHaptic,
+      props,
       onTerminalInput,
       onTerminalQueryReply,
       onTerminalInteraction,
       onTerminalTap,
       onFileTap,
       onOpenUrl,
-      onTextScaleChange,
       onCellBoxChange,
       writeCoalescer
     ]
@@ -213,17 +206,10 @@ export function useTerminalWebViewController(
     pendingPingIdRef.current = null
     pendingMessages.clear()
     writeCoalescer.clear()
+    resetSyncedPredictiveEcho()
     cellBoxRef.current = null
     armWebReadyWatchdog()
-  }, [armWebReadyWatchdog, pendingMessages, writeCoalescer])
-
-  const hostSettingsRef = useTerminalDocumentSettingsSync(postMessage, terminalTheme, hostSettings)
-
-  // The document ignores a repeat of what it already shows, so one effect can resend both.
-  useEffect(() => {
-    postMessage({ type: 'set-font-scale', fontScale: textScale })
-    postMessage({ type: 'set-font-style', fontStyle })
-  }, [postMessage, textScale, fontStyle.font, fontStyle.lineHeight, fontStyle.weight])
+  }, [armWebReadyWatchdog, pendingMessages, resetSyncedPredictiveEcho, writeCoalescer])
 
   const fitDimensions = useCallback(
     (frame: TerminalFrame) => {
@@ -299,6 +285,7 @@ export function useTerminalWebViewController(
       doSelectAll() {
         postMessage({ type: 'do-select-all' })
       },
+      ...predictiveEchoMethods,
       awaitReady: promises.awaitReady
     }),
     [
@@ -306,6 +293,7 @@ export function useTerminalWebViewController(
       fitDimensions,
       pingsOnForegroundRecovery,
       postMessage,
+      predictiveEchoMethods,
       promises,
       sendToDocument,
       terminalTheme,

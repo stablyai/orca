@@ -6,7 +6,7 @@ import {
   getWslHostService,
   onWslHostStatusesChanged
 } from '../../wsl/host-lifecycle/wsl-host-service-instance'
-import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getPreferredPairedRuntimeConnection } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -14,8 +14,8 @@ import { classifyRuntimeEnvironmentHost } from '../../../shared/remote-runtime/h
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { IDLE_PASSIVE_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import { subscribeRemoteRuntimeTransport } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
-import { decodeRuntimeEnvironmentSubscriptionEvents } from '../runtime-environments/subscriptions/runtime-environment-subscription-events'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
+import { decodeRuntimeEnvironmentSubscriptionEvents } from '../../runtime/environments/subscriptions/runtime-environment-subscription-events'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 
 const STREAM_METHOD = 'session.tabs.subscribeAll'
 const REQUEST_TIMEOUT_MS = 15_000
@@ -54,7 +54,7 @@ export function createQuietWslHostStreamOpener(
 ): WslHostAgentAwakeDeps['openStream'] {
   return async (environmentId, handlers) => {
     const connection = await transport.resolve(environmentId)
-    if (!connection || transport.isManuallyDisconnected(environmentId)) {
+    if (handlers.signal.aborted || !connection || transport.isManuallyDisconnected(environmentId)) {
       return 'unsupported'
     }
     let ended = false
@@ -86,7 +86,7 @@ export function createQuietWslHostStreamOpener(
         onError: (error) => onEvent({ type: 'error', code: error.code, message: error.message }),
         onClose: end
       },
-      { clientCapabilities: WSL_HOST_AGENT_AWAKE_CLIENT_CAPABILITIES }
+      { clientCapabilities: WSL_HOST_AGENT_AWAKE_CLIENT_CAPABILITIES, signal: handlers.signal }
     )
     return {
       close: () => {

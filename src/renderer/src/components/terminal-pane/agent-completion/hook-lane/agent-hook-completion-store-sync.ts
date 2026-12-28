@@ -8,7 +8,6 @@ type CompletionNotificationSettings = {
 
 type CompletionStoreSettings = {
   readonly notifications?: CompletionNotificationSettings
-  readonly experimentalTerminalAttention?: boolean
 }
 
 type CompletionTerminalTab = {

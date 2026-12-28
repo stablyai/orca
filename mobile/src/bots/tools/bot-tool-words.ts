@@ -1,9 +1,9 @@
 // A tool's words on the phone: its name, and its sign-in face as the desktop's botToolSignInWords
 // line, Needs you line and button.
 import type { AgentType } from '../../../../src/shared/agent-status/contracts/agent-status-types'
-import { BOT_MCP_APPS } from '../../../../src/shared/bots/bot-mcp-apps'
-import { botToolTitle } from '../../../../src/shared/bots/bot-tool-labels'
-import type { BotToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
+import { BOT_MCP_APPS } from '../../../../src/shared/bots/connectors/bot-mcp-apps'
+import { botToolTitle } from '../../../../src/shared/bots/tools/bot-tool-labels'
+import type { BotToolSignInFace } from '../../../../src/shared/bots/tools/bot-tool-sign-in-face'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 export type ToolsBot = { id: string; name: string; agent: AgentType }
@@ -37,19 +37,6 @@ export function botToolSignInLine(
     case null:
       return null
   }
-}
-
-/** What Needs you says the face asks of the owner; null when it isn't a sign-in to ask for. */
-export function botToolSignInNeed(
-  face: BotToolSignInFace | null,
-  t: Translate,
-  name: string
-): string | null {
-  return face === 'needs-sign-in'
-    ? t('bots.needs.signIn', '{{name}} needs you to sign in.', { name })
-    : face === 'sign-in-again'
-      ? t('bots.needs.signInAgain', '{{name}} needs you to sign in again.', { name })
-      : null
 }
 
 /** The button that starts a sign-in, when the face calls for one. */

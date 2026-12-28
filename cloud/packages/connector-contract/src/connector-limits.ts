@@ -74,6 +74,9 @@ export const CONNECTOR_LIMITS = {
   // Slack's rows, beside those: one per workspace the bot's app is in, together holding at most
   // maxBotMembers people (the bot's one Slack list, split by workspace).
   maxBotSlackWorkspaces: 8,
+  // Teams' rows, beside both: one per company the bot is in, together holding at most maxBotMembers
+  // people too. At every cap they add under 175 KB to a hello of maxHelloBots bots.
+  maxBotTeamsCompanies: 8,
   // Event rules of a machine's bot automations (five automations at their 20 each); at every cap
   // they add under 250 KB to a hello.
   maxHelloTriggers: 100,
@@ -90,5 +93,25 @@ export const CONNECTOR_LIMITS = {
   maxEarlierOwnText: 4000,
   maxEarlierOwnFiles: 10,
   // Orca's note on where a bot was asked (asker.note).
-  maxAskerNoteLength: 4000
+  maxAskerNoteLength: 4000,
+  // People one bot's hello lists in sharedWith: a size budget, not a product limit. At every cap they
+  // add under 24 KB to the bot, inside its share of a hello.
+  maxBotShares: 50,
+  // A bot's purpose, as its owner wrote it, in its hello and on a teammate's share list.
+  maxBotPurposeLength: 1000,
+  // An agent card's ids (mascot, color, outfit, service) and how many services it lists.
+  maxAgentCardIdLength: 32,
+  maxAgentCardServices: 8,
+  maxShareEmailLength: 254,
+  // One held message, sealed and in base64, with room for its request beside it under maxRequestBytes.
+  maxHeldMessageChars: 1024 * 1024 - 4 * 1024,
+  // A host's sealed relay offer for one teammate device.
+  maxShareOfferChars: 8 * 1024,
+  // Held-message states one share answers with: a day of messages at a brisk pace.
+  maxShareHeldStates: 500,
+  // An account's computers a phone lists, and the phones' asks one computer is handed at once.
+  maxComputers: 100,
+  maxComputerOpenRequests: 20,
+  // The ended phone sign-ins one computer is told of, newest first.
+  maxRemovedPhoneSessions: 200
 } as const

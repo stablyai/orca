@@ -78,12 +78,13 @@ it('never hands a live session the rows of a purged one', async () => {
     LIVE_MTIME,
     () => false,
     async () => {
-      // Append after expired sessions are detached, while their orphaned messages still hold the old IDs.
+      // Write after expired sessions are detached, while their orphaned messages still hold the old IDs.
+      // A whole read allocates the session row; an append onto a sessionless cursor would defer to one.
       if (appended || count(index.db, 'sessions') > 0) {
         return
       }
       appended = true
-      const write = store.beginWrite(live, 'append', 50)!
+      const write = store.beginWrite(live, 'replace', 0)!
       for (const message of userMessages('liveneedle', 2)) {
         write.add(message)
       }

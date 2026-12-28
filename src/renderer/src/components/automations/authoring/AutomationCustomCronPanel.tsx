@@ -91,16 +91,16 @@ export function AutomationCustomCronPanel({
   )
   const cronFieldValues = getCronFieldValues(draft.customSchedule)
   const cronFieldLabels = getAutomationCronFieldLabels(t)
+  const cronLabel = t(
+    'auto.components.automations.AutomationCustomCronPanel.3e3b2c369f',
+    'Cron expression'
+  )
 
   return (
     <div className="grid gap-3">
-      <Field
-        label={t(
-          'auto.components.automations.AutomationCustomCronPanel.3e3b2c369f',
-          'Cron expression'
-        )}
-      >
+      <Field label={cronLabel}>
         <Input
+          aria-label={cronLabel}
           value={draft.customSchedule}
           placeholder="0 9 * * 1-5"
           spellCheck={false}
@@ -135,19 +135,20 @@ export function AutomationCustomCronPanel({
         </div>
         <div
           id="automation-cron-status"
+          role={customScheduleInvalid ? 'alert' : undefined}
           className={cn(
             'mt-2 flex min-h-8 items-center gap-2 rounded-md border px-2 py-1.5 text-xs',
-            customScheduleStatus.kind === 'invalid'
+            customScheduleInvalid
               ? 'border-destructive/40 bg-destructive/10 text-destructive'
               : 'border-border/70 bg-muted/30 text-muted-foreground'
           )}
         >
-          {customScheduleStatus.kind === 'invalid' ? (
+          {customScheduleInvalid ? (
             <CircleAlert className="size-3.5 shrink-0" />
           ) : (
             <CheckCircle2 className="size-3.5 shrink-0" />
           )}
-          <span className="min-w-0 truncate">{customScheduleStatus.label}</span>
+          <span className="min-w-0">{customScheduleStatus.label}</span>
         </div>
       </Field>
     </div>

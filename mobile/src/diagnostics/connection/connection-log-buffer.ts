@@ -5,6 +5,60 @@ import { redactConnectionLogEntry } from '../connection-log-redaction'
 const MAX_ENTRIES_PER_HOST = 200
 // Delay the single retry; storage that just failed is unlikely to recover in the same tick.
 const PERSISTENCE_RETRY_DELAY_MS = 200
+// A retry loop repeats the same few lines; fold a repeat found this far back into one counted entry.
+const REPEAT_SCAN_ENTRIES = 6
+// A fold changes only a count and time, so save it at most this often; background flush saves the rest.
+const REPEAT_PERSIST_INTERVAL_MS = 5 * 60_000
+
+// Compare only the heads of the two streams. A clock reset must never reorder either log.
+export function mergeConnectionHistory(
+  host: readonly ConnectionLogEntry[],
+  app: readonly ConnectionLogEntry[]
+): ConnectionLogEntry[] {
+  const merged: ConnectionLogEntry[] = []
+  let next = 0
+  for (const entry of host) {
+    while (next < app.length && app[next]!.ts < entry.ts) {
+      merged.push(app[next++]!)
+    }
+    merged.push(entry)
+  }
+  return merged.concat(app.slice(next))
+}
+
+const repeatKey = (entry: ConnectionLogEntry): string =>
+  JSON.stringify([
+    entry.level,
+    entry.code,
+    entry.path,
+    entry.verificationProbe,
+    entry.message,
+    entry.detail,
+    entry.relayCloseCode,
+    entry.relayCredentialRejected
+  ])
+
+// A success or new client session ends an episode, so repeats never fold across one.
+function foldRepeat(entries: ConnectionLogEntry[], entry: ConnectionLogEntry): boolean {
+  const key = repeatKey(entry)
+  for (let i = entries.length - 1; i >= Math.max(0, entries.length - REPEAT_SCAN_ENTRIES); i--) {
+    const prior = entries[i]!
+    if (prior.level === 'success' || prior.code === 'client-session-started') {
+      return false
+    }
+    if (repeatKey(prior) === key) {
+      entries.splice(i, 1)
+      entries.push({
+        ...prior,
+        ts: entry.ts,
+        firstTs: prior.firstTs ?? prior.ts,
+        repeatCount: (prior.repeatCount ?? 1) + 1
+      })
+      return true
+    }
+  }
+  return false
+}
 
 export type ConnectionLogStore = {
   append: (hostId: string, entry: ConnectionLogEntry) => void
@@ -34,6 +88,7 @@ export function createConnectionLogStore(
   const hydrationByHost = new Map<string, Promise<void>>()
   const activeSaveByHost = new Map<string, Promise<void>>()
   const dirtyHosts = new Set<string>()
+  const repeatPersistTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const persistenceRevisionByHost = new Map<
     string,
     { snapshot: readonly ConnectionLogEntry[]; retried: boolean; saved: boolean }
@@ -108,6 +163,27 @@ export function createConnectionLogStore(
     activeSaveByHost.set(hostId, runSaveLoop(hostId, persistence))
   }
 
+  const cancelRepeatPersist = (hostId: string): void => {
+    const timer = repeatPersistTimers.get(hostId)
+    if (timer) {
+      clearTimeout(timer)
+      repeatPersistTimers.delete(hostId)
+    }
+  }
+
+  const persistRepeatLater = (hostId: string): void => {
+    if (!persistence || repeatPersistTimers.has(hostId)) {
+      return
+    }
+    repeatPersistTimers.set(
+      hostId,
+      setTimeout(() => {
+        repeatPersistTimers.delete(hostId)
+        persist(hostId)
+      }, REPEAT_PERSIST_INTERVAL_MS)
+    )
+  }
+
   // Drain then retry once so a quiet log can persist its final failure before the OS kills the app.
   const flushHost = async (hostId: string): Promise<void> => {
     for (let pass = 0; pass < 2; pass++) {
@@ -151,7 +227,6 @@ export function createConnectionLogStore(
             merged.push(redacted)
           }
         }
-        merged.sort((a, b) => a.ts - b.ts)
         trim(merged)
         entriesByHost.set(hostId, merged)
         hydratedHosts.add(hostId)
@@ -178,15 +253,26 @@ export function createConnectionLogStore(
         entries = []
         entriesByHost.set(hostId, entries)
       }
-      entries.push(redactConnectionLogEntry(entry))
-      trim(entries)
+      const redacted = redactConnectionLogEntry(entry)
+      const folded = foldRepeat(entries, redacted)
+      if (!folded) {
+        entries.push(redacted)
+        trim(entries)
+      }
       notify(hostId)
+      // notify() dropped the revision a queued save would write, so a pending distinct entry saves now.
+      if (folded && !dirtyHosts.has(hostId)) {
+        persistRepeatLater(hostId)
+        return
+      }
+      cancelRepeatPersist(hostId)
       void hydrateHost(hostId, false)
         .then(() => persist(hostId))
         .catch(() => {})
     },
 
     async discard(hostId) {
+      cancelRepeatPersist(hostId)
       discardedHosts.add(hostId)
       entriesByHost.delete(hostId)
       hydratedHosts.add(hostId)
@@ -196,6 +282,9 @@ export function createConnectionLogStore(
     },
 
     flush: async () => {
+      for (const hostId of repeatPersistTimers.keys()) {
+        cancelRepeatPersist(hostId)
+      }
       await Promise.all([...entriesByHost.keys()].map((hostId) => flushHost(hostId)))
     },
 

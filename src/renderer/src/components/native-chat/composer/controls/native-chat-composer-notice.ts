@@ -17,6 +17,8 @@ export type NativeChatComposerNotice = NativeChatComposerNoticeContent & {
   key: string
   action?: {
     label: string
+    icon?: React.ReactNode
+    title?: string
     onClick: () => void
     disabled?: boolean
     primary?: boolean
@@ -28,7 +30,10 @@ export type NativeChatComposerNotice = NativeChatComposerNoticeContent & {
   signIn?: NativeChatSignInNoticeView
   /** The host's fuller words under a sign-in notice, collapsed so the notice stays one line. */
   signInDetails?: string
-} & ({ kind: 'error' | 'attachment' | 'device' } | { kind: 'host'; tone: 'warning' | 'muted' })
+} & (
+    | { kind: 'error' | 'attachment' | 'device' | 'hidden-characters' }
+    | { kind: 'host'; tone: 'warning' | 'muted' }
+  )
 
 /** Keep external errors apart from headline; localErrorIsOrcaWords identifies already-worded renderer errors. */
 export function nativeChatNoticeFromError(

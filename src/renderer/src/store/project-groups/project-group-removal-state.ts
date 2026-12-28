@@ -8,7 +8,6 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { catalogOwnsHost } from './project-group-owner-routing'
 import type { RepoSlice } from '../repos/repo-state'
-import '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
 
 // Why: a group id can exist on several hosts; only the deleted owner's rows may be cascaded away.

@@ -16,14 +16,10 @@ import {
 } from './tab-strip-scroll-anchor'
 import {
   findOffscreenOpenedTabStripSlot,
-  findTabStripSlot,
-  getActiveTabDockSide,
   readTabStripSlotIds,
   revealTabStripSlot,
-  updateTabStripDockAvailability,
-  type ActiveTabDockSide
+  updateTabStripDockAttributes
 } from './tab-strip-slot-geometry'
-import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 import { useTabDragActive } from '../../tab-group/drag/tab-drag-context'
 import {
   notifyTabStripListeners,
@@ -32,33 +28,17 @@ import {
   useTabStripCommitStartScroll,
   useTabStripListenerSubscribe
 } from './tab-strip-window'
-
-const TAB_STRIP_SCROLL_FRACTION = 0.75
-const TAB_STRIP_MIN_SCROLL_STEP_PX = 120
-
-export function scrollTabStripByStep(
-  el: HTMLElement,
-  direction: 'start' | 'end',
-  behavior: ScrollBehavior = 'smooth'
-): void {
-  const scrollStep = Math.max(
-    TAB_STRIP_MIN_SCROLL_STEP_PX,
-    el.clientWidth * TAB_STRIP_SCROLL_FRACTION
-  )
-  el.scrollBy({
-    left: direction === 'start' ? -scrollStep : scrollStep,
-    behavior: motionSafeScrollBehavior(behavior)
-  })
-}
-
-function isTabStripScrolledToEnd(el: HTMLElement): boolean {
-  const max = Math.max(0, el.scrollWidth - el.clientWidth)
-  return el.scrollLeft >= max - 2
-}
+import {
+  getTabStripEndScrollLeft,
+  isTabStripScrolledToEnd,
+  scrollTabStripByStep
+} from './tab-strip-scroll-controls'
+import { useRevealFocusedTabStripSlot } from './use-reveal-focused-tab-strip-slot'
 
 export function useTabStripOverflowNavigation({
   activeVisibleTabId,
   activeDockSlotId,
+  isFocused,
   layoutKey,
   slotIds,
   worktreeId
@@ -66,6 +46,8 @@ export function useTabStripOverflowNavigation({
   activeVisibleTabId: string | null
   /** The slot drawn active; a client-hosted row can take it without `activeVisibleTabId` changing. */
   activeDockSlotId: string | null
+  /** When a split gains focus, bring its selected tab back into view. */
+  isFocused?: boolean
   layoutKey: string
   /** Every slot in strip order, mounted or not: a windowed strip's DOM holds only part of it. */
   slotIds: readonly string[]
@@ -73,19 +55,19 @@ export function useTabStripOverflowNavigation({
 }): {
   tabStripRef: RefObject<HTMLDivElement | null>
   tabStripOverflowState: TabStripOverflowState
-  activeTabDockSide: ActiveTabDockSide | null
   scrollTabStrip: (direction: 'start' | 'end', behavior?: ScrollBehavior) => void
   subscribeToStripResize: (listener: () => void) => () => void
 } {
   const isTabDragActive = useTabDragActive()
   const tabStripRef = useRef<HTMLDivElement>(null)
-  // Why first: this hook's effects below are the ones that scroll the strip.
-  const commitStartScrollRef = useTabStripCommitStartScroll(tabStripRef)
   const stripResizeListenersRef = useRef<Set<() => void>>(new Set())
+  // Why first: this hook's effects below are the ones that scroll the strip.
+  const commitStartScrollRef = useTabStripCommitStartScroll(tabStripRef, stripResizeListenersRef)
   const subscribeToStripResize = useTabStripListenerSubscribe(stripResizeListenersRef)
   const prevStripRef = useRef<{ worktreeId: string; tabIds: ReadonlySet<string> } | null>(null)
   const stickToEndRef = useRef(false)
   const tabClosedThisCommitRef = useRef(false)
+  const tabCloseGenerationRef = useRef(0)
   const activeTabIdRef = useRef<string | null>(null)
   const slotIdsRef = useRef<readonly string[]>(slotIds)
   const hoverDeferredRevealIdsRef = useRef<Set<string>>(new Set())
@@ -97,7 +79,6 @@ export function useTabStripOverflowNavigation({
   const [tabStripOverflowState, setTabStripOverflowState] = useState<TabStripOverflowState>(
     EMPTY_TAB_STRIP_OVERFLOW_STATE
   )
-  const [activeTabDockSide, setActiveTabDockSide] = useState<ActiveTabDockSide | null>(null)
   const updateTabStripOverflowState = useCallback((): void => {
     const el = tabStripRef.current
     if (!el) {
@@ -107,8 +88,7 @@ export function useTabStripOverflowNavigation({
     setTabStripOverflowState((previous) =>
       sameTabStripOverflowState(previous, next) ? previous : next
     )
-    updateTabStripDockAvailability(el)
-    setActiveTabDockSide(getActiveTabDockSide(el))
+    updateTabStripDockAttributes(el)
   }, [])
   const scrollTabStrip = useCallback(
     (direction: 'start' | 'end', behavior: ScrollBehavior = 'smooth'): void => {
@@ -159,9 +139,9 @@ export function useTabStripOverflowNavigation({
 
     const handleStripResize = (): void => {
       updateTabStripOverflowState()
-      // Keep end-pinned strips at the right edge as live labels change scrollWidth.
+      // Why max: a user who scrolled on to a wide last tab's close button stays there.
       if (stickToEndRef.current && !isTabStripPointerGestureActive()) {
-        el.scrollLeft = Math.max(0, el.scrollWidth - el.clientWidth)
+        el.scrollLeft = Math.max(el.scrollLeft, getTabStripEndScrollLeft(el))
       }
       recordScrollAnchor()
       notifyTabStripListeners(stripResizeListenersRef)
@@ -233,12 +213,17 @@ export function useTabStripOverflowNavigation({
     // Why identities, not a count: a tab that replaces another opens without the strip growing.
     const tabOpened = [...tabIds].some((id) => !prev.tabIds.has(id))
     tabClosedThisCommitRef.current = !tabOpened && [...prev.tabIds].some((id) => !tabIds.has(id))
+    if (tabClosedThisCommitRef.current) {
+      tabCloseGenerationRef.current += 1
+    }
     const scrollToEnd = (stick: boolean): void => {
       const el = tabStripRef.current
       if (!el) {
         return
       }
-      el.scrollLeft = Math.max(0, el.scrollWidth - el.clientWidth)
+      const end = getTabStripEndScrollLeft(el)
+      // Why exact on close: the browser, not the user, may have clamped past the last tab's left edge.
+      el.scrollLeft = stick || tabClosedThisCommitRef.current ? end : Math.max(el.scrollLeft, end)
       if (stick) {
         stickToEndRef.current = true
       }
@@ -287,29 +272,17 @@ export function useTabStripOverflowNavigation({
     recordScrollAnchor()
   }, [layoutKey, recordScrollAnchor, updateTabStripOverflowState, worktreeId])
 
-  useLayoutEffect(() => {
-    const strip = tabStripRef.current
-    if (!strip || !activeVisibleTabId) {
-      recordScrollAnchor()
-      return
-    }
-    const activeSlot = findTabStripSlot(strip, activeVisibleTabId)
-    if (!activeSlot) {
-      recordScrollAnchor()
-      return
-    }
-    // Hold the strip through tab presses and closes so it cannot slide under the pointer or chase distant MRU targets.
-    if (isTabStripPointerGestureActive() || tabClosedThisCommitRef.current) {
-      requestAnimationFrame(updateTabStripOverflowState)
-      recordScrollAnchor()
-      return
-    }
-    revealTabStripSlot(strip, activeSlot)
-    // Why: the scroll event lands after the resize observer, which would re-pin a stale end stick over this reveal.
-    stickToEndRef.current = isTabStripScrolledToEnd(strip)
-    requestAnimationFrame(updateTabStripOverflowState)
-    recordScrollAnchor()
-  }, [activeVisibleTabId, recordScrollAnchor, updateTabStripOverflowState])
+  useRevealFocusedTabStripSlot({
+    activeDockSlotId,
+    activeVisibleTabId,
+    isFocused,
+    tabStripRef,
+    tabClosedThisCommitRef,
+    tabCloseGenerationRef,
+    stickToEndRef,
+    recordScrollAnchor,
+    updateTabStripOverflowState
+  })
 
   // Dock ownership and drag transitions change sticky layout without scrolling or resizing.
   useLayoutEffect(() => {
@@ -326,7 +299,6 @@ export function useTabStripOverflowNavigation({
   return {
     tabStripRef,
     tabStripOverflowState,
-    activeTabDockSide,
     scrollTabStrip,
     subscribeToStripResize
   }

@@ -12,6 +12,8 @@ import {
   withReplyFollowUps,
   type MailboxMessageReceipt
 } from './mailbox-message-receipt'
+import { resolveCheckMailAudience } from './check-mail-audience'
+import { readAudienceFilteredDirectMessages } from './check-direct-audience'
 
 type Answer = {
   messages?: MailboxMessageReceipt[]
@@ -28,7 +30,7 @@ export function ownDirectMail(
   typeFilter: MessageType[] | undefined
 ): MessageRow[] {
   return (
-    db
+    db.inbox
       .getUnreadMessages(handle, typeFilter, { excludeRunOwnedDirect: true })
       // Legacy mail is inspect-only, as a direct check treats it.
       .filter(
@@ -52,7 +54,20 @@ export async function withOwnDirectMail(args: {
   result: unknown
 }): Promise<unknown> {
   const { db } = args
-  const selected = ownDirectMail(db, args.handle, args.runId, args.typeFilter)
+  const readerSessionId = args.reader?.sessionId
+  const audience = resolveCheckMailAudience(args.runtime, readerSessionId)
+  const selected =
+    audience && readerSessionId
+      ? readAudienceFilteredDirectMessages({
+          runtime: args.runtime,
+          db,
+          handle: args.handle,
+          sessionId: readerSessionId,
+          audience,
+          typeFilter: args.typeFilter,
+          excludeRunIds: [args.runId, ORCHESTRATION_LEGACY_RUN_ID]
+        })
+      : ownDirectMail(db, args.handle, args.runId, args.typeFilter)
   const run = args.result
   if (selected.length === 0 || !isAnswer(run)) {
     return run
@@ -63,7 +78,7 @@ export async function withOwnDirectMail(args: {
     record: args.record,
     respond: (taken) => {
       const sequence = new Map(
-        [...taken, ...(run.messages ?? []).map((m) => db.getMessageById(m.id))]
+        [...taken, ...(run.messages ?? []).map((m) => db.inbox.getMessageById(m.id))]
           .filter((row): row is MessageRow => !!row)
           .map((row) => [row.id, row.sequence])
       )
@@ -85,8 +100,8 @@ export async function withOwnDirectMail(args: {
 }
 
 function formatOne(db: OrchestrationDb, message: MailboxMessageReceipt): string {
-  const row = db.getMessageById(message.id)
-  return row ? formatMessageBanner(row, { peerMail: db }) : ''
+  const row = db.inbox.getMessageById(message.id)
+  return row ? formatMessageBanner(row, { senderRecords: db }) : ''
 }
 
 function isAnswer(value: unknown): value is Answer {

@@ -56,18 +56,21 @@ export function useSourceControlReviewContext(panelState: SourceControlPanelStat
     activeRepoId,
     activeRepoWorktreeBaseRef: activeRepo?.worktreeBaseRef,
     activeWorktreeBaseRef: activeWorktree?.baseRef,
+    activeWorktreeId,
+    branchName,
     hostedReview,
     isBranchVisible,
     isFolder,
     remoteStatus,
     settings
   })
-  const { compareBaseRef, effectiveBaseRef } = baseRefs
+  const { compareBaseRef, effectiveBaseRef, reviewCompareBase } = baseRefs
   const branchCompare = useSourceControlBranchCompare({
     activeRepoTarget,
     activeWorktreeId,
     worktreePath,
     compareBaseRef,
+    reviewCompareBase,
     isFolder,
     branchName,
     isBranchVisible,
@@ -87,9 +90,7 @@ export function useSourceControlReviewContext(panelState: SourceControlPanelStat
     activeRepo,
     activeWorktree,
     branchName,
-    compareBaseRef,
     hostedReview,
-    hostedReviewCreation,
     hostedReviewEntry,
     remoteStatus
   })
@@ -151,5 +152,3 @@ export function useSourceControlReviewContext(panelState: SourceControlPanelStat
     suppressedGitHubPRState
   }
 }
-
-export type SourceControlReviewContext = ReturnType<typeof useSourceControlReviewContext>
