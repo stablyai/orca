@@ -493,6 +493,29 @@ describe('usage-limit provider fallback', () => {
     })
   })
 
+  it('follows a move whose agent took its send though the chat moved past that agent since', async () => {
+    const rig = harness(['codex', 'gemini'])
+    const taken = new Set<string>()
+    Object.assign(rig.deps, {
+      moveTaken: async (_id: string, clientMessageId: string) => taken.has(clientMessageId)
+    })
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      new Map()
+    )
+    await runner.remaining(['chat-1'])
+    const sent = (rig.sends[0] as { envelope: { clientOperationId: string } }).envelope
+    // Codex took the move and then moved the chat on to gemini before the run read again.
+    taken.add(sent.clientOperationId)
+    rig.setRecord({ ...record, provider: 'gemini' } as AgentSessionRecord)
+    expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({
+      kind: 'moved',
+      clientMessageId: sent.clientOperationId
+    })
+  })
+
   it('ends a run on its limit once the last fallback agent’s switch is refused', async () => {
     const rig = harness(['codex'])
     Object.assign(rig.deps, { moveRefused: async () => true })

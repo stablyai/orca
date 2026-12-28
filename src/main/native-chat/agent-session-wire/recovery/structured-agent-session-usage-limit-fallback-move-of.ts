@@ -97,13 +97,18 @@ type MoveOfArgs = {
   turnItemId: string
 }
 
-/** Whether a sent move's agent switch committed, was refused, or is still pending. */
+/** Whether a sent move's agent switch committed, was refused, or is still pending. Its own send
+ *  says so too, as the chat may have moved on past its agent before this read. */
 async function sentMoveState(
   args: MoveOfArgs,
   move: UsageLimitSentMove & { switched?: true }
 ): Promise<'switched' | 'refused' | 'pending'> {
   const { deps, moves, id, turnItemId } = args
-  if (move.switched || deps.host.store.getRecord(id)?.provider === move.agent) {
+  if (
+    move.switched ||
+    deps.host.store.getRecord(id)?.provider === move.agent ||
+    (await deps.moveTaken?.(id, move.clientMessageId))
+  ) {
     moves.switched(id, turnItemId, move.clientMessageId)
     return 'switched'
   }
