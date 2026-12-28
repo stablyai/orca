@@ -57,7 +57,13 @@ export function parsePluginImageUrl(url: string): PluginImageReference | null {
       slot
     )
   ) {
-    return { kind: 'installed', pluginKey: decodeURIComponent(key), contentHash, slot }
+    let pluginKey: string
+    try {
+      pluginKey = decodeURIComponent(key)
+    } catch {
+      return null
+    }
+    return { kind: 'installed', pluginKey, contentHash, slot }
   }
   return null
 }
