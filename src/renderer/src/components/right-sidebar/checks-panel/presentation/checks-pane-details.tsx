@@ -49,7 +49,7 @@ export function ChecksPaneDetails({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status labels fall back for any value a host sends.
     status: (details?.status as PRCheckDetail['status'] | undefined) ?? check.status,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: conclusion labels fall back for any value a host sends.
-    conclusion: (details?.conclusion as PRCheckDetail['conclusion'] | undefined) ?? check.conclusion
+    conclusion: details ? (details.conclusion as PRCheckDetail['conclusion']) : check.conclusion
   }
   const jobs = details?.jobs.length ? (
     <CheckRunJobsSection key="jobs" check={check} jobs={details.jobs} />

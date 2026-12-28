@@ -134,7 +134,7 @@ function DetailedChecks({
           onOpen={pipelineUrl ? (event) => openAppHttpLink(pipelineUrl, { event }) : undefined}
         />
       ) : null}
-      {checks.length === 0 && checksError ? (
+      {checksError ? (
         <div
           role="alert"
           className="flex flex-wrap gap-x-2 px-3 py-2 text-[13px] leading-5 text-muted-foreground"

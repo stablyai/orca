@@ -84,12 +84,12 @@ const PASSED = Array.from({ length: 36 }, (_, index) =>
 const MIXED = [
   ...PASSED,
   shard(41, 'macos-node-18', 'skipped'),
-  shard(8, 'linux-arm64-node-21', 'pending'),
+  { ...shard(8, 'linux-arm64-node-21', 'pending'), checkRunId: 101 },
   shard(42, 'windows-node-18', 'cancelled'),
   shard(4, 'linux-arm64-node-20', 'failure'),
   { ...shard(43, '', 'action_required'), name: 'deploy-preview' },
-  shard(12, 'linux-arm64-node-22', 'failure'),
-  shard(9, 'linux-node-22', 'pending')
+  { ...shard(12, 'linux-arm64-node-22', 'failure'), checkRunId: 102 },
+  { ...shard(9, 'linux-node-22', 'pending'), checkRunId: 103 }
 ]
 
 type State = Partial<React.ComponentProps<typeof ChecksPane>>
@@ -141,6 +141,7 @@ const PASSING = { checks: PASSED }
 const EMPTY = { checks: [] }
 const LOADING = { ...EMPTY, checksRead: false, checksLoading: true }
 const FAILED = { ...EMPTY, checksError: 'GitHub rate limit reached. Try again in 12 minutes.' }
+const REFRESH_FAILED = { checksError: FAILED.checksError }
 const SUMMARY = { review: SUMMARY_ONLY }
 const named = (name: string, index = 0): PRCheckDetail => ({
   ...shard(index + 1, '', 'failure'),
@@ -195,6 +196,7 @@ export const failed260 = at(260, FAILED)
 export const failed350 = at(350, FAILED)
 export const failed420 = at(420, FAILED)
 export const failed800 = at(800, FAILED)
+export const refreshFailed350 = at(350, REFRESH_FAILED)
 export const summaryOnly220 = at(220, SUMMARY)
 export const summaryOnly260 = at(260, SUMMARY)
 export const summaryOnly350 = at(350, SUMMARY)
