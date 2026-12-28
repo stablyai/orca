@@ -36,6 +36,7 @@ import { readTidyUpHome } from './bot-memory-tidy-up-home-reads'
 import { abandonedTidyUps } from './bot-memory-tidy-up-abandoned'
 import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { UnsettledBotSessions } from '../chats/bot-unsettled-sessions'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   type Applying,
   type Ended,
@@ -48,6 +49,8 @@ import {
 } from './bot-memory-tidy-up-completion'
 
 import { startTidyUpTurn, TidyUpHistoryReads, tidyUpReply } from './bot-memory-tidy-up-reply'
+
+const TIDY_UP_USAGE_LIMIT_READ_MS = 5_000
 
 export class BotTidyUpRunner {
   /** Runs this process started; only a recorded run outside it was cut off by a restart. */
@@ -275,7 +278,12 @@ export class BotTidyUpRunner {
         ended = reply.alerted
           ? {
               ...reply,
-              usageLimited: (await this.deps.usageLimitOf(sessionId).catch(() => null)) ?? undefined
+              usageLimited:
+                (await withTimeout(
+                  this.deps.usageLimitOf(sessionId),
+                  TIDY_UP_USAGE_LIMIT_READ_MS,
+                  null
+                )) ?? undefined
             }
           : reply
       } else {
