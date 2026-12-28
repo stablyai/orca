@@ -166,7 +166,7 @@ export function AutomationWhereRows(props: {
                 if (draft.workspaceMode !== 'existing') {
                   changeTarget({ workspaceMode: 'existing', reuseSession: false })
                 }
-                changeTarget({ workspaceId: value })
+                changeTarget({ workspaceId: value, agentId: draft.agentId })
               }
             }
           )
