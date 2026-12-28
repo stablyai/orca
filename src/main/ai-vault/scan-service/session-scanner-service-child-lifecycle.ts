@@ -124,6 +124,8 @@ export function launchAiVaultServiceChild(args: {
   afterOutOfMemory: boolean
   deferredInvalidations: AiVaultServiceDeferredInvalidations
   sessionSearch: AiVaultServiceSessionSearchHold
+  /** Whether a request is waiting for this child. */
+  isAwaited: () => boolean
   onCreated: (child: ChildProcess, waiter: AiVaultServiceReadyWaiter) => void
   onMessage: (message: unknown) => void
   onFault: (error: Error) => void
@@ -133,8 +135,10 @@ export function launchAiVaultServiceChild(args: {
     process.platform === 'win32'
       ? WINDOWS_AI_VAULT_SERVICE_READY_TIMEOUT_MS
       : AI_VAULT_SERVICE_READY_TIMEOUT_MS
-  const waiter = createAiVaultServiceReadyWaiter(readyTimeoutMs, () =>
-    args.onFault(new Error('AI Vault service did not become ready.'))
+  const waiter = createAiVaultServiceReadyWaiter(
+    readyTimeoutMs,
+    () => args.onFault(new Error('AI Vault service did not become ready.')),
+    args.isAwaited
   )
   args.onCreated(child, waiter)
   const pendingInvalidations = args.deferredInvalidations.takeForInit()

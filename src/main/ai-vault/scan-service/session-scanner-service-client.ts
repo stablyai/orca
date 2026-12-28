@@ -203,6 +203,7 @@ export class AiVaultScannerServiceClient {
         afterOutOfMemory: this.outOfMemory.afterOutOfMemory,
         deferredInvalidations: this.deferredInvalidations,
         sessionSearch: this.sessionSearch,
+        isAwaited: () => this.active.size > 0 || this.queue.length > 0,
         onCreated: (child, waiter) => {
           this.child = child
           this.readyWaiter = waiter
