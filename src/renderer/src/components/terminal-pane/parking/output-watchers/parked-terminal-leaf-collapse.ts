@@ -13,7 +13,11 @@ import { parkedWatchersByTabId } from './terminal-parked-watcher-registry'
 export function collapseParkedTerminalLeaf(tabId: string, leafId: string, ptyId?: string): boolean {
   const state = useAppStore.getState()
   const layout = state.terminalLayoutsByTabId[tabId]
-  const detached = detachTerminalLayoutLeaf(layout, leafId)
+  const detached = detachTerminalLayoutLeaf(
+    layout,
+    leafId,
+    state.settings?.terminalEqualizeSplits !== false
+  )
   if (!detached) {
     return false
   }
