@@ -252,6 +252,10 @@ export function createAgentStatusEventApplicator(
             ...resolvedPayload,
             ...(programStatus ? { programStatus } : {}),
             stateStartedAt: data.stateStartedAt,
+            ...(data.mainAgent?.limitSwitchRegistered &&
+              resolvedPayload.mainAgent?.outcome === 'failure' && {
+                mainAgent: { ...resolvedPayload.mainAgent, limitSwitchRegistered: true as const }
+              }),
             ...pickHostTurnEnd(data)
           },
           ...(replayed ? { seedOnly: true } : {}),

@@ -82,6 +82,7 @@ export const isManagedQuota = (pending: ActiveTerminalOnward) =>
 export type TerminalOutcomeEntry = {
   // Retry an unopened database (undefined) on hydration. Keep a confirmed absence (null).
   dispatchId?: string | null
+  liveFailureAt?: number
   onward?: ActiveTerminalOnward | null
   stateStartedAt: number
   turnEndedAt: number

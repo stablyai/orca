@@ -15,7 +15,12 @@ export type AgentStatusWindowPushRuntime = Partial<
     'getAgentStatusOrchestrationContextForPaneKey' | 'getAgentStatusTerminalHandleForPaneKey'
   > &
     OwnerWindowAgentStatusRuntime
-> & { parts: { launches: Pick<TerminalLaunches, 'getLaunchStatementForPaneKey'> } }
+> & {
+  parts: {
+    usageLimits?: OrcaRuntimeService['parts']['usageLimits']
+    launches: Pick<TerminalLaunches, 'getLaunchStatementForPaneKey'>
+  }
+}
 
 export type AgentStatusWindowPush = {
   kind: 'structured' | 'providerSessionOnly' | 'live'
@@ -87,7 +92,7 @@ export function buildAgentStatusWindowPush(
     worktreeId,
     connectionId,
     statusEvent: {
-      ...base,
+      ...(runtime?.parts.usageLimits?.terminalUsageLimit.withLimitSwitch(base) ?? base),
       ...(row.authorityRestartId &&
         row.isReplay !== true && { authorityRestartId: row.authorityRestartId }),
       ...(launchConfig !== undefined && { launchConfig }),

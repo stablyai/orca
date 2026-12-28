@@ -1,3 +1,5 @@
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
+import { TerminalAgentTurnNews } from '../../push/notifications/terminal-agent-turn-news'
 import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -231,6 +233,34 @@ function makeClaudeHarness(options?: {
 }
 
 describe('TerminalUsageLimit', () => {
+  it('waits once for a limited lead even if its last background command exits mid-switch', async () => {
+    vi.useFakeTimers({ now: NOW })
+    const row = heldLimit()
+    const { trigger } = makeClaudeHarness({ row, switchImpl: async () => undefined })
+    const alerts: number[] = []
+    let current = makeRow({ state: 'working', mainAgent: undefined })
+    const news = new TerminalAgentTurnNews({
+      readHookRow: () => trigger.withLimitSwitch(current),
+      prepare: () => null,
+      deliver: () => alerts.push(Date.now() - NOW),
+      setTimer: startUnrefTimeout
+    })
+    try {
+      news.observe({ ...heldEnd, heldFailure: undefined })
+      current = row
+      trigger.observe(heldEnd, row)
+      news.observe(heldEnd)
+      await vi.advanceTimersByTimeAsync(3_000)
+      await endHeldCommand(trigger, row)
+      news.observe(movedToDone())
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(alerts).toEqual([10_000])
+    } finally {
+      news.dispose()
+      vi.useRealTimers()
+    }
+  })
+
   it('rechecks the inventory before interrupting the next failed turn', async () => {
     for (const extra of ['cron', 'local_workflow', 'unknown', 'subagent']) {
       const blocked = makeClaudeHarness({ row: heldLimit(extra) })
