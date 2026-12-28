@@ -42,7 +42,7 @@ export async function withItemMailFiles<T extends ItemMail>(
       "--file goes with --to bot:<name> --item <n>: the files go to that item's chat, or the Home Chat once that chat is closed. Nothing was sent."
     )
   }
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   const others = uploaded.filter((path) => !isAgentInlineImagePath(path))
   const body = [mail.params.body?.trimEnd(), others.map(formatNativeChatFileReference).join('\n')]
     .filter(Boolean)

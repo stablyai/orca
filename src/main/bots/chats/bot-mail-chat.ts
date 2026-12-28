@@ -112,7 +112,7 @@ export async function closeMemberChat(
   member: BotGroupMember
 ): Promise<void> {
   // A closed host would skip the close, leaving the chat taking mail and its Runs where they are.
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   const suppressed = isBotHandoverSuppressed(member.botId)
   const chatTitle =
     readAgentSessionRecordStore()?.getRecord(member.sessionId)?.conversationName ?? null
