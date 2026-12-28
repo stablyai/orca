@@ -155,16 +155,28 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
  *  ended mid-turn or lost its provider, the chat moves on as a usage limit moves it. Any other failure,
  *  or a chat with no list, stays put. */
 export function moveBotChatOffUnresponsiveAgent(
-  failure: Pick<StructuredAgentSessionRequestFailure, 'sessionId' | 'kind' | 'clientMessageId'>,
-  host: Pick<StructuredAgentSessionHost, 'usageLimitContinue'> | null
+  failure: Pick<
+    StructuredAgentSessionRequestFailure,
+    'sessionId' | 'kind' | 'clientMessageId' | 'death'
+  >,
+  host: Pick<StructuredAgentSessionHost, 'usageLimitContinue' | 'serialize'> | null
 ): void {
   // A refused send is read by its message id; `id` is already its journal item key.
   const refusedSend = failure.kind === 'refused-send' ? failure.clientMessageId : undefined
   if (!host || (failure.kind === 'refused-send' && !refusedSend)) {
     return
   }
-  void host.usageLimitContinue.fallback
-    .moveUnresponsive(failure.sessionId, refusedSend ? { refusedSend } : undefined)
+  // A crash is reported before its exit cleanup saves the interrupted turn the cut reads.
+  const exitSaved = failure.death
+    ? host.serialize(failure.sessionId, async () => {})
+    : Promise.resolve()
+  void exitSaved
+    .then(() =>
+      host.usageLimitContinue.fallback.moveUnresponsive(
+        failure.sessionId,
+        refusedSend ? { refusedSend } : undefined
+      )
+    )
     .catch((error: unknown) => {
       console.warn('[bots] could not move a chat to its fallback agent', error)
     })
