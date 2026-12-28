@@ -67,7 +67,8 @@ export async function recordedStatusSender(
   // Which chat is a bot's is read from the session host, so it is up before the sender is placed.
   await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   const sessionId =
-    creatorSession(runtime.getOrchestrationDb(), sender).sessionId ?? callerSessionId
+    creatorSession(runtime.parts.orchestration.getOrchestrationDb(), sender).sessionId ??
+    callerSessionId
   const bot = sessionId ? botOfSession(runtime.bots, sessionId) : null
   return bot && isRecordedStatus(mail, sessionId) ? bot : null
 }
@@ -123,7 +124,14 @@ export async function statusNoteInstead(
       ? await resolveItem(store, mail.params.item).catch(() => null)
       : null
     const asker = { id: target.id, name: target.name, sessionId: askerSessionId }
-    await assertNoWaitingAsk(runtime.getOrchestrationDb(), store, asker, bot.id, sessionId, named)
+    await assertNoWaitingAsk(
+      runtime.parts.orchestration.getOrchestrationDb(),
+      store,
+      asker,
+      bot.id,
+      sessionId,
+      named
+    )
   }
   const receipt = await recordBotStatusNote(runtime, { ...acting, bot, sessionId }, target, {
     ...mail.params,

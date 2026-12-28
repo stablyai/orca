@@ -51,7 +51,7 @@ export const CONNECTOR_REACT_METHOD = defineMethod({
       throw textOnly
     }
     const { turn, conversation } = runtime.bots.enabled()
-      ? await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)
+      ? await readBotTurn(runtime, runtime.parts.orchestration.getOrchestrationDb(), sessionId)
       : { turn: null, conversation: null }
     const ref = conversation && turn?.wokenAt ? wakingMessageRef(turn.wokenAt, conversation) : null
     if (!ref) {

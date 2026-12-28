@@ -73,7 +73,7 @@ async function switchRoom() {
     onRequestFailure: (failure) => hooks!.requestFailed(failure),
     hostDeps: {
       hasOpenDispatch: (record) =>
-        structuredWorkerOwesWork(groups!.runtime.getOrchestrationDb(), record),
+        structuredWorkerOwesWork(groups!.runtime.parts.orchestration.getOrchestrationDb(), record),
       assertQueuedMessageAllowed: (session, id) =>
         assertBotGroupQueuedMessageAllowed(groups!.runtime, session, id),
       resolveSwitchAccountHome: async (agent) => {
