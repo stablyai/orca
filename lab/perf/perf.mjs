@@ -54,6 +54,17 @@ const ARMS = {
   beforeB: { slot: 'before', node: true },
   afterA: { slot: 'after', node: true },
   afterB: { slot: 'after', node: true },
+  // The final head (lab/signed/FINAL-RULE.md).
+  finalA: { slot: 'final', node: true },
+  oldexits: { slot: 'after', node: true, env: { ORCA_DARWIN_PROCESS_QUERY_BIN: join(W, 'broken/exits') } },
+  'f-missing': { slot: 'f-missing', node: true },
+  'f-noexec': { slot: 'f-noexec', node: true },
+  'f-altered': { slot: 'f-altered', node: true },
+  'f-garbage': { slot: 'final', node: true, env: { ORCA_DARWIN_PROCESS_QUERY_BIN: join(W, 'broken/garbage') } },
+  'f-exits': { slot: 'final', node: true, env: { ORCA_DARWIN_PROCESS_QUERY_BIN: join(W, 'broken/exits') } },
+  'f-killed': { slot: 'final', node: true, env: { ORCA_DARWIN_PROCESS_QUERY_BIN: join(W, 'broken/killed') } },
+  'f-hangs': { slot: 'final', node: true, env: { ORCA_DARWIN_PROCESS_QUERY_BIN: join(W, 'broken/hangs') } },
+  'f-arch': { slot: 'final', node: true, env: { ORCA_DARWIN_PROCESS_QUERY_BIN: join(W, 'broken/arch') } },
   // The fix with a broken helper (lab/signed/RULE.md, part B).
   'v-garbage': { slot: 'after', node: true, env: { ORCA_DARWIN_PROCESS_QUERY_BIN: join(W, 'broken/garbage') } },
   'v-exits': { slot: 'after', node: true, env: { ORCA_DARWIN_PROCESS_QUERY_BIN: join(W, 'broken/exits') } },
@@ -133,7 +144,11 @@ async function boot(v, only, chat) {
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true
   })
-  c.stderr.on('data', (d) => (err = (err + d).slice(-3000)))
+  const reader = []
+  c.stderr.on('data', (d) => {
+    err = (err + d).slice(-3000)
+    reader.push(...String(d).split('\n').filter((l) => l.includes('[process-table]')))
+  })
   const ready = await new Promise((ok, no) => {
     let o = ''
     c.stdout.on('data', (d) => {
@@ -198,6 +213,8 @@ async function boot(v, only, chat) {
     home: h,
     data: u,
     stderr: () => err,
+    reader: () => reader,
+    helpers: () => execFileSync('/bin/ps', ['-axo', 'ppid=,args='], { encoding: 'utf8' }).split('\n').filter((l) => Number(l.trim().split(/\s+/)[0]) === c.pid && /process-query|broken\//.test(l)).length,
     start,
     fr: {},
     daemon,
@@ -492,7 +509,8 @@ const decks = {}
 const orderFor = (op) => {
   const deck = (decks[op] ??= [])
   if (!deck.length) {
-    deck.push(...shuffle(permutations(V)))
+    // Every order of many servers would not fit in memory.
+    deck.push(...(V.length > 8 ? [shuffle([...V])] : shuffle(permutations(V))))
   }
   return deck.pop()
 }
@@ -661,11 +679,11 @@ const makeRound = async (r, count, loaded = false, sampled = false) => {
       if (sampled) {
         await sleep(4000)
       }
-      put({ r, op, v, order, a: [took], made, log: existsSync(log) ? readFileSync(log, 'utf8') : null })
+      put({ r, op, v, order, a: [took], made, reader: x.reader(), helpers: x.helpers(), log: existsSync(log) ? readFileSync(log, 'utf8') : null })
     } catch (e) {
       unload()
       const failedLog = join(x.home, 'orca-lab.log')
-      put({ r, op, v, order, err: e.message, made, log: existsSync(failedLog) ? readFileSync(failedLog, 'utf8') : null })
+      put({ r, op, v, order, err: e.message, made, reader: x.reader(), helpers: x.helpers(), log: existsSync(failedLog) ? readFileSync(failedLog, 'utf8') : null })
       await stuckFacts(x, ids, made)
       // Does it answer later by itself, and does a second message wake it?
       await sleep(180000)

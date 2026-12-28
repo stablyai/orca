@@ -1,0 +1,100 @@
+# SCRATCH, never merged: the final head of PR #90396 with a broken process reader. Rule: lab/signed/FINAL-RULE.md
+name: scratch final process reader
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-measure2]
+    paths: [.github/workflows/scratch-bun-mac-stuck9.yml]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  turn-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/perf }
+      - run: bash lab/perf/turn.sh
+        env: { GH_TOKEN: '${{ github.token }}', NEED: '2' }
+  build:
+    needs: turn-build
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        side: [{ name: final, sha: 8979319167c1d461ed832ff01fe34d8808900b01 }]
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: '${{ matrix.side.sha }}' }
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, path: lab-src, sparse-checkout: lab }
+      - name: Add the log lines
+        run: |
+          set -euo pipefail
+          mv lab-src/lab/stuck/notes.py lab-src/lab/signed/reader.ts "$RUNNER_TEMP/"; rm -rf lab-src
+          python3 -I "$RUNNER_TEMP/notes.py" . reads
+      - uses: ./.github/actions/install-node-dependencies
+        with: { cache-pnpm-store: 'false' }
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build the Node server and the helper
+        run: |
+          set -euo pipefail
+          T=$(node -p '`darwin-${process.arch}`'); (cd native && rustup toolchain install)
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$T" --host-compiler
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=$T
+          pnpm build:orcad-template --targets "$T"
+          O=$PWD/lab-out; mkdir "$O"
+          node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$T" --expected-runtime node --out-dir "$O"
+          cd "$O"; shasum -a 256 *.tar.gz | tee SHA256; tar tzf *.tar.gz | grep -c orca-process-query || true
+      - name: Build the reader program of both sides
+        run: |
+          set -euo pipefail
+          mkdir lab-out/readers
+          one() { cp "$RUNNER_TEMP/reader.ts" lab-reader.ts; node_modules/.bin/esbuild lab-reader.ts --bundle --platform=node --format=cjs --external:node-pty --outfile="lab-out/readers/$1.cjs"; bun build --compile "lab-out/readers/$1.cjs" --external node-pty --outfile "lab-out/readers/$1-bun"; rm lab-reader.ts; }
+          one final; git fetch -q --depth 1 origin 6bedc875a298acc19541e2dcfda8017ed869e235; git checkout -q -f FETCH_HEAD -- src/shared; rm -f src/shared/process-observation/darwin/helper-backed-libproc-reader*; one before
+      - uses: actions/upload-artifact@v7
+        with: { name: 'fix-${{ matrix.side.name }}-${{ runner.arch }}', path: lab-out, retention-days: 30 }
+  turn:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/perf }
+      - run: bash lab/perf/turn.sh
+        env: { GH_TOKEN: '${{ github.token }}', NEED: '2' }
+  broken:
+    needs: turn
+    strategy: { fail-fast: false, matrix: { include: [{ os: macos-15, arch: ARM64, other: X64 }, { os: macos-15-intel, arch: X64, other: ARM64 }] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with: { name: 'fix-final-${{ matrix.arch }}', path: '${{ runner.temp }}/final' }
+      - uses: actions/download-artifact@v8
+        with: { name: 'fix-final-${{ matrix.other }}', path: '${{ runner.temp }}/other' }
+      - uses: actions/download-artifact@v8
+        with: { name: 'fix-before-${{ matrix.arch }}', path: '${{ runner.temp }}/before', run-id: 52384655030, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: 'fix-after-${{ matrix.arch }}', path: '${{ runner.temp }}/after', run-id: 52384655030, github-token: '${{ github.token }}' }
+      - name: Rounds
+        env: { STOP_AFTER_MIN: '90', JOB_N: 'final-${{ matrix.arch }}', VS: before after final }
+        run: |
+          set -euo pipefail
+          mkdir -p ~/lab; mv "$RUNNER_TEMP/final/readers" ~/lab/; mv "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" "$RUNNER_TEMP/final" ~/lab/; bash lab/stuck/slots.sh "$HOME/lab"; sw_vers
+          mkdir "$RUNNER_TEMP/x" && tar xzf "$RUNNER_TEMP"/other/orca-server-*.tar.gz -C "$RUNNER_TEMP/x"; cp "$(find "$RUNNER_TEMP/x" -name orca-process-query)" ~/lab/other-helper
+          ARMS=$(bash lab/signed/final.sh "$HOME/lab"); echo "$ARMS"
+          cd ~/lab && node perf.mjs make:40 result.jsonl "$ARMS"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'final-${{ matrix.arch }}', path: "~/lab/re*.*", retention-days: 30 }
