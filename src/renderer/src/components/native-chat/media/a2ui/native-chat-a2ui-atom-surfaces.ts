@@ -16,6 +16,7 @@ import {
   type A2uiTranscriptRank
 } from '#shared/native-chat/a2ui/native-chat-a2ui-order'
 import {
+  fromA2uiRank,
   heldA2uiAfterDelete,
   orderedA2uiEntries
 } from '#shared/native-chat/a2ui/native-chat-a2ui-ordered-log'
@@ -213,9 +214,15 @@ export function recordA2uiAtomFence(
       // and the delete rides the log — the ordered replay ends where the transcript ended.
       const held = heldData.get(sessionId)?.get(surfaceId)
       if (held !== undefined) {
-        heldData
-          .get(sessionId)
-          ?.set(surfaceId, heldA2uiAfterDelete(held, order ?? { space: 0, sequence: 0, index: 0 }))
+        heldData.get(sessionId)?.set(
+          surfaceId,
+          heldA2uiAfterDelete(
+            held,
+            order ?? { space: 0, sequence: 0, index: 0 },
+            entry.seq,
+            () => true
+          )
+        )
       }
       ensureLog(session, surfaceId).entries.push(entry)
     } else {
@@ -238,16 +245,25 @@ export function recordA2uiAtomFence(
       continue
     }
     // An append that precedes what the frames already applied would land its older value last —
-    // the whole ordered log replays instead, the feed a register gets.
+    // An append that precedes what the frames already applied would land its older value last:
+    // the slice from the append's rank up replays instead — the feed a register gets minus the
+    // entries the frames already hold, so the leading create never replaces the live model.
     const delivered = log.deliveredOrder
-    const ahead =
-      delivered !== undefined &&
-      added.some(
-        (entry) =>
-          entry.order !== undefined && compareA2uiTranscriptRanks(entry.order, delivered) < 0
-      )
-    if (ahead) {
-      const replay = feedOrder(log.entries)
+    let aheadRank: A2uiTranscriptRank | undefined
+    for (const entry of added) {
+      if (
+        entry.order !== undefined &&
+        delivered !== undefined &&
+        compareA2uiTranscriptRanks(entry.order, delivered) < 0
+      ) {
+        aheadRank =
+          aheadRank === undefined || compareA2uiTranscriptRanks(entry.order, aheadRank) < 0
+            ? entry.order
+            : aheadRank
+      }
+    }
+    if (aheadRank !== undefined) {
+      const replay = fromA2uiRank(log.entries, aheadRank).map((entry) => entry.message)
       for (const frame of log.frames) {
         frame.feed(replay)
       }

@@ -2,7 +2,6 @@
 // extension list carries no .web), so each control is mocked to its web twin and driven through
 // the engine's bound paths. A control that renders but never commits — the web build's
 // children-only stub for the @expo/ui natives — fails on its bound value staying put.
-import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { A2UIEngineProvider, A2UIRenderer } from '@genui/a2ui-react-native'
@@ -55,15 +54,19 @@ vi.mock(`${interactive}/DateTimeInput`, () => import(`${interactive}/DateTimeInp
 
 const V1_CATALOG_ID = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'
 
+type ControlComponent = Record<string, unknown> & { component: string }
+
 const createSurface = (
-  components: unknown[],
+  components: ControlComponent[],
   dataModel: Record<string, unknown>
 ): A2uiWireMessage => ({
   version: '1.0',
   createSurface: {
     surfaceId: 'control_surface',
     catalogId: V1_CATALOG_ID,
-    components: [{ id: 'root', ...components[0] }, ...(components.slice(1) as object[])],
+    components: [{ id: 'root', ...components[0] }, ...components.slice(1)] as Array<
+      Record<string, unknown> & { id: string; component: string }
+    >,
     dataModel
   }
 })
@@ -72,7 +75,7 @@ const mounted: ReactTestRenderer[] = []
 
 function controlTree(
   sessionId: string,
-  components: unknown[],
+  components: ControlComponent[],
   dataModel: Record<string, unknown>
 ): ReactTestRenderer {
   const engine = getMobileA2uiEngine(sessionId, () => {})
@@ -80,11 +83,9 @@ function controlTree(
   let renderer: ReactTestRenderer | null = null
   act(() => {
     renderer = create(
-      createElement(
-        A2UIEngineProvider,
-        { engine },
-        createElement(A2UIRenderer, { surfaceId: 'control_surface', onAction: () => {} })
-      )
+      <A2UIEngineProvider engine={engine}>
+        <A2UIRenderer surfaceId="control_surface" onAction={() => {}} />
+      </A2UIEngineProvider>
     )
   })
   mounted.push(renderer!)

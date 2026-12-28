@@ -20,6 +20,27 @@ function inputFormat(date: Date, enableDate: boolean, enableTime: boolean): stri
   return day;
 }
 
+// parseCalendarValue normalizes what it cannot reject — 2026-02-30 becomes 03-02, 25:00 the
+// next day — so the entered fields are checked before the conversion, and a field that
+// normalizes is a field the user did not mean.
+function parseCalendarFields(text: string): Date | undefined {
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (dateOnly) {
+    const date = new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]));
+    return date.getFullYear() === Number(dateOnly[1]) &&
+      date.getMonth() === Number(dateOnly[2]) - 1 &&
+      date.getDate() === Number(dateOnly[3])
+      ? date
+      : undefined;
+  }
+  const timeOnly = /^(\d{2}):\d{2}(?::\d{2})?$/.exec(text);
+  if (timeOnly) {
+    const hour = Number(timeOnly[1]);
+    return hour <= 23 ? parseCalendarValue(text) : undefined;
+  }
+  return parseCalendarValue(text);
+}
+
 export const DateTimeInput = createReactComponent(DateTimeInputApi, ({ props }) => {
   const colorScheme = useColorScheme();
   const [lightMuted, darkMuted] = useCSSVariable([
@@ -48,19 +69,46 @@ export const DateTimeInput = createReactComponent(DateTimeInputApi, ({ props }) 
   }, [formatted]);
 
   const commit = (text: string): void => {
-    const date = parseCalendarValue(text);
-    const lower = parseCalendarValue(props.min);
-    const upper = parseCalendarValue(props.max);
-    const inBounds =
-      date !== undefined &&
-      (lower === undefined || date >= lower) &&
-      (upper === undefined || date <= upper);
-    if (!inBounds) {
-      // Empty or out of bounds: the bound value stays, and the field snaps back to it.
+    // Blurring an untouched field rewrites nothing: the text is the bound value's own display.
+    if (text === formatted) return;
+    const date = parseCalendarFields(text);
+    if (date === undefined) {
       setDraft(formatted);
       return;
     }
-    props.setValue(date.toISOString());
+    // The hidden half of the value stays the bound one's: a time-only edit keeps the bound
+    // date, a date-only edit keeps the bound time.
+    let merged = date;
+    if (parsed !== undefined && enableDate !== enableTime) {
+      merged =
+        enableTime && !enableDate
+          ? new Date(
+              parsed.getFullYear(),
+              parsed.getMonth(),
+              parsed.getDate(),
+              date.getHours(),
+              date.getMinutes(),
+              date.getSeconds(),
+            )
+          : new Date(
+              date.getFullYear(),
+              date.getMonth(),
+              date.getDate(),
+              parsed.getHours(),
+              parsed.getMinutes(),
+              parsed.getSeconds(),
+            );
+    }
+    const lower = parseCalendarValue(props.min);
+    const upper = parseCalendarValue(props.max);
+    const inBounds =
+      (lower === undefined || merged >= lower) && (upper === undefined || merged <= upper);
+    if (!inBounds) {
+      // Out of bounds: the bound value stays, and the field snaps back to it.
+      setDraft(formatted);
+      return;
+    }
+    props.setValue(merged.toISOString());
   };
 
   return (
@@ -73,6 +121,7 @@ export const DateTimeInput = createReactComponent(DateTimeInputApi, ({ props }) 
       <TextInput
         value={draft}
         onChangeText={setDraft}
+        accessibilityLabel={props.label}
         placeholder={enableTime ? (enableDate ? 'YYYY-MM-DDTHH:mm' : 'HH:mm') : 'YYYY-MM-DD'}
         placeholderTextColor={String(colorScheme === "dark" ? darkMuted : lightMuted)}
         onBlur={() => commit(draft)}

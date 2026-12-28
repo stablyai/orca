@@ -18,6 +18,7 @@ import {
   type A2uiTranscriptRank
 } from '#shared/native-chat/a2ui/native-chat-a2ui-order'
 import {
+  fromA2uiRank,
   heldA2uiAfterDelete,
   maxA2uiRank,
   orderedA2uiEntries,
@@ -58,11 +59,6 @@ type SessionLog = {
 type PendingUpdate = A2uiOrderedEntry<A2uiWireMessage>
 
 const isDeleteMessage = (message: A2uiWireMessage): boolean => 'deleteSurface' in message
-
-const deleteMessage = (surfaceId: string): A2uiWireMessage => ({
-  version: '1.0',
-  deleteSurface: { surfaceId }
-})
 
 function ensureLog(sessionId: string, surfaceId: string): SessionLog {
   let session = logs.get(sessionId)
@@ -165,6 +161,7 @@ export function feedA2uiMessages(
   }
   const ready: A2uiWireMessage[] = []
   const ahead = new Set<string>()
+  let aheadRank: A2uiTranscriptRank | undefined
   // Creates landing earlier in this batch make later operations on the surface live.
   const createdInBatch = new Set<string>()
   let pending: PendingUpdate[] = []
@@ -197,13 +194,15 @@ export function feedA2uiMessages(
     } else if ('deleteSurface' in message) {
       if (processor.getSurface(surfaceId) === undefined && !createdInBatch.has(surfaceId)) {
         // A delete of an absent surface is a generation boundary: the held messages ranked before
-        // it die with the generation, the ones ranked after it belong to a replacement create.
+        // it die with the generation, the ones ranked after it belong to a replacement create,
+        // and the queue's other surfaces are never this delete's concern.
         const boundary = order ?? { space: 0, sequence: 0, index: 0 }
-        const kept = heldA2uiAfterDelete(pending, boundary)
-        pending = pending.filter((held) => kept.includes(held))
+        const targets = (held: PendingUpdate): boolean => targetSurfaceId(held.value) === surfaceId
+        const keptPending = heldA2uiAfterDelete(pending, boundary, entry.seq, targets)
+        pending = pending.filter((held) => keptPending.includes(held))
         const current = pendingMessages.get(sessionId)
         if (current !== undefined) {
-          const keptQueue = heldA2uiAfterDelete(current, boundary)
+          const keptQueue = heldA2uiAfterDelete(current, boundary, entry.seq, targets)
           pendingMessages.set(
             sessionId,
             current.filter((held) => keptQueue.includes(held))
@@ -219,6 +218,10 @@ export function feedA2uiMessages(
         compareA2uiTranscriptRanks(order, log.delivered) < 0
       ) {
         ahead.add(surfaceId)
+        aheadRank =
+          aheadRank === undefined || compareA2uiTranscriptRanks(order, aheadRank) < 0
+            ? order
+            : aheadRank
         continue
       }
       ready.push(message)
@@ -229,16 +232,22 @@ export function feedA2uiMessages(
   if (ready.length > 0) {
     processor.processMessagesWithErrors(ready)
   }
-  for (const surfaceId of ahead) {
-    const log = logs.get(sessionId)?.get(surfaceId)
-    if (log === undefined) {
-      continue
-    }
-    const replay = orderedA2uiEntries(log.entries).map((entry) => entry.value)
-    processor.processMessagesWithErrors([deleteMessage(surfaceId), ...replay])
-    for (const entry of log.entries) {
-      if (entry.order !== undefined) {
-        log.delivered = maxA2uiRank(log.delivered, entry.order)
+  if (aheadRank !== undefined) {
+    for (const surfaceId of ahead) {
+      const log = logs.get(sessionId)?.get(surfaceId)
+      if (log === undefined) {
+        continue
+      }
+      // The slice from the append's rank up: the entries below it already sit in the surface,
+      // and re-applying the leading create would replace the live model.
+      const replay = fromA2uiRank(log.entries, aheadRank).map((held) => held.value)
+      if (replay.length > 0) {
+        processor.processMessagesWithErrors(replay)
+      }
+      for (const held of log.entries) {
+        if (held.order !== undefined) {
+          log.delivered = maxA2uiRank(log.delivered, held.order)
+        }
       }
     }
   }

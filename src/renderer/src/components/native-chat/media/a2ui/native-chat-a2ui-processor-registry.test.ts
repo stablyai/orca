@@ -125,6 +125,22 @@ describe('a2ui processor registry release', () => {
       orderId: 'ORD-B'
     })
   })
+
+  it('keeps a replacement create fed after an earlier logged delete', () => {
+    // The batch's own delete lands first; the create behind it is the replacement generation,
+    // not an older one — the suppression compares the logged delete's rank against the create's,
+    // and an earlier delete's lower rank must not silence it.
+    const processor = getA2uiProcessor('suppression-session')
+    feedA2uiMessages('suppression-session', [CREATE], rank(0))
+    feedA2uiMessages('suppression-session', [DELETE_SURFACE], rank(1))
+    expect(processor.getSurfaces().has('order_summary')).toBe(false)
+    feedA2uiMessages('suppression-session', [CREATE], rank(2))
+    feedA2uiMessages('suppression-session', [DELETE_SURFACE, CREATE], rank(3))
+    expect(processor.getSurfaces().get('order_summary')?.dataModel.get('/')).toEqual({
+      orderId: 'ORD-4821',
+      summaryText: '2 items ready'
+    })
+  })
 })
 
 describe('a2ui atom surface log', () => {
@@ -156,6 +172,16 @@ describe('a2ui atom surface log', () => {
     ])
   })
 
+  it('drops a same-row update before the delete that shares its rank', () => {
+    // One fence carries update, delete and create at a single rank: the boundary falls back to
+    // position within the row, so the update before the delete dies and the create after lives.
+    recordA2uiAtomFence('same-rank-session', [UPDATE_DATA_MODEL, DELETE_SURFACE, CREATE], rank(4))
+
+    const handle = { feed: vi.fn(), post: vi.fn() }
+    registerA2uiAtomFrame('same-rank-session', 'order_summary', handle)
+    expect(handle.feed.mock.calls.map(([messages]) => messages)).toEqual([[DELETE_SURFACE, CREATE]])
+  })
+
   it('replays the ordered log to a live frame when an earlier row appends late', () => {
     const handle = { feed: vi.fn(), post: vi.fn() }
     registerA2uiAtomFrame('live-order-session', 'order_summary', handle)
@@ -169,11 +195,11 @@ describe('a2ui atom surface log', () => {
     expect(handle.post).toHaveBeenCalledTimes(2)
     recordA2uiAtomFence('live-order-session', [updateDataModelWith('ORD-A')], rank(1))
 
-    // The append precedes what the frame applied: the whole ordered log replays, B last.
+    // The append precedes what the frame applied: the slice from its rank up replays, B last —
+    // the leading create stays out, or the replay would replace the live model.
     expect(handle.post).toHaveBeenCalledTimes(2)
     expect(handle.feed).toHaveBeenCalledTimes(2)
     expect(handle.feed.mock.calls[1]![0]).toEqual([
-      CREATE,
       updateDataModelWith('ORD-A'),
       updateDataModelWith('ORD-B')
     ])
