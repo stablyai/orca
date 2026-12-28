@@ -188,3 +188,56 @@ it('sets up the folder for a launch that joined a background setup the distro st
     vi.useRealTimers()
   }
 })
+
+it('prepares and returns the newly selected WSL account when selection switches during setup', async () => {
+  savedRouter()
+  lstat.mockResolvedValue(null)
+  const secondAccount = {
+    ...SAVED_ACCOUNT,
+    id: 'acct-2',
+    email: 'bob@example.com',
+    accountUuid: 'uuid-bob',
+    managedAuthPath: '/home/alice/.orca/claude-profiles/acct-2'
+  }
+  let activeId = SAVED_ACCOUNT.id
+  const router = new ClaudeWslProfileRouter({
+    getSettings: () => ({
+      claudeManagedAccounts: [SAVED_ACCOUNT, secondAccount],
+      activeClaudeManagedAccountId: null,
+      activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: activeId } },
+      agentStatusHooksEnabled: false,
+      disabledTuiAgents: []
+    }),
+    dataRoot: '/tmp/orca-data'
+  })
+  const firstSetup = Promise.withResolvers<void>()
+  const events: string[] = []
+  guest.helper.mockImplementation(async ({ helperArgs, input }) => {
+    if (input) {
+      return 'done'
+    }
+    const accountId = helperArgs[2]
+    events.push(`setup:${accountId}`)
+    if (accountId === SAVED_ACCOUNT.id) {
+      await firstSetup.promise
+    }
+    return ''
+  })
+  guest.run.mockImplementation(async ({ input }) => {
+    events.push(`pointer:${input}`)
+    return { code: 0, stdout: '' }
+  })
+
+  const launch = router.prepareLaunch('Ubuntu')
+  await vi.waitFor(() => expect(events).toEqual(['setup:acct-1']))
+  activeId = secondAccount.id
+  firstSetup.resolve()
+
+  const secondHome = '/home/alice/.local/share/orca/claude-profiles/acct-2/home'
+  await expect(launch).resolves.toMatchObject({
+    provenance: 'profile:acct-2:wsl:Ubuntu',
+    envPatch: expect.objectContaining({ CLAUDE_CONFIG_DIR: secondHome }),
+    readingAccount: { accountId: 'acct-2', runtime: 'wsl', wslDistro: 'Ubuntu' }
+  })
+  expect(events).toEqual(['setup:acct-1', 'setup:acct-2', `pointer:${secondHome}`])
+})
