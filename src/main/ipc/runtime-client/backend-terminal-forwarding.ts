@@ -18,7 +18,7 @@ import { isFullTrustWindowSender } from '../../window/app-window-registry'
 import { isResourceWindowVisible } from '../../window/visibility/resource-view-admission'
 import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
-import { isBackendUnavailable } from './backend-core-calls'
+import { isBackendUnavailable } from '../../backend-desktop/backend-supervisor-state'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendTerminalForwarder = {
