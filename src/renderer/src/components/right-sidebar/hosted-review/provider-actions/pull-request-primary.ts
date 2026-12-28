@@ -15,6 +15,13 @@ import {
 import type { HostedReviewActionInfo } from './use-hosted-review-actions'
 
 const MAX_TOOLTIP_FILES = 8
+const SEPARATOR: PullRequestMenuRow = 'separator'
+
+function joinMenuSections(...sections: PullRequestMenuRow[][]): PullRequestMenuRow[] {
+  return sections
+    .filter((section) => section.length > 0)
+    .flatMap((section, index) => (index > 0 ? [SEPARATOR, ...section] : section))
+}
 
 export type PullRequestAction =
   | { kind: 'merge'; method: GitHubPRMergeMethod }
@@ -186,30 +193,26 @@ export function resolvePullRequestPrimary(
 
   const { merge } = blockers
   const { directMergeAvailable, autoMergeAction, tooltip: mergeReason } = merge.mergePresentation
-  const mergeRows: PullRequestMenuRow[] =
-    isDraft || merge.viewerDenied
+  const methodRows: PullRequestMenuRow[] =
+    isDraft || merge.viewerDenied || merge.stackUsesMergeQueue
       ? []
-      : [
-          ...(merge.stackUsesMergeQueue ? [] : merge.mergeMethods.methods).map((method) => ({
-            action: { kind: 'merge' as const, method },
-            label: getPullRequestMergeMethodLabel(method, t),
-            disabled: !directMergeAvailable
-          })),
-          ...(autoMergeAction
-            ? [
-                {
-                  action: { kind: 'auto-merge' as const },
-                  label: autoMergeAction.label,
-                  disabled: false
-                }
-              ]
-            : [])
+      : merge.mergeMethods.methods.map((method) => ({
+          action: { kind: 'merge' as const, method },
+          label: getPullRequestMergeMethodLabel(method, t),
+          disabled: !directMergeAvailable
+        }))
+  const autoMergeRow: PullRequestMenuRow[] =
+    !isDraft && autoMergeAction && (!merge.viewerDenied || autoMergeAction.kind === 'disable')
+      ? [
+          {
+            action: { kind: 'auto-merge' as const },
+            label: autoMergeAction.label,
+            disabled: false
+          }
         ]
-  const mergeMenu = arrow([
-    ...mergeRows,
-    ...(mergeRows.length > 0 && stateRows.length > 0 ? (['separator'] as const) : []),
-    ...stateRows
-  ])
+      : []
+  const disableAutoMergeRow = autoMergeAction?.kind === 'disable' ? autoMergeRow : []
+  const mergeMenu = arrow(joinMenuSections(methodRows, autoMergeRow, stateRows))
 
   const agentPrimary = (
     kind: 'resolve-conflicts' | 'fix-checks' | 'resolve-comments',
@@ -230,12 +233,13 @@ export function resolvePullRequestPrimary(
       menu
     }
   }
+  const isConflicting = review.mergeable === 'CONFLICTING' || review.mergeStateStatus === 'DIRTY'
   if (review.mergeable === 'CONFLICTING' && blockers.conflicts) {
     return agentPrimary(
       'resolve-conflicts',
       t('pullRequestSidebar.resolveConflicts', 'Resolve conflicts'),
       blockers.conflicts,
-      arrow(stateRows),
+      arrow(joinMenuSections(disableAutoMergeRow, stateRows)),
       conflictTooltip(blockers.conflictSummary, t)
     )
   }
@@ -281,12 +285,14 @@ export function resolvePullRequestPrimary(
       menu: mergeMenu
     }
   }
+  const conflictLines =
+    !directMergeAvailable && isConflicting ? conflictTooltip(blockers.conflictSummary, t) : []
   return {
     action: { kind: 'merge', method: merge.mergeMethods.defaultMethod },
     label: t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge'),
     variant: 'merge',
     disabled: !directMergeAvailable,
-    tooltip: !directMergeAvailable || merge.isStack ? [mergeReason] : [],
+    tooltip: !directMergeAvailable || merge.isStack ? [mergeReason, ...conflictLines] : [],
     menu: mergeMenu
   }
 }

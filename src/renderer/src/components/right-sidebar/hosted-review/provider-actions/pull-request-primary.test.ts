@@ -136,4 +136,78 @@ describe('resolvePullRequestPrimary', () => {
     })
     expect(resolve(queued, withAction(null))).toMatchObject({ label: 'Queued', disabled: true })
   })
+
+  it('keeps Disable auto-merge reachable on conflicts only while auto-merge is on', () => {
+    const disable = { kind: 'disable' as const, label: 'Disable auto-merge', tooltip: '' }
+    const enable = { kind: 'enable' as const, label: 'Enable auto-merge', tooltip: '' }
+    const withAutoMerge = (autoMergeAction: typeof disable | typeof enable | null) => ({
+      conflicts: AGENT,
+      merge: {
+        ...MERGE,
+        mergePresentation: { ...PRESENTATION, directMergeAvailable: false, autoMergeAction }
+      }
+    })
+    expect(
+      resolve({ mergeable: 'CONFLICTING', autoMergeEnabled: true }, withAutoMerge(disable))
+    ).toEqual({
+      label: 'Resolve conflicts',
+      disabled: false,
+      menu: ['Disable auto-merge', '|', ...STATE_ROWS]
+    })
+    expect(resolve({ mergeable: 'CONFLICTING' }, withAutoMerge(null))?.menu).toEqual(STATE_ROWS)
+    expect(resolve({ mergeable: 'CONFLICTING' }, withAutoMerge(enable))?.menu).toEqual(STATE_ROWS)
+  })
+
+  it('keeps conflicting files and commits behind on disabled Merge when AI actions are off', () => {
+    const primary = resolvePullRequestPrimary(
+      { ...OPEN, mergeable: 'CONFLICTING' },
+      ACCESS,
+      {
+        ...BLOCKERS,
+        conflictSummary: {
+          baseRef: 'main',
+          baseCommit: 'abc1234',
+          commitsBehind: 3,
+          files: ['a.ts', 'b.ts']
+        },
+        merge: {
+          ...MERGE,
+          mergePresentation: {
+            ...PRESENTATION,
+            directMergeAvailable: false,
+            tooltip: 'GitHub reports merge conflicts'
+          }
+        }
+      },
+      translate
+    )
+    expect(primary).toMatchObject({
+      label: 'Merge',
+      disabled: true,
+      tooltip: ['GitHub reports merge conflicts', 'a.ts', 'b.ts', '3 commits behind']
+    })
+  })
+
+  it('separates merge methods from the auto-merge row in the merge menu', () => {
+    const enable = { kind: 'enable' as const, label: 'Enable auto-merge', tooltip: 'auto' }
+    expect(
+      resolve(
+        {},
+        {
+          merge: {
+            ...MERGE,
+            mergePresentation: {
+              ...PRESENTATION,
+              directMergeAvailable: false,
+              autoMergeAction: enable
+            }
+          }
+        }
+      )
+    ).toEqual({
+      label: 'Enable auto-merge',
+      disabled: false,
+      menu: [...METHODS, '|', 'Enable auto-merge', '|', ...STATE_ROWS]
+    })
+  })
 })

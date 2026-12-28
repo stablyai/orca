@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react'
 import {
   ChevronDown,
   CircleDot,
@@ -48,6 +49,12 @@ function ActionIcon({ action }: { action: PullRequestAction }): React.JSX.Elemen
 
 const SPIN = 'animate-spin motion-reduce:animate-none'
 
+function ignoreHeldKey(event: KeyboardEvent): void {
+  if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+    event.preventDefault()
+  }
+}
+
 /** The review's one main button; the arrow's rows act at once. */
 export function PullRequestPrimaryButton({
   header: { primary, busy, writing, run },
@@ -76,6 +83,7 @@ export function PullRequestPrimaryButton({
       size="sidebar-primary"
       className={cn('min-w-0 flex-1 aria-disabled:cursor-not-allowed', !menu && className)}
       aria-disabled={disabled || undefined}
+      onKeyDown={ignoreHeldKey}
       onClick={() => !disabled && run(action)}
     >
       {busy === 'primary' ? <LoaderCircle className={SPIN} /> : <ActionIcon action={action} />}
@@ -130,6 +138,7 @@ export function PullRequestPrimaryButton({
             variant={variant}
             size="icon-sm"
             disabled={writing || menu.length === 0}
+            onKeyDown={ignoreHeldKey}
             aria-label={t(
               'auto.components.right.sidebar.HostedReviewActions.2bfaf4379c',
               'More {{value0}} actions',
@@ -149,9 +158,9 @@ export function PullRequestPrimaryButton({
           collisionPadding={4}
           className="w-52 max-w-(--radix-dropdown-menu-content-available-width)"
         >
-          {menu.map((row) => {
+          {menu.map((row, index) => {
             if (row === 'separator') {
-              return <DropdownMenuSeparator key="separator" />
+              return <DropdownMenuSeparator key={`separator-${index}`} />
             }
             return (
               <DropdownMenuItem
@@ -162,6 +171,7 @@ export function PullRequestPrimaryButton({
                     : 'default'
                 }
                 disabled={row.disabled}
+                onKeyDown={ignoreHeldKey}
                 onSelect={() => run(row.action)}
               >
                 <ActionIcon action={row.action} />
