@@ -225,5 +225,6 @@ List names with `ORCA skills get orchestration --references`.
 | Group messages                                                            | `messaging-and-gates`  |
 | A failed or unknown worker; retry, stop, reset                            | `recovery-and-cleanup` |
 | How a worker ends: settled, ended, destroyed                              | `worker-teardown`      |
+| A worker whose sandbox blocks Orca (`runtime_access_denied`)              | `sandboxed-workers`    |
 | Several independent workers at once                                       | `parallel-start`       |
 | Custom argv or terminal layout                                            | `low-level-topology`   |

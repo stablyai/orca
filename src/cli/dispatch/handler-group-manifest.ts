@@ -9,6 +9,7 @@ import { REFERENCE_HANDLER_GROUP } from '../references/reference-handler-group'
 import { SERVE_PAIRING_HANDLER_GROUPS } from '../server/serve-pairing-handler-groups'
 import { PLUGIN_HANDLER_GROUPS } from '../plugins/plugin-handler-groups'
 import { HOST_HANDLER_GROUPS } from '../hosts/host-handler-groups'
+import { ORCHESTRATION_AS_WORKER_COMMAND_SPECS } from '../specs/orchestration-as-worker-specs'
 import { WORKTREE_HANDLER_GROUPS } from '../workspaces/worktree-handler-groups'
 
 export type HandlerGroup = {
@@ -161,6 +162,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     ],
     load: async () =>
       (await import('../orchestration/orchestration-handlers.js')).ORCHESTRATION_HANDLERS
+  },
+  {
+    name: 'orchestration as-worker',
+    keys: ORCHESTRATION_AS_WORKER_COMMAND_SPECS.map((spec) => spec.path.join(' ')),
+    load: async () => (await import('../orchestration/as-worker-handlers.js')).AS_WORKER_HANDLERS
   },
   {
     name: 'emulator',

@@ -68,6 +68,7 @@ export async function reopenWorkerTerminal(
   worktreeId: string,
   session: WorkerResumeSession,
   dispatchId: string,
+  accountEnv?: Record<string, string>,
   launchPreferences?: AgentLaunchPreferences
 ): Promise<ReopenedWorker | null> {
   const resumed = await mobileTerminals.resumeAgentSessionInWorkspace(worktreeId, {
@@ -75,6 +76,7 @@ export async function reopenWorkerTerminal(
     // Why null: without its own note the worker resumes unrecorded, never with another pane's.
     launchConfig: session.launchConfig ?? null,
     ...(launchPreferences ? { launchPreferences } : {}),
+    ...(accountEnv ? { accountEnv } : {}),
     // A retry of this follow-up reconciles the pane it may have started.
     mutationId: dispatchId
   })

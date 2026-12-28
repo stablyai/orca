@@ -1,4 +1,5 @@
 import type { GlobalSettings } from '../../settings/global-settings-types'
+import { DISPATCH_CAPABILITY_ENV } from '../../orchestration/dispatch-capability'
 
 type CodexTerminalServerIsolationSettings =
   | Partial<Pick<GlobalSettings, 'codexTerminalServerIsolation' | 'codexSharedServerWarning'>>
@@ -31,5 +32,7 @@ export function withCodexTerminalServerIsolationEnv(
   if (isCodexTerminalServerIsolationEnabled(settings)) {
     return env
   }
-  return { ...env, [CODEX_ISOLATE_ENV]: '0' }
+  // Why omit: every tab that shares the Codex server started here could then report as this worker.
+  const { [DISPATCH_CAPABILITY_ENV]: _omitted, ...shared } = env ?? {}
+  return { ...shared, [CODEX_ISOLATE_ENV]: '0' }
 }

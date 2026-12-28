@@ -73,6 +73,7 @@ import { DispatchDepthStore } from './dispatch-depth'
 import { WorkerStartStore } from './worker-dispatch/worker-dispatch-start'
 import { WorkerStageStore } from './worker-dispatch/worker-dispatch-stage'
 import { WorkerAuthorityStore } from './worker-dispatch/worker-dispatch-authority'
+import { DispatchCredentialStore } from './worker-dispatch/worker-dispatch-capability'
 import { WorkerDispatchStore } from './worker-dispatch/worker-dispatch-outcome'
 import { WorkerStopStore } from './worker-dispatch/worker-dispatch-stop'
 import { WorkerAbandonmentStore } from './worker-dispatch/worker-dispatch-abandon'
@@ -140,6 +141,7 @@ export class OrchestrationDb extends OrchestrationConnection {
   readonly workerStarts = new WorkerStartStore(this)
   readonly workerStages = new WorkerStageStore(this)
   readonly workerAuthority = new WorkerAuthorityStore(this)
+  readonly dispatchCredentials = new DispatchCredentialStore(this)
   readonly workerDispatches = new WorkerDispatchStore(this)
   readonly workerStops = new WorkerStopStore(this)
   readonly workerAbandonment = new WorkerAbandonmentStore(this)

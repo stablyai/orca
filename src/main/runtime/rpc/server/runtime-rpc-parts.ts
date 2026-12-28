@@ -141,6 +141,7 @@ export function createRuntimeRpcParts({
     admission,
     longPolls,
     dispatcher,
+    runtime,
     buildError,
     ownerPairingAdmin: () =>
       createOwnerPairingAdminContext({

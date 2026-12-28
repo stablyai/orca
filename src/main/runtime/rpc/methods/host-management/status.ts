@@ -35,6 +35,14 @@ export const STATUS_METHODS = [
       if (params.probe === true) {
         return { runtimeId: runtime.getRuntimeId(), graphStatus: runtime.getGraphStatus() }
       }
+      if (context.callerScope?.kind === 'dispatch-worker') {
+        // Only what its CLI checks before a report: the contract, and that this is the same Orca.
+        const { runtimeId, capabilities } = runtime.getStatus()
+        return {
+          capabilities: capabilities?.filter((name) => name.startsWith('orchestration.')),
+          hostDescriptor: { installationId: getPublishedHostDescriptor(runtimeId)?.installationId }
+        }
+      }
       // A workspace teammate reads the host as a paired client does, all but the update offer
       // (updates are the owner's); any other teammate, only what their Orca checks.
       const teammate = workspaceTeammateOf(context)

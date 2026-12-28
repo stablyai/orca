@@ -80,6 +80,18 @@ export class WorkerAuthorityStore extends OrchestrationStore {
          SET assignee_handle = ?, assignee_pane_key = ?, assignee_orca_session_id = ?,
              process_incarnation = ?, host_scope = ?,
              launch_token_hash = COALESCE(launch_token_hash, ?),
+             worker_credential_hash = COALESCE(worker_credential_hash, (
+               WITH RECURSIVE continued(id) AS (
+                 VALUES (?)
+                 UNION SELECT follow_up_of_dispatch_id FROM dispatch_contexts JOIN continued USING (id))
+               -- CROSS JOIN: left to choose, SQLite reads every Dispatch first.
+               SELECT ran.worker_credential_hash
+               FROM continued CROSS JOIN dispatch_contexts ran USING (id)
+               WHERE ran.worker_credential_hash IS NOT NULL
+                 -- A start that Orca's own restart cut has its process only in its terminal's record.
+                 AND ? IN (ran.process_incarnation, (SELECT process_incarnation
+                   FROM worker_terminal_resources WHERE owner_dispatch_id = ran.id))
+               LIMIT 1)),
              capability_revoked_at = NULL,
              consumer_generation = consumer_generation + 1
          WHERE id = ? AND status = 'pending'`
@@ -94,6 +106,9 @@ export class WorkerAuthorityStore extends OrchestrationStore {
             params.processIncarnation,
             params.hostScope ?? null,
             params.launchTokenHash ?? null,
+            // Only work this one continues, in this same process, passes its credential on.
+            dispatch.follow_up_of_dispatch_id,
+            params.processIncarnation,
             params.dispatchId
           )
         if (contextUpdate.changes !== 1) {

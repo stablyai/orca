@@ -24,7 +24,8 @@ import { sendRequest } from './transport'
 import { RuntimeClientError } from './types'
 
 export type LocalRuntimeRequest = {
-  userDataPath: string
+  /** Its credential replaces the runtime's own token as soon as that is read, so no call below can send it. */
+  client: { userDataPath: string; dispatchCapability?: string | undefined }
   fence: RuntimeSourceFence
   restartWait: RuntimeRestartWait
   method: string
@@ -53,7 +54,8 @@ export async function sendLocalRuntimeRequest<TResult>(
   for (;;) {
     let metadata: RuntimeMetadata
     try {
-      metadata = readMetadata(request.userDataPath)
+      metadata = readMetadata(request.client.userDataPath)
+      metadata.authToken = request.client.dispatchCapability ?? metadata.authToken
     } catch (error) {
       if (await retryDuringRestart(error)) {
         continue

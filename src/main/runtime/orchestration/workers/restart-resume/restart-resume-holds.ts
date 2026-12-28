@@ -21,12 +21,12 @@ const RESTART_RESUME_REOPEN_CONCURRENCY = 3
 export type TerminalWorkerRestartResumeDeps = {
   getDb: () => OrchestrationDb | null
   resumeWorkOnRestart: () => boolean
-  /** Resumes the conversation in a new terminal of the workspace; null when it cannot. */
+  /** Resumes the conversation in a new terminal of the workspace, with a credential of its own; null when it cannot. */
   reopen: (
     worktreeId: string,
     session: WorkerResumeSession,
     mutationId: string
-  ) => Promise<{ handle: string } | null>
+  ) => Promise<{ handle: string; capabilityHash?: string | null } | null>
   terminalAuthority: (
     handle: string
   ) => { paneKey: string; processIncarnation: string; hostScope?: string } | null
@@ -242,7 +242,7 @@ export abstract class RestartResumeHolds {
         // The tab can open as a bare shell; only an agent that came up takes the Dispatch.
         const agentUp = await this.deps.waitForAgentReady(terminal.handle, session.agent)
         const bound = agentUp
-          ? this.bind(dispatchId, worker, terminal.handle, { agentReady: true })
+          ? this.bind(dispatchId, worker, terminal, { agentReady: true })
           : Promise.reject(new Error('restart_resume_agent_not_ready'))
         return bound.catch(async (error: unknown) => {
           // The conversation runs in a terminal no Dispatch owns: close it before reporting the worker lost.
@@ -269,23 +269,23 @@ export abstract class RestartResumeHolds {
   protected async bind(
     dispatchId: string,
     worker: HeldWorker,
-    handle: string,
+    terminal: { handle: string; capabilityHash?: string | null },
     { agentReady = false, rebind = true }: { agentReady?: boolean; rebind?: boolean } = {}
   ): Promise<boolean> {
     if (this.held.get(dispatchId) !== worker) {
       return false
     }
     const db = this.deps.getDb()
-    const authority = this.deps.terminalAuthority(handle)
+    const authority = this.deps.terminalAuthority(terminal.handle)
     if (!db || !authority) {
       throw new Error('restart_resume_unbound')
     }
     // A Dispatch its coordinator settled meanwhile keeps that outcome.
-    if (rebind && !rebindRestartedWorkerTerminal(db, { dispatchId, handle, ...authority })) {
+    if (rebind && !rebindRestartedWorkerTerminal(db, { dispatchId, ...terminal, ...authority })) {
       this.removeHeld(dispatchId)
       worker.settled?.(false)
       if (!worker.inPlace) {
-        await this.deps.closeTerminal(handle).catch(() => undefined)
+        await this.deps.closeTerminal(terminal.handle).catch(() => undefined)
       }
       return false
     }
@@ -310,7 +310,7 @@ export abstract class RestartResumeHolds {
     }
     await continueResumedWorker(this.deps, {
       dispatchId,
-      handle,
+      handle: terminal.handle,
       paneKey: authority.paneKey,
       agent: worker.claim.session.agent,
       agentReady

@@ -119,7 +119,8 @@ const PROJECTION_COLUMNS = new Set([
   'residual_resources',
   'last_error',
   'updated_at',
-  'runtime_epoch'
+  'runtime_epoch',
+  'worker_credential_hash'
 ])
 
 /** DB-shaped variant used by low-level writers and tests. */

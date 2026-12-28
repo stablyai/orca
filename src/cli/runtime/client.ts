@@ -83,7 +83,9 @@ export class RuntimeClient {
     private readonly cliExecutable = resolveOrchestrationCliExecutable(),
     originalArgs?: readonly string[],
     /** Off for listings, scripts' ambient servers and helpers: only a command that names its server asks. */
-    private readonly mayAskWslReconnect = false
+    private readonly mayAskWslReconnect = false,
+    /** A worker's own credential, sent to the local runtime in place of its token. */
+    readonly dispatchCapability?: string
   ) {
     this.userDataPath = userDataPath
     this.environmentSelector = environmentSelector
@@ -217,7 +219,7 @@ export class RuntimeClient {
       return response
     }
     const { metadata, response } = await sendLocalRuntimeRequest<TResult>({
-      userDataPath: this.userDataPath,
+      client: this,
       fence: this.runtimeSourceFence,
       restartWait: this.restartWait,
       method,

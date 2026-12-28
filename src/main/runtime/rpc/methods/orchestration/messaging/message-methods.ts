@@ -179,7 +179,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       targets: { id: 'task', run: 'run' },
       rule: taskUpdateAccess
     },
-    handler: (params, { runtime, recordMutationReceipt }, grant) => {
+    handler: (params, { runtime, recordMutationReceipt, callerScope }, grant) => {
       const db = runtime.getOrchestrationDb()
       if (grant.kind === 'note') {
         const updated = db.workerProgress.recordWorkerProgress({
@@ -191,7 +191,9 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
           throw new Error(`Task not found: ${updated.task_id}`)
         }
         const receipt = {
-          task,
+          // The full row also names the coordinator's own terminal and process.
+          task:
+            callerScope?.kind === 'dispatch-worker' ? { id: task.id, status: task.status } : task,
           dispatchId: updated.id,
           progressNote: updated.progress_note ?? params.note!,
           progressUpdatedAt:

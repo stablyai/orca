@@ -22,7 +22,8 @@ export function ensurePostMigrationColumns(db: Database.Database): void {
     ],
     ['federation_relay_items', ['answer_sender_report']],
     ['message_dispatch_provenance', ['sender_snapshot']],
-    ['dispatch_contexts', ['creator_answer_delivery_id']]
+    // worker_credential_hash: not the old capability_hash, whose tokens were printed in agents' briefs.
+    ['dispatch_contexts', ['creator_answer_delivery_id', 'worker_credential_hash']]
   ] as const) {
     const existing = new Set(
       db
@@ -58,6 +59,8 @@ export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_active_incarnation
       ON dispatch_contexts(process_incarnation, status)
       WHERE process_incarnation IS NOT NULL AND status IN ('pending', 'dispatched');
+    CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_worker_credential
+      ON dispatch_contexts(worker_credential_hash) WHERE worker_credential_hash IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_question_threads_run ON question_threads(run_id);
     CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_origin
       ON worker_terminal_resources(origin_dispatch_id);

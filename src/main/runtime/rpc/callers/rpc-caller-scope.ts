@@ -1,6 +1,7 @@
 /** Transport stamps proven scope; unstamped calls are local desktop/owner CLI. Non-owner methods require an explicitly granted permission. */
 import { MOBILE_RPC_METHOD_ALLOWLIST } from '../server/runtime-rpc-mobile-method-allowlist'
 import { teammateMethodClass } from '../../../bots/team-share/teammate-rules'
+import { DISPATCH_WORKER_METHODS } from './dispatch-worker-methods'
 import { PHONE_CHAT_METHODS } from './phone-chat-methods'
 import type { RpcMethodPermission, RuntimeDeviceGrant } from './rpc-method-permission'
 import type { RpcMethodShare } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
@@ -18,6 +19,8 @@ export type RpcCallerScope =
     }
   /** A teammate the owner shared one bot with, by the share row their device key signed in as. */
   | BotShareCallerScope
+  /** A dispatched worker's own credential: it reports on that Dispatch and reaches nothing else. */
+  | { kind: 'dispatch-worker' }
 
 export type BotShareCallerScope = {
   kind: 'bot-share'
@@ -77,6 +80,11 @@ export function denyRpcMethodForCaller(
       : share !== undefined && share !== 'not-shared'
     const allowed = shared && (!scope.chatOnly || PHONE_CHAT_METHODS.has(methodName))
     return allowed ? null : `Method '${methodName}' is not available to a shared agent's teammates`
+  }
+  if (scope.kind === 'dispatch-worker') {
+    return DISPATCH_WORKER_METHODS.has(methodName)
+      ? null
+      : `Method '${methodName}' is not available to a worker's dispatch credential`
   }
   if (scope.kind === 'owner' || permission === undefined) {
     return null

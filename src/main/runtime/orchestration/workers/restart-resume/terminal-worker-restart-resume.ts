@@ -209,7 +209,7 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     // A repeat Resume while this one runs shares its answer.
     worker.answer =
       handle && live !== undefined && own
-        ? this.bind(dispatchId, worker, handle, { rebind: !bound }).catch(() => {
+        ? this.bind(dispatchId, worker, { handle }, { rebind: !bound }).catch(() => {
             this.giveUp(dispatchId)
             return false
           })
@@ -282,7 +282,7 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
           continue
         }
         inPlace.timer.cancel()
-        void this.bind(dispatchId, worker, handle).catch(() => this.giveUp(dispatchId))
+        void this.bind(dispatchId, worker, { handle }).catch(() => this.giveUp(dispatchId))
       }
     }
   }

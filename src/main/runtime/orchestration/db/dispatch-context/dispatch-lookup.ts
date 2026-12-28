@@ -31,7 +31,9 @@ const assigneeLookups = (status: string) => ({
 })
 const ASSIGNEE_SQL = {
   active: assigneeLookups("AND status IN ('pending', 'dispatched')"),
-  latest: assigneeLookups('')
+  latest: assigneeLookups(''),
+  // Read as a handle with no pane: a query of its own is one SQLite call more than the main-blocking gate allows.
+  credential: { ...assigneeLookups(''), byHandle: assigneeSql('worker_credential_hash = ?', '') }
 }
 
 /** A settled Dispatch with only what names its parent, so long Task texts stay unread. */
@@ -148,7 +150,7 @@ export class DispatchLookupStore extends OrchestrationStore {
 
   /** A pane's newest active Dispatch, for a pane whose terminal has no handle issued yet. */
   getActiveDispatchForPane(paneKey: string): DispatchContextRow | undefined {
-    return findDispatchForAssignee(this.orchestration, 'active', null, paneKey)
+    return this.findActiveDispatchForAssignee(null, paneKey)
   }
 
   /** Cache emptiness to skip per-terminal queries; inserts set true and resets invalidate it. */
@@ -206,7 +208,7 @@ export class DispatchLookupStore extends OrchestrationStore {
   }
 
   findActiveDispatchForAssignee(
-    assigneeHandle: string,
+    assigneeHandle: string | null,
     assigneePaneKey?: string
   ): DispatchContextRow | undefined {
     return findDispatchForAssignee(this.orchestration, 'active', assigneeHandle, assigneePaneKey)
@@ -215,6 +217,11 @@ export class DispatchLookupStore extends OrchestrationStore {
   /** The newest Dispatch, settled or not; with a pane, also after the handle was reminted. */
   getLatestDispatchForTerminal(handle: string, paneKey?: string): DispatchContextRow | undefined {
     return findDispatchForAssignee(this.orchestration, 'latest', handle, paneKey)
+  }
+
+  /** The newest Dispatch, settled or not, whose worker holds the credential with this hash. */
+  getLatestDispatchForCredential(hash: string): DispatchContextRow | undefined {
+    return findDispatchForAssignee(this.orchestration, 'credential', hash, undefined)
   }
 
   /** Helpers this Dispatch started that have not settled; their reports wake their creator. */
