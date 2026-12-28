@@ -25,7 +25,6 @@ const BINDING_FIELDS: Readonly<Record<string, string>> = {
   function_definition: 'name',
   class_definition: 'name',
   assignment: 'left',
-  augmented_assignment: 'left',
   named_expression: 'name',
   for_statement: 'left',
   for_in_clause: 'left'
@@ -70,7 +69,7 @@ function* matchingNames(sourceText: string, name: string, { rootNode }: Tree): G
   }
 }
 
-/** A deletion or a possible global write makes a direct package alias ambiguous too. */
+/** A deletion, an update such as `+=` or a possible global write makes a direct package alias ambiguous too. */
 export function hasPythonExportConflict(
   sourceText: string,
   name: string,
@@ -87,7 +86,11 @@ export function hasPythonExportConflict(
     ) {
       target = target.parent
     }
-    const binder = target.parent?.type === 'delete_statement' ? target : findBinder(node)
+    const isRewritten =
+      target.parent?.type === 'delete_statement' ||
+      (target.parent?.type === 'augmented_assignment' &&
+        target.parent.childForFieldName('left')?.id === target.id)
+    const binder = isRewritten ? target : findBinder(node)
     if (binder && findScope(binder)?.type === 'module') {
       return true
     }
