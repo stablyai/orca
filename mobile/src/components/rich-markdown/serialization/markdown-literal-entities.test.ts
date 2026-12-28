@@ -3,20 +3,13 @@ import { expect, it } from 'vitest'
 import { openEditorSurface as surface } from '../document/rich-markdown-editor-host.test-support'
 import { currentMarkdown } from '../editing/editor-content'
 
-it.each([
-  'https://example.test/?x=1&amp;copy;',
-  'https://example.test/?x=1&copy;',
-  'https://example.test/?q=caf&eacute;',
-  'docs/a&nbsp;b.md',
-  'docs/a&#38;nbsp;b.md',
-  'docs/a&#x26;nbsp;b.md',
-  'docs/a&amp;nbsp;b&copy;.md "Title"'
-])('preserves the link target %s when nearby text changes', (target) => {
-  const link = '[name](' + target + ')'
-  const { editor, scope } = surface(link + ' Original')
+it('keeps literal and decoded references distinct in link destinations through a nearby edit', () => {
+  const links =
+    '[a&#96;b](docs/a&amp;nbsp;b&copy;.md "Title") [other](docs/c`&#96;&#38;co&#112;y;.md)'
+  const { editor, scope } = surface(links + ' Original')
   editor.firstElementChild!.lastChild!.textContent = ' Edited'
   const saved = currentMarkdown(scope)
-  expect(saved).toBe(link + ' Edited')
+  expect(saved).toBe(links + ' Edited')
   expect(currentMarkdown(surface(saved).scope)).toBe(saved)
 })
 

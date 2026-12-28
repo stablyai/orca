@@ -20,14 +20,14 @@ import {
   type SearchCursor
 } from './markdown-inline-scanners'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-emphasis-emit'
-import { ESCAPED_NAMED_REFERENCE, spelledAngleHtml } from './markdown-spelled-angles'
+import { spelledAngleHtml } from './markdown-spelled-angles'
 import { getDelimStream, type InlineDelimiterStream } from './markdown-inline-delimiters'
 import { rawHtmlEnd, type RawHtmlCursor } from './markdown-raw-html'
 
 /** Holds a workspace image's markdown path; the page resolves it, so the host loads `src` instead. */
 export const WORKSPACE_IMAGE_PATH_ATTRIBUTE = 'data-workspace-path'
 
-// The reader gives &copy; and &amp;copy; the same href. Keep the latter spelling for save.
+// The reader gives &copy; and &amp;copy; the same href. Keep their spellings distinct on save.
 export const RAW_LINK_TARGET_ATTRIBUTE = 'data-raw-link-target'
 
 /** Holds the URL a bare-URL link was rendered from. */
@@ -209,15 +209,14 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       }
       emitBracket(start, link, () => {
         const [href, title] = linkTarget(text.slice(link[0] + 2, link[1]))
+        const address = escapeAttr(href)
         const original =
-          href.includes('(') && !href.includes(')')
-            ? ` ${OPEN_PATH_ATTRIBUTE}="${escapeAttr(href)}"`
-            : ''
+          href.includes('(') && !href.includes(')') ? ` ${OPEN_PATH_ATTRIBUTE}="${address}"` : ''
         const raw =
-          ESCAPED_NAMED_REFERENCE.test(href) && !/[\r\n]/.test(href)
+          /&amp;[a-z][a-z0-9]*;/i.test(address) && !/[\r\n]/.test(href)
             ? ` ${RAW_LINK_TARGET_ATTRIBUTE}="${escapeLiteralHtml(href)}"`
             : ''
-        return `<a href="${escapeAttr(href)}"${title}${original}${raw}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
+        return `<a href="${address}"${title}${original}${raw}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
       })
     } else if (code0 === 104 /* h: https?:// */) {
       flushPlainUpTo(start)
