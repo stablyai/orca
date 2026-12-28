@@ -131,8 +131,11 @@ export async function resolveBranchSwitchTarget(
 
 export function branchOccupiedFailure(text: string): Error | null {
   // Why: git quotes the path raw, so an apostrophe or line break inside it must not end the match.
+  // With tracing on, git prints the sentence twice, so the match stops before a second one.
   const occupied =
-    /(?:already checked out at|already used by worktree at) (['"])([\s\S]+)\1\s*$/m.exec(text)
+    /already (?:checked out|used by worktree) at (['"])((?:(?!already (?:checked out|used by worktree) at )[\s\S])+)\1\s*$/m.exec(
+      text
+    )
   return (
     occupied &&
     new Error(
