@@ -33,7 +33,7 @@ export type RpcSendInput<Schema> =
         : Schema extends z.ZodNullable<infer Inner>
           ? RpcSendInput<Inner> | null
           : Schema extends z.ZodArray<infer Element>
-            ? RpcSendInput<Element>[]
+            ? readonly RpcSendInput<Element>[]
             : // Match shape to include strict/extend/superRefine object variants.
               Schema extends { shape: infer Fields }
               ? keyof Fields extends never
@@ -48,11 +48,16 @@ export type RpcSendInput<Schema> =
                   : never
 
 /** The host reads missing params as `{}`, which their schema's type cannot say. */
-type ParamsMayBeMissing = 'automation.list' | 'project.list' | 'repo.list' | 'status.get'
+type ParamsMayBeMissing =
+  | 'automation.list'
+  | 'bots.agentChoices'
+  | 'project.list'
+  | 'repo.list'
+  | 'status.get'
 
-/** The params a client may send for `Method`; `void` for the methods that take none. */
+/** The params a client may send for `Method`; for the methods that take none, nothing, which the host never reads. */
 export type RpcSendParams<Method extends RpcMethodName> =
   | ((typeof RPC_PARAMS_BY_METHOD)[Method] extends z.ZodType
       ? RpcSendInput<(typeof RPC_PARAMS_BY_METHOD)[Method]>
-      : void)
+      : void | null)
   | (Method extends ParamsMayBeMissing ? undefined : never)

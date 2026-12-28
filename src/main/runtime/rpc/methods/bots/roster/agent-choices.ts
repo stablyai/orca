@@ -30,6 +30,7 @@ import {
 import { structuredAgentChatPrograms } from '../../../../agent-session/launch/structured-agent-availability'
 import { defineMethod } from '../../../core'
 import { hostDetectionOptions } from '../../preflight/preflight'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // The first health snapshot probes every agent; past this the answer goes out without it.
 const AVAILABILITY_WAIT_MS = 10_000
@@ -59,6 +60,10 @@ function availabilitySnapshot(
     }
   })
 }
+
+type OwnerChoices = Extract<RpcResultByMethod['bots.agentChoices'], { agents: string[] }>
+type HostChoices = Pick<OwnerChoices, 'agents' | 'newChatAgents' | 'unavailable'>
+type OfferChoices = OwnerChoices & Required<Pick<OwnerChoices, 'offer'>>
 
 export type HostBotAgentChoices = {
   agents: BotAgent[]
@@ -161,7 +166,7 @@ export const BOT_AGENT_CHOICES_METHOD = defineMethod({
     }
     const { runtime } = context
     if (proposedName === undefined) {
-      return hostBotAgentChoices(runtime)
+      return hostBotAgentChoices(runtime) satisfies Promise<Required<HostChoices>>
     }
     const wanted = proposedName.toLowerCase()
     const offer = {
@@ -170,8 +175,8 @@ export const BOT_AGENT_CHOICES_METHOD = defineMethod({
       accountReady: getActivePolicyRefreshState() !== undefined
     }
     if (!offer.botsEnabled || offer.nameTaken || !offer.accountReady) {
-      return { agents: [], offer }
+      return { agents: [], offer } satisfies OfferChoices
     }
-    return { ...(await hostBotAgentChoices(runtime)), offer }
+    return { ...(await hostBotAgentChoices(runtime)), offer } satisfies OfferChoices
   }
 })
