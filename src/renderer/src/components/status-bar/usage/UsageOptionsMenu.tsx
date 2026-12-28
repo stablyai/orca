@@ -122,7 +122,7 @@ function UsageOptionsMenuContent({ providers }: { providers: string[] }): React.
       align="start"
       sideOffset={8}
       collisionPadding={COLLISION_PADDING}
-      className="w-64 overflow-y-auto overscroll-contain scrollbar-sleek"
+      className="w-64 overscroll-contain"
     >
       <ViewToggle />
       <DisplayToggle />
