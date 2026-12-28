@@ -21,7 +21,12 @@ import {
   type FileExplorerRow,
   type ToggleDirectory
 } from './file-tree'
-import { contentSearchRows, listedPathMatches, searchResultRows } from './file-search-rows'
+import {
+  contentSearchRows,
+  continuesFileSearch,
+  listedPathMatches,
+  searchResultRows
+} from './file-search-rows'
 import { useFileExplorerCompactFolders } from './file-explorer-compact-folders-preference'
 import { useUploadRows } from './mobile-file-explorer-upload-queue'
 import { withUploadRows } from './mobile-file-explorer-upload-rows'
@@ -85,7 +90,8 @@ export function useMobileFileExplorerRows({
   }
   const typed = normalizeFileSearchQuery(filter)
   // While the next answer is out, the last one stays only if the new text narrows it.
-  const answer = held?.scope === scope && filtering && typed.startsWith(held.query) ? held : null
+  const answer =
+    held?.scope === scope && filtering && continuesFileSearch(typed, held.query) ? held : null
   const searchPending = filtering && answer?.query !== typed
   const searchPaths = useMemo(() => {
     if (!filtering) {

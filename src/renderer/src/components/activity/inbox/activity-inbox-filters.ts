@@ -13,6 +13,7 @@ import {
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { needsActivityInboxAttention } from './activity-inbox-entry-state'
+import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 
 export type { ActivityInboxStatusFilter }
 
@@ -108,9 +109,9 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
         thread.tab.title,
         thread.responsePreview,
         thread.currentAgentEntry?.prompt,
-        thread.currentAgentEntry?.lastAssistantMessage,
+        agentShownMessage(thread.currentAgentEntry?.lastAssistantMessage),
         thread.latestEvent?.entry.prompt,
-        thread.latestEvent?.entry.lastAssistantMessage,
+        agentShownMessage(thread.latestEvent?.entry.lastAssistantMessage),
         thread.repo?.displayName,
         thread.worktree.displayName,
         thread.worktree.branch

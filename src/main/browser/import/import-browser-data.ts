@@ -11,10 +11,8 @@ import {
   isTeamBrowserPasswordImportBlocked
 } from '../browser-team-policy'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
-import {
-  detectInstalledBrowserByFamily,
-  selectBrowserProfile
-} from '../cookies/sources/browser-cookie-detection'
+import { selectBrowserProfile } from '../cookies/sources/browser-cookie-detection'
+import { detectInstalledBrowserByFamily } from '../cookies/sources/installed-browser-detection'
 import { isSafeBrowserProfileDirectory } from '../cookies/sources/browser-cookie-source-profiles'
 import {
   blockedCookiesCategoryResult,

@@ -105,6 +105,10 @@ export type OrchestrationReads = {
       reasons: Map<string, string>
     }
   }
+  botItemCommentMail: {
+    args: { messageId: string }
+    value: { to_handle: string; read: number } | null
+  }
   inboxReply: {
     args: InboxReplyArgs
     value: InboxReplyPage
