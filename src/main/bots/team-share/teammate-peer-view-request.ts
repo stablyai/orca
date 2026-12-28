@@ -14,6 +14,7 @@ import {
   peerViewDeviceOfSocket
 } from './teammate-view-caller'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { SessionTabListsPart } from '../../runtime/session-tabs/publication/session-tab-lists-part'
 import { botSharedWithAccount } from './bot-share-access'
 
 export type PeerViewRoute =
@@ -108,11 +109,13 @@ export function peerViewEnded(
 
 /** A view of another teammate's workspace keeps no picks past its socket, as the owner's doesn't. */
 export function forgetPeerViewPicks(
-  runtime: Pick<OrcaRuntimeService, 'bots' | 'forgetClientNavigationState'>,
+  runtime: Pick<OrcaRuntimeService, 'bots'> & {
+    parts: { tabs: Pick<SessionTabListsPart, 'forgetClientNavigationState'> }
+  },
   device: Parameters<typeof peerViewDeviceOfSocket>[0]
 ): void {
   const view = peerViewDeviceOfSocket(device, runtime.bots.list())
   if (view) {
-    runtime.forgetClientNavigationState(view)
+    runtime.parts.tabs.forgetClientNavigationState(view)
   }
 }

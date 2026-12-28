@@ -7,7 +7,7 @@ Orca's code editor is Monaco — the same editor VS Code uses — with a few Orc
 
 ## Autosave
 
-Auto save is **off by default** (`editor.autoSave: false`). Save manually with `Cmd-S` (macOS) or `Ctrl-S` (Windows / Linux), or turn on **Settings → General → Auto save** to save edits automatically after a short pause (default `1000` ms, configurable via `editor.autoSaveDelayMs` in `~/.orca/settings.json`).
+Auto save is **off by default** (`editor.autoSave: false`). Save manually with `Cmd-S` (macOS) or `Ctrl-S` (Windows / Linux), or turn on **Settings → General → Editor → Auto save** to save edits automatically after a short pause (default `1000` ms, configurable via `editor.autoSaveDelayMs` in `~/.orca/settings.json`).
 
 Before each save, Orca checks that the file has not changed on disk since the tab last read or wrote it. If it has, autosave pauses and the changed-on-disk banner lets you compare, reload, keep your edits, or explicitly overwrite the disk version. Your edits stay in the tab until you choose.
 
@@ -21,7 +21,7 @@ New files, and files that have no line breaks yet, use the line ending of the sy
 
 ## Format on save
 
-Turn on **Settings → General → Editor → Format on Save**, then configure a formatter command and include patterns for each project and choose **Save formatter**. The formatter reads the file text from standard input and writes the formatted text to standard output; do not use a write-to-file flag. You can use `${file}` or `${relativeFile}` in its arguments. Formatting runs on manual saves and autosave for matching files.
+Turn on **Settings → General → Editor → Format on save**, then configure a formatter command and include patterns for each project and choose **Save formatter**. The formatter reads the file text from standard input and writes the formatted text to standard output; do not use a write-to-file flag. You can use `${file}` or `${relativeFile}` in its arguments. Formatting runs on manual saves and autosave for matching files.
 
 If the formatter fails, Orca shows a notice and saves the original text. Formatters do not run on SSH-hosted files yet; a configured SSH formatter shows a notice and saves the original text. Only configure commands you trust.
 
@@ -53,7 +53,7 @@ Toggle **Changes view mode** in any editor tab to flip the file into an in-tab H
 
 ## Word wrap
 
-File editors wrap long lines by default. Toggle **Word Wrap** from the editor tab's **⋯** menu, press `Alt+Z` (same as VS Code; remappable under [Settings → Keyboard shortcuts](/docs/settings)), or set the default under [Settings → General → Editor Word Wrap](/docs/settings). This setting is separate from **Diff Word Wrap**, which only affects diff editors.
+File editors wrap long lines by default. Toggle **Word Wrap** from the editor tab's **⋯** menu, press `Alt+Z` (same as VS Code; remappable under [Settings → Keyboard shortcuts](/docs/settings)), or set the default under [Settings → General → Editor → Wrap lines in the editor](/docs/settings). This setting is separate from **Wrap lines in diffs**, which only affects diff editors.
 
 ## Minimap
 

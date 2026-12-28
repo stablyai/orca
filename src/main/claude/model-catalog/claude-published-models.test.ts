@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { setMainHttpClient } from '../../network/http-client'
 import { refreshModelRequirementsOnDemand } from '../../agent-cli-update/agent-cli-model-requirements'
+import bundled from '../../agent-cli-update/agent-cli-model-requirements.json'
 import { withPublishedClaudeModels } from './claude-published-models'
 
 afterEach(() => setMainHttpClient(null))
@@ -26,9 +27,15 @@ it('adds a valid model beside malformed ones', async () => {
     runsFrom: null,
     family: 'opus'
   }
-  const models = [{ ...good, id: 'claude opus; rm' }, null, { ...good, family: 'sonnet' }, good]
+  const models = [
+    { ...good, id: 'claude opus; rm' },
+    null,
+    { ...good, family: 'sonnet' },
+    { ...good, id: 'claude-opus-10' },
+    good
+  ]
   setMainHttpClient({
-    fetch: async () => new Response(JSON.stringify({ models })),
+    fetch: async () => new Response(JSON.stringify({ ...bundled, models })),
     proxySession: () => null
   })
   await refreshModelRequirementsOnDemand()
