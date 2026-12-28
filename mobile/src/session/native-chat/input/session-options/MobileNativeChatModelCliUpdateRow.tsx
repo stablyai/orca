@@ -83,7 +83,16 @@ export function MobileNativeChatModelCliUpdateRow({
             { product, version, latest: match.channelLatestVersion ?? '' }
           )
   const action = modelCliUpdateAction(match, cliUpdate)
-  let row = <ListRow title={title} wrapTitle subtitle={requires} />
+  const { manual } = cliUpdate
+  const reason = match.kind === 'update' && manual && 'message' in manual ? manual.message : null
+  let row = (
+    <ListRow
+      title={title}
+      wrapTitle
+      subtitle={reason ? `${requires}\n${reason}` : requires}
+      subtitleLines={7}
+    />
+  )
   if (action?.kind === 'copy') {
     const { command } = action
     const done = copied === command

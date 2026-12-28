@@ -3,7 +3,6 @@ import {
   AGENT_CLI_UPDATE_MOBILE_RUNTIME_CAPABILITY,
   isAgentCliUpdateAgent
 } from '../../../../../../src/shared/agent-launch/installation/agent-cli-update'
-import { agentCliUpdateBusy } from '../../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import { parseExecutionHostId } from '../../../../../../src/shared/execution-host/execution-host'
 import {
   modelCliUpdateFacts,
@@ -79,21 +78,21 @@ export function useMobileModelCliUpdate(args: {
     [cli, host.updates, host.channelLags, run]
   )
   // A landed update leaves the store before its models are listed, so the running row stays until they are.
+  // A failed run is kept too: one whose answer was lost with the connection can still turn out to have landed.
   const [held, setHeld] = useState<ModelCliUpdateFacts | null>(null)
-  const busy = agentCliUpdateBusy({ run })
-  if (held && (held.agent !== cli || run?.phase === 'failed')) {
+  if (held && held.agent !== cli) {
     setHeld(null)
-  } else if (!held && busy && current) {
-    setHeld(current)
+  } else if (!held && run && current) {
+    setHeld({ ...current, phase: 'running' })
   }
-  const landed = held !== null && !busy
+  const landed = held !== null && run === null
   useEffect(() => {
     if (landed) {
       relist?.(() => setHeld((latest) => (latest === held ? null : latest)))
     }
   }, [landed, held, relist])
 
-  const facts = held ?? current
+  const facts = run?.phase === 'failed' ? current : (held ?? current)
   if (!facts || hostKey === null || !cli) {
     return null
   }
