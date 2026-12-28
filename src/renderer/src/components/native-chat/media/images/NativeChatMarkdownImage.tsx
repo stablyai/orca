@@ -310,7 +310,11 @@ function NativeChatMarkdownImagePreview({
         }
       }}
       triggerLabel={`${t('components.native-chat.composer.viewAttachment', 'View image')}: ${title}`}
-      className={`${NATIVE_CHAT_IMAGE_SIZE_CLASS} rounded-md outline outline-1 outline-border/70`}
+      className={cn(
+        NATIVE_CHAT_IMAGE_SIZE_CLASS,
+        'rounded-md outline outline-1 outline-border/70',
+        reservation && loadedDisplaySrc !== null && 'media-stage-crossfade'
+      )}
       onError={() => {
         setFailedSrc(imageSrc)
         setFootprint(undefined)
