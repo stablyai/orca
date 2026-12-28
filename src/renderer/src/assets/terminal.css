@@ -417,6 +417,10 @@
   cursor: auto;
 }
 
+.pane-title-bar[data-pane-draggable] .pane-title-text {
+  cursor: inherit;
+}
+
 .pane-title-bar[data-pane-header] .pane-title-main {
   align-items: center;
   gap: 5px;
