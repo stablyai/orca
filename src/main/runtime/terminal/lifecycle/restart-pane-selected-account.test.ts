@@ -312,7 +312,7 @@ async function runningCodexPane(
   }
   installPtyRuntimeController({ ...spawnDeps, runtime, shutdownProviderAndDetectExit })
   const controller = runtime.parts.ptyHost.ptyController!
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: options?.incarnationId
       ? controller.kill
