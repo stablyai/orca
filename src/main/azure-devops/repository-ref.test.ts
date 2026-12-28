@@ -1,7 +1,11 @@
 import { expect, it, vi } from 'vitest'
 import type * as AzureDevOpsApiRequest from './azure-devops-api-request'
 import { readPushRepositoryIds } from './repository-lookup'
-import { getAzureDevOpsRepoRef, resolveAzureDevOpsRepoRef } from './repository-ref'
+import {
+  getAzureDevOpsRepoRef,
+  parseAzureDevOpsRepoRef,
+  resolveAzureDevOpsRepoRef
+} from './repository-ref'
 
 vi.mock('../git/remotes/remote-url-probe', () => ({
   readRemoteUrl: async () => 'git@ADO-Work:v3/acme/platform/web-app.git'
@@ -67,6 +71,19 @@ it('resolves case-sensitive SSH aliases only for eligible Azure DevOps remotes',
   expect(
     await resolveAzureDevOpsRepoRef('file://ssh.dev.azure.com/v3/acme/platform/web-app', context)
   ).toBeNull()
+  vi.stubEnv('ORCA_AZURE_DEVOPS_API_BASE_URL', 'https://ado.internal/v3')
+  try {
+    expect(parseAzureDevOpsRepoRef('ssh://git@ado.internal/v3/Project/_git/Repo')).toEqual({
+      host: 'ado.internal',
+      organization: null,
+      project: 'Project',
+      repository: 'Repo',
+      apiBaseUrl: 'https://ado.internal/v3/Project',
+      webBaseUrl: 'https://ado.internal/v3/Project/_git/Repo'
+    })
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })
 
 it('resolves a fork push remote through its SSH alias', async () => {

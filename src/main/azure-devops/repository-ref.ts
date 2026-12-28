@@ -207,6 +207,27 @@ function cloudSshRemote(rawHost: string, rawPath: string): AzureDevOpsRemote | n
   return { ref: null, cloudSshPath, sshHost: rawHost }
 }
 
+function parseServerSshRef(host: string, pathname: string): AzureDevOpsRepoRef | null {
+  const parsed = parseGitHttpPath(splitPath(pathname))
+  // The SSH host and port serve neither the API nor web pages; only the configured collection does.
+  const configured = process.env.ORCA_AZURE_DEVOPS_API_BASE_URL?.trim()
+  if (!parsed || !configured || !host || !parsed.prefix.length) {
+    return null
+  }
+  let base: URL
+  try {
+    base = new URL(normalizeAzureDevOpsApiBaseUrl(configured))
+  } catch {
+    return null
+  }
+  if (base.protocol !== 'https:' && base.protocol !== 'http:') {
+    return null
+  }
+  const { prefix, project, repository } = parsed
+  const ref = makeServerRef(host, base.origin, prefix, project, repository)
+  return base.href === joinUrl(base.origin, prefix) || base.href === ref.apiBaseUrl ? ref : null
+}
+
 function parseAzureDevOpsRemote(remoteUrl: string): AzureDevOpsRemote | null {
   const trimmed = remoteUrl.trim()
   if (isLocalFilesystemRemote(trimmed)) {
@@ -224,43 +245,29 @@ function parseAzureDevOpsRemote(remoteUrl: string): AzureDevOpsRemote | null {
     if (!ssh && protocol !== 'http:' && protocol !== 'https:') {
       return null
     }
-    if (ssh) {
-      const cloud = cloudSshRemote(url.hostname, url.pathname)
-      if (cloud) {
-        return cloud
-      }
-    }
     const host = url.hostname.toLowerCase()
-    if (!ssh) {
-      if (host === 'dev.azure.com') {
-        const ref = parseDevAzureUrl(url)
-        return ref && { ref, sshHost: null }
+    if (ssh) {
+      if (isCloudSshHost(host)) {
+        return cloudSshRemote(url.hostname, url.pathname)
       }
-      if (host.endsWith('.visualstudio.com')) {
-        const ref = parseVisualStudioUrl(url)
-        return ref && { ref, sshHost: null }
-      }
+      // Check configured self-hosted collections first so a collection named `v3` is not treated as a cloud alias.
+      const serverRef = parseServerSshRef(host, url.pathname)
+      return serverRef
+        ? { ref: serverRef, sshHost: null }
+        : cloudSshRemote(url.hostname, url.pathname)
+    }
+    if (host === 'dev.azure.com') {
+      const ref = parseDevAzureUrl(url)
+      return ref && { ref, sshHost: null }
+    }
+    if (host.endsWith('.visualstudio.com')) {
+      const ref = parseVisualStudioUrl(url)
+      return ref && { ref, sshHost: null }
     }
 
     const parsed = parseGitHttpPath(splitPath(url.pathname))
     if (!parsed) {
       return null
-    }
-    if (ssh) {
-      // The SSH host and port serve neither the API nor web pages; only the configured collection does.
-      const configured = process.env.ORCA_AZURE_DEVOPS_API_BASE_URL?.trim()
-      if (!configured || !host || !parsed.prefix.length) {
-        return null
-      }
-      const base = new URL(normalizeAzureDevOpsApiBaseUrl(configured))
-      if (base.protocol !== 'https:' && base.protocol !== 'http:') {
-        return null
-      }
-      const { prefix, project, repository } = parsed
-      const ref = makeServerRef(host, base.origin, prefix, project, repository)
-      return base.href === joinUrl(base.origin, prefix) || base.href === ref.apiBaseUrl
-        ? { ref, sshHost: null }
-        : null
     }
     // Self-hosted Azure remotes are identified by the _git path, not the hostname.
     return {
