@@ -6,6 +6,7 @@ import type { OpenFile } from '../types/open-file'
 import type { ConflictReviewState } from '../../../../../../shared/editor/views/editor-tab-view-types'
 import { toOpenConflictMetadata } from './git-status-reconciliation'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
+import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { resolveEditorFileIdForOwner } from '../file-ids/editor-file-ids'
 import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
@@ -126,7 +127,9 @@ export function createOpenConflictReview(
         intent.finish(null)
         return
       }
-      // Conflict files need backing editor tabs for save/close; restore review focus after opening them.
+      // Conflict files need backing editor tabs for save/close. The review stays selected: main draws a
+      // new tab later, so selecting it would leave the review after the activation below.
+      noteUserFilePick(conflictFileId)
       intent.finish(() =>
         openWorkspaceEditorItem(
           get(),
@@ -135,7 +138,8 @@ export function createOpenConflictReview(
           entry.path,
           'editor',
           undefined,
-          reviewTab?.groupId
+          reviewTab?.groupId,
+          reviewTab ? 'none' : 'focus'
         )
       )
       if (reviewTab) {
