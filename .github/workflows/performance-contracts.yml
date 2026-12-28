@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check release fetch guidance and measure subsequent four-object Git pushes
+run-name: Verify translation extraction and Git transfer sizes
 on:
   workflow_dispatch:
 
@@ -9,7 +9,502 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Fetch a release tag from a disposable repository with 1,024 topic branches
+    name: Compare the changed translation check on Linux
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      GOMAXPROCS: '2'
+      RAYON_NUM_THREADS: '2'
+      UV_THREADPOOL_SIZE: '2'
+      ROLLDOWN_WORKER_THREADS: '2'
+      CARGO_BUILD_JOBS: '2'
+      ORCA_MOBILE_TYPECHECK_COMPILER: bun
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+          ref: 21312db18a3e9b0affd5b592594c191e0796fe2c
+          fetch-depth: 2
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          native-runtime: none
+          node-version: '24'
+
+      - name: Check both plans, key extraction, missing keys and fallback routing
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 21312db18a3e9b0affd5b592594c191e0796fe2c
+          test "$(git rev-parse HEAD^)" = 3d5e355fd71f30225ee2a3b75c5ab44199e074b6
+          export RUNDIR="$RUNNER_TEMP/extract-check"
+          export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
+          if [[ "$RUNNER_OS" == Windows ]]; then export RUNDIR="$(cygpath -ma "$RUNDIR")" CANDIDATES="$(cygpath -ma "$CANDIDATES")" TMPDIR="$(cygpath -ma "$TMPDIR")"; fi
+          mkdir -p "$RUNDIR"
+
+          cat > "$CANDIDATES/route.mjs" <<'PROBE'
+          import {resolve} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {strictEqual, deepStrictEqual} from 'node:assert'
+          import {readFileSync,writeFileSync} from 'node:fs'
+          const load=name=>import(pathToFileURL(resolve('config/scripts/preflight/changed-checks/'+name+'.mjs')).href)
+          const {planChangedChecks}=await load('check-changed-selection')
+          const {buildTasks}=await load('check-changed')
+          const args=['config/scripts/localization/source-extraction/verify-localization-extraction.mjs','--changed-only']
+          const scenarios=[
+           ['src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx',1],
+           ['src/renderer/src/i18n/locales/en.json',1],
+           ['config/i18next.config.ts',1],
+           ['src/main/runtime/translations.ts',1],
+           ['src/main/runtime/translations.test.ts',0],
+           ['docs/guide.md',0],
+           ['package.json',1],
+           ['src/main/runtime/example.ts',0]
+          ]
+          const decisions=[]
+          for (const [file,expect] of scenarios) {
+           const files=[file]
+           const plan=planChangedChecks(files,{scriptsDir:resolve('config/scripts'),readVersions:name=>name.endsWith('en.json')?['{}','{}']:name.endsWith('/example.ts')?['const n = 1','const n = 0']:["t('sample.welcome', 'Hello')",'']})
+           const chosen=plan.checks.filter(c=>c.name==='localization extraction')
+           strictEqual(chosen.length,expect,file)
+           decisions.push([file,plan.checks.map(c=>[c.name,c.args,c.oxlint]),plan.typecheckProjects,plan.unitTests])
+           if(!expect)continue
+           const steps=buildTasks(process.cwd(),{...plan,staticAnalysis:false,typecheckProjects:[],unitTests:{related:[],colocated:[]},checks:chosen},{files,mergeBase:'HEAD',maxWorkers:2,bun:()=>'/pinned-bun',transitive:false,treeEnv:{}}).find(task=>task.name===chosen[0].name).steps
+           strictEqual(steps.length,1)
+           deepStrictEqual(steps[0].args,args)
+           strictEqual(steps[0].program,process.env.VARIANT==='old'?process.execPath:'/pinned-bun')
+          }
+          const result=JSON.stringify(decisions)
+          const old=resolve(process.env.RUNDIR,'baseline.json')
+          if(process.env.VARIANT==='old')writeFileSync(old,result)
+          else strictEqual(result,readFileSync(old,'utf8'))
+          console.log('PASS selection, arguments, program, typecheck and tests across',scenarios.length,'changes',process.env.VARIANT)
+          PROBE
+          cat > "$CANDIDATES/fallback.mjs" <<'PROBE'
+          import{resolve,join}from 'node:path'
+          import{pathToFileURL}from 'node:url'
+          import{strictEqual,ok,notStrictEqual,deepStrictEqual}from 'node:assert'
+          import{readFileSync,writeFileSync,mkdtempSync,mkdirSync,rmSync,unlinkSync}from 'node:fs'
+          import{spawnSync}from 'node:child_process'
+          import{tmpdir}from 'node:os'
+          const dir=resolve('config/scripts/preflight/changed-checks')
+          const load=name=>import(pathToFileURL(resolve(dir,name+'.mjs')).href)
+          const {planChangedChecks}=await load('check-changed-selection')
+          const {buildTasks}=await load('check-changed')
+          const {computePassHash}=await load('check-changed-pass-cache')
+          const {resolvePinnedBunExecutable,readPinnedBunVersion}=await load('../../tool-invocation/pinned-bun-executable')
+          const root=process.cwd()
+          const text=readFileSync(join(dir,'check-changed.mjs'),'utf8')
+          const start=text.indexOf('  let resolvedBun'),stop=text.indexOf('  const ratchetCount',start)
+          ok(start>0&&stop>start)
+          const launcher=new Function('root','resolvePinnedBunExecutable','runProcessSync',text.slice(start,stop)+'\nreturn bun')
+          const files=['package.json']
+          const {checks}=planChangedChecks(files,{scriptsDir:resolve('config/scripts')})
+          const plan={staticAnalysis:false,typecheckProjects:[],unitTests:{related:[],colocated:[]},checks}
+          const target='localization extraction'
+          function routes(bun){
+           return new Map(buildTasks(root,plan,{files,mergeBase:'HEAD',maxWorkers:2,bun,transitive:false,treeEnv:{}}).map(c=>[c.name,c.steps[0].program]))
+          }
+          const pin=resolvePinnedBunExecutable(root)
+          ok(pin&&pin!=='bun'&&pin!==process.execPath)
+          const expected=routes(()=>pin)
+          const fallback=routes(()=>'bun')
+          fallback.set(target,process.execPath)
+          fallback.set('compiled :has() restyle scope',process.execPath)
+          const variants=['match','wrong','absent','timeout','exit','throws']
+          for(const variant of variants){
+           let resolutions=0
+           const choose=launcher(root, (...args)=>{resolutions++;return variant==='absent'?null:resolvePinnedBunExecutable(...args)},variant==='match'?undefined:()=>{
+             if(variant==='throws')throw Error('missing executable')
+             return {code:variant==='exit'?1:0,timedOut:variant==='timeout',stdout:variant==='wrong'?'0.0.1':readPinnedBunVersion(root)}
+           })
+           const out=routes(choose)
+           deepStrictEqual(out,variant==='match'?expected:fallback,variant)
+           strictEqual(out.get(target),variant==='match'?pin:process.execPath)
+           strictEqual(resolutions,1)
+          }
+          const fake=mkdtempSync(join(tmpdir(),'fallback-'))
+          try{
+           mkdirSync(join(fake,'config'))
+           const pinfile=join(fake,'config','.bun-version')
+           const hash=()=>computePassHash(fake,'HEAD',[])
+           const empty=hash()
+           writeFileSync(pinfile,'0.0.1')
+           const wrong=hash()
+           notStrictEqual(wrong,empty)
+           writeFileSync(pinfile,readPinnedBunVersion(root))
+           notStrictEqual(hash(),wrong)
+           unlinkSync(pinfile)
+           strictEqual(empty,hash())
+          }finally{rmSync(fake,{recursive:true,force:true})}
+          console.log('PASS',expected.size,'routed tasks',variants.join(','),'one probe, pin hash changed')
+          PROBE
+          cat > "$CANDIDATES/report.py" <<'PROBE'
+          import json,statistics,os
+          from pathlib import Path
+          d=Path(os.environ['RUNDIR'])
+          allchecks=[json.loads(line)for line in (d/'metrics').read_text().splitlines()]
+          for rt in ['node','bun']:
+           rows=[row for row in allchecks if row['kind']==rt]
+           assert len(rows)==2
+           print('MEAN',rt,[(k,round(statistics.mean(r[k]for r in rows),3))for k in ('wall','cpu','pss','memorySeconds','writes')])
+          PROBE
+          cat > "$CANDIDATES/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
+          from pathlib import Path
+          def tree_pss(pid):
+              result=0
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              sample=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              lastTime=stamp; lastPss=sample
+              peak=max(peak,sample)
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.024)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
+          PROBE
+          cat > "$CANDIDATES/bench.sh" <<'PROBE'
+          set -euo pipefail
+          file=config/scripts/preflight/changed-checks/check-changed-selection.mjs
+          extract=config/scripts/localization/source-extraction/verify-localization-extraction.mjs
+          source=src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx
+          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
+          trap 'git restore --source=HEAD --worktree -- "$file" "$source"' EXIT
+          git restore --source=HEAD^ --worktree -- "$file"
+          VARIANT=old node "$RUNDIR/route.mjs"
+          git restore --source=HEAD --worktree -- "$file"
+          VARIANT=new node "$RUNDIR/route.mjs"
+          node "$RUNDIR/fallback.mjs"
+          test -z "$(git status --porcelain)"
+          unset CI GITHUB_ACTIONS
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=grep.threads GIT_CONFIG_VALUE_0=2 ORCA_CODE_QUALITY_BASE=HEAD
+          node -e 'const fs=require("fs"),f=process.argv[1],s=fs.readFileSync(f,"utf8");if(s.split("addedCount").length!==7)throw Error("missing field");fs.writeFileSync(f,s.replaceAll("addedCount","addedLines"))' "$source"
+          test "$(git diff --name-only HEAD)" = "$source"
+          if [[ "$RUNNER_OS" != Linux ]];then
+           for rt in node node_modules/.bin/bun;do
+            out="$RUNDIR/${rt##*/}.log"
+            "$rt" "$extract" --changed-only 2>&1 | tee "$out"
+            grep -Eq '^Reading [1-9][0-9]* of' "$out"
+           done
+           cmp "$RUNDIR/node.log" "$RUNDIR/bun.log"
+           exit 0
+          fi
+          for spec in node:1 bun:1 bun:2 node:2;do
+           label=${spec%:*}
+           rt=node
+           if [ "$label" = bun ];then rt=node_modules/.bin/bun;fi
+           out="$RUNDIR/$label-${spec#*:}.out"
+           timeout 140s python3 "$RUNDIR/meter.py" "$label" "${spec#*:}" "$rt" "$extract" --changed-only >"$out.log" 2>&1 || { tail -22 "$out.log";exit 1; }
+           head -n -1 "$out.log" > "$out"
+           grep -Eq '^Reading [1-9][0-9]* of' "$out"
+           tail -3 "$out.log"
+           cmp "$RUNDIR/node-1.out" "$out"
+          done
+          python3 "$RUNDIR/report.py"
+          node -e 'const fs=require("fs"),f=process.argv[1],s=fs.readFileSync(f,"utf8"),t=s.replace("auto.components.right.sidebar.source.control.branch.line.total.chip.additions","devex.example.missing");if(t===s)throw Error("missing key");fs.writeFileSync(f,t)' "$source"
+          for rt in node node_modules/.bin/bun;do
+           log="$RUNDIR/${rt##*/}.bad"
+           ret=0
+           timeout 164s "$rt" "$extract" --changed-only >"$log" 2>&1 || ret=$?
+           tail -12 "$log"
+           test "$ret" = 1
+           grep -q 'Extracted keys missing from en.json' "$log"
+           grep -q 'devex.example.missing' "$log"
+          done
+          cmp "$RUNDIR/node.bad" "$RUNDIR/bun.bad"
+          echo PASS identical failure and full extraction diagnostics
+          PROBE
+
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          timeout 860s taskset -c "$cpus" bash "$RUNDIR/bench.sh"
+  platform:
+    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Compare translation extraction and diagnostics on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      RAYON_NUM_THREADS: '2'
+      GOMAXPROCS: '2'
+      UV_THREADPOOL_SIZE: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+          ref: 21312db18a3e9b0affd5b592594c191e0796fe2c
+          fetch-depth: 2
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          native-runtime: none
+          node-version: '24'
+
+      - name: Check both plans, key extraction, missing keys and fallback routing
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 21312db18a3e9b0affd5b592594c191e0796fe2c
+          test "$(git rev-parse HEAD^)" = 3d5e355fd71f30225ee2a3b75c5ab44199e074b6
+          export RUNDIR="$RUNNER_TEMP/extract-check"
+          export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
+          if [[ "$RUNNER_OS" == Windows ]]; then export RUNDIR="$(cygpath -ma "$RUNDIR")" CANDIDATES="$(cygpath -ma "$CANDIDATES")" TMPDIR="$(cygpath -ma "$TMPDIR")"; fi
+          mkdir -p "$RUNDIR"
+
+          cat > "$CANDIDATES/route.mjs" <<'PROBE'
+          import {resolve} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {strictEqual, deepStrictEqual} from 'node:assert'
+          import {readFileSync,writeFileSync} from 'node:fs'
+          const load=name=>import(pathToFileURL(resolve('config/scripts/preflight/changed-checks/'+name+'.mjs')).href)
+          const {planChangedChecks}=await load('check-changed-selection')
+          const {buildTasks}=await load('check-changed')
+          const args=['config/scripts/localization/source-extraction/verify-localization-extraction.mjs','--changed-only']
+          const scenarios=[
+           ['src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx',1],
+           ['src/renderer/src/i18n/locales/en.json',1],
+           ['config/i18next.config.ts',1],
+           ['src/main/runtime/translations.ts',1],
+           ['src/main/runtime/translations.test.ts',0],
+           ['docs/guide.md',0],
+           ['package.json',1],
+           ['src/main/runtime/example.ts',0]
+          ]
+          const decisions=[]
+          for (const [file,expect] of scenarios) {
+           const files=[file]
+           const plan=planChangedChecks(files,{scriptsDir:resolve('config/scripts'),readVersions:name=>name.endsWith('en.json')?['{}','{}']:name.endsWith('/example.ts')?['const n = 1','const n = 0']:["t('sample.welcome', 'Hello')",'']})
+           const chosen=plan.checks.filter(c=>c.name==='localization extraction')
+           strictEqual(chosen.length,expect,file)
+           decisions.push([file,plan.checks.map(c=>[c.name,c.args,c.oxlint]),plan.typecheckProjects,plan.unitTests])
+           if(!expect)continue
+           const steps=buildTasks(process.cwd(),{...plan,staticAnalysis:false,typecheckProjects:[],unitTests:{related:[],colocated:[]},checks:chosen},{files,mergeBase:'HEAD',maxWorkers:2,bun:()=>'/pinned-bun',transitive:false,treeEnv:{}}).find(task=>task.name===chosen[0].name).steps
+           strictEqual(steps.length,1)
+           deepStrictEqual(steps[0].args,args)
+           strictEqual(steps[0].program,process.env.VARIANT==='old'?process.execPath:'/pinned-bun')
+          }
+          const result=JSON.stringify(decisions)
+          const old=resolve(process.env.RUNDIR,'baseline.json')
+          if(process.env.VARIANT==='old')writeFileSync(old,result)
+          else strictEqual(result,readFileSync(old,'utf8'))
+          console.log('PASS selection, arguments, program, typecheck and tests across',scenarios.length,'changes',process.env.VARIANT)
+          PROBE
+          cat > "$CANDIDATES/fallback.mjs" <<'PROBE'
+          import{resolve,join}from 'node:path'
+          import{pathToFileURL}from 'node:url'
+          import{strictEqual,ok,notStrictEqual,deepStrictEqual}from 'node:assert'
+          import{readFileSync,writeFileSync,mkdtempSync,mkdirSync,rmSync,unlinkSync}from 'node:fs'
+          import{spawnSync}from 'node:child_process'
+          import{tmpdir}from 'node:os'
+          const dir=resolve('config/scripts/preflight/changed-checks')
+          const load=name=>import(pathToFileURL(resolve(dir,name+'.mjs')).href)
+          const {planChangedChecks}=await load('check-changed-selection')
+          const {buildTasks}=await load('check-changed')
+          const {computePassHash}=await load('check-changed-pass-cache')
+          const {resolvePinnedBunExecutable,readPinnedBunVersion}=await load('../../tool-invocation/pinned-bun-executable')
+          const root=process.cwd()
+          const text=readFileSync(join(dir,'check-changed.mjs'),'utf8')
+          const start=text.indexOf('  let resolvedBun'),stop=text.indexOf('  const ratchetCount',start)
+          ok(start>0&&stop>start)
+          const launcher=new Function('root','resolvePinnedBunExecutable','runProcessSync',text.slice(start,stop)+'\nreturn bun')
+          const files=['package.json']
+          const {checks}=planChangedChecks(files,{scriptsDir:resolve('config/scripts')})
+          const plan={staticAnalysis:false,typecheckProjects:[],unitTests:{related:[],colocated:[]},checks}
+          const target='localization extraction'
+          function routes(bun){
+           return new Map(buildTasks(root,plan,{files,mergeBase:'HEAD',maxWorkers:2,bun,transitive:false,treeEnv:{}}).map(c=>[c.name,c.steps[0].program]))
+          }
+          const pin=resolvePinnedBunExecutable(root)
+          ok(pin&&pin!=='bun'&&pin!==process.execPath)
+          const expected=routes(()=>pin)
+          const fallback=routes(()=>'bun')
+          fallback.set(target,process.execPath)
+          fallback.set('compiled :has() restyle scope',process.execPath)
+          const variants=['match','wrong','absent','timeout','exit','throws']
+          for(const variant of variants){
+           let resolutions=0
+           const choose=launcher(root, (...args)=>{resolutions++;return variant==='absent'?null:resolvePinnedBunExecutable(...args)},variant==='match'?undefined:()=>{
+             if(variant==='throws')throw Error('missing executable')
+             return {code:variant==='exit'?1:0,timedOut:variant==='timeout',stdout:variant==='wrong'?'0.0.1':readPinnedBunVersion(root)}
+           })
+           const out=routes(choose)
+           deepStrictEqual(out,variant==='match'?expected:fallback,variant)
+           strictEqual(out.get(target),variant==='match'?pin:process.execPath)
+           strictEqual(resolutions,1)
+          }
+          const fake=mkdtempSync(join(tmpdir(),'fallback-'))
+          try{
+           mkdirSync(join(fake,'config'))
+           const pinfile=join(fake,'config','.bun-version')
+           const hash=()=>computePassHash(fake,'HEAD',[])
+           const empty=hash()
+           writeFileSync(pinfile,'0.0.1')
+           const wrong=hash()
+           notStrictEqual(wrong,empty)
+           writeFileSync(pinfile,readPinnedBunVersion(root))
+           notStrictEqual(hash(),wrong)
+           unlinkSync(pinfile)
+           strictEqual(empty,hash())
+          }finally{rmSync(fake,{recursive:true,force:true})}
+          console.log('PASS',expected.size,'routed tasks',variants.join(','),'one probe, pin hash changed')
+          PROBE
+          cat > "$CANDIDATES/report.py" <<'PROBE'
+          import json,statistics,os
+          from pathlib import Path
+          d=Path(os.environ['RUNDIR'])
+          allchecks=[json.loads(line)for line in (d/'metrics').read_text().splitlines()]
+          for rt in ['node','bun']:
+           rows=[row for row in allchecks if row['kind']==rt]
+           assert len(rows)==2
+           print('MEAN',rt,[(k,round(statistics.mean(r[k]for r in rows),3))for k in ('wall','cpu','pss','memorySeconds','writes')])
+          PROBE
+          cat > "$CANDIDATES/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
+          from pathlib import Path
+          def tree_pss(pid):
+              result=0
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              sample=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              lastTime=stamp; lastPss=sample
+              peak=max(peak,sample)
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.024)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
+          PROBE
+          cat > "$CANDIDATES/bench.sh" <<'PROBE'
+          set -euo pipefail
+          file=config/scripts/preflight/changed-checks/check-changed-selection.mjs
+          extract=config/scripts/localization/source-extraction/verify-localization-extraction.mjs
+          source=src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx
+          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
+          trap 'git restore --source=HEAD --worktree -- "$file" "$source"' EXIT
+          git restore --source=HEAD^ --worktree -- "$file"
+          VARIANT=old node "$RUNDIR/route.mjs"
+          git restore --source=HEAD --worktree -- "$file"
+          VARIANT=new node "$RUNDIR/route.mjs"
+          node "$RUNDIR/fallback.mjs"
+          test -z "$(git status --porcelain)"
+          unset CI GITHUB_ACTIONS
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=grep.threads GIT_CONFIG_VALUE_0=2 ORCA_CODE_QUALITY_BASE=HEAD
+          node -e 'const fs=require("fs"),f=process.argv[1],s=fs.readFileSync(f,"utf8");if(s.split("addedCount").length!==7)throw Error("missing field");fs.writeFileSync(f,s.replaceAll("addedCount","addedLines"))' "$source"
+          test "$(git diff --name-only HEAD)" = "$source"
+          if [[ "$RUNNER_OS" != Linux ]];then
+           for rt in node node_modules/.bin/bun;do
+            out="$RUNDIR/${rt##*/}.log"
+            "$rt" "$extract" --changed-only 2>&1 | tee "$out"
+            grep -Eq '^Reading [1-9][0-9]* of' "$out"
+           done
+           cmp "$RUNDIR/node.log" "$RUNDIR/bun.log"
+           exit 0
+          fi
+          for spec in node:1 bun:1 bun:2 node:2;do
+           label=${spec%:*}
+           rt=node
+           if [ "$label" = bun ];then rt=node_modules/.bin/bun;fi
+           out="$RUNDIR/$label-${spec#*:}.out"
+           timeout 140s python3 "$RUNDIR/meter.py" "$label" "${spec#*:}" "$rt" "$extract" --changed-only >"$out.log" 2>&1 || { tail -22 "$out.log";exit 1; }
+           head -n -1 "$out.log" > "$out"
+           grep -Eq '^Reading [1-9][0-9]* of' "$out"
+           tail -3 "$out.log"
+           cmp "$RUNDIR/node-1.out" "$out"
+          done
+          python3 "$RUNDIR/report.py"
+          node -e 'const fs=require("fs"),f=process.argv[1],s=fs.readFileSync(f,"utf8"),t=s.replace("auto.components.right.sidebar.source.control.branch.line.total.chip.additions","devex.example.missing");if(t===s)throw Error("missing key");fs.writeFileSync(f,t)' "$source"
+          for rt in node node_modules/.bin/bun;do
+           log="$RUNDIR/${rt##*/}.bad"
+           ret=0
+           timeout 164s "$rt" "$extract" --changed-only >"$log" 2>&1 || ret=$?
+           tail -12 "$log"
+           test "$ret" = 1
+           grep -q 'Extracted keys missing from en.json' "$log"
+           grep -q 'devex.example.missing' "$log"
+          done
+          cmp "$RUNDIR/node.bad" "$RUNDIR/bun.bad"
+          echo PASS identical failure and full extraction diagnostics
+          PROBE
+          bash "$RUNDIR/bench.sh"
+  followup:
+    needs: compare
+    if: always() && !cancelled() && github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Compare transfer sizes for clients with zero, one or many missing ancestors
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -32,97 +527,73 @@ jobs:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Check both CLI messages, release identity, linked history and Git push costs
+      - name: Read 25 real source trees ending at v1.3.51
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: 75a28bb9606c3ee98705d6417c866fac892aba0e
+          path: release-history
+          fetch-depth: 27
+      - name: Verify both CLI messages, then compare object bytes and tag contents
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = 70a35042699b7d5a3942c469ace5f917abacf489
           export CANDIDATES="$RUNNER_TEMP/compat"
           mkdir -p "$CANDIDATES"
-          cat > "$CANDIDATES/proof.py" <<'PROBE'
+          cat > "$CANDIDATES/transfer.py" <<'PROBE'
           from pathlib import Path
-          import time,os,subprocess as sp,json,sys,re,tempfile,resource
+          import os,time,sys,subprocess as sp,tempfile,shlex,shutil,resource
           base=Path(__file__).parent
           os.environ.update(GIT_ALLOW_PROTOCOL='file',GIT_AUTHOR_NAME='Fixture',GIT_AUTHOR_EMAIL='test@example.invalid',GIT_COMMITTER_NAME='Fixture',GIT_COMMITTER_EMAIL='test@example.invalid',GIT_AUTHOR_DATE='2025-05-01T10:00:00Z',GIT_COMMITTER_DATE='2025-05-01T10:00:00Z')
-          def git(cwd,*args,feed=None,extra=None):
-           return sp.check_output(['git','-c','pack.threads=2','-c','fetch.parallel=1','-c','maintenance.auto=false',*args],cwd=cwd,input=feed,env=os.environ|(extra or {}),timeout=23,text=True).strip()
-          def commit(branch,n,parent=''):
-           return f'commit refs/heads/{branch}\nmark :{n}\ncommitter Fixture <test@example.invalid> 1745000000 +0000\ndata 7\nfixture\n'+(f'from {parent}\n'if parent else '')
-          def file(name,s):
-           return f'M 100644 inline {name}\ndata {len(s)}\n{s}\n'
-          def run(repo,count,cmd):
-           seed=repo/'seed'
-           name='v1.2.3'
-           git(repo,'init','-q','--bare','--initial-branch=main',str(seed))
-           root=git(Path.cwd(),'rev-parse','HEAD:')
-           objects=git(Path.cwd(),'rev-parse','--path-format=absolute','--git-path','objects')
-           objects=os.environ.get('OBJECTS',objects)
-           (seed/'objects/info/alternates').write_text(objects+'\n')
-           data=commit('main',1)+'M 040000 '+root+' ""\n\n'
-           data+=commit('main',2,':1')+file('project/info.md','prev\n')+'\n'
-           data+=commit('main',3,':2')+file('project/info.md','current\n')+'\n'
-           for i in range(count):
-            data+=commit(f'topic{i:05}',i+4,':3')
-            for j in range(3):
-             data+=file(f'src/shared/subdir{(i+j*17)%120}/case{i}.ts',f'export const change{i} = {i+j}\n')
-            data+='\n'
-           git(seed,'fast-import','--quiet',feed=data+'done\n')
-           git(seed,'tag',name,'main^')
-           print('seed',count,'other refs')
-           for ix,label in enumerate(cmd):
-            local=repo/f'client{ix}';remote=repo/f'remote{ix}'
-            for target in [remote,local]:
-             git(repo,'clone','--quiet','--bare','--no-hardlinks','--no-tags',str(seed),str(target))
-            linked=repo/f'linked{ix}'
-            git(local,'worktree','add','--quiet','--no-checkout','--detach',str(linked),'main')
-            full=git(local,'rev-parse','main')
-            assert git(local,'rev-parse','--is-shallow-repository')=='false'
-            fetch=args[label]
-            t=time.monotonic()
-            git(local,fetch[0],'--quiet',*fetch[1:])
-            fetch_time=round(time.monotonic()-t,4)
-            assert git(local,'rev-parse','refs/tags/'+name)==git(seed,'rev-parse',name)
-            sh=git(local,'rev-parse','--is-shallow-repository')
-            assert git(linked,'rev-parse','--is-shallow-repository')==sh
-            n=int(git(local,'rev-list','--count','main'))
-            print(label,'fetch_s',fetch_time,'shallow',sh,'reachable commits',n,flush=True)
-            assert (sh,n)==(('true',2) if label=='before' else ('false',3))
-            git(local,'fast-import','--quiet',feed=commit('change',25,full)+file('project/info.md','after\n')+'\ndone\n')
-            new=git(local,'rev-parse','change')
-            trace=repo/f'trace{ix}'
-            elapsed=time.monotonic()
-            cpu=lambda:sum(resource.getrusage(resource.RUSAGE_CHILDREN)[:2])
-            start=cpu()
-            git(local,'push','--quiet',str(remote),'change:refs/heads/change',extra={'GIT_TRACE2_PERF':str(trace)})
-            wall=time.monotonic()-elapsed
-            used=cpu()-start
-            assert git(remote,'rev-parse','change')==new
-            events=[l.split('|') for l in trace.read_text().splitlines() if 'pack-objects' in l]
-            t=next(float(a[6]) for a in events if 'region_leave' in a[3]and 'label:enumerate-objects' in a[-1])
-            wrote=next(int(a[-1].split(':')[-1])for a in events if 'wrote:' in a[-1])
-            assert wrote==4
-            summary.append((label,fetch_time,t,used,wall,wrote,new))
-            print('push',label,new[:8],'CPU s',round(used,4),'wall s',round(wall,4),'enumerate s',t,'objects',wrote,flush=True)
+          def git(cwd,*args,feed=None):
+           return sp.check_output(['git','-c','pack.threads=2','-c','fetch.parallel=1','-c','maintenance.auto=false','-c','fetch.unpackLimit=1',*args],cwd=cwd,input=feed,env=os.environ,timeout=52,text=True).strip()
+          def run(lab):
+           repo=Path(sys.argv[1]).resolve()
+           sha='75a28bb9606c3ee98705d6417c866fac892aba0e'
+           trees=git(repo,'log','--first-parent','--max-count=25','--format=%T',sha).splitlines()[::-1]
+           assert len(trees)==25
+           obj=git(repo,'rev-parse','--path-format=absolute','--git-path','objects')
+           seed=lab/'seed.git'
+           git(lab,'init','--initial-branch=main','-q','--bare',str(seed))
+           (seed/'objects/info/alternates').write_text(os.environ.get('OBJECTS',obj)+'\n')
+           src=''
+           for i,t in enumerate(trees):
+            src+=f'commit refs/heads/main\nmark :{i+1}\ncommitter Example <example@example.invalid> 1745000000 +0000\ndata 7\nexample\nM 040000 {t} ""\n\n'
+           git(seed,'fast-import','--quiet',feed=src+'done\n')
+           tag='v1.2.3'
+           git(seed,'tag','-a',tag,'-m','fixture','main')
+           assert int(git(seed,'rev-list','--count','main'))==25
+           assert git(seed,'rev-parse','main:')==trees[-1]
+           print('PASS 25 reconstructed commits using original release trees, newest at',sha[:10],flush=True)
+           def sizes(folder):
+            return sum(p.stat().st_size for p in (folder/'objects/pack').glob('*.pack'))
+           for lag in [0,1,24,None]:
+            template=lab/'template'
+            git(lab,'init','--bare','--quiet','--initial-branch=main',str(template))
+            git(template,'remote','add','origin',seed.as_uri())
+            if lag is not None:
+             git(seed,'update-ref','refs/heads/common',git(seed,'rev-parse','main~'+str(lag)))
+             git(template,'fetch','--quiet','--no-tags','origin','refs/heads/common:refs/heads/main')
+            old=sizes(template)
+            for label in ['before','after']:
+             clone=lab/label
+             shutil.copytree(template,clone)
+             line=(base/(label+'.log')).read_text().strip()
+             cmd=shlex.split(line.split('Fetch it: ')[1])
+             assert cmd==['git','fetch']+(['--depth','1']if label=='before'else [])+['origin','tag',tag,'--no-tags']
+             start=time.monotonic()
+             git(clone,cmd[1],'--quiet',*cmd[2:])
+             wall=time.monotonic()-start
+             assert git(clone,'rev-parse',tag+':')==trees[-1]
+             n=int(git(clone,'rev-list','--count',tag))
+             assert n==(25 if label=='after' else 1)
+             assert not any(p for p in (clone/'objects').iterdir() if len(p.name)==2)
+             print('TRANSFER',lag,label,'pack_bytes',sizes(clone)-old,'wall_s',round(wall,3),'reachable',n,flush=True)
+             shutil.rmtree(clone)
+            shutil.rmtree(template)
           if __name__=='__main__':
-           import shlex
-           script='config/scripts/static-analysis/compat-tags/list-removable-compat.mjs'
-           args={}
-           for label in ('before','after'):
-            log=(base/(label+'.log')).read_text().strip()
-            assert log.startswith('No tag v1.2.3 here. Fetch it: git fetch '),log[-160:]
-            command=shlex.split(log.split('Fetch it: ')[1])
-            assert command==(['git','fetch']+(['--depth','1']if label=='before'else[])+['origin','tag','v1.2.3','--no-tags'])
-            args[label]=command[1:]
-
-           summary=[]
-           with tempfile.TemporaryDirectory(dir=base) as tmp:run(Path(tmp),int(sys.argv[1]),sys.argv[2:])
-
-           assert len(set(row[-1] for row in summary))==1
-           import statistics
-           for mode in ('before','after'):
-            rows=[row[1:5]for row in summary if row[0]==mode]
-            assert len(rows)==2
-            print('MEAN',mode,'fetch, enumerate, push CPU, push wall',*[round(statistics.mean(items),4)for items in zip(*rows)])
+           with tempfile.TemporaryDirectory(dir=base) as lab:run(Path(lab))
           PROBE
           cat > "$CANDIDATES/invoke.sh" <<'PROBE'
           set -euo pipefail
@@ -139,7 +610,7 @@ jobs:
            test "$rc" = 1
           done
           git --version
-          python3 -u "$CANDIDATES/proof.py" 1024 before after after before
+          python3 -u "$CANDIDATES/transfer.py" "$PWD/release-history"
           git diff --exit-code
           PROBE
 
