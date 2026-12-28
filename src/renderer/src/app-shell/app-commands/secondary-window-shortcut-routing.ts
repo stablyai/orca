@@ -52,6 +52,7 @@ import {
 import { switchRecentTabFromShortcut } from '@/app-shell/ipc-events/session-tabs/tab-lifecycle-ipc-bridge'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import { toggleQuickOpenFromShortcut } from './quick-open-command'
+import { getFocusedWorkspaceIdentity } from '@/components/sidebar/worktree-list/navigation/focused-workspace-identity'
 
 type RoutedWindowShortcutAction = Exclude<WindowShortcutAction, { type: 'forceReload' | 'zoom' }>
 
@@ -84,7 +85,11 @@ function runWindowShortcutAction(
     case 'toggleQuickCommandsMenu':
       return toggleQuickCommandsMenuFromShortcut()
     case 'openNewWorkspace':
-      return openNewWorkspaceFromShortcut(useAppStore.getState(), action.startInChat)
+      return openNewWorkspaceFromShortcut(
+        useAppStore.getState(),
+        action.startInChat,
+        getFocusedWorkspaceIdentity()
+      )
     case 'openWorkspaceBoard':
       return openWorkspaceBoardFromShortcut()
     case 'openTasks':

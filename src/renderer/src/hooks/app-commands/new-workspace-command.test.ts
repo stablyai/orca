@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { openNewWorkspaceFromShortcut } from '@/app-shell/app-commands/new-workspace-command'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 const repo = (id: string): Repo => ({
   id,
@@ -54,6 +54,7 @@ function shortcutDataFor(
       showStartPage: vi.fn(),
       openModal
     },
+    false,
     focused
   )
   return openModal.mock.calls[0]?.[1] ?? {}

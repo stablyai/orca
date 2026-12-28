@@ -1,7 +1,7 @@
 import { buildLinearWorkspaceSource } from '../../../../shared/new-workspace/workspace-source'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { getHeaderCreateWorkspaceTarget } from '@/lib/workspace/creation/header-create-workspace-target'
@@ -135,9 +135,7 @@ export function buildNewWorkspaceShortcutModalData(
   const linearIssue =
     state.activeView === 'tasks' ? (state.taskPageData.openLinearIssue ?? null) : null
   if (!linearIssue) {
-    return startsWorkspace
-      ? { ...seedData, startsWorkspace: true, reopenAnyDraft: true }
-      : seedData
+    return startsWorkspace ? { ...seedData, startsWorkspace: true, reopenAnyDraft: true } : seedData
   }
 
   return {
@@ -183,11 +181,7 @@ export function openNewWorkspaceFromShortcut(
   if (state.settings?.experimentalUnifiedSidebar !== true) {
     state.openModal(
       'new-workspace-composer',
-        buildNewWorkspaceShortcutModalData(
-          state,
-          startInChat,
-          resolveShortcutSeed(state, focused)
-        )
+      buildNewWorkspaceShortcutModalData(state, startInChat, resolveShortcutSeed(state, focused))
     )
     return
   }
