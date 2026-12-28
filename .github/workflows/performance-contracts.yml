@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare fixture startup, cleanup and cold resource use
+run-name: Repeat fresh Vitest caches in opposite orders around command edits
 on:
   workflow_dispatch:
 
@@ -9,8 +9,8 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Measure six fixture captures and verify teardown
-    runs-on: ubuntu-24.04
+    name: Measure two fresh caches per version after a script change
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -25,185 +25,118 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 2822d0974f8a932cd757b58a1d19e469cbfb33fb
-          fetch-depth: 4
+          ref: dc66a24c7dd9921a4fc7d22126da496317052e99
+          fetch-depth: 3
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
-          native-runtime: none
+          native-runtime: node
           defer-workspace-build: 'false'
           node-version: '24'
-      - name: Install headless Chromium
-        shell: bash
-        run: pnpm exec playwright install --only-shell chromium
 
-      - name: Compare bytes, browser lifetime, startup contention and file watches
+      - name: Verify policy inputs and run a cached test after editing a script
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 2822d0974f8a932cd757b58a1d19e469cbfb33fb
-          test "$(git rev-parse HEAD~3)" = bc93e8192c735c264f837d34303d9884dcd61bf6
-          export RUNDIR="$RUNNER_TEMP/fixture-comparison"
+          test "$(git rev-parse HEAD)" = dc66a24c7dd9921a4fc7d22126da496317052e99
+          test "$(git rev-parse HEAD~2)" = 3cfe8aaefe2d9cd50ceaa44425fb0f54a966f75a
+          export RUNDIR="$RUNNER_TEMP/test-scripts"
           export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
           mkdir -p "$RUNDIR"
 
-          cat > "$CANDIDATES/start.mjs" <<'PROBE'
+          cat > "$CANDIDATES/inputs.mjs" <<'PROBE'
           import {strict as assert} from 'node:assert'
-          import {existsSync,mkdtempSync,mkdirSync,copyFileSync,readFileSync,writeFileSync} from 'node:fs'
-          import {dirname,join} from 'node:path'
+          import {join,dirname,resolve} from 'node:path'
+          import {mkdtempSync,writeFileSync,mkdirSync} from 'node:fs'
           import {pathToFileURL} from 'node:url'
-          import {setTimeout as delay}from'node:timers/promises'
-          const root=mkdtempSync(join(process.env.RUNDIR,'foreground-'))
-          const q='config/scripts/component-fixtures'
-          const client=q+'/fixture-server-client.mjs'
-          for(const f of [q+'/fixture-locks.mjs',q+'/fixture-paths.mjs','config/scripts/development/launch/dev-rolldown-runtime-env.mjs']){
-           const out=join(root,f)
-           mkdirSync(dirname(out),{recursive:true});copyFileSync(f,out)
+          import {createRequire} from 'node:module'
+          const {stop}=createRequire(resolve('package.json'))('esbuild')
+          const {moduleCachePolicyHash:digest,moduleCacheIdentity:identity}=await import(pathToFileURL(resolve('config/scripts/ci/unit-cache/ci-unit-module-cache.mjs')))
+          const root=mkdtempSync(join(process.env.RUNDIR,'policy-'))
+          const write=(path,content)=>{const file=join(root,path);mkdirSync(dirname(file),{recursive:true});writeFileSync(file,content)}
+          const manifest={type:'module',imports:{'#files/*':'./src/*.js'},dependencies:{real:'1.0.0'},scripts:{test:'node runner.mjs','build:dev':'node dev.mjs',postinstall:'node ready.mjs'}}
+          const body=JSON.stringify(manifest)
+          const sources=['config/vitest.config.ts','config/scripts/test-runtime/execution-policy/run-vitest.mjs','config/scripts/ci/sharding/ci-unit-timing-reporter.mjs','config/scripts/test-runtime/module-cache/vitest-local-module-cache.mjs']
+          write('pnpm-workspace.yaml',"packages:\n  - 'src/packages/*'\n")
+          write('package.json',body)
+          write('src/packages/local/package.json',JSON.stringify({name:'local',exports:'./src.js'}))
+          for (const source of sources)write(source,source.endsWith('/run-vitest.mjs')?"import '../module-cache/vitest-local-module-cache.mjs'\n":'export {}\n')
+          const input=await digest(root)
+          const ci=(policyHash,shard='shared',extra={})=>identity({root,cacheRoot:root,policyHash,installedLockHash:'f'.repeat(64),versions:{node:'24.0.0',bun:'1.2.3',vitest:'5.1.2'},shard,...extra}).key
+          let n=0
+          async function verify(file,content,same=false){
+           const dest=join(root,file)
+           const fs=await import('node:fs')
+           const old=fs.existsSync(dest)?fs.readFileSync(dest):null
+           write(file,content)
+           try{
+            const hash=await digest(root)
+            assert.equal(hash===input,same,file)
+            for(const shard of ['shared',{index:1,count:4}])assert.equal(ci(hash,shard)===ci(input,shard),same,file)
+            n++
+           }finally{if(old===null)fs.unlinkSync(dest);else write(file,old)}
           }
-          writeFileSync(join(root,client),readFileSync(client,'utf8').replace('const STARTUP_TIMEOUT_MS = 120_000','const STARTUP_TIMEOUT_MS = 1_300'))
-          writeFileSync(join(root,q,'fixture-server.mjs'),`
-          import {writeFileSync,existsSync,unlinkSync} from 'node:fs'
-          import {setTimeout as delay} from 'node:timers/promises'
-          import {serverStatePath} from './fixture-paths.mjs'
-          import {SERVER_BUSY_EXIT_CODE} from './fixture-locks.mjs'
-          if(process.argv[2]!=='--once'||!process.connected)process.exit(65)
-          if(!existsSync('first-attempt')){writeFileSync('first-attempt','');process.exit(SERVER_BUSY_EXIT_CODE)}
-          if(existsSync('stalled')){
-           process.once('disconnect',async()=>{writeFileSync('cancelled','');await delay(850);writeFileSync('gone','');process.exit(0)})
-           process.on('message',()=>{})
-          }else{
-           process.once('message',async({token,ms})=>{
-            await delay(ms)
-            await new Promise(resolve=>process.send({token},resolve))
-            unlinkSync(serverStatePath)
-            process.exit(0)
-           })
-           writeFileSync(serverStatePath,JSON.stringify({pid:process.pid,singleBatch:true}))
-          }
-          `)
-          const {ensureFixtureServer}=await import(pathToFileURL(join(root,client)))
-          let starts=0
-          const capture=(token,ms)=>ensureFixtureServer({onStart(){starts++},singleBatch:{token,ms}})
-          const one=await capture('retry',1)
-          assert.equal(one.payload.token,'retry')
-          assert.equal(starts,2)
-          const previous=capture('long',2050)
-          await delay(260)
-          const next=capture('short',4)
-          const result=await Promise.all([previous,next])
-          assert.deepEqual(result.map(x=>x.payload.token),['long','short'])
-          assert.equal(starts,4)
-          console.log('PASS busy exit triggers rediscovery and a queued caller receives its own result after a long batch')
-          writeFileSync(join(root,'stalled'),'')
-          await assert.rejects(capture('timeout',1),/did not start in time/)
-          assert(!existsSync(join(root,'gone')))
-          for(let i=0;i<80 && !existsSync(join(root,'gone'));i++)await delay(50)
-          assert(existsSync(join(root,'cancelled')) && existsSync(join(root,'gone')))
-          assert(!existsSync(join(root,'.cache/fixtures/server.json')))
-          console.log('PASS startup timeout disconnects the child and releases the client before delayed teardown')
+          try {
+           for (const key of ['dependencies','devDependencies','imports','exports','type','name','version','main','packageManager','pnpm','browser','sideEffects','custom']) {
+            await verify('package.json',JSON.stringify({...manifest,[key]: key.endsWith('ependencies')?{real:'2.0.0'}:'changed'}))
+           }
+           for(const [value,next] of [['1e400','null'],['9007199254740992','9007199254740993'],['-0','0'],['1.00000000000000001','1']]) {
+            const text=body.slice(0,-1)+',"custom":{"value":'
+            write('package.json',text+value+'}}')
+            const first=await digest(root)
+            write('package.json',text+next+'}}')
+            assert.notEqual(await digest(root),first,[value,next])
+            write('package.json',body)
+            n++
+           }
+           for(const scripts of [undefined,{}, {...manifest.scripts,'test:targets':'node preview.mjs'}, {...manifest.scripts,'build:dev':'node build.mjs'}, {...manifest.scripts,test:'node run.mjs'},{...manifest.scripts,postinstall:'node setup.mjs'}]){
+            await verify('package.json',JSON.stringify({...manifest,scripts}),process.argv[2]==='after')
+           }
+           for (const file of ['tsconfig.json','config/tsconfig.node.json','src/packages/local/package.json','config/dark-build-switches.cjs','pnpm-lock.yaml','.npmrc','config/.bun-version','config/pnpmfile.cjs','config/patches/lib.patch',...sources]){
+            await verify(file,file.endsWith('.json')?'{"type":"commonjs"}':'// revised\n')
+           }
+           await verify('pnpm-workspace.yaml',"packages:\n  - 'src/packages/*'\n\n")
+           assert.notEqual(ci(input),ci(input,'shared',{installedLockHash:'c'.repeat(64)}))
+           assert.equal(await digest(root),input)
+           console.log('PASS',process.argv[2],n,'key changes in local, shared and shard identities, installed lock and reset')
+          }finally{await stop()}
           PROBE
-          cat > "$CANDIDATES/fixture.py" <<'PROBE'
-          from pathlib import Path
-          import json,sys,os,time,subprocess,hashlib,urllib.request
-          D=Path(os.environ['RUNDIR']); repo=Path.cwd()
-          assert (repo/'.git').exists() and os.environ['ORCA_BACKGROUND_LAUNCH']=='1'
-          variant=sys.argv[1]; assert variant in ('before','after','reuse')
-          state=repo/'.cache/fixtures/server.json'
-          assert not state.exists()
-          output=D/variant
-          args=['native-chat/tools/tasks/dock/NativeChatWorkerDock:openRows360','settings/accounts/providers/AntigravityAccountUsageCards:accountUsageDetails','bots/items/list/BotItemsList:waiting']
-          cli=['node','config/scripts/component-fixtures/fixtures-shot.mjs']
-          server=['node','--expose-gc','config/scripts/component-fixtures/fixture-server.mjs']
-          def health():
-           with urllib.request.urlopen(info['url']+'/__fixtures/health',timeout=8)as r:h=json.load(r)
-           assert h['ok'] and h['pid']==child.pid and not h.get('stopping')
-          def run(flags):
-           cmd=cli+flags+['--json','--theme','both','--out',output]+args
-           if variant=='after' and sys.platform.startswith('linux'):
-            watches=[]
-            with subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)as proc:
-             end=time.monotonic()+180
-             while True:
-              try:
-               out,err=proc.communicate(timeout=.2)
-               break
-              except subprocess.TimeoutExpired:
-               if time.monotonic()>end:
-                proc.terminate()
-                raise
-               try:
-                packet=json.loads(state.read_text())
-                assert packet['singleBatch'] is True and not packet.get('url')
-                info=Path('/proc')/str(packet['pid'])/'fdinfo'
-                watches.append(sum(f.read_bytes().count(b'inotify wd:') for f in info.iterdir()))
-               except (ProcessLookupError,FileNotFoundError):pass
-             response=subprocess.CompletedProcess(cmd,proc.returncode,out,err)
-            if response.returncode==0:
-             assert watches and max(watches)==0, watches[:8]
-             print('PASS zero file watches in',len(watches),'foreground samples')
-           else:
-            response=subprocess.run(cmd,capture_output=True,text=True,timeout=180)
-           if response.returncode:
-            print(response.stderr[-1000:],response.stdout[-1600:])
-            raise ValueError('Capture failed')
-           payload=json.loads(response.stdout)
-           assert len(payload['results'])==6 and not payload.get('error')
-           assert [(r['id'],r['theme'])for r in payload['results']]==[(id,t)for id in args for t in ('dark','light')]
-           hashes={}
-           for row in payload['results']:
-            assert not row.get('error') and not row.get('pageErrors')
-            f=Path(row['path']);assert f.parent==output
-            data=f.read_bytes();assert data.startswith(b'\x89PNG') and len(data)>512
-            hashes[f.name]=hashlib.sha256(data).hexdigest()
-           assert len(hashes)==6
-           p=D/'before.json'
-           if variant=='before':p.write_text(json.dumps(hashes))
-           else:
-            old=json.loads(p.read_text())
-            diffs=[k for k,v in hashes.items() if old.get(k)!=v]
-            assert hashes==old,diffs
-           print(variant,'verified six captures',payload['totalMs'],'cli ms', [(r['theme'],r['ms'])for r in payload['results']])
-          if variant=='after':
-           run(['--once'])
-           assert not state.exists()
-          else:
-           log=D/(variant+'.log')
-           with log.open('w')as stream:
-            child=subprocess.Popen(server,stdout=stream,stderr=stream)
-            try:
-             until=time.monotonic()+115
-             while not state.exists() and time.monotonic()<until:
-              assert child.poll() is None, log.read_text()[-1200:]
-              time.sleep(.1)
-             info=json.loads(state.read_text());assert info['pid']==child.pid
-             health()
-             run(['--once'] if variant=='reuse' else [])
-             health()
-             print(variant,'shared server still healthy')
-            finally:
-             if child.poll() is None:
-              if state.exists() and json.loads(state.read_text())['pid']==child.pid:
-               subprocess.run(cli+['--stop'],timeout=25,check=True)
-              else:child.terminate()
-              child.wait(timeout=25)
-             assert child.returncode==0
-             if state.exists():
-              assert json.loads(state.read_text())['pid']==child.pid
-              state.unlink()
-          assert not state.exists()
-          print('PASS',variant,'no published server left after cleanup', flush=True)
+          cat > "$CANDIDATES/probe.test.ts" <<'PROBE'
+          import {expect, test} from 'vitest'
+          import manifest from '../../../../package.json'
+          import {ORCA_SIDEBAR_INPUTS_IS_MAIN} from './sidebar-inputs-switch'
+          test('fresh data and selected define',()=>{
+            expect(manifest.scripts['test:targets']??'unset').toBe(process.env.PROBE_SCRIPT)
+            expect(ORCA_SIDEBAR_INPUTS_IS_MAIN).toBe(process.env.ORCA_SIDEBAR_INPUTS==='main')
+          })
+
+          import {OrchestrationDb} from '../../../main/runtime/orchestration/db/orchestration-db'
+          import data from '../../../../package.json?raw'
+          import {afterAll} from 'vitest'
+          const database = new OrchestrationDb(':memory:')
+          afterAll(()=>{
+           try{
+            expect(database.db.prepare('select count(*) as n from sqlite_master').get().n).toBeGreaterThan(100)
+            expect(JSON.parse(data).scripts['test:targets']??'unset').toBe(process.env.PROBE_SCRIPT)
+           }finally{database.close()}
+          })
           PROBE
           cat > "$CANDIDATES/report.py" <<'PROBE'
-          import json,os
           from pathlib import Path
+          from statistics import mean
+          import json,os
           d=Path(os.environ['RUNDIR'])
-          rows=[json.loads(s) for s in (d/'metrics').read_text().splitlines()]
-          assert [r['kind']for r in rows]==['before','after','reuse']
-          summary=['### Component fixture capture and cleanup',
-          'Three fixtures in two themes. Cold Vite caches, same runner and two CPUs. Each run includes startup and teardown. Before and reuse start the normal fixture server in the foreground and stop it explicitly. After lets the CLI handle the lifecycle. Each image must match the original PNG bytes. Sampled process tree PSS includes anonymous, shared and swapped pages.','',
-          '| Version | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---:|---:|---:|---:|---:|']
-          for r in rows:
-           summary.append('| '+r['kind']+' | '+' | '.join(f'{r[k]:.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+          rows=[json.loads(s)for s in (d/'metrics').read_text().splitlines()]
+          assert len(rows)==12
+          summary=['### Balanced Vitest script-edit comparison',
+          'Each block primes a fresh cache, edits the test:targets command, then repeats the same selected test. Blocks run parent, updated, updated, parent on the same two CPUs. Cache directories are private to each block and keyed by the actual CI shared identity. JSON imports, raw text and database schema must match each invocation. PSS includes anonymous, shared and swapped pages in the process tree.','',
+          '| Phase | Version | n | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          for label in ('prime','script','control'):
+           for v in ('before','after'):
+            rr=[r for r in rows if r['kind']==v and r['label']==label]
+            assert len(rr)==2
+            print('OBS',label,v,[(round(r['wall'],3),round(r['pss'],1))for r in rr])
+            summary.append(f'| {label} | {v} | {len(rr)} | '+' | '.join(f'{mean(r[k]for r in rr):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
           print(*summary,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
           PROBE
@@ -258,323 +191,68 @@ jobs:
           PROBE
           cat > "$CANDIDATES/bench.sh" <<'PROBE'
           set -euo pipefail
-          q=config/scripts/component-fixtures
-          paths=(config/build-plugins/xterm-dev-rebuild.ts "$q/fixtures-shot.mjs" "$q/fixture-server-client.mjs" "$q/fixture-server.mjs" docs/agents-md-refs/component-fixtures.md)
-          test "$(git diff --name-only HEAD~3 HEAD|sort)" = "$(printf '%s\n' "${paths[@]}"|sort)"
-          export MIMALLOC_PURGE_DELAY=0
-          if [ "$RUNNER_OS" = Windows ]; then export RUNDIR="$(cygpath -a -m "$RUNDIR")";fi
-          py=python3
-          if [ "$RUNNER_OS" = Windows ];then py=python;fi
-          test ! -e .cache/fixtures/server.json
-          trap 'if [ -s .cache/fixtures/server.log ];then tail -12 .cache/fixtures/server.log|cut -c1-192;fi' ERR
-          node "$RUNDIR/start.mjs"
-          for v in before after reuse;do
+          f=config/scripts/ci/unit-cache/ci-unit-module-cache.mjs
+          u=config/scripts/test-runtime/module-cache/vitest-local-module-cache.mjs
+          test "$(git diff --name-only HEAD~2 HEAD)" = "$(printf '%s\n' "$f" "$u"|sort)"
+          export NO_COLOR=1
+          if [ "$RUNNER_OS" = Windows ];then export RUNDIR="$(cygpath -a -m "$RUNDIR")";fi
+          for variant in before after;do
             base=HEAD
-            if [ "$v" = before ];then base=HEAD~3;fi
-            git restore --source="$base" --worktree -- "${paths[@]}"
-            if [ -d .cache/vite/fixtures ];then mv .cache/vite/fixtures ".cache/vite/before-$v";fi
-            if [ "$RUNNER_OS" = Linux ];then
-              "$py" "$RUNDIR/meter.py" "$v" shots "$py" "$RUNDIR/fixture.py" "$v"
-            else
-              "$py" "$RUNDIR/fixture.py" "$v"
-            fi
+            if [ "$variant" = before ];then base=HEAD~2;fi
+            git restore --source="$base" --worktree -- "$f" "$u"
+            node "$RUNDIR/inputs.mjs" "$variant"
           done
-          test ! -e .cache/fixtures/server.json
-          pnpm fixtures:shot --once --list > "$RUNDIR/list"
-          grep -q 'BotItemsList:waiting' "$RUNDIR/list"
-          if pnpm fixtures:shot --once 'orca-nonexistent-fixture' > "$RUNDIR/log" 2>&1;then exit 1;fi
-          grep -q 'No fixture matches' "$RUNDIR/log"
-          test ! -e .cache/fixtures/server.json
-          echo 'PASS list and no match'
-          if [ "$RUNNER_OS" = Linux ];then "$py" "$RUNDIR/report.py";fi
-          git diff --exit-code -- "${paths[@]}"
+          if [ "$RUNNER_OS" != Linux ];then exit 0;fi
+          probe=src/shared/sidebar-list/feed/cache-script.test.ts
+          test ! -e "$probe"
+          cp "$RUNDIR/probe.test.ts" "$probe"
+          original=$(node -p "require('./package.json').scripts['test:targets']")
+          node -e "const p=require('./package.json');delete p.scripts['test:targets'];console.log(JSON.stringify(p,null,2))" > "$RUNDIR/without"
+          node -e "const p=require('./package.json');p.imports['#package-check/*']='./src/shared/*.ts';console.log(JSON.stringify(p,null,2))" > "$RUNDIR/imports"
+          export PATH="$PWD/node_modules/.bin:$PATH"
+          function resolve_policy(){
+           local out="$RUNDIR/identity"
+           : >"$out"
+           GITHUB_OUTPUT="$out" GITHUB_ENV="$out.env" node "$f" shared-identity >"$out.log" 2>&1 || { tail -6 "$out.log" >&2;exit 1; }
+           local value
+           value=$(sed -n 's/^key=//p' "$out")
+           if ! [[ $value =~ ^unit-transforms-[a-f0-9]{64}$ ]];then tail -6 "$out.log" >&2;exit 1;fi
+           echo "$value"
+          }
+          timeout 100s pnpm run build:packages
+          round=0
+          for variant in before after after before;do
+            round=$((round+1))
+            base=HEAD
+            if [ "$variant" = before ];then base=HEAD~2;fi
+            git restore --source="$base" --worktree -- "$f" "$u"
+            for mode in prime script control;do
+              if [ "$mode" = script ];then cp "$RUNDIR/without" package.json;fi
+              if [ "$mode" = prime ];then
+                git restore --source=HEAD --worktree -- package.json
+                export PROBE_SCRIPT="$original" ORCA_SIDEBAR_INPUTS=window
+              else
+                export PROBE_SCRIPT=unset ORCA_SIDEBAR_INPUTS=window
+              fi
+              key=$(resolve_policy)
+              if [ "$mode" = prime ];then first=$key;elif [ "$variant" = before ];then test "$first" != "$key";else test "$first" = "$key";fi
+              export ORCA_UNIT_MODULE_CACHE_PATH="$RUNDIR/round-$round-$key"
+              mkdir -p "$ORCA_UNIT_MODULE_CACHE_PATH"
+              log="$RUNDIR/$variant.$mode.log"
+              echo "Measuring $variant $mode cache ${key:16:12}"
+              timeout 135s python3 "$RUNDIR/meter.py" "$variant" "$mode" pnpm test "$probe" --maxWorkers=1 >"$log" 2>&1 || { tail -24 "$log"|cut -c1-197;exit 1; }
+              tail -7 "$log"
+              grep -Eq 'Tests +1 passed' "$log"
+              node -e 'console.log("cache entries",require("node:fs").readdirSync(process.env.ORCA_UNIT_MODULE_CACHE_PATH).length)'
+            done
+            cp "$RUNDIR/imports" package.json
+            test "$first" != "$(resolve_policy)"
+            git restore --source=HEAD --worktree -- package.json
+          done
+          mv "$probe" "$RUNDIR/finished.ts"
+          git diff --exit-code -- "$f" "$u" package.json
+          python3 "$RUNDIR/report.py"
           PROBE
 
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
           timeout 860s taskset -c "$cpus" bash "$RUNDIR/bench.sh"
-  platform:
-    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify foreground and shared fixture captures on ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        os: [windows-2022, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
-    env:
-      ORCA_BACKGROUND_LAUNCH: '1'
-      RAYON_NUM_THREADS: '2'
-      GOMAXPROCS: '2'
-      UV_THREADPOOL_SIZE: '2'
-      ROLLDOWN_WORKER_THREADS: '2'
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-          ref: 2822d0974f8a932cd757b58a1d19e469cbfb33fb
-          fetch-depth: 4
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          cache-pnpm-store: 'false'
-          native-runtime: none
-          defer-workspace-build: 'false'
-          node-version: '24'
-      - name: Install headless Chromium
-        shell: bash
-        run: pnpm exec playwright install --only-shell chromium
-
-      - name: Compare bytes, browser lifetime, startup contention and file watches
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = 2822d0974f8a932cd757b58a1d19e469cbfb33fb
-          test "$(git rev-parse HEAD~3)" = bc93e8192c735c264f837d34303d9884dcd61bf6
-          export RUNDIR="$RUNNER_TEMP/fixture-comparison"
-          export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
-          mkdir -p "$RUNDIR"
-
-          cat > "$CANDIDATES/start.mjs" <<'PROBE'
-          import {strict as assert} from 'node:assert'
-          import {existsSync,mkdtempSync,mkdirSync,copyFileSync,readFileSync,writeFileSync} from 'node:fs'
-          import {dirname,join} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import {setTimeout as delay}from'node:timers/promises'
-          const root=mkdtempSync(join(process.env.RUNDIR,'foreground-'))
-          const q='config/scripts/component-fixtures'
-          const client=q+'/fixture-server-client.mjs'
-          for(const f of [q+'/fixture-locks.mjs',q+'/fixture-paths.mjs','config/scripts/development/launch/dev-rolldown-runtime-env.mjs']){
-           const out=join(root,f)
-           mkdirSync(dirname(out),{recursive:true});copyFileSync(f,out)
-          }
-          writeFileSync(join(root,client),readFileSync(client,'utf8').replace('const STARTUP_TIMEOUT_MS = 120_000','const STARTUP_TIMEOUT_MS = 1_300'))
-          writeFileSync(join(root,q,'fixture-server.mjs'),`
-          import {writeFileSync,existsSync,unlinkSync} from 'node:fs'
-          import {setTimeout as delay} from 'node:timers/promises'
-          import {serverStatePath} from './fixture-paths.mjs'
-          import {SERVER_BUSY_EXIT_CODE} from './fixture-locks.mjs'
-          if(process.argv[2]!=='--once'||!process.connected)process.exit(65)
-          if(!existsSync('first-attempt')){writeFileSync('first-attempt','');process.exit(SERVER_BUSY_EXIT_CODE)}
-          if(existsSync('stalled')){
-           process.once('disconnect',async()=>{writeFileSync('cancelled','');await delay(850);writeFileSync('gone','');process.exit(0)})
-           process.on('message',()=>{})
-          }else{
-           process.once('message',async({token,ms})=>{
-            await delay(ms)
-            await new Promise(resolve=>process.send({token},resolve))
-            unlinkSync(serverStatePath)
-            process.exit(0)
-           })
-           writeFileSync(serverStatePath,JSON.stringify({pid:process.pid,singleBatch:true}))
-          }
-          `)
-          const {ensureFixtureServer}=await import(pathToFileURL(join(root,client)))
-          let starts=0
-          const capture=(token,ms)=>ensureFixtureServer({onStart(){starts++},singleBatch:{token,ms}})
-          const one=await capture('retry',1)
-          assert.equal(one.payload.token,'retry')
-          assert.equal(starts,2)
-          const previous=capture('long',2050)
-          await delay(260)
-          const next=capture('short',4)
-          const result=await Promise.all([previous,next])
-          assert.deepEqual(result.map(x=>x.payload.token),['long','short'])
-          assert.equal(starts,4)
-          console.log('PASS busy exit triggers rediscovery and a queued caller receives its own result after a long batch')
-          writeFileSync(join(root,'stalled'),'')
-          await assert.rejects(capture('timeout',1),/did not start in time/)
-          assert(!existsSync(join(root,'gone')))
-          for(let i=0;i<80 && !existsSync(join(root,'gone'));i++)await delay(50)
-          assert(existsSync(join(root,'cancelled')) && existsSync(join(root,'gone')))
-          assert(!existsSync(join(root,'.cache/fixtures/server.json')))
-          console.log('PASS startup timeout disconnects the child and releases the client before delayed teardown')
-          PROBE
-          cat > "$CANDIDATES/fixture.py" <<'PROBE'
-          from pathlib import Path
-          import json,sys,os,time,subprocess,hashlib,urllib.request
-          D=Path(os.environ['RUNDIR']); repo=Path.cwd()
-          assert (repo/'.git').exists() and os.environ['ORCA_BACKGROUND_LAUNCH']=='1'
-          variant=sys.argv[1]; assert variant in ('before','after','reuse')
-          state=repo/'.cache/fixtures/server.json'
-          assert not state.exists()
-          output=D/variant
-          args=['native-chat/tools/tasks/dock/NativeChatWorkerDock:openRows360','settings/accounts/providers/AntigravityAccountUsageCards:accountUsageDetails','bots/items/list/BotItemsList:waiting']
-          cli=['node','config/scripts/component-fixtures/fixtures-shot.mjs']
-          server=['node','--expose-gc','config/scripts/component-fixtures/fixture-server.mjs']
-          def health():
-           with urllib.request.urlopen(info['url']+'/__fixtures/health',timeout=8)as r:h=json.load(r)
-           assert h['ok'] and h['pid']==child.pid and not h.get('stopping')
-          def run(flags):
-           cmd=cli+flags+['--json','--theme','both','--out',output]+args
-           if variant=='after' and sys.platform.startswith('linux'):
-            watches=[]
-            with subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)as proc:
-             end=time.monotonic()+180
-             while True:
-              try:
-               out,err=proc.communicate(timeout=.2)
-               break
-              except subprocess.TimeoutExpired:
-               if time.monotonic()>end:
-                proc.terminate()
-                raise
-               try:
-                packet=json.loads(state.read_text())
-                assert packet['singleBatch'] is True and not packet.get('url')
-                info=Path('/proc')/str(packet['pid'])/'fdinfo'
-                watches.append(sum(f.read_bytes().count(b'inotify wd:') for f in info.iterdir()))
-               except (ProcessLookupError,FileNotFoundError):pass
-             response=subprocess.CompletedProcess(cmd,proc.returncode,out,err)
-            if response.returncode==0:
-             assert watches and max(watches)==0, watches[:8]
-             print('PASS zero file watches in',len(watches),'foreground samples')
-           else:
-            response=subprocess.run(cmd,capture_output=True,text=True,timeout=180)
-           if response.returncode:
-            print(response.stderr[-1000:],response.stdout[-1600:])
-            raise ValueError('Capture failed')
-           payload=json.loads(response.stdout)
-           assert len(payload['results'])==6 and not payload.get('error')
-           assert [(r['id'],r['theme'])for r in payload['results']]==[(id,t)for id in args for t in ('dark','light')]
-           hashes={}
-           for row in payload['results']:
-            assert not row.get('error') and not row.get('pageErrors')
-            f=Path(row['path']);assert f.parent==output
-            data=f.read_bytes();assert data.startswith(b'\x89PNG') and len(data)>512
-            hashes[f.name]=hashlib.sha256(data).hexdigest()
-           assert len(hashes)==6
-           p=D/'before.json'
-           if variant=='before':p.write_text(json.dumps(hashes))
-           else:
-            old=json.loads(p.read_text())
-            diffs=[k for k,v in hashes.items() if old.get(k)!=v]
-            assert hashes==old,diffs
-           print(variant,'verified six captures',payload['totalMs'],'cli ms', [(r['theme'],r['ms'])for r in payload['results']])
-          if variant=='after':
-           run(['--once'])
-           assert not state.exists()
-          else:
-           log=D/(variant+'.log')
-           with log.open('w')as stream:
-            child=subprocess.Popen(server,stdout=stream,stderr=stream)
-            try:
-             until=time.monotonic()+115
-             while not state.exists() and time.monotonic()<until:
-              assert child.poll() is None, log.read_text()[-1200:]
-              time.sleep(.1)
-             info=json.loads(state.read_text());assert info['pid']==child.pid
-             health()
-             run(['--once'] if variant=='reuse' else [])
-             health()
-             print(variant,'shared server still healthy')
-            finally:
-             if child.poll() is None:
-              if state.exists() and json.loads(state.read_text())['pid']==child.pid:
-               subprocess.run(cli+['--stop'],timeout=25,check=True)
-              else:child.terminate()
-              child.wait(timeout=25)
-             assert child.returncode==0
-             if state.exists():
-              assert json.loads(state.read_text())['pid']==child.pid
-              state.unlink()
-          assert not state.exists()
-          print('PASS',variant,'no published server left after cleanup', flush=True)
-          PROBE
-          cat > "$CANDIDATES/report.py" <<'PROBE'
-          import json,os
-          from pathlib import Path
-          d=Path(os.environ['RUNDIR'])
-          rows=[json.loads(s) for s in (d/'metrics').read_text().splitlines()]
-          assert [r['kind']for r in rows]==['before','after','reuse']
-          summary=['### Component fixture capture and cleanup',
-          'Three fixtures in two themes. Cold Vite caches, same runner and two CPUs. Each run includes startup and teardown. Before and reuse start the normal fixture server in the foreground and stop it explicitly. After lets the CLI handle the lifecycle. Each image must match the original PNG bytes. Sampled process tree PSS includes anonymous, shared and swapped pages.','',
-          '| Version | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---:|---:|---:|---:|---:|']
-          for r in rows:
-           summary.append('| '+r['kind']+' | '+' | '.join(f'{r[k]:.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
-          print(*summary,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
-          PROBE
-          cat > "$CANDIDATES/meter.py" <<'PROBE'
-          import json, os, resource, subprocess, sys, time
-          from pathlib import Path
-          def tree_pss(pid):
-              result=0
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024
-
-          import ctypes
-          # Capture esbuild CPU even if the client exits before its service is reaped.
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
-          t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              sample=tree_pss(proc.pid)
-              stamp=time.monotonic()-t
-              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
-              lastTime=stamp; lastPss=sample
-              peak=max(peak,sample)
-              try:
-                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
-              except (OSError,IndexError,ValueError):pass
-              time.sleep(.024)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
-          print(row,flush=True)
-          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
-          PROBE
-          cat > "$CANDIDATES/bench.sh" <<'PROBE'
-          set -euo pipefail
-          q=config/scripts/component-fixtures
-          paths=(config/build-plugins/xterm-dev-rebuild.ts "$q/fixtures-shot.mjs" "$q/fixture-server-client.mjs" "$q/fixture-server.mjs" docs/agents-md-refs/component-fixtures.md)
-          test "$(git diff --name-only HEAD~3 HEAD|sort)" = "$(printf '%s\n' "${paths[@]}"|sort)"
-          export MIMALLOC_PURGE_DELAY=0
-          if [ "$RUNNER_OS" = Windows ]; then export RUNDIR="$(cygpath -a -m "$RUNDIR")";fi
-          py=python3
-          if [ "$RUNNER_OS" = Windows ];then py=python;fi
-          test ! -e .cache/fixtures/server.json
-          trap 'if [ -s .cache/fixtures/server.log ];then tail -12 .cache/fixtures/server.log|cut -c1-192;fi' ERR
-          node "$RUNDIR/start.mjs"
-          for v in before after reuse;do
-            base=HEAD
-            if [ "$v" = before ];then base=HEAD~3;fi
-            git restore --source="$base" --worktree -- "${paths[@]}"
-            if [ -d .cache/vite/fixtures ];then mv .cache/vite/fixtures ".cache/vite/before-$v";fi
-            if [ "$RUNNER_OS" = Linux ];then
-              "$py" "$RUNDIR/meter.py" "$v" shots "$py" "$RUNDIR/fixture.py" "$v"
-            else
-              "$py" "$RUNDIR/fixture.py" "$v"
-            fi
-          done
-          test ! -e .cache/fixtures/server.json
-          pnpm fixtures:shot --once --list > "$RUNDIR/list"
-          grep -q 'BotItemsList:waiting' "$RUNDIR/list"
-          if pnpm fixtures:shot --once 'orca-nonexistent-fixture' > "$RUNDIR/log" 2>&1;then exit 1;fi
-          grep -q 'No fixture matches' "$RUNDIR/log"
-          test ! -e .cache/fixtures/server.json
-          echo 'PASS list and no match'
-          if [ "$RUNNER_OS" = Linux ];then "$py" "$RUNDIR/report.py";fi
-          git diff --exit-code -- "${paths[@]}"
-          PROBE
-          bash "$RUNDIR/bench.sh"
