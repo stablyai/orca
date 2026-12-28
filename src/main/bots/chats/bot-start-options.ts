@@ -72,7 +72,9 @@ export function botEffectivePermissionMode(
 
 /** How a host's new chats start for a bot, its defaults included. */
 export type BotNewChatOptions = {
-  launchOptions: (bot: Pick<Bot, 'agent' | 'launch'>) => Readonly<Record<string, string>>
+  launchOptions: (
+    bot: Pick<Bot, 'agent' | 'launch' | 'agentCopy'>
+  ) => Readonly<Record<string, string>>
   permissionMode: (bot: Pick<Bot, 'agent' | 'permissionMode'>) => string | undefined
 }
 
@@ -107,6 +109,7 @@ type ReusableChatStore = {
   isSessionInBackground?: (sessionId: string) => boolean
   getRecord: (id: string) => {
     provider: string
+    agentCopy?: string
     permissionMode?: string
     options?: Readonly<Record<string, string>>
   } | null
@@ -129,7 +132,7 @@ export function findReusableEmptyBotChat(
   chats: readonly { chatId: string; empty: boolean }[],
   tabbed: ReadonlySet<string>,
   store: ReusableChatStore,
-  bot: Pick<Bot, 'agent' | 'launch' | 'permissionMode'>,
+  bot: Pick<Bot, 'agent' | 'launch' | 'permissionMode' | 'agentCopy'>,
   reusable: (chatId: string) => boolean,
   { launchOptions, permissionMode, fellBackToAsk }: ReusableBotChatOptions
 ): string | null {
@@ -141,6 +144,7 @@ export function findReusableEmptyBotChat(
       const record = c.empty && open ? store?.getRecord(c.chatId) : null
       return (
         record?.provider === bot.agent &&
+        record.agentCopy === (bot.agentCopy ?? undefined) &&
         reusablePermissionMode(expectedPermissionMode, record.permissionMode, () =>
           fellBackToAsk(c.chatId)
         ) &&

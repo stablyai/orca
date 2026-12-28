@@ -14,6 +14,24 @@ const settings = {
 }
 
 describe('background work of a bot that runs as an agent copy', () => {
+  it('does not reuse a chat under a different copy account with the same model', () => {
+    const ids = ['base', 'other', 'same']
+    const selected = findReusableEmptyBotChat(
+      ids.map((chatId) => ({ chatId, empty: true })),
+      new Set(ids),
+      {
+        getRecord: (id) => ({
+          provider: 'claude',
+          agentCopy: id === 'base' ? undefined : 'claude.' + id
+        })
+      },
+      { agent: 'claude', agentCopy: 'claude.same' },
+      () => true,
+      { launchOptions: () => ({}), permissionMode: () => undefined, fellBackToAsk: () => false }
+    )
+    expect(selected).toBe('same')
+  })
+
   it("starts on the copy's own model, and a model set on the bot still wins", () => {
     const read = () => settings
     const copy = { agent: 'claude' as const, agentCopy: 'claude.haiku' }
