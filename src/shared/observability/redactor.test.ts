@@ -305,6 +305,23 @@ describe('redactor — server-mode path redaction', () => {
     const prose = 'bare ~ and ~user, approx ~5/10, a~/b, a~\\b and https://example.com/~/docs'
     expect(redactString(prose, 'server')).toBe(prose)
   })
+
+  it('redacts quoted and escaped-space file:// URLs whole without touching bare prose', () => {
+    const input =
+      'open "file:///Users/alice/My Projects/secret-repo/a.log", \'FILE:///C:/Users/alice/My Docs/b.log\', `file:///Users/alice/My Notes/c.log`, file:///Users/alice/My\\ Docs/d.log and log_file:///Users/alice/a.log'
+    const once = redactString(input, 'server')
+    expect(once).toBe(
+      'open [redacted:path], [redacted:path], [redacted:path], [redacted:path] and log_[redacted:path]'
+    )
+    expect(redactString(once, 'server')).toBe(once)
+
+    const prose = 'use the file:// scheme for local paths'
+    expect(redactString(prose, 'server')).toBe(prose)
+
+    const multiline = redactString('"file:///Users/alice/a.log\nkeep this line"', 'server')
+    expect(multiline).toContain('keep this line')
+    expect(multiline).not.toContain('alice')
+  })
 })
 
 describe('redactor — environment lines', () => {
@@ -403,4 +420,25 @@ describe('redactor — Slack tokens', () => {
       expect(redactProviderTokens(input)).toBe(expected)
     }
   )
+})
+
+describe('redactor — AWS access key IDs', () => {
+  it.each([
+    [
+      'sts key ASIAIOSFODNN7EXAMPLE and iam key AKIAIOSFODNN7EXAMPLE',
+      'sts key [redacted:aws-access-key-id] and iam key [redacted:aws-access-key-id]'
+    ],
+    [
+      String.raw`%3DAKIAIOSFODNN7EXAMPLE%2F and \nAKIAIOSFODNN7EXAMPLE`,
+      String.raw`%3D[redacted:aws-access-key-id]%2F and \n[redacted:aws-access-key-id]`
+    ],
+    [
+      'region ASIA, label ASIAN1234567890123456, prefix MYASIA0123456789ABCD and AKIA123',
+      'region ASIA, label ASIAN1234567890123456, prefix MYASIA0123456789ABCD and AKIA123'
+    ]
+  ])('redacts AKIA and ASIA access key IDs without touching lookalikes %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+    expect(redactProviderTokens(input)).toBe(expected)
+  })
 })
