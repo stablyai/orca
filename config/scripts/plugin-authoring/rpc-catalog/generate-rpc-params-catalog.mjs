@@ -1,5 +1,5 @@
 // Derives each method's params schema and declared callers from the host registry; hand-maintained lists drift from it.
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import {
   existsSync,
   globSync,
@@ -314,27 +314,32 @@ function writeOrCheck(outputPath, source, check) {
   console.log(`wrote ${repoPath(outputPath)}`)
 }
 
-async function main() {
-  const check = process.argv.includes('--check')
+async function renderCatalogs() {
   const registry = await loadRegistryAndSchemas(indexableModules())
-  writeOrCheck(OUTPUT_PATH, renderParamsCatalog(registry), check)
-  writeOrCheck(CALLERS_OUTPUT_PATH, renderDeclaredCallers(registry), check)
+  return { params: renderParamsCatalog(registry), callers: renderDeclaredCallers(registry) }
 }
 
-const bun = typeof Bun === 'undefined' && resolvePinnedBunExecutable(REPO_ROOT)
-if (bun) {
-  const result = spawnSync(
+function renderWithBun(bun) {
+  // Only the parent may write tracked files, even if it exits while the registry loads.
+  const text = execFileSync(
     bun,
-    [...BUN_FLAGS, '--conditions=orca-source', ...process.argv.slice(1)],
+    [...BUN_FLAGS, '--conditions=orca-source', import.meta.filename, '--render'],
     {
-      stdio: 'inherit',
-      windowsHide: true
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'inherit'],
+      windowsHide: true,
+      maxBuffer: 16 * 1024 * 1024
     }
   )
-  if (result.error) {
-    throw result.error
-  }
-  process.exitCode = result.status ?? 1
+  return JSON.parse(text)
+}
+
+if (process.argv[2] === '--render') {
+  process.stdout.write(JSON.stringify(await renderCatalogs()))
 } else {
-  await main()
+  const check = process.argv.includes('--check')
+  const bun = typeof Bun === 'undefined' && resolvePinnedBunExecutable(REPO_ROOT)
+  const { params, callers } = bun ? renderWithBun(bun) : await renderCatalogs()
+  writeOrCheck(OUTPUT_PATH, params, check)
+  writeOrCheck(CALLERS_OUTPUT_PATH, callers, check)
 }
