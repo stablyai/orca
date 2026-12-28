@@ -148,4 +148,32 @@ describe('a move whose preview keeps failing', () => {
     expect(tries()).toBe(0)
     expect(orchestrator.list()[0]?.state.kind).toBe('backoff')
   })
+
+  // At the computer Orca never checks further, so old failed set-ups would add up to "for good".
+  it.each<[string, boolean, number]>([
+    ['forgets failed set-ups', false, 0],
+    // One broken move, then a set-up failed by the timer and one by the opened project.
+    ['keeps what failed on a ready host', true, 3]
+  ])('%s once the host is ready while the user is present', async (_name, broken, left) => {
+    let presence: WslMovePresence = 'away'
+    ports.presence = () => presence
+    const tries = () => orchestrator.list()[0]?.failing?.tries
+    if (broken) {
+      vi.mocked(ports.preview).mockRejectedValueOnce(new Error('broken'))
+      await orchestrator.trigger('Ubuntu', 'connect')
+      await ports.advance(5 * MIN - 1)
+    }
+    vi.mocked(ports.isHostReady).mockReturnValue(false)
+    vi.mocked(ports.prepareHost).mockResolvedValue({
+      failed: 'node_download',
+      setupError: 'broken'
+    })
+    await ports.advance(1)
+    await orchestrator.trigger('Ubuntu', 'project-opened')
+    expect(tries()).toBeGreaterThan(0)
+    presence = 'active'
+    vi.mocked(ports.isHostReady).mockReturnValue(true)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(tries()).toBe(left)
+  })
 })

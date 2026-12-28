@@ -76,7 +76,11 @@ export function applyJournalDomainControlCommand(
   db: Database.Database,
   target: Target,
   operation: JournalDomainControlOperation,
-  facts: { stopSettle?: JournalStopSettleFact; reopenFloor?: JournalReopenFloor | null },
+  facts: {
+    stopSettle?: JournalStopSettleFact
+    reopenFloor?: JournalReopenFloor | null
+    releasedMailTurn?: string
+  },
   savedAt: number
 ): JournalDomainControlCommit {
   if (!db.isTransaction) {
@@ -117,7 +121,13 @@ export function applyJournalDomainControlCommand(
       return acceptStop(db, target, operation, savedAt, result)
     case 'queue-resume':
       if (operation.onlyRestarted) {
-        const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null)
+        const pauses = readJournalDomainQueuePauses(
+          db,
+          target,
+          facts.reopenFloor ?? null,
+          undefined,
+          facts.releasedMailTurn
+        ).filter((pause) => !pause.released)
         // A group's other pauses stand on their own; one chat's keep the restart with them.
         const held = pauses.filter((pause) => pause.reason === 'restarted').length
         if (!held || (held < pauses.length && !isBotGroupMemberSession(target.sessionId))) {

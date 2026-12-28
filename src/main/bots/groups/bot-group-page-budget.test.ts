@@ -26,7 +26,7 @@ afterEach(() => {
 
 function roomWithPosts(texts: readonly string[]) {
   const runtime = {
-    getOrchestrationDb: () => db,
+    parts: { orchestration: { getOrchestrationDb: () => db } },
     bots: { assertEnabled: () => {}, list: () => [] },
     notifyBotGroupsChanged: () => {}
   }

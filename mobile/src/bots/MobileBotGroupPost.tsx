@@ -1,8 +1,12 @@
-import type { BotGroupRoomRow } from '../../../src/shared/bots/groups/bot-group-room-order'
+import {
+  phoneRowHasPeerLine,
+  type BotGroupRoomRow
+} from '../../../src/shared/bots/groups/bot-group-room-order'
 // One post in a group room: the owner's message or a member's request line, the turns it started, and
 // its questions to bots on paired computers.
 import { useCallback, useMemo, useSyncExternalStore, type ComponentProps } from 'react'
 import { View } from 'react-native'
+import { botGroupMentionDisplayText } from '../../../src/shared/bots/groups/bot-group-mention-prose'
 import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
 import { stripSentImagePromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -14,7 +18,10 @@ import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
-import type { MobileBotGroupFaces } from './MobileBotGroupQuotedQuestion'
+import {
+  MobileBotGroupQuotedQuestion,
+  type MobileBotGroupFaces
+} from './MobileBotGroupQuotedQuestion'
 import type { MobileBotGroupQuestionJump } from './use-mobile-bot-group-question-jump'
 import { MobileBotGroupRemoteAsk } from './MobileBotGroupRemoteAsk'
 import { MobileBotGroupTurn } from './MobileBotGroupTurns'
@@ -78,37 +85,34 @@ export function MobileBotGroupPost({
   const messageStyles = useThemedStyles(messageStylesSheet)
   const styles = useThemedStyles(stylesSheet)
   // Memoized on message alone so pinch-zoom fontScale steps never rescan text or rebuild blocks.
-  const ownerMessage = useMemo<NativeChatMessage | null>(() => {
+  const ownerPost = useMemo(() => {
     if (message.author.kind !== 'owner') {
       return null
     }
-    return {
+    const text = stripSentImagePromptMarkers(message.text, message.images?.length ?? 0)
+    const original: NativeChatMessage = {
       id: message.id,
       role: 'user',
-      // The photos show under the words, so the [Image #N] the send wrote go, as on desktop.
-      blocks: botGroupOwnerMessageBlocks({
-        ...message,
-        text: stripSentImagePromptMarkers(message.text, message.images?.length ?? 0)
-      }),
+      blocks: botGroupOwnerMessageBlocks({ ...message, text }),
       timestamp: message.createdAt,
       source: 'transcript',
       ...(message.automationRun ? { automationRun: message.automationRun } : {})
     }
+    return { message: original, groupPostText: botGroupMentionDisplayText(text) }
   }, [message])
   return (
     <View ref={(view) => (view ? jump.drawn(message.id, view) : undefined)}>
-      {message.detached ? null : ownerMessage ? (
+      {message.detached ? null : ownerPost ? (
         <View style={styles.owner}>
-          <MobileNativeChatMessage message={ownerMessage} fontScale={fontScale} withoutMeta />
+          <MobileNativeChatMessage {...ownerPost} fontScale={fontScale} withoutMeta />
           {/* A room is read later, so your own posts keep their time, as the bots' turns do. */}
           <View style={[messageStyles.meta, styles.ownerTime]}>
             <MobileNativeChatMessageTime timestamp={message.createdAt} fontScale={fontScale} />
           </View>
         </View>
-      ) : (message.fromItems && message.turns.length === 1) ||
-        (message.question && !message.answeredBy) ? null : (
+      ) : phoneRowHasPeerLine(message) ? (
         <MobileBotGroupPeerRequestLine message={message} fontScale={fontScale} />
-      )}
+      ) : null}
       {message.turns.map((turn) => (
         <MobileBotGroupLiveTurn
           key={turn.operationId}
@@ -132,7 +136,16 @@ export function MobileBotGroupPost({
         />
       ))}
       {message.remoteAsks?.map((ask) => (
-        <MobileBotGroupRemoteAsk key={ask.requestId} ask={ask} fontScale={fontScale} />
+        <MobileBotGroupRemoteAsk key={ask.requestId} ask={ask} fontScale={fontScale}>
+          {message.question ? (
+            <MobileBotGroupQuotedQuestion
+              question={message.question}
+              faces={faces}
+              fontScale={fontScale}
+              onOpen={jump.open}
+            />
+          ) : null}
+        </MobileBotGroupRemoteAsk>
       ))}
     </View>
   )

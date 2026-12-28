@@ -23,7 +23,9 @@ export type AgentSessionTurnCompletion = {
   asksOnlyQuestions?: true
   /** Why a failed request failed, typed, so its alert can say so. Absent from older hosts. */
   failure?: AgentSessionFailureFact
-  /** The turn wrote no reply and the session's last one was already announced. Absent from older hosts. */
+  /** Bounded reply preview from this commit. A paired desktop's status stream can lag behind. */
+  lastAssistantMessage?: string
+  /** The turn has no reply to announce, so its alert must not fall back to the session preview. */
   withoutAssistantMessage?: true
   /** The turn's last words were a bot's quiet marker: it finished with nothing to tell anyone. */
   quiet?: true

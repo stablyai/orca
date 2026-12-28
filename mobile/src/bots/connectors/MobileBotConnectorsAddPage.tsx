@@ -38,8 +38,13 @@ export function MobileBotConnectorsAddPage(props: {
   const appTools = (props.tools.tools?.own ?? []).filter(isBotAppTool)
   const setUpSlack = (teamId: string | undefined) =>
     props.setPage({ kind: 'slack-setup', teamId, from: props.page })
+  // Linear and GitHub sign in as the owner, so a teammate can't add them.
+  const setUpLinear = props.bot.shareViewer
+    ? undefined
+    : () => props.setPage({ kind: 'linear-setup', workspaceId: undefined, from: props.page })
   const askInChat = props.onAskInChat
-  const installUrl = props.githubInstallUrl
+  const teammate = Boolean(props.bot.shareViewer)
+  const installUrl = teammate ? null : props.githubInstallUrl
   return (
     <MobileBotAddConnector
       botName={props.bot.name}
@@ -59,16 +64,16 @@ export function MobileBotConnectorsAddPage(props: {
           added: props.bot.github !== null,
           // Another org: GitHub's install page, where the owner picks it, as the desktop does.
           ...(installUrl ? { addAnother: () => openGitHubLink(installUrl) } : {}),
-          add: () => props.setPage({ kind: 'github-setup', from: props.page }),
+          add: teammate
+            ? undefined
+            : () => props.setPage({ kind: 'github-setup', from: props.page }),
           manage: list
         },
         {
           id: 'linear',
           added: botLinearWorkspaces(props.bot).length > 0,
-          addAnother: () =>
-            props.setPage({ kind: 'linear-setup', workspaceId: undefined, from: props.page }),
-          add: () =>
-            props.setPage({ kind: 'linear-setup', workspaceId: undefined, from: props.page }),
+          addAnother: setUpLinear,
+          add: setUpLinear,
           manage: list
         },
         {

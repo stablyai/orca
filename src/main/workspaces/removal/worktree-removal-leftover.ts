@@ -31,6 +31,10 @@ import {
   worktreeCheckoutExists
 } from './worktree-removal-table'
 import type { LocalWorktreeFilesystemOptions } from './local-worktree-filesystem'
+import {
+  FinderCleanupIdentityRefusal,
+  inspectFinderCleanupRoot
+} from '../../filesystem/host-tree-removal'
 import { readCheckoutMarkerState } from './worktree-removal-gitdir-identity'
 import { waitForWorktreeRemovalAcceptance } from './worktree-removal-settlement'
 import {
@@ -44,23 +48,28 @@ export { CheckoutIdentityRefusal, differentCheckoutAtPathError }
 
 const LOCKED_FOLDER_CODES = new Set(['EBUSY', 'EPERM', 'EACCES'])
 
-/** Absent folder/marker or a proven orphan marker can identify a leftover; live, non-directory, or foreign replacements cannot. */
+export function isFinderInspectionFailure(record: WorktreeRemovalRecord, error: unknown): boolean {
+  const code = getErrorCode(error)
+  return (
+    process.platform === 'darwin' &&
+    Boolean(record.checkoutRootId) &&
+    (code === 'EIO' || code === 'EACCES' || code === 'EPERM')
+  )
+}
+
+/** Retain proven leftovers and temporary Finder inspection failures. Foreign checkouts never qualify. */
 export async function isUnregisteredRemovalLeftover(
-  repoPath: string,
-  worktreePath: string
+  record: WorktreeRemovalRecord
 ): Promise<boolean> {
+  const { repoPath, worktreePath } = record
   try {
     const root = await lstat(worktreePath)
     if (!root.isDirectory()) {
-      return false
+      return record.failure?.finderIdentityRefused === true
     }
-  } catch (error) {
-    return getErrorCode(error) === 'ENOENT'
-  }
-  try {
     await lstat(join(worktreePath, '.git'))
   } catch (error) {
-    return getErrorCode(error) === 'ENOENT'
+    return getErrorCode(error) === 'ENOENT' || isFinderInspectionFailure(record, error)
   }
   return canSafelyRemoveOrphanedWorktreeDirectory(worktreePath, repoPath, CLIENT_REMOVAL_HOME)
 }
@@ -82,13 +91,16 @@ export async function assertLeftoverIsRecordedCheckout(
   }
 }
 
-/** For a checkout Git or Windows may already have stripped of its marker: only a marker naming another checkout refuses. */
+/** Git may have stripped the marker. Check the saved directory identity when available. */
 export async function assertCheckoutNotReplaced(
-  record: Pick<WorktreeRemovalRecord, 'worktreePath' | 'gitdir'>,
+  record: Pick<WorktreeRemovalRecord, 'worktreePath' | 'gitdir' | 'checkoutRootId'>,
   options: LocalWorktreeFilesystemOptions = {}
 ): Promise<void> {
   const current = await readCheckoutMarkerState(record.worktreePath, options)
   if (current.kind === 'absent') {
+    if (process.platform === 'darwin' && record.checkoutRootId) {
+      await inspectFinderCleanupRoot(record.worktreePath, record.checkoutRootId)
+    }
     return
   }
   if (!record.gitdir) {
@@ -115,6 +127,11 @@ export async function registeredRemovalCheckout(
   return worktrees.find((worktree) => areWorktreePathsEqual(worktree.path, record.worktreePath))
 }
 
+export function recordedAdminPath(worktreePath: string, gitdir: string): string {
+  const hash = gitdir.lastIndexOf('#')
+  return resolve(worktreePath, hash > 0 ? gitdir.slice(0, hash) : gitdir)
+}
+
 export async function assertRetryableRegisteredCheckout(
   record: WorktreeRemovalRecord,
   options: GitWorktreeExecOptions = {}
@@ -130,14 +147,15 @@ export async function assertRetryableRegisteredCheckout(
   if (!record.gitdir) {
     return
   }
-  const hash = record.gitdir.lastIndexOf('#')
-  const recordedAdmin = hash > 0 ? record.gitdir.slice(0, hash) : record.gitdir
   const { adminDir } = await resolveLinkedWorktreeAdminDir(
     record.repoPath,
     record.worktreePath,
     options
   )
-  if (!adminDir || !areWorktreePathsEqual(adminDir, resolve(record.worktreePath, recordedAdmin))) {
+  if (
+    !adminDir ||
+    !areWorktreePathsEqual(adminDir, recordedAdminPath(record.worktreePath, record.gitdir))
+  ) {
     throw differentCheckoutAtPathError(record.worktreePath)
   }
   if ((await readCheckoutMarkerState(record.worktreePath)).kind === 'absent') {
@@ -158,7 +176,8 @@ export function isRecordedCheckout(
 /** A leftover folder whose `.git` still names this repo's removed worktree entry, so a retry may delete it. */
 export async function isProvenOrphanLeftover(
   repoPath: string,
-  worktreePath: string
+  worktreePath: string,
+  options?: { requireAdminBacklink: true }
 ): Promise<boolean> {
   // Recorded (retryable) removals are host-only; WSL deletes never run in the background.
   if (isDangerousWorktreeRemovalPath(worktreePath, repoPath, CLIENT_REMOVAL_HOME)) {
@@ -168,7 +187,13 @@ export async function isProvenOrphanLeftover(
   if (!isRealDirectory(await lstat(worktreePath).catch(() => null))) {
     return false
   }
-  return canSafelyRemoveOrphanedWorktreeDirectory(worktreePath, repoPath, CLIENT_REMOVAL_HOME)
+  return canSafelyRemoveOrphanedWorktreeDirectory(
+    worktreePath,
+    repoPath,
+    CLIENT_REMOVAL_HOME,
+    undefined,
+    options
+  )
 }
 
 /** lstat-style entry: a symlink never reads as a directory. */
@@ -186,14 +211,15 @@ function isRealDirectory(entry: unknown): boolean {
   )
 }
 
-/** Remove an empty markerless folder if present, verify no `.git` checkout appeared, and refuse non-empty leftovers of a live worktree removal. */
+/** Check ownership before removing an empty folder, then refuse new checkouts and remaining files. */
 export async function assertUnregisteredCheckoutMarkerAbsent(
-  record: Pick<WorktreeRemovalRecord, 'worktreePath' | 'gitdir'>,
+  record: Pick<WorktreeRemovalRecord, 'worktreePath' | 'gitdir' | 'checkoutRootId'>,
   options: LocalWorktreeFilesystemOptions & { signal?: AbortSignal } = {}
 ): Promise<void> {
   let remainsCause: unknown
   const dirState = await tryRemoveEmptyHostDirectory(record.worktreePath, {
     ...options,
+    ...(record.checkoutRootId ? { checkoutRootId: record.checkoutRootId } : {}),
     onRemains: (cause) => {
       remainsCause = cause
     }
@@ -221,10 +247,14 @@ export async function assertUnregisteredCheckoutMarkerAbsent(
 /** Name nested worktrees first; refuse a leftover folder unless its `.git` proves it is this repo's (markerless folders are left untouched on disk). */
 export async function assertUnregisteredLeftoverRemovable(
   repoPath: string,
-  worktreePath: string,
+  { worktreePath, checkoutRootId }: WorktreeRemovalRecord,
   registeredWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[]
 ): Promise<boolean> {
-  if (!(await worktreeCheckoutExists(worktreePath))) {
+  const exists =
+    process.platform === 'darwin' && checkoutRootId
+      ? await inspectFinderCleanupRoot(worktreePath, checkoutRootId)
+      : await worktreeCheckoutExists(worktreePath)
+  if (!exists) {
     return false
   }
   assertWorktreeDoesNotContainRegisteredWorktree(worktreePath, registeredWorktrees)
@@ -254,11 +284,7 @@ export async function isLeftoverStillRemovable(
   if (current.some((worktree) => areWorktreePathsEqual(worktree.path, record.worktreePath))) {
     throw differentCheckoutAtPathError(record.worktreePath)
   }
-  const removable = await assertUnregisteredLeftoverRemovable(
-    repoPath,
-    record.worktreePath,
-    current
-  )
+  const removable = await assertUnregisteredLeftoverRemovable(repoPath, record, current)
   if (removable) {
     await assertLeftoverIsRecordedCheckout(record, localOptions)
   }
@@ -272,7 +298,8 @@ export async function retryFailedRemovalUnlessRegistered(
   registeredWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
   localOptions: LocalProjectWorktreeGitOptions,
   retry: () => Promise<RemoveWorktreeResult> | undefined,
-  force?: boolean
+  force?: boolean,
+  beforeRetry?: () => Promise<void>
 ): Promise<boolean> {
   const isRegistered = registeredWorktrees.some((worktree) =>
     areWorktreePathsEqual(worktree.path, worktreePath)
@@ -288,25 +315,34 @@ export async function retryFailedRemovalUnlessRegistered(
     return false
   }
   if (!isRegistered && failed && !failed.trashPath) {
-    const leftover = await assertUnregisteredLeftoverRemovable(
-      failed.repoPath,
-      failed.worktreePath,
-      registeredWorktrees
-    )
     try {
+      const leftover = await assertUnregisteredLeftoverRemovable(
+        failed.repoPath,
+        failed,
+        registeredWorktrees
+      )
       if (leftover) {
         await assertLeftoverIsRecordedCheckout(failed, localOptions)
+        if (!(force ?? failed.force)) {
+          throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
+        }
       }
     } catch (error) {
-      // The recorded intent no longer describes this folder; the next delete starts fresh instead of looping on the refusal.
-      if (failed.gitdir && failedWorktreeRemovals.delete(worktreeId)) {
+      // Only a different checkout invalidates the old intent. Finder replacements stay retryable.
+      if (
+        failed.gitdir &&
+        error instanceof CheckoutIdentityRefusal &&
+        !(error instanceof FinderCleanupIdentityRefusal) &&
+        failedWorktreeRemovals.delete(worktreeId)
+      ) {
         void persistWorktreeRemovalRecords()
       }
       throw error
     }
-    if (leftover && !(force ?? failed.force)) {
-      throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
-    }
+  }
+  // Once a retry is journaled, startup can resume it without the cleanup caller's veto.
+  if (failed && beforeRetry) {
+    await beforeRetry()
   }
   if (retry() === undefined) {
     return false

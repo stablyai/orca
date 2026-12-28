@@ -1,6 +1,20 @@
 import type { GlabHostWebLocation } from './glab-auth-status-parsing'
 import { normalizeGitLabHost, type ProjectRef } from './project-ref-parser'
 
+// An explicit project pins only this authorized object in the glab context that checked it.
+const authorizedProjects = new WeakMap<Pick<ProjectRef, 'host'>, string>()
+
+export function rememberAuthorizedGlabProject(project: ProjectRef, runKey: string): void {
+  authorizedProjects.set(project, `${runKey}\0${project.host}`)
+}
+
+export function isAuthorizedGlabProject(
+  project: Pick<ProjectRef, 'host'>,
+  runKey: string
+): boolean {
+  return authorizedProjects.get(project) === `${runKey}\0${project.host}`
+}
+
 // Shared by every execution context, since naming a host glab would infer anyway changes nothing.
 const sshAliasedHosts = new Set<string>()
 // Kept out of the shared host inventory, which also serves WSL repositories whose glab may hold an environment token.
@@ -43,9 +57,13 @@ export function getStoredGlabLoginLocation(
   return storedLogins.get(`${runKey}\0${normalizeGitLabHost(host)}`)
 }
 
-export function isPinnedGlabHost(host: string, runKey: string): boolean {
-  const normalizedHost = normalizeGitLabHost(host)
-  return sshAliasedHosts.has(normalizedHost) || namedLoginHosts.has(`${runKey}\0${normalizedHost}`)
+export function isPinnedGlabHost(project: Pick<ProjectRef, 'host'>, runKey: string): boolean {
+  const normalizedHost = normalizeGitLabHost(project.host)
+  return (
+    isAuthorizedGlabProject(project, runKey) ||
+    sshAliasedHosts.has(normalizedHost) ||
+    namedLoginHosts.has(`${runKey}\0${normalizedHost}`)
+  )
 }
 
 /** Aliases that already led to a GitLab project, so a failed read of one must not pass for "not GitLab". */
@@ -67,7 +85,7 @@ export function clearSshAliasedGlabHosts(): void {
 
 /** glab ignores GITLAB_HOST=gitlab.com and looks up a bare -R path on the checkout's host; only a URL names it. */
 export function glabRepoFlag(projectRef: ProjectRef, runKey: string): string {
-  return projectRef.host === 'gitlab.com' && isPinnedGlabHost(projectRef.host, runKey)
+  return projectRef.host === 'gitlab.com' && isPinnedGlabHost(projectRef, runKey)
     ? `https://gitlab.com/${projectRef.path}`
     : projectRef.path
 }

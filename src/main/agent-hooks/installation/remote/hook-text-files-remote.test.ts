@@ -9,6 +9,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -71,5 +72,26 @@ describe.skipIf(process.platform === 'win32')('writing a linked remote config', 
     expect(readFileSync(link, 'utf8')).toBe('new')
     expect(readFileSync(target, 'utf8')).toBe('old')
     expect(readdirSync(join(root, 'dotfiles'))).toEqual(['settings.json'])
+  })
+
+  it('refuses to publish when the link is retargeted to identical bytes during staging', async () => {
+    const otherTarget = join(root, 'dotfiles', 'other.json')
+    writeFileSync(target, 'old')
+    writeFileSync(otherTarget, 'old')
+    const sftp = localDiskSftp({ home: root })
+    const origChmod = sftp.chmod
+    let retargeted = false
+    sftp.chmod = (path, mode, callback) => {
+      if (!retargeted && path.endsWith('.tmp')) {
+        retargeted = true
+        unlinkSync(link)
+        symlinkSync('../dotfiles/other.json', link)
+      }
+      origChmod(path, mode, callback)
+    }
+
+    expect(await writeTextFileRemoteAtomic(sftp, link, 'new', { computedFrom: 'old' })).toBe(false)
+    expect(readFileSync(target, 'utf8')).toBe('old')
+    expect(readFileSync(otherTarget, 'utf8')).toBe('old')
   })
 })

@@ -20,13 +20,17 @@ import {
   releaseNativeChatComposerSubmission,
   type DraftSubmission
 } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import { imageSendAttachments } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
 import { getStructuredAgentSessionLaunchOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import {
   MAX_BLOCKS,
   MAX_SKILL_REFS,
   structuredAgentSessionBlocksTooLarge
 } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import { offsetSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import {
+  offsetSentImagePromptMarkers,
+  sentImagePromptMarkers
+} from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import {
   pendingCreationHeldChatMessage,
   type PendingQueuedChatMessage,
@@ -67,16 +71,6 @@ export type PendingCreationQueuedChatDelivery = {
   }) => Promise<boolean>
 }
 
-function sendAttachments(
-  images: NonNullable<PendingQueuedChatMessage['attachments']>
-): StructuredAgentSessionAttachment[] {
-  return images.map(({ path, connectionId }) => ({
-    path,
-    previewUri: '',
-    ...(connectionId ? { connectionId } : {})
-  }))
-}
-
 export function batchPendingChatMessages(
   pending: PendingWorktreeCreation | undefined
 ): PendingWorktreeCreation | undefined {
@@ -95,13 +89,25 @@ export function batchPendingChatMessages(
     attachments.push(...images)
     return numbered
   })
+  // A typed marker matching no picture of its own message would pass for one of the joined pictures.
+  const typedMarkerWouldMatchPicture = [
+    { text: first, attachments: pending.heldChatAttachments },
+    ...queued
+  ].some((message) =>
+    sentImagePromptMarkers(message.text).some(
+      ({ number }) => number > (message.attachments?.length ?? 0) && number <= attachments.length
+    )
+  )
+  if (typedMarkerWouldMatchPicture) {
+    return pending
+  }
   const text = [first, ...queuedTexts].filter(Boolean).join('\n\n')
   const skills = [
     ...(pending.heldChatSkills ?? []),
     ...queued.flatMap((message) => message.skills ?? [])
   ]
   // Keep separate delivery when one send would exceed the host's limits.
-  const { blocks } = structuredAgentSessionSendBody(text, sendAttachments(attachments))
+  const { blocks } = structuredAgentSessionSendBody(text, imageSendAttachments(attachments))
   if (
     skills.length > MAX_SKILL_REFS ||
     blocks.length > MAX_BLOCKS ||
@@ -143,7 +149,7 @@ export function capturePendingCreationQueuedChatMessages(
 ): PendingCreationQueuedChatDelivery {
   const messages = pending?.queuedChatMessages ?? []
   const inputs = messages.map((message): QueuedInput => {
-    const attachments = sendAttachments(message.attachments ?? [])
+    const attachments = imageSendAttachments(message.attachments ?? [])
     return {
       id: message.id,
       text: message.text,
@@ -153,7 +159,8 @@ export function capturePendingCreationQueuedChatMessages(
     }
   })
   const delivery: PendingCreationQueuedChatDelivery = {
-    heldAttachments: pending?.heldChatAttachments && sendAttachments(pending.heldChatAttachments),
+    heldAttachments:
+      pending?.heldChatAttachments && imageSendAttachments(pending.heldChatAttachments),
     deliverToTab: (tabId, firstMessage) => {
       if (tabId === null) {
         // No chat opened: the pending creation keeps the messages and their files for Retry.

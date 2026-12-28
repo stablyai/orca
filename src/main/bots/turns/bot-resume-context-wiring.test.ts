@@ -1,4 +1,8 @@
 // End-to-end bot turn context persistence across idle eviction, compaction, Orca restart, and firstRun.
+import {
+  BOT_WORK_CHOICE_DEFAULTS,
+  type BotWorkChoices
+} from '#shared/bots/settings/bot-work-choices'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -70,7 +74,9 @@ async function setupWiredBotChat(options?: {
     folderWorkspaceId: string
     chatSessionId: string
     firstRun?: true
+    choices: BotWorkChoices
   } = {
+    choices: BOT_WORK_CHOICE_DEFAULTS,
     id: BOT_ID,
     name: 'Pip',
     agent: 'claude',

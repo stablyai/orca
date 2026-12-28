@@ -39,6 +39,12 @@ export const sameAgentList = (
   return existingSet.size === new Set(next).size && next.every((agent) => existingSet.has(agent))
 }
 
+export const isWslPreflightContext = (
+  context: ReturnType<typeof getLocalAgentPreflightContext>
+): boolean =>
+  Boolean(context?.wslDistro || context?.wslDefault) ||
+  (context?.projectRuntime?.status === 'resolved' && context.projectRuntime.runtime.kind === 'wsl')
+
 export function refreshLocalAgentInventory(
   set: AppStoreSet,
   get: AppStoreGet,
@@ -199,11 +205,11 @@ export function refreshLocalAgentInventory(
             )
           }
         })
-        const isWslContext =
-          Boolean(context?.wslDistro || context?.wslDefault) ||
-          (context?.projectRuntime?.status === 'resolved' &&
-            context.projectRuntime.runtime.kind === 'wsl')
-        if (options.userInitiated && !isWslContext && result.modelCatalogsExpired !== false) {
+        if (
+          options.userInitiated &&
+          !isWslPreflightContext(context) &&
+          result.modelCatalogsExpired !== false
+        ) {
           emitAgentInventoryRefreshed({ kind: 'local' })
         }
       }
