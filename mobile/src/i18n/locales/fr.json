@@ -4068,7 +4068,7 @@
       "stateOpen": "Ouverte"
     },
     "tab": {
-      "updated": "mis à jour {{time}}",
+      "updated": "mise à jour {{time}}",
       "moreActions": "Autres actions sur la pull request",
       "unlinkConfirmTitle": "Dissocier la pull request ?",
       "unlinkConfirmMessage": "#{{number}} reste ouverte sur GitHub ; cet espace de travail cesse de la suivre.",
@@ -4089,7 +4089,7 @@
       "edit": "Modifier",
       "showLess": "Afficher moins",
       "showMore": "Afficher plus",
-      "moreActionsMr": "Plus d’actions de merge request",
+      "moreActionsMr": "Plus d’actions sur la merge request",
       "unlinkMrConfirmTitle": "Dissocier la merge request ?",
       "unlinkMrConfirmMessage": "!{{number}} reste ouverte sur GitLab ; cet espace de travail cesse de la suivre.",
       "createMergeRequest": "Créer une merge request"
@@ -5858,13 +5858,13 @@
       "generateMessageFailed": "Impossible de générer un message de commit. Ajoutez-en un dans « Contrôle de code source », puis réessayez.",
       "resolveConflicts": "Résolvez les conflits avant de créer une pull request.",
       "resolveOrStageChanges": "Résolvez les conflits ou indexez les modifications avant de créer une pull request.",
-      "reviewCommitMessage": "Relisez le message de commit, puis réessayez Créer une PR."
+      "reviewCommitMessage": "Relisez le message de commit, puis relancez la création de la revue."
     },
     "hostedReviewGitPreparation": {
       "commitFailed": "Échec du commit",
       "refreshFailed": "Impossible d'actualiser le contrôle de code source",
       "stageFailed": "Impossible d'indexer les modifications",
-      "updateBranchFailed": "Impossible de mettre à jour la branche distante. Réessayez Créer une PR."
+      "updateBranchFailed": "Impossible de mettre à jour la branche distante. Relancez la création de la revue."
     },
     "hostedReviewRemotePrerequisite": {
       "forcePushFailed": "Échec du force push avec lease",
@@ -6243,7 +6243,7 @@
     },
     "filterSheet": {
       "issueSource": "Source des issues",
-      "view": "Affichage",
+      "view": "Vue",
       "showOnRows": "Afficher sur les lignes",
       "workspace": "Espace de travail",
       "groupBy": "Grouper par",
@@ -6368,7 +6368,7 @@
     "githubProjectList": {
       "browseProjects": "Parcourir les projets",
       "chooseProject": "Choisissez un projet GitHub",
-      "currentIteration": "Actuel",
+      "currentIteration": "Actuelle",
       "emptyField": "Vide",
       "issueSubtitle": "Issue · {{repository}}{{number}}",
       "itemSubtitle": "Élément de projet · {{repository}}{{number}}",
@@ -6508,7 +6508,7 @@
       "mergeMethodTitle": "Méthode de merge",
       "mergePullRequestTitle": "Merger la pull request",
       "mergeRequestMergeMessage": "Choisissez comment fusionner cette merge request.",
-      "mergeRequestTitle": "Merge Request",
+      "mergeRequestTitle": "Fusionner la merge request",
       "pullRequestMergeMessage": "Choisissez comment merger cette pull request.",
       "retryLoadingIssues": "Réessayer de charger les issues de {{source}}",
       "retrying": "Nouvelle tentative…",
@@ -6524,11 +6524,11 @@
       "jiraStatusFailed": "Impossible de lire le statut Jira"
     },
     "options": {
-      "all": "Tous",
+      "all": "Toutes",
       "assignee": "Assigné",
       "closedState": "Fermé",
-      "completedState": "Terminé",
-      "createdState": "Créé",
+      "completedState": "Terminées",
+      "createdState": "Créées",
       "identifier": "Identifiant",
       "issues": "Tickets",
       "labels": "Étiquettes",
@@ -6915,7 +6915,7 @@
         "unmergeable": "impossible à fusionner"
       },
       "status": {
-        "locked": "Verrouillé",
+        "locked": "Verrouillée",
         "restricted": "Restreint"
       },
       "target": {
@@ -7424,7 +7424,7 @@
               "1f8eb81c0e": "Approbation requise",
               "c606463dc2": "Modifications demandées",
               "7e8bbe3cd7": "Conflits",
-              "b169f943e1": "Merger quand prêt",
+              "b169f943e1": "Merger quand prête",
               "autoMergeOn": "Fusion automatique activée",
               "039c072f94": "En retard",
               "bf5e4c6c92": "Bloquée",
@@ -7454,7 +7454,7 @@
                   "195917574e": "Vérification",
                   "4ecc0d90ee": "Bloquée",
                   "49ac4fec10": "Vérifications échouées",
-                  "04a3015a12": "Peut être fusionné"
+                  "04a3015a12": "Peut être fusionnée"
                 }
               }
             }
