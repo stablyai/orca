@@ -13,6 +13,7 @@ const claude = (id, name, min) => ({
   ...(min && { min_claude_code_version: min })
 })
 const LIST = `{
+  "updatedAt": "2026-01-01T00:00:00Z",
   "models": [
     {
       "agent": "claude",
@@ -97,6 +98,8 @@ it('writes the exact batch that was shown, and only over the list it was made fr
   await writeFile(file, LIST)
   await go('write', shown)
   expect(await listed()).toEqual(['claude-opus-5-6', 'claude-opus-5-7'])
+  const { updatedAt } = JSON.parse(await readFile(file, 'utf8'))
+  expect(Date.parse(updatedAt)).toBeGreaterThan(Date.parse('2026-01-01T00:00:00Z'))
 })
 
 it('offers one release once, whatever its spelling', async () => {

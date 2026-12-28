@@ -41,6 +41,7 @@ const {
   claudeModelVersion,
   classifyAgentModels,
   compareAppVersions,
+  namesRelease,
   readFetchResponseBytesWithinLimit
 } = await appCode()
 
@@ -82,21 +83,25 @@ const need = (ok, reason) => {
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
-/** True, false, or undefined for a status we don't know. */
+/** The one harmless use of a withheld word: prices of a released model's speed modes. */
+const isSpeedModes = (word, value) =>
+  word === 'experimental' &&
+  isObject(value) &&
+  same(Object.keys(value), ['modes']) &&
+  isObject(value.modes) &&
+  Object.entries(value.modes).every(
+    ([mode, facts]) =>
+      ['fast', 'flex', 'pro', 'ultrafast'].includes(mode) &&
+      isObject(facts) &&
+      same(Object.keys(facts), ['cost', 'provider'])
+  )
+/** True, false, or undefined for a status we don't know. A withheld word counts unless plainly false. */
 const isCurrent = (raw) =>
   STATUS.get('status' in raw ? raw.status : 'released') &&
-  !WITHHELD.some((flag) => raw[flag] === true)
+  !WITHHELD.some((word) => word in raw && raw[word] !== false && !isSpeedModes(word, raw[word]))
 const show = (value) =>
   value === null ? 'no minimum published' : [value ?? 'none'].flat().join(' ')
 const sha = (text) => createHash('sha256').update(text).digest('hex')
-const words = (text) =>
-  text
-    .toLowerCase()
-    .replace(/^claude /, '')
-    .split(/[ -]+/)
-    .toSorted()
-    .join(' ')
-
 /** One name per release, whatever the spelling; null when the id names no release. */
 function releaseOf(agent, id) {
   if (agent === 'claude') {
@@ -179,7 +184,7 @@ function judge({ agent, read }, raws, newestKnown) {
       if (row.offered) {
         need(release && /^[\w.-]{1,64}$/.test(id), 'not a release id')
         need(/^[A-Za-z][A-Za-z0-9 .-]{0,63}$/.test(row.name), 'unusual name')
-        need(words(row.name) === words(release), 'name contradicts the id')
+        need(namesRelease(row.name, release), 'name contradicts the id')
       }
       return row
     } catch (error) {
@@ -257,8 +262,12 @@ const oneLine = (list) => list.replace(/\s+/g, ' ').replace('[ ', '[').replace('
 const format = (doc) => `${JSON.stringify(doc, null, 2).replace(/\[\s+"[^\]]*\]/g, oneLine)}\n`
 
 /** The new list as text, once the readers of this checkout and of the released app accept it. */
-async function buildList(baseText, changes, readers) {
+async function buildList(baseText, changes, readers, memory) {
   const doc = JSON.parse(baseText)
+  const date = Date.parse(doc.updatedAt)
+  need(date <= Date.now() + 86_400_000, 'it has no valid date')
+  need(date >= memory.listDate, 'its date is older than the one published before')
+  memory.listDate = date
   need(format(doc) === baseText, 'the list file is not in its usual form')
   for (const { id, set, row } of changes) {
     if (row) {
@@ -267,6 +276,10 @@ async function buildList(baseText, changes, readers) {
     }
     const target = doc.models.find((entry) => entry.id === id)
     Object.assign(target ?? {}, set)
+  }
+  if (format(doc) !== baseText) {
+    // Apps keep the list with the newest date.
+    doc.updatedAt = new Date(Math.max(Date.now(), date + 1000)).toISOString()
   }
   const text = format(doc)
   const ids = (list) =>
@@ -291,7 +304,7 @@ async function readMemory(path) {
   const [seal, text] = file.split('\n')
   return text && seal === sha(text)
     ? JSON.parse(text)
-    : { version: 0, seen: {}, keys: [], failing: {}, batches: [] }
+    : { version: 0, listDate: 0, seen: {}, keys: [], failing: {}, batches: [] }
 }
 
 async function replaceFile(path, text, mode) {
@@ -355,16 +368,17 @@ async function check(baseText, memory, fetchFn, readers) {
     }
     await (docs[source] && attempt(source, compare))
   }
-  const next = (await attempt('list', () => buildList(baseText, changes, readers))) ?? baseText
+  const next =
+    (await attempt('list', () => buildList(baseText, changes, readers, memory))) ?? baseText
   memory.failing = Object.fromEntries(
     [...failed].map(([key]) => [key, (memory.failing[key] ?? 0) + 1])
   )
   const usable = failed.has('list') ? [] : changes
   const trouble = [...failed].map(([key, why]) => ({
-    title: 'Failed three times in a row',
+    title: key === 'list' ? 'Our own list needs a fix' : 'Failed three times in a row',
     key: `failed ${key}`,
     text: `${key}: ${why}`,
-    lasting: memory.failing[key] >= 3
+    lasting: key === 'list' || memory.failing[key] >= 3
   }))
   // A source that recovered is reported again if it fails again.
   for (const key of reported) {
@@ -389,7 +403,7 @@ async function check(baseText, memory, fetchFn, readers) {
     .filter(([, items]) => items.length > 0)
     .map(([title, items]) => [title, ...items.map((item) => `- ${item.text}`)].join('\n'))
     .concat(
-      `The list file ${next === baseText ? 'stays as it is' : 'changes when this batch is written'}.`
+      `The list file ${next === baseText ? 'stays as it is' : 'changes and gets a new date when this batch is written'}.`
     )
     .join('\n\n')
   const keys = fresh.map(({ key }) => key)
