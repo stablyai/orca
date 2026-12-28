@@ -57,6 +57,8 @@ function fadeTo(fade: { value: number }, to: number, duration: number, onDone?: 
 export function showDrawer({ progress, fade, reducedMotion }: DrawerValues): void {
   'worklet'
   if (reducedMotion) {
+    // A page close still running (Reduce Motion turned on mid-close) would hold the sheet off its place.
+    stopDrawerProgress(progress)
     progress.value = 1
     fadeTo(fade, 1, REDUCED_MOTION_FADE_MS)
     return
