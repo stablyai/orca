@@ -33,6 +33,7 @@ export type OrchestrationMessageSummary = {
 export type LegacyCompatibilityResult = {
   recovery?: boolean
   readOnly?: boolean
+  acknowledged?: boolean
   ackMessageIds?: string[]
   answerAcknowledgement?: {
     questionId: string
@@ -54,7 +55,8 @@ export type OrchestrationCheckOutput = {
   deliveryId?: string | null
   // Older runtimes omit it and replay the batch until an explicit --ack.
   deliveryAcknowledged?: boolean
-  acknowledged?: string | null
+  /** Message IDs when a legacy page was acknowledged, else the delivery. */
+  acknowledged?: string | string[] | null
   timedOut?: boolean
   cancelled?: boolean
   connectionLost?: boolean
@@ -63,9 +65,12 @@ export type OrchestrationCheckOutput = {
 
 export type OrchestrationCheckResult = OrchestrationCheckOutput & {
   runId?: string
-  dispatchId?: string
-  /** Why a wait ended after its `--ack` was already applied. */
-  waitInterrupted?: 'consumer_fenced' | 'outcome_unknown'
+  /** Null for a legacy Run's coordinator. */
+  dispatchId?: string | null
+  /** A legacy page that was acknowledged before. */
+  duplicate?: boolean
+  /** Why a wait ended after its `--ack` was already applied. Only older hosts send 'waiter_exists'. */
+  waitInterrupted?: 'consumer_fenced' | 'outcome_unknown' | 'waiter_exists'
   next?: string
 }
 

@@ -25,7 +25,10 @@ function createdAgentTerminal(effects: unknown): string | undefined {
 
 /** Near the cap, the receipt says how many terminals the worker's host uses, as that start's own
  *  spawn reported them, so its agent can tell the user. A refusal at the cap already says so. */
-export function withTerminalUsage(runtime: SpawnUsageReader, receipt: unknown): unknown {
+export function withTerminalUsage<T>(
+  runtime: SpawnUsageReader,
+  receipt: T
+): T | (T & { terminals: string }) {
   if (!receipt || typeof receipt !== 'object') {
     return receipt
   }

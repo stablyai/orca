@@ -117,7 +117,7 @@ export function notifyPendingInterruptMail(messageId: string): boolean {
 /** The legacy control relay can only carry ordinary mail. */
 export function sendWorkerControlMail(
   args: Parameters<typeof sendFederatedControlMail>[0]
-): unknown {
+): ReturnType<typeof sendFederatedControlMail> {
   const { params } = args
   return params.interrupt
     ? sendFederatedControlMail({
