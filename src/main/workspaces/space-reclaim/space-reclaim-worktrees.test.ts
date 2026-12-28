@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { findStrayWorkspaceFolders } from './space-reclaim-strays'
 import { scanSpaceReclaimWorktrees, type SpaceReclaimStore } from './space-reclaim-worktrees'
 
@@ -20,12 +20,29 @@ describe('space reclaim known paths', () => {
     temps.push(root)
     const folderPath = join(root, 'notes', 'draft')
     mkdirSync(folderPath, { recursive: true })
-    const store = {
+    const store: SpaceReclaimStore = {
       getRepos: () => [],
-      getFolderWorkspaces: () => [{ id: 'fw', folderPath } as FolderWorkspace],
-      getSettings: () => ({}),
-      getWorktreeMeta: () => undefined
-    } as unknown as SpaceReclaimStore
+      getFolderWorkspaces: () => [
+        {
+          id: 'fw',
+          projectGroupId: 'group',
+          name: 'draft',
+          folderPath,
+          linkedTask: null,
+          comment: '',
+          isArchived: false,
+          isUnread: false,
+          isPinned: false,
+          sortOrder: 0,
+          lastActivityAt: 0,
+          createdAt: 0,
+          updatedAt: 0
+        }
+      ],
+      getSettings: () => getDefaultSettings(root),
+      getWorktreeMeta: () => undefined,
+      getWorktreeMetaForHost: () => undefined
+    }
     const scan = await scanSpaceReclaimWorktrees(store, 7, Date.now())
     expect(await findStrayWorkspaceFolders([root], scan.knownPaths)).toEqual([])
   })
