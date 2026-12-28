@@ -83,14 +83,12 @@ export function PullRequestBaseBranchPicker({
     if (event.key !== 'Enter' || isImeCompositionKeyDown(event)) {
       return
     }
-    // Rows still belong to the previous query while a search is pending.
-    if (query && baseSearchPending) {
+    // Rows still belong to the previous query while a search is pending, so Enter waits.
+    if (query && (baseSearchPending || branches.length === 0)) {
       event.preventDefault()
-      return
-    }
-    if (query && branches.length === 0) {
-      event.preventDefault()
-      choose(query)
+      if (!baseSearchPending) {
+        choose(query)
+      }
     }
   }
 

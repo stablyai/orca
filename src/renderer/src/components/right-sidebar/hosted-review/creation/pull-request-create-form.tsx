@@ -262,12 +262,10 @@ export function PullRequestCreateForm({
   const descriptionId = useId()
   const descriptionRef = useRef<HTMLTextAreaElement>(null)
   const copy = localizedHostedReviewCopy(resolveSupportedHostedReviewCopyProvider(provider), t)
-  // A provider without drafts must not carry a stale draft choice into the button.
   const supportsDraft = hostedReviewProviderSupportsDraft(provider)
   const head = normalizeHostedReviewHeadRef(branch)
   const baseLabel = hostedReviewBaseLabel(basePicker.base).trim()
   const baseSameAsBranch = hostedReviewBaseMatchesHead(basePicker.base, branch)
-
   const stackParent =
     provider === 'github' && stackedCreationSupported && !baseSameAsBranch
       ? stackParentReview

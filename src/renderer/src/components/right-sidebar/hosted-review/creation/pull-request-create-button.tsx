@@ -90,46 +90,46 @@ export function PullRequestCreateButton({
         </span>
       </Button>
       {supportsDraft ? (
-        <span
-          className={cn('w-px shrink-0 bg-primary', disabled && 'opacity-50')}
-          aria-hidden="true"
-        >
-          <span className="block h-full bg-primary-foreground/20" />
-        </span>
-      ) : null}
-      {supportsDraft ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              size="icon-sm"
-              disabled={modeLocked}
-              aria-label={t(
-                'auto.components.right.sidebar.HostedReviewActions.2bfaf4379c',
-                'More {{value0}} actions',
-                { value0: copy.reviewLabel }
-              )}
-            >
-              <ChevronDown className="size-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" density="comfortable" className="min-w-0">
-            {[false, true].map((draftMode) => (
-              <DropdownMenuItem
-                key={String(draftMode)}
-                role="menuitemradio"
-                aria-checked={draft === draftMode}
-                onSelect={() => setDraft(draftMode)}
+        <>
+          <span
+            className={cn('w-px shrink-0 bg-primary', disabled && 'opacity-50')}
+            aria-hidden="true"
+          >
+            <span className="block h-full bg-primary-foreground/20" />
+          </span>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                size="icon-sm"
+                disabled={modeLocked}
+                aria-label={t(
+                  'auto.components.right.sidebar.HostedReviewActions.2bfaf4379c',
+                  'More {{value0}} actions',
+                  { value0: copy.reviewLabel }
+                )}
               >
-                {createLabel({ draft: draftMode, push, shortLabel }, t)}
-                <Check
-                  className={cn('ml-auto size-3.5', draft !== draftMode && 'invisible')}
-                  aria-hidden="true"
-                />
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+                <ChevronDown className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" density="comfortable" className="min-w-0">
+              {[false, true].map((draftMode) => (
+                <DropdownMenuItem
+                  key={String(draftMode)}
+                  role="menuitemradio"
+                  aria-checked={draft === draftMode}
+                  onSelect={() => setDraft(draftMode)}
+                >
+                  {createLabel({ draft: draftMode, push, shortLabel }, t)}
+                  <Check
+                    className={cn('ml-auto size-3.5', draft !== draftMode && 'invisible')}
+                    aria-hidden="true"
+                  />
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>
       ) : null}
     </ButtonGroup>
   )
