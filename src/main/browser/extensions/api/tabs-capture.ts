@@ -4,8 +4,10 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { consumeBrowserExtensionCaptureQuota } from '../api-runtime/browser-extension-capture-quota'
 import { parseChromeExtensionUrl } from '#shared/browser/extensions/browser-extension-url'
-import { isChromeWebStoreUrl } from '#shared/browser/extensions/browser-extension-webstore'
-import { hasBrowserExtensionActiveTab } from '../permissions/browser-extension-active-tab'
+import {
+  hasBrowserExtensionActiveTab,
+  isRestrictedChromeWebStoreUrl
+} from '../permissions/browser-extension-active-tab'
 import {
   BrowserExtensionApiError,
   defineBrowserExtensionMethod,
@@ -33,8 +35,28 @@ const imageDetailsSchema = lazyZodSchema(() =>
 
 type ImageDetails = z.infer<typeof imageDetailsSchema>
 
-/** Chrome's rule: `<all_urls>` or an activeTab grant for the tab, never another extension's page or the store. */
-function captureVisibleTabDenial(
+const INTERNAL_BROWSER_SCHEME = /^(?:devtools|chrome-untrusted|orca-extension-api):/i
+
+function unwrapRestrictedTargetUrl(rawUrl: string): string {
+  let current = rawUrl.trim()
+  while (true) {
+    if (/^view-source:/i.test(current)) {
+      current = current.slice('view-source:'.length).trim()
+      continue
+    }
+    if (/^blob:/i.test(current)) {
+      const inner = current.slice('blob:'.length).trim()
+      if (inner && inner !== 'null' && !inner.startsWith('null/')) {
+        current = inner
+        continue
+      }
+    }
+    return current
+  }
+}
+
+/** Chrome's rule: `<all_urls>` or an activeTab grant for the tab, never another extension's page, internal URL, file://, or the store. */
+export function captureVisibleTabDenial(
   extensionId: string,
   hostPatterns: readonly string[],
   hasActiveTab: boolean,
@@ -43,14 +65,23 @@ function captureVisibleTabDenial(
   if (!hasActiveTab && !hostPatterns.includes('<all_urls>')) {
     return "Either the '<all_urls>' or 'activeTab' permission is required."
   }
-  const extensionPage = parseChromeExtensionUrl(url)
-  if (extensionPage && extensionPage.extensionId !== extensionId) {
-    return 'Cannot access a chrome-extension:// URL of different extension'
+  const target = unwrapRestrictedTargetUrl(url)
+  if (/^chrome:/i.test(target)) {
+    return 'Cannot access a chrome:// URL'
   }
-  if (/^file:/i.test(url)) {
+  if (INTERNAL_BROWSER_SCHEME.test(target)) {
+    return 'Cannot access contents of the page. Extension manifest must request permission to access the respective host.'
+  }
+  if (/^chrome-extension:/i.test(target)) {
+    const extensionPage = parseChromeExtensionUrl(target)
+    if (!extensionPage || extensionPage.extensionId !== extensionId) {
+      return 'Cannot access a chrome-extension:// URL of different extension'
+    }
+  }
+  if (/^file:/i.test(target)) {
     return 'Cannot capture a file:// page without file access.'
   }
-  if (isChromeWebStoreUrl(url)) {
+  if (isRestrictedChromeWebStoreUrl(target)) {
     return 'The extensions gallery cannot be scripted.'
   }
   return null
