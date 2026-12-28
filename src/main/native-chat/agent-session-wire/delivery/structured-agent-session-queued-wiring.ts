@@ -17,6 +17,7 @@ import {
   captureQueuedLiveSelection,
   sendAllQueuedStructuredAgentMessages
 } from './structured-agent-session-queue-batch'
+import { holdMailForStoppedDistro } from '../../../runtime/orchestration/mailbox/delivery-hold/stopped-distro-mail-hold'
 import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import {
   holdQueuedStructuredAgentMessageEdit,
@@ -99,6 +100,8 @@ export function wireStructuredAgentSessionQueuedMessages(
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),
     queuedAgentMessageOwed: (sessionId, from) =>
       context().deps.queuedAgentMessageOwed?.(sessionId, from) ?? 'owed',
+    agentMailWaits: (sessionId, run) =>
+      holdMailForStoppedDistro(context().deps, sessionId, { name: 'queue', run }),
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
     isProviderSwitchReleased: () =>
       context().deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased(),
