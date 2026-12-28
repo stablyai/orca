@@ -1,25 +1,24 @@
-import { homedir } from 'node:os'
-import { posix, win32 } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { isRemoteSshEditorCommand } from '../../shared/editor/launch/remote-ssh-editor-launcher'
 import {
   resolveExternalEditorExecutable,
   resolveExternalEditorLaunchSpec
 } from './external-editor-launch'
 
+const POSIX_HOME = '/Users/dev'
+const SPACED_POSIX_HOME = '/Users/John Smith'
+const WINDOWS_HOME = 'C:\\Users\\dev'
+
 describe('external editor tilde launcher paths', () => {
   it('expands quoted and spaced ~/ paths directly instead of sending them through a shell', () => {
-    const home = homedir()
-    const vscodeCli = posix.join(
-      home,
-      'Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'
-    )
-    const cursorCli = posix.join(home, 'bin/cursor')
+    const vscodeCli = `${POSIX_HOME}/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code`
+    const cursorCli = `${POSIX_HOME}/bin/cursor`
 
     expect(
       resolveExternalEditorLaunchSpec(
         '"~/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"',
         '/tmp/repo',
-        { platform: 'darwin', fileExists: () => false }
+        { platform: 'darwin', homePath: POSIX_HOME, fileExists: () => false }
       )
     ).toEqual({
       kind: 'executable',
@@ -31,7 +30,7 @@ describe('external editor tilde launcher paths', () => {
     expect(
       resolveExternalEditorExecutable(
         '"~/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"',
-        { platform: 'darwin', fileExists: () => false }
+        { platform: 'darwin', homePath: POSIX_HOME, fileExists: () => false }
       )
     ).toBe(vscodeCli)
 
@@ -39,7 +38,11 @@ describe('external editor tilde launcher paths', () => {
       resolveExternalEditorLaunchSpec(
         '~/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code',
         '/tmp/repo',
-        { platform: 'darwin', fileExists: (candidate) => candidate === vscodeCli }
+        {
+          platform: 'darwin',
+          homePath: POSIX_HOME,
+          fileExists: (candidate) => candidate === vscodeCli
+        }
       )
     ).toEqual({
       kind: 'executable',
@@ -51,6 +54,7 @@ describe('external editor tilde launcher paths', () => {
     expect(
       resolveExternalEditorLaunchSpec('"~/bin/cursor"', '/tmp/repo', {
         platform: 'darwin',
+        homePath: POSIX_HOME,
         fileExists: () => false
       })
     ).toEqual({
@@ -63,22 +67,28 @@ describe('external editor tilde launcher paths', () => {
     expect(
       resolveExternalEditorExecutable('"~/bin/cursor"', {
         platform: 'darwin',
+        homePath: POSIX_HOME,
         fileExists: () => false
       })
     ).toBe(cursorCli)
+
+    expect(
+      resolveExternalEditorExecutable('~/bin/cursor', {
+        platform: 'darwin',
+        homePath: SPACED_POSIX_HOME,
+        fileExists: () => false
+      })
+    ).toBe(`${SPACED_POSIX_HOME}/bin/cursor`)
   })
 
-  it('expands quoted ~/ launcher paths on Windows and keeps compound ~/ shell commands as shell specs', () => {
-    const winCode = win32.join(
-      homedir(),
-      'AppData\\Local\\Programs\\Microsoft VS Code\\bin\\code.cmd'
-    )
+  it('expands quoted ~/ launcher paths on Windows and keeps nonexistent compound ~/ commands on the shell path', () => {
+    const winCode = `${WINDOWS_HOME}\\AppData\\Local\\Programs\\Microsoft VS Code\\bin\\code.cmd`
 
     expect(
       resolveExternalEditorLaunchSpec(
         '"~/AppData/Local/Programs/Microsoft VS Code/bin/code.cmd"',
         'C:\\repo',
-        { platform: 'win32', fileExists: () => false }
+        { platform: 'win32', homePath: WINDOWS_HOME, fileExists: () => false }
       )
     ).toEqual({
       kind: 'executable',
@@ -88,8 +98,45 @@ describe('external editor tilde launcher paths', () => {
     })
 
     expect(
+      resolveExternalEditorLaunchSpec(
+        '~/AppData/Local/Programs/Microsoft VS Code/bin/code.cmd',
+        'C:\\repo',
+        {
+          platform: 'win32',
+          homePath: WINDOWS_HOME,
+          fileExists: (candidate) => candidate === winCode
+        }
+      )
+    ).toEqual({
+      kind: 'executable',
+      hideWindowsConsole: true,
+      spawnCmd: winCode,
+      spawnArgs: ['C:\\repo']
+    })
+
+    expect(
+      resolveExternalEditorLaunchSpec('~/bin/code.cmd --wait C:\\tmp\\test.exe', 'C:\\repo', {
+        platform: 'win32',
+        homePath: WINDOWS_HOME,
+        fileExists: () => false
+      })
+    ).toEqual(
+      expect.objectContaining({
+        kind: 'shell',
+        spawnArgs: [
+          '/d',
+          '/v:off',
+          '/s',
+          '/c',
+          '"~/bin/code.cmd --wait C:\\tmp\\test.exe C:\\repo"'
+        ]
+      })
+    )
+
+    expect(
       resolveExternalEditorLaunchSpec('~/bin/my-editor --wait', '/tmp/repo', {
         platform: 'darwin',
+        homePath: POSIX_HOME,
         fileExists: () => false
       })
     ).toEqual({
@@ -98,5 +145,28 @@ describe('external editor tilde launcher paths', () => {
       spawnCmd: '/bin/sh',
       spawnArgs: ['-c', '~/bin/my-editor --wait /tmp/repo']
     })
+  })
+
+  it('recognizes quoted and spaced ~/ paths in the Remote SSH capability check', () => {
+    expect(
+      isRemoteSshEditorCommand(
+        '"~/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"'
+      )
+    ).toBe(true)
+    expect(
+      isRemoteSshEditorCommand(
+        '~/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'
+      )
+    ).toBe(true)
+    expect(
+      isRemoteSshEditorCommand('"~/AppData/Local/Programs/Microsoft VS Code/bin/code.cmd"')
+    ).toBe(true)
+    expect(isRemoteSshEditorCommand('"~/Applications/Zed Preview.app/Contents/MacOS/cli"')).toBe(
+      true
+    )
+    expect(isRemoteSshEditorCommand('~/bin/code --wait')).toBe(false)
+    expect(
+      isRemoteSshEditorCommand('"~/Applications/Sublime Text.app/Contents/SharedSupport/bin/subl"')
+    ).toBe(false)
   })
 })
