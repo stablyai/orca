@@ -103,7 +103,7 @@ export function installBotFolderMirror(): () => void {
 }
 
 let published: string | undefined
-let publishing: string | undefined
+let publishing = false
 let refresh = false
 async function mirrorFolders(layout = read().layout): Promise<void> {
   const set = window.api?.ui?.set
@@ -124,21 +124,21 @@ async function mirrorFolders(layout = read().layout): Promise<void> {
   }
   const signature = JSON.stringify(botSidebarFolders)
   // Share handoffs immediately, but never let a slower native write overtake a newer one.
-  if (publishing !== undefined) {
-    refresh = signature !== publishing
+  if (publishing) {
+    refresh = true
     return
   }
   if (signature === published) {
     return
   }
-  publishing = signature
+  publishing = true
   try {
     await set({ botSidebarFolders })
     published = signature
   } catch {
     published = undefined
   }
-  publishing = undefined
+  publishing = false
   if (refresh) {
     refresh = false
     void mirrorFolders()
