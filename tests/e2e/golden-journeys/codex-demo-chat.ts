@@ -22,7 +22,7 @@ export type CodexDemoChat = {
   /** Picks a model, with the picker open, and waits until the picker settles, on `level` if given. */
   switchTo: (model: DemoModel, level?: string) => Promise<void>
   closePicker: () => Promise<void>
-  /** Every state the page goes through from now until, once the returned function is called, it stays the same for a second. */
+  /** Every state the page goes through from now until it has stayed the same for a second. */
   watch: () => Promise<() => Promise<PickerState[]>>
 }
 
@@ -134,21 +134,22 @@ export function demoChat(page: Page, stubDir: string): CodexDemoChat {
           childList: true,
           subtree: true
         })
-        // The host's answer can come after the picker looks settled, and nothing on the page marks it.
-        const stop = async () => {
-          changedAt = performance.now()
-          while (performance.now() - changedAt < 1_000) {
-            await new Promise((resolve) => setTimeout(resolve, 50))
-          }
-          observer.disconnect()
+        return {
+          states,
+          stop: () => observer.disconnect(),
+          stillFor: () => performance.now() - changedAt
         }
-        return { states, stop }
       }, LEVELS)
-      return () =>
-        watching.evaluate(async ({ states, stop }) => {
-          await stop()
+      return async () => {
+        // The host's answer can come after the picker looks settled, and nothing on the page marks it.
+        await expect
+          .poll(() => watching.evaluate(({ stillFor }) => stillFor()), T)
+          .toBeGreaterThan(1_000)
+        return watching.evaluate(({ states, stop }) => {
+          stop()
           return states
         })
+      }
     }
   }
 }
