@@ -70,6 +70,22 @@ export function normalizeFolderWorkspaceName(
   return trimmed.length > 0 ? trimmed : fallback
 }
 
+function normalizeFolderStatus({
+  workspaceStatus,
+  workspaceStatusRevision,
+  workspaceStatusMoveId
+}: Partial<FolderWorkspace>) {
+  return {
+    ...(typeof workspaceStatus === 'string' && workspaceStatus.trim().length > 0
+      ? { workspaceStatus }
+      : {}),
+    ...(Number.isSafeInteger(workspaceStatusRevision) && (workspaceStatusRevision ?? 0) > 0
+      ? { workspaceStatusRevision }
+      : {}),
+    ...(typeof workspaceStatusMoveId === 'string' ? { workspaceStatusMoveId } : {})
+  }
+}
+
 export function normalizeFolderWorkspaces(
   value: unknown,
   projectGroups: readonly ProjectGroup[]
@@ -168,16 +184,7 @@ export function normalizeFolderWorkspaces(
       ...(typeof raw.manualOrder === 'number' && Number.isFinite(raw.manualOrder)
         ? { manualOrder: raw.manualOrder }
         : {}),
-      ...(typeof raw.workspaceStatus === 'string' && raw.workspaceStatus.trim().length > 0
-        ? { workspaceStatus: raw.workspaceStatus }
-        : {}),
-      ...(Number.isSafeInteger(raw.workspaceStatusRevision) &&
-      (raw.workspaceStatusRevision ?? 0) > 0
-        ? { workspaceStatusRevision: raw.workspaceStatusRevision }
-        : {}),
-      ...(typeof raw.workspaceStatusMoveId === 'string'
-        ? { workspaceStatusMoveId: raw.workspaceStatusMoveId }
-        : {}),
+      ...normalizeFolderStatus(raw),
       ...(isTuiAgent(raw.createdWithAgent) ? { createdWithAgent: raw.createdWithAgent } : {}),
       ...(raw.pendingFirstAgentMessageRename === true
         ? { pendingFirstAgentMessageRename: true }
