@@ -139,6 +139,13 @@ function useHarnessPickFailure(scopeKey: string, hostKey: string, activeAgent: s
   if (pickFailure !== null && switchFailure === undefined) {
     setPickFailure(null)
   }
+  const mounted = useRef(true)
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const pickerOpen = useRef(false)
   const setPickerOpen = useCallback((open: boolean) => {
     pickerOpen.current = open
@@ -146,6 +153,10 @@ function useHarnessPickFailure(scopeKey: string, hostKey: string, activeAgent: s
   const clearFailure = useCallback(() => setPickFailure(null), [])
   const reportFailure = useCallback(
     (failure: AgentSessionWriteFailure, clearing: boolean) => {
+      // The draft can outlive its pane, but the pane's feedback cannot.
+      if (!mounted.current) {
+        return
+      }
       const message = harnessPickFailureText(failure, clearing)
       setPickFailure({ scopeKey, hostKey, fromAgent: activeAgent, message })
       if (!pickerOpen.current) {
