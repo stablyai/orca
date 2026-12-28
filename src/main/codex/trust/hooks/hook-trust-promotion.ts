@@ -4,6 +4,7 @@ import {
   observeFilePublication
 } from '../../../filesystem/file-content-observation'
 import { rmSync, writeFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
 import { join } from 'node:path'
 import { createManagedCommandMatcher } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
@@ -320,6 +321,7 @@ function collectDisplacedCommandHookTrust(
     }
   }
   let intact: (CodexTrustEntry & { trustedHash: string })[] = []
+  const ambiguous: CodexUserHookEntry[] = []
   for (const eventLabel of new Set(promotions.map((promotion) => promotion.eventLabel))) {
     const eventName = CODEX_EVENT_NAME_BY_LABEL[eventLabel]
     const entries = listSystemUserHookEntries(
@@ -329,13 +331,22 @@ function collectDisplacedCommandHookTrust(
       (hook) => !isManagedCommand(hook.command) && !codexHashDiffersFromOrcaHash(hook, eventLabel)
     ).filter((entry) => entry.command !== undefined)
     for (const [hash, [entry, ...duplicates]] of Map.groupBy(entries, computeTrustedHash)) {
-      if (!entry || duplicates.length > 0 || promotedKeys.has(computeTrustKey(entry))) {
+      if (!entry || promotedKeys.has(computeTrustKey(entry))) {
+        continue
+      }
+      if (duplicates.length > 0) {
+        ambiguous.push(entry, ...duplicates)
         continue
       }
       const state = resolveTrustedSystemHookState(entry, trust, hashesBefore)
       // Any other hash belongs to different content, so the hook is not approved.
+      if (state?.trustedHash !== hash) {
+        continue
+      }
       // A hash cannot tell which identical copy was disabled, so mixed copies are not moved.
-      if (state?.trustedHash === hash && !(state.enabled && disabledHashes.has(hash))) {
+      if (state.enabled && disabledHashes.has(hash)) {
+        ambiguous.push(entry)
+      } else {
         intact.push({ ...entry, ...state })
       }
     }
@@ -343,6 +354,7 @@ function collectDisplacedCommandHookTrust(
 
   const displaced: CodexHookTrustWrite[] = []
   let written: readonly CodexHookTrustWrite[] = promotions
+  let ambiguousAfterPromotions: ReturnType<typeof resolveTrustedSystemHookState>[] | undefined
   // Each re-keyed hook can overwrite the old position of another shifted hook.
   while (written.length > 0) {
     for (const write of written) {
@@ -352,6 +364,14 @@ function collectDisplacedCommandHookTrust(
       })
     }
     const hashes = getTrustedSystemHookHashesByEvent(systemHooksPath, trust)
+    const ambiguousStates = ambiguous.map((hook) =>
+      resolveTrustedSystemHookState(hook, trust, hashes)
+    )
+    ambiguousAfterPromotions ??= ambiguousStates
+    // Re-keying must not overwrite the only approval of a hook that cannot be moved itself.
+    if (!isDeepStrictEqual(ambiguousStates, ambiguousAfterPromotions)) {
+      return []
+    }
     const { lost = [], kept = [] } = Object.groupBy(intact, (hook) => {
       const state = resolveTrustedSystemHookState(hook, trust, hashes)
       return state?.trustedHash === hook.trustedHash && state.enabled === hook.enabled

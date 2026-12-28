@@ -276,6 +276,61 @@ describe.each([
     ).toEqual([{ trustedHash: sessionStartHash('r'), enabled: false }])
   })
 
+  it.each([
+    {
+      ambiguity: 'has a disabled copy',
+      before: ['x', 'r', 'a', 's'],
+      after: ['r', 'a', 's2'],
+      leftovers: [{ groupIndex: 5, command: 'r', enabled: false }],
+      approvals: [{ groupIndex: 2, command: 's2' }]
+    },
+    {
+      ambiguity: 'is listed twice',
+      before: ['x', 'y', 'r', 'r', 'a', 'b'],
+      after: ['r', 'r', 'a', 'b', 'p', 'q'],
+      leftovers: [],
+      // The runtime home mirrors both copies of r as one hook.
+      approvals: [
+        { groupIndex: 3, command: 'p' },
+        { groupIndex: 4, command: 'q' }
+      ]
+    }
+  ])(
+    'keeps the approval of a moved hook that $ambiguity',
+    ({ before, after, leftovers, approvals }) => {
+      const systemToml = join(systemHome(), 'config.toml')
+      writeSystemSessionStart(before.map(commandGroup))
+      upsertHookTrustEntries(systemToml, [
+        ...before.map((command, groupIndex) =>
+          sessionStartApproval(systemHome(), groupIndex, command, true)
+        ),
+        ...leftovers.map(({ groupIndex, command, enabled }) =>
+          sessionStartApproval(systemHome(), groupIndex, command, enabled)
+        )
+      ])
+      runPass(runtimeHome())
+
+      writeSystemSessionStart(after.map(commandGroup))
+      runPass(runtimeHome())
+      for (const { groupIndex, command } of approvals) {
+        approveSessionStartInRuntime(groupIndex, command)
+      }
+      runPass(runtimeHome())
+
+      const approvedR = { trustedHash: sessionStartHash('r'), enabled: true }
+      const runtimeTrust = readHookTrustEntries(join(runtimeHome(), 'config.toml'))
+      expect(runtimeTrust.get(`${join(runtimeHome(), 'hooks.json')}:session_start:0:0`)).toEqual(
+        approvedR
+      )
+      expect([...readHookTrustEntries(systemToml).values()]).toContainEqual(approvedR)
+      for (const { groupIndex, command } of approvals) {
+        expect(
+          runtimeTrust.get(`${join(runtimeHome(), 'hooks.json')}:session_start:${groupIndex}:0`)
+        ).toEqual({ trustedHash: sessionStartHash(command), enabled: true })
+      }
+    }
+  )
+
   it('keeps the hash Codex stored for a hook with a field missing from the Orca hash', () => {
     const codexHash = 'sha256:codex-computed'
     const systemToml = join(systemHome(), 'config.toml')
