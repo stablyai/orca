@@ -21,9 +21,7 @@ import {
   environmentFlag,
   followUpServerFlag
 } from './hosts/remote-server-selection'
-import { cliErrorCode, reportCliError } from './output/cli-error'
 import { RuntimeClientError } from './runtime/connection/types'
-import { cliErrorExitCode } from './output/cli-exit-code'
 import { printHelp } from './discovery/help'
 import type { RuntimeClient } from './runtime/client'
 import { COMMAND_SPECS } from './specs'
@@ -229,6 +227,10 @@ export async function runCliMain(
       rawArgs: argv
     })
   } catch (error) {
+    const [{ cliErrorCode, reportCliError }, { cliErrorExitCode }] = await Promise.all([
+      import('./output/cli-error.js'),
+      import('./output/cli-exit-code.js')
+    ])
     const worktreeSelector = parsed.flags.get('worktree')
     const repoSelector = parsed.flags.get('repo')
     const terminal = parsed.flags.get('terminal')
@@ -302,6 +304,7 @@ async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
       rawArgs: argv
     })
   } catch (error) {
+    const { reportCliError } = await import('./output/cli-error.js')
     reportCliError(error, false, { commandPath: ['claude-teams'] })
     process.exitCode = 1
   }
@@ -330,6 +333,7 @@ async function runAgentTeamsTmuxShim(argv: string[]): Promise<void> {
     process.stderr.write(response.result.tmux.stderr)
     process.exitCode = response.result.tmux.exitCode
   } catch (error) {
+    const { reportCliError } = await import('./output/cli-error.js')
     reportCliError(error, false, { commandPath: ['agent-teams-tmux'] })
     process.exitCode = 1
   }

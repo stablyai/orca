@@ -33,8 +33,12 @@ exec systemctl --user --no-block stop "$2"
 `
 
 export function systemctlEnv(): NodeJS.ProcessEnv {
-  const env = { ...process.env }
-  delete env.DBUS_SESSION_BUS_ADDRESS
+  const env: NodeJS.ProcessEnv = {}
+  for (const [key, value] of Object.entries(process.env)) {
+    if (key !== 'DBUS_SESSION_BUS_ADDRESS') {
+      env[key] = value
+    }
+  }
   return env
 }
 
