@@ -1,4 +1,4 @@
-import { holdPairedTeammateView } from '../../teammate-view/paired-teammate-view-holds'
+import { holdPairedTeammateView } from '../../rpc/subscriptions/paired-teammate-view-holds'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isRuntimeSubscriptionReplayResponse } from '../../../../../shared/remote-runtime/rpc/runtime-subscription-replay'

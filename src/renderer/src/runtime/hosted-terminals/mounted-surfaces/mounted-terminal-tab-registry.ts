@@ -1,4 +1,4 @@
-import { holdPairedTeammateView } from '../../teammate-view/paired-teammate-view-holds'
+import { holdPairedTeammateView } from '../../rpc/subscriptions/paired-teammate-view-holds'
 import {
   activePaneIsCoveredByNativeChat,
   paneIsCoveredByNativeChat
