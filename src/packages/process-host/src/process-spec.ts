@@ -21,6 +21,8 @@ export type ProcessSpec = {
   /** Capture stderr as bytes without decoding; stderr stays empty in this mode. */
   captureStderrAsBytes?: boolean
   killOnOutputLimit?: boolean
+  /** Settle soon after the child itself exits, though a background descendant still holds its output open. */
+  settleOnExit?: boolean
   /** Aborting still resolves with the process exit result. */
   signal?: AbortSignal
   /** Keep the child in its own POSIX process group for tree termination. */
