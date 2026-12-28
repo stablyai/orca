@@ -6,7 +6,10 @@ import {
   type SubmissionRejectionFact
 } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
-import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournal } from '../../../agent-session-journal/store/journal-store'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -23,6 +26,7 @@ import {
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { FALLBACK_RETRY_MS } from '../../recovery/structured-agent-session-unresponsive-retry'
 import { moveBotChatOffUnresponsiveAgent } from '../../../../bots/bot-agent-fallback'
+import { FALLBACK_REFUSED_SEND_CARRIED_MESSAGE } from '../../recovery/structured-agent-session-usage-limit-continue-message'
 
 const ORDER: readonly StructuredAgentId[] = ['claude', 'codex']
 const CLAUDE_HOME = { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude' } as const
@@ -312,9 +316,32 @@ it.each([
     ).toBe('sent')
     expect(events).toEqual([`begin ${SESSION} codex`])
     await eventually(() => expect(store.getRecord(SESSION)?.provider).toBe('codex'))
-    expect((await journal.reads.pendingSubmissions()).map(({ origin }) => origin)).toEqual(['host'])
+    const pending = await journal.reads.pendingSubmissions()
+    expect(pending.map(({ origin }) => origin)).toEqual(['host'])
+    // The move carries the message its agent never took to the next one.
+    const moved = await journal.reads.itemBody(
+      agentJournalSubmissionKey(pending[0]!.clientMessageId)
+    )
+    expect(moved?.kind === 'message' && moved.blocks).toEqual([
+      { type: 'text', text: FALLBACK_REFUSED_SEND_CARRIED_MESSAGE },
+      { type: 'text', text: 'work on this' }
+    ])
   }
 )
+
+it('never moves a refused send once a person sent again after it', async () => {
+  const { store, events, host } = await botChat()
+  const id = await refusedSend(
+    agentSessionFailureFact('providerStartFailed', { neverReachedAgent: true })
+  )
+  await rig!.send('a newer message').result
+
+  expect(
+    await host.usageLimitContinue.fallback.moveUnresponsive(SESSION, { refusedSend: id })
+  ).toBe('none')
+  expect(events).toEqual([])
+  expect(store.getRecord(SESSION)?.provider).toBe('claude')
+})
 
 it('moves a bot chat on the refused send its failed-request hook reports', async () => {
   const { store, events } = await botChat((failure) =>

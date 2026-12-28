@@ -11,7 +11,10 @@ import {
   attemptIdentity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
-import type { UnresponsiveCutTarget } from '../../agent-session-journal/journal-sql-unresponsive-cut'
+import type {
+  HostUnresponsiveCut,
+  UnresponsiveCutTarget
+} from '../../agent-session-journal/journal-sql-unresponsive-cut'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import { runUsageLimitContinueSweep } from './structured-agent-session-usage-limit-sweep'
 import { keepMovedModel, runsOnEntry } from './structured-agent-session-usage-limit-fallback-model'
@@ -56,12 +59,16 @@ export async function sendUsageLimitProviderFallback(args: {
   cold: UsageLimitColdCuts
   attempts: Map<string, UsageLimitFallbackAttempt>
   id: string
-  cut: HostUsageLimitCut & { refusedSend?: string }
+  cut: HostUsageLimitCut & Pick<HostUnresponsiveCut, 'refusedSend' | 'refusedCarry'>
   /** Takes this pass's launch for the move and returns how to give it back; null leaves the
    *  chat for a later pass. */
   admit?: (id: string) => (() => void) | null
   /** Reads the cut again when the move is admitted; a usage-limit cut by default. */
-  reread?: (id: string) => Promise<(HostUsageLimitCut & { refusedSend?: string }) | null>
+  reread?: (
+    id: string
+  ) => Promise<
+    (HostUsageLimitCut & Pick<HostUnresponsiveCut, 'refusedSend' | 'refusedCarry'>) | null
+  >
 }): Promise<UsageLimitFallbackOutcome> {
   const { deps, cold, attempts, id, cut } = args
   const fallback = deps.host.usageLimitProviderFallback

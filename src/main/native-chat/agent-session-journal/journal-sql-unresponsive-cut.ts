@@ -11,6 +11,8 @@ import { readJournalSqlRefusedSendCut } from './journal-sql-refused-send-cut'
 import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import { latestRequestBoundary } from './journal-sql-status-cuts'
 import { turnPickedByPerson } from './journal-sql-turn-picked-by-person'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCarriedCard } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
 
 export type UnresponsiveAgentTrigger = Exclude<
   AgentFallbackFailureTrigger,
@@ -22,6 +24,9 @@ export type UnresponsiveAgentTrigger = Exclude<
 export type HostUnresponsiveCut = HostUsageLimitCut & {
   unresponsive: UnresponsiveAgentTrigger | 'hung'
   refusedSend?: string
+  /** The refused send's message, which the move carries to the next agent; its card, when it was
+   *  kept as one, is settled by the move's admission so it never runs twice. */
+  refusedCarry?: { blocks: AgentJournalMessageItem['blocks']; card?: AgentJournalCarriedCard }
 }
 
 /** A refused send by its client message id, or a turn Orca stopped because it hung; `running`
