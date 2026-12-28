@@ -23992,7 +23992,8 @@
         "questionNotSent": "{{agent}} 未收到你的问题",
         "questionNotSentDetail": "你的问题仍在此聊天中，请再次发送 /btw 重试",
         "questionUnconfirmed": "{{agent}} 无法确认支线聊天是否已收到你的问题",
-        "questionUnconfirmedDetail": "请先查看支线聊天再重新提问，你的问题仍在此聊天中"
+        "questionUnconfirmedDetail": "请先查看支线聊天再重新提问，你的问题仍在此聊天中",
+        "pendingSwitch": "支线聊天会使用 {{target}}。请切回该智能体，或先发送一条普通消息完成切换。"
       },
       "urlRequest": {
         "title": "请求登录",
@@ -35564,6 +35565,8 @@
         "groupsHeading": "{{service}} 群组",
         "addPeopleOrGroups": "添加人员或群组",
         "noMatchWithGroups": "没有与“{{query}}”匹配的群组或人员",
+        "noMatchColleaguesDetail": "这里会显示 {{name}} 所在的群组，以及它可以在 {{org}} 中搜索到的人员。",
+        "findColleagues": "要按姓名查找任何同事，请<permissions>允许此应用搜索人员</permissions>",
         "noMatchWithGroupsDetail": "这里会显示 {{name}} 所在的群组，以及它在 {{org}} 中见过的人员。",
         "outsidersWithGroups": "{{org}} 中不属于 {{groups}} 的其他人会收到提示，告知只有所有者或受邀者可以提问。",
         "groupNoteOne": "{{groups}} 的所有成员都可以在该群组中 @{{name}} 提问，但不能给它发私信或批准操作。",

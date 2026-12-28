@@ -1,6 +1,6 @@
 import React, { useId, useMemo, useRef } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { RefreshCw } from 'lucide-react'
+import { Loader2, RefreshCw } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -49,70 +49,6 @@ const StatusBarUsageMenuPanel = lazyWithPreload(
     })),
   { reloadKey: 'status-bar-usage-menu', canRecover: () => false }
 )
-
-function UsageRosterChunkFallback({
-  rowCount,
-  compact
-}: {
-  rowCount: number
-  compact: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <div aria-busy="true" className="w-full text-xs">
-      <span role="status" className="sr-only">
-        {t('auto.components.status.bar.UsageRosterPanel.loadingUsage', 'Loading usage…')}
-      </span>
-      <div aria-hidden="true" className="animate-pulse motion-reduce:animate-none">
-        <div className="flex items-center justify-between gap-2 px-3.5 pb-2 pt-3">
-          <div className="flex items-center gap-1.5">
-            <div className="h-4 w-12 rounded bg-muted-foreground/15" />
-            <div className="h-3 w-16 rounded bg-muted-foreground/15" />
-          </div>
-          <div className="flex items-center gap-1">
-            <div className="size-5 rounded bg-muted-foreground/15" />
-            <div className="size-5 rounded bg-muted-foreground/15" />
-          </div>
-        </div>
-        <div className="border-t border-border/70" />
-        <div>
-          {Array.from({ length: rowCount }, (_, index) => (
-            <div key={index} className="flex flex-col gap-1 px-3.5 py-2.5">
-              <div className="flex items-center gap-2.5">
-                <span className="size-5 shrink-0 rounded-md bg-muted-foreground/15" />
-                <span className="h-3 w-20 rounded bg-muted-foreground/15" />
-                {compact ? (
-                  <span className="ml-auto flex items-center gap-2">
-                    <span className="h-2 w-7 rounded bg-muted-foreground/15" />
-                    <span className="h-[5px] w-[30px] rounded-full bg-muted-foreground/15" />
-                    <span className="h-2.5 w-7 rounded bg-muted-foreground/15" />
-                  </span>
-                ) : (
-                  <span className="h-2.5 w-16 rounded bg-muted-foreground/15" />
-                )}
-              </div>
-              {compact ? null : (
-                <div className="flex h-4 items-center gap-2.5 pl-[30px]">
-                  <span className="h-2 w-16 rounded bg-muted-foreground/15" />
-                  <span className="h-2 w-16 rounded bg-muted-foreground/15" />
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-        <div className="border-t border-border/70" />
-        <div className="flex items-center justify-between px-3.5 py-2.5">
-          <div className="h-3.5 w-32 rounded bg-muted-foreground/15" />
-          <div className="size-3.5 rounded bg-muted-foreground/15" />
-        </div>
-        <div className="flex items-center justify-between px-3.5 py-2.5">
-          <div className="h-3.5 w-28 rounded bg-muted-foreground/15" />
-          <div className="size-3.5 rounded bg-muted-foreground/15" />
-        </div>
-      </div>
-    </div>
-  )
-}
 
 function UsageNotices(p: {
   off: boolean
@@ -328,10 +264,9 @@ export function StatusBarUsageArea({
                     <StatusBarUsageMenuPanel.WithFallback
                       recoveryEnabled={false}
                       fallback={
-                        <UsageRosterChunkFallback
-                          rowCount={Math.max(1, rosterProviders.length + waiting.length)}
-                          compact={compactBar}
-                        />
+                        <div className="flex h-9 items-center justify-center text-muted-foreground">
+                          <Loader2 className="size-4 animate-spin" />
+                        </div>
                       }
                       controller={menu}
                       loading={{ isLoading: usageLoading, waiting }}

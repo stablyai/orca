@@ -11,6 +11,9 @@ import {
   structuredAgentSessionAwaitsAnswer
 } from '../../shared/agent-session/view/structured-agent-session-async-questions'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
+import { deliverLarkTopicTurn } from '../lark/lark-topic-turn'
+import type { TelegramRoutedMessage } from '../telegram/telegram-addressing'
+import { buildTelegramStartInput } from '../telegram/telegram-media'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { ConnectorPromptCards } from './connector-prompt-cards'
 import { asLocalBridge } from './external-conversation-watch-audiences'
@@ -21,6 +24,7 @@ import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
 import { ExternalConversationSeam } from './external-conversation-seam'
 import type { ConversationKey } from './external-conversation-types'
+import { deliverLocalMessage } from './local-connector-admission'
 
 const SESSION_ID = 'async-question-chat-1'
 const PANE_KEY = chatPaneKey(SESSION_ID)
@@ -520,6 +524,100 @@ describe('non-blocking async question state rule', () => {
       outcome: 'refused',
       reason: 'prompt_not_pending'
     })
+  })
+
+  it('says a question was answered only when somebody wrote words of their own', async () => {
+    const telegram = { source: 'telegram' as const, externalId: 'telegram:7001:5001:dm' }
+    const lark = { source: 'lark' as const, externalId: 'lark:cli_demo:oc_garden' }
+    const bot = { id: 'bot-demo-1', name: 'Scout', agent: 'codex' }
+    const viaTelegram = (text: string, more: object = {}) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: buildTelegramStartInput reads only these fields.
+      const routed = {
+        bot,
+        botRef: { telegramBotId: '7001', botUsername: 'scout_bot' },
+        target: { telegramBotId: '7001' },
+        message: { chat: {}, text, ...more },
+        senderId: '5001',
+        role: 'owner',
+        isDm: true,
+        context: []
+      } as unknown as TelegramRoutedMessage
+      return (r: ReturnType<typeof createRig>) =>
+        deliverLocalMessage(
+          r.seam,
+          r.host,
+          telegram,
+          'm-2',
+          buildTelegramStartInput(routed, text, [])
+        )
+    }
+    const viaLark = (text: string, msgType = 'text', images: string[] = []) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a named sender outside a topic needs no Lark read or saved state.
+      const params = {
+        client: {},
+        stateStore: {},
+        containerId: 'oc_garden',
+        externalId: lark.externalId,
+        existingThread: null,
+        images,
+        text,
+        routed: {
+          app: { appId: 'cli_demo' },
+          bot,
+          event: {
+            messageId: 'm-2',
+            msgType,
+            chatId: 'oc_garden',
+            senderOpenId: 'ou_maya',
+            senderType: 'user',
+            mentions: []
+          },
+          text,
+          role: 'owner',
+          senderName: 'Maya',
+          isGroup: true,
+          mentionedBot: true,
+          teammateContext: []
+        },
+        getRouter: () => ({ roleNow: () => 'owner' }),
+        now: () => 1
+      } as unknown as Parameters<typeof deliverLarkTopicTurn>[0]
+      return async (r: ReturnType<typeof createRig>) =>
+        (await deliverLarkTopicTurn({ ...params, seam: r.seam, host: r.host })).delivery
+    }
+    const closedAs = async (
+      conversation: ConversationKey,
+      deliver: (r: ReturnType<typeof createRig>) => Promise<unknown>
+    ) => {
+      active?.cleanup()
+      const r = (active = createRig({ conversation }))
+      await r.startTurn()
+      r.ask('ask-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+      await r.flush()
+      expect(await deliver(r)).toEqual({ outcome: 'accepted' })
+      await r.endTurn()
+      await r.flush()
+      return r.retired.map(({ kind }) => kind)
+    }
+
+    expect(await closedAs(telegram, viaTelegram('Blue'))).toEqual(['answered_here'])
+    expect(await closedAs(telegram, viaTelegram('Red', { forward_origin: {} }))).toEqual(['closed'])
+    expect(await closedAs(telegram, viaTelegram('@scout_bot'))).toEqual(['closed'])
+    const byName = { type: 'text_mention', offset: 0, length: 5, user: { id: 7001 } }
+    expect(await closedAs(telegram, viaTelegram('Scout', { entities: [byName] }))).toEqual([
+      'closed'
+    ])
+    expect(await closedAs(telegram, viaTelegram('Scout Red', { entities: [byName] }))).toEqual([
+      'answered_here'
+    ])
+    expect(await closedAs(lark, viaLark('Blue'))).toEqual(['answered_here'])
+    // Orca couldn't read what the bundle holds.
+    expect(await closedAs(lark, viaLark('Merged and Forwarded Message', 'merge_forward'))).toEqual([
+      'closed'
+    ])
+    expect(await closedAs(lark, viaLark(''))).toEqual(['closed'])
+    // Only a tag, in reply to an older picture.
+    expect(await closedAs(lark, viaLark('', 'text', ['/invented/beds.png']))).toEqual(['closed'])
   })
 
   it('refuses a queued button answer when an earlier typed message closes the question first', async () => {

@@ -1,4 +1,8 @@
-import { BotCodeWorkSchema, BotQuestionsSchema } from '../settings/bot-work-choices'
+import {
+  BotCodeWorkSchema,
+  BotQuestionsSchema,
+  BotWorkChoicesSchema
+} from '../settings/bot-work-choices'
 import * as z from 'zod'
 import { BotImportedFromSchema } from '../create/bot-import'
 import { BotSharedFromSchema } from '../sharing/bot-shared-from'
@@ -282,6 +286,8 @@ export const BotSchema = lazyZodSchema(() =>
      *  Older hosts drop them. */
     codeWork: BotCodeWorkSchema.optional().catch(undefined),
     questions: BotQuestionsSchema.optional().catch(undefined),
+    /** Only in a host's answers, never saved: its default for both. An older host sends none. */
+    workChoiceDefaults: BotWorkChoicesSchema.optional().catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
     itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
     /** Activity's clear of the bot's items through this event: a Needs you item with no newer event, the owner's
@@ -293,9 +299,6 @@ export const BotSchema = lazyZodSchema(() =>
     itemActivityMarks: botItemActivityMarksSchema().optional().catch(undefined),
     /** Set at create: the Chat runs first-run setup until SOUL.md is written. Older bots never have it. */
     firstRun: z.literal(true).optional(),
-    /** The one-time "you can ask me to do code work myself" line, `due` or `shown`; absent until the
-     *  bot's next worker start decides it. Older hosts drop it. */
-    codeWorkTip: z.enum(['due', 'shown']).optional().catch(undefined),
     remoteOfferKickoff: z.literal(true).optional().catch(undefined),
     /** New bots its owner created from this bot's bot-create cards, by card, so each card stays Created
      *  however the new bot is renamed, and can't create a second one. */
