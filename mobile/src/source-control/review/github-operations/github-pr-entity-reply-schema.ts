@@ -213,6 +213,7 @@ const prCommentSchema = z
     line: prCount('line'),
     startLine: prCount('startLine'),
     diffHunk: prText('diffHunk'),
+    removedLinesBeforeStart: prCount('removedLinesBeforeStart'),
     originalDiffHunk: prText('originalDiffHunk'),
     isBot: prFlag('isBot')
   })
@@ -232,6 +233,9 @@ const prCommentSchema = z
     startLine: comment.startLine,
     // Newer hosts only; absent keeps the comment's shape unchanged for older ones.
     ...(comment.diffHunk ? { diffHunk: comment.diffHunk } : {}),
+    ...(comment.removedLinesBeforeStart
+      ? { removedLinesBeforeStart: comment.removedLinesBeforeStart }
+      : {}),
     ...(comment.originalDiffHunk ? { originalDiffHunk: comment.originalDiffHunk } : {}),
     ...(comment.side ? { side: comment.side } : {}),
     ...(comment.hiddenReason ? { hiddenReason: comment.hiddenReason } : {}),

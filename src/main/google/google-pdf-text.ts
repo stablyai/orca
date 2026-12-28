@@ -25,6 +25,11 @@ export async function pdfText(
   })
   const doc = await task.promise
   try {
+    let layers: ReturnType<typeof doc.getOptionalContentConfig> | undefined
+    const isLayerVisible = async (group: unknown): Promise<boolean> => {
+      layers ??= doc.getOptionalContentConfig()
+      return (await layers).isVisible(group) === true
+    }
     const pages: string[] = []
     for (let number = 1; number <= doc.numPages; number++) {
       const page = await doc.getPage(number)
@@ -35,7 +40,7 @@ export async function pdfText(
           .join('')
         const filledIn = await page
           .getAnnotations()
-          .then(filledInText)
+          .then((annotations) => filledInText(annotations, page.view, isLayerVisible))
           .catch(() => '')
         const text = [line.trim(), filledIn].filter(Boolean).join('\n\n')
         pages.push(`--- page ${number} ---\n${text}`)
