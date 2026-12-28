@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { redactSpan, redactString, redactValue } from './redactor'
+import { redactProviderTokens, redactSpan, redactString, redactValue } from './redactor'
 
 describe('redactor — labeled key-value', () => {
   it.each([
@@ -305,6 +305,23 @@ describe('redactor — server-mode path redaction', () => {
     const prose = 'bare ~ and ~user, approx ~5/10, a~/b, a~\\b and https://example.com/~/docs'
     expect(redactString(prose, 'server')).toBe(prose)
   })
+
+  it('redacts quoted and escaped-space file:// URLs whole without touching bare prose', () => {
+    const input =
+      'open "file:///Users/alice/My Projects/secret-repo/a.log", \'FILE:///C:/Users/alice/My Docs/b.log\', `file:///Users/alice/My Notes/c.log`, file:///Users/alice/My\\ Docs/d.log and log_file:///Users/alice/a.log'
+    const once = redactString(input, 'server')
+    expect(once).toBe(
+      'open [redacted:path], [redacted:path], [redacted:path], [redacted:path] and log_[redacted:path]'
+    )
+    expect(redactString(once, 'server')).toBe(once)
+
+    const prose = 'use the file:// scheme for local paths'
+    expect(redactString(prose, 'server')).toBe(prose)
+
+    const multiline = redactString('"file:///Users/alice/a.log\nkeep this line"', 'server')
+    expect(multiline).toContain('keep this line')
+    expect(multiline).not.toContain('alice')
+  })
 })
 
 describe('redactor — environment lines', () => {
@@ -357,4 +374,50 @@ describe('redactor — quoted multiple-line environment values', () => {
     expect(redactString(input)).toBe(expected)
     expect(redactString(expected)).toBe(expected)
   })
+})
+
+describe('redactor — URL userinfo', () => {
+  it.each([
+    [
+      'fatal: unable to access https://alice:p@ssword@github.com/org/repo',
+      'fatal: unable to access https://[redacted]@github.com/org/repo'
+    ],
+    ['https://alice@corp.com:s3cret@gitlab.com/org/repo', 'https://[redacted]@gitlab.com/org/repo'],
+    ['HTTPS://alice:secret@example.com/repo', 'HTTPS://[redacted]@example.com/repo'],
+    ['https://user:pa#ss@host/r', 'https://[redacted]@host/r'],
+    ['https://user:pa?ss@host/r', 'https://[redacted]@host/r'],
+    ['https://user:pa"ss@host/r', 'https://[redacted]@host/r'],
+    [
+      'GET https://api.example.com?email=alice@example.com {"endpoint":"https://orca.dev","email":"alice@corp.com"} https://docs.example.com#section@v2',
+      'GET https://api.example.com?email=alice@example.com {"endpoint":"https://orca.dev","email":"alice@corp.com"} https://docs.example.com#section@v2'
+    ]
+  ])(
+    'redacts full HTTP(S) userinfo without crossing authority delimiters %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
+})
+
+describe('redactor — Slack tokens', () => {
+  it.each([
+    [
+      'socket mode xapp-1-A0123456789-1234567890123-abcdef0123456789 failed',
+      'socket mode [redacted:slack-token] failed'
+    ],
+    ['bot token xoxb-1234567890-abcdef123456 failed', 'bot token [redacted:slack-token] failed'],
+    [
+      'linuxapp-deployment-1 nginxapp-frontend-web xapp-controller-service xapp-dev',
+      'linuxapp-deployment-1 nginxapp-frontend-web xapp-controller-service xapp-dev'
+    ]
+  ])(
+    'redacts Slack app-level and xox tokens without touching ordinary names %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
 })

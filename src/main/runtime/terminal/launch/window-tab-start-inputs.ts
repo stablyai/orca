@@ -270,7 +270,11 @@ async function startPaneAgentLaunch(
       ...planned,
       startFailureShown: (error) => failure(error).shown
     })
-    endPaneAgentLaunch(launch, { started: true })
+    endPaneAgentLaunch(launch, {
+      started: true,
+      ptyId: terminal.ptyId,
+      incarnationId: terminal.incarnationId
+    })
     return terminal
   } catch (error) {
     throw failure(error).thrown
