@@ -48,6 +48,7 @@ export function SelectionAddToChatPopover({
   const [request, setRequest] = useState<QuoteRequest | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const copiedTimerRef = useRef<number>(undefined)
+  const copyAttemptRef = useRef(0)
   const virtualRef = useMemo(() => ({ current: request?.anchor ?? null }), [request?.anchor])
   // Why: inline callbacks must not re-install the document listeners every render.
   const readLatestQuotable = useEffectEvent(readQuotable)
@@ -192,7 +193,8 @@ export function SelectionAddToChatPopover({
                   // Why: the write is async; a newer offer (another anchor) must not be touched.
                   const stillOffered = (current: QuoteRequest | null): current is QuoteRequest =>
                     current?.anchor === request.anchor
-                  // Why: an earlier Copy's timer would close the offer before this write reports back.
+                  // Why: writes can overlap; only the latest Copy may report back or close the offer.
+                  const attempt = ++copyAttemptRef.current
                   window.clearTimeout(copiedTimerRef.current)
                   let failed = false
                   try {
@@ -200,8 +202,11 @@ export function SelectionAddToChatPopover({
                   } catch {
                     failed = true
                   }
-                  // A newer offer owns the popover and its close timer now.
-                  if (!stillOffered(currentRequestRef.current)) {
+                  // A newer offer or Copy owns the popover and its close timer now.
+                  if (
+                    attempt !== copyAttemptRef.current ||
+                    !stillOffered(currentRequestRef.current)
+                  ) {
                     return
                   }
                   if (failed) {
@@ -211,7 +216,6 @@ export function SelectionAddToChatPopover({
                   setRequest((current) =>
                     stillOffered(current) ? { ...current, copied: true } : current
                   )
-                  window.clearTimeout(copiedTimerRef.current)
                   copiedTimerRef.current = window.setTimeout(
                     () => setRequest((current) => (stillOffered(current) ? null : current)),
                     COPIED_FEEDBACK_MS
