@@ -11,11 +11,7 @@ import {
   readPassHash,
   writePassHash
 } from './check-changed-pass-cache.mjs'
-import {
-  importerPattern,
-  isUnitTestFile,
-  selectImportingTests
-} from './check-changed-direct-tests.mjs'
+import { isUnitTestFile, selectUnitTests } from './check-changed-direct-tests.mjs'
 import { cmdEscapedLength, runMobileTests } from './check-changed-mobile-tests.mjs'
 import { planChangedChecks } from './check-changed-selection.mjs'
 import {
@@ -88,7 +84,7 @@ function gitShow(root, spec) {
   return result.status === 0 ? result.stdout : null
 }
 
-function resolveMergeBase(root, requested) {
+export function resolveMergeBase(root, requested) {
   for (const candidate of [requested, process.env.ORCA_CODE_QUALITY_BASE, 'origin/main', 'main']) {
     if (!candidate) {
       continue
@@ -158,56 +154,6 @@ export function chunkMobileTestFiles(files, platform = process.platform) {
     : chunkForCommandLine(files)
 }
 
-// Changed tests plus tests that import a changed module; transitive fan-out stays with CI.
-function selectDirectTests(root, related, mobileOnly) {
-  const direct = new Set(related.filter(isUnitTestFile))
-  const sources = related.filter((file) => !isUnitTestFile(file))
-  if (sources.length === 0) {
-    return { files: [...direct], error: null }
-  }
-  const grep = spawnSync(
-    'git',
-    [
-      'grep',
-      '--no-color',
-      '-l',
-      '-z',
-      '-E',
-      '-e',
-      importerPattern(sources),
-      '--',
-      ...(mobileOnly
-        ? [':(glob)mobile/**/*.test.*']
-        : [
-            '*.test.ts',
-            '*.test.tsx',
-            '*.test.mts',
-            '*.test.cts',
-            '*.test.js',
-            '*.test.mjs',
-            '*.test.cjs',
-            '*.test.jsx'
-          ])
-    ],
-    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
-  )
-  // Why: status 1 means no match; anything else is a grep failure, so fall back to the import graph.
-  if (grep.status !== 0 && grep.status !== 1) {
-    return {
-      files: null,
-      error: (grep.stderr || grep.error?.message || `git grep exited ${grep.status}`).trim()
-    }
-  }
-  const candidates = (grep.stdout ?? '')
-    .split('\0')
-    .filter((file) => isUnitTestFile(file))
-    .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
-  for (const file of selectImportingTests(sources, candidates)) {
-    direct.add(file)
-  }
-  return { files: [...direct], error: null }
-}
-
 // Why before importing @orca/process-host: its dist is what this builds, and a cache hit skips both.
 function buildWorkspacePackages(root, env) {
   const pnpm = resolvePnpmCliInvocation()
@@ -257,16 +203,12 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
       ]
     })
   }
-  const related = plan.unitTests.related.filter((file) => existsSync(path.join(root, file)))
-  const colocated = plan.unitTests.colocated.filter((file) => existsSync(path.join(root, file)))
-  // The root import graph excludes mobile, so --related still needs mobile's direct importers.
-  const selection = selectDirectTests(root, related, transitive)
+  const { related, colocated, explicit, error } = selectUnitTests(root, plan.unitTests, {
+    transitive
+  })
   const isMobile = (file) => file.startsWith('mobile/')
   const rootRelated = related.filter((file) => !isMobile(file) || !isUnitTestFile(file))
-  const useRelated = (transitive || selection.files === null) && rootRelated.length > 0
-  const explicit = [
-    ...new Set([...(selection.files ?? related.filter(isUnitTestFile)), ...colocated])
-  ].sort()
+  const useRelated = (transitive || error !== null) && rootRelated.length > 0
   const rootFiles = (useRelated ? colocated : explicit).filter((file) => !isMobile(file))
   const mobileFiles = explicit.filter(isMobile).map((file) => file.slice('mobile/'.length))
   if (useRelated || rootFiles.length > 0 || mobileFiles.length > 0) {
@@ -312,14 +254,12 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
         }))
       )
     }
-    if (selection.error) {
+    if (error) {
       groups.push([
         {
           label: 'mobile test selection',
           run: () => {
-            throw new Error(
-              `Could not discover mobile tests importing changed files: ${selection.error}`
-            )
+            throw new Error(`Could not discover mobile tests importing changed files: ${error}`)
           }
         }
       ])
@@ -528,6 +468,20 @@ export async function main(root, argv) {
   }
 }
 
+export function planForFiles(root, files, readVersions) {
+  return planChangedChecks(files, {
+    scriptsDir: path.join(root, 'config', 'scripts'),
+    listDirectory: (directory) => {
+      try {
+        return readdirSync(path.join(root, directory))
+      } catch {
+        return []
+      }
+    },
+    readVersions
+  })
+}
+
 async function runChecks(root, { options, ref, mergeBase, startedAt }) {
   // Read after the wait: the tree may have changed in the queue.
   const files = collectChangedFiles(root, mergeBase)
@@ -537,23 +491,13 @@ async function runChecks(root, { options, ref, mergeBase, startedAt }) {
     console.log('Nothing changed since last passing run.')
     return 0
   }
-  const plan = planChangedChecks(files, {
-    scriptsDir: path.join(root, 'config', 'scripts'),
-    listDirectory: (directory) => {
-      try {
-        return readdirSync(path.join(root, directory))
-      } catch {
-        return []
-      }
-    },
-    // Working-tree and merge-base text; null where the file is absent on that side.
-    readVersions: (file) => [
-      existsSync(path.join(root, file)) && statSync(path.join(root, file)).isFile()
-        ? readFileSync(path.join(root, file), 'utf8')
-        : null,
-      gitShow(root, `${mergeBase}:${file}`)
-    ]
-  })
+  // Working-tree and merge-base text; null where the file is absent on that side.
+  const plan = planForFiles(root, files, (file) => [
+    existsSync(path.join(root, file)) && statSync(path.join(root, file)).isFile()
+      ? readFileSync(path.join(root, file), 'utf8')
+      : null,
+    gitShow(root, `${mergeBase}:${file}`)
+  ])
   const env = {
     ...process.env,
     ORCA_BACKGROUND_LAUNCH: '1',
