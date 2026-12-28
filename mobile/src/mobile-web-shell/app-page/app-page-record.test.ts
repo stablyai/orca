@@ -65,6 +65,14 @@ describe('app page record', () => {
     expect(withoutBuild(drawn, build('2'))).toMatchObject({ slot: 'a', buildId: build('1') })
   })
 
+  it('keeps the only page that drew when updates pile up behind the app itself', () => {
+    const waiting = recordInstalled(drawnPage('1'), { slot: 'b', buildId: build('2') })
+    const slot = slotToWrite(waiting, null)
+    expect(slot).toBe('b')
+    const newer = recordInstalled(waiting, { slot, buildId: build('3') })
+    expect(withoutBuild(newer, build('3'))).toMatchObject({ slot: 'a', buildId: build('1') })
+  })
+
   it('falls back to the app itself when no page before it ever drew', () => {
     const only = recordInstalled(NO_APP_PAGE, { slot: 'a', buildId: build('1') })
     expect(withoutBuild(only, build('1'))).toMatchObject({ slot: null, buildId: null })
