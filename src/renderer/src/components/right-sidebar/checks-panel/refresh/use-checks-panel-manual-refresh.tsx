@@ -22,6 +22,7 @@ import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-
 import {
   checksPanelManualRefreshProvider,
   refreshChecksPanelHostedReview,
+  refreshGitHubSidebarCaches,
   refreshHostedReviewForClick,
   useChecksPanelManualRefreshFailure
 } from './hosted-review-manual-refresh'
@@ -256,6 +257,8 @@ export function useChecksPanelManualRefresh(
               isCurrentRequest() &&
               checksPanelReviewStableKey(asyncResultKeyRef.current) ===
                 checksPanelReviewStableKey(prRequestKey)
+            // Warm the shared PR details cache in parallel without blocking visible Refresh completion.
+            void refreshGitHubSidebarCaches(repo, refreshedPR).catch(() => {})
             await loadRefreshedPullRequestDetails(
               groups,
               repo,
