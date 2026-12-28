@@ -83,13 +83,18 @@ export function ensureBrowserExtensionSupportInitialized(): Promise<void> {
 /** Avoid loading the browser-extension startup graph when extensions are disabled or unused. */
 export async function initializeBrowserExtensionSupportIfEnabled(options: {
   enabled: boolean
+  attachToOpenPages?: boolean
   savedBrowserTabs?: SavedBrowserTabsSource
 }): Promise<void> {
   if (options.enabled) {
     if (await hasPersistedBrowserExtensionFiles()) {
       deferredStartupPending = false
-      const { initializeBrowserExtensionSupport } = await import('./browser-extension-startup')
-      initializeBrowserExtensionSupport(options)
+      const startup = await import('./browser-extension-startup')
+      if (options.attachToOpenPages) {
+        startup.ensureBrowserExtensionSupportLoaded(options)
+      } else {
+        startup.initializeBrowserExtensionSupport(options)
+      }
       return
     }
     pendingSavedBrowserTabs = options.savedBrowserTabs ?? null
