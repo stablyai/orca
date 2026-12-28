@@ -26,6 +26,7 @@ import {
   unsavedDraftTabs
 } from './mobile-native-chat-saved-draft-fit'
 import {
+  addWorkspaceUnsavedDrafts,
   clearWorkspaceUnsavedDraft,
   rekeyTabIds,
   rekeyWorkspaceUnsavedDrafts,
@@ -77,6 +78,7 @@ type Workspace = {
   // Only unsaved composer text changes hold a staged page update.
   editedTabs: Set<string>
   omittedText: Set<string>
+  committedUnsaved: Set<string>
   snapshotClearSeq: number
   tracker: PersistedDraftTracker
   unmigratedLegacy: Map<string, MobileNativeChatSavedDraft> | null
@@ -87,7 +89,18 @@ const workspaces = new Map<string, Workspace>()
 // Set by the draft store when it loads; nothing is read or saved before then.
 let source: MobileNativeChatDraftSource | null = null
 
-function markFailedWriteUnsaved(
+function recordCommittedFit(
+  workspace: Workspace,
+  omittedText: ReadonlySet<string>,
+  unsavedTabs: ReadonlySet<string>
+): void {
+  const moved = workspace.tracker.movedTabs()
+  workspace.omittedText = rekeyTabIds(moved, omittedText)
+  workspace.committedUnsaved = rekeyTabIds(moved, unsavedTabs)
+  addWorkspaceUnsavedDrafts(workspace.hostId, workspace.worktreeId, workspace.committedUnsaved)
+}
+
+function syncUnsavedFromLive(
   workspace: Workspace,
   value: unknown,
   storageUnconfirmed: boolean
@@ -96,11 +109,11 @@ function markFailedWriteUnsaved(
   const confirmed = storageUnconfirmed
     ? new Map<string, MobileNativeChatSavedDraft>()
     : workspace.tracker.current()
-  setWorkspaceUnsavedDrafts(
-    workspace.hostId,
-    workspace.worktreeId,
-    unsavedDraftTabs(live, confirmed)
-  )
+  const next = unsavedDraftTabs(live, confirmed)
+  if (!storageUnconfirmed) {
+    workspace.committedUnsaved = next
+  }
+  setWorkspaceUnsavedDrafts(workspace.hostId, workspace.worktreeId, next)
 }
 
 export function setMobileNativeChatDraftSource(next: MobileNativeChatDraftSource): void {
@@ -165,7 +178,7 @@ function legacyBackend(key: string, workspace: Workspace): DurableDraftRowBacken
           workspace.tracker.reconcile(readAtSeq, await readLegacySlot(key))
         } catch {
           if (readAtSeq === workspace.tracker.writeSeq()) {
-            markFailedWriteUnsaved(workspace, value, true)
+            syncUnsavedFromLive(workspace, value, true)
           }
           return false
         }
@@ -188,18 +201,12 @@ function legacyBackend(key: string, workspace: Workspace): DurableDraftRowBacken
       )
       if (ok) {
         if (workspace.tracker.commit(seq, kept, clearedText.seq)) {
-          const moved = workspace.tracker.movedTabs()
-          workspace.omittedText = rekeyTabIds(moved, omittedText)
-          setWorkspaceUnsavedDrafts(
-            workspace.hostId,
-            workspace.worktreeId,
-            rekeyTabIds(moved, unsavedTabs)
-          )
+          recordCommittedFit(workspace, omittedText, unsavedTabs)
         }
       } else {
         workspace.tracker.markAmbiguous(seq)
         if (seq === workspace.tracker.writeSeq()) {
-          markFailedWriteUnsaved(workspace, value, hadUnconfirmedWrite)
+          syncUnsavedFromLive(workspace, value, hadUnconfirmedWrite)
         }
       }
       return ok
@@ -254,7 +261,7 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
         const live = await row.read()
         if (!live.ok) {
           if (readAtSeq === workspace.tracker.writeSeq()) {
-            markFailedWriteUnsaved(workspace, value, true)
+            syncUnsavedFromLive(workspace, value, true)
           }
           return false
         }
@@ -277,18 +284,12 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
       )
       const ok = await row.write(encoded, signal)
       if (ok && workspace.tracker.commit(seq, kept, clearedText.seq, workspace.unmigratedLegacy)) {
-        const moved = workspace.tracker.movedTabs()
-        workspace.omittedText = rekeyTabIds(moved, omittedText)
-        setWorkspaceUnsavedDrafts(
-          workspace.hostId,
-          workspace.worktreeId,
-          rekeyTabIds(moved, unsavedTabs)
-        )
+        recordCommittedFit(workspace, omittedText, unsavedTabs)
         await pruneUnmigratedLegacy(workspace, legacyKey, seq, value, kept, clearedText)
       } else if (!ok) {
         workspace.tracker.markAmbiguous(seq)
         if (seq === workspace.tracker.writeSeq()) {
-          markFailedWriteUnsaved(workspace, value, hadUnconfirmedWrite)
+          syncUnsavedFromLive(workspace, value, hadUnconfirmedWrite)
         }
       }
       return ok
@@ -309,6 +310,7 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
       sessions: new Map(),
       editedTabs: new Set(),
       omittedText: new Set(),
+      committedUnsaved: new Set(),
       snapshotClearSeq: 0,
       tracker: createPersistedDraftTracker(),
       unmigratedLegacy: null,
@@ -325,6 +327,15 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
               created.omittedText,
               created.unmigratedLegacy
             )
+            if (!created.tracker.hasUnconfirmedWrite()) {
+              syncUnsavedFromLive(created, snapshot(created), false)
+            }
+          } else {
+            setWorkspaceUnsavedDrafts(
+              created.hostId,
+              created.worktreeId,
+              rekeyTabIds(created.tracker.movedTabs(), created.committedUnsaved)
+            )
           }
           // A successful write may have left oversized drafts in memory.
           for (const id of created.editedTabs) {
@@ -333,7 +344,7 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
             }
           }
         },
-        readFailed: () => markFailedWriteUnsaved(created, snapshot(created), true),
+        readFailed: () => syncUnsavedFromLive(created, snapshot(created), true),
         restore: (value) => restore(created, value)
       })
     }
@@ -392,6 +403,7 @@ function moveReopened(workspace: Workspace): void {
   workspace.tracker.moveTabs(moved)
   const allMoved = workspace.tracker.movedTabs()
   workspace.omittedText = rekeyTabIds(allMoved, workspace.omittedText)
+  workspace.committedUnsaved = rekeyTabIds(allMoved, workspace.committedUnsaved)
   rekeyWorkspaceUnsavedDrafts(workspace.hostId, workspace.worktreeId, allMoved)
   for (const [from, to] of moved) {
     source?.move(`${prefix}${from}`, `${prefix}${to}`)

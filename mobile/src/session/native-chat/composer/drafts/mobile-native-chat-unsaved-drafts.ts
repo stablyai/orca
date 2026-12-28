@@ -39,6 +39,30 @@ function workspaceKeyOf(hostId: string, worktreeId: string): string {
   return `${hostId}\0${worktreeId}`
 }
 
+export function addWorkspaceUnsavedDrafts(
+  hostId: string,
+  worktreeId: string,
+  added: ReadonlySet<string>
+): void {
+  if (added.size === 0) {
+    return
+  }
+  const key = workspaceKeyOf(hostId, worktreeId)
+  const existing = unsavedByWorkspace.get(key)
+  let changed = false
+  const next = new Set(existing)
+  for (const tabId of added) {
+    if (!next.has(tabId)) {
+      next.add(tabId)
+      changed = true
+    }
+  }
+  if (changed) {
+    unsavedByWorkspace.set(key, next)
+    listeners.notify()
+  }
+}
+
 export function setWorkspaceUnsavedDrafts(
   hostId: string,
   worktreeId: string,

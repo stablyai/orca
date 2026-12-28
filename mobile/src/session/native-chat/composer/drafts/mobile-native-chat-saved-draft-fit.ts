@@ -239,6 +239,7 @@ type CategorizedDrafts = {
   untouchedLegacy: [string, MobileNativeChatSavedDraft][]
   persistedDeliveryFallbacks: [string, MobileNativeChatSavedDraft][]
   legacyDeliveryFallbacks: [string, MobileNativeChatSavedDraft][]
+  liveDeliveryFallbacks: [string, MobileNativeChatSavedDraft][]
   modifiedPersistedFallbacks: [string, MobileNativeChatSavedDraft][]
   modifiedLegacyFallbacks: [string, MobileNativeChatSavedDraft][]
   shrunkModified: ModifiedEntry[]
@@ -256,6 +257,7 @@ function categorizeDraftsForFit(
   const untouchedLegacy: [string, MobileNativeChatSavedDraft][] = []
   const persistedDeliveryFallbacks: [string, MobileNativeChatSavedDraft][] = []
   const legacyDeliveryFallbacks: [string, MobileNativeChatSavedDraft][] = []
+  const liveDeliveryFallbacks: [string, MobileNativeChatSavedDraft][] = []
   const modifiedPersistedFallbacks: [string, MobileNativeChatSavedDraft][] = []
   const modifiedLegacyFallbacks: [string, MobileNativeChatSavedDraft][] = []
   const shrunkModified: ModifiedEntry[] = []
@@ -295,6 +297,10 @@ function categorizeDraftsForFit(
           }
         }
       }
+      const liveDelivery = deliveryOnlyFallback(draft)
+      if (liveDelivery !== null) {
+        liveDeliveryFallbacks.push([tabId, liveDelivery])
+      }
       const entry = {
         tabId,
         draft,
@@ -309,8 +315,15 @@ function categorizeDraftsForFit(
       }
     } else {
       added.push({ tabId, draft, size: serialized.length })
+      const liveDelivery = deliveryOnlyFallback(draft)
+      if (liveDelivery !== null) {
+        liveDeliveryFallbacks.push([tabId, liveDelivery])
+      }
     }
   }
+  liveDeliveryFallbacks.sort(
+    ([, a], [, b]) => draftContentKey(a).length - draftContentKey(b).length
+  )
   modifiedPersistedFallbacks.sort(
     ([, a], [, b]) => draftContentKey(a).length - draftContentKey(b).length
   )
@@ -325,6 +338,7 @@ function categorizeDraftsForFit(
     untouchedLegacy,
     persistedDeliveryFallbacks,
     legacyDeliveryFallbacks,
+    liveDeliveryFallbacks,
     modifiedPersistedFallbacks,
     modifiedLegacyFallbacks,
     shrunkModified,
@@ -351,6 +365,7 @@ function hasUnsavedComposerContent(draft: MobileNativeChatSavedDraft): boolean {
     draft.text !== '' ||
     draft.images.length > 0 ||
     draft.files.length > 0 ||
+    draft.inFlight.length > 0 ||
     (draft.queued?.length ?? 0) > 0
   )
 }
@@ -391,6 +406,7 @@ export function fitSavedDrafts<Encoded>(
     untouchedLegacy,
     persistedDeliveryFallbacks,
     legacyDeliveryFallbacks,
+    liveDeliveryFallbacks,
     modifiedPersistedFallbacks,
     modifiedLegacyFallbacks,
     shrunkModified,
@@ -399,6 +415,7 @@ export function fitSavedDrafts<Encoded>(
   } = categorizeDraftsForFit(drafts, persisted, unmigratedLegacy, clearedText)
   const kept = new Map<string, MobileNativeChatSavedDraft>()
   const keptLive = new Set<string>()
+  const keptLiveDelivery = new Set<string>()
   let fitted = encode(null)
 
   const tryKeep = (tabId: string, draft: MobileNativeChatSavedDraft, live = false): boolean => {
@@ -430,11 +447,18 @@ export function fitSavedDrafts<Encoded>(
 
   const fitFallbacks = (
     list: readonly [string, MobileNativeChatSavedDraft][],
-    allowUpgrade = false
+    allowUpgrade = false,
+    markLiveDelivery = false
   ): void => {
     for (const [tabId, draft] of list) {
-      if (!keptLive.has(tabId) && (allowUpgrade || !kept.has(tabId))) {
-        tryKeep(tabId, draft)
+      if (
+        !keptLive.has(tabId) &&
+        !keptLiveDelivery.has(tabId) &&
+        (allowUpgrade || !kept.has(tabId)) &&
+        tryKeep(tabId, draft) &&
+        markLiveDelivery
+      ) {
+        keptLiveDelivery.add(tabId)
       }
     }
   }
@@ -453,6 +477,7 @@ export function fitSavedDrafts<Encoded>(
   // Fit live edits (previously saved first) and new drafts before falling back to stale composer text.
   fitLive(expandedModified)
   fitLive(added)
+  fitFallbacks(liveDeliveryFallbacks, true, true)
   fitFallbacks(modifiedPersistedFallbacks, true)
   fitFallbacks(modifiedLegacyFallbacks, true)
   for (const [tabId, draft] of drafts) {
