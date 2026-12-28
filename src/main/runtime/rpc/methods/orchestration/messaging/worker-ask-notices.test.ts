@@ -9,6 +9,14 @@ import { workerAskNotices } from './worker-ask-notices'
 import { importFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { QuestionPartyReads } from '../../../../orchestration/mailbox/questions/question-party-facts'
+import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_THREAD
+} from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { createQueuedMessageTestRig } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -287,3 +295,73 @@ it.each([
     expect(db.questions.getQuestion(message.id)?.told).toBe('unanswered')
   }
 )
+
+it("asks the chat whose mail started a finished worker's turn once no one reads its Run", async () => {
+  const harness = createOrchestrationRpcHarness()
+  const { db, runtime } = harness.setup(false)
+  const worker = caller(WORKER)
+  const chat = caller(DOCS_CHAT)
+  const rig = await createQueuedMessageTestRig({ sessionId: worker.sessionId })
+  setStructuredAgentSessionHost(rig.host)
+  onTestFinished(async () => {
+    setStructuredAgentSessionHost(null)
+    await rig.dispose()
+    harness.cleanup()
+  })
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(
+    runtime.parts.mail.orchestrationStructuredMailboxPointerDelivery,
+    'receiving'
+  ).mockImplementation((mailbox) => (mailbox === chat.address ? DOCS_CHAT : null))
+  const run = db.runs.createRun({
+    objective: 'Review',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null
+  })
+  const task = db.tasks.createTask({ spec: 'Ship', runId: run.id })
+  const { id: dispatchId } = createRootDispatch(db, task.id, worker.address)
+  // A real host, so handing a prompt to the agent moves it past where it was sent.
+  const turn = async (id: string, state: 'running' | 'completed') => {
+    await rig.settleAccepted(id, id)
+    await rig.journal(worker.sessionId).appendItem(
+      { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: `turn-of-${id}`, ordinal: 0 },
+      {
+        kind: 'turn',
+        turnId: `turn-of-${id}`,
+        startedAt: HOST_TEST_NOW,
+        userItemId: agentJournalSubmissionKey(id),
+        ...(state === 'running' ? { state } : { state, completedAt: HOST_TEST_NOW })
+      },
+      {
+        fence: rig.store.requireWritableRecord(worker.sessionId).lease.runtimeFence,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      }
+    )
+  }
+  await turn(await rig.workingSend(), 'completed')
+  const report = { taskId: task.id, dispatchId, outcome: 'succeeded', result: 'done' } as const
+  db.workerReports.settleWorkerReport(report)
+  const messages = [{ messageId: 'msg_1', runId: run.id, from: chat.address }]
+  const mail = {
+    message: 'mail-notice',
+    mailbox: worker.address,
+    dispatchId: null,
+    messages
+  } as const
+  const from = { kind: 'agent', senders: [], orchestration: mail } as const
+  await turn(await rig.workingSend({ internal: true, from }), 'running')
+
+  const answer = harness.call(
+    'orchestration.ask',
+    { from: worker.address, question: 'Slot A or B?', timeoutMs: 5000 },
+    { runtime, orchestrationCaller: worker }
+  )
+  const asked = () => db.inbox.getUnreadMessages(chat.address)
+  await vi.waitFor(() => expect(asked()).toHaveLength(1))
+  await harness.call(
+    'orchestration.reply',
+    { id: asked()[0]!.id, body: 'Slot B' },
+    { runtime, orchestrationCaller: chat }
+  )
+  await expect(answer).resolves.toMatchObject({ answer: 'Slot B' })
+})
