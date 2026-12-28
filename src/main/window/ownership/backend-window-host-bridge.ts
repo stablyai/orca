@@ -52,7 +52,12 @@ export type BackendWindowHostBridge = {
     primaryWindow: BrowserWindow,
     windowListReady: Promise<readonly PersistedWindowRecord[]>
   ): Promise<void>
-  onBackendConnectionChanged(connected: boolean, incarnation?: string | null): void
+  waitForLayoutRestore(signal?: AbortSignal): Promise<void> | undefined
+  onBackendConnectionChanged(
+    connected: boolean,
+    incarnation?: string | null,
+    unavailable?: boolean
+  ): void
   dispose(): void
 }
 
@@ -273,13 +278,14 @@ export function createBackendWindowHostBridge(
     handleAction,
     restoreStartupWindows: (primaryWindow, windowListReady) =>
       restoreController.restoreStartupWindows(primaryWindow, windowListReady),
-    onBackendConnectionChanged: (connected, incarnation) => {
+    waitForLayoutRestore: (signal) => restoreController.waitForLayoutRestore(signal),
+    onBackendConnectionChanged: (connected, incarnation, unavailable) => {
       if (!connected) {
         // A backend that stopped mid-move never says that it ended.
         transferring = new Set()
         releases.abortAll()
       }
-      restoreController.onBackendConnectionChanged(connected, incarnation)
+      restoreController.onBackendConnectionChanged(connected, incarnation, unavailable)
     },
     dispose(): void {
       if (!disposed) {
