@@ -68,6 +68,21 @@ async function resolveChatClipboardFiles(paths: string[], getStore?: GetAttachme
   )
 }
 
+/** The stored files as a `text/uri-list` the paste reader can read back whole. */
+async function resolveChatClipboardUriList(paths: string[], getStore?: GetAttachmentStore) {
+  const files = await waitForPromiseWithSignal(
+    resolveChatClipboardFiles(paths, getStore),
+    AbortSignal.timeout(CLIPBOARD_FILE_RESOLUTION_TIMEOUT_MS)
+  )
+  const uriList = files.map((path) => pathToFileURL(path).href).join('\r\n')
+  // Percent-encoding can grow admitted paths past what a paste reads back.
+  if (Buffer.byteLength(uriList) > CLIPBOARD_FORMAT_READ_MAX_BYTES) {
+    throw new Error('Too many attachment paths to copy')
+  }
+  return { files, uriList }
+}
+
+/** Publishes the caption with its stored files; without them, the caption alone as plain text. */
 export async function writeChatMessageToClipboard(
   text: string,
   paths: unknown,
@@ -88,18 +103,25 @@ export async function writeChatMessageToClipboard(
   }
   await publishClipboardOperation(text.length * 2 + admission.byteLength, async (writeWayland) => {
     await assertClipboardTextWriteWithinLimitWithYield(text)
-    const files = await waitForPromiseWithSignal(
-      resolveChatClipboardFiles(paths, getStore),
-      AbortSignal.timeout(CLIPBOARD_FILE_RESOLUTION_TIMEOUT_MS)
-    )
+    const resolved = await resolveChatClipboardUriList(paths, getStore).catch((error: unknown) => {
+      if (!text) {
+        throw error
+      }
+      return null
+    })
+    // Files can be gone or out of this process's reach; the words still copy as they did before.
+    if (!resolved) {
+      if (writeWayland) {
+        await writeWayland(text)
+      } else {
+        clipboard.writeText(text)
+      }
+      return
+    }
+    const { files, uriList } = resolved
     const token = randomUUID()
     const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     const html = `<pre ${CHAT_CLIPBOARD_HTML_ATTRIBUTE}="">${escaped}</pre>`
-    const uriList = files.map((path) => pathToFileURL(path).href).join('\r\n')
-    // Percent-encoding can grow admitted paths past what a paste reads back.
-    if (Buffer.byteLength(uriList) > CLIPBOARD_FORMAT_READ_MAX_BYTES) {
-      throw new Error('Too many attachment paths to copy')
-    }
     if (writeWayland) {
       const parts = [text, html, uriList, token]
       await writeWayland(parts.join(''), [

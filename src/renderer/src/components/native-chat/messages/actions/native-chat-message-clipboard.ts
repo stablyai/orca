@@ -2,19 +2,21 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '#shared/agent-session/agent-session-attachments'
 import type { ClipboardChatMessage } from '#shared/clipboard/clipboard-paste-content'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   isChatAttachmentStorePath,
-  nativeChatTextAttachmentParts
+  nativeChatAttachmentDisplay
 } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+
+/** A local message's copy: the caption and stored files to publish, and its own text, which Reply quotes. */
+export type NativeChatMessageCopy = ClipboardChatMessage & { markdown: string }
 
 export function localChatMessageAttachments(
   message: NativeChatMessage,
   text: string,
   context: RuntimeFileOperationArgs | null | undefined
-): ClipboardChatMessage | undefined {
+): NativeChatMessageCopy | undefined {
   if (
     message.role !== 'user' ||
     message.from ||
@@ -36,23 +38,13 @@ export function localChatMessageAttachments(
       paths.add(block.path)
     }
   }
-  let caption = text
-  if (text.includes(AGENT_SESSION_ATTACHMENTS_DIR_NAME)) {
-    const parts = nativeChatTextAttachmentParts(text, true, isChatAttachmentStorePath)
-    if (parts.some((part) => part.path)) {
-      caption = parts
-        .map((part) => {
-          if (!part.path) {
-            return part.text
-          }
-          paths.add(part.path)
-          return ''
-        })
-        .join('')
-        .trim()
-    }
+  // Only real attachment mentions leave the caption; code that quotes a store path stays.
+  const display = nativeChatAttachmentDisplay(text, isChatAttachmentStorePath)
+  for (const path of display.paths) {
+    paths.add(path)
   }
-  return paths.size ? { text: caption, paths: [...paths] } : undefined
+  const caption = display.paths.length > 0 ? display.text.trim() : text
+  return paths.size ? { text: caption, paths: [...paths], markdown: text } : undefined
 }
 
 export async function writeNativeChatMessage(value: string | ClipboardChatMessage): Promise<void> {
@@ -62,10 +54,6 @@ export async function writeNativeChatMessage(value: string | ClipboardChatMessag
   try {
     await window.api.ui.writeClipboardChatMessage(value.text, value.paths)
   } catch (error) {
-    // Files can be gone or unreachable from this process; the words still copy as they did before.
-    if (value.text) {
-      return window.api.ui.writeClipboardText(value.text)
-    }
     toast.error(translate('auto.components.editor.CheckRunCopyButton.failed', "Couldn't copy"))
     throw error
   }

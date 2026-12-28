@@ -17,7 +17,7 @@ it('refuses a stored upload directory redirected outside the chat store before p
     await symlink(outside, upload, process.platform === 'win32' ? 'junction' : 'dir')
     const store = new AgentSessionAttachmentStore(root, { hasSession: () => true })
     await expect(
-      writeChatMessageToClipboard('Review', [join(upload, 'notes.txt')], async () => store)
+      writeChatMessageToClipboard('', [join(upload, 'notes.txt')], async () => store)
     ).rejects.toThrow('Chat attachment unavailable')
   } finally {
     await rm(dir, { recursive: true, force: true })

@@ -1,4 +1,4 @@
-import type { ClipboardChatMessage } from '#shared/clipboard/clipboard-paste-content'
+import type { NativeChatMessageCopy } from './native-chat-message-clipboard'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
@@ -64,7 +64,7 @@ export type NativeChatMessageListHandle = {
   /** Scroll a loaded message's row into the drawn window, for Find to pick its match there. */
   revealFindRow: (messageId: string, onFailed?: () => void) => void
   /** What the row drawing this message copies from its Copy button; null when none draws it. */
-  messageCopyText: (messageId: string) => string | ClipboardChatMessage | null
+  messageCopyText: (messageId: string) => string | NativeChatMessageCopy | null
   /** The group member who wrote this message, whom a Reply to it addresses. */
   messageReplyBot?: (messageId: string) => NativeChatReplyBot | null
 }

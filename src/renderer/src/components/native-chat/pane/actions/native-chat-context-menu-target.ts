@@ -5,14 +5,14 @@ import { nativeChatLinkActions } from '../../links/actions/native-chat-link-targ
 import { readNativeChatQuotableSelection } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import type { NativeChatReplySource } from '@/store/native-chat/replies/native-chat-reply-target'
-import type { ClipboardChatMessage } from '#shared/clipboard/clipboard-paste-content'
+import type { NativeChatMessageCopy } from '../../messages/actions/native-chat-message-clipboard'
 
 export type NativeChatContextMenuTarget = {
   /** The selection the "Add to chat" offer would quote. */
   quoteText: string | null
   link: FileLinkActions | null
   codeText: string | null
-  messageText: string | ClipboardChatMessage | null
+  messageText: string | NativeChatMessageCopy | null
   rewindItemId: string | null
   /** A message of the owner's posted to the chat's Slack thread, which Delete from Slack takes back. */
   slackPostedItemId: string | null
@@ -63,7 +63,7 @@ export function readNativeChatContextMenuTarget(
     messageRow?.getAttribute('data-native-chat-bot-fold-member')
   const author = messageRow?.getAttribute('data-native-chat-message-author')
   const messageText = (messageId && messageList?.messageCopyText?.(messageId)) || null
-  const replyText = typeof messageText === 'string' ? messageText : messageText?.text
+  const replyText = typeof messageText === 'string' ? messageText : messageText?.markdown
   return {
     quoteText: quotable?.text ?? null,
     link:

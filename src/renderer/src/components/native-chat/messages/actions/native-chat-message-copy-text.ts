@@ -10,8 +10,10 @@ import { agentMessageRowLead, agentMessageRowFallback } from '../rows/agent-mess
 import { nativeChatNothingToReportLabel } from '../rows/native-chat-message-row-words'
 import { nativeChatStoppedBeforeStartLabel } from '../rows/native-chat-stopped-before-start-row'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
-import { localChatMessageAttachments } from './native-chat-message-clipboard'
-import type { ClipboardChatMessage } from '#shared/clipboard/clipboard-paste-content'
+import {
+  localChatMessageAttachments,
+  type NativeChatMessageCopy
+} from './native-chat-message-clipboard'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { nativeChatUsageLimitNoticeBlock } from '../../conversation/slots/native-chat-usage-limit-notice-row'
 import { usageLimitNoticeCopyText } from '../../usage/native-chat-usage-limit-copy-text'
@@ -27,12 +29,12 @@ export function nativeChatSlotCopyText(
   slots: readonly NativeChatTranscriptSlot[],
   messageId: string,
   context: RuntimeFileOperationArgs | null | undefined
-): string | ClipboardChatMessage | null
+): string | NativeChatMessageCopy | null
 export function nativeChatSlotCopyText(
   slots: readonly NativeChatTranscriptSlot[],
   messageId: string,
   context?: RuntimeFileOperationArgs | null
-): string | ClipboardChatMessage | null {
+): string | NativeChatMessageCopy | null {
   for (const slot of slots) {
     if (slot.kind !== 'message' || !slot.drawsMessage) {
       continue
