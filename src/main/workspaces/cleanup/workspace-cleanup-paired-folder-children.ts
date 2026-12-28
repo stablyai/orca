@@ -4,15 +4,15 @@
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readCallerStoreInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   normalizeCrossStoreLineageByChildKey,
   validCrossStoreLineage
-} from '../../../shared/worktree/lineage/cross-store-lineage-records'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
-import type { CrossStoreWorkspaceLineage } from '../../../shared/worktree/lineage-types'
+} from '#shared/worktree/lineage/cross-store-lineage-records'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import type { CrossStoreWorkspaceLineage } from '#shared/worktree/lineage-types'
 
 const PAIRED_READ_TIMEOUT_MS = 5_000
 const PAIRED_READ_CONCURRENCY = 4

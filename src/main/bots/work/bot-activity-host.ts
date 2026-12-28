@@ -256,7 +256,7 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
     externalConversations: (folderWorkspaceId) =>
       runtime.listFolderWorkspaces().find((folder) => folder.id === folderWorkspaceId)
         ?.externalConversations ?? [],
-    chatTabs: async (workspaceId) => runtime.listChatSessionTabs(workspaceId),
+    chatTabs: async (workspaceId) => runtime.parts.chats.listChatSessionTabs(workspaceId),
     statusRows: () => runtime.getAgentStatusSnapshotFn?.() ?? [],
     orchestrationByPaneKey: () => runtime.agentOrchestrationByPaneKey(),
     pairedHandedAgents: (bot) => readPairedHandedAgents(runtime, bot),

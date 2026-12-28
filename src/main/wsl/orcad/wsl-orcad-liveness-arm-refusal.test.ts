@@ -1,7 +1,7 @@
 // A background arm whose rechecks the test answers: generation safety, and what liveness does
 // with a refused or failed arm.
 import { describe, expect, it, vi } from 'vitest'
-import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   WslDistroConfirmedStoppedError,
   WslDistroUnverifiableConnectError

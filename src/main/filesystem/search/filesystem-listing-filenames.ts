@@ -1,10 +1,10 @@
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import {
   createFileNameFilterMatcher,
   foldFinalSigma
-} from '../../../shared/file-listing/file-name-filter-tokens'
-import { normalizeQuickOpenRgLine } from '../../../shared/quick-open/quick-open-filter'
-import { getQuickOpenRgOutputMode } from '../../../shared/quick-open/quick-open-ripgrep-output-mode'
+} from '#shared/file-listing/file-name-filter-tokens'
+import { normalizeQuickOpenRgLine } from '#shared/quick-open/quick-open-filter'
+import { getQuickOpenRgOutputMode } from '#shared/quick-open/quick-open-ripgrep-output-mode'
 
 export function createListingNameMatcher(tokens: readonly string[] | undefined) {
   if (!tokens?.length) {

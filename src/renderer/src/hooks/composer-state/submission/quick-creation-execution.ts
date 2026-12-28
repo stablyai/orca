@@ -31,20 +31,13 @@ export function useQuickCreationExecution(
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'asyncComposerState'
-    | 'providerRuntimeSync'
+    | 'setupAgentStartupPolicy'
     | 'derivedComposerState'
     | 'multipleCreateReset'
     | 'quickSubmitPreparation'
   >
 ) {
-  const {
-    clearNewWorkspaceDraft,
-    isSubmissionCancelled,
-    onCreated,
-    persistDraft,
-    settings,
-    telemetrySource
-  } = groups.composerTargetStore
+  const { isSubmissionCancelled, onCreated, settings, telemetrySource } = groups.composerTargetStore
   const { resolvedInitialWorkspaceStatus } = groups.initialTargetState
   const {
     ephemeralVmRecipes,
@@ -61,7 +54,7 @@ export function useQuickCreationExecution(
   const { taskSourceContext } = groups.sourceContextState
   const { linkedGitLabIssue, linkedGitLabMR, parentWorktreeId } = groups.workspaceIdentityState
   const { createMultiple, sparseEnabled } = groups.asyncComposerState
-  const { persistSetupAgentStartupPolicy } = groups.providerRuntimeSync
+  const { savePolicy: saveSetupAgentStartupPolicy } = groups.setupAgentStartupPolicy
   const { effectivePresetId, normalizedSparseDirectories } = groups.derivedComposerState
   const { resetForNextCreate } = groups.multipleCreateReset
   const { prepareQuickSubmit } = groups.quickSubmitPreparation
@@ -124,7 +117,7 @@ export function useQuickCreationExecution(
         resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote)
 
       const startupPolicySettlement = await settleComposerSubmit(
-        persistSetupAgentStartupPolicy(),
+        saveSetupAgentStartupPolicy(),
         isSubmissionCancelled
       )
 
@@ -267,9 +260,6 @@ export function useQuickCreationExecution(
         return
       }
 
-      if (persistDraft) {
-        clearNewWorkspaceDraft()
-      }
       clearComposerMemberBaseBranches(activeProjectId)
 
       if (handoff) {
@@ -290,7 +280,6 @@ export function useQuickCreationExecution(
       }
     },
     [
-      clearNewWorkspaceDraft,
       createMultiple,
       effectivePresetId,
       ephemeralVmRecipes,
@@ -301,11 +290,10 @@ export function useQuickCreationExecution(
       normalizedSparseDirectories,
       onCreated,
       parentWorktreeId,
-      persistDraft,
-      persistSetupAgentStartupPolicy,
       prepareQuickSubmit,
       resetForNextCreate,
       resolvedInitialWorkspaceStatus,
+      saveSetupAgentStartupPolicy,
       selectedEphemeralVmRecipeId,
       selectedRepoAgentLaunchFact,
       selectedRepoExecutionHostId,

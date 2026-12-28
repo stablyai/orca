@@ -26,7 +26,9 @@ import { hostEndpointLabel } from '../transport/hosts/host-endpoint-label'
 import { resolveHomeHostConnectionState } from '../transport/hosts/home-host-auto-connect'
 import { removeHostAndCloseClient } from '../host-catalog/host-removal-lifecycle'
 import { loadHostCatalog } from '../host-catalog/host-store'
-import type { HostCatalogEntry, HostProfile } from '../host-catalog/host-profile'
+import { isAccountComputer, type HomeComputer } from '../account/computers/account-computers'
+import { usePhoneComputersState } from '../account/computers/use-account-computers'
+import type { HostProfile } from '../host-catalog/host-profile'
 import { useOpenMobileHostEdit } from '../host-screen/identity/use-open-mobile-host-edit'
 import { mobileConnectionPathLabel } from '../transport/connection/mobile-connection-path-label'
 import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-route'
@@ -74,7 +76,7 @@ export function MobileHomeScreen() {
   const queryClient = useQueryClient()
   const forceReconnectHost = useForceReconnect()
   const [actionTarget, setActionTarget] = useState<HostProfile | null>(null)
-  const [confirmRemove, setConfirmRemove] = useState<{ id: string; name: string } | null>(null)
+  const [confirmRemove, setConfirmRemove] = useState<HomeComputer | HostProfile | null>(null)
   const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
   const openBotHome = useOpenBotHome({ standalone: true })
@@ -125,8 +127,14 @@ export function MobileHomeScreen() {
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
   const activityTab = useHomeActivityHost(useCallback(() => selectTab('activity'), [selectTab]))
   const openHost = useCallback(
-    (host: HostCatalogEntry) => {
-      if (host.credentialStatus === 'missing') {
+    (host: HomeComputer) => {
+      const missing = host.credentialStatus === 'missing'
+      if (host.unopened || (missing && host.openedBy)) {
+        router.push({
+          pathname: '/open-computer',
+          params: { key: host.publicKeyB64, ...(missing ? { renew: '1' } : {}) }
+        })
+      } else if (missing) {
         router.push('/pair-scan')
       } else if (host.credentialStatus === 'temporarily-unavailable') {
         void loadHostCatalog()
@@ -144,7 +152,8 @@ export function MobileHomeScreen() {
     [router, setHostCatalog, t]
   )
 
-  const openHostActions = useCallback((host: HostCatalogEntry) => {
+  const account = usePhoneComputersState()
+  const openHostActions = useCallback((host: HomeComputer) => {
     triggerMediumImpact()
     if (host.profile) {
       setActionTarget(host.profile)
@@ -163,6 +172,11 @@ export function MobileHomeScreen() {
       return
     }
     const host = confirmRemove
+    // It may have turned out to be on the account since the question.
+    if (isAccountComputer(host, account)) {
+      setConfirmRemove(null)
+      return
+    }
     try {
       await removeHostAndCloseClient(host.id, forgetHostClient, queryClient)
       setConfirmRemove(null)
@@ -410,7 +424,10 @@ export function MobileHomeScreen() {
             onDiagnostics: (hostId) =>
               data.router.push({ pathname: '/connection-log', params: { hostId } }),
             onEdit: openMobileHostEdit,
-            onRemove: (host) => setConfirmRemove(host),
+            onRemove:
+              actionTarget && isAccountComputer(actionTarget, account)
+                ? undefined
+                : (host) => setConfirmRemove(host),
             t
           })}
           onClose={() => setActionTarget(null)}

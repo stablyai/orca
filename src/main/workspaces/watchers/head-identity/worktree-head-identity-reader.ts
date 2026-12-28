@@ -197,9 +197,10 @@ export async function readGitCommonHeadIdentities(
     (packedRefsPromise ??= readPackedRefs(commonDirPath))
   const resolved: ResolvedRefOids = new Map()
 
-  // Bare/custom Git directories cannot infer a primary checkout from the standard .git parent.
-  if (basename(commonDirPath) !== '.git') {
+  // Bare/custom Git directories cannot infer a primary checkout unless an explicit checkout path is given.
+  if (!primaryCheckoutPath && basename(commonDirPath) !== '.git') {
     cache.primary = null
+    cache.primaryUnverified = false
   } else if (
     scope.all ||
     scope.primary ||
