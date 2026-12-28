@@ -315,6 +315,23 @@ if (PHASE === 'fault') {
 }
 
 // #90531: links whose folder is written down at the checkpoint, and the other ways to spell a folder.
+// Links of the agent and of the user, of each kind, through a whole rewind. The folder must be as before the message, or, after a failed rewind, as the agent left it.
+if (PHASE === 'kinds') {
+  await guarded('warm-up', async () => { make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); await chat(unc('/home/u/qarw/warm')).capture() })
+  const p = PLACES.home + '/kinds', o = '/home/u/outside-kinds', KINDS = { 'folder in the repo': 'other', 'folder outside': o, 'file in the repo': 'other/a.txt', 'file outside': o + '/x.txt', nothing: 'nowhere', itself: 'SELF' }
+  // [before the checkpoint, what the agent does]; LN name = the link of this kind
+  const DO = { 'agent adds it': ['true', 'LN new-link'], 'agent adds it in a new folder': ['true', 'mkdir nd; LN nd/l'], 'agent puts it in place of a tracked file': ['true', 'rm a.txt; LN a.txt'], 'agent puts it in place of a tracked folder': ['true', 'rm -r sub; LN sub'], 'tracked link, agent deletes it': ['LN tl; git add tl; git commit -qm tl', 'rm tl'], 'tracked link, agent points it elsewhere': ['LN tl; git add tl; git commit -qm tl', 'ln -sfn other/b.txt tl'], 'tracked link, agent puts a file there': ['LN tl; git add tl; git commit -qm tl', 'rm tl; echo agent > tl'], "user's untracked link, untouched": ['LN ul', 'true'], "user's untracked link, agent deletes it": ['LN ul', 'rm ul'], "user's ignored link, untouched": ['mkdir data; LN data/l', 'true'] }
+  for (const [what, [first, agentDoes]] of Object.entries(DO)) for (const [kind, target] of Object.entries(KINDS)) for (const fails of [false, true]) {
+    const name = `links: ${what}, to ${kind}${fails ? ', the rewind fails' : ''}`; await guarded(name, async () => {
+      const ln = (s) => s.replace(/LN (\S+)/g, (_, n) => `ln -s '${target === 'SELF' ? n.split('/').at(-1) : target}' ${n}`)
+      make(p); sh(`rm -rf ${o}; mkdir ${o}; echo out > ${o}/x.txt; cd ${p}; mkdir other; echo a > other/a.txt; echo b > other/b.txt; printf '*.flt filter=qa\\n' > .gitattributes; echo tracked > z.flt; git config filter.qa.clean cat; git config filter.qa.smudge cat; git add .; git commit -qm two; ${ln(first)}; echo mine > mine.txt; sleep 2.2`)
+      const all = (d) => sh(`cd ${d}; find . -name .git -prune -o -printf '%P %y %l\\n' | sort; find . -name .git -prune -o -type f -print0 | sort -z | xargs -0 -r sha256sum`), c = chat(unc(p)), before = all(p), outside = all(o); await c.capture(); const ready = (await c.row())?.status
+      sh(`cd ${p}; echo agent > b.txt; echo agent > z.flt; echo agent > agent-new.txt; ${ln(agentDoes)}${fails ? "; echo 'exit 1' > /home/u/kinds.sh; git config filter.qa.smudge 'sh /home/u/kinds.sh'; git config filter.qa.required true" : ''}`)
+      const agent = all(p), res = await c.restore(), end = all(p), want = fails ? agent : before, left = leftovers(p), a = new Set(want.split('\n')), b = new Set(end.split('\n')), differ = [...[...a].filter((x) => !b.has(x)).map((x) => 'missing ' + x), ...[...b].filter((x) => !a.has(x)).map((x) => 'extra ' + x)]
+      verdict(name, ready !== 'ready' ? null : res.ok === !fails && !differ.length && all(o) === outside && !left.length && !res.partlyRestored, { restore: res, differ: differ.slice(0, 8), asTheAgentLeftIt: end === agent, outside: all(o) === outside ? 'unchanged' : 'CHANGED', left, capture: ready, warnings: c.warnings })
+    })
+  }
+}
 if (PHASE === 'recheck') {
   const root = PLACES.home, busy = async () => false
   await guarded('warm-up', async () => { make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); await chat(unc('/home/u/qarw/warm')).capture() })

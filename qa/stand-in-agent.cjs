@@ -103,7 +103,8 @@ function runPromptCommands(text) {
     }
     let output
     try {
-      output = execFileSync('/bin/sh', ['-c', line.slice(5)], {
+      output = execFileSync(...(process.platform === 'win32' ? [line.slice(5)] : ['/bin/sh', ['-c', line.slice(5)]]), {
+        ...(process.platform === 'win32' ? { shell: true, windowsHide: true } : {}),
         encoding: 'utf8',
         env: process.env
       })

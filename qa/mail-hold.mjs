@@ -1,0 +1,67 @@
+// #90668: agent mail and the automatic resume must not start a stopped distro, and every message arrives exactly once. Stand-in agents; a chat on C: is the sender
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import * as q from './lib.mjs'
+import { app } from './repoint.mjs'
+import { cases, verdict } from './mv.mjs'
+const { step, log, js, sleep } = q, D = 'qarun', E = 'qastop', ENV = { ORCA_WSL_MOVE_AUTO: '0' }, J = (x, n = 1500) => String(JSON.stringify(x)).slice(0, n)
+const CLI = join(q.root, 'out', 'cli', 'index.js'), INPUTS = join(q.bin, 'claude-stand-in-inputs.jsonl'), LAUNCH = join(q.bin, 'claude-stand-in.jsonl')
+const lines = (f) => (existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean) : []), up = (d = D) => q.running().split(',').includes(d)
+/** Prompts that an agent got with this text in them; the sender's own prompt holds the command. */
+const got = (token) => lines(INPUTS).filter((l) => l.includes(token) && !l.includes('run: ')).length
+const list = (t) => log(`RUNNING ${t}: ${q.wsl('--list', '--running').replace(/\s+/g, ' ')}`)
+async function watch(ms, d = D) { const t = Date.now(); let first = null, looks = 0; while (Date.now() - t < ms) { looks++; if (up(d)) first ??= Date.now() - t; await sleep(700) } return { started: first !== null, afterMs: first, looks } }
+async function until(f, ms) { const t = Date.now(); while (Date.now() - t < ms) { if (await f()) return Date.now() - t; await sleep(700) } return null }
+async function stop(d = D) { q.wsl('--terminate', d); const t = Date.now(); let since = t; while (Date.now() - t < 90000 && Date.now() - since < 18000) { if (up(d)) { since = Date.now(); log(`${d} runs again ${since - t} ms after the stop; stopped again`); q.wsl('--terminate', d) } await sleep(700) } if (up(d)) throw new Error(`SETUP: ${d} does not stay stopped`) }
+const focus = () => q.mainJs(`const w=require('electron').BrowserWindow.getAllWindows()[0];w.show();w.blur();w.focus();require('electron').app.emit('browser-window-focus',{},w);return w.id`).catch(String)
+const open = (path) => js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path.replace(/\\\\/g,'/').toLowerCase()===A.p);if(!w)return 'NO WORKSPACE';g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(3000);const T=(g().unifiedTabsByWorktree[w.id]||[]).find(t=>t.contentType==='agent-session');if(T)g().activateTab?.(T.id);await zz(3000);return [w.path,T?.label,!!composer()]`, { p: path.replaceAll('\\', '/').toLowerCase() })
+async function chat(path, prompt) {
+  const r = await step('add ' + path, () => q.addProject(path, 'git'), 300); if (!r?.id) throw new Error('SETUP: no project ' + path); await q.openWorkspace(r.id)
+  for (let i = 0; i < 4; i++) { const c = await step('new chat', () => q.newChat(prompt), 400); if (!/NOCARD|NOCHAT/.test(J(c))) break; await q.esc(); await sleep(4000) } await until(() => got(prompt) > 0, 60000)
+  const t = await js(`return (g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).filter(t=>t.contentType==='agent-session').at(-1)`); log('chat tab ' + J(t)); if (!t || !got(prompt)) throw new Error('SETUP: no chat in ' + path); return { path, id: t.entityId ?? t.sessionId }
+}
+async function setup(name, { second = false } = {}) {
+  const id = name + Date.now().toString(36).slice(-4), W = `C:\\mh${id}\\app`; q.hold(D); log(q.guest(D, 'guest-811.sh', id, 'unused' + id, '', '').slice(0, 300)); if (second) { q.hold(E); log(q.guest(E, 'guest-811.sh', id, 'unused' + id, '', '').slice(0, 300)) }
+  mkdirSync(W, { recursive: true }); q.sh('git', ['init', '-q', '-b', 'main', W]); q.sh('git', ['-C', W, '-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'base'])
+  await step('start app', () => q.startApp(id, ENV)); await step('settings', q.basics); const to = await chat(`\\\\wsl.localhost\\${D}\\home\\u\\${id}\\cw`, `turn-1 receiver-${id}`), other = second ? await chat(`\\\\wsl.localhost\\${E}\\home\\u\\${id}\\cw`, `turn-1 second-${id}`) : null, from = await chat(W, `turn-1 sender-${id}`)
+  await sleep(4000); return { tag: id, to, other, from, n: 0 }
+}
+/** The sender's agent runs the real command, as an agent does. */
+async function send(x, to = x.to) {
+  const token = `qam-${x.tag}-${++x.n}`, before = lines(LAUNCH).length; await open(x.from.path); const said = await q.say(`run: node "${CLI}" orchestration send --to orca_session_id:${to.id} --subject ${token} --body ${token} --json`, 1500)
+  await until(() => lines(LAUNCH).slice(before).some((l) => l.includes(token) && l.includes('"output"')), 90000); const l = lines(LAUNCH).slice(before).find((l) => l.includes(token) && l.includes('"output"')), out = l ? JSON.parse(l).output : null; log(`SENT ${token}: ${J(out, 2500)}${out ? '' : ' composer ' + J(said)}`)
+  if (!out || /^failed/.test(out)) throw new Error('SETUP: the message was not sent: ' + String(out).slice(0, 600)); return { token, receipt: out }
+}
+/** Starts the distro the way a terminal does, and says when and how often the messages arrive. */
+async function arrives(t, tokens, x) {
+  q.hold(D); const noFocus = await until(() => tokens.every((k) => got(k) > 0), 20000); if (noFocus === null) log('focus ' + J(await focus())); const ms = noFocus ?? (await until(() => tokens.every((k) => got(k) > 0), 120000)); await sleep(45000); const n = tokens.map(got); await q.shot(t.replace(/\W+/g, '-'))
+  verdict(t, n.every((c) => c === 1), { arrivals: n, afterMs: ms, beforeFocus: noFocus !== null })
+}
+const names = (receipt) => new RegExp(D).test(receipt) && /not running/.test(receipt)
+async function held(t, x, m, ms = 60000) { const w = await watch(ms); list(`after ${t}`); await q.shot(t.replace(/\W+/g, '-')); verdict(t, !w.started && got(m.token) === 0, { ...w, arrivals: got(m.token) }); return !w.started }
+async function quiet(t) { const w = await watch(30000); if (w.started) { verdict(`${t}: control, nothing sent`, null, w); await stop() } else log(`CONTROL ${t}: stays stopped for 30 s with nothing sent`); list('before ' + t); return !w.started }
+/** Orca is started with the distro stopped, so the receiving chat has no agent. */
+const restart = async (x) => { log(await q.quitApp()); await stop(); await step('start with the distro stopped', () => q.startApp(x.tag, ENV)); await open(x.from.path) }
+
+const C = {
+  'cases 1 and 2': async () => { const x = await setup('a'); await restart(x); await quiet('case 1'); const m = await send(x); await held('case 1: mail to an idle chat in a stopped distro', x, m); verdict("case 1: the sender's answer names the distro", names(m.receipt), m.receipt.slice(0, 600)); await arrives('case 2: the distro is started from a terminal', [m.token], x) },
+  'case 3': async () => { const x = await setup('b'); log('agents before the stop ' + q.sh('tasklist', ['/FI', 'IMAGENAME eq claude.exe', '/NH']).replace(/\s+/g, ' ')); await stop(); const alive = q.sh('tasklist', ['/FI', 'IMAGENAME eq claude.exe', '/NH']).split('claude.exe').length - 1; log('agents after the stop ' + alive); await quiet('case 3'); const m = await send(x); await held(`case 3: mail to a chat whose agent still runs on Windows (${alive} agents)`, x, m); await arrives('case 3: then the distro is started', [m.token], x) },
+  'case 4': async () => {
+    const x = await setup('c'), t0 = Date.now(); await open(x.to.path); await q.say('slow turn-4', 1000); const m = await send(x); if (got(m.token)) return verdict('case 4', null, 'the message did not wait behind the turn'); await open(x.to.path); q.wsl('--terminate', D); await sleep(Math.max(0, t0 + 62000 - Date.now())); const s = await watch(5000); if (s.started) log('NOTE: runs again before the turn ended ' + J(s)); list('case 4, turn ended')
+    const ok = await held('case 4: the card waits after the turn, the distro stopped', x, m), card = await js(`const e=[...document.querySelectorAll('*')].filter(e=>e.getClientRects().length&&e.innerText?.includes(A.k)).at(-1);let p=e;for(let i=0;i<9&&p;i++){const b=[...p.querySelectorAll('button')].filter(b=>/^(Send|Steer|Interrupt)/.test(b.getAttribute('aria-label')||b.innerText.trim()));if(b.length)return {text:e.innerText.slice(0,200),buttons:b.map(b=>b.getAttribute('aria-label')||b.innerText)};p=p.parentElement}return {text:e?.innerText?.slice(0,200),buttons:[]}`, { k: m.token }); log('card ' + J(card))
+    if (!ok) await stop(); if (!card?.buttons?.length) return verdict('case 4: a click on Send', null, card)
+    const c = await q.click(`let e=[...document.querySelectorAll('*')].filter(e=>e.getClientRects().length&&e.innerText?.includes(${JSON.stringify(m.token)})).at(-1);for(let i=0;i<9&&e;i++){const b=[...e.querySelectorAll('button')].find(b=>/^(Send|Steer|Interrupt)/.test(b.getAttribute('aria-label')||b.innerText.trim()));if(b){const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}e=e.parentElement}return null`), ran = await until(() => up(), 60000), ms = await until(() => got(m.token) > 0, 60000); await sleep(45000); await q.shot('case-4-sent'); verdict('case 4: a click on Send starts the distro and sends it once', /clicked/.test(c) ? ran !== null && got(m.token) === 1 : null, { click: c, startedAfterMs: ran, arrivedAfterMs: ms, arrivals: got(m.token) })
+  },
+  'case 5': async () => { const x = await setup('d'); await restart(x); const m = await send(x); log(await q.quitApp()); await stop(); list('before case 5'); await step('start with mail waiting', () => q.startApp(x.tag, ENV)); await held('case 5: Orca opens while mail waits, the distro stopped', x, m, 120000); if (up()) await stop(); await arrives('case 5: then the distro is started', [m.token], x) },
+  'case 6': async () => {
+    const x = await setup('e'); log('setting ' + J(await js(`await g().updateSettings({nativeChatResumeWorkOnRestart:true});await zz(1500);return g().settings.nativeChatResumeWorkOnRestart`))); await open(x.to.path); await q.say('slow turn-6', 3000); log(await q.quitApp()); await stop(); list('before case 6'); const n = lines(INPUTS).length, from = q.agentLogAll().length; await step('start after the cut turn', () => q.startApp(x.tag, ENV))
+    const w = await watch(120000); list('after case 6'); const page = await js(`return [...document.querySelectorAll('button')].filter(b=>b.getClientRects().length&&/resume|continue/i.test(b.innerText+(b.getAttribute('aria-label')||''))).map(b=>b.innerText.trim()||b.getAttribute('aria-label'))`); await q.shot('case-6'); log('agent since ' + J(q.agentLogAll().slice(from))); verdict('case 6: automatic resume leaves the distro stopped', !w.started && lines(INPUTS).length === n, { ...w, prompts: lines(INPUTS).length - n }); verdict('case 6: the offer to resume is there', w.started ? null : page.some((b) => /^Resume/i.test(b)), page)
+    if (w.started) return; const c = await q.click(q.rect(`[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&/^Resume/i.test(b.innerText.trim()||b.getAttribute('aria-label')||''))`)), ran = await until(() => up(), 60000); await until(() => lines(INPUTS).length > n, 60000); await sleep(20000); await q.shot('case-6-clicked'); verdict('case 6: a click on Resume continues the chat', /clicked/.test(c) ? ran !== null && lines(INPUTS).length === n + 1 : null, { click: c, startedAfterMs: ran, prompts: lines(INPUTS).slice(n).map((l) => l.slice(0, 300)) })
+  },
+  'case 7': async () => { const x = await setup('f'); await restart(x); await quiet('case 7'); const a = await send(x); for (const wait of [300, 4000]) { q.wsl('-d', D, '--', 'true'); await focus(); await sleep(wait); await stop(); log(`short start of ${wait} ms, arrivals ${got(a.token)}`); list('case 7, short start') } const b = await send(x), w = await watch(60000); verdict('case 7: after two short starts the distro stays stopped', !w.started, { ...w, arrivals: [got(a.token), got(b.token)] }); if (w.started) await stop(); await arrives('case 7: started for good, nothing lost or twice', [a.token, b.token], x) },
+  'case 8': async () => { const x = await setup('g', { second: true }); await stop(); await quiet('case 8'); const b = await send(x, x.other), ms1 = await until(() => got(b.token) > 0, 60000), c = await send(x, x.from), ms2 = await until(() => got(c.token) > 0, 60000), w = await watch(45000); list('after case 8'); verdict('case 8: a chat in a second, running distro gets its mail at once', got(b.token) === 1, { afterMs: ms1, arrivals: got(b.token) }); verdict('case 8: a chat on C: gets its mail at once', got(c.token) === 1, { afterMs: ms2, arrivals: got(c.token) }); verdict('case 8: the stopped distro stays stopped', !w.started, w) }
+}
+export async function run(...want) {
+  app(); log('stand-in agent ' + q.buildAgent()); if (!existsSync(CLI)) log('build the command: ' + q.sh('cmd', ['/c', `cd /d ${q.root} && pnpm run build:cli`], 900000).slice(-500)); if (!existsSync(CLI)) throw new Error('SETUP: no built command')
+  await cases(...want.map((n) => [n, C[n]]))
+}
