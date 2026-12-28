@@ -2,7 +2,7 @@ import {
   getSettingsFocusedExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/execution-host'
 
 export type WorktreeOperationRoute = {
   executionHostId: ExecutionHostId | null
