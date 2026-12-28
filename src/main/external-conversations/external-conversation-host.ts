@@ -25,6 +25,8 @@ export type ExternalConversationHost = {
   chat?: ConversationChatHost
   /** Absent where bots never run. */
   bots?: ConversationBots
+  /** Capture a background chat before a send so a later tab close wins. */
+  prepareBotChatTab?: (botId: string, sessionId: string) => (() => Promise<void>) | undefined
   /** Absent where chats start no orchestration workers. */
   workers?: ConversationWorkersHost
   /** A local bridge watches with it (asLocalBridge): it routes or masks prompts by who raised them. */

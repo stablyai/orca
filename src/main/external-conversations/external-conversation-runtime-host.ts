@@ -2,6 +2,8 @@
 import type { AgentChildWorkRecord } from '../../shared/agent-status/child-work/agent-status-child-work'
 import { summarizeLiveBackgroundWork } from '../../shared/agent-status/child-work/agent-background-work'
 import { runtimeBotConversations } from '../bots/chats/bot-conversations'
+import { showBotSessionTab } from '../bots/chats/bot-session-tab-show'
+import { botOfSession } from '../bots/chats/bot-session-tabs'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { runtimeChatHost } from './external-conversation-chat'
@@ -16,6 +18,27 @@ export function runtimeConversationHost(runtime: OrcaRuntimeService): ExternalCo
   return {
     chat: runtimeChatHost(runtime),
     bots: runtimeBotConversations(runtime),
+    prepareBotChatTab: (botId, sessionId) => {
+      const before = getStructuredAgentSessionHost()
+      if (before?.tabs.isSessionTabVisible(sessionId)) {
+        return
+      }
+      const openedAt = before?.deps.store.getRecord(sessionId)?.reopenedAt
+      return async () => {
+        const host = getStructuredAgentSessionHost()
+        if (
+          !host?.deps.store.isSessionInBackground(sessionId) ||
+          (before &&
+            (before !== host || host.deps.store.getRecord(sessionId)?.reopenedAt !== openedAt))
+        ) {
+          return
+        }
+        const bot = botOfSession(runtime.bots, sessionId, host)
+        if (bot?.id === botId) {
+          await showBotSessionTab(runtime.parts.chats, bot, sessionId)
+        }
+      }
+    },
     // Only workers a turn its thread woke started show there; others stay in Orca.
     workers: {
       read: async (sessionIds) => {

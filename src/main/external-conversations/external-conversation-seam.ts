@@ -330,6 +330,10 @@ export class ExternalConversationSeam {
     signal: AbortSignal
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
+    const showTab =
+      key.source === 'slack' && chat.bot?.kind === 'bot' && !message.memorySource
+        ? host.prepareBotChatTab?.(chat.bot.botId, chat.sessionId)
+        : undefined
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
     const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
     const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, agent)
@@ -351,6 +355,16 @@ export class ExternalConversationSeam {
     if (delivered.outcome !== 'refused') {
       const loc = { worktreeId: chat.worktreeId, sshHostId: null }
       recordLastTurn(this.deps, key, 'conversation', loc)
+    }
+    // Inside the receipt so replaying an accepted delivery cannot reopen a closed tab.
+    if (showTab && delivered.outcome === 'accepted' && !signal.aborted) {
+      try {
+        if (this.linkedChat(key, chat.bot?.botId)?.sessionId === chat.sessionId) {
+          await showTab()
+        }
+      } catch (error) {
+        console.warn('[connectors] could not show Slack chat tab', error)
+      }
     }
     return delivered
   }

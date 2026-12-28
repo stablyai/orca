@@ -2,7 +2,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
+import { loadTeammateRigModules } from '../bots/team-share/teammate-rig-modules.test-support'
+import {
+  authorityProfile,
+  openAuthorityRuntime,
+  physicalReload,
+  root
+} from '../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { chatTabCommandsSettled } from '../runtime/terminal/layout/session-layout-apply.test-fixture'
+import { submissionOf } from './connector-reply-matrix.test-fixture'
+import { runtimeConversationHost } from './external-conversation-runtime-host'
 import type { ConversationBots } from './external-conversation-bots'
 import {
   chatPaneKey,
@@ -191,5 +202,71 @@ describe('botChatFor connector ownership across bots', () => {
       { sessionId: 'session-beta-1', text: 'Hello Bot B' },
       { sessionId: 'session-beta-1', text: 'Follow-up for Bot B' }
     ])
+  })
+})
+
+it('keeps one Slack tab on concurrent deliveries and respects a later close on replay', async () => {
+  await loadTeammateRigModules()
+  vi.stubEnv('ORCA_USER_DATA_PATH', root)
+  const rig = await openAuthorityRuntime(
+    await authorityProfile(['ordinary-chat'], { visible: ['ordinary-chat'] })
+  )
+  const bot = makeTestBot({ folderWorkspaceId: rig.folderId })
+  rig.profile.saveBot(bot)
+  await rig.runtime.parts.chats.restoreStructuredAgentSessionTabs()
+  const host = runtimeConversationHost(rig.runtime)
+  const seam = rig.runtime.getExternalConversationSeam()!
+  cleanups.push(() => seam.dispose('connectors_disabled'))
+  let duringSend: (() => Promise<unknown>) | undefined
+  vi.spyOn(rig.host, 'send').mockImplementation(async (_caller, request) => {
+    await request.beforeRun?.()
+    await duringSend?.()
+    const clientMessageId = request.envelope.clientOperationId
+    return {
+      ok: true as const,
+      replayed: false,
+      cursor: { epoch: 'test', sequence: 1 },
+      fence: 1,
+      value: { clientMessageId, submission: submissionOf(clientMessageId) }
+    }
+  })
+  const key: ConversationKey = { source: 'slack', externalId: 'T1:C1:1800000000.000001:UBOT' }
+  const start = () =>
+    seam.start(host, key, 'first', {
+      target: { kind: 'bot', botId: bot.id },
+      agent: 'codex',
+      prompt: 'First'
+    })
+  const saved = async () => {
+    await chatTabCommandsSettled()
+    return rig.profile
+      .getWorkspaceSession('local')
+      .unifiedTabs?.[rig.workspace]?.map((t) => t.entityId)
+  }
+
+  await Promise.all([start(), start()])
+  const sessionId = seam.linkedChat(key, bot.id)!.sessionId
+  expect(await saved()).toEqual(['ordinary-chat', sessionId])
+  const { tabs } = await rig.runtime.parts.tabs.listMobileSessionTabs(rig.workspace)
+  const tab = tabs.find((t) => t.type === 'agent-session' && t.sessionId === sessionId)!
+  const send = (id: string) => seam.send(host, key, id, { text: id })
+  duringSend = () =>
+    rig.runtime.parts.tabClose.closeMobileSessionTab(`id:${rig.workspace}`, tab.id, {
+      reason: 'user',
+      person: 'owner'
+    })
+  expect(await send('second')).toEqual({ outcome: 'accepted' })
+  duringSend = undefined
+  await Promise.all([start(), send('second')])
+  expect(await saved()).toEqual(['ordinary-chat'])
+
+  await Promise.all([send('third'), send('third'), send('fourth')])
+  expect(await saved()).toEqual(['ordinary-chat', sessionId])
+  const restored = await physicalReload(rig)
+  expect(restored.store.isSessionTabVisible(sessionId)).toBe(true)
+  expect(findLink(restored.profile, key)?.link).toMatchObject({
+    sessionId,
+    source: 'slack',
+    seenAt: null
   })
 })
