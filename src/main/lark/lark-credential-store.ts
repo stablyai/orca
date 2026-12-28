@@ -166,13 +166,20 @@ export class LarkCredentialStore {
   updateApp(
     appId: string,
     patch: LarkAppCredentialPatch,
-    expected?: (existing: LarkAppCredential) => boolean
+    expected?: (existing: LarkAppCredential) => boolean,
+    beforeUpdate?: () => Promise<void>
   ): Promise<LarkAppCredential | null> {
     return this.serialized(async () => {
       const map = await this.readMap()
       const existing = map[appId]
       if (!existing || (expected && !expected(existing))) {
         return null
+      }
+      if (beforeUpdate) {
+        await beforeUpdate()
+        if (expected && !expected(existing)) {
+          return null
+        }
       }
       const reassigned =
         ('ownerOpenId' in patch && patch.ownerOpenId !== existing.ownerOpenId) ||

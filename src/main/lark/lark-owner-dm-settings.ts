@@ -21,6 +21,28 @@ type SettingsDeps = {
 
 export class LarkOwnerDmSettingsController {
   constructor(private readonly deps: SettingsDeps) {}
+  routedApp(appId: string): LarkAppCredential | undefined {
+    const app = this.deps.getApp(appId)
+    if (
+      app?.ownerDmSelection &&
+      app.ownerDmSelection.mode !== 'independent' &&
+      !this.deps
+        .getBots()
+        .some(
+          (bot) =>
+            bot.id === app.botId &&
+            bot.larkApps?.some(
+              (entry) =>
+                entry.appId === appId &&
+                entry.region === app.region &&
+                entry.ownerOpenId === app.ownerOpenId
+            )
+        )
+    ) {
+      return undefined
+    }
+    return app
+  }
   captureCardUpdate = (
     appId: string,
     actorOpenId: string,

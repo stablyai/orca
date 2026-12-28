@@ -1,144 +1,19 @@
-import { larkOwnerDmContainer } from '../lark/lark-owner-dm-key'
-import { createHash } from 'node:crypto'
 import { chmodSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
-import { setSecretStore } from '#shared/secure-storage/secret-store'
-import { FakeLarkServer } from '../lark/__tests__/fake-lark-server'
 import { LarkCredentialStore } from '../lark/lark-credential-store'
-import { LarkHostService } from '../lark/lark-host-service'
 import { LarkOwnerDmRoutingStore } from '../lark/lark-owner-dm-routing-store'
-import { LarkStateStore } from '../lark/lark-state-store'
-import { runtimeLarkOwnerDmChats } from '../runtime/integrations/lark-owner-dm-chats'
-import '../runtime/orchestration/db/contract-constants'
-import '../runtime/orchestration/db/dispatch-row-writer'
-import '../runtime/orchestration/db/messages/mailbox-routing-page'
-import { createRealSeamHarness, HOME_CHAT_ID } from './local-dm-own-chats.test-fixture'
+import { larkOwnerDmContainer } from '../lark/lark-owner-dm-key'
 import {
-  BOT_OPEN_ID,
   LARK_APP_ID,
-  makeScoutBot,
   MEMBER_OPEN_ID,
   OWNER_OPEN_ID,
   ownerDmRegressionContext
 } from './owner-dm-regression.test-fixture'
+import { seedLegacyOwnerDm } from './owner-dm-legacy.test-fixture'
 
-function sidecarPathOf(credPath: string, appId: string): string {
-  return `${credPath}.owner-${createHash('sha256').update(appId).digest('hex')}`
-}
-
-describe('PR #86252 Review 3 Group 3: legacy credential rewrite return with restore/write-back faults vs controls', () => {
+describe('owner recovery failure isolation', () => {
   const { cleanups } = ownerDmRegressionContext()
-
-  async function seedLegacyStrippedEnv(name: string) {
-    setSecretStore({
-      isEncryptionAvailable: () => true,
-      describeProtectionGap: () => null,
-      encryptString: (text) => Buffer.from(text),
-      decryptString: (bytes) => bytes.toString()
-    })
-    const bot = makeScoutBot([
-      { id: MEMBER_OPEN_ID, name: 'Member', source: 'lark', workspaceId: LARK_APP_ID },
-      { id: OWNER_OPEN_ID, name: 'Owner as member', source: 'lark', workspaceId: LARK_APP_ID }
-    ])
-    bot.chatSessionId = HOME_CHAT_ID
-    bot.larkApps = [{ appId: LARK_APP_ID, region: 'lark', ownerOpenId: OWNER_OPEN_ID }]
-    let active: LarkHostService | null = null
-    const h = createRealSeamHarness(bot, () => active?.repliesFilled())
-    cleanups.push(() => h.close(), h.installChatHost())
-    const selected = testOrcaSessionId('00000931')
-    h.addOwnerChat(selected)
-
-    const server = new FakeLarkServer()
-    server.registerApp({
-      appId: LARK_APP_ID,
-      appSecret: `sec_g3_${name}`,
-      botOpenId: BOT_OPEN_ID,
-      botName: 'ReproScout'
-    })
-    await server.start()
-    cleanups.push(() => server.close())
-
-    const credPath = join(h.dir, 'apps.enc')
-    const statePath = join(h.dir, 'lark-state.json')
-    const credStore = new LarkCredentialStore(credPath)
-    await credStore.saveApp({
-      appId: LARK_APP_ID,
-      appSecret: `sec_g3_${name}`,
-      region: 'lark',
-      botId: bot.id,
-      ownerOpenId: OWNER_OPEN_ID,
-      botOpenId: BOT_OPEN_ID,
-      botName: 'ReproScout'
-    })
-    const makeSvc = (storeOverride?: LarkCredentialStore) =>
-      new LarkHostService({
-        userDataPath: h.dir,
-        getBots: () => [bot],
-        seam: () => h.seam,
-        host: () => h.host,
-        ownerDmChats: runtimeLarkOwnerDmChats(h.ownerDmRuntime),
-        credentialStore: storeOverride ?? new LarkCredentialStore(credPath),
-        stateStore: new LarkStateStore(statePath),
-        replyJournal: () => h.replyJournal,
-        isEnabled: () => true,
-        domainOverride: server.baseUrl,
-        connectRetryBaseMs: 25,
-        now: h.getNow
-      })
-
-    // First run on HEAD: configure owner selection so sidecar is created, then stop
-    const initialSvc = makeSvc(credStore)
-    active = initialSvc
-    await initialSvc.start()
-    await server.waitForClient(LARK_APP_ID)
-    await initialSvc.ownerDmSettings(bot.id, LARK_APP_ID, { mode: 'session', sessionId: selected })
-    const fullSaved = (await credStore.getApp(LARK_APP_ID))!
-    await vi.waitFor(() =>
-      expect(initialSvc.wsManager.getConnectionState(LARK_APP_ID)).toBe('connected')
-    )
-    initialSvc.stop()
-    await vi.waitFor(() =>
-      expect(initialSvc.wsManager.getConnectionState(LARK_APP_ID)).toBe('disconnected')
-    )
-    server.connectCounts.clear()
-
-    // Simulate legacy binary rewriting apps.enc without ownerDm* fields
-    await credStore.overwriteWithApp({
-      ...fullSaved,
-      ownerDmBindingId: undefined,
-      ownerDmSelection: undefined,
-      ownerDmRevision: undefined
-    })
-    const strippedPrimary = (await credStore.getApp(LARK_APP_ID))!
-    const sidecarPath = sidecarPathOf(credPath, LARK_APP_ID)
-
-    cleanups.push(() => {
-      try {
-        chmodSync(sidecarPath, 0o600)
-      } catch {}
-      active?.stop()
-    })
-
-    return {
-      bot,
-      selected,
-      h,
-      server,
-      credPath,
-      statePath,
-      credStore,
-      sidecarPath,
-      fullSaved,
-      strippedPrimary,
-      makeSvc: (storeOverride?: LarkCredentialStore) => {
-        const svc = makeSvc(storeOverride)
-        active = svc
-        return svc
-      }
-    }
-  }
+  const seedLegacyStrippedEnv = (name: string) => seedLegacyOwnerDm(cleanups, name)
 
   it('cleans the authoritative binding while runtime owner privileges are withheld', async () => {
     const s = await seedLegacyStrippedEnv('pending_cleanup')
@@ -146,9 +21,9 @@ describe('PR #86252 Review 3 Group 3: legacy credential rewrite return with rest
     const svc = s.makeSvc(s.credStore)
     await svc.start()
     await vi.waitFor(() => expect(svc.wsManager.getConnectionState(LARK_APP_ID)).toBe('connected'))
-    await expect(svc.ownerDmSettings(s.bot.id, LARK_APP_ID)).rejects.toThrow(
-      'owner_dm_pairing_required'
-    )
+    await expect(svc.ownerDmSettings(s.bot.id, LARK_APP_ID)).resolves.toMatchObject({
+      recovery: { token: expect.any(String) }
+    })
     await svc.forgetBot(s.bot.id)
     expect(await s.credStore.getApp(LARK_APP_ID)).toBeNull()
     await expect(new LarkCredentialStore(s.sidecarPath).getApp(LARK_APP_ID)).resolves.toBeNull()
@@ -251,9 +126,9 @@ describe('PR #86252 Review 3 Group 3: legacy credential rewrite return with rest
           s.h.seam.linkedChat({ source: 'lark', externalId: `${LARK_APP_ID}:oc_recovery_owner` })
         ).toBeNull()
         expect(s.h.messages(s.selected)).toHaveLength(0)
-        await expect(svc.ownerDmSettings(s.bot.id, LARK_APP_ID)).rejects.toThrow(
-          'owner_dm_pairing_required'
-        )
+        await expect(svc.ownerDmSettings(s.bot.id, LARK_APP_ID)).resolves.toMatchObject({
+          recovery: { token: expect.any(String) }
+        })
         expect(await s.h.replyJournal.readOwed(account, null, 10)).toHaveLength(1)
         expect(
           s.server.ops.filter(

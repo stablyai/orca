@@ -1,3 +1,5 @@
+import { LarkOwnerDmRecoverySettings } from './lark-owner-dm-recovery-settings'
+import { discardLarkOwnerRecoveryReplies } from './lark-owner-dm-recovery-replies'
 import { LarkAppCleanup } from './lark-app-cleanup'
 import { LarkOwnerDmRecovery } from './lark-owner-dm-recovery'
 import { LarkOwnerDmSettingsController } from './lark-owner-dm-settings'
@@ -46,6 +48,7 @@ export class LarkHostService {
   private readonly ownerSettings: LarkOwnerDmSettingsController
   private readonly ownerRouting: LarkOwnerDmRoutingStore
   private readonly ownerRecovery: LarkOwnerDmRecovery
+  private readonly recoverySettings: LarkOwnerDmRecoverySettings
   private readonly appCleanup: LarkAppCleanup
   readonly stateStore: LarkStateStore
   readonly wsManager: LarkWsManager
@@ -108,6 +111,23 @@ export class LarkHostService {
       seam: deps.seam,
       update: (id, patch, expected) => this.updateAppMetadata(id, patch, expected)
     })
+    this.recoverySettings = new LarkOwnerDmRecoverySettings({
+      recovery: this.ownerRecovery,
+      credentials: this.credentialStore,
+      routing: this.ownerRouting,
+      getBots: deps.getBots,
+      getApp: (id) => this.appsCache.get(id),
+      normal: (botId, appId, selection) => this.ownerSettings.settings(botId, appId, selection),
+      serialize: (id, work) => runSerializedByKey(this.metadataQueues, id, work),
+      discardOwnerReplies: (id, owner) =>
+        discardLarkOwnerRecoveryReplies(this.ownerReplies.journal(), id, owner),
+      publish: (app) => {
+        this.appsCache.set(app.appId, this.ownerRecovery.runtime(app))
+        this.replies.bind(app.appId, app.installationId)
+        this.ownerReplies.bind(app.appId, app.installationId)
+        deps.onStateChanged?.()
+      }
+    })
     this.placeNames = createLarkPlaceNamer(this.appsCache, this.clients, this.stateStore, deps)
     const localBotName = (appId: string): string | undefined => {
       const app = this.appsCache.get(appId)
@@ -118,28 +138,7 @@ export class LarkHostService {
         this.ownerRecovery.validate(routed)
         return resolveLarkOwnerDmRoute(
           routed,
-          () => {
-            const app = this.appsCache.get(routed.app.appId)
-            if (
-              app?.ownerDmSelection &&
-              app.ownerDmSelection.mode !== 'independent' &&
-              !this.deps
-                .getBots()
-                .some(
-                  (bot) =>
-                    bot.id === app.botId &&
-                    bot.larkApps?.some(
-                      (entry) =>
-                        entry.appId === app.appId &&
-                        entry.region === app.region &&
-                        entry.ownerOpenId === app.ownerOpenId
-                    )
-                )
-            ) {
-              return undefined
-            }
-            return app
-          },
+          () => this.ownerSettings.routedApp(routed.app.appId),
           deps.ownerDmChats
         )
       },
@@ -378,7 +377,7 @@ export class LarkHostService {
     )
     this.replies.bind(appId, credential.installationId)
     this.ownerReplies.bind(appId, credential.installationId)
-    if (!credential.ownerOpenId) {
+    if (!credential.ownerOpenId && this.ownerRecovery.ready(appId)) {
       this.router.ensurePairingCode(appId)
     }
     this.clients.set(appId, client)
@@ -407,9 +406,10 @@ export class LarkHostService {
   ownerDmSettings(
     botId: string,
     appId: string,
-    selection?: LarkOwnerDmSelection
+    selection?: LarkOwnerDmSelection,
+    confirmRecovery?: string
   ): Promise<LarkOwnerDmSettings> {
-    return this.ownerSettings.settings(botId, appId, selection)
+    return this.recoverySettings.settings(botId, appId, selection, confirmRecovery)
   }
 
   updateAppMetadata(

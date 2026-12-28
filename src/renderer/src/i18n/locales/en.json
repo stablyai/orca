@@ -35454,7 +35454,11 @@
         "error": "Could not load or save this choice. Check owner pairing and chat access, then reopen these settings.",
         "saving": "Saving…",
         "save": "Save choice",
-        "retry": "Retry loading"
+        "retry": "Retry loading",
+        "recoveryTitle": "Confirm owner DM recovery",
+        "recoveryNote": "The saved pairing needs confirmation on this desktop. Owner DMs remain paused. Restore Independent only; previous Home or selected-chat routing and held owner-routing replies will not be replayed. Member and group conversations are kept.",
+        "recoveryConsent": "I confirm restoring this pairing to Independent owner DMs.",
+        "recoveryConfirm": "Confirm and restore Independent"
       },
       "setup": {
         "isIn": "{{name}} is in {{service}}",

@@ -6,6 +6,7 @@ export const BotLarkOwnerDm = lazyZodSchema(() =>
   z.object({
     botId: z.string().min(1).max(256),
     appId: z.string().min(1).max(256),
-    selection: LarkOwnerDmSelectionSchema.optional()
+    selection: LarkOwnerDmSelectionSchema.optional(),
+    confirmRecovery: z.string().min(1).max(128).optional()
   })
 )

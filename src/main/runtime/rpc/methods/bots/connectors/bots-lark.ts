@@ -61,7 +61,14 @@ export const BOT_LARK_METHODS = [
       }
       return larkRpc.withHost(ctx, async (host) => {
         try {
-          return ok(await host.ownerDmSettings(params.botId, params.appId, params.selection))
+          return ok(
+            await host.ownerDmSettings(
+              params.botId,
+              params.appId,
+              params.selection,
+              params.confirmRecovery
+            )
+          )
         } catch (error) {
           return fail(error instanceof Error ? error.message : 'owner_dm_target_unavailable')
         }

@@ -152,6 +152,13 @@ describe('BOT_LARK_METHODS', () => {
         ok: false,
         error: 'owner_dm_owner_only'
       })
+      expect(
+        await callMethod(
+          'bots.lark.ownerDm',
+          { botId: request.botId, appId: APP_ID, confirmRecovery: 'forged' },
+          { ...ctx, ...identity }
+        )
+      ).toEqual({ ok: false, error: 'owner_dm_owner_only' })
     }
     expect(
       await callMethod('bots.lark.ownerDm', request, { ...ctx, caller: { kind: 'desktop' } })

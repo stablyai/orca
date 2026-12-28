@@ -26,7 +26,7 @@ const INVENTED_BOT: Bot = {
   ]
 }
 
-function stubLarkHost(live: ConnectorLarkAppStatus): void {
+function stubLarkHost(live: ConnectorLarkAppStatus, recovery = false): void {
   const prev = window.api.runtime.call
   Reflect.set(window.api, 'runtime', {
     ...window.api.runtime,
@@ -35,6 +35,19 @@ function stubLarkHost(live: ConnectorLarkAppStatus): void {
         return { ok: true, result: { ok: true, value: { apps: [live] } } }
       }
       if (args.method === 'bots.lark.ownerDm') {
+        if (recovery) {
+          return {
+            ok: true,
+            result: {
+              ok: true,
+              value: {
+                selection: { mode: 'independent' },
+                sessions: [],
+                recovery: { token: 'fixture-only-confirmation' }
+              }
+            }
+          }
+        }
         return {
           ok: true,
           result: {
@@ -196,5 +209,21 @@ export const ownerDmChats = defineFixture({
       ?.dispatchEvent(
         new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
       )
+  }
+})
+
+export const ownerRecovery = defineFixture({
+  ...connected,
+  setup: () =>
+    stubLarkHost(
+      { ...APP_RECORD, botId: INVENTED_BOT.id, groupMsgStatus: 'active', wsState: 'connected' },
+      true
+    )
+})
+
+export const ownerRecoveryChecked = defineFixture({
+  ...ownerRecovery,
+  interact: (frame) => {
+    frame.querySelector<HTMLElement>('[role="checkbox"]')?.click()
   }
 })

@@ -20,6 +20,7 @@ export const LarkOwnerDmSelectionSchema = lazyZodSchema(() =>
 export type LarkOwnerDmSettings = {
   selection: LarkOwnerDmSelection
   sessions: { sessionId: string; title: string }[]
+  recovery?: { token: string }
 }
 
 export const LarkRegionSchema = lazyZodSchema(() => z.enum(LARK_REGIONS))
