@@ -10,7 +10,7 @@ const reuseScope = new AsyncLocalStorage<ReuseScope>()
  * Runs `work` over `connection` alone: a connect to its target inside `work` reuses it while it is
  * live and fails, rather than replacing it, once it is not (e.g. SSH dropped it into its reconnect
  * ladder, which stays SSH's to finish). The hold ends with `work`, so timers or queues it leaves
- * behind connect as usual.
+ * behind connect as usual, though still without asking.
  */
 export async function runOverLiveSshConnection<T>(
   targetId: string,
@@ -23,6 +23,16 @@ export async function runOverLiveSshConnection<T>(
   } finally {
     scope.active = false
   }
+}
+
+/** Whether this runs for a background redial, so SSH must refuse rather than ask. Also true for work left running once the hold has ended. */
+export function isBackgroundSshWork(): boolean {
+  return reuseScope.getStore() !== undefined
+}
+
+/** For what a background redial leaves behind to serve people's own requests, which may ask. */
+export function runOutsideBackgroundSshWork<T>(work: () => T): T {
+  return reuseScope.exit(work)
 }
 
 /** The connection a connect to `targetId` must reuse, inside `runOverLiveSshConnection` only. */

@@ -14,6 +14,7 @@ import {
   spawnProxyCommand,
   type resolveEffectiveProxy
 } from '../system-transport/ssh-proxy-command'
+import { SILENT_SSH_ASKPASS_ENV } from '../system-transport/system-ssh-args'
 import type { SshConnectAttempts } from './ssh-connect-attempts'
 
 type EffectiveProxy = ReturnType<typeof resolveEffectiveProxy>
@@ -23,6 +24,7 @@ type Ssh2SessionHost = {
   attempts: Pick<SshConnectAttempts, 'isDisposed' | 'isCurrent' | 'isNewest' | 'assertCurrent'>
   signIn: Pick<
     SshSignIn,
+    | 'mayAsk'
     | 'isChallengeCancelled'
     | 'dropUnprovenPassword'
     | 'adoptUnprovenPassword'
@@ -81,7 +83,13 @@ export class Ssh2Session {
 
   /** ssh2 needs a resolved ProxyCommand/ProxyJump spawned as config.sock. */
   spawnProxy(config: ConnectConfig, proxy: NonNullable<EffectiveProxy>): void {
-    const spawned = spawnProxyCommand(proxy, config.host!, config.port!, config.username!)
+    const spawned = spawnProxyCommand(
+      proxy,
+      config.host!,
+      config.port!,
+      config.username!,
+      this.host.signIn.mayAsk ? undefined : SILENT_SSH_ASKPASS_ENV
+    )
     this.proxyProcess = spawned.process
     config.sock = spawned.sock
   }

@@ -1,10 +1,7 @@
 import { isRuntimeOwnedSshTargetId } from '#shared/execution-host/execution-host'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { getRuntimeSshAccess } from '#shared/remote-runtime/host-catalog/runtime-environments'
-import {
-  getSshConnectionManager,
-  getSshTargetRegistryStore
-} from '../../../ssh/targets/ssh-target-registry'
+import { getSshConnectionManager } from '../../../ssh/targets/ssh-target-registry'
 import { runOverLiveSshConnection } from '../../../ssh/connection/ssh-connection-reuse-scope'
 import { hasLiveSharedLogin } from '../../../ssh/port-forwarding/system-ssh-port-forward-provider'
 import {
@@ -53,17 +50,10 @@ export async function reopenSshTunnelBeforeControlDial(
   if (isRuntimeOwnedSshTargetId(targetId)) {
     return
   }
-  // With no sign-in to replay, a host that is back would open a prompt nobody asked for.
-  if (
-    getSshTargetRegistryStore()?.getTarget(targetId)?.lastRequiredPassphrase &&
-    !connection.hasCachedCredential()
-  ) {
-    return
-  }
   const now = Date.now()
-  // The same fresh budget wake and network return give; it keeps the connection, so remote
+  // The same fresh budget wake and network return give, but it never asks for a sign-in; it keeps the connection, so remote
   // terminals can reattach. SSH connecting resets the outage's count (ssh-connection-state-callbacks).
-  if (isSshRearmDue(targetId, now) && connection.retryAfterNetworkReturn(now)) {
+  if (isSshRearmDue(targetId, now) && connection.retrySilently()) {
     recordSshRearm(targetId, now)
   }
 }

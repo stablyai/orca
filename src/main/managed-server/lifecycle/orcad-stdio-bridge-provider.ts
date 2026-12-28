@@ -15,6 +15,7 @@ import {
 
 import type { RemoteCommandChannel } from '../install/remote-install-transport'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
+import { runOutsideBackgroundSshWork } from '../../ssh/connection/ssh-connection-reuse-scope'
 import type {
   PortForwardStartOptions,
   SshPortForwardProvider,
@@ -124,10 +125,11 @@ export async function startOrcadStdioBridge(
   }
   return listenOrcadStdioBridge(
     options,
-    async () => {
-      const resolved = await resolveBridge()
-      return { channel: await deps.openChannel(host, resolved), mode: resolved.mode }
-    },
+    () =>
+      runOutsideBackgroundSshWork(async () => {
+        const resolved = await resolveBridge()
+        return { channel: await deps.openChannel(host, resolved), mode: resolved.mode }
+      }),
     maxChannels,
     deps.onRefused
   )

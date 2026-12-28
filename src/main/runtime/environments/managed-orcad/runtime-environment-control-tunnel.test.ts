@@ -16,16 +16,13 @@ const ssh = vi.hoisted(() => {
     getSystemSshBuildArgsOptions: () => ({}),
     sharedLoginSocketPath: () => ssh.sharedLoginSocket,
     usesSystemSshTransport: () => ssh.usesSystemSsh,
-    hasCachedCredential: () => ssh.signInCached,
-    retryAfterNetworkReturn: (nowMs: number) => rearms.push(nowMs) > 0
+    retrySilently: () => rearms.push(Date.now()) > 0
   }
   const ssh = {
     targetId: 'box',
     status: 'reconnection-failed',
     usesSystemSsh: false,
     sharedLoginSocket: '',
-    signInAsks: false,
-    signInCached: false,
     rearms,
     connection,
     heldDuringPreparation
@@ -41,10 +38,7 @@ vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
   })
 }))
 vi.mock('../../../ssh/targets/ssh-target-registry', () => ({
-  getSshConnectionManager: () => ({ getConnection: () => ssh.connection }),
-  getSshTargetRegistryStore: () => ({
-    getTarget: () => ({ lastRequiredPassphrase: ssh.signInAsks })
-  })
+  getSshConnectionManager: () => ({ getConnection: () => ssh.connection })
 }))
 vi.mock('./runtime-environment-managed-tunnel', () => ({
   resolveManagedRuntimeEnvironment: vi.fn(async () => {
@@ -80,19 +74,6 @@ it('re-arms an SSH reconnect ladder that gave up at widening spacing, then hourl
   // SSH connecting between two redials, unseen by either, still gives the next outage re-arms.
   resetSshRearms('box')
   const spent = ssh.rearms.length
-  await redialFor(1)
-  expect(ssh.rearms.length).toBeGreaterThan(spent)
-})
-
-it('re-arms a host that asks for a sign-in only while it can replay one', async () => {
-  vi.useFakeTimers({ now: 0 })
-  resetSshRearms('box')
-  const spent = ssh.rearms.length
-  ssh.signInAsks = true
-  await redialFor(1)
-  expect(ssh.rearms.length).toBe(spent)
-
-  ssh.signInCached = true
   await redialFor(1)
   expect(ssh.rearms.length).toBeGreaterThan(spent)
 })

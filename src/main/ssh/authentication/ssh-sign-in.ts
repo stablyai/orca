@@ -5,6 +5,7 @@ import type {
   SshConnectionCallbacks,
   SshCredentialKind
 } from '../connection/ssh-connection-callbacks'
+import { isBackgroundSshWork } from '../connection/ssh-connection-reuse-scope'
 import {
   collectKeyboardInteractiveResponses,
   type KeyboardInteractiveSession
@@ -19,6 +20,8 @@ type SshSignInHost = {
   target: SshTarget
   attempts: Pick<SshConnectAttempts, 'isCurrent'>
   callbacks: () => SshConnectionCallbacks
+  /** The connection is redialling in the background, for nobody. */
+  isSilentRedial: () => boolean
 }
 
 /** What the user typed to sign in, whether the host accepted it, and the prompts still open. */
@@ -60,6 +63,11 @@ export class SshSignIn {
 
   get canPrompt(): boolean {
     return Boolean(this.host.callbacks().onCredentialRequest)
+  }
+
+  /** False for work no person started: it may replay a sign-in, never ask for one. */
+  get mayAsk(): boolean {
+    return !this.host.isSilentRedial() && !isBackgroundSshWork()
   }
 
   get isChallengeCancelled(): boolean {
@@ -152,6 +160,9 @@ export class SshSignIn {
   ): Promise<string | null | undefined> {
     if (!this.host.attempts.isCurrent(connectGeneration)) {
       return undefined
+    }
+    if (!this.mayAsk) {
+      return null
     }
     this.openPrompts += 1
     try {

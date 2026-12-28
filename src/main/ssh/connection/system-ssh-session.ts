@@ -6,6 +6,7 @@ import type { SshSignIn } from '../authentication/ssh-sign-in'
 import {
   getOrcaControlSocketPath,
   hasPersistentUserConfiguredControlMaster,
+  silentSystemSshOptions,
   type SystemSshBuildArgsOptions
 } from '../system-transport/system-ssh-args'
 import {
@@ -36,7 +37,7 @@ import { cloneResolvedConfig, waitForSystemSshProbe } from './ssh-system-ssh-pro
 type SystemSshSessionHost = {
   target: SshTarget
   attempts: Pick<SshConnectAttempts, 'isDisposed' | 'isCurrent' | 'assertCurrent'>
-  signIn: Pick<SshSignIn, 'canPrompt' | 'requestCredential'>
+  signIn: Pick<SshSignIn, 'canPrompt' | 'mayAsk' | 'requestCredential'>
   /** System SSH is about to become the transport. */
   onTakeover: () => void
   onConnected: () => void
@@ -131,7 +132,7 @@ export class SystemSshSession {
     if (this.askpassBridge && !this.gssapiOnly) {
       options.env = this.askpassBridge.env
     }
-    return options
+    return this.host.signIn.mayAsk ? options : silentSystemSshOptions(options)
   }
 
   /** Probes the host through system SSH, retrying once in case a control master is stuck. */
