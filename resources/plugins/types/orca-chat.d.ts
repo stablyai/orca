@@ -111,7 +111,7 @@ declare module 'orca/chat' {
     secret?: boolean
   }
 
-  // gone: the thread, or the message it answers, was deleted. Orca then posts without them.
+  // gone: the thread, or the message it answers, was deleted. Orca then sends an answer without them.
   export type Result<Got = unknown> =
     | ({ kind: 'done' } & Got)
     | { kind: 'later'; afterMs?: number }
@@ -127,16 +127,17 @@ declare module 'orca/chat' {
   // Optional parts. Each adds to the types above; leave out what the app cannot do.
 
   // A "working" post. Orca takes it away when the answer comes; without `remove` it says "Done."
+  // Leave `edit` out if the app cannot post without a sound: `edit` is what asks for this post.
 
   export interface Connection {
     edit?(at: MessageAt, change: Change, signal: AbortSignal): Promise<Result>
   }
   export interface Change {
-    text: string
+    text: string // Markdown, as in Outgoing
   }
   export interface Outgoing {
     working?: true
-  } // edited and removed later; post it without a sound, and return its id
+  } // edited and removed later: return its id
 
   // Take a post away.
 

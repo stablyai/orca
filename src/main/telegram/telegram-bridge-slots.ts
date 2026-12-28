@@ -157,6 +157,23 @@ export function createTelegramTurnUi(p: {
   return ui
 }
 
+/** Takes these messages off the statuses that show them, closing each left with none; the first one
+ *  they were on. A message with no status (closed, or from before a restart) touches no other's. */
+export async function finishTelegramTurns(
+  ui: TelegramTurnUi,
+  externalId: string,
+  deliveryIds: readonly string[]
+): Promise<TelegramTurnSlot | undefined> {
+  const ids = new Set(deliveryIds)
+  const matched = (ui.turns.get(externalId) ?? []).filter((slot) =>
+    slot.deliveryIds.some((id) => ids.has(id))
+  )
+  for (const slot of matched) {
+    await (ui.trimSlotDeliveries(slot, ids) ? ui.persist(slot) : ui.finishSlot(externalId, slot))
+  }
+  return matched[0]
+}
+
 /** Closes admitted slots for one conversation and clears their 👀 without touching newer messages. */
 export async function finishAdmittedTelegramTurns(params: {
   ui: TelegramTurnUi
@@ -268,7 +285,7 @@ export async function settleTelegramTurnEnd(params: {
     await params.drainReplies(telegramBotId)
     // While a retry waits, the reply may still be owed, and its retry closes the slot itself.
     if (!retryTimers.has(telegramBotId)) {
-      await ui.finishDeliveries(externalId, ended)
+      await finishTelegramTurns(ui, externalId, ended)
       clearAcks(ended)
     }
     // A message sent during this turn waits for its own, which its Stop and its time limit then follow.
@@ -297,7 +314,7 @@ export async function settleTelegramTurnEnd(params: {
       answerDeliveryId && head.deliveryIds.includes(answerDeliveryId)
         ? [answerDeliveryId]
         : [...head.deliveryIds]
-    await ui.finishDeliveries(externalId, headIds)
+    await finishTelegramTurns(ui, externalId, headIds)
     clearAcks(headIds)
   }
 }

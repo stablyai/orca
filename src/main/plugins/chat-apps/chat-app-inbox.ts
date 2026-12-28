@@ -235,10 +235,8 @@ export class ChatAppInbox {
       : undefined
     try {
       await this.deliver(seam, key, bot.id, delivery, input)
-      taken?.(true)
-    } catch (error) {
-      taken?.(false)
-      throw error
+    } finally {
+      taken?.()
     }
   }
 
@@ -285,6 +283,11 @@ export class ChatAppInbox {
     }
   }
 
+  /** The owner removes the account; its connection still stands. */
+  leave(account: string): Promise<void> {
+    return this.deps.working.leave(account)
+  }
+
   /** The account is gone. */
   async forget(account: string): Promise<void> {
     const { state, outbox, questions, working } = this.deps
@@ -300,7 +303,6 @@ export class ChatAppInbox {
 
   close(): void {
     this.deps.questions.close()
-    this.deps.working.forget()
     this.deps.outbox.close()
     this.deps.state.close()
   }

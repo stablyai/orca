@@ -3,11 +3,7 @@ import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialize
 import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { Bot } from '#shared/bot-types'
 import { parsePluginConversation } from '#shared/connectors/plugin-chat-accounts'
-import type {
-  ChatMessageAt,
-  ChatOutgoing,
-  ChatSendResult
-} from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
 import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BotOwnerNoticeCode } from '../../bots/core/bot-owner-notice-copy'
@@ -54,10 +50,8 @@ export type ChatAppOutboxDeps = {
   /** Null while the chats of this computer are not open. */
   journal: () => Promise<DiscardableReplyJournal | null>
   tellOwner: (notice: ChatAppOwnerNotice) => void
-  /** An answer to these messages is out, or will not come. */
-  answered: (externalId: string, deliveryIds: readonly string[]) => void
   /** What was owed to the account has been tried. */
-  drained: (account: string) => Promise<void>
+  drained: (account: string) => void
   now?: () => number
 }
 
@@ -140,12 +134,7 @@ export class ChatAppOutbox {
   }
 
   /** The post that is changed while the assistant works; undefined when there is nothing to change. */
-  async working(
-    account: string,
-    externalId: string,
-    text: string,
-    replyTo: string
-  ): Promise<ChatMessageAt | undefined> {
+  async working(account: string, externalId: string, text: string, replyTo: string) {
     const open = this.open.get(account)
     const post = { ...newPost(text), working: true as const }
     const options = { replyTo, joins: true as const }
@@ -153,11 +142,8 @@ export class ChatAppOutbox {
     if (result?.kind !== 'done' || !result.id) {
       return undefined
     }
-    const { chat, kind, id } = parsePluginConversation(externalId)
-    const thread =
-      kind === 'reply'
-        ? this.deps.state.threadOf(account, chat, externalId)
-        : (id ?? threadAround(result))
+    const thread = threadAround(result) ?? result.sentTo
+    const { chat } = parsePluginConversation(externalId)
     return { chat, message: result.id, ...(thread ? { thread } : {}) }
   }
 
@@ -174,7 +160,7 @@ export class ChatAppOutbox {
     while (this.again.delete(account)) {
       try {
         await this.pass(account)
-        await this.deps.drained(account)
+        this.deps.drained(account)
       } catch (error) {
         console.warn('[chat-apps] could not read what is to be sent', error)
         this.pause(account, `${account}:`, LATER_MS)
@@ -248,8 +234,7 @@ export class ChatAppOutbox {
         return outcome === 'over'
       },
       undefined,
-      ({ conversation: { externalId }, fill }, deliveryIds) => {
-        this.deps.answered(externalId, deliveryIds)
+      ({ conversation: { externalId }, fill }) => {
         this.deps.state.setPlan(open.account.id, answerKey(externalId, fill.answerDeliveryId), null)
         notifyLocalLeaveLineTaken('plugin', externalId, fill.turnStartedAt)
       }
@@ -273,6 +258,7 @@ export class ChatAppOutbox {
         replyTo: questionOf(row),
         joins: true,
         thread: plan.thread,
+        alone: plan.alone,
         before: async () => {
           if (now() - fill.filledAt > DAY_MS) {
             return false
@@ -320,6 +306,8 @@ export class ChatAppOutbox {
         plan.posts = []
       } else {
         plan.posts.splice(0, 1, ...(halves ?? []).map(newPost))
+        plan.alone ??= result.alone
+        plan.thread = result.alone ? undefined : plan.thread
         plan.thread ??= result.kind === 'done' ? threadAround(result) : undefined
       }
       state.setPlan(open.account.id, key, plan)
@@ -382,37 +370,50 @@ export class ChatAppOutbox {
   }
 
   /** `before`: right before it goes, when no other post of the chat is under way; false keeps it.
+   *  `alone`: without the question and its thread, which are gone. `sentTo`: the thread it went to.
    *  Null when it did not go, also because the connection is over. */
   private async send(
     open: Open,
     externalId: string,
     post: Pick<ChatOutgoing, 'id' | 'text' | 'working'>,
-    options: { replyTo?: string; joins?: true; thread?: string; before?: () => Promise<boolean> }
-  ): Promise<ChatSendResult | null> {
+    options: {
+      replyTo?: string
+      joins?: true
+      thread?: string
+      alone?: true
+      before?: () => Promise<boolean>
+    }
+  ): Promise<(ChatSendResult & { alone?: true; sentTo?: string }) | null> {
     const { account, connection } = open
     const { replyTo, joins, before } = options
     const { state, now = Date.now } = this.deps
     const { chat, kind, id } = parsePluginConversation(externalId)
     const root = kind === 'reply' ? id : undefined
-    return runKeyedSerializedOperation(this.chats, `${account.id}:${chat}`, async () => {
+    // No answer waits for a "working" post.
+    const queue = `${account.id}:${chat}${post.working ? '\0working' : ''}`
+    return runKeyedSerializedOperation(this.chats, queue, async () => {
       const isOver = () => this.open.get(account.id) !== open
       if (isOver() || (before && !(await before()))) {
         return null
       }
       // Asked only now: the post before may have opened it. In a chat of two it is that answer's own.
-      const thread =
+      const known =
         root === undefined ? (id ?? options.thread) : state.threadOf(account.id, chat, externalId)
-      const question = kind === 'direct' ? undefined : (replyTo ?? root)
+      const thread = options.alone ? options.thread : known
+      const question = options.alone || kind === 'direct' ? undefined : (replyTo ?? root)
       const { id: postId, text, working } = post
       const plain = { id: postId, chat, text, ...(working ? { working } : {}) }
+      let alone: true | undefined
       let result = await connection.send({
         ...plain,
         ...(thread ? { thread } : {}),
         ...(question ? { replyTo: question } : {})
       })
-      if (result.kind === 'never' && result.why === 'gone' && (thread || question) && !isOver()) {
+      const isGone = result.kind === 'never' && result.why === 'gone' && (thread || question)
+      if (isGone && !working && !isOver()) {
         // Somebody may still wait for it, so it goes into the chat by itself.
         result = await connection.send(plain)
+        alone = true
       }
       if (result.kind === 'done') {
         state.posted(account.id, result.sentAt)
@@ -426,7 +427,7 @@ export class ChatAppOutbox {
           state.threadOpened(account.id, chat, around, externalId)
         }
       }
-      return result
+      return { ...result, alone, sentTo: alone ? undefined : thread }
     })
   }
 

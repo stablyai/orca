@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
-import type { ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ConversationEvent } from '../../external-conversations/external-conversation-events'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
@@ -30,21 +30,23 @@ let gone: number
 let can: string[]
 /** Before the app takes a post, a change or a removal. */
 let app: (call: 'send' | 'edit' | 'remove') => Promise<ChatSendResult | void> | void
+/** The same for a "working" post alone. */
+let asWorking: (message: ChatOutgoing) => Promise<ChatSendResult | void> | void
 let quit: () => void
-let clock: number
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'orca-chat-working-'))
   saved = makeFakeJournal()
   shown = new Map()
   gone = 0
-  clock = 1_800_000_000_000
   can = ['edit', 'remove']
   app = () => undefined
+  asWorking = () => undefined
   quit = () => undefined
 })
 afterEach(() => {
   quit()
+  vi.restoreAllMocks()
   rmSync(folder, { recursive: true, force: true })
 })
 
@@ -58,19 +60,21 @@ async function startOrca() {
     bot: () => undefined,
     journal,
     tellOwner: () => undefined,
-    answered: (externalId, ids) => working.answered(externalId, ids),
-    drained: (account) => working.sweep(account)
+    drained: (account) => working.clean(account)
   })
-  const working = new ChatAppWorkingPosts({ state, outbox, journal, now: () => clock })
+  const working = new ChatAppWorkingPosts({ state, outbox, journal })
   const connection: PluginChatConnection = {
     me: { id: 'scout' },
     can,
     limits: { text: { max: 4_000, countIn: 'characters' } },
     start: () => undefined,
     close: async () => undefined,
-    send: async ({ id, text }) => {
-      const said = await app('send')
-      shown.set(id, text)
+    send: async (message) => {
+      const { id, text } = message
+      const said = (await app('send')) ?? (message.working ? await asWorking(message) : undefined)
+      if (!said) {
+        shown.set(id, text)
+      }
       return said ?? { kind: 'done', id }
     },
     edit: async ({ message }, { text }) => {
@@ -90,7 +94,6 @@ async function startOrca() {
   const connect = () => outbox.connected(ACCOUNT, connection)
   connect()
   quit = () => {
-    working.forget()
     outbox.close()
     state.close()
   }
@@ -123,8 +126,8 @@ const WORKING = 'Working on it…'
 it('shows one post for two questions, until both are answered', async () => {
   const { ask, answer } = await startOrca()
   app = (call) => (call === 'remove' ? new Promise((resolve) => setTimeout(resolve, 5)) : undefined)
-  ask('q1')(true)
-  ask('q2')(true)
+  ask('q1')()
+  ask('q2')()
   await expect.poll(texts).toEqual([WORKING])
   answer('q1')
   await expect.poll(texts).toEqual([WORKING, 'Answer to q1'])
@@ -140,7 +143,7 @@ it('takes the post away also when the answer is there before it', async () => {
   const slow = Promise.withResolvers<void>()
   const { ask, answer } = await startOrca()
   app = () => slow.promise
-  ask('q1')(true)
+  ask('q1')()
   answer('q1')
   await new Promise((resolve) => setTimeout(resolve, 20))
   slow.resolve()
@@ -149,19 +152,27 @@ it('takes the post away also when the answer is there before it', async () => {
 
 it('leaves no post of a question that the chat did not take', async () => {
   const slow = Promise.withResolvers<void>()
-  const { ask } = await startOrca()
+  const { ask, connect } = await startOrca()
   app = (call) => (call === 'send' ? slow.promise : undefined)
-  ask('q1')(false)
+  const done = ask('q1')
+  saved.rows.length = 0
   slow.resolve()
+  await expect.poll(texts).toEqual([WORKING])
+  connect()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(texts()).toEqual([WORKING])
+  done()
   await expect.poll(() => gone).toBe(1)
   expect(texts()).toEqual([])
 })
 
 it.each(['turn-ended', 'unlinked'])('leaves no post after %s without an answer', async (kind) => {
   const { ask, working } = await startOrca()
-  ask('q1')(true)
+  ask('q1')()
   await expect.poll(texts).toEqual([WORKING])
-  saved.rows.length = 0
+  if (kind === 'turn-ended') {
+    saved.rows.length = 0
+  }
   const conversation = { source: 'plugin', externalId: ROOM }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what is read of such an event.
   working.handle({ kind, conversation } as ConversationEvent)
@@ -170,9 +181,9 @@ it.each(['turn-ended', 'unlinked'])('leaves no post after %s without an answer',
 
 it('says what the assistant does as plain words that ring nobody', async () => {
   const { ask, working } = await startOrca()
-  ask('q1')(true)
+  ask('q1')()
   await expect.poll(texts).toEqual([WORKING])
-  clock += 3_000
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_000)
   const conversation = { source: 'plugin', externalId: ROOM }
   const text = 'Reading *a*.ts for @all'
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what is read of such an event.
@@ -182,7 +193,7 @@ it('says what the assistant does as plain words that ring nobody', async () => {
 
 it('takes away after a restart what the last run left, but not what is still worked on', async () => {
   const first = await startOrca()
-  first.ask('q1')(true)
+  first.ask('q1')()
   await expect.poll(texts).toEqual([WORKING])
   await expect.poll(() => first.state.workingPosts(ID)).toHaveLength(1)
   await first.state.saved()
@@ -193,28 +204,115 @@ it('takes away after a restart what the last run left, but not what is still wor
   await expect.poll(texts).toEqual(['Answer to q1'])
 })
 
-it('tries again to take a post away when the app says later', async () => {
+it('takes a post away by itself when the limit of the app is over, and not before', async () => {
   const { ask, answer, connect } = await startOrca()
-  ask('q1')(true)
+  ask('q1')()
   await expect.poll(texts).toEqual([WORKING])
-  app = (call) => (call === 'remove' ? Promise.resolve({ kind: 'later' }) : undefined)
+  let tries = 0
+  app = (call) => {
+    tries += Number(call === 'remove')
+    return call === 'remove' && tries === 1
+      ? Promise.resolve({ kind: 'later', afterMs: 1_200 })
+      : undefined
+  }
+  answer('q1')
+  await expect.poll(() => tries).toBe(1)
+  connect()
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  expect(tries).toBe(1)
+  await expect.poll(texts, { timeout: 3_000 }).toEqual(['Answer to q1'])
+})
+
+it('holds up no answer, whatever the app does with the small posts', async () => {
+  const slow = Promise.withResolvers<void>()
+  const { ask, answer } = await startOrca()
+  ask('q1')()
+  await expect.poll(texts).toEqual([WORKING])
+  app = (call) => (call === 'remove' ? slow.promise : undefined)
   answer('q1')
   await expect.poll(texts).toEqual([WORKING, 'Answer to q1'])
-  app = () => undefined
-  connect()
+  asWorking = () => slow.promise
+  ask('q2')()
+  answer('q2')
+  await expect.poll(texts).toEqual([WORKING, 'Answer to q1', 'Answer to q2'])
+  slow.resolve()
+  await expect.poll(texts).toEqual(['Answer to q1', 'Answer to q2'])
+})
+
+it('keeps the post of a question that comes while another one is looked at', async () => {
+  const { ask, answer } = await startOrca()
+  const { read } = saved.journal
+  const slowRead = Promise.withResolvers<void>()
+  ask('q1')()
+  await expect.poll(texts).toEqual([WORKING])
+  let reads = 0
+  vi.spyOn(saved.journal, 'read').mockImplementation(async (...where) => {
+    const rows = await read(...where)
+    await (++reads === 1 ? slowRead.promise : undefined)
+    return rows
+  })
+  answer('q1')
+  await expect.poll(() => reads).toBe(1)
+  ask('q2')()
+  slowRead.resolve()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(texts()).toEqual([WORKING, 'Answer to q1'])
+})
+
+it('takes the posts of an account away before it goes, and waits only for a moment', async () => {
+  const { ask, working } = await startOrca()
+  ask('q1')()
+  await expect.poll(texts).toEqual([WORKING])
+  await working.leave(ID)
+  expect(texts()).toEqual([])
+  ask('q2')()
+  app = () => new Promise(() => undefined)
+  const since = performance.now()
+  await working.leave(ID)
+  expect(performance.now() - since).toBeLessThan(4_000)
+})
+
+it('posts none beside a question that is gone', async () => {
+  const { ask, answer } = await startOrca()
+  asWorking = async ({ replyTo }) => (replyTo ? { kind: 'never', why: 'gone' } : undefined)
+  ask('q1')()
+  answer('q1')
   await expect.poll(texts).toEqual(['Answer to q1'])
+  expect(gone).toBe(0)
 })
 
 it('says that it is over in an app that cannot take a post away, and posts none without edit', async () => {
   can = ['remove']
   const { ask: askThere } = await startOrca()
-  askThere('q0')(true)
+  askThere('q0')()
   await new Promise((resolve) => setTimeout(resolve, 20))
   expect(texts()).toEqual([])
   can = ['edit']
-  const { ask, answer } = await startOrca()
-  ask('q1')(true)
+  const { ask, answer, working, connect } = await startOrca()
+  ask('q1')()
   await expect.poll(texts).toEqual([WORKING])
+  const slow = Promise.withResolvers<void>()
+  app = (call) => (call === 'edit' ? slow.promise : undefined)
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_000)
+  const conversation = { source: 'plugin', externalId: ROOM }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what is read of such an event.
+  working.handle({ kind: 'activity', conversation, text: 'Reading' } as ConversationEvent)
   answer('q1')
+  await expect.poll(texts).toEqual([WORKING, 'Answer to q1'])
+  app = () => undefined
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  slow.resolve()
+  await new Promise((resolve) => setTimeout(resolve, 20))
   await expect.poll(texts).toEqual(['Done.', 'Answer to q1'])
+  // An update can take both away again; then nothing of it is called.
+  ask('q2')()
+  await expect.poll(texts).toEqual(['Done.', 'Answer to q1', WORKING])
+  can.length = 0
+  const calls: string[] = []
+  app = (call) => void calls.push(call)
+  connect()
+  answer('q2')
+  await expect.poll(texts).toEqual(['Done.', 'Answer to q1', WORKING, 'Answer to q2'])
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(calls).toEqual(['send'])
 })

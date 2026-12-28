@@ -20,6 +20,7 @@ export const emptyInbox = {
   received: async () => undefined,
   people: async () => [],
   forget: async () => undefined,
+  leave: async () => undefined,
   close: () => undefined
 }
 export const emptyOutbox = {

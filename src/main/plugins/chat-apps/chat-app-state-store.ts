@@ -34,7 +34,9 @@ const planSchema = lazyZodSchema(() =>
     ),
     /** Opened by the app for this answer, in a chat of two. */
     thread: z.string().optional(),
-    lateTold: z.literal(true).optional()
+    lateTold: z.literal(true).optional(),
+    /** The question or its thread is gone. */
+    alone: z.literal(true).optional()
   })
 )
 /** What is left to send of an answer, first post first. `tried`: it was on its way, and nobody knows
@@ -299,12 +301,13 @@ export class ChatAppStateStore {
   }
 
   setWorking(account: string, at: ChatMessageAt, deliveryIds: string[] | null): void {
-    const { working } = this.of(account)
+    // Never `of`: the account may be gone by now.
+    const working = this.accounts.get(account)?.working
     const key = messageKey(at.chat, at.message)
-    if (deliveryIds) {
+    if (working && deliveryIds) {
       keep(working, key, { statusRef: at, deliveryIds }, MAX_PLANS)
     } else {
-      working.delete(key)
+      working?.delete(key)
     }
     this.file.changed()
   }

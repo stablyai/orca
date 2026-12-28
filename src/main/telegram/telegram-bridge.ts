@@ -24,6 +24,7 @@ import {
 import {
   createTelegramTurnUi,
   finishAdmittedTelegramTurns,
+  finishTelegramTurns,
   settleTelegramTurnEnd,
   sweepTelegramOrphanStatuses,
   telegramDeliveryId,
@@ -256,7 +257,7 @@ export class TelegramBridge {
         telegramBotId: id,
         client,
         getBot: () => this.deps.getBotForTelegramId(id),
-        finishSlot: (extId, ids) => this.turnUi.finishDeliveries(extId, ids),
+        finishSlot: (extId, ids) => finishTelegramTurns(this.turnUi, extId, ids),
         clearAckReactions: (deliveryIds) => this.ackReactions.clear(id, deliveryIds),
         progress: this.progress,
         onRetryAfter: (delayMs) => this.scheduleDrainRetry(id, delayMs),
