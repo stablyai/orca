@@ -12,6 +12,7 @@ import {
 import {
   nameSearchMatches,
   prepareNameSearchQuery,
+  WORKSPACE_NAME_SEARCH_PAIRS,
   withNameSearchTypos,
   type NameSearchQuery
 } from '../../../../src/shared/palette-match/name-search-match'
@@ -165,7 +166,7 @@ export function filterWorktrees(
   const matches = (query: NameSearchQuery) =>
     result.filter(
       (w) =>
-        nameSearchMatches(query, [w.displayName, w.branch, w.repo]) ||
+        nameSearchMatches(query, [w.displayName, w.branch, w.repo], WORKSPACE_NAME_SEARCH_PAIRS) ||
         extraSearchMatch?.(w) === true ||
         extraDescendants?.has(getWorktreeRowIdentity(w)) === true
     )

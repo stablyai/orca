@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { filterByNameSearch, prepareNameSearchQuery } from './name-search-match'
+import {
+  filterByNameSearch,
+  nameSearchMatches,
+  prepareNameSearchQuery,
+  WORKSPACE_NAME_SEARCH_PAIRS
+} from './name-search-match'
 
 function search(query: string, rows: string[][]): string[][] {
   const prepared = prepareNameSearchQuery(query)
@@ -33,5 +38,17 @@ describe('filterByNameSearch', () => {
   it('tries typos only when no row matches exactly, as the desktop palette does', () => {
     expect(search('labcluster', [['lab cluster'], ['lab closter']])).toEqual([['lab cluster']])
     expect(search('labclustr', [['lab cluster'], ['billing api']])).toEqual([['lab cluster']])
+  })
+
+  it('matches a short repo/name or repo/branch search across a workspace row, as desktop does', () => {
+    const row = ['auth', 'feature/login', 'ui']
+    for (const query of ['ui/a', 'ui/feat']) {
+      expect(
+        nameSearchMatches(prepareNameSearchQuery(query)!, row, WORKSPACE_NAME_SEARCH_PAIRS)
+      ).toBe(true)
+    }
+    expect(
+      nameSearchMatches(prepareNameSearchQuery('ui/zz')!, row, WORKSPACE_NAME_SEARCH_PAIRS)
+    ).toBe(false)
   })
 })

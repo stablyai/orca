@@ -1,6 +1,7 @@
 import {
   nameSearchMatches,
   withNameSearchTypos,
+  WORKSPACE_NAME_SEARCH_PAIRS,
   type NameSearchQuery
 } from '../../../../src/shared/palette-match/name-search-match'
 import type {
@@ -15,13 +16,11 @@ const matchesRow = (
   query: NameSearchQuery,
   headerTitles: readonly string[]
 ): boolean =>
-  nameSearchMatches(query, [
-    row.displayName,
-    row.branch,
-    row.repo,
-    view.hostContextLabel,
-    ...headerTitles
-  ])
+  nameSearchMatches(
+    query,
+    [row.displayName, row.branch, row.repo, view.hostContextLabel, ...headerTitles],
+    WORKSPACE_NAME_SEARCH_PAIRS
+  )
 
 const rowIdentity = (row: Worktree): string => `${row.hostId ?? ''}\0${row.worktreeId}`
 
