@@ -38,7 +38,7 @@ export type WorktreeContextMenuProps = {
   contentClassName?: string
   selectedWorktrees?: readonly Worktree[]
   onContextMenuSelect?: (event: React.MouseEvent<HTMLElement>) => readonly Worktree[]
-  onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: string) => void
+  onAssignWorkspaceStatus?: (worktreeKeys: readonly string[], status: string) => void
   onOpenChange?: (open: boolean) => void
   onLifecycleComplete?: () => void
   /** The row stands for a workspace open in another window: alone, its menu only shows it or brings it back. */
@@ -201,7 +201,8 @@ export function useWorktreeContextMenuModel({
               worktree: {
                 id: worktree.id,
                 instanceId: worktree.instanceId,
-                hostId: worktree.hostId
+                hostId: worktree.hostId,
+                runtimeOwnerEnvironmentId: worktree.runtimeOwnerEnvironmentId
               },
               folderWorkspaceId
             }
@@ -213,7 +214,14 @@ export function useWorktreeContextMenuModel({
       }
       onOpenChange?.(open)
     },
-    [folderWorkspaceId, onOpenChange, worktree.hostId, worktree.id, worktree.instanceId]
+    [
+      folderWorkspaceId,
+      onOpenChange,
+      worktree.hostId,
+      worktree.id,
+      worktree.instanceId,
+      worktree.runtimeOwnerEnvironmentId
+    ]
   )
 
   useEffect(() => {

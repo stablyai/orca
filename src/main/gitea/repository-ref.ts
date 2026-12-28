@@ -6,7 +6,10 @@ import {
 } from '../github/repositories/github-remote-identity-parsing'
 import { resolveSshConfigHostname } from '../github/repositories/github-ssh-host-alias-resolution'
 import { isUnresolvedSshHostAlias } from '../../shared/git/remotes/git-remote-host-alias'
-import { isLocalFilesystemRemote } from '../../shared/git/remotes/git-remote-identity'
+import {
+  hasEmbeddedUrlScheme,
+  isLocalFilesystemRemote
+} from '../../shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../shared/git/remotes/public-forge-host'
 import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
 import { configuredGiteaApiBaseUrlForHost } from './auth-config'
@@ -61,13 +64,12 @@ function apiBaseUrlFromWebBase(webBaseUrl: string): string {
 
 // Mirror proxies embed a scheme or forge host inside the path (e.g. /https://github.com/org/repo).
 function isMirrorProxyBasePath(basePath: string): boolean {
-  return decodeURIComponentOrOriginal(basePath)
-    .toLowerCase()
-    .split('/')
-    .some(
-      (segment) =>
-        /^(?:https?|ssh|git):$/.test(segment) || getPublicForgeProviderForHost(segment) !== null
-    )
+  return (
+    hasEmbeddedUrlScheme(basePath) ||
+    decodeURIComponentOrOriginal(basePath)
+      .split('/')
+      .some((segment) => getPublicForgeProviderForHost(segment) !== null)
+  )
 }
 
 function makeRepoRef(
@@ -119,7 +121,7 @@ export function parseGiteaRepoRef(remoteUrl: string): GiteaRepoRef | null {
   try {
     const url = new URL(trimmed)
     const protocol = url.protocol.toLowerCase()
-    if (!['http:', 'https:', 'ssh:', 'git+ssh:'].includes(protocol)) {
+    if (!['http:', 'https:', 'ssh:', 'git+ssh:', 'ssh+git:'].includes(protocol)) {
       return null
     }
 
