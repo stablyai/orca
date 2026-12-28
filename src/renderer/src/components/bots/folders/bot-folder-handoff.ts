@@ -131,6 +131,26 @@ function forgetDepartures(moved: readonly string[]): boolean {
   return changed
 }
 
+// Only main's own unretired, inherited choice needs a new writer on return.
+export function returningBotFolderFold(
+  transfer: string,
+  workspace: string,
+  { id, folded }: BotFolder,
+  unchanged: ReturnType<typeof unchangedBotBranch>
+): boolean | undefined {
+  if (
+    !receivers.get(transfer)?.has(workspace) ||
+    live?.choices.some((choice) => choice.id === id && choice.inheritedFrom === undefined)
+  ) {
+    return undefined
+  }
+  const handoff = sent.find((entry) => entry.transfer === transfer)?.handoff
+  const choice = handoff?.choices.find((item) => item.id === id)
+  return handoff && choice?.inheritedFrom === folded && unchanged(id, handoff.members)
+    ? choice.folded
+    : undefined
+}
+
 export function releaseBotFolderDepartures(moved: readonly string[]): void {
   if (forgetDepartures(moved)) {
     publish()

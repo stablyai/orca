@@ -26,6 +26,7 @@ import {
   receivingBotFolderOrigins,
   releaseBotFolderDepartures,
   retainReceivingBotFolds,
+  returningBotFolderFold,
   snapshotBotFolderHandoff,
   stopReceivingBotFolds,
   takeDeferredBotFolderOrigins,
@@ -76,7 +77,9 @@ function rememberBotFoldArrivals(
   held: ReadonlyMap<string, readonly string[]>
 ): void {
   const members = botFolderMembers(folders)
-  for (const { id, folded: foldedBefore } of folders) {
+  const unchanged = unchangedBotBranch(folders)
+  for (const folder of folders) {
+    const { id, folded: foldedBefore } = folder
     const key = botFolderFoldKey(id)
     const workspaces = held.get(key)
     if (!workspaces) {
@@ -98,16 +101,21 @@ function rememberBotFoldArrivals(
       }
       continue
     }
-    const sources = arrivals.map((ws) => foldsByWindow[leftFrom.get(ws)!]!)
-    // A relayed main-window click already has a writer. It must succeed or fail on its own.
-    if (sources.some((source) => source.botFolderOrigins?.some(([folder]) => folder === id))) {
+    const choices = arrivals.map((workspace) => {
+      const source = foldsByWindow[leftFrom.get(workspace)!]!
+      const origin = source.botFolderOrigins?.find(([name]) => name === id)
+      return origin
+        ? returningBotFolderFold(origin[1], workspace, folder, unchanged)
+        : source.collapsedGroups.includes(key)
+    })
+    if (choices.includes(undefined)) {
       continue
     }
     cancelPendingBotFolderToggle(id)
     pendingBotFolds.set(id, {
       foldedBefore,
       members,
-      folded: sources.some((source) => source.collapsedGroups.includes(key)),
+      folded: choices.includes(true),
       together: new Set(workspaces),
       held: new Set(workspaces),
       revision: readBotFolderFoldRevision(id)
@@ -268,24 +276,17 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
     const transfer = foldsByWindow[MAIN_WINDOW_KEY]?.botFolderHandoffId
     if (!hydrated) {
       snapshotBotFolderHandoff(undefined)
-    } else {
-      releaseBotFolderDepartures(
-        moves.filter(({ to }) => to === here).map(({ workspace }) => workspace)
-      )
-      if (transfer) {
-        const departing = moves
-          .filter(({ from }) => from === here)
-          .map(({ workspace }) => workspace)
-        const before = heldByBotFolder(readBotFolders())
-        const leaving = new Set(
-          [...before].flatMap(([key, members]) =>
-            members.some((ws) => departing.includes(ws))
-              ? [key.slice(BOT_FOLDER_FOLD_PREFIX.length)]
-              : []
-          )
+    } else if (transfer) {
+      const departing = moves.filter(({ from }) => from === here).map(({ workspace }) => workspace)
+      const before = heldByBotFolder(readBotFolders())
+      const leaving = new Set(
+        [...before].flatMap(([key, members]) =>
+          members.some((ws) => departing.includes(ws))
+            ? [key.slice(BOT_FOLDER_FOLD_PREFIX.length)]
+            : []
         )
-        snapshotBotFolderHandoff(transfer, leaving, departing)
-      }
+      )
+      snapshotBotFolderHandoff(transfer, leaving, departing)
     }
   }
   setWindowOwnershipSnapshot(next, { hydrated: true })
@@ -319,6 +320,9 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
     if (leftFrom.size) {
       rememberBotFoldArrivals(leftFrom, foldsByWindow, botFolders, held)
     }
+    releaseBotFolderDepartures(
+      moves.filter(({ to }) => to === here).map(({ workspace }) => workspace)
+    )
     if (!savingBotFolds || leftFrom.size) {
       savePendingBotFolds()
     }

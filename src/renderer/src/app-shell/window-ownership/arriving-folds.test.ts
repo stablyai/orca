@@ -525,6 +525,21 @@ it('preserves the local fold when shared edits add a resident before reconciliat
   expect(folds()).toEqual(['bot-folder:team'])
 })
 
+it('resumes an inherited close when the branch returns before the pop-out sees its release', async () => {
+  const { arrival } = returnCrew()
+  vi.stubGlobal('navigator', { locks: { request: async (_: string, run: () => boolean) => run() } })
+  const finish = startBotFolderReveal('local/crew', () => true)
+  applyOwnershipSnapshot(arrival)
+  applyOwnershipSnapshot({ ...owned([HOME]), ...from('main', [], { botFolderHandoffId: 'out' }) })
+  applyOwnershipSnapshot({
+    ...owned([]),
+    ...from('win-2', ['bot-folder:team'], { botFolderOrigins: [['team', 'out']] })
+  })
+  expect(foldedBotFolders()).toEqual([])
+  finish(false)
+  await vi.waitFor(() => expect(foldedBotFolders()).toEqual(['team']))
+})
+
 it('does not save a relayed click when the original write fails on return to main', async () => {
   returnCrew()
   show('main', owned([]), [])
@@ -813,25 +828,10 @@ it.each(['queued save', 'retry after failure'])(
     const { layout, arrival } = returnCrew()
     layout.folders.push({ id: 'destination', name: 'Destination', folded: true, keys: [] })
     localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
-    const lock = Promise.withResolvers<void>()
-    let queue: Promise<unknown> = lock.promise
-    let rejectNext = attempt === 'retry after failure'
-    vi.stubGlobal('navigator', {
-      locks: {
-        request: (_key: string, run: () => boolean) => {
-          if (rejectNext) {
-            rejectNext = false
-            return Promise.reject(new Error('Lock unavailable'))
-          }
-          const next = queue.then(run)
-          queue = next
-          return next
-        }
-      }
-    })
-
+    const writes = queueFolderWrites()
     if (attempt === 'retry after failure') {
       applyOwnershipSnapshot(arrival)
+      writes.shift()!('lock')
     }
     const moved = saveFolders((current) =>
       moveToFolder(current, ['folder:backend'], { folder: 'destination' })
@@ -839,11 +839,10 @@ it.each(['queued save', 'retry after failure'])(
     if (attempt === 'queued save') {
       applyOwnershipSnapshot(arrival)
     }
-    lock.resolve()
+    writes.shift()!()
     await expect(moved).resolves.toBe(true)
-    if (attempt === 'retry after failure') {
-      applyOwnershipSnapshot(arrival)
-    }
+    await vi.waitFor(() => expect(writes).toHaveLength(1))
+    writes.shift()!()
 
     await vi.waitFor(() =>
       expect(Object.fromEntries(readBotFolders().map(({ id, folded }) => [id, folded]))).toEqual({
