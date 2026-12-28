@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { CONNECTOR_PROMPT_LIMITS } from '../../shared/connector-prompt-contract'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { CONNECTOR_PROMPT_LIMITS } from '#shared/connector-prompt-contract'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { claudeApprovalItem } from '../claude/structured/journal/claude-structured-prompt-items'
 import type { ConversationChat } from '../external-conversations/external-conversation-chat'
 import {

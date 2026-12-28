@@ -1,6 +1,6 @@
 import { recordRemoteStructuredChatTelemetry } from '../../../telemetry/structured-chat-dispatch'
 import { decodeSessionTabsDeltaEvents } from './runtime-environment-session-tabs-delta-decoding'
-import { LEGACY_JOURNAL_RETIREMENT_AVAILABLE } from '../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
+import { LEGACY_JOURNAL_RETIREMENT_AVAILABLE } from '#shared/remote-runtime/protocol/legacy-journal-retirement-relay'
 
 export function decodeRuntimeEnvironmentSubscriptionEvents(
   method: string,

@@ -51,19 +51,22 @@ export async function writeRemoteFileStaged(
   const { target } = context
   const bytes = new TextEncoder().encode(content)
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(target.environmentId)
-  const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
+  let connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
   const { saveId } = await callRuntimeFileMutationWithCapabilities<{ saveId: string }>(
     target,
     STAGED_FILE_SAVE_METHODS.begin,
     async (capabilities) => {
       // An older host keeps today's refusal: it can't take more than one request's worth.
       if (!capabilities.includes(STAGED_FILE_SAVE_RUNTIME_CAPABILITY)) {
-        throw tooLargeForHost()
+        return { missingCapability: tooLargeForHost() }
       }
       return { params: { ...params, totalBytes: bytes.length } }
     },
     15_000,
-    pairingRevision
+    pairingRevision,
+    () => {
+      connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
+    }
   )
   const send = <TResult>(
     method: RpcMethodName,

@@ -1,11 +1,11 @@
-import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
+import type { CommitMessagePlan } from '#shared/source-control/ai/generation/commit-message-plan'
 import { isSshRequestOutcomeUnverifiable } from '../../ssh/protocol/ssh-channel-multiplexer'
-import { WINDOWS_BATCH_UNSAFE_ARGUMENTS_ERROR } from '../../../shared/shell/launch/windows-batch-spawn'
+import { WINDOWS_BATCH_UNSAFE_ARGUMENTS_ERROR } from '#shared/shell/launch/windows-batch-spawn'
 import {
   finalizeFromAgentOutput,
   userFacingUnsafeWindowsBatchArgs
 } from '../failures/source-control-agent-failure'
-import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
+import { textGenerationFailure } from '#shared/text-generation/text-generation-failure-copy'
 import type {
   InternalTextGenerationResult,
   RemoteCommitMessageExecResult,

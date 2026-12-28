@@ -24,6 +24,7 @@ import {
 } from './terminal-mcp-delivery'
 import { WSL_INTEROP_ENV } from './terminal-mcp-wsl-servers'
 import { claude, claudeAgentTeams } from './terminal-mcp-claude-adapters'
+import { muse } from './terminal-mcp-muse-adapter'
 import { opencode } from './terminal-mcp-opencode-adapter'
 import { pi } from './terminal-mcp-pi-adapter'
 
@@ -191,7 +192,8 @@ const ADAPTERS: Partial<Record<TuiAgent, TerminalMcpAdapter>> = {
   amp,
   opencode,
   opencode2: opencode,
-  pi
+  pi,
+  muse
 }
 
 /** The adapter for a launched agent; null for one whose terminal takes no servers from Orca here. */

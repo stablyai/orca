@@ -1,5 +1,5 @@
 import {
-  credentialFileExists,
+  credentialFileIsAbsent,
   inCredentialFileOrder,
   stageCredentialFile
 } from '../../credentials/credential-file-io'
@@ -11,10 +11,10 @@ import {
   type SecretStore
 } from '../../../shared/secure-storage/secret-store'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
+import { canRoundTripSyncSecret } from '../../credentials/saved-credential-readability'
 import type { AntigravityAccountSummary } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH } from '../../../shared/agent-accounts/managed-account-display-names'
 import { parseAntigravityNativeCredential } from '../credentials/native-credential-codec'
-import { readPrivateWindowsCredentialFile } from '../../../shared/secure-storage/windows-credential-file-io'
 import {
   sanitizeStoredAntigravityUsage,
   type StoredAntigravityUsage
@@ -134,7 +134,7 @@ async function withVaultCryptoDeadline<T>(operation: Promise<T>, timeoutMs: numb
 async function ensureVaultProtection(
   secrets: SecretStore,
   timeoutMs: number
-): Promise<AsyncSecretProtectionAdapter | null> {
+): Promise<Pick<AsyncSecretProtectionAdapter, 'sealAsync' | 'unsealAsync'> | null> {
   const adapter = process.platform === 'darwin' ? secrets.asyncProtection : undefined
   if (adapter) {
     const available = await withVaultCryptoDeadline(adapter.isProtectedAsync(), timeoutMs).catch(
@@ -153,8 +153,18 @@ async function ensureVaultProtection(
   // backend, whose built-in key leaves the file readable — and a store that cannot describe its
   // seal is treated as unsealed, per the SecretStore contract.
   const sealing = secrets.describeSealing?.()
-  if (!secrets.isEncryptionAvailable() || sealing?.kind === 'none' || !sealing) {
+  // The backend calls main asynchronously, but must use the same vault format as main.
+  const format = process.platform === 'darwin' ? undefined : 'electron-sync'
+  if (!secrets.isEncryptionAvailable(format) || sealing?.kind === 'none' || !sealing) {
     throw new Error(PROTECTION_UNAVAILABLE_ERROR)
+  }
+  const seal = secrets.encryptStringAsync?.bind(secrets)
+  const unseal = secrets.decryptStringAsync?.bind(secrets)
+  if (seal && unseal) {
+    return {
+      sealAsync: (plaintext) => seal(plaintext, format),
+      unsealAsync: (cipher) => unseal(cipher, format)
+    }
   }
   return null
 }
@@ -167,7 +177,7 @@ export function createEncryptedAntigravityAccountStore(
   return {
     async read() {
       return inCredentialFileOrder(`${path}.mutation`, async () => {
-        if (!(await credentialFileExists(path))) {
+        if (await credentialFileIsAbsent(path)) {
           return { accounts: [], selectedAccountId: null }
         }
         const secrets = getSecretStore()
@@ -183,13 +193,7 @@ export function createEncryptedAntigravityAccountStore(
           ) {
             throw new Error('unsafe vault')
           }
-          const raw =
-            process.platform === 'win32'
-              ? await readPrivateWindowsCredentialFile(path, MAX_VAULT_BYTES)
-              : await readFile(path)
-          if (!raw) {
-            throw new Error('vault disappeared')
-          }
+          const raw = await readFile(path)
           stage = 'decryption'
           const decrypted = asyncProtection
             ? await withVaultCryptoDeadline(asyncProtection.unsealAsync(raw), cryptoTimeoutMs)
@@ -291,9 +295,19 @@ export function createEncryptedAntigravityAccountStore(
               : {})
           }
         } catch {
-          throw new Error(
-            `Antigravity account snapshots could not be read (failed stage: ${stage}); the existing vault was preserved.`
-          )
+          const message = `Antigravity account snapshots could not be read (failed stage: ${stage}); the existing vault was preserved.`
+          if (
+            stage === 'decryption' &&
+            process.platform === 'win32' &&
+            !asyncProtection &&
+            secrets.describeSealing?.().kind === 'os-keychain'
+          ) {
+            const hint = canRoundTripSyncSecret(secrets)
+              ? 'Orca can decrypt new data. Check that you are using the original Windows account and Orca profile.'
+              : 'Windows also failed a test with new data. Restart Orca under your original Windows account and try again.'
+            throw new Error(`${message} ${hint} Keep the vault and Local State files intact.`)
+          }
+          throw new Error(message)
         }
       })
     },

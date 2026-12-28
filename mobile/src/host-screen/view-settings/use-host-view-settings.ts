@@ -21,13 +21,20 @@ import {
 } from '../host-screen-operations'
 import { hostListSettingsRead } from './host-list-settings-operations'
 import type {
-  AgentActivityDisplayMode,
   ProjectOrderBy,
   WorktreeCardProperty
 } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import { getWorktreeCardModeUpdates } from '../../../../src/shared/worktree/row-display/card-properties'
 import type { HostScreenState } from '../use-host-screen-state'
-import { applyCollapse, withPendingViewChanges } from './host-view-pending-changes'
+import {
+  applyCollapse,
+  applyViewPatch,
+  type PendingCardLayout,
+  updatePendingLayout,
+  toggleCardPropertyPatch,
+  cardPresetEdits,
+  withPendingViewChanges
+} from './host-view-pending-changes'
 import {
   useSwitchedHostPendingViewChanges,
   type PendingViewStatus
@@ -49,6 +56,7 @@ export function useHostViewSettings(args: {
   const { clientRef, setActionError, setShowPinnedInGroups, setView, viewRef, rememberView } = state
 
   const localEditsRef = useRef(0)
+  const pendingLayout = useRef<PendingCardLayout | null>(null)
   const legacyTrackerRef = useRef<ReturnType<typeof createLegacyLineageTracker> | null>(null)
   const pendingViewChanges = useSwitchedHostPendingViewChanges(client)
   const pendingChanges = pendingViewChanges?.controls ?? null
@@ -142,12 +150,7 @@ export function useHostViewSettings(args: {
   const persistViewSettings = useCallback(
     (patch: MobileViewPatch, options: { cardLayoutPreset?: boolean } = {}) => {
       localEditsRef.current += 1
-      const previous = viewRef.current
-      const next: MobileViewState = {
-        ...previous,
-        ...patch,
-        filters: { ...previous.filters, ...patch.filters }
-      }
+      const next = applyViewPatch(viewRef.current, patch)
       applyViewState(next)
       if (!client) {
         return
@@ -213,21 +216,13 @@ export function useHostViewSettings(args: {
     [persistViewSettings]
   )
 
-  const setAgentActivityDisplayMode = useCallback(
-    (value: AgentActivityDisplayMode) => persistViewSettings({ agentActivityDisplayMode: value }),
-    [persistViewSettings]
-  )
-
   const toggleCardProperty = useCallback(
     (property: WorktreeCardProperty) => {
-      const current = viewRef.current.worktreeCardProperties
-      persistViewSettings({
-        worktreeCardProperties: current.includes(property)
-          ? current.filter((candidate) => candidate !== property)
-          : [...current, property]
-      })
+      const pending = pendingLayout.current
+      const edits = pending?.client === client ? pending.edits : undefined
+      persistViewSettings(toggleCardPropertyPatch(viewRef.current, property, edits))
     },
-    [persistViewSettings]
+    [client, persistViewSettings]
   )
 
   // Layout presets also reset shown properties; write settings first so refusal cannot leave the other layout’s preset.
@@ -236,23 +231,42 @@ export function useHostViewSettings(args: {
       if (!client) {
         return
       }
-      const updates = getWorktreeCardModeUpdates(layout === 'compact' ? 'Compact' : 'Default')
+      const compact = layout === 'compact'
+      const pending = pendingLayout.current
+      if (pending?.client === client) {
+        updatePendingLayout(pending, compact)
+        return
+      }
+      const choice: PendingCardLayout = { client, compact, edits: new Map() }
+      pendingLayout.current = choice
       void (async () => {
         try {
-          const reply = await hostCardLayoutWrite.request(client, updates.settings)
-          if (!hostCardLayoutWrite.interpret(reply).accepted || clientRef.current !== client) {
-            return
+          while (choice.compact !== viewRef.current.compactWorktreeCards) {
+            const mode = choice.compact ? 'Compact' : 'Default'
+            const { settings, ui } = getWorktreeCardModeUpdates(mode)
+            const reply = await hostCardLayoutWrite.request(client, settings)
+            if (
+              clientRef.current !== client ||
+              pendingLayout.current !== choice ||
+              !hostCardLayoutWrite.interpret(reply).accepted
+            ) {
+              return
+            }
+            // Save the preset separately in case an older desktop refuses a newly added property.
+            const patch = { ...settings, worktreeCardProperties: ui.worktreeCardProperties }
+            persistViewSettings(patch, { cardLayoutPreset: true })
+            const edits = cardPresetEdits(ui.worktreeCardProperties, choice.edits)
+            if (edits) {
+              persistViewSettings(edits)
+            }
           }
         } catch {
           return
+        } finally {
+          if (pendingLayout.current === choice) {
+            pendingLayout.current = null
+          }
         }
-        persistViewSettings(
-          {
-            worktreeCardProperties: updates.ui.worktreeCardProperties,
-            compactWorktreeCards: updates.settings.compactWorktreeCards
-          },
-          { cardLayoutPreset: true }
-        )
       })()
     },
     [client, persistViewSettings]
@@ -297,7 +311,6 @@ export function useHostViewSettings(args: {
   return {
     clearFilters,
     pendingViewChanges: pendingViewChanges?.status ?? NOTHING_PENDING,
-    setAgentActivityDisplayMode,
     setCardLayout,
     setProjectOrderBy,
     toggleCardProperty,
