@@ -192,6 +192,10 @@ export class SharedBotHosts {
     const shares = this.sharing.sharesIn(answer)
     if (shares) {
       this.applyMine(shares, read)
+      const account = this.deps.account()
+      if (account !== null) {
+        this.store.keepFor(account)
+      }
     }
     applied()
     if (shares) {
@@ -270,6 +274,15 @@ export class SharedBotHosts {
     applySharedBotMine({ store: this.store, held: this.held, closeLink }, shares, read)
   }
 
+  /** Removes at once, without asking the cloud, what is kept for an account other than `account`. */
+  async leaveOtherAccounts(account: string | null): Promise<void> {
+    await this.ready()
+    if (!this.store.keptFor(account)) {
+      this.applyMine([], this.held.beginRead())
+      this.shares = null
+    }
+  }
+
   /** Accept: keeps the share and runs its accept and pairing; false when it isn't offered now. */
   async accept(shareId: string): Promise<boolean> {
     await this.ready()
@@ -314,8 +327,9 @@ export class SharedBotHosts {
         devicePublicKey: entry.deviceKey.publicKeyB64,
         sealKey: entry.sealKey.publicKeyB64
       })
-      if (answer?.ok && !this.stopped) {
-        this.store.put({ ...(this.store.get(entry.shareId) ?? entry), acceptedAt: this.now() })
+      const kept = this.store.get(entry.shareId)
+      if (answer?.ok && !this.stopped && kept) {
+        this.store.put({ ...kept, acceptedAt: this.now() })
         this.offerWaits.accepted(entry)
       }
     } else if (step.kind === 'connect' && (step.credential.kind === 'invite' || share.hostOnline)) {

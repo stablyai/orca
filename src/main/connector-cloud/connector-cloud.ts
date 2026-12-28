@@ -60,6 +60,13 @@ export class ConnectorCloud {
     })
   }
 
+  private readonly accountListeners = new Set<(account: string | null) => void>()
+
+  /** Hears each sign-out as it starts (null) and each account signed in after another, at once. */
+  onAccountSwitched(listener: (account: string | null) => void): void {
+    this.accountListeners.add(listener)
+  }
+
   /** The signed-in Orca account the connector acts as, or null. */
   readonly signedInAccount = (): string | null => this.activeAccount()
 
@@ -75,6 +82,7 @@ export class ConnectorCloud {
       if (account) {
         this.reach.accountSwitched()
       }
+      this.accountListeners.forEach((listener) => listener(account))
     }
   }
 

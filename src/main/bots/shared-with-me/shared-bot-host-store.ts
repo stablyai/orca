@@ -249,6 +249,23 @@ export class SharedBotHostStore {
     return this.readWhole
   }
 
+  /** Whether nothing here is known to be kept for an account other than `account`. A file from before
+   *  the account was saved says nothing; signed out (null), no share is kept for anyone. */
+  keptFor(account: string | null): boolean {
+    const saved = this.kept.top.account
+    return account !== null && (saved === undefined || saved === account)
+  }
+
+  /** Saves whose shares these are, once the cloud listed them as `account`. */
+  keepFor(account: string): void {
+    if (this.kept.top.account !== account) {
+      this.kept = { ...this.kept, top: { ...this.kept.top, account } }
+      if (this.entries.length > 0) {
+        this.write(this.entries)
+      }
+    }
+  }
+
   list(): readonly SharedBotHostEntry[] {
     return this.entries
   }
