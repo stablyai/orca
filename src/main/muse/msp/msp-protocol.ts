@@ -122,7 +122,8 @@ export const mspModelCatalogEntrySchema = lazyZodSchema(() =>
     isDefault: z.boolean().optional(),
     defaultReasoningEffort: z.string().nullish(),
     variants: z.array(z.string()).nullish(),
-    reasoningEffortVariants: z.array(mspModelEffortVariantSchema).nullish()
+    // Falls back to `variants`, so one odd entry does not hide every model.
+    reasoningEffortVariants: z.array(mspModelEffortVariantSchema).nullish().catch(undefined)
   })
 )
 export type MspModelCatalogEntry = z.infer<typeof mspModelCatalogEntrySchema>

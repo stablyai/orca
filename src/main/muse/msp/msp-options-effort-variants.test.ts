@@ -23,6 +23,25 @@ describe('Muse model catalog tolerance', () => {
     ])
   })
 
+  it.each([{ description: 'x' }, { effort: null }])(
+    'keeps every model when one has the unreadable variant %j',
+    (variant) => {
+      const { models } = parseMuseModelCatalog({
+        models: [
+          { modelId: 'muse-opus', displayLabel: 'Muse Opus' },
+          {
+            modelId: 'muse-spark-1.2',
+            displayLabel: 'Muse Spark',
+            variants: ['low', 'high'],
+            reasoningEffortVariants: [variant]
+          }
+        ]
+      })
+      expect(models.map((model) => model.id)).toEqual(['muse-opus', 'muse-spark-1.2'])
+      expect(models[1]!.efforts.map((effort) => effort.value)).toEqual(['low', 'high'])
+    }
+  )
+
   it('merges plain `variants` into described reasoningEffortVariants', () => {
     const entry = mapMuseModelCatalogEntry({
       modelId: 'muse-spark-1.2',
