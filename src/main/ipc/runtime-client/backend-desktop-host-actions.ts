@@ -25,6 +25,7 @@ import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
 import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
+import { applyBackendTeamRules } from '../../startup/backend-team-capabilities'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
 import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
@@ -222,6 +223,10 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'jiraGrant') {
     onJiraGrants?.(parsed.grants)
+    return null
+  }
+  if (parsed.op === 'teamRules') {
+    applyBackendTeamRules(parsed)
     return null
   }
   if (parsed.op === 'settingsSnapshot') {

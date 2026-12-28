@@ -16,6 +16,7 @@ import {
 } from './backend-worktree-ipc-channels'
 import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../window-ownership/window-ownership-contracts'
 import { z } from 'zod'
+import { backendTeamRulesSchema } from './backend-team-rules-contract'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   RuntimeRpcEnvelopeSchema,
@@ -294,6 +295,7 @@ export type BackendRuntimeJiraImageResult = z.infer<typeof BackendRuntimeJiraIma
 
 export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
+    backendTeamRulesSchema,
     z.object({
       op: z.literal('send'),
       senderId: z.number().int().nonnegative().nullable(),

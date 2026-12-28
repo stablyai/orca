@@ -137,8 +137,8 @@ export async function startDesktopBackendRuntimeHost(args: {
           abortSignal
         )
       },
-      prepareFirstRunEducation: async (store, startup) => {
-        backendBrowser.bindStore(store, startup)
+      prepareFirstRunEducation: async (store) => {
+        backendBrowser.bindStore(store)
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))

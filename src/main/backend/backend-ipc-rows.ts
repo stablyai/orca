@@ -18,6 +18,7 @@ import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-regis
 import { registerBackendOrcaProfilesIpcHandlers } from './backend-orca-profiles-ipc-registration'
 import { installBackendPowerSignals } from './backend-power-signals'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
+import { installBackendTeamRulesFeed } from './backend-team-rules-feed'
 import type { BackendDesktopWindowSurface } from './backend-terminal-ipc-host'
 import { registerBackendTerminalServiceIpcHandlers } from './backend-terminal-service-ipc-registration'
 import { installBackendWindowBroadcast } from './backend-window-broadcast'
@@ -76,6 +77,7 @@ export async function registerBackendIpcRows(
     callHost
   }
 
+  registerCleanup(installBackendTeamRulesFeed(notifyHost))
   registerCleanup(installBackendWindowBroadcast(hostSend))
   registerCleanup(installBackendPowerSignals(ipcOptions))
   registerCleanup(installBackendWslReask(ipcOptions))
