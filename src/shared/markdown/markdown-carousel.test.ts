@@ -28,6 +28,18 @@ describe('markdown-carousel', () => {
     ])
   })
 
+  it('keeps captions separate from Windows paths and preserves spaces in bracketed folders', () => {
+    const source = [
+      String.raw`![x](C:\foo\(bar "caption)/test")`,
+      String.raw`![y](<C:\(Old versions)\a.png>)`
+    ].join('\n<!-- slide -->\n')
+
+    expect(parseMarkdownImageCarousel(source)).toEqual([
+      { alt: 'x', src: String.raw`C:\foo(bar`, title: 'caption)/test' },
+      { alt: 'y', src: String.raw`C:\(Old versions)\a.png` }
+    ])
+  })
+
   it('returns null for non-image slides, empty slides, nested fences, or blocked schemes', () => {
     expect(parseMarkdownImageCarousel('')).toBeNull()
     expect(parseMarkdownImageCarousel(`${slides}\nOther content`)).toBeNull()
