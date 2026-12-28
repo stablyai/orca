@@ -35,6 +35,7 @@ import type {
   BrowserChromeMarkupTool,
   BrowserChromeNoteActions
 } from '../assemble-chrome/toolbar/browser-annotate-tool-button'
+import type { RemoteAddressSubmission } from './remote-browser-page-navigation-command'
 
 /** The local page toolbar over a page the host renders and streams, minus what the host can't do. */
 export function RemoteBrowserPageToolbar({
@@ -47,6 +48,7 @@ export function RemoteBrowserPageToolbar({
   remotePageId,
   addressBarValue,
   onAddressBarChange,
+  addressSubmission,
   onSubmitAddressBar,
   onNavigateToUrl,
   onOpenWorkspaceDoc,
@@ -73,7 +75,8 @@ export function RemoteBrowserPageToolbar({
   remotePageId: string | null
   addressBarValue: string
   onAddressBarChange: (value: string) => void
-  onSubmitAddressBar: () => void
+  addressSubmission: RemoteAddressSubmission
+  onSubmitAddressBar: () => boolean
   onNavigateToUrl: (url: string) => void
   /** A previewed-document suggestion opens on a fresh grant instead of navigating the remote guest. */
   onOpenWorkspaceDoc: (docLocation: BrowserPageDocLocation) => void
@@ -141,7 +144,11 @@ export function RemoteBrowserPageToolbar({
           value={addressBarValue}
           onChange={onAddressBarChange}
           onSubmit={onSubmitAddressBar}
-          onNavigate={onNavigateToUrl}
+          onNavigate={(url) => {
+            onAddressBarChange(toDisplayUrl(url))
+            onNavigateToUrl(url)
+            return true
+          }}
           onOpenWorkspaceDoc={onOpenWorkspaceDoc}
           inputRef={addressBarInputRef}
           editSession={addressBarEditSession}
@@ -162,7 +169,9 @@ export function RemoteBrowserPageToolbar({
             />
           }
           loading={busy || loading}
+          navigationPending={loading || addressSubmission === 'pending'}
           loadFailed={loadErrorCode !== null}
+          addressRejected={addressSubmission === 'rejected'}
         />
       }
       reloadLabel={stopHardReloadSupported ? reloadLabels.reloadButtonLabel : undefined}
