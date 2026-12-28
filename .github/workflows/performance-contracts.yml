@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check cross-platform cache invalidation and ambiguous timestamps
+run-name: Compare RPC catalog validation and regeneration on three platforms
 on:
   workflow_dispatch:
 
@@ -7,101 +7,190 @@ permissions:
   contents: read
 
 jobs:
-  platform:
+  compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check Node 24 file semantics on ${{ matrix.os }}
+    name: RPC catalog on ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
-        os: [windows-2022, macos-15, ubuntu-24.04-arm]
+        os: [ubuntu-24.04-arm, windows-2022, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 6
+    timeout-minutes: 20
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
-      VERIFY: '1'
+      GOMAXPROCS: '2'
+      RAYON_NUM_THREADS: '2'
+      UV_THREADPOOL_SIZE: '2'
+      ROLLDOWN_WORKER_THREADS: '2'
+      CARGO_BUILD_JOBS: '2'
+      ORCA_MOBILE_TYPECHECK_COMPILER: bun
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          sparse-checkout: |
-            config/scripts/static-analysis/clone-result-cache
-      - uses: actions/setup-node@v6
+
+          ref: c1d067bf83d144a8b6bd11bf401f0a4b2bc4e0c3
+          fetch-depth: 2
+      - uses: ./.github/actions/install-node-dependencies
         with:
+          cache-pnpm-store: 'false'
+          native-runtime: none
           node-version: '24'
-          package-manager-cache: false
-      - name: Verify edits to the checker, a dependency and a package version
+
+      - name: Compare against parent, regenerate files and verify drift detection
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p .tmp/platform
-          git -c fetch.parallel=1 -c pack.threads=2 fetch --no-tags --depth=1 origin c56a7c61892bc4a91d45a8c4247d3c067e7a646c
-          git show c56a7c61892bc4a91d45a8c4247d3c067e7a646c:config/scripts/static-analysis/clone-result-cache/analysis-signature.mjs > .tmp/platform/analysis-signature.mjs
-          cat > .tmp/platform/platform.mjs <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {execFileSync} from 'node:child_process'
-          import fs from 'node:fs'
-          import path from 'node:path'
-          import {pathToFileURL,fileURLToPath} from 'node:url'
-          const root=import.meta.dirname
-          const signature=pathToFileURL(path.join(root,'analysis-signature.mjs')).href
-          const source=path.join(root,'rules.mjs')
-          const dependency=path.join(root,'helper.mjs')
-          const manifest=path.join(root,'node_modules/analyzer/package.json')
-          const files=[source,dependency,manifest]
-          const args=process.argv.slice(2)
-          if(args.length) {
-            const {analysisSignature}=await import(signature)
-            const {value}=await import(pathToFileURL(source))
-            const get=()=>analysisSignature(source,['analyzer'])
-            assert.equal(typeof value,'number')
-            if(args[0]==='stable') {
-              const timestamps=files.map(file=>fs.statSync(file)).flatMap(stat=>[stat.ctimeMs,stat.mtimeMs])
-              const delta=Math.max(...timestamps)-performance.timeOrigin
-              if(delta>=0) {
-                assert.throws(get,/Analysis changed during this run/)
-                console.log('recomputed',delta)
-              }else{
-                console.log(get())
-              }
-            }else{
-              const file=files[Number(args[0])]
-              const {mtime,atime}=fs.statSync(file)
-              const text=fs.readFileSync(file,'utf8')
-              fs.writeFileSync(file,text.replace('1','2'))
-              if (args[1]==='restore') fs.utimesSync(file,atime,mtime)
-              assert.throws(get,/Analysis changed during this run/)
-            }
-          } else {
-            const run=(...args)=>execFileSync(process.execPath,[fileURLToPath(import.meta.url),...args],{encoding:'utf8'}).trim()
-            function stable() {
-              const first=run('stable')
-              if (/^[0-9a-f]{64}$/.test(first)) return first
-              assert.match(first,/^recomputed /)
-              console.log('PASS fallback for ambiguous timestamps, latest timestamp minus child start (ms)',first.slice(11))
-              const settled=run('stable')
-              assert.match(settled,/^[0-9a-f]{64}$/)
-              return settled
-            }
-            fs.mkdirSync(path.dirname(manifest),{recursive:true})
-            for(const [index,file] of files.entries()){
-              for (const restore of ['changed','restore']) {
-                fs.writeFileSync(source,"import {n} from './helper.mjs'\nexport const value=n+1\n")
-                fs.writeFileSync(dependency,"export const n=1\n")
-                fs.writeFileSync(manifest,'{"version":"1.0.0"}\n')
-                const start=stable()
-                assert.equal(stable(),start)
-                run(String(index),restore)
-                assert.notEqual(stable(),start)
-                if (index===2 && restore==='restore') {
-                  const stat=fs.statSync(manifest)
-                  fs.utimesSync(manifest,stat.atime,new Date(Date.now()+30000))
-                  assert.match(run('stable'),/^recomputed /)
-                  console.log('PASS forced recomputation for a future timestamp')
-                }
-                console.log('PASS stable across runs, invalidated after edit',path.basename(file),restore)
-              }
-            }
-          }
+          mkdir -p .tmp/compare
+          cat > .tmp/compare/meter.py <<'PROBE'
+          import json, os, resource, subprocess, sys, time
+          from pathlib import Path
+          def tree_pss(pid):
+              result=0
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          peak=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              peak=max(peak,tree_pss(proc.pid))
+              time.sleep(.015)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
+          print(row,flush=True)
+          with open('.tmp/compare/metrics','a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          node .tmp/platform/platform.mjs
+          cat > .tmp/compare/report.py <<'PROBE'
+          import json,os
+          from statistics import mean
+          from pathlib import Path
+          results=[json.loads(line) for line in Path('.tmp/compare/metrics').read_text().splitlines()]
+          lines=['### PR #88335 · RPC catalog validation','','| Mode | Runs | Wall s | CPU s | Tree peak MiB | Max process RSS MiB | Written MiB |','|---|---:|---:|---:|---:|---:|---:|']
+          for label in ['before','cold','after','fallback']:
+              rows=[r for r in results if r['label']==label]
+              assert len(rows)==(1 if label in ('cold','fallback') else 2)
+              t,c,m,rss,w=[mean(r[k] for r in rows) for k in ['wall','cpu','pss','rss','writes']]
+              lines.append(f'| rpc {label} | {len(rows)} | {t:.3f} | {c:.3f} | {m:.1f} | {rss:.1f} | {w:.1f} |')
+          lines+=['','The same two CPUs using Node 24. Cold starts with a private empty Bun transpiler cache. After runs use it again. Fallback forces the wrong Bun version.','The tree peak samples proportional anonymous memory, swap and shared memory for the command and descendants every 15 ms. CPU includes esbuild after parent exit. Writes use Linux resource accounting. Both catalogs matched and all edit checks passed.','']
+          text='\n'.join(lines)
+          print(text)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(text+'\n')
+          PROBE
+          cat > .tmp/compare/rpc.mjs <<'PROBE'
+          import assert from 'node:assert/strict'
+          import {execFileSync,spawnSync} from 'node:child_process'
+          import {hash} from 'node:crypto'
+          import {existsSync,readFileSync,renameSync,rmSync,writeFileSync,appendFileSync} from 'node:fs'
+          import {resolve,join} from 'node:path'
+          import process from 'node:process'
+          const sha='c1d067bf83d144a8b6bd11bf401f0a4b2bc4e0c3'
+          const base='f47d36ee7e1fcee8a1478a818842b91c04deb1f9'
+          const git=(...args)=>execFileSync('git',args)
+          for(const [rev,expect] of [['HEAD',sha],['HEAD^',base]]) assert.equal(git('rev-parse',rev).toString().trim(),expect)
+          assert.equal(process.env.GITHUB_ACTIONS,'true')
+          const tool='config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs'
+          const files=[tool,'config/scripts/tool-invocation/pinned-bun-executable.mjs','config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs']
+          const outputs=['src/shared/rpc-contract/rpc-params-catalog.generated.ts','src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts']
+          const status='src/main/runtime/rpc/methods/host-management/status.ts'
+          const pin='config/.bun-version'
+          const saved=new Map([...files,...outputs,pin,status].map(p=>[p,readFileSync(p)]))
+          const temp=import.meta.dirname
+          const isLinux=process.platform==='linux'
+          const cache=join(temp,'transpiler-cache')
+          const env={...process.env,BUN_RUNTIME_TRANSPILER_CACHE_PATH:cache}
+          assert(!existsSync(cache))
+          const times=[]
+          function run(label,args=['--check'],drift=false,meter=false){
+            const cmd=[process.execPath,resolve(tool),...args]
+            if(meter&&isLinux) cmd.unshift('python3',join(temp,'meter.py'),'rpc',label)
+            const start=performance.now()
+            const child=spawnSync(cmd[0],cmd.slice(1),{timeout:105000,encoding:'utf8',env,windowsHide:true})
+            const duration=(performance.now()-start)/1000
+            if(child.error)throw child.error
+            const out=child.stdout+child.stderr
+            if(child.status!==(drift?1:0))console.error(out.slice(-3000))
+            assert.equal(child.status,drift?1:0,label)
+            if(drift)for(const name of outputs)assert(out.includes(name+' is out of date'),out.slice(-700))
+            if(meter)times.push([label,duration])
+            if(isLinux&&meter)console.log(out.trim().slice(-350))
+            console.log('PASS rpc',label,duration.toFixed(3),'seconds')
+          }
+          function identical(){
+            for(const f of outputs) assert(readFileSync(f).equals(saved.get(f)),f)
+          }
+          function use(rev) {
+            for(const f of files)writeFileSync(f,rev===sha?saved.get(f):git('show',rev+':'+f))
+          }
+          try{
+            for (const label of isLinux?['before','cold','after','after','before']:['before','cold','after']){
+              use(label==='before'?base:sha)
+              run(label,['--check'],false,true)
+              identical()
+              if(label==='cold'){
+                const {resolvePinnedBunExecutable}=await import('../../config/scripts/tool-invocation/pinned-bun-executable.mjs')
+                assert(resolvePinnedBunExecutable(process.cwd()),'pinned executable unavailable')
+                console.log('Bun transpiler cache present',existsSync(cache))
+                if(isLinux)assert(existsSync(cache))
+              }
+            }
+            use(sha)
+            writeFileSync(pin,'0.0.0\n')
+            run('fallback',['--check'],false,true)
+            identical()
+            writeFileSync(pin,saved.get(pin))
+            for(const f of outputs)rmSync(f)
+            run('missing',[])
+            identical()
+            for(const f of outputs)writeFileSync(f,'<<<<<<< conflict\n')
+            run('conflicted',[])
+            identical()
+            const edited=saved.get(status).toString().replace("name: 'status.get'","name: 'status.changedForProof'")
+            assert.notEqual(edited,saved.get(status).toString())
+            writeFileSync(status,edited)
+            run('drift',['--check'],true)
+            identical()
+            writeFileSync(status,saved.get(status))
+            const dist='src/packages/process-host/dist',hidden=join(temp,'hold')
+            if(existsSync(dist))renameSync(dist,hidden)
+            try{run('no-package-build'); identical()}finally{if(existsSync(hidden))renameSync(hidden,dist)}
+            for(const name of outputs)console.log('PASS byte identity',name,saved.get(name).length,hash('sha256',saved.get(name)))
+            if(!isLinux){
+              const text=['### RPC catalog on '+process.platform,'','| Mode | Wall s |','|---|---:|',...times.map(([label,t])=>'| '+label+' | '+t.toFixed(3)+' |'),'','One run per version using Node 24. Both generated files matched. Missing and conflicted outputs repaired and change detected.',''].join('\n')
+              appendFileSync(process.env.GITHUB_STEP_SUMMARY,text)
+            }
+          }finally{for(const [p,buf] of saved)writeFileSync(p,buf)}
+          PROBE
+
+          if [[ "$RUNNER_OS" == Linux ]];then
+            cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+            taskset -c "$cpus" node .tmp/compare/rpc.mjs
+            python3 .tmp/compare/report.py
+          else
+            node .tmp/compare/rpc.mjs
+          fi
+          git diff --exit-code -- config/.bun-version config/scripts/plugin-authoring/rpc-catalog config/scripts/tool-invocation config/scripts/static-analysis/ratchet-runner src/shared/rpc-contract src/main/runtime/rpc
