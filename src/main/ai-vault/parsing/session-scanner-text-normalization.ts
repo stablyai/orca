@@ -1,3 +1,4 @@
+import { withoutRecentChatsForTitle } from '#shared/agent-session/conversation-naming/recent-chats-title'
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
@@ -102,14 +103,17 @@ function normalizeContentText(
 
 function normalizeStringText(value: string, limit: number, dropHiddenBlocks = true): TextBuilder {
   const builder = createTextBuilder(limit)
-  appendNormalizedString(builder, titleSource(value, limit), dropHiddenBlocks)
+  appendNormalizedString(builder, titleSource(value, limit, dropHiddenBlocks), dropHiddenBlocks)
   return builder
 }
 
 // Orca's own hand-off prompt says nothing about the work; the title it names does.
-function titleSource(value: string, limit: number): string {
-  const title = limit === SESSION_TITLE_TEXT_LIMIT && readAgentSessionContinuationSourceTitle(value)
-  return title || value
+function titleSource(value: string, limit: number, automatic = true): string {
+  if (limit !== SESSION_TITLE_TEXT_LIMIT) {
+    return value
+  }
+  const prompt = automatic ? withoutRecentChatsForTitle(value, true) : value
+  return readAgentSessionContinuationSourceTitle(prompt) ?? prompt
 }
 
 function createTextBuilder(limit: number): TextBuilder {
