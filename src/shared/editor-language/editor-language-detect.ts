@@ -272,8 +272,8 @@ export function detectLanguage(filePath: string, content?: string): string {
       ? 'dockerfile'
       : undefined) ??
     (lowerFilename === '.env' || lowerFilename.startsWith('.env.') ? 'dotenv' : 'plaintext')
-  // Why: only extensionless names fall back to the shebang; unmapped extensions like .txt stay plaintext.
-  if (language === 'plaintext' && ext === '' && content !== undefined) {
+  // Why: only extensionless names and dotfiles like .pre-commit use the shebang; unmapped extensions like .txt stay plaintext.
+  if (language === 'plaintext' && (ext === '' || ext === lowerFilename) && content !== undefined) {
     return detectShebangLanguage(content) ?? 'plaintext'
   }
   return language

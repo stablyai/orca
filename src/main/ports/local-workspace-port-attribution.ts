@@ -275,7 +275,7 @@ function toOwner(match: WorkspacePortMatch | undefined): WorkspacePortOwner | un
     worktreeId: worktree.id,
     repoId: worktree.repoId,
     displayName: worktree.displayName,
-    path: worktree.path,
+    path: worktree.checkoutPath ?? worktree.path,
     confidence
   }
 }
