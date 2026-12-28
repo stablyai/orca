@@ -181,7 +181,7 @@ export class UtilityWorkerHost {
     }
     try {
       transfer(port2)
-      this.dispatch(host, { type: 'spawn', id, ...spawn }, port1)
+      this.dispatch(host, { type: 'spawn', id, backendOwned: true, ...spawn }, port1)
     } catch (error) {
       port1.close()
       port2.close()
@@ -386,7 +386,8 @@ export class UtilityWorkerHost {
       return
     }
     const workers = [...host.workers.values()]
-    this.retire(host)
+    const error = new Error(`${this.serviceName} exited (${code})`)
+    this.retire(host, error)
     if (!quitting) {
       recordDurableCrashBreadcrumb('utility_worker_host_exited', {
         ...utilityWorkerHostExitData(this.serviceName, code, workers, host.heap),
@@ -396,20 +397,19 @@ export class UtilityWorkerHost {
     }
     // Counted before consumers hear, so none of them can start a host past the cap.
     this.countLoss(host)
-    const error = new Error(`${this.serviceName} exited (${code})`)
     for (const worker of workers) {
       worker.failAfterDrain(error, code)
     }
   }
 
-  private retire(host: Host): void {
+  private retire(host: Host, error?: Error): void {
     flushHostAcks(host)
     host.retired = true
     clearTimeout(host.readyTimer)
     cancelHostIdleExit(host)
     host.workers.clear()
     for (const fail of host.remote.values()) {
-      fail(new Error(`${this.serviceName} stopped`))
+      fail(error ?? new Error(`${this.serviceName} stopped`))
     }
     host.remote.clear()
     for (const { port } of host.queued.splice(0)) {

@@ -1,4 +1,5 @@
-import { basename } from 'node:path'
+import { rm } from 'node:fs/promises'
+import { basename, dirname, resolve } from 'node:path'
 import type { Worker } from 'node:worker_threads'
 import { stringifyStructuredJson } from '#shared/runtime/structured-json-codec'
 import { createBackendChildIpcParent } from '../backend/backend-ipc-port'
@@ -134,6 +135,27 @@ function send(port: WorkerPort, event: UtilityWorkerPortEvent): void {
   port.postMessage(event)
 }
 
+function interruptedTranscriptPath(
+  request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>
+): string | undefined {
+  const data = request.workerData
+  if (
+    request.backendOwned &&
+    request.name === 'orca-claude-rewind-transcript' &&
+    data &&
+    typeof data === 'object' &&
+    'temporaryPath' in data &&
+    typeof data.temporaryPath === 'string' &&
+    'destinationDirectory' in data &&
+    typeof data.destinationDirectory === 'string' &&
+    resolve(dirname(data.temporaryPath)) === resolve(data.destinationDirectory) &&
+    /^conversation\.jsonl\.\d+\.\d+\.[a-f0-9]*\.tmp$/.test(basename(data.temporaryPath))
+  ) {
+    return data.temporaryPath
+  }
+  return undefined
+}
+
 function host(
   request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>,
   port: WorkerPort
@@ -216,13 +238,19 @@ function host(
       void worker.terminate()
     }
   })
+  const temporaryPath = interruptedTranscriptPath(request)
   // The consumer is gone (main retired it or itself died); nothing can read this worker's replies.
   port.on('close', () => {
     // After its exit the port is already gone; releasing then would mark a finished worker forever.
-    if (ports.delete(id)) {
+    const interrupted = ports.delete(id)
+    if (interrupted) {
       budget.release(id)
     }
-    void worker.terminate()
+    const stopped = worker.terminate()
+    if (interrupted && temporaryPath) {
+      // A dead backend cannot run the transcript caller's finally block.
+      void stopped.then(() => rm(temporaryPath, { force: true })).catch(() => {})
+    }
   })
   port.start()
 }

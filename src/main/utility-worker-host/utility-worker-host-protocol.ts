@@ -28,7 +28,7 @@ export type UtilityWorkerSpawn = {
 
 /** Main to host over the process channel; each spawn carries its worker's port and id. */
 export type UtilityWorkerHostRequest =
-  | ({ type: 'spawn'; id: number } & UtilityWorkerSpawn)
+  | ({ type: 'spawn'; id: number; backendOwned?: true } & UtilityWorkerSpawn)
   /** Bytes main may hold delivered but unconsumed; sent once, before any spawn. */
   | { type: 'budget'; bytes: number }
   /** Main consumed the reply relayed with this seq; on this channel, since a worker's port closes at exit. */
