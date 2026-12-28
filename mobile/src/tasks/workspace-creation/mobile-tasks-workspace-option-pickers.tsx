@@ -17,13 +17,13 @@ export function renderMobileTasksWorkspaceBaseBranchPicker(model: WorkspaceCreat
     selectWorkspaceBaseBranch,
     styles,
     t,
-    shown,
+    taskUiReady,
     updateForm
   } = model
   const labels = branchRefLabels(form.baseBranchResults.map((branch) => branch.refName))
   return (
     <BottomDrawer
-      visible={shown && form.target != null && form.showBaseBranchPicker}
+      visible={taskUiReady && form.target != null && form.showBaseBranchPicker}
       onClose={() => updateForm({ showBaseBranchPicker: false })}
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
     >
@@ -105,12 +105,12 @@ export function renderMobileTasksWorkspaceSparsePicker(model: WorkspaceCreationS
     startNewWorkspaceSparsePreset,
     styles,
     t,
-    shown,
+    taskUiReady,
     updateForm
   } = model
   return (
     <BottomDrawer
-      visible={shown && form.target != null && form.showSparsePicker}
+      visible={taskUiReady && form.target != null && form.showSparsePicker}
       onClose={() => updateForm({ showSparsePicker: false })}
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
     >

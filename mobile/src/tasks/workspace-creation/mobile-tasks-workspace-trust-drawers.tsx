@@ -27,7 +27,7 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: WorkspaceCreationS
     groupFieldStyles,
     saveWorkspaceSparsePreset,
     t,
-    shown,
+    taskUiReady,
     updateForm,
     workspaceSparseDraftError,
     workspaceSparseDraftParsed
@@ -36,7 +36,7 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: WorkspaceCreationS
   const count = workspaceSparseDraftParsed?.directories.length ?? 0
   return (
     <BottomDrawer
-      visible={shown && form.target != null && sparseDraft != null}
+      visible={taskUiReady && form.target != null && sparseDraft != null}
       onClose={() => {
         if (!form.sparseSaving) {
           updateForm({ sparseDraft: null })
@@ -106,11 +106,19 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: WorkspaceCreationS
 }
 
 export function renderMobileTasksSetupTrustDrawer(model: WorkspaceCreationSheetsModel) {
-  const { colors, createWorkspace, creatingKey, setSetupPrompt, setupPrompt, styles, t, shown } =
-    model
+  const {
+    colors,
+    createWorkspace,
+    creatingKey,
+    setSetupPrompt,
+    setupPrompt,
+    styles,
+    t,
+    taskUiReady
+  } = model
   return (
     <BottomDrawer
-      visible={shown && setupPrompt != null}
+      visible={taskUiReady && setupPrompt != null}
       onClose={() => setSetupPrompt(null)}
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
     >
@@ -180,7 +188,7 @@ export function renderMobileTasksOrcaYamlTrustDrawer(model: WorkspaceCreationShe
     persistSetupHookTrust,
     setError,
     setOrcaYamlTrustPrompt,
-    shown
+    taskUiReady
   } = model
   const createWithSetup = (prompt: OrcaYamlTrustPrompt, setup?: CreateSetupApproval) =>
     createWorkspace(
@@ -250,7 +258,7 @@ export function renderMobileTasksOrcaYamlTrustDrawer(model: WorkspaceCreationShe
   }
   return (
     <OrcaHookTrustDrawer
-      visible={shown && orcaYamlTrustPrompt != null}
+      visible={taskUiReady && orcaYamlTrustPrompt != null}
       prompt={orcaYamlTrustPrompt}
       busy={
         orcaYamlTrustPrompt != null &&

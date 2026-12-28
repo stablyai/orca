@@ -6,7 +6,6 @@ import {
   type CreatedWorkspaceWarning
 } from '../../host-new-worktree-session-route'
 import { workspaceRouteHref } from '../../navigation/workspace-execution-host'
-import { isSameTaskItem } from '../item-detail/github-task-identity'
 import { taskRepoClient, taskRepoServer } from '../repositories/task-repo-host-routing'
 import { settingsRead } from '../../settings/mobile-settings-read-operations'
 import type { WorkspaceCreationModel } from './use-workspace-creation'
@@ -58,8 +57,10 @@ export function useMobileTasksWorkspaceCreateActions(
     setCreatingKey,
     setError,
     setOrcaYamlTrustPrompt,
+    setProjectRowItem,
     setRuntimeTaskSettings,
     setSetupPrompt,
+    setWorkspaceRepoPickerItem,
     taskStateHydrated,
     tasksSupported,
     trustedOrcaHooks,
@@ -259,10 +260,12 @@ export function useMobileTasksWorkspaceCreateActions(
           )
         }
         triggerSuccess()
-        // Cancel lets another item open while this runs, so close only what belongs to this one.
-        setActionItem((opened) => (isSameTaskItem(opened, item) ? null : opened))
-        updateForm(({ target }) => (isSameTaskItem(target?.item, item) ? { target: null } : {}))
-        setSetupPrompt((prompt) => (isSameTaskItem(prompt?.request.item, item) ? null : prompt))
+        // Drawers are drawn above every screen, so none may stay open over the new session.
+        setActionItem(null)
+        setProjectRowItem(null)
+        setWorkspaceRepoPickerItem(null)
+        updateForm({ target: null })
+        setSetupPrompt(null)
         const open = (notice?: CreatedWorkspaceWarning) => {
           // Use the shared route builder so special characters in host ids are encoded for bridge validation.
           router.push(
@@ -301,7 +304,7 @@ export function useMobileTasksWorkspaceCreateActions(
             : translate('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace')
         )
       } finally {
-        setCreatingKey((key) => (key === item.key ? null : key))
+        setCreatingKey(null)
       }
     },
     [

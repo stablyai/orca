@@ -1,12 +1,4 @@
-import {
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentType
-} from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import {
   ActivityIndicator,
   Animated,
@@ -30,7 +22,6 @@ import type { PanZoomSize } from '../../../../../src/shared/document-preview/pan
 import { MobilePanZoomImage } from './MobilePanZoomImage'
 import { REDUCED_MOTION_FADE_MS, SHEET_CURVE } from '../../../components/motion/sheet-motion-values'
 import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
-import { RouteBackActiveContext } from '../../../navigation/route-shown'
 import { useBackClaim } from '../../../navigation/use-back-claim'
 
 const VIEWER_EASING = Easing.bezier(...SHEET_CURVE)
@@ -279,13 +270,6 @@ function useViewerPresence(onClose: () => void) {
   const reducedMotion = useReduceMotion()
   const shown = useRef(new Animated.Value(0)).current
   const closing = useRef(false)
-  const isTopRoute = useContext(RouteBackActiveContext)
-  // Drawn above every screen, so one opening on top closes it for good, even in the middle of closing.
-  useLayoutEffect(() => {
-    if (!isTopRoute) {
-      onClose()
-    }
-  }, [isTopRoute, onClose])
   useEffect(() => {
     if (closing.current) {
       return

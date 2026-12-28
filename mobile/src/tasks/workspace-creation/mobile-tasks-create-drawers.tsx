@@ -352,14 +352,14 @@ export function renderMobileTasksWorkspaceCreateTargetPicker(model: WorkspaceCre
     openWorkspaceCreate,
     repoPickerHandoff,
     t,
-    shown,
+    taskUiReady,
     workspaceRepoOptions,
     workspaceRepoPickerItem,
     workspaceRepos
   } = model
   return (
     <PickerModal
-      visible={shown && workspaceRepoPickerItem != null}
+      visible={taskUiReady && workspaceRepoPickerItem != null}
       title={t('tasks.tasksCreateDrawers.createWorkspaceIn', 'Create Workspace In')}
       options={workspaceRepoOptions}
       selected={workspaceRepos[0]?.id ?? ''}

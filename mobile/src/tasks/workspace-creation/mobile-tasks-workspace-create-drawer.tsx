@@ -34,7 +34,7 @@ export function renderMobileTasksWorkspaceCreateDrawer(
     handleWorkspaceNameDraftChange,
     resolvedWorkspaceAgent,
     t,
-    shown,
+    taskUiReady,
     updateForm,
     workspaceAgentDetectionPending,
     workspaceCreateCanPickRepo,
@@ -59,7 +59,7 @@ export function renderMobileTasksWorkspaceCreateDrawer(
   const creating = target != null && creatingKey === target.item.key
   return (
     <BottomDrawer
-      visible={shown && target != null}
+      visible={taskUiReady && target != null}
       onClose={closeDrawer}
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX}
     >
@@ -123,7 +123,7 @@ export function renderMobileTasksWorkspaceCreateDrawer(
           <MobileWorkspaceNameInput
             value={form.name}
             onChangeText={handleWorkspaceNameDraftChange}
-            shouldAutoFocus={shown && target !== null}
+            shouldAutoFocus={taskUiReady && target !== null}
           />
 
           {workspaceCreateTargetRepo?.kind !== 'folder' ? (
@@ -211,14 +211,14 @@ export function renderMobileTasksWorkspaceCreateRepoPicker(model: WorkspaceCreat
     changeWorkspaceRepo,
     form,
     t,
-    shown,
+    taskUiReady,
     updateForm,
     workspaceCreateTargetRepo,
     workspaceRepoOptions
   } = model
   return (
     <PickerModal
-      visible={shown && form.target != null && form.showRepoPicker}
+      visible={taskUiReady && form.target != null && form.showRepoPicker}
       title={t('tasks.workspaceCreateDrawer.repository', 'Repository')}
       options={workspaceRepoOptions}
       selected={workspaceCreateTargetRepo?.id ?? ''}
@@ -230,10 +230,10 @@ export function renderMobileTasksWorkspaceCreateRepoPicker(model: WorkspaceCreat
 }
 
 export function renderMobileTasksWorkspaceAgentPicker(model: WorkspaceCreationSheetsModel) {
-  const { form, resolvedWorkspaceAgent, t, shown, updateForm, workspaceAgentOptions } = model
+  const { form, resolvedWorkspaceAgent, t, taskUiReady, updateForm, workspaceAgentOptions } = model
   return (
     <PickerModal
-      visible={shown && form.target != null && form.showAgentPicker}
+      visible={taskUiReady && form.target != null && form.showAgentPicker}
       title={t('tasks.workspaceCreateDrawer.agent', 'Agent')}
       options={workspaceAgentOptions}
       selected={resolvedWorkspaceAgent}

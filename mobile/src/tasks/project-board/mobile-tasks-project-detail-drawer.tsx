@@ -27,8 +27,7 @@ import { renderMobileTasksProjectLoadedDetail } from './mobile-tasks-project-det
 
 export function renderMobileTasksProjectDetailDrawer(
   model: ConnectionPresentationModel,
-  creatingKey: WorkspaceCreation['creatingKey'],
-  shown: boolean
+  creatingKey: WorkspaceCreation['creatingKey']
 ) {
   const {
     colors,
@@ -48,11 +47,15 @@ export function renderMobileTasksProjectDetailDrawer(
     projectRowItem,
     setMergeMethodProjectRow,
     setPendingHostedStateChange,
-    projectRowHandoff
+    projectRowHandoff,
+    taskUiReady
   } = model
   const projectNumber = projectRowItem?.content.number
   return (
-    <BottomDrawer visible={shown && projectRowItem != null} {...projectRowHandoff.drawerProps}>
+    <BottomDrawer
+      visible={taskUiReady && projectRowItem != null}
+      {...projectRowHandoff.drawerProps}
+    >
       {projectRowItem ? (
         <View>
           <View style={styles.sheetHeader}>
