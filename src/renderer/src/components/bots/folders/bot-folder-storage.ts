@@ -55,37 +55,24 @@ function read(): Snapshot {
   }
 }
 
-let pendingToggles = new Map<string, number>()
+type FoldTarget = { folded: boolean }
+let pendingToggles = new Map<string, FoldTarget>()
 const readPendingToggles = () => pendingToggles
-
-function countToggle(id: string, delta: 1 | -1): void {
-  const count = (pendingToggles.get(id) ?? 0) + delta
-  pendingToggles = new Map(pendingToggles)
-  if (count) {
-    pendingToggles.set(id, count)
-  } else {
-    pendingToggles.delete(id)
-  }
-}
 
 type InheritedFolds = (folders: readonly BotFolder[]) => ReadonlyMap<string, boolean>
 let inheritedFolds: InheritedFolds | undefined
 
 function withPendingFolds(
   layout: FolderLayout,
-  toggles: ReadonlyMap<string, number>,
-  inherited?: ReadonlyMap<string, boolean>
+  toggles: ReadonlyMap<string, FoldTarget>
 ): FolderLayout {
-  if (!toggles.size && !inherited?.size) {
+  if (!toggles.size) {
     return layout
   }
   return {
     ...layout,
     folders: layout.folders.map((folder) => {
-      const clicks = toggles.get(folder.id)
-      const folded = clicks
-        ? folder.folded !== (clicks % 2 === 1)
-        : (inherited?.get(folder.id) ?? folder.folded)
+      const folded = toggles.get(folder.id)?.folded ?? folder.folded
       return folded === folder.folded ? folder : { ...folder, folded }
     })
   }
@@ -107,9 +94,14 @@ async function mirrorFolders(snapshot = read()): Promise<void> {
     return
   }
   const { layout } = snapshot
-  const botSidebarFolders = botFolderMirrorOf(
-    withPendingFolds(layout, pendingToggles, inheritedFolds?.(layout.folders))
-  )
+  const botSidebarFolders = botFolderMirrorOf(layout)
+  const inherited = inheritedFolds?.(layout.folders)
+  for (const folder of botSidebarFolders.folders) {
+    const target = pendingToggles.get(folder.id)?.folded ?? inherited?.get(folder.id)
+    if (target !== undefined && target !== folder.folded) {
+      folder.handoffFolded = target
+    }
+  }
   const signature = JSON.stringify(botSidebarFolders)
   if (signature === requested) {
     return
@@ -254,34 +246,40 @@ function advanceBotFolderFoldRevision(id: string): void {
 }
 
 /** Main's fold is part of the shared layout; every other window folds for itself. */
-export function toggleBotFolder({ id }: BotFolder): void {
+export function toggleBotFolder({ id, folded }: BotFolder): void {
   if (isSecondaryAppWindow()) {
     appStoreActions.toggleCollapsedGroup(botFolderFoldKey(id))
     return
+  }
+  // An earlier arrival may change the saved fold before this click gets the lock.
+  const target = { folded: !(pendingToggles.get(id)?.folded ?? folded) }
+  const clearTarget = (): boolean => {
+    if (pendingToggles.get(id) !== target) {
+      return false
+    }
+    pendingToggles = new Map(pendingToggles)
+    return pendingToggles.delete(id)
   }
   const edit = (layout: FolderLayout): FolderLayout =>
     layout.folders.some((folder) => folder.id === id)
       ? {
           ...layout,
           folders: layout.folders.map((folder) =>
-            folder.id === id ? { ...folder, folded: !folder.folded } : folder
+            folder.id === id ? { ...folder, folded: target.folded } : folder
           )
         }
       : layout
   // Saving waits for a lock; a move started right after this click must already find the fold.
-  countToggle(id, 1)
+  pendingToggles = new Map(pendingToggles).set(id, target)
   void mirrorFolders()
   notifyBotFolders()
-  let written = false
   void saveFolders(edit, {
     onWrite: () => {
-      written = true
-      countToggle(id, -1)
+      clearTarget()
       advanceBotFolderFoldRevision(id)
     }
-  }).then(() => {
-    if (!written) {
-      countToggle(id, -1)
+  }).then((saved) => {
+    if (!saved && clearTarget()) {
       notifyBotFolders()
     }
     void mirrorFolders()

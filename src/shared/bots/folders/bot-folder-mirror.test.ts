@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { arrangeByFolders, botFolderMirrorOf, normalizeBotFolderMirror } from './bot-folder-mirror'
+import {
+  arrangeByFolders,
+  botFolderHandoffKeys,
+  botFolderMirrorOf,
+  normalizeBotFolderMirror
+} from './bot-folder-mirror'
 
 it('places every row once in phone order despite stale or conflicting folder claims', () => {
   const mirror = normalizeBotFolderMirror({
@@ -87,14 +92,18 @@ it('drops a picture or a bad field from a copy it reads, and keeps the folder', 
   expect(read.folders.every((entry) => entry.keys.length === 1)).toBe(true)
 })
 
-it('keeps the mirrored ancestry after pruning invalid links and preserves a grouped row', () => {
+it('keeps ancestry and saved folds on the phone while a desktop handoff is pending', () => {
   const sent = botFolderMirrorOf({
     folders: [
       { id: 'root', name: 'Root', folded: true, keys: ['folder:work', 'folder:missing'] },
       { id: 'work', name: 'Work', folded: false, keys: ['folder:root', 'local/group'] }
     ]
   })
+  sent.folders[0]!.handoffFolded = false
+  sent.folders[1]!.handoffFolded = true
+  expect(botFolderHandoffKeys(sent)).toEqual(['bot-folder:work'])
   const restored = normalizeBotFolderMirror(JSON.parse(JSON.stringify(sent)))
+  expect(botFolderHandoffKeys(restored)).toEqual(['bot-folder:root'])
   expect(restored.folders.map(({ keys, childFolderIds }) => [keys, childFolderIds])).toEqual([
     [[], ['work']],
     [['local/group'], undefined]

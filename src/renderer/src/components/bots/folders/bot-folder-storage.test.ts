@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
 import {
+  botFolderHandoffKeys,
   normalizeBotFolderMirror,
   type BotFolderMirror
 } from '#shared/bots/folders/bot-folder-mirror'
@@ -119,7 +120,7 @@ it('applies both clicks on the same rendered folder while its first save waits',
   vi.stubGlobal('api', {
     ui: {
       set: async ({ botSidebarFolders }: { botSidebarFolders: BotFolderMirror }) => {
-        mirrored = botSidebarFolders.folders[0]?.folded
+        mirrored = botFolderHandoffKeys(botSidebarFolders).includes('bot-folder:double')
       }
     }
   })
@@ -154,11 +155,15 @@ it('applies both clicks on the same rendered folder while its first save waits',
 })
 
 it('tells main the saved fold again when a new one could not be saved', async () => {
-  const folds: unknown[] = []
+  const folds: { handoff: string[]; phone: boolean[] }[] = []
   vi.stubGlobal('api', {
     ui: {
-      set: async ({ botSidebarFolders }: { botSidebarFolders: BotFolderMirror }) =>
-        void folds.push(botSidebarFolders.folders.map(({ folded }) => folded))
+      set: async ({ botSidebarFolders }: { botSidebarFolders: BotFolderMirror }) => {
+        folds.push({
+          handoff: botFolderHandoffKeys(botSidebarFolders),
+          phone: normalizeBotFolderMirror(botSidebarFolders).folders.map(({ folded }) => folded)
+        })
+      }
     }
   })
   vi.stubGlobal('navigator', { locks: { request: async (_: string, run: () => boolean) => run() } })
@@ -170,7 +175,12 @@ it('tells main the saved fold again when a new one could not be saved', async ()
   }))
   vi.stubGlobal('navigator', { locks: { request: () => Promise.reject(new Error('full')) } })
   toggleBotFolder(readBotFolders()[0]!)
-  await vi.waitFor(() => expect(folds).toEqual([[true], [false]]))
+  await vi.waitFor(() =>
+    expect(folds).toEqual([
+      { handoff: ['bot-folder:f'], phone: [false] },
+      { handoff: [], phone: [false] }
+    ])
+  )
 })
 
 it('preserves child slots while keeping direct order and membership from a flat writer', () => {

@@ -14,6 +14,11 @@ import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
+import {
+  botFolderHandoffKeys,
+  normalizeBotFolderMirror,
+  type BotFolderMirror
+} from '#shared/bots/folders/bot-folder-mirror'
 import type { Bot } from '#shared/bot-types'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
@@ -415,25 +420,34 @@ it.each(['found', 'cancelled'] as const)(
   }
 )
 
-it('passes a deferred fold through main when the workspace moves on before reveal cancellation', () => {
-  const { arrival } = returnCrew()
-  const writes = queueFolderWrites()
-  let outgoing: string[] = []
+function observeFolderMirror() {
+  let mirror: BotFolderMirror | undefined
   window.api.ui.set = async ({ botSidebarFolders }) => {
     if (botSidebarFolders) {
-      outgoing = botSidebarFolders.folders.flatMap(({ id, folded }) =>
-        folded ? [`bot-folder:${id}`] : []
-      )
+      mirror = botSidebarFolders
     }
   }
+  return {
+    handoff: () => botFolderHandoffKeys(mirror),
+    phone: () =>
+      mirror &&
+      normalizeBotFolderMirror(mirror).folders.flatMap(({ id, folded }) => (folded ? [id] : []))
+  }
+}
+
+it('passes a deferred fold to the next window without seeding it on the phone', () => {
+  const { arrival } = returnCrew()
+  const writes = queueFolderWrites()
+  const mirror = observeFolderMirror()
   const finish = startBotFolderReveal('local/crew', () => true)
   applyOwnershipSnapshot(arrival)
   writes.shift()!()
   expect(foldedBotFolders()).toEqual([])
+  expect(mirror.phone()).toEqual([])
   const onward = {
     claims: [{ windowKey: 'win-3', claims: [claimOf(HOME)] }],
     ownerByWorkspace: { [HOME]: 'win-3' },
-    ...from('main', outgoing)
+    ...from('main', mirror.handoff())
   }
   applyOwnershipSnapshot(onward)
   finish(false)
@@ -486,6 +500,42 @@ it.each(['lock', 'write', 'success'] as const)(
     )
   }
 )
+
+it.each([1, 2])('keeps each click target behind an arrival (%i queued)', (clicks) => {
+  const { arrival } = returnCrew()
+  const writes = queueFolderWrites()
+  const team = readBotFolders().find(({ id }) => id === 'team')!
+  applyOwnershipSnapshot(arrival)
+  for (let i = 0; i < clicks; i++) {
+    toggleBotFolder(team)
+  }
+  writes.shift()!()
+  writes.shift()!()
+  expect(foldedBotFolders()).toEqual(['team', 'backend', 'api'])
+  if (clicks === 2) {
+    writes.shift()!()
+    expect(foldedBotFolders()).toEqual(['backend', 'api'])
+  }
+})
+
+it('keeps the second click when both the arrival and first click fail before a retry', async () => {
+  const { arrival } = returnCrew()
+  const writes = queueFolderWrites()
+  const mirror = observeFolderMirror()
+  const team = readBotFolders().find(({ id }) => id === 'team')!
+  applyOwnershipSnapshot(arrival)
+  toggleBotFolder(team)
+  toggleBotFolder(team)
+  writes.shift()!('write')
+  writes.shift()!('lock')
+  applyOwnershipSnapshot(arrival)
+  await vi.waitFor(() => expect(writes).toHaveLength(2))
+  expect(mirror.handoff()).toEqual(['bot-folder:backend', 'bot-folder:api'])
+  expect(mirror.phone()).toEqual([])
+  writes.shift()!()
+  writes.shift()!()
+  expect(foldedBotFolders()).toEqual(['backend', 'api'])
+})
 
 it('preserves an eligible arrival while a manual fold write is still queued', async () => {
   const { arrival } = returnCrew()
@@ -540,6 +590,7 @@ it.each(['lock', 'write'])(
   'can retry the same folder arrival after a %s failure',
   async (failure) => {
     const { arrival } = returnCrew()
+    const mirror = observeFolderMirror()
     const raw = localStorage.getItem(BOT_FOLDER_KEY)
     const storage = localStorage
     let fail = true
@@ -565,16 +616,13 @@ it.each(['lock', 'write'])(
 
     applyOwnershipSnapshot(arrival)
     expect(localStorage.getItem(BOT_FOLDER_KEY)).toBe(raw)
+    expect(mirror.phone()).toEqual([])
+    expect(mirror.handoff()).toEqual(['bot-folder:team', 'bot-folder:backend', 'bot-folder:api'])
     fail = false
     applyOwnershipSnapshot(arrival)
 
-    await vi.waitFor(() =>
-      expect(
-        readBotFolders()
-          .filter(({ folded }) => folded)
-          .map(({ id }) => id)
-      ).toEqual(['team', 'backend', 'api'])
-    )
+    await vi.waitFor(() => expect(foldedBotFolders()).toEqual(['team', 'backend', 'api']))
+    expect(mirror.phone()).toEqual(['team', 'backend', 'api'])
   }
 )
 

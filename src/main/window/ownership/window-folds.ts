@@ -1,4 +1,4 @@
-import { botFolderFoldKey } from '#shared/bots/folders/bot-folder-mirror'
+import { botFolderHandoffKeys } from '#shared/bots/folders/bot-folder-mirror'
 import { isWholeListGroupKey } from '#shared/sidebar-list/sections/group-keys'
 import { pickBotChatFoldsForClaims } from '#shared/ui-chrome/bot-fold-carryover'
 import {
@@ -16,11 +16,10 @@ export function readWindowFolds(
 ): WindowFolds {
   const main = windowKey === MAIN_WINDOW_KEY ? nativeSettings?.getUI() : undefined
   const ui = main ?? appWindowList.ui.get(windowKey)
-  const folders = main?.botSidebarFolders?.folders ?? []
   return {
     collapsedGroups: [
       ...(ui?.collapsedGroups ?? []),
-      ...folders.flatMap(({ id, folded }) => (folded ? [botFolderFoldKey(id)] : []))
+      ...botFolderHandoffKeys(main?.botSidebarFolders)
     ],
     botChatFolds: ui?.botChatFolds ?? {}
   }

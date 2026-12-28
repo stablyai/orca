@@ -21,12 +21,21 @@ type Folder = {
   icon?: FolderIcon
   color?: string
 }
-export type BotFolderMirror = { folders: Folder[] }
+export type BotFolderMirror = {
+  /** Only desktop handoff sees pending folds. Normalization drops them before bots.list. */
+  folders: (Folder & { handoffFolded?: boolean })[]
+}
 
 export const BOT_FOLDER_FOLD_PREFIX = 'bot-folder:'
 
 /** A folder's fold in windows other than main, kept with that window's other folds. */
 export const botFolderFoldKey = (id: string): string => `${BOT_FOLDER_FOLD_PREFIX}${id}`
+
+export function botFolderHandoffKeys(mirror: BotFolderMirror | undefined): string[] {
+  return (mirror?.folders ?? []).flatMap(({ id, folded, handoffFolded }) =>
+    (handoffFolded ?? folded) ? [botFolderFoldKey(id)] : []
+  )
+}
 
 function validId(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 256
