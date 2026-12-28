@@ -154,6 +154,7 @@ function createObserver({ scratch, proof, sources }) {
     read(LSREGISTER, ['-f', installed])
     const reportPath = join(scratch, `privacy-${name}.json`)
     const report = await openAsItsOwnApp(installed, [proof, installed, phase], reportPath, {
+      NEW: process.env.NEW,
       ORCA_PRIVACY_PROBE: probe,
       ORCA_PROOF_ASSETS: process.env.ORCA_PROOF_ASSETS,
       RUNNER_TEMP: scratch,

@@ -98197,7 +98197,7 @@ init_app_environment();
 init_desktop_bun_aot_runtime();
 var [appPath = "", phase = "lifecycle", reportPath = ""] = process.argv.slice(2);
 var resourcesPath = (0, import_node_path70.join)(appPath, "Contents", "Resources");
-var INSTALLED_VERSION = "1.4.324";
+var INSTALLED_VERSION = "1.4.325-rc.0";
 var JIT_VERSION = process.env.NEW ?? "";
 var assets = process.env.ORCA_PROOF_ASSETS ?? "";
 var report = {};
@@ -98355,7 +98355,7 @@ async function proveIdentity(session2, runtime) {
 }
 
 // config/scripts/runtime-verification/macos-launchd-daemon/launchd-performance-proof.ts
-var PAIRS = 6;
+var PAIRS = Number(process.env.PAIRS || 6);
 var REPEATS = 3;
 var INTERRUPTS = 12;
 var QUIET_MS = 5 * 6e4;
@@ -98475,7 +98475,9 @@ function treeMb(pid) {
   return tree.reduce((sum, each) => sum + memoryMb(each).footprint, 0);
 }
 function record3(session2, sample, when) {
-  const hosts = run("/bin/ps", ["axo", "pid=,ppid=,comm="]).split("\n").map((l) => l.trim().split(/\s+/)).filter((l) => Number(l[1]) === session2.pid && l.slice(2).join(" ").endsWith("orca-terminal-host"));
+  const hosts = run("/bin/ps", ["axo", "pid=,ppid=,comm="]).split("\n").map((l) => l.trim().split(/\s+/)).filter(
+    (l) => Number(l[1]) === session2.pid && l.slice(2).join(" ").endsWith("orca-terminal-host")
+  );
   sample[`${when}DaemonMb`] = [memoryMb(session2.pid).footprint];
   sample[`${when}RustHostMb`] = hosts.map(([pid]) => memoryMb(Number(pid)).footprint);
   sample[`${when}TreeMb`] = [treeMb(session2.pid)];
@@ -99197,10 +99199,12 @@ init_desktop_bun_aot_runtime();
 async function startApp(version3) {
   quitApp();
   profile.version = version3;
-  (0, import_node_fs40.writeFileSync)(
-    (0, import_node_path75.join)(profile.userData, "bun-aot-staged-helpers-policy-stable.json"),
-    JSON.stringify({ revision: 1e3, helpers: { "macos-daemon-v4": { rolloutPercent: 0 } } })
-  );
+  for (const channel of ["stable", "next"]) {
+    (0, import_node_fs40.writeFileSync)(
+      (0, import_node_path75.join)(profile.userData, `bun-aot-staged-helpers-policy-${channel}.json`),
+      JSON.stringify({ revision: 1e3, helpers: { "macos-daemon-v4": { rolloutPercent: 0 } } })
+    );
+  }
   setInstalledBunAotRuntimePath((0, import_node_path75.join)(resourcesPath, "runtime", "bun-aot", "orca-runtime"));
   await prepareStagedBunAotHelpers({
     userDataPath: profile.userData,
@@ -99742,7 +99746,11 @@ async function lifecycle() {
     "the Node daemon hands its live terminal to the Bun daemon"
   );
   await upgraded.session.openShell("fresh");
-  for (const [cols, rows] of [[132, 43], [61, 17], [80, 24]]) {
+  for (const [cols, rows] of [
+    [132, 43],
+    [61, 17],
+    [80, 24]
+  ]) {
     await upgraded.session.client.request("resize", { sessionId: "fresh", cols, rows });
     check2(
       await upgraded.session.shell("fresh", "stty size") === `${rows} ${cols}`,

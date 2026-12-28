@@ -41,10 +41,13 @@ import { check, isAlive, registeredHelpers } from './macos-process-inspection'
 export async function startApp(version: string): Promise<void> {
   quitApp()
   profile.version = version
-  writeFileSync(
-    join(profile.userData, 'bun-aot-staged-helpers-policy-stable.json'),
-    JSON.stringify({ revision: 1_000, helpers: { 'macos-daemon-v4': { rolloutPercent: 0 } } })
-  )
+  // An adhoc version reads the policy of the `next` channel.
+  for (const channel of ['stable', 'next']) {
+    writeFileSync(
+      join(profile.userData, `bun-aot-staged-helpers-policy-${channel}.json`),
+      JSON.stringify({ revision: 1_000, helpers: { 'macos-daemon-v4': { rolloutPercent: 0 } } })
+    )
+  }
   setInstalledBunAotRuntimePath(join(resourcesPath, 'runtime', 'bun-aot', 'orca-runtime'))
   await prepareStagedBunAotHelpers({
     userDataPath: profile.userData,

@@ -6,7 +6,7 @@ import type { Session } from './launchd-daemon-session'
 import { check, memoryMb, run, runtimeOf, type Runtime } from './macos-process-inspection'
 import { freshProfile, launch, prepareCopy, selectRuntime, stop } from './launchd-proof-app'
 
-const PAIRS = 6
+const PAIRS = Number(process.env.PAIRS || 6)
 const REPEATS = 3
 const INTERRUPTS = 12
 const QUIET_MS = 5 * 60_000
