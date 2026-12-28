@@ -5,9 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   isValidatedPluginListing,
   parsePluginCatalogAsync,
+  parsePluginCatalogListingAsync,
   PLUGIN_CATALOG_FILENAME,
   PLUGIN_CATALOG_VERSION,
-  pluginCatalogSchema
+  pluginCatalogSchema,
+  withValidatedMarketplaceImages
 } from '#shared/plugins/catalog/plugin-catalog'
 import {
   parsePluginMarketplaceAsync,
@@ -356,6 +358,87 @@ describe('async plugin catalog and marketplace parsers', () => {
         parsePluginMarketplaceListingAsync(rawListing, { sliceBudgetMs: 0 })
       )
     ).toBe(4)
+
+    // Async image application also yields across slices while freezing updated releases.
+    const parsedListing = await parsePluginCatalogListingAsync(rawV2)
+    expect(parsedListing.success).toBe(true)
+    if (parsedListing.success) {
+      const iconHash = sha256Hex(makePngBytes(128, 128))
+      const updates = parsedListing.data.plugins.map((_, index) => [
+        {
+          icon: {
+            path: `assets/plugin-${index}/icon.png`,
+            sha256: iconHash,
+            width: 128,
+            height: 128,
+            alt: `Plugin ${index}`
+          },
+          screenshots: []
+        }
+      ])
+      let updatedListing: Awaited<ReturnType<typeof withValidatedMarketplaceImages>> | undefined
+      expect(
+        await measureYields(async () => {
+          updatedListing = await withValidatedMarketplaceImages(parsedListing.data, updates, {
+            sliceBudgetMs: 0
+          })
+          return { success: true }
+        })
+      ).toBe(4)
+      expect(isValidatedPluginListing(updatedListing)).toBe(true)
+      expect(updatedListing!.plugins[0]!.releases![0]!.images).toEqual({
+        icon: updates[0]![0]!.icon
+      })
+      expect(() => {
+        updatedListing!.plugins[0]!.releases![0]!.images!.icon!.alt = 'MUTATED'
+      }).toThrow(TypeError)
+    }
+  })
+
+  it('normalizes empty images and empty screenshots arrays before the identity shortcut in extractCatalogImages', async () => {
+    const validIcon = makePngBytes(128, 128)
+    const validIconHash = sha256Hex(validIcon)
+    const iconMeta = {
+      path: 'assets/demo/icon.png',
+      sha256: validIconHash,
+      width: 128,
+      height: 128,
+      alt: 'Demo'
+    }
+    const parsed = await parsePluginCatalogListingAsync({
+      catalogVersion: PLUGIN_CATALOG_VERSION,
+      name: 'Empty Images',
+      owner: 'acme',
+      plugins: [
+        sampleV2Entry(0, {
+          releases: [
+            { ...sampleV2Entry(0).releases[0], images: {} },
+            { ...sampleV2Entry(0).releases[0], version: '1.0.1', images: { screenshots: [] } },
+            {
+              ...sampleV2Entry(0).releases[0],
+              version: '1.0.2',
+              images: { icon: iconMeta, screenshots: [] }
+            }
+          ]
+        })
+      ]
+    })
+    expect(parsed.success).toBe(true)
+    if (!parsed.success) {
+      return
+    }
+    const extracted = await extractCatalogImages(parsed.data, async (path) =>
+      path === iconMeta.path ? validIcon : null
+    )
+    expect(isValidatedPluginListing(extracted.marketplace)).toBe(true)
+    const releases = extracted.marketplace.plugins[0]!.releases!
+    expect(releases[0]!.images).toBeUndefined()
+    expect(releases[1]!.images).toBeUndefined()
+    expect(releases[2]!.images).toEqual({ icon: iconMeta })
+    expect('screenshots' in (releases[2]!.images ?? {})).toBe(false)
+    expect(() => {
+      releases[2]!.images!.icon!.alt = 'MUTATED'
+    }).toThrow(TypeError)
   })
 })
 

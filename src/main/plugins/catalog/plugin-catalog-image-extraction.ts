@@ -108,15 +108,17 @@ export async function extractCatalogImages(
         screenshots.push(shot)
       }
     }
+    if (!icon && !cover && screenshots.length === 0) {
+      return undefined
+    }
+    const hasEmptyScreenshots = images.screenshots !== undefined && images.screenshots.length === 0
     if (
       icon === images.icon &&
       cover === images.cover &&
-      screenshots.length === inputShots.length
+      screenshots.length === inputShots.length &&
+      !hasEmptyScreenshots
     ) {
       return images
-    }
-    if (!icon && !cover && screenshots.length === 0) {
-      return undefined
     }
     return {
       ...(icon ? { icon } : {}),
@@ -154,7 +156,7 @@ export async function extractCatalogImages(
       sliceStart = performance.now()
     }
   }
-  const nextMarketplace = withValidatedMarketplaceImages(marketplace, releaseImagesByPlugin)
+  const nextMarketplace = await withValidatedMarketplaceImages(marketplace, releaseImagesByPlugin)
   return { marketplace: nextMarketplace, images: [...verified.values()] }
 }
 

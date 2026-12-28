@@ -268,8 +268,13 @@ function createContinuationProbe<T>(
   return (raw) => {
     continued = false
     value = undefined
-    const result = probed.safeParse(raw)
-    return { result, continued, value }
+    try {
+      const result = probed.safeParse(raw)
+      return { result, continued, value }
+    } finally {
+      continued = false
+      value = undefined
+    }
   }
 }
 

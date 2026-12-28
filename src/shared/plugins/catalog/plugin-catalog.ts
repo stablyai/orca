@@ -259,46 +259,91 @@ export async function parsePluginCatalogListingAsync(
   return { success: true, data: listing }
 }
 
+function normalizeCatalogImages(images: PluginCatalogImages): PluginCatalogImages | undefined {
+  const icon = images.icon
+  const cover = images.cover
+  const screenshots =
+    images.screenshots && images.screenshots.length > 0 ? images.screenshots : undefined
+  if (!icon && !cover && !screenshots) {
+    return undefined
+  }
+  return {
+    ...(icon ? { icon } : {}),
+    ...(cover ? { cover } : {}),
+    ...(screenshots ? { screenshots } : {})
+  }
+}
+
 /** Applies schema-checked `release.images` updates to a marketplace while preserving the validated
  *  trust mark only when the base marketplace was already validated and every updated image passes
- *  `pluginCatalogImagesSchema`. */
-export function withValidatedMarketplaceImages(
+ *  `pluginCatalogImagesSchema`. Yields cooperatively across slices to avoid blocking the event loop. */
+export async function withValidatedMarketplaceImages(
   marketplace: PluginMarketplace,
-  releaseImagesByPlugin: readonly (readonly (PluginCatalogImages | undefined)[] | undefined)[]
-): PluginMarketplace {
+  releaseImagesByPlugin: readonly (readonly (PluginCatalogImages | undefined)[] | undefined)[],
+  options?: AsyncCatalogParseOptions
+): Promise<PluginMarketplace> {
   const validated = isValidatedPluginListing(marketplace)
+  const sliceBudgetMs = options?.sliceBudgetMs ?? VALIDATION_SLICE_BUDGET_MS
   let anyPluginChanged = false
   const plugins: PluginMarketplaceEntry[] = []
-  for (const [index, entry] of marketplace.plugins.entries()) {
+  let sliceStart = performance.now()
+  let processed = 0
+  const shouldYield = (hasMore: boolean): boolean => {
+    processed++
+    return (
+      hasMore &&
+      (processed === 1 || processed % VALIDATION_SLICE_CHECK_INTERVAL === 0) &&
+      performance.now() - sliceStart >= sliceBudgetMs
+    )
+  }
+  const pluginCount = marketplace.plugins.length
+  for (let index = 0; index < pluginCount; index++) {
+    const entry = marketplace.plugins[index]!
     const nextReleaseImages = releaseImagesByPlugin[index]
-    if (!entry.releases || !nextReleaseImages) {
+    const hasMorePlugins = index + 1 < pluginCount
+    if (!entry.releases || entry.releases.length === 0 || !nextReleaseImages) {
       plugins.push(entry)
+      if (shouldYield(hasMorePlugins)) {
+        await yieldToEventLoop()
+        sliceStart = performance.now()
+      }
       continue
     }
     let entryChanged = false
     const releases: PluginCatalogRelease[] = []
-    for (const [releaseIndex, release] of entry.releases.entries()) {
+    const releaseCount = entry.releases.length
+    for (let releaseIndex = 0; releaseIndex < releaseCount; releaseIndex++) {
+      const release = entry.releases[releaseIndex]!
       const candidate = nextReleaseImages[releaseIndex]
+      const hasMoreWork = releaseIndex + 1 < releaseCount || hasMorePlugins
       if (candidate === release.images) {
         releases.push(release)
-        continue
+      } else {
+        entryChanged = true
+        const { images: _previous, ...rest } = release
+        let nextRelease: PluginCatalogRelease = rest
+        if (candidate !== undefined) {
+          const checked = pluginCatalogImagesSchema.safeParse(candidate)
+          const normalized = checked.success ? normalizeCatalogImages(checked.data) : undefined
+          if (normalized) {
+            nextRelease = { ...rest, images: normalized }
+          }
+        }
+        releases.push(validated ? deepFreeze(nextRelease) : nextRelease)
       }
-      entryChanged = true
-      const { images: _previous, ...rest } = release
-      if (candidate === undefined) {
-        releases.push(rest)
-        continue
+      if (shouldYield(hasMoreWork)) {
+        await yieldToEventLoop()
+        sliceStart = performance.now()
       }
-      const checked = pluginCatalogImagesSchema.safeParse(candidate)
-      releases.push(
-        checked.success && Object.keys(checked.data).length > 0
-          ? { ...rest, images: checked.data }
-          : rest
-      )
     }
     if (entryChanged) {
       anyPluginChanged = true
-      plugins.push({ ...entry, releases })
+      if (validated) {
+        Object.freeze(releases)
+        plugins.push(Object.freeze({ ...entry, releases }))
+      } else {
+        plugins.push({ ...entry, releases })
+      }
     } else {
       plugins.push(entry)
     }
@@ -306,16 +351,21 @@ export function withValidatedMarketplaceImages(
   if (!anyPluginChanged && validated) {
     return marketplace
   }
-  const nextMarketplace: PluginMarketplace = {
+  if (validated) {
+    Object.freeze(plugins)
+    const nextMarketplace: PluginMarketplace = Object.freeze({
+      name: marketplace.name,
+      owner: marketplace.owner,
+      plugins
+    })
+    validatedPluginCatalogListings.add(nextMarketplace)
+    return nextMarketplace
+  }
+  return {
     name: marketplace.name,
     owner: marketplace.owner,
     plugins
   }
-  if (validated) {
-    deepFreeze(nextMarketplace)
-    validatedPluginCatalogListings.add(nextMarketplace)
-  }
-  return nextMarketplace
 }
 
 /** Why before parsing: a newer format may change fields this build would misread, so refuse it
