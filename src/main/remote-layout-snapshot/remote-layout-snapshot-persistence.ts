@@ -9,6 +9,12 @@ const REMOTE_LAYOUT_SAVE_COALESCE_MS = 10_000
 
 type RemoteLayoutSnapshotRuntime = Pick<StoreRuntimeState, 'state' | 'admission' | 'changes'>
 
+/** `worktreeId` is null when a whole environment's census replaced its entry. */
+export type RemoteLayoutSnapshotChangeListener = (
+  environmentId: string,
+  worktreeId: string | null
+) => void
+
 function writeSnapshotEntry<T>(entries: Record<string, T>, id: string, value: T): void {
   // Admitted string identities must remain own keys even when named __proto__.
   Object.defineProperty(entries, id, {
@@ -37,11 +43,30 @@ function cloneSnapshotRecord<T>(
 
 export class RemoteLayoutSnapshotPersistence {
   private coalesceTimer: ReturnType<typeof setTimeout> | undefined
+  private readonly changeListeners = new Set<RemoteLayoutSnapshotChangeListener>()
 
   constructor(
     private readonly runtime: RemoteLayoutSnapshotRuntime,
     private readonly scheduling: WriteSchedulingOperations
   ) {}
+
+  /** Fires on every in-memory change, including title-only ones that wait for a later save. */
+  onRemoteLayoutSnapshotChanged(listener: RemoteLayoutSnapshotChangeListener): () => void {
+    this.changeListeners.add(listener)
+    return () => {
+      this.changeListeners.delete(listener)
+    }
+  }
+
+  private notifyChange(environmentId: string, worktreeId: string | null): void {
+    for (const listener of this.changeListeners) {
+      try {
+        listener(environmentId, worktreeId)
+      } catch {
+        // One observer's failure must not stop the others or the recorder.
+      }
+    }
+  }
 
   /** Recorder-only lookup; snapshot values are replaced, never mutated. */
   getRemoteLayoutSnapshot(environmentId: string): RemoteLayoutSnapshot | undefined {
@@ -91,6 +116,7 @@ export class RemoteLayoutSnapshotPersistence {
       }
       this.runtime.state.remoteLayoutSnapshots = cloneSnapshotRecord(snapshots, environmentId)
       this.saveRemoteLayoutSnapshots(save, true)
+      this.notifyChange(environmentId, null)
       return
     }
     if (hasExisting && JSON.stringify(snapshots![environmentId]) === JSON.stringify(snapshot)) {
@@ -100,6 +126,7 @@ export class RemoteLayoutSnapshotPersistence {
     writeSnapshotEntry(nextSnapshots, environmentId, snapshot)
     this.runtime.state.remoteLayoutSnapshots = nextSnapshots
     this.saveRemoteLayoutSnapshots(save)
+    this.notifyChange(environmentId, null)
   }
 
   setRemoteLayoutSnapshotWorkspace(
@@ -132,6 +159,7 @@ export class RemoteLayoutSnapshotPersistence {
     writeSnapshotEntry(nextSnapshots, environmentId, { workspaces: nextWorkspaces })
     this.runtime.state.remoteLayoutSnapshots = nextSnapshots
     this.saveRemoteLayoutSnapshots(save)
+    this.notifyChange(environmentId, worktreeId)
   }
 
   private clearCoalesceTimer(): void {

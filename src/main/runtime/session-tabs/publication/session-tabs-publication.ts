@@ -62,8 +62,10 @@ export class SessionTabsPublication {
   }
 
   private published(worktreeIds: Iterable<string>): void {
+    // Why: callers pass Map key iterators, which only the first listener could walk.
+    const ids = [...worktreeIds]
     for (const listener of this.publishedListeners) {
-      listener(worktreeIds)
+      listener(ids)
     }
   }
 

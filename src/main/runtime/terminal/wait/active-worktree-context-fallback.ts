@@ -20,6 +20,8 @@ export type ActiveWorkspaceContext = {
   path: string
   branch: string
   displayName: string
+  /** The host the focus was resolved on; internal, so readers join per-host data to this context. */
+  executionHostId?: ExecutionHostId
 }
 
 /** The scoped key is set for folder workspaces and remote focus; the legacy id alone misses those. */
@@ -138,9 +140,11 @@ export function resolveStoredWorkspaceContext(
           candidate.id === scope.folderWorkspaceId &&
           (!hostId || (candidate.executionHostId ?? LOCAL_EXECUTION_HOST_ID) === hostId)
       )
-    return folder && (folder.executionHostId ?? LOCAL_EXECUTION_HOST_ID) !== LOCAL_EXECUTION_HOST_ID
+    const folderHostId = folder?.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+    return folder && folderHostId !== LOCAL_EXECUTION_HOST_ID
       ? {
           worktreeId,
+          executionHostId: folderHostId,
           path: folder.folderPath,
           branch: '',
           displayName: nonEmpty(folder.name, folder.folderPath)
@@ -169,6 +173,7 @@ export function resolveStoredWorkspaceContext(
   return {
     worktreeId: id,
     ...(identityKey ? { identityKey } : {}),
+    executionHostId: rowHostId,
     path: parsed.worktreePath,
     branch: '',
     displayName: nonEmpty(meta?.displayName, repo?.displayName, parsed.worktreePath)

@@ -42,17 +42,19 @@ export class ActiveWorkspaceContextResolver {
           ...(resolved.identity ? { identityKey: resolved.identity.key } : {}),
           path: resolved.git.path,
           branch: resolved.git.branch,
-          displayName: resolved.displayName
+          displayName: resolved.displayName,
+          ...(hostId ? { executionHostId: hostId } : {})
         }
       } catch {
         // A remote worktree is not in the local catalog; project what the stored row knows.
       }
     }
-    return resolveRemoteWorkspaceContext(
+    const stored = await resolveRemoteWorkspaceContext(
       this.host.getStore(),
       this.pairedContexts,
       worktreeId,
       hostId
     )
+    return stored && hostId ? { ...stored, executionHostId: hostId } : stored
   }
 }

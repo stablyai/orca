@@ -13,6 +13,7 @@ import {
 } from '../../../bots/team-share/teammate-rules'
 import { ClientHostedPageReconciliationWindow } from '../../browser/client-pages/client-hosted-page-reconciliation-window'
 import { ClientSessionTabSelectionStore } from '../../client/navigation/client-session-tab-selection'
+import { WorkspaceTabObservers, type WorkspaceTabsChangedListener } from './workspace-tab-observers'
 import type { RendererStatusBatches } from '../../session-graph/renderer-status-batches'
 import type { HostMobileTerminalTheme } from '../../session-lifecycle/projection/host-mobile-terminal-theme'
 import { mobileTerminalTabPaneKey } from '../../session-lifecycle/projection/mobile-terminal-tab-pane-key'
@@ -86,6 +87,7 @@ export class SessionTabListsPart implements Lists {
   )
   private readonly lists: HeldTabLists
   private readonly wired: TabListCollaborators
+  private readonly workspaceTabObservers: WorkspaceTabObservers
 
   constructor(private readonly deps: SessionTabListsDeps) {
     const titleAuthority = () => this.activeScopedTitleAuthority
@@ -128,6 +130,15 @@ export class SessionTabListsPart implements Lists {
     this.queueChatTabChanges = offered.queueChatTabChanges
     this.agentTabTitles = offered.agentTabTitles
     this.editorTabHost = offered.editorTabHost
+    this.workspaceTabObservers = new WorkspaceTabObservers(
+      () => deps.host.store,
+      () => deps.layout.remoteServerLayouts
+    )
+    this.sessionTabsPublication.onPublished((worktreeIds) => {
+      for (const worktreeId of worktreeIds) {
+        this.workspaceTabObservers.notifyLocal(worktreeId)
+      }
+    })
   }
 
   storeMobileSessionSnapshot(...rows: ArgumentsOf<'storeMobileSessionSnapshot'>) {
@@ -199,19 +210,35 @@ export class SessionTabListsPart implements Lists {
       this.wired.announcements.changed(worktreeId, change)
     } else {
       this.wired.announcements.allChanged()
+      this.workspaceTabObservers.notifyLocal(null)
     }
   }
 
   notifyMobileSessionTabsRemoved(worktreeId: string): void {
     this.wired.removals.announce(worktreeId)
+    this.workspaceTabObservers.notifyLocal(worktreeId)
+  }
+
+  onWorkspaceTabsChanged(listener: WorkspaceTabsChangedListener): () => void {
+    return this.workspaceTabObservers.subscribe(listener)
+  }
+
+  readRemoteLayoutWorkspace(environmentId: string, worktreeId: string) {
+    return this.workspaceTabObservers.readRemoteLayoutWorkspace(environmentId, worktreeId)
+  }
+
+  readRemotePublishedLayout(environmentId: string, worktreeId: string) {
+    return this.workspaceTabObservers.readRemotePublishedLayout(environmentId, worktreeId)
   }
 
   emitMobileSessionTabsSnapshot(snapshot: RuntimeMobileSessionTabsSnapshot): void {
     this.wired.announcements.emit(snapshot)
+    this.workspaceTabObservers.notifyLocal(snapshot.worktree)
   }
 
   publishSessionTabs(worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot): void {
     this.wired.announcements.storeAndEmit(worktreeId, snapshot)
+    this.workspaceTabObservers.notifyLocal(worktreeId)
   }
 
   republishMobileSessionTabsSnapshot(worktreeId: string): void {

@@ -121,7 +121,7 @@ export function isPluginExternalUrl(url: string): boolean {
 export const PLUGIN_HOST_API = {
   'workspace.readContext': spec({
     summary:
-      'Id, branch, name and terminal ids of the focused workspace, or null when none is focused.',
+      'Id, branch, name, terminal ids and, once the host holds its tab list, the published session tabs (terminal, chat, editor, browser; an editor tab is titled by its file name alone and a title holding a URL is blank, but any other title is passed on as the user, page or program set it) in desktop tab-bar order of the focused workspace, or null when none is focused.',
     since: 0,
     scope: 'active-workspace',
     capability: 'workspace:read',
