@@ -25,13 +25,15 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
       const owned = await callRuntimeResultWithOwner<{
         repos: Repo[]
         canonicalProjectOrder?: string[]
+        canonicalProjectOrderActive?: boolean
       }>('repo.list')
       if (Array.isArray(owned.result.canonicalProjectOrder)) {
         projectOrderRevision += 1
         const projects = owned.result.canonicalProjectOrder
+        const active = owned.result.canonicalProjectOrderActive ?? projects.length > 0
         const nextState: ProjectOrderFileState = {
-          status: projects.length > 0 ? 'ok' : 'missing',
-          exists: projects.length > 0,
+          status: active ? 'ok' : 'missing',
+          exists: active,
           projects,
           revision: projectOrderRevision
         }

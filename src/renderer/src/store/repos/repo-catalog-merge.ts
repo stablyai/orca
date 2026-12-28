@@ -35,6 +35,7 @@ import { withoutPendingRuntimeRepoRemovals } from './pending-runtime-repo-remova
 export type FetchedRepoCatalog = DeferredCatalogIcons & {
   repos: readonly Repo[]
   canonicalProjectOrder?: readonly string[]
+  canonicalProjectOrderActive?: boolean
   projectHostSetupCompatibility: ProjectHostSetupProjection & DeferredCatalogIcons
   hostId: ReturnType<typeof getRuntimeTargetHostId>
   /** This store's repo rows when the request went out; a registration added since is not its to drop. */
@@ -55,7 +56,8 @@ export async function fetchRepoCatalogForTarget(
       ? {
           repos: await window.api.repos.list(),
           deferredIcons: undefined,
-          canonicalProjectOrder: undefined
+          canonicalProjectOrder: undefined,
+          canonicalProjectOrderActive: undefined
         }
       : callRuntimeRpc<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>(
           target,
@@ -74,7 +76,11 @@ export async function fetchRepoCatalogForTarget(
   return {
     repos,
     ...(Array.isArray(listing.canonicalProjectOrder)
-      ? { canonicalProjectOrder: listing.canonicalProjectOrder }
+      ? {
+          canonicalProjectOrder: listing.canonicalProjectOrder,
+          canonicalProjectOrderActive:
+            listing.canonicalProjectOrderActive ?? listing.canonicalProjectOrder.length > 0
+        }
       : {}),
     deferredIcons: listing.deferredIcons,
     projectHostSetupCompatibility: projects ?? projectHostSetupProjectionFromRepos(repos),

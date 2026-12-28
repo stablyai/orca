@@ -52,6 +52,8 @@ type RepoListReply = RuntimeRepoList &
     repoIconIds?: Record<string, string>
     snapshotId?: string
     canonicalProjectOrder?: string[]
+    /** True for an empty project-order.json too, so a paired web drag can seed it. */
+    canonicalProjectOrderActive?: boolean
   }
 
 export type RepoRpcResults = {

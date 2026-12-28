@@ -1,10 +1,10 @@
 import { watch, type FSWatcher } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
-import { resolveRealTargetPath } from './project-order-file-io'
+import { resolveRealTargetPath, resolveSymlinkChain } from './project-order-file-io'
 
 /**
- * Watches ~/.orca, any symlink target directory (including dangling symlinks), the target file
+ * Watches ~/.orca, the directory of every symlink hop (including dangling symlinks), the target file
  * itself (for deterministic in-place edits on macOS), and falls back to the nearest existing
  * ancestor directory when ~/.orca does not exist yet so later creation is seen.
  */
@@ -54,7 +54,7 @@ export class ProjectOrderFileWatcher {
     const addWatchForPath = async (targetPath: string) => {
       let currentDir = dirname(targetPath)
       let childName = basename(targetPath)
-      for (let depth = 0; depth < 3; depth += 1) {
+      for (;;) {
         try {
           const info = await stat(currentDir)
           if (info.isDirectory()) {
@@ -85,10 +85,10 @@ export class ProjectOrderFileWatcher {
       }
     }
 
-    await addWatchForPath(this.filePath)
     const realPath = await resolveRealTargetPath(this.filePath)
-    if (realPath !== this.filePath) {
-      await addWatchForPath(realPath)
+    const hops = await resolveSymlinkChain(this.filePath)
+    for (const path of new Set([...hops, realPath])) {
+      await addWatchForPath(path)
     }
 
     if (this.disposed) {

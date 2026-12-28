@@ -58,15 +58,14 @@ export const REPO_METHODS = [
         .listVisibleRepos()
         .filter((repo) => !listed || listed.has(repo.id))
         .map((repo) => projectRepoVisibilityForClient(repo, context))
-      const { repos, canonicalProjectOrder } = projectReposWithActiveCanonicalOrder(
-        visibleRepos,
-        Boolean(listed)
-      )
+      const { repos, canonicalProjectOrder, canonicalProjectOrderActive } =
+        projectReposWithActiveCanonicalOrder(visibleRepos, Boolean(listed))
       // A workspace teammate can list scoped repos but cannot read the project catalog.
       const { rows, ...icons } = projectCatalogIcons([...repos], !listed && params.deferInlineIcons)
       const reply = {
         repos: rows,
         canonicalProjectOrder,
+        canonicalProjectOrderActive,
         ...icons,
         // Image icons' ids for sidebarInputs.repoIcons: a phone draws no https image itself.
         repoIconIds: listed

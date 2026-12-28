@@ -1,7 +1,10 @@
 import type { Repo } from '#shared/repository/repo-types'
 import type { ManualRepoOrderEntry } from '#shared/ui-chrome/ui-chrome-types'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
-import { applyRepoOrder } from '#shared/project-order-file/canonical-project-order'
+import {
+  applyRepoOrder,
+  canonicalProjectOrdersEqual
+} from '#shared/project-order-file/canonical-project-order'
 import { getRepoRowIdentity } from './repo-host-identity'
 
 export function captureBaseRepoOrderIdentities(repos: readonly Repo[]): readonly string[] {
@@ -113,6 +116,17 @@ export function applyRepoOrderPreservingCurrentRef(
     applyRepoOrder(baseRepos, manualOrder, canonicalOrder),
     currentRepos
   )
+}
+
+export function webCanonicalOrderUpdate(
+  state: { canonicalProjectOrder: readonly string[]; canonicalProjectOrderActive: boolean },
+  canonicalProjectOrder: readonly string[],
+  canonicalProjectOrderActive = false
+): { canonicalProjectOrder?: readonly string[]; canonicalProjectOrderActive?: boolean } {
+  return state.canonicalProjectOrderActive === canonicalProjectOrderActive &&
+    canonicalProjectOrdersEqual(state.canonicalProjectOrder, canonicalProjectOrder)
+    ? {}
+    : { canonicalProjectOrder, canonicalProjectOrderActive }
 }
 
 export function projectUpdatedReposWithBaseOrder(

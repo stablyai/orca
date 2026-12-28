@@ -268,6 +268,24 @@ describe('ProjectOrderFileSync', () => {
       await vi.waitFor(() => {
         expect(sync.getCanonicalOrder()).toEqual(['github:org/multi-hop'])
       })
+
+      // Repointing only the middle link, at a target several missing directories deep, must be seen.
+      const deepDir = join(home, 'cloud', 'a', 'b', 'c', 'd')
+      await mkdir(join(home, 'cloud'))
+      await unlink(midLink)
+      await symlink(join(deepDir, 'order.json'), midLink)
+      await vi.waitFor(() => {
+        expect(sync.getCanonicalOrder()).toEqual([])
+      })
+      await mkdir(deepDir, { recursive: true })
+      await writeFile(
+        join(deepDir, 'order.json'),
+        `${JSON.stringify({ version: 1, projects: ['github:org/deep'] })}\n`,
+        'utf8'
+      )
+      await vi.waitFor(() => {
+        expect(sync.getCanonicalOrder()).toEqual(['github:org/deep'])
+      })
     }
   })
 

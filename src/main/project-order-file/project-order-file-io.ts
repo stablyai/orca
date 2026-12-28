@@ -86,30 +86,33 @@ function delay(ms: number): Promise<void> {
 
 const MAX_SYMLINK_HOPS = 16
 
+/** The path and each symlink target after it, dangling ones included, with cycle protection. */
+export async function resolveSymlinkChain(filePath: string): Promise<string[]> {
+  const chain = [filePath]
+  for (let hop = 0; hop < MAX_SYMLINK_HOPS; hop += 1) {
+    const current = chain.at(-1)!
+    try {
+      if (!(await lstat(current)).isSymbolicLink()) {
+        break
+      }
+      const next = resolve(dirname(current), await readlink(current))
+      if (chain.includes(next)) {
+        break
+      }
+      chain.push(next)
+    } catch {
+      break
+    }
+  }
+  return chain
+}
+
 export async function resolveRealTargetPath(filePath: string): Promise<string> {
   try {
     return await realpath(filePath)
   } catch {
-    // Follow dangling symlink chains with cycle protection so watchers can observe the final missing target.
-    let current = filePath
-    const visited = new Set<string>([current])
-    for (let hop = 0; hop < MAX_SYMLINK_HOPS; hop += 1) {
-      try {
-        const linkInfo = await lstat(current)
-        if (!linkInfo.isSymbolicLink()) {
-          return current
-        }
-        const next = resolve(dirname(current), await readlink(current))
-        if (visited.has(next)) {
-          return current
-        }
-        visited.add(next)
-        current = next
-      } catch {
-        return current
-      }
-    }
-    return current
+    // A dangling chain still has a final missing target worth watching.
+    return (await resolveSymlinkChain(filePath)).at(-1)!
   }
 }
 

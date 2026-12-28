@@ -1,15 +1,13 @@
 import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import {
-  canonicalProjectOrdersEqual,
-  normalizeCanonicalProjectOrder
-} from '#shared/project-order-file/canonical-project-order'
+import { normalizeCanonicalProjectOrder } from '#shared/project-order-file/canonical-project-order'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   applyRepoOrderPreservingCurrentRef,
   applyServerBaseOrderForHost,
   captureBaseRepoOrderIdentities,
-  restoreBaseRepoOrder
+  restoreBaseRepoOrder,
+  webCanonicalOrderUpdate
 } from './repo-base-order'
 import { retainValidFilterRepoIds } from './repo-filter-selection'
 import { readRuntimeWorktreeVisibilitySnapshot } from '../slices/settings/worktree-visibility-owner-settings'
@@ -132,13 +130,9 @@ export function createAllHostRepoCatalogActions(
           return {
             repos: finalizedRepos,
             baseRepoOrderIdentities: nextBaseOrderIdentities,
-            ...(webCanonical !== null &&
-            !canonicalProjectOrdersEqual(s.canonicalProjectOrder, webCanonical)
-              ? {
-                  canonicalProjectOrder: webCanonical,
-                  canonicalProjectOrderActive: webCanonical.length > 0
-                }
-              : {}),
+            ...(webCanonical === null
+              ? {}
+              : webCanonicalOrderUpdate(s, webCanonical, catalog.canonicalProjectOrderActive)),
             ...(repoCatalogByHost === s.repoCatalogByHost ? {} : { repoCatalogByHost }),
             pendingSshRepoReadoptions: reconciliation.pendingReadoptions,
             ...reconcileFetchedCatalogWorktreeState(

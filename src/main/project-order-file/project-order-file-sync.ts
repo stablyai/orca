@@ -55,7 +55,7 @@ export class ProjectOrderFileSync {
     }
     this.unregisterActiveProvider =
       options.registerAsActiveProvider !== false
-        ? setActiveCanonicalProjectOrderProvider(() => this.state.projects)
+        ? setActiveCanonicalProjectOrderProvider(() => this.state)
         : null
     this.unregisterActiveRecorder =
       options.registerAsActiveProvider !== false
