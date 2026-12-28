@@ -32093,6 +32093,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} приостановлен",
     "runFailures": {
       "botProviderErrorNotSaved": "Ход бота завершился с ошибкой, но этот запуск не сохранил ошибку провайдера. В исходном чате могут быть подробности.",
       "providerDetail": "Ошибка: {{detail}}",
