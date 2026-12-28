@@ -1,6 +1,6 @@
-import type { Automation } from '../../../../shared/automations/automation-definition'
-import { USER_MESSAGE_SOURCE } from '../../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { Automation } from '#shared/automations/automation-definition'
+import { USER_MESSAGE_SOURCE } from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 import { journalDomainAdmittedPersonal } from '../../../native-chat/agent-session-journal/queued-messages/queued-message-table'
 import type { JournalSqlReaderPool } from '../../../native-chat/agent-session-journal/journal-sql-reader-pool'
@@ -57,7 +57,21 @@ async function hasPersonWritten(
       }
     }
   }
-  return false
+  // An edited unattended card leaves the live queue on acceptance but keeps admitted_personal false
+  // and typedBy on its accepted send.
+  const accepted = await reads.input({ kind: 'accepted-submissions' })
+  const acceptedQueuedIds = accepted.submissions.flatMap((submission) =>
+    submission.dispatchState === 'accepted' && submission.queuedMessageId !== undefined
+      ? [submission.clientMessageId]
+      : []
+  )
+  if (acceptedQueuedIds.length === 0) {
+    return false
+  }
+  const acceptedItems = await reads.historySourceItems(acceptedQueuedIds)
+  return acceptedItems.some(
+    (item) => item.body.kind === 'message' && item.body.typedBy !== undefined
+  )
 }
 
 /** Startup's automatic restart continuation skips chats only a deleted automation started and nobody has written in. */

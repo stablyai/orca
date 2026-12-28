@@ -23,10 +23,10 @@ import {
 } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { createTestParams } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-create.test-fixture'
-import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
-import { agentSessionMessagePayload } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { Automation } from '../../../../shared/automations/automation-definition'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
+import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { Automation } from '#shared/automations/automation-definition'
 import { bot, storeWith } from '../../../automations/automation-launch.test-fixture'
 
 vi.mock('electron', () => ({
@@ -571,5 +571,69 @@ it('does not skip when another existing automation targets this chat', async () 
     skipFor(current, () => [other])
   )
 
+  expect(result.continued.has(chatId)).toBe(true)
+})
+
+it('still auto-continues a deleted automation chat after a person edits a queued agent message that was accepted', async () => {
+  const { store, automation } = await storeWith()
+  const { current, chatId } = await nonBotNewChat(automation.id)
+  const queuedResult = await current.send('queued agent follow-up', 'queue-if-active', {
+    internal: true,
+    sessionId: chatId
+  }).result
+  expect(queuedResult).toMatchObject({ ok: true, value: { queued: {} } })
+  if (!queuedResult.ok || !('queued' in queuedResult.value)) {
+    throw new Error('expected the automation follow-up to queue')
+  }
+  const queuedId = queuedResult.value.queued.messageId
+  const card = await Promise.resolve(current.journal(chatId).queuedMessages.get(queuedId))
+  expect(card).toMatchObject({ state: 'waiting', unattended: true })
+  const edit = {
+    messageId: queuedId,
+    expectedBodyFingerprint: card!.fingerprint,
+    text: 'Edited by a person'
+  }
+  expect(
+    await current.host.queued.queuedMessageUpdate(QUEUED_RIG_CALLER, {
+      ...edit,
+      typedBy: { by: 'host' },
+      envelope: current.envelope(
+        edit,
+        'agentSession.queuedMessageUpdate',
+        hostTestOperationId(),
+        chatId
+      )
+    })
+  ).toMatchObject({ ok: true, value: { status: 'updated' } })
+  expect(
+    (await Promise.resolve(current.journal(chatId).queuedMessages.get(queuedId)))?.body.typedBy
+  ).toEqual({ by: 'host' })
+
+  const before = current.dispatch.mock.calls.length
+  current
+    .providerEvents()
+    .appendItem(
+      { provider: 'claude', sessionId: THREAD, uuid: 't1' },
+      { kind: 'turn', turnId: 't1', state: 'completed', outcome: 'success', completedAt: NOW + 1 },
+      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  await current.host.flushStreamedEvents(chatId)
+  await eventually(() => expect(current.dispatch.mock.calls.length).toBeGreaterThan(before))
+  const dispatched = current.dispatch.mock.calls[before]![0]
+  await startRunningTurn(current, chatId, dispatched.clientMessageId, 'edited')
+  expect(await current.journal(chatId).reads.submission(dispatched.clientMessageId)).toMatchObject({
+    dispatchState: 'accepted',
+    queuedMessageId: queuedId
+  })
+
+  await restartWithOffers(current)
+  store.deleteAutomation(automation.id)
+
+  const { result, dispatched: continued } = await continueAutomaticallySkipped(
+    current,
+    skipFor(current, () => store.listAutomations())
+  )
+
+  expect(continued).toBe(1)
   expect(result.continued.has(chatId)).toBe(true)
 })
