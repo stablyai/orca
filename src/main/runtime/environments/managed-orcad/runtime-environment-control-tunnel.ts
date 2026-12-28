@@ -6,7 +6,7 @@ import {
   getSshTargetRegistryStore
 } from '../../../ssh/targets/ssh-target-registry'
 import { runOverLiveSshConnection } from '../../../ssh/connection/ssh-connection-reuse-scope'
-import { acceptsSilentSystemSshLogin } from '../../../ssh/port-forwarding/silent-system-ssh-login'
+import { hasLiveSharedLogin } from '../../../ssh/port-forwarding/system-ssh-port-forward-provider'
 import {
   isSshRearmDue,
   recordSshRearm
@@ -33,8 +33,8 @@ export async function reopenSshTunnelBeforeControlDial(
   const connection = getSshConnectionManager()?.getConnection(targetId)
   const status = connection?.getState().status
   if (connection && status === 'connected') {
-    // System SSH reads connected after its shared login died; preparing would then open a prompt.
-    if (connection.usesSystemSshTransport() && !(await acceptsSilentSystemSshLogin(connection))) {
+    // System SSH reads connected after its shared login died; a new login could prompt, so it waits for a user request.
+    if (connection.usesSystemSshTransport() && !(await hasLiveSharedLogin(connection))) {
       return
     }
     // Only this connection: should SSH drop it meanwhile, its reconnect stays SSH's rather than

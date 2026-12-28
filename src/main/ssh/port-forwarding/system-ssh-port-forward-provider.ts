@@ -215,6 +215,11 @@ async function mayShareLogin(conn: SshConnection): Promise<boolean> {
   )
 }
 
+/** Whether commands can run now without a new login, which could prompt. */
+export async function hasLiveSharedLogin(conn: SshConnection): Promise<boolean> {
+  return (await mayShareLogin(conn)) && (await findCommandMaster(conn)) !== null
+}
+
 function findCommandMaster(conn: SshConnection): Promise<LiveControlMaster | null> {
   return findLiveControlMaster(conn.getTarget(), conn.getSystemSshBuildArgsOptions())
 }

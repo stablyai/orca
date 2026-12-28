@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -12,9 +12,9 @@ const ssh = vi.hoisted(() => {
   const heldDuringPreparation: unknown[] = []
   const connection = {
     getState: () => ({ status: ssh.status }),
-    getConnectGeneration: () => 1,
     getTarget: () => ({ id: 'box', label: 'box', host: 'box', port: 22, username: 'me' }),
-    getSystemSshBuildArgsOptions: () => ({ env: { SSH_ASKPASS: '/asks-the-user' } }),
+    getSystemSshBuildArgsOptions: () => ({}),
+    sharedLoginSocketPath: () => ssh.sharedLoginSocket,
     usesSystemSshTransport: () => ssh.usesSystemSsh,
     hasCachedCredential: () => ssh.signInCached,
     retryAfterNetworkReturn: (nowMs: number) => rearms.push(nowMs) > 0
@@ -23,6 +23,7 @@ const ssh = vi.hoisted(() => {
     targetId: 'box',
     status: 'reconnection-failed',
     usesSystemSsh: false,
+    sharedLoginSocket: '',
     signInAsks: false,
     signInCached: false,
     rearms,
@@ -117,29 +118,38 @@ it('rebuilds the tunnel over the live SSH connection alone', async () => {
   expect(sshConnectionHeldForReuse('box')).toBeNull()
 })
 
-// Catches a background redial opening a password dialog once system SSH's shared login has died.
+// Catches a background redial signing in, and so prompting, once system SSH's shared login has died.
 it.runIf(process.platform !== 'win32')(
-  'prepares over system SSH only while the host accepts a login without asking',
+  'prepares over system SSH only through a shared login that is already live',
   async () => {
     const scratch = mkdtempSync(join(tmpdir(), 'orca-control-tunnel-'))
-    const installSsh = (script: string): void => {
-      writeFileSync(join(scratch, 'ssh'), `#!/bin/sh\n${script}\n`)
-      chmodSync(join(scratch, 'ssh'), 0o700)
-    }
-    vi.stubEnv('ORCA_SYSTEM_SSH_PATH', join(scratch, 'ssh'))
+    const sshPath = join(scratch, 'ssh')
+    const socket = join(scratch, 'master')
+    const fakeSsh = `#!/bin/sh
+echo "$*" >> "$0.log"
+case " $* " in
+  *" -G "*) echo 'controlpath ${socket}' ;;
+  *" -O check "*)
+    if [ -f "$0.live" ]; then echo 'Master running (pid=${process.pid})' >&2; else exit 255; fi ;;
+  *) echo login >> "$0.logins" ;;
+esac
+`
+    writeFileSync(sshPath, fakeSsh, { mode: 0o755 })
+    writeFileSync(socket, '')
+    vi.stubEnv('ORCA_SYSTEM_SSH_PATH', sshPath)
     ssh.status = 'connected'
     ssh.usesSystemSsh = true
+    ssh.sharedLoginSocket = socket
     vi.mocked(resolveManagedRuntimeEnvironment).mockClear()
     try {
-      installSsh('echo "Permission denied (password)." >&2; exit 255')
       await reopenSshTunnelBeforeControlDial('/user-data', 'env')
+      expect(readFileSync(`${sshPath}.log`, 'utf8')).toContain('-O check')
       expect(resolveManagedRuntimeEnvironment).not.toHaveBeenCalled()
 
-      installSsh(
-        'case "$*" in *BatchMode=yes*) [ -z "$SSH_ASKPASS" ] && echo ORCA-SYSTEM-SSH-OK ;; *) exit 255 ;; esac'
-      )
+      writeFileSync(`${sshPath}.live`, '')
       await reopenSshTunnelBeforeControlDial('/user-data', 'env')
       expect(resolveManagedRuntimeEnvironment).toHaveBeenCalledTimes(1)
+      expect(existsSync(`${sshPath}.logins`)).toBe(false)
     } finally {
       rmSync(scratch, { recursive: true, force: true })
     }
