@@ -1,3 +1,4 @@
+import { SERVER_EVENT } from '#shared/backend/backend-server-calls'
 import {
   BrowserWindow,
   type IpcMainInvokeEvent,
@@ -76,7 +77,8 @@ export function createBackendDesktopCapabilities(
 ): (method: string, params: unknown, signal: AbortSignal) => Promise<unknown> {
   return async (method, params, signal) => {
     if (
-      (method === BACKEND_RUNTIME_STREAM_EVENT_METHOD ||
+      (method === SERVER_EVENT ||
+        method === BACKEND_RUNTIME_STREAM_EVENT_METHOD ||
         method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) &&
       onRuntimeControl
     ) {

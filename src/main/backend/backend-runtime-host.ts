@@ -1,3 +1,5 @@
+import { SERVER_CALL } from '#shared/backend/backend-server-calls'
+import { invokeServerCall } from './backend-server-calls'
 import * as desktopPairing from './backend-desktop-pairing'
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
 import { startBackendSsh, withServerStreams } from './backend-ssh-ipc-registration'
@@ -260,6 +262,9 @@ export async function startDesktopBackendRuntimeHost(args: {
           }
         }
         return null
+      }
+      if (method === SERVER_CALL) {
+        return invokeServerCall(config.paths.userData, control, params, signal)
       }
       params = documentLifecycle.authorize(params)
       if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {

@@ -1,3 +1,4 @@
+import { installBackendServerCalls } from '../ipc/runtime-client/backend-server-calls'
 import { app, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
@@ -10,6 +11,7 @@ import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import {
+  registerLazyServerDownloadCopyHandlers,
   registerLazyPetWindowHandlers,
   registerLazyWorkspaceSpaceWindowHandlers
 } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
@@ -196,7 +198,8 @@ export async function initializeBackendOwnedMainProcessReady(
     ])
     return checkpoint
   }
-  handleRuntimeControl = forwarder.handleRuntimeControl
+  handleRuntimeControl = installBackendServerCalls(backend, forwarder.handleRuntimeControl)
+  registerLazyServerDownloadCopyHandlers()
   forwarder.register()
   coreIpcForwarder.register()
   const disposeUiChromeBridge = registerBackendUiChromeBridge({
