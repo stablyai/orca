@@ -5,7 +5,7 @@ import { whileBackgroundFenced } from '../orcad/wsl-orcad-connect-stop-fence'
 
 /**
  * A no-boot connect holds a stop fence through its arm, so a terminate heard (or a wsl.exe it
- * killed) after the deploy refuses the arm's reads and watch too (E9). A user connect holds none.
+ * killed) after the deploy refuses the arm's reads and watch too. A user connect holds none.
  */
 export function connectWslHostLiveness(
   liveness: {

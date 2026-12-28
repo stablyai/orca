@@ -1,7 +1,6 @@
-import type {
-  SshManagedServerUpdateNote,
-  SshTarget
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshManagedServerUpdateNote, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '#shared/errors/error-message'
+import type { ManagedOrcadAutoUpdateSkip } from '../../managed-server/lifecycle/orcad-managed-update-decision'
 import type { ManagedOrcadAutoUpdateOutcome } from '../../managed-server/lifecycle/orcad-managed-auto-update'
 import type { HostServerUpdateReason } from './ssh-host-server-connect-events'
 import { ORCAD_ACTIVATION_FENCE_BUSY_CODE } from '../../managed-server/activation/orcad-activation-fence-hold'
@@ -11,6 +10,8 @@ export type ManagedServerUpdateDeps = {
     environmentId: string,
     options: { failedBefore: () => boolean; onUpdating: () => void }
   ) => Promise<ManagedOrcadAutoUpdateOutcome>
+  /** Finishes an earlier update whose new server already answers; never stops or starts a server. */
+  finishInterruptedUpdate: (environmentId: string) => Promise<void>
   /** A failure for this app version suppresses retries within the same launch. */
   recordedUpdateFailure: (target: SshTarget) => string | null
   /** True once an update failed on this host during this app launch; a restart retries once. */
@@ -21,8 +22,10 @@ export type ManagedServerUpdateDeps = {
 
 export type HostServerUpdateOnConnect = {
   note: SshManagedServerUpdateNote | undefined
-  /** Recheck soon when another desktop's update holds the fence. */
+  /** Recheck soon: another desktop's update, or this one's own failed one, holds the fence. */
   fenceBusy?: true
+  /** An earlier update never finished and holds the host. */
+  interrupted?: true
   reason: HostServerUpdateReason
   /** True when a recorded failure for this app version skipped the update without a try. */
   recorded: boolean
@@ -48,7 +51,7 @@ export async function checkManagedServerUpdate(
     return {
       note: {
         state: 'check-failed',
-        detail: error instanceof Error ? error.message : String(error)
+        detail: errorMessage(error)
       },
       reason: 'update_check_failed',
       recorded: false
@@ -72,19 +75,30 @@ export async function checkManagedServerUpdate(
         ...(result.code === ORCAD_ACTIVATION_FENCE_BUSY_CODE ? { fenceBusy: true as const } : {})
       }
     case 'failed':
-      deps.recordUpdateFailure(target, result.reason)
+      // Nothing was tried, so this build is not marked as failed here.
+      if (!result.interrupted) {
+        deps.recordUpdateFailure(target, result.reason)
+      }
       return {
         note: { state: 'failed', detail: result.reason },
         reason: 'update_failed',
-        recorded: false
+        recorded: false,
+        ...(result.interrupted ? { interrupted: true as const } : {}),
+        ...(result.hostLocked ? { fenceBusy: true as const } : {})
       }
     case 'skipped':
-      return skipped(result.reason, deps.recordedUpdateFailure(target))
+      return result.reason === 'start-failed'
+        ? {
+            note: { state: 'start-failed', detail: result.detail },
+            reason: 'update_failed',
+            recorded: true
+          }
+        : skipped(result.reason, deps.recordedUpdateFailure(target))
   }
 }
 
 function skipped(
-  reason: Extract<ManagedOrcadAutoUpdateOutcome, { outcome: 'skipped' }>['reason'],
+  reason: ManagedOrcadAutoUpdateSkip,
   failure: string | null
 ): HostServerUpdateOnConnect {
   switch (reason) {

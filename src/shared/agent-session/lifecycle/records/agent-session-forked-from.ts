@@ -9,4 +9,6 @@ export type AgentSessionForkedFrom = {
   plainName?: true
   /** The fork runs a fresh agent session that its first message hands the inherited history. */
   portable?: true
+  /** The source had live scheduled tasks when copied; they stay with it. */
+  sourceKeepsSchedules?: true
 }

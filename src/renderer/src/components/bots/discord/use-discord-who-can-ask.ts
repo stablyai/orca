@@ -7,15 +7,18 @@ import { useBotDiscordRead, type BotDiscordView } from '@/lib/bot-discord-state'
 import { discordMembersOf, type BotDiscordServer } from '../../../../../shared/bot-types'
 import {
   BOT_DISCORD_OFF,
-  type ConnectorDiscordPeopleResponse,
   type ConnectorDiscordRole
 } from '../../../../../shared/connector-bot-discord-contract'
+import {
+  discordPeopleFound,
+  discordServerRoles
+} from '../../../../../shared/bots/access/bot-people-found'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { BotWhoCanAskFound, BotWhoCanAskService } from '../BotWhoCanAskList'
-import { signedOutConnectorFace } from '../orca-cloud-sign-in'
-import { useBotHostLabel } from '../use-bot-host-label'
+import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
+import { signedOutConnectorFace } from '../connectors/orca-cloud-sign-in'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { botDiscordErrorMessage } from './bot-discord-copy'
 
 export type DiscordCardFace = {
@@ -80,33 +83,6 @@ export function discordCardFace(
   return mk(desc, null, 'neutral', true, true)
 }
 
-const isEveryone = (r: Pick<ConnectorDiscordRole, 'id' | 'name'>, guildId: string): boolean =>
-  r.id === `&${guildId}` || r.id === guildId || r.name.trim().toLowerCase() === '@everyone'
-
-const liveServerRoles = (roles: readonly ConnectorDiscordRole[], guildId: string) =>
-  roles.filter((r) => !isEveryone(r, guildId))
-
-export function mapDiscordPeopleToFound(
-  guildId: string,
-  response: ConnectorDiscordPeopleResponse
-): BotWhoCanAskFound {
-  const roles = liveServerRoles(response.roles, guildId)
-    .sort((a, b) => b.position - a.position)
-    .map((r) => ({
-      id: r.id.startsWith('&') ? r.id : `&${r.id}`,
-      name: r.name.startsWith('@') ? r.name : `@${r.name}`,
-      role: true as const,
-      color: r.color
-    }))
-  const people = response.people.map((p) => ({
-    id: p.id,
-    name: p.name || p.handle || p.id,
-    ...(p.handle && { handle: p.handle }),
-    ...(p.avatarUrl && { avatarUrl: p.avatarUrl })
-  }))
-  return { members: [...roles, ...people], complete: response.complete }
-}
-
 export function discordRoleMeta(
   memberId: string,
   liveRoles: readonly ConnectorDiscordRole[] | null
@@ -139,7 +115,7 @@ export function useDiscordWhoCanAsk(
     let active = true
     void botDiscordCalls(hostId)
       .people({ guildId, query: '' })
-      .then((res) => active && res.ok && setLiveRoles(liveServerRoles(res.value.roles, guildId)))
+      .then((res) => active && res.ok && setLiveRoles(discordServerRoles(res.value.roles, guildId)))
     return () => {
       active = false
     }
@@ -157,9 +133,9 @@ export function useDiscordWhoCanAsk(
           return res
         }
         if (query === '') {
-          setLiveRoles(liveServerRoles(res.value.roles, guildId))
+          setLiveRoles(discordServerRoles(res.value.roles, guildId))
         }
-        return { ok: true, value: mapDiscordPeopleToFound(guildId, res.value) }
+        return { ok: true, value: discordPeopleFound(guildId, res.value) }
       },
       errorMessage: (code) => botDiscordErrorMessage(code, hostName),
       searchPlaceholder: t(

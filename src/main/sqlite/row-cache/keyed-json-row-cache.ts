@@ -1,12 +1,6 @@
 import { existsSync } from 'node:fs'
 import * as RowPlan from './keyed-json-row-plan'
-export {
-  parseKeyedJsonRows,
-  type KeyedJsonRow,
-  type KeyedJsonRowCacheOptions,
-  type KeyedJsonRowLoad,
-  type KeyedJsonRowStreamedLoad
-} from './keyed-json-row-plan'
+export { parseKeyedJsonRows, type KeyedJsonRow } from './keyed-json-row-plan'
 import SyncDatabase from '../sync-database'
 import * as VersionedDb from '../versioned-cache-database'
 import { hardenSqliteDatabaseFiles } from '../harden-database-files'
@@ -155,8 +149,9 @@ export class KeyedJsonRowCache {
       if (!baselineValid) {
         this.readBaseline(db)
       }
+      const patchable = baselineValid || Boolean(options.patchReadBaseline && this.stored.size > 0)
       const plan =
-        changes && baselineValid && options.importReceipt === undefined
+        changes && patchable && options.importReceipt === undefined
           ? RowPlan.planRowPatch(this.stored, this.maxSeq, changes, options.reinsertKeys)
           : RowPlan.planFullRows(this.stored, this.maxSeq, fullRows())
       const upsert = db.prepare(

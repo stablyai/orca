@@ -8,7 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { csvSelectionBounds, type CsvCellSelection } from '../grid/csv-cell-selection'
-import type { CsvTableMutation } from '../document/csv-text-document'
+import type { CsvTableMutation } from '@/lib/editor/csv/csv-text-document'
 import type { CsvInspectionSort } from './csv-inspection'
 
 export function CsvTableToolbar({

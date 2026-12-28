@@ -2,42 +2,37 @@ import { expect, it } from 'vitest'
 import { runtimeHostStatusFailure, type RuntimeHostStatusResponse } from './runtime-host-status'
 import { RuntimeHostStatusOwner } from './runtime-host-status-owner'
 
-it('shares one fresh answer when a WSL reconnect joins a failing status check', async () => {
-  const pending = Promise.withResolvers<RuntimeHostStatusResponse>()
-  const ready: RuntimeHostStatusResponse = {
-    id: 'status.get',
-    ok: true,
-    result: {
-      runtimeId: 'ubuntu',
-      graphStatus: 'ready',
-      rendererGraphEpoch: 0,
-      authoritativeWindowId: null,
-      liveTabCount: 0,
-      liveLeafCount: 0
-    },
-    _meta: { runtimeId: 'ubuntu' }
-  }
-  let first = true
+it('checks a WSL host again once it is ready, though a check from before it listened still hangs', async () => {
+  const checks: {
+    signal: AbortSignal
+    answer: (response: RuntimeHostStatusResponse) => void
+  }[] = []
   const owner = new RuntimeHostStatusOwner({
-    environmentId: 'wsl:ubuntu',
+    environmentId: 'wsl-host',
     pairingRevision: 1,
-    persistent: true,
-    request: () => {
-      if (!first) {
-        return Promise.resolve(ready)
-      }
-      first = false
-      return pending.promise
-    },
+    request: (signal) =>
+      new Promise((answer) => {
+        checks.push({ signal, answer })
+      }),
     verified: () => true,
     publish: () => {}
   })
-  owner.connectionChanged('disconnected')
-  const existing = owner.refresh()
-  const reconnect = owner.refresh({ reconnect: 'wsl' })
-  const sequence = owner.read().sequence
-  pending.resolve(runtimeHostStatusFailure('remote_runtime_unavailable', 'Bridge closed'))
-  expect(await Promise.all([existing, reconnect])).toEqual([ready, ready])
-  expect(owner.read().sequence).toBe(sequence + 1)
+  owner.activate()
+  const earlyReader = owner.refresh()
+  expect(checks).toHaveLength(1)
+
+  const ready = owner.refresh({ reconnect: 'wsl' })
+  // Repeated ready reports must not keep restarting the new check.
+  const readyAgain = owner.refresh({ reconnect: 'wsl' })
+  expect(checks.map((check) => check.signal.aborted)).toEqual([true, false])
+
+  // The dropped check's late failure must not become the answer.
+  checks[0].answer(runtimeHostStatusFailure('remote_runtime_unavailable', 'timed out'))
+  await Promise.resolve()
+  expect(owner.read().verification).toBe('checking')
+
+  const refused = runtimeHostStatusFailure('unauthorized', 'answer of the running server')
+  checks[1].answer(refused)
+  expect(await Promise.all([earlyReader, ready, readyAgain])).toEqual([refused, refused, refused])
   owner.dispose()
 })

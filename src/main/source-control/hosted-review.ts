@@ -120,7 +120,7 @@ export async function readHostedReviewForBranch(
           ...(input.localGitExecOptions ? { localGitExecOptions: input.localGitExecOptions } : {})
         })
         if (!provider) {
-          // Detection swallows errors; probe reachability first so timeouts/relay loss cannot cache definitive no-review (P1-D).
+          // Detection swallows errors; probe reachability first so timeouts/relay loss cannot cache definitive no-review.
           await assertRemoteUrlReadable({
             repoPath: input.repoPath,
             // The probe is the leaf that still dials: it takes the SSH target, not the host id.
@@ -147,6 +147,7 @@ export async function readHostedReviewForBranch(
             : {}),
           currentHeadOid: headOid,
           ...(input.userRefresh === true ? { userRefresh: true } : {}),
+          ...(input.active === true ? { active: true } : {}),
           ...reviewLinkForProvider(input, provider.id)
         })
       }

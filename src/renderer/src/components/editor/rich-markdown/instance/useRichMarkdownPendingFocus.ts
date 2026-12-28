@@ -4,6 +4,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { autoFocusRichEditor } from './rich-markdown-auto-focus'
 import { matchesPendingEditorFocusRequest } from '../../commands/pending-editor-focus-request'
 import { appStoreActions } from '@/store/actions'
+import { typingFocusTarget } from '@/components/languages/focus-return'
 
 type PendingFocusOptions = {
   editor: Editor | null
@@ -45,6 +46,19 @@ export function useRichMarkdownPendingFocus({
     if (!editor || editor.isDestroyed) {
       return
     }
+    // Only typing elsewhere revokes the handoff: an explorer row or menu trigger may take focus after the open.
+    const isTypingElsewhere = (): boolean => {
+      const target = typingFocusTarget()
+      return (
+        target !== null &&
+        target !== pendingEditorFocusRequest.focusedAtOpen?.deref() &&
+        rootRef.current?.contains(target) !== true
+      )
+    }
+    if (isTypingElsewhere()) {
+      consumeEditorFocusRequest(pendingEditorFocusRequest.token)
+      return
+    }
     let consumed = false
     const consumeIfFocused = (): void => {
       if (
@@ -60,7 +74,7 @@ export function useRichMarkdownPendingFocus({
     cancelAutoFocusRef.current?.()
     cancelAutoFocusRef.current = autoFocusRichEditor(editor, rootRef.current, {
       force: true,
-      shouldFocus: () => pendingEditorFocusRequest.expiresAt > Date.now()
+      shouldFocus: () => pendingEditorFocusRequest.expiresAt > Date.now() && !isTypingElsewhere()
     })
     const expiryTimer = window.setTimeout(() => {
       cancelAutoFocusRef.current?.()

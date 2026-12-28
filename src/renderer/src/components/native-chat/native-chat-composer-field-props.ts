@@ -14,12 +14,11 @@ import type { NativeChatComposerGoalMode } from './composer/submit/use-native-ch
 import type { NativeChatFollowUpBehavior } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { NativeChatSteerChordPreview } from '../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 import type { NativeChatImageRuntimeContext } from './media/images/native-chat-image-runtime-context'
-import type { NativeChatComposerImageAttachment } from './attachments/chips/native-chat-image-attachment'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import type { NativeChatOptionPickerRequest } from './session/options/controls/native-chat-option-picker-request'
 import type { NativeChatHarnessSwitchControl } from './session/options/structured/use-native-chat-harness-switch'
 
 export type NativeChatComposerFieldProps = {
-  dock?: React.ReactNode
   editSession?: { cancel: () => void; saveBlockedReason?: string }
   /** Own draft persistence and native-drop routing by this pane so drops cannot land in another composer. */
   draftScopeKey: string
@@ -42,6 +41,7 @@ export type NativeChatComposerFieldProps = {
   imageAttachments: readonly NativeChatComposerImageAttachment[]
   /** A structured chat numbers its images, as its chips in the prompt read. */
   numberImages?: boolean
+  acceptsImages?: boolean
   /** The paired server a structured chat runs on, which reads back files stored there. */
   attachmentEnvironmentId?: string
   terminalHost?: NativeChatImageRuntimeContext

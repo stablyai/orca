@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   cookieEncryptionVersion,
   decryptChromiumEncryptedValue
@@ -172,8 +172,7 @@ function readCachedSafeStorageKey(
       },
       (error) => {
         entry.sequence = ++CursorKeychainPrompt.sequence
-        entry.timedOut =
-          error?.code === 'ETIMEDOUT' || (error?.killed === true && error.signal === 'SIGTERM')
+        entry.timedOut = error?.code === 'ETIMEDOUT'
         entry.settled = true
         entry.failed = true
         return null

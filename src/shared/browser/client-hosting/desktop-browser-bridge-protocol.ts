@@ -23,6 +23,8 @@ export const DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY = 'browser.desktopBrid
 /** Older desktops drop tab create's activate, so `tab create --focus` needs this. */
 export const DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY =
   'browser.desktopBridge.tab-create-focus.v1'
+/** Older desktops send a random per-launch bridgeClientId instead of their declared installation id. */
+export const DESKTOP_BROWSER_BRIDGE_INSTANCE_ID_CAPABILITY = 'browser.desktopBridge.instance-id.v1'
 /** What the desktop's attach stream claims on top of its ordinary client capabilities. */
 export const DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES = [
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
@@ -32,10 +34,12 @@ export const DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES = [
   DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_INSTANCE_ID_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY
 ] as const
 
 export const DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE = 'desktop_browser_bridge_unavailable'
+export const DESKTOP_BROWSER_BRIDGE_AMBIGUOUS_CODE = 'desktop_browser_bridge_ambiguous'
 export const DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE = 'desktop_browser_bridge_not_forwarded'
 export const DESKTOP_BROWSER_BRIDGE_SCOPE_CODE = 'desktop_browser_bridge_out_of_scope'
 export const DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE = 'desktop_browser_bridge_unrouted'

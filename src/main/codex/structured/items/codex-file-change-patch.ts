@@ -1,4 +1,4 @@
-import { splitMoveMarker } from '../../../../shared/native-chat/tools/native-chat-edit-patch-files'
+import { splitMoveMarker } from '#shared/native-chat/tools/native-chat-edit-patch-files'
 import { AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES } from '../../../native-chat/agent-session-wire/publication/history/agent-session-item-wire-form'
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
 import { replacementHunk } from '../../../native-chat/agent-session-timeline/provider-timeline-replacement-patch'
@@ -8,11 +8,15 @@ type CodexFileChange = { path: string; diff: string; kind: unknown }
 /** Header parsing cuts names at a tab and trims them, so such a name would be shown wrong. */
 const UNSAFE_HEADER_PATH = /[\t\r\n]|^\s|\s$/
 
+function isWholeFileType(type: string | null): boolean {
+  return type === 'add' || type === 'delete'
+}
+
 /** Git headers bound each file; Codex's own diffs carry none, so joined files would be unattributable. */
 function fileChangeSection(change: CodexFileChange): string | null {
   const kind = readRecord(change.kind)
   const type = readString(kind, 'type')
-  const whole = type === 'add' || type === 'delete'
+  const whole = isWholeFileType(type)
   // Only an update carries the Moved to marker; raw add/delete content may end in that text.
   const update = whole ? null : splitMoveMarker(change.diff)
   const oldPath = type === 'add' ? null : change.path
@@ -38,11 +42,15 @@ function fileChangeSection(change: CodexFileChange): string | null {
   ].join('\n')
 }
 
-/** Single files and patches past the wire head or with header-unsafe names keep the plain join. */
+/** Single updates already carry a patch; anything else under the wire head gets git-headed hunks. */
 export function codexFileChangePatch(changes: readonly CodexFileChange[]): string {
+  const [only] = changes
+  if (changes.length === 1 && only && !isWholeFileType(readString(readRecord(only.kind), 'type'))) {
+    return only.diff
+  }
   const plain = (): string => changes.map((change) => change.diff).join('\n')
   const rawLength = changes.reduce((total, change) => total + change.diff.length, 0)
-  if (changes.length === 1 || rawLength > AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES) {
+  if (rawLength > AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES) {
     return plain()
   }
   const sections: string[] = []

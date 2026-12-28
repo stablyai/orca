@@ -5,6 +5,7 @@ import {
   roundCreditCount
 } from '../../../../../shared/agent-usage/display/credit-count-format'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
+import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { Translate } from '@/i18n/use-translate'
 
 /** A provider's extra-usage balance as a short chip label, e.g. "40 credits"; blank when off. */
@@ -24,6 +25,11 @@ export function formatCompactExtraUsage(
       count,
       defaultValue_one: '{{value0}} credit',
       value0: formatCreditCount(count)
+    })
+  }
+  if (isSpendWithoutLimit(balance)) {
+    return t('auto.components.automations.usage.spent', '{{spend}} spent', {
+      spend: formatCurrencyAmount(balance.spent, balance.currencyCode)
     })
   }
   return balance.balance === null

@@ -1,6 +1,6 @@
 import type React from 'react'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import type { PrimaryAction } from '../review/source-control-primary-action-types'
+import type { PrimaryAction } from '@/lib/source-control/actions/source-control-primary-action-types'
 
 export function handleSourceControlCommitShortcut(
   event: React.KeyboardEvent<HTMLElement>,

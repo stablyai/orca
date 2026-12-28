@@ -3,29 +3,9 @@ import {
   DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES,
   type SourceControlActionRecipe
 } from '../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import { chatAgentNamingPath } from '../../../shared/source-control/ai/generation/chat-agent-naming-path'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-
-// These save every CLI run, so a naming run would sit in the user's own history.
-const CHAT_AGENT_NAMING_HISTORY_PROVIDERS: ReadonlySet<string> = new Set([
-  'copilot',
-  'kimi',
-  'cursor',
-  'hermes',
-  'kiro',
-  'goose',
-  'aug',
-  'kilo',
-  'mimo-code',
-  'gemini',
-  'droid',
-  'qwen-code',
-  'cline',
-  'devin',
-  'codebuddy',
-  'dsh',
-  'qoder-cn'
-])
 
 export function usesChatAgentForNaming(
   recipe: Pick<SourceControlActionRecipe, 'agentId' | 'agentArgs'> | undefined
@@ -37,7 +17,7 @@ export function canChatAgentGenerateName(
   provider: string,
   settings: Pick<GlobalSettings, 'antigravityChatNaming'>
 ): boolean {
-  if (CHAT_AGENT_NAMING_HISTORY_PROVIDERS.has(provider)) {
+  if (chatAgentNamingPath(provider) === 'skipped') {
     return false
   }
   return provider !== 'antigravity' || settings.antigravityChatNaming === true

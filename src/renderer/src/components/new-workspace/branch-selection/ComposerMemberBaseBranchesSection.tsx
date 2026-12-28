@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
+import { ChevronRight, GitBranch } from 'lucide-react'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import type { ProjectMember } from '../../../../../shared/project/project-types'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Collapse } from '@/components/ui/collapse'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  parseRoutableExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,7 +23,7 @@ import {
   setComposerMemberBaseBranch,
   setComposerGitMembers,
   subscribeComposerMemberBaseBranches
-} from './composer-member-base-branches-draft'
+} from '@/lib/workspace/creation/composer-member-base-branches-draft'
 
 type ComposerMemberBaseBranchesSectionProps = {
   projectId: string | null | undefined
@@ -102,16 +106,18 @@ export function ComposerMemberBaseBranchesSection({
   const defaultPlaceholder = t('settings.project.members.defaultBasePlaceholder', 'Default')
   useEffect(() => () => clearComposerMemberBaseBranches(activeProjectId), [activeProjectId])
 
+  const host = anchorRepo ? parseRoutableExecutionHostId(getRepoExecutionHostId(anchorRepo)) : null
+  const offersSelection = !isVm && !isWebClientLocation() && gitMembers.length > 1
+  const runtimeSelectable = useRuntimeEnvironmentCapability(
+    offersSelection && host?.kind === 'runtime' ? host.environmentId : null,
+    WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY
+  )
+
   if (!activeProjectId || gitMembers.length === 0) {
     return null
   }
 
-  const selectable =
-    !isVm &&
-    !isWebClientLocation() &&
-    anchorRepo &&
-    getRepoExecutionHostId(anchorRepo) === LOCAL_EXECUTION_HOST_ID &&
-    gitMembers.length > 1
+  const selectable = offersSelection && (host?.kind === 'local' || runtimeSelectable)
   const selected = new Set(drafts.selectedGitMemberIds ?? gitMembers.map((member) => member.id))
   const included = gitMembers.filter((member) => selected.has(member.id))
   const overrideCount = included.filter((member) => drafts.memberBaseBranches?.[member.id]).length
@@ -127,11 +133,12 @@ export function ComposerMemberBaseBranchesSection({
         className="w-full justify-between"
       >
         <span className="flex min-w-0 items-center gap-1.5">
-          {expanded ? (
-            <ChevronDown className="size-3.5 shrink-0" />
-          ) : (
-            <ChevronRight className="size-3.5 shrink-0" />
-          )}
+          <ChevronRight
+            className={cn(
+              'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
+              expanded && 'rotate-90'
+            )}
+          />
           <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate">
             {selectable
@@ -159,7 +166,7 @@ export function ComposerMemberBaseBranchesSection({
           )}
         </span>
       </Button>
-      {expanded && (
+      <Collapse open={expanded}>
         <div className="max-h-56 space-y-1.5 overflow-y-auto border-t px-2.5 py-2 scrollbar-sleek">
           {gitMembers.map((member) => {
             const checked = selected.has(member.id)
@@ -217,7 +224,7 @@ export function ComposerMemberBaseBranchesSection({
             )
           })}
         </div>
-      )}
+      </Collapse>
     </div>
   )
 }

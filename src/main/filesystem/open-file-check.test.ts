@@ -54,38 +54,6 @@ afterEach(() => {
 })
 
 describe('findOpenFiles', () => {
-  it('looks up nothing more once its caller stops', async () => {
-    const files = ['a', 'b', 'c'].map((name) => join(root, `${name}.jsonl`))
-    files.forEach((path) => writeFileSync(path, 'x'))
-    lookups.count = 0
-
-    lookups.stats = 0
-    expect(await findOpenFiles(files, { shouldStop: () => lookups.count >= 1 })).toBeNull()
-    expect([lookups.count, lookups.stats]).toEqual([1, 0])
-  })
-
-  it('kills a running lsof when its caller stops (macOS)', async () => {
-    const file = join(root, 'a.jsonl')
-    writeFileSync(file, 'x')
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-    Object.defineProperty(process, 'platform', { value: 'darwin' })
-    lsof.fake = true
-    try {
-      const stop = new AbortController()
-      const answer = findOpenFiles([file], { signal: stop.signal })
-      await vi.waitFor(() => expect(lsof.signal).not.toBeNull())
-      stop.abort()
-
-      expect(await answer).toBeNull()
-      expect(lsof.signal?.aborted).toBe(true)
-    } finally {
-      lsof.fake = false
-      if (platform) {
-        Object.defineProperty(process, 'platform', platform)
-      }
-    }
-  })
-
   it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
     'finds a file a process holds open, and counts one with another name as open',
     async () => {

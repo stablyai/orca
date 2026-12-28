@@ -4,6 +4,7 @@ import { closeSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { withDevRolldownRuntimeEnv } from '../development/launch/dev-rolldown-runtime-env.mjs'
 import {
   fixtureCacheDir,
   fixtureServerCodeStamp,
@@ -57,12 +58,12 @@ function isProcessAlive(pid) {
 
 function startServerProcess(cancelPath) {
   const log = openSync(serverLogPath, 'w')
-  const child = spawn(process.execPath, [serverScriptPath], {
+  const child = spawn(process.execPath, ['--expose-gc', serverScriptPath], {
     cwd: repoRoot,
     detached: true,
     windowsHide: true,
     stdio: ['ignore', log, log],
-    env: { ...process.env, ORCA_FIXTURES_CANCEL_FILE: cancelPath }
+    env: withDevRolldownRuntimeEnv({ ...process.env, ORCA_FIXTURES_CANCEL_FILE: cancelPath })
   })
   child.unref()
   closeSync(log)
@@ -114,7 +115,15 @@ export async function ensureFixtureServer({ onStart } = {}) {
   try {
     while (Date.now() < deadline) {
       const state = readServerState()
-      const health = await readServerHealth(state, Math.max(1, deadline - Date.now()))
+      let health
+      try {
+        health = await readServerHealth(state, Math.max(1, deadline - Date.now()))
+      } catch (error) {
+        if (!child) {
+          throw error
+        }
+        break
+      }
       const identified = Boolean(health) && health.pid === state.pid
       const stopping = identified && health.stopping === true
       if (identified) {

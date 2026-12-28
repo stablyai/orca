@@ -5,9 +5,10 @@ import type {
   ManagedSkillInstall,
   SkillPlacementResult
 } from '../../../shared/skills/installation/skill-install-contract'
-import { renameSkillPathWithWindowsRetry } from '../filesystem/skill-windows-rename-retry'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { SkillInstalledFileMode } from '../filesystem/skill-install-filesystem'
 import { nativeSkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
+import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 
 export type SkillInstallReceiptV1 = {
   schemaVersion: 1
@@ -52,7 +53,7 @@ export async function writeSkillStateFile(path: string, value: unknown): Promise
     await handle.close()
   }
   try {
-    await renameSkillPathWithWindowsRetry(temporary, path)
+    await renameWithWindowsRetry(temporary, path)
   } finally {
     await rm(temporary, { force: true }).catch(() => undefined)
   }
@@ -88,10 +89,31 @@ function isReceipt(value: unknown): value is SkillInstallReceiptV1 {
   )
 }
 
+/** Marked for a WSL host's takeover: readers of version 1, older builds too, see no receipt. */
+export const HANDOVER_RECEIPT_VERSION = 2
+
+export function parseStoredSkillReceipt(
+  value: unknown
+): { receipt: SkillInstallReceiptV1; handoverOperationId?: string } | null {
+  if (isReceipt(value)) {
+    return { receipt: value }
+  }
+  if (!isPlainRecord(value) || value.schemaVersion !== HANDOVER_RECEIPT_VERSION) {
+    return null
+  }
+  const { handoverOperationId, ...rest } = value
+  const receipt: unknown = { ...rest, schemaVersion: 1 }
+  return isReceipt(receipt) && typeof handoverOperationId === 'string'
+    ? { receipt, handoverOperationId }
+    : null
+}
+
 export async function listManagedSkillInstalls(
   stateDirectory: string,
   options?: {
     observeReceipt?: (receipt: SkillInstallReceiptV1) => Promise<{ observedDigest: string } | null>
+    /** Why its files must not be read now; the saved state is listed instead. */
+    uncheckedReceipt?: (receipt: SkillInstallReceiptV1) => Promise<ManagedSkillInstall['unchecked']>
   }
 ): Promise<Omit<ManagedSkillInstall, 'destination'>[]> {
   const receiptsDirectory = join(stateDirectory, 'receipts')
@@ -100,17 +122,25 @@ export async function listManagedSkillInstalls(
     .slice(0, 2048)
   const installs = await Promise.all(
     entries.map(async (entry): Promise<Omit<ManagedSkillInstall, 'destination'> | null> => {
-      const parsed = await readFile(join(receiptsDirectory, entry.name), 'utf8')
-        .then((value): unknown => JSON.parse(value))
+      const stored = await readFile(join(receiptsDirectory, entry.name), 'utf8')
+        .then((value) => parseStoredSkillReceipt(JSON.parse(value)))
         .catch(() => null)
-      if (!isReceipt(parsed)) {
+      if (!stored) {
         return null
       }
-      const observed = options?.observeReceipt
-        ? await options.observeReceipt(parsed).catch(() => null)
-        : await nativeSkillInstallFilesystem
-            .observeSkill(parsed.canonicalPath, parsed.fileModes)
-            .catch(() => null)
+      const parsed = stored.receipt
+      const unchecked =
+        (await options?.uncheckedReceipt?.(parsed)) ??
+        (stored.handoverOperationId && parsed.wslDistro
+          ? { distro: parsed.wslDistro, stopped: false }
+          : undefined)
+      const observed = unchecked
+        ? { observedDigest: parsed.packageDigest }
+        : options?.observeReceipt
+          ? await options.observeReceipt(parsed).catch(() => null)
+          : await nativeSkillInstallFilesystem
+              .observeSkill(parsed.canonicalPath, parsed.fileModes)
+              .catch(() => null)
       return {
         name: basename(parsed.canonicalPath),
         packageId: parsed.packageId,
@@ -121,6 +151,7 @@ export async function listManagedSkillInstalls(
         destinationIdentity: parsed.destinationIdentity,
         installedAt: parsed.installedAt,
         ...(parsed.providers ? { providers: parsed.providers } : {}),
+        ...(unchecked ? { unchecked } : {}),
         state: observed
           ? observed.observedDigest === parsed.packageDigest
             ? 'unchanged'

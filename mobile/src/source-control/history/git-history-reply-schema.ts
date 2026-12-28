@@ -25,8 +25,12 @@ const gitHistoryItemSchema = z.looseObject({
 })
 
 const gitHistoryBranchRangeSchema = z.looseObject({
-  // Only a remote base can be rebased onto, so Update branch reads the category too.
-  baseRef: z.looseObject({ name: z.string(), category: z.string().optional() }),
+  baseRef: z.looseObject({
+    name: z.string(),
+    // Only a remote base can be rebased onto, so Update branch reads the category too.
+    category: z.string().optional(),
+    revision: salvagedOptional('revision', z.string())
+  }),
   ahead: z.number(),
   behind: z.number(),
   unpushed: z.number()

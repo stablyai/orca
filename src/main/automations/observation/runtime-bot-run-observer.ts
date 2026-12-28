@@ -5,11 +5,11 @@ import type {
 } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Bot } from '../../../shared/bot-types'
-import { botAutomationSetup, botOnSetup } from '../../../shared/bots/bot-agent-setup'
+import { botAutomationSetup, botOnSetup } from '../../../shared/bots/settings/bot-agent-setup'
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../../shared/connector-bot-linear-contract'
-import { runtimeBotAutomationSessions } from '../../bots/bot-automation-sessions'
-import { runtimeBotRunResults } from '../../bots/bot-run-results'
-import type { BotRunSend } from '../../bots/bot-run-turn-watch'
+import { runtimeBotAutomationSessions } from '../../bots/runs/bot-automation-sessions'
+import { runtimeBotRunResults } from '../../bots/runs/bot-run-results'
+import type { BotRunSend } from '../../bots/runs/bot-run-turn-watch'
 import {
   findConversationChat,
   type ExternalConversationLinkStore

@@ -1,3 +1,5 @@
+import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { createManagedCommandMatcher } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { writeHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-write'
@@ -71,15 +73,15 @@ type SettlePlan = Extract<RealHomeCodexHookEntryPlan, { kind: 'settle' }>
 const MAX_PASSES = 4
 
 /** Approve before writing entries; roll back approvals if the entry write fails. */
-export async function reconcileRealHomeCodexHookEntries(args: ReconcileArgs): Promise<void> {
-  await reconcileCodexHookEntriesInHome(getRealHomeCodexHookHome(), args, { pristineBackup: true })
+export function reconcileRealHomeCodexHookEntries(args: ReconcileArgs) {
+  return reconcileCodexHookEntriesInHome(getRealHomeCodexHookHome(), args, { pristineBackup: true })
 }
 
 export async function reconcileCodexHookEntriesInHome(
   home: CodexHookHome,
   args: ReconcileArgs,
   options: { pristineBackup: boolean } = { pristineBackup: false }
-): Promise<void> {
+): Promise<AgentHookInstallStatus | void> {
   try {
     return await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
       if (!args.isEnabled()) {
@@ -131,6 +133,7 @@ export async function reconcileCodexHookEntriesInHome(
       `[codex-real-home-hooks] could not reconcile Orca entries in ${home.homePath}:`,
       error
     )
+    return errorStatus('codex', error)
   }
 }
 
@@ -279,7 +282,7 @@ function findStaleOrcaApprovals(
 export async function removeRealHomeCodexHookForOptOut(
   codexHashes: readonly CodexHookHashes[],
   home: CodexHookHome = getRealHomeCodexHookHome()
-): Promise<'removed' | 'unavailable'> {
+): Promise<'removed' | 'unavailable' | AgentHookInstallStatus> {
   try {
     return await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
       invalidateSettledCodexHookHome(home.tomlPath)
@@ -298,6 +301,6 @@ export async function removeRealHomeCodexHookForOptOut(
     })
   } catch (error) {
     console.warn('[codex-real-home-hooks] opt-out cleanup failed:', error)
-    return 'unavailable'
+    return errorStatus('codex', error)
   }
 }

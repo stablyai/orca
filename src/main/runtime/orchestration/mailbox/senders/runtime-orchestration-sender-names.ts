@@ -30,9 +30,11 @@ import {
   type AgentSessionRecordReader,
   readAgentSessionRecordStore
 } from '../../addressing/session-lineage/structured-session-lineage'
+import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { terminalHostConnectionMatches } from '../../workers/transcripts/worker-provider-session'
 import type { RuntimeWorktreeAgentSource } from '../../../workspaces/process-listing/runtime-worktree-agent-source'
 import type { CrewNamingAssignment } from '../../crew/crew-read-dependencies'
+import { botHomeSessionId } from '../../../session-tabs/chat/bot-home-snapshot'
 import { savedChatTabFinder } from '../../../session-tabs/chat/structured-conversation-tab-namer'
 
 type SavedChatTab = NonNullable<MirroredTabs['unifiedTabs']>[string][number]
@@ -143,6 +145,7 @@ export class RuntimeOrchestrationSenderNames {
       return sessions.get(worktreeId)
     }
     const chatSources = this.chatSources(session)
+    const rootOf = createChatOrcaSessionIdResolver(chatSources.records)
     return (source) => {
       const { tabId, worktreeId } = source
       if (!tabId || !worktreeId) {
@@ -151,7 +154,13 @@ export class RuntimeOrchestrationSenderNames {
       const chatSessionId = structuredAgentSessionIdFromTabId(tabId)
       if (chatSessionId !== null) {
         const chat = structuredChatNaming(chatSessionId, chatSources)
-        return chat ? chat.ownName || chat.fallback : null
+        if (!chat) {
+          return null
+        }
+        // Only a bot's current Home goes by the bot's name: its other chats would all look alike.
+        const home = chat.bot ? botHomeSessionId(chatSources.store, worktreeId) : null
+        const isHome = home !== null && rootOf(home) === rootOf(chatSessionId)
+        return (isHome ? chat.ownName : chat.chatName) || chat.fallback
       }
       const record = { worktreeId, tabId, ptyId: source.ptyId ?? null }
       const pane = this.paneNaming(record, source.paneKey, session)

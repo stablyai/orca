@@ -91,6 +91,7 @@ export type PublishedTab = {
   isPinned?: boolean
   viewMode?: 'terminal' | 'chat'
   isPreview?: boolean
+  sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
   terminal?: PublishedTerminal
   /** What a non-plain editor tab shows, so a window lacking its open file can rebuild it. */
@@ -127,6 +128,8 @@ export type PublishedWorkspaceLayout = {
   /** Unsaved drafts (`editorFileKey` → `EditorDraft`) for writable open files; omitted when clean. */
   editorDrafts?: Record<string, EditorDraft>
   browserTabs: PublishedBrowserTab[]
+  /** Set for a window that draws only some groups: the paths of the files whose tabs are in the others. */
+  filesInOtherWindows?: string[]
   /** Desktop-window-only browser tab live state (url, title, activePageId) attached on full layout delivery. */
   browserTabStates?: Record<string, BrowserTabLiveState>
   /** Desktop-window-only persisted browser pages keyed by browserWorkspaceId, attached on full layout delivery. */
@@ -145,6 +148,7 @@ export function publishEditorView(editorView: LayoutEditorView): LayoutEditorVie
         'worktreeId',
         'runtimeEnvironmentId',
         'externalSshTargetId',
+        'sourceControlOwnerHostId',
         'readOnly'
       ])
     }
@@ -187,6 +191,7 @@ function publishTab(
       'isPinned',
       'viewMode',
       'isPreview',
+      'sourceControlOwnerHostId',
       'agentSessionAgent'
     ])
   }

@@ -26,10 +26,26 @@ import type { ProviderLoadActionsModel } from '../task-list/use-mobile-tasks-pro
 import {
   NO_TASK_INPUT as NO_INPUT,
   TASKS_TARGET,
+  taskCacheParams,
   taskHydrationStorage,
   taskJiraStatusStorage,
-  taskListStorage
+  taskListStorage,
+  taskStreamStorage
 } from './task-query-storage'
+
+export type LinearStatusWorkspaceFields = {
+  selectedWorkspaceId?: string | null
+  activeWorkspaceId?: string | null
+  workspaces?: readonly { id: string }[]
+}
+
+export function resolveLinearStatusWorkspaceId(
+  status: LinearStatusWorkspaceFields | null | undefined
+): string | null {
+  return (
+    status?.selectedWorkspaceId ?? status?.activeWorkspaceId ?? status?.workspaces?.[0]?.id ?? null
+  )
+}
 
 // What the Tasks screen opens on: settings, resume state and provider availability, read in one batch.
 export type TaskHydration = {
@@ -37,6 +53,7 @@ export type TaskHydration = {
   ui: { taskResumeState?: TaskResumeState; trustedOrcaHooks?: PersistedTrustedOrcaHooks } | null
   glabInstalled: boolean
   linearConnected: boolean
+  linearWorkspaceId?: string | null
 }
 
 export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration>({
@@ -53,6 +70,8 @@ export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration
     const ui = taskUiStateRead.interpret(uiReply)
     const preflight = taskPreflightRead.interpret(preflightReply)
     const linear = taskLinearStatusRead.interpret(linearReply)
+    const linearConnected = linear.accepted && linear.value?.connected === true
+    const linearWorkspaceId = linearConnected ? resolveLinearStatusWorkspaceId(linear.value) : null
     return {
       settings: settings.accepted
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
@@ -63,7 +82,8 @@ export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration
           ((ui.value as TaskHydration['ui'] | undefined) ?? null)
         : null,
       glabInstalled: preflight.accepted && preflight.value?.glab?.installed === true,
-      linearConnected: linear.accepted && linear.value?.connected === true
+      linearConnected,
+      linearWorkspaceId
     }
   },
   gcTime: 10 * 60_000,
@@ -142,6 +162,26 @@ export function patchTaskHydration(
   )
 }
 
+/** Keeps the cached hydration's Linear workspace in sync with live status reads without bumping write guards. */
+export function syncTaskHydrationLinearWorkspace(
+  queryClient: QueryClient,
+  hostId: string,
+  linearWorkspaceId: string | null
+): void {
+  queryClient.setQueryData<TaskHydration>(
+    hostQueryKey(hostId, taskHydrationQuery.family, TASKS_TARGET, NO_INPUT),
+    (kept) =>
+      kept && kept.linearWorkspaceId !== linearWorkspaceId ? { ...kept, linearWorkspaceId } : kept
+  )
+}
+
+export type GitHubStreamPagination = {
+  /** Per-repo fetch width used for page 1; later pages keep this width so offsets stay aligned. */
+  perRepoLimit: number
+  /** Next 0-indexed taskPage to load for each repo whose last loaded page was full. */
+  nextPageByRepo: Record<string, number>
+}
+
 // The list a filter showed last, so going back to that filter paints it at once.
 export type TaskListSnapshot = (
   | { items: TaskItem[]; github?: undefined }
@@ -158,6 +198,10 @@ export type TaskListSnapshot = (
 ) & {
   // Some repos failed to read; shown with the rows.
   notice?: string
+  // Repos already missing rows on GitHub's first page; later pages do not wait for them.
+  incompleteRepoIds?: string[]
+  // Next page to load per repo for paginated streams; stripped on disk persist.
+  pagination?: GitHubStreamPagination
 }
 
 // Read by the Tasks loader with its own inputs (repos, routed client); a superseded read stops at the next repo.
@@ -167,13 +211,20 @@ export const taskListQuery = defineHostQuery<HostQueryParams, TaskListSnapshot>(
   retry: false
 })
 
+export const taskStreamQuery = defineHostQuery<HostQueryParams, TaskListSnapshot>({
+  ...taskStreamStorage,
+  gcTime: 10 * 60_000,
+  retry: false
+})
+
 export function readTaskList(
   queryClient: QueryClient,
   host: { hostId: string; client: RpcClient },
   params: HostQueryParams,
-  read: (signal: AbortSignal) => Promise<TaskListSnapshot>
+  read: (signal: AbortSignal) => Promise<TaskListSnapshot>,
+  query = taskListQuery
 ): Promise<TaskListSnapshot> {
-  return readHostQueryLive(queryClient, taskListQuery, host, TASKS_TARGET, params, {
+  return readHostQueryLive(queryClient, query, host, TASKS_TARGET, taskCacheParams(params), {
     replace: true,
     read
   })
@@ -184,10 +235,6 @@ type TaskListInput = Pick<
   | 'appliedQuery'
   | 'githubKind'
   | 'githubMode'
-  | 'gitlabFilter'
-  | 'gitlabView'
-  | 'jiraConnection'
-  | 'jiraFilter'
   | 'linearConnected'
   | 'linearFilter'
   | 'linearOrderBy'
@@ -197,44 +244,25 @@ type TaskListInput = Pick<
 >
 
 /**
- * The inputs that pick a list's rows, or null for a list with no read behind it (disconnected, Project mode).
- * `repoKey` is the saved repo filter, not the reconciled one: it is known before the repo list loads.
+ * The inputs that pick GitHub's or the Linear board's rows, or null for a list with no read behind it
+ * (Project mode, Linear disconnected). `repoKey` is the saved repo filter, not the reconciled one: it is
+ * known before the repo list loads.
  */
-export function taskListParams(
-  input: TaskListInput,
-  repoKey: string,
-  todoSourceId: string | null = null
-): HostQueryParams | null {
+export function taskListParams(input: TaskListInput, repoKey: string): HostQueryParams | null {
   const { appliedQuery: query, provider } = input
-  switch (provider) {
-    case 'github':
-      return input.githubMode === 'items'
-        ? { provider, kind: input.githubKind, query, repos: repoKey }
-        : null
-    case 'gitlab':
-      if (input.gitlabView === 'todos') {
-        return todoSourceId ? { provider, view: 'todos', inboxSource: todoSourceId } : null
-      }
-      return { provider, view: input.gitlabView, filter: input.gitlabFilter, query, repos: repoKey }
-    case 'jira':
-      return input.jiraConnection.connected
-        ? {
-            provider,
-            site: input.jiraConnection.selection ?? null,
-            filter: input.jiraFilter,
-            query
-          }
-        : null
-    case 'linear':
-      return input.linearConnected
-        ? {
-            provider,
-            workspace: input.selectedLinearWorkspaceId,
-            teams: [...input.selectedLinearTeamIds].sort().join('\n'),
-            filter: input.linearFilter,
-            order: input.linearOrderBy,
-            query
-          }
-        : null
+  if (provider === 'github') {
+    return input.githubMode === 'items'
+      ? { provider, kind: input.githubKind, query, repos: repoKey }
+      : null
   }
+  return input.linearConnected
+    ? {
+        provider,
+        workspace: input.selectedLinearWorkspaceId,
+        teams: [...input.selectedLinearTeamIds].sort().join('\n'),
+        filter: input.linearFilter,
+        order: input.linearOrderBy,
+        query
+      }
+    : null
 }
