@@ -174,6 +174,9 @@ export function updatePersistedUI(
           ? sanitizedUpdates.sidebarThreadsHeight
           : operations.state.ui?.sidebarThreadsHeight
       ) ?? undefined,
+    sidebarThreadsSizedWithoutProjects:
+      (sanitizedUpdates.sidebarThreadsSizedWithoutProjects ??
+        operations.state.ui?.sidebarThreadsSizedWithoutProjects) === true,
     sidebarProjectsFirst:
       (sanitizedUpdates.sidebarProjectsFirst ?? operations.state.ui?.sidebarProjectsFirst) === true,
     sidebarThreadsPosition: normalizeSidebarThreadsPosition(

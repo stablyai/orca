@@ -4,7 +4,7 @@ import { printResult } from '../output/command-result-output'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeCallOptions } from '../runtime/connection/types'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
-import { EMULATOR_SENSITIVE_TEXT_CAPABILITY } from '../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
+import { EMULATOR_SENSITIVE_TEXT_CAPABILITY } from '#shared/remote-runtime/protocol/emulator-runtime-capabilities'
 import { getEmulatorCommandTarget } from './emulator-command-target'
 
 export const typeEmulatorText: CommandHandler = async ({ flags, client, cwd, json }) => {

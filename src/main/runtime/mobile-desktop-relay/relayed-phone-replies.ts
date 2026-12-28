@@ -1,10 +1,10 @@
-import { RELAY_REQUEST_NOT_FORWARDED } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import { withRelayedHostedPageCapabilities } from '../../../shared/browser/runtime/page-hosting-runtime-capabilities'
+import { RELAY_REQUEST_NOT_FORWARDED } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { withRelayedHostedPageCapabilities } from '#shared/browser/runtime/page-hosting-runtime-capabilities'
 import {
   readTerminalStreamFrameId,
   writeTerminalStreamFrameId
-} from '../../../shared/terminal/stream/terminal-stream-protocol'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Late replies to timed-out or aborted internal probes are swallowed for 60s without background timers. */
 export const RELAY_SWALLOW_TOMBSTONE_TTL_MS = 60_000
@@ -153,7 +153,7 @@ export class RelayedPhoneReplies {
     this.finishHooks.set(requestId, hook)
   }
 
-  takeOpenRequests(): [string, { redemption?: RelayRedemption }][] {
+  takeOpenRequests(): [string, { redemption?: RelayRedemption; method?: string }][] {
     const requests = [...this.openRequests].filter(([, open]) => !open.swallow)
     for (const open of this.openRequests.values()) {
       open.cancel?.()

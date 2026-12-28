@@ -26,9 +26,9 @@ import {
   WORKSPACE_CLEANUP_RULE_GRACE_MS
 } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { BotItemsStore } from '../../bots/bot-items-store'
-import { BotItemsHost, type BotItemsHostDeps } from '../../bots/bot-items-runtime'
-import type { BotItemsRemote } from '../../bots/bot-items-ops'
+import { BotItemsStore } from '../../bots/items/bot-items-store'
+import { BotItemsHost, type BotItemsHostDeps } from '../../bots/items/bot-items-runtime'
+import type { BotItemsRemote } from '../../bots/items/bot-items-ops'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -310,6 +310,25 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
       cause: 'unpushed-commits',
       reason: 'merged'
     })
+    // Edits hidden from git status are uncommitted work under every rule and policy.
+    const atRiskLocalFiles = {
+      count: 1,
+      samplePaths: ['a'],
+      complete: true,
+      trackedEdits: true as const
+    }
+    expect(
+      evaluateWorkspaceCleanup(
+        {
+          ...base,
+          git: { ...base.git, atRiskLocalFiles },
+          reasons: ['bot-workspace'],
+          blockers: ['ignored-files']
+        },
+        { ...policy, rules: getDefaultWorkspaceCleanupRules() },
+        NOW
+      )
+    ).toEqual({ action: 'keep', cause: 'uncommitted-changes', reason: 'bot-workspace' })
   })
 })
 
@@ -364,10 +383,15 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         store,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         runtime: {
-          getWorktreePs: async () => ({
-            truncated: false,
-            worktrees: [makeSummary({ worktreeId, repoId: repo.id, path, branch })]
-          }),
+          parts: {
+            commands: { hostPRCache: null },
+            overview: {
+              getWorktreePs: async () => ({
+                truncated: false,
+                worktrees: [makeSummary({ worktreeId, repoId: repo.id, path, branch })]
+              })
+            }
+          },
           getExistingOrchestrationDb: () => db
         } as unknown as OrcaRuntimeService,
         globalRules: getDefaultWorkspaceCleanupRules(),
@@ -455,10 +479,13 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of host services exercised by cleanup.
       const runtime = {
-        getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
+        parts: {
+          queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
+          commands: { hostPRCache: null },
+          overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
+        },
         getExistingOrchestrationDb: () => db,
         listConnectedClientSessions: () => [],
-        listTerminals: async () => ({ terminals: [], truncated: false }),
         getLocalProvider: () => ({ listProcesses: async () => [] }),
         workspaceLifecycle: new WorkspaceLifecycleQueue(),
         removeManagedWorktree: async () => {
@@ -669,12 +696,15 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     const stop = new AbortController()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
     const runtime = {
-      getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
+      parts: {
+        queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
+        commands: { hostPRCache: null },
+        overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
+      },
       listRepos: () => [repo],
       getExistingOrchestrationDb: () => db,
       botItems: itemHost,
       listConnectedClientSessions: () => [],
-      listTerminals: async () => ({ terminals: [], truncated: false }),
       getLocalProvider: () => ({ listProcesses: async () => [] }),
       workspaceLifecycle: queue,
       removeManagedWorktree: async () => {

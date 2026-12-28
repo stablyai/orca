@@ -1,5 +1,9 @@
+import { snapshotTools } from '../journal/codex-kept-replay'
 import { matchCodexHelperReplies } from '../../history/journal-views/codex-history-replies'
-import type { RestoredHelperReplies } from '../../history/journal-views/codex-history-helper-import'
+import type {
+  RestoredHelperReplies,
+  CombinedHelper
+} from '../../history/journal-views/codex-history-helper-import'
 import type {
   CodexJournalTranslator,
   CodexKeptTurnState
@@ -8,8 +12,15 @@ import { codexTurnLifecycleIdentity } from '../journal/codex-structured-journal-
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
-import { isCodexMessageItemType } from '../items/codex-thread-item-identity'
-import type { KeptCodexTurn } from './codex-kept-turn-ordinals'
+import {
+  codexNonMessageIdentity,
+  isCodexMessageItemType
+} from '../items/codex-thread-item-identity'
+import { settleKeptCodexHelperTurns, type KeptCodexTurn } from './codex-kept-turn-ordinals'
+import type { rebuildKeptCodexHelpers } from './codex-kept-helper-rebuild'
+import { codexCommandOutput } from '../items/codex-item-result-readers'
+import { codexItemRunState } from '../items/codex-item-run-state'
+import { appResourceUri } from '../mcp-apps/codex-mcp-apps'
 
 /** The chat's saved row for one of its turns: its start and opener, as the live run wrote them. */
 export type SavedTurnTiming = (
@@ -58,6 +69,28 @@ export function seedKeptTurn(
   )
 }
 
+// A newer turn can be entirely saved while the repeated IDs were in older turns.
+export function restoredRepliesFor(
+  { threadId, turnId }: KeptCodexTurn,
+  restored: ReadonlyMap<string, RestoredHelperReplies>,
+  coalesced: ReadonlyMap<string, CombinedHelper>
+): RestoredHelperReplies | undefined {
+  const order = restored.get(threadId)
+  const prior = order?.turnId === turnId ? order : undefined
+  const latest = coalesced.get(threadId)
+  if (!latest) {
+    return prior
+  }
+  const last = Math.max(latest.saved?.get(turnId) ?? -1, latest.imported.get(turnId) ?? -1)
+  return {
+    turnId,
+    reads: latest.reads,
+    next: Math.max(last + 1, prior?.next ?? 0),
+    positions: prior?.positions ?? new Map(),
+    recover: latest.replies
+  }
+}
+
 // The latest snapshot can have advanced since the full history read.
 export async function seedKeptReplies(
   translator: Pick<CodexJournalTranslator, 'seedTurnOrdinals'>,
@@ -93,10 +126,21 @@ export async function seedKeptReplies(
     seed(slots, next)
     throw error
   })
+  // The latest snapshot can carry a reply that was absent from the coalesced page.
+  if (order.recover) {
+    for (const { index, preserve, revision } of replies) {
+      if (!preserve) {
+        order.recover.set(ids[index]!, revision)
+      }
+    }
+  }
   // A retry may replace a draft and continue. Keep a full transcript direct unless a saved ordinal shifted forward.
   if (
     messages.length >= order.next &&
-    replies.every(({ index, slot }) => slot <= index || slot >= order.next)
+    !(messages[0]?.type === 'userMessage' && replies.some(({ slot }) => slot === 0)) &&
+    replies.every(
+      ({ index, slot }) => (order.recover ? slot === index : slot <= index) || slot >= order.next
+    )
   ) {
     return
   }
@@ -128,4 +172,149 @@ export async function seedKeptReplies(
     return slot < order.next ? slot : unused++
   })
   seed(slots, unused)
+}
+
+function replyKey({ threadId, turnId, items }: KeptCodexTurn) {
+  let ordinal = 0
+  for (const { type } of items) {
+    if (type === 'agentMessage') {
+      break
+    }
+    ordinal += Number(type === 'userMessage')
+  }
+  return agentJournalItemKey({ provider: 'codex', threadId, turnId, ordinal })
+}
+
+// A helper message identifies its turn even when the parent listing timed out.
+export async function verifyTurns(
+  reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'savedItemIds'> | undefined,
+  turns: KeptCodexTurn[],
+  { helpers, unrebuilt, inheritedBy }: Awaited<ReturnType<typeof rebuildKeptCodexHelpers>>,
+  runs?: ReadonlyMap<string, string>
+) {
+  const keys = turns
+    .filter(({ threadId }) => unrebuilt.has(threadId) && !inheritedBy(threadId))
+    .map(replyKey)
+  const stored = keys.length ? await reads?.savedItemIds(keys).catch(() => []) : []
+  const confirmed = new Set(stored)
+  const claimed = new Set(helpers)
+  const current = turns.filter((turn) => {
+    if (!claimed.has(turn.threadId) || turn.status === 'inProgress') {
+      return true
+    }
+    const copied = inheritedBy(turn.threadId)?.has(turn.turnId)
+    return copied === undefined
+      ? runs?.get(turn.threadId) === turn.turnId || confirmed.has(replyKey(turn))
+      : !copied
+  })
+  return { confirmed, current }
+}
+
+export function settleRestoredHelpers(
+  {
+    translator,
+    sessionId,
+    threadId: primary
+  }: {
+    translator: CodexJournalTranslator
+    sessionId: string
+    threadId: string
+  },
+  turns: KeptCodexTurn[],
+  { helpers, unrebuilt, inheritedBy, retry }: Awaited<ReturnType<typeof rebuildKeptCodexHelpers>>,
+  coalesced: ReadonlyMap<string, CombinedHelper>,
+  confirmed: ReadonlySet<string>,
+  running?: ReadonlySet<string>
+) {
+  const claimed = new Set(helpers)
+  const settle: KeptCodexTurn[] = []
+  for (const turn of turns) {
+    const { threadId, turnId, status, items } = turn
+    if (
+      threadId === primary ||
+      status == null ||
+      status === 'inProgress' ||
+      !claimed.has(threadId)
+    ) {
+      continue
+    }
+    const inherited = inheritedBy(threadId)?.has(turnId)
+    if (unrebuilt.has(threadId) && (inherited === false || confirmed.has(replyKey(turn)))) {
+      settle.push(turn)
+      continue
+    }
+    // When parent turns are unknown, finish only saved tools, never a copied reply.
+    const saved =
+      inherited === undefined && running
+        ? items.filter(
+            ({ type, id }) => !isCodexMessageItemType(type) && running.has(`${threadId}\u0000${id}`)
+          )
+        : []
+    if (!inherited) {
+      const imported = inherited === false ? coalesced.get(threadId) : undefined
+      for (const item of items) {
+        const command = item.type === 'commandExecution'
+        const length = imported?.commands.get(
+          agentJournalItemKey(codexNonMessageIdentity(threadId, turnId, item.id))
+        )
+        const ended =
+          (retry.has(threadId) && item.status !== 'inProgress') ||
+          (item.type === 'agentMessage' && imported?.replies.has(item.id)) ||
+          (imported && item.type === 'fileChange' && item.status === 'completed') ||
+          (snapshotTools.includes(item.type) &&
+            codexItemRunState(item) !== 'running' &&
+            (running?.has(`${threadId}\u0000${item.id}`) ||
+              (imported &&
+                (length === undefined ||
+                  (command && (codexCommandOutput(item)?.length ?? 0) > length)))))
+        if (
+          ended ||
+          (inherited === false &&
+            item.type === 'mcpToolCall' &&
+            item.status === 'completed' &&
+            appResourceUri(item))
+        ) {
+          translator.handle({
+            type: 'notification',
+            sessionId,
+            threadId,
+            method: 'item/completed',
+            helperSnapshot: inherited === undefined ? 'running' : ended ? 'recover' : 'capture',
+            helperRevision:
+              item.type === 'agentMessage' ? imported?.replies.get(item.id) : undefined,
+            params: { threadId, turnId, item }
+          })
+        }
+      }
+    }
+    if (
+      saved.length ||
+      retry.has(threadId) ||
+      items.some((item) => item.status === 'inProgress') ||
+      (!inherited && coalesced.has(threadId) && (turn.error != null || status === 'failed'))
+    ) {
+      settle.push({ ...turn, items: saved.filter(({ type }) => !snapshotTools.includes(type)) })
+    }
+  }
+  settleKeptCodexHelperTurns(translator, sessionId, primary, settle)
+}
+
+export function withBackgroundCommands(
+  available: KeptCodexTurn[],
+  current: KeptCodexTurn[],
+  settled?: ReadonlySet<string>
+) {
+  const active = new Set(current)
+  return available.flatMap((turn) => {
+    if (active.has(turn)) {
+      return [settled?.has(turn.threadId) ? { ...turn, settledBefore: true } : turn]
+    }
+    // A finished turn can leave a command running. Keep its process ID for Stop.
+    const items = turn.items.filter(
+      (item) => item.type === 'commandExecution' && item.status === 'inProgress'
+    )
+    return turn.status !== 'inProgress' && items.length
+      ? [{ ...turn, items, settledBefore: true }]
+      : []
+  })
 }

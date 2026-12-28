@@ -1,7 +1,4 @@
-import {
-  getAppEnvironment,
-  hasAppEnvironment
-} from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   latestRolloutConfig,
   loadCachedRolloutConfig,

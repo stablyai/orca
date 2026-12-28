@@ -3,8 +3,8 @@ import {
   providerKey,
   ProviderTimelineRows
 } from '../../../native-chat/agent-session-timeline/provider-timeline-rows'
-import { backgroundTaskBlocks } from '../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
-import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { backgroundTaskBlocks } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import { ACP_WAKE_TASK_WORK } from '../../process/acp-relay-work-markers'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 
@@ -68,7 +68,9 @@ export async function carryKeptAcpBackgroundWork(
             block,
             namespace,
             wakeTaskIds.has(block.taskId),
-            resumedAt
+            resumedAt,
+            // Orca inferred these pins at turn end, so they stay out of live child work as before.
+            wakeTaskIds.has(block.taskId) && !child.spec.dialect?.detachedCallsReportNoEnd
           )
         )) {
           if (live) {

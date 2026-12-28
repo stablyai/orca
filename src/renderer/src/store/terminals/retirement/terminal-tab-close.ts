@@ -1,8 +1,9 @@
 import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
-} from '@/components/terminal-pane/provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { withoutSleepingSessionsOfTab } from './sleeping-session-tab-retirement'
 import { sweepRetiredTerminalTabState } from './retired-terminal-tab-state-sweep'
 import { getRecentlyClosedTabPosition } from '../../slices/tabs/recently-closed-tab-position'
 import { pushClosedTerminalTabSnapshot } from '../tabs/recently-closed-terminal-tabs'
@@ -19,12 +20,13 @@ import { omitUnverifiedPtyLossTabIds } from '../pty/terminal-unverified-pty-loss
 import { removePaneKeysByTabPrefix } from '../../slices/agent-status/pane-authority/agent-status-pane-keyed-records'
 import { removeTabsAttention } from '../../slices/workspace-attention/subject-attention-transitions'
 import { omitRecordKeys } from '../../slices/worktrees/teardown/record-key-omission'
-import { deleteNativeChatComposerDraftsForTab } from '@/components/native-chat/drafts/native-chat-composer-draft-removal'
-import { dropNativeChatPendingAttachmentsForTab } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
+import { deleteNativeChatComposerDraftsForTab } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
+import { dropNativeChatPendingAttachmentsForTab } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import { noteAgentLaunchPaneClosedByUser } from '@/lib/agent-session/launch/pane/agent-launch-pane-closes'
 import { settleAgentLaunchPaneStart } from '@/lib/agent-session/launch/pane/agent-launch-pane-start'
 import { settleAttentionRemovedBy } from '../../slices/workspace-attention/attention-removal-follow-up'
 import { runAsAutomaticDeselection } from '../../workspaces/selection/active-worktree-deselection-intent'
+import { retireClaimedSleepRecord } from '@/lib/agent-session/resume/sleep-record-retirement'
 import { recordDraft, tabBucketDraft } from '../../record-transitions/keyed-record-transitions'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
@@ -53,6 +55,7 @@ export function createTerminalTabCloseActions(
         return lifetime ? [lifetime] : []
       })
       let closingWorktreeId: string | null = null
+      retireClaimedSleepRecord(closeReason, get().automaticAgentResumeClaimsByTabId?.[tabId])
       // Why: a parked tab has no mounted TerminalPane cleanup, so revoke its observer/candidate state before provider exit races.
       retireParkedTerminalTab(tabId)
       if (retiresSession) {
@@ -161,15 +164,9 @@ export function createTerminalTabCloseActions(
             s.lastTerminalInputAtByPaneKey,
             tabId
           )
-          const sleepingDraft = recordDraft(s.sleepingAgentSessionsByPaneKey)
-          if (retiresSession) {
-            for (const [paneKey, record] of Object.entries(s.sleepingAgentSessionsByPaneKey)) {
-              if (paneKey.startsWith(`${tabId}:`) || record.tabId === tabId) {
-                sleepingDraft.delete(paneKey)
-              }
-            }
-          }
-          const nextSleepingAgentSessionsByPaneKey = sleepingDraft.finish()
+          const nextSleepingAgentSessionsByPaneKey = retiresSession
+            ? withoutSleepingSessionsOfTab(s.sleepingAgentSessionsByPaneKey, tabId)
+            : s.sleepingAgentSessionsByPaneKey
           const nextPendingStartupByTabId = omitAddressedByTabId(s.pendingStartupByTabId)
           const nextAutomaticAgentResumeClaimsByTabId = omitByTabId(
             s.automaticAgentResumeClaimsByTabId

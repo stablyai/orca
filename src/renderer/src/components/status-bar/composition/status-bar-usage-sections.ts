@@ -12,6 +12,7 @@ import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { formatCompactResetDuration } from '../usage/rate-limit-window-localized-label'
 import {
+  formatHeadlineWindowLabel,
   getTightestUsageSection,
   getUsageHeadlineSection,
   isScopedUsageWindow,
@@ -28,6 +29,8 @@ export type StatusBarUsageSection = {
   window: RateLimitWindow
   label: string
   labelFirst?: boolean
+  /** The headline's short window name, shown after the Compact number in place of `label`. */
+  windowLabel?: string
 }
 
 const STATUS_BAR_BUCKET_NAMES = new Set(['Flash', 'Pro', '1.5 Pro'])
@@ -40,7 +43,8 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
   }
   // Why: named pools read "Cursor Models 64%" in Detailed, so Compact keeps that order.
   const isNamedBucket = p.buckets?.some((bucket) => bucket === headline.window) ?? false
-  // Why: Compact shows the percent only; names (Fable, pools) stay, reset countdowns live in the tooltip.
+  // Why: percentages of different windows aren't comparable unnamed; reset countdowns stay in the popover.
+  const windowLabel = formatHeadlineWindowLabel(p, headline.window, t) ?? undefined
   const isTimeWindow =
     !isNamedBucket &&
     !isScopedUsageWindow(p, headline.window) &&
@@ -49,8 +53,9 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
     {
       key: 'headline',
       ...headline,
-      label: isTimeWindow ? '' : headline.label,
-      labelFirst: isNamedBucket
+      label: isTimeWindow ? (windowLabel ?? '') : headline.label,
+      labelFirst: isNamedBucket && !windowLabel,
+      windowLabel
     }
   ]
 }

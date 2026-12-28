@@ -41,6 +41,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
     requires: ['accounts'],
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: FederationAttachStartParams,
     handler: async (params, context) => {
       const { runtime, orchestrationMutation } = context
@@ -99,7 +100,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         taskId: params.taskId
       })
       try {
-        db.createRemoteDispatchAttachment({
+        db.remoteAttachments.createRemoteDispatchAttachment({
           runId: params.runId,
           dispatchId: params.dispatchId,
           taskId: params.taskId,
@@ -160,7 +161,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
           )
           if (terminalHandle) {
-            const terminal = await runtime.showTerminal(terminalHandle)
+            const terminal = await runtime.parts.queries.showTerminal(terminalHandle)
             if (terminal.worktreeId !== worktree.id) {
               throw new OrchestrationError(
                 'terminal_worktree_mismatch',
@@ -219,7 +220,11 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           }
           throw new Error(
             wait.blockedReason
-              ? await agentStartupBlockedMessage(runtime, terminalHandle, wait.blockedReason)
+              ? await agentStartupBlockedMessage(
+                  runtime.parts.queries,
+                  terminalHandle,
+                  wait.blockedReason
+                )
               : `Agent did not become ready (${wait.status}).`
           )
         }
@@ -248,7 +253,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           id: terminalHandle,
           state: 'accepted'
         })
-        const attachment = db.markRemoteAttachmentReady(params.dispatchId, effects)
+        const attachment = db.remoteAuthority.markRemoteAttachmentReady(params.dispatchId, effects)
         monitorFederatedSetup({ ...setupStage, runtime })
         return {
           dispatchId: params.dispatchId,

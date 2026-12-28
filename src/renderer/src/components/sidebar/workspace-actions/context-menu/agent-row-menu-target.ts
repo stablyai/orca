@@ -3,7 +3,7 @@ import type { AppState } from '@/store/types'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { TabReference } from '@/components/tab-bar/pane-actions/tab-reference'
 import type { NativeChatTabSession } from '@/components/tab-bar/session-actions/tab-session-history-switch'
-import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 
@@ -13,8 +13,6 @@ export type AgentRowMenuTarget = {
   element: HTMLElement
   agent: DashboardAgentRow
   open: () => void
-  /** Only from a row that shows no Dismiss button of its own. */
-  dismiss?: () => void
 }
 
 export const AgentRowMenuTargetContext = createContext<
@@ -25,8 +23,7 @@ export const AgentRowMenuTargetContext = createContext<
 export function useAgentRowMenuTrigger(
   agent: DashboardAgentRow,
   open: () => void,
-  sendTargetStatus: string | undefined,
-  dismiss?: () => void
+  sendTargetStatus: string | undefined
 ): React.HTMLAttributes<HTMLElement> | undefined {
   const report = useContext(AgentRowMenuTargetContext)
   if (!report || sendTargetStatus !== undefined) {
@@ -41,7 +38,7 @@ export function useAgentRowMenuTrigger(
       }
     },
     onContextMenu: (event) =>
-      report({ event: event.nativeEvent, element: event.currentTarget, agent, open, dismiss })
+      report({ event: event.nativeEvent, element: event.currentTarget, agent, open })
   }
 }
 

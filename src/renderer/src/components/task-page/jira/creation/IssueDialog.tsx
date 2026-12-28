@@ -1,5 +1,5 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useId } from 'react'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import {
   Dialog,
   DialogContent,
@@ -30,16 +30,34 @@ import { TaskPageJiraIssueUserField } from './IssueUserField'
 import { JiraIssueCreateField } from './JiraIssueCreateField'
 import { JiraIssueTypeSelect } from './JiraIssueTypeSelect'
 export function TaskPageJiraIssueDialog({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    | 'taskPage'
+    | 'providerStatus'
+    | 'sourceHosts'
+    | 'jiraCreateOptions'
+    | 'newJiraIssue'
+    | 'newJiraIssueTarget'
+    | 'jiraIssueActions'
+    | 'jiraSummary'
+  >
 }): React.JSX.Element | null {
   const t = useTranslate()
   const issueTypeLabelId = useId()
   const descriptionFieldId = useId()
   const customFieldIdPrefix = useId()
+  const { submitShortcutLabel } = groups.taskPage
+  const { providerRuntimeContextKey } = groups.providerStatus
+  const { jiraTaskSourceContext } = groups.sourceHosts
   const {
-    submitShortcutLabel,
+    availableJiraIssueTypes,
+    jiraIssueTypesLoading,
+    jiraCreateFieldsLoading,
+    jiraCreateFieldsError
+  } = groups.jiraCreateOptions
+  const {
     newJiraIssueOpen,
     setNewJiraIssueOpen,
     newJiraIssueTitle,
@@ -54,12 +72,10 @@ export function TaskPageJiraIssueDialog({
     setNewJiraIssueTypeId,
     newJiraIssueSubmitting,
     newJiraIssueProjectSearchInputRef,
-    availableJiraIssueTypes,
-    jiraIssueTypesLoading,
-    jiraCreateFieldsLoading,
-    jiraCreateFieldsError,
     newJiraIssueCustomFieldValues,
-    setNewJiraIssueCustomFieldValues,
+    setNewJiraIssueCustomFieldValues
+  } = groups.newJiraIssue
+  const {
     includeJiraSiteNameInProjectLabel,
     sortedAvailableJiraProjects,
     filteredNewJiraIssueProjects,
@@ -70,9 +86,9 @@ export function TaskPageJiraIssueDialog({
     hasMissingJiraCreateField,
     handleNewJiraIssueProjectComboboxOpenChange,
     handleNewJiraIssueProjectSelect,
-    handleNewJiraIssueProjectTriggerKeyDown,
-    handleCreateNewJiraIssue
-  } = model
+    handleNewJiraIssueProjectTriggerKeyDown
+  } = groups.newJiraIssueTarget
+  const { handleCreateNewJiraIssue } = groups.jiraIssueActions
   return (
     <Dialog
       open={newJiraIssueOpen}
@@ -206,7 +222,7 @@ export function TaskPageJiraIssueDialog({
               />
             </div>
           </div>
-          <TaskPageJiraIssueTitleField model={model} />
+          <TaskPageJiraIssueTitleField groups={groups} />
           <div className="flex flex-col gap-1">
             <label
               htmlFor={descriptionFieldId}
@@ -224,7 +240,7 @@ export function TaskPageJiraIssueDialog({
               className="w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 resize-none max-h-60 overflow-y-auto scrollbar-sleek"
             />
           </div>
-          <TaskPageJiraIssueAssigneeField model={model} />
+          <TaskPageJiraIssueAssigneeField groups={groups} />
           {jiraCreateFieldsLoading ? (
             <div className="flex items-center gap-2 rounded-md border border-border/50 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
               <LoaderCircle className="size-3.5 animate-spin" />
@@ -252,14 +268,14 @@ export function TaskPageJiraIssueDialog({
                       {field.name}
                     </label>
                     {isJiraScalarUserCreateField(field) && !field.allowedValues?.length ? (
-                      model.jiraTaskSourceContext ? (
+                      jiraTaskSourceContext ? (
                         <TaskPageJiraIssueUserField
                           key={JSON.stringify([
-                            model.providerRuntimeContextKey,
+                            providerRuntimeContextKey,
                             newJiraIssueTargetProjectSelectionKey,
                             newJiraIssueTargetType?.id
                           ])}
-                          providerSettings={model.jiraTaskSourceContext}
+                          providerSettings={jiraTaskSourceContext}
                           siteId={newJiraIssueTargetProject?.siteId}
                           value={fieldValue}
                           onChange={setFieldValue}

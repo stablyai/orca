@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorktreeLinkIo } from './wsl-drive-unc-worktree-links'
-import type { WslDriveUncWorktreeLink } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
+import type { WslDriveUncWorktreeLink } from '#shared/wsl-move/wsl-drive-unc-conversion-types'
 
 // The link files sit on C:, which this computer may lack: an in-memory drive stands in.
 const drive = vi.hoisted(() => {

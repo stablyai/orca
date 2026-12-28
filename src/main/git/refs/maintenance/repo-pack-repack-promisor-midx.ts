@@ -1,4 +1,4 @@
-import { RefMaintenanceInterrupted } from '../../../../shared/git/maintenance/repo-ref-maintenance-policy'
+import { RefMaintenanceInterrupted } from '#shared/git/maintenance/repo-ref-maintenance-policy'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { acquireGitCatFileBatchPoolSuspension } from '../../source-control/diffs/git-cat-file-batch-pool'
 import { PACK_INDEX_TIMEOUT_MS, probeRepoPackIndexDirectory } from './repo-pack-index-state'
@@ -71,7 +71,8 @@ export type AdmittedGeometricRepackArgs = {
 export type AdmittedGeometricRepackResult =
   | { status: 'completed' }
   | { status: 'refused' }
-  | { status: 'detached'; deadline: boolean }
+  /** `finished` settles when Git exits, with its error if it failed. */
+  | { status: 'detached'; deadline: boolean; finished: Promise<{ error?: unknown }> }
 
 /**
  * Launch `git maintenance run --task=geometric-repack` without killing an admitted lock owner.
@@ -197,7 +198,11 @@ export async function runAdmittedGeometricRepack(
     return {
       status: 'detached',
       deadline:
-        args.signal.reason instanceof RefMaintenanceInterrupted && args.signal.reason.deadline
+        args.signal.reason instanceof RefMaintenanceInterrupted && args.signal.reason.deadline,
+      finished: execPromise.then(
+        () => ({}),
+        (error: unknown) => ({ error })
+      )
     }
   }
   return { status: 'completed' }

@@ -166,7 +166,7 @@ export class SessionSearchFileRecords {
   updateSession(session: AiVaultSession, rowId: number, contentHash: SessionContentHash): void {
     this.updateSessionStmt ??= this.db.prepare(
       `UPDATE sessions SET agent = ?, session_id = ?, file_path = ?, codex_home = ?, title = ?,
-        cwd = ?, cwd_key = ?, branch = ?, created_at = ?, updated_at = ?, message_count = ?, resume_command = ?,
+        cwd = ?, cwd_key = ?, branch = ?, created_at = ?, updated_at = ?, message_count = ?, subagent_source = ?, resume_command = ?,
         content_hash = ?, content_hash_count = ? WHERE id = ?`
     )
     this.updateSessionStmt.run(
@@ -181,6 +181,7 @@ export class SessionSearchFileRecords {
       session.createdAt,
       session.updatedAt ?? (session.agent === 'cursor' ? session.modifiedAt : null),
       session.messageCount,
+      session.subagentSource ?? null,
       session.resumeCommand,
       contentHash.hash,
       contentHash.count,

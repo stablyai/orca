@@ -26,7 +26,7 @@ import {
   useNativeChatCliUpdate
 } from '../../../host-access/native-chat-cli-update'
 import { useStructuredAgentSessionOptionState } from './use-structured-agent-session-option-state'
-import { agentSessionWriteFailureText } from '../../../messages/notices/agent-session-write-notice-text'
+import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
   flushStructuredSessionSelectionOptions,
   holdStructuredAgentSessionLaunchOption
@@ -89,7 +89,9 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     interactionReadyRef.current = acceptsPicks
     lockSnapshotRef.current = lockSnapshot
   })
-  const renderedView = optionView(optionState, launchSeedOptions, launch?.explicitOptions)
+  const publishedPick = newLaunch && !args.hasTurn ? matchingLaunch.publishedPick : undefined
+  const pickerOptions = launch?.explicitOptions ?? publishedPick
+  const renderedView = optionView(optionState, launchSeedOptions, pickerOptions)
   const optionSnapshot = structuredAgentSessionOptionAvailability({
     controller,
     view: renderedView,
@@ -106,6 +108,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     target,
     optionCatalog,
     enabled: args.isVisible,
+    transportEnabled,
     // A resumed conversation may keep its own model, so only a new one runs the listed default.
     newLaunch,
     ...(launch?.worktree ? { worktree: launch.worktree } : {}),
@@ -121,7 +124,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   })
 
   const readWriteContext = () => {
-    const view = optionView(optionStateRef.current, launchSeedOptions, launch?.explicitOptions)
+    const view = optionView(optionStateRef.current, launchSeedOptions, pickerOptions)
     return {
       controller,
       record: optionStateRef.current.record,
@@ -165,12 +168,12 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       return {
         snapshot: lockSnapshotRef.current(
           structuredAgentSessionShownSnapshot(
-            optionView(optionStateRef.current, launchSeedOptions, launch?.explicitOptions)
+            optionView(optionStateRef.current, launchSeedOptions, pickerOptions)
           )
         )
       }
     },
-    [launch?.explicitOptions, launchSeedOptions, optionStateRef, optionView, setStructuredOption]
+    [pickerOptions, launchSeedOptions, optionStateRef, optionView, setStructuredOption]
   )
   const { demandModelCatalog } = hostCatalog
   // The updated CLI lists the models it was too old for.
@@ -198,13 +201,14 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     [setOption, optionSnapshot, demandModelCatalog, checkCliUpdate, writer, surfaceCliUpdate]
   )
 
-  const steerInterrupts =
-    transportEnabled &&
-    structuredAgentSteerInterrupts(
-      hostAgent,
-      support?.fence === fence ? support.steering : undefined
-    )
-  const fullSessionSupport = { ...sessionSupport, steerInterrupts }
+  const agentSteerInterrupts = structuredAgentSteerInterrupts(
+    hostAgent,
+    support?.fence === fence ? support.steering : undefined
+  )
+  const fullSessionSupport = {
+    ...sessionSupport,
+    steerInterrupts: transportEnabled && agentSteerInterrupts
+  }
   return {
     conversationCommands: support?.commands,
     compactInstructions: support?.compactInstructions === true,
@@ -218,6 +222,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     /** Absent from a host that predates it, and until the options read answers. */
     ...fullSessionSupport,
     sessionSupport: fullSessionSupport,
+    /** Known before the chat is live, for a send held until it is. */
+    agentSteerInterrupts,
     /** Undefined until this fence's options read answers. */
     rewind: support?.fence === fence ? support.rewind : undefined,
     /** Undefined until this fence's options read answers, or from a host that predates forks. */
@@ -225,7 +231,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     optionSnapshot,
     optionSurface,
     setStructuredOption,
-    sendSource: { optionStateRef, optionView, takesSendOptions, takesSelection },
+    sendSource: { optionStateRef, optionView, takesSendOptions, takesSelection, publishedPick },
     unavailable: hostCatalog.unavailable
   }
 }

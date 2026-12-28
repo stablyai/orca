@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { join } from 'node:path'
 import type { Store } from '../../../persistence/loading-store/store'
 import { createSettings } from '../runtime-home-settings-test-fixtures'
@@ -13,6 +21,7 @@ import {
   getRuntimeCodexHomePath,
   getSharedRuntimeAuthProvenancePath,
   getSystemCodexAuthPath,
+  setRealHomeRoutableForTest,
   setupRuntimeHomeTest,
   teardownRuntimeHomeTest,
   testState
@@ -174,5 +183,63 @@ describe('CodexRuntimeHomeService', () => {
 
     expect(readFileSync(managedAuthPath, 'utf-8')).toBe(selectedAuth)
     expect(readFileSync(runtimeAuthPath, 'utf-8')).toBe('{"account":"system-old"}\n')
+  })
+
+  it('writes the provenance record once when signed-out syncs repeat', async () => {
+    setRealHomeRoutableForTest(false)
+    const store = createStore(createSettings())
+    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
+    const service = new CodexRuntimeHomeService(asStore(store))
+
+    const provenancePath = getSharedRuntimeAuthProvenancePath()
+    const initialIno = statSync(provenancePath, { bigint: true }).ino
+    expect(JSON.parse(readFileSync(provenancePath, 'utf-8'))).toEqual({
+      owner: 'system-default',
+      authJson: null
+    })
+
+    service.syncForCurrentSelection()
+    service.syncForCurrentSelection()
+
+    expect(statSync(provenancePath, { bigint: true }).ino).toBe(initialIno)
+    expect(JSON.parse(readFileSync(provenancePath, 'utf-8'))).toEqual({
+      owner: 'system-default',
+      authJson: null
+    })
+  })
+
+  it('keeps a login change cut off after the pending record fenced from the wrong account', async () => {
+    const authA = createCodexAuthJson('a@example.com', 'acct-a', 'refresh-a')
+    const authB = createCodexAuthJson('b@example.com', 'acct-b', 'refresh-b')
+    const { SharedCodexHomeLayout } = await import('../shared-codex-home-layout')
+    const { SharedRuntimeAuthProvenance } = await import('./shared-runtime-auth-provenance')
+    const { SharedRuntimeAuthFile } = await import('./shared-runtime-auth-file')
+    const layout = new SharedCodexHomeLayout()
+    const provenance = new SharedRuntimeAuthProvenance(layout)
+    const runtimeAuth = new SharedRuntimeAuthFile(layout, provenance)
+
+    expect(runtimeAuth.write(authA, { owner: 'system-default' })).toBe(true)
+    provenance.persist({
+      owner: 'pending',
+      next: { owner: 'managed', accountId: 'account-b' },
+      runtimeAuthJson: authB
+    })
+
+    expect(JSON.parse(readFileSync(getSharedRuntimeAuthProvenancePath(), 'utf-8'))).toEqual({
+      owner: 'pending',
+      next: { owner: 'managed', accountId: 'account-b' },
+      runtimeAuthJson: authB
+    })
+    expect(provenance.resolveStatus()).toEqual({ kind: 'fenced' })
+
+    writeFileSync(getRuntimeCodexAuthPath(), authB, 'utf-8')
+    expect(provenance.resolveStatus()).toEqual({
+      kind: 'committed',
+      provenance: { owner: 'managed', accountId: 'account-b' }
+    })
+    expect(JSON.parse(readFileSync(getSharedRuntimeAuthProvenancePath(), 'utf-8'))).toEqual({
+      owner: 'managed',
+      accountId: 'account-b'
+    })
   })
 })

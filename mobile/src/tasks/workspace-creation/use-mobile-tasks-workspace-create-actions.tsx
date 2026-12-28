@@ -8,13 +8,15 @@ import {
 import { workspaceRouteHref } from '../../navigation/workspace-execution-host'
 import { taskRepoClient, taskRepoServer } from '../repositories/task-repo-host-routing'
 import { settingsRead } from '../../settings/mobile-settings-read-operations'
-import type { WorkspaceSshStateModel } from './use-mobile-tasks-workspace-ssh-state'
+import type { WorkspaceCreationForm } from './use-workspace-creation'
+import type { WorkspaceSshActions } from './use-mobile-tasks-workspace-ssh-state'
 import { connectionHostStatus } from '../../query/host-status-query'
 import { readAgentLaunchSupport } from '../../session/agent-launch/agent-launch-request'
 import { seedMobileCreatedChatDraft } from '../../session/native-chat/composer/drafts/mobile-created-chat-draft'
 import { uncertainCreateMessage } from '../../new-workspace/creation/runtime/new-workspace-create-copy'
 import { readNewWorktreeRuntimeCapabilities } from '../../new-workspace/creation/worktree-create-capability'
 import { createWorktreeWithNameRetry } from '../../new-workspace/creation/worktree-create-retry'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
   isWorkspaceAgentEnabled,
   pickWorkspaceAgent
@@ -37,7 +39,9 @@ import {
   type ComposerHostedBase
 } from '../../new-workspace/source-selection/composer-source-base-resolve'
 
-export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateModel) {
+export function useMobileTasksWorkspaceCreateActions(
+  model: WorkspaceCreationForm & WorkspaceSshActions
+) {
   const {
     client,
     ensureWorkspaceSshReady,
@@ -97,7 +101,12 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           )
         }
         await ensureWorkspaceSshReady(targetRepo)
+        const readSetup = () => resolveCreateSetupDecision(targetRepo, setupOverride)
+        const setupRead = readSetup()
+        // A disabled agent throws before this is awaited.
+        void setupRead.catch(() => {})
         let latestRuntimeTaskSettings = runtimeTaskSettings
+        let settingsFailed = false
         try {
           const settingsReply = await settingsRead.request(client)
           const settingsResult = settingsRead.interpret(settingsReply)
@@ -107,6 +116,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
             setRuntimeTaskSettings(latestRuntimeTaskSettings)
           }
         } catch {
+          settingsFailed = true
           // Detection refresh is best-effort; the runtime validates again before spawning.
         }
         const selectedAgent =
@@ -124,7 +134,8 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           setWorkspaceAgentOverridden(false)
           throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
         }
-        const setupResolution = await resolveCreateSetupDecision(targetRepo, setupOverride)
+        // A dropped connection fails both reads; the retry waits for the reconnect.
+        const setupResolution = await (settingsFailed ? setupRead.catch(readSetup) : setupRead)
         if (setupResolution.kind === 'prompt') {
           // Honor per-workspace setup policy by asking before create, matching desktop.
           setSetupPrompt({
@@ -232,6 +243,9 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           ...(params.branchNameOverride ? { maxAttempts: 1 } : {}),
           ...(agentLaunch ? { agentLaunch } : {}),
           buildParams: (name) => ({ ...params, name })
+        }).catch((error: unknown) => {
+          // A lost reply may still have created it, as a refused resend may have.
+          throw isRpcDeliveryUnknown(error) ? new Error(uncertainCreateMessage(false)) : error
         })
         if ('error' in created) {
           throw new Error(created.replayed ? uncertainCreateMessage(false) : created.error)
@@ -306,7 +320,5 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
       workspaceLastAutoName
     ]
   )
-  return { ...model, createWorkspace }
+  return { createWorkspace }
 }
-
-export type WorkspaceCreateActionsModel = ReturnType<typeof useMobileTasksWorkspaceCreateActions>

@@ -1,10 +1,10 @@
 import {
   BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY,
   BrowserClientProfileMetadata
-} from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
-import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+} from '#shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import type { BrowserHostLeaseRegistry } from '../leases/browser-host-lease-registry'
-import type { RuntimeBrowserClientPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+import type { RuntimeBrowserClientPlacement } from '#shared/browser/client-hosting/runtime-browser-placement'
 import type { BrowserHostLeaseState } from '../leases/browser-host-lease-records'
 import { requireBrowserHostLeaseStateByGeneration } from '../leases/browser-host-lease-state-resolution'
 import type {

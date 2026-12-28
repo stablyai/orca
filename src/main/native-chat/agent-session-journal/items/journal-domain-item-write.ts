@@ -1,14 +1,14 @@
 import type {
   AgentJournalCursor,
   AgentJournalItemIdentity
-} from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-identity'
 
 import type {
   AgentJournalMessageItem,
   AgentJournalItemBody,
   AgentJournalRenderItem,
   AgentJournalAcceptanceReceipt
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 import type { JournalItemAppendOptions } from '../journal-store-contracts'
 

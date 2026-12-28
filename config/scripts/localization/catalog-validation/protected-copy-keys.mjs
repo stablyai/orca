@@ -47,7 +47,7 @@ export const PINNED_PROTECTED_COPY = [
     // The pill says what the running agent may do, so a language pack must not reword it.
     files: [
       path.join(PERMISSION_PILL_DIR, 'NativeChatPermissionModePicker.tsx'),
-      path.join(PERMISSION_PILL_DIR, 'native-chat-permission-mode-labels.ts')
+      path.join('src/renderer/src/lib/agent-session/options/native-chat-permission-mode-labels.ts')
     ],
     keys: [
       'components.native-chat.composer.permissionAcceptEdits',
@@ -59,6 +59,7 @@ export const PINNED_PROTECTED_COPY = [
       'components.native-chat.composer.permissionAppliesNextMessage',
       'components.native-chat.composer.permissionAsk',
       'components.native-chat.composer.permissionAskDescription',
+      'components.native-chat.composer.permissionAskMiniMaxDescription',
       'components.native-chat.composer.permissionAskSharedDescription',
       'components.native-chat.composer.permissionAuto',
       'components.native-chat.composer.permissionAutoDescription',

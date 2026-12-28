@@ -29,7 +29,8 @@ vi.mock('../../daemon/providers/lifecycle/daemon-provider-state', () => ({
 vi.mock('../../daemon/providers/lifecycle/unlisted-live-daemon', () => ({
   findUnlistedLiveDaemon: async () => app.other
 }))
-const { proveWslMoveExitedInApp } = await import('./wsl-move-exit-proof-wiring')
+const { proveWslMoveExitedInApp, wslMoveTerminalName } =
+  await import('./wsl-move-exit-proof-wiring')
 
 const FLOATING = 'global-floating-terminal@@a1'
 const INSIDE = 'W:\\me\\app\\src'
@@ -113,15 +114,25 @@ function prove(keys: string[] = [], isScopeFenced = () => true) {
     ]),
     sessionIds: new Set<string>()
   }
-  return proveWslMoveExitedInApp(store, scope, isScopeFenced)
+  return proveWslMoveExitedInApp(
+    store,
+    scope,
+    (sessionId) => wslMoveTerminalName(store.getWorkspaceSession(), sessionId, () => 'Side window'),
+    isScopeFenced
+  )
 }
 
 const silentShell = { sessionId: FLOATING, isAlive: true, cwd: null }
 
 it.each([
   ['started and was last saved outside', OUTSIDE, OUTSIDE, { verdict: 'exited' }],
-  ['started inside', INSIDE, OUTSIDE, { verdict: 'live', terminalNames: ['Notes'] }],
-  ['was last saved inside', OUTSIDE, INSIDE, { verdict: 'live', terminalNames: ['Notes'] }],
+  ['started inside', INSIDE, OUTSIDE, { verdict: 'live', terminalNames: ['Notes (Side window)'] }],
+  [
+    'was last saved inside',
+    OUTSIDE,
+    INSIDE,
+    { verdict: 'live', terminalNames: ['Notes (Side window)'] }
+  ],
   [
     'has a saved folder that cannot be read',
     OUTSIDE,

@@ -1,7 +1,9 @@
 import {
+  effectiveGitUpstreamRef,
   resolveEffectiveGitUpstream,
   splitRemoteBranchNameByKnownRemote
 } from '../remotes/git-effective-upstream'
+import { resolveCommit } from './git-history-named-refs'
 import type {
   GitHistoryBranchRange,
   GitHistoryExecutor,
@@ -34,7 +36,8 @@ export async function resolveBranchRange(
   git: GitHistoryExecutor,
   cwd: string,
   headOid: string,
-  baseRef: GitHistoryItemRef
+  baseRef: GitHistoryItemRef,
+  configuredUpstreamRef: string | undefined
 ): Promise<{ range: GitHistoryBranchRange; unpushedIds: ReadonlySet<string> | null } | undefined> {
   const baseOid = baseRef.revision
   if (!baseOid) {
@@ -49,7 +52,7 @@ export async function resolveBranchRange(
     if (!Number.isInteger(behind) || !Number.isInteger(ahead)) {
       return undefined
     }
-    const upstreamOid = await resolveEffectiveUpstreamOid(git, cwd)
+    const upstreamOid = await resolveEffectiveUpstreamOid(git, cwd, configuredUpstreamRef)
     // No upstream means nothing on this branch has been pushed yet.
     if (!upstreamOid) {
       return {
@@ -73,19 +76,14 @@ export async function resolveBranchRange(
 // The upstream Push and Sync use, so a pushed commit here agrees with git.upstreamStatus.
 async function resolveEffectiveUpstreamOid(
   git: GitHistoryExecutor,
-  cwd: string
+  cwd: string,
+  configuredUpstreamRef: string | undefined
 ): Promise<string | null> {
-  const upstream = await resolveEffectiveGitUpstream((args) => git(args, cwd)).catch(() => null)
-  if (!upstream || !upstream.upstreamName) {
-    return null
-  }
-  // Resolve the name as git.upstreamStatus does: a local upstream like team/base has no refs/remotes entry.
   try {
-    const { stdout } = await git(
-      ['rev-parse', '--verify', '--end-of-options', `${upstream.upstreamName}^{commit}`],
-      cwd
-    )
-    return stdout.trim() || null
+    const upstream = await resolveEffectiveGitUpstream((args) => git(args, cwd))
+    // for-each-ref can name the configured ref even when Git finds HEAD@{u} ambiguous.
+    const ref = upstream ? effectiveGitUpstreamRef(upstream) : configuredUpstreamRef
+    return ref ? await resolveCommit(git, cwd, ref) : null
   } catch {
     return null
   }

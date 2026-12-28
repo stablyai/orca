@@ -6,9 +6,9 @@ import type {
   CreateVenvResult,
   PythonEnvironment,
   PythonEnvironments
-} from '../../shared/editor/notebooks/notebook-kernel-types'
-import { venvInterpreterSegments } from '../../shared/editor/notebooks/notebook-venv-location'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/editor/notebooks/notebook-kernel-types'
+import { venvInterpreterSegments } from '#shared/editor/notebooks/notebook-venv-location'
+import { errorMessage } from '#shared/errors/error-message'
 import { translateMain } from '../i18n/main-i18n'
 
 const PROBE = 'import sys, platform; print(sys.executable); print(platform.python_version())'
