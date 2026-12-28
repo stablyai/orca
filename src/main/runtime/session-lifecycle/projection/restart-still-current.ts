@@ -14,9 +14,13 @@ export function stillCurrentNow(stillCurrent: () => boolean | Promise<boolean>):
 
 /** `stillCurrent`'s answer, sync or not; a throw is a no. */
 export function stillCurrentLater(
-  stillCurrent: () => boolean | Promise<boolean>
+  stillCurrent: () => boolean | Promise<boolean>,
+  onThrow?: () => void
 ): Promise<boolean> {
   return Promise.resolve()
     .then(stillCurrent)
-    .catch(() => false)
+    .catch(() => {
+      onThrow?.()
+      return false
+    })
 }

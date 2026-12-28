@@ -1,9 +1,9 @@
 // Electron-free read-only daily automation-run projection for the orchestration reader worker thread.
 import type Database from '../../../../sqlite/sync-database'
-import { AUTOMATION_RUN_FAILURE_COPY } from '../../../../../shared/automations/history/automation-run-failure-copy'
-import { AUTOMATION_RUN_CANCELLED_ERROR } from '../../../../../shared/automations/history/automation-run'
-import { AUTOMATION_RUNS_COUNT_KEYS } from '../../../../../shared/telemetry/orchestration-outcome-fields'
-import type * as S from '../../../../../shared/telemetry/schemas/telemetry-orchestration-outcome-event-schemas'
+import { AUTOMATION_RUN_FAILURE_COPY } from '#shared/automations/history/automation-run-failure-copy'
+import { AUTOMATION_RUN_CANCELLED_ERROR } from '#shared/automations/history/automation-run'
+import { AUTOMATION_RUNS_COUNT_KEYS } from '#shared/telemetry/orchestration-outcome-fields'
+import type * as S from '#shared/telemetry/schemas/telemetry-orchestration-outcome-event-schemas'
 import * as M from '../../../../persistence/profile-state/automation-runs/profile-state-automation-runs-model'
 
 type AutoPayload = Omit<S.AutomationRunsDailyProps, 'sample_rate'>

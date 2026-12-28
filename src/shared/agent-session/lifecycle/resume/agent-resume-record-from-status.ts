@@ -127,7 +127,9 @@ export function statusRetainsResumableIdentity(
 
 /** The recipe a pane's earlier record kept, when it records this status's own session. */
 export function recordLaunchConfigForStatus(
-  record: SleepingAgentSessionRecord | undefined,
+  record:
+    | Pick<SleepingAgentSessionRecord, 'agent' | 'providerSession' | 'launchConfig'>
+    | undefined,
   status: Pick<AgentStatusEntry, 'agentType' | 'providerSession'>
 ): SleepingAgentLaunchConfig | undefined {
   return record?.launchConfig &&

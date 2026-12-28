@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
-import { posixSetupStep } from '../../shared/workspace-setup/posix-setup-step'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { posixSetupStep } from '#shared/workspace-setup/posix-setup-step'
 import {
   isProjectGroupHookTrustKey,
   type WorkspaceHookOwner
-} from '../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
+} from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
 
 export type DevcontainerSetup = {
   before: string

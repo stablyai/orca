@@ -120,11 +120,14 @@ export class PaneRestartAttempt {
   async stillWantedRefusal(): Promise<AgentPaneRestartRefusal | null> {
     this.holderAppeared = this.deps.resume.providerSessionHolders.watch(this.resumed, this.paneKey)
     const [wanted, elsewhere] = await Promise.all([
-      stillCurrentLater(this.stillCurrent),
+      stillCurrentLater(this.stillCurrent, () => this.session.onHold?.('move_error')),
       this.isLiveElsewhere()
     ])
     if (wanted && !elsewhere) {
       return null
+    }
+    if (wanted) {
+      this.session.onHold?.('shared_session')
     }
     return this.session.manualMove ? (wanted ? 'shared_session' : 'foreground_unverified') : 'busy'
   }
@@ -157,6 +160,7 @@ export class PaneRestartAttempt {
       command: command.command,
       launchEnv: command.env,
       worker: this.worker,
+      onHold: this.session.onHold,
       manual: manualMove,
       pinDestination,
       checkBeforeStop: () => this.refusalBeforeStop(),
@@ -181,7 +185,7 @@ export class PaneRestartAttempt {
       current.incarnationId !== this.incarnation ||
       records.paneOfPty(current).paneKey !== this.paneKey
     ) {
-      return 'not_local'
+      return this.session.onHold ? 'superseded' : 'not_local'
     }
     // Asked again at the stop, where only a synchronous refusal counts: a cancel may land during the awaits since.
     if (stillCurrentNow(this.stillCurrent) === false) {
@@ -216,7 +220,12 @@ export class PaneRestartAttempt {
     if (this.session.manualMove?.current() === false) {
       throw new Error('pane_restart_superseded')
     }
-    this.worker?.assertCreate()
+    try {
+      this.worker?.assertCreate()
+    } catch (error) {
+      this.session.onHold?.('superseded')
+      throw error
+    }
   }
 
   /** The prompt the new terminal continues with, unless a manual move finds nothing was interrupted. */
@@ -269,12 +278,18 @@ export class PaneRestartAttempt {
       agent: session.agent,
       prompt,
       beforePaste: session.followupBeforePaste,
+      onHold: session.onHold,
       workerBound: successor?.ready.promise ?? worker?.workerBound,
       ...(successor && { manualContinuation: session.manualMove }),
       assertBeforePromptWrite: () => {
         successor?.assertCurrent()
         session.assertBeforeFollowup?.()
-        worker?.assertPrompt()
+        try {
+          worker?.assertPrompt()
+        } catch (error) {
+          session.onHold?.('superseded')
+          throw error
+        }
       },
       onSettled: accepted.resolve
     }
@@ -282,6 +297,7 @@ export class PaneRestartAttempt {
 
   private noteDispatched(): void {
     if (this.session.sameAccount?.() === false) {
+      this.session.onHold?.('superseded')
       throw new Error('pane_restart_account_changed')
     }
     this.assertMayCreate()

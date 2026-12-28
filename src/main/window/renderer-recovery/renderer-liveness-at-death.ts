@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
+import { rendererCrashBreadcrumbOrigin } from '#shared/crash-reporting/crash-breadcrumb-origin'
 import { recordCoalescedDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { RendererRecoveryCircuitBreaker } from '../../crash-reporting/recovery/renderer-recovery-circuit-breaker'
 import {
@@ -25,6 +25,7 @@ export type RendererLivenessAtDeath = {
 
 // Window/WebContents listeners die with their owners; no separate disposal.
 export type RendererLivenessTracker = {
+  hasLoadedDocument: () => boolean
   /** Snapshot death and clear hung state so replacement responsiveness is not attributed to the dead renderer. */
   takeAtRendererGone: () => RendererLivenessAtDeath
 }
@@ -215,6 +216,7 @@ export function trackRendererLivenessAtDeath(
   })
 
   return {
+    hasLoadedDocument: () => documentLoaded,
     takeAtRendererGone: () => {
       stopCapture()
       clearProlongedUnresponsiveTimer()

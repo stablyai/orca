@@ -58,6 +58,7 @@ export function useNativeChatComposerSubmit(args: {
   textareaRef: RefObject<NativeChatComposerInput | null>
   imageAttachments: readonly NativeChatComposerImageAttachment[]
   disabled: boolean
+  preparingDrop: boolean
   /** The draft names a bot chat that can't take it (or isn't checked yet): Enter keeps it. */
   held?: boolean
   /** The PTY can't take a send now (its agent is gone, or an option command is in flight): the draft stays. */
@@ -82,6 +83,7 @@ export function useNativeChatComposerSubmit(args: {
   const { sendPaused = false, sendPty, sendStructured, agent, orcaCommands, setCaret } = args
   const { setDraft, structuredTransport, submitEmpty, textareaRef } = args
   const held = args.held === true
+  const { preparingDrop } = args
   // A restart's history prompt goes once nothing pauses the PTY send; each end of a pause is its retry.
   useDeliverNativeChatHeldSends(draftScopeKey, sendPaused || disabled, sendPty)
   const reportedMentionHold = useRef(false)
@@ -225,8 +227,8 @@ export function useNativeChatComposerSubmit(args: {
 
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
-      // Before goal mode too: a navigation command must never become an objective.
-      if (orcaCommands?.consume(draft)) {
+      // Even /btw must see the pending chips before deciding whether the draft is text-only.
+      if (preparingDrop || orcaCommands?.consume(draft)) {
         return
       }
       if (held) {
@@ -280,6 +282,7 @@ export function useNativeChatComposerSubmit(args: {
       held,
       heldReason,
       imageAttachments,
+      preparingDrop,
       sendPty,
       sendStructured,
       setCaret,

@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import {
   WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT,
   type WorkspaceCleanupScanArgs
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { WorkspaceCleanupScanParams } from '../../../../../shared/rpc-contract/workspace-cleanup/workspace-cleanup-scan-params'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { WorkspaceCleanupScanParams } from '#shared/rpc-contract/workspace-cleanup/workspace-cleanup-scan-params'
 import { scanWorkspaceCleanup } from '../../../../workspaces/cleanup/scan/workspace-cleanup-scan'
 import { hasTargetedWorkspaceCleanupScan } from '../../../../workspaces/cleanup/scan/workspace-cleanup-scan-targets'
 import { readWorkspaceCleanupScanSnapshot } from '../../../../workspaces/cleanup/workspace-cleanup-scan-snapshot'

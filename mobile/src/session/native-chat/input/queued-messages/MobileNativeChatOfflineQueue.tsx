@@ -63,24 +63,26 @@ export function MobileNativeChatOfflineQueue({
                   'chat.offlineQueue.agentGone',
                   'Not sent: the agent had stopped. Tap Send to send it now'
                 )
-              : behindPaused
-                ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
-                : switchesTo
-                  ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
-                      agent: mobileTuiAgentLabel(switchesTo)
-                    })
-                  : agentGone
-                    ? t(
-                        'chat.offlineQueue.waitingForAgent',
-                        'Sends when the agent is running again'
-                      )
-                    : offline
-                      ? hostName
-                        ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
-                            host: hostName
-                          })
-                        : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
-                      : null
+              : send.paused
+                ? t('chat.queuedMessages.pausedState', 'Paused')
+                : behindPaused
+                  ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
+                  : switchesTo
+                    ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
+                        agent: mobileTuiAgentLabel(switchesTo)
+                      })
+                    : agentGone
+                      ? t(
+                          'chat.offlineQueue.waitingForAgent',
+                          'Sends when the agent is running again'
+                        )
+                      : offline
+                        ? hostName
+                          ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
+                              host: hostName
+                            })
+                          : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
+                        : null
       built.push({
         messageId: send.id,
         position: built.length,
@@ -94,7 +96,7 @@ export function MobileNativeChatOfflineQueue({
         // Goals are commands and use a different submission path.
         ...(send.goal ? { command: true as const } : {}),
         line: line.trim() ? line : send.files.map((file) => file.name).join(', '),
-        needsAttention: member || send.paused === 'failed',
+        needsAttention: member || send.paused === 'failed' || send.paused === 'edit',
         caption: member
           ? t('chat.offlineQueue.member', 'Send this message in the group chat.')
           : caption

@@ -122,7 +122,7 @@ export function bindTerminalPaneStatusLifecycle(
         )
       }
       try {
-        const pane = runtime?.resolveTerminalPane(paneKey)
+        const pane = runtime?.parts.queries.resolveTerminalPane(paneKey)
         return pane?.ptyId === ptyId && (!incarnationId || pane.incarnationId === incarnationId)
       } catch {
         return false
@@ -133,7 +133,7 @@ export function bindTerminalPaneStatusLifecycle(
       let incarnationId = ptyId ? ptyIncarnationById.get(ptyId) : undefined
       if (!ptyId && runtime) {
         try {
-          const pane = runtime.resolveTerminalPane(paneKey)
+          const pane = runtime.parts.queries.resolveTerminalPane(paneKey)
           ptyId = pane.ptyId ?? undefined
           incarnationId = pane.incarnationId ?? undefined
         } catch {
@@ -164,7 +164,7 @@ function resolvePanePty(
   if (ptyId) {
     return { ptyId, incarnationId: ptyIncarnationById.get(ptyId) ?? null }
   }
-  const pane = runtime.resolveTerminalPane(paneKey)
+  const pane = runtime.parts.queries.resolveTerminalPane(paneKey)
   return { ptyId: pane.ptyId ?? null, incarnationId: pane.incarnationId ?? null }
 }
 

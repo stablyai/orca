@@ -1,7 +1,7 @@
 import type {
   RuntimeTerminalWait,
   RuntimeTerminalWaitBlockedReason
-} from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { isComposerOccupiedRefusal } from '../../../../../../terminal/input/occupied-agent-composer'
 import type { TerminalPersonHold } from '../../../../../../terminal/input/terminal-person-hold'
 import type { AwaitingWorkerStart } from './worker-start-background-readiness'
