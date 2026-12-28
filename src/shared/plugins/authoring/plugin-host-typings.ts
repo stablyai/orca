@@ -5,7 +5,7 @@ import { PLUGIN_ERROR_CODES } from '../frames/plugin-protocol'
 import { PLUGIN_EVENT_NAMES } from '../manifest/plugin-manifest'
 import { PLUGIN_HOST_API_MAJOR } from '../workers/plugin-host-api-major'
 import {
-  PLUGIN_HOST_API,
+  pluginHostMethodForSurface,
   PLUGIN_HOST_API_MINOR,
   PLUGIN_STABLE_HOST_METHOD_NAMES,
   pluginHostMethodsFor
@@ -49,7 +49,7 @@ export function renderPluginHostMethodMembers(
       : pluginHostMethodsFor(options.surface)
   return names
     .map((name) => {
-      const spec = PLUGIN_HOST_API[name]
+      const spec = pluginHostMethodForSurface(name, options.surface)
       const params = zodTypeText(spec.params, 'input', HOST_TYPE_TEXT)
       const optional = spec.params.safeParse(undefined).success
       const paramsText = `${params}${optional ? ' | undefined' : ''}`
@@ -143,14 +143,19 @@ ${renderPluginHostMethodMembers('    ')}  }
   export type HostMethodFor<S extends HostSurface> = {
     [M in HostMethodName]: S extends HostMethods[M]['surfaces'] ? M : never
   }[HostMethodName]
-  export type HostParams<M extends HostMethodName> = HostMethods[M]['params']
-  export type HostResult<M extends HostMethodName> = HostMethods[M]['result']
-  export type HostCallArgs<M extends HostMethodName> = undefined extends HostParams<M>
-    ? [params?: HostParams<M>, options?: HostCallOptions]
-    : [params: HostParams<M>, options?: HostCallOptions]
+  type SurfaceMethod<M extends HostMethodName, S extends HostSurface> =
+    S extends 'worker' ? HostMethods[M] :
+    M extends 'workspace.readContext'
+      ? { params: Record<string, never> | undefined; result: PluginEvents['workspace.changed']['context'] }
+      : HostMethods[M]
+  export type HostParams<M extends HostMethodName, S extends HostSurface = 'worker'> = SurfaceMethod<M, S>['params']
+  export type HostResult<M extends HostMethodName, S extends HostSurface = 'worker'> = SurfaceMethod<M, S>['result']
+  export type HostCallArgs<M extends HostMethodName, S extends HostSurface = 'worker'> = undefined extends HostParams<M, S>
+    ? [params?: HostParams<M, S>, options?: HostCallOptions]
+    : [params: HostParams<M, S>, options?: HostCallOptions]
   export type HostApi<S extends HostSurface> = {
     /** Rejects with a {@link HostCallError}. */
-    call<M extends HostMethodFor<S>>(method: M, ...args: HostCallArgs<M>): Promise<HostResult<M>>
+    call<M extends HostMethodFor<S>>(method: M, ...args: HostCallArgs<M, S>): Promise<HostResult<M, S>>
     /** Synchronous: whether this Orca offers \`method\` on this surface. */
     has(method: string): boolean
   }

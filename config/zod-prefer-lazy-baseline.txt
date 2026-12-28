@@ -35,7 +35,7 @@
 3 src/shared/plugins/workers/plugin-host-api-appearance.ts
 1 src/shared/plugins/workers/plugin-host-api-editor-typography.ts
 1 src/shared/plugins/workers/plugin-host-api-major.ts
-10 src/shared/plugins/workers/plugin-host-api.ts
+9 src/shared/plugins/workers/plugin-host-api.ts
 1 src/shared/remote-runtime/host-status/runtime-host-descriptor.ts
 1 src/shared/remote-runtime/host-store/runtime-environment-sidecar.ts
 1 src/shared/remote-runtime/orcad-distribution/orcad-profile-preflight.ts

@@ -13,6 +13,7 @@ import {
   type PluginAgentStatusRow,
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
+import type { PluginRuntimeDelegate } from './plugin-host-service-bindings'
 import type { PluginHostCallScope } from './plugin-host-call-scope'
 import type { PluginDataArea } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import {
@@ -38,19 +39,12 @@ import {
 } from './plugin-host-runtime-call'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
+import { PLUGIN_HOST_ID_MAX_LENGTH } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import type {
   PluginActionConfirmation,
   PluginConfirmationSubject
 } from '../../consent/plugin-confirmation-subject'
-
-export type PluginWorktreeContext = {
-  worktreeId: string
-  /** Host-qualified identity key, which `workspace.list` ids carry; absent without one. */
-  identityKey?: string
-  branch: string
-  displayName: string
-}
 
 /** Desktop-only sinks for frame methods and host confirmations; absent in headless serve. */
 export type PluginDesktopFrameServices = {
@@ -77,7 +71,7 @@ export type PluginHostServices = {
   appearance?: PluginAppearanceService | null
   /** This Orca's own editor settings; absent where no profile is loaded (relay conformance). */
   editorTypography?: PluginEditorTypographySource | null
-  resolveActiveWorktreeContext(): Promise<PluginWorktreeContext | null>
+  resolveActiveWorktreeContext: PluginRuntimeDelegate['resolveActiveWorktreeContext']
   listWorktreeTerminals(worktreeId: string): Promise<PluginWorkspaceTerminal[]>
   listAgentStatuses(): readonly PluginAgentStatusRow[]
   /** The title of the orchestration task each pane runs, by pane key (`tabId:leafId`); absent
@@ -162,14 +156,24 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
   }),
   'workspace.readContext': bind(
     api['workspace.readContext'],
-    async (_params, { services, surface }) => {
+    async (params, { services, surface }) => {
+      if (surface !== 'worker' && params?.includePath !== undefined) {
+        throw new PluginHostCallError('invalid_params', 'includePath is only available to workers')
+      }
       const context = await services.resolveActiveWorktreeContext()
       // A remote host may be unreachable; its workspace context still exists, so omit only its terminals.
       const terminals = context
         ? await services.listWorktreeTerminals(context.worktreeId).catch(() => [])
         : []
       const projected = projectPluginWorkspaceContext(context, terminals)
-      return surface === 'worker' ? projected : pluginFrameWorkspaceContext(projected)
+      if (surface !== 'worker') {
+        return pluginFrameWorkspaceContext(projected)
+      }
+      // A cut-off path could point to a different directory. Use the same bound as workspace.list.
+      const path = context?.path
+      return params?.includePath && projected && path && path.length <= PLUGIN_HOST_ID_MAX_LENGTH
+        ? { ...projected, path }
+        : projected
     }
   ),
   'agents.list': bind(api['agents.list'], async (params, { services, scope }) => {
