@@ -15,31 +15,31 @@ export function useSourceControlBaseRefDefault({
   isBranchVisible: boolean
   isFolder: boolean
 }): string | null | undefined {
-  // Key the lookup by its owner so a repo switch can't render with the previous default.
-  const lookup = useMemo(
+  // Key by owner, not visibility: hiding the panel must keep the base a running Create PR checks against.
+  const owner = useMemo(
     () =>
-      isBranchVisible && activeRepoId && activeRepoExecutionHostId && !isFolder
+      activeRepoId && activeRepoExecutionHostId
         ? {
             repoId: activeRepoId,
             hostId: activeRepoExecutionHostId,
             connectionId: activeRepoConnectionId
           }
         : null,
-    [activeRepoConnectionId, activeRepoExecutionHostId, activeRepoId, isBranchVisible, isFolder]
+    [activeRepoConnectionId, activeRepoExecutionHostId, activeRepoId]
   )
-  const [result, setResult] = useState<{ lookup: typeof lookup; ref: string | null } | null>(null)
+  const [result, setResult] = useState<{ owner: typeof owner; ref: string | null } | null>(null)
   useEffect(() => {
-    if (!lookup) {
+    if (!isBranchVisible || isFolder || !owner) {
       return
     }
-    return watchRuntimeRepoBaseRefDefault(lookup.hostId, lookup.repoId, {
-      onResult: ({ defaultBaseRef }) => setResult({ lookup, ref: defaultBaseRef }),
+    return watchRuntimeRepoBaseRefDefault(owner.hostId, owner.repoId, {
+      onResult: ({ defaultBaseRef }) => setResult({ owner, ref: defaultBaseRef }),
       onError: (err) => {
         console.error('[SourceControl] getBaseRefDefault failed', err)
-        setResult({ lookup, ref: null })
+        setResult({ owner, ref: null })
       }
     })
-  }, [lookup])
+  }, [isBranchVisible, isFolder, owner])
   // undefined while resolving, null when the lookup finished without a base.
-  return result?.lookup === lookup ? result.ref : undefined
+  return result?.owner === owner ? result.ref : undefined
 }
