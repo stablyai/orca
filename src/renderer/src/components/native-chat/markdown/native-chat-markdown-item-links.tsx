@@ -24,7 +24,7 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
-import { botChatReferenceId } from '../../../../../shared/bots/chats/bot-chat-references'
+import { botChatReferenceId } from '#shared/bots/chats/bot-chat-references'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/workspaces/bot-homes'
 import { botItemReferenceNumber } from '../../../../../shared/bots/items/bot-item-references'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'

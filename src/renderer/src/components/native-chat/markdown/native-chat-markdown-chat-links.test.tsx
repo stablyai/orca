@@ -14,7 +14,7 @@ import { stampBotHostEntries } from '@/lib/bot-catalog-host-entry'
 import { callBotRpc } from '@/lib/bot-hosts'
 import type * as BotHosts from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
-import { makeTestBot } from '../../../../../shared/bots/core/bot.test-fixture'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import { ActivityItemLinkBotContext } from './native-chat-markdown-item-links'
 import { NativeChatMarkdown } from './NativeChatMarkdown'
 

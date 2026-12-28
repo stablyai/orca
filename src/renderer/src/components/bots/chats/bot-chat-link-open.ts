@@ -5,7 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { sayUnreachable } from '@/lib/bot-link-open-feedback'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { runBotItemLinkOpen } from '../items/opening/bot-item-open'
 import { openBotSession } from './bot-session-open'
 
