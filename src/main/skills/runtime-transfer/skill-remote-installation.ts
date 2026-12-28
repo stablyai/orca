@@ -14,6 +14,7 @@ import {
 } from '#shared/skills/installation/skill-install-contract'
 import {
   SKILL_BUNDLE_INSTALL_CAPABILITY,
+  SKILL_INSTALL_CANCEL_CAPABILITY,
   SKILL_INSTALL_PROGRESS_CAPABILITY,
   SKILL_INSTALL_PROVIDERS_CAPABILITY,
   SKILL_UPLOAD_CAPABILITY
@@ -24,7 +25,7 @@ import { SkillInstallFailureSchema } from '#shared/skills/installation/skill-ins
 import { SkillInstallOperationError } from '../install/skill-install-operation-error'
 import { recordSkillCapabilityAbsence } from '../observability/skill-operation-observability'
 import { startSkillInstallProgressPolling } from './skill-install-progress-polling'
-import { retrySkillTransferRpc } from './skill-transfer-rpc-retry'
+import { retrySkillTransferRpc, throwIfSkillTransferCancelled } from './skill-transfer-rpc-retry'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
@@ -39,25 +40,30 @@ const DEVELOPMENT_DOWNLOAD_POLICY_FAILURES = new Set([
 async function install(
   userDataPath: string,
   environmentId: string,
-  request: SkillInstallRequest,
+  request: SkillInstallRequest | SkillBundleInstallRequest,
+  capabilities: readonly RuntimeCapability[],
   signal?: AbortSignal
 ): Promise<RuntimeRpcResponse<unknown>> {
-  const args = [userDataPath, environmentId, 'skills.install', request, 5 * 60_000] as const
-  return (await (signal
-    ? callRuntimeEnvironment(...args, undefined, undefined, { signal })
-    : callRuntimeEnvironment(...args))) as RuntimeRpcResponse<unknown>
-}
-
-async function installBundle(
-  userDataPath: string,
-  environmentId: string,
-  request: SkillBundleInstallRequest,
-  signal?: AbortSignal
-): Promise<RuntimeRpcResponse<unknown>> {
-  const args = [userDataPath, environmentId, 'skills.installBundle', request, 5 * 60_000] as const
-  return (await (signal
-    ? callRuntimeEnvironment(...args, undefined, undefined, { signal })
-    : callRuntimeEnvironment(...args))) as RuntimeRpcResponse<unknown>
+  throwIfSkillTransferCancelled(signal)
+  const method = 'selectedSkillIds' in request ? 'skills.installBundle' : 'skills.install'
+  const cancel = () => {
+    void callRuntimeEnvironment(
+      userDataPath,
+      environmentId,
+      'skills.cancelInstall',
+      { operationId: request.operationId },
+      15_000
+    ).catch(() => undefined)
+  }
+  if (capabilities.includes(SKILL_INSTALL_CANCEL_CAPABILITY) && !environmentId.startsWith('ssh:')) {
+    signal?.addEventListener('abort', cancel, { once: true })
+  }
+  const args = [userDataPath, environmentId, method, request, 5 * 60_000] as const
+  try {
+    return await callRuntimeEnvironment(...args, undefined, undefined, { signal })
+  } finally {
+    signal?.removeEventListener('abort', cancel)
+  }
 }
 
 async function readBundleInstallProgress(
@@ -135,7 +141,8 @@ export async function installSkillOnRemoteRuntime(input: {
   const direct = await retrySkillTransferRpc({
     signal: input.signal,
     retryable: retryableRemoteInstallTransportError,
-    call: () => install(input.userDataPath, input.environmentId, request, input.signal)
+    call: () =>
+      install(input.userDataPath, input.environmentId, request, input.capabilities, input.signal)
   })
   if (!isDirectDownloadUnavailable(direct, input.requireHttps)) {
     if (direct.ok !== true) {
@@ -172,6 +179,7 @@ export async function installSkillOnRemoteRuntime(input: {
             ...request,
             ingress: { kind: 'staged-upload', uploadId: transfer.uploadId }
           },
+          input.capabilities,
           input.signal
         )
         if (staged.ok !== true) {
@@ -224,7 +232,8 @@ export async function installSkillBundleOnRemoteRuntime(input: {
     const direct = await retrySkillTransferRpc({
       signal: input.signal,
       retryable: retryableRemoteInstallTransportError,
-      call: () => installBundle(input.userDataPath, input.environmentId, request, input.signal)
+      call: () =>
+        install(input.userDataPath, input.environmentId, request, input.capabilities, input.signal)
     })
     if (!isDirectDownloadUnavailable(direct, input.requireHttps)) {
       if (direct.ok !== true) {
@@ -253,13 +262,14 @@ export async function installSkillBundleOnRemoteRuntime(input: {
           signal: input.signal
         })
         try {
-          const staged = await installBundle(
+          const staged = await install(
             input.userDataPath,
             input.environmentId,
             {
               ...request,
               ingress: { kind: 'staged-upload', uploadId: transfer.uploadId }
             },
+            input.capabilities,
             input.signal
           )
           if (staged.ok !== true) {
