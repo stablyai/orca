@@ -1,3 +1,4 @@
+import { withTimeout } from '../../../../../src/shared/concurrency/promise-timeout-fallback'
 import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
 import { normalizeRepoSourceControlAiOverrides } from '../../../../../src/shared/source-control/ai/settings/source-control-ai-repo-settings'
 import { nativeChatRepoListRead } from '../../../session/agent-launch/mobile-runtime-repo-operations'
@@ -8,14 +9,41 @@ import { sourceControlSettingsRead } from '../../settings/mobile-source-control-
 export type MobilePrCreationDefaults = { draft: boolean; useTemplate: boolean }
 
 // Older hosts report project choices only on the repository list.
-async function readLegacyProject(client: UnvalidatedRpcRequestPort, worktreeId: string) {
-  const repos = await nativeChatRepoListRead
-    .request(client, { deferInlineIcons: true }, { timeoutMs: 30_000 })
-    .then(nativeChatRepoListRead.interpret)
+async function readProjectDefaults(
+  client: UnvalidatedRpcRequestPort,
+  worktreeId: string,
+  prefill: Promise<MobileHostedReviewPrefill>
+) {
+  // Give a fast host time to skip the list without serializing two slow requests.
+  const early = await withTimeout(prefill, 250, null)
+  if (early?.projectDefaults) {
+    return early.projectDefaults
+  }
+  const pending = nativeChatRepoListRead
+    .request(
+      client,
+      { deferInlineIcons: true },
+      {
+        failWhenDisconnected: early?.reviewLookupOutcome === 'unavailable'
+      }
+    )
     .catch(() => null)
-  const repoId = getRepoIdFromWorktreeId(worktreeId)
-  const repo = repos?.accepted ? repos.value.find((row) => row.id === repoId) : undefined
-  return normalizeRepoSourceControlAiOverrides(repo?.sourceControlAi)?.prCreationDefaults
+  const { projectDefaults } = await prefill
+  if (projectDefaults) {
+    return projectDefaults
+  }
+  const reply = await pending
+  if (!reply) {
+    return undefined
+  }
+  try {
+    const repos = nativeChatRepoListRead.interpret(reply)
+    const repoId = getRepoIdFromWorktreeId(worktreeId)
+    const repo = repos.accepted ? repos.value.find((row) => row.id === repoId) : undefined
+    return normalizeRepoSourceControlAiOverrides(repo?.sourceControlAi)?.prCreationDefaults
+  } catch {
+    return undefined
+  }
 }
 
 /** Project settings take precedence over the paired desktop's defaults. */
@@ -28,8 +56,7 @@ export async function readMobilePrCreationDefaults(
     .request(client)
     .then(sourceControlSettingsRead.interpret)
     .catch(() => null)
-  const { projectDefaults } = await prefill
-  const project = projectDefaults ?? (await readLegacyProject(client, worktreeId))
+  const project = await readProjectDefaults(client, worktreeId, prefill)
   const settings = await settingsRead
   const host = settings?.accepted ? settings.value : null
   return {
