@@ -1,6 +1,7 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   agentSessionFailureFact,
+  readAgentSessionFailureFact,
   type AgentSessionFailureFact,
   type SubmissionRejectionFact
 } from '#shared/agent-session/failures/agent-session-failure'
@@ -10,6 +11,7 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-
 import type { AgentSessionJournal } from '../../../agent-session-journal/store/journal-store'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionHostDeps } from '../structured-agent-session-host-types'
+import type { UsageLimitFallbackEntry } from '../../recovery/structured-agent-session-usage-limit-fallback-types'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
@@ -19,6 +21,7 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { FALLBACK_RETRY_MS } from '../../recovery/structured-agent-session-unresponsive-retry'
 import { moveBotChatOffUnresponsiveAgent } from '../../../../bots/bot-agent-fallback'
 
 const ORDER: readonly StructuredAgentId[] = ['claude', 'codex']
@@ -26,7 +29,10 @@ const CLAUDE_HOME = { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/cla
 const CODEX_HOME = { variable: 'CODEX_HOME', path: '/private-fixture/codex' } as const
 
 let rig: QueuedMessageTestRig | undefined
-afterEach(async () => rig?.dispose())
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await rig?.dispose()
+})
 
 type Turn = {
   name: string
@@ -69,10 +75,19 @@ async function appendTurn(journal: AgentSessionJournal, fence: number, turn: Tur
 }
 
 /** A claude chat whose bot lists [claude, codex]: it may only move forward through that order. */
-async function botChat(onRequestFailure?: StructuredAgentSessionHostDeps['onRequestFailure']) {
+async function botChat(
+  onRequestFailure?: StructuredAgentSessionHostDeps['onRequestFailure'],
+  more: Pick<Parameters<typeof createQueuedMessageTestRig>[0] & {}, 'now'> &
+    Partial<Pick<StructuredAgentSessionHostDeps, 'resolveSwitchAccountHome'>> & {
+      candidates?: () => UsageLimitFallbackEntry[]
+    } = {}
+) {
   const events: string[] = []
   const usageLimitProviderFallback: StructuredAgentSessionHostDeps['usageLimitProviderFallback'] = {
     candidates: (record) => {
+      if (more.candidates) {
+        return more.candidates()
+      }
       const at = ORDER.indexOf(record.provider)
       return at === -1 ? [] : ORDER.slice(at + 1).map((agent) => ({ agent }))
     },
@@ -83,6 +98,7 @@ async function botChat(onRequestFailure?: StructuredAgentSessionHostDeps['onRequ
     agent: 'claude',
     restartable: true,
     ...(onRequestFailure ? { onRequestFailure } : {}),
+    ...(more.now ? { now: more.now } : {}),
     usageLimitAutoContinue: {
       isEnabled: () => true,
       isWorkspaceAsleep: () => false,
@@ -90,7 +106,9 @@ async function botChat(onRequestFailure?: StructuredAgentSessionHostDeps['onRequ
     },
     hostDeps: {
       usageLimitProviderFallback,
-      resolveSwitchAccountHome: async (target) => (target === 'codex' ? CODEX_HOME : CLAUDE_HOME)
+      resolveSwitchAccountHome:
+        more.resolveSwitchAccountHome ??
+        (async (target) => (target === 'codex' ? CODEX_HOME : CLAUDE_HOME))
     }
   })
   const { host, store } = rig
@@ -130,6 +148,52 @@ it.each([
     expect(events).toEqual([`begin ${SESSION} codex`])
   }
 )
+
+it('rechecks a move whose send was taken, and tries the next agent once its switch is refused', async () => {
+  let now = NOW
+  const retries: (() => void)[] = []
+  const setTimer = globalThis.setTimeout
+  // Holds the one-minute retry for the test to run, leaving every other timer as it is.
+  const holdRetry = (run: () => void, ms?: number, ...rest: unknown[]) => {
+    if (ms === FALLBACK_RETRY_MS) {
+      retries.push(run)
+    }
+    return setTimer(run, ms === FALLBACK_RETRY_MS ? 2 ** 31 - 1 : ms, ...rest)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: holdRetry forwards to the real setTimeout and returns its handle.
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(holdRetry as typeof setTimeout)
+  const { store, journal, events, fence, moveUnresponsive } = await botChat(undefined, {
+    now: () => now,
+    candidates: () => [{ agent: 'codex' }, { agent: 'claude', model: 'sonnet' }],
+    resolveSwitchAccountHome: async (target) => {
+      if (target === 'codex') {
+        throw new Error('codex is signed out')
+      }
+      return CLAUDE_HOME
+    }
+  })
+  await appendTurn(journal, fence(), {
+    name: 'cut',
+    outcome: 'failure',
+    failure: agentSessionFailureFact('providerExited')
+  })
+
+  expect(await moveUnresponsive()).toBe('sent')
+  expect(events).toEqual([`begin ${SESSION} codex`])
+  const [sent] = (await journal.reads.pendingSubmissions()).map((send) => send.clientMessageId)
+  await eventually(async () =>
+    expect(
+      readAgentSessionFailureFact((await journal.reads.submission(sent!))?.rejection)
+    ).toMatchObject({ kind: 'agentSwitchFailed' })
+  )
+  expect(retries).toHaveLength(1)
+  now += FALLBACK_RETRY_MS + 1_000
+  retries[0]!()
+  await eventually(() =>
+    expect(events).toEqual([`begin ${SESSION} codex`, `begin ${SESSION} claude`])
+  )
+  await eventually(() => expect(store.getRecord(SESSION)?.options).toEqual({ model: 'sonnet' }))
+})
 
 it('only moves forward: an agent at the end of the order stays put', async () => {
   const { store, journal, events, fence, moveUnresponsive } = await botChat()
@@ -280,6 +344,48 @@ it.each([
 
   expect(
     await host.usageLimitContinue.fallback.moveUnresponsive(SESSION, { refusedSend: id })
+  ).toBe('none')
+  expect(events).toEqual([])
+  expect(store.getRecord(SESSION)?.provider).toBe('claude')
+})
+
+it('never moves a bot chat whose refused send was a person’s queued pick that Orca drained', async () => {
+  const { store, journal, events, fence, host } = await botChat()
+  const workingTurn = (state: 'running' | 'completed') =>
+    journal.appendItem(
+      { provider: 'codex', threadId: 'thread-1', turnId: 'working-turn', ordinal: 0 },
+      {
+        kind: 'turn',
+        turnId: 'working-turn',
+        startedAt: NOW,
+        userItemId: 'user-item-1',
+        ...(state === 'running' ? { state } : { state, completedAt: NOW })
+      },
+      { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  await rig!.settleAccepted(await rig!.workingSend(), 'user-item-1')
+  await workingTurn('running')
+  const queued = await rig!.send('use the bigger model', 'queue-if-active', {
+    targetSelection: { agent: 'claude', options: { model: 'claude-opus-4-1' } }
+  }).result
+  if (!queued.ok || !('queued' in queued.value)) {
+    throw new Error(`expected the pick to queue, got ${JSON.stringify(queued)}`)
+  }
+  await workingTurn('completed')
+  const handed = await rig!.handoffId(queued.value.queued.messageId)
+  expect((await journal.reads.submission(handed))?.origin).toBe('host')
+  await host.mutations.settleLateDispatch({
+    sessionId: SESSION,
+    clientMessageId: handed,
+    state: 'rejected',
+    ...agentSessionFailureWords(
+      agentSessionFailureFact('providerStartFailed', { neverReachedAgent: true }),
+      { surface: 'rejection' }
+    )
+  })
+
+  expect(
+    await host.usageLimitContinue.fallback.moveUnresponsive(SESSION, { refusedSend: handed })
   ).toBe('none')
   expect(events).toEqual([])
   expect(store.getRecord(SESSION)?.provider).toBe('claude')

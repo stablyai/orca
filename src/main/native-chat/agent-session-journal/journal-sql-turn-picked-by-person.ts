@@ -17,7 +17,15 @@ export function turnPickedByPerson(
     .prepare(`SELECT item_id FROM journal_item_aliases
       WHERE session_id=? AND epoch=? AND provider_item_id=?`)
     .get(...state.scope.prefix, userItemId)
-  const input = state.inputForItem(alias ? String(state.scope.examined(alias).item_id) : userItemId)
+  return inputPickedByPerson(
+    state.inputForItem(alias ? String(state.scope.examined(alias).item_id) : userItemId)
+  )
+}
+
+/** Whether a person picked an agent in this send, typed now or queued and drained by Orca. */
+export function inputPickedByPerson(
+  input: ReturnType<JournalSqlStatusContext['inputForItem']>
+): boolean {
   return (
     (input?.origin === 'client' || input?.personPick === true) &&
     input.targetSelection !== undefined &&
