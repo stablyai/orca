@@ -4,8 +4,12 @@
  */
 
 import { BufferLine } from './BufferLine';
+import { CellData } from './CellData';
 import { CircularList } from '../CircularList';
+import { WHITESPACE_CELL_CODE, WHITESPACE_CELL_WIDTH } from './Constants';
 import { IBufferLine, ICellData } from './Types';
+
+const $workCell = new CellData();
 
 export interface INewLayoutResult {
   layout: number[];
@@ -61,6 +65,11 @@ export function reflowLargerGetLinesToRemove(lines: CircularList<IBufferLine>, o
       const srcRemainingCells = srcTrimmedTineLength - srcCol;
       const destRemainingCells = newCols - destCol;
       const cellsToCopy = Math.min(srcRemainingCells, destRemainingCells);
+      if (cellsToCopy === destRemainingCells) {
+        const lastCol = srcCol + cellsToCopy - 1;
+        // A wide character cut here moves to the next row, so the row ends one cell earlier
+        keepGapAtWrap(wrappedLines[srcLineIndex], wrappedLines[srcLineIndex].getWidth(lastCol) === 2 ? lastCol - 1 : lastCol);
+      }
 
       wrappedLines[destLineIndex].copyCellsFrom(wrappedLines[srcLineIndex], srcCol, destCol, cellsToCopy, false);
 
@@ -211,6 +220,16 @@ export function reflowSmallerGetNewLineLengths(wrappedLines: BufferLine[], oldCo
   }
 
   return newLineLengths;
+}
+
+/**
+ * Orca: copy and search trim empty cells at a wrap, so a tab or cursor-move gap cut there must end in a space.
+ * Call before the cells move: empty cells up to the end of the old row are padding, not a gap.
+ */
+export function keepGapAtWrap(line: BufferLine, lastCol: number): void {
+  if (lastCol >= 0 && lastCol < line.getTrimmedLength() && !line.hasContent(lastCol) && line.getWidth(lastCol) === 1) {
+    line.setCellFromCodepoint(lastCol, WHITESPACE_CELL_CODE, WHITESPACE_CELL_WIDTH, line.loadCell(lastCol, $workCell));
+  }
 }
 
 export function getWrappedLineTrimmedLength(lines: BufferLine[], i: number, cols: number): number {
