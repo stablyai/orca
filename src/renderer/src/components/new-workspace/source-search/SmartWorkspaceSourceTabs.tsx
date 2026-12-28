@@ -1,6 +1,7 @@
 import React from 'react'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorkItemSourceSearch } from './use-work-item-source-search'
 
@@ -18,7 +19,12 @@ export function SmartWorkspaceSourceTabs({
   const t = useTranslate()
   // Why: the wrapper scrolls; TabsList and TabsTrigger own their own spacing and type.
   return (
-    <div className="flex min-w-0 items-center gap-2 overflow-x-auto overflow-y-hidden border-b border-border/40 scrollbar-sleek">
+    <div
+      className={cn(
+        'flex min-w-0 items-center gap-2 overflow-x-auto overflow-y-hidden border-b border-border/40',
+        'scrollbar-sleek'
+      )}
+    >
       <Tabs
         value={model.mode}
         onValueChange={(value) => {
