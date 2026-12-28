@@ -3,10 +3,8 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import { startCodexHooks } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { adoptLoginShellAgentHomes } from '../../agent-hooks/installation/agent-home-login-shell'
 import { hydrateAgentCliShellPath } from '../../agent-hooks/installation/local-agent-cli-presence'
-import {
-  isAgentStatusHooksEnabled,
-  isAgentStatusHooksEnabledForAgent
-} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { watchClaudePermissionHookSettings } from '../../agent-hooks/installation/claude-permission-hook-reconcile'
 import { reconcileStartupManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
@@ -39,7 +37,7 @@ export function stopOrcadAgentListeners(server: AgentHookServer): void {
  */
 export function startOrcadManagedAgentHooks(
   store: Pick<ProfilePreferences, 'getSettings' | 'onSettingsChanged'>,
-  setStatusHooksEnabled: (enabled: boolean) => void,
+  onHookSettingsChanged: (updates: Partial<GlobalSettings>, settings: GlobalSettings) => void,
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): { readinessPublished: () => void } {
   const published = Promise.withResolvers<void>()
@@ -48,9 +46,7 @@ export function startOrcadManagedAgentHooks(
   void agentView.reconcile(store.getSettings())
   const removeSettingsListener = store.onSettingsChanged((updates, settings) => {
     void agentView.reconcile(settings)
-    if ('agentStatusHooksEnabled' in updates) {
-      setStatusHooksEnabled(isAgentStatusHooksEnabled(settings))
-    }
+    onHookSettingsChanged(updates, settings)
   })
   const stopPermissionHookWatch = watchClaudePermissionHookSettings(store, () => stopping)
   registerCleanup(() => {
