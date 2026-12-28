@@ -123,7 +123,7 @@ export function BotSidebarChats({
   )
   const { hostId } = bot
   const ownListed = useMemo(() => listed.filter(isOwn), [listed, isOwn])
-  const lineWorkspaces = useBotLiveWorkerWorkspaces(
+  const { lines: lineWorkspaces, all: heldWorkspaces } = useBotLiveWorkerWorkspaces(
     hostId,
     ownListed,
     workspaces,
@@ -187,7 +187,7 @@ export function BotSidebarChats({
     entryKey: botSidebarEntryKey(bot),
     views: view.chats,
     readChats: chats,
-    workspaces: allWorkspaces,
+    workspaces: heldWorkspaces,
     workspaceChats,
     workspaceChatsByHost: byHost,
     lineageChildrenByParentIdentity,

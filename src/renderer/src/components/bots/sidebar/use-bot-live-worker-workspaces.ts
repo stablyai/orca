@@ -12,14 +12,15 @@ import { botWorkspaceHostKey } from '#shared/bots/workspaces/bot-workspace-chats
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { Worktree } from '#shared/worktree/types'
 
-/** `workspaces` plus unowned ones the reader's live workers run in, so each draws as a full line. */
+/** `workspaces` (`lines`) and `allWorkspaces` (`all`), each plus the unowned ones the reader's live
+ *  workers run in, so each draws as a full line and holds its chat out of "older". */
 export function useBotLiveWorkerWorkspaces(
   botHostId: string,
   chats: readonly BotChatTreeChat[],
   workspaces: readonly Worktree[],
   allWorkspaces: readonly Worktree[],
   childrenOf: (line: Worktree) => readonly Worktree[]
-): readonly Worktree[] {
+): { lines: readonly Worktree[]; all: readonly Worktree[] } {
   const worktrees = useAllWorktrees()
   return useMemo(() => {
     const live = new Set<string>()
@@ -48,6 +49,8 @@ export function useBotLiveWorkerWorkspaces(
     const added = worktrees.filter(
       (row) => !row.botOwner && !row.isArchived && live.has(keyOf(row)) && !listed.has(keyOf(row))
     )
-    return added.length > 0 ? [...workspaces, ...added] : workspaces
+    return added.length > 0
+      ? { lines: [...workspaces, ...added], all: [...allWorkspaces, ...added] }
+      : { lines: workspaces, all: allWorkspaces }
   }, [botHostId, chats, workspaces, allWorkspaces, childrenOf, worktrees])
 }
