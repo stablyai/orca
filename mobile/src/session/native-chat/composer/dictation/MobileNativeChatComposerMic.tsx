@@ -10,7 +10,8 @@ import { useMobileDictationCancelDrop } from '../../../../dictation/use-mobile-d
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   heldPressStyle,
-  keepHeldPressThroughLongPress
+  keepHeldPressThroughLongPress,
+  useHeldPressMenuKey
 } from '../../../../platform/held-press-long-press'
 import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboard-persisting-taps'
 import {
@@ -62,6 +63,7 @@ export function MobileNativeChatComposerMic({
   const release = useMobileDictationCancelDrop(cancelRef, live?.cancel, onMicPressOut)
   // Focus taken from the field closes the keyboard, and the mic's blur ends a held press.
   const keepsField = useKeyboardPersistingTaps('always')
+  const menuKey = useHeldPressMenuKey(dictationMode === 'hold')
   const start = (run: (() => void) | undefined) =>
     run &&
     (() => {
@@ -75,6 +77,7 @@ export function MobileNativeChatComposerMic({
   }
   return (
     <TouchableOpacity
+      key={menuKey}
       ref={keepsField}
       accessibilityRole="button"
       aria-busy={micStarting || micProcessing}
