@@ -82,7 +82,7 @@ it('projects only the assigned folder instance and keeps a later assignment when
   profile.setWorktreeMeta(target, { instanceId, taskFolderRoot: join(root, 'notes') })
   const method = BOT_RPC_METHODS.find((entry) => entry.name === 'bots.chats.linkWorkspace')!
   const db = runtime.getOrchestrationDb()
-  db.recordBotConversationActsFor(first, { actsFor: [{ kind: 'owner' }] })
+  db.botConversationActsFor.recordBotConversationActsFor(first, { actsFor: [{ kind: 'owner' }] })
   if (!isOrcaSessionId(first)) {
     throw new Error('Invalid fixture chat')
   }
@@ -118,7 +118,7 @@ it('projects only the assigned folder instance and keeps a later assignment when
   await change(second, true)
   expect(await read()).toEqual([])
   expect(await listedBot()).toMatchObject({ hasChatWorkspaceLinks: false })
-  db.recordBotConversationActsFor(second, {
+  db.botConversationActsFor.recordBotConversationActsFor(second, {
     actsFor: [
       { kind: 'person', source: 'orca', role: 'member', userId: 'sample-member', workspaceId: null }
     ]
