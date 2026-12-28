@@ -1,4 +1,7 @@
-import { runRemoteBrowserNavigationCommand } from './remote-browser-page-navigation-command'
+import {
+  type RemoteAddressSubmission,
+  runRemoteBrowserNavigationCommand
+} from './remote-browser-page-navigation-command'
 import { clearRemoteBrowserPendingInitialOpen } from '@/lib/browser/navigation/remote-browser-initial-open'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
@@ -55,7 +58,7 @@ export function useRemoteBrowserPageNavigation({
   setPaneNotice: (notice: RemoteBrowserPaneNotice | null) => void
   setPaneBusy: (busy: boolean) => void
 }): {
-  addressRejected: boolean
+  addressSubmission: RemoteAddressSubmission
   applyRemoteTabInfo: (tab: BrowserTabInfo) => void
   /** Ends the in-flight action's claim on the pane, whose RPC may outlive the load it started. */
   abandonRemoteNavigation: () => void
@@ -73,7 +76,7 @@ export function useRemoteBrowserPageNavigation({
   const lastFiledHistoryRef = useRef<{ url: string; title: string } | null>(null)
   const navigationSequence = useRef(0)
   // Pointer and wheel events clear pane notices even when the rejected URL is still in the bar.
-  const [addressRejected, setAddressRejected] = useState(false)
+  const [addressSubmission, setAddressSubmission] = useState<RemoteAddressSubmission>(null)
 
   const fileRemoteHistory = useCallback(
     (
@@ -125,7 +128,7 @@ export function useRemoteBrowserPageNavigation({
         browserTab.id
       )
       if (page?.url !== safeUrl) {
-        setAddressRejected(false)
+        setAddressSubmission(null)
         onSetUrl(browserTab.id, safeUrl, { preserveLoadError: true })
       }
       onUpdatePageState(browserTab.id, {
@@ -167,7 +170,7 @@ export function useRemoteBrowserPageNavigation({
     lifecycle.session.invalidateTabInfoReads()
     setPaneBusy(false)
     setPaneNotice(null)
-    setAddressRejected(false)
+    setAddressSubmission(null)
   }, [createRemoteOperationToken, lifecycle, onUpdatePageState, setPaneBusy, setPaneNotice])
 
   const stopRemotePage = useCallback(async (): Promise<void> => {
@@ -244,7 +247,7 @@ export function useRemoteBrowserPageNavigation({
           onUpdatePageState,
           setPaneNotice,
           setPaneBusy,
-          setAddressRejected,
+          setAddressSubmission,
           navigationSequence,
           applyRemoteTabMetadata,
           readFiledRemoteHistoryUrl,
@@ -306,7 +309,7 @@ export function useRemoteBrowserPageNavigation({
   }
 
   return {
-    addressRejected,
+    addressSubmission,
     applyRemoteTabInfo,
     abandonRemoteNavigation,
     stopRemotePage,
