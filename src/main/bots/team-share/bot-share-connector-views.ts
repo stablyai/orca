@@ -2,7 +2,7 @@
 // work. Each view is built field by field from an allowlist, never by trimming the owner's answer, so a
 // field the cloud or host adds later never reaches a teammate unread. No secret, app id, install or
 // sign-in link, or other agent's id is on any list.
-import type { Bot } from '../../../shared/bot-types'
+import { botDiscordServers, botLinearWorkspaces, type Bot } from '../../../shared/bot-types'
 import type { BotOwnTool, BotToolProblem, BotTools } from '../../../shared/bot-tools'
 import type { BotToolSignInStatus } from '../../../shared/bot-tool-sign-in'
 import type { ComposioConnections, ComposioStatus } from '../../../shared/composio/composio-apps'
@@ -50,7 +50,7 @@ import type {
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 /** Another agent's id reads as none, so a teammate never learns of the owner's other agents. */
-const onlyShared = (botId: string | null, sharedBotId: string): string | null =>
+const onlyShared = (botId: string | null, sharedBotId: string | undefined): string | null =>
   botId === sharedBotId ? botId : null
 
 function slackState(state: ConnectorBotSlackState): ConnectorBotSlackState {
@@ -102,21 +102,27 @@ export function botShareSlackState(
   }
 }
 
+// Linear, GitHub and Discord answer for the owner's whole account, so these views take the shared bot's
+// record and keep what its own rows show: its places, and the account each names.
+
 export function botShareLinearState(
   state: ConnectorLinearState,
-  sharedBotId: string
+  sharedBot: Pick<Bot, 'id' | 'linear' | 'linearWorkspaces'> | undefined
 ): ConnectorLinearState {
+  const own = sharedBot ? botLinearWorkspaces(sharedBot).map((link) => link.workspaceId) : []
   return {
     installUrl: '',
-    workspaces: state.workspaces.map((workspace) => ({
-      workspaceId: workspace.workspaceId,
-      name: workspace.name,
-      urlKey: workspace.urlKey,
-      installed: workspace.installed,
-      userId: workspace.userId,
-      userName: workspace.userName,
-      defaultBotId: onlyShared(workspace.defaultBotId, sharedBotId)
-    }))
+    workspaces: state.workspaces
+      .filter((workspace) => own.includes(workspace.workspaceId))
+      .map((workspace) => ({
+        workspaceId: workspace.workspaceId,
+        name: workspace.name,
+        urlKey: workspace.urlKey,
+        installed: workspace.installed,
+        userId: workspace.userId,
+        userName: workspace.userName,
+        defaultBotId: onlyShared(workspace.defaultBotId, sharedBot?.id)
+      }))
   }
 }
 
@@ -159,42 +165,46 @@ export function botShareGitHubState(
   }
 }
 
+/** A Discord row names the first linked account, whichever server it is for. */
 export function botShareDiscordState(
   state: ConnectorDiscordState,
-  sharedBotId: string
+  sharedBot: Pick<Bot, 'id' | 'discordServers'> | undefined
 ): ConnectorDiscordState {
+  const own = sharedBot ? botDiscordServers(sharedBot).map((server) => server.guildId) : []
+  const accounts = own.length > 0 ? state.accounts.slice(0, 1) : []
   return {
     allowed: false,
     canInstall: false,
-    accounts: state.accounts.map((account) => ({
+    accounts: accounts.map((account) => ({
       userId: account.userId,
       username: account.username,
       displayName: account.displayName,
       ...(account.defaultBotId !== undefined
         ? ({
-            defaultBotId: onlyShared(account.defaultBotId, sharedBotId)
+            defaultBotId: onlyShared(account.defaultBotId, sharedBot?.id)
           } satisfies AddedReplyField<ConnectorDiscordUser, 'defaultBotId'>)
         : {})
     })),
-    defaultBotId: onlyShared(state.defaultBotId, sharedBotId),
-    guilds: state.guilds.map((guild) => ({
-      guildId: guild.guildId,
-      name: guild.name,
-      installed: guild.installed,
-      joined: guild.joined,
-      defaultBotId: onlyShared(guild.defaultBotId, sharedBotId),
-      ...(guild.defaultBotByUserId
-        ? ({
-            defaultBotByUserId: Object.fromEntries(
-              Object.entries(guild.defaultBotByUserId).map(([userId, botId]) => [
-                userId,
-                onlyShared(botId, sharedBotId)
-              ])
-            )
-          } satisfies AddedReplyField<ConnectorDiscordGuild, 'defaultBotByUserId'>)
-        : {}),
-      connectedAt: guild.connectedAt
-    }))
+    defaultBotId: onlyShared(state.defaultBotId, sharedBot?.id),
+    guilds: state.guilds
+      .filter((guild) => own.includes(guild.guildId))
+      .map((guild) => ({
+        guildId: guild.guildId,
+        name: guild.name,
+        installed: guild.installed,
+        joined: guild.joined,
+        defaultBotId: onlyShared(guild.defaultBotId, sharedBot?.id),
+        ...(guild.defaultBotByUserId
+          ? ({
+              defaultBotByUserId: Object.fromEntries(
+                Object.entries(guild.defaultBotByUserId)
+                  .filter(([userId]) => userId === accounts[0]?.userId)
+                  .map(([userId, botId]) => [userId, onlyShared(botId, sharedBot?.id)])
+              )
+            } satisfies AddedReplyField<ConnectorDiscordGuild, 'defaultBotByUserId'>)
+          : {}),
+        connectedAt: guild.connectedAt
+      }))
   }
 }
 
