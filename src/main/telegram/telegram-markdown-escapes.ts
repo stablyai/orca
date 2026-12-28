@@ -19,11 +19,11 @@ export function holdMarkdownEscapes(text: string): string {
   return text.includes('\\') ? holdBackslashEscapes(text) : text
 }
 
-/** Reads `&lt;` and `&nbsp;` as their characters; like an escaped one, punctuation never formats text. */
+/** Reads `&lt;` and `&nbsp;` as their characters; punctuation and spaces never affect emphasis. */
 export function holdCharacterReferences(text: string): string {
   return text.replace(ENTITY, (entity) => {
     const char = decodeMarkdownEntity(entity)
-    return /^[!-/:-@[-`{-~]$/.test(char) ? placeholder(char) : char
+    return /^[\s!-/:-@[-`{-~]$/.test(char) ? placeholder(char) : char
   })
 }
 
