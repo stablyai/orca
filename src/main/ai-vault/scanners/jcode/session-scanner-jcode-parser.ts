@@ -15,6 +15,7 @@ import { arrayValue, asRecord } from '../../parsing/session-record-fields'
 import { extractString } from '#shared/text/trimmed-string'
 import {
   extractContentText,
+  normalizeExplicitTitleText,
   normalizeTitleText
 } from '../../parsing/session-scanner-text-normalization'
 import { numberValue } from '../../parsing/session-scanner-token-values'
@@ -104,7 +105,7 @@ function* foldJcodeSessionContent(
   accumulator.model = extractString(record.model)
   // Seed explicit titles before messages so the first prompt cannot replace them.
   accumulator.title =
-    normalizeTitleText(extractString(record.custom_title) ?? '') ||
+    normalizeExplicitTitleText(extractString(record.custom_title) ?? '') ||
     normalizeTitleText(extractString(record.title) ?? '') ||
     null
   accumulator.cwd = extractString(record.working_dir) ?? extractString(record.working_directory)

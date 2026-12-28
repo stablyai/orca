@@ -7,6 +7,7 @@ import {
 } from '../../ai-vault/parsing/session-scanner-text-normalization'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { formatBotRulesUpdate } from '#shared/bots/turns/bot-rules-update-text'
+import { NOTHING_LIVE } from '../../bots/chats/bot-active-work'
 import { botRecentChatsSection } from '../../bots/chats/bot-recent-chats'
 import { setAgentSessionRecordConversationName } from '../../runtime/agent-session/records/agent-session-record-conversation-name'
 import { createStructuredChatProviderNamer } from './structured-chat-provider-name'
@@ -86,7 +87,9 @@ it('seeds the chat from the user text after recent chats, even when it starts wi
       body: {
         kind: 'message',
         role: 'user',
-        blocks: [{ type: 'text', text: `${recentChats}\n\n[Orca: bug] Fix login` }]
+        blocks: [
+          { type: 'text', text: `${recentChats}\n\n${NOTHING_LIVE}\n\n[Orca: bug] Fix login` }
+        ]
       }
     }
   ])
@@ -99,4 +102,13 @@ it('discards a clipped recent-chats title so history can use the wire prompt', (
   expect(extractContentText([{ text: recentChats }, { text: 'Fix login' }])).toBe('Fix login')
   expect(normalizeTitleText('[Orca: bug] Fix login')).toBe('[Orca: bug] Fix login')
   expect(normalizeExplicitTitleText(clipped)).toBe(clipped)
+})
+
+it('lets history fall back when the provider saved only the worker warning', () => {
+  const warning = '[Orca: Worker status is unavailable. Earlier workers may still be running.]'
+  expect(normalizeTitleText(warning.slice(0, 48))).toBeNull()
+  expect(normalizeTitleText('[Orca: Worker status is unavailable. Earlier…')).toBeNull()
+  expect(normalizeTitleText(warning)).toBeNull()
+  expect(normalizeTitleText(`${warning} [Orca: your…`)).toBeNull()
+  expect(normalizeTitleText('[Orca: y')).toBe('[Orca: y')
 })
