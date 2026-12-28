@@ -54,9 +54,13 @@ describe('detectRepoFileIcon', () => {
     mkdirSync(join(rootTsxRepo, 'app', 'routes'), { recursive: true })
     mkdirSync(join(rootTsxRepo, 'public', 'icons'), { recursive: true })
     writeFileSync(join(rootTsxRepo, 'public', 'icons', 'app.png'), PNG_1X1)
+    writeFileSync(join(rootTsxRepo, 'public', 'icons', 'later.png'), PNG_1X1)
     writeFileSync(
       join(rootTsxRepo, 'app', 'routes', '__root.tsx'),
-      `export const links = () => [{ rel: 'icon', href: '/favicon.ico' }, { rel: 'icon', type: 'image/png', href: '/icons/app.png' }]`
+      [
+        `export const links = () => [{ rel: 'icon', href: '/favicon.ico' }, { rel: 'icon', type: 'image/png', href: '/icons/app.png' }]`,
+        `export const Head = () => <link rel="icon" href="/icons/later.png" />`
+      ].join('\n')
     )
 
     const tsxIcon = await detectRepoFileIcon(rootTsxRepo, { kind: 'local' })
