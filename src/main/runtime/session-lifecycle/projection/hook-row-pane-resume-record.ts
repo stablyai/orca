@@ -2,14 +2,14 @@ import {
   liveResumeRecord,
   statusRetainsResumableIdentity,
   type ResumeRecordTab
-} from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+} from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import type {
   SleepingAgentLaunchConfig,
   SleepingAgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { isLocalHookConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { resumeStatusFromHookRow } from '../../terminal/stop/hook-status-resume-records'
 import type { PreKillPaneResumeLaunchConfig } from '../../terminal/recovery/restored-pane-start'
 

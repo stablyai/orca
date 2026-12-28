@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { isRecord } from '#shared/validation/record'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { OPENCODE_LAUNCH_EFFORTS } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-opencode'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { OPENCODE_LAUNCH_EFFORTS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-opencode'
 
 const launchConfig = lazyZodSchema(() =>
   z

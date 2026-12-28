@@ -1,5 +1,5 @@
-import type { AgentHookWriteTarget } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type { AgentHookSettingChangeSource } from '../../shared/telemetry/schemas/telemetry-agent-hook-controls-event-schemas'
+import type { AgentHookWriteTarget } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { AgentHookSettingChangeSource } from '#shared/telemetry/schemas/telemetry-agent-hook-controls-event-schemas'
 import { getActiveRpcCaller } from '../runtime/rpc/callers/active-call'
 import { track } from './client'
 

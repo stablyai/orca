@@ -1,26 +1,12 @@
-import { useLayoutEffect, useRef } from 'react'
-import { ChevronLeft, ChevronRight, MessageSquare, ZoomIn, ZoomOut } from 'lucide-react'
+import { useRef } from 'react'
+import { Check, ChevronLeft, ChevronRight, MessageSquare, ZoomIn, ZoomOut } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
 import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { NativeChatMediaViewerFileActions } from './NativeChatMediaViewerFileActions'
-import type { NativeChatMediaViewerLayout } from './use-native-chat-media-viewer-narrow'
-import { NativeChatMediaNotesPanel } from './NativeChatMediaNotesPanel'
-import {
-  MEDIA_VIEWER_NOTES_BOTTOM_CLEARANCE,
-  nativeChatMediaViewerNotesPosition
-} from './native-chat-media-viewer-insets'
-import { nativeChatNoteTimeDigits } from './native-chat-media-notes'
 import type { NativeChatMediaViewerStep } from './native-chat-media-viewport-keys'
-
-/** Stage edge inset reserved for the notes panel in each layout. */
-export const MEDIA_VIEWER_STAGE_CLASS: Record<NativeChatMediaViewerLayout, string> = {
-  wide: 'right-[21rem]',
-  compact: 'right-[260px]',
-  sheet: 'bottom-[54%]'
-}
 
 /** Floating dock anchored below the image (clamped to the stage bottom): step, zoom, Annotate/Done, Notes, Copy, and Download. */
 export function NativeChatMediaViewerDock({
@@ -31,23 +17,21 @@ export function NativeChatMediaViewerDock({
   annotating,
   escFinishes,
   canAnnotate,
-  panelHidden,
+  list,
   noteCount,
   step,
   annotateReason,
   annotateHidden,
-  aboveSheet = false,
   pictureBottom = null,
   frozenTop = null,
   onFreezeTop,
   onAnnotate,
-  onShowNotes,
+  onToggleList,
   onOpenInEditor,
   zoomLockedReason = null,
   transport = null,
   notice,
-  status = null,
-  onControlsWidthChange
+  status = null
 }: {
   downloadName: string
   src: string | null
@@ -57,20 +41,19 @@ export function NativeChatMediaViewerDock({
   /** Esc finishes now, rather than closing an open note or the list first. */
   escFinishes: boolean
   canAnnotate: boolean
-  panelHidden: boolean
+  /** The open notes list, or null while it is closed. */
+  list: React.ReactNode
   noteCount: number
   step: NativeChatMediaViewerStep | null
   annotateReason: string | null
   annotateHidden: boolean
-  /** Narrow notes sheet covers the bottom; keep a tighter 12px margin above it. */
-  aboveSheet?: boolean
   /** Stage-relative Y coordinate of the rendered picture bottom, so short images keep the dock nearby. */
   pictureBottom?: number | null
   /** Locked top coordinate while the pointer is using the dock, so stepping or zooming never shifts buttons under it. */
   frozenTop?: number | null
   onFreezeTop?: (top: number | null) => void
   onAnnotate: () => void
-  onShowNotes: () => void
+  onToggleList: () => void
   /** A video opened from a link: its editor tab, in place of Copy and Download. */
   onOpenInEditor?: () => void
   /** Why zoom is off right now (a video being annotated); null when it isn't. */
@@ -83,16 +66,9 @@ export function NativeChatMediaViewerDock({
   /** The notes' own line (Undo, a failure): under an image's controls, in a video's notice row.
    *  Left out while a frame is captured. */
   status?: React.ReactNode
-  /** Reports the dock button bar's width so the wide notes panel stays clear of it. */
-  onControlsWidthChange?: (width: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const dockGroupRef = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    if (onControlsWidthChange && panZoom.isFitted) {
-      onControlsWidthChange(dockGroupRef.current?.offsetWidth ?? 0)
-    }
-  })
   const zoomPercent = Math.round(panZoom.scale * 100)
   const canToggleZoom = panZoom.scale > 0 && (!panZoom.isFitted || panZoom.canZoomIn)
   const toggleZoom = (): void => {
@@ -127,13 +103,19 @@ export function NativeChatMediaViewerDock({
 
   // A video's status takes the notice row; any other sits under the dock.
   const statusBelow = transport ? null : status
+  // Over the picture, which keeps its place: above the toolbar, and on a video above its playback bar
+  // and message too.
+  const listCard = list ? (
+    <div className="pointer-events-auto absolute bottom-full left-1/2 mb-2 -translate-x-1/2">
+      {list}
+    </div>
+  ) : null
   const followsPicture = notice === undefined
   const desiredTop = followsPicture
     ? (frozenTop ?? (pictureBottom !== null ? Math.round(pictureBottom + 16) : null))
     : null
   const dockTop = desiredTop === null ? null : Math.max(48, desiredTop)
   const zoomClickZoomsIn = panZoom.isFitted || panZoom.zoom < 1 - 1e-3
-  // Taller docks with a notice stay bottom-aligned when the notes sheet shrinks the stage.
   const lockDockPosition = (): void => {
     const dock = dockGroupRef.current
     if (frozenTop === null && followsPicture && dock) {
@@ -149,7 +131,7 @@ export function NativeChatMediaViewerDock({
       className={cn(
         'pointer-events-none absolute left-1/2 z-20 flex w-full max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col items-center gap-1.5',
         dockTop !== null && 'top-0',
-        aboveSheet ? 'bottom-3' : statusBelow ? 'bottom-1.5' : 'bottom-4'
+        statusBelow ? 'bottom-1.5' : 'bottom-4'
       )}
     >
       {dockTop !== null ? (
@@ -192,7 +174,7 @@ export function NativeChatMediaViewerDock({
             onFreezeTop?.(null)
           }
         }}
-        className="pointer-events-auto flex items-center gap-1 rounded-xl border border-media-surface-border bg-media-surface p-1 shadow-floating backdrop-blur-md"
+        className="pointer-events-auto relative flex items-center gap-1 rounded-xl border border-media-surface-border bg-media-surface p-1 shadow-floating backdrop-blur-md max-[380px]:gap-0"
       >
         {step && step.count > 1 ? (
           <>
@@ -245,9 +227,9 @@ export function NativeChatMediaViewerDock({
             onClick={() => !zoomLockedReason && toggleZoom()}
           >
             {zoomClickZoomsIn ? (
-              <ZoomIn aria-hidden className="size-3.5" />
+              <ZoomIn aria-hidden className="size-3.5 max-[380px]:hidden" />
             ) : (
-              <ZoomOut aria-hidden className="size-3.5" />
+              <ZoomOut aria-hidden className="size-3.5 max-[380px]:hidden" />
             )}
             <span aria-live="polite" className="min-w-7 text-center tabular-nums">
               {zoomLabel}
@@ -265,25 +247,35 @@ export function NativeChatMediaViewerDock({
             variant={annotating ? 'media-note' : 'media-dock-cta'}
             size="toolbar-responsive"
           >
-            {annotating && !inVideoTab ? null : <MessageSquare aria-hidden className="size-3.5" />}
-            <span className={annotating ? undefined : 'max-[480px]:hidden'}>{annotateLabel}</span>
-            {annotating && !escFinishes ? null : (
-              <ShortcutKeyCombo
-                className="max-[480px]:hidden"
-                size="compact"
-                keys={[annotating ? 'Esc' : 'C']}
-                onFill={annotating}
-              />
+            {annotating && !inVideoTab ? (
+              <Check aria-hidden className="hidden size-3.5 max-[480px]:block" />
+            ) : (
+              <MessageSquare aria-hidden className="size-3.5" />
             )}
+            <span className="max-[480px]:hidden">{annotateLabel}</span>
+            <ShortcutKeyCombo
+              // Hidden in place, so no button moves when the list or a note opens.
+              className={cn('max-[480px]:hidden', annotating && !escFinishes && 'invisible')}
+              size="compact"
+              keys={[annotating ? 'Esc' : 'C']}
+              onFill={annotating}
+            />
           </Button>
         )}
-        {panelHidden ? (
+        {transport ? null : listCard}
+        {annotating && (noteCount > 0 || list) ? (
           <Button
             type="button"
-            onClick={onShowNotes}
-            aria-label={t('components.native-chat.notes.showNotes', 'Show notes ({{count}})', {
-              count: noteCount
-            })}
+            onClick={onToggleList}
+            aria-expanded={Boolean(list)}
+            aria-keyshortcuts="Shift+C"
+            aria-label={
+              list
+                ? t('components.native-chat.notes.hide', 'Hide notes')
+                : t('components.native-chat.notes.showNotes', 'Show notes ({{count}})', {
+                    count: noteCount
+                  })
+            }
             variant="media-dock-ghost"
             size="toolbar"
           >
@@ -301,68 +293,7 @@ export function NativeChatMediaViewerDock({
         )}
       </div>
       {statusBelow}
-    </div>
-  )
-}
-
-/** Positioned holder for the notes panel (right card on desktop, bottom sheet when narrow). */
-export function NativeChatMediaNotesHolder({
-  editor,
-  layout,
-  stage,
-  ...panel
-}: Omit<
-  React.ComponentProps<typeof NativeChatMediaNotesPanel>,
-  'timeDigits' | 'narrow' | 'compact'
-> & {
-  /** Beside the media, slimmer and flush right beside a video in a mid-width window, or a sheet. */
-  layout: NativeChatMediaViewerLayout
-  stage?: {
-    panZoom: PanZoomViewport
-    contentSize: { width: number; height: number } | null
-    dockWidth?: number
-    hasTransport?: boolean
-  }
-}): React.JSX.Element {
-  const narrow = layout === 'sheet'
-  const compact = layout === 'compact'
-  const beside = stage
-    ? nativeChatMediaViewerNotesPosition(
-        layout === 'wide',
-        stage.panZoom,
-        stage.contentSize,
-        stage.dockWidth,
-        stage.hasTransport
-      )
-    : null
-  const style: React.CSSProperties | undefined = beside
-    ? {
-        left: beside.left,
-        top: beside.top,
-        maxHeight: `calc(100% - ${beside.top + MEDIA_VIEWER_NOTES_BOTTOM_CLEARANCE}px)`
-      }
-    : undefined
-  return (
-    <div
-      style={style}
-      className={cn(
-        'absolute z-10 flex flex-col',
-        narrow
-          ? 'inset-x-0 bottom-0 max-h-[54%]'
-          : compact
-            ? 'top-12 right-0 max-h-[calc(100%-6rem)]'
-            : beside
-              ? ''
-              : 'top-[52px] right-3 max-h-[calc(100%-7.75rem)]'
-      )}
-    >
-      <NativeChatMediaNotesPanel
-        editor={editor}
-        timeDigits={nativeChatNoteTimeDigits(editor.notes)}
-        {...panel}
-        narrow={narrow}
-        compact={compact}
-      />
+      {transport ? listCard : null}
     </div>
   )
 }

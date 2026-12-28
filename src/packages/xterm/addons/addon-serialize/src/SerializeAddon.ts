@@ -595,17 +595,31 @@ class StringSerializeHandler extends BaseSerializeHandler {
     }
   }
 
+  // Orca: the character whose printing left the cursor past the last column, if it can be printed again.
+  private _loadPendingWrapCell(): IBufferCell | undefined {
+    const cols = this._terminal.cols;
+    if (this._buffer.cursorX < cols) {
+      return undefined;
+    }
+    const line = this._buffer.getLine(this._buffer.baseY + this._buffer.cursorY);
+    const last = line?.getCell(cols - 1);
+    if (!line || !last || isClippedWideCell(line, cols - 1, cols, last)) {
+      return undefined;
+    }
+    const cell = last.getWidth() === 0 && !last.getChars() ? line.getCell(cols - 2) : last;
+    return cell?.getChars() && cell.getWidth() > 0 ? cell : undefined;
+  }
+
   protected _serializeString(excludeFinalCursorPosition: boolean): string {
     let rowEnd = this._allRows.length;
 
     // the fixup is only required for data without scrollback
     // because it will always be placed at last line otherwise
     if (this._buffer.length - this._firstRow <= this._terminal.rows) {
-      // PATCH(orca): keep trailing background-only rows, unless the cursor is wrap-pending:
-      // relative moves back from those rows cannot re-create that state.
+      // PATCH(orca): keep trailing background-only rows, unless moving back from them would lose a pending wrap.
       if (
         this._lastBackgroundCursorRow > this._lastContentCursorRow &&
-        this._buffer.cursorX < this._terminal.cols
+        (this._buffer.cursorX < this._terminal.cols || this._loadPendingWrapCell())
       ) {
         this._lastContentCursorRow = this._lastBackgroundCursorRow;
         this._lastContentCursorCol = this._lastBackgroundCursorCol;
@@ -651,7 +665,16 @@ class StringSerializeHandler extends BaseSerializeHandler {
 
       if (cursorMoved) {
         moveDown(realCursorRow - this._lastCursorRow);
-        moveRight(realCursorCol - this._lastCursorCol);
+        const wrapCell = this._loadPendingWrapCell();
+        if (wrapCell) {
+          moveRight(realCursorCol - wrapCell.getWidth() - Math.min(this._lastCursorCol, this._terminal.cols - 1));
+          // Orca: only printing in the last column leaves a wrap pending.
+          content += this._diffStyle(wrapCell, this._cursorStyle);
+          content += this._setOscLink(getOscLinkId(wrapCell)) + wrapCell.getChars() + this._setOscLink(0);
+          this._cursorStyle = wrapCell;
+        } else {
+          moveRight(realCursorCol - this._lastCursorCol);
+        }
       }
     }
 

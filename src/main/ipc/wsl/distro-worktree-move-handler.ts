@@ -23,7 +23,6 @@ import {
   wslAutomountRootFor
 } from '../../wsl/filesystem/wsl-automount-roots'
 import {
-  alignWslDriveProjectLineEndings,
   previewWslDriveProjectWindowsGit,
   type WslDriveProjectDeps
 } from '../../wsl/filesystem/wsl-drive-project-windows-git'
@@ -70,14 +69,17 @@ export function registerDistroWorktreeMoveHandler(
             profileId: activeProfileId,
             plan,
             previewProject: (projectId) => previewWslDriveProjectWindowsGit(driveDeps, projectId),
-            alignLineEndings: (projectId) => alignWslDriveProjectLineEndings(driveDeps, projectId),
-            inDistro: (name, windowsPath) => {
+            planDriveLinks: plan.planDriveLinks,
+            inDistro: async (name, windowsPath) => {
               distro = name
               const mounted = windowsDrivePathToLinux(windowsPath)
               if (mounted === null) {
                 throw new Error('distro_worktree_target_not_on_drive')
               }
-              return `${wslAutomountRootFor(name)}${mounted.slice(DEFAULT_WSL_AUTOMOUNT_ROOT.length)}`
+              return (
+                (await plan.linuxPathOf(name, windowsPath)) ??
+                `${wslAutomountRootFor(name)}${mounted.slice(DEFAULT_WSL_AUTOMOUNT_ROOT.length)}`
+              )
             },
             readProfileState: async () => {
               await store.flushPendingOrThrowAsync()

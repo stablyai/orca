@@ -176,12 +176,12 @@ export function attachSharedRuntimeHostPorts(
   options: SharedRuntimeHostAttachmentOptions
 ): void {
   // Rehydrate before clients attach so restarted runtimes can return their owned pages.
-  runtime.rehydrateClientHostedBrowserPages()
+  runtime.parts.browser.rehydrateClientHostedBrowserPages()
   dropUnhostedClientBrowserTabs(runtime)
   options.desktopHost?.attachBrowserHost?.(runtime)
   if (options.desktopHost?.systemAppearance) {
     const { prefersDark, onUpdated } = options.desktopHost.systemAppearance
-    runtime.followSystemAppearance(prefersDark, (changed) => {
+    runtime.parts.tabs.followSystemAppearance(prefersDark, (changed) => {
       onUpdated(changed)
     })
   }

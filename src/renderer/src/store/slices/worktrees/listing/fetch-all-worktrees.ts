@@ -1,12 +1,23 @@
+import { resolveQualifiedIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { getWorktreeRemovalAmbiguousError } from './worktree-slice-constants'
+import { translate } from '@/i18n/i18n'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { isStaleWorktreeCatalogPublication } from './worktree-catalog-version-state'
+import type { WorktreeCatalogAuthority } from './worktree-slice-types'
 import {
   getRepoExecutionHostId,
+  getRepoSshConnectionId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { currentDetectedWorktreeProviderSequence } from './detected-worktree-refresh-leases'
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
-import { listDetectedWorktreesForRepoCoalesced } from './detected-worktree-refresh'
+import {
+  currentRuntimeWorktreeProviderSequence,
+  isStaleRuntimeGenerationError,
+  listDetectedWorktreesForRepoCoalesced
+} from './detected-worktree-refresh'
 import { getProjectHostSetupForRepoHost } from './worktree-host-ownership'
 import { getKnownWorktreeIdsForPurge } from './worktree-purge-ids'
 import { fetchKnownSshWorktreesForRepo } from './known-ssh-worktree-fetch'
@@ -19,7 +30,7 @@ import {
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 import { purgeHydratedWorktrees } from './hydrated-worktree-purge'
-import type { WorktreeRefreshResult } from './worktree-refresh-result'
+import { isCurrentRefreshFailure, type WorktreeRefreshResult } from './worktree-refresh-result'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createFetchAllWorktrees(
@@ -43,18 +54,39 @@ export function createFetchAllWorktrees(
       repos,
       async (repo): Promise<WorktreeRefreshResult> => {
         const hostId = getRepoExecutionHostId(repo)
+        const parsedHost = parseExecutionHostId(hostId)
+        // A new waiter can join an older request. Only scans started after this refresh supersede it.
+        let requestedAfter =
+          parsedHost?.kind === 'runtime'
+            ? currentRuntimeWorktreeProviderSequence()
+            : currentDetectedWorktreeProviderSequence()
         const failed = { repoId: repo.id, hostId, refresh: null }
+        const authority: WorktreeCatalogAuthority = { executionHostId: hostId }
+        const rejected = (error: unknown, refresh: WorktreeRefreshResult['refresh'] = null) => {
+          const failure = {
+            ...authority,
+            repoId: repo.id,
+            path: repo.path,
+            requestedAfter,
+            error:
+              error instanceof RuntimeRpcCallError && error.code === 'selector_ambiguous'
+                ? getWorktreeRemovalAmbiguousError()
+                : error,
+            connectionId: getRepoSshConnectionId(repo)
+          }
+          return isCurrentRefreshFailure(get(), failure) ? { ...failed, refresh, failure } : failed
+        }
         try {
           const requestStartedState = get()
           const requestStartedWorktrees = selectWorktreesByRepo(requestStartedState)[repo.id]
           const requestStartedDetectedWorktrees =
             selectDetectedWorktreesByRepo(requestStartedState)[repo.id]?.worktrees
           const setup = getProjectHostSetupForRepoHost(requestStartedState, repo.id, hostId)
-          const parsedHost = parseExecutionHostId(hostId)
           const directSshAuthority =
             parsedHost?.kind === 'ssh'
               ? (getCurrentDirectSshAuthority(requestStartedState, hostId) ?? undefined)
               : undefined
+          authority.directSshAuthority = directSshAuthority
           if (parsedHost?.kind === 'ssh' && !directSshAuthority) {
             await fetchKnownSshWorktreesForRepo(set, repo.id, parsedHost.id)
             return failed
@@ -68,6 +100,10 @@ export function createFetchAllWorktrees(
             reuseRecentCompatibilityFailure: true,
             directSshAuthority,
             connectionId: repo.connectionId,
+            onRuntimeAttempt: (runtime) => {
+              requestedAfter = currentRuntimeWorktreeProviderSequence()
+              authority.runtimeAuthority = runtime
+            },
             knownWorktreeIds: getKnownWorktreeIdsForPurge(requestStartedState, repo.id, hostId),
             isStaleCatalogPublication: (result) =>
               isStaleWorktreeCatalogPublication(
@@ -79,7 +115,15 @@ export function createFetchAllWorktrees(
               )
           })
           if (refresh.status !== 'admitted') {
-            return failed
+            if (directSshAuthority && refresh.providerResult.status === 'timed-out') {
+              return rejected(
+                translate(
+                  'worktree.nestedRemoval.scanTimedOut',
+                  'The SSH workspace scan timed out.'
+                )
+              )
+            }
+            return refresh.error === undefined ? failed : rejected(refresh.error)
           }
           const metadata = listingMetadataCoverage(get(), repo.id, hostId, refresh)
           const outcome = mergeFetchedWorktrees(set, get, {
@@ -92,13 +136,32 @@ export function createFetchAllWorktrees(
             refresh: metadata.refresh,
             purgeRemovedWorktrees
           })
-          if (outcome === 'applied') {
-            metadata.settle((id, fetchOptions) => get().fetchWorktrees(id, fetchOptions))
+          const reason = !refresh.result.authoritative && refresh.result.unavailableReason
+          if (outcome !== 'applied') {
+            if (
+              !reason ||
+              outcome !== 'not-current' ||
+              !authority.runtimeAuthority ||
+              isStaleWorktreeCatalogPublication(
+                get(),
+                repo.id,
+                hostId,
+                refresh.result.catalogVersion
+              )
+            ) {
+              return failed
+            }
+            const owner = resolveQualifiedIndexedRepoOwnerForHost(get().repos, repo.id, hostId)
+            return owner.kind === 'ambiguous'
+              ? rejected(getWorktreeRemovalAmbiguousError())
+              : rejected(reason)
           }
-          return outcome === 'applied' ? { repoId: repo.id, hostId, refresh } : failed
+          metadata.settle((id, fetchOptions) => get().fetchWorktrees(id, fetchOptions))
+          return reason ? rejected(reason, refresh) : { repoId: repo.id, hostId, refresh }
         } catch (err) {
           if (!notifyRuntimeScopeForbiddenIfNeeded(err)) {
             console.error(`Failed to fetch worktrees for repo ${repo.id}:`, err)
+            return isStaleRuntimeGenerationError(err) ? failed : rejected(err)
           }
           return failed
         }

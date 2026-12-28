@@ -10,10 +10,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  _resetSecretStoreForTests,
-  setSecretStore
-} from '../../../shared/secure-storage/secret-store'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import {
   botToolCredentialsPath,
   commitBotToolOAuth,
@@ -122,6 +119,33 @@ describe("a bot's tools file", () => {
     }
     const plain = ['-y', '@acme/mcp@1.2.0', '--dir', '/srv/data', 'C:\\srv\\data', 'npm:acme@1.0.0']
     expect(detail(...plain)).toBe(`npx ${plain.join(' ')}`)
+  })
+
+  it('lists a remote server URL without embedded credentials', () => {
+    const detail = (url: string): string =>
+      botOwnTool({ name: 'acme', url }, tempDir('bot-home-')).detail
+    const ghToken = `ghp_${'a'.repeat(36)}`
+    for (const url of [
+      'https://acme.test/mcp?token=made-up',
+      'https://server.smithery.ai/@owner/mcp?api_key=made-up&profile=prod',
+      'https://acme.test/mcp?access_token=made-up',
+      'https://acme.test/mcp?secret=made-up',
+      'https://user:made-up@acme.test/mcp'
+    ]) {
+      const redacted = detail(url)
+      expect(redacted).not.toContain('made-up')
+      expect(new URL(redacted).hostname).toBe(new URL(url).hostname)
+    }
+    const tokenUrl = `https://acme.test/mcp/${ghToken}`
+    const redactedTokenUrl = detail(tokenUrl)
+    expect(redactedTokenUrl).not.toContain(ghToken)
+    expect(new URL(redactedTokenUrl).hostname).toBe('acme.test')
+    for (const plain of [
+      'https://mcp.notion.com/mcp',
+      'https://server.smithery.ai/@owner/mcp?profile=prod'
+    ]) {
+      expect(detail(plain)).toBe(plain)
+    }
   })
 
   it('moves values an older Orca left inline the first time the file is read', async () => {

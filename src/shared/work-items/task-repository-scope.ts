@@ -6,7 +6,7 @@ import {
   foldGitHubWwwRemoteHost,
   normalizeGitLabRemoteHost
 } from '../git/remotes/git-remote-host-alias'
-import { parseGitHubIssueOrPRLink } from '../github/repositories/links'
+import { parseSavedGitHubItemLink } from '../github/repositories/links'
 import type { TaskRepo } from './task-repo-selection'
 
 // A missing URL permits a number-only match. A malformed one proves nothing across registrations.
@@ -22,7 +22,7 @@ export function repositoryUrlScope(
   }
   const scheme = /^\s*http:/i.test(url) ? 'http' : 'https'
   if (provider === 'github') {
-    const link = parseGitHubIssueOrPRLink(url)
+    const link = parseSavedGitHubItemLink(url)
     if (!link || link.type !== type || link.number !== number) {
       return null
     }

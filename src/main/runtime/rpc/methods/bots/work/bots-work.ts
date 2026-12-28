@@ -1,7 +1,7 @@
 // A bot's work record over RPC: `orca bot work list`, and `forget` when its owner starts fresh.
-import type { BotWorkListResult } from '../../../../../../shared/bots/work/bot-work-list'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { BotWorkForget, BotWorkList } from '../../../../../../shared/rpc-contract/bots-work-params'
+import type { BotWorkListResult } from '#shared/bots/work/bot-work-list'
+import type { Bot } from '#shared/bot-types'
+import { BotWorkForget, BotWorkList } from '#shared/rpc-contract/bots-work-params'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 
