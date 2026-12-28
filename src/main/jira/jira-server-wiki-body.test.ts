@@ -169,3 +169,39 @@ it('keeps the Jira Cloud issues already found when a later page fails', async ()
     'https://team.atlassian.net/browse/A-1'
   ])
 })
+
+it('keeps the first Jira Cloud page of every site when a later page never answers', async () => {
+  vi.useFakeTimers()
+  try {
+    getClients.mockResolvedValue(
+      ['a', 'b'].map((id) => ({
+        site: { id, authType: 'cloud', siteUrl: `https://${id}.atlassian.net` }
+      }))
+    )
+    jiraRequest.mockImplementation((client, _path, { body, signal }) => {
+      if (client.site.id === 'b') {
+        return Promise.resolve({ issues: [{ key: 'B-1' }], isLast: true })
+      }
+      if (!JSON.parse(body).nextPageToken) {
+        return Promise.resolve({ issues: [{ key: 'A-1' }], nextPageToken: 'more' })
+      }
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason))
+      })
+    })
+
+    const search = searchIssues('project = A', 5, 'all')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect((await search).map((issue) => issue.key).sort()).toEqual(['A-1', 'B-1'])
+
+    const caller = new AbortController()
+    const cancelled = expect(
+      searchIssues('project = A', 5, 'all', caller.signal)
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(0)
+    caller.abort()
+    await cancelled
+  } finally {
+    vi.useRealTimers()
+  }
+})
