@@ -1,5 +1,8 @@
 import { z } from 'zod'
+import { yieldToEventLoop } from '../../concurrency/event-loop-yield'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { safePluginDisplayText } from '../manifest/plugin-display-text'
+import { PLUGIN_SCHEMA_ISSUE_LIMIT } from '../manifest/plugin-schema-issues'
 import { isAllowedPluginGitUrl } from '../installation/plugin-install-lockfile'
 import { parsePluginGitUrl } from '../installation/plugin-git-url'
 import { isQualifiedPluginKey } from '../manifest/plugin-manifest'
@@ -194,6 +197,13 @@ export const marketplaceHeaderFields = {
   )
 }
 
+export const pluginMarketplaceHeaderSchema = lazyZodSchema(() =>
+  z.strictObject({
+    ...marketplaceHeaderFields,
+    plugins: z.array(z.unknown()).max(PLUGIN_MARKETPLACE_ENTRY_LIMIT)
+  })
+)
+
 export const pluginMarketplaceSchema = z
   .strictObject({
     ...marketplaceHeaderFields,
@@ -209,9 +219,126 @@ export const pluginMarketplaceListingSchema = z
   .superRefine(rejectDuplicatePluginIds)
 
 export type PluginMarketplace = z.infer<typeof pluginMarketplaceListingSchema>
+export type PluginMarketplaceV1 = z.infer<typeof pluginMarketplaceSchema>
 export type PluginMarketplaceEntry = z.infer<typeof pluginMarketplaceListingEntrySchema>
 export type PluginMarketplaceGitSource = z.infer<typeof pluginMarketplaceGitSourceSchema>
 export type PluginCatalogGitSource = z.infer<typeof catalogV2GitSourceSchema>
+
+export type AsyncCatalogParseOptions = {
+  sliceBudgetMs?: number
+}
+
+export type AsyncCatalogParseResult<T> =
+  | { success: true; data: T }
+  | { success: false; error: z.ZodError }
+
+const VALIDATION_SLICE_BUDGET_MS = 8
+const VALIDATION_SLICE_CHECK_INTERVAL = 8
+
+// Tracks marketplace objects produced by validated catalog/snapshot parsers so persistence
+// skips redundant full-catalog re-validation without exposing a public trust flag.
+const validatedPluginMarketplaces = new WeakSet<object>()
+
+export function markValidatedPluginMarketplace<T extends PluginMarketplace>(marketplace: T): T {
+  validatedPluginMarketplaces.add(marketplace)
+  return marketplace
+}
+
+export function isValidatedPluginMarketplace(marketplace: unknown): boolean {
+  return (
+    typeof marketplace === 'object' &&
+    marketplace !== null &&
+    validatedPluginMarketplaces.has(marketplace)
+  )
+}
+
+async function parseMarketplaceWithEntriesAsync<TEntry extends { id: string }>(
+  raw: unknown,
+  entrySchema: z.ZodType<TEntry>,
+  options?: AsyncCatalogParseOptions
+): Promise<AsyncCatalogParseResult<{ name: string; owner: string; plugins: TEntry[] }>> {
+  const header = pluginMarketplaceHeaderSchema.safeParse(raw)
+  if (!header.success) {
+    return { success: false, error: new z.ZodError(header.error.issues) }
+  }
+  const sliceBudgetMs = options?.sliceBudgetMs ?? VALIDATION_SLICE_BUDGET_MS
+  const rawPlugins = header.data.plugins
+  const plugins: TEntry[] = []
+  const issues: z.core.$ZodIssue[] = []
+  const duplicateIssues: z.core.$ZodIssue[] = []
+  const seenIds = new Set<string>()
+  let sliceStart = performance.now()
+  for (let index = 0; index < rawPlugins.length; index++) {
+    const parsed = entrySchema.safeParse(rawPlugins[index])
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        issues.push({ ...issue, path: ['plugins', index, ...issue.path] })
+        if (issues.length >= PLUGIN_SCHEMA_ISSUE_LIMIT) {
+          return { success: false, error: new z.ZodError(issues) }
+        }
+      }
+    } else {
+      if (seenIds.has(parsed.data.id)) {
+        if (duplicateIssues.length < PLUGIN_SCHEMA_ISSUE_LIMIT) {
+          duplicateIssues.push({
+            code: 'custom',
+            path: ['plugins', index, 'id'],
+            message: `duplicate plugin id: ${parsed.data.id}`
+          })
+        }
+      } else {
+        seenIds.add(parsed.data.id)
+      }
+      if (issues.length === 0) {
+        plugins.push(parsed.data)
+      }
+    }
+    if (
+      index + 1 < rawPlugins.length &&
+      (index === 0 || (index + 1) % VALIDATION_SLICE_CHECK_INTERVAL === 0) &&
+      performance.now() - sliceStart >= sliceBudgetMs
+    ) {
+      await yieldToEventLoop()
+      sliceStart = performance.now()
+    }
+  }
+  if (issues.length > 0 || duplicateIssues.length > 0) {
+    return {
+      success: false,
+      error: new z.ZodError([...issues, ...duplicateIssues].slice(0, PLUGIN_SCHEMA_ISSUE_LIMIT))
+    }
+  }
+  return {
+    success: true,
+    data: { name: header.data.name, owner: header.data.owner, plugins }
+  }
+}
+
+export async function parsePluginMarketplaceAsync(
+  raw: unknown,
+  options?: AsyncCatalogParseOptions
+): Promise<AsyncCatalogParseResult<PluginMarketplaceV1>> {
+  const result = await parseMarketplaceWithEntriesAsync(raw, pluginMarketplaceEntrySchema, options)
+  if (result.success) {
+    markValidatedPluginMarketplace(result.data)
+  }
+  return result
+}
+
+export async function parsePluginMarketplaceListingAsync(
+  raw: unknown,
+  options?: AsyncCatalogParseOptions
+): Promise<AsyncCatalogParseResult<PluginMarketplace>> {
+  const result = await parseMarketplaceWithEntriesAsync(
+    raw,
+    pluginMarketplaceListingEntrySchema,
+    options
+  )
+  if (result.success) {
+    markValidatedPluginMarketplace(result.data)
+  }
+  return result
+}
 
 export const OFFICIAL_MARKETPLACE_GIT_SOURCE: PluginMarketplaceGitSource = {
   kind: 'git',

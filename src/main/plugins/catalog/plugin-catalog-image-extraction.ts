@@ -1,3 +1,4 @@
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import type { PluginCatalogRelease } from '#shared/plugins/catalog/plugin-catalog-release'
 import {
   readPluginImageHeader,
@@ -9,14 +10,17 @@ import {
   type PluginCatalogImages,
   type PluginImageKind
 } from '#shared/plugins/images/plugin-image-fields'
-import type {
-  PluginMarketplace,
-  PluginMarketplaceEntry
+import {
+  isValidatedPluginMarketplace,
+  markValidatedPluginMarketplace,
+  type PluginMarketplace,
+  type PluginMarketplaceEntry
 } from '#shared/plugins/catalog/plugin-marketplace'
 import { sha256Hex } from '../media/plugin-image-cache'
 
 // Why a catalog-wide cap: a large catalog must not turn one refresh into an unbounded download.
 const CATALOG_IMAGES_MAX_BYTES = 64 * 1024 * 1024
+const IMAGE_EXTRACTION_SLICE_BUDGET_MS = 8
 
 export type CatalogImage = NonNullable<PluginCatalogImages['cover']>
 
@@ -111,26 +115,38 @@ export async function extractCatalogImages(
     }
   }
   const plugins: PluginMarketplace['plugins'] = []
-  for (const listed of marketplace.plugins) {
+  let sliceStart = performance.now()
+  for (const [index, listed] of marketplace.plugins.entries()) {
     const { entry, readBlob: read } =
       fill && budget > 0 ? await fill(listed, readBlob, budget) : { entry: listed, readBlob }
     if (!entry.releases) {
       plugins.push(entry)
-      continue
-    }
-    const releases: PluginCatalogRelease[] = []
-    for (const release of entry.releases) {
-      if (!release.images) {
-        releases.push(release)
-        continue
+    } else {
+      const releases: PluginCatalogRelease[] = []
+      for (const release of entry.releases) {
+        if (!release.images) {
+          releases.push(release)
+          continue
+        }
+        const { images, ...rest } = release
+        const kept = await keep(images, read)
+        releases.push(Object.keys(kept).length ? { ...rest, images: kept } : rest)
       }
-      const { images, ...rest } = release
-      const kept = await keep(images, read)
-      releases.push(Object.keys(kept).length ? { ...rest, images: kept } : rest)
+      plugins.push({ ...entry, releases })
     }
-    plugins.push({ ...entry, releases })
+    if (
+      index + 1 < marketplace.plugins.length &&
+      performance.now() - sliceStart >= IMAGE_EXTRACTION_SLICE_BUDGET_MS
+    ) {
+      await yieldToEventLoop()
+      sliceStart = performance.now()
+    }
   }
-  return { marketplace: { ...marketplace, plugins }, images: [...verified.values()] }
+  const nextMarketplace: PluginMarketplace = { ...marketplace, plugins }
+  if (isValidatedPluginMarketplace(marketplace)) {
+    markValidatedPluginMarketplace(nextMarketplace)
+  }
+  return { marketplace: nextMarketplace, images: [...verified.values()] }
 }
 
 /** Whether bytes are the declared image: its hash, dimensions and its kind's format and size. */
