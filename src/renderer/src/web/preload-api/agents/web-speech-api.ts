@@ -17,6 +17,7 @@ import { errorMessage } from '../../../../../shared/errors/error-message'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import { pairedDictationFinishTimeoutMs } from '../../../../../shared/speech/dictation/dictation-finish-deadlines'
+import { MAX_DICTATION_CLEANUP_TIMEOUT_SECONDS } from '#shared/speech/dictation/dictation-cleanup'
 
 const MAX_CHUNK_SAMPLES = MAX_DICTATION_AUDIO_CHUNK_BYTES / PCM_BYTES_PER_SAMPLE
 // A slow link can leave a backlog of chunks behind Stop; past this, keep the text so far instead.
@@ -31,6 +32,8 @@ type HostDictation = {
   pending: Float32Array[]
   sending: Promise<void> | null
   failed: boolean
+  /** The user canceled; unlike `failed`, a stop in progress must not report this as an error. */
+  canceled?: true
   textSoFar: string
   // The host's cloud upload filled up; reported to capture once so it stops like the desktop does.
   audioLimit: 'not-reached' | 'reached' | 'reported'
@@ -98,6 +101,8 @@ export function createWebSpeechApi(): Pick<
   const stoppedListeners: Listeners<SpeechLifecycleEvent> = new Set()
   const errorListeners: Listeners<SpeechErrorEvent> = new Set()
   let active: HostDictation | null = null
+  // Stop clears `active` before the finish reply, so a cancel during finish still finds the dictation here.
+  let finishing: HostDictation | null = null
 
   const cancelOnHost = (dictation: HostDictation): Promise<unknown> =>
     callRuntimeResult('speech.dictation.cancel', { dictationId: dictation.dictationId }).catch(
@@ -204,6 +209,7 @@ export function createWebSpeechApi(): Pick<
           return
         }
         active = null
+        finishing = dictation
         const drained = dictation.sending
           ? await withTimeout(
               dictation.sending.then(() => true),
@@ -222,29 +228,44 @@ export function createWebSpeechApi(): Pick<
         }
         const { text } = await callRuntimeResult<{ text: string }>(
           'speech.dictation.finish',
-          { dictationId: dictation.dictationId },
-          pairedDictationFinishTimeoutMs(dictation.sentAudioSeconds)
+          {
+            dictationId: dictation.dictationId,
+            cleanupWaitSeconds: MAX_DICTATION_CLEANUP_TIMEOUT_SECONDS
+          },
+          pairedDictationFinishTimeoutMs(
+            dictation.sentAudioSeconds,
+            MAX_DICTATION_CLEANUP_TIMEOUT_SECONDS
+          )
         )
-        if (typeof text === 'string') {
+        if (typeof text === 'string' && !dictation.canceled) {
           emit(finalListeners, { sessionId, text })
         }
       } catch (error) {
-        if (dictation) {
+        if (dictation && !dictation.canceled) {
           // A finish that timed out here may still hold one of the host's dictation slots.
           void cancelOnHost(dictation)
           fail(dictation, error)
         }
       } finally {
+        if (finishing === dictation) {
+          finishing = null
+        }
         emit(stoppedListeners, { sessionId })
       }
     },
     cancelDictation: async (sessionId) => {
-      const dictation = active?.sessionId === sessionId ? active : null
-      if (!dictation) {
+      const dictation =
+        active?.sessionId === sessionId
+          ? active
+          : finishing?.sessionId === sessionId
+            ? finishing
+            : null
+      if (!dictation || dictation.canceled) {
         return
       }
       active = null
       dictation.failed = true
+      dictation.canceled = true
       dictation.pending = []
       await cancelOnHost(dictation)
       emit(stoppedListeners, { sessionId })

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
 import { MOBILE_DICTATION_RECONNECT_GRACE_MS } from '../../../shared/rpc-contract/speech/speech-params'
@@ -14,9 +15,17 @@ import {
 } from './mobile-dictation-chunk-order'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { hostDictationTerms } from './runtime-dictation-terms'
-import { dictationTextSettingsFor } from '../../../shared/speech/dictation/dictation-cleanup'
+import {
+  DEFAULT_DICTATION_CLEANUP_TIMEOUT_SECONDS,
+  dictationCleanupTimeoutSeconds,
+  dictationTextSettingsFor
+} from '../../../shared/speech/dictation/dictation-cleanup'
+import {
+  pairedCleanupBudgetSeconds,
+  pairedDictationFinishTimeoutMs
+} from '../../../shared/speech/dictation/dictation-finish-deadlines'
 import type { DictationTerm } from '../../../shared/speech/dictation/dictation-dictionary'
-import { cleanUpDictatedText } from '../../speech/dictation-cleanup-service'
+import { cancelDictationCleanup, cleanUpDictatedText } from '../../speech/dictation-cleanup-service'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import {
   DictationTranscript,
@@ -40,6 +49,10 @@ type MobileDictationSession = {
   chunkOrder: MobileDictationChunkOrder
   // Cloud audio past the upload cap is dropped, so the client should stop and insert what was kept.
   audioLimitReached: boolean
+  /** Audio fed so far, so an older client's finish deadline can be recomputed. */
+  audioSeconds: number
+  /** Set by a cancel that lands while finish is still stopping the recognizer. */
+  canceled?: true
   abandonTimer?: ReturnType<typeof setTimeout>
 }
 
@@ -47,6 +60,8 @@ export class RuntimeMobileDictationController {
   // One per phone (or web client); the speech service bounds how many run at once.
   private readonly sessions = new Map<string, MobileDictationSession>()
   private readonly preparing = new Map<string, { id: string; cancel: () => void }>()
+  // Finish retires the session before cleanup, so a cancel during cleanup finds the run here, keyed by client and dictation.
+  private readonly cleanups = new Map<string, string>()
 
   constructor(private readonly getStore: () => RuntimeStore | null) {}
 
@@ -116,7 +131,8 @@ export class RuntimeMobileDictationController {
       reportedRevision: 0,
       reportedAt: 0,
       chunkOrder: new MobileDictationChunkOrder(),
-      audioLimitReached: false
+      audioLimitReached: false,
+      audioSeconds: 0
     }
     this.sessions.set(clientId, session)
     try {
@@ -183,24 +199,61 @@ export class RuntimeMobileDictationController {
 
   /** `agentEnv`: what AI cleanup runs the user's agent with, when it's on. */
   async finish(
-    params: { dictationId: string; clientId?: string },
+    params: { dictationId: string; clientId?: string; cleanupWaitSeconds?: number },
     agentEnv?: CommitMessageAgentEnvironmentResolvers
   ): Promise<{ dictationId: string; text: string }> {
+    const finishStartedAt = Date.now()
     const session = this.requireOwnedSession(params)
     for (const chunk of session.chunkOrder.drain()) {
       this.feedChunk(session, chunk)
     }
     await this.stopSession(session, { discard: false })
+    if (session.canceled) {
+      throw new Error('dictation_canceled')
+    }
     if (session.errors.length > 0) {
       throw new Error(session.errors[0])
     }
     const heard = session.transcript.snapshot().text
     // The phone waits out cleanup inside its finish deadline; on any failure it gets the words as heard.
     const store = this.requireStore()
-    const cleaned = await cleanUpDictatedText(
-      { text: heard, terms: session.terms, modelId: session.modelId },
-      { getSettings: () => store.getSettings(), getAgentEnvResolvers: () => agentEnv }
-    )
+    const configuredSeconds = dictationCleanupTimeoutSeconds(store.getSettings().voice)
+    const clientWait = params.cleanupWaitSeconds
+    const budgetSeconds =
+      typeof clientWait === 'number' && Number.isFinite(clientWait)
+        ? Math.min(configuredSeconds, Math.max(0, Math.floor(clientWait)))
+        : // Network time is invisible here, so an older client keeps the cleanup wait it was built for.
+          Math.min(
+            configuredSeconds,
+            DEFAULT_DICTATION_CLEANUP_TIMEOUT_SECONDS,
+            pairedCleanupBudgetSeconds(
+              pairedDictationFinishTimeoutMs(session.audioSeconds),
+              Date.now() - finishStartedAt
+            )
+          )
+    if (budgetSeconds < 1) {
+      return { dictationId: params.dictationId, text: heard }
+    }
+    const cleanupKey = `${session.clientId}\n${params.dictationId}`
+    const requestId = randomUUID()
+    this.cleanups.set(cleanupKey, requestId)
+    let cleaned
+    try {
+      cleaned = await cleanUpDictatedText(
+        {
+          text: heard,
+          terms: session.terms,
+          modelId: session.modelId,
+          requestId,
+          timeoutSeconds: budgetSeconds
+        },
+        { getSettings: () => store.getSettings(), getAgentEnvResolvers: () => agentEnv }
+      )
+    } finally {
+      if (this.cleanups.get(cleanupKey) === requestId) {
+        this.cleanups.delete(cleanupKey)
+      }
+    }
     return {
       dictationId: params.dictationId,
       text: cleaned.status === 'cleaned' ? cleaned.text : heard
@@ -217,7 +270,14 @@ export class RuntimeMobileDictationController {
     }
     const session = params.clientId ? this.sessions.get(params.clientId) : undefined
     if (session?.id === params.dictationId) {
+      session.canceled = true
       await this.stopSession(session, { discard: true })
+    }
+    const cleanupKey = `${params.clientId}\n${params.dictationId}`
+    const requestId = this.cleanups.get(cleanupKey)
+    if (requestId) {
+      this.cleanups.delete(cleanupKey)
+      cancelDictationCleanup(requestId)
     }
     return { dictationId: params.dictationId }
   }
@@ -230,6 +290,9 @@ export class RuntimeMobileDictationController {
     const samples = new Float32Array(Math.floor(pcm.length / 2))
     for (let i = 0; i < samples.length; i += 1) {
       samples[i] = pcm.readInt16LE(i * 2) / 32768
+    }
+    if (chunk.sampleRate > 0) {
+      session.audioSeconds += samples.length / chunk.sampleRate
     }
     const speech = getSpeechSttService(this.requireStore())
     if (speech.feedAudio(samples, chunk.sampleRate, session.owner)) {
