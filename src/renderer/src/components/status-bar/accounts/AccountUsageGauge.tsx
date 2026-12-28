@@ -1,7 +1,7 @@
 import React from 'react'
+import { useUsagePercentageDisplay } from '../usage/use-usage-percentage-display'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
@@ -103,7 +103,7 @@ export function AccountUsageGauge({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
+  const display = useUsagePercentageDisplay(reading.provider)
   const usageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
   const { limits } = useUsageAfterReset(reading)
   // Keep Fable-only accounts on the unchecked fallback; Detailed rows expand only when primary windows exist.

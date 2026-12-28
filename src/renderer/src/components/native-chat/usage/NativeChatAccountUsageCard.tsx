@@ -1,5 +1,6 @@
 import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { useUsagePercentageDisplay } from '@/components/status-bar/usage/use-usage-percentage-display'
 import { agentSessionUsageAccountLabel } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-usage-account-label'
 import { useState } from 'react'
 import {
@@ -17,7 +18,6 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AgentSessionAccountUsage } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import type { CodexRateLimitResetOutcome } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderIdentityCard } from '../../status-bar/accounts/ProviderIdentityCard'
 import {
@@ -67,7 +67,7 @@ export function NativeChatAccountUsageCard({
   onRetry: (notice?: string | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
+  const display = useUsagePercentageDisplay(provider)
   const message =
     result === null
       ? null

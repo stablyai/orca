@@ -244,7 +244,7 @@ function AccountUsageLine({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
-  const display = useUsagePercentageDisplay()
+  const display = useUsagePercentageDisplay(reading?.provider)
   const limits = reading && usageAfterReset(reading, now)
   const used = limits
     ? Math.max(

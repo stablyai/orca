@@ -19,7 +19,10 @@ import {
 import { clampMarkdownTocPanelWidth } from '../../../../../shared/editor/markdown/markdown-toc-panel-width'
 import { clampNativeChatFontSize } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { clampCombinedDiffFileTreeWidth } from '../../../../../shared/source-control/diff/combined-diff-file-tree-width'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import {
+  normalizeUsagePercentageDisplay,
+  normalizeUsagePercentageDisplayByProvider
+} from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { normalizeBrowserPageZoomLevel } from '../../../../../shared/browser/site-settings/browser-page-zoom'
@@ -160,6 +163,9 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           statusBarItems: statusBarItemsWithGrok,
           statusBarVisible: ui.statusBarVisible ?? true,
           usagePercentageDisplay: normalizeUsagePercentageDisplay(ui.usagePercentageDisplay),
+          usagePercentageDisplayByProvider: normalizeUsagePercentageDisplayByProvider(
+            ui.usagePercentageDisplayByProvider
+          ),
           statusBarUsageMode: normalizeStatusBarUsageMode(ui.statusBarUsageMode),
           usageMachine: normalizeUsageMachine(ui.usageMachine),
           statusBarUsageFormat: normalizeStatusBarUsageFormat(ui.statusBarUsageFormat),

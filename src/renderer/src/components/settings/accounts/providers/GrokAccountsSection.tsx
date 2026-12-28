@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useUsagePercentageLabel } from '@/components/status-bar/usage/use-usage-percentage-display'
 import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -18,6 +19,7 @@ const GROK_CLI_DOCS_URL = 'https://docs.x.ai/build/overview'
 
 export function GrokAccountsSection(): React.JSX.Element {
   const t = useTranslate()
+  const usageLabel = useUsagePercentageLabel('grok')
   const refreshGrokRateLimits = appStoreActions.refreshGrokRateLimits
   const grokUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.grok)
   const { limits: drawnUsage } = useUsageAfterReset(grokUsage)
@@ -193,7 +195,7 @@ export function GrokAccountsSection(): React.JSX.Element {
         >
           <div className="flex items-center gap-2 text-xs">
             <Badge variant="secondary" className="tabular-nums">
-              {Math.round(usageWindow.usedPercent)}%
+              {usageLabel(usageWindow.usedPercent)}
             </Badge>
             {usageWindow.resetDescription ? (
               <span className="text-muted-foreground">

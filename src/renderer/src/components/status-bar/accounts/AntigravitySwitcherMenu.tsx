@@ -383,6 +383,7 @@ function AntigravitySwitcherForOwner({
     >
       {rows.length > 0 ? (
         <AccountSwitchSection
+          provider="antigravity"
           heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
           targets={rows}
           panelShowsActiveAccount={Boolean(accountLabel) && !chatBilling}

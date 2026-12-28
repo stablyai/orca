@@ -53,6 +53,7 @@ export function formatUsageBarValue(
 
 // Match desktop/harness consumption meters: fresh empty/green, depleted full/red.
 export function UsageBar({
+  provider,
   label,
   usedPercent,
   unavailable,
@@ -62,6 +63,7 @@ export function UsageBar({
   style
 }: {
   label: string
+  provider?: string
   usedPercent: number | null
   unavailable: boolean
   loading?: boolean
@@ -73,7 +75,7 @@ export function UsageBar({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const display = useUsagePercentageDisplay()
+  const display = useUsagePercentageDisplay(provider)
   const { shown, color } = usageBarFill(usedPercent, unavailable, display, colors)
   return (
     <View style={[wideLabel ? styles.usageBarStack : styles.usageBarRow, style]}>

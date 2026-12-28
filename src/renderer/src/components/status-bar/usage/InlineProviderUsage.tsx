@@ -1,8 +1,8 @@
 import { Loader2 } from 'lucide-react'
+import { useUsagePercentageDisplay } from './use-usage-percentage-display'
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -11,7 +11,6 @@ import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/u
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import {
   getDisplayedUsagePercentage,
-  normalizeUsagePercentageDisplay,
   clampUsedPercent
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
@@ -41,7 +40,7 @@ export function InlineUsageBars({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
+  const display = useUsagePercentageDisplay(limits.provider)
   // Why: tick every displayed reset countdown live via one boundary-scheduled clock (#5399).
   const now = useResetCountdownClock([
     limits.session?.resetsAt,

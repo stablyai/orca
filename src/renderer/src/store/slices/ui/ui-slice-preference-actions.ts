@@ -295,6 +295,21 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
         usagePercentageDisplayChangeNoticeDismissed: true
       })
     },
+    usagePercentageDisplayByProvider: {},
+    setProviderUsagePercentageDisplay: (provider, display) => {
+      const next = { ...get().usagePercentageDisplayByProvider }
+      if (display) {
+        next[provider] = normalizeUsagePercentageDisplay(display)
+      } else {
+        delete next[provider]
+      }
+      const updates = {
+        usagePercentageDisplayByProvider: next,
+        usagePercentageDisplayChangeNoticeDismissed: true
+      }
+      window.api.ui.set(updates).catch(console.error)
+      set(updates)
+    },
     statusBarUsageFormat: { ...DEFAULT_STATUS_BAR_USAGE_FORMAT },
     setStatusBarUsageFormat: (format) => {
       const normalized = normalizeStatusBarUsageFormat(format)

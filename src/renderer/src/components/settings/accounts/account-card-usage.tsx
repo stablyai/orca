@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
+import { useUsagePercentageDisplay } from '@/components/status-bar/usage/use-usage-percentage-display'
 import { RefreshCw } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import {
   getProviderDisplayName,
   getUsageWindowSections,
@@ -123,16 +123,12 @@ export function canOfferAccountReset({
   )
 }
 
-function useUsageDisplay(): ReturnType<typeof normalizeUsagePercentageDisplay> {
-  return normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
-}
-
 export function AccountUsageDetails({
   limits
 }: {
   limits: ProviderRateLimits | null
 }): React.JSX.Element {
-  const display = useUsageDisplay()
+  const display = useUsagePercentageDisplay(limits?.provider ?? '')
   return (
     <ProviderPanel
       p={limits}
@@ -150,8 +146,8 @@ export function AccountUsageSummary({
   refreshing?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const display = useUsageDisplay()
   const { limits } = useUsageAfterReset(reading)
+  const display = useUsagePercentageDisplay(limits?.provider ?? '')
   const headline = limits && getUsageHeadlineSection(limits, t)
   if (!headline || !limits || !Number.isFinite(headline.window.usedPercent)) {
     if (limits && !isSpendWithoutLimit(limits.extraUsage) && usedSections(limits, t).length > 0) {
@@ -247,7 +243,7 @@ function AccountLimit({
 }: {
   limits: ProviderRateLimits
   section: UsageSection
-  display: ReturnType<typeof useUsageDisplay>
+  display: ReturnType<typeof useUsagePercentageDisplay>
   blocker: UsageSection['window'] | undefined
 }) {
   const t = useTranslate()

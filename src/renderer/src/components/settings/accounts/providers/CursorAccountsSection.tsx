@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useUsagePercentageLabel } from '@/components/status-bar/usage/use-usage-percentage-display'
 import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { isLinuxUserAgent } from '@/app-shell/platform/user-agent-platform'
@@ -46,6 +47,7 @@ function credentialSourceLabel(
 
 export function CursorAccountsSection(): React.JSX.Element {
   const t = useTranslate()
+  const usageLabel = useUsagePercentageLabel('cursor')
   const refreshCursorRateLimits = appStoreActions.refreshCursorRateLimits
   const cursorUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.cursor)
   const { limits } = useUsageAfterReset(cursorUsage)
@@ -237,7 +239,7 @@ export function CursorAccountsSection(): React.JSX.Element {
             {pools.map((pool) => (
               <div key={pool.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(pool.usedPercent)}%</span>
+                  <span className="tabular-nums">{usageLabel(pool.usedPercent)}</span>
                 </Badge>
                 <span className="text-muted-foreground">{pool.name}</span>
               </div>
@@ -245,7 +247,7 @@ export function CursorAccountsSection(): React.JSX.Element {
             {monthly ? (
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(monthly.usedPercent)}%</span>
+                  <span className="tabular-nums">{usageLabel(monthly.usedPercent)}</span>
                 </Badge>
                 <span className="text-muted-foreground">
                   {t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')}

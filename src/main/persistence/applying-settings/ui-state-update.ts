@@ -10,7 +10,10 @@ import {
   clampWorkspaceBoardColumnWidth,
   clampWorkspaceBoardOpacity
 } from '../../../shared/workspace/status/workspace-statuses'
-import { normalizeUsagePercentageDisplay } from '../../../shared/agent-usage/display/usage-percentage-display'
+import {
+  normalizeUsagePercentageDisplay,
+  normalizeUsagePercentageDisplayByProvider
+} from '../../../shared/agent-usage/display/usage-percentage-display'
 import { DEFAULT_ON_STATUS_BAR_FLAGS } from '../../../shared/status-bar/status-bar-defaults'
 import { normalizeStatusBarUsageMode } from '../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeUsageMachine } from '../../../shared/agent-usage/display/usage-machine'
@@ -187,6 +190,10 @@ export function updatePersistedUI(
         : operations.state.ui?.syncTaskStatusFromWorkspaceBoard === true,
     usagePercentageDisplay: normalizeUsagePercentageDisplay(
       sanitizedUpdates.usagePercentageDisplay ?? operations.state.ui?.usagePercentageDisplay
+    ),
+    usagePercentageDisplayByProvider: normalizeUsagePercentageDisplayByProvider(
+      sanitizedUpdates.usagePercentageDisplayByProvider ??
+        operations.state.ui?.usagePercentageDisplayByProvider
     ),
     statusBarUsageMode: normalizeStatusBarUsageMode(
       sanitizedUpdates.statusBarUsageMode ?? operations.state.ui?.statusBarUsageMode

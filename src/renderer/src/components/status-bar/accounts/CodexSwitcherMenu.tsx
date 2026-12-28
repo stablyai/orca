@@ -310,6 +310,7 @@ function CodexSwitcherForOwner({
       {/* Why: until the host lists its accounts, the empty roster's only row would claim "System default". */}
       {rosterKnown ? (
         <AccountSwitchSection
+          provider="codex"
           heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
           targets={selectedGroup?.targets ?? []}
           panelShowsActiveAccount={!(activeSignInRequired && canSignInLocally)}

@@ -1,3 +1,9 @@
+import { useState } from 'react'
+import { PickerModal } from '../components/sheets/PickerModal'
+import {
+  USAGE_DISPLAY_PROVIDERS,
+  getProviderDisplayName
+} from '../../../src/shared/agent-usage/display/usage-provider-windows'
 import { useRouter } from 'expo-router'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
@@ -9,6 +15,8 @@ import {
 import type { UsagePercentageDisplay } from '../../../src/shared/agent-usage/display/usage-percentage-display'
 import {
   setUsagePercentageDisplay,
+  useUsageOverrides,
+  setUsageOverrides,
   useUsagePercentageDisplay
 } from '../accounts/usage/usage-percentage-display-preference'
 import {
@@ -42,6 +50,17 @@ export default function AppearanceSettingsScreen() {
   const router = useRouter()
   const preference = useMobileAppearancePreference()
   const usageDisplay = useUsagePercentageDisplay()
+  const overrides = useUsageOverrides()
+  const [provider, setProvider] = useState<string | null>(null)
+  const [choosing, setChoosing] = useState(false)
+  const defaultLabel = t('settings.nativeChatText.spacingDefault', 'Default')
+  const agents = t('home.tabs.agents', 'Agents')
+  const choices = [{ value: 'default' as const, label: defaultLabel }, ...usageDisplayOptions(t)]
+  const providerOptions = USAGE_DISPLAY_PROVIDERS.map((id) => ({
+    value: id,
+    label: getProviderDisplayName(id),
+    subtitle: choices.find((option) => option.value === overrides[id])?.label ?? defaultLabel
+  }))
   const compactFolders = useFileExplorerCompactFolders()
   const compactFoldersLabel = t('settings.appearance.files.compactFolders', 'Compact folders')
 
@@ -88,6 +107,43 @@ export default function AppearanceSettingsScreen() {
           />
         ))}
       </SettingsSection>
+
+      <SettingsSection>
+        <ListRow
+          title={agents}
+          picker
+          value={provider ? getProviderDisplayName(provider) : undefined}
+          onPress={() => setChoosing(true)}
+        />
+      </SettingsSection>
+      <PickerModal
+        visible={choosing}
+        title={agents}
+        options={providerOptions}
+        selected={provider ?? ''}
+        onSelect={setProvider}
+        onClose={() => setChoosing(false)}
+      />
+      {provider ? (
+        <SettingsSection radioGroup title={getProviderDisplayName(provider)}>
+          {choices.map(({ value, label }) => (
+            <ListRow
+              key={value}
+              title={label}
+              selected={(overrides[provider] ?? 'default') === value}
+              onPress={() => {
+                const next = { ...overrides }
+                if (value === 'default') {
+                  delete next[provider]
+                } else {
+                  next[provider] = value
+                }
+                setUsageOverrides(next)
+              }}
+            />
+          ))}
+        </SettingsSection>
+      ) : null}
 
       <SettingsSection
         title={t('settings.appearance.files.heading', 'Files')}

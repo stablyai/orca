@@ -73,7 +73,7 @@ export function ProviderIdentityCard({
               {accountLabel}
             </div>
             {usageSignInHint || hideMeterControls ? null : (
-              <UsageDisplayToggle asMenuItem={inMenu} />
+              <UsageDisplayToggle provider={p.provider} asMenuItem={inMenu} />
             )}
           </div>
           {statusContent ?? (

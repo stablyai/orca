@@ -25,6 +25,7 @@ import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
+import type { UsagePercentageDisplayResolver } from './use-usage-percentage-display'
 import { formatScopedUsageTitle } from './usage-percentage-label'
 import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
 import type { UsageMachineView } from './use-usage-host-options'
@@ -51,10 +52,12 @@ export function UsageRow({
   noteId,
   onRefresh,
   isRefreshing = false,
-  action
+  action,
+  showUnit = false
 }: {
   p: ProviderRateLimits
   display: UsagePercentageDisplay
+  showUnit?: boolean
   noteId?: string
   state: UsageRosterRowState
   showSignInAction: boolean
@@ -186,7 +189,7 @@ export function UsageRow({
           <span className="ml-auto flex shrink-9999 items-center gap-2 whitespace-nowrap">
             {action}
             <span className={pulseClass}>
-              <UsageRosterRowSummary p={p} display={display} now={now} />
+              <UsageRosterRowSummary p={p} display={display} now={now} showUnit={showUnit} />
             </span>
           </span>
         )}
@@ -209,6 +212,7 @@ export function UsageRow({
                 section={section}
                 label={label}
                 display={display}
+                showUnit={showUnit}
                 title={title && reason ? `${title}. ${reason}` : (reason ?? title)}
                 blocked={blocker !== undefined}
               />
@@ -227,7 +231,7 @@ export function UsageRow({
 /** Render one usage row per provider; hosts can wrap rows with account controls or detail menus. */
 export function UsageRosterPanel({
   providers,
-  display,
+  resolveDisplay,
   statusBarUsageMode,
   isRefreshing,
   onRefresh,
@@ -244,7 +248,7 @@ export function UsageRosterPanel({
   renderRow
 }: {
   providers: ProviderRateLimits[]
-  display: UsagePercentageDisplay
+  resolveDisplay: UsagePercentageDisplayResolver
   machine?: UsageMachineView
   loading?: UsageRosterLoading
   statusBarUsageMode: StatusBarUsageMode
@@ -285,6 +289,12 @@ export function UsageRosterPanel({
   const sorted = sortUsageRosterProviders(
     providers.map((provider) => usageAfterReset(provider, now))
   )
+  const mixedDisplays =
+    new Set(
+      providers
+        .filter((provider) => getUsageWindowSections(provider).length > 0)
+        .map((provider) => resolveDisplay(provider.provider))
+    ).size > 1
 
   const refreshContext = React.useMemo(
     () =>
@@ -328,7 +338,7 @@ export function UsageRosterPanel({
             isRefreshing={isRefreshing}
             onRefresh={onRefresh}
           />
-          <UsageOptionsMenu />
+          <UsageOptionsMenu providers={sorted.map((p) => p.provider)} />
         </div>
       </div>
       <div className="border-t border-border/70" />
@@ -362,7 +372,8 @@ export function UsageRosterPanel({
             <UsageRow
               noteId={noteId}
               p={p}
-              display={display}
+              display={resolveDisplay(p.provider)}
+              showUnit={mixedDisplays}
               state={state}
               showSignInAction={showSignInAction}
               now={now}

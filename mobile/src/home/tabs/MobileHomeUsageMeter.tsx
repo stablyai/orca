@@ -24,7 +24,7 @@ export function MobileHomeUsageMeter(props: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const bar = getUsageBarState(props.limits, props.usageWindow, props.fetching)
-  const display = useUsagePercentageDisplay()
+  const display = useUsagePercentageDisplay(props.limits?.provider)
   const { shown, color } = usageBarFill(bar.usedPercent, bar.unavailable, display, colors)
   const reset = getWindowResetLabel(props.usageWindow, props.now)
   const width = useSharedValue(props.reducedMotion ? (shown ?? 0) : 0)

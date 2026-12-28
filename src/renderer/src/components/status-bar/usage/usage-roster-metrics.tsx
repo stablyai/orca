@@ -8,13 +8,15 @@ export function DetailMetric({
   label,
   display,
   title,
-  blocked = false
+  blocked = false,
+  showUnit
 }: {
   section: UsageSection
   label: string
   display: UsagePercentageDisplay
   title?: string
   blocked?: boolean
+  showUnit?: boolean
 }): React.JSX.Element {
   return (
     <span
@@ -31,6 +33,7 @@ export function DetailMetric({
       <UsageValue
         usedPercent={section.window.usedPercent}
         display={display}
+        showUnit={showUnit}
         className="text-[11px]"
       />
     </span>

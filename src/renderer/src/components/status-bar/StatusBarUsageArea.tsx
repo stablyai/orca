@@ -86,7 +86,7 @@ export function StatusBarUsageArea({
     statusBarUsageMode,
     usageLoading,
     usageSurface,
-    usagePercentageDisplay
+    resolveUsageDisplay
   } = view
   const now = useResetExpiryClock(readings.flatMap(usageResetTimes))
   // Why useMemo: the hooks below stop the compiler caching this, which would redraw every measuring chip.
@@ -112,6 +112,15 @@ export function StatusBarUsageArea({
     ? chooseUsageRowLayout(usageWidths, allChips)
     : { level: 0, collapsed: [] }
   const usageMode = levelMode(usageLayout.level)
+  // Keyed on every chip and the setting's mode, so collapsing can't switch the labelling form.
+  const chipDisplays = new Set(
+    rosterProviders
+      .filter((p) => usageChipShowsPercentage(p, statusBarUsageMode, t))
+      .map((p) => resolveUsageDisplay(p.provider))
+  )
+  // Why: one shared "Used"/"Remaining" would be wrong for some chips, so each names its own.
+  const mixedDisplays = chipDisplays.size > 1
+  const unitDisplay = [...chipDisplays][0] ?? resolveUsageDisplay('')
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
@@ -179,7 +188,9 @@ export function StatusBarUsageArea({
                       {alertDescription}
                     </span>
                   ) : null}
-                  {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
+                  {showUnitLabel && !mixedDisplays ? (
+                    <UsageUnitLabel display={unitDisplay} />
+                  ) : null}
                   {/* A picked machine with no usage still needs something to click. */}
                   {allChips.length === 0 ? (
                     <span className="text-muted-foreground">
@@ -191,7 +202,8 @@ export function StatusBarUsageArea({
                       key={p.provider}
                       p={p}
                       compact={usageCompact}
-                      display={usagePercentageDisplay}
+                      display={resolveUsageDisplay(p.provider)}
+                      showUnit={mixedDisplays}
                       mode={usageMode}
                       barMode={statusBarUsageMode}
                       hostLabel={remoteOwner?.label}
@@ -210,7 +222,7 @@ export function StatusBarUsageArea({
                       hidden={hiddenProviders}
                       waitingNames={hiddenWaiting.map((row) => row.name)}
                       providerCount={allChips.length}
-                      display={usagePercentageDisplay}
+                      resolveDisplay={resolveUsageDisplay}
                       hostLabel={remoteOwner?.label}
                     />
                   ) : null}
@@ -313,7 +325,7 @@ export function StatusBarUsageArea({
           className="pointer-events-none invisible absolute left-0 top-0 flex w-max items-center"
         >
           <span data-measure-unit="" className="inline-flex">
-            <UsageUnitLabel display={usagePercentageDisplay} />
+            {mixedDisplays ? null : <UsageUnitLabel display={unitDisplay} />}
           </span>
           {rosterProviders.flatMap((p) =>
             USAGE_ROW_LEVELS.map((level, index) => (
@@ -326,7 +338,8 @@ export function StatusBarUsageArea({
                 <ProviderSegment
                   p={p}
                   compact={level.compact}
-                  display={usagePercentageDisplay}
+                  display={resolveUsageDisplay(p.provider)}
+                  showUnit={mixedDisplays}
                   mode={levelMode(index)}
                   barMode={statusBarUsageMode}
                   countdownActive={false}
@@ -339,7 +352,7 @@ export function StatusBarUsageArea({
             <UsageOverflowChip
               hidden={[]}
               providerCount={allChips.length}
-              display={usagePercentageDisplay}
+              resolveDisplay={resolveUsageDisplay}
             />
           </span>
         </div>

@@ -121,7 +121,7 @@ function rosterFixture(mode: StatusBarUsageMode) {
           <DropdownMenuContent align="start" variant="picker" className="w-[440px]">
             <UsageRosterPanel
               providers={ROSTER}
-              display="used"
+              resolveDisplay={() => 'used'}
               statusBarUsageMode={mode}
               isRefreshing={false}
               onRefresh={noop}

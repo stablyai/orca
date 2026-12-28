@@ -7,6 +7,34 @@ export function normalizeUsagePercentageDisplay(value: unknown): UsagePercentage
   return value === 'used' || value === 'remaining' ? value : DEFAULT_USAGE_PERCENTAGE_DISPLAY
 }
 
+/** Providers that override the default; a missing id follows `usagePercentageDisplay`. */
+export type UsagePercentageDisplayByProvider = Readonly<Record<string, UsagePercentageDisplay>>
+
+// Unknown provider ids are kept so a newer build's choice survives a downgrade.
+export function normalizeUsagePercentageDisplayByProvider(
+  value: unknown
+): UsagePercentageDisplayByProvider {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return {}
+  }
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, UsagePercentageDisplay] =>
+        entry[1] === 'used' || entry[1] === 'remaining'
+    )
+  )
+}
+
+export function resolveUsagePercentageDisplay(
+  fallback: unknown,
+  byProvider: UsagePercentageDisplayByProvider | undefined,
+  provider: string | undefined
+): UsagePercentageDisplay {
+  return provider && byProvider && Object.hasOwn(byProvider, provider)
+    ? normalizeUsagePercentageDisplay(byProvider[provider])
+    : normalizeUsagePercentageDisplay(fallback)
+}
+
 // Share clamp/round for bar and label; finite raw and pre-clamped inputs then display identically (#7574).
 export function clampUsedPercent(usedPercent: number): number {
   if (!Number.isFinite(usedPercent)) {

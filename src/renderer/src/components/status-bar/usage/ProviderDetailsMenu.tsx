@@ -8,9 +8,8 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { useUsagePercentageDisplay } from './use-usage-percentage-display'
 import { ProviderPanel } from './provider-usage-panel'
 import { UsageRefreshButton } from './UsageRefreshButton'
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
@@ -68,9 +67,7 @@ export function ProviderDetailsMenu({
   variant?: 'default' | 'account'
 }): React.JSX.Element {
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
-  const usagePercentageDisplay = normalizeUsagePercentageDisplay(
-    useAppStoreKey('usagePercentageDisplay')
-  )
+  const usagePercentageDisplay = useUsagePercentageDisplay(provider?.provider ?? '')
   const menuFocusHandoff = useStatusBarMenuFocusHandoff()
   const refreshContext = useContext(UsageProviderRefreshContext)
   const { limits: chipLimits } = useUsageAfterReset(asSubmenu ? null : provider)
@@ -115,7 +112,7 @@ export function ProviderDetailsMenu({
             <ProviderPanel
               p={provider}
               usagePercentageDisplay={usagePercentageDisplay}
-              headerAction={<UsageDisplayToggle asMenuItem />}
+              headerAction={<UsageDisplayToggle provider={provider.provider} asMenuItem />}
               refreshButton={
                 providerRefresh ? (
                   <UsageRefreshButton

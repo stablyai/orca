@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useUsagePercentageLabel } from '@/components/status-bar/usage/use-usage-percentage-display'
 import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -14,7 +15,6 @@ import type {
   RateLimitState
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { COPILOT_AIC_BUCKET_NAME } from '../../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
-import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
@@ -92,6 +92,9 @@ export function RemoteCliUsageAccountsSection({
   onRefreshed: (rateLimits: RateLimitState | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const grokLabel = useUsagePercentageLabel('grok')
+  const cursorLabel = useUsagePercentageLabel('cursor')
+  const copilotLabel = useUsagePercentageLabel('copilot')
   const intlLocale = useIntlLocale()
   const { limits, now } = useUsageAfterReset(usage)
   // "Last known usage" must sit beside a number that was really read.
@@ -277,7 +280,7 @@ export function RemoteCliUsageAccountsSection({
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs">
               <Badge variant="secondary">
-                <span className="tabular-nums">{Math.round(grokWindow.usedPercent)}%</span>
+                <span className="tabular-nums">{grokLabel(grokWindow.usedPercent)}</span>
               </Badge>
               {grokWindow.resetDescription ? (
                 <span className="text-muted-foreground">
@@ -308,7 +311,7 @@ export function RemoteCliUsageAccountsSection({
             {cursorPools.map((pool) => (
               <div key={pool.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(pool.usedPercent)}%</span>
+                  <span className="tabular-nums">{cursorLabel(pool.usedPercent)}</span>
                 </Badge>
                 <span className="text-muted-foreground">{pool.name}</span>
               </div>
@@ -316,7 +319,7 @@ export function RemoteCliUsageAccountsSection({
             {cursorMonthly ? (
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(cursorMonthly.usedPercent)}%</span>
+                  <span className="tabular-nums">{cursorLabel(cursorMonthly.usedPercent)}</span>
                 </Badge>
                 <span className="text-muted-foreground">
                   {t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')}
@@ -341,8 +344,8 @@ export function RemoteCliUsageAccountsSection({
         <SearchableSetting
           title={t('auto.components.settings.CopilotAccountsSection.usageTitle', 'AI credits')}
           description={t(
-            'auto.components.settings.CopilotAccountsSection.usageDescription',
-            'The status bar shows your remaining AI credits. Chat and Completions appear in usage details.'
+            'auto.components.settings.CopilotAccountsSection.statusBarDescription',
+            'The status bar shows your AI credits. Chat and Completions appear in usage details.'
           )}
           keywords={keywords}
           className="py-3"
@@ -351,24 +354,17 @@ export function RemoteCliUsageAccountsSection({
             {copilotAic ? (
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">
-                    {Math.round(100 - clampUsedPercent(copilotAic.usedPercent))}%
-                  </span>
+                  <span className="tabular-nums">{copilotLabel(copilotAic.usedPercent)}</span>
                 </Badge>
                 <span className="text-muted-foreground">
-                  {t(
-                    'auto.components.settings.CopilotAccountsSection.aicRemaining',
-                    'AI credits remaining'
-                  )}
+                  {t('auto.components.settings.CopilotAccountsSection.aicLabel', 'AI credits')}
                 </span>
               </div>
             ) : null}
             {copilotSecondary.map((bucket) => (
               <div key={bucket.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="outline">
-                  <span className="tabular-nums">
-                    {Math.round(100 - clampUsedPercent(bucket.usedPercent))}%
-                  </span>
+                  <span className="tabular-nums">{copilotLabel(bucket.usedPercent)}</span>
                 </Badge>
                 <span className="text-muted-foreground">{bucket.name}</span>
               </div>

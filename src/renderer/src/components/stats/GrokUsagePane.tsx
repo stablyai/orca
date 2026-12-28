@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useUsagePercentageLabel } from '@/components/status-bar/usage/use-usage-percentage-display'
 import { CalendarClock, ExternalLink, RefreshCw, Sparkles } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -12,6 +13,7 @@ import { appStoreActions } from '@/store/actions'
 
 export function GrokUsagePane(): React.JSX.Element {
   const t = useTranslate()
+  const usageLabel = useUsagePercentageLabel('grok')
   const intlLocale = useIntlLocale()
   const grok = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.grok)
   const { limits: drawnUsage } = useUsageAfterReset(grok)
@@ -123,8 +125,8 @@ export function GrokUsagePane(): React.JSX.Element {
 
       <div className="grid gap-3 md:grid-cols-2">
         <StatCard
-          label={t('auto.components.stats.GrokUsagePane.e5a6b7c8d9', 'Weekly credits used')}
-          value={weeklyPercent !== null ? `${weeklyPercent}%` : '—'}
+          label={t('auto.components.stats.GrokUsagePane.weeklyCredits', 'Weekly credits')}
+          value={weeklyPercent !== null ? usageLabel(weeklyPercent) : '—'}
           icon={<Sparkles className="size-4" />}
         />
         <StatCard

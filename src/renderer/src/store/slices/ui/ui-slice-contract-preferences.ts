@@ -19,7 +19,10 @@ import type {
   WorkspaceHostScope,
   VisibleWorkspaceHostIds
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type {
+  UsagePercentageDisplay,
+  UsagePercentageDisplayByProvider
+} from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { AutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
 import type { WorkspaceStatusDefinition } from '../../../../../shared/worktree/types'
 import type { WorkspacePortScanResult } from '../../../../../shared/workspace/ports/workspace-ports'
@@ -182,6 +185,12 @@ export type UISlicePreferences = {
   setStatusBarVisible: (v: boolean) => void
   usagePercentageDisplay: UsagePercentageDisplay
   setUsagePercentageDisplay: (display: UsagePercentageDisplay) => void
+  usagePercentageDisplayByProvider: UsagePercentageDisplayByProvider
+  /** null clears the provider's override so it follows the default again. */
+  setProviderUsagePercentageDisplay: (
+    provider: string,
+    display: UsagePercentageDisplay | null
+  ) => void
   statusBarUsageMode: StatusBarUsageMode
   setStatusBarUsageMode: (mode: StatusBarUsageMode) => void
   usageMachine: UsageMachine

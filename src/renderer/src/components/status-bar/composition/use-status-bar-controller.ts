@@ -5,7 +5,7 @@ import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFloatingWorkspaceHasUnread } from '../../../store/workspaces/floating/floating-workspace-unread-selector'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { useUsagePercentageDisplayResolver } from '../usage/use-usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
   isAntigravityStatusBarItemAvailable,
@@ -49,9 +49,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const refreshProviderUsage = appStoreActions.refreshProviderUsage
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const openSettingsPage = appStoreActions.openSettingsPage
-  const usagePercentageDisplay = normalizeUsagePercentageDisplay(
-    useAppStoreKey('usagePercentageDisplay')
-  )
+  const resolveUsageDisplay = useUsagePercentageDisplayResolver()
   const statusBarUsageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
   const [usageMenuOpen, setUsageMenuOpen] = useState(false)
   const usageMenuFocusHandoff = useStatusBarMenuFocusHandoff()
@@ -301,7 +299,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     usageSurface,
     usageMenuFocusHandoff,
     usageMenuOpen,
-    usagePercentageDisplay
+    resolveUsageDisplay
   }
 }
 

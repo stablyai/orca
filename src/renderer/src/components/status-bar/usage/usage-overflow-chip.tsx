@@ -1,6 +1,6 @@
 import React from 'react'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { UsagePercentageDisplayResolver } from './use-usage-percentage-display'
 import { useTranslate } from '@/i18n/use-translate'
 import { getStatusBarUsageSections } from '../composition/status-bar-usage-sections'
 import { formatUsageChipTitle } from './usage-chip-title'
@@ -10,20 +10,25 @@ export function UsageOverflowChip({
   hidden,
   waitingNames,
   providerCount,
-  display,
+  resolveDisplay,
   hostLabel
 }: {
   hidden: readonly ProviderRateLimits[]
   /** Left-out agents whose machine has not answered. */
   waitingNames?: readonly string[]
   providerCount: number
-  display: UsagePercentageDisplay
+  resolveDisplay: UsagePercentageDisplayResolver
   hostLabel?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const names = [
     ...hidden.map((p) =>
-      formatUsageChipTitle(p, getStatusBarUsageSections(p, 'compact', t)[0], display, t)
+      formatUsageChipTitle(
+        p,
+        getStatusBarUsageSections(p, 'compact', t)[0],
+        resolveDisplay(p.provider),
+        t
+      )
     ),
     ...(waitingNames ?? [])
   ].join(', ')

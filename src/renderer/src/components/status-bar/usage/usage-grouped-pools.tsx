@@ -8,7 +8,7 @@ import {
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { compareUsageWindows } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatPoolWindowLabel } from './usage-pool-label'
-import { formatBareUsagePercentage } from './usage-percentage-label'
+import { formatBareUsagePercentage, formatUsagePercentageLabel } from './usage-percentage-label'
 import { useTranslate } from '../../../i18n/use-translate'
 
 // Why not `name`: it repeats when agy omits bucket names, so key by length and its occurrence count.
@@ -28,11 +28,13 @@ export function GroupedPoolUsage({
   visibleBuckets,
   allBuckets,
   display,
+  showUnit = false,
   now
 }: {
   visibleBuckets: readonly GroupedUsagePool[]
   allBuckets: readonly RateLimitBucket[]
   display: UsagePercentageDisplay
+  showUnit?: boolean
   now?: number
 }): React.JSX.Element {
   const t = useTranslate()
@@ -56,7 +58,8 @@ export function GroupedPoolUsage({
               {formatPoolGroupLabel(group, poolLabels)}
             </span>
             {windows.map(({ bucket, key }, index) => {
-              const percentage = formatBareUsagePercentage(bucket.usedPercent, display, t)
+              const format = showUnit ? formatUsagePercentageLabel : formatBareUsagePercentage
+              const percentage = format(bucket.usedPercent, display, t)
               const window = formatPoolWindowLabel(bucket, t, now)
               return (
                 <React.Fragment key={key}>

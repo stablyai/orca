@@ -9,7 +9,10 @@ import type { WorkspaceCleanupUIState } from '../workspace-cleanup/workspace-cle
 import type { FeatureTipSeenId } from '../feature-education/feature-tips'
 import type { ContextualTourId } from '../feature-education/contextual-tours/contextual-tours'
 import type { FeatureInteractionState } from '../feature-education/interactions/feature-interactions'
-import type { UsagePercentageDisplay } from '../agent-usage/display/usage-percentage-display'
+import type {
+  UsagePercentageDisplay,
+  UsagePercentageDisplayByProvider
+} from '../agent-usage/display/usage-percentage-display'
 import type { StatusBarUsageMode } from '../status-bar/status-bar-usage-mode'
 import type { UsageMachine } from '../agent-usage/display/usage-machine'
 import type { StatusBarUsageFormat } from '../status-bar/status-bar-usage-format'
@@ -206,6 +209,8 @@ export type PersistedUIState = {
   statusBarVisible: boolean
   /** Why: this is client-side presentation, not a provider/account or execution-host setting. */
   usagePercentageDisplay?: UsagePercentageDisplay
+  /** Per-provider overrides of `usagePercentageDisplay`. */
+  usagePercentageDisplayByProvider?: UsagePercentageDisplayByProvider
   /** Client-side footer presentation; verbose preserves the pre-roster all-window default. */
   statusBarUsageMode?: StatusBarUsageMode
   /** Machine the usage popover shows; null or absent follows the focused workspace. */

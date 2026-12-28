@@ -1,3 +1,4 @@
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 import React, { useRef, useState } from 'react'
 import { RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -82,7 +83,7 @@ export function UsageHeaderRefreshButton({
 }
 
 /** Header options button (sliders) for the usage popover: Detailed/Compact and Left/Used. */
-export function UsageOptionsMenu(): React.JSX.Element {
+export function UsageOptionsMenu({ providers }: { providers: string[] }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
@@ -105,12 +106,14 @@ export function UsageOptionsMenu(): React.JSX.Element {
           {title}
         </TooltipContent>
       </Tooltip>
-      {hasOpened ? <UsageOptionsMenuContent /> : null}
+      {hasOpened ? <UsageOptionsMenuContent providers={providers} /> : null}
     </DropdownMenu>
   )
 }
 
-function UsageOptionsMenuContent(): React.JSX.Element {
+function UsageOptionsMenuContent({ providers }: { providers: string[] }): React.JSX.Element {
+  const t = useTranslate()
+  const overrides = useAppStoreKey('usagePercentageDisplayByProvider')
   return (
     <DropdownMenuContent
       {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
@@ -119,10 +122,28 @@ function UsageOptionsMenuContent(): React.JSX.Element {
       align="start"
       sideOffset={8}
       collisionPadding={COLLISION_PADDING}
-      className="w-60"
+      className="w-64 overflow-y-auto overscroll-contain"
     >
       <ViewToggle />
       <DisplayToggle />
+      {providers.map((provider) => (
+        <MenuSegmentedToggle<UsagePercentageDisplay | 'default'>
+          key={provider}
+          label={getProviderDisplayName(provider)}
+          value={overrides[provider] ?? 'default'}
+          onChange={(value) =>
+            appStoreActions.setProviderUsagePercentageDisplay(
+              provider,
+              value === 'default' ? null : value
+            )
+          }
+          options={[
+            ['default', t('agentPicker.effortDefault', 'Default')],
+            ['remaining', t('auto.components.status.bar.AccountSwitchList.left', 'Left')],
+            ['used', t('auto.components.status.bar.AccountSwitchList.used', 'Used')]
+          ]}
+        />
+      ))}
     </DropdownMenuContent>
   )
 }
@@ -188,6 +209,7 @@ function MenuSegmentedToggle<T extends string>({
             }
           }}
           variant="segmented-card"
+          className={options.length === 3 ? 'grid-cols-3' : undefined}
           size="sm"
         >
           {options.map(([option, text]) => (

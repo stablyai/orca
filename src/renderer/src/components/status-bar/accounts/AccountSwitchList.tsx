@@ -6,18 +6,19 @@ import {
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { useUsagePercentageDisplay } from '../usage/use-usage-percentage-display'
 
 export function AccountSwitchList({
+  provider,
   heading,
   children
 }: {
+  provider: string
   heading: string
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
+  const display = useUsagePercentageDisplay(provider)
   return (
     <div className="pb-1">
       <DropdownMenuLabel>
@@ -52,12 +53,14 @@ export function AccountSwitchSignedOutHeading(): React.JSX.Element {
  * names, the list is a duplicate, so it becomes a prompt to add another instead.
  */
 export function AccountSwitchSection({
+  provider,
   heading,
   targets,
   panelShowsActiveAccount,
   onOpenSettings,
   children
 }: {
+  provider: string
   heading: string
   targets: readonly { active: boolean }[]
   panelShowsActiveAccount: boolean
@@ -78,7 +81,9 @@ export function AccountSwitchSection({
   }
   return (
     <>
-      <AccountSwitchList heading={heading}>{children}</AccountSwitchList>
+      <AccountSwitchList provider={provider} heading={heading}>
+        {children}
+      </AccountSwitchList>
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={onOpenSettings}>
         {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
