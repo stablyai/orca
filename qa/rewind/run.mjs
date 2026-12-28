@@ -60,7 +60,7 @@ async function rewind(name, repo, work, cwd, { keepRow = false } = {}) {
   verdict(name, Object.values(f).every(Boolean) && rest.statusSame && rest.noLeftovers, { userFile: f.userDb ? 'KEPT' : 'DELETED', ...f, ...rest, row: row?.status, captureMs: cap.ms, index: cap.index, restore: r, left, warnings: c.warnings })
   if (!f.userDb || !f.ok) log('files after:\n' + after)
 }
-const guarded = async (name, f) => { try { await f() } catch (e) { verdict(name, null, String(e?.stack ?? e).slice(0, 700)) } }
+const guarded = async (name, f) => { if (PHASE === 'eight' && !/^(warm-up|case 8 home)$/.test(name)) return; try { await f() } catch (e) { verdict(name, null, String(e?.stack ?? e).slice(0, 700)) } }
 
 const hold = spawn('wsl.exe', ['-d', D, '-u', 'u', '--exec', 'sleep', '7000'], { stdio: 'ignore', env, windowsHide: true })
 await sleep(3000)
@@ -82,7 +82,7 @@ if (PHASE === 'first') {
   for (const [place, root] of Object.entries(PLACES)) await guarded(`case 5 ${place}`, async () => { const p = root + '/c5'; make(p); await rewind(`case 5 ${place}`, p, p, unc(p)) })
 }
 
-if (PHASE === 'rest') {
+if (PHASE === 'rest' || PHASE === 'eight') {
   await guarded('warm-up', async () => { make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); const cap = await chat(unc('/home/u/qarw/warm')).capture(); log(`warm-up capture ${cap.ms} ms`) })
   for (const [place, root] of Object.entries(PLACES)) {
     await guarded(`case 3 ${place}`, async () => {
@@ -105,9 +105,9 @@ if (PHASE === 'rest') {
       const p = root + '/c8'; make(p); sh(`cd ${q(p)}; printf '*.flt filter=qa\\n' > .gitattributes; printf 'filtered\\n' > z.flt; git config filter.qa.clean cat; git config filter.qa.smudge cat; git add .; git commit -qm flt; mkdir data; printf 'user row\\n' > data/user.db; printf 'edited by the user\\n' > b.txt; printf 'untracked of the user\\n' > mine.txt`); await sleep(2500)
       const before = manifest(p), c = chat(unc(p)), cap = await c.capture()
       sh(`cd ${q(p)}; mv data moved; printf 'agent\\n' > a.txt; rm b.txt; printf 'agent\\n' > z.flt; printf 'agent\\n' > agent-new.txt; rm -f /tmp/qa-smudge; printf 'cat a.txt b.txt >> /tmp/qa-smudge 2>&1\\nexit 1\\n' > /home/u/qa-smudge.sh; git config filter.qa.smudge 'sh /home/u/qa-smudge.sh'; git config filter.qa.required true`)
-      const agent = manifest(p), r = await c.restore(), after = manifest(p), left = leftovers(p), halfway = sh('cat /tmp/qa-smudge 2>/dev/null; rm -f /tmp/qa-smudge', { ok: false })
+      const modes = () => sh(`cd ${q(p)}; stat -c '%a %U %n' .gitattributes a.txt b.txt z.flt agent-new.txt moved/user.db mine.txt 2>&1 || true`).trim().split('\n'), modesBefore = modes(), agent = manifest(p), r = await c.restore(), after = manifest(p), modesAfter = modes(), left = leftovers(p), halfway = sh('cat /tmp/qa-smudge 2>/dev/null; rm -f /tmp/qa-smudge', { ok: false })
       if (r.ok !== false || !halfway.includes('tracked')) verdict(`case 8 ${place} halfway`, null, { why: 'the rewind did not fail after its first file', r, halfway, warnings: c.warnings })
-      else verdict(`case 8 ${place} rolled back`, after === agent && !r.partlyRestored && !left.length, { filesBack: after === agent, seenWhenItFailed: halfway, restore: r, left, captureMs: cap.ms, warnings: c.warnings })
+      else verdict(`case 8 ${place} rolled back`, after === agent && !r.partlyRestored && !left.length, { filesBack: after === agent, modesBack: modesBefore.join() === modesAfter.join(), modesAfter, reason: r.reason, seenWhenItFailed: halfway, restore: r, left, captureMs: cap.ms, warnings: c.warnings })
       if (after !== agent) log(`before the rewind:\n${agent}\nafter:\n${after}`)
       sh(`cd ${q(p)}; git config --remove-section filter.qa`); const r2 = await c.restore(), end = manifest(p), left2 = leftovers(p)
       verdict(`case 8 ${place} second try without the fault`, r2.ok === true && sorted(end) === sorted(before.replace('data/user.db', 'moved/user.db')) && !left2.length, { restore: r2, left: left2, before, end })
