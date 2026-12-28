@@ -248,6 +248,7 @@ function ServerBotSwitches({
       />
       {enabled && takesWorkChoices ? (
         <BotWorkChoiceDefaultRows
+          hostId={hostId}
           settings={settings}
           onChange={(updates) => void change(updates)}
         />
