@@ -5,6 +5,7 @@ import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
 export const BACKEND_WINDOW_RELAY_BROADCAST_CHANNELS = [
   'automations:changed',
   'bots:changed',
+  'browser:session:profilesChanged',
   'runtime:orchestrationSessionWorkersChanged',
   'runtime:peerMailReturned',
   'runtime:mcpServersChanged',
@@ -86,9 +87,7 @@ export type BackendWindowRelayBroadcastChannel =
   | (typeof EXTRA_BROADCASTS)[number]
 export type BackendWindowRelayWindowSendChannel = (typeof ALL_WINDOW_SENDS)[number]
 /** Notifier channels compile only if listed; later-stage browser names compile for normal mode and are refused in backend mode. */
-export type RuntimeNotifierBroadcastChannel =
-  | BackendWindowRelayBroadcastChannel
-  | 'browser:session:profilesChanged'
+export type RuntimeNotifierBroadcastChannel = BackendWindowRelayBroadcastChannel
 export type RuntimeNotifierWindowChannel =
   | BackendWindowRelayWindowSendChannel
   | 'runtime:clientHostedBrowserRowsChanged'

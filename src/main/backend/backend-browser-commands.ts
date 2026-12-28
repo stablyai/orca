@@ -1,3 +1,13 @@
+import type { ManagedBrowserProfileOwner } from '#shared/browser/profiles/browser-profile-scope'
+import {
+  BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
+  BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY
+} from '#shared/browser/runtime/browser-runtime-capabilities'
+import type {
+  RuntimeBrowserCommandsFactoryOptions,
+  RuntimeBrowserIdentity
+} from '../runtime/browser/installation/runtime-browser-commands-factory'
+import { setManagedBrowserProfileDeleter } from '../runtime/browser-host/profiles/managed-browser-profile-removal'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_BROWSER_ANSWER,
@@ -22,6 +32,23 @@ export type BrowserCommandRequest = {
   caller: RpcCallRecord | undefined
 }
 
+type Extensions = NonNullable<RuntimeBrowserCommandsFactoryOptions['extensions']>
+type BrowserServices = {
+  'browser.identity.get': RuntimeBrowserIdentity['get']
+  'browser.identity.set': RuntimeBrowserIdentity['set']
+  'browser.extensionList': Extensions['list']
+  'browser.extensionReload': Extensions['reload']
+  deleteManagedProfile: (owner: ManagedBrowserProfileOwner) => Promise<boolean>
+}
+
+export type BrowserServiceRequest = {
+  [K in keyof BrowserServices]: {
+    service: K
+    args: Parameters<BrowserServices[K]>
+    caller?: RpcCallRecord
+  }
+}[keyof BrowserServices]
+
 export type BrowserCommandReply =
   | { ok: true; value: unknown }
   | { ok: false; code: string; message: string; data?: unknown }
@@ -31,6 +58,58 @@ export function browserHostUnavailable(): never {
     'browser_unavailable',
     'This browser command needs desktop workspace or window support that is unavailable in backend mode.'
   )
+}
+
+async function sendBrowserCommand(
+  control: Pick<BackendPortRpc, 'call'>,
+  method: string,
+  request: BrowserCommandRequest | BrowserServiceRequest,
+  signal: AbortSignal
+): Promise<unknown> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only main's private control handler answers this method.
+  const reply = (await control.call(method, request, signal)) as BrowserCommandReply
+  if (!reply.ok) {
+    throw new BrowserError(reply.code, reply.message, reply.data)
+  }
+  return reply.value
+}
+
+export function backendBrowserServices(
+  control: Pick<BackendPortRpc, 'call'>,
+  shutdown: AbortSignal
+): RuntimeBrowserCommandsFactoryOptions {
+  function call<K extends keyof BrowserServices>(
+    request: BrowserServiceRequest & { service: K }
+  ): ReturnType<BrowserServices[K]> {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main dispatches each service to the corresponding desktop provider.
+    return sendBrowserCommand(
+      control,
+      BACKEND_BROWSER_COMMAND,
+      { ...request, caller: currentRpcCallRecord() },
+      shutdown
+    ) as ReturnType<BrowserServices[K]>
+  }
+  setManagedBrowserProfileDeleter((owner) =>
+    call({ service: 'deleteManagedProfile', args: [owner] }).catch(() => {
+      if (!shutdown.aborted) {
+        console.warn('[browser] Could not remove a managed profile')
+      }
+    })
+  )
+  const identity: RuntimeBrowserIdentity = {
+    get: () => call({ service: 'browser.identity.get', args: [] }),
+    set: (...args) => call({ service: 'browser.identity.set', args })
+  }
+  return {
+    identity: () => identity,
+    extensions: {
+      list: (...args) => call({ service: 'browser.extensionList', args }),
+      reload: (...args) => call({ service: 'browser.extensionReload', args })
+    },
+    supportsEngineCapability: (capability) =>
+      capability === BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY ||
+      capability === BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY
+  }
 }
 
 export function backendBrowserCommands(
@@ -82,16 +161,12 @@ export function backendBrowserCommands(
     if (host) {
       request.snapshot = await readBrowserHostSnapshot(host, command, args[0], livePages)
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only main's private control handler answers this method.
-    const reply = (await control.call(
+    return sendBrowserCommand(
+      control,
       method,
       request,
       signal ? AbortSignal.any([shutdown, signal]) : shutdown
-    )) as BrowserCommandReply
-    if (!reply.ok) {
-      throw new BrowserError(reply.code, reply.message, reply.data)
-    }
-    return reply.value
+    )
   }
 
   const target: RuntimeBrowserCommands = Object.create(null)

@@ -1,5 +1,8 @@
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import { setAgentBrowserUseEnabledResolver } from '../browser/browser-team-policy'
+import {
+  isTeamBrowserExtensionsBlocked,
+  setAgentBrowserUseEnabledResolver
+} from '../browser/browser-team-policy'
 import {
   browserHubNeededFromLocalFiles,
   configureBrowserHubStartup,
@@ -49,6 +52,7 @@ export function startBackendBrowserStartup(
   })
 
   let confirmedAgentBrowserUseEnabled: boolean | null = null
+  let extensionsEnabled: boolean | undefined
   let connectionGeneration = 0
   let disposed = false
 
@@ -59,10 +63,39 @@ export function startBackendBrowserStartup(
       nativeSettings.getSettings().agentBrowserUseEnabled === true
   )
 
+  function syncExtensions(enabled: boolean) {
+    if (extensionsEnabled === enabled) {
+      return
+    }
+    extensionsEnabled = enabled
+    if (!getLoadedBrowserHub() && !isBrowserHubLoading()) {
+      return
+    }
+    void loadBrowserHub()
+      .then(async () => {
+        if (disposed || !areBackendTeamCapabilitiesKnown() || extensionsEnabled !== enabled) {
+          return
+        }
+        const { switchBrowserExtensionSupport } =
+          await import('../browser/extensions/browser-extension-startup')
+        if (!disposed && extensionsEnabled === enabled) {
+          await switchBrowserExtensionSupport(enabled && !isTeamBrowserExtensionsBlocked())
+        }
+      })
+      .catch(() => console.warn('[browser-extensions] Could not switch browser extension support'))
+  }
+
   configureBrowserHubStartup({
     orcaProfileId,
     start: async (hub) => {
       await whenBackendTeamCapabilitiesReady()
+      if (areBackendTeamCapabilitiesKnown() && extensionsEnabled !== undefined) {
+        const { initializeBrowserExtensionSupportIfEnabled } =
+          await import('../browser/extensions/browser-extension-support')
+        await initializeBrowserExtensionSupportIfEnabled({
+          enabled: extensionsEnabled && !isTeamBrowserExtensionsBlocked()
+        })
+      }
       await hub.initializeBrowserSessionsForApp({
         orcaProfileId,
         profileDirectory,
@@ -118,6 +151,7 @@ export function startBackendBrowserStartup(
     onSettingsSnapshot(next) {
       if (!disposed) {
         const candidate = next ?? nativeSettings.getSettings()
+        syncExtensions(candidate.browserExtensionsEnabled !== false)
         confirmedAgentBrowserUseEnabled =
           typeof candidate.agentBrowserUseEnabled === 'boolean'
             ? candidate.agentBrowserUseEnabled
