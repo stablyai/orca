@@ -329,7 +329,11 @@ export class ClaudeUnansweredResults {
       return
     }
     this.changed = false
-    const owedTo = this.pendingRoots()
+    const owedTo = new Set(
+      [...this.pending.values()].flatMap(({ launch, call }) =>
+        this.rootsOf(launch).flatMap((root) => (root ? `${root}\n${call ?? ''}` : []))
+      )
+    )
     const previous = this.published
     if (
       this.pending.size &&

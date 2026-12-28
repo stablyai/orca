@@ -88,7 +88,7 @@ function sameBlockers(a: readonly BlockingWork[], b: readonly BlockingWork[]): b
   )
 }
 
-/** Launch turns awaiting an answer, or whose agent ended before giving it. */
+/** Work awaiting an answer, or whose agent ended before giving it: its launch turn's item id, a newline, then the call that started it when known. */
 export type BackgroundTaskAnswers = {
   owedTo?: ReadonlySet<string>
   interruptedFor?: ReadonlySet<string>

@@ -9,6 +9,9 @@ import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/ag
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { claudePromptUuidForSubmission } from '../claude/structured/lifecycle/claude-structured-session-id'
+import { restartedClaudeReplay } from '../claude/structured/turns/claude-replay-turn-resolution.test-fixture'
 import { createClaudeJournalTranslator } from '../claude/structured/journal/claude-structured-journal-translation'
 import type { ClaudeJournalSnapshot } from '../claude/subagents/claude-subagent-journaled-identities'
 import { connectorPostAttempts } from './connector-post-attempts'
@@ -344,7 +347,10 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
       nextWorkersReadHook = hook
     },
     frame,
+    sessionId,
+    claudeSnapshot: journalDb.reads.claudeSnapshot,
     admitUserMessage: journalDb.admitUserMessage,
+    handOverUserMessage: journalDb.handOverUserMessage,
     acceptUserDispatch: journalDb.acceptUserDispatch,
     addInterveningTurn: journalDb.addInterveningTurn,
     notifyWorking,
@@ -425,6 +431,54 @@ describe('Claude background task follow-up routing (shared provenance + Slack)',
     await h.runLocalNote('a-untagged-3', 'Untagged autonomous note.', NOW + 20_000)
     expect(h.postedReplies()).toEqual([])
   })
+
+  it.each([
+    { from: 'Slack', restarted: false },
+    { from: 'Slack', restarted: true },
+    { from: 'Orca', restarted: false },
+    { from: 'Orca', restarted: true }
+  ])(
+    '16. a message from $from answered as Slack-started work ends posts only where it was asked (Orca restarted before the read: $restarted)',
+    async ({ from, restarted }) => {
+      const h = await createRealHarness()
+      await h.startBg('scan')
+      const ask = 'What is the build status?'
+      const body = from === 'Slack' ? slackOpenerBody('del-ask', ask) : localOpenerBody(ask)
+      let at = NOW + 1_000
+      h.admitUserMessage('msg-ask', body, at)
+      await h.handOverUserMessage('msg-ask', at)
+      const uuid = claudePromptUuidForSubmission(h.sessionId, agentJournalSubmissionKey('msg-ask'))
+      const echo = {
+        type: 'user',
+        uuid,
+        session_id: CLAUDE_SESSION,
+        parent_tool_use_id: null,
+        message: { role: 'user', content: [{ type: 'text', text: ask }] }
+      }
+      if (restarted) {
+        await h.bootTranslatorAndSeam()
+        const replay = restartedClaudeReplay({
+          sessionId: h.sessionId,
+          providerSessionId: CLAUDE_SESSION,
+          translator: h.translator(),
+          unansweredSends: (await h.claudeSnapshot()).unansweredSends
+        })
+        const { opens, settled } = replay(echo)
+        h.frame(++at, echo, opens ?? {})
+        expect(settled).toHaveLength(1)
+        await h.acceptUserDispatch('msg-ask', uuid, at, settled[0]!.answeredInTurn)
+      } else {
+        h.frame(++at, echo, { startsTurn: true, clientMessageId: 'msg-ask' })
+        await h.acceptUserDispatch('msg-ask', uuid, at)
+      }
+      h.frame(++at, taskNotificationFrame('notice-scan', 'bg_scan', 'toolu_scan'))
+      await h.notifyWorking(at)
+      h.frame(++at, assistantTextFrame('answer', 'The build is green.'))
+      h.frame(++at, resultFrame('answered', 'The build is green.'))
+      await h.finishTurn((await h.readTurnRow(uuid)) ? uuid : 'notice-scan', at)
+      expect(h.postedReplies()).toEqual(from === 'Slack' ? posted('The build is green.') : [])
+    }
+  )
 
   it('7. Home (bot-chat) even with persistedAdopted and Orca-started turns in a Slack chat never post', async () => {
     const home = await createRealHarness({ botKind: 'bot-chat' })

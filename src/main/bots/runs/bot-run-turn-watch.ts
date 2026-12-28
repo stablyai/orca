@@ -22,6 +22,7 @@ import { observeStructuredSend } from '../../native-chat/agent-session-wire/deli
 import type { BackgroundRunPower } from '../automations/bot-background-run'
 import {
   createBackgroundWait,
+  readJoinedMessagePositions,
   resolveRunBackgroundWork,
   type BackgroundWaitScope
 } from './bot-run-background-work'
@@ -159,9 +160,14 @@ async function readRunTurn(
       : unavailable('unread')
   }
   if (waitForBackground && !shared && !cut && outcome === 'success') {
+    const joined = await readJoinedMessagePositions(
+      await host.journalReads(send.sessionId),
+      observed.journal
+    )
+    signal.throwIfAborted()
     const live = [liveBefore, liveWork()]
     const closedItsChat = chatClosedOnItsOwnTurn(send)
-    return resolveRunBackgroundWork(observed.journal, sent, live, capExpired, closedItsChat)
+    return resolveRunBackgroundWork(observed.journal, sent, joined, live, capExpired, closedItsChat)
   }
   const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
   return {

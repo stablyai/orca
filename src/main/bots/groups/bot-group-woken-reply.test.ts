@@ -17,6 +17,12 @@ import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-late
 import { removeBotFromGroups } from './bot-group-membership'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
 import { presentBotGroupPageMessage, readBotGroupTurnRows } from './bot-group-turn-rows'
+import {
+  assistantText,
+  successResult,
+  taskNotif
+} from '../runs/bot-run-background-work.test-fixture'
+import { closeRunHarnesses, createRunHarness } from '../runs/bot-run-harness.test-fixture'
 import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
@@ -398,3 +404,40 @@ it('hands off to a member that only an earlier turn mailed', async () => {
   expect(shown(groups).map(([id]) => id)).toContain(`handoff:${LINE}:bot-1`)
   await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
 })
+
+it.each([{ restarted: false }, { restarted: true }])(
+  'puts the answer on its post when other work ends as the member reads it (Orca restarted before the read: $restarted)',
+  async ({ restarted }) => {
+    onTestFinished(closeRunHarnesses)
+    const { groups } = room()
+    const member = createRunHarness()
+    member.openUserTurn('earlier', 'Scan the repo')
+    member.launchCommand('scan')
+    member.frame(assistantText('started', 'Started the scan.'))
+    member.frame(successResult('r-earlier'))
+    const uuid = member.promptUuid('original')
+    if (restarted) {
+      member.queuePrompt('original', 'Is the build ready?')
+      member.handOverPrompt('original')
+      await member.restartOrca(['bash_scan'])
+      member.frame({
+        type: 'user',
+        uuid,
+        parent_tool_use_id: null,
+        message: { role: 'user', content: [{ type: 'text', text: 'Is the build ready?' }] }
+      })
+    } else {
+      member.openUserTurn('original', 'Is the build ready?', uuid)
+    }
+    member.frame(taskNotif('notice-scan', 'bash_scan', 'toolu_scan'))
+    member.frame(assistantText('answer', 'The build is ready.'))
+    member.frame(successResult('r-original'))
+    const { operationWindow } = await member.host.journalReads()
+    journal.mockReset()
+    journal.mockImplementation(operationWindow)
+    const { items } = (await operationWindow({ operationIds: [], latestTurns: 1 })).snapshot
+    const turn = items.findLast(({ body }) => body.kind === 'turn')?.body
+    await noteBotGroupMemberReply(groups.runtime, SCOUT, turn?.kind === 'turn' ? turn.turnId : '')
+    expect(shown(groups)).toEqual([['original', 'The build is ready.']])
+  }
+)

@@ -62,6 +62,8 @@ export function resolveClaudeReplayTurn(
   const userMessageUuid = readClaudeFrameString(message, 'user_message_uuid')
   // Each folded send settles under its own UUID, never a shared result-frame alias.
   const resultUserMessageUuids = isCompletedCommand ? claudeResultUserMessageUuids(message) : []
+  // A Stop before Claude checked a prompt ends it unechoed; Claude lists it as dropped, never run.
+  const dropped = isCompletedCommand && message.terminal_reason === 'aborted_streaming'
   for (const member of resultUserMessageUuids) {
     if (member === userMessageUuid) {
       continue
@@ -73,8 +75,7 @@ export function resolveClaudeReplayTurn(
     }
     const late = session.retiredDispatchWaiters.find((candidate) => candidate.sentUuid === member)
     if (late) {
-      forgetRetiredWaiter(session, late)
-      recoverLateIdentity(session, late, member, false, onSettledLate)
+      settleRetiredDispatch(session, late, member, false, !dropped, onSettledLate)
     }
   }
   if (userMessageUuid) {
@@ -82,12 +83,7 @@ export function resolveClaudeReplayTurn(
       (candidate) => candidate.sentUuid === userMessageUuid
     )
     if (exact) {
-      // A Stop before Claude checked the prompt ends it unechoed; Claude lists it as dropped, never run.
-      if (
-        isCompletedCommand &&
-        message.terminal_reason === 'aborted_streaming' &&
-        !exact.acceptsResult
-      ) {
+      if (dropped && !exact.acceptsResult) {
         settleCancelledClaudeDispatchWaiters(session, [exact.sentUuid], onSettledLate)
         return null
       }
@@ -97,9 +93,7 @@ export function resolveClaudeReplayTurn(
       (candidate) => candidate.sentUuid === userMessageUuid
     )
     if (retired) {
-      forgetRetiredWaiter(session, retired)
-      recoverLateIdentity(session, retired, uuid, isUserReplay, onSettledLate)
-      return null
+      return settleRetiredDispatch(session, retired, uuid, isUserReplay, !dropped, onSettledLate)
     }
     return null
   }
@@ -114,9 +108,7 @@ export function resolveClaudeReplayTurn(
   }
   const retired = session.retiredDispatchWaiters.find((candidate) => candidate.sentUuid === uuid)
   if (retired) {
-    forgetRetiredWaiter(session, retired)
-    recoverLateIdentity(session, retired, uuid, isUserReplay, onSettledLate)
-    return null
+    return settleRetiredDispatch(session, retired, uuid, isUserReplay, isUserReplay, onSettledLate)
   }
 
   if (isUserReplay) {
@@ -131,8 +123,7 @@ export function resolveClaudeReplayTurn(
         return settleLiveDispatch(session, live[0]!, uuid, true, onSettledLate)
       }
       if (session.dispatchWaiters.length === 0 && late.length === 1) {
-        forgetRetiredWaiter(session, late[0]!)
-        recoverLateIdentity(session, late[0]!, uuid, true, onSettledLate)
+        return settleRetiredDispatch(session, late[0]!, uuid, true, true, onSettledLate)
       }
     }
     return null
@@ -269,23 +260,23 @@ function settleWaiter(
   }
 }
 
-function recoverLateIdentity(
+/** A send whose echo comes late, as after a restart, opens or joins a turn like any other. */
+function settleRetiredDispatch(
   session: ClaudeSession,
   waiter: ClaudeDispatchWaiter,
   uuid: string,
   isUserReplay: boolean,
+  wasRead: boolean,
   onSettledLate?: ClaudeLateDispatchSettlement
-): void {
-  if (!isUserReplay && !waiter.acceptsResult) {
-    return
+): ClaudeReplayTurnOrigin | null {
+  forgetRetiredWaiter(session, waiter)
+  if (isUserReplay) {
+    return settleLiveDispatch(session, waiter, uuid, true, onSettledLate)
   }
-  // Retired replays settle delivery without reopening turns.
-  if (waiter.clientMessageId) {
-    onSettledLate?.({
-      clientMessageId: waiter.clientMessageId,
-      providerIdentity: { provider: 'claude', sessionId: session.providerSessionId, uuid }
-    })
+  if (wasRead || waiter.acceptsResult) {
+    settleWaiter(session, waiter, uuid, onSettledLate, answeredTurnFor(session, waiter))
   }
+  return null
 }
 
 /** Retain send ownership until publication and its delivery receipts have both settled. */

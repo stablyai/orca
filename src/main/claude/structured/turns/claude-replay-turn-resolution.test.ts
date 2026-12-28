@@ -340,3 +340,28 @@ it('rebuilds retired waiters from claudeSnapshot so post-restart echoes settle h
     db.close()
   }
 })
+
+it('never reports prompts a Stop dropped as delivered when they were sent before a restart', () => {
+  const sessionId = 'orca_session_id:00000000-0000-4000-8000-000000001388'
+  const sends = ['dropped-1', 'dropped-2']
+  const uuids = sends.map((id) =>
+    claudePromptUuidForSubmission(sessionId, agentJournalSubmissionKey(id))
+  )
+  const session = replaySession()
+  seedRetiredClaudeDispatchWaiters(
+    session,
+    sessionId,
+    sends.map((clientMessageId) => ({ clientMessageId, requestedAt: 1000 }))
+  )
+  const settled: ClaudeLateDispatchOutcome[] = []
+  const stopped = {
+    type: 'result',
+    terminal_reason: 'aborted_streaming',
+    session_id: SESSION,
+    uuid: '10000000-0000-4000-8000-000000000009',
+    user_message_uuid: uuids[0],
+    user_message_uuids: uuids
+  }
+  resolveClaudeReplayTurn(session, stopped, (outcome) => settled.push(outcome))
+  expect(settled).toEqual([])
+})

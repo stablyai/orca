@@ -1,256 +1,23 @@
-import { rmSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
-import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
-import { ClaudeChildWorkDecoder } from '../../claude/child-work/claude-child-work-decoder'
-import { drainClaudeChildWork } from '../../claude/child-work/claude-child-work-evidence'
-import { restateKeptClaudeBackgroundTasks } from '../../claude/relay/claude-kept-background-tasks'
-import {
-  keptClaudeBackgroundTasks,
-  keptClaudeSubagentLaunches,
-  keptClaudeTurn
-} from '../../claude/relay/claude-kept-turn'
-import { claudeTurnLifecycleIdentity } from '../../claude/structured/turns/claude-turn-lifecycle-item'
+import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
+import { readJoinedMessagePositions } from './bot-run-background-work'
 import { watchBotTurnEnds, type BotTurnEnd } from './bot-run-turn-watch'
 import {
   assistantText,
   bgToolUse,
-  CLAUDE_SESSION,
   makeDeliveryDeps,
   NOW,
-  openRunJournal,
-  runStatusFeed,
   successResult,
   taskNotif,
   taskStarted
 } from './bot-run-background-work.test-fixture'
-import { openRunTranslator } from './bot-run-claude-translator.test-fixture'
+import { closeRunHarnesses, createRunHarness, watchRun } from './bot-run-harness.test-fixture'
 
-const cleanups: (() => void)[] = []
 afterEach(() => {
   vi.useRealTimers()
-  while (cleanups.length > 0) {
-    cleanups.pop()?.()
-  }
+  closeRunHarnesses()
 })
-
-/** Drives real ClaudeChildWorkDecoder + real AgentHookServer + real StatusFeed signal + real SQLite journal + watchBotTurnEnds. */
-function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
-  let clock = NOW
-  const tick = () => clock++
-  const sessionId = 'chat-example-1'
-  const journal = openRunJournal(sessionId, provider, tick)
-  const { dir, db, reads, cursor, admitPrompt, acceptPrompt, writeItem } = journal
-  const { queuePrompt, handOverPrompt } = journal
-  let childWork = new ClaudeChildWorkDecoder()
-  const statusFeed = runStatusFeed({
-    sessionId,
-    provider,
-    journal: {
-      reads,
-      cursor,
-      appendItem: async (...row: Parameters<typeof writeItem>) => writeItem(...row)
-    },
-    now: () => clock,
-    turnScope: () => translator.currentTurnScope()
-  })
-  let operationReads = 0
-  let emitCompletion: (event: {
-    type: string
-    completion?: { sessionId: string }
-  }) => void = () => {}
-  let emitSub: (event: Record<string, unknown>) => void = () => {}
-
-  let translator = openRunTranslator(journal, sessionId)
-
-  cleanups.push(() => {
-    translator.dispose()
-    db.close()
-    rmSync(dir, { recursive: true, force: true })
-  })
-
-  const admitEvidence = (edges: AgentChildWorkEvidence[]) => {
-    const answers = translator.taskAnswers.takeChange(edges)
-    const publishAnswers = answers && statusFeed.stageAnswers(sessionId, answers)
-    if (edges.length > 0) {
-      statusFeed.publishChildWork(sessionId, edges)
-    }
-    publishAnswers?.(undefined, () => {})
-  }
-
-  const drainChildWork = (at: number) => {
-    admitEvidence(
-      drainClaudeChildWork(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the drain only asks prompts whether a card awaits an answer
-        { childWork, translator, prompts: { awaitsAnswer: () => false } as never },
-        null,
-        at
-      )
-    )
-  }
-
-  /** Deliver one Claude SDK frame in host order: childWork.observe -> translator.handle -> drainChildWork. */
-  const frame = (
-    message: Record<string, unknown>,
-    opts?: { startsTurn?: boolean; clientMessageId?: string }
-  ) => {
-    const at = tick()
-    const withSession = { session_id: CLAUDE_SESSION, ...message }
-    childWork.observe(withSession, translator.childToolOwner)
-    translator.handle({
-      type: 'message',
-      sessionId,
-      message: withSession,
-      observedAt: at,
-      ...(opts?.startsTurn ? { startsTurn: true } : {}),
-      ...(opts?.clientMessageId ? { clientMessageId: opts.clientMessageId } : {})
-    })
-    drainChildWork(at)
-  }
-
-  const openUserTurn = (
-    clientMessageId = 'run-msg-1',
-    prompt = 'Run weekly check',
-    providerUuid = 'u-turn-1'
-  ) => {
-    const send = admitPrompt(clientMessageId, prompt, providerUuid)
-    frame(
-      {
-        type: 'user',
-        uuid: providerUuid,
-        parent_tool_use_id: null,
-        message: { role: 'user', content: [{ type: 'text', text: prompt }] }
-      },
-      { startsTurn: true, clientMessageId }
-    )
-    return send
-  }
-
-  const notifyTurnEnd = () => emitCompletion({ type: 'completion', completion: { sessionId } })
-
-  const host = {
-    subscribeTurnCompletions: (listener: { emit: typeof emitCompletion }) => {
-      emitCompletion = listener.emit
-      return () => {}
-    },
-    subscribe: async (listener: { emit: typeof emitSub }) => {
-      emitSub = listener.emit
-      return () => {}
-    },
-    currentWork: async () => null,
-    reads: {
-      readBackgroundWork: (id: string) => statusFeed.backgroundWork.read(id),
-      subscribeBackgroundWork: (
-        fn: Parameters<typeof statusFeed.backgroundWork.subscribe>[0],
-        id?: string
-      ) => statusFeed.backgroundWork.subscribe(fn, id)
-    },
-    journalReads: async () => ({
-      ...reads,
-      operationWindow: async (anchors: Parameters<typeof reads.operationWindow>[0]) => {
-        operationReads += 1
-        return reads.operationWindow(anchors)
-      }
-    })
-  }
-
-  return {
-    host,
-    sessionId,
-    get childWork() {
-      return childWork
-    },
-    statusFeed,
-    admitEvidence,
-    emitUiBackgroundBatch: () =>
-      emitSub({
-        type: 'batch',
-        batch: { items: [], submissions: [], removedItemIds: [] },
-        backgroundTasks: {
-          state: 'monitoring',
-          children: statusFeed.readChildWork(sessionId) ?? []
-        }
-      }),
-    frame,
-    openRunPrompt: openUserTurn,
-    openUserTurn,
-    notifyTurnEnd,
-    setClockBack: () => (clock -= 60_000),
-    backgroundCount: () => statusFeed.backgroundWork.read(sessionId).count,
-    readsCount: () => operationReads,
-    launchSubagentTurn: (id: string, turn1Text: string) => {
-      frame(bgToolUse(`a-${id}-1`, `toolu_${id}`, 'Agent', { prompt: id, run_in_background: true }))
-      frame(taskStarted(`agent_${id}`, `toolu_${id}`, 'local_agent'))
-      frame(assistantText(`a-${id}-2`, turn1Text))
-      frame(successResult(`r-${id}-1`))
-    },
-    launchCommand: (id: string) => {
-      frame(bgToolUse(`a-${id}-1`, `toolu_${id}`, 'Bash', { command: id, run_in_background: true }))
-      frame(taskStarted(`bash_${id}`, `toolu_${id}`, 'local_bash'))
-    },
-    /** Orca restarts while the agent keeps running: only the journal survives. */
-    restartOrca: async (openTaskIds: string[]) => {
-      await statusFeed.drainChildWork(sessionId)
-      statusFeed.forget(sessionId)
-      statusFeed.stageAnswers(sessionId, {})?.(undefined, () => {})
-      translator.dispose()
-      translator = openRunTranslator(journal, sessionId)
-      const { items } = await reads.generation()
-      const subagentLaunches = keptClaudeSubagentLaunches(items)
-      const kept = keptClaudeTurn(items, CLAUDE_SESSION)
-      translator.adoptKept({
-        turn: kept?.kind === 'turn' ? kept.turn : null,
-        tools: [],
-        backgroundTasks: keptClaudeBackgroundTasks(items),
-        subagentLaunches
-      })
-      childWork = new ClaudeChildWorkDecoder(translator.taskInvocations)
-      restateKeptClaudeBackgroundTasks(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restateKeptClaudeBackgroundTasks only calls backgroundTasks.restate here
-        { childWork, translator, backgroundTasks: { restate: () => {} } as never },
-        openTaskIds,
-        false,
-        subagentLaunches
-      )
-      drainChildWork(tick())
-    },
-    setAgentExited: () => {
-      childWork.clear()
-      drainChildWork(tick())
-    },
-    steerIntoTurn: (
-      turnUuid: string,
-      clientMessageId: string,
-      text: string,
-      from?: AgentMessageSource
-    ) => {
-      const turn = claudeTurnLifecycleIdentity(CLAUDE_SESSION, turnUuid)
-      const uuid = `u-${clientMessageId}`
-      admitPrompt(clientMessageId, text, uuid, { turn, via: 'steer' }, undefined, from)
-      notifyTurnEnd()
-    },
-    queuePrompt,
-    handOverPrompt,
-    readIntoTurn: (turnUuid: string, clientMessageId: string) => {
-      const turn = claudeTurnLifecycleIdentity(CLAUDE_SESSION, turnUuid)
-      acceptPrompt(clientMessageId, `u-${clientMessageId}`, { turn, via: 'steer' })
-      notifyTurnEnd()
-    }
-  }
-}
-
-/** Watches a run without awaiting it; `ended` stays undefined while the run waits. */
-function watchRun(
-  h: ReturnType<typeof createRunHarness>,
-  send: Parameters<ReturnType<typeof watchBotTurnEnds>['next']>[0],
-  options?: Parameters<typeof watchBotTurnEnds>[1]
-) {
-  const run: { ended?: BotTurnEnd } = {}
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
-  const watch = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true, ...options })
-  void watch.next(send).then((ended) => (run.ended = ended))
-  return run
-}
 
 describe('automation runs with late Claude background work', () => {
   it('handles real Claude background command order (task_updated then task_notification) with one delivery', async () => {
@@ -850,6 +617,244 @@ describe('automation runs with late Claude background work', () => {
       await vi.advanceTimersByTimeAsync(35_000)
       expect(run.ended).toMatchObject({ outcome: 'failure', message: '' })
       expect(run.ended).not.toHaveProperty('backgroundTimedOut')
+    }
+  )
+
+  type Harness = ReturnType<typeof createRunHarness>
+  const launch = (h: Harness, id: string) => {
+    h.frame(bgToolUse(`l-${id}`, `toolu_${id}`, 'Bash', { run_in_background: true }))
+    h.frame(taskStarted(`bash_${id}`, `toolu_${id}`, 'local_bash'))
+  }
+  const report = async (h: Harness, id: string, text: string) => {
+    h.frame({ type: 'system', subtype: 'init', uuid: `cycle-${id}` })
+    h.frame(taskNotif(`tn-${id}`, `bash_${id}`, `toolu_${id}`))
+    h.frame(assistantText(`report-${id}`, text))
+    h.frame(successResult(`r-${id}`))
+    h.notifyTurnEnd()
+    await vi.advanceTimersByTimeAsync(1_000)
+  }
+  const hand = (h: Harness, id: string) => {
+    h.queuePrompt(id, 'Look up my salary')
+    h.handOverPrompt(id)
+  }
+  /** A follow-up turn is running and a person's private message is on its way to the agent. */
+  const sendPrivateMessage = () => {
+    vi.useFakeTimers()
+    const h = createRunHarness()
+    const send = h.openRunPrompt()
+    h.launchSubagentTurn('scan', 'Started alert scan.')
+    h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+    hand(h, 'joined-1')
+    return { h, send }
+  }
+  const echo = (uuid: string) => ({
+    type: 'user',
+    uuid,
+    parent_tool_use_id: null,
+    message: { role: 'user', content: [{ type: 'text', text: 'Look up my salary' }] }
+  })
+  const postedBy = async (run: { ended?: BotTurnEnd }) => {
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(run.ended).toBeDefined()
+    const { posted, deliver } = makeDeliveryDeps()
+    await deliver(run.ended!)
+    return posted
+  }
+
+  it.each([
+    { confirmed: 'as it is read', launches: 'p' },
+    { confirmed: 'as it is read', launches: undefined },
+    { confirmed: 'only by the result', launches: 'p' },
+    { confirmed: 'only by the result', launches: undefined }
+  ])(
+    'never posts a private answer when Orca restarts before the agent reads the message (confirmed $confirmed, work: $launches)',
+    async ({ confirmed, launches }) => {
+      const { h, send } = sendPrivateMessage()
+      await h.restartOrca([])
+      const uuid = h.promptUuid('joined-1')
+      if (confirmed === 'as it is read') {
+        h.frame(echo(uuid))
+      }
+      if (launches) {
+        launch(h, launches)
+      }
+      h.frame(assistantText('reply', launches ? 'Looking it up.' : 'Your salary is 1.'))
+      h.frame({ ...successResult('r-joined'), user_message_uuid: uuid, user_message_uuids: [uuid] })
+      h.notifyTurnEnd()
+      const run = watchRun(h, send)
+      await vi.advanceTimersByTimeAsync(1_000)
+      if (launches) {
+        await report(h, launches, 'Your salary is 1.')
+      }
+      expect(await postedBy(run)).toEqual([])
+    }
+  )
+
+  it.each([{ restarted: false }, { restarted: true }, { restarted: false, subagentWrites: true }])(
+    'never posts a private answer when the message is confirmed after the last reply: %o',
+    async ({ restarted, subagentWrites }) => {
+      const { h, send } = sendPrivateMessage()
+      const early = restarted ? undefined : watchRun(h, send)
+      launch(h, 'p')
+      h.frame(assistantText('reply', 'Looking it up.'))
+      if (subagentWrites) {
+        h.readIntoTurn('tn-scan', 'joined-1')
+        h.frame({ ...assistantText('child', 'Still going.'), parent_tool_use_id: 'toolu_scan' })
+      }
+      h.frame(successResult('r-joined'))
+      if (!subagentWrites) {
+        h.readIntoTurn('tn-scan', 'joined-1')
+      }
+      if (restarted) {
+        await h.restartOrca(['bash_p'])
+      }
+      const run = early ?? watchRun(h, send)
+      await vi.advanceTimersByTimeAsync(1_000)
+      await report(h, 'p', 'Your salary is 1.')
+      expect(await postedBy(run)).toEqual([])
+    }
+  )
+
+  it.each([
+    { restarted: false, sameTime: false, first: 'private' },
+    { restarted: false, sameTime: true, first: 'private' },
+    { restarted: false, sameTime: true, first: 'own' },
+    { restarted: true, sameTime: false, first: 'own' },
+    { restarted: true, sameTime: true, first: 'own' }
+  ])(
+    "posts the run's own report, not the private one, for work started around the read (Orca restarted: $restarted, same millisecond: $sameTime, reports first: $first)",
+    async ({ restarted, sameTime, first }) => {
+      const { h, send } = sendPrivateMessage()
+      const early = restarted ? undefined : watchRun(h, send)
+      h.stopClock(sameTime)
+      launch(h, 'own')
+      h.readIntoTurn('tn-scan', 'joined-1')
+      launch(h, 'p')
+      h.stopClock(false)
+      h.frame(assistantText('reply', 'Looking it up.'))
+      h.frame(successResult('r-joined'))
+      h.notifyTurnEnd()
+      if (restarted) {
+        await h.restartOrca(['bash_own', 'bash_p'])
+      }
+      const run = early ?? watchRun(h, send)
+      if (first === 'private') {
+        await report(h, 'p', 'Your salary is 1.')
+        expect(run.ended).toBeUndefined()
+      }
+      await report(h, 'own', 'Own scan is clean.')
+      if (first === 'own') {
+        await report(h, 'p', 'Your salary is 1.')
+      }
+      expect(await postedBy(run)).toEqual(['Own scan is clean.'])
+    }
+  )
+
+  it("never posts a private answer when the run's own work ends as the agent reads the message between turns", async () => {
+    vi.useFakeTimers()
+    const h = createRunHarness()
+    const send = h.openRunPrompt()
+    launch(h, 'own')
+    h.frame(assistantText('started', 'Started scan.'))
+    h.frame(successResult('r-run'))
+    hand(h, 'joined-1')
+    await h.restartOrca(['bash_own'])
+    h.frame(echo(h.promptUuid('joined-1')))
+    h.frame(taskNotif('tn-own', 'bash_own', 'toolu_own'))
+    h.frame(assistantText('reply', 'Your salary is 1.'))
+    h.frame(successResult('r-joined'))
+    expect(await postedBy(watchRun(h, send))).not.toContain('Your salary is 1.')
+  })
+
+  it('never posts work started for a second message that only the result names', async () => {
+    const { h, send } = sendPrivateMessage()
+    hand(h, 'joined-2')
+    await h.restartOrca([])
+    const uuids = ['joined-2', 'joined-1'].map(h.promptUuid)
+    launch(h, 'p')
+    h.frame(echo(uuids[0]!))
+    h.frame(assistantText('reply', 'Looking it up.'))
+    h.frame({
+      ...successResult('r-joined'),
+      user_message_uuid: uuids[0],
+      user_message_uuids: uuids
+    })
+    const run = watchRun(h, send)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await report(h, 'p', 'Your salary is 1.')
+    expect(await postedBy(run)).toEqual([])
+  })
+
+  it('posts work the run started before a restart that came before the read', async () => {
+    const { h, send } = sendPrivateMessage()
+    launch(h, 'own')
+    await h.restartOrca(['bash_own'])
+    h.frame(echo(h.promptUuid('joined-1')))
+    h.frame(assistantText('reply', 'Your salary is 1.'))
+    h.frame(successResult('r-joined'))
+    h.notifyTurnEnd()
+    const run = watchRun(h, send)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(run.ended).toBeUndefined()
+    await report(h, 'own', 'Own scan is clean.')
+    expect(await postedBy(run)).toEqual(['Own scan is clean.'])
+  })
+
+  it('does not compare a read saved after the chat was reset with the journal before it', async () => {
+    const answeredInTurn = { turnItemId: 'turn-1', via: 'steer' as const }
+    const joined = journalSubmission({ clientMessageId: 'joined-1', answeredInTurn })
+    const cursor = { epoch: 'after-reset', sequence: 20 }
+    const saved = { clientMessageId: 'joined-1', providerItemId: 'u', cursor, acceptedAt: NOW }
+    const before = { cursor: { epoch: 'e1', sequence: 40 }, submissions: [joined] }
+    const reads = { receiptFor: async () => saved }
+    expect(await readJoinedMessagePositions(reads, before)).toEqual(new Map())
+  })
+
+  it.each([{ restarted: false }, { restarted: true }])(
+    'says a joined turn was interrupted (Orca restarted: $restarted)',
+    async ({ restarted }) => {
+      const { h, send } = sendPrivateMessage()
+      h.readIntoTurn('tn-scan', 'joined-1')
+      h.frame(assistantText('reply', 'Looking'))
+      const early = restarted ? undefined : watchRun(h, send)
+      if (restarted) {
+        await h.restartOrca([])
+      }
+      await h.interruptTurn('tn-scan')
+      const run = early ?? watchRun(h, send)
+      expect(await postedBy(run)).toEqual([])
+      expect(run.ended).toEqual({ outcome: 'failure', message: '', interrupted: true })
+    }
+  )
+
+  it.each([{ exits: false }, { exits: true }])(
+    "posts an earlier answer without waiting for a joined message's owed reply (agent exits: $exits)",
+    async ({ exits }) => {
+      vi.useFakeTimers()
+      const h = createRunHarness()
+      const run = watchRun(h, h.openRunPrompt())
+      const ended = (id: string, task: string) => ({
+        ...taskNotif(`tn-${id}`, task, `toolu_${id}`),
+        run_id: id
+      })
+      const origin = (runId: string) => ({ origin: { kind: 'task-notification', runId } })
+      h.launchCommand('b')
+      h.launchSubagentTurn('a', 'Started scans.')
+      h.frame(ended('a', 'agent_a'))
+      h.frame(assistantText('report', 'Scan found one alert.'))
+      h.frame({ ...successResult('r-a'), num_turns: 1, ...origin('a') })
+      h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
+      h.frame(ended('b', 'bash_b'))
+      h.steerIntoTurn('tn-b', 'joined-1', 'Look up my salary')
+      launch(h, 'p')
+      h.frame(ended('p', 'bash_p'))
+      h.frame(assistantText('reply', 'Looking it up.'))
+      h.frame({ ...successResult('r-joined'), num_turns: 2, ...origin('b') })
+      if (exits) {
+        h.setAgentExited()
+      }
+      h.notifyTurnEnd()
+      expect(await postedBy(run)).toEqual(['Scan found one alert.'])
     }
   )
 })
