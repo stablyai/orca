@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -47,7 +47,7 @@ async function fixture(botOwnsQuiet = false) {
     }
     const mcp = await loadAcpLaunchMcpInputs(spec, basis, input)
     const { mcpServers: wire } = await resolveAcpLaunchMcpServers(spec, cwd, mcp, input)
-    return { wire, args: mcp.args }
+    return { wire, args: mcp.args, release: mcp.release }
   }
   return { cwd, launch }
 }
@@ -74,7 +74,7 @@ it('adds opted-out tools to the native list at session start, keeping intervenin
   `
   )
   const { settings } = await import(pathToFileURL(host).href)
-  const { args, wire } = await launch('19.4.3')
+  const { args, wire, release } = await launch('19.4.3')
   expect(wire).toEqual([normal])
   expect(args).toEqual(['--extension', expect.any(String)])
   const extension = await import(pathToFileURL(args[1]).href)
@@ -89,6 +89,8 @@ it('adds opted-out tools to the native list at session start, keeping intervenin
   settings['mcp.acpServers'] = ['quiet', 'already-native']
   await start({}, { cwd, agent: { kind: 'main' } })
   expect(settings['mcp.acpServers']).toEqual(['quiet', 'already-native'])
+  await release?.()
+  await expect(access(args[1])).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
 it('sends the OMP server instead of dropping it or substituting the host when setup fails', async () => {

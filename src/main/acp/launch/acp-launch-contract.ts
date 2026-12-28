@@ -267,7 +267,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   nativeMcpArgs?: (input: {
     names: string[]
     emptyFolder: () => Promise<string>
-  }) => Promise<string[] | null>
+  }) => Promise<{ args: string[]; release: () => Promise<void> } | null>
   /** Deliver synced host-list bridge entries directly at session open and silence the synced file bridges. */
   directBridgedMcp?: true
   /** Why a bot's own tools never reach this agent (its ACP server ignores a session's MCP servers):

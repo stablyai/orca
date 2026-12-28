@@ -1,5 +1,5 @@
 // OMP's ACP mode skips on-disk servers by default. Send them over ACP unless that loses an opt-out.
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parse as parseYaml } from 'yaml'
@@ -244,11 +244,17 @@ export const ompNativeMcpArgs: NonNullable<AcpLaunchSpec['nativeMcpArgs']> = asy
 }) => {
   try {
     const folder = await emptyFolder()
-    const extension = join(folder, 'orca-omp-mcp.mjs')
-    const options = { flag: 'wx', mode: 0o600 }
-    await writeFile(join(folder, 'names.json'), JSON.stringify(names), options)
-    await writeFile(extension, OMP_MCP_EXTENSION, options)
-    return ['--extension', extension]
+    const release = () => rm(folder, { recursive: true, force: true })
+    try {
+      const extension = join(folder, 'orca-omp-mcp.mjs')
+      const options = { flag: 'wx', mode: 0o600 }
+      await writeFile(join(folder, 'names.json'), JSON.stringify(names), options)
+      await writeFile(extension, OMP_MCP_EXTENSION, options)
+      return { args: ['--extension', extension], release }
+    } catch (error) {
+      await release()
+      throw error
+    }
   } catch {
     // Unwanted instructions are better than missing tools.
     console.warn('[omp] Could not extend mcp.acpServers. Sending the servers over ACP.')

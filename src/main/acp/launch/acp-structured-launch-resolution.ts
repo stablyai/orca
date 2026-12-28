@@ -271,6 +271,13 @@ export function acpStructuredLaunchPart(
         fullAccess,
         ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
         ...visualsPack.fields,
+        ...(mcp.release
+          ? {
+              release: async () => {
+                await Promise.allSettled([mcp.release?.(), instructions?.release?.()])
+              }
+            }
+          : {}),
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
         orcaMcpServerNames,
         ...(tools.botId || basis.readOnly ? { botScopedMcp: true as const } : {}),

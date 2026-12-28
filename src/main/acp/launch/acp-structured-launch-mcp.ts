@@ -12,6 +12,8 @@ import { childEnvironmentView } from './acp-structured-launch-skill-roots'
 export type AcpLaunchMcpInputs = {
   ownServers: McpServer[]
   args: string[]
+  /** Removes what `args` point at; run with the launch's own release. */
+  release?: () => Promise<void>
   ownRead: boolean
   tools: SessionMcpTools
   toolsOff: string | undefined
@@ -71,19 +73,20 @@ export async function loadAcpLaunchMcpInputs(
       nativeServers.push(server)
     }
   }
-  const args =
+  const native =
     nativeServers.length && spec.nativeMcpArgs
       ? await spec.nativeMcpArgs({
           names: nativeServers.map((server) => server.name),
           emptyFolder: () => makeAcpInstructionsFolder(input.dataDirectory, basis.record.sessionId)
         })
       : null
-  if (!args) {
+  if (!native) {
     ownServers.push(...nativeServers)
   }
   return {
     ownServers,
-    args: args ?? [],
+    args: native?.args ?? [],
+    release: native?.release,
     ownRead,
     tools,
     toolsOff: tools.servers.length > 0 ? spec.botToolsOff : undefined
