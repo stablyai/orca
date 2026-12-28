@@ -80,6 +80,16 @@ type RemoveOptions = Pick<TargetOptions, 'agents'> & {
 let managedWork = Promise.resolve()
 let claudeWork = Promise.resolve()
 
+// Startup and master settings touch both queues. Neither should hold the other open.
+function hookWorkGroups(
+  agents: readonly AgentHookWriteTarget[] = AGENT_HOOK_WRITE_TARGETS
+): AgentHookWriteTarget[][] {
+  return [
+    agents.filter((agent) => agent === 'claude'),
+    agents.filter((agent) => agent !== 'claude')
+  ].filter((group) => group.length > 0)
+}
+
 // Claude can wait on its account worker. Only work touching Claude must drain those writes.
 export function serializeManagedAgentHookWork<T>(
   run: () => Promise<T>,
@@ -111,11 +121,15 @@ export function serializeManagedAgentHookWork<T>(
 type RefreshOptions = TargetOptions & ManagedAgentHookScriptRefreshOptions
 
 // Refresh owned scripts before CLI presence gating; user-wide configs may still invoke them.
-export function refreshManagedAgentHookScripts(
+export async function refreshManagedAgentHookScripts(
   options: RefreshOptions = {},
   settings: ManagedHookSettings = null
 ): Promise<void> {
-  return serializeManagedAgentHookWork(() => refreshScripts(options, settings), options.agents)
+  await Promise.all(
+    hookWorkGroups(options.agents).map((agents) =>
+      serializeManagedAgentHookWork(() => refreshScripts({ ...options, agents }, settings), agents)
+    )
+  )
 }
 
 function eligibleForRefresh(
@@ -264,24 +278,30 @@ async function installHooks(
   return results
 }
 
-function enqueueRemoval(
-  agents: readonly AgentHookWriteTarget[] | undefined,
-  run: () => Promise<AgentHookInstallStatus[]>,
-  scope?: 'native' | 'all'
+async function enqueueRemoval(
+  { agents, keepSharedEntries }: Pick<ApplyOptions, 'agents' | 'keepSharedEntries'>,
+  run: (
+    group: readonly AgentHookWriteTarget[],
+    shared: boolean
+  ) => Promise<AgentHookInstallStatus[]>,
+  scope: 'native' | 'all' = agents ? 'native' : 'all'
 ): Promise<AgentHookInstallStatus[]> {
-  const result = serializeManagedAgentHookWork(run, agents)
-  if (agents?.length !== 0) {
-    const settled = agents?.every((agent) => agent === 'claude') ? claudeWork : managedWork
-    recordHookRemoval(agents, settled, scope)
-  }
-  return result
+  let shared: Promise<boolean> | undefined
+  const keep = () =>
+    typeof keepSharedEntries === 'function' ? (shared ??= keepSharedEntries()) : !!keepSharedEntries
+  const removals = hookWorkGroups(agents).map((group) => {
+    const result = serializeManagedAgentHookWork(async () => run(group, await keep()), group)
+    recordHookRemoval(group, group.includes('claude') ? claudeWork : managedWork, scope)
+    return result
+  })
+  return (await Promise.all(removals)).flat()
 }
 
 export function removeManagedAgentHooks(
   options: RemoveOptions & { keepSharedEntries?: () => Promise<boolean> } = {}
 ): Promise<AgentHookInstallStatus[]> {
-  return enqueueRemoval(options.agents, async () =>
-    options.keepSharedEntries && (await options.keepSharedEntries()) ? [] : removeHooks(options)
+  return enqueueRemoval(options, async (agents, shared) =>
+    shared ? [] : removeHooks({ ...options, agents })
   )
 }
 
@@ -346,14 +366,12 @@ export function applyAgentStatusHooksEnabled(
   const admission = settings?.agentHookAdmission
   const waiting = admission?.version === 3 && admission.phase === 'waiting'
   const automaticOff = admission?.version === 3 && admission.autoOff
-  const guard = options.keepSharedEntries
-  const keepSharedEntries = () => (typeof guard === 'function' ? guard() : guard)
   const launchSettings = settings ?? undefined
   if (!enabled && !waiting && !automaticOff) {
-    return enqueueRemoval(options.agents, async () =>
-      (await keepSharedEntries())
-        ? getManagedAgentHookStatuses(undefined, launchSettings)
-        : removeHooks({ agents: options.agents, launchSettings })
+    return enqueueRemoval(options, async (agents, shared) =>
+      shared
+        ? getManagedAgentHookStatuses(agents, launchSettings)
+        : removeHooks({ agents, launchSettings })
     )
   }
   const unavailable = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
@@ -362,10 +380,10 @@ export function applyAgentStatusHooksEnabled(
   )
   // Settings only grant permission for the next terminal. Removals take effect immediately.
   return enqueueRemoval(
-    disabled,
-    async () => {
-      const agents = disabled.filter((agent) => !options.shouldContinue?.(agent))
-      if (agents.length === 0 || (await keepSharedEntries())) {
+    { ...options, agents: disabled },
+    async (group, shared) => {
+      const agents = group.filter((agent) => !options.shouldContinue?.(agent))
+      if (agents.length === 0 || shared) {
         return []
       }
       return removeHooks({ agents, launchSettings })
