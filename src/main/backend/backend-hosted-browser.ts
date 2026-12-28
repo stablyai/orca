@@ -16,6 +16,11 @@ import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime/environment
 import { getRuntimeEnvironmentCapabilityIncarnation } from '../runtime/environments/connections/runtime-environment-capability-evidence'
 import { onRuntimeEnvironmentTransportGenerationRetired } from '../runtime/environments/connections/runtime-environment-transport-generation'
 
+import { getRuntimeEnvironmentStatusSnapshot } from '../runtime/environments/connections/runtime-environment-request-connections'
+import { getRuntimeEnvironmentStatus } from '../runtime/environments/status/runtime-environment-status-probe'
+import { answersTeammateViewHere } from '../runtime/environments/teammate-view/teammate-view-channel'
+import { linkTeammateView } from '../runtime/environments/teammate-view/teammate-view-browser-host'
+
 type Handle = {
   abort: AbortController
   stop: () => void
@@ -38,7 +43,9 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
   }
 
   async function resolve({ environmentId, pairingRevision }: HostedServer, signal: AbortSignal) {
-    const environment = await resolveEnvironment(root, environmentId)
+    const environment = answersTeammateViewHere(environmentId)
+      ? linkTeammateView(environmentId, 'Orca')
+      : await resolveEnvironment(root, environmentId)
     signal.throwIfAborted()
     if (
       environment.id !== environmentId ||
@@ -131,13 +138,42 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
         handle.route = route
         return await route.start()
       }
-      const connection = await resolve(call, abort.signal)
+      // Placement normally establishes the host's protocol and relay link. A fresh core has neither.
+      const started = performance.now()
+      let connection = await resolve(call, abort.signal)
+      if (
+        !answersTeammateViewHere(call.environmentId) &&
+        !getRuntimeEnvironmentStatusSnapshot(call.environmentId)?.status
+      ) {
+        const status = await getRuntimeEnvironmentStatus(
+          root,
+          call.environmentId,
+          call.timeoutMs,
+          {
+            observeOnly: true,
+            signal: abort.signal,
+            expectedEnvironmentPairingRevision: call.pairingRevision
+          },
+          false
+        )
+        if (!status.ok) {
+          throw new RemoteRuntimeClientError(status.error.code, status.error.message)
+        }
+        connection = await resolve(call, abort.signal)
+      }
+      const remaining = Math.ceil(call.timeoutMs - (performance.now() - started))
+      if (remaining <= 0) {
+        throw new RemoteRuntimeClientError(
+          'runtime_timeout',
+          'Browser host lease attach timed out.'
+        )
+      }
       const subscription = await subscribePreparedRemoteRuntimeTransport(
         call.environmentId,
         connection,
         'browser.clientHost.attach',
         call.params,
-        call.timeoutMs,
+        remaining,
         {
           onResponse: (response) => notify({ id, op: 'response', response }),
           onError: (error) => notify({ id, op: 'error', code: error.code, message: error.message }),
