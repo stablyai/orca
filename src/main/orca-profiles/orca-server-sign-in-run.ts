@@ -46,9 +46,14 @@ type SignInChannel = CallerOwnedSignInChannel<OrcaAccountSignInPrompt, SignInCod
 export type OrcaServerSignInDeps = {
   account: Pick<
     OrcaAccountService,
-    'getAuthStatus' | 'signInWithCode' | 'selectOrg' | 'signOut' | 'refreshAuth'
+    | 'getAuthStatus'
+    | 'signInWithCode'
+    | 'selectOrg'
+    | 'signOut'
+    | 'onSignOutStarted'
+    | 'refreshAuth'
   > &
-    Partial<Pick<OrcaAccountService, 'onSignOutStarted' | 'signInContext'>>
+    Partial<Pick<OrcaAccountService, 'signInContext'>>
   probe?: OrcaServerSignInProbe
   env?: NodeJS.ProcessEnv
   machineLabel?: () => string
