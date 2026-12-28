@@ -2,6 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IPty } from 'node-pty'
 import { createDaemonPtySubprocessHandle } from '../daemon/pty-subprocess/subprocess-handle'
 import * as foreground from '../providers/foreground/pty-confirmation'
+import {
+  clearPtyState,
+  ptyLastRecognizedForeground,
+  ptyPhysicalExits,
+  ptyProcesses
+} from '../providers/local-pty/local-pty-provider-state'
+import {
+  createPtyPhysicalExit,
+  shutdownLocalPty
+} from '../providers/local-pty/local-pty-termination'
 import { terminatePtyJob } from './windows-pty-job'
 import type { WindowsProcessIdentityRow } from './windows-process-table'
 
@@ -105,6 +115,37 @@ it.each([false, true])(
     }
     expect(await handle.terminateOwnedTree()).toBe('terminated')
     expect(table.terminateCalls).toEqual(typed ? [[12, 1_002]] : [])
+  }
+)
+
+it.each([true, false])(
+  'local typed agent cleanup respects immediate close (%s)',
+  async (immediate) => {
+    const id = 'local-shell'
+    const platform = process.platform
+    table.rows = [row(10, 1, 1_000), row(11, 10, 1_001), row(12, 11, 1_002)]
+    const proc = {
+      pid: ROOT.pid,
+      listOwnedProcessIds: () => [10, 11],
+      terminateOwnedTree: () => {
+        table.rows = [row(12, 11, 1_002)]
+        return 'terminated'
+      },
+      kill: () => ptyPhysicalExits.get(id)?.markExited()
+    }
+    try {
+      Object.defineProperty(process, 'platform', { value: 'win32' })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only job and close methods are used.
+      ptyProcesses.set(id, proc as unknown as IPty)
+      createPtyPhysicalExit(id)
+      ptyLastRecognizedForeground.set(id, { name: 'codex', pid: 11, at: 1_003 })
+      await shutdownLocalPty(id, { immediate })
+      expect(table.rows.some(({ pid }) => pid === 11)).toBe(!immediate)
+      expect(table.terminateCalls).toEqual(immediate ? [[12, 1_002]] : [])
+    } finally {
+      Object.defineProperty(process, 'platform', { value: platform })
+      clearPtyState(id)
+    }
   }
 )
 
