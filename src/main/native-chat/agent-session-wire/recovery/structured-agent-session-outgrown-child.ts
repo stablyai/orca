@@ -162,6 +162,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     /** Read records only for child endings the lead has not answered. */
     work: StructuredAgentSessionChildWorkReads & {
       childWork: () => readonly AgentChildWorkView[] | undefined
+      holdsAccountSwitch?: () => boolean
     }
     launchPermission?: () => Promise<AgentChatPermissionChoice | null>
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
@@ -223,6 +224,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     // Uncertain or owed (a lead's wake-up for a finished background task included): keep it.
     // Child work and held sends change without a journal row, so the stop asks again at the end.
     const owes = (answer: JournalWorkAnswer<'child-work'>) =>
+      deps.work.holdsAccountSwitch?.() ||
       structuredAgentSessionChildHasOpenWork(deps.work, answer) ||
       structuredAgentSessionChildOwesWakeUp(answer.newestTurnCompletedAt, deps.work.childWork())
     if (!work || owes(work)) {

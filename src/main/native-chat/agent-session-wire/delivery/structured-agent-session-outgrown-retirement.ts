@@ -43,12 +43,12 @@ export function retainedStructuredAgentSessionWork(
         kind: 'child-work'
       }),
     childWork: () => source.readChildWork(id),
-    childWorkOpen: () =>
-      source.childWorkOpen(id) ||
-      (deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true &&
-        deps.adapter.failedTurnWork?.(id) === 'workflow'),
+    childWorkOpen: () => source.childWorkOpen(id),
+    holdsAccountSwitch: () =>
+      deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true &&
+      deps.adapter.usageLimitWork?.(id) === 'schedule-or-workflow',
     nonAgentChildWorkOpen: (atLimit) => {
-      if (atLimit && deps.adapter.failedTurnWork?.(id) === 'workflow') {
+      if (atLimit && deps.adapter.usageLimitWork?.(id) === 'schedule-or-workflow') {
         return true
       }
       if (atLimit && deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.()) {

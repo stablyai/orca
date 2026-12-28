@@ -302,12 +302,16 @@ export class AcpTimelineTranslator {
 
   // Write failure reasons before ending the turn so their rows join it.
   private endTurn(turn: string, ending: AcpTurnEnding): ProviderTimelineEvent[] {
-    const events = this.prompts.endCompaction(turn, ending, this.failures) ?? [
-      ...this.failures.settlePending(turn, ending.stopReason, this.emitStandardUpdate),
-      ...this.agentTurns.background(turn, ending, this.options.sessionId),
-      ...this.failures.ended(turn, ending),
-      ...acpTurnEndEvents(this.options.sessionId, turn, this.failures.ending(turn, ending))
-    ]
+    let events = this.prompts.endCompaction(turn, ending, this.failures)
+    if (!events) {
+      events = this.failures.settlePending(turn, ending.stopReason, this.emitStandardUpdate)
+      const resolved = this.failures.ending(turn, ending)
+      events.push(
+        ...this.agentTurns.background(turn, resolved, this.options.sessionId),
+        ...this.failures.ended(turn, ending),
+        ...acpTurnEndEvents(this.options.sessionId, turn, resolved)
+      )
+    }
     this.end(turn)
     if (this.prompts.current?.turn === turn) {
       this.prompts.finish()

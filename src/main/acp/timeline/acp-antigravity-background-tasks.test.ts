@@ -342,40 +342,67 @@ describe('Antigravity in-turn background command handoff', () => {
   })
 })
 
-it('keeps a schedule distinct from a command through a limit until late completion or expiry', () => {
-  const h = createHarness()
-  h.translator.openPrompt('msg', 10)
-  h.update(
-    {
-      sessionUpdate: 'tool_call',
-      toolCallId: 'cmd',
-      kind: 'execute',
-      title: 'server',
-      status: 'in_progress',
-      rawInput: { CommandLine: 'server' }
-    },
-    100
-  )
-  h.update(
-    { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Running.' } },
-    200
-  )
-  h.update(
-    {
-      sessionUpdate: 'tool_call',
-      toolCallId: 'timer',
-      name: 'schedule',
-      title: 'schedule',
-      kind: 'other',
-      status: 'in_progress',
-      rawInput: { DurationSeconds: 600 }
-    },
-    300
-  )
-  h.apply(h.translator.promptResult('msg', { stopReason: 'rate_limit' }, 400), 400)
-  const calls = h.translator.ownership.tools.backgrounded
-  expect(calls.failedTurnWork(500)).toBe('workflow')
-  h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'timer', status: 'completed' }, 600)
-  expect(calls.failedTurnWork(700)).toBe('command')
-  expect(calls.failedTurnWork(4_000_000)).toBeUndefined()
-})
+it.each(['same', 'earlier'])(
+  'keeps the %s-turn daemon schedule and command through a quota notice',
+  (when) => {
+    const h = createHarness()
+    h.translator.openPrompt('msg', 10)
+    h.update(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'cmd',
+        name: 'run_command',
+        kind: 'execute',
+        title: 'server',
+        status: 'in_progress',
+        rawInput: { CommandLine: 'server', IsDaemon: true }
+      },
+      100
+    )
+    h.update(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'timer',
+        name: 'schedule',
+        title: 'schedule',
+        kind: 'other',
+        status: 'in_progress',
+        rawInput: { DurationSeconds: 600, IsDaemon: true }
+      },
+      200
+    )
+    if (when === 'earlier') {
+      h.update(
+        { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Running.' } },
+        220
+      )
+      h.apply(h.translator.promptResult('msg', { stopReason: 'end_turn' }, 250), 250)
+      h.translator.openPrompt('next', 280)
+    }
+    h.update(
+      {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: '\n⚠ You have exhausted your quota on this model.\n' }
+      },
+      300
+    )
+    const end = h.apply(
+      h.translator.promptResult(
+        when === 'earlier' ? 'next' : 'msg',
+        { stopReason: 'end_turn' },
+        400
+      ),
+      400
+    )
+    if (when === 'same') {
+      expect(h.blocks(end)).toContainEqual(
+        expect.objectContaining({ taskId: 'timer', state: 'unverifiable' })
+      )
+    }
+    const calls = h.translator.ownership.tools.backgrounded
+    expect(calls.usageLimitWork(500, ANTIGRAVITY_ACP_DIALECT)).toBe('schedule-or-workflow')
+    h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'timer', status: 'completed' }, 600)
+    expect(calls.usageLimitWork(700, ANTIGRAVITY_ACP_DIALECT)).toBe('command')
+    expect(calls.usageLimitWork(4_000_000, ANTIGRAVITY_ACP_DIALECT)).toBeUndefined()
+  }
+)

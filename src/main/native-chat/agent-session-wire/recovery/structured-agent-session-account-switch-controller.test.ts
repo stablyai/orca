@@ -66,7 +66,7 @@ it.each([
     serialize: (_id: string, run: () => Promise<unknown>) => run(),
     conversation: async () => ({ journal: { appendItem: async () => {} } }),
     deps: {
-      adapter: { failedTurnWork: () => (scheduled ? 'workflow' : 'command') },
+      adapter: { usageLimitWork: () => (scheduled ? 'schedule-or-workflow' : 'command') },
       store: {
         hostId: 'local',
         getConversation: () => ({ currentFence: 1 }),

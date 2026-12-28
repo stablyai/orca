@@ -13,7 +13,14 @@ const BACKGROUND_REPORT_MAX_CHARS = 500
 export const UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS = 60 * 60_000
 
 export type ActiveBackgroundedCall =
-  | { state: 'running'; turn?: string; liveInTurn: boolean; holdUntil?: number }
+  | {
+      state: 'running'
+      turn?: string
+      liveInTurn: boolean
+      holdUntil?: number
+      name?: string
+      command?: boolean
+    }
   | {
       state: 'unverifiable'
       update: AcpBackgroundTaskUpdate

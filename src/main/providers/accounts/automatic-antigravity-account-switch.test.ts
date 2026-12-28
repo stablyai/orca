@@ -226,6 +226,7 @@ async function runModelRefusalFallback(
     hostDeps: { agents, launchAccountHome: async () => home },
     wrapAdapter: (scripted) => ({
       ...scripted,
+      usageLimitWork: () => (selectedId() === 'b' ? 'command' : undefined),
       acquire: async (input) => {
         const res = await scripted.acquire(input)
         const cursor = JSON.stringify({ v: 1, auth: 'agy-login', model: MODEL })
@@ -353,7 +354,7 @@ async function runModelRefusalFallback(
         previous: 'moved'
       })
       expect(onwardContinued).toEqual({
-        commands_running: false,
+        commands_running: true,
         provider: 'antigravity',
         surface: 'chat',
         hop: 2,

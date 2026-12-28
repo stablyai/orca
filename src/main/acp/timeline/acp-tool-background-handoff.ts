@@ -24,7 +24,7 @@ export { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS }
 
 export type AcpToolBackgroundOptions = {
   executeOnly?: boolean
-  include?: (call: { name: string }) => boolean
+  include?: (call: { name: string; execute?: boolean }) => boolean
   liveInTurn?: boolean
   liveExecuteOnly?: boolean
   unverifiable?: boolean
@@ -96,6 +96,8 @@ export class AcpToolBackgroundHandoff {
         ? { state: 'running', turn: options.turn, liveInTurn: true }
         : {
             state: 'running',
+            name: body.name,
+            command: !!command,
             liveInTurn: false,
             holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
           }
@@ -105,7 +107,7 @@ export class AcpToolBackgroundHandoff {
 
   /** A task an earlier app made of a call, still running: the call's updates report it again. */
   restate(
-    task: { taskId: string; parentToolUseId?: string },
+    task: { taskId: string; parentToolUseId?: string; kind?: string; label?: string },
     liveInTurn = false,
     at = Date.now()
   ): void {
@@ -120,6 +122,8 @@ export class AcpToolBackgroundHandoff {
           ? { state: 'running', liveInTurn: true }
           : {
               state: 'running',
+              name: task.label,
+              command: task.kind === 'command',
               liveInTurn: false,
               holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
             }
@@ -141,17 +145,23 @@ export class AcpToolBackgroundHandoff {
     return this.pruneExpiredUnverified(now)
   }
 
-  /** agy backgrounds commands during the turn and hands off schedules and workflows at failure. */
-  failedTurnWork(now: number): 'command' | 'workflow' | undefined {
+  usageLimitWork(now: number, dialect: AcpDialect): 'command' | 'schedule-or-workflow' | undefined {
     let command = false
     for (const entry of this.active.values()) {
-      if (entry.state !== 'unverifiable' || now >= entry.holdUntil) {
+      if (entry.holdUntil !== undefined && now >= entry.holdUntil) {
         continue
       }
-      if (!entry.liveInTurn) {
-        return 'workflow'
+      if (
+        entry.liveInTurn ||
+        (entry.state === 'running' ? entry.command : entry.update.fallbackKind === 'command')
+      ) {
+        command = true
+        continue
       }
-      command = true
+      const name = entry.state === 'running' ? entry.name : entry.update.fallbackLabel
+      if (name && dialect.canOutliveFailedTurn?.({ name })) {
+        return 'schedule-or-workflow'
+      }
     }
     return command ? 'command' : undefined
   }
@@ -325,6 +335,7 @@ export class AcpToolBackgroundHandoff {
       }
       this.active.set(taskId, {
         state: 'running',
+        command: true,
         liveInTurn: false,
         holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       })
