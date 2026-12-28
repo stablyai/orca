@@ -32,6 +32,7 @@ export type CursorIdentity = {
   displayName: string | null
   membershipType: string | null
   subscriptionStatus: string | null
+  teamId: string | null
 }
 
 export type CursorAuthSession = CursorIdentity & {
@@ -48,16 +49,35 @@ const EMPTY_IDENTITY: CursorIdentity = {
   email: null,
   displayName: null,
   membershipType: null,
-  subscriptionStatus: null
+  subscriptionStatus: null,
+  teamId: null
 }
 
 function nonEmpty(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
 }
 
+function cursorTeamId(value: unknown): string | null {
+  const numeric =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim()
+        ? Number(value)
+        : Number.NaN
+  return Number.isSafeInteger(numeric) && numeric > 0 ? String(numeric) : null
+}
+
 const cliConfigSchema = lazyZodSchema(() =>
   z.object({
-    authInfo: z.object({ email: z.unknown(), displayName: z.unknown() }).partial().optional()
+    authInfo: z
+      .object({
+        email: z.unknown(),
+        displayName: z.unknown(),
+        teamId: z.unknown(),
+        activeTeamId: z.unknown()
+      })
+      .partial()
+      .optional()
   })
 )
 
@@ -80,7 +100,11 @@ export async function readCursorCliIdentity(
     return {
       ...EMPTY_IDENTITY,
       email: nonEmpty(parsed.data.authInfo?.email),
-      displayName: nonEmpty(parsed.data.authInfo?.displayName)
+      displayName: nonEmpty(parsed.data.authInfo?.displayName),
+      // activeTeamId is the team Cursor bills; teamId is only the default membership.
+      teamId:
+        cursorTeamId(parsed.data.authInfo?.activeTeamId) ??
+        cursorTeamId(parsed.data.authInfo?.teamId)
     }
   } catch {
     return { ...EMPTY_IDENTITY }
@@ -222,7 +246,8 @@ function desktopIdentity(profile: CursorDesktopProfile): CursorIdentity {
     email: profile.email,
     displayName: null,
     membershipType: profile.membershipType,
-    subscriptionStatus: profile.subscriptionStatus
+    subscriptionStatus: profile.subscriptionStatus,
+    teamId: profile.teamId ?? null
   }
 }
 

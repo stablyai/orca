@@ -97,12 +97,14 @@ export async function fetchCursorDashboard(
     signal?: AbortSignal
     timeoutMs?: number
     networkProxySettings?: NetworkProxySettings
+    headers?: Record<string, string>
   } = {}
 ): Promise<CursorDashboardResponse> {
   const method = options.method ?? 'GET'
   const timeoutMs = options.timeoutMs ?? API_TIMEOUT_MS
   const requestSignal = abortSignalWithTimeout(options.signal, timeoutMs)
-  const baseHeaders: Record<string, string> = {
+  const requestHeaders: Record<string, string> = {
+    ...options.headers,
     Accept: 'application/json',
     Origin: CURSOR_DASHBOARD_ORIGIN,
     Referer: `${CURSOR_DASHBOARD_ORIGIN}/dashboard`,
@@ -114,7 +116,7 @@ export async function fetchCursorDashboard(
       redirect: 'manual',
       credentials: 'omit',
       cache: 'no-store',
-      headers: { Cookie: cursorSessionCookie(token), ...baseHeaders },
+      headers: { ...requestHeaders, Cookie: cursorSessionCookie(token) },
       ...(method === 'POST' ? { method, body: '{}' } : {}),
       signal: requestSignal
     })
@@ -144,7 +146,7 @@ export async function fetchCursorDashboard(
         redirect: 'manual',
         credentials: 'include',
         cache: 'no-store',
-        headers: baseHeaders,
+        headers: requestHeaders,
         ...(method === 'POST' ? { method, body: '{}' } : {}),
         signal: requestSignal
       }
@@ -205,14 +207,16 @@ export async function fetchCursorDashboardJson(
   session: CursorAuthSession,
   signal: AbortSignal | undefined,
   networkProxySettings: NetworkProxySettings | undefined,
-  method: 'GET' | 'POST' = 'GET'
+  method: 'GET' | 'POST' = 'GET',
+  headers?: Record<string, string>
 ): Promise<CursorDashboardJsonOutcome> {
   const source = cursorUsageSource(session)
   const provenance = cursorAccountFingerprint(session)
   const res = await fetchCursorDashboard(url, session.token, {
     method,
     signal,
-    networkProxySettings
+    networkProxySettings,
+    headers
   })
   const baseMeta = { source, credentialSource: session.source, authProvenance: provenance }
   if (res.status === 401) {

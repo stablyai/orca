@@ -32,6 +32,7 @@ const cursorUsageSummarySchema = lazyZodSchema(() =>
       billingCycleStart: z.unknown(),
       billingCycleEnd: z.unknown(),
       membershipType: z.unknown(),
+      limitType: z.unknown(),
       isUnlimited: z.unknown(),
       // The dashboard sends null for absent pools; optional-only schemas would reject the entire valid response.
       individualUsage: z
@@ -205,6 +206,57 @@ export function mapCursorCurrentPeriodUsage(payload: unknown): CursorCurrentPeri
   return mapped.monthly || mapped.buckets.length > 0
     ? { ...mapped, periodMinutes: windowMinutesFor(startMs, endMs) }
     : null
+}
+
+const cursorTeamUsageStatusSchema = lazyZodSchema(() =>
+  z
+    .object({
+      availability: z.unknown(),
+      monthlyUsage: z
+        .object({
+          usedCents: z.unknown(),
+          limitCents: z.unknown(),
+          periodStart: z.unknown(),
+          resetsAt: z.unknown()
+        })
+        .partial()
+        .nullish()
+    })
+    .partial()
+)
+
+/** Team-limited and enterprise summaries lag; the dashboard reads v2 usage-status instead. */
+export function isCursorTeamLimitedSummary(summary: CursorUsageSummary): boolean {
+  const limitType = summary.limitType
+  const membership = summary.membershipType
+  return (
+    (typeof limitType === 'string' && limitType.trim() === 'team') ||
+    (typeof membership === 'string' && membership.trim() === 'enterprise')
+  )
+}
+
+/** Monthly included allowance from `GET /api/dashboard/v2/usage-status`. Null means keep the summary. */
+export function mapCursorTeamUsageStatus(payload: unknown): RateLimitWindow | null {
+  const parsed = cursorTeamUsageStatusSchema.safeParse(payload)
+  if (!parsed.success || parsed.data.availability !== 'available') {
+    return null
+  }
+  const monthly = parsed.data.monthlyUsage
+  const used = parseUsageNumber(monthly?.usedCents)
+  const limit = parseUsageNumber(monthly?.limitCents)
+  if (used === null || used < 0 || limit === null || limit <= 0) {
+    return null
+  }
+  const startMs = parseCursorTimestampMs(monthly?.periodStart)
+  const endMs = parseCursorTimestampMs(monthly?.resetsAt)
+  const resetsAt = endMs !== null && Number.isFinite(new Date(endMs).getTime()) ? endMs : null
+  const start = startMs !== null && Number.isFinite(new Date(startMs).getTime()) ? startMs : null
+  return {
+    usedPercent: clampPercent((used / limit) * 100),
+    windowMinutes: windowMinutesFor(start, resetsAt),
+    resetsAt,
+    resetDescription: resetDescription(resetsAt)
+  }
 }
 
 /** Clamp month-end in UTC so January 31 advances into February, not March. */

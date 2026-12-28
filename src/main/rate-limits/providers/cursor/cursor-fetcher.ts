@@ -1,4 +1,7 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitWindow
+} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import {
   readCursorAuthSession,
@@ -16,8 +19,10 @@ import {
   mapCursorCurrentPeriodUsage,
   type CursorCurrentPeriodUsage,
   mapCursorLegacyRequestQuota,
+  mapCursorTeamUsageStatus,
   mapCursorUsageSummary,
-  parseCursorUsageSummary
+  parseCursorUsageSummary,
+  isCursorTeamLimitedSummary
 } from './cursor-usage-mapping'
 import { CURSOR_ON_DEMAND_BUCKET_NAME } from '../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import {
@@ -32,6 +37,7 @@ import {
 } from './cursor-request-session'
 
 const USAGE_SUMMARY_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/usage-summary`
+const TEAM_USAGE_STATUS_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/dashboard/v2/usage-status?scope=user`
 const CURRENT_PERIOD_USAGE_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/dashboard/get-current-period-usage`
 const LEGACY_USAGE_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/usage`
 // Shorter than any monthly billing cycle (28-31 days), e.g. a weekly Premium seat.
@@ -52,6 +58,38 @@ function hasNonZeroUsage(usage: {
     (usage.monthly !== null && usage.monthly.usedPercent > 0) ||
     usage.buckets.some((bucket) => bucket.usedPercent > 0)
   )
+}
+
+/** Legacy usage-summary lags for team accounts; any v2 miss keeps that summary. */
+async function fetchTeamLimitedUsage(
+  session: CursorAuthSession,
+  signal: AbortSignal | undefined,
+  networkProxySettings: NetworkProxySettings | undefined
+): Promise<RateLimitWindow | null> {
+  const teamId = session.teamId
+  if (!teamId) {
+    return null
+  }
+  let outcome: CursorDashboardJsonOutcome
+  try {
+    outcome = await fetchCursorDashboardJson(
+      TEAM_USAGE_STATUS_URL,
+      session,
+      signal,
+      networkProxySettings,
+      'GET',
+      {
+        'x-cursor-dashboard-surface': 'v2',
+        'x-cursor-team-id': teamId
+      }
+    )
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error
+    }
+    return null
+  }
+  return outcome.kind === 'data' ? mapCursorTeamUsageStatus(outcome.data) : null
 }
 
 /** Unified plans always use current-period usage; other plans use it for sub-monthly cycles or when summary reports 0%. */
@@ -217,7 +255,24 @@ export async function fetchCursorRateLimits(
     if (outcome.kind === 'result') {
       return outcome.result
     }
-    const mapped = mapCursorUsageSummary(parseCursorUsageSummary(outcome.data))
+    const summary = parseCursorUsageSummary(outcome.data)
+    const mapped = mapCursorUsageSummary(summary)
+
+    if (!mapped.isUnlimited && isCursorTeamLimitedSummary(summary)) {
+      const teamWindow = await fetchTeamLimitedUsage(
+        activeSession,
+        options.signal,
+        options.networkProxySettings
+      )
+      if (teamWindow) {
+        return makeCursorRateLimitResult('ok', null, {
+          monthly: teamWindow,
+          ...(mapped.buckets.length > 0 ? { buckets: mapped.buckets } : {}),
+          planType: mapped.planType,
+          usageMetadata: metadata
+        })
+      }
+    }
 
     const unified = mapped.planType?.startsWith('unified_') === true
     const planPools = mapped.buckets.filter(

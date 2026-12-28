@@ -6,6 +6,7 @@ export type CursorDesktopProfile = {
   email: string | null
   membershipType: string | null
   subscriptionStatus: string | null
+  teamId: string | null
 }
 
 export type CursorDesktopProfileReadResult =
@@ -28,7 +29,9 @@ const resultSchema = lazyZodSchema(() =>
         accessToken: nullableString,
         email: nullableString,
         membershipType: nullableString,
-        subscriptionStatus: nullableString
+        subscriptionStatus: nullableString,
+        // Optional so a reader that has not restarted still yields a profile.
+        teamId: z.string().nullish()
       })
     })
   ])
@@ -39,5 +42,14 @@ export function parseCursorProfileReadResult(
   value: unknown
 ): CursorDesktopProfileReadResult | null {
   const parsed = resultSchema.safeParse(value)
-  return parsed.success ? parsed.data : null
+  if (!parsed.success) {
+    return null
+  }
+  if (parsed.data.status !== 'ok') {
+    return parsed.data
+  }
+  return {
+    status: 'ok',
+    profile: { ...parsed.data.profile, teamId: parsed.data.profile.teamId ?? null }
+  }
 }
