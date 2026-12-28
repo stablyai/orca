@@ -105,7 +105,7 @@ export class StarNagService {
     )
     ipc.handle('star-nag:showAgentValueMoment', (event) => {
       if (event.sender.id === this.windows.primaryId()) {
-        this.showPreparedAgentValueMoment()
+        return this.agentValueMoment.showPrepared()
       }
     })
   }
@@ -217,11 +217,6 @@ export class StarNagService {
       this.agentValueMoment.recordWithoutPrompt(count)
     }
     return { status: 'skipped' }
-  }
-
-  private showPreparedAgentValueMoment(): void {
-    // Renderer rechecks idle/not-typing after the slow gh probe before showing.
-    this.agentValueMoment.showPrepared()
   }
 
   private clearPrompt(): void {

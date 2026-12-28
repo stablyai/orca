@@ -66,5 +66,6 @@ export const starNagApi = {
   },
   agentValueMoment: (count: number): Promise<StarNagAgentValueMomentResult> =>
     ipcRenderer.invoke('star-nag:agentValueMoment', count),
-  showAgentValueMoment: (): Promise<void> => ipcRenderer.invoke('star-nag:showAgentValueMoment')
+  showAgentValueMoment: (): Promise<'prepare-again' | void> =>
+    ipcRenderer.invoke('star-nag:showAgentValueMoment')
 } satisfies PreloadApi['starNag']

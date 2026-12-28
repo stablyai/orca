@@ -96,12 +96,15 @@ export class StarNagAgentValueMoment {
     }
   }
 
-  showPrepared(): void {
+  showPrepared(): 'prepare-again' | void {
     const mode = this.pendingMode
-    if (!mode || this.wasConsumed()) {
+    const ui = this.deps.store.parts.preferences.getOnboardingProgress()
+    if (ui.starNagAgentValueMomentAppVersion) {
       return
     }
-    const ui = this.deps.store.parts.preferences.getOnboardingProgress()
+    if (!mode) {
+      return ui.starNagCompleted ? undefined : 'prepare-again'
+    }
     if (
       ui.starNagCompleted ||
       this.deps.isCooldownActive(ui.starNagDeferredUntil) ||
@@ -142,11 +145,5 @@ export class StarNagAgentValueMoment {
     this.deps.store.updateUI({
       starNagAgentValueMomentAppVersion: getAppEnvironment().getVersion()
     })
-  }
-
-  private wasConsumed(): boolean {
-    return Boolean(
-      this.deps.store.parts.preferences.getOnboardingProgress().starNagAgentValueMomentAppVersion
-    )
   }
 }

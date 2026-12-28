@@ -213,8 +213,8 @@ function createWindowDirectory(
           markCrashed(e)
         } else {
           closeEntry(e)
+          onWindowsChanged()
         }
-        onWindowsChanged()
       }
     },
     sendToWindow(target: PtyRendererDelivery, channel: string, payload?: unknown): boolean {
