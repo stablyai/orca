@@ -307,5 +307,7 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
     'agent_readiness',
     `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.${folderTrustHint(screen, worker.worktree_id)}`
   )
-  reportNeverReadyWorkerStart(db, failed, screen, (h, t) => runtime.notifyMessageArrived(h, t))
+  reportNeverReadyWorkerStart(db, failed, screen, (handle, type) =>
+    runtime.parts.mail.notifyMessageArrived(handle, type)
+  )
 }

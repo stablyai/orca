@@ -40,7 +40,7 @@ export async function importRemoteRunItem(
   const server = await runtime.resolveOrchestrationWorkerServer(environmentId)
   const imported = importRemoteOwnedItem(db, remoteServerPin(server), item, {
     name: server.name,
-    notify: (handle, type) => runtime.notifyMessageArrived(handle, type),
+    notify: (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type),
     deletedChat: deletedCoordinatorChat
   })
   afterRemoteItemImported(runtime, db, item, Boolean(imported))

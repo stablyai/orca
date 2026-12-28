@@ -49,18 +49,22 @@ function setup() {
     getExistingOrchestrationDb: () => db,
     getOrchestrationDb: () => db,
     listAutomations: () => [],
-    get structuredSessionMail() {
-      return structuredSessionMail
-    },
-    notifyMessageArrived: (to: string, type: string) => {
-      woken.push([to, type])
-      onNotify?.(to, type)
+    parts: {
+      mail: {
+        get structuredSessionMail() {
+          return structuredSessionMail
+        },
+        notifyMessageArrived: (to: string, type: string) => {
+          woken.push([to, type])
+          onNotify?.(to, type)
+        },
+        hasMessageWaiterFor: () => false,
+        readTerminalMailHold: () => null,
+        waitForMailHoldVerdict: async () => null
+      }
     },
     notifyMessageWaiters: () => {},
-    hasMessageWaiterFor: () => false,
     ensureOrchestrationFederationRelay: () => {},
-    readTerminalMailHold: () => null,
-    waitForMailHoldVerdict: async () => null,
     getTerminalOrchestrationCliTarget: () => null
   } as unknown as OrcaRuntimeService
   const holds = new QuestionTakerHolds()

@@ -75,7 +75,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         return showContextOnlyWorker(runtime, db, dispatch)
       }
       if (worker.state === 'starting') {
-        worker = settleRestartCutStart(db, params.dispatch, runtime) ?? worker
+        worker = settleRestartCutStart(db, params.dispatch, runtime, runtime.parts.mail) ?? worker
       } else if (
         worker.state === 'stopping' &&
         worker.runtime_epoch &&
@@ -191,10 +191,10 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       )
       cancelWorkerStartWait(params.dispatch)
       // Mail still queued as cards for the abandoned Dispatch must not run.
-      runtime.withdrawStaleChatMail([`dispatch:${params.dispatch}`])
+      runtime.parts.mail.withdrawStaleChatMail([`dispatch:${params.dispatch}`])
       if (abandoned.disposition === 'context_only') {
         if (!abandoned.alreadySettled) {
-          runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
+          runtime.parts.mail.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
         }
         return {
           dispatchId: params.dispatch,
@@ -213,9 +213,9 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           sessionIdFromStructuredWorkerIncarnation(
             db.dispatches.getDispatchContextById(params.dispatch)?.process_incarnation
           ),
-          runtime
+          runtime.parts.mail
         )
-        runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
+        runtime.parts.mail.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
       }
       // A later worker may have taken over this terminal: never name it for closing then.
       const agentMayRun =

@@ -112,7 +112,7 @@ export async function handleLegacyLifecycleSend(args: {
           : { kind: 'message_only' }
   })
   if (!committed.duplicate) {
-    runtime.notifyMessageArrived(committed.message.to_handle, committed.message.type)
+    runtime.parts.mail.notifyMessageArrived(committed.message.to_handle, committed.message.type)
   }
   return {
     message: committed.message,

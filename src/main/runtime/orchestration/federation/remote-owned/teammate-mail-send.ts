@@ -208,7 +208,7 @@ export async function deliverTeammateMailHere(
     threadId: mail.threadId,
     runId: deliverable.runId ?? runId
   })
-  runtime.notifyMessageArrived(row.to_handle, row.type)
+  runtime.parts.mail.notifyMessageArrived(row.to_handle, row.type)
   if (plan?.kind === 'start') {
     continueUnreadWorkerMail(runtime, db, addressed)
   }

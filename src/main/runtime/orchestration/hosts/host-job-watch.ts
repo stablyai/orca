@@ -64,7 +64,7 @@ function mailJobEnd(runtime: OrcaRuntimeService, jobId: string): void {
     subject: `job ${job.jobId} ${how} on ${job.hostName}`,
     body: `${job.command}\nRead it with: orca orchestration job-show --job ${job.jobId} --lines 200`
   })
-  runtime.notifyMessageArrived(job.notifyTo, 'status')
+  runtime.parts.mail.notifyMessageArrived(job.notifyTo, 'status')
 }
 
 /** Settles a job and, when this call was the one that ended it, mails its starter. */

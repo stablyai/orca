@@ -160,7 +160,7 @@ function dropCarrier(runtime: OrcaRuntimeService, db: OrchestrationDb, id: strin
     body: `Orca could not deliver this mail: its sender's host no longer runs this Run (a reset or a re-pair), so its sender was not told either.`,
     runId: message.run_id
   })
-  runtime.notifyMessageArrived(`run:${message.run_id}`, 'escalation')
+  runtime.parts.mail.notifyMessageArrived(`run:${message.run_id}`, 'escalation')
 }
 
 async function relayCarrier(
@@ -198,7 +198,7 @@ async function relayCarrier(
         body: `Orca could not deliver ${sender}'s mail "${mail.subject}" to ${mail.to}: ${why}${told ? '' : ' Its sender was not told either.'}`,
         runId: link.run_id
       })
-      runtime.notifyMessageArrived(`run:${link.run_id}`, 'escalation')
+      runtime.parts.mail.notifyMessageArrived(`run:${link.run_id}`, 'escalation')
     }
   }
   db.inbox.markAsRead([carrier.id], { kind: 'orca' })

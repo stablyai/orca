@@ -124,7 +124,7 @@ export function serverHost(
     throw new OrchestrationError('task_not_found', `Task ${taskId} was not found.`)
   }
   const link = openRemoteRunLink(db, runId, server, (handle, type) =>
-    runtime.notifyMessageArrived(handle, type)
+    runtime.parts.mail.notifyMessageArrived(handle, type)
   )
   return { kind: 'server', link }
 }

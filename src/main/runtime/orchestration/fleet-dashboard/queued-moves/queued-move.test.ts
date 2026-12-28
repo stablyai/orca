@@ -26,7 +26,7 @@ function setup() {
   })
   const runtime = {
     getOrchestrationDb: () => db,
-    notifyMessageArrived: () => {},
+    parts: { mail: { notifyMessageArrived: () => {} }, orchestration: {} },
     listOrchestrationWorkerServers: async () => [],
     callOrchestrationWorkerServer: async () => ({}),
     showRepo: async () => {

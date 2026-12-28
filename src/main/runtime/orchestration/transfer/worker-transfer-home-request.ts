@@ -165,7 +165,7 @@ export function runTransferHomeRequest(
       body: `Orca could not run the ${request.kind} ${request.dispatch} asked for: ${why}`,
       runId
     })
-    runtime.notifyMessageArrived(`run:${runId}`, 'escalation')
+    runtime.parts.mail.notifyMessageArrived(`run:${runId}`, 'escalation')
   })
 }
 

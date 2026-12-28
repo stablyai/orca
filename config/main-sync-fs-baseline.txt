@@ -41,7 +41,6 @@
 4 src/main/browser/cookies/chromium/chromium-cookie-snapshot.ts
 1 src/main/browser/cookies/chromium/import-cookies.ts
 1 src/main/browser/cookies/sources/browser-cookie-safari-import.ts
-1 src/main/browser/cookies/sources/browser-cookie-source-profiles.ts
 1 src/main/browser/downloads/browser-download-destination.ts
 2 src/main/browser/electron-fixtures/popup-identity-electron-probe.ts
 1 src/main/browser/extensions/api-runtime/browser-extension-worker-shim-source.ts
@@ -337,8 +336,7 @@
 2 src/main/plugins/development/plugin-dev-watcher.ts
 1 src/main/plugins/installation/plugin-install.ts
 1 src/main/plugins/panels/plugin-source-transpile-client.ts
-3 src/main/plugins/storage/plugin-secrets-store.ts
-3 src/main/plugins/storage/plugin-storage-store.ts
+2 src/main/plugins/storage/plugin-storage-store.ts
 1 src/main/plugins/testing/plugin-editor-static-check.ts
 1 src/main/plugins/workers/parent-process/plugin-host-process.ts
 1 src/main/ports/port-scan-command-client.ts

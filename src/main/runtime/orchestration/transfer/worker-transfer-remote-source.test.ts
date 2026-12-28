@@ -144,7 +144,7 @@ describe('a transfer whose source worker runs on a paired server', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run reads only these members around the mocked share.
     const homeRuntime = {
       getOrchestrationDb: () => home,
-      notifyMessageArrived: vi.fn()
+      parts: { mail: { notifyMessageArrived: vi.fn() } }
     } as unknown as OrcaRuntimeService
     const items = queuedHome(server, link.conversation_id)
     const runs: Promise<void>[] = []

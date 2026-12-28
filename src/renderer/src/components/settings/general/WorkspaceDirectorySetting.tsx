@@ -151,6 +151,10 @@ function LocalWorkspaceDirectorySetting({
               return
             }
             if (e.key === 'Escape') {
+              if (draftValue !== value) {
+                // Settings closes on an Escape nothing has handled.
+                e.preventDefault()
+              }
               skipNextBlurCommitRef.current = true
               resetDraftValue()
               e.currentTarget.blur()

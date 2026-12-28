@@ -260,9 +260,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     lookAtRevision,
     lookAtEpoch,
     runsOn,
+    codeWork,
+    questions,
     ...rest
   } = updates
-  const next: Bot = { ...bot, ...rest }
+  const next: Bot = {
+    ...bot,
+    ...rest,
+    ...(codeWork !== undefined ? { codeWork: codeWork ?? undefined } : {}),
+    ...(questions !== undefined ? { questions: questions ?? undefined } : {})
+  }
   if (runsOn === null) {
     delete next.runsOn
   } else if (runsOn !== undefined) {

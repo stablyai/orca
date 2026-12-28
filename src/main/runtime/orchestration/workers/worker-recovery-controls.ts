@@ -237,6 +237,7 @@ function createStopReports(
     getRestartResume: () => restartResume,
     getTurnStops: () => workers.terminalWorkerTurnStops,
     reportUnconfirmedStart: (dispatchId) => workers.reportUnconfirmedWorkerStart(dispatchId),
+    observeAgentExit: (paneKey) => workers.observeWorkerAgentExit(paneKey),
     notifyOffersChanged: () => window.notifier?.restartOffersChanged?.()
   })
 }

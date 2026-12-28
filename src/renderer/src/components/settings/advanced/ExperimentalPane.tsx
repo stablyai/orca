@@ -17,6 +17,7 @@ import { FleetExperimentalSetting } from './FleetExperimentalSetting'
 import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSetting'
 import { AgentHibernationExperimentalSetting } from './AgentHibernationExperimentalSetting'
 import { PetExperimentalSetting } from './PetExperimentalSetting'
+import { UnifiedSidebarExperimentalSetting } from './UnifiedSidebarExperimentalSetting'
 import { SharedCodexServersExperimentalSetting } from './SharedCodexServersExperimentalSetting'
 import { HostExperimentalSetting } from './HostExperimentalSetting'
 import { MacTerminalHostIdentitySetting } from './MacTerminalHostIdentitySetting'
@@ -47,6 +48,9 @@ export function ExperimentalPane({
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const showPet = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().pet])
+  const showUnifiedSidebar = matchesSettingsSearch(searchQuery, [
+    getExperimentalSearchEntry().unifiedSidebar
+  ])
   const showAgentDashboard =
     optInOnlyExperimentRows.agentDashboard &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().agentDashboard])
@@ -68,6 +72,10 @@ export function ExperimentalPane({
       <SettingsGroup>
         {showAgentDashboard ? (
           <AgentDashboardExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {showUnifiedSidebar ? (
+          <UnifiedSidebarExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
         {showPet ? (

@@ -27,8 +27,8 @@ it('starts no second copy of a worker whose paired host stays suspect, and tells
   const candidates = vi.fn(async () => ['vm'])
   const host = {
     getOrchestrationDb: () => d,
-    notifyMessageArrived: () => {},
     parts: {
+      mail: { notifyMessageArrived: () => {} },
       orchestration: {
         getFederationLeases: () => ({
           getDispatchLease: () => undefined,

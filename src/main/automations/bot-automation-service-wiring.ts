@@ -56,7 +56,8 @@ export function botAutomationServiceOptions(
               },
               release: (conversation) =>
                 runtime.getExternalConversationSeam()?.goneChats.release(conversation)
-            }
+            },
+            (bot) => runtime.bots.workChoices(bot)
           )
           return loadedDispatcher
         })

@@ -81,11 +81,9 @@ export async function preflightWorkerLaunchMode(
 
 /** A paired server's not-installed refusal, naming the server as this Orca calls it. */
 export function nameRefusingComputer(error: unknown, computer: string): unknown {
+  // Matched by data alone: the server's answer carries this code as `runtime_error`.
   const data =
-    error instanceof OrchestrationError &&
-    error.code === WORKER_AGENT_UNAVAILABLE &&
-    typeof error.data === 'object' &&
-    error.data !== null
+    error instanceof OrchestrationError && typeof error.data === 'object' && error.data !== null
       ? error.data
       : null
   const agent = data && 'agent' in data ? data.agent : undefined

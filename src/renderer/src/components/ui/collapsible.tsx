@@ -56,7 +56,7 @@ const collapsibleContentVariants = cva('', {
       height: 'collapsible-height-content'
     }
   },
-  defaultVariants: { animation: 'none' }
+  defaultVariants: { animation: 'height' }
 })
 
 function CollapsibleContent({

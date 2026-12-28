@@ -1,5 +1,6 @@
 import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import { OrchestrationError } from '../../orchestration-error'
 import {
   clearQueuedMove,
@@ -39,10 +40,9 @@ export type QueuedMoveDeps = {
 }
 
 /** What one look at a queued move reads and tells. */
-export type QueuedMoveRuntime = Pick<
-  OrcaRuntimeService,
-  'getOrchestrationDb' | 'notifyMessageArrived'
->
+export type QueuedMoveRuntime = Pick<OrcaRuntimeService, 'getOrchestrationDb'> & {
+  parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
+}
 
 /** Per ask: a newer ask for the same worker starts its own count. */
 const transientTries = new Map<string, number>()

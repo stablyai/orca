@@ -265,9 +265,9 @@ export class PeerMailRelay {
             })
         // Wake before the ack: a replay after a failed ack finds the row stored and stays quiet.
         if (stored?.type === 'escalation') {
-          this.runtime.notifyCommittedEscalation(stored.to, item.messageId)
+          this.runtime.parts.mail.notifyCommittedEscalation(stored.to, item.messageId)
         } else if (stored) {
-          this.runtime.notifyMessageArrived(stored.to, stored.type)
+          this.runtime.parts.mail.notifyMessageArrived(stored.to, stored.type)
         }
       } catch (error) {
         stuck.set(item.conversationId, error)

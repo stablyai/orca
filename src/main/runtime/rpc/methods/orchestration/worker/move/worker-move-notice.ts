@@ -1,10 +1,13 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { AgentMailPart } from '../../../../../orchestration/mailbox/agent-mail-part'
 import { noteWorkerMoved } from './worker-superseded-hooks'
 import type { RelayedTurn } from './session-archive-relay'
 
 /** News for the Task's Run: its worker now runs elsewhere. Status mail, never an escalation. */
 export function noticeWorkerMoved(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'notifyMessageArrived'>,
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'> & {
+    parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
+  },
   move: {
     taskId: string
     from: string
@@ -49,7 +52,7 @@ export function noticeWorkerMoved(
       payload: JSON.stringify({ ...mail, kind: 'worker_moved', how: move.kind }),
       runId: task.run_id
     })
-    runtime.notifyMessageArrived(message.to_handle, message.type)
+    runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
     // Once per move generation, like the mail.
     noteWorkerMoved(db, {
       taskId: move.taskId,
@@ -69,7 +72,9 @@ export function noticeWorkerMoved(
 
 /** The Run is told once auto-resume stopped trying: the worker stays lost until someone acts. */
 export function noticeResumeGaveUp(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'notifyMessageArrived'>,
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'> & {
+    parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
+  },
   lost: { taskId: string; dispatchId: string; environmentId: string },
   reason: string | undefined
 ): void {
@@ -91,7 +96,7 @@ export function noticeResumeGaveUp(
       payload: JSON.stringify({ kind: 'worker_resume_gave_up', ...lost, reason: reason ?? null }),
       runId: task.run_id
     })
-    runtime.notifyMessageArrived(message.to_handle, message.type)
+    runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
   } catch (error) {
     console.warn('[orchestration] could not tell the Run a lost worker stays lost', lost, error)
   }
@@ -99,7 +104,9 @@ export function noticeResumeGaveUp(
 
 /** A host fell silent with this worker: it may still run there, so only the owner can call it gone. */
 export function noticeAwayNotReplaced(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'notifyMessageArrived'>,
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'> & {
+    parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
+  },
   away: { taskId: string; dispatchId: string; environmentId: string; episode: string }
 ): void {
   try {
@@ -121,7 +128,7 @@ export function noticeAwayNotReplaced(
       payload: JSON.stringify({ kind: 'worker_away_not_replaced', ...away }),
       runId: task.run_id
     })
-    runtime.notifyMessageArrived(message.to_handle, message.type)
+    runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
   } catch (error) {
     console.warn('[orchestration] could not tell the Run its worker host went away', away, error)
   }

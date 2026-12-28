@@ -312,5 +312,5 @@ function mailWorker(
     body: mail.body,
     ...(runId ? { runId } : {})
   })
-  runtime.notifyMessageArrived(to, 'handoff')
+  runtime.parts.mail.notifyMessageArrived(to, 'handoff')
 }

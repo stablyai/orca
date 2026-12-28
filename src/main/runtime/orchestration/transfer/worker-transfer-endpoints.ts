@@ -75,7 +75,7 @@ export async function hostEndpoint(
   }
   const server = await checkStartTarget(runtime, host, { refuseUntrusted: true })
   const link = openRemoteRunLink(runtime.getOrchestrationDb(), runId, server, (handle, type) =>
-    runtime.notifyMessageArrived(handle, type)
+    runtime.parts.mail.notifyMessageArrived(handle, type)
   )
   return { kind: 'server', link, environmentId: server.environmentId, name: server.name }
 }

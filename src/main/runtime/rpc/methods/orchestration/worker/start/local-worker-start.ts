@@ -116,7 +116,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   const launch = terminal
     ? {
         ...preflight.launch,
-        receipt: reusedWorkerLaunchReceipt(runtime, preflight.launch.receipt, terminal)
+        receipt: reusedWorkerLaunchReceipt(runtime.parts.mail, preflight.launch.receipt, terminal)
       }
     : preflight.launch
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {

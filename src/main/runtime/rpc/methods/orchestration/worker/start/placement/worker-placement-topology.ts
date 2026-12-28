@@ -263,7 +263,7 @@ export function monitorWorkerSetup(args: {
           terminalHandle: setupTerminal.id
         })
       })
-      args.runtime.notifyMessageArrived(message.to_handle, message.type)
+      args.runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
     })
     .catch(() => undefined)
 }

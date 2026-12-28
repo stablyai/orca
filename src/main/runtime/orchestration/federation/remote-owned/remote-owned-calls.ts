@@ -1,6 +1,7 @@
 import type { LeaseSourceRuntime } from '../../hosts/host-lease-states'
 import { createHash } from 'node:crypto'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import { OrchestrationError } from '../../orchestration-error'
 import { isOrchestrationMutation } from '#shared/orchestration/orchestration-rpc-contract'
 import { environmentStoreWriteCount } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
@@ -22,10 +23,11 @@ export type RemoteOwnedRuntime = Pick<
   | 'callOrchestrationWorkerServer'
   | 'readMachineName'
   | 'getRuntimeId'
-  | 'notifyMessageArrived'
 > &
   LeaseSourceRuntime &
-  Partial<Pick<OrcaRuntimeService, 'coordinatorApprovalsEnabled'>>
+  Partial<Pick<OrcaRuntimeService, 'coordinatorApprovalsEnabled'>> & {
+    parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
+  }
 
 /**
  * Every call this Orca makes about a Run it coordinates on a paired server: as that Run's
@@ -72,7 +74,7 @@ export async function callRemoteOwnedServer(
         db,
         current.conversation_id,
         `The pairing with ${now.name} was re-made.`,
-        (handle, type) => runtime.notifyMessageArrived(handle, type)
+        (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type)
       )
       throw pairingChanged(now)
     }

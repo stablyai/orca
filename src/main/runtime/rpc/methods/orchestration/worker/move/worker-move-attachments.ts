@@ -141,5 +141,5 @@ function tellRun(ctx: AttachedWorkerCaller, moved: MovedWorker, lines: string[])
     payload: JSON.stringify({ kind: 'worker_attachments_moved', ...moved }),
     runId: task.run_id
   })
-  ctx.runtime.notifyMessageArrived(message.to_handle, message.type)
+  ctx.runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
 }

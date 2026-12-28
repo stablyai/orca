@@ -114,7 +114,7 @@ function followWorkerFleetSwitch(runtime: OrcaRuntimeService): void {
       return
     }
     if (isWorkerFleetOn(runtime)) {
-      runtime.ensureOrchestrationPeerMailRelay()
+      runtime.parts.mail.ensureOrchestrationPeerMailRelay()
       startOnDemandPools(runtime)
       const host = workerJoinHost()
       if (host) {
