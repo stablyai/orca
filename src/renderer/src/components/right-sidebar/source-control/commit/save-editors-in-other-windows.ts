@@ -1,7 +1,10 @@
-// A window sees only its own editors, so Stage asks the windows that show other files to save theirs.
+// A window sees only its own editors, so Stage asks the other windows that show its files to save them.
 
+import { EDITOR_NOT_SAVED_MESSAGE } from '@/components/editor/save/queue/editor-save-disk-precondition'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { joinGitFilePath, joinPath } from '@/lib/path'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { getLocalWindowsWslPathIdentity } from '#shared/file-access/wsl-path-aliases'
 import { errorMessage } from '#shared/errors/error-message'
 import type { GitPathMutationEditorScope } from './git-path-mutation-editor-hold'
 
@@ -18,14 +21,36 @@ const CHANNEL_NAME = 'orca:save-editors-before-stage'
 /** Long enough for a write over SSH; only a window that hangs or closes never answers. */
 const ANSWER_TIMEOUT_MS = 30_000
 
-/** Resolves once every other window with open files has saved; rejects if one could not. */
+/** Open windows with a tab at one of these paths; each compares the file's host itself. */
+async function otherWindowsShowing(
+  { worktreePath }: GitPathMutationEditorScope,
+  paths: readonly string[]
+): Promise<Set<string>> {
+  // Not only tabs main calls dirty: it hears of the last keystrokes late.
+  const tabs = ((await window.api.ownership?.listOtherWindowTabs?.()) ?? []).flatMap(
+    ({ isWindowOpen, windowKey, filePath }) =>
+      isWindowOpen && filePath ? [{ windowKey, pathKey: pathKeyOf(filePath) }] : []
+  )
+  if (tabs.length === 0) {
+    return new Set()
+  }
+  const stagedKeys = new Set(
+    paths.flatMap((path) => [
+      pathKeyOf(joinGitFilePath(worktreePath, path)),
+      pathKeyOf(joinPath(worktreePath, path))
+    ])
+  )
+  return new Set(tabs.filter((tab) => stagedKeys.has(tab.pathKey)).map((tab) => tab.windowKey))
+}
+
+const pathKeyOf = (path: string): string => getLocalWindowsWslPathIdentity(path).aliasComparisonPath
+
+/** Resolves once every other window that shows these files has saved; rejects if one could not. */
 export async function saveEditorsInOtherWindows(
   scope: GitPathMutationEditorScope,
   paths: readonly string[]
 ): Promise<void> {
-  // Not only windows main calls dirty: it hears of the last keystrokes late.
-  const tabs = (await window.api.ownership?.listOtherWindowTabs?.()) ?? []
-  const waitingFor = new Set(tabs.filter((tab) => tab.filePath).map((tab) => tab.windowKey))
+  const waitingFor = await otherWindowsShowing(scope, paths)
   if (waitingFor.size === 0) {
     return
   }
@@ -34,10 +59,7 @@ export async function saveEditorsInOtherWindows(
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await new Promise<void>((resolve, reject) => {
-      timer = setTimeout(
-        () => reject(new Error("A file in another window wasn't saved. Try again.")),
-        ANSWER_TIMEOUT_MS
-      )
+      timer = setTimeout(() => reject(new Error(EDITOR_NOT_SAVED_MESSAGE)), ANSWER_TIMEOUT_MS)
       channel.onmessage = ({ data }: MessageEvent<SaveRequest | SaveAnswer>) => {
         if (data.kind !== 'answer' || data.id !== id) {
           return

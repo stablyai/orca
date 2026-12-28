@@ -77,6 +77,8 @@ function resolveTabTitle(
   }
   const file = editorTabFile(workspace, tab.entityId)
   const relativePath = file?.relativePath || file?.filePath
+  // A diff tab has no file record, only a view.
+  const filePath = file?.filePath ?? workspace.editorViews?.[tab.id]?.file.filePath
   const title =
     custom ||
     factLabel ||
@@ -84,7 +86,7 @@ function resolveTabTitle(
   return {
     title,
     ...(file?.relativePath ? { secondaryText: file.relativePath } : {}),
-    ...(file?.filePath ? { filePath: file.filePath } : {})
+    ...(filePath ? { filePath } : {})
   }
 }
 

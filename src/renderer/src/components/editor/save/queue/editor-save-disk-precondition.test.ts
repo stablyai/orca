@@ -173,7 +173,13 @@ describe('editor saves guarded by the disk precondition', () => {
   it('does not let Stage go on when another window could not save its text of the file', async () => {
     stubGuardedDisk({ [PATH]: 'original' })
     Object.assign(window.api, {
-      ownership: { listOtherWindowTabs: async () => [{ windowKey: 'tab-1', filePath: PATH }] }
+      ownership: {
+        listOtherWindowTabs: async () => [
+          { windowKey: 'main', isWindowOpen: false, filePath: PATH },
+          { windowKey: 'tab-2', isWindowOpen: true, filePath: '/repo/unrelated.ts' },
+          { windowKey: 'tab-1', isWindowOpen: true, filePath: PATH }
+        ]
+      }
     })
     const store = createEditorStore()
     storeRef.current = store
@@ -190,7 +196,7 @@ describe('editor saves guarded by the disk precondition', () => {
       })
     try {
       await expect(saveEditorsBeforeStage(STAGE_SCOPE, 'all')).rejects.toThrow(
-        'tab-1 cannot save file.ts'
+        /^tab-1 cannot save file.ts$/
       )
     } finally {
       otherWindow.close()
