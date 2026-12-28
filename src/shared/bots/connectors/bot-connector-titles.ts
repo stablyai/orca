@@ -31,7 +31,8 @@ export function botConnectorTitles(
 ): Map<string, BotConnectorTitle> {
   const byService = new Map<string, BotConnectorTitleParts[]>()
   for (const row of rows) {
-    const service = row.service.toLocaleLowerCase()
+    // Locale-independent folding so ASCII `I` matches `i` on Turkish/Azeri hosts.
+    const service = row.service.toLowerCase()
     byService.set(service, [...(byService.get(service) ?? []), row])
   }
   const titles = new Map<string, BotConnectorTitle>()
@@ -61,9 +62,7 @@ function groupTitles(
   const levels = Math.max(1, ...group.map((row) => row.hints?.length ?? 0))
   for (let level = 0; level < levels; level++) {
     const titles = at(level)
-    const texts = titles.map(([, title]) =>
-      botConnectorTitleLine(title, separator).toLocaleLowerCase()
-    )
+    const texts = titles.map(([, title]) => botConnectorTitleLine(title, separator).toLowerCase())
     if (new Set(texts).size === texts.length) {
       return titles
     }
