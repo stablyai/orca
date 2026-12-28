@@ -107,8 +107,6 @@ export function useBrowserChromeToolFold(
     pending: null
   })
 
-  // Bound synchronous retries even when fractional measurements disagree across commits.
-  const steps = useRef(0)
   const check = useEffectEvent(() => {
     if (memoryRef.current.stagesKey !== stagesKey) {
       memoryRef.current = { stagesKey, unfoldSlack: [], pending: null }
@@ -124,15 +122,6 @@ export function useBrowserChromeToolFold(
       memory: memoryRef.current
     })
     if (nextLevel !== level) {
-      if (steps.current >= stages.length * 2) {
-        return
-      }
-      if (steps.current === 0) {
-        queueMicrotask(() => {
-          steps.current = 0
-        })
-      }
-      steps.current++
       setFoldedCount(nextLevel)
     }
   })

@@ -207,9 +207,6 @@ export class ChunkedSnapshotTable<T extends object> {
       extraKeys: nextExtra,
       keyOrder: nextKeyOrder
     })
-    if (!changedKeys.length && sameKeyOrder(keys, current.keyOrder ?? this.slotToKey)) {
-      return { snapshot: currentProxy, changedKeys }
-    }
     return {
       snapshot: this.wrapSnapshot(nextChunks, nextExtra, nextKeyOrder),
       changedKeys

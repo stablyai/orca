@@ -131,11 +131,7 @@ function createChunkedStoreImpl<T extends object>(
         return
       }
       const transition = table.replaceWithMaterialized(state, materialized)
-      if (transition.snapshot !== state) {
-        commitTransition(transition.snapshot, transition.changedKeys)
-      } else if (forcedExtraKeys !== null) {
-        commitTransition(table.cloneIdentity(state), [])
-      }
+      commitTransition(transition.snapshot, transition.changedKeys)
       return
     }
     if (nextState === null || typeof nextState !== 'object') {
