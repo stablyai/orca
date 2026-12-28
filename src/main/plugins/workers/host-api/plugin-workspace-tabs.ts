@@ -276,8 +276,9 @@ function publicTabTitle(row: PluginTabRow): string {
     : sliceAtCodeUnitLimit(title, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH)
 }
 
-/** The public `tabs` of a workspace context; `terminals` are the ones the context lists. Paths
- *  and URLs never appear: an editor tab gets a stable hashed id, a URL title is empty. */
+/** The public `tabs` of a workspace context; `terminals` are the ones the context lists. An
+ *  editor tab gets a stable hashed id and its file name, a URL title is empty, and any other title
+ *  stays as the user, page or program set it. */
 export function projectPluginWorkspaceTabs(
   rows: readonly PluginTabRow[],
   terminals: readonly TerminalMatch[]

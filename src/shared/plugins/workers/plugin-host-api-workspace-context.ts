@@ -37,9 +37,9 @@ export const pluginWorkspaceContextSchema = lazyZodSchema(() =>
       /** The focused workspace's published session tabs (terminal, chat, editor, browser) in the
        *  desktop tab bar's order: groups left to right, each in its own tab order, a split
        *  terminal's panes as consecutive entries. Desktop-only tabs outside session sync (such as
-       *  simulators, rooms and unified diffs) are omitted, and at most 200 are listed. No file
-       *  path or URL, so panels and editors see it too; a terminal's title is its program's own
-       *  text, as in `terminals`. Absent until the host holds a tab list for
+       *  simulators, rooms and unified diffs) are omitted, and at most 200 are listed. An
+       *  editor tab is titled by its file name alone and a title holding a URL is blank; any other
+       *  title is what the user, page or program set. Absent until the host holds a tab list for
        *  the workspace (and on hosts before this field); `[]` is a known empty list. A paired
        *  server's tabs carry no `terminalId`. */
       tabs: z

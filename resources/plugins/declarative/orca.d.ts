@@ -79,7 +79,7 @@ declare module 'orca' {
   export type HostError = Error & { code: string; retryable: boolean; retryAfterMs?: number }
   // <generated: host methods, from plugin-host-api.ts>
   export type HostMethods = {
-    /** Id, branch, name, terminal ids and, once the host holds its tab list, the published session tabs (terminal, chat, editor, browser; no file path or URL, apart from what a program put in its terminal title) in desktop tab-bar order of the focused workspace, or null when none is focused. */
+    /** Id, branch, name, terminal ids and, once the host holds its tab list, the published session tabs (terminal, chat, editor, browser; an editor tab is titled by its file name alone and a title holding a URL is blank, but any other title is passed on as the user, page or program set it) in desktop tab-bar order of the focused workspace, or null when none is focused. */
     "workspace.readContext": { params: Record<string, never> | undefined; result: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[]; tabs?: { id: string; kind: "terminal" | "chat" | "editor" | "browser"; title: string; terminalId: string | null; orcaSessionId: string | null }[] } | null }
     /** Shows a desktop notification. */
     "notifications.show": { params: { title: string; body?: string }; result: { delivered: boolean } }
