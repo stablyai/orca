@@ -1,5 +1,5 @@
 import { isShownInAnotherWindow } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
-import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { runtimeHostIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { editorContentIsReferenced } from './workspace-editor-files'
 import type { AppState } from '../../../types'
@@ -113,12 +113,7 @@ export function getReplaceablePreviewFileId(
   targetGroupId: string | undefined
 ): string | null {
   // Main may answer with another window's tab and keep the preview; if not, its frame drops the record.
-  if (
-    isShownInAnotherWindow(
-      worktreeId,
-      runtimeEnvironmentIdUnlessTwin(state, worktreeId) ?? undefined
-    )
-  ) {
+  if (isShownInAnotherWindow(worktreeId, runtimeHostIdUnlessTwin(state, worktreeId))) {
     return null
   }
   return findReplaceablePreviewFile(state, worktreeId, targetGroupId)?.id ?? null

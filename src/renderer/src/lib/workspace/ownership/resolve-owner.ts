@@ -291,6 +291,15 @@ export function runtimeEnvironmentIdUnlessTwin(
   return null
 }
 
+/** `runtimeEnvironmentIdUnlessTwin` as the host ID that window ownership is keyed by. */
+export function runtimeHostIdUnlessTwin(
+  state: WorktreeOperationRouteState,
+  workspaceId: string
+): ExecutionHostId | null {
+  const environmentId = runtimeEnvironmentIdUnlessTwin(state, workspaceId)
+  return environmentId ? toRuntimeExecutionHostId(environmentId) : null
+}
+
 /** A server route proven only by repo setup has no supporting worktree row. ssh:X and server connectionId X are different namespaces: reads/spawn can follow, but host writes may hit another machine with the same path. */
 export function isUnprovenServerSshRoute(
   state: Pick<WorktreeOperationRouteState, 'worktreesByRepo' | 'detectedWorktreesByRepo'>,
