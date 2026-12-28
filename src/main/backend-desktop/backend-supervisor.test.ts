@@ -323,7 +323,7 @@ describe('BackendSupervisor runtime role state machine', () => {
       port.on('message', ({ data }: { data: { id?: string; method?: string } }) => {
         if (data.method) {
           requests.push(data.method)
-          if (index === 2) {
+          if (index === 2 && data.method === 'read') {
             port.postMessage({
               id: data.id,
               ok: true,
@@ -340,6 +340,9 @@ describe('BackendSupervisor runtime role state machine', () => {
     const change = expect(supervisor.callRuntimeControl('change', {})).rejects.toThrow(
       /disconnected/
     )
+    const repeatedLoss = supervisor
+      .readRuntimeControl('lost', {}, signal)
+      .catch(() => state.children.length)
     await vi.advanceTimersByTimeAsync(0)
     state.children[0].emit('exit', 1)
     await change
@@ -350,7 +353,7 @@ describe('BackendSupervisor runtime role state machine', () => {
     await vi.advanceTimersToNextTimerAsync()
     ready(2)
     await expect(read).resolves.toBe('saved')
-    expect(requests).toEqual(['read', 'change', 'read', 'read'])
+    expect(requests).toEqual(['read', 'change', 'lost', 'read', 'lost', 'read', 'lost'])
 
     state.children[2].emit('exit', 1)
     const failed = supervisor.readRuntimeControl('read', {}, signal).catch((error: unknown) => ({
@@ -361,6 +364,7 @@ describe('BackendSupervisor runtime role state machine', () => {
       await vi.advanceTimersToNextTimerAsync()
       state.children[index].emit('exit', 1)
     }
+    expect(await repeatedLoss).toBe(3)
     expect(await failed).toMatchObject({
       error: expect.objectContaining({ message: expect.stringMatching(/disconnected/) }),
       lastStart: state.children[5]

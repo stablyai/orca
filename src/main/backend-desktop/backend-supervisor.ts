@@ -185,18 +185,27 @@ export class BackendSupervisor {
     signal: AbortSignal,
     options?: BackendPortRpcCallOptions
   ): Promise<unknown> => {
+    let attempts = 0
     for (;;) {
       signal.throwIfAborted()
       const control = this.control
       try {
-        const call = this.callRuntimeControl(method, params, signal, options)
-        return await (this.incarnation ? call : waitForPromiseWithSignal(call, signal))
+        if (this.ready && !this.incarnation) {
+          await waitForPromiseWithSignal(this.ready, signal)
+          continue
+        }
+        // A read can take down every healthy replacement without ever failing startup.
+        if (this.incarnation) {
+          attempts++
+        }
+        return await this.callRuntimeControl(method, params, signal, options)
       } catch (error) {
         // Error replies carry a code, even if their text matches a transport failure.
         if (
           !isBackendUnavailable(error) ||
           'code' in error ||
           !this.desiredRunning ||
+          attempts >= 3 ||
           this.startsWithoutReady >= 3 ||
           signal.aborted
         ) {
