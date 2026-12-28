@@ -82,7 +82,9 @@ export function isLocalFilesystemRemote(remoteUrl: string): boolean {
 
 /** Mirror proxies put the upstream clone URL inside their own path (e.g. /https://github.com/org/repo). */
 export function hasEmbeddedUrlScheme(path: string): boolean {
-  return /(?:^|\/)(?:https?|ssh|git):(?:\/|$)/i.test(decodeURIComponentOrOriginal(path))
+  return /(?:^|\/)(?:https?|ssh|git|git\+ssh|ssh\+git):(?:\/|$)/i.test(
+    decodeURIComponentOrOriginal(path)
+  )
 }
 
 function httpScheme(url: string): string | null {

@@ -1,3 +1,7 @@
+import type {
+  RuntimeNotifierBroadcastChannel as BroadcastCh,
+  RuntimeNotifierWindowChannel as WinCh
+} from '#shared/backend/backend-window-relay-channels'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import {
@@ -17,8 +21,8 @@ export type RuntimeNotifierWindowsPort = {
   windowByKey: (windowKey: string) => RuntimeNotifierWindow | null
   windowById: (id: number) => RuntimeNotifierWindow | null
   fallbackFullWindow: () => RuntimeNotifierWindow | null
-  sendToWindow: (target: PtyRendererDelivery, channel: string, payload?: unknown) => boolean
-  sendToAllFull: (channel: string, payload?: unknown) => boolean
+  sendToWindow: (target: PtyRendererDelivery, channel: WinCh, payload?: unknown) => boolean
+  sendToAllFull: (channel: BroadcastCh, payload?: unknown) => boolean
   raiseWindow: (window: RuntimeNotifierWindow) => void
   worktreeIdForBrowserPage?: (browserPageId: string) => string | undefined
 }
@@ -37,7 +41,7 @@ export function createRuntimeNotifierTargets(
 
   const sendToWindow = (
     window: RuntimeNotifierWindow | null,
-    channel: string,
+    channel: WinCh,
     payload?: unknown
   ): boolean => {
     if (!window) {
@@ -46,10 +50,10 @@ export function createRuntimeNotifierTargets(
     return state.windows.sendToWindow(window, channel, payload)
   }
 
-  const sendToAllFull = (channel: string, payload?: unknown): boolean =>
+  const sendToAllFull = (channel: BroadcastCh, payload?: unknown): boolean =>
     state.windows.sendToAllFull(channel, payload)
 
-  const sendToMain = (channel: string, payload?: unknown): boolean =>
+  const sendToMain = (channel: WinCh, payload?: unknown): boolean =>
     sendToWindow(resolveLiveWindow(MAIN_WINDOW_KEY), channel, payload)
 
   const resolveOwnerWindow = (ws: WorkspaceIdentity): RuntimeNotifierWindow | null =>
@@ -57,11 +61,11 @@ export function createRuntimeNotifierTargets(
 
   const sendToWorkspaceOwner = (
     ws: WorkspaceIdentity,
-    channel: string,
+    channel: WinCh,
     payload?: unknown
   ): boolean => sendToWindow(resolveOwnerWindow(ws), channel, payload)
 
-  const sendToWorktreeOwner = (worktreeId: string, channel: string, payload?: unknown): boolean =>
+  const sendToWorktreeOwner = (worktreeId: string, channel: WinCh, payload?: unknown): boolean =>
     sendToWorkspaceOwner(
       runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId),
       channel,
@@ -102,7 +106,7 @@ export function createRuntimeNotifierTargets(
     P extends { filePath: string; runtimeEnvironmentId?: string | null }
   >(
     worktreeId: string,
-    channel: string,
+    channel: WinCh,
     payload: P
   ): boolean => {
     const ws = runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId)
@@ -124,13 +128,13 @@ export function createRuntimeNotifierTargets(
   const sendToWorktreeTabOwner = (
     worktreeId: string,
     tabId: string,
-    channel: string,
+    channel: WinCh,
     payload?: unknown
   ): boolean => sendToWindow(resolveWindowForWorktreeTab(worktreeId, tabId), channel, payload)
 
   /** A tab event whose payload names its workspace and tab. */
   const sendTabEvent = <P extends { worktreeId: string; tabId: string }>(
-    channel: string,
+    channel: WinCh,
     payload: P
   ): boolean => sendToWorktreeTabOwner(payload.worktreeId, payload.tabId, channel, payload)
 
@@ -142,10 +146,10 @@ export function createRuntimeNotifierTargets(
     return ws ? resolveTabOwnerWindow(ws, tabId) : resolveLiveWindow(MAIN_WINDOW_KEY)
   }
 
-  const sendToTabOwner = (tabId: string, channel: string, payload?: unknown): boolean =>
+  const sendToTabOwner = (tabId: string, channel: WinCh, payload?: unknown): boolean =>
     sendToWindow(resolveWindowForTab(tabId), channel, payload)
 
-  const sendToPtyOwner = (ptyId: string, channel: string, payload?: unknown): boolean => {
+  const sendToPtyOwner = (ptyId: string, channel: WinCh, payload?: unknown): boolean => {
     if (!runtime.windowOwnership.hasNonMainOwners()) {
       return sendToMain(channel, payload)
     }
@@ -159,7 +163,7 @@ export function createRuntimeNotifierTargets(
 
   const sendToBrowserPageOwner = (
     browserPageId: string,
-    channel: string,
+    channel: WinCh,
     payload?: unknown
   ): boolean => {
     if (!runtime.windowOwnership.hasNonMainOwners()) {
