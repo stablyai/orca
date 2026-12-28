@@ -1,11 +1,11 @@
 import { useCallback, type KeyboardEvent } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import type {
   SessionOptionDescriptor,
   SessionOptionsSurface
-} from '../../../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import { runSessionOptionSurfaceCall } from '../../session/options/controls/native-chat-session-option-surface-call'
 import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-memory'
 
