@@ -73,7 +73,12 @@ export async function serveNotificationAct(
         signal: running.signal,
         t: translate
       })
-      return { done: true, value: { message, outdatedHostIds: [...outdatedHostIds] } }
+      return {
+        done: true,
+        value: running.signal.aborted
+          ? { message: null, outdatedHostIds: [] }
+          : { message, outdatedHostIds: [...outdatedHostIds] }
+      }
     }
   }
 }
