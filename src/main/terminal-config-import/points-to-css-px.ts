@@ -5,12 +5,11 @@ export type PointSetting = 'terminalFontSize' | 'terminalPaddingX' | 'terminalPa
 export function pointsToCssPx(
   key: PointSetting,
   points: number | null,
-  isMacOS: boolean
+  platform: NodeJS.Platform
 ): number | null {
   if (points === null) {
     return null
   }
-  // Both terminals use 72 DPI on macOS and 96 elsewhere. Electron handles display scaling.
-  const pixels = isMacOS ? points : (points * 96) / 72
+  const pixels = platform === 'linux' ? Math.round(((points * 96) / 72) * 100) / 100 : points
   return isValidPortableSetting(key, pixels) ? pixels : null
 }
