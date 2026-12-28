@@ -47,7 +47,14 @@ export type ResolveRevealTargetWindowArgs = {
 }
 
 function isSameWindow(a: PtyRendererDelivery | null, b: PtyRendererDelivery | null): boolean {
-  return Boolean(a && b && (a === b || a.webContents === b.webContents))
+  return Boolean(
+    a &&
+    b &&
+    (a === b ||
+      (isPtyRendererWindowLive(a) &&
+        isPtyRendererWindowLive(b) &&
+        (a.webContents === b.webContents || a.webContents.id === b.webContents.id)))
+  )
 }
 
 /**

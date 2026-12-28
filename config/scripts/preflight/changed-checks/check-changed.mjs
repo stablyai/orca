@@ -410,7 +410,7 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
               ...oxlintTargets(check, files, existing)
             ])
           : {
-              ...step(useBun ? bun() : node, check.args),
+              ...step(useBun ? bun(check.fallback) : node, check.args),
               extraEnv: MAIN_BLOCKING_RATCHETS.has(scriptName(check))
                 ? { ...treeEnv, ...MAIN_BLOCKING_RATCHET_ENV }
                 : treeEnv
@@ -577,7 +577,12 @@ async function runChecks(root, { options, ref, mergeBase, startedAt }) {
   const { resolvePinnedBunExecutable } =
     await import('../../tool-invocation/pinned-bun-executable.mjs')
   let resolvedBun
-  const bun = () => (resolvedBun ??= resolvePinnedBunExecutable(root, runProcessSync) ?? 'bun')
+  const bun = (fallback) => {
+    if (resolvedBun === undefined) {
+      resolvedBun = resolvePinnedBunExecutable(root, runProcessSync)
+    }
+    return resolvedBun ?? (fallback === 'node' ? process.execPath : 'bun')
+  }
   const ratchetCount = plan.checks.filter((check) => isRatchetScript(scriptName(check))).length
   const tasks = buildTasks(root, plan, {
     treeEnv: await ratchetTreeEnv(root, ratchetCount),

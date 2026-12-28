@@ -2,15 +2,20 @@
 // and every worker by title. The host runs it.
 import type { BotChatTreeChat } from '../chat-tree/bot-chat-tree'
 import { isBotGroupMemberSession } from '../groups/bot-group'
-import { botSearchTextMatcher, type BotSearchFolds } from '../sidebar/bot-sidebar-search'
+import {
+  botSearchPhrase,
+  botSearchTextMatcher,
+  type BotSearchFolds
+} from '../sidebar/bot-sidebar-search'
 import { yieldToEventLoop } from '../../concurrency/event-loop-yield'
+import { foldSearchText } from '../../locale-lowercase-index'
 
 /** Chat blocks a search returns at most; the rest only count. */
 export const BOT_CHAT_SEARCH_LIMIT = 30
 /** Matching workers listed under one chat at most. */
 export const BOT_CHAT_SEARCH_WORKERS_PER_CHAT = 8
-/** Word matching gives the event loop a turn this often. */
-const WORD_MATCH_SLICE_MS = 8
+/** Matching gives the event loop a turn this often. */
+const MATCH_SLICE_MS = 8
 
 export type BotChatSearchChat = {
   chatId: string
@@ -72,7 +77,7 @@ export async function matchBotChats(
   } = {}
 ): Promise<{ matches: BotChatSearchMatch[]; more: number }> {
   let sliceStart = performance.now()
-  const needle = query.trim().toLocaleLowerCase()
+  const needle = foldSearchText(query.trim())
   if (!needle) {
     return { matches: [], more: 0 }
   }
@@ -86,10 +91,21 @@ export async function matchBotChats(
   const workerHit = (worker: BotChatSearchWorker, hit: TextHit): boolean =>
     hit(worker.title) || (worker.workerChat !== undefined && chatHit(worker.workerChat, hit))
 
-  const hasPhrase: TextHit = (text) => text.toLocaleLowerCase().includes(needle)
-  const phraseChats = new Set(
-    chats.filter((chat) => chatHit(chat, hasPhrase)).map((chat) => chat.chatId)
-  )
+  const sliceUsed = (): boolean => performance.now() - sliceStart >= MATCH_SLICE_MS
+  const pause = async () => {
+    await yieldToEventLoop()
+    sliceStart = performance.now()
+  }
+  const hasPhrase: TextHit = (text) => botSearchPhrase(text, folds).includes(needle)
+  const phraseChats = new Set<string>()
+  for (const chat of chats) {
+    if (chatHit(chat, hasPhrase)) {
+      phraseChats.add(chat.chatId)
+    }
+    if (sliceUsed()) {
+      await pause()
+    }
+  }
   const phraseWorkers = new Map<string, string[]>()
   const otherWorkers: BotChatSearchWorker[] = []
   for (const worker of workers) {
@@ -101,6 +117,9 @@ export async function matchBotChats(
     } else {
       otherWorkers.push(worker)
     }
+    if (sliceUsed()) {
+      await pause()
+    }
   }
 
   // Home lists its rooms' workers, so its own word match must not hide one with the phrase.
@@ -110,7 +129,6 @@ export async function matchBotChats(
   const hasWords = botSearchTextMatcher(query, folds)
   const wordChats = new Set<string>()
   const wordWorkers = new Map<string, string[]>()
-  const sliceUsed = (): boolean => performance.now() - sliceStart >= WORD_MATCH_SLICE_MS
   for (const chat of chats) {
     const listsPhraseWorker =
       phraseWorkers.has(chat.chatId) || (roomHasPhrase && chat.origin === 'home' && !chat.closed)
@@ -121,8 +139,7 @@ export async function matchBotChats(
       wordChats.add(chat.chatId)
     }
     if (sliceUsed()) {
-      await yieldToEventLoop()
-      sliceStart = performance.now()
+      await pause()
     }
   }
   for (const worker of otherWorkers) {
@@ -130,8 +147,7 @@ export async function matchBotChats(
       addWorkerKey(wordWorkers, worker)
     }
     if (sliceUsed()) {
-      await yieldToEventLoop()
-      sliceStart = performance.now()
+      await pause()
     }
   }
 
