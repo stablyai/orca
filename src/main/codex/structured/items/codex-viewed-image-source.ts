@@ -19,17 +19,59 @@ export function viewedImageFile(path: string): string | null {
   }
 }
 
-export function viewedImageScope(stateDirectory: string, sessionId: string, file: string) {
+function darwinPrivateAlias(path: string): string | null {
+  const normalized = path.replace(/\/+$/, '')
+  if (normalized === '/tmp' || normalized.startsWith('/tmp/') || normalized.startsWith('/var/')) {
+    return `/private${normalized}`
+  }
+  if (
+    normalized === '/private/tmp' ||
+    normalized.startsWith('/private/tmp/') ||
+    normalized.startsWith('/private/var/')
+  ) {
+    return normalized.slice('/private'.length)
+  }
+  return null
+}
+
+export function viewedImageScope(
+  stateDirectory: string,
+  sessionId: string,
+  file: string,
+  options?: {
+    platform?: NodeJS.Platform
+    tempDir?: string
+    homeDir?: string
+  }
+) {
+  const platform = options?.platform ?? process.platform
   const scratch = nativeChatScratchFolderFor(stateDirectory, sessionId)
-  if (isDescendantOrEqualExact(file, stateDirectory)) {
-    return isDescendantOrEqualExact(file, scratch)
+  const stateAlias = platform === 'darwin' ? darwinPrivateAlias(stateDirectory) : null
+  if (
+    isDescendantOrEqualExact(file, stateDirectory) ||
+    (stateAlias !== null && isDescendantOrEqualExact(file, stateAlias))
+  ) {
+    const scratchAlias = stateAlias ? nativeChatScratchFolderFor(stateAlias, sessionId) : null
+    return isDescendantOrEqualExact(file, scratch) ||
+      (scratchAlias !== null && isDescendantOrEqualExact(file, scratchAlias))
       ? { boundary: stateDirectory, scope: scratch }
       : null
   }
+  const tempRoot = options?.tempDir ?? tmpdir()
   // Only transient host files. A replay must never read a reused temporary name.
-  const roots = [tmpdir(), join(homedir(), '.cache')]
-  if (process.platform !== 'win32') {
+  const roots = [tempRoot]
+  if (platform === 'darwin') {
+    const tempAlias = darwinPrivateAlias(tempRoot)
+    if (tempAlias) {
+      roots.push(tempAlias)
+    }
+  }
+  roots.push(join(options?.homeDir ?? homedir(), '.cache'))
+  if (platform !== 'win32') {
     roots.push('/tmp')
+  }
+  if (platform === 'darwin') {
+    roots.push('/private/tmp')
   }
   const scope = roots.find(
     (root) =>
