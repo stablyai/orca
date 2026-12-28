@@ -20,6 +20,20 @@ import {
   shouldCoordinateVisibleGitHubReview
 } from '../../slices/hosted-review/refresh/visible-hosted-review-refresh-ownership'
 
+// Opening a workspace asks twice: once for its card, once for the Checks panel.
+const REPEATED_OPEN_MS = 250
+let lastOpened: { request: string; at: number } | null = null
+
+function repeatsLastOpen(candidate: GitHubPRRefreshCandidate): boolean {
+  const request = JSON.stringify(candidate)
+  const at = performance.now()
+  if (lastOpened?.request === request && at - lastOpened.at < REPEATED_OPEN_MS) {
+    return true
+  }
+  lastOpened = { request, at }
+  return false
+}
+
 function sameIds(a: readonly string[] | undefined, b: readonly string[]): boolean {
   return a?.length === b.length && b.every((id, index) => a[index] === id)
 }
@@ -57,6 +71,9 @@ export const createRefreshRoutingActions = (
       return
     }
     if (hasNonGitHubReview(state, worktree, candidate)) {
+      return
+    }
+    if (reason === 'active' && repeatsLastOpen(candidate)) {
       return
     }
     if (getPRRefreshRuntimeRepoTarget(state, candidate)) {

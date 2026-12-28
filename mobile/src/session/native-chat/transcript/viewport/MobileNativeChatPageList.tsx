@@ -81,9 +81,12 @@ type Props = {
   emptyStateView: ReactElement | null
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
   onNearTop?: () => void
+  /** The loaded rows don't fill the screen. */
+  onUnderfilled?: () => void
   /** The turn a send pinned is still running. */
   pinnedTurn?: () => boolean
   onSendPinned?: () => void
+  onSentRowGone?: (fromEnd: number) => void
 }
 
 // End anchoring preserves position when history prepends; restore after below-reader changes only at rest or on regroup.
@@ -106,8 +109,10 @@ export function MobileNativeChatPageList({
   emptyStateView,
   onScroll,
   onNearTop,
+  onUnderfilled,
   pinnedTurn,
-  onSendPinned
+  onSendPinned,
+  onSentRowGone
 }: Props): ReactElement {
   const scroll = useRef<ScrollViewInstance>(null)
   const rowsBoxRef = useRef<HTMLDivElement | null>(null)
@@ -175,6 +180,7 @@ export function MobileNativeChatPageList({
   const scrollMotion = useRef<chatWindow.ScrollMotion>({ scope: '', top: 0, dir: 'idle', width: 0 })
   chatWindow.syncScrollMotion(scrollMotion.current, rowKeys.scope)
   const ask = useRef(onNearTop)
+  const askToFill = useRef(onUnderfilled)
   // Read latest committed geometry from event handlers between renders.
   const { heights } = rowHeights
   const commit = { first, last, opening, n, rows, keys, indexOf, layoutKey, rowKeys, heights }
@@ -182,6 +188,7 @@ export function MobileNativeChatPageList({
   useLayoutEffect(() => {
     latest.current = { ...commit, rowHeights, resolveRow: resolve }
     ask.current = onNearTop
+    askToFill.current = onUnderfilled
   })
 
   const write = useCallback((s: MobileNativeChatScrollNode, to: number) => {
@@ -205,7 +212,7 @@ export function MobileNativeChatPageList({
 
   const sendPin = useMobileNativeChatSendPin(
     { rowBox, scroller, latest, write, resting, notePlace, forgetPlace, setDrawn },
-    { pinnedTurn, onSendPinned, onEndDistance }
+    { pinnedTurn, onSendPinned, onSentRowGone, onEndDistance }
   )
 
   const drawAndFetch = useCallback(
@@ -231,6 +238,8 @@ export function MobileNativeChatPageList({
       }
       if (step.shouldFetchOlder) {
         ask.current?.()
+      } else if (step.underfilled) {
+        askToFill.current?.()
       }
     },
     [isFollowing, redraw, resting, rowBox, stepGate]
@@ -256,7 +265,8 @@ export function MobileNativeChatPageList({
     setDrawn,
     touching,
     isFollowing,
-    unhold
+    unhold,
+    redraw
   })
 
   useMobileNativeChatPageItemJump({

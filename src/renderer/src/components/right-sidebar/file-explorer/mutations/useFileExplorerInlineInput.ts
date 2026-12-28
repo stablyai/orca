@@ -31,6 +31,7 @@ import {
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { readWorktreeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { typingFocusTarget } from '@/components/languages/focus-return'
 import { translate } from '@/i18n/i18n'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
@@ -194,11 +195,7 @@ export function useFileExplorerInlineInput({
       }
       const run = async (): Promise<void> => {
         if (inlineInput.type === 'rename' && inlineInput.existingPath) {
-          // A click elsewhere also submits, and Undo then belongs there.
-          if (scrollRef.current?.contains(document.activeElement)) {
-            awaitUndoAfterFileOperation()
-          }
-          await renameFileOnDisk({
+          const renamed = renameFileOnDisk({
             oldPath: inlineInput.existingPath,
             newName: name,
             worktreeId: activeWorktreeId,
@@ -206,6 +203,11 @@ export function useFileExplorerInlineInput({
             operationOwner: inlineInput.operationOwner,
             refreshDir
           })
+          // A click elsewhere also submits, and Undo then belongs there.
+          if (scrollRef.current?.contains(document.activeElement)) {
+            awaitUndoAfterFileOperation()
+          }
+          await renamed
         } else {
           const fullPath = joinPath(inlineInput.parentPath, name)
           const historyMark = getFileExplorerHistoryMark()
@@ -251,6 +253,11 @@ export function useFileExplorerInlineInput({
             await refreshDir(inlineInput.parentPath)
             if (inlineInput.type === 'file') {
               const runtimeEnvironmentId = runtimeTargetEnvironmentId(fileContext.target)
+              // The open notes who holds focus, so the tree must have it before then.
+              if (scrollFocusFrameRef.current !== null) {
+                cancelScrollFocusFrame()
+                scrollRef.current?.focus()
+              }
               openFile(
                 {
                   filePath: fullPath,
@@ -260,7 +267,12 @@ export function useFileExplorerInlineInput({
                   language: detectLanguage(name),
                   mode: 'edit'
                 },
-                { suppressActiveRuntimeFallback: runtimeEnvironmentId === null, newlyCreated: true }
+                {
+                  suppressActiveRuntimeFallback: runtimeEnvironmentId === null,
+                  newlyCreated: true,
+                  // A slow host can answer after the user has moved on to another field.
+                  focusEditor: typingFocusTarget() === null
+                }
               )
             }
           } catch (err) {
@@ -288,6 +300,7 @@ export function useFileExplorerInlineInput({
       worktreePath,
       refreshDir,
       openFile,
+      cancelScrollFocusFrame,
       scheduleScrollFocus,
       scrollRef
     ]

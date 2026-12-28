@@ -1,3 +1,5 @@
+import { browserAnnotatePages as pages } from '@/lib/browser/guest/browser-annotate-pages'
+
 /**
  * Which page an annotate key belongs to. Every page in annotate mode registers here; each of its key owners (picker,
  * Draw, pending Draw, tool letters) acts only for keys that resolve to its own page, so exactly one page answers.
@@ -25,8 +27,6 @@ const PAGE_MARKERS = `[data-browser-annotate-page], [${BROWSER_ANNOTATE_SURFACE_
 const MENU_LIKE =
   '[role="menu"], [role="menubar"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-slot="dropdown-menu-content"], [data-slot="context-menu-content"], [data-slot="popover-content"], [data-slot="select-content"]'
 
-type Registration = { surface: () => HTMLElement | null; lastInteraction: number }
-const pages = new Map<string, Registration>()
 let clock = 0
 
 function pageOfMarkedTarget(element: Element): string | null {
@@ -88,7 +88,7 @@ export function registerAnnotateKeyPage(
     window.addEventListener('pointerdown', noteInteraction, true)
     window.addEventListener('focusin', noteInteraction, true)
   }
-  const registration: Registration = { surface, lastInteraction: ++clock }
+  const registration = { surface, lastInteraction: ++clock }
   pages.set(pageId, registration)
   return () => {
     if (pages.get(pageId) !== registration) {

@@ -1,23 +1,20 @@
 import { randomUUID } from 'node:crypto'
 import { setImmediate as yieldToHost } from 'node:timers/promises'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   getRepoIdFromWorktreeId,
   getRepoMainWorktreeId,
   splitWorktreeId,
   worktreeIdentityKey
-} from '../../../shared/worktree/id'
+} from '#shared/worktree/id'
 import {
   beginWorkspaceCleanupRemovalSnapshotPruneBatch,
   finishWorkspaceCleanupRemovalSnapshotPruneBatch
 } from '../../workspaces/cleanup/workspace-cleanup-removal-snapshot-prune'
-import {
-  getRepoExecutionHostId,
-  toSshExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import { getRepoExecutionHostId, toSshExecutionHostId } from '#shared/execution-host/execution-host'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { isRuntimeOwnedSshTarget } from '../../ssh/targets/ssh-target-runtime-ownership'
-import { currentRuntime, persistedStore } from './ssh-ipc-context'
+import { currentRuntime, persistedStore } from '../../ssh/application/ssh-application-context'
 
 export type ConfirmedSshProjects = {
   projectIds: string[]
@@ -185,9 +182,14 @@ export function prepareSshProjectRemoval(
             break
           }
           try {
-            await runtime.removeWorktreeMetadataAndHistory(store, id, hostId, {
-              snapshotPruneBatchId: batch.batchId
-            })
+            await runtime.parts.workspaceRemoval.removeWorktreeMetadataAndHistory(
+              store,
+              id,
+              hostId,
+              {
+                snapshotPruneBatchId: batch.batchId
+              }
+            )
             selected.delete(id)
           } catch (error) {
             recordFailure(error)

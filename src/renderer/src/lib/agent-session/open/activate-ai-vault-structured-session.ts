@@ -234,6 +234,9 @@ function presentDesktopStructuredSession(
   opening: { owner: RuntimeClientTarget; retry?: () => Promise<unknown> }
 ): void {
   if (result.kind === 'opened') {
+    if (result.tab.inOwnerWindow) {
+      return
+    }
     const workspace = result.target.worktreeId
     const state = useAppStore.getState()
     // A same-id twin on another host can be selected while the chat lives on this one.

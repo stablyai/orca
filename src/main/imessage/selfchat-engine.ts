@@ -1,4 +1,4 @@
-import type { IMessageProblem } from '../../shared/connector-imessage-contract'
+import type { IMessageProblem } from '#shared/connector-imessage-contract'
 import { createHmac } from 'node:crypto'
 import type SyncDatabase from '../sqlite/sync-database'
 import { scan, verifySendTarget, type Reader, type SelfRow } from './chat-db-reader'
@@ -48,11 +48,12 @@ function match(
       .prepare(`SELECT reply, outgoing, incoming FROM attempt
     WHERE digest=? AND sent>? AND sent<=? AND (outgoing IS NULL OR incoming IS NULL) LIMIT 2`)
       .all(hash, row.created - ECHO_TTL_MS, row.created + EARLY_SKEW)
+    // Oldest first: the newer copy still has longer to meet its own partner.
     const companions = state
       .prepare(`SELECT key FROM request WHERE digest=? AND direction<>?
     AND created BETWEEN ? AND ? AND companion IS NULL
-    ORDER BY abs(created-?) LIMIT 2`)
-      .all(hash, Number(row.fromMe), row.created - pairSkew, row.created + pairSkew, row.created)
+    ORDER BY created LIMIT 2`)
+      .all(hash, Number(row.fromMe), row.created - pairSkew, row.created + pairSkew)
     if (echoes.length) {
       const echo = echoes[0]
       const otherKey = row.fromMe ? echo.incoming : echo.outgoing

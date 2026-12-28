@@ -1,8 +1,8 @@
 import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   RUNTIME_RELEASE_RECEIPT,
   runtimeReleaseId,
@@ -108,6 +108,7 @@ export async function resolveInstalledRuntimeReleaseAsync(
   }
 }
 
+/** Require every pinned companion beside the resolved executable; never launch an isolated server file. */
 export async function copyBesidePinnedMembersAsync(
   command: string,
   pin: ManagedRuntimePin | null

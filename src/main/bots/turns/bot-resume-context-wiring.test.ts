@@ -6,9 +6,9 @@ import { afterEach, expect, it } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionMessagePayload } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { claudeCompactionRow } from '../../claude/structured/journal/claude-journal-compactions'
 import {
   HOST_TEST_LOCATION,

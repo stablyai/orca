@@ -6,8 +6,8 @@ import {
 
 import { webFrameMain } from 'electron'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { urlWithoutHash } from '../../../../shared/browser/navigation/browser-url-hash'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { urlWithoutHash } from '#shared/browser/navigation/browser-url-hash'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
   BrowserExtensionApiError,

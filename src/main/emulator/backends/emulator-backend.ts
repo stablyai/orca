@@ -108,7 +108,7 @@ export type EmulatorBackend = {
   openUrl?(deviceId: string, link: string): Promise<void>
   /** PNG bytes at the device's own resolution. */
   screenshot?(deviceId: string): Promise<Buffer>
-  accessibilityTree?(deviceId: string, axUrl?: string): Promise<unknown>
+  accessibilityTree?(deviceId: string, axUrl?: string, readTimeoutMs?: number): Promise<unknown>
   logcat?(
     deviceId: string,
     options?: { lines?: number; filters?: readonly string[] }

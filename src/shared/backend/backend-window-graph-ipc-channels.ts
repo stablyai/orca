@@ -44,6 +44,11 @@ export const BackendWindowGraphLifecycleEventSchema = lazyZodSchema(() =>
       reloadToken: positiveInt()
     }),
     z.object({
+      op: z.literal('loadFinished'),
+      windowId: positiveInt(),
+      isMain: z.boolean()
+    }),
+    z.object({
       op: z.literal('rendererFailed'),
       windowId: positiveInt(),
       isMain: z.boolean(),

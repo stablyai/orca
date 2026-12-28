@@ -60,7 +60,8 @@ export type HomeRowBase = {
    *  sort it first. */
   needsYou: number
   activityAt: number
-  /** Kept from before its computer went offline: dimmed, and tapping it says so. */
+  /** Kept from before its computer went offline: dimmed, and tapping it opens the chat the phone
+   *  stored, or says so. */
   offline?: true
 }
 

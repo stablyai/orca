@@ -315,8 +315,12 @@ export class BotGroupRuntime {
   captureLiveOperation = async (sessionId: string) =>
     (await liveGroupOperation(this, sessionId))?.operationId ?? null
   answerTurn = (sessionId: string, text: string) => groupAnswerTurn(this, sessionId, text)
-  noteMailed = (sent: GroupTurnOperation | null | undefined, botId: string) =>
+  noteMailed = (sent: GroupTurnOperation | null | undefined, botId: string, messageId: string) => {
     noteGroupTurnMailed(this, sent, botId)
+    if (sent) {
+      this.store.bindPeerMail(messageId, sent.operationId)
+    }
+  }
   saveAnswer = (turn: GroupAnswerTurn, text: string) => saveGroupPeerAnswer(this, turn, text)
   recordWorker = (operation: string | null, dispatchId: string) =>
     recordGroupWorker(this, operation, dispatchId)

@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron'
-import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '../../../../shared/browser/guest-lifecycle/browser-guest-page-visibility'
+import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '#shared/browser/guest-lifecycle/browser-guest-page-visibility'
 
 // Electron's webview defines document.visibilityState in every frame from this message, and only sends it
 // to the main frame when the embedder window is shown, hidden or minimized, so a background tab stays

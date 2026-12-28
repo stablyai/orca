@@ -13,7 +13,7 @@ import type {
   StartedPortForward
 } from '../../ssh/port-forwarding/ssh-port-forward-provider'
 import type { PairedPortForwardTunnel } from './paired-port-forward-tunnel'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // A desktop without IPv6 loopback can't hold [::1], and nothing local can listen there either.
 const IPV6_UNAVAILABLE = /EADDRNOTAVAIL|EAFNOSUPPORT|EPROTONOSUPPORT/

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { MobileDiffReviewFileState } from '../../../../shared/file-review/diff-comment-types'
+import type { MobileDiffReviewFileState } from '#shared/file-review/diff-comment-types'
 import { mergeWorktreeMetaForWrite } from './worktree-meta-write-normalization'
 
 const first: MobileDiffReviewFileState = {
