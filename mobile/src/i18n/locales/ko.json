@@ -3167,6 +3167,7 @@
       "retry": "공유 다시 시도",
       "savingVideo": "동영상 저장 중…",
       "saveVideoFailed": "동영상을 저장할 수 없습니다",
+      "videoSaveUnconfirmed": "동영상이 저장되었는지 확인하지 못했습니다. 다시 저장하기 전에 갤러리를 확인하세요.",
       "videoTooLarge": "256MB보다 큰 동영상은 휴대폰에 저장할 수 없습니다",
       "videoHostOutdated": "동영상을 저장하려면 이 워크스페이스가 실행되는 곳의 Orca를 업데이트하세요"
     },

@@ -20,6 +20,8 @@ export type ParsedListItem = {
   wrapIndent?: number
   /** The item's own lines, first included, when they hold a fence or a block after a blank line. */
   blockSource?: ListBlockLine[]
+  /** An empty item written with nothing after its marker, so it saves the same way. */
+  bareMarker?: boolean
   /** A nested item with a blank line above it, written back so its list stays loose. */
   blankBefore?: boolean
   children: ListChild[]
@@ -94,6 +96,68 @@ export function parseListLine(line: string): ParsedListItem | null {
     text: task ? (task[2] ?? '') : rawText,
     children: []
   }
+}
+
+function parseEmptyItem(line: string): ParsedListItem | null {
+  // parseListLine reads a marker with more whitespace after it.
+  const match = line.match(/^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]?$/)
+  if (!match) {
+    return null
+  }
+  const ordered = /^\d/.test(match[2]!)
+  return {
+    indent: indentationWidth(match[1]!),
+    ordered,
+    orderedNumber: ordered ? Number.parseInt(match[2]!, 10) : null,
+    task: null,
+    text: '',
+    bareMarker: !/[ \t]$/.test(line),
+    children: []
+  }
+}
+
+function areSiblings(a: ParsedListItem, b: ParsedListItem | null | undefined): boolean {
+  return a.indent === b?.indent && a.ordered === b.ordered
+}
+
+/** The line after the consecutive empty sibling markers starting at `index`. */
+export function emptyRunEnd(lines: string[], index: number): number {
+  const first = parseEmptyItem(lines[index] ?? '')
+  let end = index
+  while (first && end < lines.length && areSiblings(first, parseEmptyItem(lines[end]!))) {
+    end += 1
+  }
+  return end
+}
+
+// A marker with no text is an empty item only in a list with a written item; alone it stays text.
+function parseEmptySibling(
+  lines: string[],
+  index: number,
+  levels: readonly { item?: ParsedListItem }[] = []
+): ParsedListItem | null {
+  const item = parseEmptyItem(lines[index] ?? '')
+  if (!item) {
+    return null
+  }
+  const inList = levels.some((level) => areSiblings(item, level.item))
+  const end = inList ? index + 1 : emptyRunEnd(lines, index)
+  let below = end
+  while (below < lines.length && !lines[below]!.trim()) {
+    below += 1
+  }
+  const next = lines[below] ?? ''
+  const written = parseListLine(next)
+  // This reader would misread indented text below an empty item, even past a blank line, so leave the source as text.
+  if (leadingIndentWidth(next) > item.indent && !written) {
+    return null
+  }
+  return inList || (below === end && areSiblings(item, written)) ? item : null
+}
+
+/** Whether a list begins with empty items above its first written one. */
+export function opensWithEmptyItem(lines: string[], index: number): boolean {
+  return parseEmptySibling(lines, index) !== null
 }
 
 /** Which of the three list shapes an item belongs to; a run of one kind becomes one list. */
@@ -347,7 +411,7 @@ export function parseListTree(
       next += 1
     }
     const line = lines[next] ?? ''
-    const item = parseListLine(line)
+    const item = parseListLine(line) ?? parseEmptySibling(lines, next, stack)
     const belowHtml =
       next === index &&
       (!item || item.indent < stack.at(-1)!.column) &&
