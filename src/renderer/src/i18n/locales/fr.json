@@ -7489,9 +7489,9 @@
             "cabdc2a9e0": "Les identifiants de connexion Claude n'ont pas pu être lus.",
             "a7517cccb6": "L'utilisation de Claude est indisponible pour le moment.",
             "e2c6a4f917": "Exécutez Grok pour actualiser",
-            "d1b7f509ac": "Exécutez grok dans un terminal sur l'ordinateur qui fait tourner Orca et attendez son démarrage. Si demandé, terminez la connexion, puis réessayez l'utilisation. Inutile d'envoyer un message.",
+            "d1b7f509ac": "Exécutez grok dans un terminal sur l'ordinateur qui fait tourner Orca et attendez son démarrage. Si demandé, terminez la connexion, puis actualisez les données d'utilisation. Inutile d'envoyer un message.",
             "f90b3d7a16": "Exécutez Kimi pour actualiser",
-            "a37e8c15d4": "Exécutez kimi dans un terminal sur l'ordinateur qui fait tourner Orca et attendez son démarrage, puis réessayez l'utilisation.",
+            "a37e8c15d4": "Exécutez kimi dans un terminal sur l’ordinateur qui fait tourner Orca et attendez son démarrage, puis actualisez les données d’utilisation.",
             "minimax": {
               "expired": {
                 "label": "Connexion expirée",
@@ -7507,7 +7507,7 @@
             "cursor": {
               "expired": {
                 "label": "Connexion expirée",
-                "message": "Exécutez cursor-agent login dans un terminal sur l'ordinateur qui exécute Orca, puis réessayez."
+                "message": "Exécutez cursor-agent login dans un terminal sur l’ordinateur qui exécute Orca, puis actualisez les données d’utilisation."
               },
               "plan": "Forfait"
             },
@@ -7570,7 +7570,7 @@
             "mistralVibe": {
               "refresh": {
                 "label": "Lancez Vibe pour actualiser",
-                "message": "Lancez vibe dans un terminal sur l’ordinateur où Orca s’exécute. Attendez son démarrage, puis consultez à nouveau l’utilisation."
+                "message": "Lancez vibe dans un terminal sur l’ordinateur où Orca s’exécute. Attendez son démarrage, puis actualisez les données d’utilisation."
               }
             }
           },
@@ -21186,10 +21186,10 @@
           "missedRunGrace": "Marge de rattrapage",
           "execution": "Exécution",
           "notRunYet": "Pas encore exécutée",
-          "usageDetail_one": "{{tokens}} tokens · {{known}}/{{count}} exécution signalée",
-          "usageDetail_other": "{{tokens}} tokens · {{known}}/{{count}} exécutions signalées",
-          "usageDetail_many": "{{tokens}} tokens · {{known}}/{{count}} exécutions signalées",
-          "createdBy": "Créé par",
+          "usageDetail_one": "{{tokens}} tokens · {{known}}/{{count}} exécution avec données",
+          "usageDetail_other": "{{tokens}} tokens · {{known}}/{{count}} exécutions avec données",
+          "usageDetail_many": "{{tokens}} tokens · {{known}}/{{count}} exécutions avec données",
+          "createdBy": "Créée par",
           "createdByPluginTitle": "Plugin {{plugin}}",
           "createdByEnded": "Plugin supprimé ou désactivé ; il doit demander une autorisation avant de modifier cette automatisation",
           "active": "Active",
@@ -21322,10 +21322,10 @@
           "rowActions": "Actions d'automatisation",
           "tableLastRun": "Dernière exécution",
           "moved": "L'automatisation a été déplacée vers {{host}}.",
-          "moveOriginalKept": "Créé sur {host}, mais l'original n'a pas pu être supprimé. Supprimez-le sur l'ancien hôte.",
-          "moveOriginalUnverified": "Créé sur {host}, mais la suppression d'origine n'a pas pu être vérifiée. Vérifiez l'ancien hôte avant de réessayer.",
+          "moveOriginalKept": "L’automatisation a été créée sur {host}, mais celle d’origine n’a pas pu être supprimée. Supprimez-la sur l’ancien hôte.",
+          "moveOriginalUnverified": "L’automatisation a été créée sur {host}, mais la suppression de celle d’origine n’a pas pu être vérifiée. Vérifiez l’ancien hôte avant de réessayer.",
           "tableHost": "Hôte",
-          "ownerChanged": "Cette automatisation a changé d'hôtes. Actualisez et réessayez.",
+          "ownerChanged": "Cette automatisation a changé d’hôte. Actualisez et réessayez.",
           "setupSkippedChanged": "La configuration n'a pas été exécutée : la branche de cette exécution a des commandes de configuration orca.yaml différentes de celles approuvées lors de l'enregistrement de l'automatisation. Enregistrez à nouveau l'automatisation pour vérifier les commandes actuelles.",
           "deleteAutomationDescription": "Supprime aussi son historique d’exécution. Les espaces de travail sont conservés.",
           "deleteExternalAutomationDescription": "De {{provider}} sur {{host}} · {{schedule}}",
@@ -21338,7 +21338,7 @@
         },
         "CreateFromPicker": {
           "f061f49e3f": "Rechercher des branches du dépôt...",
-          "dd3841b442": "Brancher depuis",
+          "dd3841b442": "Créer depuis",
           "ef6d762538": "Défaut du projet",
           "e53d306056": "{{value0}} (par défaut)",
           "79512f22a7": "Aucune branche trouvée.",
@@ -21353,11 +21353,11 @@
           "0def1693bb": "Mettre l'automatisation externe en pause",
           "cc77ba88ff": "Exécuter l'automatisation externe",
           "5820648765": "Dernière",
-          "20fd7a3a15": "suivant",
+          "20fd7a3a15": "prochaine",
           "c6695e6fbd": "Automatisations externes",
           "5524365227": "OpenClaw",
           "2b0adbce21": "En pause",
-          "b3feba84c7": "Actif",
+          "b3feba84c7": "Active",
           "92405f1431": "Indisponible",
           "dbdcec22bd": "Lecture seule",
           "0a2d4359a8": "Gérable",
@@ -21593,8 +21593,8 @@
           "noRuns": "Aucune exécution pour l'instant",
           "emptyDescription": "Les exécutions apparaissent ici après le déclenchement d'une automatisation.",
           "runs": "Fonctionne",
-          "local": "Locale",
-          "remote": "Télécommande",
+          "local": "Local",
+          "remote": "Distant",
           "historyUnavailable_one": "L’historique d’exécution est indisponible pour {{count}} automatisation. Les décomptes incluent uniquement l’historique disponible.",
           "historyUnavailable_other": "L’historique d’exécution est indisponible pour {{count}} automatisations. Les décomptes incluent uniquement l’historique disponible.",
           "historyUnavailable_many": "L’historique d’exécution est indisponible pour {{count}} automatisations. Les décomptes incluent uniquement l’historique disponible.",
@@ -33936,7 +33936,7 @@
       "running": "En cours",
       "all": "Les {{count}} automatisations",
       "pausedCount": "{{count}} en pause",
-      "next": "Suivant",
+      "next": "Prochaine",
       "runNow": "Exécuter maintenant",
       "openOnPage": "Ouvrir sur la page Automatisations",
       "pauseShort": "Pause",
