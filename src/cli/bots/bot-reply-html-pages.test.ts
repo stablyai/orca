@@ -50,25 +50,19 @@ it('names a page from its title text, not from the character references that spe
   })
 })
 
-it('uses the title text around comparison signs and quoted tag delimiters', async () => {
-  const text =
-    '```html\n<html><head><title data-test="a > b">Budget < $500</title  ></head></html>\n```'
-  const stage = async (files: LocalFile[]) => files.map((file) => file.name)
-
-  await expect(replyWithHtmlPages(text, stage, async (names) => names)).resolves.toStrictEqual({
-    files: 1,
-    sent: ['budget-500.html']
-  })
-})
-
-it('escapes device names after normalization and keeps duplicate pages distinct', async () => {
-  const text = ['COM¹', 'com1', 'Console']
-    .map((title) => `\`\`\`html\n<html><head><title>${title}</title></head></html>\n\`\`\``)
+it('names pages from titles with comparison signs and never after a Windows device', async () => {
+  const text = [
+    '<title data-test="a > b">Budget < $500</title  >',
+    '<!-- <title> --><script>"<title>"</script><title>Report</title>',
+    '<title>COM¹</title>',
+    '<title>com1</title>'
+  ]
+    .map((head) => `\`\`\`html\n<html><head>${head}</head></html>\n\`\`\``)
     .join('\n')
   const stage = async (files: LocalFile[]) => files.map((file) => file.name)
 
   await expect(replyWithHtmlPages(text, stage, async (names) => names)).resolves.toStrictEqual({
-    files: 3,
-    sent: ['_com1.html', '_com1-2.html', 'console.html']
+    files: 4,
+    sent: ['budget-500.html', 'report.html', '_com1.html', '_com1-2.html']
   })
 })
