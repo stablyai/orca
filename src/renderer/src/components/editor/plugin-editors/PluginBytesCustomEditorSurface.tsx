@@ -3,7 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
 import { readRuntimeFileBytes } from '@/runtime/files/reads/runtime-paged-file-read'
 import {
-  useClearedTabTitle,
+  useTabTitleOwner,
   type ActivePluginCustomEditor
 } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { CUSTOM_EDITOR_DOCUMENT_MAX_BYTES } from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
@@ -138,7 +138,7 @@ export default function PluginBytesCustomEditorSurface({
     }
   }, [loadKey, source, fileType, attempt, fileId])
 
-  useClearedTabTitle(viewStateOwner.tabId, state.status !== 'ok')
+  useTabTitleOwner(viewStateOwner.tabId, state.status === 'ok' ? undefined : null)
 
   const name = basename(filePath)
   if (state.status === 'too_large') {

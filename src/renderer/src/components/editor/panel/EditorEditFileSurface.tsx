@@ -32,7 +32,7 @@ import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocu
 import { EditorMarkdownFileSurface } from './EditorMarkdownFileSurface'
 import type { MarkdownRenderState } from '../markdown/render-mode/markdown-render-mode'
 import {
-  useClearedTabTitle,
+  useTabTitleOwner,
   type ActivePluginCustomEditor
 } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { PluginEditorSourceFallbackNotice } from '../plugin-editors/PluginEditorNeedsDesktopNotice'
@@ -124,7 +124,7 @@ export function EditorEditFileSurface({
     [activeFile.id, viewStateScopeId]
   )
   // Not while the file loads: a tab keeps its title in the background, and back in view.
-  useClearedTabTitle(viewStateScopeId, fileContent !== undefined && !customEditor)
+  useTabTitleOwner(viewStateScopeId, fileContent && (customEditor?.key ?? null))
   if (activeFile.conflict?.kind === 'conflict-placeholder') {
     return <ConflictPlaceholderView file={activeFile} />
   }

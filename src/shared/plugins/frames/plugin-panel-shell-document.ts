@@ -33,18 +33,16 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
   function markDocumentSubscribed() {
     if (!documentSubscribed) { documentSubscribed = true; post({ kind: 'evt', event: E.editorSubscribed }) }
   }
-  var titleTimer = null
-  // Undefined when none waits.
+  // Undefined when none waits. Why a microtask: a burst is one message, and a tab switch loses none.
   var nextTitle
   function postTitle(title) {
-    if (titleTimer !== null) { nextTitle = title; return }
-    post({ kind: 'evt', event: E.editorTitle, payload: title })
-    titleTimer = setTimeout(function () {
-      var next = nextTitle
-      titleTimer = null
+    var queued = nextTitle !== undefined
+    nextTitle = title
+    if (!queued) Promise.resolve().then(function () {
+      var newest = nextTitle
       nextTitle = undefined
-      if (next !== undefined) postTitle(next)
-    }, C.titleIntervalMs)
+      post({ kind: 'evt', event: E.editorTitle, payload: newest })
+    })
   }
   if (C.surface === 'editor') {
     orca.document = Object.freeze({

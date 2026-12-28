@@ -3,8 +3,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
-  useClearedTabTitle,
   useCustomEditorViewStore,
+  useTabTitleOwner,
   type ActivePluginCustomEditor
 } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { PLUGIN_PANEL_FRAME_NAME_PREFIX } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
@@ -265,10 +265,8 @@ export default function PluginCustomEditorFrame({
 
   // An isolated-only editor never runs in the srcdoc fallback main hands back without a guest.
   const needsDesktop = entry.status === 'ready' && !guest && editor.frame === 'isolated'
-  useClearedTabTitle(
-    viewStateOwner.tabId,
-    needsDesktop || entry.status === 'unresponsive' || entry.status === 'error'
-  )
+  const replaced = needsDesktop || entry.status === 'unresponsive' || entry.status === 'error'
+  useTabTitleOwner(viewStateOwner.tabId, replaced ? null : undefined)
 
   if (entry.status === 'loading') {
     return (

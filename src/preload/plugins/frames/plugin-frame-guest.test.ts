@@ -95,6 +95,19 @@ describe('isolated-world send budget', () => {
     expect(admit({ a: 1 })).toBeNull()
   })
 
+  it('keeps a flood of titles from taking the room that edits and save replies need', () => {
+    const admit = createPluginFrameSendBudget(() => 0, {
+      maxMessages: 2,
+      maxBytes: 1_000_000,
+      perMs: 100
+    })
+    for (let page = 0; page < 1_000; page += 1) {
+      expect(admit({ orca: 1, kind: 'evt', event: 'editor.title', payload: `${page}` })).toBeNull()
+    }
+    expect(admit({ orca: 1, kind: 'req', id: 1, method: 'editor.applyEdit' })).toBeNull()
+    expect(admit({ orca: 1, kind: 'res', id: 2, result: null })).toBeNull()
+  })
+
   it('counts a gesture only for trusted input, and only while activation lasts', () => {
     let clock = 0
     const gestures = createPluginFrameGestureTracker(() => clock)

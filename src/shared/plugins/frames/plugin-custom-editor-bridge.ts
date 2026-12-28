@@ -25,8 +25,6 @@ export const CUSTOM_EDITOR_FLUSH_TIMEOUT_MS = 1_000
 export const CUSTOM_EDITOR_VIEW_STATE_MAX_CHARS = 16 * 1024
 /** Longest tab title, in UTF-16 code units. The shell cuts a longer one; the host refuses it. */
 export const CUSTOM_EDITOR_TITLE_MAX_CHARS = 120
-/** The shell spaces titles out: they share a desktop frame's send budget with edits and saves. */
-export const CUSTOM_EDITOR_TITLE_INTERVAL_MS = 100
 /** Editors post every view and title change; past this rate Orca coalesces to the newest and drops
  *  the rest. */
 export const CUSTOM_EDITOR_NEWEST_POST_RATE_LIMIT = { maxMessages: 20, perMs: 1_000 }

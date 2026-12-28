@@ -165,13 +165,15 @@ export function useTabCustomEditor(file: {
   return resolveCustomEditorChoice(customEditors, customEditorChoice)
 }
 
-/** `replaced`: Orca shows something else where the editor was, so its tab goes back to the file's name. */
-export function useClearedTabTitle(tabId: string, replaced: boolean): void {
+/** Drops a title the tab has from any editor but `editorKey`: null when Orca shows something else in
+ *  the editor's place, undefined while that is not known yet. */
+export function useTabTitleOwner(tabId: string, editorKey: string | null | undefined): void {
   useEffect(() => {
-    if (replaced) {
-      useCustomEditorViewStore.getState().setTitle(tabId, null)
+    const { titles, setTitle } = useCustomEditorViewStore.getState()
+    if (editorKey !== undefined && titles[tabId]?.editorKey !== editorKey) {
+      setTitle(tabId, null)
     }
-  }, [replaced, tabId])
+  }, [editorKey, tabId])
 }
 
 /** The name `editor` gave its tab; null when another editor or Source is picked. */
