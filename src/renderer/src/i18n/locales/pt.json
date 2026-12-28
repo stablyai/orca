@@ -12845,7 +12845,7 @@
         "sshBulkRemove": {
           "removedCount": "Removidos: {{count}}",
           "skippedCount": "Ignorados: {{count}}",
-          "failedCount": "{{count}} falharam",
+          "failedCount": "Falhas: {{count}}",
           "skippedManaged": "{{label}} tem um servidor Orca.",
           "skippedWorkspaces": "{{label}} tem espaços de trabalho.",
           "skippedHint": "Remova os hosts ignorados um de cada vez para escolher o que acontece com eles."
