@@ -33279,7 +33279,7 @@
           "unitedKingdom": "Royaume-Uni"
         },
         "elsewhereTitle": "{{app}} est déjà sur {{bot}}",
-        "elsewhereLine": "Elle est ajoutée sur {{place}}. Retirez-la dans Gérer pour en ajouter une autre.",
+        "elsewhereLine": "Elle est ajoutée à {{place}}. Retirez-la dans Gérer pour en ajouter une autre.",
         "elsewhereOther": "Retirez-la dans Gérer pour en ajouter une autre."
       },
       "unsupported": "Cette app n’est pas encore prise en charge",
