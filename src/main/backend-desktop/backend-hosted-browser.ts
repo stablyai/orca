@@ -29,6 +29,9 @@ export function hostedLease({
           return
         }
         switch (event.op) {
+          case 'ownsProcess':
+          case 'unavailable':
+            return
           case 'response':
             return callbacks.onResponse(event.response)
           case 'error':
@@ -59,14 +62,21 @@ export function hostedLease({
         close,
         sendBinary: () => false,
         activate: () => ready.resolve(),
-        sendRequest: (method, params, timeoutMs, idlePassive) =>
-          handle.call<RuntimeRpcResponse<unknown>>({
+        sendRequest: async (method, params, timeoutMs, idlePassive) => {
+          const reply = await handle.call<
+            RuntimeRpcResponse<unknown> | { code: string; message: string }
+          >({
             op: 'request',
             method,
             params,
             timeoutMs,
             idlePassive
           })
+          if (!('ok' in reply)) {
+            throw new RemoteRuntimeClientError(reply.code, reply.message)
+          }
+          return reply
+        }
       }
     } catch (error) {
       close()
@@ -126,7 +136,7 @@ export function hostedRoute(
     }
     const owner = handle!
     try {
-      const next = await owner.call<Address>(
+      const next = await owner.call<Address | { occupied: true }>(
         existing
           ? { op: 'reconnect' }
           : {
@@ -138,6 +148,14 @@ export function hostedRoute(
               port: address?.port
             }
       )
+      if ('occupied' in next) {
+        const error = new Error('Browser network route port is already in use')
+        if (!closed && owner.live() && generation === attempt) {
+          closed = true
+          unavailable(error)
+        }
+        throw error
+      }
       assertBrowserClientNetworkRouteAddress(next)
       if (address && !sameBrowserClientNetworkRouteAddress(address, next)) {
         throw new Error('browser_client_network_route_address_changed')

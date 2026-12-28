@@ -20,8 +20,8 @@ import type {
 } from '../commands/browser-client-host-command-state'
 import { PairedRuntimeBrowserHostLease } from '../leases/paired-runtime-browser-host-lease'
 import { stageBrowserHostCommandResult } from '../commands/browser-host-command-result-staging'
-
 import type { PairedRuntimeBrowserHostLeaseOptions } from '../leases/paired-runtime-browser-host-lease-options'
+
 type DispatcherLimits = Omit<DispatcherOptions, 'authority' | 'handler'>
 
 export type PairedRuntimeBrowserClientHostOptions = {

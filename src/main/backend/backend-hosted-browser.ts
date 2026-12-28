@@ -59,18 +59,23 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
     const { id } = call
     const current = handles.get(id)
     switch (call.op) {
+      case 'lease':
+      case 'route':
+        break
       case 'close':
         return close(id)
       case 'request':
         if (!current?.subscription?.sendRequest) {
           throw new Error('Browser lease closed')
         }
-        return current.subscription.sendRequest(
-          call.method,
-          call.params,
-          call.timeoutMs,
-          call.idlePassive
-        )
+        return current.subscription
+          .sendRequest(call.method, call.params, call.timeoutMs, call.idlePassive)
+          .catch((error: unknown) => {
+            if (error instanceof RemoteRuntimeClientError) {
+              return { code: error.code, message: error.message }
+            }
+            throw error
+          })
       case 'suspend':
         return current?.route?.suspend()
       case 'reconnect':
@@ -141,6 +146,15 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
       return subscription.requestId
     } catch (error) {
       await close(id)
+      if (
+        call.op === 'route' &&
+        call.port &&
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'EADDRINUSE'
+      ) {
+        return { occupied: true }
+      }
       if (call.op === 'lease' && error instanceof RemoteRuntimeClientError) {
         return { code: error.code, message: error.message }
       }
