@@ -95,16 +95,26 @@ export function aiVaultTitleMatchesTerms(title: string, terms: readonly string[]
   return terms.every((term) => startsWordIn(folded, term))
 }
 
+const TERM_CHARACTER = /[\p{L}\p{N}\p{M}+#]/u
+const SEPARATOR_GAP = /[\p{L}\p{N}\p{M}+#]([^\p{L}\p{N}\p{M}+#]+)(?=[\p{L}\p{N}\p{M}+#])/u
+
 function startsWordIn(text: string, term: string): boolean {
   const first = String.fromCodePoint(term.codePointAt(0)!)
   // "ai" finds "AI Elements", not "Email".
   const anywhere = !WORD_CHARACTER.test(first) || UNSPACED_SCRIPT.test(first)
-  for (let at = text.indexOf(term); at !== -1; at = text.indexOf(term, at + 1)) {
-    if (anywhere || at === 0) {
-      return true
+  // Indexed terms treat punctuation and whitespace alike ("fix login" ↔ "fix-login"); unindexed terms stay literal so SQL LIKE never narrows past them.
+  const gapMatch = aiVaultTitleTermStartsWords(term) ? SEPARATOR_GAP.exec(term) : null
+  const gap = gapMatch ? gapMatch.index + gapMatch[0].length - gapMatch[1]!.length : -1
+  const head = gap === -1 ? term : term.slice(0, gap)
+  const tail = gap === -1 ? '' : term.slice(gap)
+  for (let at = text.indexOf(head); at !== -1; at = text.indexOf(head, at + 1)) {
+    if (!anywhere && at !== 0) {
+      const before = codePointBefore(text, at)
+      if (WORD_CHARACTER.test(before) && !UNSPACED_SCRIPT.test(before)) {
+        continue
+      }
     }
-    const before = codePointBefore(text, at)
-    if (!WORD_CHARACTER.test(before) || UNSPACED_SCRIPT.test(before)) {
+    if (gap === -1 || matchesSeparatedTail(text, at + head.length, tail)) {
       return true
     }
   }
@@ -115,4 +125,48 @@ function codePointBefore(text: string, at: number): string {
   const unit = text.charCodeAt(at - 1)
   const paired = unit >= 0xdc00 && unit <= 0xdfff && at >= 2
   return text.slice(paired ? at - 2 : at - 1, at)
+}
+
+function termCharLength(text: string, at: number): number {
+  const char = String.fromCodePoint(text.codePointAt(at)!)
+  return TERM_CHARACTER.test(char) ? char.length : 0
+}
+
+function matchesSeparatedTail(text: string, pos: number, tail: string): boolean {
+  let at = 0
+  while (at < tail.length) {
+    const length = termCharLength(tail, at)
+    if (length === 0) {
+      let end = at + 1
+      while (end < tail.length && termCharLength(tail, end) === 0) {
+        end += 1
+      }
+      if (end === tail.length) {
+        return text.startsWith(tail.slice(at), pos)
+      }
+      if (pos >= text.length || termCharLength(text, pos) > 0) {
+        return false
+      }
+      while (pos < text.length && termCharLength(text, pos) === 0) {
+        pos += 1
+      }
+      at = end
+      continue
+    }
+    let end = at + length
+    while (end < tail.length) {
+      const next = termCharLength(tail, end)
+      if (next === 0) {
+        break
+      }
+      end += next
+    }
+    const literal = tail.slice(at, end)
+    if (!text.startsWith(literal, pos)) {
+      return false
+    }
+    pos += literal.length
+    at = end
+  }
+  return true
 }
