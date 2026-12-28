@@ -5,6 +5,7 @@ import type {
 } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { MailTaker } from '../../../../orchestration/db/messages/mail-taker'
+import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { interruptedAcknowledgedCheck } from '../routing'
 import { checkWorkerMailbox } from './check-worker'
@@ -77,7 +78,7 @@ export async function checkRunPendingMail(
     reconciliation: CheckMailReconciliation
     recordMutationReceipt: ((receipt: unknown) => void) | undefined
   } & RecoveredRunChecker
-): Promise<{ acknowledged?: string; result?: unknown }> {
+): Promise<{ acknowledged?: string; result?: OrchestrationCheckResult }> {
   const {
     params,
     runtime,
