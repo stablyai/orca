@@ -188,7 +188,7 @@ function failedWorkerStartReceipt(
       args.db,
       worker,
       exitScreen.screen,
-      (handle, type) => args.runtime.notifyMessageArrived(handle, type),
+      (handle, type) => args.runtime.parts.mail.notifyMessageArrived(handle, type),
       workerAgentFallbackHandOff(args.runtime)
     )
   } else if (!unknown) {
