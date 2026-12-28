@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, expect, it, vi } from 'vitest'
+import { retainNativeChatHostOutage } from '@/runtime/native-chat/status/native-chat-host-outage-latch'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
 import type { FsChangeEvent } from '../../../../../shared/file-watch/filesystem-change-event'
 import {
@@ -14,6 +15,15 @@ import {
 import { getLocalImageCacheKey } from './local-image-src-path'
 import { readLocalImagePreview } from './local-image-src-reader'
 import { acquireLocalImageSrcLease, loadLocalImageAbsolutePath } from './useLocalImageSrc'
+
+const connections = new Map<string, (state: string) => void>()
+vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', () => ({
+  subscribeRuntimeHostConnectionState(id: string, update: (state: string) => void) {
+    connections.set(id, update)
+    update('connected')
+    return () => connections.delete(id)
+  }
+}))
 
 vi.mock('./local-image-src-reader', () => ({ readLocalImagePreview: vi.fn() }))
 
@@ -151,4 +161,35 @@ it('joins an in-flight first read on focus while preserving pending changes and 
   finishReads[2]()
   finishReads[3]()
   expect(await explicitRead).toBeNull()
+})
+
+it('recovers a pasted image when its interrupted read fails after the host returns', async () => {
+  const path = '/agent-session-attachments/00000000-0000-0000-0000-000000000001/paste.png'
+  const context = {
+    target: { kind: 'environment', environmentId: 'host' } as const,
+    worktreeId: null,
+    worktreePath: null
+  }
+  const access = { kind: 'chat-image' } as const
+  const key = getLocalImageCacheKey(path, null, context, access)
+  const read = () => loadLocalImageAbsolutePath(path, null, context, access)
+  const interrupted = Promise.withResolvers<never>()
+  vi.mocked(readLocalImagePreview)
+    .mockReturnValueOnce(interrupted.promise)
+    .mockResolvedValue({ content: 'AAAA', isBinary: true, mimeType: 'image/png' })
+  let recovery: Promise<string | null> | undefined
+  const release = retainNativeChatHostOutage('host')
+  subscribeToLocalImageCacheKey(key, () => {
+    if (!blobUrlCache.has(key)) {
+      recovery = read()
+    }
+  })
+  const first = read()
+  connections.get('host')?.('reconnecting')
+  connections.get('host')?.('connected')
+  release()
+  interrupted.reject(new Error('disconnected'))
+  expect(await first).toBeNull()
+  expect(await recovery).toMatch(/^blob:/)
+  expect(blobUrlCache.get(key)).toBe(await recovery)
 })

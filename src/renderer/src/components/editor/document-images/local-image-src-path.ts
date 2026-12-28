@@ -113,6 +113,12 @@ export function getLocalImageCacheKey(
   ].join('\0')
 }
 
+export function isChatImageOnHost(key: string, environmentId: string): boolean {
+  const parts = key.split('\0')
+  const access = parts.length === 6 ? parts[3] : parts[9]
+  return parts[0] === environmentId && access === 'chat-image'
+}
+
 /** Hosts can share a path. A runtime's changes name no SSH connection, so there its environment decides. */
 export function isLocalImageCacheKeyOnChangedHost(
   key: string,

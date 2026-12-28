@@ -64,9 +64,15 @@ export function createNativeChatHostOutageLatch() {
       const unsubscribe = subscribeRuntimeHostConnectionState(environmentId, (state) => {
         const kind = nativeChatHostOutageKind(state)
         if (kind === null) {
+          const recovered = inOutage && state === 'connected'
           inOutage = false
           clearTimeout(timer)
           publish(null)
+          if (recovered && typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('orca:chat-host-recovered', { detail: environmentId })
+            )
+          }
           return
         }
         if (kind === 'offline') {

@@ -30,7 +30,7 @@ import {
   ORCA_WORKTREE_FILE_CHANGE_EVENT,
   type WorktreeFileChangeEventDetail
 } from '@/runtime/files/watching/worktree-file-change-event'
-import { isLocalImageCacheKeyOnChangedHost } from './local-image-src-path'
+import { isChatImageOnHost, isLocalImageCacheKeyOnChangedHost } from './local-image-src-path'
 import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
 import {
   createNormalizedPathInsideOrEqualMatcher,
@@ -53,6 +53,27 @@ const blobUrlCacheBytes = new Map<string, number>()
 export const inFlightBlobUrlLoads = new Map<string, Promise<string | null>>()
 // Files changed since their last read began; a cached URL stays on screen until its reread ends.
 const changedImageKeys = new Set<string>()
+
+const retryOnFailure = new WeakSet<Promise<string | null>>()
+
+function retryFailedChatImages(event: Event): void {
+  if (!(event instanceof CustomEvent) || typeof event.detail !== 'string') {
+    return
+  }
+  for (const key of listLocalImageCacheKeysWithListeners()) {
+    if (blobUrlCache.has(key) || !isChatImageOnHost(key, event.detail)) {
+      continue
+    }
+    const read = inFlightBlobUrlLoads.get(key)
+    if (read) {
+      retryOnFailure.add(read)
+    } else if (document.visibilityState === 'hidden') {
+      changedImageKeys.add(key)
+    } else {
+      requestLocalImageRetry(key)
+    }
+  }
+}
 
 let cacheGeneration = 0
 const cacheListeners = new Set<() => void>()
@@ -155,12 +176,18 @@ export function getCurrentLocalImageUrl(key: string): string | undefined {
 /** Changes from here on need another read. */
 export function beginLocalImageRead(key: string): void {
   changedImageKeys.delete(key)
+  const read = inFlightBlobUrlLoads.get(key)
+  if (read) {
+    retryOnFailure.delete(read)
+  }
 }
 
 /** However often the file changed during this read, it is read once more. */
 export function finishLocalImageRead(key: string, url: string | null): void {
+  const read = inFlightBlobUrlLoads.get(key)
   inFlightBlobUrlLoads.delete(key)
-  if (changedImageKeys.has(key)) {
+  const failed = read && retryOnFailure.has(read) && !url && !blobUrlCache.has(key)
+  if (changedImageKeys.has(key) || (failed && hasLocalImageCacheKeyListeners(key))) {
     rereadChangedImages(new Set([key]))
   } else if (url === null && blobUrlCache.has(key) && !isImmutableLocalImageCacheKey(key)) {
     evictLocalImageCacheKey(blobUrlCache, blobUrlCacheBytes, key, [])
@@ -350,6 +377,7 @@ function handleWorktreeFileChange({
 
 export function disposeLocalImageCacheState(): void {
   if (typeof window !== 'undefined') {
+    window.removeEventListener('orca:chat-host-recovered', retryFailedChatImages)
     window.removeEventListener('focus', refreshLocalImagesOnFocus)
     window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleWorktreeFileChange)
     document.removeEventListener('visibilitychange', refreshWhenShown)
@@ -360,6 +388,7 @@ export function disposeLocalImageCacheState(): void {
 // Every shown image, including one whose read failed, reads again when the window comes back.
 // Why both: a test that stubs only `window` leaves no `document` in the shared worker.
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  window.addEventListener('orca:chat-host-recovered', retryFailedChatImages)
   window.addEventListener('focus', refreshLocalImagesOnFocus)
   window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleWorktreeFileChange)
   document.addEventListener('visibilitychange', refreshWhenShown)
