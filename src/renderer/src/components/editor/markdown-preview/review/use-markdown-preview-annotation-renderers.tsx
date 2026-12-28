@@ -6,6 +6,7 @@ import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/class-names'
 import {
   formatMarkdownReviewCardQuote,
+  formatSavedMarkdownReviewCardQuote,
   getMarkdownReviewCardQuote,
   getMarkdownReviewHighlightedText,
   type MarkdownReviewNote
@@ -185,7 +186,7 @@ export function useMarkdownPreviewAnnotationRenderers({
                   label={null}
                   quote={
                     (comment.selectedText === blockText ? annotationQuote?.cardText : undefined) ??
-                    formatMarkdownReviewCardQuote(comment.selectedText) ??
+                    formatSavedMarkdownReviewCardQuote(comment.selectedText) ??
                     annotationQuote?.cardText ??
                     getMarkdownReviewCardQuote(content, comment)
                   }

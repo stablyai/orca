@@ -88,7 +88,7 @@ export default function MarkdownPreview({
     largeDocument,
     largeNavigationRef
   })
-  const reviewActions = useMarkdownPreviewReviewActions({ foundation, viewport })
+  const reviewActions = useMarkdownPreviewReviewActions({ foundation, viewport, displayedContent })
   const annotationRenderers = useMarkdownPreviewAnnotationRenderers({
     foundation: { ...foundation, renderedContent: displayedContent },
     reviewActions,

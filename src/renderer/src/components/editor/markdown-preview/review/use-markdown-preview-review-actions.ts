@@ -3,6 +3,7 @@ import { copyMarkdownReviewNotesForAgent } from '@/lib/editor/markdown/review-no
 import type { MarkdownReviewNote } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import type { MarkdownPreviewBlockRange } from '../render-tree/markdown-preview-types'
+import { useMarkdownPreviewMovedNotes } from './use-markdown-preview-moved-notes'
 import { requestMarkdownPreviewEditorRevealFrame } from '../links/markdown-preview-editor-reveal'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import type { MarkdownPreviewViewport } from '../viewport/use-markdown-preview-viewport'
@@ -19,10 +20,12 @@ function isMarkdownAnnotationNavigationClick(target: EventTarget | null): boolea
 
 export function useMarkdownPreviewReviewActions({
   foundation,
-  viewport
+  viewport,
+  displayedContent
 }: {
   foundation: MarkdownPreviewFoundation
   viewport: MarkdownPreviewViewport
+  displayedContent: string
 }) {
   const {
     rootRef,
@@ -42,6 +45,12 @@ export function useMarkdownPreviewReviewActions({
     markdownComments,
     activeReviewCommentId
   } = foundation
+  const notePlaces = useMarkdownPreviewMovedNotes({
+    comments: markdownComments,
+    displayedContent,
+    enabled: foundation.canShowReviewTools,
+    rootRef
+  })
   const { clearReviewNotesCopiedResetTimer, clearCopiedReviewNoteResetTimer, scrollToSourceLine } =
     viewport
 
@@ -210,7 +219,8 @@ export function useMarkdownPreviewReviewActions({
   const scrollToReviewNote = useCallback(
     (comment: DiffComment): void => {
       setActiveReviewCommentId(comment.id)
-      if (scrollToSourceLine(comment.lineNumber)) {
+      const lineNumber = notePlaces.get(comment.id)?.line ?? comment.lineNumber
+      if (scrollToSourceLine(lineNumber)) {
         return
       }
       const root = rootRef.current
@@ -222,22 +232,23 @@ export function useMarkdownPreviewReviewActions({
       for (const block of blocks) {
         const startLine = Number(block.dataset.sourceLine)
         const endLine = Number(block.dataset.sourceEndLine)
-        if (startLine <= comment.lineNumber && comment.lineNumber <= endLine) {
+        if (startLine <= lineNumber && lineNumber <= endLine) {
           target = block
           break
         }
       }
       target?.scrollIntoView({ behavior: motionSafeScrollBehavior(), block: 'center' })
     },
-    [rootRef, scrollToSourceLine, setActiveReviewCommentId]
+    [notePlaces, rootRef, scrollToSourceLine, setActiveReviewCommentId]
   )
 
   const getMarkdownCommentsForRange = useCallback(
     (range: MarkdownPreviewBlockRange): DiffComment[] =>
-      markdownComments.filter(
-        (comment) => range.startLine <= comment.lineNumber && comment.lineNumber <= range.endLine
-      ),
-    [markdownComments]
+      markdownComments.filter((comment) => {
+        const lineNumber = notePlaces.get(comment.id)?.line ?? comment.lineNumber
+        return range.startLine <= lineNumber && lineNumber <= range.endLine
+      }),
+    [markdownComments, notePlaces]
   )
 
   const handleAnnotatedMarkdownBlockClick = useCallback(
