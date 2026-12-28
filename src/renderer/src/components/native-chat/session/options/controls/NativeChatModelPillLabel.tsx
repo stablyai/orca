@@ -6,12 +6,14 @@ export function NativeChatModelPillLabel({
   icon,
   modelLabel,
   optionsLabel,
+  badge,
   compactIcon
 }: {
   icon: ReactNode
   modelLabel: string
   /** The options' values, shown after the model. */
   optionsLabel?: string
+  badge?: ReactNode
   compactIcon: ReactNode
 }): React.JSX.Element {
   return (
@@ -25,10 +27,15 @@ export function NativeChatModelPillLabel({
         ) : null}
         <span className="truncate text-chat-foreground">{modelLabel}</span>
         {optionsLabel ? <span className="shrink-0">{optionsLabel}</span> : null}
+        {badge}
         <ChevronDown className="size-3 shrink-0" />
       </span>
-      <span data-composer-compact-icon aria-hidden className="-mx-0.5 hidden size-3.5 shrink-0">
-        <span className="grid size-full place-items-center">{compactIcon}</span>
+      <span
+        data-composer-compact-icon
+        aria-hidden
+        className="-mx-0.5 hidden h-3.5 min-w-3.5 shrink-0"
+      >
+        <span className="flex size-full items-center justify-center gap-1">{compactIcon}</span>
       </span>
     </>
   )

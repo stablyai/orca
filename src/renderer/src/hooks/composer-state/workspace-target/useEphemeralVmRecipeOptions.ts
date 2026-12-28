@@ -30,6 +30,17 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   const [recipes, setRecipes] = useState<OrcaVmRecipe[]>([])
   const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null)
   const [listed, setListed] = useState(false)
+  const [initialRepoId, setInitialRepoId] = useState<string | null>(() => args.repoId)
+  if (initialRepoId === null && args.repoId !== null) {
+    setInitialRepoId(args.repoId)
+  }
+  const [userChangedSelection, setUserChangedSelection] = useState(false)
+  const userChangedSelectionRef = useRef(false)
+  const handleSelectRecipeId = useCallback((recipeId: string | null): void => {
+    userChangedSelectionRef.current = true
+    setUserChangedSelection(true)
+    setSelectedRecipeId(recipeId)
+  }, [])
   // Failures stay coded until render so a language switch relocalizes them.
   const [errors, setErrors] = useState<EphemeralVmFailure[]>([])
   const requestGeneration = useRef(0)
@@ -65,6 +76,8 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           setSelectedRecipeId((current) => {
             if (resetSelection) {
               return args.initialRecipeId &&
+                args.repoId === initialRepoId &&
+                !userChangedSelectionRef.current &&
                 nextRecipes.some((recipe) => recipe.id === args.initialRecipeId)
                 ? args.initialRecipeId
                 : null
@@ -98,7 +111,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           setErrors([{ error: errorMessage(cause) }])
         })
     },
-    [args.initialRecipeId, args.repoId, canLoad]
+    [args.initialRecipeId, args.repoId, canLoad, initialRepoId]
   )
 
   useEffect(() => {
@@ -124,8 +137,11 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   return {
     recipes,
     selectedRecipeId,
-    setSelectedRecipeId,
-    unlistedRecipeId: listed ? null : (args.initialRecipeId ?? null),
+    setSelectedRecipeId: handleSelectRecipeId,
+    unlistedRecipeId:
+      !listed && canLoad && args.repoId === initialRepoId && !userChangedSelection
+        ? (args.initialRecipeId ?? null)
+        : null,
     error
   }
 }

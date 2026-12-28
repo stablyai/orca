@@ -10,7 +10,8 @@ import {
   quickWorkspacePickerInputs
 } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { ComposerCardProps } from '@/hooks/useComposerState'
 import type {
   AgentPickerDraft,
@@ -45,7 +46,6 @@ export function useComposerQuickAgent(
   /** Set for a thread without a project, which runs on Home's machine. */
   homeAgentRows: ComposerAgentRows | null
 ) {
-  const settings = useAppStoreKey('settings')
   // User picks outrank newly detected preferences. Derive from an override so detection stays current without an effect-driven extra commit.
   const [quickAgentOverride, setQuickAgentOverride] = useState<TuiAgent | null | undefined>(
     resumed?.agent ? resumed.agent.agent : recovery?.agent
@@ -66,6 +66,18 @@ export function useComposerQuickAgent(
   const choicePending = (agent: TuiAgent): boolean =>
     agentChoicePending(useAppStore.getState(), agent, launchWorkspace, detected)
   const { disabledTuiAgents: hostDisabled } = observation.preferences
+  const settings = useAppStoreKeyWhen(
+    observation.preferencesInherited,
+    'settings',
+    useShallow(
+      (value) =>
+        value && {
+          defaultTuiAgent: value.defaultTuiAgent,
+          disabledTuiAgents: value.disabledTuiAgents
+        }
+    ),
+    null
+  )
   const agentPreferences = useComposerAgentPreferences(observation, settings)
   // Pending discovery preserves the existing catalog fallback; current facts settle the default.
   const preferredQuickAgent = pickQuickWorkspaceAgent(

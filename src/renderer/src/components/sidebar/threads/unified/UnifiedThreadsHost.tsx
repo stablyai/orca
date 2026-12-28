@@ -1,18 +1,19 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { shallow, useShallow } from '@/store/shallow'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { SavedThread, SidebarThread } from '../thread-record'
 import { useThreadsEngine } from '../use-threads-engine'
 import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { canReopenThread, closeArchivedPane } from './close-archived-pane'
-import { plainTerminalThreads } from './plain-terminal-threads'
+import { createPlainTerminalSelector } from './plain-terminal-threads'
 import { shownThreadTitle } from './thread-list-title'
 import { withWaitingWorkers, workerAttention } from './worker-attention'
+import { createDonePartition } from './done-partition'
 import { isThreadRunning } from './thread-archive-rule'
 import { useUnarchiveReopened } from './use-unarchive-reopened'
 import {
@@ -22,6 +23,7 @@ import {
 } from './unified-threads-store'
 
 const newest = (a: SidebarThread, b: SidebarThread) => b.latestTimestamp - a.latestTimestamp
+const sameRows = (rows: readonly SidebarThread[]) => rows
 const sameMap = (rows: ReadonlyMap<string, SavedThread>) => rows
 const sameSet = (keys: Set<string>) => keys
 
@@ -45,15 +47,47 @@ function canReopen({ saved }: SidebarThread): boolean {
   return saved !== undefined && canReopenThread(saved)
 }
 
+function combineListedThreads(
+  attention: ReturnType<typeof workerAttention> | null,
+  running: readonly SidebarThread[],
+  openThreads: readonly SidebarThread[],
+  isBotWorkspace: (worktree: SidebarThread['worktree']) => boolean
+): readonly SidebarThread[] {
+  if (!attention) {
+    return NO_UNIFIED_THREADS.threads
+  }
+  if (!running.length && !attention.unowned.length && !attention.waiting.size) {
+    return openThreads
+  }
+  return [
+    ...openThreads,
+    ...running,
+    ...attention.unowned.filter((thread) => !isBotWorkspace(thread.worktree))
+  ].map((thread) => {
+    const waitingWorkers = attention.waiting.get(thread.paneKey)
+    return waitingWorkers ? withWaitingWorkers(thread, waitingWorkers) : thread
+  })
+}
+
 /** Records threads and publishes them to the cards and the thread list. Draws nothing. */
 export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): null {
   const t = useTranslate()
   const profile = useAppStoreKey('activeOrcaProfileId')
-  const { allThreads, storeData, isBotWorkspace, history, open, deleteThread, cancelReopen } =
-    useThreadsEngine({
-      onOpen,
-      keepOpenThreads: true
-    })
+  const {
+    handles,
+    attentionIndex,
+    layout,
+    present: presentActivity,
+    storeData,
+    isBotWorkspace,
+    history,
+    open,
+    deleteThread,
+    cancelReopen
+  } = useThreadsEngine({
+    onOpen,
+    keepOpenThreads: true
+  })
   const projection = storeData.agentStatusByPaneKey.projection
   // Until then every open thread looks closed.
   const tabsRestored = useAppStoreKey('workspaceSessionReady')
@@ -70,14 +104,11 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
       }
     })
   )
+  const present = threadListOnly ? presentActivity : NO_UNIFIED_THREADS.present
+  const liveLayout = threadListOnly ? layout : NO_UNIFIED_THREADS.layout
   const readAttention = useCallback(
-    () =>
-      workerAttention(
-        allThreads,
-        [...openThreads, ...doneThreads],
-        storeData.runtimeAgentOrchestrationByPaneKey
-      ),
-    [allThreads, openThreads, doneThreads, storeData.runtimeAgentOrchestrationByPaneKey]
+    () => workerAttention(handles, attentionIndex, history.listed),
+    [handles, attentionIndex, history.listed]
   )
   // Cards only need worker attention when an archive command runs.
   const attention = useMemo(
@@ -89,26 +120,17 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
       isThreadRunning(projection, paneKey) || (attention ?? readAttention()).waiting.has(paneKey),
     [projection, attention, readAttention]
   )
-  const running: SidebarThread[] = []
-  const archivedOpen: SidebarThread[] = []
-  if (attention) {
-    for (const thread of doneThreads) {
-      const target = isRunning(thread.paneKey) ? running : archivedOpen
-      target.push(thread)
-    }
-  }
-  const threads = useShallow((rows: readonly SidebarThread[]) => rows)(
-    attention
-      ? [
-          ...openThreads,
-          ...running,
-          ...attention.unowned.filter((thread) => !isBotWorkspace(thread.worktree))
-        ].map((thread) => {
-          const waitingWorkers = attention.waiting.get(thread.paneKey)
-          return waitingWorkers ? withWaitingWorkers(thread, waitingWorkers) : thread
-        })
-      : NO_UNIFIED_THREADS.threads
+  const waiting = attention?.waiting.size ? attention.waiting : undefined
+  const listedDone = threadListOnly ? doneThreads : NO_UNIFIED_THREADS.threads
+  const partition = useMemo(() => createDonePartition(projection), [projection])
+  const { running, archivedOpen } = partition(listedDone, waiting)
+  const stableRunning = useShallow(sameRows)(running)
+  const stableArchivedOpen = useShallow(sameRows)(archivedOpen)
+  const rawThreads = useMemo(
+    () => combineListedThreads(attention, stableRunning, openThreads, isBotWorkspace),
+    [attention, stableRunning, openThreads, isBotWorkspace]
   )
+  const threads = useShallow(sameRows)(rawThreads)
   const archivedClosed = useMemo(
     () =>
       tabsRestored && threadListOnly
@@ -116,7 +138,6 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
         : NO_UNIFIED_THREADS.archived,
     [closed.doneThreads, tabsRestored, threadListOnly]
   )
-  const stableArchivedOpen = useShallow((rows: readonly SidebarThread[]) => rows)(archivedOpen)
   const archived = useMemo(
     () => [...stableArchivedOpen, ...archivedClosed],
     [stableArchivedOpen, archivedClosed]
@@ -163,14 +184,18 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
     [closedThreads, listsEarlier]
   )
 
-  // The rows keep their identity through agent updates, so an unchanged list is the same list.
+  const showTerminals = useAppStoreKeyWhen(listsTerminals, 'sidebarOpen', Boolean, false)
+  const plainTerminalThreads = useMemo(
+    () => (listsTerminals ? createPlainTerminalSelector() : null),
+    [listsTerminals]
+  )
   const terminals = useShallow((rows: readonly SidebarThread[]) => rows)(
     useMemo(
       () =>
-        listsTerminals
+        showTerminals && plainTerminalThreads
           ? plainTerminalThreads(storeData, isBotWorkspace, t('threads.terminal', 'Terminal'))
           : NO_UNIFIED_THREADS.terminals,
-      [listsTerminals, storeData, isBotWorkspace, t]
+      [showTerminals, storeData, isBotWorkspace, t, plainTerminalThreads]
     )
   )
 
@@ -183,6 +208,7 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
   )
 
   const latest = useRef({ profile, history, isRunning, open, deleteThread })
+  const pendingUndoKeys = useRef<Set<string>>(new Set())
   useLayoutEffect(() => {
     latest.current = { profile, history, isRunning, open, deleteThread }
   }, [profile, history, isRunning, open, deleteThread])
@@ -233,6 +259,9 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
         const { threads, doneThreads, records } = latest.current.history
         const thread = [...threads, ...doneThreads].find((row) => row.paneKey === paneKey)
         const record = records.get(paneKey)
+        if (record) {
+          pendingUndoKeys.current.delete(record.key)
+        }
         void setArchived(paneKey, true).then(async (saved) => {
           // A new turn can arrive while the archive write is in flight.
           const current = latest.current.history.records.get(paneKey)
@@ -280,7 +309,13 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
                   const openRecord = history.records.get(paneKey)
                   if (paneClosed || openRecord?.key !== record.key) {
                     const key = openRecord?.key === record.key ? paneKey : `history:${record.key}`
-                    void setArchived(key, false)
+                    if (history.records.get(key)) {
+                      void setArchived(key, false)
+                    } else if (thread) {
+                      pendingUndoKeys.current.add(record.key)
+                    } else {
+                      void setArchived(key, false)
+                    }
                     if (thread) {
                       latest.current.open({
                         ...thread,
@@ -300,10 +335,49 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
     }
   }, [t, profile])
   useUnarchiveReopened(history, ready && tabsRestored, actions.restore)
+  useEffect(() => {
+    if (pendingUndoKeys.current.size === 0) {
+      return
+    }
+    for (const key of pendingUndoKeys.current) {
+      const historyKey = `history:${key}`
+      const closedRecord = history.records.get(historyKey)
+      if (closedRecord) {
+        if (!history.canEdit(key)) {
+          continue
+        }
+        pendingUndoKeys.current.delete(key)
+        if (closedRecord.done && !closedRecord.pendingClose) {
+          actions.restore(historyKey)
+        }
+        continue
+      }
+      const doneMatch = history.doneThreads.find(
+        (candidate) => history.records.get(candidate.paneKey)?.key === key
+      )
+      if (doneMatch) {
+        if (!history.canEdit(key)) {
+          continue
+        }
+        pendingUndoKeys.current.delete(key)
+        const doneRecord = history.records.get(doneMatch.paneKey)
+        if (doneRecord?.done && !doneRecord.pendingClose) {
+          actions.restore(doneMatch.paneKey)
+        }
+        continue
+      }
+      if (
+        history.threads.some((candidate) => history.records.get(candidate.paneKey)?.key === key)
+      ) {
+        pendingUndoKeys.current.delete(key)
+      }
+    }
+  }, [history, actions])
 
   // Before the publish below, so a profile switch clears the old rows and then shows the new ones.
   useLayoutEffect(
     () => () => {
+      pendingUndoKeys.current.clear()
       cancelReopen()
       // Settings only takes the sidebar away; without the rows, cards would change height on return.
       if (useAppStore.getState().activeOrcaProfileId !== profile) {
@@ -315,7 +389,10 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
   useLayoutEffect(() => {
     if (ready) {
       useUnifiedThreads.setState({
+        projection,
         actions,
+        present,
+        layout: liveLayout,
         archivedPanes,
         threadPanes,
         records: listedRecords,
@@ -330,7 +407,10 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
   }, [
     profile,
     ready,
+    projection,
     actions,
+    present,
+    liveLayout,
     archivedPanes,
     threadPanes,
     listedRecords,

@@ -7,17 +7,99 @@ import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owne
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { ActivityThreadSnapshot } from '../../../activity/threads/activity-thread-projection'
 import type { SidebarThread } from '../thread-record'
+import { inventoryChanges } from '../thread-inventory-changes'
 
-// Every agent update rebuilds this list; reusing a tab's row keeps unchanged cards from redrawing.
 const rowByTab = new WeakMap<SidebarThread['tab'], SidebarThread>()
 
 export const plainTerminalKey = (tabId: string) => `shell-${tabId}`
 
 /** Terminals that run no agent and belong to no worker. */
-export function plainTerminalThreads(
+export function createPlainTerminalSelector() {
+  type BotCheck = (workspace: Worktree) => boolean
+  let previous: ActivityThreadSnapshot['storeData'] | undefined
+  let botCheck: BotCheck | undefined
+  let title: string | undefined
+  let cursor = 0
+  let workspaceCursor = 0
+  let rows: SidebarThread[] = []
+  let plainTabs = new Set<string>()
+  const roots = new Map<string, readonly string[]>()
+  return (store: ActivityThreadSnapshot['storeData'], check: BotCheck, fallback: string) => {
+    const { projection } = store.agentStatusByPaneKey
+    const statusKeys =
+      previous && botCheck === check && title === fallback
+        ? inventoryChanges(previous, store, cursor)
+        : null
+    const touched = statusKeys ? projection.worktreeChanges.since(workspaceCursor) : null
+    // A title-only agent may enter or leave the displayed roots without a status.
+    let rebuild = !touched
+    if (!rebuild && statusKeys && statusKeys.size > 0) {
+      const owners = getTerminalTabOwners(store.tabsByWorktree)
+      for (const key of statusKeys) {
+        const tabId = parseAgentStatusPaneIdentity(key)?.tabId
+        if (!tabId) {
+          continue
+        }
+        const hasStatus = !store.agentStatusByPaneKey.keysForTab(tabId).next().done
+        if (plainTabs.has(tabId)) {
+          if (hasStatus) {
+            rebuild = true
+            break
+          }
+          continue
+        }
+        if (hasStatus) {
+          continue
+        }
+        const worktreeId = owners.get(tabId)
+        if (!worktreeId || worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+          continue
+        }
+        const tab = store.tabsByWorktree[worktreeId]?.find((candidate) => candidate.id === tabId)
+        if (tab && !tab.launchAgent) {
+          rebuild = true
+          break
+        }
+      }
+    }
+    if (!rebuild && touched) {
+      for (const id of touched) {
+        const before = roots.get(id)
+        if (!before) {
+          continue
+        }
+        const after = projection.display.roots(id)
+        if (before === after) {
+          continue
+        }
+        // Ordering changes do not affect which terminals have agents.
+        const keys = new Set(before)
+        if (before.length !== after.length || after.some((key) => !keys.has(key))) {
+          rebuild = true
+          break
+        }
+        roots.set(id, after)
+      }
+    }
+    if (rebuild) {
+      roots.clear()
+      rows = plainTerminalThreads(store, check, fallback, roots)
+      plainTabs = new Set(rows.map((row) => row.tab.id))
+    }
+    previous = store
+    botCheck = check
+    title = fallback
+    cursor = projection.changeCursor()
+    workspaceCursor = projection.worktreeChanges.cursor()
+    return rows
+  }
+}
+
+function plainTerminalThreads(
   store: ActivityThreadSnapshot['storeData'],
   isBotWorkspace: (workspace: Worktree) => boolean,
-  fallbackTitle: string
+  fallbackTitle: string,
+  roots: Map<string, readonly string[]>
 ): SidebarThread[] {
   const { projection } = store.agentStatusByPaneKey
   const workerTabs = new Set(
@@ -31,9 +113,9 @@ export function plainTerminalThreads(
       continue
     }
     // A card also draws agents it knows only from a terminal's title.
-    const agentTabs = new Set(
-      projection.display.roots(worktreeId).map((key) => projection.row(key)?.tab.id)
-    )
+    const displayed = projection.display.roots(worktreeId)
+    roots.set(worktreeId, displayed)
+    const agentTabs = new Set(displayed.map((key) => projection.row(key)?.tab.id))
     const hosts = new Map<string, ExecutionHostId | undefined>(
       (store.activityTabs[worktreeId] ?? []).map((tab) => [tab.entityId, tab.executionHostId])
     )
@@ -42,7 +124,7 @@ export function plainTerminalThreads(
         tab.launchAgent ||
         agentTabs.has(tab.id) ||
         workerTabs.has(tab.id) ||
-        [...store.agentStatusByPaneKey.keysForTab(tab.id)].length > 0
+        !store.agentStatusByPaneKey.keysForTab(tab.id).next().done
       ) {
         continue
       }

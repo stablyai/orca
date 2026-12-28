@@ -1,3 +1,4 @@
+import { publishReplacements, tracksReplacements } from './activity-thread-replacements'
 import {
   paneTitleForEntry,
   paneTitleForEvent,
@@ -18,7 +19,7 @@ type PaneThreadInputs = {
 
 /** Reuse unchanged thread objects and list identity so memoized rows/search caches survive unrelated store writes. */
 export type AgentPaneThreadReuseCache = {
-  previousByPaneKey: Map<string, PaneThreadInputs & { thread: AgentPaneThread }>
+  previousByPaneKey: Map<string, PaneThreadInputs & { thread: AgentPaneThread; order: number }>
   previousList: AgentPaneThread[]
   generatedTitlesEnabled?: boolean
   /** Set by a reader of build changes; without one, builds skip the bookkeeping. */
@@ -74,7 +75,7 @@ function reuseThreadIfEqual(
 }
 
 /** One pane's thread from its events (newest first) and live turn. */
-function buildPaneThread(
+export function buildPaneThread(
   paneKey: string,
   { events, live, paneEntry }: PaneThreadInputs,
   generatedTitlesEnabled: boolean
@@ -189,11 +190,21 @@ export function buildAgentPaneThreads(
 
   // A thread depends only on its pane's inputs, so unchanged panes keep their thread without rebuilding it.
   const reusable = reuseCache?.generatedTitlesEnabled === generatedTitlesEnabled
-  const nextByPaneKey = new Map<string, PaneThreadInputs & { thread: AgentPaneThread }>()
+  const nextByPaneKey = new Map<
+    string,
+    PaneThreadInputs & { thread: AgentPaneThread; order: number }
+  >()
   const changedPaneKeys = reuseCache?.trackChanges ? new Set<string>() : null
+  let replacements: AgentPaneThread[] | null =
+    reuseCache &&
+    tracksReplacements(reuseCache.previousList) &&
+    reuseCache.previousList.length === paneKeys.length
+      ? []
+      : null
+  let lastStationaryOrder = -1
   let keptPaneCount = 0
   const built = paneKeys
-    .map((paneKey) => {
+    .map((paneKey, index) => {
       const inputs: PaneThreadInputs = {
         events: eventsByPaneKey.get(paneKey) ?? NO_EVENTS,
         live: Object.hasOwn(args.liveAgentByPaneKey, paneKey)
@@ -213,7 +224,23 @@ export function buildAgentPaneThreads(
               previous?.thread,
               buildPaneThread(paneKey, inputs, generatedTitlesEnabled)
             )
-      nextByPaneKey.set(paneKey, { ...inputs, thread })
+      if (replacements) {
+        if (!previous) {
+          replacements = null
+        } else {
+          // A source reorder can swap tied rows even when their objects are unchanged.
+          if (previous.thread.latestTimestamp === thread.latestTimestamp) {
+            if (previous.order < lastStationaryOrder) {
+              replacements = null
+            }
+            lastStationaryOrder = previous.order
+          }
+          if (previous.thread !== thread) {
+            replacements?.push(thread)
+          }
+        }
+      }
+      nextByPaneKey.set(paneKey, { ...inputs, thread, order: index })
       if (changedPaneKeys) {
         keptPaneCount += Number(previous !== undefined)
         if (previous?.thread !== thread) {
@@ -234,6 +261,9 @@ export function buildAgentPaneThreads(
         changedPaneKeys.add(paneKey)
       }
     }
+  }
+  if (replacements && result !== reuseCache.previousList) {
+    publishReplacements(reuseCache.previousList, result, replacements, nextByPaneKey)
   }
   reuseCache.changedPaneKeys = changedPaneKeys
   reuseCache.previousList = result

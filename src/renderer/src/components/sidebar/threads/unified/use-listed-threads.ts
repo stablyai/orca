@@ -1,3 +1,4 @@
+import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useBots } from '@/lib/bot-catalog'
@@ -34,8 +35,8 @@ import type { SidebarThread } from '../thread-record'
 import { useKeptWorkspace } from '../use-kept-workspace'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { ARCHIVED_GROUP_KEY } from './unified-thread-rows'
-import { threadAgentStatus, threadMark } from './thread-mark'
-import { threadDoneAt, threadReturnedAt, threadSentAt } from './thread-sort'
+import { threadAgentStatus, threadCornerMark, threadMark } from './thread-mark'
+import { threadDoneAt, threadSortTime } from './thread-sort'
 import { openThreadIndex, useUnifiedThreads, type UnifiedThreads } from './unified-threads-store'
 
 const NO_PAIRED_DEVICES: ReadonlyMap<string, string> = new Map()
@@ -72,16 +73,32 @@ function useOpenableWorkspaces(): readonly Worktree[] {
   )
 }
 
+// Estimated at the default sidebar width, with the state above or beside the title.
+export function threadTitleWraps(thread: SidebarThread, above: boolean): boolean {
+  return thread.paneTitle.length > (above ? 31 : 27)
+}
+
 // Mounted rows read live content separately. Only membership, ordering, grouping and height affect the list.
-function createLayoutSelector(groupBy: UnifiedSidebarView['threadGroupBy'], hasFolds: boolean) {
-  type Layout = Pick<UnifiedThreads, 'threads' | 'closed' | 'terminals' | 'archived' | 'records'>
+function createLayoutSelector(
+  groupBy: UnifiedSidebarView['threadGroupBy'],
+  hasFolds: boolean,
+  above: boolean
+) {
+  type Layout = Pick<
+    UnifiedThreads,
+    'present' | 'layout' | 'threads' | 'closed' | 'terminals' | 'archived' | 'records'
+  >
   let layout: Layout | undefined
   let last: UnifiedThreads | undefined
-  const timeOf = groupBy === 'none' ? threadReturnedAt : threadSentAt
   const mark = (thread: SidebarThread) =>
-    hasFolds ? threadMark(thread) : Boolean(threadMark(thread))
+    hasFolds ? threadCornerMark(thread) : Boolean(threadMark(thread))
   function changed(previous: Layout, state: UnifiedThreads): boolean {
     if (
+      (groupBy !== 'none' &&
+        (hasFolds
+          ? previous.layout.corners !== state.layout.corners
+          : previous.layout.marks !== state.layout.marks)) ||
+      (groupBy !== 'pr-status' && previous.layout.statuses !== state.layout.statuses) ||
       previous.closed !== state.closed ||
       previous.terminals !== state.terminals ||
       previous.archived !== state.archived ||
@@ -105,19 +122,23 @@ function createLayoutSelector(groupBy: UnifiedSidebarView['threadGroupBy'], hasF
         }
       }
     }
-    const before = timeOf(previous.records)
-    const after = timeOf(state.records)
+    const before = threadSortTime(groupBy, previous.records, previous.present)
+    const after = threadSortTime(groupBy, state.records, state.present)
     const old = openThreadIndex(previous.threads)
     return state.threads.some((thread) => {
       const prior = old.get(thread.paneKey)
-      if (prior === thread && previous.records === state.records) {
+      if (
+        prior === thread &&
+        previous.records === state.records &&
+        previous.present === state.present
+      ) {
         return false
       }
       return (
         !prior ||
         prior.worktree !== thread.worktree ||
         prior.repo !== thread.repo ||
-        prior.paneTitle.length !== thread.paneTitle.length ||
+        threadTitleWraps(prior, above) !== threadTitleWraps(thread, above) ||
         before(prior) !== after(thread) ||
         (prior !== thread && groupBy !== 'none' && mark(prior) !== mark(thread)) ||
         (prior !== thread &&
@@ -127,9 +148,9 @@ function createLayoutSelector(groupBy: UnifiedSidebarView['threadGroupBy'], hasF
     })
   }
   return (state: UnifiedThreads) => {
-    if (!layout || (state !== last && changed(layout, state))) {
-      const { threads, closed, terminals, archived, records } = state
-      layout = { threads, closed, terminals, archived, records }
+    if (!layout || !last || (state !== last && changed(last, state))) {
+      const { threads, closed, terminals, archived, records, present } = state
+      layout = { threads, closed, terminals, archived, records, present, layout: state.layout }
     }
     last = state
     return layout
@@ -137,7 +158,10 @@ function createLayoutSelector(groupBy: UnifiedSidebarView['threadGroupBy'], hasF
 }
 
 /** What the thread list holds once the project and computer filters are applied. */
-export function useListedThreads(groupBy: UnifiedSidebarView['threadGroupBy']) {
+export function useListedThreads(
+  groupBy: UnifiedSidebarView['threadGroupBy'],
+  projectName: boolean
+) {
   const folded = useAppStoreKey('collapsedGroups')
   const hasFolds = useMemo(() => {
     for (const key of folded) {
@@ -147,8 +171,15 @@ export function useListedThreads(groupBy: UnifiedSidebarView['threadGroupBy']) {
     }
     return false
   }, [folded])
-  const selectLayout = useMemo(() => createLayoutSelector(groupBy, hasFolds), [groupBy, hasFolds])
-  const { threads, closed, terminals, archived, records } = useUnifiedThreads(selectLayout)
+  const above = projectName && groupBy !== 'repo'
+  const selectLayout = useMemo(
+    () => createLayoutSelector(groupBy, hasFolds, above),
+    [groupBy, hasFolds, above]
+  )
+  const { threads, closed, terminals, archived, records, present } = useAppViewExternalStore(
+    useUnifiedThreads.subscribe,
+    () => selectLayout(useUnifiedThreads.getState())
+  )
   const openable = useOpenableWorkspaces()
   const isKept = useKeptWorkspace()
   const repos = useAppStoreKey('repos')
@@ -257,6 +288,7 @@ export function useListedThreads(groupBy: UnifiedSidebarView['threadGroupBy']) {
   )
   return {
     folded,
+    present,
     records,
     active,
     archived: shownArchived,

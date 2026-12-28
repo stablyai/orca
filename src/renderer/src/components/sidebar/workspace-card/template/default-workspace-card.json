@@ -312,7 +312,7 @@
         "props": {
           "grow": true,
           "gap": "md",
-          "overflow": "=vars.inlineAgents || links.count > 1 ? 'visible' : 'clip'"
+          "overflow": "=vars.inlineAgents || place.listsThreads == true || links.count > 1 ? 'visible' : 'clip'"
         },
         "children": [
           {

@@ -3583,6 +3583,56 @@ html.native-shell body > .status-bar-change-notice-card {
   box-shadow: none;
 }
 
+/* Unified thread rows: stronger hover/active lift with a whisper border so hovered cards light up clearly. */
+.worktree-sidebar-card-hover[data-worktree-card-v2][data-thread-row-card]:not(
+    [data-worktree-card-selected]
+  ):not([data-worktree-card-active]):is(:hover, [data-thread-row-lit]),
+[data-thread-hover-trigger][data-state='open']
+  .worktree-sidebar-card-hover[data-worktree-card-v2][data-thread-row-card]:not(
+    [data-worktree-card-selected]
+  ):not([data-worktree-card-active]) {
+  border-color: color-mix(in srgb, var(--worktree-sidebar-foreground) 6%, transparent);
+  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 6%, transparent);
+}
+
+.dark
+  .worktree-sidebar-card-hover[data-worktree-card-v2][data-thread-row-card]:not(
+    [data-worktree-card-selected]
+  ):not([data-worktree-card-active]):is(:hover, [data-thread-row-lit]),
+.dark
+  [data-thread-hover-trigger][data-state='open']
+  .worktree-sidebar-card-hover[data-worktree-card-v2][data-thread-row-card]:not(
+    [data-worktree-card-selected]
+  ):not([data-worktree-card-active]) {
+  border-color: color-mix(in srgb, var(--worktree-sidebar-foreground) 5%, transparent);
+  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 7.5%, transparent);
+}
+
+[data-worktree-card-surface][data-worktree-card-v2][data-thread-row-card][data-worktree-card-active='primary'] {
+  border-color: var(
+    --worktree-sidebar-active-border,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 12%, transparent)
+  );
+  background: var(
+    --worktree-sidebar-active,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, transparent)
+  );
+  box-shadow: none;
+}
+
+.dark
+  [data-worktree-card-surface][data-worktree-card-v2][data-thread-row-card][data-worktree-card-active='primary'] {
+  border-color: var(
+    --worktree-sidebar-active-border,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 8%, transparent)
+  );
+  background: var(
+    --worktree-sidebar-active,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 10.5%, transparent)
+  );
+  box-shadow: none;
+}
+
 /* #15971: the wash matches the pill's fill, so its border carries the shape. A neutral sidebar tint
    keeps the outline visible but quieter than the pill's label (#38641); app themes and the tinted
    sidebar raise the mix when their text is too dim to clear the selected wash (hostPillOutlineMixOver). */

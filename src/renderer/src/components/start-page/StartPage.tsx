@@ -5,6 +5,10 @@ import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
+import {
+  AppStateViewContext,
+  createPausedAppStateView
+} from '@/store/retained-views/app-state-view'
 import { appStoreActions } from '@/store/actions'
 import {
   selectStartPageShown,
@@ -14,12 +18,15 @@ import {
 } from '@/store/slices/ui/start-page-state'
 import { useAppStoreEntry, useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-target/composer-target-store'
 import { NewWorkspaceComposerBody } from './NewWorkspaceComposerBody'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
+  selectNativeChatAppearanceSettings,
   useNativeChatAppearanceStyle
 } from '../native-chat/appearance/native-chat-appearance-style'
+import { useShallow } from '@/store/shallow'
 import { PaneCard } from '../tab-group/panel/PaneCard'
 import { RetainedPaneHost } from '../tab-group/retained-pane/RetainedPaneHost'
 import { closeStartPage, returnFocusToFrontPane, routeStartPageKey } from './start-page-focus'
@@ -31,32 +38,49 @@ import type { StartPageTaskBoxProps } from '@/lib/workspace/creation/start-page-
 import { StartPageTaskBox } from './StartPageTaskBox'
 import { useGroupIdBehindStartPage } from '@/lib/workspace/creation/use-start-page-group'
 
-/** One draft: the create form over the whole main area. */
-export default function StartPage({
-  page,
-  reserveCollapsedSidebarHeaderSpace
-}: {
+type StartPageProps = {
   page: StartPageState
+  /** The page left last stays mounted, so going back to it is instant; older ones rest. */
+  rests: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
-}): React.JSX.Element {
+}
+
+/** Keep the editor and in-flight submissions alive without observing background store changes. */
+export default function StartPage(props: StartPageProps): React.JSX.Element {
+  const [paused] = useState(createPausedAppStateView)
+  return (
+    <AppStateViewContext.Provider value={props.page.shown ? null : paused}>
+      <StartPageContent {...props} />
+    </AppStateViewContext.Provider>
+  )
+}
+
+function StartPageContent({
+  page,
+  rests,
+  reserveCollapsedSidebarHeaderSpace
+}: StartPageProps): React.JSX.Element {
   const { id, shown, opened } = page
   const threadListOnly = useAppStoreKey(
     'settings',
     (settings) => !isSecondaryAppWindow() && showsThreadListOnly(settings)
   )
-  const appearance = useNativeChatAppearanceStyle(useAppStoreKey('settings'))
+  const appearance = useNativeChatAppearanceStyle(
+    useAppStoreKey('settings', useShallow(selectNativeChatAppearanceSettings))
+  )
   const root = useRef<HTMLDivElement>(null)
+  const focused = useRef<EventTarget | null>(null)
   const worktreeId = useAppStoreKeyWhen(shown, 'activeWorktreeId', (id) => id, null)
   const groupIdBehind = useGroupIdBehindStartPage(shown)
   useEffect(() => {
-    if (shown) {
+    if (shown && !hasVisibleOverlay()) {
       focusStartPageField(root.current)
     }
   }, [shown, opened])
   useEffect(() => (shown ? returnFocusToFrontPane : undefined), [shown])
   useTypeOnAfterOverlay(root, shown)
   useLeaveOnEscape(root, shown)
-  useLeaveForNewFrontTab(root, worktreeId, groupIdBehind)
+  useLeaveForNewFrontTab(focused, worktreeId, groupIdBehind)
 
   // Once the form is done, what it started goes on without the page.
   const doneAt = useRef(0)
@@ -67,6 +91,12 @@ export default function StartPage({
     },
     [id, opened]
   )
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (rests && !busy) {
+      appStoreActions.restStartPage(id)
+    }
+  }, [rests, busy, id])
   const reportDraft = useCallback(
     (draft: StartPageDraft) => appStoreActions.reportStartPageDraft(id, draft),
     [id]
@@ -105,6 +135,10 @@ export default function StartPage({
           hidden={!shown}
           // A press beside the form keeps the keyboard on the page.
           tabIndex={-1}
+          // React sends it from the page's popovers and dialogs too, wherever they are drawn.
+          onFocus={(event) => {
+            focused.current = event.target
+          }}
           onKeyDown={routeStartPageKey}
           className="flex min-h-0 min-w-0 flex-1 flex-col outline-none [&[hidden]]:hidden"
         >
@@ -113,6 +147,7 @@ export default function StartPage({
             onClose={close}
             isSubmissionCancelled={isGone}
             onDraftChange={reportDraft}
+            onBusyChange={setBusy}
             taskBox={taskBox}
             renderPage={(form) => (
               <PaneCard>
@@ -206,7 +241,7 @@ function useLeaveOnEscape(root: React.RefObject<HTMLElement | null>, shown: bool
 
 /** A tab the user made from outside the page (New tab, a file) comes to the front, as over any tab. */
 function useLeaveForNewFrontTab(
-  root: React.RefObject<HTMLElement | null>,
+  focused: React.RefObject<EventTarget | null>,
   worktreeId: string | null,
   groupId: string | null
 ): void {
@@ -214,22 +249,29 @@ function useLeaveForNewFrontTab(
     ({ id }) => id === groupId
   )
   const frontTabId = group?.activeTabId ?? null
-  const before = useRef<{ groupId: string; tabIds: ReadonlySet<string> } | null>(null)
+  const before = useRef<{ group: TabGroup; seen: Set<string> } | null>(null)
   useEffect(() => {
     if (!group) {
       before.current = null
       return
     }
-    if (before.current?.groupId !== group.id) {
-      before.current = { groupId: group.id, tabIds: new Set(group.tabOrder) }
+    if (before.current?.group.id !== group.id) {
+      before.current = { group, seen: new Set(group.tabOrder) }
     }
-    // One that appears while the user types here was not theirs.
-    if (
-      frontTabId &&
-      !before.current.tabIds.has(frontTabId) &&
-      !root.current?.contains(document.activeElement)
-    ) {
+    const { group: last, seen } = before.current
+    before.current.group = group
+    if (!frontTabId || seen.has(frontTabId)) {
+      return
+    }
+    seen.add(frontTabId)
+    // A tab that closed brings the one next to it forward, which nobody opened.
+    const tookOver =
+      last.tabOrder.includes(frontTabId) &&
+      last.activeTabId !== null &&
+      !group.tabOrder.includes(last.activeTabId)
+    // One that appears while the user is at work here was not theirs.
+    if (!tookOver && focused.current !== document.activeElement) {
       appStoreActions.leaveStartPage()
     }
-  }, [group, frontTabId, root])
+  }, [group, frontTabId, focused])
 }

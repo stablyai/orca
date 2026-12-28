@@ -289,15 +289,20 @@ function resolveMemoizedStatus(
   return { inputs, status, titleStatus: heuristic }
 }
 
+function createWorktreeActivitySelector(worktreeId: string, archived: ReadonlySet<string>) {
+  let memo: StatusMemo | undefined
+  return (inputs: WorktreeActivityInputs) => {
+    memo = resolveMemoizedStatus(inputs, worktreeId, memo, undefined, archived)
+    return memo.status
+  }
+}
+
 export function useWorktreeActivityStatus(worktreeId: string): WorktreeStatus {
   // Archiving changes the status without an app store change.
   const archived = useArchivedPanes(worktreeId)
-  const select = useMemo(() => {
-    let memo: StatusMemo | undefined
-    return (inputs: WorktreeActivityInputs) => {
-      memo = resolveMemoizedStatus(inputs, worktreeId, memo, undefined, archived)
-      return memo.status
-    }
-  }, [worktreeId, archived])
+  const select = useMemo(
+    () => createWorktreeActivitySelector(worktreeId, archived),
+    [worktreeId, archived]
+  )
   return useAppStoreFields(worktreeActivityFields, select)
 }

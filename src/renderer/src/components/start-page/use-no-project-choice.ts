@@ -44,7 +44,7 @@ export function useNoProjectChoice({
   )
   /** The thread will run on this machine, which can read files attached before it has a folder. */
   const startsHere = selected && host?.kind === 'local'
-  return { offered, selected, startsHere, choose, agentRows }
+  return { offered, selected, hostId, startsHere, choose, agentRows }
 }
 
 export type NoProjectChoice = ReturnType<typeof useNoProjectChoice>

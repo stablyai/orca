@@ -17,6 +17,8 @@ export function ThreadRowFrame({
   layout = 'cards',
   selected = false,
   revealed = false,
+  dimmed = false,
+  lit = false,
   onOpen,
   lead,
   children
@@ -26,6 +28,10 @@ export function ThreadRowFrame({
   selected?: boolean
   /** "Reveal current" just pointed at it. */
   revealed?: boolean
+  /** Receding busy row that lifts to full contrast on hover or focus. */
+  dimmed?: boolean
+  /** Keeps hover contrast while its context menu is open. */
+  lit?: boolean
   onOpen: () => void
   /** Under the heading's icon. Undefined leaves the column out; null keeps it, empty. */
   lead?: ReactNode
@@ -37,13 +43,17 @@ export function ThreadRowFrame({
       data-worktree-card-active={selected ? 'primary' : undefined}
       // The Minimal card's borderless hover and selected fills, whatever card style is chosen.
       data-worktree-card-v2=""
+      data-thread-row-card={layout !== 'cards' ? '' : undefined}
+      data-thread-row-lit={lit ? '' : undefined}
       className={cn(
         'group/compact-agent-row relative flex gap-1.5 rounded-lg border border-transparent',
         LAYOUT_CLASS_NAMES[layout],
         // In step with the checkmark that shows on hover.
         layout !== 'cards' &&
-          'transition-[background-color] duration-150 ease-out motion-reduce:transition-none',
+          'transition-[background-color,border-color,opacity] duration-150 ease-out motion-reduce:transition-none',
         !selected && 'worktree-sidebar-card-hover',
+        dimmed &&
+          'opacity-[0.82] can-hover:hover:opacity-100 has-[:focus-visible]:opacity-100 group-data-[state=open]/thread-hover:opacity-100',
         revealed && 'scroll-to-current-workspace-reveal-highlight'
       )}
     >

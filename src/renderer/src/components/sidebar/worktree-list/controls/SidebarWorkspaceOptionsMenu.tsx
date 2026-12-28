@@ -8,12 +8,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { SidebarOptionsPopover } from './SidebarOptionsPopover'
 import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
-
-const WorkspaceOptionsMenuItems = lazy(() =>
-  import('./workspace-options-menu-items').then((module) => ({
-    default: module.WorkspaceOptionsMenuItems
-  }))
-)
+import { WorkspaceOptionsMenuItems } from './workspace-options-menu-items'
 
 const LazyWorktreeCardsKeptHintContent = lazy(
   () =>
@@ -97,13 +92,11 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
         ) : null
       }}
     >
-      <Suspense fallback={null}>
-        <WorkspaceOptionsMenuItems
-          preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
-          showClearProjectFilter={showClearProjectFilter}
-          workspaceFilterCount={workspaceFilterCount}
-        />
-      </Suspense>
+      <WorkspaceOptionsMenuItems
+        preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+        showClearProjectFilter={showClearProjectFilter}
+        workspaceFilterCount={workspaceFilterCount}
+      />
     </SidebarOptionsPopover>
   )
 })

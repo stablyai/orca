@@ -92,7 +92,7 @@ export function ComposerAgentPicker({
   const picker = (
     <AgentLaunchPicker
       inline={inline}
-      variant={inline === 'chip' ? 'switcher' : undefined}
+      modelPicker={inline === 'chip'}
       triggerLabel={contact?.name ?? modelPill?.model}
       triggerDetail={contact ? undefined : modelPill?.options}
       model={agentSurfaceRows?.model ?? { state: 'loading', placeholderCount: 2 }}
@@ -103,8 +103,8 @@ export function ComposerAgentPicker({
       setupDisabled={agentSetupDisabled}
       onTriggerEnter={createDisabled ? undefined : onCreate}
       emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
-      defaultAgent={defaultTuiAgent}
-      onSetDefault={onSetDefaultAgent}
+      defaultAgent={contact ? undefined : defaultTuiAgent}
+      onSetDefault={contact ? undefined : onSetDefaultAgent}
       triggerIcon={
         contact?.picture ??
         (inline && quickAgent === null ? <Terminal className="size-3" /> : undefined)

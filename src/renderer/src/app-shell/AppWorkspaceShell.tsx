@@ -1,5 +1,14 @@
 import { useSavedStartPages } from '@/components/start-page/saved-start-pages'
-import { NO_START_PAGES, shownStartPage, type StartPages } from '@/store/slices/ui/start-page-state'
+import { startsNewWorkspaceByDefault } from '#shared/settings/unified-sidebar-view'
+import { buildProjectWindowComposerModalData } from '@/lib/workspace/creation/project-window-create-target'
+import { useAppStore } from '@/store'
+import {
+  NO_START_PAGES,
+  selectStartPageShown,
+  shownStartPage,
+  type StartPages,
+  warmStartPageId
+} from '@/store/slices/ui/start-page-state'
 import { appStoreActions } from '@/store/actions'
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { lazyWithLocalRetry, lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -124,29 +133,24 @@ function SkillsPageRoute(): React.JSX.Element | null {
   return available ? <SkillsPage /> : null
 }
 
-function createStartPageMountSelector() {
-  let previous = NO_START_PAGES
-  return (pages: StartPages): StartPages => {
-    if (pages === previous) {
-      return previous
-    }
-    if (
-      pages.length !== previous.length ||
-      pages.some((page, index) => {
-        const old = previous[index]
-        return (
-          page.id !== old.id ||
-          page.shown !== old.shown ||
-          page.opened !== old.opened ||
-          page.resting !== old.resting ||
-          page.data !== old.data
-        )
-      })
-    ) {
-      previous = pages
-    }
-    return previous
+const selectMounts = (pages: StartPages) => pages
+
+function openLandingStartPage(): void {
+  const state = useAppStore.getState()
+  if (state.settings?.experimentalUnifiedSidebar !== true || selectStartPageShown(state)) {
+    return
   }
+  const projectData = buildProjectWindowComposerModalData(state, 'unknown')
+  if (projectData) {
+    state.openStartPage(projectData)
+    return
+  }
+  const startsWorkspace = state.repos.length > 0 && startsNewWorkspaceByDefault(state.settings)
+  state.openStartPage(
+    startsWorkspace
+      ? { startsWorkspace: true, reopenAnyDraft: true, telemetrySource: 'unknown' }
+      : { telemetrySource: 'unknown' }
+  )
 }
 
 function ActivePage({
@@ -157,15 +161,21 @@ function ActivePage({
   unifiedSidebar: boolean
 }): React.JSX.Element {
   const { activeView, activePendingCreationId, creationLayoutActive } = layout
-  const [selectMounts] = useState(createStartPageMountSelector)
   const startPages = useAppStoreKeyWhen(unifiedSidebar, 'startPages', selectMounts, NO_START_PAGES)
+  const warmPageId = warmStartPageId(startPages)
   const startPageShown = activeView === 'terminal' && shownStartPage(startPages) !== undefined
+  const showLandingStartPage = unifiedSidebar && layout.showLanding
   // Settings and other windows turn it off with the sidebar away, so nothing there could clear what it left.
   useLayoutEffect(() => {
     if (!unifiedSidebar) {
       useUnifiedThreads.setState(NO_UNIFIED_THREADS, true)
     }
   }, [unifiedSidebar])
+  useLayoutEffect(() => {
+    if (showLandingStartPage) {
+      openLandingStartPage()
+    }
+  }, [showLandingStartPage])
   useSavedStartPages(unifiedSidebar)
   return (
     <>
@@ -184,6 +194,7 @@ function ActivePage({
           <Suspense key={page.id} fallback={null}>
             <StartPage
               page={page.shown && !startPageShown ? { ...page, shown: false } : page}
+              rests={!page.shown && page.id !== warmPageId}
               reserveCollapsedSidebarHeaderSpace={layout.leftTitlebarChromeLayout.isFloating}
             />
           </Suspense>
@@ -198,7 +209,7 @@ function ActivePage({
           reserveCollapsedSidebarHeaderSpace={layout.leftTitlebarChromeLayout.isFloating}
         />
       ) : null}
-      {layout.showLanding ? <Landing /> : null}
+      {layout.showLanding && !unifiedSidebar ? <Landing /> : null}
     </>
   )
 }

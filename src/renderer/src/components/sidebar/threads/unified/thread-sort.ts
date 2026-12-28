@@ -1,25 +1,24 @@
+import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { compareCodePoints } from '#shared/sidebar-list/sorting/text-order'
 import type { SavedThread, SidebarThread } from '../thread-record'
 
 export type ThreadRecords = Pick<ReadonlyMap<string, SavedThread>, 'get'>
 type ThreadTime = (thread: SidebarThread) => number
 
-/** Your last message, or the last turn's start where no one reports it, so finishing or asking keeps a thread's place. */
-export const threadSentAt =
-  (records: ThreadRecords): ThreadTime =>
-  (thread) => {
-    const record = records.get(thread.paneKey)
-    return record?.sentAt || record?.turn || thread.latestTimestamp
-  }
-
-/** For a list without headings: a running thread keeps its place, and goes to the top when it stops or is restored. */
-export function threadReturnedAt(records: ThreadRecords): ThreadTime {
+export function threadSortTime(
+  groupBy: UnifiedSidebarView['threadGroupBy'],
+  records: ThreadRecords,
+  present?: (thread: SidebarThread) => SidebarThread
+): ThreadTime {
+  const promoteReturns = groupBy === 'none' || groupBy === 'repo'
   return (thread) => {
-    const state = thread.currentAgentState
-    const record = records.get(thread.paneKey)
-    return state && state !== 'blocked' && state !== 'waiting'
-      ? Math.max(record?.turn ?? 0, record?.sentAt ?? 0) || thread.latestTimestamp
-      : Math.max(thread.latestTimestamp, record?.reopenedAt ?? 0)
+    const record = records.get(thread.paneKey) ?? thread.saved
+    const sent = record?.sentAt || record?.turn || thread.tab.createdAt || thread.latestTimestamp
+    const state = (present ? present(thread) : thread).currentAgentState
+    if (!promoteReturns || (state && state !== 'blocked' && state !== 'waiting')) {
+      return sent
+    }
+    return Math.max(sent, thread.latestTimestamp, record?.reopenedAt ?? 0)
   }
 }
 

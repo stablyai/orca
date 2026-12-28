@@ -30,6 +30,7 @@ export type ScopedWindowComposerModalData = {
     typeof getHeaderCreateWorkspaceTarget
   >['initialWorkspaceTarget']
   lockProject?: boolean
+  startsWorkspace?: boolean
   telemetrySource: WorkspaceSource
 }
 
@@ -60,12 +61,18 @@ export function buildProjectWindowComposerModalData(
   }
   const repo = findProjectWindowRepo(state.repos, claim)
   if (!repo) {
-    return { initialRepoId: claim.repoId, lockProject: true, telemetrySource }
+    return {
+      initialRepoId: claim.repoId,
+      lockProject: true,
+      startsWorkspace: true,
+      telemetrySource
+    }
   }
   return {
     initialRepoId: repo.id,
     ...getHeaderCreateWorkspaceTarget(repo, state.repos, state.projectHostSetups),
     lockProject: true,
+    startsWorkspace: true,
     telemetrySource
   }
 }
@@ -139,7 +146,11 @@ export function buildWorkspaceWindowComposerModalData(
           (!candidate.hostId || getRepoExecutionHostId(entry) === candidate.hostId)
       )
       if (folder?.projectGroupId) {
-        return { initialProjectGroupId: folder.projectGroupId, telemetrySource }
+        return {
+          initialProjectGroupId: folder.projectGroupId,
+          startsWorkspace: true,
+          telemetrySource
+        }
       }
       continue
     }
@@ -155,11 +166,12 @@ export function buildWorkspaceWindowComposerModalData(
       return {
         initialRepoId: repo.id,
         ...getHeaderCreateWorkspaceTarget(repo, state.repos, state.projectHostSetups),
+        startsWorkspace: true,
         telemetrySource
       }
     }
   }
-  return { telemetrySource }
+  return { startsWorkspace: true, telemetrySource }
 }
 
 export function openWorkspaceWindowCreateComposer(

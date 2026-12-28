@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react'
-import { Ellipsis, ListFilter } from 'lucide-react'
+import { ListFilter, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -85,7 +85,7 @@ export function SidebarOptionsPopover({
                   data-workspace-board-preserve-open={preserveOpen}
                 >
                   {unified ? (
-                    <Ellipsis className="size-3" />
+                    <Settings2 className="size-3.5" />
                   ) : (
                     <ListFilter className="size-3.5" strokeWidth={2.25} />
                   )}
@@ -115,7 +115,7 @@ export function SidebarOptionsPopover({
             data-workspace-board-preserve-open={preserveOpen}
           >
             {children}
-            <SidebarSectionsSubmenu />
+            <SidebarSectionsSubmenu quietIcons={unified} />
           </DropdownMenuContent>
         ) : null}
       </DropdownMenu>

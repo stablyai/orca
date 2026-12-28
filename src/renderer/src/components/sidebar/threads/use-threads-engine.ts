@@ -1,8 +1,8 @@
-import { useMemo } from 'react'
-import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
+import { useMemo, useState } from 'react'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAllAgentPaneThreads } from '../../activity/threads/use-agent-pane-threads'
-import { sidebarThreads } from './sidebar-threads'
+import { useActivityThreadInputs } from '../../activity/threads/use-agent-pane-threads'
+import { createSidebarThreadSelector } from './thread-inventory'
 import { useThreadHistory } from './thread-history'
 import { useBotWorkspaceCheck } from './use-bot-workspace-check'
 import { useDeleteThread } from './use-delete-thread'
@@ -20,20 +20,19 @@ export function useThreadsEngine({
   keepOpenThreads?: boolean
 }) {
   const t = useTranslate()
-  const { allThreads, storeData } = useAllAgentPaneThreads({ inbox: true })
-  const isBotWorkspace = useBotWorkspaceCheck()
-  const names = useStructuredChatTabNames()
-  const live = useMemo(
-    () =>
-      sidebarThreads(
-        { allThreads, storeData },
-        names,
-        t('threads.untitled', 'New thread'),
-        isBotWorkspace
-      ),
-    [allThreads, storeData, names, t, isBotWorkspace]
+  const hidden = useAppStoreFields(
+    ['sidebarOpen', 'pendingRevealWorktree', 'pendingRevealSidebarRow'],
+    (state) => !state.sidebarOpen && !state.pendingRevealWorktree && !state.pendingRevealSidebarRow
   )
-  const history = useThreadHistory(live, storeData, isBotWorkspace, allThreads, keepOpenThreads)
+  const inputs = useActivityThreadInputs(hidden ? 'history' : 'all', !hidden)
+  const { storeData } = inputs
+  const isBotWorkspace = useBotWorkspaceCheck()
+  const [sidebarThreads] = useState(createSidebarThreadSelector)
+  const { rows, workers, handles, attentionIndex, layout, present } = useMemo(
+    () => sidebarThreads(inputs, t('threads.untitled', 'New thread'), isBotWorkspace, hidden),
+    [inputs, hidden, t, isBotWorkspace, sidebarThreads]
+  )
+  const history = useThreadHistory(rows, storeData, isBotWorkspace, workers, keepOpenThreads)
   const { open, cancelReopen } = useThreadOpening({
     visible: true,
     folded: false,
@@ -43,5 +42,16 @@ export function useThreadsEngine({
     unacknowledgeAgents: storeData.unacknowledgeAgents
   })
   const { deleteThread } = useDeleteThread(history, cancelReopen)
-  return { allThreads, storeData, isBotWorkspace, history, deleteThread, open, cancelReopen }
+  return {
+    handles,
+    attentionIndex,
+    layout,
+    present,
+    storeData,
+    isBotWorkspace,
+    history,
+    deleteThread,
+    open,
+    cancelReopen
+  }
 }

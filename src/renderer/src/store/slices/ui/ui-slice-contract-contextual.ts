@@ -122,10 +122,14 @@ export type UISliceContextual = {
   closeModal: () => void
   /** Unified sidebar only; always empty while it is off. */
   startPages: StartPages
+  /** Opens a start page without closing an open modal. */
+  openStartPage: (data?: Record<string, unknown>) => void
   /** `returns` goes back to the page the user came from, as closing the tab does. */
   leaveStartPage: (options?: { returns?: boolean }) => void
   /** Hides one page, whether or not it is shown; `data` starts it over from there once opened. */
   parkStartPage: (id: number, data?: Record<string, unknown>) => void
+  /** Unmounts a page the user left. */
+  restStartPage: (id: number) => void
   /** The workspace a draft asked for exists, so the draft goes unless it was changed since. */
   finishStartPageDraft: (link: StartPageDraftLink) => void
   showStartPage: (id: number) => void

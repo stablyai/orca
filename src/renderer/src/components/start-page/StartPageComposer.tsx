@@ -98,10 +98,11 @@ function workspaceOptions(props: NewWorkspaceComposerCardProps, startsThread: bo
         row
       />
     ) : null
+  const base = choosesBase && props.onBaseBranchChange ? props.baseBranch : undefined
   return {
     open: !startsThread && props.advancedOpen,
-    base: choosesBase && props.onBaseBranchChange ? props.baseBranch : undefined,
-    changed: changesWorkspaceOptions(props),
+    base,
+    changed: Boolean(base) || changesWorkspaceOptions(props),
     basePicker
   }
 }
@@ -117,6 +118,7 @@ export function StartPageComposer({
   startsThread,
   threadListOnly,
   starting,
+  uploading,
   showsName,
   source,
   placement,
@@ -136,7 +138,8 @@ export function StartPageComposer({
   const t = useTranslate()
   const disabledReasonId = useId()
   const { quickAgent, createDisabled, creating, onCreate, smartNameSelection } = props
-  const busy = creating || starting
+  const submitting = creating || starting
+  const busy = submitting || uploading
   // One that is not listed yet still gets a box, so what was written to it shows.
   const taskAgent = contact ? (contact.agent ?? quickAgent ?? 'claude') : quickAgent
   const namesCreate = !startsThread && !threadListOnly
@@ -148,7 +151,8 @@ export function StartPageComposer({
   const create = useLatestHandler(onCreate)
   const send = useLatestHandler(
     (text: string, images: readonly NativeChatComposerDraftImage[]): boolean => {
-      if (!createDisabled && !busy) {
+      // Its own files have just arrived, so an upload does not stop it.
+      if (!createDisabled && !submitting) {
         // The create reads the task from the form, so it has to be there first.
         flushSync(() => prompt.onChange(text, images))
         void create()
@@ -284,7 +288,7 @@ export function StartPageComposer({
             agent: taskAgent,
             contactName: contact?.name,
             worktreeId: task.worktreeId,
-            hostId: task.holdsFiles ? 'local' : props.selectedRepoExecutionHostId,
+            hostId: task.hostId,
             holdsFiles: task.holdsFiles,
             handle: task.box,
             agentPicker,
@@ -294,6 +298,7 @@ export function StartPageComposer({
             onUnlinkSource: sources.unlink,
             onCaret: sources.onCaret,
             primary,
+            onUploadingChange: task.onUploadingChange,
             onSend: send
           })
         ) : (

@@ -99,8 +99,7 @@ export function StartPagePlacementChip({
   const changed = value === null && options.changed
   const place = branch ? `${name}, ${branch}` : name
   // The menu names the main checkout; its branch is enough once chosen.
-  const title = value && branch ? branch : name
-  const base = value === null ? branch : undefined
+  const [title, hint] = value && branch ? [branch, name] : [name, branch]
   return (
     <Popover
       open={open}
@@ -127,11 +126,10 @@ export function StartPagePlacementChip({
                   ? t('startPage.whereWithOptions', 'Where: {{place}}, options set', { place })
                   : t('startPage.where', 'Where: {{place}}', { place })
               }
-              className={cn('min-w-0', base ? 'max-w-80' : 'max-w-56')}
+              className="max-w-56 min-w-0"
             >
               {value?.isMainWorktree ? null : <PlaceIcon row={value} isGit={isGit} />}
-              <span className={cn('truncate', base && 'shrink-0')}>{title}</span>
-              {base ? <span className="truncate opacity-70">{base}</span> : null}
+              <span className="truncate">{title}</span>
               {changed ? <span className="size-1 shrink-0 rounded-full bg-current" /> : null}
               <ChevronDown
                 className={cn(
@@ -142,9 +140,9 @@ export function StartPagePlacementChip({
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        {title !== name && !open ? (
+        {hint && !open ? (
           <TooltipContent side="top" sideOffset={4}>
-            {name}
+            {hint}
           </TooltipContent>
         ) : null}
       </Tooltip>
@@ -211,7 +209,6 @@ export function StartPagePlacementChip({
               value={value}
               workspaces={workspaces}
               isGit={isGit}
-              base={options.base}
               hasOptions={options.changed}
               search={search}
               onSearch={setSearch}

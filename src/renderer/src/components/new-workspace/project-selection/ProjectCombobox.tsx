@@ -340,8 +340,10 @@ export default function ProjectCombobox({
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={(event) => {
                     event.stopPropagation()
-                    inputRef.current?.focus()
-                    setOpen(!open)
+                    if (!searchInMenu) {
+                      inputRef.current?.focus()
+                    }
+                    handleOpenChange(!open)
                   }}
                   className="-mr-1 flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
                 >

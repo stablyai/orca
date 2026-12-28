@@ -228,7 +228,9 @@ export function renderWorktreeSectionHeaderRow(
                 'flex min-w-0 flex-1 items-center gap-1.5 self-stretch',
                 // Reserve the actions' width only while they overlay the host label or the fold arrow.
                 hostContext
-                  ? 'can-hover:group-hover:pr-18 can-hover:group-has-[:focus-visible]:pr-18 can-hover:group-has-[button[aria-expanded=true]]:pr-18'
+                  ? ctx.foldBesideTitle
+                    ? 'can-hover:group-hover:pr-12 can-hover:group-has-[:focus-visible]:pr-12 can-hover:group-has-[button[aria-expanded=true]]:pr-12'
+                    : 'can-hover:group-hover:pr-18 can-hover:group-has-[:focus-visible]:pr-18 can-hover:group-has-[button[aria-expanded=true]]:pr-18'
                   : ctx.foldBesideTitle &&
                       (isRepoHeader || isProjectGroupHeader) &&
                       'can-hover:group-hover:pr-12 can-hover:group-has-[:focus-visible]:pr-12 can-hover:group-has-[button[aria-expanded=true]]:pr-12',
@@ -248,7 +250,7 @@ export function renderWorktreeSectionHeaderRow(
                   <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
                     {label}
                   </div>
-                  {isPinnedHeader ? collapseAffordance : null}
+                  {isPinnedHeader || ctx.foldBesideTitle ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
                   <RepoForkIndicator upstream={getRepoForkParent(row.repo)} />
                   <FolderPathStatusIndicator status={projectGroupPathStatus} />
@@ -261,7 +263,6 @@ export function renderWorktreeSectionHeaderRow(
                   {isRepoHeader ? (
                     <RepoScanUnavailableIndicator repo={row.repo!} headerHostId={row.hostId} />
                   ) : null}
-                  {ctx.foldBesideTitle && !isPinnedHeader ? collapseAffordance : null}
                 </div>
               </div>
             </div>

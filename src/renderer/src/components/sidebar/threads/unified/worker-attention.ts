@@ -22,70 +22,107 @@ export function withWaitingWorkers(
   return row
 }
 
-/** A pending approval can arrive before its worker pane. Keep it on the coordinator either way. */
-export function workerAttention(
-  all: readonly AgentPaneThread[],
-  roots: readonly SidebarThread[],
-  runtime: Readonly<Record<string, AgentStatusOrchestrationContext>>
+type Runtime = Readonly<Record<string, AgentStatusOrchestrationContext>>
+
+export function workerContext(thread: AgentPaneThread) {
+  return thread.currentAgentEntry?.orchestration ?? thread.paneEntry?.orchestration
+}
+
+function needsAttention(
+  context: AgentStatusOrchestrationContext | undefined,
+  worker?: AgentPaneThread
 ) {
+  return (
+    !!context &&
+    !isRestoredLineage(context) &&
+    hasUnsettledOrchestrationDispatch(context) &&
+    (worker?.currentAgentState === 'waiting' ||
+      worker?.currentAgentState === 'blocked' ||
+      context.attention?.categories.some((kind) => kind === 'approval' || kind === 'input'))
+  )
+}
+
+/** A pending approval can arrive before its worker pane. */
+export function indexWorkers(runtime: Runtime, workers: readonly AgentPaneThread[]) {
   const contexts = new Map(Object.entries(runtime))
-  for (const thread of all) {
-    const context = thread.currentAgentEntry?.orchestration ?? thread.paneEntry?.orchestration
-    if (context && !contexts.has(thread.paneKey)) {
-      contexts.set(thread.paneKey, context)
+  const pending = new Map<string, AgentPaneThread | undefined>()
+  for (const [key, context] of contexts) {
+    if (needsAttention(context)) {
+      pending.set(key, undefined)
     }
   }
+  for (const worker of workers) {
+    const key = worker.paneKey
+    const context = contexts.get(key) ?? workerContext(worker)
+    if (context) {
+      contexts.set(key, context)
+      if (needsAttention(context, worker)) {
+        pending.set(key, worker)
+      }
+    }
+  }
+  return { contexts, pending }
+}
+
+type Workers = ReturnType<typeof indexWorkers>
+
+export function updateWorker(index: Workers, worker: AgentPaneThread, previous: Workers): Workers {
+  const key = worker.paneKey
+  const needs = needsAttention(index.contexts.get(key), worker)
+  if (!needs && !index.pending.has(key)) {
+    return index
+  }
+  const pending = index === previous ? new Map(index.pending) : index.pending
+  if (needs) {
+    pending.set(key, worker)
+  } else {
+    pending.delete(key)
+  }
+  return { contexts: index.contexts, pending }
+}
+
+export function workerAttention(
+  handles: ReadonlyMap<string, string | undefined>,
+  { contexts, pending }: Workers,
+  listed: (key: string) => boolean
+) {
   const waiting = new Map<string, AgentPaneThread[]>()
   const unowned: SidebarThread[] = []
-  if (!contexts.size) {
+  if (!pending.size) {
     return { waiting, unowned }
   }
-  const byKey = new Map(all.map((thread) => [thread.paneKey, thread]))
-  const listed = new Set(roots.map((thread) => thread.paneKey))
-  const handles = new Map<string, string | undefined>()
-  for (const thread of all) {
-    const handle =
-      thread.currentAgentEntry?.terminalHandle ??
-      thread.paneEntry?.terminalHandle ??
-      thread.latestEvent?.entry.terminalHandle
-    if (handle) {
-      handles.set(handle, handles.has(handle) ? undefined : thread.paneKey)
-    }
-  }
+  const resolved = new Map<string, string | undefined>()
   function coordinator(key: string): string | undefined {
     const seen = new Set<string>()
     let current: string | undefined = key
     while (current && !seen.has(current)) {
-      if (listed.has(current)) {
-        return current
+      if (resolved.has(current)) {
+        current = resolved.get(current)
+        break
+      }
+      if (listed(current)) {
+        break
       }
       seen.add(current)
       const context: AgentStatusOrchestrationContext | undefined = contexts.get(current)
       if (!context || isRestoredLineage(context) || !hasUnsettledOrchestrationDispatch(context)) {
+        current = undefined
         break
       }
       const parent = context.parentPaneKey
       current =
-        parent && (listed.has(parent) || contexts.has(parent))
+        parent && (listed(parent) || contexts.has(parent))
           ? parent
           : (handles.get(context.parentTerminalHandle ?? '') ??
             handles.get(context.coordinatorHandle ?? ''))
     }
-    return undefined
+    const owner = current && !seen.has(current) ? current : undefined
+    for (const visited of seen) {
+      resolved.set(visited, owner)
+    }
+    return owner
   }
-  for (const [key, context] of contexts) {
-    if (isRestoredLineage(context) || !hasUnsettledOrchestrationDispatch(context)) {
-      continue
-    }
-    const worker = byKey.get(key)
-    const state = worker?.currentAgentState
-    if (
-      state !== 'waiting' &&
-      state !== 'blocked' &&
-      !context.attention?.categories.some((kind) => kind === 'approval' || kind === 'input')
-    ) {
-      continue
-    }
+  for (const [key, worker] of pending) {
     const parent = coordinator(key)
     if (!parent) {
       if (worker && !worker.worktree.isArchived && !worker.worktree.botOwner) {

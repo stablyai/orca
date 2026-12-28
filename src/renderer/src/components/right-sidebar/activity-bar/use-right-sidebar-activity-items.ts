@@ -63,6 +63,7 @@ const OWNER_FIELDS = [
   'activeView',
   'activePendingCreationId',
   'pendingWorktreeCreations',
+  'startPages',
   'activeWorktreeId'
 ] as const
 const selectOwnerWorktreeId = (s: Pick<AppState, (typeof OWNER_FIELDS)[number]>): string | null =>

@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import { Eye, Layers, LayoutList } from 'lucide-react'
 import {
   DropdownMenuCheckboxItem,
-  DropdownMenuLabel,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
@@ -15,7 +14,6 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import type { WorkspaceViewSection } from '#shared/workspace-view/workspace-view-options'
 import { OptionChoiceSubmenu } from '../../worktree-list/controls/OptionChoiceSubmenu'
-import { SidebarGroupByToggle } from '../../worktree-list/controls/SidebarGroupByToggle'
 import { GROUP_BY_OPTIONS } from '../../worktree-list/controls/sidebar-workspace-option-items'
 import { RowDisplayItems } from '../ThreadDisplayMenu'
 
@@ -118,14 +116,14 @@ function GroupByControl({ view, preserveWorkspaceBoardOpen }: ArrangementProps):
   const groupBy = useAppStoreKey('groupBy')
   if (view.workspaces) {
     return (
-      <div className="pt-0.5 pb-1">
-        <DropdownMenuLabel className="px-2">
-          {t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.dc0bb670bc', 'Group by')}
-        </DropdownMenuLabel>
-        <div className="px-2 pt-0.5">
-          <SidebarGroupByToggle groupBy={groupBy} setGroupBy={appStoreActions.setGroupBy} />
-        </div>
-      </div>
+      <OptionChoiceSubmenu
+        icon={<Layers />}
+        label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.dc0bb670bc', 'Group by')}
+        preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+        choices={GROUP_BY_OPTIONS}
+        value={groupBy}
+        onChange={appStoreActions.setGroupBy}
+      />
     )
   }
   const choices = GROUP_BY_OPTIONS.map(({ id, label, description }) =>

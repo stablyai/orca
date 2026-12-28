@@ -36,6 +36,14 @@ const PICKED_BRANCH: Partial<NewWorkspaceComposerCardProps> = {
   reuseEligibleBranch: 'feature/login',
   canReuseSelectedBranch: true
 }
+const IN_TERMINAL = {
+  page: { modelPill: undefined },
+  agentPickerDraft: {
+    agent: 'claude' as const,
+    surface: 'terminal' as const,
+    choices: { model: 'claude-opus-5-6', options: { effort: 'high' } }
+  }
+}
 
 export const newWorkspace = defineFixture({ ...FRAME, render: () => <StartPage /> })
 export const newWorkspaceTyped = defineFixture({
@@ -187,6 +195,15 @@ export const onMain = defineFixture({
 export const terminal = defineFixture({
   ...FRAME,
   render: () => <StartPage on={MAIN} agent={null} />
+})
+export const agentInTerminal = defineFixture({
+  ...FRAME,
+  render: () => <StartPage {...IN_TERMINAL} />
+})
+export const agentInTerminalNarrow = defineFixture({
+  ...FRAME,
+  width: 332,
+  render: () => <StartPage {...IN_TERMINAL} />
 })
 export const optionsOpen = defineFixture({
   ...FRAME,

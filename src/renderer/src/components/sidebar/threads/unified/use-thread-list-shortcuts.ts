@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { appStoreActions } from '@/store/actions'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   registerWorktreeViewportKeyboardHandler,
   setVisibleWorktreeShortcutTargets
@@ -29,7 +30,7 @@ export function useThreadListShortcuts(args: {
     setVisibleWorktreeShortcutTargets(
       threads.map((thread) => ({
         id: thread.worktree.id,
-        executionHostId: thread.worktree.hostId,
+        executionHostId: getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined),
         open: () => latest.current.open(latestThread(thread))
       }))
     )
@@ -62,7 +63,7 @@ export function useThreadListShortcuts(args: {
       const thread = threads[(next + threads.length) % threads.length]
       open(latestThread(thread))
       appStoreActions.revealWorktreeInSidebar(thread.worktree.id, {
-        executionHostId: thread.worktree.hostId
+        executionHostId: getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined)
       })
     }
     const unregister = registerWorktreeViewportKeyboardHandler()

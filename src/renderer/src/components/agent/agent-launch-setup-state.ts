@@ -29,6 +29,7 @@ import {
   agentPickerEntryOptions,
   agentPickerModels
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
+import { isReadOnlySessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
 import type { AgentDedicatedChoices } from '../../../../shared/agent-launch/choices/agent-launch-choices'
 import {
   agentPickerEffectiveChoices,
@@ -56,18 +57,25 @@ export function useAgentLaunchSetupState(
   ).state
 }
 
-/** Demands per-model effort discovery when a picker selects a model whose efforts are unknown. */
-export function useDemandSetupModelEfforts(
+function awaitsModelEfforts(
   entry: Pick<AgentPickerEntry, 'ownerKey' | 'agent' | 'catalog'>,
   model: string | undefined
-): void {
-  const needs = Boolean(
+): boolean {
+  return Boolean(
     entry.ownerKey &&
     model &&
     usesModelSpecificAcpEfforts(entry.agent) &&
     entry.catalog.origin !== 'unknown' &&
     entry.catalog.models.some((row) => row.id === model && row.effortsKnown === false)
   )
+}
+
+/** Demands per-model effort discovery when a picker selects a model whose efforts are unknown. */
+export function useDemandSetupModelEfforts(
+  entry: Pick<AgentPickerEntry, 'ownerKey' | 'agent' | 'catalog'>,
+  model: string | undefined
+): void {
+  const needs = awaitsModelEfforts(entry, model)
   useEffect(() => {
     if (needs && entry.ownerKey && model) {
       demandAgentPickerModelEfforts(entry.ownerKey, entry.agent, model)
@@ -121,6 +129,34 @@ export function agentLaunchSetupState(
       effortDefault
     })
   }
+}
+
+/** Whether the setup beside a picked model has, or may still get, anything to change. */
+export function agentLaunchSetupEditable(
+  entry: AgentPickerEntry,
+  draft: AgentPickerDraft,
+  disabled?: boolean
+): boolean {
+  if (entry.surfaces.length > 1) {
+    return !disabled
+  }
+  const { currentModel, optionRows, catalogPending } = agentLaunchSetupState(
+    entry,
+    draft,
+    disabled,
+    false
+  )
+  return (
+    catalogPending ||
+    entry.catalogRead === 'pending' ||
+    awaitsModelEfforts(entry, currentModel) ||
+    optionRows.some(
+      (row) =>
+        row.settable &&
+        !isReadOnlySessionOptionValue(row) &&
+        (row.kind.type === 'boolean' || row.kind.choices.length > 1)
+    )
+  )
 }
 
 /** Effective choices plus the checked model and known option values the setup pane shows. */

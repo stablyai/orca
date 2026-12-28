@@ -11,13 +11,13 @@ export function RowDoneButton({
   onArchive,
   archived = false,
   time,
-  besideTime = false
+  hoverOnly = false
 }: {
   onArchive: () => void
   archived?: boolean
   time?: ReactNode
-  /** Where nothing hovers the button always shows; keep what it would cover next to it. */
-  besideTime?: boolean
+  /** Where nothing hovers, keep what the button would cover; the row's menu has the action. */
+  hoverOnly?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const Icon = archived ? Undo2 : Check
@@ -29,17 +29,15 @@ export function RowDoneButton({
       className={cn(
         'group/thread-done relative grid shrink-0 items-center justify-items-end leading-none',
         // Long words give way before the row's edge does.
-        besideTime &&
-          'min-w-0 shrink grid-cols-[minmax(0,auto)] [@media(hover:none)]:flex [@media(hover:none)]:gap-1.5'
+        hoverOnly && 'min-w-0 shrink grid-cols-[minmax(0,auto)]'
       )}
     >
       {time ? (
         <span
           className={cn(
             'pointer-events-none flex items-center [grid-area:1/1] transition-opacity duration-150',
-            besideTime
-              ? 'max-w-full min-w-0 [@media(hover:none)]:min-w-6 [@media(hover:none)]:justify-end can-hover:group-hover/compact-agent-row:opacity-0 can-hover:group-has-focus-visible/thread-done:opacity-0'
-              : 'group-hover/compact-agent-row:opacity-0 group-has-focus-visible/thread-done:opacity-0 [@media(hover:none)]:opacity-0'
+            'group-hover/compact-agent-row:opacity-0 group-has-focus-visible/thread-done:opacity-0',
+            hoverOnly ? 'max-w-full min-w-0' : '[@media(hover:none)]:opacity-0'
           )}
         >
           {time}
@@ -68,8 +66,12 @@ export function RowDoneButton({
             }}
             className={cn(
               // Its row lets clicks through everywhere else.
-              'pointer-events-auto [grid-area:1/1] -me-[3px] inline-flex size-5 items-center justify-center rounded-sm text-muted-foreground/70 hover:text-foreground',
-              'can-hover:opacity-0 transition-opacity duration-150',
+              '[grid-area:1/1] -me-[3px] inline-flex size-5 items-center justify-center rounded-sm text-muted-foreground/70 hover:text-foreground',
+              'transition-opacity duration-150',
+              // Unseen, it must not take a tap.
+              hoverOnly
+                ? 'pointer-events-none opacity-0 group-hover/compact-agent-row:pointer-events-auto'
+                : 'pointer-events-auto can-hover:opacity-0',
               'group-hover/compact-agent-row:opacity-100 focus-visible:opacity-100'
             )}
           >

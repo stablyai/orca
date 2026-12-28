@@ -9,12 +9,31 @@ export type LinkedPromptSource = {
 
 const SOURCE_TOKEN = /^(?:[#!]\d+|[A-Z][A-Z\d]*-\d+)(?=\s|$)/
 
+type LinkedWorkItemIdentifiers = {
+  linearIdentifier?: string | null
+  jiraIdentifier?: string | null
+}
+
 /** Null for a branch, which has no number to put in a sentence. */
 export function linkedPromptSource(
-  selection: SmartWorkspaceNameSelection | null
+  selection: SmartWorkspaceNameSelection | null,
+  linkedWorkItem?: LinkedWorkItemIdentifiers | null
 ): LinkedPromptSource | null {
-  const token = selection?.kind === 'branch' ? null : SOURCE_TOKEN.exec(selection?.label ?? '')?.[0]
-  return selection && token
+  if (!selection || selection.kind === 'branch') {
+    return null
+  }
+  if (selection.kind === 'linear' || selection.kind === 'jira') {
+    const token = (
+      selection.kind === 'linear'
+        ? (linkedWorkItem?.linearIdentifier ?? linkedWorkItem?.jiraIdentifier)
+        : (linkedWorkItem?.jiraIdentifier ?? linkedWorkItem?.linearIdentifier)
+    )?.trim()
+    if (token) {
+      return { token, title: selection.label.trim(), kind: selection.kind }
+    }
+  }
+  const token = SOURCE_TOKEN.exec(selection.label)?.[0]
+  return token
     ? { token, title: selection.label.slice(token.length).trim(), kind: selection.kind }
     : null
 }

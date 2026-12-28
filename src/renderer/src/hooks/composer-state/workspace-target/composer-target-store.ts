@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
-import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useAppStore } from '@/store/index'
+import { useRuntimeStatusesView } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
@@ -21,7 +20,6 @@ import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { appStoreActions } from '@/store/actions'
 import type { ComposerChoices } from '../composer-choices'
@@ -107,10 +105,12 @@ export function useComposerTargetStore(options: ComposerStateInput) {
 
   const rawDefaultWorktreeHostId = normalizeDefaultWorktreeHostId(settings?.defaultWorktreeHostId)
 
-  const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
 
   // Every paired host's columns too, so a host-only lane's + keeps its status; submit scopes it to the target.
-  const workspaceStatuses = useAppStore(useShallow(selectAllKnownWorkspaceStatuses))
+  const workspaceStatuses = useAppStoreFields(
+    ['workspaceStatuses', 'hostWorkspaceStatuses'],
+    useShallow(selectAllKnownWorkspaceStatuses)
+  )
 
   const sshConnectionStates = useAppStoreKey('sshConnectionStates')
 
@@ -120,7 +120,7 @@ export function useComposerTargetStore(options: ComposerStateInput) {
 
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
 
-  const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
+  const runtimeStatusByEnvironmentId = useRuntimeStatusesView()
 
   const eligibleRepos = useMemo(() => getNewWorkspaceDialogEligibleRepos(repos), [repos])
 
@@ -211,7 +211,6 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     activeWorkspaceExecutionHostId,
     defaultWorktreeHostId,
     settings,
-    worktreesByRepo,
     workspaceStatuses,
     sshConnectionStates,
     sshConnectedGeneration,

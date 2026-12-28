@@ -72,8 +72,7 @@ export function shouldShowWorktreeCreationSurface({
   return activeView === 'terminal' && activePendingCreationId !== null && hasActivePendingCreation
 }
 
-/** A workspace being made covers the main area. */
-export function selectPendingCreationShown(
+function hasVisiblePendingCreation(
   state: Pick<AppState, 'activeView' | 'activePendingCreationId' | 'pendingWorktreeCreations'>
 ): boolean {
   const { activeView, activePendingCreationId } = state
@@ -84,6 +83,20 @@ export function selectPendingCreationShown(
       activePendingCreationId !== null &&
       pendingWorktreeCreationIsVisible(state.pendingWorktreeCreations[activePendingCreationId])
   })
+}
+
+/** A workspace being made covers the main area. */
+export function selectPendingCreationShown(
+  state: Pick<AppState, 'activeView' | 'activePendingCreationId' | 'pendingWorktreeCreations'> &
+    Partial<Pick<AppState, 'startPages'>>
+): boolean {
+  return (
+    hasVisiblePendingCreation(state) &&
+    !(
+      state.startPages !== undefined &&
+      selectStartPageShown({ activeView: state.activeView, startPages: state.startPages })
+    )
+  )
 }
 
 type CreationSurfaceState = Pick<
@@ -104,7 +117,7 @@ export function selectGroupIdBehindStartPage(state: CreationSurfaceState): strin
     startPages.length === 0 ||
     !activeWorktreeId ||
     !selectStartPageShown(state) ||
-    selectPendingCreationShown(state)
+    hasVisiblePendingCreation(state)
   ) {
     return null
   }

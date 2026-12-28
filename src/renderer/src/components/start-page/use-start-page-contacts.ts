@@ -6,10 +6,12 @@ import {
   promptWithImagePaths
 } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
 import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
-import { useBots } from '@/lib/bot-catalog'
+import { readBots, subscribeToBotCatalog } from '@/lib/bot-catalog'
+import { readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { watchBotGroups } from '@/lib/bot-group-list'
+import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
-import { useBotGroups } from '@/lib/bot-group-list'
-import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import type {
   StartPageContact,
   StartPageContactPick
@@ -18,6 +20,7 @@ import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { useHostStructuredAgent } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 import { structuredAgentAcceptsImages } from '#shared/agent-session/options/structured-agent-image-support'
 import { botGroupMemberBots } from '#shared/bots/groups/bot-group-roster'
 import { sortBotsBySidebarOrder } from '#shared/bots/workspaces/bot-homes'
@@ -26,6 +29,20 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
+const NONE: readonly never[] = []
+const readNone = (): readonly never[] => NONE
+
+/** One of the bot lists, which a page the user left stops following. */
+function useBotList<T>(
+  offered: boolean,
+  subscribe: (listener: () => void) => () => void,
+  read: () => readonly T[]
+): readonly T[] {
+  return useAppViewExternalStore(
+    offered ? subscribe : subscribeToNothing,
+    offered ? read : readNone
+  )
+}
 
 const contactKey = ({ kind, ...ref }: StartPageContactPick): string => `${kind}:${botRefKey(ref)}`
 
@@ -78,9 +95,9 @@ export function useStartPageContacts({
     selectBotsListed,
     false
   )
-  const bots = useBots(offered)
-  const groups = useBotGroups(offered)
-  const liveHostIds = useLiveBotHostIds(offered)
+  const bots = useBotList(offered, subscribeToBotCatalog, readBots)
+  const groups = useBotList(offered, watchBotGroups, readBotGroups)
+  const liveHostIds = useBotList(offered, subscribeToBotChanges, readLiveBotHostIds)
   const contacts = useMemo((): readonly StartPageContact[] => {
     const all = [
       ...bots.map((bot) => ({ kind: 'bot' as const, owner: bot, source: { bot }, members: [bot] })),

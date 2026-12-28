@@ -7,7 +7,24 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 
-const NO_TASK: NativeChatComposerDraft = { text: '', images: [] }
+const holdsTask = ({ text, images }: NativeChatComposerDraft): boolean =>
+  images.length > 0 || text.trim() !== ''
+
+/** One yes or no about what is written, so typing renders only what it changes; no without a scope. */
+export function useStartPageTaskFact(
+  draftScopeKey: string | null,
+  read: (task: NativeChatComposerDraft) => boolean
+): boolean {
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      draftScopeKey ? subscribeToNativeChatComposerDraft(draftScopeKey, listener) : () => {},
+    [draftScopeKey]
+  )
+  return useSyncExternalStore(
+    subscribe,
+    () => draftScopeKey !== null && read(readNativeChatComposerDraft(draftScopeKey))
+  )
+}
 
 /** What is written in the page's chat box, which keeps it itself; null where the form is a dialog. */
 export function useStartPageTask(draftScopeKey: string | null, initialTask: string | undefined) {
@@ -19,14 +36,5 @@ export function useStartPageTask(draftScopeKey: string | null, initialTask: stri
       updateNativeChatComposerDraft(draftScopeKey, { text: initialTask }, 'immediate')
     }
   }, [draftScopeKey, initialTask])
-  const subscribe = useCallback(
-    (listener: () => void) =>
-      draftScopeKey ? subscribeToNativeChatComposerDraft(draftScopeKey, listener) : () => {},
-    [draftScopeKey]
-  )
-  const draft = useSyncExternalStore(subscribe, () =>
-    draftScopeKey ? readNativeChatComposerDraft(draftScopeKey) : NO_TASK
-  )
-  const { text, images } = draft
-  return { box, draft, text, hasTask: images.length > 0 || text.trim() !== '' }
+  return { box, hasTask: useStartPageTaskFact(draftScopeKey, holdsTask) }
 }

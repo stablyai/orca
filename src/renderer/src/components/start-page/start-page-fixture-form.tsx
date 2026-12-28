@@ -13,7 +13,7 @@ import { imageReferenceToken } from '#shared/native-chat/attachments/native-chat
 import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { StartPageComposer } from './StartPageComposer'
 import { StartPageTaskBox } from './StartPageTaskBox'
-import { useStartPageTask } from './use-start-page-task'
+import { useStartPageTask, useStartPageTaskFact } from './use-start-page-task'
 import { CONTACTS, ITEMS, REPO } from './start-page-fixture-data'
 import type { StartPageContact } from '@/lib/workspace/creation/start-page-contact-pick'
 import { StartPagePlacementChip } from './StartPagePlacementChip'
@@ -116,6 +116,10 @@ export function StartPage({
   const task = useStartPageTask(draftScopeKey, initialTask)
   const [selection, setSelection] = useState(card.smartNameSelection ?? null)
   const linked = useMemo(() => linkedPromptSource(selection), [selection])
+  const namesLinked = useStartPageTaskFact(
+    linked && draftScopeKey,
+    ({ text }) => linked !== null && sourceTokenIndex(text, linked.token) !== -1
+  )
   const [advancedOpen, setAdvancedOpen] = useState(card.advancedOpen ?? false)
   const [note, setNote] = useState(card.note ?? '')
   const [command, setCommand] = useState('')
@@ -130,20 +134,23 @@ export function StartPage({
           startsThread: place !== null,
           threadListOnly: false,
           starting: false,
-          prompt: { value: task.text, onChange: noop },
+          uploading: false,
+          prompt: { value: '', onChange: noop },
           task: {
             render: (props) => <StartPageTaskBox {...props} draftScopeKey={draftScopeKey} />,
             box: task.box,
             hasTask: task.hasTask,
             worktreeId: undefined,
-            holdsFiles: true
+            hostId: 'local',
+            holdsFiles: true,
+            onUploadingChange: noop
           },
           command: { value: command, onChange: setCommand },
           modelPill: agent ? { model: 'Opus 5.5', options: 'High' } : undefined,
           showsName: selection?.kind === 'branch',
           showsHost: false,
           source: {
-            inTask: linked && sourceTokenIndex(task.text, linked.token) !== -1 ? linked : null,
+            inTask: namesLinked ? linked : null,
             menu: sourceMenu,
             onMenuChange: setSourceMenu,
             onPick: noop,

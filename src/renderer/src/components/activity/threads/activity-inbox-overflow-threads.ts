@@ -2,6 +2,7 @@
 import { clearOverflowIndexes, overflowIndex } from '../events/activity-event-incremental-pass'
 import type { ActivityEventsBuildOutput } from '../events/activity-live-pane-slot-cache'
 import { buildAgentPaneThreads, createAgentPaneThreadReuseCache } from './activity-thread-builder'
+import { linkInboxRows } from './activity-thread-replacements'
 import type { ActivityThreadSnapshot } from './activity-thread-projection'
 import type { AgentPaneThread } from './activity-thread-types'
 
@@ -76,6 +77,13 @@ export function withInboxOverflowThreads(
     previous && overflow.base?.allThreads === base.allThreads && overflow.threads === threads
       ? previous.allThreads
       : [...base.allThreads, ...threads]
+  if (allThreads !== previous?.allThreads) {
+    linkInboxRows(
+      allThreads,
+      base.allThreads,
+      overflow.threads === threads ? previous?.allThreads : undefined
+    )
+  }
   const snapshot =
     previous?.allThreads === allThreads && previous.storeData === base.storeData
       ? previous

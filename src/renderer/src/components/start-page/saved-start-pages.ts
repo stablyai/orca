@@ -9,8 +9,8 @@ import {
 import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 import { deleteNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
 import {
-  changedStartPage,
-  NO_START_PAGES,
+  currentStartPage,
+  subscribeStartPageDrafts,
   type SavedStartPage,
   type StartPages,
   type StartPageState
@@ -81,7 +81,6 @@ function savePages(prefix: string): () => void {
     }
     unsaved.clear()
   }
-  let previous = NO_START_PAGES
   const update = (page: StartPageState, old?: StartPageState): void => {
     if (!old) {
       ownStartPage(page.key)
@@ -95,39 +94,37 @@ function savePages(prefix: string): () => void {
       unsaved.add(page.key)
     }
   }
+  const schedule = (): void => {
+    if (unsaved.size > 0) {
+      timer ??= setTimeout(flush, SAVE_DELAY_MS)
+    }
+  }
   const sync = (): void => {
-    const pages = openPages()
-    const changed = changedStartPage(previous, pages)
-    previous = pages
+    const before = known
+    known = new Map()
     let left = false
-    if (changed) {
-      update(changed, known.get(changed.key))
-      known.set(changed.key, changed)
-    } else {
-      const before = known
-      known = new Map()
-      for (const page of pages) {
-        const old = before.get(page.key)
-        known.set(page.key, page)
-        if (old !== page) {
-          update(page, old)
-          left ||= !!old?.shown && !page.shown
-        }
+    for (const stored of openPages()) {
+      const page = currentStartPage(stored)
+      const old = before.get(page.key)
+      known.set(page.key, page)
+      if (old !== page) {
+        update(page, old)
+        left ||= !!old?.shown && !page.shown
       }
-      for (const [key, old] of before) {
-        if (!known.has(key)) {
-          unsaved.delete(key)
-          if (isWorthSaving(old)) {
-            localStorage.removeItem(prefix + key)
-          }
-          releaseStartPage(key)
+    }
+    for (const [key, old] of before) {
+      if (!known.has(key)) {
+        unsaved.delete(key)
+        if (isWorthSaving(old)) {
+          localStorage.removeItem(prefix + key)
         }
+        releaseStartPage(key)
       }
     }
     if (left) {
       flush()
-    } else if (unsaved.size > 0) {
-      timer ??= setTimeout(flush, SAVE_DELAY_MS)
+    } else {
+      schedule()
     }
   }
   const onHide = (): void => {
@@ -136,11 +133,20 @@ function savePages(prefix: string): () => void {
     }
   }
   sync()
+  const stopDrafts = subscribeStartPageDrafts((page) => {
+    const old = known.get(page.key)
+    if (old) {
+      update(page, old)
+      known.set(page.key, page)
+      schedule()
+    }
+  })
   const unsubscribe = subscribeAppStoreKeys(['startPages'], sync)
   document.addEventListener('visibilitychange', onHide)
   window.addEventListener('beforeunload', flush)
   window.addEventListener('pagehide', flush)
   return () => {
+    stopDrafts()
     unsubscribe()
     document.removeEventListener('visibilitychange', onHide)
     window.removeEventListener('beforeunload', flush)

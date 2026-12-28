@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 import { EyeOff, Settings, SlidersHorizontal } from 'lucide-react'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -61,10 +62,11 @@ export function SidebarSectionContextMenu({
   )
 }
 
-function SidebarSectionItems() {
+function SidebarSectionItems({ quietIcons = false }: { quietIcons?: boolean }) {
   const t = useTranslate()
   const settings = useAppStoreKey('settings')
   const controls = useSectionMenuControls()
+  const iconClass = cn('size-[15px] stroke-[1.5] text-muted-foreground', quietIcons && 'opacity-60')
   return (
     <>
       <DropdownMenuLabel>
@@ -80,20 +82,20 @@ function SidebarSectionItems() {
             onSelect={(event) => event.preventDefault()}
             onCheckedChange={control.onChange}
           >
-            <control.icon className="size-4 text-muted-foreground" />
+            <control.icon className={iconClass} />
             {control.label}
           </DropdownMenuCheckboxItem>
         ))}
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={openSidebarSectionsSettings}>
-        <Settings className="size-4" />
+        <Settings className={iconClass} />
         {t('settings.sidebarSections.open', 'Sidebar settings')}
       </DropdownMenuItem>
     </>
   )
 }
 
-export function SidebarSectionsSubmenu() {
+export function SidebarSectionsSubmenu({ quietIcons = false }: { quietIcons?: boolean }) {
   const t = useTranslate()
   if (!isMainWindow()) {
     return null
@@ -107,7 +109,7 @@ export function SidebarSectionsSubmenu() {
           {t('settings.sidebarSections.customize', 'Customize sidebar')}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent density="comfortable">
-          <SidebarSectionItems />
+          <SidebarSectionItems quietIcons={quietIcons} />
         </DropdownMenuSubContent>
       </DropdownMenuSub>
     </>

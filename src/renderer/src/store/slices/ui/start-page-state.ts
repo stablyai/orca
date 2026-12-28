@@ -37,7 +37,7 @@ export type StartPageState = {
   draft: StartPageDraft
   /** Counts openings, so pressing New on an open page can focus it again. */
   opened: number
-  /** Unmounted until reopened from history or saved drafts. */
+  /** Unmounted until reopened, from `data`. */
   resting?: true
 }
 
@@ -59,8 +59,15 @@ type StartPageOpening = Pick<
   'activeView' | 'activeWorktreeId' | 'activeGroupIdByWorktree'
 >
 
+const shownByPages = new WeakMap<StartPages, StartPageState | null>()
+
 export function shownStartPage(pages: StartPages): StartPageState | undefined {
-  return pages.find((page) => page.shown)
+  let shown = shownByPages.get(pages)
+  if (shown === undefined) {
+    shown = pages.find((page) => page.shown) ?? null
+    shownByPages.set(pages, shown)
+  }
+  return shown ?? undefined
 }
 
 export function selectStartPageShown(state: Pick<AppState, 'activeView' | 'startPages'>): boolean {
@@ -96,6 +103,29 @@ export function leaveStartPage(pages: StartPages): StartPages {
     shown: false,
     ...(page.draft.text === '' ? { resting: true } : {})
   }))
+}
+
+/** Unmounts a page that is not shown; opened again, its form comes back from its draft. */
+export function restStartPage(pages: StartPages, id: number): StartPages {
+  const page = pages.find((candidate) => candidate.id === id)
+  if (!page || page.shown || page.resting) {
+    return pages
+  }
+  return updateStartPage(pages, id, (current) => ({
+    ...current,
+    ...(current.draft.text === '' ? {} : { data: current.draft.resume }),
+    resting: true
+  }))
+}
+
+/** The page that was left last and is still mounted. */
+export function warmStartPageId(pages: StartPages): number | undefined {
+  return pages
+    .filter(({ shown, resting }) => !shown && !resting)
+    .reduce<StartPageState | undefined>(
+      (last, page) => (last && last.openedAt >= page.openedAt ? last : page),
+      undefined
+    )?.id
 }
 
 /** `data` starts the page over from there once it is opened again. */
@@ -183,6 +213,7 @@ function findDraftToReopen(
     )
   )
   return pages
+    .map(currentStartPage)
     .filter(
       (page) =>
         page.draft.text !== '' &&
@@ -205,7 +236,7 @@ export function openStartPage(
   const returnTo = shown && activeView === 'terminal' ? shown.returnTo : activeView
   if (shown && isPlainOpening(shown, data)) {
     return pages.map((page) =>
-      page === shown ? { ...page, returnTo, opened: page.opened + 1 } : page
+      page === shown ? { ...currentStartPage(page), returnTo, opened: page.opened + 1 } : page
     )
   }
   const draft = findDraftToReopen(pages, data, state)
@@ -231,18 +262,21 @@ export function openStartPage(
 
 export function showStartPage(pages: StartPages, id: number, state: StartPageOpening): StartPages {
   const { activeView } = state
-  const others = shownStartPage(pages)?.id === id ? pages : leaveStartPage(pages)
+  const currentShown = shownStartPage(pages)
+  const others = currentShown?.id === id ? pages : leaveStartPage(pages)
+  const returnTo = currentShown && activeView === 'terminal' ? currentShown.returnTo : activeView
+  const groupId = currentShown ? currentShown.groupId : focusedGroupId(state)
   return others.map((page) => {
     if (page.id !== id) {
       return page
     }
-    const { resting: _resting, ...awake } = page
+    const { resting: _resting, ...awake } = currentStartPage(page)
     return {
       ...awake,
       shown: true,
       openedAt: Date.now(),
-      returnTo: page.shown && activeView === 'terminal' ? page.returnTo : activeView,
-      groupId: page.shown ? page.groupId : focusedGroupId(state),
+      returnTo,
+      groupId,
       opened: page.opened + 1
     }
   })
@@ -267,18 +301,35 @@ export function restoreStartPages(pages: StartPages, saved: readonly SavedStartP
   return restored.length > 0 ? [...restored, ...pages] : pages
 }
 
-// Keep the single replacement addressable without retaining a chain of older drafts.
-const replacements = new WeakMap<
-  StartPages,
-  { before: WeakRef<StartPages>; page: StartPageState }
->()
+// Editors publish to persistence directly. Navigation snapshots the draft when replacing a page.
+const edits = new WeakMap<StartPageState, StartPageState>()
+const draftListeners = new Set<(page: StartPageState) => void>()
+const pagesById = new WeakMap<StartPages, Map<number, StartPageState>>()
 
-export function changedStartPage(
-  before: StartPages,
-  after: StartPages
-): StartPageState | undefined {
-  const change = replacements.get(after)
-  return change?.before.deref() === before ? change.page : undefined
+export function currentStartPage(page: StartPageState): StartPageState {
+  return edits.get(page) ?? page
+}
+
+export function subscribeStartPageDrafts(listener: (page: StartPageState) => void) {
+  draftListeners.add(listener)
+  return () => draftListeners.delete(listener)
+}
+
+export function reportStartPageDraft(pages: StartPages, id: number, draft: StartPageDraft) {
+  let index = pagesById.get(pages)
+  if (!index) {
+    index = new Map(pages.map((page) => [page.id, page]))
+    pagesById.set(pages, index)
+  }
+  const page = index.get(id)
+  if (!page || currentStartPage(page).draft === draft) {
+    return
+  }
+  const next = { ...page, draft }
+  edits.set(page, next)
+  for (const listener of draftListeners) {
+    listener(next)
+  }
 }
 
 export function updateStartPage(
@@ -288,15 +339,15 @@ export function updateStartPage(
 ): StartPages {
   const index = pages.findIndex((candidate) => candidate.id === id)
   const page = pages[index]
-  const next = page && update(page)
+  const next = page && update(currentStartPage(page))
   if (!page || next === page) {
     return pages
   }
   if (next) {
     const result = pages.slice()
     result[index] = next
-    if (next.key === page.key && next.shown === page.shown) {
-      replacements.set(result, { before: new WeakRef(pages), page: next })
+    if (next.shown) {
+      shownByPages.set(result, next)
     }
     return result
   }

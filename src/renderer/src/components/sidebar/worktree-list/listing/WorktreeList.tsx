@@ -185,7 +185,9 @@ const WorktreeList = React.memo(function WorktreeList({
     marked,
     folderWorkspaces: visibleScope.visibleFolderWorkspacesForRows,
     collapsedGroups: effectiveCollapsedGroups,
-    hostOptions: rowModel.hostOptions
+    hostOptions: rowModel.hostOptions,
+    hidePoppedOut: filterState.hidePoppedOutWorkspaces,
+    hideWorkspacesFromOtherDevices: filterState.hideWorkspacesFromOtherDevices
   })
   const projectSectionCount = useMemo(
     () =>

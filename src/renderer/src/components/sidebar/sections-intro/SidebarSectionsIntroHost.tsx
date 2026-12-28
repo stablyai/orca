@@ -5,6 +5,7 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { openSidebarSectionsSettings, useSidebarSectionControls } from '../sidebar-section-controls'
 import { isSidebarSectionOffered } from '../sidebar-section-visibility'
@@ -61,6 +62,7 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
       'activeView',
       'activeContextualTourId',
       'activeModal',
+      'startPages',
       'appRailIntroStage',
       'worktreeCardsIntroChoice',
       'worktreeCardsMinimalDisplayIntroOpen'
@@ -69,6 +71,7 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
       s.activeView !== 'terminal' ||
       s.activeContextualTourId !== null ||
       s.activeModal !== 'none' ||
+      selectStartPageShown(s) ||
       s.appRailIntroStage !== null ||
       s.worktreeCardsIntroChoice !== null ||
       s.worktreeCardsMinimalDisplayIntroOpen
@@ -94,19 +97,24 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
     return null
   }
 
+  const threadsOffered = isSidebarSectionOffered(settings, 'threads')
   const { projects, bots, threads } = controls
   const rows = [
     { id: 'projects', ...projects },
     // A description means Bots are turned off, so there is nothing to choose.
     ...(bots.description ? [] : [{ id: 'bots', ...bots }]),
-    ...(isSidebarSectionOffered(settings, 'threads') ? [{ id: 'threads', ...threads }] : [])
+    ...(threadsOffered ? [{ id: 'threads', ...threads }] : [])
   ]
+  if (!preview && rows.length < 2) {
+    return null
+  }
 
   return (
     <Suspense fallback={null}>
       <SidebarSectionsIntroCard
         stage={preview ? 'preview' : 'intro'}
         rows={rows}
+        threadsOffered={threadsOffered}
         saving={saving}
         onDismiss={() => save({ sidebarSectionsIntro: 'dismissed' }, showLaterToast)}
         onPreview={() => {

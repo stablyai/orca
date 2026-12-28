@@ -16,16 +16,17 @@ export function ThreadRowTime({
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const short = useNowSnapshot(30_000, (now) => formatUiShortTimeAgo(at, locale, now))
-  const justNow = useNowSnapshot(30_000, (now) => now - at < 60_000, layout === 'full')
+  const short = useNowSnapshot(30_000, (now) =>
+    layout === 'full' && now - at < 60_000 ? null : formatUiShortTimeAgo(at, locale, now)
+  )
   const text =
-    layout !== 'full'
-      ? short
-      : justNow
-        ? t('auto.components.dashboard.DashboardAgentRow.justNow', 'just now')
-        : t('auto.components.dashboard.DashboardAgentRow.timeAgo', '{{duration}} ago', {
+    short === null
+      ? t('auto.components.dashboard.DashboardAgentRow.justNow', 'just now')
+      : layout === 'full'
+        ? t('auto.components.dashboard.DashboardAgentRow.timeAgo', '{{duration}} ago', {
             duration: short
           })
+        : short
   return (
     <span
       className={cn(

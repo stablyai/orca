@@ -13,7 +13,8 @@ import {
 } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { useAppStoreFields, useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useAgentMenuLaunchFacts } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { appStoreActions } from '@/store/actions'
@@ -31,8 +32,7 @@ export function useWorkspaceIdentityState(
     initialChoices,
     initialParentWorktreeId,
     initialLinkedWorkItem,
-    settings,
-    worktreesByRepo
+    settings
   } = groups.composerTargetStore
   const { selectedRepoConnectionId, selectedRepoRuntimeEnvironmentId } =
     groups.runtimeTargetSelection
@@ -96,13 +96,17 @@ export function useWorkspaceIdentityState(
   const [chosenParentWorktreeId, setParentWorktreeId] = useState<string | null>(
     initialParentWorktreeId ?? null
   )
-  const parentWorktreeId =
-    initialChoices &&
-    chosenParentWorktreeId !== null &&
-    chosenParentWorktreeId === initialParentWorktreeId &&
-    !isListedParentWorkspace(worktreesByRepo, chosenParentWorktreeId)
-      ? null
-      : chosenParentWorktreeId
+  const isParentListed = useAppStoreFieldsWhen(
+    initialChoices !== undefined &&
+      chosenParentWorktreeId !== null &&
+      chosenParentWorktreeId === initialParentWorktreeId,
+    ['worktreesByRepo'],
+    (state) =>
+      chosenParentWorktreeId !== null &&
+      isListedParentWorkspace(selectWorktreesByRepo(state), chosenParentWorktreeId),
+    true
+  )
+  const parentWorktreeId = isParentListed ? chosenParentWorktreeId : null
 
   const [branchNameOverridePreservesNameEdits, setBranchNameOverridePreservesNameEdits] = useState(
     initialChoices

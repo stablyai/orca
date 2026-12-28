@@ -94,11 +94,13 @@ export function searchAgentPickerModelsForgivingly(
   entries: readonly AgentPickerEntry[],
   query: string
 ): AgentPickerSetup[] {
-  const vendorQuery = words(query)
+  const queryWords = words(query)
+  const vendorQuery = queryWords
     .map((word) => (Object.hasOwn(VENDOR_AGENTS, word) ? VENDOR_AGENTS[word] : word))
     .join(' ')
+  const hasVendorAlias = vendorQuery !== queryWords.join(' ')
   const results = searchAgentPickerModels(entries, query)
-  if (vendorQuery !== words(query).join(' ')) {
+  if (hasVendorAlias) {
     const listed = new Set(results.map(({ entry, model }) => `${entry.agent}\u0000${model.id}`))
     results.unshift(
       ...searchAgentPickerModels(entries, vendorQuery).filter(
@@ -106,5 +108,9 @@ export function searchAgentPickerModelsForgivingly(
       )
     )
   }
-  return results.length ? results.slice(0, AGENT_PICKER_SEARCH_LIMIT) : nearModels(entries, query)
+  if (results.length) {
+    return results.slice(0, AGENT_PICKER_SEARCH_LIMIT)
+  }
+  const near = nearModels(entries, query)
+  return near.length || !hasVendorAlias ? near : nearModels(entries, vendorQuery)
 }

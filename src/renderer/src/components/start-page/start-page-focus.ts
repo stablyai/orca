@@ -11,13 +11,34 @@ import { returnFocusFromBody } from '@/components/languages/focus-return'
 import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
-import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import {
+  selectPendingCreationShown,
+  selectWorkspaceShown
+} from '@/lib/workspace/creation/worktree-creation-surface'
+import {
+  isSecondarySidebarWindow,
+  isSingleWorkspaceWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { getStartPageOpener } from '@/store/slices/ui/start-page-opener'
+import { shownStartPage } from '@/store/slices/ui/start-page-state'
 
 /** Closing the page: what is typed stays as a draft, and the user is back where they came from. */
 export function closeStartPage(): void {
+  const state = useAppStore.getState()
+  const page = shownStartPage(state.startPages)
+  if (
+    !page ||
+    // When no workspace or creation sits underneath, the start page is the home surface.
+    (page.returnTo === 'terminal' &&
+      state.activeWorktreeId === null &&
+      !selectPendingCreationShown(state) &&
+      !isSingleWorkspaceWindow() &&
+      !isSecondarySidebarWindow())
+  ) {
+    return
+  }
   appStoreActions.leaveStartPage({ returns: true })
 }
 

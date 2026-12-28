@@ -28,6 +28,8 @@ export type SubmitFolderWorkspaceCreateParams = {
   note: string
   /** `note` is a prompt typed for the agent: it is sent, and a linked item adds no unsent draft. */
   noteIsPrompt?: boolean
+  /** Kept as the workspace's own note, as a git workspace keeps its. */
+  comment?: string
   /** Images sent with that prompt, for a launch that opens a chat. */
   promptImages?: WorktreeCreationRequest['promptImages']
   quickAgent: TuiAgent | null

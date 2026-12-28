@@ -5,7 +5,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openHeaderCreateComposer } from '@/lib/workspace/creation/header-create-workspace-target'
 import { useShallow } from '@/store/shallow'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  AppStateViewContext,
+  createPausedAppStateView
+} from '@/store/retained-views/app-state-view'
 import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import {
   handleOpenRepoSettings,
@@ -30,7 +34,7 @@ import {
   type ThreadListRow
 } from './unified-thread-rows'
 import { useUnifiedThreads, type UnifiedThreadActions } from './unified-threads-store'
-import { useListedThreads } from './use-listed-threads'
+import { threadTitleWraps, useListedThreads } from './use-listed-threads'
 import { useThreadListCollapse } from './use-thread-list-collapse'
 import { useThreadListReveal } from './use-thread-list-reveal'
 import { useThreadListRows } from './use-thread-list-rows'
@@ -39,7 +43,7 @@ import { useVisibleThreadReviews } from './use-visible-thread-reviews'
 
 const HEADING_HEIGHT_PX = 30
 const SCROLLER_CLASS_NAME =
-  'worktree-sidebar-scrollbar min-h-0 overflow-x-hidden overflow-y-auto pl-1 data-moving:pointer-events-none data-moving:[&_[data-activity-thread-control]]:pointer-events-none!'
+  'worktree-sidebar-scrollbar min-h-0 overflow-x-hidden overflow-y-auto pl-1'
 const rowKey = (row: ThreadListRow) => row.key
 const noInboxActions = new Map<string, never>()
 const nothing = () => {}
@@ -54,34 +58,37 @@ export default function UnifiedThreadList({
   visible?: boolean
   onRevealReady?: () => void
 }): React.JSX.Element | null {
+  const [paused] = useState(createPausedAppStateView)
+  // Keep scroll and dialogs mounted. A reveal must still be able to unfold Projects.
+  const revealing = useAppStoreFieldsWhen(
+    !visible,
+    ['pendingRevealWorktree', 'pendingRevealSidebarRow'],
+    (state) => Boolean(state.pendingRevealWorktree || state.pendingRevealSidebarRow),
+    false
+  )
   const actions = useUnifiedThreads((state) => state.actions)
   const view = useAppStoreKey('settings', useShallow(unifiedSidebarView))
   return actions && view ? (
-    <Threads
-      actions={actions}
-      visible={visible}
-      view={view}
-      collapseTarget={collapseTarget}
-      onRevealReady={onRevealReady}
-    />
+    <AppStateViewContext.Provider value={visible || revealing ? null : paused}>
+      <Threads
+        actions={actions}
+        visible={visible}
+        view={view}
+        collapseTarget={collapseTarget}
+        onRevealReady={onRevealReady}
+      />
+    </AppStateViewContext.Provider>
   ) : (
     <SidebarLoadingStatus section="workspaces" />
   )
 }
 
-// The longest titles that fit one line of a sidebar at its default width, alone and beside the row's state.
-const ONE_LINE_TITLE_LENGTH = 31
-const ONE_LINE_TITLE_BESIDE_STATE_LENGTH = 27
-
 const rowHeightPx = (row: ThreadListRow, projectLine: 'all' | 'archived' | 'none'): number => {
   if (row.kind !== 'thread') {
     return row.kind === 'gap' ? 8 : row.kind === 'more' ? 28 : HEADING_HEIGHT_PX
   }
-  const [oneLine, titleLength] =
-    projectLine === 'all' || (projectLine === 'archived' && row.archived)
-      ? [84, ONE_LINE_TITLE_LENGTH]
-      : [60, ONE_LINE_TITLE_BESIDE_STATE_LENGTH]
-  return row.thread.paneTitle.length > titleLength ? oneLine + 20 : oneLine
+  const above = projectLine === 'all' || (projectLine === 'archived' && row.archived)
+  return (above ? 84 : 60) + (threadTitleWraps(row.thread, above) ? 20 : 0)
 }
 const flatRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'all')
 const groupedRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'archived')
@@ -101,7 +108,7 @@ function Threads({
   const byProject = view.threadGroupBy === 'repo'
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const [doneScroller, setDoneScroller] = useState<HTMLDivElement | null>(null)
-  const list = useListedThreads(view.threadGroupBy)
+  const list = useListedThreads(view.threadGroupBy, view.projectName)
   const { repos, projectGroups, repoMap, repoOf, namesHomeHosts, currentWorkspace } = list
   const { rows, build, folded, frontKey, toggleMore } = useThreadListRows(list, view)
   const { listed, done } = useMemo(() => splitDoneRows(rows), [rows])

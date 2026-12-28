@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { firstFrameOptionState } from '@/lib/agent-session/options/structured-agent-session-option-first-frame'
@@ -26,6 +28,20 @@ import {
 } from '#shared/agent-session/options/view/structured-agent-session-option-view'
 import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
 
+type LaunchSeedSettings = Parameters<typeof structuredLaunchSeedOptions>[0]
+
+function createLaunchSeedSelector(agent: TuiAgent | null) {
+  let previous: LaunchSeedSettings
+  let seed: ReturnType<typeof structuredLaunchSeedOptions>
+  return (settings: LaunchSeedSettings) => {
+    if (settings !== previous) {
+      seed = agent ? structuredLaunchSeedOptions(settings, agent, 'chat') : undefined
+      previous = settings
+    }
+    return seed
+  }
+}
+
 /** The model and options a chat that has no session yet would start with, from its host's listing. */
 export function useNewChatOptionSnapshot({
   scope,
@@ -48,6 +64,8 @@ export function useNewChatOptionSnapshot({
     () => structuredAgentSessionTargetForHost(executionHostId),
     [executionHostId]
   )
+  // A view the user left stops waiting for the host, and asks again once it is back.
+  const shown = useAppStateViewActive()
   const key = JSON.stringify([scope, executionHostId, agent, worktreeId])
   const [catalog, setCatalog] = useState<{
     key: string
@@ -55,13 +73,12 @@ export function useNewChatOptionSnapshot({
   } | null>(null)
   const [demand, setDemand] = useState(0)
   // A local chat seeds the saved selection and permission default, as its launch will; a paired host names its own.
-  const settings = useAppStoreKey('settings')
-  const launchSeed = useMemo(
-    () =>
-      target?.kind === 'local' && agent
-        ? structuredLaunchSeedOptions(settings, agent, 'chat')
-        : undefined,
-    [agent, settings, target?.kind]
+  const selectSeed = useMemo(() => createLaunchSeedSelector(agent), [agent])
+  const launchSeed = useAppStoreKeyWhen(
+    target?.kind === 'local' && agent !== null,
+    'settings',
+    useShallow(selectSeed),
+    undefined
   )
   const seedsModel = launchSeed?.model !== undefined
   const seed = useMemo(
@@ -90,7 +107,7 @@ export function useNewChatOptionSnapshot({
     attempted: new Set()
   })
   useEffect(() => {
-    if (!agent || !target || !seed) {
+    if (!shown || !agent || !target || !seed) {
       return
     }
     const baseState = { loading: true, attempted: new Set<string>() }
@@ -146,7 +163,7 @@ export function useNewChatOptionSnapshot({
         }))
       }
     )
-  }, [agent, demand, key, seed, target, worktreeId])
+  }, [agent, demand, key, seed, shown, target, worktreeId])
   const currentCatalog = catalog?.key === key ? catalog.state : null
   const demandedModel =
     canDiscoverEfforts &&
@@ -160,7 +177,7 @@ export function useNewChatOptionSnapshot({
       ? selectedModel
       : undefined
   useEffect(() => {
-    if (!agent || !target || !seed || !demandedModel || !currentCatalog) {
+    if (!shown || !agent || !target || !seed || !demandedModel || !currentCatalog) {
       return
     }
     const baseState = baseStateRef.current
@@ -211,7 +228,7 @@ export function useNewChatOptionSnapshot({
         })
       }
     )
-  }, [agent, currentCatalog, demand, demandedModel, key, seed, target, worktreeId])
+  }, [agent, currentCatalog, demand, demandedModel, key, seed, shown, target, worktreeId])
   const state = currentCatalog ?? seed
   const snapshot = useMemo(
     () =>

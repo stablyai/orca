@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/component
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useTranslate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { AgentMenuLoadingRows } from './launch-menu/AgentMenuLoadingRows'
 import { rowLabel } from './launch-menu/agent-menu-row-presentation'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
@@ -24,7 +25,8 @@ import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picker-search'
 import {
-  agentLaunchSetupSummary,
+  agentLaunchSetupState,
+  agentLaunchSetupSummaryParts,
   rememberPickedAgentModel,
   usePickedAgentModel
 } from './agent-launch-setup-state'
@@ -74,6 +76,7 @@ export const AgentLaunchPicker = memo(
     selectAgentOnTab,
     browseOnTab,
     variant,
+    modelPicker,
     portalContainer,
     emptyLabel,
     cli,
@@ -116,6 +119,8 @@ export const AgentLaunchPicker = memo(
     /** Rail tabs and search agent rows only browse; picking a model commits. */
     browseOnTab?: boolean
     variant?: AgentPickerRailVariant
+    /** Uses the flat model-and-bot picker instead of the agent-rail dropdown. */
+    modelPicker?: boolean
     portalContainer?: HTMLElement | null
     emptyLabel?: string
     /** True when this launch is the terminal, so the closed field says "(CLI)". */
@@ -147,6 +152,7 @@ export const AgentLaunchPicker = memo(
   } & Pick<ComponentProps<typeof DropdownMenuContent>, 'onCloseAutoFocus'>) {
     const t = useTranslate()
     const isSwitcher = variant === 'switcher'
+    const usesModelPicker = modelPicker ?? (inline === 'chip' && isSwitcher)
     const languageRevision = useUiLanguageRevision()
     const ownDraftScope = useAgentPickerDraftScope()
     const trigger = useRef<HTMLButtonElement>(null)
@@ -248,18 +254,39 @@ export const AgentLaunchPicker = memo(
       entry?.rows[0]?.executionHostId,
       draft?.choices.model
     )
-    const summaryParts = useMemo(() => {
+    const summary = useMemo((): { model?: string; options: string[]; parts: string[] } => {
       if (!entry || !summaryKey) {
-        return []
+        return { options: [], parts: [] }
       }
       const [, parsed]: [unknown, AgentPickerDraft] = JSON.parse(summaryKey)
-      return agentLaunchSetupSummary(
+      const modelId = parsed.choices.model
+      const listed =
+        entry.catalog.origin !== 'unknown' &&
+        entry.catalog.models.some((model) => model.id === modelId)
+      const state = agentLaunchSetupState(
+        pickedModel && !listed
+          ? {
+              ...entry,
+              catalog: {
+                origin: 'probe',
+                fetchedAt: 0,
+                models: [
+                  ...(entry.catalog.origin === 'unknown' ? [] : entry.catalog.models),
+                  pickedModel
+                ]
+              }
+            }
+          : entry,
+        parsed
+      )
+      const { model, level, speedLabel } = agentLaunchSetupSummaryParts(
         entry,
-        parsed,
-        pickedModel,
+        state,
         defaultModelLabel,
         listsOnlyWhileOpen
       )
+      const options = [level, speedLabel].filter((part): part is string => Boolean(part))
+      return { model, options, parts: model ? [model, ...options] : options }
     }, [entry, summaryKey, pickedModel, defaultModelLabel, listsOnlyWhileOpen])
     const surface =
       entry && !setupDisabled && !selectAgentOnTab && !entry.textGeneration
@@ -284,19 +311,16 @@ export const AgentLaunchPicker = memo(
     // The pill leads with the model, as a chat's does, and says when it opens a terminal instead.
     const terminalPill =
       inline === 'chip' && agent && triggerLabel === undefined && surface === 'terminal'
-    const [pillModel, ...pillOptions] = draft?.choices.model
-      ? summaryParts
-      : [undefined, ...summaryParts]
     const shownLabel =
       triggerLabel ??
-      (terminalPill ? (pillModel ?? entry?.label ?? getAgentLabel(agent)) : agentLabel)
+      (terminalPill ? (summary.model ?? entry?.label ?? getAgentLabel(agent)) : agentLabel)
     const inTerminal = t('agentPicker.inTerminal', 'in terminal')
     const shownDetail = triggerLabel
       ? triggerDetail
       : terminalPill
-        ? [...pillOptions, inTerminal].join(' ')
+        ? summary.options.join(' ')
         : agent
-          ? summaryParts.join(' · ')
+          ? summary.parts.join(' · ')
           : undefined
     const triggerName =
       shownLabel === selectLabel
@@ -322,7 +346,7 @@ export const AgentLaunchPicker = memo(
         }
       : null
     const defaultChoice =
-      triggerLabel !== undefined && inline !== 'chip'
+      triggerLabel !== undefined && (inline !== 'chip' || Boolean(triggerIcon))
         ? null
         : (agent ?? (onSelectBlankTerminal ? 'blank' : null))
     return (
@@ -343,6 +367,7 @@ export const AgentLaunchPicker = memo(
             detail={shownDetail}
             muted={Boolean(triggerIcon)}
             surface={surfaceAside}
+            terminalBadge={Boolean(terminalPill)}
             isDefault={defaultChoice !== null && defaultAgent === defaultChoice}
             onSetDefault={
               !disabled && settled && onSetDefault && defaultChoice !== null
@@ -366,16 +391,31 @@ export const AgentLaunchPicker = memo(
             style={
               tabbed && placement
                 ? {
-                    maxHeight: `min(${isSwitcher ? '28rem' : inline ? '25.5rem' : `${placement.maxHeight}px`}, var(--radix-dropdown-menu-content-available-height, ${placement.maxHeight}px))`
+                    maxHeight: `min(${usesModelPicker ? '28rem' : inline ? '25.5rem' : `${placement.maxHeight}px`}, var(--radix-dropdown-menu-content-available-height, ${placement.maxHeight}px))`
                   }
                 : undefined
             }
-            surface={isSwitcher && tabbed ? 'translucent' : undefined}
+            surface={(isSwitcher || usesModelPicker) && tabbed ? 'translucent' : undefined}
             variant={tabbed ? 'picker' : 'default'}
-            onKeyDown={zeroReady ? undefined : onLoadingKeyDown}
+            onKeyDown={(event) => {
+              if (
+                usesModelPicker &&
+                tabbed &&
+                event.key === 'Enter' &&
+                !isImeOwnedKeyboardEvent(event) &&
+                event.target === event.currentTarget
+              ) {
+                event.preventDefault()
+                close()
+                return
+              }
+              if (!zeroReady) {
+                onLoadingKeyDown(event)
+              }
+            }}
             // The model list's first Escape clears its search.
             onEscapeKeyDown={(event) => {
-              if (isSwitcher && tabbed && searchInput.current?.value) {
+              if (usesModelPicker && tabbed && searchInput.current?.value) {
                 event.preventDefault()
               }
             }}
@@ -387,12 +427,14 @@ export const AgentLaunchPicker = memo(
               }
             }}
             className={
-              isSwitcher && tabbed
+              usesModelPicker && tabbed
                 ? 'flex w-[min(20rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
-                : tabbed
-                  ? // Why 34rem: rail, models and the docked effort column side by side; narrow windows cap it.
-                    `w-(--radix-dropdown-menu-trigger-width) max-w-(--radix-dropdown-menu-content-available-width) min-w-[min(34rem,var(--radix-dropdown-menu-content-available-width))] flex flex-col ${inline ? '' : 'overflow-hidden'}`
-                  : 'min-w-64'
+                : isSwitcher && tabbed
+                  ? 'flex w-[min(26rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
+                  : tabbed
+                    ? // Why 34rem: rail, models and the docked effort column side by side; narrow windows cap it.
+                      `w-(--radix-dropdown-menu-trigger-width) max-w-(--radix-dropdown-menu-content-available-width) min-w-[min(34rem,var(--radix-dropdown-menu-content-available-width))] flex flex-col ${inline ? '' : 'overflow-hidden'}`
+                    : 'min-w-64'
             }
           >
             {zeroReady || tabbed || settled || getPendingEntries ? (
@@ -421,6 +463,7 @@ export const AgentLaunchPicker = memo(
                   selectAgentOnTab={selectAgentOnTab}
                   browseOnTab={browseOnTab}
                   variant={variant}
+                  modelPicker={usesModelPicker}
                   initialQuery={initialQuery}
                   searchInputRef={setSearchInput}
                   defaultAgent={defaultAgent}

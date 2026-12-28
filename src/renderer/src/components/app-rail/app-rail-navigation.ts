@@ -3,6 +3,7 @@ import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
 import { isLiveEntry, isViewEntry } from '@/store/slices/ui/workspace-navigation-history'
+import { shownStartPage } from '@/store/slices/ui/start-page-state'
 import { selectRailPageHidesWorkspaceList } from './app-rail-layout'
 import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 
@@ -69,7 +70,14 @@ export function returnToTerminalView(store: RailNavigationStore): void {
     getState().setActiveView('terminal')
   }
   const state = getState()
-  if (isViewEntry(state.worktreeNavHistory[state.worktreeNavHistoryIndex])) {
+  const current = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
+  // Returning to a shown start page keeps its history entry selected so Back/Forward stay aligned.
+  const onShownStartPage =
+    typeof current === 'object' &&
+    current.kind === 'start-page' &&
+    Boolean(state.startPages) &&
+    shownStartPage(state.startPages)?.id === current.id
+  if (current !== undefined && isViewEntry(current) && !onShownStartPage) {
     const index = findPrevLiveWorkspaceHistoryIndex(state)
     if (index !== null) {
       store.setState({ worktreeNavHistoryIndex: index })

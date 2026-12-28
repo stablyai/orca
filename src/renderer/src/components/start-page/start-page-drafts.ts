@@ -2,7 +2,11 @@ import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-tar
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { findStartPage, startPageDraftScope } from '@/store/slices/ui/start-page-state'
+import {
+  currentStartPage,
+  findStartPage,
+  startPageDraftScope
+} from '@/store/slices/ui/start-page-state'
 import type { ComposerModalData } from '../new-workspace/composer/composer-modal-data'
 
 /** The form is done with a page: what it did not hand over stays a draft. */
@@ -13,9 +17,10 @@ export function settleStartPage(id: number, outcome: ComposerSubmitOutcome): voi
   }
   const task = readNativeChatComposerDraft(startPageDraftScope(page))
   const holdsTask = task.text.trim() !== '' || task.images.length > 0
-  const untold = holdsTask && page.draft.startsTerminal === true
+  const { draft } = currentStartPage(page)
+  const untold = holdsTask && draft.startsTerminal === true
   if (outcome !== 'elsewhere' && untold) {
-    appStoreActions.parkStartPage(id, withDefaultAgent(page.draft.resume))
+    appStoreActions.parkStartPage(id, withDefaultAgent(draft.resume))
   } else if (outcome === 'creating' || (outcome === 'elsewhere' && holdsTask)) {
     appStoreActions.parkStartPage(id)
   } else {

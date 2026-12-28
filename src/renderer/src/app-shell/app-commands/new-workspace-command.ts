@@ -81,7 +81,13 @@ export function buildNewWorkspaceShortcutModalData(
 export function openNewWorkspaceFromShortcut(
   state: Pick<
     AppState,
-    'activeModal' | 'activeView' | 'taskPageData' | 'openModal' | 'startPages' | 'showStartPage'
+    | 'activeModal'
+    | 'activeView'
+    | 'taskPageData'
+    | 'openModal'
+    | 'closeModal'
+    | 'startPages'
+    | 'showStartPage'
   > &
     Partial<
       Pick<
@@ -101,6 +107,9 @@ export function openNewWorkspaceFromShortcut(
   }
   const page = selectStartPageShown(state) ? shownStartPage(state.startPages) : undefined
   if (page) {
+    if (state.activeModal !== 'none') {
+      state.closeModal()
+    }
     state.showStartPage(page.id)
     return
   }

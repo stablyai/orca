@@ -52,13 +52,26 @@ export function threadMark(thread: SidebarThread): ThreadMark | undefined {
     : state
 }
 
+/** The one mark a row has room for: news comes before background tasks and the user's own Stop. */
+export function threadCornerMark(
+  thread: SidebarThread,
+  mark = threadMark(thread)
+): ThreadMark | undefined {
+  return thread.unread &&
+    (!mark || mark === 'done' || mark === 'monitoring' || mark === 'interrupted')
+    ? 'unread'
+    : mark
+}
+
 const rank = (mark: ThreadMark) =>
-  AGENT_LIST_STATUS_RANK[mark === 'unread' ? 'done' : mark === 'limited' ? 'failed' : mark]
+  mark === 'unread'
+    ? AGENT_LIST_STATUS_RANK.monitoring - 0.5
+    : AGENT_LIST_STATUS_RANK[mark === 'limited' ? 'failed' : mark]
 
 export function worstThreadMark(threads: readonly SidebarThread[]): ThreadMark | undefined {
   let worst: ThreadMark | undefined
   for (const thread of threads) {
-    const mark = threadMark(thread)
+    const mark = threadCornerMark(thread)
     if (mark && (!worst || rank(mark) < rank(worst))) {
       worst = mark
     }

@@ -1,10 +1,11 @@
 import type { ReactNode, Ref } from 'react'
-import { ChevronDown, MessageSquare, SquareTerminal } from 'lucide-react'
+import { ChevronDown, MessageSquare, SquareTerminal, Terminal } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { cn } from '@/lib/class-names'
-import type { Translate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AgentPickerSurface } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { NativeChatModelPillLabel } from '../native-chat/session/options/controls/NativeChatModelPillLabel'
 import { isTypedCharacterKey } from './use-agent-launch-picker-typed-query'
@@ -64,6 +65,7 @@ export function AgentLaunchPickerTrigger({
   detail,
   muted,
   surface,
+  terminalBadge = false,
   isDefault = false,
   onSetDefault,
   onTriggerEnter,
@@ -80,11 +82,14 @@ export function AgentLaunchPickerTrigger({
   detail?: string
   muted?: boolean
   surface?: AgentPickerSurface
+  /** The chip opens a terminal, not a chat. */
+  terminalBadge?: boolean
   isDefault?: boolean
   onSetDefault?: () => void
   onTriggerEnter?: () => void
   onTypeahead: (key: string) => void
 }) {
+  const t = useTranslate()
   return (
     <AgentDefaultContextMenu isDefault={isDefault} onSetDefault={onSetDefault}>
       <DropdownMenuTrigger asChild>
@@ -121,7 +126,27 @@ export function AgentLaunchPickerTrigger({
               icon={icon}
               modelLabel={label}
               optionsLabel={detail}
-              compactIcon={icon}
+              badge={
+                terminalBadge ? (
+                  <Badge
+                    variant="compactOutline"
+                    className="ml-0.5 h-4 rounded bg-secondary px-1 py-0"
+                    title={agentSurfaceName('terminal', t)}
+                  >
+                    <Terminal />
+                  </Badge>
+                ) : undefined
+              }
+              compactIcon={
+                terminalBadge ? (
+                  <>
+                    {icon}
+                    <Terminal className="size-3.5 text-chat-foreground" />
+                  </>
+                ) : (
+                  icon
+                )
+              }
             />
           ) : (
             <>

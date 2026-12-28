@@ -55,10 +55,7 @@ function AddProjectButton({
         aria-label={label}
         data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
       >
-        <FolderPlus
-          className={compactIcon ? 'size-3' : 'size-3.5'}
-          strokeWidth={compactIcon ? 2 : 2.25}
-        />
+        <FolderPlus className="size-3.5" strokeWidth={compactIcon ? 2 : 2.25} />
       </Button>
     </AddProjectMenu>
   )
@@ -189,7 +186,6 @@ export function SidebarHeaderActions({
           />
         </div>
       ) : null}
-      {createInSearchRow && !inboxShowing ? <UnifiedNewButton inHeading /> : null}
       <div
         ref={activityOptionsTarget}
         // The inbox adds Mark all read beside its options, so its slot grows with them.
@@ -209,6 +205,7 @@ export function SidebarHeaderActions({
           />
         )}
       </div>
+      {createInSearchRow && !inboxShowing ? <UnifiedNewButton inHeading /> : null}
       {inboxShowing ? null : (
         <>
           {createInSearchRow || hideAddProject || agentsViewActive ? null : (

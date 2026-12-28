@@ -26,6 +26,8 @@ export type StartPageTaskBoxProps = {
   onUnlinkSource: () => void
   onCaret: (text: string, caret: number) => void
   primary: ReactNode
+  /** Files go to another machine before the create, which waits for them. */
+  onUploadingChange: (uploading: boolean) => void
   /** Creates with the finished text and images; false keeps the draft in the box. */
   onSend: (task: string, images: readonly NativeChatComposerDraftImage[]) => boolean
 }
@@ -50,7 +52,7 @@ export type StartPageWorkspaceOptions = {
   onToggle: () => void
   /** The branch it starts from, where the user chose one. */
   base: string | undefined
-  /** Anything else is chosen, so nothing is sent unseen. */
+  /** Anything is chosen, the base included, so nothing is sent unseen. */
   changed: boolean
   /** Null while Create cannot go ahead. */
   onSubmit: (() => void) | null
@@ -64,6 +66,8 @@ export type StartPageComposerProps = {
   /** The sidebar lists threads alone, so it starts a chat and the placement chip says where. */
   threadListOnly: boolean
   starting: boolean
+  /** The task's files are on their way to the machine it runs on. */
+  uploading: boolean
   placement: ((options: StartPageWorkspaceOptions) => ReactNode) | null
   /** The bots and groups the agent menu lists too. */
   contacts: StartPageContactsProps
@@ -79,7 +83,10 @@ export type StartPageComposerProps = {
     box: RefObject<NativeChatComposerHandle | null>
     hasTask: boolean
     worktreeId: string | undefined
+    /** The machine that will read the task's files. */
+    hostId: ExecutionHostId | null | undefined
     holdsFiles: boolean
+    onUploadingChange: (uploading: boolean) => void
   }
   /** The chat's model pill; undefined where no chat would open. */
   modelPill: { model: string; options: string } | undefined

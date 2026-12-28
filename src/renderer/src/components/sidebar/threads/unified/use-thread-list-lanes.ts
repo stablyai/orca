@@ -13,9 +13,8 @@ import { activityStatusLabel } from '../../../activity/threads/activity-thread-p
 import type { SidebarThread } from '../thread-record'
 import { threadAgentStatus } from './thread-mark'
 import { getPRLaneKey, PR_GROUP_ORDER } from '#shared/workspace-view/workspace-pr-groups'
-import type { AppState } from '@/store/types'
+import { createThreadReviewSelector } from './thread-review-selector'
 import type { Worktree } from '#shared/worktree/types'
-import { getPRGroupKey } from '../../worktree-list/grouping/pr-group-key'
 import { getSidebarHeaderVisual } from '../../worktree-list/rows/header-visuals'
 import type { ThreadListHeading } from './thread-list-projects'
 
@@ -24,15 +23,20 @@ export type ThreadListLanes = {
   keyOf: (worktree: Worktree, thread?: SidebarThread) => string
 }
 
-const samePrCache = (cache: AppState['prCache']) => cache
-
 /** Agent status or pull request lanes, or null while threads sit under neither. */
 export function useThreadListLanes(
   groupBy: UnifiedSidebarView['threadGroupBy'],
-  repoMap: Map<string, Repo>
+  repoMap: Map<string, Repo>,
+  active: readonly SidebarThread[],
+  currentWorkspace: Worktree | undefined
 ): ThreadListLanes | null {
   const t = useTranslate()
-  const prCache = useAppStoreKeyWhen(groupBy === 'pr-status', 'prCache', samePrCache, null)
+  const byReview = groupBy === 'pr-status'
+  const selectReviews = useMemo(
+    () => (byReview ? createThreadReviewSelector(repoMap, active, currentWorkspace) : () => null),
+    [byReview, repoMap, active, currentWorkspace]
+  )
+  const reviews = useAppStoreKeyWhen(byReview, 'prCache', selectReviews, null)
   return useMemo<ThreadListLanes | null>(() => {
     if (groupBy === 'agent-status') {
       const agentStatuses = (Object.keys(AGENT_LIST_STATUS_RANK) as AgentListStatus[])
@@ -68,7 +72,7 @@ export function useThreadListLanes(
         }
       }
     }
-    if (groupBy === 'pr-status') {
+    if (groupBy === 'pr-status' && reviews) {
       return {
         headings: PR_GROUP_ORDER.map((prGroup) => {
           const visual = getSidebarHeaderVisual({ kind: groupBy, prGroup }, [], t)
@@ -79,9 +83,9 @@ export function useThreadListLanes(
             visual
           }
         }),
-        keyOf: (worktree) => `threads:${getPRLaneKey(getPRGroupKey(worktree, repoMap, prCache))}`
+        keyOf: (worktree) => `threads:${getPRLaneKey(reviews.get(worktree) ?? 'in-progress')}`
       }
     }
     return null
-  }, [groupBy, repoMap, prCache, t])
+  }, [groupBy, reviews, t])
 }

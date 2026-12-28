@@ -213,7 +213,7 @@ export function createSetActiveWorktree(
         s.activeWorkspaceExecutionHostId !== (executionHostId ?? null) ||
         // Why: a pending-creation panel can show over the prior worktree; a non-null activePendingCreationId counts as a change.
         s.activePendingCreationId !== null ||
-        shownStartPage(s.startPages) !== undefined ||
+        (!isAutomaticWorkspaceOpen() && shownStartPage(s.startPages) !== undefined) ||
         s.activeFileId !== activeFileId ||
         s.activeBrowserTabId !== activeBrowserTabId ||
         s.activeTabType !== activeTabType ||

@@ -15,7 +15,7 @@ export type AgentModelPickerRow = {
   disabled?: boolean
   /** The agent this row starts, and what the row chooses for it. */
   setup?: { entry: AgentPickerEntry; patch?: AgentDedicatedChoices }
-  onSelect: () => void
+  onSelect: (close?: boolean) => void
 }
 
 export type AgentModelPickerSectionContent = {

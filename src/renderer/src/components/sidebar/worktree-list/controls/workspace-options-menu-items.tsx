@@ -214,8 +214,8 @@ const OPTION_ITEMS: Record<WorkspaceViewOptionKey, ComponentType<OptionItemProps
 }
 
 const OPTION_ICONS: Partial<Record<WorkspaceViewOptionKey, ReactNode>> = {
-  hosts: <Server />,
-  projects: <Folder />,
+  hosts: <Server className="p-px" />,
+  projects: <Folder className="p-px" />,
   sortBy: <ArrowUpDown />,
   projectOrderBy: <ListOrdered />,
   cardLayout: <Rows3 />,
@@ -390,7 +390,7 @@ export function WorkspaceOptionsMenuItems({
       {filters ? (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
-            <ListFilter />
+            <ListFilter className="p-px" />
             <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
               <span>
                 {t('auto.components.sidebar.SidebarWorkspaceFilterSection.82594419ba', 'Filters')}

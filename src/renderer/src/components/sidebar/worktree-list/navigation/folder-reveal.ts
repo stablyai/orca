@@ -3,7 +3,8 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import {
   folderWorkspaceToWorktree,
-  getFolderWorkspaceHostIdentity
+  getFolderWorkspaceHostIdentity,
+  getFolderWorkspaceWorktreeHostId
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
 import {
@@ -114,7 +115,7 @@ export function getFolderWorkspaceRevealGroupKeys(
     return []
   }
   if (options?.unifiedSidebar && isThreadHomeRequestOrGroup(folderWorkspace.projectGroupId)) {
-    return [NO_PROJECT_GROUP_KEY]
+    return [NO_PROJECT_GROUP_KEY, `host:${getFolderWorkspaceWorktreeHostId(folderWorkspace)}`]
   }
 
   const groupsById = new Map(

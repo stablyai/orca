@@ -19,7 +19,7 @@ import { resolveNewTabWindowsShell } from '@/lib/agent-session/launch/new-tab/la
 import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 // oxfmt-ignore
 import { resolveRepoExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
-import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useRuntimeStatusesView } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { repoIsRemote } from '../../../../../shared/agent-launch/startup/agent-launch-remote'
 import { getRuntimeEnvironmentIdForRepo } from '@/lib/workspace/ownership/repo-runtime-owner'
@@ -34,7 +34,6 @@ export function useComposerRuntimeTargetSelection(
 ) {
   const {
     actionableHostIds,
-    activeRepoId,
     defaultWorktreeHostId,
     eligibleRepos,
     hostOptions,
@@ -45,8 +44,7 @@ export function useComposerRuntimeTargetSelection(
     repos,
     settings,
     sshConnectionStates,
-    workspaceHostScope,
-    worktreesByRepo
+    workspaceHostScope
   } = groups.composerTargetStore
   const {
     pendingInitialWorkspaceTarget,
@@ -165,15 +163,15 @@ export function useComposerRuntimeTargetSelection(
     : null
 
   const sshStateByEnvironment = useAppStoreKey('sshStateByEnvironment')
-  const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
+  const runtimeStatusByEnvironmentId = useRuntimeStatusesView()
   const selectedRepoProjectRuntime = useMemo(
     () =>
       getLocalRepoProjectExecutionRuntimeContext(
-        { activeRepoId, activeWorktreeId: null, projects, repos, settings, worktreesByRepo },
+        { projects, repos, settings },
         selectedRepo?.id,
         CLIENT_PLATFORM
       ),
-    [activeRepoId, projects, repos, selectedRepo?.id, settings, worktreesByRepo]
+    [projects, repos, selectedRepo?.id, settings]
   )
   const selectedRepoTabWindowsShell = resolveNewTabWindowsShell(
     settings?.terminalWindowsShell,

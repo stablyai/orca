@@ -15,7 +15,7 @@ import {
   formatWorkspaceCreateError,
   getWorkspaceCreateErrorToastMessage
 } from '@/lib/workspace/creation/workspace-create-error-format'
-import React, { Suspense, useCallback, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   useManageHostsSettingsAction,
   useManageProjectsSettingsAction
@@ -52,6 +52,8 @@ type ComposerBodyProps = {
   /** The start page's task box, given by the page so the dialog never loads it. */
   taskBox?: StartPageTaskSource
   onDraftChange?: (draft: StartPageDraft) => void
+  /** Told whether a create still runs, which has to finish before the form can go. */
+  onBusyChange?: (busy: boolean) => void
 }
 
 function useComposerLaunch(
@@ -60,6 +62,7 @@ function useComposerLaunch(
     renderPage,
     taskBox,
     onDraftChange,
+    onBusyChange,
     onClose,
     isSubmissionCancelled
   }: ComposerBodyProps,
@@ -120,7 +123,7 @@ function useComposerLaunch(
     onClose,
     isCancelled: isSubmissionCancelled
   })
-  const { startsThread, terminalCommand, createOptions } = page
+  const { startsThread, terminalCommand, readCreateOptions } = page
   const createDisabled =
     (startsThread ? page.startDisabled : formDisabled) ||
     (!page.talksToContact && !launchSelection.ready)
@@ -130,6 +133,7 @@ function useComposerLaunch(
     if (createDisabled || composerRef.current?.hasAttribute('data-sparse-preset-editing')) {
       return
     }
+    const createOptions = readCreateOptions()
     await submitQuick(quickAgent, {
       // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
       setupOnly: quickAgent === null && !terminalCommand,
@@ -166,7 +170,7 @@ function useComposerLaunch(
     launchSelection.choice,
     submitQuick,
     readPickerInputs,
-    createOptions,
+    readCreateOptions,
     isSubmissionCancelled,
     snapshot
   ])
@@ -176,6 +180,8 @@ function useComposerLaunch(
     startsThread ? page.start : createNow,
     modalData.prefilledNameShortcodes
   )
+  const busy = cardProps.creating || page.handingOver || submission.waiting
+  useEffect(() => onBusyChange?.(busy), [busy, onBusyChange])
   return { noProject, agent, typed, page, submission }
 }
 

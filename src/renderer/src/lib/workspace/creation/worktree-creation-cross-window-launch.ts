@@ -89,7 +89,11 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   } = args
   const { agent, agentLaunchRoute } = request
   const hasExplicitTerminalWork = Boolean(
-    startupOpt || result.setup || request.issueCommand || defaultTabs
+    startupOpt ||
+    (!agent && request.startup?.command) ||
+    result.setup ||
+    request.issueCommand ||
+    defaultTabs
   )
   if (!(
     (structuredLaunch && agent !== null) ||
@@ -213,6 +217,11 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   const launchDraftPrompt = effectiveRequest.launchDraftPrompt
   const recoverablePrompt = buildRecoverablePrompt(effectiveRequest, pending, finalDraft)
 
+  const terminalCommand =
+    !effectiveRequest.agent && effectiveRequest.startup?.command
+      ? effectiveRequest.startup.command
+      : undefined
+
   await dispatchCreatedWorkspaceAgentLaunch({
     requestId: creationId,
     target,
@@ -228,6 +237,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
         : {}),
       structuredLaunch,
       ...(result.setup ? { setup: result.setup } : {}),
+      ...(terminalCommand ? { terminalCommand } : {}),
       ...(effectiveRequest.issueCommand ? { issueCommand: effectiveRequest.issueCommand } : {}),
       ...(defaultTabs ? { defaultTabs } : {}),
       ...(effectiveRequest.setupOnly ? { setupOnly: true } : {}),

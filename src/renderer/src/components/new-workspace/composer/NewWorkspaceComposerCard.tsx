@@ -114,11 +114,28 @@ export default function NewWorkspaceComposerCard(
   const sparseDraft = heldSparseDraft?.key === sparseDraftKey ? heldSparseDraft.draft : null
   const handleSparseDraftChange = React.useCallback(
     (draft: SparsePresetDraft | null) =>
-      setHeldSparseDraft(draft && { key: sparseDraftKey, draft }),
+      setHeldSparseDraft((current) =>
+        draft ? { key: sparseDraftKey, draft } : current?.key === sparseDraftKey ? null : current
+      ),
     [sparseDraftKey]
   )
-  const [reportedDraftState, setSparseDraftState] = React.useState<SparsePresetDraftState>('idle')
-  const sparseDraftState = sparseDraft ? reportedDraftState : 'idle'
+  const [heldDraftState, setHeldDraftState] = React.useState<{
+    key: string
+    state: SparsePresetDraftState
+  } | null>(null)
+  const handleSparseDraftStateChange = React.useCallback(
+    (state: SparsePresetDraftState) =>
+      setHeldDraftState((current) =>
+        state === 'idle'
+          ? current?.key === sparseDraftKey
+            ? null
+            : current
+          : { key: sparseDraftKey, state }
+      ),
+    [sparseDraftKey]
+  )
+  const sparseDraftState =
+    sparseDraft && heldDraftState?.key === sparseDraftKey ? heldDraftState.state : 'idle'
   // A thread in a workspace that is there already checks nothing out.
   const sparseHasUnsavedChanges = sparseDraftState === 'unsaved' && !startPage?.startsThread
   const [addRemoteHostMode, setAddRemoteHostMode] = React.useState<AddRemoteHostMode | null>(null)
@@ -319,7 +336,7 @@ export default function NewWorkspaceComposerCard(
   const advancedSection = (
     <NewWorkspaceComposerAdvancedSection
       {...props}
-      onSparseDraftStateChange={setSparseDraftState}
+      onSparseDraftStateChange={handleSparseDraftStateChange}
       sparseDraftState={sparseDraftState}
       sparseDraft={sparseDraft}
       onSparseDraftChange={handleSparseDraftChange}

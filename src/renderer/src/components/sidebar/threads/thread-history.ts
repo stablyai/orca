@@ -3,6 +3,7 @@ import { useThreadSnapshots } from './use-thread-snapshots'
 import { useClosedThreads } from './use-closed-threads'
 import { restoreCompletion, rollbackReplacement } from './thread-history-writer'
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useShallow } from '@/store/shallow'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
   pendingLaunchForPane,
@@ -34,11 +35,11 @@ export function useThreadHistory(
   live: SidebarThread[],
   store: ActivityThreadSnapshot['storeData'],
   isBot: (worktree: Worktree) => boolean,
-  allThreads: AgentPaneThread[],
+  workerThreads: AgentPaneThread[],
   keepOpenThreads = false
 ) {
   const { profile, persistent, history, setHistory, ready, writer } = useProfileHistory()
-  const { active, excluded } = useActiveThreadRecords(live, store, allThreads, keepOpenThreads)
+  const { active, excluded, workers } = useActiveThreadRecords(live, workerThreads, keepOpenThreads)
   const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
   const base = history.profile === profile ? history.rows : empty
   const recent = history.profile === profile ? (history.live ?? empty) : empty
@@ -52,16 +53,37 @@ export function useThreadHistory(
   const settledStops = useSettledChatStops(migrated.pendingChats, recent, store.structuredTabs)
   // Unified open panes never expire. A new turn carries its own timestamp.
   const expiryTick = keepOpenThreads ? null : now
+  const [stableRows] = useState(
+    () =>
+      new WeakMap<
+        SidebarThread,
+        {
+          row: SavedThread
+          record: SavedThread
+          provisional: string
+          launchKey?: string
+          shown: SidebarThread
+        }
+      >()
+  )
   const opened = useMemo(() => {
     const lookup = (key: string) => recent.get(key) ?? migrated.rows.get(key)
+    const hasHistory = recent.size > 0 || migrated.rows.size > 0
+    let launchKey: string | undefined
+    const lookupLaunch = (key: string) => {
+      launchKey = key
+      return lookup(key)
+    }
     const updates = new Map(migrated.updates)
     const removed = [...migrated.removed]
     const visible = new Set<string>()
     const records = new Map<string, SavedThread>()
+    const unrecorded = new Set<string>()
     const threads: SidebarThread[] = []
     const doneThreads: SidebarThread[] = []
     for (const { thread, row } of snapshots) {
       if (!row) {
+        unrecorded.add(thread.paneKey)
         threads.push(thread)
         continue
       }
@@ -70,16 +92,32 @@ export function useThreadHistory(
         continue
       }
       visible.add(row.key)
-      const provisional = row.provider
-        ? JSON.stringify([row.host, row.workspace, 'terminal', row.agent, row.pane])
-        : row.key
-      let old = lookup(row.key)
+      let old = hasHistory ? lookup(row.key) : undefined
+      const cached = old && keepOpenThreads ? stableRows.get(thread) : undefined
+      // Only settled records without a pending migration can skip reconciliation.
+      if (
+        cached &&
+        cached.row === row &&
+        cached.record === old &&
+        (cached.provisional === row.key || !lookup(cached.provisional)) &&
+        (!cached.launchKey || !lookup(cached.launchKey)) &&
+        !settledStops.includes(row.key)
+      ) {
+        records.set(row.pane, old)
+        const list = old.done ? doneThreads : threads
+        list.push(cached.shown)
+        continue
+      }
+      const provisional =
+        hasHistory && row.provider
+          ? JSON.stringify([row.host, row.workspace, 'terminal', row.agent, row.pane])
+          : row.key
       if (row.pane === `launch-${thread.tab.id}`) {
         records.set(row.pane, old ?? row)
         threads.push(thread)
         continue
       }
-      let prior = lookup(provisional)
+      let prior = provisional === row.key ? old : lookup(provisional)
       // Activity can retain a closed pane until its events expire.
       const deleted = old?.deleted ? old : prior?.deleted ? prior : null
       if (deleted) {
@@ -135,7 +173,8 @@ export function useThreadHistory(
         thread.standInTitle,
         settledStops.includes(row.key)
       )
-      const launch = pendingLaunchForPane(row, thread.tab, lookup)
+      launchKey = undefined
+      const launch = hasHistory ? pendingLaunchForPane(row, thread.tab, lookupLaunch) : undefined
       if (launch && !record.pendingClose) {
         visible.add(launch.key)
         removed.push(launch.key)
@@ -146,7 +185,7 @@ export function useThreadHistory(
       }
       records.set(row.pane, record)
       const list = record.done ? doneThreads : threads
-      list.push(
+      const shown =
         record.at === thread.latestTimestamp && record.title === thread.paneTitle
           ? thread
           : {
@@ -155,21 +194,42 @@ export function useThreadHistory(
               paneTitle: record.title,
               ...(record.title !== thread.paneTitle && { untitledChat: false })
             }
-      )
+      list.push(shown)
+      if (
+        keepOpenThreads &&
+        record === old &&
+        !launch &&
+        (!prior || provisional === row.key) &&
+        !record.pendingClose
+      ) {
+        stableRows.set(thread, { row, record, provisional, launchKey, shown })
+      }
     }
     return {
       records,
+      listed: (key: string) => records.has(key) || unrecorded.has(key),
       visible,
       updates,
       removed,
       threads,
       doneThreads
     }
-  }, [migrated, snapshots, recent, store.structuredTabs, settledStops, expiryTick, saving])
+  }, [
+    migrated,
+    snapshots,
+    recent,
+    store.structuredTabs,
+    settledStops,
+    expiryTick,
+    saving,
+    stableRows,
+    keepOpenThreads
+  ])
   useLayoutEffect(
     () => registerThreadChats({ profile, records: opened.records }),
     [profile, opened.records]
   )
+  const doneThreads = useShallow((rows: SidebarThread[]) => rows)(opened.doneThreads)
   const closed = useClosedThreads(archivedRows, opened.visible, excluded, store, isBot)
   const records = {
     get: (key: string) => opened.records.get(key) ?? closed.records.get(key),
@@ -303,9 +363,11 @@ export function useThreadHistory(
     }
   }
   return {
+    workers,
     openRecords: opened.records,
+    listed: opened.listed,
     threads: opened.threads,
-    doneThreads: opened.doneThreads,
+    doneThreads,
     closed,
     records,
     ready,

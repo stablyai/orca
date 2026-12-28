@@ -7,12 +7,14 @@ import {
   JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX,
   JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX,
   JOURNAL_SUBMISSION_UNSETTLED_HANDED_OVER_INDEX,
+  JOURNAL_QUEUE_PERSON_PENDING_INDEX,
   QUEUE_CARD_SENDER_KIND_SQL
 } from './journal-submission-window-indexes'
 
 // Built after the host is serving, when the writer is idle and WAL-admitted: sync table scans over
 // populated upgrades can exceed the chat-host startup deadline on slower disks (#53792, #57489).
 const JOURNAL_DEFERRED_INDEX_SPECS = [
+  { name: 'journal_queue_person_pending', sql: JOURNAL_QUEUE_PERSON_PENDING_INDEX },
   {
     name: 'journal_queue_agent_cards',
     sql: `CREATE INDEX IF NOT EXISTS journal_queue_agent_cards

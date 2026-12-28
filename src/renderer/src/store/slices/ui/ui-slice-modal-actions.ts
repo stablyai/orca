@@ -3,13 +3,16 @@ import type { UISlice } from './ui-slice-contract'
 import { deleteNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { settleEvictedModalData } from './modal-slot-dismissal'
-import { rememberStartPageOpener } from './start-page-opener'
+import { clearStartPageOpener, rememberStartPageOpener } from './start-page-opener'
 import {
+  currentStartPage,
+  reportStartPageDraft,
   findStartPage,
   leaveStartPage,
   NO_START_PAGES,
   openStartPage,
   parkStartPage,
+  restStartPage,
   restoreStartPages,
   selectStartPageShown,
   showStartPage,
@@ -47,7 +50,7 @@ function startPageVisit(state: AppState, pages: StartPages) {
   const startPages = pages.filter(
     (candidate) =>
       candidate.shown ||
-      candidate.draft.text !== '' ||
+      currentStartPage(candidate).draft.text !== '' ||
       worktreeNavHistory.some(
         (entry) =>
           typeof entry === 'object' && entry.kind === 'start-page' && entry.id === candidate.id
@@ -69,10 +72,18 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
   }
 
   const change = (update: (pages: StartPages) => StartPages): void => {
-    const before = get().startPages
+    const state = get()
+    const before = state.startPages
     const startPages = update(before)
     if (startPages !== before) {
-      set({ startPages })
+      const hidShown =
+        shownStartPage(before) !== undefined && shownStartPage(startPages) === undefined
+      set({
+        startPages,
+        ...(hidShown
+          ? { worktreeNavHistoryIndex: historyIndexAfterLeavingStartPage(state, state.activeView) }
+          : {})
+      })
       deleteDroppedTasks(before, startPages)
     }
   }
@@ -80,6 +91,13 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
     activeModal: 'none',
     modalData: {},
     startPages: NO_START_PAGES,
+    openStartPage: (data = {}) => {
+      const state = get()
+      if (state.settings?.experimentalUnifiedSidebar !== true) {
+        return
+      }
+      visit(state, openStartPage(state.startPages, data, state))
+    },
     leaveStartPage: (options) => {
       const state = get()
       const page = shownStartPage(state.startPages)
@@ -94,6 +112,7 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
       })
     },
     parkStartPage: (id, data) => change((pages) => parkStartPage(pages, id, data)),
+    restStartPage: (id) => change((pages) => restStartPage(pages, id)),
     finishStartPageDraft: ({ scope, text }) => {
       const page = findStartPage(get().startPages, scope)
       if (page && !page.shown && readNativeChatComposerDraft(scope).text === text) {
@@ -105,20 +124,30 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
       visit(state, showStartPage(state.startPages, id, state))
     },
     restoreStartPages: (saved) => change((pages) => restoreStartPages(pages, saved)),
-    reportStartPageDraft: (id, draft) => {
-      const before = get().startPages
-      const startPages = updateStartPage(before, id, (page) => ({ ...page, draft }))
-      if (startPages !== before) {
-        set({ startPages })
-      }
-    },
+    reportStartPageDraft: (id, draft) => reportStartPageDraft(get().startPages, id, draft),
     closeStartPage: (id) => {
       if (id !== 'all') {
         change((pages) => updateStartPage(pages, id, () => null))
-      } else if (get().startPages.length > 0) {
-        // The setting went off: what is typed waits, saved, for it to come back.
-        set({ startPages: NO_START_PAGES })
+        return
       }
+      clearStartPageOpener()
+      const state = get()
+      if (state.startPages.length === 0) {
+        return
+      }
+      const shown = shownStartPage(state.startPages)
+      const activeView =
+        shown && state.activeView === 'terminal' && shown.returnTo !== 'terminal'
+          ? shown.returnTo
+          : state.activeView
+      // The setting went off: what is typed waits, saved, for it to come back.
+      set({
+        startPages: NO_START_PAGES,
+        ...(activeView !== state.activeView ? { activeView } : {}),
+        ...(shown
+          ? { worktreeNavHistoryIndex: historyIndexAfterLeavingStartPage(state, activeView) }
+          : {})
+      })
     },
     openModal: (modal, data = {}) => {
       if (modal === 'add-repo' || modal === 'create-worktree') {

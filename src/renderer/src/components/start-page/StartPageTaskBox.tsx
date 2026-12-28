@@ -21,6 +21,7 @@ export function StartPageTaskBox({
   onUnlinkSource,
   onCaret,
   primary,
+  onUploadingChange,
   onSend
 }: StartPageTaskBoxProps & { draftScopeKey: string }): React.JSX.Element {
   const t = useTranslate()
@@ -58,6 +59,7 @@ export function StartPageTaskBox({
       }
       toolbar={toolbar}
       composerRef={handle}
+      onUploadingChange={onUploadingChange}
       captureLaunch={captureLaunch}
     />
   )

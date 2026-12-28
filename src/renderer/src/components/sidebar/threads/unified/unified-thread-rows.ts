@@ -30,9 +30,26 @@ type ThreadListLine =
 /** `depth` is its heading's. */
 export type ThreadListRow = ThreadListHeader | (ThreadListLine & { depth: number })
 
+export type ThreadListRowsBuilder = ((
+  folded: ReadonlySet<string>,
+  options?: { uncapped?: boolean }
+) => ThreadListRow[]) & {
+  opened?: ReadonlySet<string>
+  openMore?: (key: string) => void
+}
+
+export function createThreadListRowsBuilder(
+  build: (folded: ReadonlySet<string>, options?: { uncapped?: boolean }) => ThreadListRow[],
+  opened: ReadonlySet<string>,
+  openMore: (key: string) => void
+): ThreadListRowsBuilder {
+  return Object.assign(build, { opened, openMore })
+}
+
 // Opens on request, unlike a project, so its stored key means open.
 export const ARCHIVED_GROUP_KEY = 'threads:archived'
 /** The folds under which no heading hides a row. */
+export const PROJECTS_OPEN: ReadonlySet<string> = new Set()
 export const EVERY_HEADING_OPEN: ReadonlySet<string> = new Set([ARCHIVED_GROUP_KEY])
 
 const MAX_THREADS = 6
@@ -48,17 +65,11 @@ function capThreads(
   if (threads.length <= MAX_THREADS + 1) {
     return threads
   }
-  const kept = new Set(
-    threads.filter((thread) => thread.paneKey === frontKey || threadMark(thread))
+  const kept = threads.filter(
+    (thread, index) => index < MAX_THREADS || thread.paneKey === frontKey || threadMark(thread)
   )
-  for (const thread of threads) {
-    if (kept.size >= MAX_THREADS) {
-      break
-    }
-    kept.add(thread)
-  }
   // Hiding a single row saves nothing over the line that says so.
-  return threads.length - kept.size < 2 ? threads : threads.filter((thread) => kept.has(thread))
+  return threads.length - kept.length < 2 ? threads : kept
 }
 
 /** Done comes last, and is drawn apart from the list. */
@@ -86,16 +97,22 @@ export function buildThreadListRows(
     folded: ReadonlySet<string>
     /** Keys of the "more" rows the user opened. */
     opened: ReadonlySet<string>
+    /** Ignore `capThreads` so reveal can locate rows behind "Show more". */
+    uncapped?: boolean
     frontKey: string | undefined
     /** The workspace you are in, when it has no thread. */
     currentWorkspace: Worktree | undefined
+    present?: (row: SidebarThread) => SidebarThread
     live: ReadonlyMap<string, SidebarThread>
     arranged: ReturnType<typeof arrangeThreadListProjects> | null
   }
 ): ThreadListRow[] {
   const rows: ThreadListRow[] = []
   const { lanes, records } = args
-  const current = (row: SidebarThread) => args.live.get(row.paneKey) ?? row
+  const current = (row: SidebarThread) => {
+    const listed = args.live.get(row.paneKey) ?? row
+    return args.present ? args.present(listed) : listed
+  }
   let depth = 0
   const addLine = (line: ThreadListLine) => rows.push({ ...line, depth })
   const addThreads = (threads: readonly SidebarThread[], archived = false): void => {
@@ -134,7 +151,7 @@ export function buildThreadListRows(
     const threads = ordered.map(current)
     const moreKey = `${heading.key}:more`
     const capped = capThreads(threads, args.frontKey)
-    const open = args.opened.has(moreKey)
+    const open = Boolean(args.uncapped) || args.opened.has(moreKey)
     addThreads(open ? threads : capped)
     if (threads.length > capped.length) {
       addLine({ kind: 'more', key: moreKey, open })

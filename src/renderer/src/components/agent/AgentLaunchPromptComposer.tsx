@@ -17,6 +17,7 @@ import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-compo
 import type { NativeChatStructuredComposerTransport } from '../native-chat/composer/submit/native-chat-structured-composer-transport'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { NativeChatComposerNotice } from '../native-chat/composer/controls/native-chat-composer-notice'
+import { nativeChatLocalAttachmentUnsupportedNotice } from '../native-chat/attachments/intake/native-chat-attachment-notices'
 import { useNativeChatComposerError } from '../native-chat/composer/controls/use-native-chat-composer-notice'
 import {
   currentDraftScope,
@@ -118,6 +119,9 @@ export function LaunchPromptComposer({
   const keptByPage = useRef(false)
   const onPage = toolbar !== undefined
   const pageHoldsFiles = holdsFiles || Boolean(onPage && hostId === 'local' && worktreeId)
+  // Ephemeral VMs and direct SSH hosts cannot read local client paths before launch.
+  const attachmentUnsupported =
+    host?.kind === 'ssh' || Boolean(onPage && !remote && !pageHoldsFiles && !worktreeId)
   const transport = useMemo(
     (): NativeChatStructuredComposerTransport => ({
       capturePresentation: () => () => true,
@@ -149,16 +153,24 @@ export function LaunchPromptComposer({
           keptByPage.current = onPage && result === false
           return result instanceof Promise ? result : result !== false
         }
-        if (!remote) {
+        if (!remote && !attachmentUnsupported) {
           return launch(input)
         }
-        const staged = getNativeChatStagedFilePaths(currentDraftScope(scopeKey))
-        if (!staged.length) {
+        const staged = new Set(getNativeChatStagedFilePaths(currentDraftScope(scopeKey)))
+        for (const attachment of input.attachments) {
+          if (!attachment.connectionId && attachment.path) {
+            staged.add(attachment.path)
+          }
+        }
+        if (!staged.size) {
           return launch(input)
         }
-        const paths = stagedInputPaths(new Set(staged), input)
+        const paths = stagedInputPaths(staged, input)
         if (!paths.length) {
           return launch(input)
+        }
+        if (attachmentUnsupported) {
+          return Promise.reject(new Error(nativeChatLocalAttachmentUnsupportedNotice()))
         }
         const showUploading = (next: boolean): void => {
           setUploading(next)
@@ -181,10 +193,15 @@ export function LaunchPromptComposer({
       acceptsImages: onPage,
       preserveImageReferences: !onPage,
       ...(worktreeId ? { worktreeId } : {}),
-      keepDraftUntilAccepted: remote,
+      keepDraftUntilAccepted: remote || attachmentUnsupported,
       ...(pageHoldsFiles
         ? { attachmentStagingScope: currentDraftScope(scopeKey) }
-        : launchPromptFileStaging(runtimeEnvironmentId, scopeKey)),
+        : attachmentUnsupported
+          ? {
+              sessionPending: true,
+              sessionPendingNotice: nativeChatLocalAttachmentUnsupportedNotice()
+            }
+          : launchPromptFileStaging(runtimeEnvironmentId, scopeKey, worktreeId)),
       onError: (message, detail) => {
         if (keptByPage.current) {
           keptByPage.current = false
@@ -192,7 +209,7 @@ export function LaunchPromptComposer({
         }
         reportComposerError(message, detail)
       },
-      runtime: runtimeEnvironmentId ? 'remote' : 'local',
+      runtime: runtimeEnvironmentId || attachmentUnsupported ? 'remote' : 'local',
       sessionId: scopeKey,
       runtimeEnvironmentId
     }),
@@ -200,6 +217,7 @@ export function LaunchPromptComposer({
       destination,
       remote,
       pageHoldsFiles,
+      attachmentUnsupported,
       captureLaunch,
       onUploadingChange,
       onPage,

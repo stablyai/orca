@@ -9,10 +9,10 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
+import { useShallow } from '@/store/shallow'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { canReopenThread } from '@/components/sidebar/threads/unified/close-archived-pane'
-import { isThreadRunning } from '@/components/sidebar/threads/unified/thread-archive-rule'
+import { useThreadRunning } from '@/components/sidebar/threads/unified/use-thread-running'
 import { useUnifiedThreads } from '@/components/sidebar/threads/unified/unified-threads-store'
 import { useTranslate } from '@/i18n/use-translate'
 import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-ack-inputs'
@@ -106,17 +106,19 @@ function AgentRowMenuItems({
   )
   // Only rows that can show unread emphasis get the toggle; sub-agent and turnless rows never do.
   const markable = isAgentRowUnvisited(agent, 0)
-  const savedRecord = useUnifiedThreads((state) => state.records.get(agent.paneKey))
-  const isThread = useUnifiedThreads((state) => state.threadPanes.has(agent.paneKey))
-  const archive = useUnifiedThreads((state) => state.actions?.archive)
-  // Workspaces mode cannot recover a still-open archived pane, so only offer Mark as done when it can reopen.
-  const canMarkDone = Boolean(isThread && archive && savedRecord && canReopenThread(savedRecord))
-  const running = useAppStoreKeyWhen(
-    canMarkDone,
-    'agentStatusByPaneKey',
-    (status) => isThreadRunning(status.projection, agent.paneKey),
-    false
+  // Workspaces mode can only recover an archived pane if it can reopen.
+  const markDone = useUnifiedThreads(
+    useShallow((state) => {
+      const record = state.records.get(agent.paneKey)
+      return state.actions &&
+        state.threadPanes.has(agent.paneKey) &&
+        record &&
+        canReopenThread(record)
+        ? { archive: state.actions.archive, projection: state.projection }
+        : null
+    })
   )
+  const running = useThreadRunning(markDone?.projection ?? null, agent.paneKey)
   return (
     <>
       <DropdownMenuItem onSelect={() => target.open()}>
@@ -157,10 +159,10 @@ function AgentRowMenuItems({
           }}
         />
       ) : null}
-      {canMarkDone && archive ? (
+      {markDone ? (
         <DropdownMenuItem
           disabled={running}
-          onSelect={() => archive(agent.paneKey, { undoToast: true })}
+          onSelect={() => markDone.archive(agent.paneKey, { undoToast: true })}
         >
           <Check className="size-3.5" />
           {t('threads.markDone', 'Mark as done')}

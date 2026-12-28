@@ -62,7 +62,7 @@ export function BotSidebarSearchButton({
           onClick={onToggle}
         >
           {unified ? (
-            <Search className="size-3" />
+            <Search className="size-3.5" />
           ) : (
             <Search className="size-3.5" strokeWidth={2.25} />
           )}

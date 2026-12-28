@@ -15,6 +15,12 @@ export const SETTLED_SEND_STATE_SQL = `dispatch_state IN ('accepted','rejected')
 export const OPENER_TURN_ROW_SQL = `hidden=0 AND root=1 AND turn_id IS NOT NULL`
 /** The settled send a queued card was consumed as, indexed without reading card bodies. */
 export const QUEUE_CARD_CONSUMED_AS_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.consumedAs') END)`
+export const PERSONAL_QUEUE_CARD_SQL = `state IN ('waiting','returned')
+  AND (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.from') IS NULL
+    AND json_extract(payload_json,'$.unattended') IS NOT 1 END)`
+export const JOURNAL_QUEUE_PERSON_PENDING_INDEX = `CREATE INDEX IF NOT EXISTS journal_queue_person_pending
+  ON journal_queue_cards(session_id, epoch, position, message_id)
+  WHERE ${PERSONAL_QUEUE_CARD_SQL};`
 /** A queued card's sender kind ('agent' for another agent's card); a malformed payload has none. */
 export const QUEUE_CARD_SENDER_KIND_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.from.kind') END)`
 /** The automation whose run queued a card; a malformed payload has none. */
@@ -75,6 +81,7 @@ CREATE INDEX IF NOT EXISTS journal_items_send_place
 // Additive post-v1.4.274 indexes created eagerly only on brand-new databases; populated upgrades
 // build them lazily after the host is serving rather than scanning tables during open.
 const JOURNAL_NEW_DB_ITEMS_INDEXES = `
+${JOURNAL_QUEUE_PERSON_PENDING_INDEX}
 ${JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX}
 ${JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX}
 ${JOURNAL_SUBMISSION_UNSETTLED_HANDED_OVER_INDEX}

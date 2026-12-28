@@ -9,8 +9,12 @@ import { filterProjectGroupsForVisibleHosts } from '#shared/sidebar-list/hosts/h
 import { useFrontThreadKey } from '../use-front-thread-key'
 import { plainTerminalKey } from './plain-terminal-threads'
 import { arrangeThreadListProjects } from './thread-list-projects'
-import { createThreadOrder, threadReturnedAt, threadSentAt } from './thread-sort'
-import { buildThreadListRows } from './unified-thread-rows'
+import { createThreadOrder, threadSortTime } from './thread-sort'
+import {
+  buildThreadListRows,
+  createThreadListRowsBuilder,
+  type ThreadListRowsBuilder
+} from './unified-thread-rows'
 import type { useListedThreads } from './use-listed-threads'
 import { useThreadListLanes } from './use-thread-list-lanes'
 
@@ -20,10 +24,10 @@ export function useThreadListRows(
   view: UnifiedSidebarView
 ) {
   const t = useTranslate()
-  const { active, archived, workspaces, currentWorkspace, repoMap } = list
+  const { active, archived, workspaces, currentWorkspace, repoMap, present } = list
   const { hostIds, projectFilter, records, folded, repos, projectGroups } = list
   const { threadGroupBy } = view
-  const lanes = useThreadListLanes(threadGroupBy, repoMap)
+  const lanes = useThreadListLanes(threadGroupBy, repoMap, active, currentWorkspace)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
   const toggleMore = (key: string): void =>
     setOpened((keys) => {
@@ -33,6 +37,16 @@ export function useThreadListRows(
       }
       return next
     })
+  const openMore = useCallback((key: string): void => {
+    setOpened((keys) => {
+      if (keys.has(key)) {
+        return keys
+      }
+      const next = new Set(keys)
+      next.add(key)
+      return next
+    })
+  }, [])
   const projectOrderBy = useAppStoreKey('projectOrderBy')
   const { projects, setups } = useProjectHostSetupProjection()
   const groupingSettings = useAppStoreKey('settings', getProjectGroupingSettings)
@@ -42,9 +56,8 @@ export function useThreadListRows(
   )
   const [order] = useState(createThreadOrder)
   const ordered = useMemo(
-    () =>
-      order(active, threadGroupBy === 'none' ? threadReturnedAt(records) : threadSentAt(records)),
-    [order, active, threadGroupBy, records]
+    () => order(active, threadSortTime(threadGroupBy, records, present)),
+    [order, active, threadGroupBy, records, present]
   )
   const live = useMemo(() => new Map(active.map((row) => [row.paneKey, row])), [active])
   const frontKey = useFrontThreadKey(true, (tabId) =>
@@ -76,30 +89,38 @@ export function useThreadListRows(
         : null,
     [ordered, workspaces, catalog, threadGroupBy]
   )
-  const build = useCallback(
-    (folds: ReadonlySet<string>) =>
-      buildThreadListRows({
-        threads: ordered.sorted,
-        live,
-        arranged,
-        archived,
-        records,
-        workspaces,
-        // The lanes have a Done of their own.
-        archivedLabel: lanes
-          ? t('sidebar.unified.doneThreads', 'Threads marked done')
-          : t('threads.done', 'Done'),
-        noProjectLabel: t('startPage.noProject', 'No project'),
-        groupBy: threadGroupBy,
-        lanes,
-        folded: folds,
+  const build = useMemo<ThreadListRowsBuilder>(
+    () =>
+      createThreadListRowsBuilder(
+        (folds, options) =>
+          buildThreadListRows({
+            threads: ordered.sorted,
+            live,
+            present,
+            arranged,
+            archived,
+            records,
+            workspaces,
+            // The lanes have a Done of their own.
+            archivedLabel: lanes
+              ? t('sidebar.unified.doneThreads', 'Threads marked done')
+              : t('threads.done', 'Done'),
+            noProjectLabel: t('startPage.noProject', 'No project'),
+            groupBy: threadGroupBy,
+            lanes,
+            folded: folds,
+            opened,
+            uncapped: options?.uncapped,
+            frontKey,
+            currentWorkspace
+          }),
         opened,
-        frontKey,
-        currentWorkspace
-      }),
+        openMore
+      ),
     [
       ordered,
       live,
+      present,
       arranged,
       archived,
       records,
@@ -108,6 +129,7 @@ export function useThreadListRows(
       threadGroupBy,
       lanes,
       opened,
+      openMore,
       frontKey,
       currentWorkspace
     ]

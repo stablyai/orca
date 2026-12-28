@@ -1,6 +1,8 @@
-import { useMemo } from 'react'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
+import { useShallow } from '@/store/shallow'
+import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX } from '@/lib/workspace/creation/new-workspace-project-options'
 
 /** Use each project’s newest workspace creation as recency; it matches this picker’s action without separate persisted state. */
@@ -27,6 +29,10 @@ export function orderProjectIdsByRecency(worktrees: readonly Worktree[]): string
 }
 
 export function useRecentProjectIds(): string[] {
-  const worktrees = useAllWorktrees()
-  return useMemo(() => orderProjectIdsByRecency(worktrees), [worktrees])
+  return useAppStoreFields(
+    ['worktreesByRepo'],
+    useShallow((state) =>
+      orderProjectIdsByRecency(getIndexedAllWorktrees(selectWorktreesByRepo(state)))
+    )
+  )
 }

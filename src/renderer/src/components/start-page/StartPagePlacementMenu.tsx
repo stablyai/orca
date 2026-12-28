@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, Folder, FolderPlus, GitBranch, House, Search, Settings2 } from 'lucide-react'
+import { VirtualizedList, VIRTUALIZED_LIST_MIN_ROWS } from '@/components/ui/virtualized-list'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -14,11 +15,17 @@ import { branchDisplayName } from '@/components/sidebar/workspace-card/identity/
 import { matchDestination } from '@/components/sidebar/threads/ThreadDestinationPicker'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import { useAppStore } from '@/store'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { Worktree } from '#shared/worktree/types'
 
+const placeKey = (row: Worktree) => row.id
 const NEW_WORKSPACE = 'new-workspace'
 // matchDestination scores a name or branch that contains the words at least this high.
 const WORDS_MATCH = 0.6
@@ -57,7 +64,7 @@ export function placeBranch(
   base: string | undefined
 ): string | undefined {
   if (row === null) {
-    return base
+    return base && branchDisplayName(base)
   }
   return isGit && row.isMainWorktree ? branchDisplayName(row.branch) || undefined : undefined
 }
@@ -80,11 +87,26 @@ export function PlaceIcon({
   return isGit ? <GitBranch className={className} /> : <Folder className={className} />
 }
 
+const placeActivityKey = (
+  row: Pick<Worktree, 'id' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+): string =>
+  `${row.id}\0${parseExecutionHostId(row.hostId)?.id ?? LOCAL_EXECUTION_HOST_ID}\0${row.runtimeOwnerEnvironmentId?.trim() ?? ''}`
+
 /** By when the user was last there; what agents did in others does not count. */
 function recentPlaces(workspaces: readonly Worktree[], value: Worktree | null): Worktree[] {
-  const { lastVisitedAtByWorktreeId } = useAppStore.getState()
+  const { lastVisitedAtByWorktreeId, worktreesByRepo } = useAppStore.getState()
+  const repoId = workspaces[0]?.repoId
+  // The page's own rows leave activity out, so it is read as the list opens.
+  const activeAt = new Map(
+    (repoId ? (worktreesByRepo[repoId] ?? []) : []).map((row) => [
+      placeActivityKey(row),
+      row.lastActivityAt
+    ])
+  )
   const usedAt = (row: Worktree): number =>
-    getWorktreeVisitTimestamp(lastVisitedAtByWorktreeId, row) ?? row.lastActivityAt
+    getWorktreeVisitTimestamp(lastVisitedAtByWorktreeId, row) ??
+    activeAt.get(placeActivityKey(row)) ??
+    row.lastActivityAt
   return workspaces
     .filter((row) => !row.isMainWorktree)
     .toSorted((a, b) => Number(b === value) - Number(a === value) || usedAt(b) - usedAt(a))
@@ -94,7 +116,6 @@ export function StartPagePlacementMenu({
   value,
   workspaces,
   isGit,
-  base,
   hasOptions,
   search,
   onSearch,
@@ -107,8 +128,6 @@ export function StartPagePlacementMenu({
   value: Worktree | null
   workspaces: readonly Worktree[]
   isGit: boolean
-  /** The branch a new workspace would start from, where the user chose one. */
-  base: string | undefined
   hasOptions: boolean
   search: string
   onSearch: (search: string) => void
@@ -116,7 +135,7 @@ export function StartPagePlacementMenu({
 }): React.JSX.Element {
   const t = useTranslate()
   const root = useRef<HTMLDivElement>(null)
-  const list = useRef<HTMLDivElement>(null)
+  const [list, setList] = useState<HTMLDivElement | null>(null)
   const [highlighted, setHighlighted] = useState(value?.id ?? NEW_WORKSPACE)
   // Taken once, so background work can't move rows under the pointer.
   const [recent] = useState(() => recentPlaces(workspaces, value))
@@ -136,7 +155,7 @@ export function StartPagePlacementMenu({
         id={row?.id ?? NEW_WORKSPACE}
         icon={<PlaceIcon row={row} isGit={isGit} />}
         title={name}
-        detail={placeBranch(row, isGit, base) ?? (isFoundByBranch ? branch : undefined)}
+        detail={row?.isMainWorktree || isFoundByBranch ? branch : undefined}
         // Something to make rather than a place to be in; the chip says when it is the choice.
         selected={row !== null && value === row}
         reserveSettings={row === null}
@@ -148,7 +167,10 @@ export function StartPagePlacementMenu({
     )
   }
 
-  const results = (): React.JSX.Element[] => {
+  const { matches, sourceFirst } = useMemo(() => {
+    if (!query) {
+      return { matches: recent, sourceFirst: false }
+    }
     const found = [...(main ? [main] : []), ...recent]
       .map((row) => ({
         row,
@@ -156,7 +178,51 @@ export function StartPagePlacementMenu({
       }))
       .filter(({ score }) => score > 0)
       .toSorted((a, b) => b.score - a.score)
-    const places = found.map(({ row }) => place(row))
+    const isOpenBranch = /^[^:]+\//.test(query) && (found[0]?.score ?? 0) >= WORDS_MATCH
+    return {
+      matches: found.map(({ row }) => row),
+      sourceFirst: looksLikeSource(query) && !isOpenBranch
+    }
+  }, [main, recent, query, isGit, t])
+  const places = (
+    <VirtualizedList
+      rows={matches}
+      getRowKey={placeKey}
+      renderRow={place}
+      scrollElement={list}
+      activeRowKey={highlighted}
+      revealActiveRowOnKeyChangeOnly
+      estimateRowHeightPx={32}
+    />
+  )
+  const navigation = useMemo(() => {
+    if (matches.length < VIRTUALIZED_LIST_MIN_ROWS) {
+      return null
+    }
+    const ids = matches.map(placeKey)
+    if (!query) {
+      return [NEW_WORKSPACE, ...(main ? [main.id] : []), ...ids]
+    }
+    return sourceFirst ? ['find', ...ids, 'name'] : [...ids, 'name', 'find']
+  }, [matches, main, query, sourceFirst])
+  // cmdk also picks its first mounted item then; as the active row, the top match is that item.
+  const [highlightedFor, setHighlightedFor] = useState(search)
+  if (highlightedFor !== search) {
+    setHighlightedFor(search)
+    setHighlighted(
+      !query ? NEW_WORKSPACE : sourceFirst ? 'find' : matches.length ? placeKey(matches[0]) : 'name'
+    )
+  }
+  // cmdk goes to its first item when the highlighted row leaves the window before the next one is
+  // scrolled to. It reads `value` only as that changes, so taking it back needs a render without it.
+  const [reasserts, setReasserts] = useState(false)
+  const pointing = useRef(false)
+  useLayoutEffect(() => {
+    if (reasserts) {
+      setReasserts(false)
+    }
+  }, [reasserts])
+  const results = (): React.JSX.Element => {
     const name = (
       <PlaceItem
         key="name"
@@ -188,11 +254,14 @@ export function StartPagePlacementMenu({
         }}
       />
     )
-    // A branch path can be one that has a workspace already.
-    const isOpenBranch = /^[^:]+\//.test(query) && (found[0]?.score ?? 0) >= WORDS_MATCH
-    return looksLikeSource(query) && !isOpenBranch
-      ? [find, ...places, name]
-      : [...places, name, find]
+    return (
+      <>
+        {sourceFirst && find}
+        {places}
+        {name}
+        {!sourceFirst && find}
+      </>
+    )
   }
 
   return (
@@ -200,10 +269,47 @@ export function StartPagePlacementMenu({
     <Command
       ref={root}
       shouldFilter={false}
-      value={highlighted}
-      onValueChange={setHighlighted}
+      value={reasserts ? undefined : highlighted}
+      onValueChange={(next) => {
+        if (!navigation || pointing.current) {
+          setHighlighted(next)
+        } else if (next !== highlighted) {
+          setReasserts(true)
+        }
+      }}
+      onPointerMoveCapture={() => {
+        pointing.current = true
+      }}
+      onPointerMove={() => {
+        pointing.current = false
+      }}
       surface="menu"
       onKeyDownCapture={(event) => {
+        // cmdk can only navigate mounted items; include offscreen destinations.
+        if (navigation && !isImeOwnedKeyboardEvent(event) && !isCommandInputCaretKey(event)) {
+          const { key, ctrlKey } = event
+          const down = key === 'ArrowDown' || (ctrlKey && (key === 'j' || key === 'n'))
+          const up = key === 'ArrowUp' || (ctrlKey && (key === 'k' || key === 'p'))
+          if (down || up || key === 'Home' || key === 'End') {
+            event.preventDefault()
+            const index = navigation.indexOf(highlighted)
+            const last = navigation.length - 1
+            const next =
+              key === 'Home' || (event.metaKey && up)
+                ? 0
+                : key === 'End' || (event.metaKey && down)
+                  ? last
+                  : Math.max(0, Math.min(last, index + (down ? 1 : -1)))
+            const id = navigation[next]
+            setHighlighted(id)
+            if (id === NEW_WORKSPACE || id === main?.id || id === 'name' || id === 'find') {
+              list
+                ?.querySelector<HTMLElement>(`[cmdk-item][data-value="${CSS.escape(id)}"]`)
+                ?.scrollIntoView({ block: 'nearest' })
+            }
+            return
+          }
+        }
         if (
           event.key === 'ArrowRight' &&
           highlighted === NEW_WORKSPACE &&
@@ -226,12 +332,12 @@ export function StartPagePlacementMenu({
           if (popover) {
             popover.style.minHeight = `${popover.offsetHeight}px`
           }
+          list?.scrollTo({ top: 0 })
           onSearch(next)
-          requestAnimationFrame(() => list.current?.scrollTo({ top: 0 }))
         }}
       />
       <CommandList
-        ref={list}
+        ref={setList}
         animateHeight
         // Ends halfway through a row, which shows that there are more.
         className="max-h-[min(20.25rem,calc(var(--radix-popover-content-available-height)-2.5rem))] scroll-py-1.5"
@@ -250,7 +356,7 @@ export function StartPagePlacementMenu({
             {recent.length > 0 ? (
               <>
                 <CommandSeparator className="mx-0 mb-1.5" />
-                <CommandGroup variant="search">{recent.map(place)}</CommandGroup>
+                <CommandGroup variant="search">{places}</CommandGroup>
               </>
             ) : null}
           </>
@@ -322,7 +428,9 @@ function PlaceItem({
       <span className="text-muted-foreground">{icon}</span>
       <span className={cn('flex min-w-0 flex-1 gap-1.5', reserveSettings && 'mr-7')}>
         <span className="max-w-full shrink-0 truncate">{title}</span>
-        {detail ? <span className="min-w-0 truncate text-muted-foreground">{detail}</span> : null}
+        {detail ? (
+          <span className="ml-auto min-w-0 truncate text-muted-foreground">{detail}</span>
+        ) : null}
       </span>
       {selected ? <Check className="size-3.5 text-muted-foreground" /> : null}
     </CommandItem>

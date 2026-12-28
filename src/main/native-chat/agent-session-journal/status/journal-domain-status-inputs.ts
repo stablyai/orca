@@ -1,3 +1,4 @@
+import { PERSONAL_QUEUE_CARD_SQL } from '../database/journal-submission-window-indexes'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
@@ -152,6 +153,7 @@ type PersonSend = {
   epoch: string
   queueRevision: number
   submissionsRevision: number
+  queuedAt: number | undefined
   sentAt: number | undefined
 }
 
@@ -164,7 +166,7 @@ export function readJournalDomainPersonSentAt(
   submissionsRevision?: number
 ): number | undefined {
   if (queueRevision === undefined || submissionsRevision === undefined) {
-    return queryPersonSentAt(scope)
+    return queryPersonSentAt(scope).sentAt
   }
   const { db, sessionId, epoch } = scope
   let cache = recentSends.get(db)
@@ -176,38 +178,50 @@ export function readJournalDomainPersonSentAt(
   ) {
     return previous.sentAt
   }
-  const sentAt = queryPersonSentAt(scope)
+  const queued =
+    previous?.epoch === epoch && previous.queueRevision === queueRevision ? previous : undefined
+  const { sentAt, queuedAt } = queryPersonSentAt(scope, queued)
   if (!cache) {
     cache = new BoundedMap({ maxEntries: 256 })
     recentSends.set(db, cache)
   }
-  cache.set(sessionId, { epoch, queueRevision, submissionsRevision, sentAt })
+  cache.set(sessionId, { epoch, queueRevision, submissionsRevision, queuedAt, sentAt })
   return sentAt
 }
 
 /** When a person last sent a message, delivered or still waiting; undefined when none did. */
-function queryPersonSentAt(scope: JournalSqlScope): number | undefined {
+function queryPersonSentAt(scope: JournalSqlScope, cachedQueue?: PersonSend) {
+  // A populated upgrade may still be waiting for the idle index build. Read its queue once per revision.
+  const queue = cachedQueue
+    ? '?'
+    : `(SELECT MAX(${CARD_SENT_AT_SQL})
+        FROM journal_queue_cards card
+        WHERE session_id=? AND epoch=? AND ${PERSONAL_QUEUE_CARD_SQL})`
   const row = prepareStatusRead(
     scope,
-    `SELECT MAX(sent_at) AS sent_at FROM (
-      SELECT * FROM (SELECT ${SEND_SENT_AT_SQL} AS sent_at
+    `SELECT ${queue} AS queued_at, MAX(sent_at) AS sent_at FROM (
+      SELECT ${SEND_SENT_AT_SQL} AS sent_at
         FROM journal_submission_attempts send INDEXED BY journal_submission_person_acceptance
         WHERE session_id=? AND epoch=? AND dispatch_state='accepted' AND admitted_personal=1
-        ORDER BY accepted_sequence DESC LIMIT 1)
       UNION ALL
       SELECT ${SEND_SENT_AT_SQL}
         FROM journal_submission_attempts send INDEXED BY journal_submission_unsettled
         WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state IN ('pending','unknown')
-        AND admitted_personal=1
-      UNION ALL
-      SELECT * FROM (SELECT ${CARD_SENT_AT_SQL}
-        FROM journal_queue_cards card
-        WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
-        AND (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.from') IS NULL
-          AND json_extract(payload_json,'$.unattended') IS NOT 1 END)
-        ORDER BY position DESC,message_id DESC LIMIT 1))`
-  ).get(...scope.prefix, ...scope.prefix, ...scope.prefix)
-  return row?.sent_at == null ? undefined : Number(row.sent_at)
+        AND admitted_personal=1) AS sends`
+  ).get(
+    ...(cachedQueue ? [cachedQueue.queuedAt ?? null] : scope.prefix),
+    ...scope.prefix,
+    ...scope.prefix
+  )
+  const queuedAt = row?.queued_at == null ? undefined : Number(row.queued_at)
+  const submittedAt = row?.sent_at == null ? undefined : Number(row.sent_at)
+  const sentAt =
+    queuedAt === undefined
+      ? submittedAt
+      : submittedAt === undefined
+        ? queuedAt
+        : Math.max(queuedAt, submittedAt)
+  return { queuedAt, sentAt }
 }
 
 /** Non-refused positions break a same-position tie by message identity, as the input owner does. */

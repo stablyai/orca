@@ -1,6 +1,12 @@
 import { useProjectGroupSetup } from './workspace-setup/use-project-group-setup'
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
 import type { ComposerGroups } from './composer-groups'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  allWorktreePathsKey,
+  worktreePathsKey
+} from '@/store/workspaces/catalog/worktree-list-projections'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useMemo } from 'react'
 import {
   normalizeSparseDirectoryLines,
@@ -35,8 +41,7 @@ export function useDerivedComposerState(
   >
 ) {
   const t = useTranslate()
-  const { initialChoices, initialProjectGroupId, sparsePresetsByRepo, worktreesByRepo } =
-    groups.composerTargetStore
+  const { initialChoices, initialProjectGroupId, sparsePresetsByRepo } = groups.composerTargetStore
   const { selectedProjectGroup } = groups.initialTargetState
   const {
     isProjectGroupTarget,
@@ -183,20 +188,23 @@ export function useDerivedComposerState(
   )
 
   // Blank unseeded names need globally unique creature names; exclude retired paths too.
-  const retiredNamesRefreshKey = useMemo(
-    () =>
-      (worktreesByRepo[repoId] ?? [])
-        .map((worktree) => worktree.path)
-        .sort()
-        .join('\0'),
-    [repoId, worktreesByRepo]
+  const retiredNamesRefreshKey = useAppStoreFields(['worktreesByRepo'], (state) =>
+    worktreePathsKey(selectWorktreesByRepo(state)[repoId])
   )
 
   const retiredWorktreeNames = useRetiredWorktreeNames(repoId, retiredNamesRefreshKey)
 
+  const usedPaths = useAppStoreFields(['worktreesByRepo'], (state) =>
+    allWorktreePathsKey(selectWorktreesByRepo(state))
+  )
   const fallbackCreatureName = useMemo(
-    () => getSuggestedCreatureName(worktreesByRepo, undefined, retiredWorktreeNames),
-    [worktreesByRepo, retiredWorktreeNames]
+    () =>
+      getSuggestedCreatureName(
+        { used: usedPaths ? usedPaths.split('\0').map((path) => ({ path })) : [] },
+        undefined,
+        retiredWorktreeNames
+      ),
+    [usedPaths, retiredWorktreeNames]
   )
 
   const workspaceSeedName = useMemo(

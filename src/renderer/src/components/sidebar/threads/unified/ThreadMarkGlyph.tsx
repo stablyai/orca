@@ -1,4 +1,4 @@
-import { CircleAlert } from 'lucide-react'
+import { Activity, CircleAlert } from 'lucide-react'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -7,7 +7,14 @@ import { cn } from '@/lib/class-names'
 import type { ThreadMark } from './thread-mark'
 import { threadMarkWords } from './thread-mark-words'
 
-export function ThreadMarkGlyph({ mark }: { mark: ThreadMark }): React.JSX.Element {
+export function ThreadMarkGlyph({
+  mark,
+  quiet = false
+}: {
+  mark: ThreadMark
+  /** In the list, background tasks are not news. */
+  quiet?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   // Only an unread finish has a mark.
   if (mark === 'unread' || mark === 'done') {
@@ -36,6 +43,13 @@ export function ThreadMarkGlyph({ mark }: { mark: ThreadMark }): React.JSX.Eleme
         <CircleAlert
           className={cn('size-3.5', mark === 'failed' ? 'text-destructive' : 'text-agent-question')}
         />
+      </span>
+    )
+  }
+  if (quiet && mark === 'monitoring') {
+    return (
+      <span aria-label={agentStateLabel('monitoring', t)}>
+        <Activity className="size-3.5 text-muted-foreground" />
       </span>
     )
   }

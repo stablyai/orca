@@ -34,16 +34,17 @@ const loadFolderWorkspaceComposerSubmit = () =>
     { reloadKey: 'folder-workspace-composer-submit', canRecover: () => false }
   )
 
-/** Project groups send the Note as the first message; a typed prompt takes its place. */
+/** Project groups send the Note as the first message; beside a typed prompt it stays the workspace's note. */
 function folderPrompt(
   linkedWorkItem: Parameters<typeof resolveQuickCreateLinkedWorkItemPrompt>[0],
   note: string,
   typedPrompt: string
-): { note: string; noteIsPrompt?: true } {
+): { note: string; noteIsPrompt?: true; comment?: string } {
   return typedPrompt.trim()
     ? {
         note: resolveQuickCreateLinkedWorkItemPrompt(linkedWorkItem, '', typedPrompt).prompt,
-        noteIsPrompt: true
+        noteIsPrompt: true,
+        comment: note.trim()
       }
     : { note }
 }

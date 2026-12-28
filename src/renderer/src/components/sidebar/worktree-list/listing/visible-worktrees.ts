@@ -21,8 +21,11 @@ import {
   readHiddenVmCheckouts,
   withoutHiddenVmWorktrees
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
-import { buildNoProjectRows, selectListedThreadHomes } from './no-project-rows'
+import { mergeNoProjectRows, selectListedThreadHomes } from './no-project-rows'
 import { computeRenderedSidebarRows } from './rendered-sidebar-worktree-order'
+import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
+import { orderHostSectionOptions } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
+import { buildSidebarHostOptions } from '../controls/sidebar-host-options'
 import {
   getPinnedWorktreeDisplayPolicy,
   type PinnedWorktreeDisplayPolicy
@@ -210,18 +213,40 @@ function computeUnmountedWorkspaceRows(
     hidePoppedOut
   })
   const homes =
-    state.settings?.experimentalUnifiedSidebar === true ? selectListedThreadHomes(state) : []
-  return homes.length === 0
-    ? rows
-    : [
-        ...rows,
-        ...buildNoProjectRows({
-          homes,
-          label: '',
-          collapsedGroups: collapsedGroups ?? state.collapsedGroups,
-          hostOptions: []
+    state.settings?.experimentalUnifiedSidebar === true
+      ? selectListedThreadHomes(state, {
+          hideWorkspacesFromOtherDevices: options.hideWorkspacesFromOtherDevices,
+          pairedDeviceIdsByEnvironment: options.pairedDeviceIdsByEnvironment,
+          hidePoppedOutWorkspaces: hidePoppedOut,
+          windowOwnership: ownership,
+          thisWindowKey
         })
-      ]
+      : []
+  if (homes.length === 0) {
+    return rows
+  }
+  const effectiveCollapsedGroups = collapsedGroups ?? state.collapsedGroups
+  const hostOptions = rows.some((row) => row.type === 'host-header')
+    ? orderHostSectionOptions(
+        buildSidebarHostOptions({
+          repos: state.repos,
+          sshTargetLabels: state.sshTargetLabels,
+          sshConnectionStates: state.sshConnectionStates,
+          settings: state.settings,
+          runtimeEnvironments: state.runtimeEnvironments,
+          runtimeStatusByEnvironmentId: statuses,
+          hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
+        }),
+        state.workspaceHostOrder
+      )
+    : []
+  return mergeNoProjectRows({
+    rows,
+    homes,
+    label: '',
+    collapsedGroups: effectiveCollapsedGroups,
+    hostOptions
+  })
 }
 
 /** `onlyHeldHere` leaves out what main lists but other windows hold. */

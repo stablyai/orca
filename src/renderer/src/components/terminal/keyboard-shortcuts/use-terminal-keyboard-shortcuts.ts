@@ -68,7 +68,10 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
       if (
         !inFloatingWorkspace &&
         selectStartPageShown(useAppStore.getState()) &&
-        !handleStartPageTabKeyDown(event, shortcutPlatform, keybindings)
+        !handleStartPageTabKeyDown(event, shortcutPlatform, keybindings, {
+          doubleTapModifier: detected?.modifier,
+          mobileEmulatorEnabled
+        })
       ) {
         return
       }

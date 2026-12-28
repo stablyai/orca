@@ -3,6 +3,7 @@ import { branchDisplayName } from '../../workspace-card/identity/worktree-branch
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import { CardHostBadge } from '../../workspace-card/host/CardHostBadge'
@@ -76,7 +77,7 @@ export function ThreadListWorkspaceRow({
           revealed={revealed}
           onOpen={() =>
             activateAndRevealWorkspace(worktree.id, {
-              executionHostId: worktree.hostId,
+              executionHostId: getWorktreeExecutionHostId(worktree, repo ?? undefined),
               revealInSidebar: false
             })
           }

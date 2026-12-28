@@ -5,7 +5,7 @@ import { setAllProjectsCollapsed } from '../../worktree-list/listing/project-col
 import { cancelPendingProjectsReveal } from '../../worktree-list/navigation/pending-reveal-inputs'
 import {
   ARCHIVED_GROUP_KEY,
-  EVERY_HEADING_OPEN,
+  PROJECTS_OPEN,
   type ThreadListHeader,
   type ThreadListRow
 } from './unified-thread-rows'
@@ -26,7 +26,7 @@ export function useThreadListCollapse(
     if (!allCollapsed) {
       cancelPendingProjectsReveal()
     }
-    const keys = projectHeadings(build(EVERY_HEADING_OPEN)).map(({ key }) => key)
+    const keys = projectHeadings(build(PROJECTS_OPEN)).map(({ key }) => key)
     state.setCollapsedGroups(setAllProjectsCollapsed(state.collapsedGroups, keys, !allCollapsed))
   }, [allCollapsed, build])
   const enabled = shown.length > 0

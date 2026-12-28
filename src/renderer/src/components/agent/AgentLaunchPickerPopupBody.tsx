@@ -24,6 +24,7 @@ export type AgentLaunchPickerPopupBodyProps = {
   selectAgentOnTab: DropdownProps['selectAgentOnTab']
   browseOnTab: DropdownProps['browseOnTab']
   variant: DropdownProps['variant']
+  modelPicker?: boolean
   initialQuery: string
   searchInputRef: DropdownProps['searchInputRef']
   defaultAgent: DropdownProps['defaultAgent']
@@ -65,7 +66,7 @@ export default function AgentLaunchPickerPopupBody(
       />
     )
   }
-  if (props.view === 'dropdown' && props.variant === 'switcher') {
+  if (props.view === 'dropdown' && props.modelPicker) {
     return (
       <AgentModelPicker
         entries={entries}

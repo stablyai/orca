@@ -126,7 +126,7 @@ export function RightSidebarLoadingFallback({
   const { effectiveTab } = useRightSidebarTabSelection(items)
   const pendingBot = useSharedBotPendingBot()
   const creatingWorktree = useAppStoreFields(
-    ['activeView', 'activePendingCreationId', 'pendingWorktreeCreations'],
+    ['activeView', 'activePendingCreationId', 'pendingWorktreeCreations', 'startPages'],
     selectPendingCreationShown
   )
   const panel = pendingBot ? 'bot-chats' : creatingWorktree ? null : effectiveTab

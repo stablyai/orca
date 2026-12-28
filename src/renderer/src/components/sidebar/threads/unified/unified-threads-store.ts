@@ -1,3 +1,4 @@
+import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
 import { create } from 'zustand'
 import type { SidebarThread } from '../thread-record'
 import type { ThreadRecords } from './thread-sort'
@@ -10,6 +11,9 @@ export type UnifiedThreadActions = {
 }
 
 export type UnifiedThreads = {
+  projection: AgentStatusProjection | null
+  layout: { marks: number; corners: number; statuses: number }
+  present: (row: SidebarThread) => SidebarThread
   /** Null while the Unified sidebar is off, so every reader then sees today's rows. */
   actions: UnifiedThreadActions | null
   /** Panes of archived threads. A running thread is never in here. */
@@ -41,6 +45,9 @@ export type CardThreads = {
 }
 
 export const NO_UNIFIED_THREADS: UnifiedThreads = {
+  projection: null,
+  layout: { marks: 0, corners: 0, statuses: 0 },
+  present: (row) => row,
   actions: null,
   archivedPanes: new Map(),
   threadPanes: new Set(),
@@ -77,5 +84,5 @@ export function openThreadIndex(threads: readonly SidebarThread[]) {
 export function currentThread(state: UnifiedThreads, row: SidebarThread): SidebarThread {
   return row.saved || row.plainTerminal
     ? row
-    : (openThreadIndex(state.threads).get(row.paneKey) ?? row)
+    : state.present(openThreadIndex(state.threads).get(row.paneKey) ?? row)
 }

@@ -63,6 +63,13 @@ const STATES: SidebarThread[] = [
     paneTitle: 'Wait for CI',
     currentAgentState: 'monitoring'
   },
+  {
+    ...byId('totals'),
+    paneKey: 'monitoring-unread',
+    paneTitle: 'Watch the nightly build',
+    currentAgentState: 'monitoring',
+    unread: true
+  },
   byId('runner'),
   byId('currency'),
   ended('limited', 'Rewrite the install guide for Windows', {

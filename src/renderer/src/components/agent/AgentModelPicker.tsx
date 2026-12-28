@@ -3,7 +3,6 @@ import { Settings, X } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
-import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
@@ -11,10 +10,10 @@ import {
   type AgentModelPickerRow as Row,
   type AgentModelPickerSectionContent as Section
 } from './AgentModelPickerSection'
-import { AgentModelPickerSetup } from './AgentModelPickerSetup'
+import { AgentModelPickerSetup, AgentModelPickerSetupDock } from './AgentModelPickerSetup'
 import { usePointerHeadedToSetup, useSetupFitsBeside } from './agent-model-setup-beside'
 import { offeredSurface } from './AgentLaunchOpenIn'
-import { agentLaunchSetupState } from './agent-launch-setup-state'
+import { agentLaunchSetupEditable, agentLaunchSetupState } from './agent-launch-setup-state'
 import {
   AGENT_SETTINGS_CHOICE,
   choiceMatches,
@@ -138,10 +137,15 @@ export function AgentModelPicker({
     openedIn.set(draftScope, opened.set(next.agent, picked.surface))
     onPick(next.agent, picked, next, picked.surface)
   }
-  const pick = (next: AgentPickerEntry, patch?: AgentDedicatedChoices): void => {
+  const pick = (next: AgentPickerEntry, patch?: AgentDedicatedChoices, close = false): void => {
     const base = ownDraft(next, value, draftScope)
+    const picked = patch ? applyAgentPickerEdit(next, base, { kind: 'choice', patch }) : base
     onSelectAgent(next.agent)
-    take(next, patch ? applyAgentPickerEdit(next, base, { kind: 'choice', patch }) : base)
+    take(next, picked)
+    if (close || !agentLaunchSetupEditable(next, picked, disabled)) {
+      onClose()
+      return
+    }
     // A row picked from the list stays where it was; a searched one joins its agent's first rows.
     setPinned(searching ? undefined : (pinned ?? currentKey))
     search('')
@@ -160,7 +164,7 @@ export function AgentModelPicker({
         : undefined,
     disabled: !row.surfaces.length || row.defaultsPending,
     setup: { entry: row },
-    onSelect: () => pick(row)
+    onSelect: (close) => pick(row, undefined, close)
   })
   const choiceRow = (choice: AgentPickerChoice, detail?: string): Row => ({
     key: choice.id,
@@ -191,7 +195,7 @@ export function AgentModelPicker({
             // Its icon says enough for a leading agent, unless two of them offer one model.
             detail: leads.has(from.agent) && named.get(model.label) === 1 ? undefined : from.label,
             setup: { entry: from, patch: { model: model.id } },
-            onSelect: () => pick(from, { model: model.id })
+            onSelect: (close) => pick(from, { model: model.id }, close)
           }
         : agentRow(from)
     const contacts = choices.filter((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
@@ -207,7 +211,7 @@ export function AgentModelPicker({
               key === kept || from.agent === agent || index < FEWEST_MODELS - models.leading.length
           )
         ]
-    const unlisted =
+    const unlisted: Row[] =
       entry && currentKey && currentModel && !every.some((row) => row.key === currentKey)
         ? [
             {
@@ -215,7 +219,7 @@ export function AgentModelPicker({
               key: currentKey,
               label: savedModelLabel(entry.agent, currentModel),
               detail: entry.label,
-              onSelect: () => pick(entry, { model: currentModel })
+              onSelect: (close) => pick(entry, { model: currentModel }, close)
             }
           ]
         : []
@@ -264,7 +268,7 @@ export function AgentModelPicker({
           current:
             !level && agentPickerModelRowKey(setup.entry.agent, setup.model.id) === currentKey,
           setup: { entry: setup.entry, patch: setup.choices },
-          onSelect: () => pick(setup.entry, setup.choices)
+          onSelect: (close) => pick(setup.entry, setup.choices, close)
         }
       }),
       ...choices
@@ -343,6 +347,13 @@ export function AgentModelPicker({
       </div>
     ) : null
   const offersBots = choices.some((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
+  const selectRow = (row: Row, current: boolean, close: boolean): void => {
+    if ((close || !searching) && current && !row.setup?.patch?.options) {
+      onClose()
+    } else {
+      row.onSelect(close)
+    }
+  }
 
   return (
     <div
@@ -356,6 +367,17 @@ export function AgentModelPicker({
         // The menu around this has its own typeahead, arrows and Tab.
         event.stopPropagation()
         if (isImeOwnedKeyboardEvent(event)) {
+          return
+        }
+        if (event.key === 'Enter' && entered.current) {
+          entered.current = false
+          event.preventDefault()
+          const fallback = shown && !shown.disabled ? shown : rows.find((row) => !row.disabled)
+          if (fallback) {
+            selectRow(fallback, fallback.current ?? fallback.key === currentKey, true)
+          } else if (!searching) {
+            onClose()
+          }
           return
         }
         if (event.key === 'Escape' && query) {
@@ -390,7 +412,10 @@ export function AgentModelPicker({
           entered.current = false
         }}
         onKeyDownCapture={(event) => {
-          entered.current = event.key === 'Enter' && !isImeOwnedKeyboardEvent(event)
+          entered.current =
+            event.key === 'Enter' &&
+            !(event.target instanceof HTMLButtonElement) &&
+            !isImeOwnedKeyboardEvent(event)
         }}
         onKeyDown={highlight.onKeyDown}
       >
@@ -459,13 +484,9 @@ export function AgentModelPicker({
                 disabled={disabled}
                 onMore={focusSearch}
                 onSelect={(row, current) => {
-                  const close = entered.current && current && !searching
+                  const close = entered.current
                   entered.current = false
-                  if (close) {
-                    onClose()
-                  } else {
-                    row.onSelect()
-                  }
+                  selectRow(row, current, close)
                 }}
               />
             ))
@@ -478,36 +499,15 @@ export function AgentModelPicker({
           )}
         </CommandList>
       </Command>
-      {beside ? (
-        <Popover open={setup !== null}>
-          <PopoverAnchor virtualRef={shownRow} />
-          <PopoverContent
-            tone="menu"
-            side="right"
-            align="start"
-            alignOffset={-6}
-            sideOffset={12}
-            collisionPadding={8}
-            className="z-[70] w-52 has-[[data-agent-model-setup]:empty]:hidden"
-            aria-label={shown?.label}
-            onOpenAutoFocus={(event) => event.preventDefault()}
-            onCloseAutoFocus={(event) => event.preventDefault()}
-            // It is part of the menu, whose first Escape clears the search.
-            onEscapeKeyDown={(event) => {
-              event.preventDefault()
-              if (!query) {
-                onClose()
-              }
-            }}
-          >
-            {setup}
-          </PopoverContent>
-        </Popover>
-      ) : setup ? (
-        <div className="shrink-0 border-t border-border has-[[data-agent-model-setup]:empty]:hidden">
-          {setup}
-        </div>
-      ) : null}
+      <AgentModelPickerSetupDock
+        beside={beside}
+        anchorRef={shownRow}
+        label={shown?.label}
+        hasQuery={Boolean(query)}
+        onClose={onClose}
+      >
+        {setup}
+      </AgentModelPickerSetupDock>
     </div>
   )
 }

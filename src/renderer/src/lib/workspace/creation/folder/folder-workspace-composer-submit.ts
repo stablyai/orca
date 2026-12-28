@@ -92,6 +92,16 @@ export async function submitFolderWorkspaceCreate(
       ? { kind: 'environment', environmentId: runtimeEnvironmentId }
       : { kind: 'local' }
   )
+  if (params.comment) {
+    // It must not delay the workspace, and a failed save is logged where it happens.
+    void useAppStore
+      .getState()
+      .updateFolderWorkspace(
+        workspace.id,
+        { comment: params.comment },
+        { executionHostId: getRepoExecutionHostId(projectGroup) }
+      )
+  }
   const cancelled = params.isCancelled?.() ?? false
 
   const startup = buildFolderWorkspaceStartupPayload({

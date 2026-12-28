@@ -42,9 +42,8 @@ export function UnifiedNewButton({
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
-          variant={inHeading ? 'ghost-muted' : 'ghost'}
+          variant="ghost-muted"
           size="icon-xs"
-          className={inHeading ? undefined : 'text-worktree-sidebar-foreground/88'}
           type="button"
           aria-label={label}
           data-workspace-board-preserve-open=""
@@ -58,7 +57,11 @@ export function UnifiedNewButton({
             )
           }
         >
-          {inHeading ? <Plus className="size-3" /> : <SquarePen className="size-3" />}
+          {inHeading ? (
+            <Plus className="size-3.5" />
+          ) : (
+            <SquarePen className="size-3.5" strokeWidth={1.75} />
+          )}
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={6}>

@@ -3,8 +3,10 @@ import type { AgentStatusProjection } from '@/store/slices/agent-status/projecti
 /** A question counts as running, and so do agents this one started. */
 export function isThreadRunning(
   projection: Pick<AgentStatusProjection, 'row' | 'display'>,
-  paneKey: string
+  paneKey: string,
+  visit?: (key: string) => void
 ): boolean {
+  visit?.(paneKey)
   const root = projection.row(paneKey)?.state
   if (root === 'working' || root === 'blocked' || root === 'waiting') {
     return true
@@ -20,6 +22,7 @@ export function isThreadRunning(
       continue
     }
     seen.add(key)
+    visit?.(key)
     const state = projection.row(key)?.state
     if (state === 'working' || state === 'blocked' || state === 'waiting') {
       return true

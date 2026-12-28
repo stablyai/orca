@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import { optionEdit } from './AgentLaunchSetupFooter'
 import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-launch-setup-state'
@@ -32,6 +34,21 @@ import type {
 } from '#shared/agent-launch/picker/agent-launch-picker'
 
 const NOT_PENDING: ReadonlySet<string> = new Set()
+
+const SETUP_ENTER_KEEP_SELECTOR = 'input, textarea, [aria-haspopup="menu"], [role^="menuitem"]'
+
+/** Enter closes the picker from setup controls (sliders, switches, panel), except nested menus/inputs. */
+export function handleModelPickerSetupEnter(event: KeyboardEvent, onDone: () => void): void {
+  if (event.key !== 'Enter' || isImeOwnedKeyboardEvent(event)) {
+    return
+  }
+  if (event.target instanceof Element && event.target.closest(SETUP_ENTER_KEEP_SELECTOR)) {
+    return
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  onDone()
+}
 
 function Reasoning({
   descriptor,
@@ -250,16 +267,7 @@ export function AgentModelPickerSetup({
     <div
       data-agent-model-setup=""
       className="flex shrink-0 flex-col px-2.5 py-2 empty:hidden"
-      onKeyDown={(event) => {
-        if (
-          event.key === 'Enter' &&
-          event.target instanceof HTMLElement &&
-          event.target.role === 'slider'
-        ) {
-          event.preventDefault()
-          onDone()
-        }
-      }}
+      onKeyDownCapture={(event) => handleModelPickerSetupEnter(event, onDone)}
     >
       {effort ? (
         <Reasoning
@@ -292,4 +300,56 @@ export function AgentModelPickerSetup({
       {note ? <p className="text-xs leading-4 text-muted-foreground">{note}</p> : null}
     </div>
   )
+}
+
+/** Places the setup beside the anchor row in a popover, or stacked under the list when narrow. */
+export function AgentModelPickerSetupDock({
+  beside,
+  anchorRef,
+  label,
+  hasQuery,
+  onClose,
+  children
+}: {
+  beside: boolean
+  anchorRef: RefObject<HTMLDivElement | null>
+  label: string | undefined
+  hasQuery: boolean
+  onClose: () => void
+  children: ReactNode
+}): React.JSX.Element | null {
+  if (beside) {
+    return (
+      <Popover open={children !== null}>
+        <PopoverAnchor virtualRef={anchorRef} />
+        <PopoverContent
+          tone="menu"
+          side="right"
+          align="start"
+          alignOffset={-6}
+          sideOffset={12}
+          collisionPadding={8}
+          className="z-[70] w-52 has-[[data-agent-model-setup]:empty]:hidden"
+          aria-label={label}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          onKeyDownCapture={(event) => handleModelPickerSetupEnter(event, onClose)}
+          // It is part of the menu, whose first Escape clears the search.
+          onEscapeKeyDown={(event) => {
+            event.preventDefault()
+            if (!hasQuery) {
+              onClose()
+            }
+          }}
+        >
+          {children}
+        </PopoverContent>
+      </Popover>
+    )
+  }
+  return children ? (
+    <div className="shrink-0 border-t border-border has-[[data-agent-model-setup]:empty]:hidden">
+      {children}
+    </div>
+  ) : null
 }

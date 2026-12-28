@@ -122,7 +122,7 @@ export function UnifiedThreadGroupHeader({
           {row.mark || row.count !== undefined ? (
             // Ends where the rows' corners end.
             <span className="mr-0.5 flex shrink-0 items-center gap-1.5 text-3xs leading-none tabular-nums text-muted-foreground/85">
-              {row.mark ? <ThreadMarkGlyph mark={row.mark} /> : null}
+              {row.mark ? <ThreadMarkGlyph mark={row.mark} quiet /> : null}
               {row.count}
             </span>
           ) : null}
