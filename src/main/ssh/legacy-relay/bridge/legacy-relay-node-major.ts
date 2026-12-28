@@ -1,7 +1,7 @@
 /** Pure helpers for legacy relay bridge Node major telemetry. COMPAT(legacy-relay-bridge): revisit 2027-01-15. */
-import type { EventProps } from '../../../../shared/telemetry/telemetry-event-classification'
-import { SSH_RUNTIME_HOST_NODE_MAJOR_VALUES } from '../../../../shared/telemetry/schemas/telemetry-ssh-runtime-event-schemas'
-import type { LegacyRelayBridgedPane } from '../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import { SSH_RUNTIME_HOST_NODE_MAJOR_VALUES } from '#shared/telemetry/schemas/telemetry-ssh-runtime-event-schemas'
+import type { LegacyRelayBridgedPane } from '#shared/remote-runtime/relay/legacy-relay-bridge-contract'
 import type { LegacyRelayEndpoint } from '../endpoints/legacy-relay-endpoints'
 
 type HostNodeMajorBucket = NonNullable<

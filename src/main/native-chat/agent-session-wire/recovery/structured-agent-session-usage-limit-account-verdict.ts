@@ -40,8 +40,8 @@ const SESSION_WINDOW_MS = 5 * 60 * 60 * 1000
 const RECOVERED_MAX_USED_PERCENT = 50
 
 /** Only the window that stopped the turn counts: account room says nothing about a model's limit. */
-const stoppingWindowRecovered = (
-  cut: UsageLimitHoldCut,
+export const stoppingWindowRecovered = (
+  cut: Omit<UsageLimitHoldCut, 'turnItemId'>,
   reading: ProviderRateLimits,
   allowUnnamed: boolean
 ) => {
@@ -230,7 +230,10 @@ export function accountHoldVerdict({
       now >= waitFrom &&
       now < waitFrom + READING_WAIT_MS,
     awaitingRoom: awaitingRoom && room === undefined,
-    releasedByRoom
+    releasedByRoom,
+    ...(roomReleases && sameAccountRoom && !relaunched && !cut.resetFromSwitch && now < cut.resetsAt
+      ? { early: cut.window ? 'named' : 'unnamed' }
+      : {})
   }
 }
 

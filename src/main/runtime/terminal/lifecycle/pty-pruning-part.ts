@@ -119,8 +119,14 @@ export class PtyPruningPart implements PtyPruning {
 
   /** A pruned PTY may never have reported an exit, so this also does what its exit would have. */
   private dropDisconnectedPtyRecord(ptyId: string): void {
-    const { records, screens, input, output, tabs, mail, usageLimits } = this.deps
-    this.settleEndedAgentStatus(ptyId)
+    const { records, ptyHost, screens, input, output, tabs, mail, usageLimits } = this.deps
+    // A lost remote host proves nothing: its process may still run and return.
+    const processDeathCertified =
+      records.ptysById.get(ptyId)?.connectionId === null ||
+      ptyHost.getPtyLivenessVerdict(ptyId)?.status === 'exited'
+    if (processDeathCertified) {
+      this.settleEndedAgentStatus(ptyId)
+    }
     this.advancePtyLifecycleGeneration(ptyId)
     usageLimits.antigravityPaneMoves.forget(ptyId)
     tabs.pairedRendererTerminals.setOwned(ptyId, false)
@@ -135,17 +141,15 @@ export class PtyPruningPart implements PtyPruning {
     mail.orchestrationMailboxNotifications.forgetReleasedPointerPty(ptyId)
     input.retireTerminalTurnStop(ptyId)
     this.releaseHandle(ptyId)
+    if (processDeathCertified) {
+      input.agentPromptLifecycles.forgetExplicitStatusFloor(ptyId)
+      records.ptyGenerations.forget(ptyId)
+      screens.headlessRetention.disposeOnExit(ptyId)
+    }
   }
 
   private settleEndedAgentStatus(ptyId: string): void {
-    const { host, records, ptyHost, output, input } = this.deps
-    // A lost remote host proves nothing; its agent status survives until a certified exit.
-    const processDeathCertified =
-      records.ptysById.get(ptyId)?.connectionId === null ||
-      ptyHost.getPtyLivenessVerdict(ptyId)?.status === 'exited'
-    if (!processDeathCertified) {
-      return
-    }
+    const { host, records, output, input } = this.deps
     output.agentStatusPublisher.clearLiveFacet(ptyId)
     host.inputs.reconcileAgentStatusForEndedProcess?.(
       records.collectAgentStatusPaneKeysForPty(ptyId)

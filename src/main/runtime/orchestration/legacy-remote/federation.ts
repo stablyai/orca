@@ -41,6 +41,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
     requires: ['accounts'],
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: FederationAttachStartParams,
     handler: async (params, context) => {
       const { runtime, orchestrationMutation } = context
@@ -160,14 +161,14 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
           )
           if (terminalHandle) {
-            const terminal = await runtime.showTerminal(terminalHandle)
+            const terminal = await runtime.parts.queries.showTerminal(terminalHandle)
             if (terminal.worktreeId !== worktree.id) {
               throw new OrchestrationError(
                 'terminal_worktree_mismatch',
                 `Terminal ${terminalHandle} does not belong to worktree ${worktree.id}.`
               )
             }
-            if (!(await runtime.isTerminalRunningAgent(terminalHandle))) {
+            if (!(await runtime.parts.agents.isTerminalRunningAgent(terminalHandle))) {
               throw new OrchestrationError(
                 'agent_unconfigured',
                 `Terminal ${terminalHandle} is not running a recognized agent.`
@@ -219,7 +220,11 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           }
           throw new Error(
             wait.blockedReason
-              ? await agentStartupBlockedMessage(runtime, terminalHandle, wait.blockedReason)
+              ? await agentStartupBlockedMessage(
+                  runtime.parts.queries,
+                  terminalHandle,
+                  wait.blockedReason
+                )
               : `Agent did not become ready (${wait.status}).`
           )
         }

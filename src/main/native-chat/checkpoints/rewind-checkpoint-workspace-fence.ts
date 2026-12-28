@@ -1,4 +1,4 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
   ACTIVE_RESTORE_WAIT_TIMEOUT_MS,

@@ -3,16 +3,16 @@
  * projects are saved under. Only a letter last known to map into WSL is read again, fresh, for
  * each preview and start; C:, D: or another network share is never touched after it is known.
  */
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import {
   wslMappedDriveMatches,
   type WslMappedDriveRead
 } from '../../../wsl/filesystem/wsl-mapped-drive-share'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
-import { wslMoveRepoPaths } from '../../../../shared/wsl-move/wsl-move-repo-folders'
+import { wslMoveRepoPaths } from '#shared/wsl-move/wsl-move-repo-folders'
 
 export type WslMoveDriveShares = {
   /** The letter's last known share; an unknown letter gets one bounded, cached lookup. */

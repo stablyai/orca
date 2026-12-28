@@ -19,8 +19,10 @@ import {
 import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
 import { dispatchReportMailbox } from '../../../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import { WORKER_SETTLED_STATE_SET } from '../../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 
 export type WorkerEffect = {
   kind: 'worktree' | 'terminal' | 'setup' | 'dispatch_input'
@@ -103,7 +105,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     )
   }
   const list = homeTabListOf(args.person, args.worktreeId, args.runtime.bots.list())
-  const terminal = await args.runtime.createTerminal(`id:${args.worktreeId}`, {
+  const terminal = await args.runtime.parts.launches.createTerminal(`id:${args.worktreeId}`, {
     ...(list !== 'host' ? { holder: list } : {}),
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.
     startupAgent: args.agent,
@@ -219,7 +221,7 @@ export function monitorWorkerSetup(args: {
     return
   }
   // Why: setup is intentionally non-gating, but command completion remains durable evidence.
-  void args.runtime
+  void args.runtime.parts.workspaceCreation
     .waitForSetupTerminalCompletion(setupTerminal.id)
     .then((completion) => {
       const setupState = completion.exitCode === 0 ? 'succeeded' : 'failed'
@@ -232,6 +234,10 @@ export function monitorWorkerSetup(args: {
       })
       // Why: success needs no action and worker-show already reads setup_state; only failure wakes.
       if (!evidence.changed || setupState === 'succeeded') {
+        return
+      }
+      // Why: a running setup outlives its released worker; closing it then is no news to the coordinator.
+      if (completion.exitCode === null && WORKER_SETTLED_STATE_SET.has(evidence.worker.state)) {
         return
       }
       const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
@@ -274,12 +280,17 @@ export function createWorkerTerminalBinder(args: {
   external: boolean
   sleptProcessIncarnation: string | null | undefined
   retained: { assertStarting: (dispatchId: string) => void } | undefined
+  /** The process a reused terminal ran when this start took it; only that one may be bound. */
+  reusedProcess?: AgentPromptExpectedBinding
 }): () => void {
   const { db, dispatchId, worktreeId, terminalHandle, setup, effects } = args.setupStage
   let bound = false
   return () => {
     if (bound) {
       return
+    }
+    if (args.reusedProcess) {
+      args.runtime.parts.input.assertTerminalPromptBinding(terminalHandle, args.reusedProcess)
     }
     if (args.retained) {
       args.retained.assertStarting(dispatchId)
@@ -291,6 +302,8 @@ export function createWorkerTerminalBinder(args: {
         worktreeId,
         effects,
         setupState: setup.state,
+        // A reused terminal is taken as its brief is typed: a restart from here on may have cut that.
+        stage: args.reusedProcess && 'dispatch_input',
         terminalOwnership: args.external ? 'external' : 'created',
         sleptProcessIncarnation: args.sleptProcessIncarnation
       })

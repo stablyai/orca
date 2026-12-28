@@ -42,3 +42,14 @@ it('stops bots that keep waking each other, until a new message starts another c
   expect(send('next', 'second')).toBe('sent')
   db.close()
 })
+
+it('tells two sends with the same text apart by payload, and a retry of either stays the same', () => {
+  const key = (payload?: string) =>
+    botRequestSendKey('turn:1', bot, null, 'handoff', { ...text, payload })
+  expect(key('{"batch":2}')).not.toBe(key('{"batch":1}'))
+  expect(key('{"batch":1}')).toBe(key('{"batch":1}'))
+  // Stored before payloads counted, so a retry across an update still matches.
+  expect(key()).toBe(
+    '["turn:1","bot-1","handoff","95f1d31bf112874031d21b7d2cf2300ef49585412a21d34ef520feea09936de8",null]'
+  )
+})

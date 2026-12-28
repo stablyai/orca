@@ -8,25 +8,22 @@ import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
 import type { WebSocket } from 'ws'
-import type { Bot } from '../../shared/bot-types'
-import { ShareAcceptDelivery } from '../../shared/connector-share-contract'
+import type { Bot } from '#shared/bot-types'
+import { ShareAcceptDelivery } from '#shared/connector-share-contract'
 import { acceptBotShare } from '../bots/sharing/bot-team-share-deliveries'
 import { withTeamSharingOn } from '../bots/team-share/team-sharing-switch.test-fixture'
-import {
-  openBotTeamShareOffer,
-  openComputerCode
-} from '../../shared/bots/sharing/bot-team-share-seal'
+import { openBotTeamShareOffer, openComputerCode } from '#shared/bots/sharing/bot-team-share-seal'
 import {
   THIS_COMPUTER_PATH,
   type ComputerOpenAnswer,
   type PendingComputerOpen
-} from '../../shared/connector-computer-contract'
-import { createDefaultLocalOrcaProfile } from '../../shared/orca-profiles/orca-profiles'
-import { ORCA_CLOUD_PHONE_SIGN_IN_FLAG } from '../../shared/orca-profiles/orca-cloud-capabilities'
-import { RemoteRuntimeSharedControlConnection } from '../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
-import { pairedRuntimeConnectionFromOffer } from '../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { decodePairingOffer } from '../../shared/remote-runtime/pairing/pairing'
+} from '#shared/connector-computer-contract'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
+import { ORCA_CLOUD_PHONE_SIGN_IN_FLAG } from '#shared/orca-profiles/orca-cloud-capabilities'
+import { RemoteRuntimeSharedControlConnection } from '#shared/remote-runtime/control/remote-runtime-shared-control-connection'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+import { pairedRuntimeConnectionFromOffer } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { decodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import type { InviteWakeEvent } from '../connector-cloud/connector-invite-wake'
 import {
   initializeActiveTeamProfile,

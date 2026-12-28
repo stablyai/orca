@@ -223,6 +223,7 @@ export class DaemonPtyAdapter implements IPtyProvider {
   // The daemon itself
   setColorQueryReplyColors = (colors: TerminalOscColorQueryReplyColors): void =>
     this.parts.connection.setColorQueryReplyColors(colors)
+  syncDeviceThemes = (deviceId?: string): void => this.parts.connection.syncDeviceThemes(deviceId)
   terminalLimit = (update?: TerminalLimitUpdate) => this.parts.queries.terminalLimit(update)
   getAsyncIoHealth = () => this.parts.queries.getAsyncIoHealth()
   getFullDiskAccessStatus = () => this.parts.queries.getFullDiskAccessStatus()

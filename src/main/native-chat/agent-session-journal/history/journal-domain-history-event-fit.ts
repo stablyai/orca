@@ -1,4 +1,4 @@
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalReadRow } from '../replay/journal-read-row'
 import type Database from '../../../sqlite/sync-database'
 import type { HistoryItemForm } from '../../agent-session-wire/publication/history/agent-session-history-page-bounds'

@@ -1,4 +1,4 @@
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 
 /** Maps external background ids (e.g. OpenCode shellID) to handed-off call ids; active never evict. */
 export class AcpBackgroundTaskAliases {

@@ -1,42 +1,5 @@
-import type { RpcMethodListedByHand } from '../callers/rpc-method-callers'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-
-/** Linear and Jira have no workspace; untagged phone calls use the desktop's "New projects open on" host, as its Tasks page does. */
-export const DEFAULT_SCOPE_HOST_METHODS = [
-  'jira.attachmentImage',
-  // A phone's Jira setup sheet stores a site token on the tracker host, as linear.connect does.
-  'jira.connect',
-  'jira.getIssue',
-  'jira.issueComments',
-  'jira.listIssues',
-  'jira.searchIssues',
-  'jira.status',
-  'linear.addIssueComment',
-  'linear.agentSearchIssues',
-  'linear.connect',
-  'linear.createIssue',
-  'linear.createProject',
-  'linear.getCustomView',
-  'linear.getIssue',
-  'linear.getProject',
-  'linear.issueComments',
-  'linear.issueContext',
-  'linear.listCustomViewIssues',
-  'linear.listCustomViewProjects',
-  'linear.listCustomViews',
-  'linear.listIssues',
-  'linear.listProjectIssues',
-  'linear.listProjects',
-  'linear.listTeams',
-  'linear.mcpListIssues',
-  'linear.searchIssues',
-  'linear.selectWorkspace',
-  'linear.status',
-  'linear.teamLabels',
-  'linear.teamMembers',
-  'linear.teamStates',
-  'linear.updateIssue'
-] as const satisfies readonly RpcMethodListedByHand[]
+import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 
 /** Untagged calls (older phones) that store the tracker account: they must not move hosts when the relay flips.
  *  Newer phones tag these with the host they bound when setup started. */
@@ -59,11 +22,13 @@ function followedMethod({ method, params }: TrackerCall): unknown {
     : method
 }
 
+/** Linear and Jira have no workspace; untagged phone calls use the desktop's "New projects open on" host, as its Tasks page does. */
 export function isUntaggedTrackerCall(request: TrackerCall): boolean {
   const followed = followedMethod(request)
   return (
     request.executionHost === undefined &&
-    DEFAULT_SCOPE_HOST_METHODS.some((method) => method === followed)
+    typeof followed === 'string' &&
+    MOBILE_RPC_METHOD_ROUTES.get(followed) === 'default-scope-host'
   )
 }
 

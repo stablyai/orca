@@ -141,6 +141,9 @@ export function resolveClaudeReplayTurn(
   if (isCompletedCommand && !current?.acceptsResult) {
     return null
   }
+  if (current?.commandLifecycle === 'queued' && current === openCommandWaiter(session)) {
+    return null
+  }
   // Any non-UUID-only retired waiter makes queue-order correlation ambiguous for uncorrelated legacy results.
   if (
     isCompletedCommand &&
@@ -188,6 +191,35 @@ function settleLiveDispatch(
   return isUserReplay && !joinsTurn
     ? { requestedAt: waiter.requestedAt, clientMessageId: waiter.clientMessageId }
     : null
+}
+
+/** Whether a turn end is the open command's own, or arrives while Claude still holds the command
+ *  queued. Undefined when Claude says neither. */
+export type ClaudeCommandAnswer = 'own' | 'waits'
+
+function openCommandWaiter(session: ClaudeSession): ClaudeDispatchWaiter | undefined {
+  const command = session.translator?.turnCycle.command
+  return command
+    ? session.dispatchWaiters.find((waiter) => waiter.sentUuid === command.sentUuid)
+    : undefined
+}
+
+/** Read at receipt: replay removes waiters, and journal delivery can be deferred. */
+export function claudeCommandAnswer(
+  session: ClaudeSession,
+  message: Record<string, unknown>
+): ClaudeCommandAnswer | undefined {
+  const waiter = openCommandWaiter(session)
+  if (!waiter?.commandLifecycle) {
+    return undefined
+  }
+  if (
+    readClaudeFrameString(message, 'user_message_uuid') === waiter.sentUuid ||
+    claudeResultUserMessageUuids(message).includes(waiter.sentUuid)
+  ) {
+    return 'own'
+  }
+  return waiter.commandLifecycle === 'queued' ? 'waits' : undefined
 }
 
 function claudeResultUserMessageUuids(message: Record<string, unknown>): string[] {

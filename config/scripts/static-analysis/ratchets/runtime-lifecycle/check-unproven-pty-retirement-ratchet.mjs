@@ -3,10 +3,10 @@ import { pathToFileURL } from 'node:url'
 import {
   countPerFile,
   isProductTypeScriptPath,
-  readTrackedSources,
-  runCountRatchet,
-  stripComments
+  readTrackedSourcesMatching,
+  runCountRatchet
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import { stripComments } from '../../ratchet-baseline/strip-comments.mjs'
 
 // Ratchet retirements lacking exit proof and ownership drops outside finishPtyShutdown downward: both can lose the stop handle while processes live.
 
@@ -22,13 +22,18 @@ export function isScannedPath(rel) {
   )
 }
 
-export function countUnprovenPtyRetirements(sourceText) {
-  return stripComments(sourceText).match(UNPROVEN_RETIREMENT)?.length ?? 0
+export function countUnprovenPtyRetirements(sourceText, file) {
+  return stripComments(sourceText, file).match(UNPROVEN_RETIREMENT)?.length ?? 0
 }
 
 export function collectUnprovenPtyRetirementCounts(root = process.cwd()) {
   return countPerFile(
-    readTrackedSources(root, SCAN_ROOTS, isScannedPath),
+    readTrackedSourcesMatching(
+      root,
+      SCAN_ROOTS,
+      ['PtyRetirementWithoutProof.because(', 'ptyOwnership.delete('],
+      isScannedPath
+    ),
     countUnprovenPtyRetirements
   )
 }

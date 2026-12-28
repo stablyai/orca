@@ -13,6 +13,7 @@ import {
   unlinkSync
 } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import { renameFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-operations'
 import {
   clearCopiedResourceMarker,
   isSameCopySource,
@@ -241,22 +242,28 @@ function copySystemCodexResourceAsOwnedFallback(
   entryName: string,
   symlinkError?: unknown
 ): void {
+  const isInstructions = entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
+  // Renamed into place once marked: a crash that left it unmarked would freeze it as the user's own.
+  // The fixed name lets the next copy clear what a crash left.
+  const copyPath = isInstructions ? `${targetPath}.orca-copy.tmp` : targetPath
   try {
-    rmSync(targetPath, { recursive: true, force: true })
-    cpSync(sourcePath, targetPath, {
+    rmSync(copyPath, { recursive: true, force: true })
+    cpSync(sourcePath, copyPath, {
       recursive: true,
       force: false,
       errorOnExist: true,
       // Materialize symlinked instructions: WSL cannot use a copied host-side link.
-      dereference: entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
+      dereference: isInstructions
     })
-    const contents =
-      entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY ? readFileSync(targetPath) : undefined
+    const contents = isInstructions ? readFileSync(copyPath) : undefined
     markCopiedResource(managedHomePath, entryName, sourcePath, { contents })
+    if (copyPath !== targetPath) {
+      renameFileWithWindowsRetry(copyPath, targetPath)
+    }
   } catch (copyError) {
     // Roll back unmarked copies; later sync cannot safely refresh or remove them.
     try {
-      rmSync(targetPath, { recursive: true, force: true })
+      rmSync(copyPath, { recursive: true, force: true })
     } catch (cleanupError) {
       console.warn(
         '[codex-home] Failed to remove incomplete resource copy:',

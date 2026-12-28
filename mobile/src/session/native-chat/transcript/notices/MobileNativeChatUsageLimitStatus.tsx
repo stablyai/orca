@@ -1,4 +1,4 @@
-import { useCallback, useContext, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { Gauge } from 'lucide-react-native'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
@@ -28,23 +28,40 @@ import {
   nativeChatUsageLimitMeta,
   nativeChatUsageLimitReached
 } from './native-chat-usage-limit-copy'
+import {
+  useUsageLimitTimePassed,
+  type MobileNativeChatUsageLimit
+} from '../../status/use-mobile-native-chat-usage-limit'
 import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
 
-/** True from the reset on; re-renders once when it passes. */
-function useResetPassed(resetsAt: number | undefined): boolean {
-  const subscribe = useCallback(
-    (passed: () => void) => {
-      const wait = resetsAt === undefined ? 0 : resetsAt - Date.now()
-      if (wait <= 0) {
-        return () => {}
-      }
-      const timer = setTimeout(passed, Math.min(wait, 2_147_483_647))
-      return () => clearTimeout(timer)
-    },
-    [resetsAt]
-  )
-  const read = () => resetsAt !== undefined && Date.now() >= resetsAt
-  return useSyncExternalStore(subscribe, read, read)
+/** Which times the card names and acts on; only the current limit's card has `actions`. */
+function useLimitTimes(actions: MobileNativeChatUsageLimit | null, resetsAt: number | undefined) {
+  const live = actions !== null
+  // Continue applies at the cut's own reset, or earlier once the host says the chat moved accounts;
+  // a move onto an account itself out of quota waits for that account, even past this reset.
+  const movedOutOfQuota = actions?.limitedAccount !== undefined
+  const resetAt =
+    resetsAt !== undefined && actions?.continueAt !== undefined
+      ? movedOutOfQuota
+        ? actions.continueAt
+        : Math.min(resetsAt, actions.continueAt)
+      : resetsAt
+  const resetPassed = useUsageLimitTimePassed(resetAt, live)
+  // The card names the time the host waits for.
+  const shownAt = actions?.continueAt ?? resetsAt
+  const sameTime = shownAt === resetAt
+  const shownLaterPassed = useUsageLimitTimePassed(sameTime ? undefined : shownAt, live)
+  const shownPassed = sameTime ? resetPassed : shownLaterPassed
+  const switchPassed = useUsageLimitTimePassed(actions?.switchAt, live)
+  return {
+    resetPassed,
+    shownAt,
+    shownPassed,
+    switchAt: switchPassed ? undefined : actions?.switchAt,
+    // Free on another account before this limit's own reset: neither that reset nor "Reset" is true.
+    movedFree:
+      shownPassed && !movedOutOfQuota && shownAt !== undefined && shownAt < (resetsAt ?? Infinity)
+  }
 }
 
 /**
@@ -83,29 +100,21 @@ export function MobileNativeChatUsageLimitCard({
     usageLimit?.turnItemId === notice.usageLimitTurnItemId
       ? usageLimit
       : null
-  // Continue applies at the cut's own reset, or earlier once the host says the chat moved accounts;
-  // a move onto an account itself out of quota waits for that account, even past this reset.
-  const movedOutOfQuota = actions?.limitedAccount !== undefined
-  const resetPassed = useResetPassed(
-    resetsAt !== undefined && actions?.continueAt !== undefined
-      ? movedOutOfQuota
-        ? actions.continueAt
-        : Math.min(resetsAt, actions.continueAt)
-      : resetsAt
+  const { resetPassed, shownAt, shownPassed, switchAt, movedFree } = useLimitTimes(
+    actions,
+    resetsAt
   )
-  // The card names the reset Orca waits for.
-  const shownAt =
-    actions?.autoContinue || movedOutOfQuota ? (actions?.continueAt ?? resetsAt) : resetsAt
-  const shownPassed = useResetPassed(shownAt)
   if (failure?.kind !== 'usageLimitReached') {
     return null
   }
   const title = nativeChatUsageLimitReached(limit, t)
-  const meta = nativeChatUsageLimitMeta(
-    { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount },
-    t,
-    locale
-  )
+  const meta = movedFree
+    ? null
+    : nativeChatUsageLimitMeta(
+        { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount },
+        t,
+        locale
+      )
   // The limit shows at once; its actions wait for the host's answer for this cut, then draw together.
   const answered = actions?.canSwitchAccount !== undefined ? actions : null
   const switchAccount = answered?.antigravityAccounts
@@ -139,7 +148,8 @@ export function MobileNativeChatUsageLimitCard({
   }
   const hasDetails = details !== undefined && details !== null && details !== false
   const ink = mobileNativeChatToneInk(colors, shownPassed ? 'neutral' : 'amber')
-  const clock = shownAt === undefined ? null : nativeChatUsageLimitClock(shownAt, locale)
+  const clockAt = autoOn ? (switchAt ?? shownAt) : shownAt
+  const clock = clockAt === undefined ? null : nativeChatUsageLimitClock(clockAt, locale)
   const continuesItself = autoOn && continueNow === null
   const mark = (size: number) => <Gauge size={size} color={ink} strokeWidth={2} />
   const settable = auto !== null && setAuto !== null && auto.autoContinuePending === null

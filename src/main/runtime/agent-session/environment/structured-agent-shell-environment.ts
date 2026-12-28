@@ -7,7 +7,7 @@ import {
 import {
   loginShellEnvironmentRevision,
   resolveLoginShellEnvironment
-} from '../../../startup/shell-environment/login-shell-environment'
+} from '../../../shell-environment/login-shell-environment'
 import { refreshAtRestCommandContext } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import {
   cachedPersistedWindowsPathSegments,
@@ -94,6 +94,22 @@ export function structuredAgentBaseEnvironment(input: {
 
 // Share one capture across launch bursts while discovering newly installed CLIs without restart.
 const SHELL_ENVIRONMENT_TTL_MS = 10_000
+
+// PATH is tracked through command resolution. Shell and prompt bookkeeping can vary per capture.
+const IGNORED_CATALOG_SHELL_VARIABLES = new Set([
+  'PATH',
+  '_',
+  'SHLVL',
+  'TERM_SESSION_ID',
+  'SHELL_SESSION_ID',
+  'ATUIN_HISTORY_ID',
+  'ATUIN_SESSION',
+  'FNM_MULTISHELL_PATH',
+  'MCFLY_HISTORY',
+  'MCFLY_SESSION_ID',
+  'POSH_SESSION_ID',
+  'STARSHIP_SESSION_KEY'
+])
 
 /** Serve cached shell env immediately and refresh after TTL; Windows retains a loaded profile, retrying failures, and overlays saved installer PATH on reads. */
 export async function hostShellEnvironment(cachedOnly = false): Promise<NodeJS.ProcessEnv> {
@@ -268,11 +284,9 @@ export function createStructuredAgentEnvironmentResolvers(
               return [
                 agent,
                 structuredAgentEnvironmentIdentity(
-                  Object.fromEntries(
-                    Object.entries(effective).filter(([key]) =>
-                      process.platform === 'win32' ? key.toUpperCase() !== 'PATH' : key !== 'PATH'
-                    )
-                  )
+                  effective,
+                  process.platform,
+                  IGNORED_CATALOG_SHELL_VARIABLES
                 )
               ]
             })
@@ -302,7 +316,8 @@ export function createStructuredAgentEnvironmentResolvers(
 /** Compare the environment block the launcher reads, including Windows' first matching key. */
 export function structuredAgentEnvironmentIdentity(
   env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  ignored?: ReadonlySet<string>
 ): string {
   const effective = new Map<string, string>()
   const pathKey = resolvePathEnvKey(env, platform)
@@ -314,7 +329,7 @@ export function structuredAgentEnvironmentIdentity(
     if (platform === 'win32' && name === 'PATH' && key !== pathKey) {
       continue
     }
-    if (!effective.has(name)) {
+    if (!ignored?.has(name) && !effective.has(name)) {
       effective.set(name, value)
     }
   }

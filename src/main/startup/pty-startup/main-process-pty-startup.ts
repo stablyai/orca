@@ -1,10 +1,15 @@
+import { isWslAgentHookRelayEnabled } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import { scheduleRebootRecovery } from './reboot-recovery'
 import { initializeAppProviderOwnerScope } from '../../daemon/process-scopes/terminal-scopes-runtime'
 import { recordCodexMigrationPtySpawn } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { app } from 'electron'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { isLocalExecutionHost } from '../../../shared/execution-host/execution-host'
-import { registerDesktopDaemonRetry, reportDaemonError } from './desktop-daemon-retry'
+import {
+  registerDesktopDaemonRetry,
+  reportDaemonError,
+  withManualRetry
+} from './desktop-daemon-retry'
 import { track } from '../../telemetry/client'
 import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
 import { getLocalPtyProvider } from '../../providers/pty/registry'
@@ -13,7 +18,7 @@ import {
   getHostDaemonLaunchSignal,
   isHostQuitPending,
   isHostStoppingOrShuttingDown
-} from '../quit/host-shutdown-state'
+} from '../../host/host-shutdown-state'
 import {
   getDaemonEndpointFacts,
   getDaemonLifecycleEpoch,
@@ -45,8 +50,8 @@ import {
   retireRestoredStatusesWithDeadTerminals
 } from '../../agent-hooks/observations/restored-status-dead-terminal-sweep'
 import { startFirstWindowStartupServices } from './first-window-startup-services'
-import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
-import type { WindowsDesktopStartupServices } from '../shell-environment/windows-desktop-shell-path-startup'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
+import type { WindowsDesktopStartupServices } from '../../shell-environment/windows-desktop-shell-path-startup'
 import type { RuntimeWorktreeLifecycleEvent } from '../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
 import { mainProcessState as state } from '../main-process-state'
 import { shortPluginBranchName } from '../../../shared/plugins/events/plugin-events'
@@ -104,9 +109,20 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
   }
   const provider = getDaemonProvider()
   if (!provider) {
-    state.core.runtime?.agentTransitions.seedRestoredRows()
-    await state.core.runtime?.sidebarFacts?.reconcileSortStampTiers(getLocalPtyProvider())
+    state.core.runtime?.parts.agents.agentTransitions.seedRestoredRows()
+    await state.core.runtime?.parts.sidebar.sidebarFacts?.reconcileSortStampTiers(
+      getLocalPtyProvider()
+    )
     return
+  }
+  if (
+    process.platform === 'win32' &&
+    isWslAgentHookRelayEnabled() &&
+    agentHookServer.buildPtyEnv().ORCA_AGENT_HOOK_PORT
+  ) {
+    void import('../../agent-hooks/wsl-relay/wsl-daemon-pane-sessions')
+      .then(({ restoreDaemonWslHookRelays }) => restoreDaemonWslHookRelays(provider))
+      .catch((error) => console.warn('[agent-hooks] WSL relay restore failed:', error))
   }
   await scheduleRebootRecovery(state.core.runtime, store, agentHookServer, provider)
   const persistedPtyIdByPaneKey = indexPersistedPaneKeyPtyIds(
@@ -120,8 +136,8 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
     getBoundPtyIdForPaneKey: getPtyIdForPaneKey,
     getPersistedPtyIdForPaneKey: (paneKey) => persistedPtyIdByPaneKey.get(paneKey)
   })
-  state.core.runtime?.agentTransitions.seedRestoredRows()
-  await state.core.runtime?.sidebarFacts?.reconcileSortStampTiers(provider)
+  state.core.runtime?.parts.agents.agentTransitions.seedRestoredRows()
+  await state.core.runtime?.parts.sidebar.sidebarFacts?.reconcileSortStampTiers(provider)
 }
 
 export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServices {
@@ -215,7 +231,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
   const startupServices = startFirstWindowStartupServices({
     // Desktop/serve must adopt existing persistent providers before terminals or renderers exist;
     // clean idle desktop profiles defer spawning `orcad` until first local PTY or relay demand.
-    startDaemonPtyProvider: async (signal) => {
+    startDaemonPtyProvider: withManualRetry(runDaemonPtyProviderStartup, async (signal) => {
       const startupEpoch = getDaemonLifecycleEpoch()
       const launchSignal = getHostDaemonLaunchSignal()
       const hasRetainedCodexPane =
@@ -267,7 +283,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         }
         armDeferredStartup()
       }
-    },
+    }),
     // Restored PTYs need live ORCA_AGENT_HOOK_* endpoint state before reconnecting.
     startAgentHookServer: async () => {
       const settings = state.store?.getSettings()
@@ -275,6 +291,9 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       // #11217: IDS resets of loopback POSTs otherwise silently stale all agent status; log/track transport interference.
       agentHookServer.setTransportInterferenceListener((report) => {
         track('agent_hook_transport_blocked', { count: report.count })
+      })
+      agentHookServer.setLateHookListener((report) => {
+        track('agent_hook_ran_long', report)
       })
       const proof = pendingAgentHookBirthProof()
       if (proof) {

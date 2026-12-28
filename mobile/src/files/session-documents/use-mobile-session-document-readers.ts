@@ -193,6 +193,7 @@ export function useMobileSessionDocumentReaders(
           worktreeId,
           relativePath: resolvedPath,
           diffSource: tab.diffSource,
+          stagedInSubmodule: tab.stagedInSubmodule,
           ...(tab.oldPath ? { oldPath: tab.oldPath } : {}),
           ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace),
           wakeWslDistro,
