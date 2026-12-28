@@ -45,8 +45,8 @@ function NativeChatMcpApp({
   const [loaded, setLoaded] = useState<Loaded>(null)
   const [opened, setOpened] = useState(0)
   const isVisible = useNativeChatPaneVisible()
-  // A failed read is tried again when the chat shows again, as well as from its button.
-  if (!isVisible && loaded === 'unavailable') {
+  // A failed read is tried again when the chat or app shows again, as well as from its button.
+  if ((!isVisible || !shown) && loaded === 'unavailable') {
     setLoaded(null)
   }
   // A frame first mounted hidden would run its app before the bridge attaches, and stay blank.
@@ -102,9 +102,6 @@ function NativeChatMcpApp({
   }, [isVisible, loaded, near, row, shown])
 
   if (loaded === 'unavailable') {
-    if (!shown) {
-      return null
-    }
     return (
       <p className="mt-1 flex items-center gap-2 text-xs text-chat-foreground-faint">
         {t('components.native-chat.mcpApp.unavailable', 'The {{server}} app is unavailable', {
