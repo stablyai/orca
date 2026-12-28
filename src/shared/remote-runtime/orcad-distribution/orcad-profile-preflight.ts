@@ -3,6 +3,9 @@ import { z } from 'zod'
 
 export const ORCAD_PROFILE_PREFLIGHT_FLAG = '--orcad-profile-state-preflight'
 export const ORCAD_STARTUP_PREFLIGHT_FLAG = '--orcad-startup-preflight'
+/** Desktops repair a host's server on this text, so it must stay the same across versions. */
+export const ORCAD_ARTIFACTS_ALTERED_MESSAGE =
+  'The bundled Orca artifacts are incomplete or altered'
 /** Asks a profile preflight to record the slot's startup qualification; a build that predates it ignores the variable. */
 export const ORCAD_RECORD_STARTUP_QUALIFICATION_ENV = 'ORCAD_RECORD_STARTUP_QUALIFICATION'
 export const ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS = 90_000
