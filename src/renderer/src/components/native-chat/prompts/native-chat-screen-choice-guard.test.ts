@@ -2,7 +2,7 @@
 import { renderHook } from '@testing-library/react'
 import { Terminal } from '@xterm/headless'
 import { expect, it, vi } from 'vitest'
-import { parseTerminalChoicePrompt } from '../../../../../shared/native-chat/input/native-chat-terminal-choice-prompt'
+import { parseTerminalChoicePrompt } from '#shared/native-chat/input/native-chat-terminal-choice-prompt'
 import { nativeChatTerminalScreen } from '../../terminal-pane/chat/native-chat-terminal-screen'
 import { useScreenChoiceGuardedSend } from './use-native-chat-interactive-prompt-card'
 

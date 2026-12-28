@@ -2,7 +2,7 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import {
   CLAUDE_AUTO_BLOCK_COUNTDOWN_RE,
   CLAUDE_DIALOG_FOOTER_RE
-} from '../../../../shared/native-chat/input/approvals/claude-permission-dialog-text'
+} from '#shared/native-chat/input/approvals/claude-permission-dialog-text'
 
 // Why a cap: Esc posts no hook, so with no screen to read a dismissed dialog's row can outlive it;
 // a draft can be misread or Orca's own.

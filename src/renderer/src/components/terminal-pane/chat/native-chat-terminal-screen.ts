@@ -1,5 +1,5 @@
 import type { Terminal } from '@xterm/xterm'
-import type { NativeChatTerminalScreen } from '../../native-chat/native-chat-view-types'
+import type { NativeChatTerminalScreen } from '@/components/native-chat/native-chat-view-types'
 
 export function nativeChatTerminalScreen(
   terminal: Pick<Terminal, 'rows' | 'buffer' | 'onWriteParsed' | 'onResize'>

@@ -1,22 +1,22 @@
 import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
 import { useShallow } from '@/store/shallow'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { asyncQuestionSourceScope } from '../../../../../shared/native-chat/input/native-chat-ask'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { asyncQuestionSourceScope } from '#shared/native-chat/input/native-chat-ask'
 import { useNativeChatAsyncQuestions } from './use-native-chat-async-questions'
 import { useNativeChatPromptCardPresentation } from './use-native-chat-prompt-card-presentation'
 import { useMemo, useSyncExternalStore } from 'react'
-import { parseTerminalChoicePrompt } from '../../../../../shared/native-chat/input/native-chat-terminal-choice-prompt'
-import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import { parseTerminalChoicePrompt } from '#shared/native-chat/input/native-chat-terminal-choice-prompt'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   programReportedApproval,
   resolveNativeChatInteractivePromptCard
-} from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+} from '#shared/native-chat/input/native-chat-interactive-prompt'
 import { sayNativeChatApprovalTranslated } from './native-chat-interactive-prompt'
 import type {
   ChatApproval,
   InteractivePromptCard
-} from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+} from '#shared/native-chat/input/native-chat-interactive-prompt'
 import type { NativeChatTerminalScreen } from '../native-chat-view-types'
 import type { NativeChatInteractiveSend } from '../session/terminal/send/use-native-chat-interactive-send'
 
