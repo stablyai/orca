@@ -1,15 +1,15 @@
 import { defineMethod, InvalidArgumentError, notShared } from '../../core'
 import { listRuntimePipelines } from '../../../pipelines/runtime-pipeline-catalog'
-import { summarizePipelineCatalog } from '../../../../../shared/pipelines/pipeline-catalog'
+import { summarizePipelineCatalog } from '#shared/pipelines/pipeline-catalog'
 import {
   remoteRpcContentBudget,
   remoteRpcResultExceedsContentBudget
-} from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
+} from '#shared/remote-runtime/rpc/remote-rpc-content-budget'
 import {
   PipelineList,
   PipelineShow,
   PipelineValidate
-} from '../../../../../shared/rpc-contract/pipelines/pipeline-params'
+} from '#shared/rpc-contract/pipelines/pipeline-params'
 
 export const PIPELINE_METHODS = [
   defineMethod({
@@ -47,7 +47,7 @@ export const PIPELINE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: PipelineValidate,
     handler: async ({ content }) => {
-      const { validatePipeline } = await import('../../../../../shared/pipelines/validate-pipeline')
+      const { validatePipeline } = await import('#shared/pipelines/validate-pipeline')
       return validatePipeline(content)
     }
   })

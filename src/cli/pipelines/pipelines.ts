@@ -8,14 +8,14 @@ import {
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { resolveWorktreeCreateCwdContext } from '../workspace-selection/workspace-selector'
-import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
-import { MAX_ORCA_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file-limit'
-import { validatePipeline } from '../../shared/pipelines/validate-pipeline'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { MAX_ORCA_YAML_BYTES } from '#shared/workspace-setup/orca-yaml-file-limit'
+import { validatePipeline } from '#shared/pipelines/validate-pipeline'
 import type {
   PipelineListCatalog,
   PipelineEntry,
   PipelineSummaryValidation
-} from '../../shared/pipelines/pipeline-catalog'
+} from '#shared/pipelines/pipeline-catalog'
 
 async function catalogParams({ flags, cwd, client }: HandlerContext): Promise<{ repo?: string }> {
   const repo = getOptionalStringFlag(flags, 'repo')
