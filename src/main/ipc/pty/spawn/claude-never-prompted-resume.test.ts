@@ -63,6 +63,35 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
+it.skipIf(process.platform === 'win32')(
+  'restores a first Claude pane before projects exists without discarding a moved session',
+  async () => {
+    const config = join(home, '.claude')
+    const projects = join(config, 'projects')
+    const transcriptPath = join(projects, '-repo', `${ID}.jsonl`)
+    const reopen = () =>
+      restore({ resumeProviderSession: { key: 'session_id', id: ID, transcriptPath } })
+    const kept = { command: COMMAND, resumeArgvDropped: false }
+    rmSync(projects, { recursive: true })
+    expect(await reopen()).toEqual(kept)
+
+    mkdirSync(join(config, 'session-env', ID), { recursive: true })
+    expect(await reopen()).toEqual({ command: "claude '--effort' 'high'", resumeArgvDropped: true })
+
+    exported = join(home, '.claude-work')
+    writeFileSync(recorded(), '')
+    expect(await reopen()).toEqual(kept)
+    exported = undefined
+    const observed = join(home, 'observed.json')
+    writeFileSync(observed, JSON.stringify([config]))
+    installClaudeObservedConfigDirs(new ClaudeObservedConfigDirs(observed, () => ({})))
+    expect(await reopen()).toEqual(kept)
+    installClaudeObservedConfigDirs(undefined)
+    writeFileSync(join(config, 'history.jsonl'), '{}')
+    expect(await reopen()).toEqual(kept)
+  }
+)
+
 // Each row is a conversation that may exist, or a launch whose transcript this host cannot see.
 it.skipIf(process.platform === 'win32')(
   'keeps the resume unless the conversation is proven absent',

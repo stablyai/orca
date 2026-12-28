@@ -1,5 +1,6 @@
 import { lstat, readdir, realpath, stat } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { homedir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
 import { claudeTranscriptConfigDir } from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import { isClaudeSessionId, readJobState } from '#shared/agent-hook-listener/claude-job-state'
 import { findClaudeExecutableIndex } from '#shared/agent-launch/startup/agent-resume-launch-command'
@@ -101,8 +102,10 @@ async function transcriptProvenAbsent(sessionId: string, transcriptPath: string)
   }
   try {
     const recordedDir = join(configDir, 'projects')
-    // A missing or empty folder can be a disk that is not mounted or synced yet.
-    if ((await readdir(recordedDir)).length === 0 || !(await isMissing(transcriptPath))) {
+    if (
+      !(await isMissing(transcriptPath)) ||
+      !(await canCheckProjects(configDir, sessionId, transcriptPath))
+    ) {
       return false
     }
     // A background job's conversation can go on under another id (claude-saved-resume follows it).
@@ -119,6 +122,39 @@ async function transcriptProvenAbsent(sessionId: string, transcriptPath: string)
   } catch {
     return false
   }
+}
+
+async function canCheckProjects(
+  configDir: string,
+  sessionId: string,
+  transcriptPath: string
+): Promise<boolean> {
+  const projects = join(configDir, 'projects')
+  try {
+    // An empty folder can be a disk that is not mounted or synced yet.
+    return (await readdir(projects)).length > 0
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      return false
+    }
+  }
+
+  // Claude creates session-env/<id> on startup, before the first prompt creates projects.
+  // A previously observed projects folder may only be offline.
+  if (
+    configDir !== join(homedir(), '.claude') ||
+    transcriptPath !== join(projects, basename(dirname(transcriptPath)), `${sessionId}.jsonl`) ||
+    getClaudeObservedConfigDirs()?.list().length ||
+    !(await lstat(configDir)).isDirectory()
+  ) {
+    return false
+  }
+  const entries = await readdir(configDir, { withFileTypes: true })
+  return (
+    !entries.some((entry) => /^(projects|history\.jsonl|jobs)$/i.test(entry.name)) &&
+    entries.some((entry) => entry.name === 'session-env' && entry.isDirectory()) &&
+    (await lstat(join(configDir, 'session-env', sessionId))).isDirectory()
+  )
 }
 
 /** Unlike claudeProfileHistoryDirs, keeps the homes it would drop as linked or offline. */
