@@ -27,7 +27,9 @@ const chatApiSchema = lazyZodSchema(() =>
     .number()
     .refine((version) => version === CHAT_API_VERSION, {
       error: (issue) =>
-        Number.isInteger(issue.input) && Number(issue.input) > CHAT_API_VERSION
+        typeof issue.input === 'number' &&
+        Number.isInteger(issue.input) &&
+        issue.input > CHAT_API_VERSION
           ? `targets chat app version ${issue.input}, but this Orca supports only ${CHAT_API_VERSION}; update Orca`
           : `must be ${CHAT_API_VERSION}`
     })
