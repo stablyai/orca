@@ -12804,6 +12804,10 @@
           "noServers": "Nenhum servidor",
           "makeLocalDefault": "Abrir novos projetos neste computador",
           "updateArrow": "→ {{version}}",
+          "wslProjectsMoved": "Alguns projetos WSL só abrem no aplicativo Orca desse computador",
+          "wslProjectsMovedHelp": "O aplicativo Orca nesse computador moveu alguns projetos para um host WSL, e o orca serve não consegue abri-los. Pare o orca serve nesse computador e abra o aplicativo Orca para usá-los.",
+          "wslProjectsNeedApp": "Os projetos WSL dele precisam do aplicativo Orca",
+          "wslProjectsNeedAppHelp": "Este servidor tem projetos dentro de uma distribuição WSL. Os hosts WSL só funcionam no aplicativo Orca, então, para esses projetos, use o aplicativo Orca nesse computador como servidor em vez do orca serve.",
           "sharedLinks_one": "Compartilhado · {{count}} link",
           "sharedLinks_many": "Compartilhado · {{count}} links",
           "sharedLinks_other": "Compartilhado · {{count}} links"
@@ -15739,6 +15743,7 @@
               "0899ebdb28": "O Git já esqueceu este espaço de trabalho, mas seu diretório ainda está no disco. Use Forçar Exclusão para remover o diretório órfão.",
               "locked": "Este espaço de trabalho está bloqueado pelo Git. Execute git worktree unlock <worktree-path> a partir do repositório e tente excluir novamente.",
               "lockedReason": "Este espaço de trabalho está bloqueado pelo Git. O Git relatou: {{value0}}. Execute git worktree unlock <worktree-path> a partir do repositório e tente excluir novamente.",
+              "partialRemoval": "O Orca moveu este diretório de trabalho e pode já ter excluído alguns arquivos.",
               "unstoppedPty": "O Orca não conseguiu confirmar que todos os terminais neste espaço de trabalho foram encerrados, então parou antes de excluir qualquer arquivo. Use Forçar Exclusão para removê-lo mesmo assim.",
               "unstoppedPtyLive": "Este espaço de trabalho ainda tem terminais em execução, então o Orca parou antes de excluir qualquer arquivo. Forçar Exclusão vai encerrá-los e descartar qualquer trabalho não commitado que eles mantenham.",
               "runningAgentSession": "O Orca não conseguiu confirmar que todas as sessões de agente neste espaço de trabalho foram encerradas. Use Forçar Exclusão para removê-lo mesmo assim.",
@@ -17967,6 +17972,7 @@
           "executable_many": "{{count}} executáveis"
         },
         "SkillInstallTargetFields": {
+          "wslHost": "Host {{distro}}",
           "8e6a972229": "Nenhum espaço de trabalho conhecido nesta máquina.",
           "7a366323e7": "Pasta",
           "d628c416a2": "Worktree Git",
@@ -18173,6 +18179,7 @@
         },
         "managedRemoval": {
           "hostOwns": "O host {{distro}} gerencia esta skill agora. Remova-a por lá.",
+          "recordUnreadable": "O Orca não consegue ler este registro de instalação: {{path}}. Feche o programa que o está usando ou repare suas permissões. Se isso não ajudar, exclua este arquivo. O Orca então deixará de listar a skill à qual ele pertence, mas manterá os arquivos dessa skill.",
           "removed": "Removidas: {{removed}}.",
           "removedPreserved_one": "Removidas: {{removed}} · {{count}} skill modificada preservada.",
           "removedPreserved_other": "Removidas: {{removed}} · {{count}} skills modificadas preservadas.",
@@ -24810,7 +24817,10 @@
         "uploadNotSent": "Não enviada: não é possível acessar {{host}}.",
         "uploadHostUnreachable": "Não é possível acessar {{host}}.",
         "uploadIncomplete": "O upload de {{name}} não foi concluído. {{reason}}",
-        "searchBotChats": "Buscar chats"
+        "searchBotChats": "Buscar chats",
+        "preparingDrop": "Preparando os arquivos soltos…",
+        "imageReorderHint": "Arraste para reordenar ou pressione Shift com a seta para a esquerda ou para a direita.",
+        "imageMoved": "Imagem movida para a posição {{position}} de {{total}}."
       },
       "tool": {
         "exitCode": "saída {{value0}}",
@@ -37598,7 +37608,8 @@
       "pathTooLong": "O novo caminho ficaria longo demais para o Windows: {{path}}.",
       "targetNotOnDrive": "Os novos espaços de trabalho deste projeto não vão para uma unidade do Windows. Altere a pasta nas configurações do projeto primeiro.",
       "noFreeFolder": "O Orca não encontrou nenhum nome de pasta disponível.",
-      "checkFailed": "O Orca não conseguiu concluir a verificação."
+      "checkFailed": "O Orca não conseguiu concluir a verificação.",
+      "checkFailedGit": "O Orca não conseguiu concluir a verificação. Mensagem do Git: {{detail}}"
     },
     "closeChatsFirst": "Feche estes chats primeiro: {{names}}.",
     "untitledChat": "Chat sem título",

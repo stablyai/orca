@@ -74,7 +74,7 @@ Changing a feature branch's `.worktreeinclude` or shared-directory list does not
 
 ## Setup, archive, and command selection
 
-In **Settings → Repository**, setup can run automatically, ask each time, or be skipped by default. A new repository defaults to running setup. The [CLI](/docs/cli/reference#worktrees) accepts `--setup run|skip|inherit`; `inherit` follows that Settings policy. A valid file does not bypass Orca's command approval.
+In **Project Settings → Hooks & cleanup**, setup can run automatically, ask each time, or be skipped by default. A new repository defaults to running setup. The [CLI](/docs/cli/reference#worktrees) accepts `--setup run|skip|inherit`; `inherit` follows that Settings policy. A valid file does not bypass Orca's command approval.
 
 **Command source & orca.yaml** controls setup and archive scripts:
 
@@ -124,11 +124,11 @@ issueCommand: |
 
 All three mechanisms take paths relative to the primary checkout and preserve an existing destination. Settings paths are applied first, then YAML shared directories, then include copies. A path already present through sharing is not copied again.
 
-| Mechanism                                         | Source entries                                                                                  | Result in a new local worktree                                                                                                                  |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Settings → Repository → Worktree Shared Paths** | Personal repository setting; existing files or directories.                                     | APFS clone-copy on macOS when available; otherwise a link. A clone has independent contents, while a link shares edits.                         |
-| `worktree.sharedDirectories`                      | Existing, **gitignored directories** listed in the primary `orca.yaml`. Adds to Settings paths. | Always a link to the primary directory, including on APFS. Windows tries a directory junction before a symlink. Edits affect the shared source. |
-| `.worktreeinclude`                                | Existing, **gitignored files or directories** listed in the primary checkout.                   | Private copy, using APFS clone-copy when available and ordinary copying otherwise. It never falls back to a shared link.                        |
+| Mechanism                                                        | Source entries                                                                                  | Result in a new local worktree                                                                                                                  |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Project Settings → Worktrees & files → Worktree Shared Paths** | Personal repository setting; existing files or directories.                                     | APFS clone-copy on macOS when available; otherwise a link. A clone has independent contents, while a link shares edits.                         |
+| `worktree.sharedDirectories`                                     | Existing, **gitignored directories** listed in the primary `orca.yaml`. Adds to Settings paths. | Always a link to the primary directory, including on APFS. Windows tries a directory junction before a symlink. Edits affect the shared source. |
+| `.worktreeinclude`                                               | Existing, **gitignored files or directories** listed in the primary checkout.                   | Private copy, using APFS clone-copy when available and ordinary copying otherwise. It never falls back to a shared link.                        |
 
 YAML shared paths normalize backslashes to `/`, remove a leading `./` and trailing `/`, and deduplicate. Absolute paths, drive-prefixed paths, empty path segments, `.`/`..` segments, and any `.git` segment are rejected. A file, missing directory, or non-ignored directory is skipped.
 

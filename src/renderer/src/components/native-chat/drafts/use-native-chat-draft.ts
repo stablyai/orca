@@ -26,6 +26,7 @@ type CompositionHold = {
   scopeKey: string
   shown: string
   merged: string
+  pastedTextFiles: NativeChatComposerDraft['pastedTextFiles']
   base: NativeChatComposerDraft
   additions: NativeChatDraftAppend[]
 }
@@ -40,14 +41,25 @@ export function useNativeChatDraft(
   /** Shows text appended during an IME composition, which owns the field until it settles. */
   flushDraftAppends: () => void
 } {
+  // Only the visible candidate needs state. Late paste paths are updated in the ref.
+  const holdRef = useRef<CompositionHold | null>(null)
   const subscribe = useCallback(
-    (listener: () => void) => subscribeToNativeChatComposerDraft(scopeKey, listener),
+    (listener: () => void) =>
+      subscribeToNativeChatComposerDraft(scopeKey, () => {
+        const held = holdRef.current
+        if (held?.scopeKey === scopeKey) {
+          // A returned paste can finish before the editor writes its visible candidate alone.
+          const { text, pastedTextFiles } = readNativeChatComposerDraft(scopeKey)
+          if (text === held.merged && pastedTextFiles !== held.pastedTextFiles) {
+            holdRef.current = { ...held, pastedTextFiles }
+          }
+        }
+        listener()
+      }),
     [scopeKey]
   )
   const stored = useSyncExternalStore(subscribe, () => readNativeChatDraftCache(scopeKey))
   const [hold, setHold] = useState<CompositionHold | null>(null)
-  // Read by callbacks between renders; only they change it, always together with the state.
-  const holdRef = useRef<CompositionHold | null>(null)
   const updateHold = useCallback((next: CompositionHold | null) => {
     holdRef.current = next
     setHold(next)
@@ -68,13 +80,15 @@ export function useNativeChatDraft(
         const held = holdRef.current?.scopeKey === scopeKey ? holdRef.current : null
         // Attachments are already live and may be removed while composition continues.
         const input =
-          typeof addition !== 'function' && addition.images?.length
-            ? { ...addition, images: undefined }
+          typeof addition !== 'function' && (addition.images?.length || addition.pastedTextFiles)
+            ? { ...addition, images: undefined, pastedTextFiles: undefined }
             : addition
+        const { text: merged, pastedTextFiles } = readNativeChatComposerDraft(scopeKey)
         updateHold({
           scopeKey,
           shown: held ? held.shown : previous.text,
-          merged: readNativeChatDraftCache(scopeKey),
+          merged,
+          pastedTextFiles,
           base: held?.base ?? previous,
           additions: [...(held?.additions ?? []), input]
         })
@@ -106,8 +120,11 @@ export function useNativeChatDraft(
                 ...held.base,
                 text: resolved,
                 images: current.images,
+                pastedTextFiles: current.pastedTextFiles,
                 document: held.base.text === resolved ? held.base.document : undefined
               }
+        const restorePastes =
+          held.pastedTextFiles && held.pastedTextFiles !== current.pastedTextFiles
         const merged = held.additions.reduce<NativeChatComposerDraft>(
           (draft, addition) => ({
             ...draft,
@@ -117,7 +134,9 @@ export function useNativeChatDraft(
                 ? withIndependentNativeChatComposerDraft(draft, addition)
                 : withNativeChatComposerDraftAddition(draft, addition))
           }),
-          base
+          restorePastes
+            ? { ...base, pastedTextFiles: { ...held.pastedTextFiles, ...current.pastedTextFiles } }
+            : base
         )
         updateHold({ ...held, shown: resolved, merged: merged.text })
         // A blank editor transaction starts an immediate deletion, so resave the return now.

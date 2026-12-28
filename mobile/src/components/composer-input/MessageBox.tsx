@@ -95,7 +95,8 @@ export function MessageBox({
     >
       <View
         style={[inline ? styles.inlineText : undefined, overlay ? { overflow: 'hidden' } : null]}
-        onLayout={overlay ? (event) => setFieldHeight(event.nativeEvent.layout.height) : undefined}
+        // React Native Web never observes a handler added after mount.
+        onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}
       >
         <TextInput
           ref={ref}

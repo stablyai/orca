@@ -4917,7 +4917,8 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Bu yürütme ana makinesi için çalışma alanı bağlantı noktaları kullanılamıyor."
+        "targetUnavailable": "Bu yürütme ana makinesi için çalışma alanı bağlantı noktaları kullanılamıyor.",
+        "managementUnsupported": "Bağlı çalışma zamanı, çalışma alanı bağlantı noktası yönetimini henüz desteklemiyor."
       }
     },
     "hooks": {
@@ -8678,6 +8679,7 @@
           "placementsChecked_other": "{{count}} kurulum konumu kontrol edildi."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "{{distro}} ana makinesi",
           "8e6a972229": "Bu makinede bilinen bir çalışma alanı yok.",
           "7a366323e7": "Klasör",
           "d628c416a2": "Git worktree",
@@ -9009,6 +9011,7 @@
         },
         "managedRemoval": {
           "hostOwns": "Bu beceriyi artık {{distro}} ana makinesi yönetiyor. Oradan kaldırın.",
+          "recordUnreadable": "Orca bu yükleme kaydını okuyamıyor: {{path}}. Onu kullanan programı kapatın veya izinlerini onarın. Bu işe yaramazsa bu dosyayı silin. Orca ardından ait olduğu beceriyi listelemeyi bırakır ancak o becerinin dosyalarını korur.",
           "removed": "{{removed}} kaldırıldı.",
           "removedPreserved_other": "{{removed}} kaldırıldı · değiştirilmiş {{count}} beceri korundu.",
           "removedPreserved_one": "{{removed}} kaldırıldı · değiştirilmiş {{count}} beceri korundu."
@@ -9933,6 +9936,7 @@
               "0899ebdb28": "Git bu çalışma alanını zaten unuttu, ancak dizini hâlâ diskte. Sahipsiz dizini kaldırmak için Zorla Sil'i kullanın.",
               "locked": "Bu çalışma alanı Git tarafından kilitlendi. Reposundan git worktree unlock <worktree-path> komutunu çalıştırın, ardından silmeyi tekrar deneyin.",
               "lockedReason": "Bu çalışma alanı Git tarafından kilitlendi. Git şunu bildirdi: {{value0}}. Reposundan git worktree unlock <worktree-path> komutunu çalıştırın, ardından silmeyi tekrar deneyin.",
+              "partialRemoval": "Orca bu çalışma dizinini taşıdı ve bazı dosyaları silmiş olabilir.",
               "unstoppedPty": "Orca, bu çalışma alanındaki tüm terminallerin kapandığını doğrulayamadığı için herhangi bir dosya silmeden önce durdu. Yine de kaldırmak için Zorla Sil'i kullanın.",
               "unstoppedPtyLive": "Bu çalışma alanında hâlâ çalışan terminaller var, bu nedenle Orca herhangi bir dosya silmeden önce durdu. Zorla Sil bunları sonlandırır ve içerdikleri commit'lenmemiş çalışmaları siler.",
               "runningAgentSession": "Orca, bu çalışma alanındaki tüm ajan oturumlarının kapandığını doğrulayamadı. Yine de kaldırmak için Zorla Sil'i kullanın.",
@@ -16379,6 +16383,10 @@
           "noServers": "Sunucu yok",
           "makeLocalDefault": "Yeni projeleri bu bilgisayarda aç",
           "updateArrow": "→ {{version}}",
+          "wslProjectsMoved": "Bazı WSL projeleri yalnızca bu bilgisayardaki Orca uygulamasında açılır",
+          "wslProjectsMovedHelp": "Bu bilgisayardaki Orca uygulaması bazı projeleri bir WSL ana makinesine taşıdı ve orca serve bunları açamıyor. Orada orca serve'ü durdurun ve kullanmak için Orca uygulamasını açın.",
+          "wslProjectsNeedApp": "Bu bilgisayarın WSL projeleri Orca uygulamasına ihtiyaç duyar",
+          "wslProjectsNeedAppHelp": "Bu sunucuda bir WSL dağıtımı içinde projeler var. WSL ana makineleri yalnızca Orca uygulamasında çalışır; bu nedenle bu projeler için sunucu olarak orca serve yerine bu bilgisayardaki Orca uygulamasını kullanın.",
           "sharedLinks_one": "Paylaşılıyor · {{count}} bağlantı",
           "sharedLinks_other": "Paylaşılıyor · {{count}} bağlantı"
         },
@@ -23794,6 +23802,9 @@
         "uploadingLabel": "Yükleniyor",
         "waitingForUpload": "Yüklemenin bitmesi bekleniyor…",
         "pasteSaving": "Yapıştırılan metin kaydediliyor…",
+        "preparingDrop": "Bırakılan dosyalar hazırlanıyor…",
+        "imageReorderHint": "Sıralamak için sürükleyin veya Sol ya da Sağ ok tuşuyla birlikte Shift tuşuna basın.",
+        "imageMoved": "Görsel, {{total}} öğeden {{position}}. konuma taşındı.",
         "mentionUnavailable": "Bu sohbete gönderilemiyor",
         "mentionChecking": "Botun sohbeti kontrol ediliyor…",
         "clearingHold": "Bu sohbet temizleniyor…",
@@ -35542,6 +35553,10 @@
       "activity": "Etkinliği görüntüle",
       "loadFailed": "Bekleyen kararlar yüklenemedi."
     },
+    "offlineSkills": {
+      "inWsl": "Çevrimdışı WSL projelerinden beceriler yüklenmedi: {{projects}}. Bunları kullanmak için beceri klasörlerini {{bot}} botunun ayarlarındaki kendi becerilerine kopyalayın.",
+      "onDrive": "Windows sürücüsündeki çevrimdışı projelerden beceriler yüklenmedi: {{projects}}. Her projenin nasıl açılacağını kenar çubuğunda görün, ardından yeni bir sohbet başlatın."
+    },
     "chatAgentSwitch": {
       "thisChatOnly": "Yalnızca bu sohbet",
       "defaultStays": "{{name}} için varsayılan ajan {{agent}} olarak kalır. Değiştirmek için Ana sohbette geçiş yapın."
@@ -36666,6 +36681,9 @@
     "orcaAccountCertificateFailed": "Orca oturum açma sunucusunun sertifikasını doğrulayamadı ({{code}}). Ağ veya proxy ayarlarınızı kontrol edin.",
     "orcaAccountOrgPolicyInvalid": "Bu cihazda geçersiz bir kuruluş ilkesi var ({{error}}). BT yöneticinizle iletişime geçin.",
     "orcaAccountOrgNotApproved": "Bu cihaz kuruluşunuz tarafından yönetiliyor. Onaylı bir kuruluşa ait bir hesapla oturum açın.",
+    "claudeLoginAlreadyUsed": "{{login}} olarak oturum açtınız, ancak bu hesabı başka bir Claude hesabı zaten kullanıyor. {{account}} olarak yeniden oturum açın.",
+    "claudeLoginMismatch": "{{login}} olarak oturum açtınız, {{account}} olarak değil. {{account}} olarak yeniden oturum açın veya oturum açtığınız hesabı yeni bir hesap olarak ekleyin.",
+    "claudeAccountAlreadyAdded": "Bu Claude hesabı zaten ekli.",
     "gitAmInProgress": "Commit yapmadan önce devam eden git am işlemini tamamlayın veya iptal edin.",
     "noMergeInProgress": "Devam eden bir birleştirme yok.",
     "rebaseStateChanged": "Denetim sırasında rebase durumu değişti.",
@@ -36694,7 +36712,17 @@
     "googleReadinessUnreachable": "Google'a ulaşılamadı.",
     "claudeUnrenderableContent": "Claude, Orca'nın henüz görüntüleyemediği bir içerik gönderdi",
     "commandNotStarted": "Komut henüz başlatılmadı.",
-    "piDialogTooLarge": "Pi çok büyük veya açık iletişim kutusu sınırını aşan bir iletişim kutusu istedi, bu nedenle Orca bunu iptal etti."
+    "piDialogTooLarge": "Pi çok büyük veya açık iletişim kutusu sınırını aşan bir iletişim kutusu istedi, bu nedenle Orca bunu iptal etti.",
+    "workspacePortInvalidTarget": "Geçersiz süreç veya bağlantı noktası.",
+    "workspacePortCannotStopSelf": "Orca kendi sürecini durduramaz.",
+    "workspacePortOwnershipTimeout": "Bağlantı noktası sahipliği doğrulaması zaman aşımına uğradı. Yeniden tarayıp tekrar deneyin.",
+    "workspacePortNotListening": "Bağlantı noktası artık dinlemiyor.",
+    "workspacePortLocalOwnedOnly": "Burada yalnızca çalışma alanına ait yerel süreçler durdurulabilir.",
+    "workspacePortOwnershipChanged": "Çalışma alanının sahipliği değişti. Süreci durdurmadan önce yeniden tarayın.",
+    "workspacePortStopFailed": "Süreç durdurulamadı.",
+    "workspacePortHostMismatch": "Bu bağlantı noktası, çalışma alanının çalıştığı ana makineden farklı bir ana makinede bulundu. Önce yeniden tarayın.",
+    "workspacePortSshStopUnsupported": "SSH ana makinesindeki süreçleri durdurma henüz desteklenmiyor.",
+    "workspacePortNotOnServer": "Bu çalışma alanı bu sunucuda çalışmıyor."
   },
   "ports": {
     "relayedForwards": {
@@ -36904,7 +36932,8 @@
       "pathTooLong": "Yeni yol Windows için çok uzun olur: {{path}}.",
       "targetNotOnDrive": "Bu projenin yeni çalışma alanları bir Windows sürücüsüne gitmez. Önce proje ayarlarında klasörü değiştirin.",
       "noFreeFolder": "Orca bunun için boş bir klasör adı bulamadı.",
-      "checkFailed": "Orca denetimi tamamlayamadı."
+      "checkFailed": "Orca denetimi tamamlayamadı.",
+      "checkFailedGit": "Orca denetimi tamamlayamadı. Git'in mesajı: {{detail}}"
     },
     "closeChatsFirst": "Önce bu sohbetleri kapatın: {{names}}.",
     "untitledChat": "Adsız sohbet",

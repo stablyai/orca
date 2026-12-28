@@ -54,6 +54,20 @@
       "placeholder": "メールアドレス",
       "title": "仕事用のメールアドレスを入力",
       "unknownCompany": "このメールアドレスは会社のサインインに設定されていません。"
+    },
+    "signedOut": {
+      "title": "サインアウトしています",
+      "message": "もう一度サインインすると、コンピュータが表示されます。",
+      "line": "Orcaからサインアウトされました。",
+      "signIn": "サインイン"
+    },
+    "computers": {
+      "unreachable": "Orcaに接続できません",
+      "unreachableDetail": "インターネット接続を確認してください。",
+      "tryAgain": "もう一度試す",
+      "companyRule": "{{name}}を開けません",
+      "companyRuleDetail": "会社の設定により、スマートフォンから開くことはできません。",
+      "online": "オンライン"
     }
   },
   "accounts": {
@@ -716,7 +730,9 @@
       "harnessSwitched": "{{from}} から {{to}} に切り替えました",
       "changedFromCli": "コマンドラインから変更 · {{when}}",
       "changedInChat": "このチャットで変更 · {{when}}",
-      "changedAt": "変更 · {{when}}"
+      "changedAt": "変更 · {{when}}",
+      "botOfflineSkillsInWsl": "オフラインの WSL プロジェクトからスキルを読み込みませんでした：{{projects}}。使用するには、コンピュータでスキルのフォルダーを {{bot}} の設定内の自身のスキルにコピーしてください。",
+      "botOfflineSkillsOnDrive": "Windows ドライブ上のオフラインのプロジェクトからスキルを読み込みませんでした：{{projects}}。各プロジェクトの開き方はコンピュータのサイドバーで確認し、新しいチャットを開始してください。"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗:",
@@ -4774,6 +4790,7 @@
     "useCloseActions": {
       "closeFailed": "タブを閉じられませんでした。もう一度お試しください。",
       "closeFailedDesktopNotReady": "タブを閉じられませんでした。コンピューターの Orca はまだ読み込み中です。少ししてからもう一度お試しください。",
+      "closeFailedPinned": "ここで閉じるには、まずコンピューターでこのタブの固定を解除してください。",
       "chatNameEmpty": "チャット名を空にすることはできません",
       "chatRenameChangedElsewhere": "チャット名は別の場所で変更されました。",
       "chatRenameNotConfirmed": "もう一度お試しください。"
@@ -6893,7 +6910,8 @@
       "noFilterMatches": "フィルターに一致するワークスペースがありません",
       "reopen": "開き直して更新",
       "reopenDetail": "このページは、このホストのワークスペース一覧の形式にまだ対応していません。",
-      "loading": "ワークスペースを読み込み中…"
+      "loading": "ワークスペースを読み込み中…",
+      "computerOffline": "このコンピュータはオフラインです"
     },
     "workspaceListSections": {
       "all": "全て",
@@ -10540,6 +10558,9 @@
     "antigravityMultipleSignInRequests": "Antigravity が複数の Google サインイン要求を開始しました。",
     "orcaAccountOrgPolicyInvalid": "このデバイスの組織ポリシーが無効です（{{error}}）。IT 管理者にお問い合わせください。",
     "orcaAccountOrgNotApproved": "このデバイスは組織によって管理されています。承認された組織に属するアカウントでサインインしてください。",
+    "claudeLoginAlreadyUsed": "{{login}} としてサインインしましたが、このログインは別の Claude アカウントですでに使用されています。{{account}} としてもう一度サインインしてください。",
+    "claudeLoginMismatch": "{{login}} としてサインインしましたが、{{account}} ではありません。{{account}} としてもう一度サインインするか、新しいアカウントとして追加してください。",
+    "claudeAccountAlreadyAdded": "この Claude アカウントはすでに追加されています。",
     "gitAmInProgress": "コミットする前に、進行中の git am を完了または中止してください。",
     "noMergeInProgress": "進行中のマージはありません。",
     "googleSignInNetwork": "Orca はこのコンピューターから Google に接続できませんでした。VPN、プロキシ、または HTTPS インスペクションを確認してからもう一度お試しください。",

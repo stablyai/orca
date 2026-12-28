@@ -12,7 +12,7 @@ export function installOrcadEmulatorBridge(
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): void {
   const bridge = new EmulatorBridge()
-  runtime.setEmulatorBridge(bridge)
+  runtime.parts.browser.setEmulatorBridge(bridge)
   // Like desktop quit: stop the helpers and devices Orca started.
   registerCleanup(() =>
     withTimeout(bridge.destroyAllSessions(), EMULATOR_TEARDOWN_BUDGET_MS, undefined)

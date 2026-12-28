@@ -12,6 +12,7 @@ import { buildHostChallengePlaintext, buildHostProofMacInput, buildHostProofTran
 import { b64, b64url, fromB64, hmacSha256, sha256B64url, timingSafeEqualStr } from '../bytes'
 import { edgeConfig, type EdgeClaims, type Env } from '../env'
 import { metric } from '../metrics'
+import { INVALID_HOST_PROOF } from './challenge-rejection'
 import { NO_DEADLINE, type ControlAttachment } from './control-attachment'
 import type { ControlSockets } from './control-sockets'
 import type { Conns, HostConnections } from './host-connections'
@@ -75,7 +76,7 @@ export class ControlHandshake {
       Date.now() > a.deadline ||
       !timingSafeEqualStr(ack.data.proofB64, a.expectedProof ?? '')
     ) {
-      sockets.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'invalid host proof')
+      sockets.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, INVALID_HOST_PROOF)
       return
     }
     const now = Date.now()
