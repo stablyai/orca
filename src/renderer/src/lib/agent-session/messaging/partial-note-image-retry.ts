@@ -9,7 +9,8 @@ export type PartialNoteImageRetryKey = {
   targetHostId: ExecutionHostId
   sessionId: string
   worktreeId: string
-  prompt: string
+  /** The notes without generated workspace context, which changes between retries. */
+  noteContent: string
   imagePaths: readonly string[]
 }
 
@@ -29,7 +30,7 @@ function buildRetryKey(key: PartialNoteImageRetryKey): string {
     key.targetHostId,
     key.sessionId,
     key.worktreeId,
-    key.prompt,
+    key.noteContent,
     key.imagePaths
   ])
 }
@@ -135,6 +136,7 @@ export function getPartialNoteImageRetry(
 export function recordPartialNoteImageDelivery(
   key: PartialNoteImageRetryKey,
   outcome: {
+    sentPrompt: string
     uploadedSourcePaths: readonly string[]
     missingSourcePaths: readonly string[]
   }
@@ -153,7 +155,7 @@ export function recordPartialNoteImageDelivery(
   partialRetries.set(mapKey, {
     deliveredImagePaths: [...delivered],
     missingImagePaths: [...outcome.missingSourcePaths],
-    noteReference: previous?.noteReference ?? summarizeDeliveredNoteReference(key.prompt)
+    noteReference: previous?.noteReference ?? summarizeDeliveredNoteReference(outcome.sentPrompt)
   })
   while (partialRetries.size > MAX_PARTIAL_RETRY_RECORDS) {
     const oldest = partialRetries.keys().next().value

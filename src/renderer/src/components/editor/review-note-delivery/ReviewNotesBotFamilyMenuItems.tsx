@@ -1,7 +1,11 @@
 import React, { useMemo } from 'react'
 import type { Bot } from '#shared/bot-types'
 import { formatBotItemNumber } from '#shared/bots/items/bot-items'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  canonicalExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '#shared/worktree/types'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
@@ -39,6 +43,7 @@ import {
   collectChatTreeRunningWorktreeIdentitiesKey,
   createExtraWorktreesSelector,
   createSiblingTargetsSelector,
+  selectKnownWorkspaceHostIdsKey,
   type SiblingTargetRow
 } from './review-notes-bot-family-selectors'
 
@@ -50,6 +55,7 @@ export function ReviewNotesBotFamilyMenuItems({
   home,
   sourceWorktreeId,
   sourceWorktreeHostId,
+  sourceOrcaHostId,
   hasCurrentTargets,
   hasPrompt,
   onSendToParentBot,
@@ -59,6 +65,7 @@ export function ReviewNotesBotFamilyMenuItems({
   home: FolderWorkspace
   sourceWorktreeId: string
   sourceWorktreeHostId: Worktree['hostId']
+  sourceOrcaHostId: ExecutionHostId
   hasCurrentTargets: boolean
   hasPrompt: boolean
   onSendToParentBot: (target: ParentBotNotesSendTarget) => void
@@ -70,22 +77,38 @@ export function ReviewNotesBotFamilyMenuItems({
   const loadedChatTree = chatTree.state === 'ready' ? chatTree : null
   const routingState = resolveParentBotRoutingReadState(chatTree.state, itemsRead.state)
 
+  const knownHostIdsKey = useAppStoreFields(
+    ['worktreesByRepo', 'detectedWorktreesByRepo', 'folderWorkspaces'],
+    (state) => selectKnownWorkspaceHostIdsKey(state, sourceWorktreeId)
+  )
+  const source = useMemo(
+    () => ({
+      worktreeId: sourceWorktreeId,
+      hostId: sourceOrcaHostId,
+      botHostId: bot.hostId,
+      knownHostIds: knownHostIdsKey
+        .split('\0')
+        .flatMap((hostId) => canonicalExecutionHostId(hostId) ?? [])
+    }),
+    [sourceWorktreeId, sourceOrcaHostId, bot.hostId, knownHostIdsKey]
+  )
+
   const linkedItem = useMemo(
-    () => resolveBotItemForWorktree(sourceWorktreeId, itemsRead.read?.items, loadedChatTree),
-    [sourceWorktreeId, itemsRead.read?.items, loadedChatTree]
+    () => resolveBotItemForWorktree(source, itemsRead.read?.items, loadedChatTree),
+    [source, itemsRead.read?.items, loadedChatTree]
   )
 
   const parentBotTarget = useMemo(
     () =>
       deriveParentBotSendTarget({
         bot,
-        sourceWorktreeId,
+        source,
         chatTree: loadedChatTree,
         linkedItem,
         hostOffline,
         routingState
       }),
-    [bot, sourceWorktreeId, loadedChatTree, linkedItem, hostOffline, routingState]
+    [bot, source, loadedChatTree, linkedItem, hostOffline, routingState]
   )
 
   const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(bot, home)

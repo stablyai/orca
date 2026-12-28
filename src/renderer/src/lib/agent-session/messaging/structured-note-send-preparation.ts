@@ -41,6 +41,8 @@ export function createStructuredSendPreparation(
   input: {
     worktreeId: string
     prompt: string
+    /** `prompt` without generated workspace context; identifies the batch on a retry. */
+    noteContent: string | undefined
     imagePaths: readonly string[] | undefined
     sourceHostId: ExecutionHostId
     sessionId: string
@@ -54,7 +56,7 @@ export function createStructuredSendPreparation(
     targetHostId,
     sessionId: input.sessionId,
     worktreeId: input.worktreeId,
-    prompt: input.prompt,
+    noteContent: (input.noteContent ?? input.prompt).trim(),
     imagePaths: requestedUniquePaths
   }
   if (!needsCrossHostNoteImageUpload(input)) {
@@ -88,7 +90,11 @@ export function createStructuredSendPreparation(
       unsupportedHost: () => false,
       earlyRefusal: () => null,
       recordDelivered: () =>
-        recordPartialNoteImageDelivery(retryKey, { uploadedSourcePaths, missingSourcePaths })
+        recordPartialNoteImageDelivery(retryKey, {
+          sentPrompt: input.prompt,
+          uploadedSourcePaths,
+          missingSourcePaths
+        })
     }
   }
   const resolveOwner = deps.resolveOwner ?? resolveNativeChatRuntimeSessionAttachmentOwner
@@ -170,7 +176,11 @@ export function createStructuredSendPreparation(
     unsupportedHost: () => unsupported,
     earlyRefusal: () => refusal,
     recordDelivered: () =>
-      recordPartialNoteImageDelivery(retryKey, { uploadedSourcePaths, missingSourcePaths })
+      recordPartialNoteImageDelivery(retryKey, {
+        sentPrompt: input.prompt,
+        uploadedSourcePaths,
+        missingSourcePaths
+      })
   }
 }
 

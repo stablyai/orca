@@ -10,6 +10,11 @@ import {
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { HOME_CHAT_TITLE } from '#shared/bots/chat-tree/bot-chat-tree-model'
+import {
+  createSourceDispatchLinkMatcher,
+  sourceWorkspaceChatId,
+  type ParentBotSourceWorkspace
+} from './parent-bot-source-workspace'
 
 export {
   collectSiblingWorkspaces,
@@ -57,26 +62,19 @@ export function findParentBotAndHome(
 }
 
 /**
- * Resolves the Bot item linked to a child worktree.
- * Matches dispatch links directly via `link.worktreeId`, falling back to matching `chatTree`
- * worker dispatch ids when `link.worktreeId` is omitted or null.
+ * Resolves the Bot item linked to a child worktree on its own host.
+ * Matches dispatch links directly via `link.worktreeId` and the link's host, falling back to
+ * matching `chatTree` worker dispatch ids when either is unknown.
  */
 export function resolveBotItemForWorktree(
-  worktreeId: string,
+  source: ParentBotSourceWorkspace,
   items: readonly BotItem[] | null | undefined,
   chatTree?: Pick<BotChatTreeRead, 'chats'> | null
 ): ParentBotLinkedItem | null {
   if (!items || items.length === 0) {
     return null
   }
-  const worktreeDispatchIds = new Set<string>()
-  for (const chat of chatTree?.chats ?? []) {
-    for (const worker of [...chat.running, ...chat.finished]) {
-      if (worker.worktreeId === worktreeId && worker.dispatchId) {
-        worktreeDispatchIds.add(worker.dispatchId)
-      }
-    }
-  }
+  const isSourceLink = createSourceDispatchLinkMatcher(source, chatTree?.chats ?? [])
 
   type Candidate = { item: BotItem; open: boolean; live: boolean }
   const matches: Candidate[] = []
@@ -84,15 +82,7 @@ export function resolveBotItemForWorktree(
     let matched = false
     let live = false
     for (const link of item.links) {
-      if (link.kind !== 'dispatch') {
-        continue
-      }
-      const directMatch = link.worktreeId === worktreeId
-      const fallbackMatch =
-        link.worktreeId == null &&
-        (worktreeDispatchIds.has(link.ref) ||
-          (link.latest !== null && worktreeDispatchIds.has(link.latest)))
-      if (directMatch || fallbackMatch) {
+      if (link.kind === 'dispatch' && isSourceLink(link)) {
         matched = true
         if (isLiveBotItemWorker(link.state)) {
           live = true
@@ -153,14 +143,14 @@ export function resolveParentBotRoutingReadState(
  */
 export function deriveParentBotSendTarget(input: {
   bot: Bot
-  sourceWorktreeId: string
-  chatTree: Pick<BotChatTreeRead, 'chats' | 'workspaceChats'> | null
+  source: ParentBotSourceWorkspace
+  chatTree: Pick<BotChatTreeRead, 'chats' | 'workspaceChats' | 'workspaceChatsByHost'> | null
   linkedItem: ParentBotLinkedItem | null
   hostOffline: boolean
   /** Combined state of the bot's chat tree and items reads; disables sends while loading or failed on a cold cache. */
   routingState?: ParentBotRoutingReadState
 }): ParentBotNotesSendTarget {
-  const { bot, sourceWorktreeId, chatTree, linkedItem, hostOffline, routingState = 'ready' } = input
+  const { bot, source, chatTree, linkedItem, hostOffline, routingState = 'ready' } = input
   const targetWorktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const chats = chatTree?.chats ?? []
   const chatById = new Map(chats.map((chat) => [chat.chatId, chat]))
@@ -202,7 +192,7 @@ export function deriveParentBotSendTarget(input: {
   }
 
   if (!routed) {
-    const originatingChatId = chatTree?.workspaceChats[sourceWorktreeId]
+    const originatingChatId = chatTree ? sourceWorkspaceChatId(source, chatTree) : undefined
     const originatingChat = originatingChatId ? chatById.get(originatingChatId) : undefined
     if (originatingChat) {
       routed = selectChat(originatingChat)

@@ -1,7 +1,8 @@
 import { shallow } from '@/store/shallow'
-import type { BotChatTreeChat, BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
+import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   canonicalExecutionHostId,
+  getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
@@ -13,6 +14,20 @@ import {
   type HostScopedWorktreeKey
 } from '#shared/worktree/host-qualified-identity'
 import type { Worktree } from '#shared/worktree/types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import {
+  resolveChatTreeWorkerHostId,
+  workspaceOrcaHostId
+} from '@/lib/agent-session/messaging/parent-bot-source-workspace'
+import {
+  findIndexedDetectedWorktrees,
+  findIndexedWorktrees
+} from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { selectFolderWorkspaceCopies } from '@/store/workspaces/catalog/folder-workspace-record-index'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   selectLiveAgentStatusEntriesForWorktree,
   selectTerminalLayoutsForWorktree
@@ -71,17 +86,22 @@ export type SiblingTargetsSelectorState = Pick<
   | 'removedRuntimeEnvironmentIds'
 >
 
-export function resolveChatTreeWorkerHostId(
-  worker: Pick<BotChatTreeWorker, 'hostId' | 'host'>,
-  defaultHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
-): ExecutionHostId | null {
-  if (worker.hostId?.trim()) {
-    return canonicalExecutionHostId(worker.hostId)
-  }
-  if (worker.host === 'remote') {
-    return null
-  }
-  return defaultHostId
+/** Every host with a known workspace of this id, joined, so an unchanged answer re-renders nothing. */
+export function selectKnownWorkspaceHostIdsKey(
+  state: Pick<AppState, 'worktreesByRepo' | 'detectedWorktreesByRepo' | 'folderWorkspaces'>,
+  worktreeId: string
+): string {
+  const scope = parseWorkspaceKey(worktreeId)
+  const rows =
+    scope?.type === 'folder'
+      ? selectFolderWorkspaceCopies(state, scope.folderWorkspaceId).map((copy) => ({
+          hostId: getRepoExecutionHostId(copy)
+        }))
+      : [
+          ...findIndexedWorktrees(selectWorktreesByRepo(state), worktreeId),
+          ...findIndexedDetectedWorktrees(selectDetectedWorktreesByRepo(state), worktreeId)
+        ]
+  return [...new Set(rows.map(workspaceOrcaHostId))].sort().join('\0')
 }
 
 /** Stable host-qualified key of running worker workspaces outside the source workspace. */

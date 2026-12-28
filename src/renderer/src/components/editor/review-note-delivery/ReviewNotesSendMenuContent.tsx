@@ -37,6 +37,7 @@ import {
   type ParentBotNotesSendTarget,
   type SiblingNotesSendAgentTarget
 } from '@/lib/agent-session/messaging/bot-family-notes-send-targets'
+import { workspaceOrcaHostId } from '@/lib/agent-session/messaging/parent-bot-source-workspace'
 import { AgentRowTargetMenuItem, AgentTargetMenuItem } from './ReviewNotesAgentTargetMenuItem'
 import { ReviewNotesBotFamilyMenuItems } from './ReviewNotesBotFamilyMenuItems'
 import {
@@ -311,6 +312,7 @@ export function ReviewNotesSendMenuContent({
           home={parentBotAndHome.home}
           sourceWorktreeId={worktreeId}
           sourceWorktreeHostId={worktree?.hostId}
+          sourceOrcaHostId={workspaceOrcaHostId(worktree)}
           hasCurrentTargets={hasCurrentTargets}
           hasPrompt={hasPrompt}
           onSendToParentBot={sendToParentBot}

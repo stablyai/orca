@@ -123,6 +123,7 @@ export function dispatchNotesToParentBot(
       sendMessageToAgent({
         worktreeId: ctx.worktreeId,
         prompt: wrappedPrompt,
+        noteContent: ctx.prompt,
         imagePaths: ctx.imagePaths,
         sourceHostId: ctx.sourceHostId,
         target: {
@@ -171,6 +172,7 @@ export function dispatchNotesToSiblingTarget(
       sendMessageToAgent({
         worktreeId: ctx.worktreeId,
         prompt: wrappedPrompt,
+        noteContent: ctx.prompt,
         imagePaths: ctx.imagePaths,
         sourceHostId: ctx.sourceHostId,
         target: target.messageTarget

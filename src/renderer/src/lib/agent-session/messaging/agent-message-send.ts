@@ -44,6 +44,8 @@ export async function sendMessageToAgent(
     worktreeId: string
     target: AgentMessageTarget
     prompt: string
+    /** `prompt` without generated workspace context, so a screenshot retry still matches when that changes. */
+    noteContent?: string
     /** Optional image paths (e.g. browser annotation screenshots) to attach to structured/bot chats. */
     imagePaths?: readonly string[]
     /** Execution host where `imagePaths` live; defaults to local. */
@@ -53,7 +55,7 @@ export async function sendMessageToAgent(
   },
   deps: StructuredNoteImageUploadDeps = {}
 ): Promise<ActiveAgentNotesSendResult> {
-  const { target, worktreeId, submit = true, imagePaths } = args
+  const { target, worktreeId, submit = true, imagePaths, noteContent } = args
   const prompt = args.prompt.trim()
   if (!prompt) {
     return { status: 'empty', code: 'empty' }
@@ -115,7 +117,7 @@ export async function sendMessageToAgent(
       return { status: 'not-writable', code: 'session-send-refused' }
     }
     const prep = createStructuredSendPreparation(
-      { worktreeId, prompt, imagePaths, sourceHostId, sessionId, runtime },
+      { worktreeId, prompt, noteContent, imagePaths, sourceHostId, sessionId, runtime },
       deps
     )
     if (!prep.ok) {
@@ -152,7 +154,15 @@ export async function sendMessageToAgent(
   }
   if (getStructuredAgentSessionLaunchLifecycle(targetWorktreeId, target.sessionId) === 'failed') {
     const relaunchPrep = createStructuredSendPreparation(
-      { worktreeId, prompt, imagePaths, sourceHostId, sessionId: target.sessionId, runtime },
+      {
+        worktreeId,
+        prompt,
+        noteContent,
+        imagePaths,
+        sourceHostId,
+        sessionId: target.sessionId,
+        runtime
+      },
       deps
     )
     if (!relaunchPrep.ok) {
@@ -196,6 +206,7 @@ export async function sendMessageToAgent(
       {
         worktreeId,
         prompt,
+        noteContent,
         imagePaths,
         sourceHostId,
         sessionId: target.sessionId,
@@ -253,6 +264,7 @@ export async function sendMessageToAgent(
       {
         worktreeId,
         prompt,
+        noteContent,
         imagePaths,
         sourceHostId,
         sessionId: target.sessionId,

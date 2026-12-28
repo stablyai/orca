@@ -19,6 +19,7 @@ import {
   resetPartialNoteImageRetriesForTests,
   summarizeDeliveredNoteReference
 } from './partial-note-image-retry'
+import { formatCrossWorkspaceNotesPrompt } from './cross-workspace-notes-context'
 import { sendMessageToAgent, type StructuredNoteImageUploadDeps } from './agent-message-send'
 
 const REMOTE_ENV_ID = 'env-1'
@@ -243,6 +244,68 @@ describe('partial-note-image-retry', () => {
       type: 'text',
       text: '## Design Feedback: /billing\n\nFix button padding in /remote/s1.png /remote/s2.png /remote/s3.png'
     })
+  })
+
+  it('retries only missing screenshots after the workspace context changes, but sends edited notes in full', async () => {
+    const paths = ['/tmp/c1.png', '/tmp/c2.png']
+    const uploadedBatches: string[][] = []
+    const deps: StructuredNoteImageUploadDeps = {
+      resolveOwner: ({ sessionId }) => ({ ...REMOTE_OWNER, sessionId }),
+      prepareUpload: async () => ({ ok: true, target: UPLOAD_TARGET }),
+      uploadPaths: async (batch) => {
+        uploadedBatches.push([...batch])
+        const failed = uploadedBatches.length === 1 ? batch.slice(1) : []
+        return {
+          uploaded: batch
+            .filter((path) => !failed.includes(path))
+            .map((sourcePath) => ({ sourcePath, path: sourcePath.replace('/tmp/', '/remote/') })),
+          skipped: [],
+          failed: failed.map((sourcePath) => ({ sourcePath, reason: 'timeout' }))
+        }
+      }
+    }
+    const send = (noteContent: string, agent: string, status: 'working' | 'waiting') =>
+      sendMessageToAgent(
+        {
+          worktreeId: 'workspace-1',
+          target: {
+            kind: 'structured-session',
+            sessionId: 'sess-context',
+            runtimeTarget: REMOTE_TARGET
+          },
+          prompt: formatCrossWorkspaceNotesPrompt(noteContent, {
+            worktreeId: 'workspace-1',
+            workspaceName: 'feature-ui',
+            sourceAgents: [agent],
+            botItem: { number: 7, title: 'Billing', status }
+          }),
+          noteContent,
+          imagePaths: paths,
+          sourceHostId: LOCAL_EXECUTION_HOST_ID
+        },
+        deps
+      )
+    const sentTexts = () =>
+      mocks.call.mock.calls
+        .filter(([, method]) => method === 'agentSession.send')
+        .map(([, , params]) => SendParams.parse(params).body.blocks[0])
+
+    const notes = '## Design Feedback: /billing\n\nFix padding'
+    expect(await send(notes, 'Claude', 'working')).toEqual({ status: 'sent-without-all-images' })
+    expect(await send(notes, 'Renamed tab', 'waiting')).toEqual({ status: 'sent' })
+    expect(uploadedBatches).toEqual([paths, ['/tmp/c2.png']])
+    expect(sentTexts()[1]).toEqual({
+      type: 'text',
+      text: 'Follow-up screenshots for the previously sent notes (Design Feedback: /billing (feature-ui)):\n- /remote/c2.png (replaces /tmp/c2.png)'
+    })
+
+    uploadedBatches.length = 0
+    expect(await send(`${notes} again`, 'Claude', 'working')).toEqual({
+      status: 'sent-without-all-images'
+    })
+    expect(await send(`${notes} on mobile`, 'Claude', 'working')).toEqual({ status: 'sent' })
+    expect(uploadedBatches).toEqual([paths, paths])
+    expect(sentTexts()[3]).toMatchObject({ text: expect.stringContaining('Fix padding on mobile') })
   })
 
   it('keeps annotations on older hosts, prevents retry text re-sends while unsupported, and sends only missing screenshots after upgrade', async () => {

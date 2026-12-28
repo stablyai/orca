@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import type { BotChatTreeChat, BotChatTreeRead } from '#shared/bots/chat-tree/bot-chat-tree'
-import type { BotItem } from '#shared/bots/items/bot-items'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -20,9 +19,9 @@ import {
   deriveParentBotSendTarget,
   deriveSiblingWorktreeSendTargets,
   findParentBotAndHome,
-  resolveBotItemForWorktree,
   resolveParentBotRoutingReadState
 } from './bot-family-notes-send-targets'
+import type { ParentBotSourceWorkspace } from './parent-bot-source-workspace'
 
 function makeBot(overrides: Partial<Bot> = {}): Bot {
   return {
@@ -86,33 +85,6 @@ function makeChat(overrides: Partial<BotChatTreeChat> = {}): BotChatTreeChat {
   }
 }
 
-function makeItem(overrides: Partial<BotItem> = {}): BotItem {
-  return {
-    uid: 'item-uid-1',
-    number: 42,
-    owner: { botId: 'bot-1', name: 'Claw' },
-    title: 'Send annotations to parent bot',
-    description: null,
-    doneMeans: null,
-    status: 'working',
-    chat: { id: 'thread-chat-1', kind: 'thread', title: 'Slack #frontend' },
-    madeBy: null,
-    question: null,
-    closeNote: null,
-    wait: null,
-    links: [],
-    version: 1,
-    lastEventId: 'e1',
-    othersLastEventId: 'e1',
-    snoozedUntil: null,
-    lastActivityAt: 1000,
-    createdAt: 900,
-    updatedAt: 1000,
-    closedAt: null,
-    ...overrides
-  }
-}
-
 function makeWorktree(overrides: Partial<Worktree> = {}): Worktree {
   return {
     id: 'repo::/tmp/wt-a',
@@ -132,6 +104,18 @@ function makeWorktree(overrides: Partial<Worktree> = {}): Worktree {
     branch: 'refs/heads/feat-a',
     isBare: false,
     isMainWorktree: false,
+    ...overrides
+  }
+}
+
+function sourceAt(
+  worktreeId: string,
+  overrides: Partial<ParentBotSourceWorkspace> = {}
+): ParentBotSourceWorkspace {
+  return {
+    worktreeId,
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    botHostId: LOCAL_EXECUTION_HOST_ID,
     ...overrides
   }
 }
@@ -168,136 +152,6 @@ describe('bot-family-notes-send-targets', () => {
     expect(found?.home.id).toBe('fw-home')
   })
 
-  it('resolves the open linked item via dispatch link worktreeId and falls back to chatTree dispatchId for older hosts', () => {
-    const worktreeId = 'repo::/tmp/wt-child'
-    const closedItem = makeItem({
-      uid: 'closed-1',
-      number: 10,
-      status: 'done',
-      lastActivityAt: 5000,
-      links: [
-        {
-          kind: 'dispatch',
-          ref: 'ctx_old',
-          latest: null,
-          title: 'Old worker',
-          state: 'completed',
-          host: null,
-          startedAt: 100,
-          settledAt: 200,
-          report: null,
-          worktreeId,
-          pr: null
-        }
-      ]
-    })
-    const openItem = makeItem({
-      uid: 'open-1',
-      number: 42,
-      status: 'working',
-      lastActivityAt: 2000,
-      links: [
-        {
-          kind: 'dispatch',
-          ref: 'ctx_live',
-          latest: null,
-          title: 'Active worker',
-          state: 'working',
-          host: null,
-          startedAt: 1000,
-          settledAt: null,
-          report: null,
-          worktreeId,
-          pr: null
-        }
-      ]
-    })
-
-    expect(resolveBotItemForWorktree(worktreeId, [closedItem, openItem])?.number).toBe(42)
-
-    // Older host omits `worktreeId` on dispatch link: match via `chatTree` dispatchId (`latest` follow-up).
-    const legacyHostItem = makeItem({
-      uid: 'legacy-1',
-      number: 77,
-      links: [
-        {
-          kind: 'dispatch',
-          ref: 'ctx_root',
-          latest: 'ctx_followup',
-          title: 'Continued worker',
-          state: 'working',
-          host: null,
-          startedAt: 1000,
-          settledAt: null,
-          report: null,
-          pr: null
-        }
-      ]
-    })
-    const chatTree: Pick<BotChatTreeRead, 'chats'> = {
-      chats: [
-        makeChat({
-          running: [
-            {
-              key: 'worker:ctx_followup',
-              title: 'Continued worker',
-              state: 'running',
-              startedAt: 1000,
-              worktreeId,
-              dispatchId: 'ctx_followup'
-            }
-          ],
-          runningTotal: 1
-        })
-      ]
-    }
-    expect(resolveBotItemForWorktree(worktreeId, [legacyHostItem], chatTree)?.number).toBe(77)
-
-    // Worker read failed (`worktreeId: null`): still recovers via `chatTree` dispatchId.
-    const nullWorktreeItem = makeItem({
-      uid: 'null-wt-1',
-      number: 78,
-      links: [
-        {
-          kind: 'dispatch',
-          ref: 'ctx_root',
-          latest: 'ctx_followup',
-          title: 'Worker with null worktreeId',
-          state: 'working',
-          host: null,
-          startedAt: 1000,
-          settledAt: null,
-          report: null,
-          worktreeId: null,
-          pr: null
-        }
-      ]
-    })
-    expect(resolveBotItemForWorktree(worktreeId, [nullWorktreeItem], chatTree)?.number).toBe(78)
-
-    // Explicit different `worktreeId` stays authoritative even if `chatTree` shares the dispatchId.
-    const otherWorktreeItem = makeItem({
-      uid: 'other-wt-1',
-      number: 79,
-      links: [
-        {
-          kind: 'dispatch',
-          ref: 'ctx_root',
-          latest: 'ctx_followup',
-          title: 'Worker on another worktree',
-          state: 'working',
-          host: null,
-          startedAt: 1000,
-          settledAt: null,
-          report: null,
-          worktreeId: 'repo::/tmp/wt-other',
-          pr: null
-        }
-      ]
-    })
-    expect(resolveBotItemForWorktree(worktreeId, [otherWorktreeItem], chatTree)).toBeNull()
-  })
-
   it('routes parent bot to linked item liveSessionId after /clear, and falls back when chat is closed', () => {
     const bot = makeBot()
     const worktreeId = 'repo::/tmp/wt-child'
@@ -318,7 +172,7 @@ describe('bot-family-notes-send-targets', () => {
 
     const routedToItemChat = deriveParentBotSendTarget({
       bot,
-      sourceWorktreeId: worktreeId,
+      source: sourceAt(worktreeId),
       chatTree: activeTree,
       linkedItem,
       hostOffline: false
@@ -343,7 +197,7 @@ describe('bot-family-notes-send-targets', () => {
     }
     const fallbackTarget = deriveParentBotSendTarget({
       bot,
-      sourceWorktreeId: worktreeId,
+      source: sourceAt(worktreeId),
       chatTree: closedTree,
       linkedItem,
       hostOffline: false
@@ -353,7 +207,7 @@ describe('bot-family-notes-send-targets', () => {
 
     const offlineTarget = deriveParentBotSendTarget({
       bot,
-      sourceWorktreeId: worktreeId,
+      source: sourceAt(worktreeId),
       chatTree: activeTree,
       linkedItem,
       hostOffline: true
@@ -363,7 +217,7 @@ describe('bot-family-notes-send-targets', () => {
 
     const pausedTarget = deriveParentBotSendTarget({
       bot: makeBot({ paused: true }),
-      sourceWorktreeId: worktreeId,
+      source: sourceAt(worktreeId),
       chatTree: activeTree,
       linkedItem,
       hostOffline: false
@@ -378,7 +232,7 @@ describe('bot-family-notes-send-targets', () => {
     const derive = (overrides: Partial<Parameters<typeof deriveParentBotSendTarget>[0]>) =>
       deriveParentBotSendTarget({
         bot,
-        sourceWorktreeId: 'repo::/tmp/wt-child',
+        source: sourceAt('repo::/tmp/wt-child'),
         chatTree: null,
         linkedItem: null,
         hostOffline: false,
