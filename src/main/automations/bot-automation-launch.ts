@@ -1,3 +1,8 @@
+import {
+  BOT_WORK_CHOICE_DEFAULTS,
+  type BotWorkChoices
+} from '#shared/bots/settings/bot-work-choices'
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import type {
   Automation,
   AutomationBotResultsTo
@@ -179,7 +184,9 @@ function threadResults(
 export function createBotAutomationDispatcher(
   sessions: BotAutomationSessions,
   results: BotRunResults,
-  threads?: BotRunThreads
+  threads?: BotRunThreads,
+  /** How the bot works now, the host's default included. */
+  workChoices: (bot: Bot) => BotWorkChoices = () => BOT_WORK_CHOICE_DEFAULTS
 ): AutomationBotLauncher {
   return async ({ automation, run, target, gate }) => {
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
@@ -190,7 +197,8 @@ export function createBotAutomationDispatcher(
             automation.prompt,
             onceDue,
             Boolean(automation.on?.length),
-            automation.once?.by === undefined
+            automation.once?.by === undefined,
+            botWorkChoiceTexts(workChoices(target.bot)).questions.expiredWait
           )
         : automationRunPrompt(automation.prompt, run.event, asker)
     const text = withAutomationRerunContext(prompt, run)

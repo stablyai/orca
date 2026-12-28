@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -121,6 +122,7 @@ async function turnText(
         sessionAgent
       ),
     activeWork: (botId, scope, turn) => readBotActiveWork(runtime(), botId, scope, turn),
+    choices: () => BOT_WORK_CHOICE_DEFAULTS,
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
     routeIdleItems: () => (chatId) => chatId

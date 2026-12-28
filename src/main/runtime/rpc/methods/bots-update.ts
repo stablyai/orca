@@ -1,4 +1,6 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
+import { BOT_WORK_CHOICES_REFUSAL } from '#shared/bots/settings/bot-work-choices'
+import { ownersRequestOnly } from './bots/access/owner-turn'
 import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { ownerOnly } from './bots/access/caller-gates'
 import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-setup-validation'
@@ -36,6 +38,12 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     if (isTeammate) {
       throw new InvalidArgumentError(refusal)
     }
+  }
+  if (u.codeWork !== undefined || u.questions !== undefined) {
+    if (isTeammate) {
+      throw new InvalidArgumentError(BOT_WORK_CHOICES_REFUSAL)
+    }
+    await ownersRequestOnly(context, BOT_WORK_CHOICES_REFUSAL, params.botToken)
   }
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)

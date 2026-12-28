@@ -1,3 +1,4 @@
+import { BotCodeWorkSchema, BotQuestionsSchema } from '../bots/settings/bot-work-choices'
 import { TIDY_UP_EVERY_CHOICES, TidyUpTimeSchema } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -239,6 +240,9 @@ export const BotUpdate = lazyZodSchema(() =>
          *  Applied inside the host's update queue, so a claim is a compare-and-set. */
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),
         itemsStale: BotItemsStaleSchema.optional(),
+        /** How it works; null follows the host's default again. */
+        codeWork: BotCodeWorkSchema.nullable().optional(),
+        questions: BotQuestionsSchema.nullable().optional(),
         slackMirror: z.boolean().optional()
       })
       // Strict so a phone's unknown key fails the phone gate instead of being dropped.

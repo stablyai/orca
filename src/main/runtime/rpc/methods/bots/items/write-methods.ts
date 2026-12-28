@@ -1,4 +1,5 @@
 // `bots.items.*` writes: only from a bot's own chat on this host, authored by that bot.
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import {
   BotItemsAdd,
   BotItemsCancel,
@@ -160,7 +161,12 @@ const SET = defineMethod({
       status === 'needs_you' && result.eventId !== null && !result.advice && wrote
         ? botItemAskAdvice({ comment, ask })
         : null
-    return advice ? { ...result, advice } : result
+    if (status !== 'needs_you' || result.advice) {
+      return result
+    }
+    const { questions } = botWorkChoiceTexts(context.runtime.bots.workChoices(writer.bot))
+    const tip = questions.needsYouTip(advice?.tip ?? null)
+    return tip ? { ...result, advice: { codes: advice?.codes ?? [], tip } } : result
   }
 })
 

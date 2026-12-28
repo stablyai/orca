@@ -1,3 +1,4 @@
+import type { BotWorkChoiceDefaults } from '../../../../shared/bots/settings/bot-work-choices'
 import { botQueueFollowUps } from '../../../../shared/bots/settings/bot-follow-up-behavior'
 import { nativeChatQueueFollowUps } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { nativeChatShowsCiResultLines } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -6,6 +7,8 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 type ChatPreferences = {
   readonly botFollowUps?: 'queue' | 'steer'
+  readonly botCodeWork?: BotWorkChoiceDefaults['botCodeWork']
+  readonly botQuestions?: BotWorkChoiceDefaults['botQuestions']
   readonly nativeChatQueueFollowUps?: unknown
   readonly nativeChatCiResultLines?: unknown
 }
@@ -14,6 +17,8 @@ type ChatPreferences = {
 export function projectChatPreferences(settings: ChatPreferences) {
   return {
     botFollowUps: botQueueFollowUps(settings) ? ('queue' as const) : ('steer' as const),
+    botCodeWork: settings.botCodeWork,
+    botQuestions: settings.botQuestions,
     nativeChatQueueFollowUps: nativeChatQueueFollowUps(settings),
     nativeChatCiResultLines: nativeChatShowsCiResultLines(settings)
   }

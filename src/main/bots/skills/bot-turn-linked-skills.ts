@@ -1,5 +1,9 @@
 // The linked-project skills a running bot chat should have, against the list its agent was given.
 
+import {
+  BOT_WORK_CHOICE_DEFAULTS,
+  type BotWorkChoices
+} from '#shared/bots/settings/bot-work-choices'
 import { botTurnFingerprint as fingerprint } from '../soul-memory/bot-turn-memory-update'
 
 const COPY = {
@@ -16,6 +20,9 @@ export type BotTurnLinkedSkills = {
   launchScanned: (sessionId: string) => readonly string[] | null
   disabledSkills?: (botId: string) => ReadonlySet<string> | undefined
   launchDisabledSkills?: (sessionId: string) => ReadonlySet<string> | undefined
+  /** Who does the bot's code work now, and when the session launched. */
+  codeWork?: (botId: string) => BotWorkChoices['codeWork'] | undefined
+  launchCodeWork?: (sessionId: string) => BotWorkChoices['codeWork'] | undefined
   listed: (
     botId: string,
     projects: readonly string[],
@@ -44,10 +51,15 @@ export type BotTurnSkills = {
 
 export const linkedProjectsKey = (
   ids: readonly string[] | null,
-  disabledSkills?: ReadonlySet<string>
+  disabledSkills?: ReadonlySet<string>,
+  /** The section says who does the code work, so a change of that counts as one too. */
+  codeWork: BotWorkChoices['codeWork'] = BOT_WORK_CHOICE_DEFAULTS.codeWork
 ): string | null => {
   if (!ids) {
     return null
+  }
+  if (codeWork !== BOT_WORK_CHOICE_DEFAULTS.codeWork) {
+    return `${codeWork}:${linkedProjectsKey(ids, disabledSkills)}`
   }
   const sortedIds = [...ids].sort()
   const sortedDisabled = disabledSkills && disabledSkills.size > 0 ? [...disabledSkills].sort() : []
@@ -87,7 +99,11 @@ export async function relinkedSkills(
   forWorker = false
 ): Promise<Pick<BotTurnSkills, 'skillProjects' | 'skillsNow'> | null> {
   const ids = linkedSkills.projects(entry.botId)
-  const skillProjects = linkedProjectsKey(ids, linkedSkills.disabledSkills?.(entry.botId))
+  const skillProjects = linkedProjectsKey(
+    ids,
+    linkedSkills.disabledSkills?.(entry.botId),
+    forWorker ? undefined : linkedSkills.codeWork?.(entry.botId)
+  )
   if (skillProjects === entry.skillProjects) {
     return null
   }

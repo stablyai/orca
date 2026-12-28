@@ -1,17 +1,18 @@
 // #56953: in double quotes the shell runs any `...` or $(...) in a fact, comment or reply before
 // orca sees it. The commands checked here put the text an agent fills in inside single quotes.
+import { BOT_CODE_WORK, BOT_QUESTIONS } from '#shared/bots/settings/bot-work-choices'
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { describe, expect, it } from 'vitest'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import { formatMessageBanner } from '../../runtime/orchestration/mailbox/formatting/message-formatting'
 import { formatOrchestrationCheckText } from '../../../shared/orchestration/mailbox/orchestration-check-output'
 import type { ReportFollowUpAction } from '../../../shared/orchestration/mailbox/orchestration-report-follow-up'
-import { BOT_ROSTER_COMMANDS } from '../../../shared/bot-roster'
+import { botRosterCommands } from '../../../shared/bot-roster'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { generatedBotHomeFiles } from '../workspaces/bot-home'
 import { WAKING_PLACE_REFUSAL } from '../access/bot-owner-writes'
 import { botRulesBlock } from './bot-preamble'
 import { botRequestView, type BotRequestRecord } from '../requests/bot-request-view'
-import { unansweredQuestionNoteText } from './bot-unanswered-question-note'
 
 // A flag value in double quotes holding a placeholder (`<words>` or `...`) the agent fills in.
 const FREE_TEXT_IN_DOUBLE_QUOTES = /--[a-z-]+ "[^"\n]*(?:<[^>"\n]*>|\.\.\.)[^"\n]*"/
@@ -65,8 +66,13 @@ const slackHandoff = request({
   conversation: { source: 'slack', externalId: 'T1:C1:1700000000.000100:B1' }
 })
 
+const EVERY_WAY = BOT_CODE_WORK.flatMap((codeWork) =>
+  BOT_QUESTIONS.map((questions) => ({ codeWork, questions }))
+)
+
 describe('commands shown to a bot', () => {
-  it('put the text the agent fills in inside single quotes', () => {
+  it.each(EVERY_WAY)('put the text the agent fills in inside single quotes: %j', (choices) => {
+    const { codeWork, questions } = botWorkChoiceTexts(choices)
     const followUps: ReportFollowUpAction[] = [
       { kind: 'send', dispatchId: 'ctx_1', active: false },
       { kind: 'worker_start_on', server: 'm4air' },
@@ -75,10 +81,11 @@ describe('commands shown to a bot', () => {
     ]
     const told = [
       ...generatedBotHomeFiles(makeTestBot()).map((file) => file.text),
-      botRulesBlock('claude'),
-      unansweredQuestionNoteText(),
+      botRulesBlock('claude', { name: 'Scout', slack: null, choices }),
+      questions.unanswered('orca'),
+      ...Object.values({ ...codeWork.guideNotes, ...questions.guideNotes }),
       WAKING_PLACE_REFUSAL,
-      ...BOT_ROSTER_COMMANDS,
+      botRosterCommands({ questions }),
       formatMessageBanner(mail),
       formatOrchestrationCheckText({ messages: [mail], count: 1 }, mail.to_handle),
       ...followUps.map((followUp) => formatMessageBanner(mail, { followUp })),

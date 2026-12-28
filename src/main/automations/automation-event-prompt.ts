@@ -1,3 +1,5 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '../../shared/bots/settings/bot-work-choices'
+import { botWorkChoiceTexts } from '../../shared/bots/settings/bot-work-choice-texts'
 import type {
   AutomationRunEvent,
   AutomationRunWebhookCall
@@ -165,14 +167,16 @@ export function automationDeadlinePrompt(
   prompt: string,
   by: number,
   waitedForEvent: boolean,
-  expired = false
+  expired = false,
+  /** What a bot does with a wait nothing came for, by how it asks its owner. */
+  expiredWait = botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS).questions.expiredWait
 ): string {
   // Missed events still need their notice.
   if (!waitedForEvent && !expired && isSlashCommandPrompt(prompt)) {
     return prompt
   }
   const line = expired
-    ? `[Orca: nothing you were waiting for came within 7 days (expired ${new Date(by).toISOString()}). This is the wait's only run — wait again, move the item, or close it.]`
+    ? `[Orca: nothing you were waiting for came within 7 days (expired ${new Date(by).toISOString()}). This is the wait's only run — ${expiredWait}.]`
     : waitedForEvent
       ? `[Orca: the deadline ${new Date(by).toISOString()} came before the event you were waiting for. This is the wait's only run.]`
       : `[Orca: this was due at ${new Date(by).toISOString()}, the time you were asked to act at. This is the only run.]`
