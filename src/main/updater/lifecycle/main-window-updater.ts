@@ -47,11 +47,12 @@ export async function ensureAutoUpdaterConfigured(): Promise<void> {
 }
 
 type UpdaterSetupHooks = {
-  onBeforeUpdateQuit?: () => void | Promise<void>
+  whenReady?: Promise<void>
+  onBeforeUpdateQuit?: UpdaterSetupOptions['onBeforeQuit']
   onBeforeUpdateQuitFailure?: PreQuitCleanupFailureMode
   updateInstallMode?: UpdateInstallMode
   isServeMode?: boolean
-  hasWorkingAgents?: () => boolean
+  hasWorkingAgents?: () => boolean | Promise<boolean>
 }
 
 type UpdaterPolicyModule = {
@@ -70,7 +71,7 @@ function buildUpdaterSetupOptions(
     getLastUpdateCheckAt: () => nativeSettings.getUI().lastUpdateCheckAt,
     onBeforeQuit: async () => {
       try {
-        await options?.onBeforeUpdateQuit?.()
+        return await options?.onBeforeUpdateQuit?.()
       } finally {
         await nativeSettings.requestCoreWrite({ kind: 'flush-pending' })
       }
@@ -152,6 +153,9 @@ async function setupAutoUpdaterWithAppProxy(
   nativeSettings: NativeSettingsProjection,
   options?: UpdaterSetupHooks
 ): Promise<void> {
+  if (options?.whenReady) {
+    await options.whenReady
+  }
   const [
     updaterService,
     { applyProxyToElectronUpdaterSession },

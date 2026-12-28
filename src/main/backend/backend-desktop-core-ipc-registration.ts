@@ -8,6 +8,7 @@ import {
   type GetSshTargetResult,
   type ListLocalSshTargetIdsResult,
   type PermitShellNetworkPathsResult,
+  type UpdateBlockers,
   type StoreLocalChatAttachmentResult
 } from '#shared/backend/backend-desktop-core-contract'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
@@ -19,7 +20,8 @@ import type { BackendExposedCoreServices } from './core-runtime'
 export type BackendDesktopCoreCallsDeps = {
   readonly registrar: IpcHandleRegistrar & { removeHandler?(channel: string): void }
   readonly store: Store
-  readonly runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>
+  readonly runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'> &
+    Partial<Pick<OrcaRuntimeService, 'getAgentStatusSnapshotFn'>>
   readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome'>
 }
 
@@ -31,6 +33,7 @@ type BackendDesktopCoreResult =
   | ApproveUncHostResult
   | ListLocalSshTargetIdsResult
   | BrowserStartupStateResult
+  | UpdateBlockers
   | true
 
 /** Handles main-only `desktop:core` questions against the backend's Store and attachment store. */
@@ -55,6 +58,23 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
           store.updateUI(req.args.updates)
         }
         return true
+      }
+      if (req.call === 'getUpdateBlockers') {
+        const [{ hasAutomaticInstallBlockingWork }, { hasWorkingUpdateAgents }, moves] =
+          await Promise.all([
+            import('../updater/lifecycle/automatic-install-blocking-work'),
+            import('../updater/lifecycle/update-agent-activity'),
+            import('../persistence/moving-wsl-projects/orchestration/wsl-move-running-moves')
+          ])
+        return {
+          runningWork: hasAutomaticInstallBlockingWork(),
+          workingAgents: hasWorkingUpdateAgents(runtime.getAgentStatusSnapshotFn?.() ?? []),
+          wslMove: moves.isAnyWslMoveRunning()
+            ? 'move'
+            : moves.isWslMoveUndoRunning()
+              ? 'undo'
+              : null
+        }
       }
       if (req.call === 'prepareRestart') {
         const { preserveStateBeforeUpdateRestart } =

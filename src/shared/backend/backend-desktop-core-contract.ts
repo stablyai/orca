@@ -81,6 +81,7 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       args: z.object({ updates: MainOwnedUiUpdatesSchema })
     }),
     z.object({ call: z.literal('prepareRestart') }),
+    z.object({ call: z.literal('getUpdateBlockers') }),
     z.object({
       call: z.literal('permitShellNetworkPaths'),
       args: z.object({ paths: z.array(z.string()).max(PATH_EXISTENCE_BATCH_MAX) })
@@ -101,6 +102,15 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
   ])
 )
 export type BackendDesktopCoreCall = z.infer<typeof BackendDesktopCoreCallSchema>
+
+export const UpdateBlockersSchema = lazyZodSchema(() =>
+  z.object({
+    runningWork: z.boolean(),
+    workingAgents: z.boolean(),
+    wslMove: z.enum(['move', 'undo']).nullable()
+  })
+)
+export type UpdateBlockers = z.infer<typeof UpdateBlockersSchema>
 
 export const AuthorizeLocalPathResultSchema = lazyZodSchema(() => z.string().min(1))
 export type AuthorizeLocalPathResult = z.infer<typeof AuthorizeLocalPathResultSchema>

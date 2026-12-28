@@ -50,6 +50,7 @@ import { mainWindow } from '../window/app-window-registry'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { registerBackendNativeIpc } from './backend-native-ipc'
 import { startBackendBrowserStartup } from './backend-browser-startup'
+import { scheduleBackendUpdates } from './backend-updates'
 import { startBackendTeamCapabilities } from './backend-team-capabilities'
 import {
   clearDesktopCoreOwnerPendingBootOnCleanQuit,
@@ -189,8 +190,13 @@ export async function initializeBackendOwnedMainProcessReady(
     onWindowUnregistered: (windowKey) => backendCheckpoints.onWindowClosed(windowKey)
   })
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
-  setDesktopSettingsSnapshotHandler((next) => {
+  const snapshot = Promise.withResolvers<void>()
+  setDesktopSettingsSnapshotHandler((next, updateUi) => {
     nativeSettings.applySettings(next)
+    if (updateUi) {
+      nativeUiWrites.applyIncomingUi({ ...nativeSettings.getUI(), ...updateUi })
+      snapshot.resolve()
+    }
     backendBrowser.onSettingsSnapshot(next)
   })
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
@@ -305,7 +311,17 @@ export async function initializeBackendOwnedMainProcessReady(
     Promise.all([
       backendBrowser.ensureLocalHubStartedBeforeWindow(),
       nativeUiWrites.seedMainWindowPlace(windowListReady)
-    ]).then(() => options.openMainWindow())
+    ]).then(async () => {
+      const window = await options.openMainWindow()
+      scheduleBackendUpdates(window, {
+        backend,
+        nativeSettings,
+        nativeUiWrites,
+        backendCheckpoints,
+        snapshotReady: snapshot.promise
+      })
+      return window
+    })
   ])
   if (i18nResult.status === 'rejected') {
     throw i18nResult.reason

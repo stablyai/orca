@@ -21,9 +21,19 @@ export function installBackendDesktopSync(
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
 ): () => void {
   const { store, runtime, registrar } = deps
-  const pushSettings = (): void => {
+  const pushSettings = (initialSnapshot = false): void => {
     const effective = windowSettings(store.getSettings())
-    void notifyHost({ op: 'settingsSnapshot', settings: { ...effective } })
+    const ui = initialSnapshot ? store.getUI() : undefined
+    void notifyHost({
+      op: 'settingsSnapshot',
+      settings: { ...effective },
+      updateUi: ui && {
+        releaseChannelOverride: ui.releaseChannelOverride,
+        lastUpdateCheckAt: ui.lastUpdateCheckAt,
+        pendingUpdateNudgeId: ui.pendingUpdateNudgeId,
+        dismissedUpdateNudgeId: ui.dismissedUpdateNudgeId
+      }
+    })
   }
   const initial = store.getSettings()
   // Main's Chromium session runs relayed integration HTTP but starts from default settings in this mode.
@@ -32,7 +42,7 @@ export function installBackendDesktopSync(
     httpProxyUrl: initial.httpProxyUrl,
     httpProxyBypassRules: initial.httpProxyBypassRules
   })
-  pushSettings()
+  pushSettings(true)
   const unsubscribeSettings = store.onSettingsChanged?.((updates, next) => {
     if ('httpProxyUrl' in updates || 'httpProxyBypassRules' in updates) {
       void notifyHost({

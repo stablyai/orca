@@ -26,7 +26,7 @@ import type { UpdateFeed } from '../releases/update-feed'
 import { failServeUpdateHandoff, requestServeUpdateHandoff } from '../serve-update-handoff'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import type { InstallHandoff } from './install-handoff'
-import type { InstallPreparation } from './install-preparation'
+import type { InstallPreparation, PreparedUpdate } from './install-preparation'
 import { preflightMacInstall } from './mac-install-preflight'
 import type { QuitTimeInstall } from './quit-time-install'
 import type { RequiredTeamRestart } from './required-team-restart'
@@ -65,13 +65,20 @@ export class UpdateInstaller {
     handoff.clearRequestTimer()
 
     const pendingVersion = status.pendingInstallVersion()
+    let backend: PreparedUpdate | void
+    let preparingProfile = false
     const canProceed = (): boolean => {
+      if (backend) {
+        preparingProfile = true
+        backend.assertConnected()
+        preparingProfile = false
+      }
       if (isCurrentTeamRestart && !isCurrentTeamRestart()) {
         preparation.cancelAutomaticInstall(pendingVersion)
         status.notifyWindow('updater:quitAndInstallAborted')
         return false
       }
-      return preparation.canProceed(pendingVersion, trigger)
+      return preparation.canProceed(pendingVersion, trigger, backend)
     }
     if (preparation.deferUnsupervisedServe('install', pendingVersion)) {
       return
@@ -106,7 +113,6 @@ export class UpdateInstaller {
     }
     check.stop()
     handoff.begin()
-    let preparingProfile = false
 
     try {
       status.send(
@@ -129,7 +135,10 @@ export class UpdateInstaller {
         })
         span.addEvent('pre_quit_cleanup_start')
         preparingProfile = true
-        await preparation.runBeforeQuitCleanup()
+        backend = await preparation.runBeforeQuitCleanup()
+        if (backend && !canProceed()) {
+          return
+        }
         preparingProfile = false
         span.addEvent('pre_quit_cleanup_done')
         if (trigger !== 'manual' && !(await preparation.prepareRenderer(pendingVersion))) {

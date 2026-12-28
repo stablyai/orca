@@ -1,3 +1,4 @@
+import type { UpdateBlockers } from '#shared/backend/backend-desktop-core-contract'
 import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import { hasAutomaticInstallBlockingWork } from '../lifecycle/automatic-install-blocking-work'
 import type { TeamUpdateRules } from '../lifecycle/team-update-rules'
@@ -15,9 +16,14 @@ import { prepareRendererForUpdate } from '../../window/renderer-relays/native-un
 import type { InstallHandoff } from './install-handoff'
 import type { RequiredTeamRestart } from './required-team-restart'
 
+export type PreparedUpdate = Pick<UpdateBlockers, 'runningWork' | 'wslMove'> & {
+  assertConnected(): void
+}
+export type BeforeUpdateQuit = () => void | Promise<void | PreparedUpdate>
+
 /** What must hold, and be saved, before a restart may reach the native installer. */
 export class InstallPreparation {
-  private beforeQuit: (() => void | Promise<void>) | null = null
+  private beforeQuit: BeforeUpdateQuit | null = null
   private beforeQuitFailure: PreQuitCleanupFailureMode = 'continue'
   private lastDeferredVersion = {
     download: null as string | null,
@@ -35,7 +41,7 @@ export class InstallPreparation {
   ) {}
 
   connect(options: {
-    onBeforeQuit?: () => void | Promise<void>
+    onBeforeQuit?: BeforeUpdateQuit
     onBeforeQuitFailure?: PreQuitCleanupFailureMode
   }): void {
     this.beforeQuit = options.onBeforeQuit ?? null
@@ -64,7 +70,11 @@ export class InstallPreparation {
     return true
   }
 
-  canProceed(version: string, trigger: UpdateInstallTrigger): boolean {
+  canProceed(
+    version: string,
+    trigger: UpdateInstallTrigger,
+    backend?: PreparedUpdate | void
+  ): boolean {
     const { settings, status, teamRules, handoff, requiredRestart } = this.updater
     if (teamRules.hold(version) || (trigger === 'team-policy' && !teamRules.requires(version))) {
       handoff.reset()
@@ -77,8 +87,8 @@ export class InstallPreparation {
       return false
     }
 
-    const wslHold = wslMoveInstallHold()
-    if (!wslHold && !(automatic && hasAutomaticInstallBlockingWork())) {
+    const wslHold = wslMoveInstallHold(backend?.wslMove)
+    if (!wslHold && !(automatic && (backend?.runningWork || hasAutomaticInstallBlockingWork()))) {
       return true
     }
 
@@ -126,7 +136,7 @@ export class InstallPreparation {
     return true
   }
 
-  async runBeforeQuitCleanup(): Promise<void> {
+  async runBeforeQuitCleanup(): Promise<void | PreparedUpdate> {
     if (!this.beforeQuit) {
       return
     }
@@ -159,22 +169,23 @@ export class InstallPreparation {
     })
 
     try {
-      const result = await Promise.race([cleanup.then(() => 'done' as const), timeoutResult])
-      if (result === 'timeout') {
-        recordUpdaterLifecycle(
-          'pre_quit_cleanup_timeout',
-          { timeoutMs },
-          {
-            level: 'warn',
-            message:
-              this.beforeQuitFailure === 'abort'
-                ? `Pre-quit cleanup exceeded ${timeoutMs}ms; aborting update install`
-                : `Pre-quit cleanup exceeded ${timeoutMs}ms; continuing update install`
-          }
-        )
-        if (this.beforeQuitFailure === 'abort') {
-          throw new Error(`Pre-quit cleanup exceeded ${timeoutMs}ms before update install`)
+      const result = await Promise.race([cleanup, timeoutResult])
+      if (result !== 'timeout') {
+        return result
+      }
+      recordUpdaterLifecycle(
+        'pre_quit_cleanup_timeout',
+        { timeoutMs },
+        {
+          level: 'warn',
+          message:
+            this.beforeQuitFailure === 'abort'
+              ? `Pre-quit cleanup exceeded ${timeoutMs}ms; aborting update install`
+              : `Pre-quit cleanup exceeded ${timeoutMs}ms; continuing update install`
         }
+      )
+      if (this.beforeQuitFailure === 'abort') {
+        throw new Error(`Pre-quit cleanup exceeded ${timeoutMs}ms before update install`)
       }
     } finally {
       if (timeout) {

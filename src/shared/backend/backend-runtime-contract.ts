@@ -16,6 +16,7 @@ import {
 } from './backend-worktree-ipc-channels'
 import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../window-ownership/window-ownership-contracts'
 import { z } from 'zod'
+import { RELEASE_CHANNELS } from '../updater/release-channel'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   RuntimeRpcEnvelopeSchema,
@@ -306,6 +307,14 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     }),
     z.object({
       op: z.literal('settingsSnapshot'),
+      updateUi: z
+        .object({
+          releaseChannelOverride: z.enum(RELEASE_CHANNELS).nullish(),
+          lastUpdateCheckAt: z.number().nullable(),
+          pendingUpdateNudgeId: z.string().nullish(),
+          dismissedUpdateNudgeId: z.string().nullish()
+        })
+        .optional(),
       settings: z.record(z.string(), z.unknown())
     }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
