@@ -22,10 +22,10 @@ export function buildMobileDiffLines(
   const modifiedLines = splitContentLines(modifiedContent)
   // Desktop's diff hides leading/trailing-whitespace-only edits unless whitespace is shown.
   const originalKeys = options?.ignoreTrimWhitespace
-    ? originalLines.map((line) => line.trim())
+    ? originalLines.map(trimDiffKey)
     : originalLines
   const modifiedKeys = options?.ignoreTrimWhitespace
-    ? modifiedLines.map((line) => line.trim())
+    ? modifiedLines.map(trimDiffKey)
     : modifiedLines
   // Trim identical leading and trailing lines before sizing or filling the DP table.
   let prefix = 0
@@ -89,11 +89,19 @@ function splitContentLines(content: string): string[] {
     return []
   }
   // NUL ends a last line that lacks a newline so it never matches one that has it; text diffs hold no NUL.
-  const lines = `${content}\0`.split(/\r?\n/)
-  if (content.endsWith('\n')) {
+  // Git counts lines by LF only, so a lone CR ends a line only in files without LF.
+  const newline = content.includes('\n') ? '\n' : '\r'
+  const lines = content.includes('\r\n') ? content.split(/\r?\n/) : content.split(newline)
+  if (content.endsWith(newline)) {
     lines.pop()
+  } else {
+    lines[lines.length - 1] += '\0'
   }
   return lines
+}
+
+function trimDiffKey(line: string): string {
+  return line.endsWith('\0') ? `${line.slice(0, -1).trim()}\0` : line.trim()
 }
 
 // Keys are the lines compared for equality; the lines themselves are what the diff shows.

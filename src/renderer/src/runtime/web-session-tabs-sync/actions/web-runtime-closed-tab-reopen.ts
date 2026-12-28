@@ -5,7 +5,7 @@ import type {
   RuntimeSessionTabsReopenClosedResult
 } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { buildFrameDrawnTabSelectionPatch } from '@/store/slices/tabs/frame-drawn-follow-selection'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
@@ -27,7 +27,7 @@ import {
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 /** 'unsupported': no server frames draw the workspace, or its server predates the method; the window's stack applies. */
-export type ServerClosedTabReopen = 'reopened' | 'none' | 'unsupported'
+export type ServerClosedTabReopen = 'reopened' | 'none' | 'failed' | 'unsupported'
 
 export async function reopenServerClosedTab(
   environmentId: string,
@@ -57,7 +57,7 @@ export async function reopenServerClosedTab(
       return 'unsupported'
     }
     console.warn('[closed-tab-reopen] server reopen failed:', error)
-    return 'none'
+    return 'failed'
   }
   const clientTab = clientBrowserTabOf(result)
   if (clientTab) {

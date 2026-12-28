@@ -259,7 +259,31 @@ export function collectSymbolCaptures(
       }
     }
   }
-  return { definitionNodes, importNodes }
+  // An export of a module-level name (`exports.save = wrap(save)`) is not a second definition of it.
+  const declarations = definitionNodes.filter((node) => !isCommonJsExportName(node))
+  return {
+    definitionNodes: declarations.some(isModuleLevelDefinition) ? declarations : definitionNodes,
+    importNodes
+  }
+}
+
+/** Definition captures under these parents are only CommonJS exports: `exports.find = ...` and `module.exports = { find: ... }`. */
+export function isCommonJsExportName(name: Node): boolean {
+  const parentType = name.parent?.type
+  return parentType === 'member_expression' || parentType === 'pair'
+}
+
+const MODULE_LEVEL_ANCESTOR =
+  /^(?:program|export_statement|expression_statement|function_signature|internal_module|module|variable_declarator|\w+_(?:declaration|pattern))$/
+
+/** False for names declared inside a function, class, object or block. */
+export function isModuleLevelDefinition(name: Node): boolean {
+  for (let ancestor = name.parent; ancestor; ancestor = ancestor.parent) {
+    if (!MODULE_LEVEL_ANCESTOR.test(ancestor.type)) {
+      return false
+    }
+  }
+  return true
 }
 
 /** TypeScript treats a function signature as a declaration only in ambient context; elsewhere it overloads the implementation that follows it. */

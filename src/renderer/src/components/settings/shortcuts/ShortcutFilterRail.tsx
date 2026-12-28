@@ -2,11 +2,16 @@ import React from 'react'
 import { Search, X } from 'lucide-react'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import { formatKeybindingList } from '../../../../../shared/keybindings/formatting'
+import {
+  buildKeybindingSearchMatcher,
+  isModifierSearchName
+} from '../../../../../shared/keybindings/search-query'
 import type { KeybindingDefinition } from '../../../../../shared/keybindings/types'
 import { cn } from '../../../lib/class-names'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import type { ShortcutTerminalStatus } from './shortcut-terminal-status'
+import { foldDottedI } from '#shared/palette-match/normalized-text'
 import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -50,7 +55,7 @@ export function normalizeShortcutLocalSearchQuery(query: string): string | null 
   if (isShortcutLocalSearchQueryTooLarge(query)) {
     return null
   }
-  return query.trim().toLowerCase()
+  return foldDottedI(query.trim().toLowerCase())
 }
 
 export function getShortcutSearchEntry(row: ShortcutRowModel): SettingsSearchEntry {
@@ -88,25 +93,36 @@ export function matchesShortcutFilter(row: ShortcutRowModel, filter: ShortcutFil
   }
 }
 
-export function matchesShortcutLocalSearch(
-  row: ShortcutRowModel,
+export function buildShortcutLocalSearchMatcher(
+  rows: readonly ShortcutRowModel[],
   query: string,
   platform: NodeJS.Platform
-): boolean {
+): (row: ShortcutRowModel) => boolean {
   if (!query) {
-    return true
+    return () => true
   }
   if (isShortcutLocalSearchQueryTooLarge(query)) {
-    return false
+    return () => false
   }
-  const searchableText = [
-    row.item.title,
-    row.item.id,
-    row.groupTitle,
-    ...row.item.searchKeywords,
-    formatKeybindingList(row.effective, platform)
-  ]
-  return searchableText.some((value) => value.toLowerCase().includes(query))
+  // `command` alone is on half the shortcuts, so titles that contain the word win over keys.
+  const searchesKeys =
+    !isModifierSearchName(query, platform) ||
+    !rows.some((row) => foldDottedI(row.item.title.toLowerCase()).includes(query))
+  const matchesKeys = searchesKeys ? buildKeybindingSearchMatcher(query, platform) : () => false
+  return (row) => {
+    const searchableText = [
+      row.item.title,
+      row.item.id,
+      row.groupTitle,
+      ...row.item.searchKeywords,
+      formatKeybindingList(row.effective, platform)
+    ]
+    return (
+      searchableText.some((value) => foldDottedI(value.toLowerCase()).includes(query)) ||
+      // Labels show glyphs (⌘⇧R), so typed names like `cmd+shift+r` need the keybinding parser.
+      matchesKeys(row.item.id, row.effective)
+    )
+  }
 }
 
 export function ShortcutFilterRail({

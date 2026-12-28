@@ -2,6 +2,7 @@
 export { ExpoRoot } from 'expo-router/build/ExpoRoot'
 export { Navigator, Slot } from 'expo-router/build/views/Navigator'
 export {
+  useCanGoBack,
   useGlobalSearchParams,
   useLocalSearchParams,
   useNavigationContainerRef,

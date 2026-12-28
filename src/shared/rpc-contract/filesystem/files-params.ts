@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS } from '../../quick-open/quick-open-path-search'
 import { RUNTIME_NAVIGATION_TARGETS } from '../../remote-runtime/session-graph/runtime-navigation'
-import { FileOpen, WorktreeSelector } from './files-target-params'
+import { FileOpen, ReadForSave, WorktreeSelector } from './files-target-params'
 
 export const FilePathsExist = lazyZodSchema(() =>
   WorktreeSelector.extend({
@@ -63,6 +63,7 @@ export const ResolveTerminalPath = lazyZodSchema(() =>
       .unknown()
       .transform((v) => v === true)
       .optional(),
+    ...ReadForSave.shape,
     nativeChatContext: z
       .object({
         tabId: z.string().min(1),
@@ -93,7 +94,9 @@ export const FileOpenTab = lazyZodSchema(() =>
 export const FileOpenDiff = lazyZodSchema(() =>
   FileOpenTarget.extend({
     staged: z.boolean().optional(),
-    oldPath: z.string().optional()
+    oldPath: z.string().optional(),
+    // For a typed path, which may follow the disk's letter case instead of Git's.
+    matchTrackedLetterCase: z.boolean().optional()
   })
 )
 
@@ -164,6 +167,7 @@ export const FileSearch = lazyZodSchema(() =>
     useRegex: z.boolean().optional(),
     includePattern: z.string().optional(),
     excludePattern: z.string().optional(),
+    includeSkipsIgnored: z.boolean().optional(),
     maxResults: z.number().int().positive().optional()
   })
 )

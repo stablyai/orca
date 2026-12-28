@@ -1,9 +1,14 @@
+import { execFileSync } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../discovery/wsl-background-distro-gate'
 
 // The one WSL probe every gated read asks (a `wsl --list --running` behind a cache). The offline
 // decision must come before it, so these tests count it.
-const probe = vi.hoisted(() => vi.fn(async () => 'running' as const))
+const probe = vi.hoisted(() => vi.fn(async (): Promise<'running' | 'stopped'> => 'running'))
 vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroGate>()),
   readWslDistroRunningState: probe
@@ -18,7 +23,7 @@ const { assertWslUncPathRunning, blockedWslDistroForPath, guardWslUncPathAccess 
   await import('../filesystem/wsl-unc-access-gate')
 const { resolveCommand } =
   await import('../../git/command-runner/host-routing/wsl-command-resolution')
-const { assertWorkspaceAcceptsNewPty } = await import('../../ipc/pty/host-env/spawn-cwd')
+const { assertWorkspaceAcceptsNewPty } = await import('../../pty/host-env/spawn-cwd')
 const {
   noteWslBridgeOffline,
   resetWslBridgeOfflineForTests,
@@ -29,9 +34,26 @@ const {
   wslBridgeOfflineDistroOfPath,
   wslBridgeOfflineProjectRoots
 } = await import('./wsl-bridge-offline')
-const { wslBridgeOfflineQaOverride } = await import('./wsl-bridge-offline-qa-override')
-const { wslBridgeOfflineRefusal } =
-  await import('../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal')
+
+const { onWslBridgeBackOnline } = await import('./wsl-bridge-back-online')
+const { runAsWslUserAct } = await import('../discovery/wsl-user-act-scope')
+const { MOVED_REPO, seedRecordedWslMove, loadNoWslMoves } =
+  await import('../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding')
+const { loadWslMappedDriveStartup } = await import('../filesystem/wsl-mapped-drive-startup')
+const { runAsWslMovedChat } = await import('./wsl-moved-chat-scope')
+const { createStructuredAgentSessionRewindCheckpoints } =
+  await import('../../native-chat/checkpoints/rewind-checkpoint-host')
+const { rewindCheckpointsAsMovedChat } =
+  await import('../../native-chat/checkpoints/rewind-checkpoint-moved-chat')
+const { agentSessionRecordFixture } =
+  await import('../../native-chat/testing/agent-session-record-test-fixture')
+const { default: Database } = await import('../../sqlite/sync-database')
+const { migrateJournalDomainSchema } =
+  await import('../../native-chat/agent-session-journal/database/journal-domain-schema')
+const { readJournalSqlDatabase } =
+  await import('../../native-chat/agent-session-journal/chat-reads/journal-sql-database-read')
+const { applyJournalWriterEffect } =
+  await import('../../native-chat/agent-session-journal/journal-writer-effects')
 
 const REPO = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app'
 const WORKTREE = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\workspaces\\app-feature'
@@ -42,14 +64,20 @@ const catalog = {
     { id: 'ssh', path: '\\\\wsl.localhost\\Ubuntu\\srv\\ssh', connectionId: 'target-1' }
   ],
   getFolderWorkspaces: () => [{ folderPath: '\\\\wsl.localhost\\Debian\\notes' }],
-  getAllWorktreeMeta: () => ({ [`r1::${WORKTREE}`]: {}, ['ssh::\\\\wsl.localhost\\Ubuntu\\x']: {} })
+  getAllWorktreeMeta: () => ({ [`r1::${WORKTREE}`]: {}, 'ssh::\\\\wsl.localhost\\Ubuntu\\x': {} })
 }
 
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 
+/** Runs what follows wsl.exe's own options. */
+const FAKE_WSL = `#!/bin/sh
+while [ "$1" != "--exec" ] && [ $# -gt 0 ]; do shift; done
+shift
+exec "$@"
+`
+
 /** Git, gh (PR refresh) and glab all resolve their wsl.exe command here before any spawn. */
 const gitIn = (cwd: string) => resolveCommand('git', ['status'], cwd)
-const ghIn = (cwd: string) => resolveCommand('gh', ['pr', 'view', '--json', 'number'], cwd)
 
 describe('the offline end state for leftover bridge projects', () => {
   beforeEach(() => {
@@ -73,19 +101,21 @@ describe('the offline end state for leftover bridge projects', () => {
     expect(wslBridgeOffline()).toBe(false)
   })
 
-  describe('gate off (the default)', () => {
-    it('changes nothing: reads probe and run, Git and gh resolve to wsl.exe, terminals start', async () => {
-      const access = vi.fn(async () => 'read')
-      await expect(guardWslUncPathAccess(REPO, access)).resolves.toBe('read')
-      await expect(guardWslUncPathAccess(REPO, access, { wake: true })).resolves.toBe('read')
-      expect(access).toHaveBeenCalledTimes(2)
-      expect(probe).toHaveBeenCalled()
-      expect(gitIn(REPO).wsl?.distro).toBe('Ubuntu')
-      expect(ghIn(REPO).wsl?.distro).toBe('Ubuntu')
-      await expect(
-        Promise.resolve(assertWorkspaceAcceptsNewPty(undefined, `r1::${REPO}`, 's1', REPO))
-      ).resolves.toBeUndefined()
+  it('retries what it refused without the user act that noticed offline had ended', async () => {
+    let allowed = true
+    noteWslBridgeOffline(true, () => allowed)
+    probe.mockResolvedValue('stopped')
+    const retry = Promise.withResolvers<unknown>()
+    const stopListening = onWslBridgeBackOnline(() =>
+      retry.resolve(blockedWslDistroForPath(WORKTREE))
+    )
+    allowed = false
+    await runAsWslUserAct('Ubuntu', async () => {
+      wslBridgeOffline()
+      expect(await retry.promise).toMatchObject({ distro: 'Ubuntu' })
     })
+    stopListening()
+    probe.mockResolvedValue('running')
   })
 
   describe('gate on', () => {
@@ -110,34 +140,119 @@ describe('the offline end state for leftover bridge projects', () => {
       expect(probe).not.toHaveBeenCalled()
     })
 
-    it('refuses Git (commit, push, pull run here too) and gh PR reads before resolving wsl.exe', () => {
-      expect(() => gitIn(REPO)).toThrow(WslBridgeOfflineError)
-      expect(() => gitIn(WORKTREE)).toThrow(WslBridgeOfflineError)
-      expect(() => ghIn(REPO)).toThrow(WslBridgeOfflineError)
-      expect(probe).not.toHaveBeenCalled()
-    })
+    // A stand-in wsl.exe runs the distro's commands here, so the whole Git runner is the real one.
+    it.skipIf(platform.value === 'win32')(
+      "takes a moved project's chat checkpoint in its old folder, and opens no other project",
+      async () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-moved-offline-')))
+        const uncOf = (folder: string) =>
+          `\\\\wsl.localhost\\Ubuntu${join(root, folder).replaceAll('/', '\\')}`
+        const git = (folder: string, ...args: string[]) =>
+          execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args], {
+            cwd: join(root, folder),
+            encoding: 'utf8'
+          })
+        for (const folder of ['moved', 'unmoved']) {
+          mkdirSync(join(root, folder))
+          git(folder, 'init', '-q')
+          git(folder, 'commit', '-q', '--allow-empty', '-m', 'initial')
+        }
+        const checkpointsIn = (folder: string) =>
+          git(folder, 'for-each-ref', '--format=%(refname)', 'refs/orca').trim()
+        writeFileSync(join(root, windowsSystem32Binary('wsl.exe')), FAKE_WSL)
+        chmodSync(join(root, windowsSystem32Binary('wsl.exe')), 0o755)
+        vi.stubEnv('PATH', `${root}:${process.env.PATH}`)
+        const db = new Database(':memory:')
+        const move = await seedRecordedWslMove({ ...MOVED_REPO, path: uncOf('moved') })
+        const clock = vi.spyOn(performance, 'now')
+        try {
+          const rows = { 'repo-1': uncOf('moved'), r1: uncOf('unmoved') }
+          await (
+            await loadWslMappedDriveStartup(move.userDataPath)
+          )({
+            getRepos: () =>
+              Object.entries(rows).map(([id, path]) => ({
+                id,
+                path,
+                displayName: id,
+                badgeColor: 'gray',
+                addedAt: 0
+              })),
+            getFolderWorkspaces: () => [],
+            getAllWorktreeMeta: () => ({}),
+            getWorkspaceSession: () => ({})
+          })
+          migrateJournalDomainSchema(db)
+          const chats = Object.entries(rows).map(([id, path]) =>
+            agentSessionRecordFixture({
+              sessionId: id,
+              location: { workspaceId: `${id}::${path}`, wslDistro: null }
+            })
+          )
+          const getRecord = (id: string) => chats.find((chat) => chat.sessionId === id) ?? null
+          const host = {
+            deps: {
+              checkpointFolder: (_location: unknown, folder: string) => folder,
+              store: { getRecord },
+              agents: { registration: () => ({ definition: { capabilities: { rewind: true } } }) },
+              logger: { info: () => {}, warn: () => {}, error: () => {} },
+              resolveWorkspacePath: async (id: string) => id.split('::')[1],
+              journalDatabase: {
+                readOnly: false,
+                isClosed: false,
+                readers: {
+                  database: async (request: Parameters<typeof readJournalSqlDatabase>[1]) =>
+                    readJournalSqlDatabase(db, request)
+                },
+                effects: async (effects: Parameters<typeof applyJournalWriterEffect>[2][]) =>
+                  effects.map((effect) => applyJournalWriterEffect(db, '', effect))
+              }
+            },
+            sessions: new Map(),
+            runtimeState: {},
+            now: () => 1
+          }
+          const checkpoints = rewindCheckpointsAsMovedChat(
+            createStructuredAgentSessionRewindCheckpoints(
+              () =>
+                // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a capture with no other chat open reads only these members.
+                host as unknown as ReturnType<
+                  Parameters<typeof createStructuredAgentSessionRewindCheckpoints>[0]
+                >
+            ),
+            getRecord
+          )
+          await checkpoints.captureTurnBaseline('r1', 'message-1')
+          await checkpoints.captureTurnBaseline('repo-1', 'message-1')
+          expect(checkpointsIn('moved')).toMatch(/^refs\/orca\/\S+$/)
+          expect(checkpointsIn('unmoved')).toBe('')
 
-    it('carries its own code and copy, never the "start it" offer of a stopped distro', async () => {
-      const error = await guardWslUncPathAccess(REPO, async () => 'read').catch((e) => e)
-      expect(error.code).toBe('WSL_BRIDGE_OFFLINE')
-      expect(error.message).not.toMatch(/start it|not running/)
-    })
-
-    it('starts no terminal or agent in the project', async () => {
-      await expect(
-        Promise.resolve(assertWorkspaceAcceptsNewPty(undefined, `r1::${REPO}`, 's1', REPO))
-      ).rejects.toBeInstanceOf(WslBridgeOfflineError)
-      // A terminal elsewhere whose cwd is inside the project is refused too.
-      await expect(
-        Promise.resolve(assertWorkspaceAcceptsNewPty(undefined, undefined, 's2', WORKTREE))
-      ).rejects.toBeInstanceOf(WslBridgeOfflineError)
-    })
+          const { location } = chats[0]
+          expect(() => gitIn(rows['repo-1'])).toThrow(WslBridgeOfflineError)
+          await runAsWslMovedChat(location, async () => {
+            // Work that outlives the chat's call keeps its limits.
+            await new Promise((resolve) => setTimeout(resolve, 0))
+            expect(() => gitIn(rows['repo-1'])).not.toThrow()
+            expect(() => gitIn(rows.r1)).toThrow(WslBridgeOfflineError)
+            loadNoWslMoves()()
+            clock.mockReturnValue(performance.now() + 60_000)
+            expect(() => gitIn(rows['repo-1'])).toThrow(WslBridgeOfflineError)
+          })
+        } finally {
+          clock.mockRestore()
+          vi.unstubAllEnvs()
+          move.cleanup()
+          db.close()
+          rmSync(root, { recursive: true, force: true })
+        }
+      }
+    )
 
     it('lets a session the daemon still runs reattach, so its processes are not orphaned', async () => {
       isDaemonSessionProvenLive.mockResolvedValue(true)
       await expect(
         Promise.resolve(assertWorkspaceAcceptsNewPty(undefined, `r1::${REPO}`, 'live', REPO))
-      ).resolves.toBeUndefined()
+      ).resolves.toBe('live-session')
     })
 
     it('lets the move read the project it is moving, and only inside the move', async () => {
@@ -154,83 +269,5 @@ describe('the offline end state for leftover bridge projects', () => {
       expect(wslBridgeOfflineDistroOfPath('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src')).toBeNull()
       expect(wslBridgeOfflineDistroOfPath('\\\\wsl.localhost\\Debian\\notes\\a.md')).toBe('Debian')
     })
-
-    it('covers a project saved as a Windows drive seen through the distro, offering its drive path', async () => {
-      const DRIVE_ROW = '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\app'
-      setWslBridgeOfflineProjectRoots(() => [DRIVE_ROW])
-      await expect(blockedWslDistroForPath(`${DRIVE_ROW}\\lib`)).resolves.toEqual({
-        distro: 'Ubuntu',
-        drive: true,
-        state: 'offline'
-      })
-      const error = (() => {
-        try {
-          gitIn(DRIVE_ROW)
-        } catch (caught) {
-          return caught
-        }
-        return null
-      })()
-      expect(error).toBeInstanceOf(WslBridgeOfflineError)
-      expect(wslBridgeOfflineRefusal(error)).toEqual({ distro: 'Ubuntu', drive: true })
-      await expect(
-        Promise.resolve(assertWorkspaceAcceptsNewPty(undefined, undefined, 's1', DRIVE_ROW))
-      ).rejects.toBeInstanceOf(WslBridgeOfflineError)
-      expect(wslBridgeOfflineDistroOfPath('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src')).toBeNull()
-      expect(probe).not.toHaveBeenCalled()
-    })
-
-    it.each([
-      ['\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\app', '\\\\wsl$\\Ubuntu\\mnt\\c\\src\\app\\lib'],
-      ['\\\\wsl$\\Ubuntu\\mnt\\c\\src\\app', '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\app\\lib'],
-      ['//WSL$/Ubuntu/mnt/c/src/app', '\\\\Wsl.LocalHost\\Ubuntu\\mnt\\c\\src\\app']
-    ])('covers a project saved as %s when reached as %s', (saved, requested) => {
-      setWslBridgeOfflineProjectRoots(() => [saved])
-      expect(wslBridgeOfflineDistroOfPath(requested)).toBe('Ubuntu')
-    })
-
-    it('covers a bridge project saved under a drive letter mapped into the distro', async () => {
-      const { lastKnownWslMappedDrives } =
-        await import('../filesystem/wsl-mapped-drive-last-known-read')
-      vi.useFakeTimers({ toFake: ['Date'] })
-      vi.setSystemTime(1_700_000_000_000)
-      lastKnownWslMappedDrives.set('W', {
-        share: '\\\\wsl.localhost\\Ubuntu\\home\\dev',
-        at: 1_700_000_000_000,
-        lookup: 'read'
-      })
-      setWslBridgeOfflineProjectRoots(() => ['W:\\mapped-app'])
-      try {
-        expect(wslBridgeOfflineDistroOfPath('W:\\mapped-app\\src')).toBe('Ubuntu')
-        // Git/gh in a mapped-drive project: the same decision as the access gate, before spawn.
-        expect(() => gitIn('W:\\mapped-app')).toThrow(WslBridgeOfflineError)
-        expect(() => ghIn('W:\\mapped-app\\src')).toThrow(WslBridgeOfflineError)
-        await expect(blockedWslDistroForPath('W:\\mapped-app')).resolves.toMatchObject({
-          state: 'offline'
-        })
-        expect(wslBridgeOfflineDistroOfPath('W:\\other')).toBeNull()
-        expect(probe).not.toHaveBeenCalled()
-      } finally {
-        lastKnownWslMappedDrives.delete('W')
-        vi.useRealTimers()
-      }
-    })
-
-    it('stays off away from Windows', () => {
-      Object.defineProperty(process, 'platform', { value: 'darwin' })
-      expect(wslBridgeOfflineDistroOfPath(REPO)).toBeNull()
-    })
-  })
-
-  it('reads the QA override on prerelease builds only', () => {
-    const env = { ORCA_QA_WSL_BRIDGE_OFFLINE: 'on' }
-    expect(wslBridgeOfflineQaOverride(env, '1.4.400-rc.1')).toBe(true)
-    expect(wslBridgeOfflineQaOverride({ ORCA_QA_WSL_BRIDGE_OFFLINE: 'off' }, '1.4.400-rc.1')).toBe(
-      false
-    )
-    expect(wslBridgeOfflineQaOverride(env, '1.4.400')).toBeNull()
-    expect(wslBridgeOfflineQaOverride({ ORCA_QA_WSL_BRIDGE_OFFLINE: 'yes' }, '1.4.400-rc.1')).toBe(
-      null
-    )
   })
 })

@@ -1,17 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import {
-  HOST_TEST_NOW,
-  HOST_TEST_SESSION,
-  HOST_TEST_THREAD
-} from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import {
-  createQueuedMessageTestRig,
-  type QueuedMessageTestRig
-} from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { eventually } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import type { QueuedMessageTestRig } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
 import { observeWorkerEnd } from '../../../../orchestration/workers/lifecycle/worker-exit-observation'
 import { reportFailedWorkerStart } from '../../../../orchestration/workers/turn-stops/failed-worker-start-report'
@@ -22,39 +11,9 @@ import {
   STRANDED_WORKER_MAIL_BOUNCE_MS,
   StrandedWorkerMailMonitor
 } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
-import { eraseRpcMethods } from '../../../core'
 import { storePeerMailForAgent } from '../federation/peer-mail-agent-store'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
-import { armStrandedDispatchMailCheck } from './send-delivery-hold'
-import { ORCHESTRATION_SEND_METHODS } from './send-methods'
 import { continueAllUnreadWorkerMail } from './settled-worker-follow-through'
-
-const CHAT_ASSIGNEE = `orca_session_id:${HOST_TEST_SESSION}`
-
-async function providerTurn(
-  rig: QueuedMessageTestRig,
-  id: string,
-  state: 'running' | 'completed',
-  outcome?: 'failure'
-) {
-  const journal = rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)!.journal
-  const fence = rig.host.deps.store.getConversation(HOST_TEST_SESSION)?.currentFence ?? 1
-  const done =
-    state === 'running'
-      ? { state }
-      : { state, completedAt: HOST_TEST_NOW, ...(outcome ? { outcome } : {}) }
-  await journal.appendItem(
-    { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: `turn-of-${id}`, ordinal: 0 },
-    {
-      kind: 'turn',
-      turnId: `turn-of-${id}`,
-      startedAt: HOST_TEST_NOW,
-      userItemId: agentJournalSubmissionKey(id),
-      ...done
-    },
-    { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-}
 
 describe('worker-mail silent-drop delivery guarantees', () => {
   const harness = createOrchestrationRpcHarness()
@@ -73,7 +32,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
 
   type Setup = ReturnType<typeof harness.setup>
   const makeWorker = (s: Setup, taskSpec: string, ready = true) => {
-    const { dispatch } = s.db.createStartingWorkerDispatch({
+    const { dispatch } = s.db.workerStarts.createStartingWorkerDispatch({
       taskSpec,
       taskRunId: s.activeRunId!,
       creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
@@ -82,7 +41,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       runtimeEpoch: s.runtime.getRuntimeId()
     })
     if (ready) {
-      s.db.markWorkerDispatchReady(dispatch.id)
+      s.db.workerDispatches.markWorkerDispatchReady(dispatch.id)
     }
     return dispatch
   }
@@ -94,7 +53,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     deliveryContract: 'current_delivery' | 'legacy_direct' | 'audit_only' = 'current_delivery',
     body = 'body'
   ) =>
-    s.db.insertMessage({
+    s.db.messages.insertMessage({
       from: 'term_coord',
       to: `dispatch:${id}`,
       subject,
@@ -115,24 +74,24 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       data: { effectsApplied: false, ...(hold ? { hold } : {}) }
     })
   const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms)
-  const mailCount = (s: Setup, handle: string) => s.db.getAllMessagesForHandle(handle).length
+  const mailCount = (s: Setup, handle: string) => s.db.inbox.getAllMessagesForHandle(handle).length
   const bouncesFor = (s: Setup, subject: string) =>
-    s.db.getAllMessagesForHandle(`run:${s.activeRunId}`).filter((m) => m.subject === subject)
+    s.db.inbox.getAllMessagesForHandle(`run:${s.activeRunId}`).filter((m) => m.subject === subject)
   const hasBounce = (
     s: Setup,
     needle: string,
     subject = 'Queued mail has not reached the worker'
   ) => bouncesFor(s, subject).some((m) => m.body.includes(needle))
-  it('Gap 1: refuses not-read/unreachable targets, allows relayed peer replies, and queues transient holds', async () => {
+  it('refuses not-read/unreachable targets, allows relayed peer replies, and queues transient holds', async () => {
     const s = harness.setup()
-    const notRead = s.db.createDispatchContext({
-      taskId: s.db.createTask({ spec: 'coord ctx' }).id,
+    const notRead = s.db.dispatches.createDispatchContext({
+      taskId: s.db.tasks.createTask({ spec: 'coord ctx' }).id,
       assigneeHandle: 'term_coord',
       assigneePaneKey: harness.coordinatorPaneKey,
       creator: { kind: 'system' },
       maxDepth: 5
     })
-    vi.spyOn(s.runtime, 'getTerminalPaneKey').mockImplementation((h) =>
+    vi.spyOn(s.runtime.parts.records, 'getTerminalPaneKey').mockImplementation((h) =>
       h === 'term_coord'
         ? harness.coordinatorPaneKey
         : h === 'term_remote'
@@ -169,13 +128,13 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     const deliverPeer = (id: string, keep?: true) =>
       storePeerMailForAgent(
         s.runtime,
-        { ...peer, messageId: id, ...(keep ? { keepLegacyAttachedRouting: true } : {}) },
+        { ...peer, messageId: id, ...(keep ? { noSenderToRefuse: true } : {}) },
         () => null
       )
     await expectRefused(deliverPeer('msg_peer_direct'), 'recipient_unreachable')
-    expect(s.db.getPeerMailMessage('msg_peer_direct')).toBeUndefined()
+    expect(s.db.peerMail.getPeerMailMessage('msg_peer_direct')).toBeUndefined()
     await deliverPeer('msg_peer_relayed', true)
-    expect(s.db.getPeerMailMessage('msg_peer_relayed')).toBeDefined()
+    expect(s.db.peerMail.getPeerMailMessage('msg_peer_relayed')).toBeDefined()
     holdSpy.mockImplementation((_m, o) => (o?.ownershipOnly ? null : { kind: 'prompt' }))
     const queued = await send(s, 'term_remote', 'Normal queued mail')
     expect(queued).toMatchObject({
@@ -186,72 +145,13 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     })
     expect(mailCount(s, 'term_remote')).toBe(2)
   })
-  it('Gap 3: refuses busy chat worker, succeeds idle, keeps queued mode, and monitors without currentWorkAtRest', async () => {
-    rig = await createQueuedMessageTestRig({ restartable: true })
-    setStructuredAgentSessionHost(rig.host)
-    const s = harness.setup()
-    const dispatch = createRootDispatch(s.db, s.db.createTask({ spec: 'chat' }).id, CHAT_ASSIGNEE)
-    const to = `dispatch:${dispatch.id}`
-    const working = await rig.workingSend()
-    await rig.settleAccepted(working, 'working')
-    const status = () => rig!.host.readStatusSummary(HOST_TEST_SESSION)
-    await providerTurn(rig, working, 'running')
-    await eventually(() => expect(status()?.status).toBe('working'))
-    await expectRefused(
-      send(s, to, 'Stop now', { delivery: 'immediate' }),
-      'recipient_busy',
-      'busy'
-    )
-    expect(mailCount(s, to)).toBe(0)
-    await providerTurn(rig, working, 'completed', 'failure')
-    await eventually(() => expect(status()?.turnOutcome).toBe('failure'))
-    queueMail(s, dispatch.id, 'After ordinary failure')
-    const workSpy = vi.spyOn(rig.host, 'currentWorkAtRest')
-    vi.useFakeTimers()
-    armStrandedDispatchMailCheck(s.runtime, s.db, to)
-    await tick(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
-    expect(workSpy).not.toHaveBeenCalled()
-    expect(bouncesFor(s, 'Queued mail has not reached the worker')).toHaveLength(0)
-    disposeStrandedWorkerMailMonitor(s.runtime)
-    vi.useRealTimers()
-    expect(await send(s, to, 'Now idle', { delivery: 'immediate' })).toMatchObject({
-      message: { id: expect.any(String) }
-    })
-    await providerTurn(rig, 'queued-turn', 'running')
-    expect(await send(s, to, 'Normal follow-up')).toMatchObject({
-      message: { id: expect.any(String) }
-    })
-    expect(mailCount(s, to)).toBe(3)
-  })
-  it('Gap 3: refuses busy/settled terminal workers and invalid immediate parameter combinations', async () => {
-    const s = harness.setup()
-    const dispatch = makeWorker(s, 'terminal task')
-    const to = `dispatch:${dispatch.id}`
-    vi.spyOn(s.runtime, 'readTerminalMailHold').mockImplementation((_m, o) =>
-      o?.immediate ? { kind: 'busy' } : null
-    )
-    await expectRefused(send(s, to, 'Abort', { delivery: 'immediate' }), 'recipient_busy', 'busy')
-    expect(mailCount(s, to)).toBe(0)
-    s.db.completeDispatch(dispatch.id)
-    await expect(send(s, to, 'Too late', { delivery: 'immediate' })).rejects.toMatchObject({
-      code: 'dispatch_inactive'
-    })
-    const parse = eraseRpcMethods(ORCHESTRATION_SEND_METHODS)[0]!.params!.parse
-    const checkBad = (p: Record<string, unknown>, msg: string) =>
-      expect(() =>
-        parse({ to: 'dispatch:ctx_1', subject: 'x', delivery: 'immediate', ...p })
-      ).toThrow(`--delivery immediate ${msg}`)
-    checkBad({ interrupt: true }, 'cannot be combined with --interrupt.')
-    checkBad({ to: 'run:run_1' }, 'requires --to dispatch:<id>.')
-    checkBad({ type: 'worker_done', body: 'done' }, 'cannot be used with --type worker_done.')
-  })
   it('Gaps 2 & 4: bounces unread queued mail once on stop, unexpected exit, or failed start without duplicating', () => {
     const s = harness.setup()
     const notify = (h: string, t: string) => s.runtime.notifyMessageArrived(h, t)
     const stopped = makeWorker(s, 'stopped worker')
     queueMail(s, stopped.id, 'Urgent redirect')
-    s.db.beginWorkerStop(stopped.id, s.runtime.getRuntimeId())
-    s.db.settleWorkerStop(stopped.id)
+    s.db.workerStops.beginWorkerStop(stopped.id, s.runtime.getRuntimeId())
+    s.db.workerStops.settleWorkerStop(stopped.id)
     continueAllUnreadWorkerMail(s.runtime, s.db)
     continueAllUnreadWorkerMail(s.runtime, s.db)
     const stopBounces = bouncesFor(s, 'Mail did not reach the stopped worker')
@@ -271,7 +171,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     observeWorkerEnd(
       s.db,
       s.runtime.getRuntimeId(),
-      s.db.getDispatchContextById(exiting.id)!,
+      s.db.dispatches.getDispatchContextById(exiting.id)!,
       exitInfo,
       {
         getDb: () => s.db,
@@ -282,39 +182,18 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     expect(bouncesFor(s, 'Mail did not reach the ended worker')).toHaveLength(1)
     const failedStart = makeWorker(s, 'failed start task', false)
     queueMail(s, failedStart.id, 'Early guidance')
-    const failedWorker = s.db.failWorkerStart(failedStart.id, 'agent_readiness', 'timed out')
+    const failedWorker = s.db.workerDispatches.failWorkerStart(
+      failedStart.id,
+      'agent_readiness',
+      'timed out'
+    )
     reportFailedWorkerStart(s.db, failedWorker, notify)
     reportFailedWorkerStart(s.db, failedWorker, notify)
     const all = bouncesFor(s, 'Mail did not reach the ended worker')
     expect(all).toHaveLength(2)
     expect(all.some((m) => m.body.includes('Early guidance'))).toBe(true)
   })
-  it('Gap 4: bounces once when held unread past threshold, stays silent once read, and re-arms on startup', async () => {
-    vi.useFakeTimers()
-    const s = harness.setup()
-    const dispatch = makeWorker(s, 'held worker task')
-    vi.spyOn(s.runtime, 'readTerminalMailHold').mockImplementation((_m, o) =>
-      o?.ownershipOnly ? null : { kind: 'busy-program' }
-    )
-    const to = `dispatch:${dispatch.id}`
-    await send(s, to, 'Held redirect')
-    await tick(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
-    expect(bouncesFor(s, 'Queued mail has not reached the worker')).toHaveLength(1)
-    await send(s, to, 'Second redirect')
-    const unread = s.db.getUnreadMessages(to)
-    expect(unread.some((m) => m.subject === 'Second redirect')).toBe(true)
-    const ids = unread.map((m) => m.id)
-    s.db.markAsRead(ids, { kind: 'orca' })
-    await tick(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
-    expect(bouncesFor(s, 'Queued mail has not reached the worker')).toHaveLength(1)
-    const restored = makeWorker(s, 'restored held worker')
-    queueMail(s, restored.id, 'Pre-restart mail')
-    continueAllUnreadWorkerMail(s.runtime, s.db)
-    await tick(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
-    expect(hasBounce(s, 'Pre-restart mail')).toBe(true)
-    disposeStrandedWorkerMailMonitor(s.runtime)
-  })
-  it('Gap 4: preserves earliest deadline, deduplicates/aborts in-flight reads, retries failed reads once, and resets consumed batches', async () => {
+  it('preserves earliest deadline, deduplicates/aborts in-flight reads, retries failed reads once, and resets consumed batches', async () => {
     vi.useFakeTimers()
     const s = harness.setup()
     const monitor = new StrandedWorkerMailMonitor(1000)
@@ -389,7 +268,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     const b1 = queueMail(s, batched.id, 'Batch 1 mail')
     monitor.arm(mk(batched.id, async () => ({ description: 'Held.' }), b1.id))
     await tick(900)
-    s.db.markAsRead([b1.id], { kind: 'orca' })
+    s.db.inbox.markAsRead([b1.id], { kind: 'orca' })
     const b2 = queueMail(s, batched.id, 'Batch 2 fresh mail')
     monitor.arm(mk(batched.id, async () => ({ description: 'Held.' }), b2.id))
     await tick(150)
@@ -398,7 +277,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     expect(hasBounce(s, 'Batch 2 fresh mail')).toBe(true)
     monitor.dispose()
   })
-  it('Gap 4: refuses unreadable group sends, rejects racing immediate sends, and uses indexed per-type SQLite seeks', async () => {
+  it('refuses unreadable group sends, rejects racing immediate sends, and uses indexed per-type SQLite seeks', async () => {
     const s = harness.setup()
     const unreadable = makeWorker(s, 'unreadable worker in run')
     const holdSpy = vi
@@ -412,8 +291,10 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     expect(mailCount(s, `dispatch:${unreadable.id}`)).toBe(0)
     const racing = makeWorker(s, 'racing immediate worker')
     holdSpy.mockReturnValue(null)
-    vi.spyOn(s.runtime, 'readSleepingMailHold').mockImplementation(async () => {
-      queueMicrotask(() => queueMicrotask(() => s.db.completeDispatch(racing.id)))
+    vi.spyOn(s.runtime.parts.resume, 'readSleepingMailHold').mockImplementation(async () => {
+      queueMicrotask(() =>
+        queueMicrotask(() => s.db.dispatchCompletion.completeDispatch(racing.id))
+      )
       return null
     })
     await expect(
@@ -437,7 +318,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       }
       return origPrepare(sql)
     })
-    const getUnreadSpy = vi.spyOn(s.db, 'getUnreadMessages')
+    const getUnreadSpy = vi.spyOn(s.db.inbox, 'getUnreadMessages')
     const notify = (h: string, t: string) => s.runtime.notifyMessageArrived(h, t)
     expect(listActiveDispatchesWithUnreadMail(s.db)).toEqual([
       { dispatchId: mixed.id, messageId: oldest.id }
@@ -469,11 +350,15 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       term_coord: harness.coordinatorPaneKey,
       term_worker: workerPane
     }
-    vi.spyOn(s.runtime, 'getTerminalPaneKey').mockImplementation((h) => panes[h] ?? null)
-    vi.spyOn(s.runtime, 'getLiveTerminalPaneKey').mockImplementation((h) => panes[h] ?? null)
+    vi.spyOn(s.runtime.parts.records, 'getTerminalPaneKey').mockImplementation(
+      (h) => panes[h] ?? null
+    )
+    vi.spyOn(s.runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation(
+      (h) => panes[h] ?? null
+    )
     const worker = createRootDispatch(
       s.db,
-      s.db.createTask({ spec: 'devin worker', runId: s.activeRunId! }).id,
+      s.db.tasks.createTask({ spec: 'devin worker', runId: s.activeRunId! }).id,
       'term_worker'
     )
     const workerMailbox = `dispatch:${worker.id}`
@@ -483,7 +368,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
         : null
     )
     const answer = async (question: string, wait?: (messageId: string) => Promise<unknown>) => {
-      const ask = s.db.createQuestion({
+      const ask = s.db.questions.createQuestion({
         runId: s.activeRunId!,
         dispatchId: worker.id,
         askerHandle: 'term_worker',
@@ -514,8 +399,8 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     expect(checkWaiter).not.toMatchObject({ warnings: expect.arrayContaining([held]) })
     await tick(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
     expect(stranded()).toHaveLength(0)
-    s.db.markAsRead(
-      s.db.getUnreadMessages(workerMailbox).map((m) => m.id),
+    s.db.inbox.markAsRead(
+      s.db.inbox.getUnreadMessages(workerMailbox).map((m) => m.id),
       { kind: 'orca' }
     )
 

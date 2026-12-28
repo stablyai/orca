@@ -1,17 +1,18 @@
 // Each listed host's last group list, held apart from bot-group-catalog so store code can read it without importing the store.
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { readBotHostIds } from './bot-catalog-snapshot'
 import { keepBotHostList, readKeptBotHostList } from './bot-host-kept-lists'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 
 const byHost = new Map<ExecutionHostId, readonly BotGroup[]>()
 const livePublishedHosts = new Set<ExecutionHostId>()
 let listedHostIds: readonly ExecutionHostId[] = []
 let groups: readonly BotGroup[] = []
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 /** Every group names the host that listed it; a host stores `local` for its own groups. */
 function stamp(hostId: ExecutionHostId, next: readonly BotGroup[]): readonly BotGroup[] {
@@ -38,7 +39,7 @@ function reflatten(): void {
     hostIds.length === 1
       ? (byHost.get(hostIds[0]) ?? [])
       : hostIds.flatMap((id) => byHost.get(id) ?? [])
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 function sameStrings(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
@@ -174,6 +175,18 @@ export function publishBotGroups(
   reflatten()
 }
 
+/** A group its host just created is part of that host's answered list, even before the next read. */
+export function publishCreatedBotGroup(group: BotGroup): void {
+  const listed = byHost.get(group.hostId)
+  if (
+    livePublishedHosts.has(group.hostId) &&
+    listed &&
+    !listed.some((entry) => entry.id === group.id)
+  ) {
+    publishBotGroups([...listed, group], group.hostId)
+  }
+}
+
 /** Follows the listed hosts: a dropped host's groups go with it; a server first listed starts from its kept groups. */
 export function retainListedBotGroupHosts(): void {
   const hostIds = readBotHostIds()
@@ -196,6 +209,11 @@ export function retainListedBotGroupHosts(): void {
   reflatten()
 }
 
+/** True once this host has answered with a live group list (not merely seeded from its kept cache). */
+export function readBotGroupHostListed(hostId: ExecutionHostId): boolean {
+  return livePublishedHosts.has(hostId)
+}
+
 /** An empty list is a known answer; undefined means this host has yet to answer. */
 export function readBotGroupsOnHost(hostId: ExecutionHostId): readonly BotGroup[] | undefined {
   return byHost.get(hostId)
@@ -206,7 +224,4 @@ export function readBotGroups(): readonly BotGroup[] {
   return groups
 }
 
-export function subscribeToBotGroupChanges(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribeToBotGroupChanges = listeners.subscribe

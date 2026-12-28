@@ -29,9 +29,8 @@ import {
   requestAzureDevOpsJson,
   requestAzureDevOpsJsonAtBase
 } from './azure-devops-api-request'
-export { normalizeAzureDevOpsApiBaseUrl } from './azure-devops-api-request'
 
-export type AzureDevOpsAuthStatus = {
+type AzureDevOpsAuthStatus = {
   configured: boolean
   authenticated: boolean
   account: string | null

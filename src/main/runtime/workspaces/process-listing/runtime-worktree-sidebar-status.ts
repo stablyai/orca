@@ -1,15 +1,18 @@
-import { isAgentStatusFresh } from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
+import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import {
   applyAgentPaneActivityFlags,
   createAgentPaneActivityFlags,
   rankWorktreeStatus,
   type WorktreeStatus
-} from '../../../../shared/worktree/row-display/worktree-status-rollup'
+} from '#shared/worktree/row-display/worktree-status-rollup'
 import type { RuntimeWorktreeAgentSource } from './runtime-worktree-agent-source'
 import type { RuntimeTerminalTitleEvidence } from './runtime-worktree-ps-activity'
 
-type AgentTitleSource = Pick<RuntimeWorktreeAgentSource, 'paneKey' | 'ptyId' | 'tabId'>
+type AgentTitleSource = Pick<
+  RuntimeWorktreeAgentSource,
+  'paneKey' | 'ptyId' | 'tabId' | 'isSleeping'
+>
 
 export function terminalTitleEvidenceMatchesSource(
   evidence: RuntimeTerminalTitleEvidence,
@@ -47,12 +50,14 @@ export function resolveRuntimeWorktreeSidebarStatus(
     if (!isAgentStatusFresh(row, now)) {
       continue
     }
-    applyAgentPaneActivityFlags(flags, row)
     const source = sourceOf(row.paneKey)
+    if (!source?.isSleeping) {
+      applyAgentPaneActivityFlags(flags, row)
+    }
     if (source) {
       freshSources.push(source)
     }
-    if (row.state === 'done' && row.parentPaneKey) {
+    if (row.state === 'done' && row.parentPaneKey && !row.restoredParent) {
       finishedWorkerParents.add(row.parentPaneKey)
     }
   }

@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { isWorktreeSelectorSpacingValid } from '../../worktree/id'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isValidTerminalTabId } from '../../workspace-layout/terminal-surfaces/terminal-tab-id'
 import {
@@ -7,6 +8,10 @@ import {
 } from '../../agent-session/lifecycle/agent-session-resume'
 import { getAgentResumeArgv } from '../../agent-launch/startup/agent-resume-argv'
 import { AGENT_EFFORT_LEVEL } from '../../agent-launch/choices/agent-effort-level'
+import {
+  MAX_PROVIDER_SESSION_MODEL_LENGTH,
+  PROVIDER_SESSION_MODEL
+} from '../../agent-session/lifecycle/resume/provider-session-live-settings'
 import {
   parseAgentSessionOperationTimestamp,
   type RuntimeCreateAgentSessionRequest,
@@ -33,9 +38,15 @@ export const StrictNonEmptyString = (max: number, message: string) =>
     .max(max, message)
     .refine((value) => value === value.trim(), `${message}; surrounding whitespace is invalid`)
 
-export const WorktreeSelector = StrictNonEmptyString(
-  MAX_WORKTREE_SELECTOR_LENGTH,
-  'Invalid worktree selector'
+export const WorktreeSelector = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1, 'Invalid worktree selector')
+    .max(MAX_WORKTREE_SELECTOR_LENGTH, 'Invalid worktree selector')
+    .refine(
+      isWorktreeSelectorSpacingValid,
+      'Invalid worktree selector; surrounding whitespace is invalid'
+    )
 )
 
 export const Presentation = lazyZodSchema(() => z.enum(['background', 'focused']))
@@ -119,6 +130,11 @@ export const ProviderSession = lazyZodSchema(() =>
             Buffer.byteLength(value, 'utf8') <= MAX_TRANSCRIPT_PATH_BYTES,
           'Invalid transcript path'
         )
+        .optional(),
+      model: z
+        .string()
+        .max(MAX_PROVIDER_SESSION_MODEL_LENGTH)
+        .regex(PROVIDER_SESSION_MODEL, 'Invalid provider session model')
         .optional(),
       effort: z.string().regex(AGENT_EFFORT_LEVEL, 'Invalid effort level').optional()
     })

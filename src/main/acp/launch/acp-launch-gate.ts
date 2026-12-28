@@ -1,7 +1,6 @@
 // Fence chat starts during host account/runtime changes to prevent stale writes or deleted-file use.
 
 import { posix, win32 } from 'node:path'
-import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { ProviderAcquisitionConnection } from '../../provider-process/provider-acquisition-starts'
 import {

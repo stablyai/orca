@@ -1,5 +1,5 @@
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 export type NavigationKey =
   | 'ArrowDown'
@@ -34,10 +34,10 @@ export function resolveFileExplorerNavigationTarget(args: {
   }
 
   if (currentIndex === null) {
-    if (key === 'ArrowDown' || key === 'End' || key === 'PageDown') {
+    if (key === 'ArrowDown' || key === 'Home' || key === 'PageDown') {
       return { type: 'move', targetIndex: 0 }
     }
-    if (key === 'ArrowUp' || key === 'Home' || key === 'PageUp') {
+    if (key === 'ArrowUp' || key === 'End' || key === 'PageUp') {
       return { type: 'move', targetIndex: total - 1 }
     }
     return { type: 'unhandled' }

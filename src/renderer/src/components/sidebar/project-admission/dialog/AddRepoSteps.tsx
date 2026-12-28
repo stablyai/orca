@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { addRuntimeSshRepo } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
@@ -17,6 +17,7 @@ import { upsertAddedRepoWithProjectHostSetup } from '../completion/add-repo-stor
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { runWithFinally } from '@/lib/run-with-finally'
+import type { FolderHandoff } from '../host-selection/use-add-repo-hosted-controller'
 
 export function useRemoteRepo(
   fetchWorktrees: (
@@ -30,7 +31,8 @@ export function useRemoteRepo(
   closeModal: () => void,
   onGitRepoReady: (repoId: string, executionHostId?: ExecutionHostId) => void | Promise<void>,
   /** A paired server: its own SSH hosts are listed, browsed and added by that server only. */
-  serverEnvironmentId: string | null
+  serverEnvironmentId: string | null,
+  folderHandoff?: FolderHandoff
 ) {
   const [sshTargets, setSshTargets] = useState<RemoteRepoTarget[]>([])
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null)
@@ -139,9 +141,9 @@ export function useRemoteRepo(
 
           const ownerOptions = worktreeRefreshOptions(serverEnvironmentId)
           if (alreadyPresent) {
-            useAppStore
-              .getState()
-              .clearOrcaHookTrustForRepo(repo.id, ownerOptions.executionHostId, { silent: true })
+            appStoreActions.clearOrcaHookTrustForRepo(repo.id, ownerOptions.executionHostId, {
+              silent: true
+            })
           }
 
           if (!mountedRef.current || gen !== remoteGenRef.current) {
@@ -161,20 +163,22 @@ export function useRemoteRepo(
           }
           await onGitRepoReady(repo.id, ownerOptions.executionHostId)
         } catch (err) {
+          if (!mountedRef.current || gen !== remoteGenRef.current) {
+            return
+          }
           const message = extractIpcErrorMessage(err, String(err))
           if (message.includes('Not a valid git repository')) {
             // Match local adds: confirm non-git feature limits before handing off to a folder workspace.
             closeModal()
-            useAppStore.getState().openModal('confirm-non-git-folder', {
+            appStoreActions.openModal('confirm-non-git-folder', {
+              folderHandoff,
               folderPath: trimmedRemotePath,
               connectionId: selectedTargetId,
               runtimeEnvironmentId: serverEnvironmentId
             })
             return
           }
-          if (mountedRef.current && gen === remoteGenRef.current) {
-            setRemoteError(message)
-          }
+          setRemoteError(message)
         }
       },
       () => {
@@ -188,6 +192,7 @@ export function useRemoteRepo(
     selectedTargetId,
     remotePath,
     fetchWorktrees,
+    folderHandoff,
     mountedRef,
     closeModal,
     onGitRepoReady
@@ -199,7 +204,12 @@ export function useRemoteRepo(
     remotePath,
     remoteError,
     isAddingRemote,
-    setSelectedTargetId,
+    selectRemoteTarget(id: string) {
+      remoteGenRef.current++
+      setIsAddingRemote(false)
+      setSelectedTargetId(id)
+      setRemoteError(null)
+    },
     setRemotePath,
     setRemoteError,
     resetRemoteState,

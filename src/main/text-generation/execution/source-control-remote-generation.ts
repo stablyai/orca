@@ -1,12 +1,11 @@
-import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
+import type { CommitMessagePlan } from '#shared/source-control/ai/generation/commit-message-plan'
 import { isSshRequestOutcomeUnverifiable } from '../../ssh/protocol/ssh-channel-multiplexer'
-import { WINDOWS_BATCH_UNSAFE_ARGUMENTS_ERROR } from '../../../shared/shell/launch/windows-batch-spawn'
+import { WINDOWS_BATCH_UNSAFE_ARGUMENTS_ERROR } from '#shared/shell/launch/windows-batch-spawn'
 import {
   finalizeFromAgentOutput,
   userFacingUnsafeWindowsBatchArgs
 } from '../failures/source-control-agent-failure'
-import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from './source-control-generation-limits'
-import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
+import { textGenerationFailure } from '#shared/text-generation/text-generation-failure-copy'
 import type {
   InternalTextGenerationResult,
   RemoteCommitMessageExecResult,
@@ -18,17 +17,18 @@ export async function runRemoteSourceControlPlan(input: {
   plan: CommitMessagePlan
   target: RemoteGenerationTarget
   operation: TextGenerationOperation
+  timeoutMs: number
 }): Promise<InternalTextGenerationResult> {
-  const { plan, target, operation } = input
+  const { plan, target, operation, timeoutMs } = input
   let result: RemoteCommitMessageExecResult
   try {
-    result = await target.execute(plan, target.cwd, SOURCE_CONTROL_GENERATION_TIMEOUT_MS, operation)
+    result = await target.execute(plan, target.cwd, timeoutMs, operation)
   } catch (error) {
     console.error('[commit-message] Remote generator request failed:', error)
     if (isSshRequestOutcomeUnverifiable(error)) {
       return {
         success: false,
-        error: `${plan.label} took longer than ${SOURCE_CONTROL_GENERATION_TIMEOUT_MS / 1000}s to respond and may still be running on the remote host.`
+        error: `${plan.label} took longer than ${timeoutMs / 1000}s to respond and may still be running on the remote host.`
       }
     }
     return {
@@ -62,7 +62,7 @@ export async function runRemoteSourceControlPlan(input: {
     return {
       success: false,
       error: textGenerationFailure('timedOut', {
-        seconds: SOURCE_CONTROL_GENERATION_TIMEOUT_MS / 1000
+        seconds: timeoutMs / 1000
       }).error
     }
   }

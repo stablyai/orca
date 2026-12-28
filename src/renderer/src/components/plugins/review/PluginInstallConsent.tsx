@@ -27,8 +27,11 @@ import {
 import { formatKeybindingList } from '../../../../../shared/keybindings/formatting'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { PluginTrust } from '../presentation/plugin-access-profile'
-import { pluginTrustLabel, pluginTrustWarnings } from '../presentation/plugin-consent-copy'
+import type { PluginTrust } from '@/store/plugins/installation/plugin-access-profile'
+import {
+  pluginTrustLabel,
+  pluginTrustWarnings
+} from '@/store/plugins/installation/plugin-consent-copy'
 import { PluginConsentProvenance, type PluginConsentSource } from './PluginConsentProvenance'
 import { shadowedKeybindingTitles } from '../presentation/plugin-keybinding-conflicts'
 import { PluginVmRecipeConsentPreview } from './PluginVmRecipeConsentPreview'
