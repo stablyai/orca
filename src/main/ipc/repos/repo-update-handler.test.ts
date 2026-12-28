@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
+import type { IpcHandleListener } from '../lazy-ipc-group'
 import { registerRepoUpdateHandler } from './repo-update-handler'
 
 const row = (executionHostId: 'local' | 'ssh:box'): Repo => ({
@@ -39,14 +40,15 @@ it.each(['local', 'ssh:box'] as const)(
     const store = createSqliteTestStore(Store, { dataFile: join(folder, 'data.json') })
     store.addRepo(row('local'))
     store.addRepo(row('ssh:box'))
-    let update: ((event: never, args: unknown) => unknown) | undefined
+    let update: IpcHandleListener | undefined
     registerRepoUpdateHandler(null, store, {
       handle: (_channel, listener) => {
-        update = listener as typeof update
+        update = listener
       }
     })
 
-    await update?.(undefined as never, {
+    // @ts-expect-error -- the handler never reads its event
+    await update?.(null, {
       repoId: 'shared-id',
       hostId,
       updates: { setupAgentStartupPolicy: 'wait-for-setup' }
