@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest'
 import {
   addFallbackEntry,
+  addFallbackEntryOnModel,
   addableFallbackAgents,
+  fallbackAddNeedsModel,
   fallbackChoiceRepeats,
   fallbackCustomModelRefusal,
   fallbackRowModelChoices,
@@ -37,8 +39,19 @@ it('adds an agent already listed on a model the list does not have yet', () => {
   const twice = addFallbackEntry(once, 'claude')
   expect(twice).toEqual([{ agent: 'claude' }, { agent: 'claude', model: 'fable' }])
   expect(addableFallbackAgents(twice)).toContain('claude')
-  // Kimi lists no models, so a second Kimi row could only repeat the first.
-  expect(addableFallbackAgents([{ agent: 'kimi' }])).not.toContain('kimi')
+  // Kimi lists no models but runs a typed one, so a second Kimi row waits for its model.
+  const kimi = [{ agent: 'kimi' as const }]
+  expect(addableFallbackAgents(kimi)).toContain('kimi')
+  expect(fallbackAddNeedsModel(kimi, 'kimi')).toBe(true)
+  expect(addFallbackEntry(kimi, 'kimi')).toEqual(kimi)
+  expect(addFallbackEntryOnModel(kimi, 'kimi', ' k2 ')).toEqual([
+    { agent: 'kimi' },
+    { agent: 'kimi', model: 'k2' }
+  ])
+  expect(addFallbackEntryOnModel(kimi, 'kimi', ' ')).toEqual(kimi)
+  // Claude still has a listed model to add; Gemini runs only the models it lists.
+  expect(fallbackAddNeedsModel(twice, 'claude')).toBe(false)
+  expect(addFallbackEntryOnModel([gemini], 'gemini', 'unlisted-model')).toEqual([gemini])
 })
 
 it('picks a row model, keeps an effort it offers, clears one it does not, refuses repeats', () => {

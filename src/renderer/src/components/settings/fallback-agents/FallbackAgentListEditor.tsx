@@ -1,6 +1,6 @@
 // An ordered, editable fallback list: add, remove, move up or down and pick each row's model and
 // effort, all by keyboard too.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
@@ -14,7 +14,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import { FALLBACK_AGENTS_MAX } from '#shared/bots/fallback/shared-fallback-agents'
+import {
+  FALLBACK_AGENTS_MAX,
+  type FallbackAgentId
+} from '#shared/bots/fallback/shared-fallback-agents'
 import {
   fallbackEntryKey,
   isCurrentFallbackEntry,
@@ -22,13 +25,16 @@ import {
 } from '#shared/bots/fallback/fallback-agent-entries'
 import {
   addFallbackEntry,
+  addFallbackEntryOnModel,
   addableFallbackAgents,
+  fallbackAddNeedsModel,
   moveFallbackEntry,
   removeFallbackEntry,
   setFallbackEntryEffort,
   setFallbackEntryModel
 } from './fallback-agent-list-edit'
 import { FallbackEntryChoices } from './FallbackEntryChoices'
+import { FallbackCustomModelInput } from './FallbackCustomModelInput'
 
 type Focus =
   | { index: number; control: 'up' | 'down' | 'remove' | 'model' | 'effort' }
@@ -57,11 +63,18 @@ export function FallbackAgentListEditor({
   const addRef = useRef<HTMLButtonElement>(null)
   const focusAfter = useRef<Focus>(null)
   const addable = addableFallbackAgents(value)
+  // An agent whose listed models are all used gets a new row only on a typed model.
+  const [typingFor, setTypingFor] = useState<FallbackAgentId | null>(null)
+  const openedTyping = useRef(false)
+  const typing = typingFor && fallbackAddNeedsModel(value, typingFor) ? typingFor : null
 
   // A moved or re-picked row's control keeps focus; a removed row hands it to the Add button.
   useEffect(() => {
     const focus = focusAfter.current
     focusAfter.current = null
+    if (focus === 'add' && typing) {
+      return
+    }
     if (focus === 'add') {
       addRef.current?.focus()
     } else if (focus) {
@@ -72,7 +85,7 @@ export function FallbackAgentListEditor({
         : row?.querySelector<HTMLButtonElement>('button:enabled')
       )?.focus()
     }
-  }, [value])
+  }, [value, typing])
 
   const change = (next: FallbackAgentEntry[], focus: Focus): void => {
     focusAfter.current = focus
@@ -206,6 +219,26 @@ export function FallbackAgentListEditor({
           })}
         </ol>
       )}
+      {typing ? (
+        <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-2 rounded-md border border-border/50 bg-muted/35 py-0.5 pr-0.5 pl-2 text-[13px]">
+          <AgentIcon agent={typing} size={14} />
+          <span className="min-w-0 flex-1 truncate">{botAgentLabel(typing)}</span>
+          <FallbackCustomModelInput
+            list={[...value, { agent: typing }]}
+            index={value.length}
+            agentName={botAgentLabel(typing)}
+            disabled={disabled}
+            onSave={(model) => {
+              setTypingFor(null)
+              change(addFallbackEntryOnModel(value, typing, model), 'add')
+            }}
+            onCancel={() => {
+              focusAfter.current = 'add'
+              setTypingFor(null)
+            }}
+          />
+        </div>
+      ) : null}
       <div className="flex items-center gap-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -214,17 +247,33 @@ export function FallbackAgentListEditor({
               type="button"
               variant="outline"
               size="sm"
-              disabled={disabled || addable.length === 0}
+              disabled={disabled || addable.length === 0 || typing !== null}
             >
               <Plus className="size-3.5" />
               {t('settings.fallbackAgents.add', 'Add agent')}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
+          <DropdownMenuContent
+            align="start"
+            // The new row's model field takes focus, not the Add button.
+            onCloseAutoFocus={(event) => {
+              if (openedTyping.current) {
+                openedTyping.current = false
+                event.preventDefault()
+              }
+            }}
+          >
             {addable.map((agent) => (
               <DropdownMenuItem
                 key={agent}
-                onSelect={() => change(addFallbackEntry(value, agent), 'add')}
+                onSelect={() => {
+                  if (fallbackAddNeedsModel(value, agent)) {
+                    openedTyping.current = true
+                    setTypingFor(agent)
+                  } else {
+                    change(addFallbackEntry(value, agent), 'add')
+                  }
+                }}
               >
                 <AgentIcon agent={agent} size={14} />
                 {botAgentLabel(agent)}

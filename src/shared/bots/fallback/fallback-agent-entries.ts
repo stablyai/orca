@@ -49,6 +49,12 @@ export function fallbackModelRefusalReason(
   return undefined
 }
 
+/** Whether `agent` runs a model its catalog does not list, so a typed model can make a new row. */
+export function fallbackTakesUnlistedModels(agent: string): boolean {
+  const catalog = catalogOf(agent)
+  return !catalog?.models.length || !!catalog.unknownModelOptions
+}
+
 /** `fallbackModelRefusalReason` as the CLI and host print it. */
 export function fallbackModelRefusal(agent: string, model: string): string | undefined {
   switch (fallbackModelRefusalReason(agent, model)) {
