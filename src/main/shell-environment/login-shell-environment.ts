@@ -52,6 +52,7 @@ type CachedEnvironment = {
   lastRank: 0 | 1 | 2
   /** When the newest finished run started; an older run finishing later is ignored. */
   attemptedAt: number
+  unavailable?: boolean
   timeoutUntil?: number
   running?: { capture: Promise<LoginShellEnvironmentCapture>; startedAt: number }
 }
@@ -368,6 +369,7 @@ export function captureLoginShellEnvironment(
     void capture.then((result) => {
       if (entry.running?.capture === capture) {
         entry.running = undefined
+        entry.unavailable = unavailable
       }
       if (unavailable || changed() || startedAt < entry.attemptedAt) {
         return
@@ -388,6 +390,10 @@ export function captureLoginShellEnvironment(
   }
   const { running, last } = entry
   if (options.cachedOnly) {
+    // A failed Windows spawn finished the first attempt. Leave the next live read free to retry.
+    if (!running && !last && entry.unavailable) {
+      return Promise.resolve(fellBack)
+    }
     return Promise.resolve(last ?? { ...fellBack, firstRun: running?.capture })
   }
   if (options.startedAfter !== undefined) {
