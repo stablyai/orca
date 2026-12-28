@@ -116,9 +116,9 @@ async function switchRoom() {
     return dispatch(input)
   })
   const save = async (updates: Pick<Bot, 'agent' | 'launch'>) => {
-    const previous = env.bot()
+    const before = env.bot()
     const saved = await env.bots.update('scout', updates)
-    await syncBotLaunchOptions(made.groups.runtime, 'scout', saved, previous, {
+    await syncBotLaunchOptions(made.groups.runtime, 'scout', saved, before, {
       at: 1,
       via: 'settings'
     })
