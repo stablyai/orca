@@ -286,6 +286,7 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
       )
       return
     }
+    const selection = projectSelectionRef.current
     setGithubProjectPasteBusy(true)
     setGithubProjectPasteError('')
     setGithubProjectError('')
@@ -297,6 +298,10 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
       const result = githubProjectRefResolve.interpret(reply)
       if (!result.ok) {
         setGithubProjectPasteError(result.error.message)
+        return
+      }
+      // A project picked while this one was looked up is the newer choice.
+      if (selection !== projectSelectionRef.current) {
         return
       }
       setGithubProjectPasteInput('')
