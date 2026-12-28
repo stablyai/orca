@@ -87,7 +87,13 @@ export function resumeAiVaultSessionHere(args: {
     here.dismiss()
     return activateAiVaultStructuredSession(session).then(() => undefined)
   }
-  if (structured && structured.sessionId === findChatTab(here)?.entityId) {
+  // Session ids repeat across hosts; only the chat hosting the conversation on its own host is a no-op.
+  const chatTab = findChatTab(here)
+  if (
+    structured &&
+    structured.sessionId === chatTab?.entityId &&
+    session.executionHostId === chatTab?.executionHostId
+  ) {
     here.dismiss()
     return Promise.resolve()
   }

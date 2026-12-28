@@ -17,6 +17,7 @@ import {
 } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import { findStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { flashChatPaneRim } from '@/lib/pane-manager/pane-focus/focused-pane-rim-flash'
 import { translate } from '@/i18n/i18n'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
@@ -67,14 +68,16 @@ export function useAiVaultOriginalPaneActions(): {
   const isStructuredSessionOpen = useCallback(
     (session: AiVaultSession): boolean => {
       const structured = session.structuredSession
-      return structured
-        ? Boolean(
-            findStructuredAgentSessionTab(originalPaneLookupState.unifiedTabsByWorktree, {
-              workspaceId: structured.workspaceId,
-              sessionId: structured.sessionId
-            })
-          )
-        : false
+      if (!structured) {
+        return false
+      }
+      return Boolean(
+        findStructuredAgentSessionTab(originalPaneLookupState.unifiedTabsByWorktree, {
+          workspaceId: structured.workspaceId,
+          sessionId: structured.sessionId,
+          target: structuredAgentSessionTargetForHost(session.executionHostId) ?? undefined
+        })
+      )
     },
     [originalPaneLookupState.unifiedTabsByWorktree]
   )
