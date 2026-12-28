@@ -62,7 +62,7 @@ export function startHostWorktreeRefresh({
   const hidden = (): boolean => appState.currentState !== 'active'
 
   const appStateSubscription = appState.addEventListener('change', (state) => {
-    if (state !== 'active' || hidden()) {
+    if (state !== 'active') {
       return
     }
     sidebarFeed?.refresh()
