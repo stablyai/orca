@@ -48,7 +48,7 @@ function CustomCliPresetSelect({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="space-y-1.5 rounded-lg border border-border/70 bg-muted/25 p-3">
+    <div className="space-y-1.5">
       <Label htmlFor={id}>
         {t('settings.chat.customCli.presetLabel', 'Start from preset (optional)')}
       </Label>
@@ -161,8 +161,8 @@ function CustomCliCoreFields({
         <h3 className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
           {t('settings.chat.customAcp.sectionLaunch', 'Launch')}
         </h3>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
-          <div className="space-y-1.5 sm:col-span-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
             <Label htmlFor={`${baseId}-command`}>
               {t('settings.chat.customAcp.commandLabel', 'Command')}
             </Label>
@@ -178,7 +178,7 @@ function CustomCliCoreFields({
               spellCheck={false}
             />
           </div>
-          <div className="space-y-1.5 sm:col-span-3">
+          <div className="space-y-1.5">
             <Label htmlFor={`${baseId}-args`}>
               {t('settings.chat.customAcp.argsLabel', 'Arguments')}
             </Label>
