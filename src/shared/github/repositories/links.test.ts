@@ -4,6 +4,8 @@ import { findGitHubIssueOrPRLinkInText } from './links'
 describe('findGitHubIssueOrPRLinkInText', () => {
   it.each([
     '请修复 https://github.com/acme/app/issues/42，参考 https://github.com/acme/app/issues/43',
+    '请修复 https://github。com/acme/app/issues/42，参考 https://github.com/acme/app/issues/43',
+    '请查看 https://github．com/acme/app/issues/42。详情见评论',
     'https://github.com/acme/app/issues/42已修复'
   ])('returns the first issue in %s', (text) => {
     expect(findGitHubIssueOrPRLinkInText(text)).toEqual({
@@ -15,6 +17,7 @@ describe('findGitHubIssueOrPRLinkInText', () => {
 
   it.each([
     '请看“https://github.com/acme/app/pull/17”',
+    '请看 https://github｡com/acme/app/pull/17。',
     '请看 https://github.com/acme/app/pull/17…'
   ])('extracts the pull request in %s', (text) => {
     expect(findGitHubIssueOrPRLinkInText(text)).toEqual({

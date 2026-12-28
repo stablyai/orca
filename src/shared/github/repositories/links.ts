@@ -122,7 +122,10 @@ export function findGitHubIssueOrPRLinkInText(input: string): GitHubIssueOrPRLin
   if (direct) {
     return direct
   }
-  const segments = splitAtProseUrlTerminators(input)
+  const normalized = input.replace(/https?:\/\/[^\s/?#]+/gi, (authority) =>
+    authority.replace(/[。．｡]/g, '.')
+  )
+  const segments = splitAtProseUrlTerminators(normalized)
   for (let i = 0; i < segments.length; i += 2) {
     for (const [url] of segments[i].matchAll(HTTP_URL_IN_TEXT_RE)) {
       const link = parseGitHubIssueOrPRLink(url)
