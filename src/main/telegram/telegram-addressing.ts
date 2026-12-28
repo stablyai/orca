@@ -235,7 +235,7 @@ export function addressesOther(msg: TelegramMessage, botId: string, username: st
 
 export function stripMention(text: string, username: string) {
   const esc = username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return text.replace(new RegExp(`(^|\\s)@${esc}(?=\\s|$|[.,!?:;])`, 'gi'), '$1').trim()
+  return text.replace(new RegExp(`(^|[^a-z0-9_/])@${esc}(?=$|[^a-z0-9_])`, 'gi'), '$1').trim()
 }
 
 export function parseTelegramCallbackDecision(
