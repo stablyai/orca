@@ -138,6 +138,63 @@ it.each([
   expect((await getIssue('A-1'))?.description).toBe(description)
 })
 
+it('follows a capped Jira Server search page through the last issue', async () => {
+  const issues = Array.from({ length: 73 }, (_, i) => ({ key: `A-${i + 1}` }))
+  jiraRequest.mockImplementation(async (_client, _path, { body }) => {
+    const { startAt, maxResults } = JSON.parse(body)
+    if (startAt === 50 && maxResults === 50) {
+      return { startAt: 50, maxResults: 50, total: 73, issues: issues.slice(50) }
+    }
+    return { startAt: 0, maxResults: 50, total: 73, issues: issues.slice(0, 50) }
+  })
+
+  const keys = (await searchIssues('project = A', 100)).map((issue) => issue.key)
+  expect(keys).toHaveLength(73)
+  expect(keys.slice(49, 51)).toEqual(['A-50', 'A-51'])
+  expect(keys.at(-1)).toBe('A-73')
+})
+
+it('follows a short Jira Server page marked non-final without a total', async () => {
+  jiraRequest
+    .mockResolvedValueOnce({ maxResults: 3, isLast: false, issues: [{ key: 'A-1' }] })
+    .mockResolvedValue({ isLast: true, issues: [{ key: 'A-2' }] })
+
+  expect((await searchIssues('project = A', 3)).map((issue) => issue.key)).toEqual(['A-1', 'A-2'])
+})
+
+it('stops when Jira Server repeats the first page without startAt', async () => {
+  jiraRequest.mockResolvedValue({ total: 4, issues: [{ key: 'A-1' }, { key: 'A-2' }] })
+
+  expect((await searchIssues('project = A', 4)).map((issue) => issue.key)).toEqual(['A-1', 'A-2'])
+})
+
+it('rejects a first Jira Server page with a nonzero startAt', async () => {
+  jiraRequest.mockResolvedValue({ startAt: 1, total: 2, issues: [{ key: 'A-2' }] })
+
+  await expect(searchIssues('project = A', 2)).rejects.toThrow(
+    'Jira returned an invalid issue page.'
+  )
+})
+
+it('keeps earlier Jira Server issues without appending a repeated page', async () => {
+  jiraRequest
+    .mockResolvedValueOnce({ startAt: 0, total: 3, issues: [{ key: 'A-1' }] })
+    .mockResolvedValue({ startAt: 1, total: 3, issues: [{ key: 'A-2' }] })
+
+  expect((await searchIssues('project = A', 3)).map((issue) => issue.key)).toEqual(['A-1', 'A-2'])
+})
+
+it('stops at the reported Jira Server total even when the page is full', async () => {
+  const offsets: number[] = []
+  jiraRequest.mockImplementation(async (_client, _path, { body }) => {
+    offsets.push(JSON.parse(body).startAt)
+    return { startAt: 0, maxResults: 1, total: 1, issues: [{ key: 'A-1' }] }
+  })
+
+  expect((await searchIssues('project = A', 2)).map((issue) => issue.key)).toEqual(['A-1'])
+  expect(offsets).toEqual([0])
+})
+
 it('follows a short Jira Cloud search page up to the requested issue limit', async () => {
   getClients.mockResolvedValueOnce([
     { site: { id: 'cloud', authType: 'cloud', siteUrl: 'https://team.atlassian.net' } }
