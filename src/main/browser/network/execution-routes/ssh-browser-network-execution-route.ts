@@ -12,7 +12,11 @@ import {
   type SystemSshDynamicForwardProcess
 } from '../../../ssh/system-transport/forwarding/system-ssh-dynamic-forward-process'
 import { openSystemSshForwardChannel } from '../../../ssh/system-transport/system-ssh-command'
-import { silentSystemSshForwardBuildArgsOptions } from '../../../ssh/port-forwarding/system-ssh-port-forward-provider'
+import {
+  silentSystemSshForwardBuildArgsOptions,
+  systemSshForwardBuildArgsOptions
+} from '../../../ssh/port-forwarding/system-ssh-port-forward-provider'
+import { BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS } from '../tunnels/browser-network-tunnel-stream-state'
 import { BrowserNetworkDeferredSocket } from './browser-network-deferred-socket'
 import { browserNetworkExecutionHostKey } from '#shared/browser/client-hosting/browser-network-execution-host'
 import type {
@@ -175,16 +179,20 @@ async function createPrivateSshExecutionRoute(
   base: SshBrowserNetworkRouteBase,
   launchHostRelay: LaunchHostRelay
 ): Promise<BrowserNetworkExecutionRoute> {
-  const login = silentSystemSshForwardBuildArgsOptions(base.connection)
+  let login = silentSystemSshForwardBuildArgsOptions(base.connection)
   const target = base.connection.getTarget()
   const isCurrent = () =>
     isSshBrowserNetworkRouteBaseCurrent(base) &&
     base.connection.getSystemSshBuildArgsOptions().hostKeyPolicy === login.hostKeyPolicy
-  const open = async (destination: BrowserNetworkTunnelOpen, signal: AbortSignal) => {
+  const open = async (
+    destination: BrowserNetworkTunnelOpen,
+    signal: AbortSignal,
+    timeoutMs?: number
+  ) => {
     if (!isCurrent()) {
       throw new Error('browser_tunnel_execution_host_stale')
     }
-    const channel = await openSystemSshForwardChannel(target, destination, login, signal)
+    const channel = await openSystemSshForwardChannel(target, destination, login, signal, timeoutMs)
     if (!isCurrent() || signal.aborted) {
       channel.close()
       throw new Error('browser_tunnel_execution_host_stale')
@@ -209,18 +217,25 @@ async function createPrivateSshExecutionRoute(
       return relay
     }
     if (verdict === 'login-required') {
-      base.releaseInvalidation()
-      base.invalidation.abort()
-      throw new Error('browser_tunnel_execution_host_unavailable')
+      // A host without a relay or a reusable master can still ask through
+      // the connection's existing credential UI for an authorized stream.
+      const interactive = systemSshForwardBuildArgsOptions(base.connection)
+      if (!interactive.env?.SSH_ASKPASS || interactive.hostKeyPolicy !== login.hostKeyPolicy) {
+        base.releaseInvalidation()
+        base.invalidation.abort()
+        throw new Error('browser_tunnel_execution_host_unavailable')
+      }
+      login = interactive
     }
   }
   return createChannelRoute(
     base,
-    async (destination, operation) => {
-      const channel = await open(destination, AbortSignal.any([signal, operation]))
-      channel.stderr.resume()
-      return channel
-    },
+    (destination, operation) =>
+      open(
+        destination,
+        AbortSignal.any([signal, operation]),
+        BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS
+      ),
     isCurrent,
     verdict === 'refused'
   )

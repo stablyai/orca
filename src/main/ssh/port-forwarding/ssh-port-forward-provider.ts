@@ -16,7 +16,10 @@ export type PortForwardStartOptions = {
   onUnexpectedClose?: (entry: PortForwardEntry, reason: PortForwardCloseReason) => void
 }
 
-export type ForwardChannelOpenFailure = 'administratively-prohibited' | 'connect-failed'
+export type ForwardChannelOpenFailure =
+  | 'administratively-prohibited'
+  | 'connect-failed'
+  | 'login-failed'
 
 /** What a forward rides: an SSH session, or a paired server's tunnel. */
 export type PortForwardConnection = { isDisposed(): boolean }
@@ -29,6 +32,8 @@ export type StartedPortForward<TConnection extends PortForwardConnection = SshCo
   isLive?: (conn: TConnection) => boolean
   /** Settles once a move to another login is over; the forward is not live meanwhile. */
   replacing?: () => Promise<void> | undefined
+  /** Orca bound the port before SSH started. A local connection cannot prove this login. */
+  logsInPerChannel?: boolean
   /** Forwards run by an out-of-process client, whose channel answers reach only its stderr. */
   lastChannelOpenFailure?: () => ForwardChannelOpenFailure | null
 }

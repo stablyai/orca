@@ -94,18 +94,30 @@ type KnownHostsEvidence = {
 export async function loadKnownHostsEvidence(
   files: readonly string[]
 ): Promise<KnownHostsEvidence> {
+  const { entries, unreadableFileCount } = await readKnownHostsSnapshot(files)
+  return { entries, unreadableFileCount }
+}
+
+/** The OpenSSH handoff must publish the same revision that supplied its decisions. */
+export async function readKnownHostsSnapshot(files: readonly string[]) {
   const perFile = await Promise.all(
     files.map(async (path) => {
       try {
-        return { entries: parseKnownHosts(await readFile(path, 'utf8')), unreadable: false }
+        return { text: await readFile(path, 'utf8'), unreadable: false }
       } catch (err) {
         const absent = (err as NodeJS.ErrnoException).code === 'ENOENT'
-        return { entries: [] as KnownHostsEntry[], unreadable: !absent }
+        return { text: '', unreadable: !absent }
       }
     })
   )
+  const text = perFile
+    .map(({ text }) => (text && !text.endsWith('\n') ? `${text}\n` : text))
+    .join('')
+  const revocations = text.split('\n').filter((line) => /^[ \t]*@revoked[ \t]/.test(line))
   return {
-    entries: perFile.flatMap((file) => file.entries),
+    text,
+    revocations: revocations.map((line) => `${line}\n`).join(''),
+    entries: parseKnownHosts(text),
     unreadableFileCount: perFile.filter((file) => file.unreadable).length
   }
 }

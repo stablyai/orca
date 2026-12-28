@@ -11,7 +11,13 @@ import {
 import { resolveKnownHostsLookupHost } from './ssh-known-hosts-source'
 
 export type TrustEndpoint = { host: string; port: number }
-type ClientSources = { before: KnownHostsEntry[]; added: KnownHostsEntry[] }
+type ClientSources = {
+  before: KnownHostsEntry[]
+  added: KnownHostsEntry[]
+  originalText: string
+  supplemental: boolean
+  revocations: string
+}
 export type OriginalTrust = TrustEndpoint & {
   resolved: SshResolvedConfig | null
   configFile: string | null
@@ -50,13 +56,20 @@ export function projectClientTrust(
   // A port-qualified pin would prevent OpenSSH from trying a valid bare-host key.
   const bare = candidates[1]
   const blocked = [...denied].filter((entry) => !entry.marker)
-  const filterAuthorities = denied.size !== blocked.length
-  // A CA grant can use the very same key as an approved plain host. A
-  // key-wide revocation would reject both. Replace the supplemental files
-  // for this lookup with just their permitted entries and revocations.
-  const supplemental = filterAuthorities
+  // Bind both clients' decisions to one revision, even if a supplemental
+  // file is empty or absent now. A new grant there could bypass a veto.
+  const snapshot = Boolean(
+    original &&
+    sources.supplemental &&
+    (pinned.length ||
+      denied.size ||
+      sources.before.some((entry) => candidates.some((name) => entryMatchesCandidate(entry, name))))
+  )
+  // Keep revocations verbatim: OpenSSH can recognize certificate records
+  // outside our plain-key parser. A denied CA is not a revoked plain key.
+  const supplemental = snapshot
     ? sources.added
-        .filter((entry) => !denied.has(entry))
+        .filter((entry) => entry.marker !== 'revoked' && !denied.has(entry))
         .map((entry) => {
           const names = candidates.filter((name) => entryMatchesCandidate(entry, name))
           if (!names.length) {
@@ -106,7 +119,7 @@ export function projectClientTrust(
     .map(({ keyType, key }) => `${name} ${keyType} ${key}\n`)
     .join('')
   const key = createHash('sha256')
-    .update(JSON.stringify([candidates, entries, filterAuthorities]))
+    .update(JSON.stringify([candidates, entries]))
     .update(vetoes)
     .digest('hex')
   return {
@@ -115,8 +128,12 @@ export function projectClientTrust(
     entries,
     primary,
     knownPrimary,
-    lines: vetoes + supplemental + restored + lines,
-    filterAuthorities,
+    lines:
+      (snapshot ? sources.originalText + sources.revocations + supplemental : '') +
+      vetoes +
+      restored +
+      lines,
+    snapshot,
     key,
     hasVeto: denied.size > 0
   }

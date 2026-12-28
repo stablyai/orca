@@ -41,7 +41,7 @@ export function readHostKeyType(key: Buffer): string | undefined {
   return key.subarray(4, 4 + length).toString('utf8')
 }
 
-/** Consume the whole length-prefixed wire structure for every algorithm; OpenSSH drops blobs with trailing bytes even when base64 and the type header are valid. */
+/** Consume all length-prefixed fields of plain keys, including trailing bytes. */
 function isWellFormedHostKeyBlob(key: Buffer): boolean {
   let offset = 0
   while (offset < key.length) {
@@ -119,7 +119,14 @@ export function parseKnownHostsLine(line: string): KnownHostsEntry | undefined {
   }
 
   const key = decodeCanonicalBase64(keyBase64)
-  if (!key || readHostKeyType(key) !== keyType || !isWellFormedHostKeyBlob(key)) {
+  // Certificates also have fixed-width fields. Keep an opaque revocation
+  // for OpenSSH to enforce, but never grant trust to an unparsed certificate.
+  const revokedCertificate = marker === 'revoked' && keyType.endsWith('-cert-v01@openssh.com')
+  if (
+    !key ||
+    readHostKeyType(key) !== keyType ||
+    (!revokedCertificate && !isWellFormedHostKeyBlob(key))
+  ) {
     return undefined
   }
 

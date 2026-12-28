@@ -195,34 +195,42 @@ Host *
   })
 })
 
-describe.runIf(POSIX && findSystemSsh())('the managed tunnel to a host without a bridge', () => {
+describe.runIf(POSIX && findSystemSsh())('the managed tunnel after a shared login expires', () => {
   let host: SshServer
+  const cleanups: (() => void)[] = []
 
   afterEach(() => {
     vi.unstubAllEnvs()
+    for (const close of cleanups.splice(0).toReversed()) {
+      close()
+    }
     host.close()
   })
 
-  async function connectToHost(answer: string | null) {
-    host = new SshServer(
-      { hostKeys: [utils.generateKeyPairSync('ecdsa', { bits: 256 }).private] },
-      (client) => {
-        client.on('error', () => {})
-        client.on('authentication', (ctx) =>
-          ctx.method === 'publickey' ? ctx.accept() : ctx.reject(['publickey'])
-        )
-        client.on('tcpip', (accept) => {
-          const channel = accept()
-          channel.pipe(channel)
-        })
-      }
-    )
+  async function connectToHost(
+    answer: string | null,
+    { rerouted = false, bridge = false }: { rerouted?: boolean; bridge?: boolean } = {}
+  ) {
+    const hostKey = utils.generateKeyPairSync('ecdsa', { bits: 256 })
+    host = new SshServer({ hostKeys: [hostKey.private] }, (client) => {
+      cleanups.push(() => client.end())
+      client.on('error', () => {})
+      client.on('authentication', (ctx) =>
+        ctx.method === 'publickey' ? ctx.accept() : ctx.reject(['publickey'])
+      )
+      client.on('tcpip', (accept) => {
+        const channel = accept()
+        channel.pipe(channel)
+      })
+    })
     await new Promise<void>((resolve) => host.listen(0, '127.0.0.1', resolve))
     const address = host.address()
     if (!address || typeof address === 'string') {
       throw new Error('host has no port')
     }
-    const dir = mkdtempSync(join(scratch, 'no-bridge-'))
+    // The macOS temp directory can exceed OpenSSH's control socket limit.
+    const dir = mkdtempSync('/tmp/orcad-login-')
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
     const identityFile = join(dir, 'key')
     writeFileSync(
       identityFile,
@@ -235,9 +243,11 @@ describe.runIf(POSIX && findSystemSsh())('the managed tunnel to a host without a
       { mode: 0o600 }
     )
     const configFile = join(dir, 'ssh_config')
+    const knownHosts = join(dir, 'known_hosts')
+    writeFileSync(knownHosts, `[127.0.0.1]:${address.port} ${hostKey.public}\n`)
     writeFileSync(
       configFile,
-      'Host *\n  IdentityAgent none\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n'
+      `Host *\n  IdentityAgent none\n  StrictHostKeyChecking yes\n  UserKnownHostsFile "${knownHosts}"\n  GlobalKnownHostsFile none\n`
     )
     const asked = join(dir, 'asked')
     writeFileSync(asked, '')
@@ -255,16 +265,29 @@ describe.runIf(POSIX && findSystemSsh())('the managed tunnel to a host without a
       username: 'dev',
       identityFile
     }
-    const home = posixHome(false)
+    const home = posixHome(bridge)
     let generation = 1
+    const loginSocket = join(dir, 'control-socket')
+    const login = rerouted
+      ? {
+          configFile,
+          sshPath: findSystemSsh(),
+          loginSocket,
+          hostKeyPolicy: {
+            strict: true,
+            knownHostsKey: 'test',
+            refreshTrust: async () => undefined
+          }
+        }
+      : { configFile }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: starting a tunnel uses only the members below.
     const conn = {
       getClient: () => null,
       usesSystemSshTransport: () => true,
-      sharedLoginSocketPath: () => join(dir, 'control-socket'),
+      sharedLoginSocketPath: () => loginSocket,
       getConnectGeneration: () => generation,
       getTarget: () => target,
-      getSystemSshBuildArgsOptions: () => ({ configFile }),
+      getSystemSshBuildArgsOptions: () => login,
       exec: async (command: string) =>
         spawnLocalBridgeChannel('/bin/sh', ['-c', command], { ...process.env, HOME: home })
     } as unknown as SshConnection
@@ -286,6 +309,31 @@ describe.runIf(POSIX && findSystemSsh())('the managed tunnel to a host without a
     }
   }
 
+  it.each([false, true])(
+    'recovers a silent private forward after login expiry (bridge %s)',
+    async (bridge) => {
+      const { start, prompts } = await connectToHost('key-passphrase', { rerouted: true, bridge })
+      const tunnel = await start()
+      try {
+        expect(prompts()).toBe(bridge ? 0 : 1)
+        const reply = await new Promise<string>((resolve, reject) => {
+          const socket = connect(tunnel.entry.localPort, '127.0.0.1')
+          socket.on('error', reject)
+          socket.once('data', (chunk: Buffer) => {
+            resolve(chunk.toString())
+            socket.destroy()
+          })
+          socket.once('close', () => resolve(''))
+          socket.write('ping')
+        })
+        expect(reply).toBe('ping')
+        expect(prompts()).toBe(bridge ? 0 : 1)
+      } finally {
+        await tunnel.close()
+      }
+    }
+  )
+
   // Catches a host with a passphrase or PIN key that no tunnel can reach.
   it('asks for the login once and connects', async () => {
     const { start, prompts } = await connectToHost('key-passphrase')
@@ -296,15 +344,18 @@ describe.runIf(POSIX && findSystemSsh())('the managed tunnel to a host without a
     expect(prompts()).toBe(1)
   })
 
-  it('does not ask again after a cancelled prompt until the host reconnects', async () => {
-    const { start, reconnect, prompts } = await connectToHost(null)
-    await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
-    await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
-    expect(prompts()).toBe(1)
-    reconnect()
-    await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
-    expect(prompts()).toBe(2)
-  })
+  it.each([false, true])(
+    'does not ask after cancellation until reconnect (private %s)',
+    async (rerouted) => {
+      const { start, reconnect, prompts } = await connectToHost(null, { rerouted })
+      await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
+      await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
+      expect(prompts()).toBe(1)
+      reconnect()
+      await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
+      expect(prompts()).toBe(2)
+    }
+  )
 })
 
 describe.runIf(POSIX)('a bridge whose shared login ended', () => {

@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SshConnection } from '../connection/ssh-connection'
+import { checkForwardChannel } from './ssh-tcp-forwarding-probe'
 import { SharedLoginPortForwardProvider } from './system-ssh-port-forward-provider'
 
 // A jump host that refuses every new login, with a master that already logged in. A pipe, when made, holds that step.
@@ -13,7 +14,16 @@ const FAKE_SSH = `#!/bin/sh
 echo "$*" >> "$0.log"
 case " $* " in
   *" -G "*) echo 'hostname host'; echo 'controlpath /tmp/user%master' ;;
-  *" -W localhost:8000 "*) echo 'requested destination' ;;
+  *" ORCA-SYSTEM-SSH-OK "*)
+    if [ -p "$0.probe" ]; then
+      echo "$$" > "$0.running"
+      exec cat "$0.probe"
+    fi
+    if [ -f "$0.denied" ]; then echo 'Permission denied (publickey).' >&2; exit 255; fi
+    echo 'ORCA-SYSTEM-SSH-OK' ;;
+  *" -W localhost:8000 "*)
+    if [ -f "$0.failure" ]; then cat "$0.failure" >&2; exit 255; fi
+    echo 'requested destination' ;;
   *" -O check "*)
     if [ -f "$0.replaced" ]; then echo 'Master running (pid=1)' >&2
     else echo "Master running (pid=${process.pid})" >&2; fi ;;
@@ -31,13 +41,24 @@ esac
 `
 
 describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH login', () => {
+  let bin: string
   let folder: string
   let sshPath: string
+
+  beforeAll(() => {
+    // A new executable's first launch on macOS can exceed the startup grace
+    // period. Use one warmed client, with each test's state next to its symlink.
+    bin = mkdtempSync(join(tmpdir(), 'orca-muxed-client-'))
+    const client = join(bin, 'ssh')
+    writeFileSync(client, FAKE_SSH, { mode: 0o755 })
+    execFileSync(client, ['-G', 'host'], { timeout: 5_000 })
+  })
+  afterAll(() => rmSync(bin, { recursive: true, force: true }))
 
   beforeEach(() => {
     folder = mkdtempSync(join(tmpdir(), 'orca-muxed-forward-'))
     sshPath = join(folder, 'ssh')
-    writeFileSync(sshPath, FAKE_SSH, { mode: 0o755 })
+    symlinkSync(join(bin, 'ssh'), sshPath)
   })
 
   afterEach(() => rmSync(folder, { recursive: true, force: true }))
@@ -113,6 +134,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
   })
 
   it('does not attach a new forward to the former login after a trust change', async () => {
+    writeFileSync(`${sshPath}.denied`, '')
     const conn = connection()
     const config = conn.getSystemSshBuildArgsOptions()
     vi.spyOn(conn, 'sharedLoginSocketPath').mockReturnValue(sshPath)
@@ -129,6 +151,77 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
     )
     expect(masterRequests()).toEqual([])
   })
+
+  it('checks a fresh login before reporting a fixed forward ready even under unchanged trust', async () => {
+    const conn = connection()
+    vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+      sshPath,
+      hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust: async () => undefined }
+    })
+    writeFileSync(`${sshPath}.denied`, '')
+    await expect(new SharedLoginPortForwardProvider().start(conn, request)).rejects.toThrow(
+      'Permission denied'
+    )
+  })
+
+  it('stops a pending forwarding probe on disconnect', async () => {
+    const conn = connection()
+    const session = new AbortController()
+    vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+      sshPath,
+      sessionSignal: session.signal,
+      hostKeyPolicy: {
+        strict: true,
+        knownHostsKey: 'key',
+        refreshTrust: async () => ({ files: [], changed: true })
+      }
+    })
+    execFileSync('mkfifo', [`${sshPath}.probe`])
+    const started = new SharedLoginPortForwardProvider().start(conn, request)
+    const failed = expect(started).rejects.toThrow()
+    try {
+      await vi.waitFor(() => expect(existsSync(`${sshPath}.running`)).toBe(true))
+    } finally {
+      session.abort()
+    }
+    await failed
+    const pid = Number(readFileSync(`${sshPath}.running`, 'utf8'))
+    expect(() => process.kill(pid, 0)).toThrow()
+  })
+
+  it.each([
+    ['dev@jump: Permission denied (publickey).', 'login-failed'],
+    ['channel 0: open failed: administratively prohibited: open failed', 'refused'],
+    ['channel 0: open failed: connect failed: Connection refused', 'allowed']
+  ])(
+    'distinguishes a failed SSH login from a destination response: %s',
+    async (diagnostic, outcome) => {
+      const conn = connection()
+      const config = conn.getSystemSshBuildArgsOptions()
+      vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+        ...config,
+        hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust: async () => undefined }
+      })
+      writeFileSync(`${sshPath}.failure`, diagnostic)
+      const onUnexpectedClose = vi.fn()
+      const forward = await new SharedLoginPortForwardProvider().start(conn, {
+        ...request,
+        onUnexpectedClose
+      })
+      try {
+        expect(await checkForwardChannel(forward)).toBe(outcome)
+        if (outcome === 'login-failed') {
+          await vi.waitFor(() => expect(onUnexpectedClose).toHaveBeenCalledOnce())
+          expect(forward.isLive?.(conn)).toBe(false)
+        } else {
+          expect(onUnexpectedClose).not.toHaveBeenCalled()
+          expect(forward.isLive?.(conn)).toBe(true)
+        }
+      } finally {
+        await forward.close()
+      }
+    }
+  )
 
   it('isolates rerouted forwards at launch even when configuration changes after admission', async () => {
     const conn = connection()
@@ -151,9 +244,10 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       })
       expect(bytes.trim()).toBe('requested destination')
       const args = readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n')
-      expect(args).toHaveLength(1)
-      expect(args[0]).toContain(' -W localhost:8000 ')
-      expect(args[0]).toContain('ClearAllForwardings=yes')
+      expect(args).toHaveLength(2)
+      expect(args[0]).toContain('echo ORCA-SYSTEM-SSH-OK')
+      expect(args[1]).toContain(' -W localhost:8000 ')
+      expect(args.every((line) => line.includes('ClearAllForwardings=yes'))).toBe(true)
       expect(refreshTrust).toHaveBeenCalledTimes(2)
     } finally {
       await forward.close()

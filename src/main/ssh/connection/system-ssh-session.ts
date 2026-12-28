@@ -153,6 +153,7 @@ export class SystemSshSession {
     }
     if (this.hostKeyPolicy) {
       options.hostKeyPolicy = this.hostKeyPolicy
+      options.sessionSignal = this.operationSignal
       if (this.loginSocket && !this.controlMasterDisabled) {
         options.loginSocket = this.loginSocket
       }
@@ -345,9 +346,17 @@ export class SystemSshSession {
     try {
       // Probe before platform detection: raw echo works in POSIX, cmd and PowerShell; /bin/sh wrapping does not.
       const observation =
-        this.hostKeyPolicy?.nativeFirstContact?.automatic && this.hasOrcaControlMaster()
-          ? observeNativeHostKey(this.hostKeyPolicy, this.sessionFiles?.sessionKnownHostsFile)
+        this.hostKeyPolicy?.nativeFirstContact?.automatic &&
+        this.sshPath &&
+        this.hasOrcaControlMaster()
+          ? await observeNativeHostKey(
+              this.hostKeyPolicy,
+              this.sshPath,
+              this.operationSignal,
+              this.sessionFiles?.sessionKnownHostsFile
+            )
           : undefined
+      attempts.assertCurrent(connectGeneration)
       const channel = await spawnTrackedSystemSshChannel(
         {
           ...this.commandHost,

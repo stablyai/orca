@@ -55,22 +55,28 @@ class RefusedSystemSshLoginError extends Error {}
 async function startReroutedForward(
   conn: SshConnection,
   options: PortForwardStartOptions,
-  login: SystemSshBuildArgsOptions
+  login: SystemSshBuildArgsOptions,
+  owner: 'user' | 'managed'
 ): Promise<StartedPortForward> {
   const target = conn.getTarget()
-  const current = await refreshSystemSshTrust(login)
-  if (current?.currentKnownHosts?.changed) {
-    // Do not report a usable listener under a retired trust snapshot.
+  // Managed tunnels probe the actual channel before handoff. A user's fixed
+  // forward needs proof of login before bind, without contacting its destination.
+  if (
+    owner === 'user' ||
+    (await refreshSystemSshTrust(login, login.sessionSignal))?.currentKnownHosts?.changed
+  ) {
     const probe = await openSystemSshForwardChannel(target, 'probe', login)
     await waitForChannelClose(probe, 'System SSH port forward', SSH_CREDENTIAL_TIMEOUT_MS)
   }
+  login.sessionSignal?.throwIfAborted()
   let failure: ForwardChannelOpenFailure | null = null
   const destination = { host: options.remoteHost, port: options.remotePort }
   const isCurrent = (live: SshConnection) =>
+    !login.sessionSignal?.aborted &&
     live.getSystemSshBuildArgsOptions().hostKeyPolicy === login.hostKeyPolicy
   const forward = await startChannelPortForward(
     options,
-    async (signal) => {
+    async (signal, retire) => {
       if (!isCurrent(conn)) {
         throw new Error('SSH connection is no longer current')
       }
@@ -83,13 +89,29 @@ async function startReroutedForward(
       failure = null
       channel.stderr.on('data', (chunk: Buffer) => {
         stderr = (stderr + chunk.toString()).slice(-4096)
-        failure = lastChannelOpenFailure(stderr)
+        failure =
+          lastChannelOpenFailure(stderr) ?? (isAuthError(new Error(stderr)) ? 'login-failed' : null)
+      })
+      channel.once('close', (code: number | null) => {
+        if (
+          owner === 'user' &&
+          code === 255 &&
+          !lastChannelOpenFailure(stderr) &&
+          isAuthError(new Error(stderr)) &&
+          isCurrent(conn)
+        ) {
+          retire('The SSH forward could not authenticate. Reconnect to the host.')
+        }
       })
       return channel
     },
     isCurrent
   )
-  return { ...forward, lastChannelOpenFailure: () => failure }
+  if (!isCurrent(conn)) {
+    await forward.close()
+    throw new Error('SSH connection is no longer current')
+  }
+  return { ...forward, logsInPerChannel: true, lastChannelOpenFailure: () => failure }
 }
 
 export class SystemSshPortForwardProvider implements SshPortForwardProvider {
@@ -102,7 +124,7 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
   start(conn: SshConnection, options: PortForwardStartOptions): Promise<StartedPortForward> {
     const login = this.buildArgsOptions(conn)
     return login.hostKeyPolicy
-      ? startReroutedForward(conn, options, login)
+      ? startReroutedForward(conn, options, login, 'managed')
       : this.startOwnLogin(conn, options, login)
   }
 
@@ -174,7 +196,11 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
     conn: SshConnection,
     options: PortForwardStartOptions
   ): Promise<StartedPortForward> {
-    if (conn.getSystemSshBuildArgsOptions().hostKeyPolicy || !(await mayShareLogin(conn))) {
+    const login = systemSshForwardBuildArgsOptions(conn)
+    if (login.hostKeyPolicy) {
+      return startReroutedForward(conn, options, login, 'user')
+    }
+    if (!(await mayShareLogin(conn))) {
       return super.start(conn, options)
     }
     let current: StartedPortForward

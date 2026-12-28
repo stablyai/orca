@@ -15,7 +15,12 @@ import { startSystemSshDynamicForwardProcess } from '../system-transport/forward
 import { startSystemSshPortForwardProcess } from '../system-transport/forwarding/system-ssh-forward-process'
 import { waitForChannelClose } from '../system-transport/system-ssh-operation-lifecycle'
 import { initSshHostKeyStoreFile, loadTrustedHostKeys, trustHostKey } from './ssh-host-key-store'
-import { startPinTestServer, type TestKey } from './system-ssh-host-key-pin.test-fixture'
+import {
+  startPinTestServer,
+  writePinTestClient,
+  type PinTestOptions,
+  type TestKey
+} from './system-ssh-host-key-pin.test-fixture'
 
 const realSsh = findSystemSsh()
 const cleanups: (() => void)[] = []
@@ -30,45 +35,10 @@ afterEach(() => {
 
 async function connectPinnedTo(
   trusted: TestKey | null,
-  options: {
-    known?: TestKey | 'different-type'
-    selectedAuthority?: boolean
-    bare?: boolean
-    configuredForward?: boolean
-    userMaster?: 'configured' | 'unresolved'
-    revoked?: 'configured' | 'default'
-    confirm?: (prompt: string) => string | null
-    initial?:
-      | 'different-port'
-      | 'pinned-port'
-      | 'different-files'
-      | 'no-globals'
-      | 'ask-original'
-      | 'user-revoked'
-      | 'conflict'
-      | 'same-key'
-      | 'empty-user'
-      | 'bare-server'
-      | 'bare-other'
-    pickerAlias?: boolean
-    inaccessibleStore?: boolean
-    disabledUserFile?: 'none' | '/dev/null /dev/null' | 'disabled-first'
-    ephemeral?: boolean
-    selectedProbe?: 'transient' | 'unavailable'
-    fingerprintMd5?: boolean
-    fidoFallback?: boolean
-    readOnlyStore?: boolean
-    rejectLogin?: boolean
-    jumpApproval?: boolean
-    updateTrust?: 'command' | 'transfer' | 'forward' | 'master' | 'alternate' | 'partial' | 'stored'
-    forwardAgent?: 'socket' | 'yes'
-    strict?: 'ask' | 'yes' | 'no' | 'accept-new'
-    revokedByCommand?: boolean
-    cancelPassword?: boolean
-  } = {}
+  options: PinTestOptions = {}
 ): Promise<string> {
-  // The space covers macOS's "Application Support".
-  const dir = mkdtempSync(join(tmpdir(), 'orca pin '))
+  // A path can contain spaces and even "-G" without being a config query.
+  const dir = mkdtempSync(join(tmpdir(), 'orca pin -G'))
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
   vi.stubEnv('HOME', dir)
   vi.stubEnv('SSH_AUTH_SOCK', '')
@@ -174,80 +144,7 @@ async function connectPinnedTo(
 ${options.userMaster ? `  ControlMaster auto\n  ControlPath ${socket}\n  ControlPersist 60` : ''}
 `
   )
-  const wrapper = join(dir, 'ssh-wrapper.sh')
-  if (options.pickerAlias) {
-    mkdirSync(join(dir, '.ssh'))
-    writeFileSync(
-      join(dir, '.ssh', 'config'),
-      `Host pinned\n  HostKeyAlias my-alias\n  Include "${config}"\n`
-    )
-  }
-  // Simulate a client whose host-specific -G fails but whose compiled defaults include our revocation.
-  const noConfig =
-    options.revoked === 'default' ||
-    options.userMaster === 'unresolved' ||
-    options.initial === 'ask-original' ||
-    options.initial === 'user-revoked'
-      ? `case "$*" in
-  "-F none -G "*) exec "${realSsh}" -F "${config}" -G pinned ;;
-  *-G*) exit 1 ;;
-esac\n`
-      : ''
-  const transient = options.selectedProbe
-    ? `if [ ! -e "${dir}/first" ]; then
-  : > "${dir}/first"
-elif [ ! -e "${dir}/failed" ] || [ "${options.selectedProbe}" = unavailable ]; then
-  case "$*" in
-    "-F none -G "*) exec "${realSsh}" -F "${config}" -G pinned ;;
-    *-G*) : > "${dir}/failed"; exit 1 ;;
-  esac
-fi\n`
-    : ''
-  const otherFile = join(dir, 'original')
-  let initialOptions = '-p 1'
-  if (options.initial === 'different-files' || options.initial === 'user-revoked') {
-    writeFileSync(otherFile, `@revoked ${keyLine('server-key')}`)
-    const list = options.initial === 'different-files' ? 'Global' : 'User'
-    initialOptions = `-o '${list}KnownHostsFile="${otherFile}"'`
-  } else if (options.initial === 'no-globals') {
-    initialOptions = '-o GlobalKnownHostsFile=none'
-  } else if (options.initial === 'ask-original') {
-    initialOptions = '-o StrictHostKeyChecking=ask'
-  } else if (options.initial === 'empty-user') {
-    initialOptions = '-o UserKnownHostsFile=none'
-  } else if (options.initial === 'bare-server' || options.initial === 'bare-other') {
-    writeFileSync(
-      otherFile,
-      keyLine(options.initial === 'bare-server' ? 'server-key' : 'other-key', '127.0.0.1')
-    )
-    initialOptions = `-o 'UserKnownHostsFile="${otherFile}"'`
-  } else if (options.initial === 'conflict' || options.initial === 'same-key') {
-    writeFileSync(otherFile, keyLine(options.initial === 'conflict' ? 'other-key' : 'server-key'))
-    initialOptions = `-o 'UserKnownHostsFile="${otherFile}"'`
-  }
-  const original = options.initial
-    ? `if [ ! -e "${dir}/resolved" ]; then
-  : > "${dir}/resolved"
-  exec "${realSsh}" -F "${config}" ${initialOptions} "$@"
-fi\n`
-    : ''
-  const jump = options.jumpApproval
-    ? `if [ -n "$SSH_ASKPASS" ] && [ ! -e "${dir}/jump" ]; then
-  : > "${dir}/jump"
-  "$SSH_ASKPASS" "The authenticity of host 'jump (127.0.0.2)' can't be established.
-ECDSA key fingerprint is SHA256:${'A'.repeat(43)}.
-Are you sure you want to continue connecting (yes/no/[fingerprint])?" >/dev/null || exit 1
-fi\n`
-    : ''
-  writeFileSync(
-    wrapper,
-    `#!/bin/sh
-${original}${noConfig}${transient}${jump}if [ "$1" = "-F" ]; then exec "${realSsh}" "$@"; fi
-exec "${realSsh}" -F "${config}" "$@"\n`,
-    {
-      mode: 0o700
-    }
-  )
+  const wrapper = writePinTestClient(dir, realSsh!, config, knownHosts, keyLine, options)
   vi.stubEnv('ORCA_SYSTEM_SSH_PATH', wrapper)
   if (options.userMaster) {
     const otherTrust = join(dir, 'master')
@@ -283,7 +180,9 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
     configHost: 'pinned',
     source: 'ssh-config',
     identityFile: postQuantumKey,
-    systemSshConnectionReuse: Boolean(options.userMaster || options.updateTrust === 'master')
+    systemSshConnectionReuse: Boolean(
+      options.userMaster || options.unsupportedCapture || options.updateTrust === 'master'
+    )
   }
   let cancelledPassword = false
   const connection = new SshConnection(target, {
@@ -305,8 +204,24 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
   if (options.userMaster) {
     execFileSync(realSsh!, ['-F', config, '-O', 'check', 'pinned'], { stdio: 'ignore' })
   }
+  if (
+    result === 'system ssh connected' &&
+    (options.updateTrust === 'master' || options.unsupportedCapture)
+  ) {
+    const master = connection.sharedLoginSocketPath()!
+    cleanups.push(() => {
+      if (existsSync(master)) {
+        execFileSync(realSsh!, ['-F', config, '-S', master, '-O', 'exit', 'pinned'], {
+          stdio: 'ignore'
+        })
+      }
+    })
+  }
   if (options.forwardAgent) {
     expect(observed.forwarded).toBe(options.forwardAgent === 'yes')
+  }
+  if (options.unsupportedCapture) {
+    expect(existsSync(join(dir, 'unsupported'))).toBe(false)
   }
   if (options.configuredForward && result === 'system ssh connected') {
     // ClearAllForwardings would clear our own listener too. A stand-alone
@@ -365,14 +280,6 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
     }
     const active = options.updateTrust === 'master' ? await connection.exec('hold-channel') : null
     if (active) {
-      const master = connection.sharedLoginSocketPath()!
-      cleanups.push(() => {
-        if (existsSync(master)) {
-          execFileSync(realSsh!, ['-F', config, '-S', master, '-O', 'exit', 'pinned'], {
-            stdio: 'ignore'
-          })
-        }
-      })
       expect((await once(active, 'data'))[0].toString()).toBe('ready')
       expect(observed.logins).toBe(1)
     }
@@ -407,8 +314,11 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
     })
     await once(channel, 'close')
     expect(output).toContain('ORCA-SYSTEM-SSH-OK')
-    const file = connection.getSystemSshBuildArgsOptions().hostKeyPolicy?.sessionFile
+    const { sessionSignal, hostKeyPolicy } = connection.getSystemSshBuildArgsOptions()
+    const file = hostKeyPolicy?.sessionFile
+    expect(sessionSignal?.aborted).toBe(false)
     await connection.disconnect()
+    expect(sessionSignal?.aborted).toBe(true)
     if (options.ephemeral && !options.confirm) {
       expect(file).toBeDefined()
       await vi.waitFor(() => expect(existsSync(file!)).toBe(false))
@@ -499,6 +409,26 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
 
     it('retains a second valid pin when the other key type changes', async () => {
       expect(await connectPinnedTo('server-key', { updateTrust: 'partial' })).toBe(
+        'system ssh connected'
+      )
+    })
+
+    it('does not reopen a supplemental trust file after checking its grants', async () => {
+      expect(
+        await connectPinnedTo(null, { initial: 'conflict', changeBeforeHandshake: true })
+      ).toContain('Host key verification failed')
+    })
+
+    it('keeps first-contact approval available with a different bare key in the original file', async () => {
+      const confirm = vi.fn(() => 'yes')
+      expect(await connectPinnedTo(null, { initial: 'bare-other', confirm })).toBe(
+        'system ssh connected'
+      )
+      expect(confirm).toHaveBeenCalledOnce()
+    })
+
+    it('can use a later ordinary identity on a client without KnownHostsCommand', async () => {
+      expect(await connectPinnedTo(null, { unsupportedCapture: true, strict: 'accept-new' })).toBe(
         'system ssh connected'
       )
     })

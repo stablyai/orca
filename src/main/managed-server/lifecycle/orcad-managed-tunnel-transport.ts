@@ -171,6 +171,17 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
       signal: exited.signal,
       listenTimeoutMs
     })
+    if (verdict === 'login-failed' || (verdict === 'unverifiable' && started.logsInPerChannel)) {
+      abandoned = true
+      await started.close()
+      return {
+        failure:
+          verdict === 'login-failed'
+            ? 'the SSH forward login failed'
+            : 'the SSH forward channel did not answer',
+        loginFailed: verdict === 'login-failed'
+      }
+    }
     // Prefer ssh's exit reason over a generic listener failure before handing off a dead forward.
     const failure =
       verdict === 'refused'

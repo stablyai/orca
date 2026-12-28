@@ -28,12 +28,14 @@ import {
   defaultKnownHostsFiles,
   HOST_KEY_SOURCE_READ_TIMEOUT_MS,
   loadKnownHostsEvidence,
+  readKnownHostsSnapshot,
   resolveKnownHostsFileList
 } from './ssh-known-hosts-source'
 
 export type CurrentSshTrust = {
   files: readonly string[]
   changed: boolean
+  firstContact?: boolean
 }
 
 export type SystemSshHostKeyPolicy = {
@@ -89,7 +91,12 @@ async function defaultGlobalFiles(sshPath: string, signal: AbortSignal): Promise
 
 /** Observe native first contact only for a reusable POSIX login. A later file
  * change alone cannot tell us which key the master actually authenticated. */
-export function observeNativeHostKey(policy: SystemSshHostKeyPolicy | null, sessionFile?: string) {
+export async function observeNativeHostKey(
+  policy: SystemSshHostKeyPolicy,
+  sshPath: string,
+  signal: AbortSignal,
+  sessionFile?: string
+) {
   const contact = policy?.nativeFirstContact
   // Avoid OpenSSH token/environment expansion in the output filename.
   if (
@@ -98,6 +105,17 @@ export function observeNativeHostKey(policy: SystemSshHostKeyPolicy | null, sess
     !sessionFile ||
     /[%$\r\n]/.test(sessionFile)
   ) {
+    return undefined
+  }
+  // A client without ML-DSA support can still sign in with a later identity.
+  // Keep the optional observer out of its login if the installed ssh predates it.
+  const supported = await runSshG(
+    ['-F', 'none', '-G', '-o', 'KnownHostsCommand=none', '--', 'localhost'],
+    signal,
+    sshPath
+  )
+  signal.throwIfAborted()
+  if (!supported?.hostname) {
     return undefined
   }
   const file = `${sessionFile}.${randomUUID()}`
@@ -226,9 +244,10 @@ async function readTrustFiles(
   signal.throwIfAborted()
   const prior = new Set(originalFiles)
   const files = [...new Set([...userFiles, ...selectedGlobalFiles, ...prior])]
+  const supplemental = files.filter((path) => !prior.has(path))
   const [before, added] = await Promise.all([
-    loadKnownHostsEvidence([...prior]),
-    loadKnownHostsEvidence(files.filter((path) => !prior.has(path)))
+    readKnownHostsSnapshot([...prior]),
+    readKnownHostsSnapshot(supplemental)
   ])
   signal.throwIfAborted()
   if (before.unreadableFileCount || added.unreadableFileCount) {
@@ -244,7 +263,9 @@ async function readTrustFiles(
   )
   return {
     files,
-    originalFiles: [...prior],
+    originalText: before.text,
+    supplemental: supplemental.length > 0,
+    revocations: added.revocations,
     userFiles,
     globalFiles,
     selectedGlobalFiles,
@@ -275,8 +296,8 @@ async function readTrust(
   return {
     ...view,
     // Never drop a veto if publication fails, even with another known_hosts entry.
-    independent: known && !view.hasVeto,
-    files: view.filterAuthorities ? sources.originalFiles : sources.files,
+    independent: known && !view.hasVeto && !view.snapshot,
+    files: view.snapshot ? [] : sources.files,
     userFiles: sources.userFiles,
     globalFiles:
       sources.globalFiles.length > sources.selectedGlobalFiles.length
@@ -394,10 +415,15 @@ export async function pinSystemSshHostKey(
           : current.key !== initial.key) ||
         current.unreadable !== initial.unreadable
       // A native enrollment can reuse its login, but a new handshake must verify the file.
-      if (!changed && !initial.lines && !initial.filterAuthorities && !nativeApproval) {
+      if (!changed && !current.lines && !current.snapshot && !nativeApproval) {
         return undefined
       }
       const files = await publishPins(current, sessionFile, signal, deadline, published)
+      // A bare fallback or a CA can coexist with first contact on this port.
+      // Only the session file may receive the result of that decision.
+      if (current.snapshot && !strict && !changed && !expectedPins) {
+        return { files, changed, firstContact: true }
+      }
       return { files, changed }
     }
   }
@@ -405,14 +431,16 @@ export async function pinSystemSshHostKey(
   if (
     !strict &&
     storeFile &&
-    (policy.ephemeral || (policy.ask && (!userFiles.length || userFiles[0] === '/dev/null')))
+    (initial.snapshot ||
+      policy.ephemeral ||
+      (policy.ask && (!userFiles.length || userFiles[0] === '/dev/null')))
   ) {
     policy.enrollment = {
       host: initial.host,
       port: endpoint.port,
       candidate: initial.primary,
       storeFile,
-      secondaryFiles: policy.ephemeral ? [] : userFiles.slice(1),
+      secondaryFiles: policy.ephemeral || initial.snapshot ? [] : userFiles.slice(1),
       didStore: (fingerprint) => {
         expectedPins = fingerprint
       }

@@ -1,4 +1,4 @@
-import { EventEmitter } from 'node:events'
+import { EventEmitter, once } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +10,7 @@ import {
   BrowserNetworkTunnelStreamFrameWriter
 } from '../../../../shared/browser/network/tunnels/browser-network-tunnel-stream-framing'
 import { BrowserNetworkTunnelSession } from '../tunnels/browser-network-tunnel-session'
+import { openExecutionRouteSocketAsDuplex } from '../tunnels/execution-route-socket-duplex'
 import {
   BROWSER_NETWORK_RELAY_FLOW_CONTROL,
   BROWSER_NETWORK_RELAY_WRITER_LIMITS
@@ -99,7 +100,19 @@ case " $* " in
       echo 'channel 0: open failed: connect failed: connection refused' >&2
     fi
     exit 255 ;;
-  *" -W 127.0.0.1:"*) printf 'private channel' ;;
+  *" -W 127.0.0.1:1 "*) echo 'channel 0: open failed: connect failed: Connection refused' >&2; exit 255 ;;
+  *" -W 127.0.0.1:2 "*) echo 'Permission denied (publickey).' >&2; exit 255 ;;
+  *" -W 127.0.0.1:3 "*)
+    echo 'debug1: channel 0: new stdio-forward [stdio-forward]' >&2
+    echo 'debug2: channel 1: open confirm rwindow 64 rmax 64' >&2
+    exec cat ;;
+  *" -W 127.0.0.1:4 "*)
+    echo 'debug1: mux_client_request_stdio_fwd: master session id: 2' >&2
+    exec cat ;;
+  *" -W 127.0.0.1:"*)
+    echo 'debug1: channel 0: new stdio-forward [stdio-forward]' >&2
+    echo 'debug2: channel 0: open confirm rwindow 64 rmax 64' >&2
+    printf 'private channel' ;;
   *) exit 1 ;;
 esac
 `,
@@ -166,6 +179,21 @@ esac
     const direct = await resolveRoute()
     try {
       expect(await receive(direct, address.port)).toBe('private channel')
+      const dial = (port: number, connectTimeoutMs?: number) =>
+        openExecutionRouteSocketAsDuplex(direct.connect({ host: '127.0.0.1', port }), {
+          connectTimeoutMs
+        })
+      await expect(dial(1)).rejects.toThrow('SSH')
+      await expect(dial(2)).rejects.toThrow('SSH')
+      await expect(dial(3, 150)).rejects.toThrow('browser_local_route_connect_timeout')
+      const echo = await dial(4)
+      try {
+        const reply = once(echo, 'data')
+        echo.write('client speaks first')
+        expect((await reply)[0].toString()).toBe('client speaks first')
+      } finally {
+        echo.destroy()
+      }
       expect(launchHostRelay).not.toHaveBeenCalled()
       expect(check.mock.calls.length).toBeGreaterThanOrEqual(3)
       const args = readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n')
@@ -199,6 +227,23 @@ esac
       expect(dynamic).not.toHaveBeenCalled()
     } finally {
       await fallback.close()
+    }
+    writeFileSync(`${sshPath}.refused`, 'Permission denied (publickey).')
+    launchHostRelay.mockRejectedValue(new Error('No relay runtime'))
+    await expect(resolveRoute()).rejects.toThrow('browser_tunnel_execution_host_unavailable')
+    const login = connection.getSystemSshBuildArgsOptions()
+    vi.spyOn(connection, 'getSystemSshBuildArgsOptions').mockReturnValue({
+      ...login,
+      env: { SSH_ASKPASS: join(dir, 'fixture-askpass') }
+    })
+    const asking = await resolveRoute()
+    try {
+      expect(await receive(asking, address.port)).toBe('private channel')
+      const args = readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n')
+      expect(args.at(-2)).toContain('BatchMode=yes')
+      expect(args.at(-1)).toContain('BatchMode=no')
+    } finally {
+      await asking.close()
       await connection.disconnect()
     }
   }

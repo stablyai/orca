@@ -59,8 +59,13 @@ export async function openSystemSshForwardChannel(
   target: SshTarget,
   destination: { host: string; port: number } | 'probe',
   options: SystemSshBuildArgsOptions,
-  signal?: AbortSignal
+  operation?: AbortSignal,
+  confirmTimeoutMs?: number
 ): Promise<SystemSshCommandChannel> {
+  const signal =
+    options.sessionSignal && operation
+      ? AbortSignal.any([options.sessionSignal, operation])
+      : (options.sessionSignal ?? operation)
   signal?.throwIfAborted()
   const { sshPath } = options
   if (!sshPath || !options.hostKeyPolicy) {
@@ -70,7 +75,7 @@ export async function openSystemSshForwardChannel(
   signal?.throwIfAborted()
   const args = buildSshArgsForSocket(
     target,
-    { ...login, keepAlive: true, logChannelFailures: true },
+    { ...login, keepAlive: true, logChannelFailures: !confirmTimeoutMs },
     options.loginSocket ?? null
   )
   if (destination === 'probe') {
@@ -79,6 +84,7 @@ export async function openSystemSshForwardChannel(
     args.splice(
       args.lastIndexOf('--'),
       0,
+      ...(confirmTimeoutMs ? ['-o', 'LogLevel=DEBUG2'] : []),
       '-W',
       `${formatOpenSshForwardHost(destination.host)}:${destination.port}`
     )
@@ -101,7 +107,61 @@ export async function openSystemSshForwardChannel(
       close()
     }
   })
+  if (confirmTimeoutMs) {
+    await waitForForwardConfirmation(channel, confirmTimeoutMs, signal)
+  }
   return channel
+}
+
+/** -W has no payload-independent ready event. OpenSSH only reports these
+ * confirmations after the server has opened direct-tcpip. Never publish the
+ * diagnostic stream or mistake a spawned process for a connected socket. */
+function waitForForwardConfirmation(
+  channel: SystemSshCommandChannel,
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let partial = ''
+    let id: string | undefined
+    const finish = (error?: Error): void => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', closed)
+      channel.off('error', closed)
+      channel.off('close', closed)
+      channel.stderr.off('data', read)
+      channel.stderr.resume()
+      if (error) {
+        channel.close()
+        reject(error)
+      } else {
+        resolve()
+      }
+    }
+    const closed = (): void => finish(new Error('SSH forwarding channel could not connect'))
+    const read = (chunk: Buffer): void => {
+      const lines = (partial + chunk.toString()).split(/\r?\n/)
+      partial = lines.pop()!.slice(-4096)
+      for (const line of lines) {
+        const opened = /^debug1: channel (\d+): new (?:stdio-forward )?\[stdio-forward\]/.exec(line)
+        if (opened) {
+          id = opened[1]
+        }
+        if (
+          /^debug1: mux_client_request_stdio_fwd: master session id: \d+$/.test(line) ||
+          (id && line.startsWith(`debug2: channel ${id}: open confirm rwindow `))
+        ) {
+          finish()
+          return
+        }
+      }
+    }
+    const timer = setTimeout(() => finish(new Error('SSH forwarding channel timed out')), timeoutMs)
+    channel.once('error', closed)
+    channel.once('close', closed)
+    channel.stderr.on('data', read)
+    signal?.addEventListener('abort', closed, { once: true })
+  })
 }
 
 function wrapCommandProcess(

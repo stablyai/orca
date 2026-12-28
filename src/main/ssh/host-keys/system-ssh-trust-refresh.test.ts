@@ -173,6 +173,27 @@ function fixture() {
 
 const fresh = () => ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 }).public
 
+it('binds both clients to the same revision until the next handshake', async () => {
+  const { prior, extra, sessionFile, prepare } = fixture()
+  const approved = fresh()
+  const other = fresh()
+  writeFileSync(prior, `[fixture]:2222 ${approved}\n`)
+  const policy = await prepare()
+  const live = await policy.refreshTrust(undefined, sessionFile)
+  writeFileSync(extra, `[fixture]:2222 ${other}\n`)
+  writeFileSync(prior, `@revoked [fixture]:2222 ${approved}\n`)
+  expect(live?.files).not.toContain(prior)
+  expect(live?.files).not.toContain(extra)
+  expect(live?.files.map((p) => readFileSync(p, 'utf8')).join('')).toBe(
+    `[fixture]:2222 ${approved}\n`
+  )
+  const next = await policy.refreshTrust(undefined, sessionFile)
+  expect(next?.changed).toBe(true)
+  expect(next?.files.map((p) => readFileSync(p, 'utf8')).join('')).toContain(
+    `@revoked [fixture]:2222 ${approved}`
+  )
+})
+
 it('keeps the original CA but denies a selected-client-only CA over existing trust', async () => {
   const { prior, extra, sessionFile, prepare } = fixture()
   const approved = fresh()
@@ -214,10 +235,36 @@ it('preserves distinct plain-key vetoes and file revocations when excluding a CA
 
 it('ignores an inactive bare key when a port-specific host is known', async () => {
   const { prior, extra, sessionFile, prepare } = fixture()
-  writeFileSync(prior, `[fixture]:2222 ${fresh()}\n`)
+  const primary = fresh()
+  writeFileSync(prior, `[fixture]:2222 ${primary}\n`)
   writeFileSync(extra, `fixture ${fresh()}\n`)
   const policy = await prepare()
-  expect(await policy.refreshTrust(undefined, sessionFile)).toBeUndefined()
+  const live = await policy.refreshTrust(undefined, sessionFile)
+  expect(live?.changed).toBe(false)
+  const effective = live?.files.map((p) => readFileSync(p, 'utf8')).join('')
+  expect(effective).toContain(`[fixture]:2222 ${primary}`)
+  expect(effective).not.toContain('@revoked')
+})
+
+it('preserves opaque certificate revocations and retires the old login when they change', async () => {
+  const { prior, extra, sessionFile, prepare } = fixture()
+  writeFileSync(prior, `[fixture]:2222 ${fresh()}\n`)
+  const denied = `@cert-authority [fixture]:2222 ${fresh()}\n`
+  writeFileSync(extra, denied)
+  const policy = await prepare()
+  // A public loopback test certificate. Only the revocation record matters,
+  // independent of the validity period or whether ssh-keygen is installed.
+  const record =
+    '@revoked [fixture]:2222 ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29tAAAAIDpZV3gc4vu9peGJ5JPUOzSooHw1ptDAS5gmrDbGEmMtAAAAIPzyN5jHh4tolsbIusoLYABRviH1i9UyL4Tc7RSSUtCXAAAAAAAAAAAAAAACAAAAB2ZpeHR1cmUAAAANAAAACTEyNy4wLjAuMQAAAABrMftuAAAAAGszFdoAAAAAAAAAAAAAAAAAAAAzAAAAC3NzaC1lZDI1NTE5AAAAIDvMSVmRljZBRRzVtc6rrY5gFhaJQx2LuExeTiOJG/zjAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEC0ZOroYRSlJ6Pnqe0/qQOgl1O6YM9+k0U2a93GWWA+2OzxL9y5w75A4E4ilwxxBQ6AC8y5qEiGKGG726R2UfAM'
+  writeFileSync(extra, denied + record)
+  const now = await policy.refreshTrust(undefined, sessionFile)
+  expect(now?.changed).toBe(true)
+  const effective = now?.files.map((p) => readFileSync(p, 'utf8')).join('')
+  expect(effective).toContain(record)
+  expect(effective).not.toContain('@cert-authority')
+  writeFileSync(prior, '')
+  writeFileSync(extra, record)
+  expect((await prepare()).strict).toBe(true)
 })
 
 it('does not confuse an alias with the same name under a port-qualified lookup', async () => {

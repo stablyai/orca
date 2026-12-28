@@ -26,6 +26,8 @@ export type SystemSshBuildArgsOptions = {
   hostKeyPolicy?: SystemSshHostKeyPolicy
   /** The policy-scoped Orca path selected at sign-in, never a user control socket. */
   loginSocket?: string
+  /** Cancel direct forwarding children along with their command session. */
+  sessionSignal?: AbortSignal
   /** Probe-only output, never a source of host-key grants. */
   probeFingerprintFile?: string
   /** A fresh login must not use the session's earlier projection after trust has changed. */
@@ -86,7 +88,7 @@ export function buildSshArgsForSocket(
     // The previous ssh2 connection did not start the user's configured tunnels.
     // The actual process enforces this even if ssh_config changed after -G.
     args.push('-o', 'ForwardX11=no', '-o', 'Tunnel=no', '-o', 'ClearAllForwardings=yes')
-    appendHostKeyPolicyArgs(args, options.hostKeyPolicy, options.currentKnownHosts?.files)
+    appendHostKeyPolicyArgs(args, options.hostKeyPolicy, options.currentKnownHosts)
     if (options.probeFingerprintFile && !options.currentKnownHosts) {
       // Observe the target handshake, not a proxy's stderr or an arbitrary file
       // change. OpenSSH supplies the reason and fingerprint as separate arguments.
@@ -128,10 +130,11 @@ export function buildSshArgsForSocket(
 function appendHostKeyPolicyArgs(
   args: string[],
   policy: SystemSshHostKeyPolicy,
-  currentKnownHosts?: readonly string[]
+  current?: CurrentSshTrust
 ): void {
   args.push('-o', `ForwardAgent=${policy.forwardAgent ? 'yes' : 'no'}`)
-  if (currentKnownHosts || policy.strict) {
+  const readOnly = current && !current.firstContact
+  if (readOnly || policy.strict) {
     // First contact is over for a pinned host, so a lax StrictHostKeyChecking must not accept a new key.
     args.push('-o', 'StrictHostKeyChecking=yes')
   } else {
@@ -143,7 +146,7 @@ function appendHostKeyPolicyArgs(
     // Askpass returns the exact SHA256 fingerprint the user confirmed.
     args.push('-o', 'FingerprintHash=sha256')
   }
-  if (currentKnownHosts) {
+  if (readOnly) {
     // Use only the current read-only sources and any still-applicable pins.
     args.push('-o', 'UserKnownHostsFile=none', '-o', 'UpdateHostKeys=no')
   } else if (policy.sessionFile || policy.ephemeral) {
@@ -156,7 +159,7 @@ function appendHostKeyPolicyArgs(
       'UpdateHostKeys=no'
     )
   }
-  const globalFiles = currentKnownHosts ?? policy.globalFiles
+  const globalFiles = current?.files ?? policy.globalFiles
   if (globalFiles) {
     // OpenSSH may write to the user list, so the pin goes in the global one.
     args.push(

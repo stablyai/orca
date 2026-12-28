@@ -38,11 +38,12 @@ export class Ssh2PortForwardProvider implements SshPortForwardProvider {
 /** Keep the listener in Orca so the SSH client opens only the requested destination. */
 export async function startChannelPortForward(
   options: PortForwardStartOptions,
-  open: (signal: AbortSignal) => Promise<ClientChannel>,
+  open: (signal: AbortSignal, retire: (detail: string) => void) => Promise<ClientChannel>,
   isCurrent: (conn: SshConnection) => boolean
 ): Promise<StartedPortForward> {
   const activeSockets = new Set<Socket>()
   let closed = false
+  let retired = false
 
   // Why noDelay: forwarded orcad RPC carries keystroke echo; Nagle would hold small writes behind an unacked segment.
   const server = createServer({ noDelay: true }, (socket) => {
@@ -53,9 +54,9 @@ export async function startChannelPortForward(
       activeSockets.delete(socket)
     })
     socket.on('error', () => socket.destroy())
-    void open(lifetime.signal)
+    void open(lifetime.signal, retire)
       .then((channel) => {
-        if (closed || socket.destroyed) {
+        if (closed || retired || socket.destroyed) {
           closeChannel(channel)
           socket.destroy()
           return
@@ -82,6 +83,16 @@ export async function startChannelPortForward(
     label: options.label
   }
 
+  // Stop accepting after a lost login, while verified streams drain normally.
+  function retire(detail: string): void {
+    if (closed || retired) {
+      return
+    }
+    retired = true
+    server.close()
+    options.onUnexpectedClose?.(entry, { kind: 'unexpected-exit', detail })
+  }
+
   const close = (): Promise<void> => {
     if (closed) {
       return Promise.resolve()
@@ -89,6 +100,9 @@ export async function startChannelPortForward(
     closed = true
     for (const socket of activeSockets) {
       socket.destroy()
+    }
+    if (retired) {
+      return Promise.resolve()
     }
     return new Promise((resolve) => {
       server.close(() => resolve())
@@ -102,7 +116,7 @@ export async function startChannelPortForward(
       void close()
     },
     // Reconnect replaces client identity; this forward belongs to its original client.
-    isLive: (current) => !closed && isCurrent(current)
+    isLive: (current) => !closed && !retired && isCurrent(current)
   }
 }
 
