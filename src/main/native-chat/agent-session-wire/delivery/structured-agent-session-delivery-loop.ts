@@ -346,10 +346,12 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!requiresAcquisition) {
       return false
     }
+    const settlesPermission =
+      this.deps.adapter.settlesPermissionTransition?.(sessionId) ??
+      this.deps.adapter.settlePermissionTransition !== undefined
     return (
       this.deps.childWorkOpen(sessionId) ||
-      (!this.deps.adapter.settlePermissionTransition &&
-        this.deps.adapter.holdsDispatch?.(sessionId) === true)
+      (!settlesPermission && this.deps.adapter.holdsDispatch?.(sessionId) === true)
     )
   }
 

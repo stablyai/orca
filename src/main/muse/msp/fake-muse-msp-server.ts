@@ -124,12 +124,11 @@ rl.on('line', (line) => {
         send({ method: 'item/completed', params: { sessionId: 'muse-s1', item: { itemId: 'approval-overlap-' + msg.id, kind: 'systemNotice', text: 'approval-overlap:' + maxConcurrentApprovalCalls } } });
       }
       if (scenario === 'refuses-mode-changes') { heldAllowAllReplyIds.push({ id: msg.id, commandId: msg.params?.commandId }); return; }
-      const replyPayload = process.env.FAKE_MUSE_SET_APPROVAL_REPLY ? JSON.parse(process.env.FAKE_MUSE_SET_APPROVAL_REPLY) : { commandId: msg.params?.commandId, status: 'accepted', applyOutcome: 'completed', effectiveMode: { mode: process.env.FAKE_MUSE_SET_APPROVAL_EFFECTIVE_MODE || msg.params.mode, source: 'approvalReconfigure', lastCommandId: msg.params?.commandId } };
-      const delayMs = Number(process.env.FAKE_MUSE_DELAY_APPROVAL_MS || '0');
-      if (delayMs > 0) {
-        setTimeout(() => sendApprovalDone(() => reply(msg.id, replyPayload)), delayMs);
+      if (process.env.FAKE_MUSE_HOLD_APPROVAL_ONCE === '1' && msg.params.mode === 'allowAll') {
+        heldAllowAllReplyIds.push({ id: msg.id, commandId: msg.params?.commandId });
         return;
       }
+      const replyPayload = process.env.FAKE_MUSE_SET_APPROVAL_REPLY ? JSON.parse(process.env.FAKE_MUSE_SET_APPROVAL_REPLY) : { commandId: msg.params?.commandId, status: 'accepted', applyOutcome: 'completed', effectiveMode: { mode: process.env.FAKE_MUSE_SET_APPROVAL_EFFECTIVE_MODE || msg.params.mode, source: 'approvalReconfigure', lastCommandId: msg.params?.commandId } };
       sendApprovalDone(() => reply(msg.id, replyPayload));
       return;
     }

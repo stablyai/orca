@@ -81,7 +81,7 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
           body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] },
           fence: 1
         })
-      const refused = { reason: 'replaced', outcome: undefined }
+      const refused = { reason: 'permission', outcome: undefined }
       // The message waits for the first pick when the newer one arrives.
       pick('full-access')
       const waiting = expect(send('newer-pick-refused')).rejects.toMatchObject(refused)
@@ -212,7 +212,7 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
           clientMessageId: 'ask-process-wider-pick',
           body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }
         })
-      ).rejects.toMatchObject({ reason: 'replaced', outcome: undefined })
+      ).rejects.toMatchObject({ reason: 'permission', outcome: undefined })
       expect(h.adapter.liveTurnId(sessionId)).toBeNull()
     } finally {
       await h.adapter.closeAll()
@@ -244,7 +244,7 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
           clientMessageId: 'own-after-refusal',
           body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }
         })
-      ).rejects.toMatchObject({ reason: 'replaced', outcome: undefined })
+      ).rejects.toMatchObject({ reason: 'permission', outcome: undefined })
       expect(h.adapter.liveTurnId(sessionId)).toBeNull()
     } finally {
       await h.adapter.closeAll()
@@ -273,7 +273,7 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
           clientMessageId: 'after-serialized-refusal',
           body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }
         })
-      ).rejects.toMatchObject({ reason: 'replaced', outcome: undefined })
+      ).rejects.toMatchObject({ reason: 'permission', outcome: undefined })
     } finally {
       await h.adapter.closeAll()
     }
@@ -299,7 +299,7 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
             saved = 'ask'
           }
         })
-      ).rejects.toMatchObject({ reason: 'replaced', outcome: undefined })
+      ).rejects.toMatchObject({ reason: 'permission', outcome: undefined })
       expect(h.adapter.liveTurnId(sessionId)).toBeNull()
     } finally {
       await h.adapter.closeAll()
@@ -429,7 +429,7 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
             return enqueue(saved, false)
           }
         })
-      ).rejects.toMatchObject({ reason: 'replaced', outcome: undefined })
+      ).rejects.toMatchObject({ reason: 'permission', outcome: undefined })
       expect(approvalModesSet(h.transitions)).toEqual([])
       expect(h.adapter.liveTurnId(sessionId)).toBeNull()
     } finally {
@@ -525,7 +525,7 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
   it('serializes session/setApprovalMode calls one at a time and finishes all pending changes before turn/start', async () => {
     const env: Record<string, string> = {
       FAKE_MUSE_SCENARIO: 'core',
-      FAKE_MUSE_DELAY_APPROVAL_MS: '40'
+      FAKE_MUSE_HOLD_APPROVAL_ONCE: '1'
     }
     for (const [key, value] of Object.entries(process.env)) {
       if (value !== undefined && !(key in env)) {
@@ -542,7 +542,7 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
       await acquireAndOpen(h)
       const { sessionId } = IDENTITY
       const p1 = h.adapter.applyPermissionMode({ sessionId, fence: 1, mode: 'full-access' })
-      // Wait until allowAll is actually in flight on the wire (delayed 40ms), then queue auto behind it.
+      // Wait until allowAll is held in flight on the server, then queue auto and dispatch while held.
       await waitUntil(() => approvalModesSet(h.transitions).includes('allowAll'))
       const p2 = h.adapter.applyPermissionMode({ sessionId, fence: 1, mode: 'auto' })
       let turnDispatchedAfterBoth = false
@@ -559,6 +559,14 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
           return res
         }
       })
+      await waitUntil(
+        () => h.adapter.heldSends(sessionId)?.has('after-queued-mode-changes') === true
+      )
+      // While allowAll is still held, promptUnmatched must NOT have hit the wire and turn/start must wait.
+      expect(approvalModesSet(h.transitions)).toEqual(['allowAll'])
+      expect(turnDispatchedAfterBoth).toBe(false)
+      // Release the held allowAll reply; promptUnmatched then runs sequentially, followed by turn/start.
+      await h.adapter.refreshCommands(sessionId)
       await Promise.all([p1, p2, dispatched])
       expect(serializedTransitions(h.transitions)).not.toContain('approval-overlap:')
       expect(approvalModesSet(h.transitions)).toEqual(['allowAll', 'promptUnmatched'])

@@ -94,7 +94,7 @@ async function prepareApprovalOutsideLock(ctx: {
     if (liveSteer) {
       refuseLiveInput()
     }
-    throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+    throw new StructuredAgentSessionInputNotAdmitted(undefined, 'permission')
   }
   if (readiness === 'apply') {
     void approval.apply(mspSessionId, prepareMode).catch(() => undefined)
@@ -142,7 +142,7 @@ async function admitAndStartMuseTurn(ctx: {
       }
       const readiness = approval.checkReadyForTurn(desiredMode)
       if (readiness === 'acquire') {
-        return { kind: 'acquire', reason: 'replaced' }
+        return { kind: 'acquire', reason: 'permission' }
       }
       if (readiness === 'settle' || readiness === 'apply') {
         prepareMode = desiredMode
@@ -177,7 +177,7 @@ async function admitAndStartMuseTurn(ctx: {
       return await pendingCommand
     }
     if (admission.kind === 'acquire') {
-      throw new StructuredAgentSessionInputNotAdmitted(undefined, admission.reason ?? 'replaced')
+      throw new StructuredAgentSessionInputNotAdmitted(undefined, admission.reason ?? 'permission')
     }
     if (prepareBody) {
       currentBody = prepareBody
@@ -253,7 +253,7 @@ async function trySteerMuseTurn(ctx: {
       }
       const readiness = approval.checkReadyForTurn(desiredMode)
       if (readiness === 'acquire') {
-        return { kind: 'acquire', reason: 'replaced' }
+        return { kind: 'acquire', reason: 'permission' }
       }
       if (readiness === 'settle' || readiness === 'apply') {
         prepareMode = desiredMode
@@ -322,7 +322,7 @@ async function trySteerMuseTurn(ctx: {
       if (liveSteer) {
         refuseLiveInput()
       }
-      throw new StructuredAgentSessionInputNotAdmitted(undefined, admission.reason ?? 'replaced')
+      throw new StructuredAgentSessionInputNotAdmitted(undefined, admission.reason ?? 'permission')
     }
     if (noActiveTurn) {
       return null
@@ -374,7 +374,7 @@ export async function dispatchMuseMspTurn(ctx: {
       if (liveSteer) {
         refuseLiveInput()
       }
-      throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+      throw new StructuredAgentSessionInputNotAdmitted(undefined, 'permission')
     }
   }
 

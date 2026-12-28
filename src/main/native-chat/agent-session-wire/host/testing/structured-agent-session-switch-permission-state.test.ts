@@ -326,6 +326,9 @@ it('holds a send instead of replacing the process while independent background w
         return base.acquire(input)
       },
       permissionModeRequiresAcquisition: (_id, mode) => (mode === 'ask') !== (childMode === 'ask'),
+      // Mirror StructuredAgentSessionAdapterRouter exposing the wrapper when the live owner omits it.
+      settlePermissionTransition: async () => true,
+      settlesPermissionTransition: () => false,
       holdsDispatch: () => bgRunning
     })
   })
@@ -436,6 +439,9 @@ it('re-checks running background work right before replacing the process during 
         return base.acquire(input)
       },
       permissionModeRequiresAcquisition: (_id, mode) => (mode === 'ask') !== (childMode === 'ask'),
+      // Mirror StructuredAgentSessionAdapterRouter exposing the wrapper when the live owner omits it.
+      settlePermissionTransition: async () => true,
+      settlesPermissionTransition: () => false,
       holdsDispatch: () => bgRunning,
       dispatch: async (input) => {
         if (

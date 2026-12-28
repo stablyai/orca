@@ -129,9 +129,12 @@ export async function beginStructuredAgentSessionInputHandover(
         try {
           const guardPermissionWork =
             reason === 'permission' || reason === 'replaced' || reason === 'auto'
+          const settlesPermission = () =>
+            deps.adapter.settlesPermissionTransition?.(sessionId) ??
+            deps.adapter.settlePermissionTransition !== undefined
           const liveWorkBlocksReplacement = () =>
             deps.childWorkOpen(sessionId) ||
-            (!deps.adapter.settlePermissionTransition &&
+            (!settlesPermission() &&
               (deps.adapter.holdsDispatch?.(sessionId) === true ||
                 [...(session.child?.heldSends?.() ?? [])].some(
                   (message) => message !== next.clientMessageId
@@ -141,16 +144,18 @@ export async function beginStructuredAgentSessionInputHandover(
               ? deps.permissionReplacementWait.wait(sessionId, sinceVersion, signal)
               : waitForPromiseWithSignal(new Promise((r) => setTimeout(r, 25)), signal)
           const permissionReplacementNeeded = (): boolean => {
+            // Forced non-permission replacements (e.g. ACP stale-model recovery) always acquire.
+            if (reason === 'replaced') {
+              return true
+            }
             const latest = deps.immediatePermission?.(sessionId)
             const adapterRequires = latest
               ? deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest)
               : undefined
-            const permissionAcquire =
+            return (
               (reason === 'auto' && latest === 'auto') ||
               (!!latest && (adapterRequires ?? latest !== binding.permissionMode))
-            const replacedStillNeeded =
-              reason === 'replaced' && (!latest || adapterRequires === undefined)
-            return replacedStillNeeded || permissionAcquire
+            )
           }
 
           // Wait for running background work before interrupting turns or replacing the child.
