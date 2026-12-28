@@ -10,8 +10,7 @@ import {
   AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
   agentCliUpdateRunAfter,
   callAgentCliUpdateRun,
-  type AgentCliUpdateRun,
-  type AgentCliUpdateRunAnswer
+  type AgentCliUpdateRun
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { agentCliUpdateRun, agentCliUpdatesCheck } from './agent-cli-update-operations'
@@ -248,8 +247,9 @@ export async function runHostAgentCliUpdate(
     return false
   }
   // Names the release it aimed for, so its failure never covers a newer offer.
-  const aimed = result.ok || !offer ? result : { latestVersion: target, ...result }
-  const settled = settleRun(hostId, entry, agent, aimed, target, activeRun.finishEventCheck)
+  const aimed = (answer: AgentCliUpdateRunResult): AgentCliUpdateRunResult =>
+    answer.ok || !offer ? answer : { latestVersion: target, ...answer }
+  const settled = settleRun(hostId, entry, agent, aimed(result), target, activeRun.finishEventCheck)
   if (late && settled) {
     markUnanswered(hostId, entry, client, agent, settled, activeRun)
     void late.then((answer) => {
@@ -261,7 +261,7 @@ export async function runHostAgentCliUpdate(
       }
       const currentRun = entry.state.runs[agent]
       if (currentRun === settled || (currentRun === undefined && answer.result.ok)) {
-        settleAnswer(hostId, entry, client, agent, answer, target, activeRun)
+        settleAnswer(hostId, entry, client, agent, aimed(answer.result), target, activeRun)
       }
     })
   } else if (offer && entry.events.eventListeners === 0) {
@@ -283,12 +283,12 @@ function settleAnswer(
   entry: HostEntry,
   client: RpcClient,
   agent: AgentCliUpdateAgent,
-  answer: AgentCliUpdateRunAnswer,
+  result: AgentCliUpdateRunResult,
   target: string,
   activeRun: ActiveOwnRun
 ): void {
   forgetUnansweredRun(entry.events, agent)
-  settleRun(hostId, entry, agent, answer.result, target, activeRun.finishEventCheck)
+  settleRun(hostId, entry, agent, result, target, activeRun.finishEventCheck)
   recheckAfterOwnRunAnswer(entry.events, agent, activeRun, forceCheckFor(hostId, entry, client))
 }
 
