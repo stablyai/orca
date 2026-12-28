@@ -265,9 +265,13 @@ export async function fetchCursorRateLimits(
         options.networkProxySettings
       )
       if (teamWindow) {
+        // Model pools from the stale summary hide this monthly row (#49904).
+        const onDemand = mapped.buckets.filter(
+          (bucket) => bucket.name === CURSOR_ON_DEMAND_BUCKET_NAME
+        )
         return makeCursorRateLimitResult('ok', null, {
           monthly: teamWindow,
-          ...(mapped.buckets.length > 0 ? { buckets: mapped.buckets } : {}),
+          ...(onDemand.length > 0 ? { buckets: onDemand } : {}),
           planType: mapped.planType,
           usageMetadata: metadata
         })

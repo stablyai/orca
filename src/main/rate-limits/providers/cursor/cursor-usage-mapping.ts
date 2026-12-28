@@ -225,14 +225,14 @@ const cursorTeamUsageStatusSchema = lazyZodSchema(() =>
     .partial()
 )
 
-/** Team-limited and enterprise summaries lag; the dashboard reads v2 usage-status instead. */
+/** usage-summary lags for a team limit or an overall-only pool, not a normal enabled plan. */
 export function isCursorTeamLimitedSummary(summary: CursorUsageSummary): boolean {
   const limitType = summary.limitType
-  const membership = summary.membershipType
-  return (
-    (typeof limitType === 'string' && limitType.trim() === 'team') ||
-    (typeof membership === 'string' && membership.trim() === 'enterprise')
-  )
+  if (typeof limitType === 'string' && limitType.trim() === 'team') {
+    return true
+  }
+  const usage = summary.individualUsage
+  return usage?.plan?.enabled !== true && usage?.overall?.enabled === true
 }
 
 /** Monthly included allowance from `GET /api/dashboard/v2/usage-status`. Null means keep the summary. */

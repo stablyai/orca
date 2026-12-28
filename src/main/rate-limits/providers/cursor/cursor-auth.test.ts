@@ -173,12 +173,25 @@ it('uses the CLI active team, not the default membership team', async () => {
   writeFileSync(join(dir, 'auth.json'), JSON.stringify({ accessToken: jwt }))
   writeFileSync(
     join(dir, 'cli-config.json'),
-    JSON.stringify({ authInfo: { activeTeamId: 42, teamId: 7 } })
+    JSON.stringify({ authInfo: { authId: 'auth0|user_1', activeTeamId: 42, teamId: 7 } })
   )
 
   expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
     status: 'ok',
     session: { source: 'cli', teamId: '42' }
+  })
+})
+
+it('ignores a CLI team that belongs to a different auth id', async () => {
+  writeFileSync(join(dir, 'auth.json'), JSON.stringify({ accessToken: jwt }))
+  writeFileSync(
+    join(dir, 'cli-config.json'),
+    JSON.stringify({ authInfo: { authId: 'auth0|user_other', activeTeamId: 42, teamId: 7 } })
+  )
+
+  expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
+    status: 'ok',
+    session: { source: 'cli', teamId: null }
   })
 })
 

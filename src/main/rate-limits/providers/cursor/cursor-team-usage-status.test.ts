@@ -155,6 +155,44 @@ it('does not call v2 without a cached team id or for a non-team plan', async () 
   expect(pro.monthly?.usedPercent).toBe(10)
 })
 
+it('keeps the summary for an enterprise account with a normal plan pool', async () => {
+  const calls = install({
+    membershipType: 'enterprise',
+    individualUsage: { plan: { enabled: true, used: 12, limit: 100 } }
+  })
+
+  const result = await fetchCursorRateLimits({
+    authReadResult: { status: 'ok', session: session('42') }
+  })
+
+  expect(calls.some((call) => call.url.includes('usage-status'))).toBe(false)
+  expect(result.monthly?.usedPercent).toBe(12)
+})
+
+it('does not keep stale model pools that would hide the v2 monthly meter', async () => {
+  install({
+    ...teamSummary,
+    individualUsage: {
+      plan: { enabled: false },
+      overall: {
+        enabled: true,
+        used: STALE_USED,
+        limit: STALE_LIMIT,
+        autoPercentUsed: 10,
+        apiPercentUsed: 20
+      },
+      onDemand: { enabled: true, used: 5, limit: 100 }
+    }
+  })
+
+  const result = await fetchCursorRateLimits({
+    authReadResult: { status: 'ok', session: session('42') }
+  })
+
+  expect(result.monthly?.usedPercent).toBe((CURRENT_USED / CURRENT_LIMIT) * 100)
+  expect(result.buckets?.map((bucket) => bucket.name)).toEqual(['On-demand'])
+})
+
 it('reads the signed-in IDE team, not the admin fallback', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cursor-team-'))
   const path = join(dir, 'state.vscdb')
