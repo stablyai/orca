@@ -53,6 +53,8 @@ type BotItemsListProps = {
   /** The bot whose items these are, or a group's members. */
   bot: Bot | BotItemsListMembers
   groups: BotItemGroups
+  /** Tells this list from the owner's others (another person's, a group's Everywhere). */
+  listKey?: string
   /** One bot's seen mark; a group's list reads its members'. */
   seenEventId: string
   /** Closed items on the host, past what is loaded; Show more reads them. */
@@ -222,6 +224,7 @@ function BotItemGroup({
   allClear,
   owner,
   groups,
+  listKey = owner.foldKey,
   closedTotal,
   onMoreClosed,
   now,
@@ -279,13 +282,12 @@ function BotItemGroup({
     showMore,
     setExpanded
   } = useBotItemGroupPaging({
-    // A search lists every match; where one is says nothing of the group's own rows.
-    initialShown: searching ? BOT_ITEM_GROUP_ROWS : Math.max(BOT_ITEM_GROUP_ROWS, revealTo),
+    initialShown: Math.max(BOT_ITEM_GROUP_ROWS, revealTo),
     loaded: items.length,
     total,
     onReadMore: !searching && closed ? onMoreClosed : null,
     folded: (closed && !savedOpen) || (useNeedsYouSection && (!open || count === 0)),
-    memoryKey: `${owner.foldKey}:${id}`
+    memoryKey: `${listKey}:${id}`
   })
   // A group whose row count changes (folding, Show more, rows coming or going while open, appearing or
   // emptying) moves the groups below, even with the list's height unchanged (rows aging from one group

@@ -78,13 +78,28 @@ it.each([
 it.each([
   ['working', 'In progress'],
   ['needs_you', 'Needs you']
-] as const)('leaves %s at five after going back to a search match', (status, name) => {
-  const groups = grouped(status, 30)
-  const searchMatches = new Map(
-    groups[status].map((item) => [item.uid, { titleRanges: [], numberRanges: [] }])
-  )
-  const id = `search-${status}`
-  const view = render(list(id, { groups, searchMatches, focusUid: groups[status][11]!.uid }))
-  view.rerender(list(id, { groups }))
-  expect(shows(name)[0]).toBe(5)
+] as const)(
+  'does not remember %s as open when only going back showed a sixth row',
+  (status, name) => {
+    const groups = grouped(status, 30)
+    const back = render(list(`back-${status}`, { groups, focusUid: groups[status][5]!.uid }))
+    expect(shows(name)[0]).toBeGreaterThan(5)
+    back.unmount()
+
+    render(list(`back-${status}`, { groups }))
+    expect(shows(name)).toEqual([5, 'Show 25 more'])
+  }
+)
+
+it('remembers each list on its own', () => {
+  const view = render(list('lists', { listKey: 'mine' }))
+  press('Show 25 more')
+  view.rerender(list('lists', { listKey: 'theirs' }))
+  expect(shows('In progress')).toEqual([5, 'Show 25 more'])
+  view.rerender(list('lists', { listKey: 'mine' }))
+  expect(shows('In progress')).toEqual([30, 'Show fewer'])
+  view.unmount()
+
+  render(list('lists', { listKey: 'theirs' }))
+  expect(shows('In progress')).toEqual([5, 'Show 25 more'])
 })

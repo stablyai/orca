@@ -10,11 +10,16 @@ import {
 import { shownRowCount } from '../../../../../../shared/list-overflow'
 import { botErrorMessage } from '../../core/bot-presentation'
 
-// How many rows each opened group shows, until Orca restarts: opening an item unmounts the list.
+// Rows shown per group opened with Show more, until Orca restarts: opening an item unmounts the list.
 const openedGroups = new Map<string, number>()
 
-/** How many of a group's rows show: as many as when its list last showed it, back to the preview once
- *  `folded` turns true (in any window). */
+const previewOf = (memoryKey: string, atLeast: number) => {
+  const opened = openedGroups.get(memoryKey)
+  return { memoryKey, shown: Math.max(atLeast, opened ?? 0), opened: opened !== undefined }
+}
+
+/** How many of a group's rows show: as many as Show more last opened, back to the preview once
+ *  `folded` turns true (in any window). `initialShown` rows show without counting as opened. */
 export function useBotItemGroupPaging({
   initialShown,
   loaded,
@@ -36,31 +41,35 @@ export function useBotItemGroupPaging({
   showMore: () => void
   setExpanded: (expanded: boolean) => void
 } {
-  const [preview, setPreview] = useState(() => ({
-    shown: Math.max(initialShown, openedGroups.get(memoryKey) ?? 0)
-  }))
+  const [preview, setPreview] = useState(() => previewOf(memoryKey, initialShown))
   const [reading, setReading] = useState(false)
   const [wasFolded, setWasFolded] = useState(folded)
   const setExpanded = (expanded: boolean): void =>
-    setPreview({ shown: expanded ? Infinity : BOT_ITEM_GROUP_ROWS })
+    setPreview({
+      memoryKey,
+      shown: expanded ? Infinity : BOT_ITEM_GROUP_ROWS,
+      opened: expanded
+    })
+  if (preview.memoryKey !== memoryKey) {
+    setPreview(previewOf(memoryKey, BOT_ITEM_GROUP_ROWS))
+  }
   if (folded !== wasFolded) {
     setWasFolded(folded)
     if (folded) {
       setExpanded(false)
     }
   }
-  const { shown } = preview
+  const { shown, opened } = preview
   const expanded = shown > BOT_ITEM_GROUP_ROWS
   useEffect(() => {
-    if (expanded) {
-      openedGroups.set(memoryKey, shown)
+    if (preview.opened) {
+      openedGroups.set(preview.memoryKey, preview.shown)
     } else {
-      openedGroups.delete(memoryKey)
+      openedGroups.delete(preview.memoryKey)
     }
-  }, [memoryKey, expanded, shown])
+  }, [preview])
   // Only a group with more on its host opens in parts.
-  const listed =
-    expanded && total <= loaded ? loaded : Math.min(loaded, shownRowCount(total, shown))
+  const listed = opened && total <= loaded ? loaded : Math.min(loaded, shownRowCount(total, shown))
   const moreReady = !reading && (onReadMore !== null || listed < loaded)
   const showMore = async (): Promise<void> => {
     if (!moreReady) {
@@ -78,7 +87,9 @@ export function useBotItemGroupPaging({
       setReading(false)
     }
     // A reset made while the page loaded wins.
-    setPreview((current) => (current === preview ? { shown: next.shown } : current))
+    setPreview((current) =>
+      current === preview ? { memoryKey, shown: next.shown, opened: true } : current
+    )
   }
   return { listed, expanded, moreReady, showMore: () => void showMore(), setExpanded }
 }
