@@ -17,6 +17,26 @@ it('a child without a session keeps the root launch with the root ID', () => {
   const retained = retainHookRootContext(child, root, true, true, undefined)
   expect(retained.providerSession).toEqual(root.providerSession)
   expect(retained.launchToken).toBe('A')
+
+  const proc = { pid: 6001, platform: 'darwin' as const, startTime: 't' }
+  const agy: AgentHookEventPayload = {
+    ...root,
+    payload: { agentType: 'antigravity', state: 'working', prompt: '' },
+    agentPresence: { agent: 'antigravity', process: proc }
+  }
+  const next = { ...agy, providerSession: undefined }
+  const retain = (ev: AgentHookEventPayload, prev: AgentHookEventPayload, sid?: string) =>
+    retainHookRootContext(ev, prev, true, true, undefined, sid).providerSession
+  const endedPrev = { ...agy, agentPresence: { ...agy.agentPresence!, ended: true as const } }
+  const otherProc = {
+    ...next,
+    agentPresence: { agent: 'antigravity' as const, process: { ...proc, pid: 6002 } }
+  }
+  expect(retain(next, endedPrev)).toBeUndefined()
+  expect(retain(next, endedPrev, 'old')?.id).toBe('old')
+  expect(retain(next, agy, 'new')).toBeUndefined()
+  expect(retain(otherProc, agy)).toBeUndefined()
+  expect(retain(next, agy, 'old')?.id).toBe('old')
 })
 
 it('a remote Pi model change cannot relabel the current conversation with a different launch', () => {
