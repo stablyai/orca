@@ -221,6 +221,7 @@ export function summarizeSkillMarkdown(markdown: string): SkillFrontmatterSummar
   // Cached summaries must not pin the decoded SKILL.md they were sliced from.
   return {
     name: name ? ownRetainedString(name) : null,
+    ...(fallback.heading ? { nameFromHeading: true as const } : {}),
     description: description ? ownRetainedString(description) : null
   }
 }
