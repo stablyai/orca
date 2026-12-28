@@ -28,6 +28,8 @@ export type SystemSshBuildArgsOptions = {
   loginSocket?: string
   /** Cancel direct forwarding children along with their command session. */
   sessionSignal?: AbortSignal
+  /** Total time waiting for the user on this login's askpass bridge. */
+  credentialWaitMs?: () => number
   /** Probe-only output, never a source of host-key grants. */
   probeFingerprintFile?: string
   /** A fresh login must not use the session's earlier projection after trust has changed. */
@@ -133,7 +135,7 @@ function appendHostKeyPolicyArgs(
   current?: CurrentSshTrust
 ): void {
   args.push('-o', `ForwardAgent=${policy.forwardAgent ? 'yes' : 'no'}`)
-  const readOnly = current && !current.firstContact
+  const readOnly = current && !current.includeSessionFile
   if (readOnly || policy.strict) {
     // First contact is over for a pinned host, so a lax StrictHostKeyChecking must not accept a new key.
     args.push('-o', 'StrictHostKeyChecking=yes')

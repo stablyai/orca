@@ -29,7 +29,7 @@ export function createBrowserNetworkTunnelStream(options: {
     destinationHalfCloseSent: false,
     connectTimeout: setTimeout(
       () => options.onConnectTimeout(stream),
-      BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS
+      options.socket.connectTimeoutMs ?? BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS
     )
   }
   return stream

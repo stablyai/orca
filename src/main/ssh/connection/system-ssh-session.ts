@@ -163,6 +163,7 @@ export class SystemSshSession {
     }
     if (this.askpassBridge && !this.gssapiOnly) {
       options.env = this.askpassBridge.env
+      options.credentialWaitMs = this.askpassBridge.credentialWaitMs
     }
     return options
   }
@@ -401,6 +402,9 @@ export class SystemSshSession {
       if (observation) {
         await observation.finish(this.operationSignal)
         attempts.assertCurrent(connectGeneration)
+      }
+      if (this.hostKeyPolicy?.sessionFile) {
+        this.hostKeyPolicy.enrollment?.didVerify()
       }
       this.host.onConnected()
       this.loopback.start(connectGeneration, this.resolvedConfig, this.buildArgsOptions())

@@ -94,7 +94,6 @@ async function startReroutedForward(
       })
       channel.once('close', (code: number | null) => {
         if (
-          owner === 'user' &&
           code === 255 &&
           !lastChannelOpenFailure(stderr) &&
           isAuthError(new Error(stderr)) &&

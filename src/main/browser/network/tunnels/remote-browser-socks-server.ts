@@ -24,7 +24,10 @@ export type RemoteBrowserNetworkTarget = {
 }
 
 type RemoteBrowserSocksServerOptions = {
-  open: (target: RemoteBrowserNetworkTarget) => Promise<Duplex>
+  open: (
+    target: RemoteBrowserNetworkTarget,
+    allowLogin: (timeoutMs?: number) => void
+  ) => Promise<Duplex>
 }
 
 export class RemoteBrowserSocksServer {
@@ -139,7 +142,15 @@ export class RemoteBrowserSocksServer {
     let phase: 'greeting' | 'request' | 'opening' | 'connected' | 'closed' = 'greeting'
     let buffered = Buffer.alloc(0)
     const pendingUpstream = new GrowingByteBuffer()
-    const timeout = setTimeout(() => socket.destroy(), HANDSHAKE_TIMEOUT_MS)
+    let timeout = setTimeout(() => socket.destroy(), HANDSHAKE_TIMEOUT_MS)
+    // Only the admitted upstream route can extend its login wait. The SOCKS
+    // greeting and request byte limits and deadline stay independent of SSH.
+    const allowLogin = (timeoutMs?: number): void => {
+      if (phase === 'opening' && timeoutMs && timeoutMs > HANDSHAKE_TIMEOUT_MS) {
+        clearTimeout(timeout)
+        timeout = setTimeout(() => socket.destroy(), timeoutMs)
+      }
+    }
     const cleanup = (): void => {
       phase = 'closed'
       clearTimeout(timeout)
@@ -222,7 +233,7 @@ export class RemoteBrowserSocksServer {
       pendingUpstream.append(buffered)
       buffered = Buffer.alloc(0)
       void Promise.resolve()
-        .then(() => this.open(normalizeListenerWildcard(parsed.target)))
+        .then(() => this.open(normalizeListenerWildcard(parsed.target), allowLogin))
         .then(
           (upstream) => {
             if (phase !== 'opening' || socket.destroyed) {

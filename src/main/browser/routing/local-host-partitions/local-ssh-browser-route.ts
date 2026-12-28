@@ -42,7 +42,7 @@ export class LocalSshBrowserRoute {
     private readonly dependencies: LocalSshBrowserRouteDependencies
   ) {
     this.socks = new RemoteBrowserSocksServer({
-      open: (target) => this.openTarget(target)
+      open: (target, allowLogin) => this.openTarget(target, allowLogin)
     })
   }
 
@@ -65,9 +65,14 @@ export class LocalSshBrowserRoute {
     await Promise.all([this.socks.close(), route ? route.close() : Promise.resolve()])
   }
 
-  private async openTarget(target: BrowserNetworkTunnelOpen): Promise<Duplex> {
+  private async openTarget(
+    target: BrowserNetworkTunnelOpen,
+    allowLogin: (timeoutMs?: number) => void
+  ): Promise<Duplex> {
     const route = await this.requireExecutionRoute()
-    return openExecutionRouteSocketAsDuplex(route.connect(target))
+    const socket = route.connect(target)
+    allowLogin(socket.connectTimeoutMs)
+    return openExecutionRouteSocketAsDuplex(socket)
   }
 
   /** Resolving the route probes the host's forwarding policy and starts a relay where forwarding stops at loopback. */

@@ -173,6 +173,19 @@ function fixture() {
 
 const fresh = () => ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 }).public
 
+it('keeps supplemental revocation binding even when the original client requires a match', async () => {
+  const { prior, extra, original, sessionFile, prepare } = fixture()
+  original.resolved.strictHostKeyChecking = 'true'
+  const key = fresh()
+  writeFileSync(prior, `[fixture]:2222 ${key}\n`)
+  const revoked = `@revoked [fixture]:2222 ${key}\n`
+  writeFileSync(extra, revoked)
+  const policy = await prepare()
+  const live = await policy.refreshTrust(undefined, sessionFile)
+  expect(live?.files.map((p) => readFileSync(p, 'utf8')).join('')).toContain(revoked)
+  await expect(policy.refreshTrust()).rejects.toThrow('Host key verification failed')
+})
+
 it('binds both clients to the same revision until the next handshake', async () => {
   const { prior, extra, sessionFile, prepare } = fixture()
   const approved = fresh()

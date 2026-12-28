@@ -16,7 +16,11 @@ import {
   silentSystemSshForwardBuildArgsOptions,
   systemSshForwardBuildArgsOptions
 } from '../../../ssh/port-forwarding/system-ssh-port-forward-provider'
-import { BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS } from '../tunnels/browser-network-tunnel-stream-state'
+import { SSH_CREDENTIAL_TIMEOUT_MS } from '../../../ssh/connection/ssh-connection-timing'
+import {
+  BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS,
+  type BrowserNetworkTunnelSocket
+} from '../tunnels/browser-network-tunnel-stream-state'
 import { BrowserNetworkDeferredSocket } from './browser-network-deferred-socket'
 import { browserNetworkExecutionHostKey } from '#shared/browser/client-hosting/browser-network-execution-host'
 import type {
@@ -228,17 +232,52 @@ async function createPrivateSshExecutionRoute(
       login = interactive
     }
   }
-  return createChannelRoute(
+  const credentialWaitMs = login.nonInteractive ? undefined : login.credentialWaitMs
+  const connectTimeoutMs =
+    BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS + (credentialWaitMs ? SSH_CREDENTIAL_TIMEOUT_MS : 0)
+  const route = createChannelRoute(
     base,
     (destination, operation) =>
-      open(
-        destination,
-        AbortSignal.any([signal, operation]),
-        BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS
-      ),
+      open(destination, AbortSignal.any([signal, operation]), connectTimeoutMs),
     isCurrent,
     verdict === 'refused'
   )
+  if (!credentialWaitMs) {
+    return route
+  }
+  return {
+    ...route,
+    interactiveLogin: true,
+    connect(destination) {
+      const socket = route.connect(destination)
+      socket.connectTimeoutMs = connectTimeoutMs
+      limitInteractiveConnect(socket, credentialWaitMs)
+      return socket
+    }
+  }
+}
+
+/** Count only time actually spent in the credential UI against the extra
+ * allowance. A stalled destination or proxy still has the normal deadline. */
+function limitInteractiveConnect(
+  socket: BrowserNetworkTunnelSocket,
+  credentialWaitMs: () => number
+): void {
+  const expires = performance.now() + BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS
+  const before = credentialWaitMs()
+  const check = (): void => {
+    const allowance = Math.min(SSH_CREDENTIAL_TIMEOUT_MS, credentialWaitMs() - before)
+    const remaining = expires + allowance - performance.now()
+    if (remaining > 1) {
+      timer = setTimeout(check, remaining)
+    } else {
+      socket.destroy()
+    }
+  }
+  let timer = setTimeout(check, BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS)
+  const stop = (): void => clearTimeout(timer)
+  socket.on('connect', stop)
+  socket.on('close', stop)
 }
 
 function createChannelRoute(

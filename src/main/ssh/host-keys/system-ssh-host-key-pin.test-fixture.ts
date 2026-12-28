@@ -1,5 +1,8 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { ServerConnectionListener } from 'ssh2'
 import { loadSsh2 } from '../authentication/ssh2-module-load'
 import { createOpenSshPrivateKeyFixture } from '../authentication/testing/ssh-security-key-identity.test-fixture'
 
@@ -36,7 +39,7 @@ export async function startPinTestServer(
     })
   }
   const observed = { forwarded: false, logins: 0 }
-  const server = new ssh2.Server({ hostKeys: [keys['server-key'].private] }, (client) => {
+  const onConnection: ServerConnectionListener = (client) => {
     client.on('error', () => {})
     client.on('authentication', (ctx) => {
       if (options.cancelPassword) {
@@ -70,8 +73,10 @@ export async function startPinTestServer(
         stream.end()
       })
     })
-  })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
+  }
+  let server = new ssh2.Server({ hostKeys: [keys['server-key'].private] }, onConnection)
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
   cleanups.push(() => server.close())
   const address = server.address()
   if (!address || typeof address === 'string') {
@@ -79,7 +84,18 @@ export async function startPinTestServer(
   }
   const { port } = address
 
-  return { port, publicKey, postQuantumKey, fidoKey, observed }
+  const rotate = async (): Promise<void> => {
+    const closed = once(server, 'close')
+    server.close()
+    await closed
+    server = new ssh2.Server(
+      { hostKeys: [ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 }).private] },
+      onConnection
+    )
+    server.listen(port, '127.0.0.1')
+    await once(server, 'listening')
+  }
+  return { port, publicKey, postQuantumKey, fidoKey, observed, rotate }
 }
 
 export type PinTestOptions = {
@@ -114,15 +130,133 @@ export type PinTestOptions = {
   readOnlyStore?: boolean
   rejectLogin?: boolean
   jumpApproval?: boolean
-  updateTrust?: 'command' | 'transfer' | 'forward' | 'master' | 'alternate' | 'partial' | 'stored'
+  updateTrust?:
+    | 'command'
+    | 'transfer'
+    | 'forward'
+    | 'master'
+    | 'alternate'
+    | 'partial'
+    | 'stored'
+    | 'rotate'
   forwardAgent?: 'socket' | 'yes'
   strict?: 'ask' | 'yes' | 'no' | 'accept-new'
   revokedByCommand?: boolean
   cancelPassword?: boolean
 }
 
-/** One isolated wrapper can give the two client probes different effective trust. */
+function writePinTestTrustFiles(
+  dir: string,
+  host: string,
+  keyLine: (key: TestKey, name?: string) => string,
+  options: PinTestOptions
+) {
+  const knownHosts = join(dir, 'known_hosts')
+  if (options.known === 'different-type') {
+    writeFileSync(
+      knownHosts,
+      `${host} ${loadSsh2().utils.generateKeyPairSync('ecdsa', { bits: 384 }).public}\n`
+    )
+  } else if (options.known) {
+    const line = keyLine(options.known, options.bare ? '127.0.0.1' : host)
+    writeFileSync(knownHosts, options.selectedAuthority ? `@cert-authority ${line}` : line)
+  } else if (options.disabledUserFile === 'disabled-first') {
+    writeFileSync(knownHosts, '')
+  }
+  const globalFile = join(dir, 'global keys')
+  const commandFile = join(dir, 'command-keys')
+  if (options.revokedByCommand) {
+    writeFileSync(commandFile, `@revoked ${keyLine('server-key')}`)
+  }
+  writeFileSync(globalFile, options.revoked ? `@revoked ${keyLine('server-key')}` : '')
+  if (options.jumpApproval) {
+    // Only the jump needs confirmation. The target is already verified via bare-host fallback.
+    writeFileSync(globalFile, keyLine('server-key', '127.0.0.1'))
+  }
+  return { knownHosts, globalFile, commandFile }
+}
+
+export function startUserMaster(
+  dir: string,
+  config: string,
+  realSsh: string,
+  trusted: string,
+  cleanups: (() => void)[]
+): void {
+  const otherTrust = join(dir, 'master')
+  writeFileSync(otherTrust, trusted)
+  const master = spawn(
+    realSsh,
+    [
+      '-F',
+      config,
+      '-M',
+      '-N',
+      '-o',
+      'ControlPersist=no',
+      '-o',
+      'StrictHostKeyChecking=yes',
+      '-o',
+      `UserKnownHostsFile="${otherTrust}"`,
+      'pinned'
+    ],
+    { stdio: 'ignore' }
+  )
+  cleanups.push(() => void master.kill())
+}
+
 export function writePinTestClient(
+  dir: string,
+  realSsh: string,
+  runtime: string,
+  server: Awaited<ReturnType<typeof startPinTestServer>>,
+  options: PinTestOptions
+) {
+  const { port, postQuantumKey, fidoKey, publicKey } = server
+  const host = `[127.0.0.1]:${port}`
+  const socket = join(runtime, 'user')
+  const agentSocket = join(runtime, 'agent')
+  const keyLine = (key: TestKey, name = host): string =>
+    `${name} ecdsa-sha2-nistp256 ${publicKey(key)}\n`
+  const { knownHosts, globalFile, commandFile } = writePinTestTrustFiles(
+    dir,
+    host,
+    keyLine,
+    options
+  )
+  const config = join(dir, 'ssh_config')
+  const userFiles =
+    options.disabledUserFile === 'disabled-first'
+      ? `/dev/null "${knownHosts}"`
+      : (options.disabledUserFile ?? `"${knownHosts}"`)
+  writeFileSync(
+    config,
+    `Host pinned
+  HostName 127.0.0.1
+  Port ${port}
+  User alice
+  IdentityFile "${postQuantumKey}"
+  ${options.fidoFallback ? `IdentityFile "${fidoKey}"` : ''}
+  IdentityFile "${join(dir, 'client-key')}"
+  IdentitiesOnly yes
+  IdentityAgent ${options.forwardAgent ? agentSocket : 'none'}
+  ForwardAgent ${options.forwardAgent === 'socket' ? agentSocket : (options.forwardAgent ?? 'no')}
+  StrictHostKeyChecking ${options.strict ?? (options.confirm ? 'ask' : 'no')}
+  ${options.revokedByCommand ? `KnownHostsCommand /bin/cat "${commandFile}"` : ''}
+  FingerprintHash ${options.fingerprintMd5 ? 'md5' : 'sha256'}
+  UserKnownHostsFile ${userFiles}
+  HashKnownHosts yes
+  ${options.configuredForward ? `LocalForward 127.0.0.1:${port} 127.0.0.1:22\n  ExitOnForwardFailure yes` : ''}
+  GlobalKnownHostsFile "${globalFile}"
+${options.userMaster ? `  ControlMaster auto\n  ControlPath ${socket}\n  ControlPersist 60` : ''}
+`
+  )
+  const wrapper = writeClientWrapper(dir, realSsh, config, knownHosts, keyLine, options)
+  return { host, keyLine, socket, agentSocket, config, knownHosts, wrapper }
+}
+
+/** One isolated wrapper can give the two client probes different effective trust. */
+function writeClientWrapper(
   dir: string,
   realSsh: string,
   config: string,

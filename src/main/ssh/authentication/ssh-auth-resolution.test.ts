@@ -94,6 +94,7 @@ describe('post-quantum identities', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-pq-'))
     tempDirs.push(dir)
     const encryptedPq = join(dir, 'pq')
+    const p384 = join(dir, 'p384')
     const classic = join(dir, 'classic')
     const agentHeld = join(dir, 'agent-held')
     writeFileSync(
@@ -101,6 +102,7 @@ describe('post-quantum identities', () => {
       createOpenSshPrivateKeyFixture(['ssh-mldsa44-ed25519'], { encrypted: true })
     )
     writeFileSync(classic, createOpenSshPrivateKeyFixture(['ssh-ed25519']))
+    writeFileSync(p384, createOpenSshPrivateKeyFixture(['ssh-mldsa87-p384']))
     writeFileSync(`${agentHeld}.pub`, createOpenSshPublicKeyFixture('ssh-mldsa87-p384'))
     const unreadable = join(dir, 'unreadable')
     mkdirSync(unreadable)
@@ -110,6 +112,7 @@ describe('post-quantum identities', () => {
 
     expect(await keyTypeFor(join(dir, 'absent'), encryptedPq, classic)).toBe('ssh-mldsa44-ed25519')
     expect(await keyTypeFor(classic, encryptedPq)).toBeNull()
+    expect(await keyTypeFor(p384, encryptedPq)).toBe('ssh-mldsa87-p384')
     expect(await keyTypeFor(agentHeld)).toBe('ssh-mldsa87-p384')
     expect(await keyTypeFor(agentHeld, classic)).toBeNull()
     expect(await keyTypeFor(unreadable)).toBeNull()

@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
@@ -17,6 +17,7 @@ import { waitForChannelClose } from '../system-transport/system-ssh-operation-li
 import { initSshHostKeyStoreFile, loadTrustedHostKeys, trustHostKey } from './ssh-host-key-store'
 import {
   startPinTestServer,
+  startUserMaster,
   writePinTestClient,
   type PinTestOptions,
   type TestKey
@@ -43,11 +44,8 @@ async function connectPinnedTo(
   vi.stubEnv('HOME', dir)
   vi.stubEnv('SSH_AUTH_SOCK', '')
   vi.stubEnv('ORCA_SSH_FORCE_SYSTEM_TRANSPORT', undefined)
-  const { port, publicKey, postQuantumKey, fidoKey, observed } = await startPinTestServer(
-    dir,
-    options,
-    cleanups
-  )
+  const server = await startPinTestServer(dir, options, cleanups)
+  const { port, publicKey, postQuantumKey, observed, rotate } = server
   initSshHostKeyStoreFile(join(dir, 'orca-data.json'))
   if (options.readOnlyStore) {
     const profile = join(dir, 'read-only')
@@ -66,7 +64,6 @@ async function connectPinnedTo(
       key: Buffer.from(publicKey(trusted), 'base64')
     })
   }
-  const host = `[127.0.0.1]:${port}`
   if (options.updateTrust === 'partial') {
     const second = ssh2.utils.generateKeyPairSync('ecdsa', { bits: 384 }).public
     await trustHostKey({
@@ -79,36 +76,17 @@ async function connectPinnedTo(
   if (options.readOnlyStore) {
     chmodSync(join(dir, 'read-only'), 0o500)
   }
-  const keyLine = (key: TestKey, name = host): string =>
-    `${name} ecdsa-sha2-nistp256 ${publicKey(key)}\n`
-  const knownHosts = join(dir, 'known_hosts')
-  if (options.known === 'different-type') {
-    writeFileSync(
-      knownHosts,
-      `${host} ${ssh2.utils.generateKeyPairSync('ecdsa', { bits: 384 }).public}\n`
-    )
-  } else if (options.known) {
-    const line = keyLine(options.known, options.bare ? '127.0.0.1' : host)
-    writeFileSync(knownHosts, options.selectedAuthority ? `@cert-authority ${line}` : line)
-  } else if (options.disabledUserFile === 'disabled-first') {
-    writeFileSync(knownHosts, '')
-  }
-  const globalFile = join(dir, 'global keys')
-  const commandFile = join(dir, 'command-keys')
-  if (options.revokedByCommand) {
-    writeFileSync(commandFile, `@revoked ${keyLine('server-key')}`)
-  }
-  writeFileSync(globalFile, options.revoked ? `@revoked ${keyLine('server-key')}` : '')
-  if (options.jumpApproval) {
-    // Only the jump needs confirmation. The target is already verified via bare-host fallback.
-    writeFileSync(globalFile, keyLine('server-key', '127.0.0.1'))
-  }
   // macOS temp paths can exceed the Unix socket limit.
   const runtime = mkdtempSync('/tmp/orca-pin-')
   cleanups.push(() => rmSync(runtime, { recursive: true, force: true }))
   vi.stubEnv('XDG_RUNTIME_DIR', runtime)
-  const socket = join(runtime, 'user')
-  const agentSocket = join(runtime, 'agent')
+  const { host, keyLine, socket, agentSocket, config, knownHosts, wrapper } = writePinTestClient(
+    dir,
+    realSsh!,
+    runtime,
+    server,
+    options
+  )
   if (options.forwardAgent) {
     // Only the forwarding request matters. The fixture agent has no identities.
     const agent = createServer((socket) => socket.end())
@@ -117,56 +95,9 @@ async function connectPinnedTo(
     cleanups.push(() => agent.close())
     vi.stubEnv('SSH_AUTH_SOCK', agentSocket)
   }
-  const config = join(dir, 'ssh_config')
-  const userFiles =
-    options.disabledUserFile === 'disabled-first'
-      ? `/dev/null "${knownHosts}"`
-      : (options.disabledUserFile ?? `"${knownHosts}"`)
-  writeFileSync(
-    config,
-    `Host pinned
-  HostName 127.0.0.1
-  Port ${port}
-  User alice
-  IdentityFile "${postQuantumKey}"
-  ${options.fidoFallback ? `IdentityFile "${fidoKey}"` : ''}
-  IdentityFile "${join(dir, 'client-key')}"
-  IdentitiesOnly yes
-  IdentityAgent ${options.forwardAgent ? agentSocket : 'none'}
-  ForwardAgent ${options.forwardAgent === 'socket' ? agentSocket : (options.forwardAgent ?? 'no')}
-  StrictHostKeyChecking ${options.strict ?? (options.confirm ? 'ask' : 'no')}
-  ${options.revokedByCommand ? `KnownHostsCommand /bin/cat "${commandFile}"` : ''}
-  FingerprintHash ${options.fingerprintMd5 ? 'md5' : 'sha256'}
-  UserKnownHostsFile ${userFiles}
-  HashKnownHosts yes
-  ${options.configuredForward ? `LocalForward 127.0.0.1:${port} 127.0.0.1:22\n  ExitOnForwardFailure yes` : ''}
-  GlobalKnownHostsFile "${globalFile}"
-${options.userMaster ? `  ControlMaster auto\n  ControlPath ${socket}\n  ControlPersist 60` : ''}
-`
-  )
-  const wrapper = writePinTestClient(dir, realSsh!, config, knownHosts, keyLine, options)
   vi.stubEnv('ORCA_SYSTEM_SSH_PATH', wrapper)
   if (options.userMaster) {
-    const otherTrust = join(dir, 'master')
-    writeFileSync(otherTrust, keyLine('server-key'))
-    const master = spawn(
-      realSsh!,
-      [
-        '-F',
-        config,
-        '-M',
-        '-N',
-        '-o',
-        'ControlPersist=no',
-        '-o',
-        'StrictHostKeyChecking=yes',
-        '-o',
-        `UserKnownHostsFile="${otherTrust}"`,
-        'pinned'
-      ],
-      { stdio: 'ignore' }
-    )
-    cleanups.push(() => void master.kill())
+    startUserMaster(dir, config, realSsh!, keyLine('server-key'), cleanups)
     await vi.waitFor(() => expect(existsSync(socket)).toBe(true), { timeout: 10_000 })
   }
 
@@ -254,6 +185,22 @@ ${options.userMaster ? `  ControlMaster auto\n  ControlPath ${socket}\n  Control
       }
       const channel = await connection.execWithClosedStdin('echo ok')
       await waitForChannelClose(channel, 'fixture')
+    }
+    if (options.updateTrust === 'rotate') {
+      await run()
+      await rotate()
+      await expect(run()).rejects.toThrow('Host key verification failed')
+      expect(observed.logins).toBe(2)
+      if (options.strict === 'accept-new') {
+        await connection.disconnect()
+        rmSync(join(dir, 'resolved'))
+        const next = new SshConnection(target, { onStateChange: () => {} })
+        cleanups.push(() => void next.disconnect())
+        await expect(next.connect()).rejects.toThrow('Host key verification failed')
+      } else {
+        expect((await loadTrustedHostKeys()).records).toEqual([])
+      }
+      return result
     }
     if (options.updateTrust === 'stored') {
       // This session's own enrollment must not invalidate its approval.
@@ -376,6 +323,31 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
       }
     )
 
+    it('binds an automatic private enrollment to the first server even under no', async () => {
+      expect(
+        await connectPinnedTo(null, { initial: 'bare-other', strict: 'no', updateTrust: 'rotate' })
+      ).toBe('system ssh connected')
+    })
+
+    it('retains the authenticated socket after private enrollment', async () => {
+      expect(
+        await connectPinnedTo(null, { initial: 'bare-other', strict: 'no', updateTrust: 'master' })
+      ).toBe('system ssh connected')
+    })
+
+    it('does not reopen private accept-new enrollment on the next connection', async () => {
+      const confirm = vi.fn(() => 'yes')
+      expect(
+        await connectPinnedTo(null, {
+          initial: 'bare-other',
+          strict: 'accept-new',
+          updateTrust: 'rotate',
+          confirm
+        })
+      ).toBe('system ssh connected')
+      expect(confirm).toHaveBeenCalledOnce()
+    })
+
     it('keeps a verified master for a bare match that required no first-contact write', async () => {
       expect(
         await connectPinnedTo(null, {
@@ -468,6 +440,25 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
           selectedAuthority: true
         })
       ).toBe('system ssh connected')
+    })
+
+    it.each([false, true])(
+      'cannot satisfy original strict trust with a selected-only key (late %s)',
+      async (late) => {
+        expect(
+          await connectPinnedTo(null, {
+            initial: 'empty-user',
+            strict: 'yes',
+            known: late ? undefined : 'server-key',
+            changeBeforeHandshake: late
+          })
+        ).toContain('Host key verification failed')
+      }
+    )
+
+    it('keeps an original match without publishing an empty supplemental source', async () => {
+      vi.spyOn(durable, 'writeFileDurable').mockRejectedValue(new Error('read only'))
+      expect(await connectPinnedTo(null, { initial: 'same-key' })).toBe('system ssh connected')
     })
 
     it('does not let a selected port entry shadow the original strict bare-host key', async () => {

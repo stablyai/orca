@@ -35,7 +35,7 @@ import {
 export type CurrentSshTrust = {
   files: readonly string[]
   changed: boolean
-  firstContact?: boolean
+  includeSessionFile?: boolean
 }
 
 export type SystemSshHostKeyPolicy = {
@@ -59,6 +59,7 @@ export type SystemSshHostKeyPolicy = {
     storeFile: string
     secondaryFiles: string[]
     didStore: (fingerprint: string) => void
+    didVerify: () => void
   }
   /** Scope shared logins to the trust seen on this attempt, including revocations. */
   knownHostsKey: string
@@ -263,6 +264,7 @@ async function readTrustFiles(
   )
   return {
     files,
+    originalFiles: [...prior],
     originalText: before.text,
     supplemental: supplemental.length > 0,
     revocations: added.revocations,
@@ -293,10 +295,20 @@ async function readTrust(
   if (trusted.unreadable && !known) {
     throw new Error('Host key verification failed: could not read the SSH host key store.')
   }
+  // A failed publication can fall back to the original files alone if
+  // they independently identify this host and no supplemental revocation
+  // would be lost. Never hand the live supplemental paths to this fallback.
+  const fallback = view.snapshot
+    ? !sources.revocations &&
+      view.entries.some((entry) => !entry.marker && sources.before.includes(entry))
+      ? sources.originalFiles
+      : undefined
+    : known && !view.hasVeto
+      ? sources.files
+      : undefined
   return {
     ...view,
-    // Never drop a veto if publication fails, even with another known_hosts entry.
-    independent: known && !view.hasVeto && !view.snapshot,
+    fallback,
     files: view.snapshot ? [] : sources.files,
     userFiles: sources.userFiles,
     globalFiles:
@@ -335,9 +347,9 @@ async function publishPins(
   signal: AbortSignal,
   deadline: AbortSignal,
   published: Set<string>
-): Promise<string[]> {
+): Promise<{ files: string[]; fallback?: boolean }> {
   if (!view.lines) {
-    return view.files
+    return { files: view.files }
   }
   try {
     if (!sessionFile) {
@@ -352,16 +364,16 @@ async function publishPins(
       )
       published.add(file)
     }
-    return [...view.files, file]
+    return { files: [...view.files, file] }
   } catch (error) {
     signal.throwIfAborted()
-    if (!view.independent) {
+    if (!view.fallback) {
       throw new Error('Host key verification failed: could not publish the saved host key.', {
         cause: error
       })
     }
     console.warn('[ssh] Could not publish the saved key. Requiring a known_hosts match:', error)
-    return view.files
+    return { files: view.fallback, fallback: true }
   }
 }
 
@@ -392,11 +404,17 @@ export async function pinSystemSshHostKey(
   const published = new Set<string>()
   let expectedPins = initial.pins
   let nativeApproval: string | undefined
+  let verifiedSession = false
+  // A snapshot replaces OpenSSH's writable user file. Repeating accept-new
+  // against a fresh private file on each reconnect could accept a changed key.
+  // Only the user's explicit fingerprint confirmation can create an Orca pin.
+  const privateEnrollment =
+    initial.snapshot && !original?.ephemeral && checks.includes('accept-new')
   const policy: SystemSshHostKeyPolicy = {
     strict,
     ephemeral: original?.ephemeral,
     acceptNew: Boolean(original?.ephemeral && !strict),
-    ask: !strict && checks.includes('ask'),
+    ask: !strict && (checks.includes('ask') || privateEnrollment),
     globalFiles: initial.globalFiles,
     // Pool only under the same logical trust, independent of the temporary directory.
     knownHostsKey: strict
@@ -415,14 +433,25 @@ export async function pinSystemSshHostKey(
           : current.key !== initial.key) ||
         current.unreadable !== initial.unreadable
       // A native enrollment can reuse its login, but a new handshake must verify the file.
-      if (!changed && !current.lines && !current.snapshot && !nativeApproval) {
+      if (!changed && !current.lines && !current.snapshot && !nativeApproval && !verifiedSession) {
         return undefined
       }
-      const files = await publishPins(current, sessionFile, signal, deadline, published)
-      // A bare fallback or a CA can coexist with first contact on this port.
-      // Only the session file may receive the result of that decision.
-      if (current.snapshot && !strict && !changed && !expectedPins) {
-        return { files, changed, firstContact: true }
+      const { files, fallback } = await publishPins(
+        current,
+        sessionFile,
+        signal,
+        deadline,
+        published
+      )
+      if (sessionFile && !strict && !changed && !expectedPins) {
+        // End first contact without changing the policy that names the socket.
+        // Future handshakes can read the private file, but not replace the key.
+        if (verifiedSession) {
+          return { files: [...files, sessionFile], changed }
+        }
+        if (current.snapshot && !fallback) {
+          return { files, changed, includeSessionFile: true }
+        }
       }
       return { files, changed }
     }
@@ -431,9 +460,7 @@ export async function pinSystemSshHostKey(
   if (
     !strict &&
     storeFile &&
-    (initial.snapshot ||
-      policy.ephemeral ||
-      (policy.ask && (!userFiles.length || userFiles[0] === '/dev/null')))
+    (initial.snapshot || policy.ephemeral || !userFiles.length || userFiles[0] === '/dev/null')
   ) {
     policy.enrollment = {
       host: initial.host,
@@ -441,6 +468,9 @@ export async function pinSystemSshHostKey(
       candidate: initial.primary,
       storeFile,
       secondaryFiles: policy.ephemeral || initial.snapshot ? [] : userFiles.slice(1),
+      didVerify: () => {
+        verifiedSession = true
+      },
       didStore: (fingerprint) => {
         expectedPins = fingerprint
       }

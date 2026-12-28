@@ -13,6 +13,7 @@ import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY,
   BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY,
+  BROWSER_NETWORK_TUNNEL_SSH_PROMPT_CAPABILITY,
   BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY
 } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import type { BrowserTunnelLeaseHandle } from '../../../browser-host/leases/browser-host-lease-records'
@@ -222,10 +223,19 @@ export function createBrowserNetworkTunnelMethods(
             cleanup()
             return
           }
+          const capabilities: string[] = windowV2
+            ? [BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY]
+            : []
+          if (
+            executionRoute.interactiveLogin &&
+            clientCapabilities.includes(BROWSER_NETWORK_TUNNEL_SSH_PROMPT_CAPABILITY)
+          ) {
+            capabilities.push(BROWSER_NETWORK_TUNNEL_SSH_PROMPT_CAPABILITY)
+          }
           emit({
             type: 'ready',
             tunnelGeneration: route.tunnelGeneration,
-            ...(windowV2 ? { capabilities: [BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY] } : {})
+            ...(capabilities.length ? { capabilities } : {})
           })
           await closed
         } finally {

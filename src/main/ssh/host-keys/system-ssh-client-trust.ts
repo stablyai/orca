@@ -41,11 +41,19 @@ export function projectClientTrust(
   const { host, isHostKeyAlias } = resolveKnownHostsLookupHost(resolved, endpoint.host)
   const candidates = trustCandidates(endpoint, resolved)
   const pinned = trustedHostKeysForEndpoint(records, host, port)
+  const originalStrict = ['yes', 'true', 'always'].includes(
+    original?.resolved?.strictHostKeyChecking ?? ''
+  )
+  // A strict original lookup must succeed on its own. The selected client's
+  // additional files can revoke that grant, never supply it (even via a CA).
+  const added = originalStrict
+    ? sources.added.filter((entry) => entry.marker === 'revoked')
+    : sources.added
   const denied = original
-    ? deniedClientKeys(endpoint, resolved, original, sources, records)
+    ? deniedClientKeys(endpoint, resolved, original, { ...sources, added }, records, originalStrict)
     : new Set<KnownHostsEntry>()
   // A vetoed grant is never evidence against a different, valid store pin.
-  const entries = [...sources.before, ...sources.added].filter(
+  const entries = [...sources.before, ...added].filter(
     (entry) =>
       !denied.has(entry) && candidates.some((candidate) => entryMatchesCandidate(entry, candidate))
   )
@@ -61,14 +69,15 @@ export function projectClientTrust(
   const snapshot = Boolean(
     original &&
     sources.supplemental &&
-    (pinned.length ||
+    (originalStrict ||
+      pinned.length ||
       denied.size ||
       sources.before.some((entry) => candidates.some((name) => entryMatchesCandidate(entry, name))))
   )
   // Keep revocations verbatim: OpenSSH can recognize certificate records
   // outside our plain-key parser. A denied CA is not a revoked plain key.
   const supplemental = snapshot
-    ? sources.added
+    ? added
         .filter((entry) => entry.marker !== 'revoked' && !denied.has(entry))
         .map((entry) => {
           const names = candidates.filter((name) => entryMatchesCandidate(entry, name))
@@ -146,7 +155,8 @@ function deniedClientKeys(
   resolved: SshResolvedConfig | null,
   original: OriginalTrust,
   sources: ClientSources,
-  records: TrustedRecords
+  records: TrustedRecords,
+  originalStrict: boolean
 ): Set<KnownHostsEntry> {
   const { host, isHostKeyAlias } = resolveKnownHostsLookupHost(resolved, endpoint.host)
   const previous = resolveKnownHostsLookupHost(original.resolved, original.host)
@@ -157,6 +167,7 @@ function deniedClientKeys(
   ) {
     const before = trustCandidates(original, original.resolved)
     if (
+      originalStrict ||
       trustedHostKeysForEndpoint(records, previous.host, original.port).length ||
       [...sources.before, ...sources.added].some((entry) =>
         before.some((name) => entryMatchesCandidate(entry, name))
@@ -182,10 +193,6 @@ function deniedClientKeys(
   )
   const hasTrust =
     prior.length > 0 || trustedHostKeysForEndpoint(records, host, endpoint.port).length > 0
-  const strictBare =
-    names.length > 1 &&
-    ['yes', 'true', 'always'].includes(original.resolved?.strictHostKeyChecking ?? '') &&
-    prior.some((entry) => !entry.marker && entryMatchesCandidate(entry, names[1]!))
   const denied = new Set<KnownHostsEntry>()
   for (const entry of sources.added) {
     if (entry.marker === 'revoked' || !names.some((name) => entryMatchesCandidate(entry, name))) {
@@ -214,7 +221,6 @@ function deniedClientKeys(
     const known = matchKnownHosts(sources.before, query)
     const saved = matchTrustedHostKeys(records, query)
     if (
-      (strictBare && known !== 'match' && saved !== 'match') ||
       known === 'mismatch' ||
       known === 'revoked' ||
       (known === 'unknown-type-known-host' && saved !== 'match') ||

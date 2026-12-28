@@ -211,12 +211,13 @@ describe.runIf(POSIX && findSystemSsh())('the managed tunnel after a shared logi
     answer: string | null,
     { rerouted = false, bridge = false }: { rerouted?: boolean; bridge?: boolean } = {}
   ) {
+    let acceptsLogin = true
     const hostKey = utils.generateKeyPairSync('ecdsa', { bits: 256 })
     host = new SshServer({ hostKeys: [hostKey.private] }, (client) => {
       cleanups.push(() => client.end())
       client.on('error', () => {})
       client.on('authentication', (ctx) =>
-        ctx.method === 'publickey' ? ctx.accept() : ctx.reject(['publickey'])
+        acceptsLogin && ctx.method === 'publickey' ? ctx.accept() : ctx.reject(['publickey'])
       )
       client.on('tcpip', (accept) => {
         const channel = accept()
@@ -292,9 +293,16 @@ describe.runIf(POSIX && findSystemSsh())('the managed tunnel after a shared logi
         spawnLocalBridgeChannel('/bin/sh', ['-c', command], { ...process.env, HOME: home })
     } as unknown as SshConnection
     const provider = new OrcadManagedTunnelTransportProvider()
+    const onUnexpectedClose = vi.fn()
     return {
+      onUnexpectedClose,
+      requireFreshLogin: () => {
+        target.systemSshConnectionReuse = false
+        acceptsLogin = false
+      },
       start: () =>
         provider.start(conn, {
+          onUnexpectedClose,
           id: 'tunnel',
           connectionId: 'box',
           localHost: '127.0.0.1',
@@ -308,6 +316,25 @@ describe.runIf(POSIX && findSystemSsh())('the managed tunnel after a shared logi
       prompts: () => readFileSync(asked, 'utf8').split('\n').length - 1
     }
   }
+
+  it('retires a managed forward if a later stream cannot authenticate', async () => {
+    const { start, onUnexpectedClose, requireFreshLogin } = await connectToHost('key-passphrase', {
+      rerouted: true
+    })
+    const tunnel = await start()
+    try {
+      // A silent failure during the startup probe belongs to the fallback, not the owner.
+      expect(onUnexpectedClose).not.toHaveBeenCalled()
+      requireFreshLogin()
+      const socket = connect(tunnel.entry.localPort, '127.0.0.1')
+      socket.on('error', () => {})
+      await new Promise<void>((resolve) => socket.once('close', resolve))
+      await vi.waitFor(() => expect(onUnexpectedClose).toHaveBeenCalledOnce())
+      expect(onUnexpectedClose.mock.calls[0]?.[0]).toEqual(tunnel.entry)
+    } finally {
+      await tunnel.close()
+    }
+  })
 
   it.each([false, true])(
     'recovers a silent private forward after login expiry (bridge %s)',

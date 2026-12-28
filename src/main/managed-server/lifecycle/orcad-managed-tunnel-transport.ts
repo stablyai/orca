@@ -149,6 +149,7 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
     // A forward that exits can never listen; stop waiting on its login.
     const exited = new AbortController()
     let abandoned = false
+    let handedOff = false
     let started: StartedPortForward
     try {
       started = await forward.start(conn, {
@@ -159,7 +160,11 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
           }
           exits.push(reason.kind === 'unexpected-exit' ? (reason.detail ?? 'exited') : 'closed')
           exited.abort()
-          options.onUnexpectedClose?.(entry, reason)
+          // Startup still owns a failed login and can switch to a bridge.
+          // Later failures must invalidate the binding the manager retained.
+          if (handedOff) {
+            options.onUnexpectedClose?.(entry, reason)
+          }
         }
       })
     } catch (error) {
@@ -191,6 +196,7 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
             ? 'the forward never listened (its own login did not finish)'
             : null))
     if (failure === null) {
+      handedOff = true
       return started
     }
     abandoned = true

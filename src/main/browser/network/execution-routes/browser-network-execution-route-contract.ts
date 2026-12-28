@@ -6,6 +6,8 @@ export type BrowserNetworkExecutionRoute = {
   key: string
   /** The host refuses to forward beyond its own loopback and no relay could run there. */
   forwardingBlocked?: boolean
+  /** A new channel can require the host user to answer a credential prompt. */
+  interactiveLogin?: boolean
   connect: (target: BrowserNetworkTunnelOpen) => BrowserNetworkTunnelSocket
   whenInvalidated?: Promise<void>
   isValid: () => boolean

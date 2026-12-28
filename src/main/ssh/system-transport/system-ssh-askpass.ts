@@ -30,6 +30,8 @@ export type SystemSshAskpassProbeHooks = {
 
 export type SystemSshAskpassBridge = {
   env: NodeJS.ProcessEnv
+  /** Elapsed time in the serialized credential UI, including the active question. */
+  credentialWaitMs: () => number
   /** Removed with this login's private bridge directory. */
   sessionKnownHostsFile: string
   /** The explicit answer, never a fingerprint inferred from successful authentication. */
@@ -118,6 +120,8 @@ export async function createSystemSshAskpassBridge(
   let disposed = false
   let disposePromise: Promise<void> | null = null
   let promptQueue: Promise<void> = Promise.resolve()
+  let promptStarted: number | undefined
+  let promptTime = 0
 
   const admitPromptBudget = (): boolean => {
     if (cancelled) {
@@ -186,6 +190,7 @@ export async function createSystemSshAskpassBridge(
     }
     probeHooks.onInteractionStart?.()
     let answer: string | null | undefined
+    promptStarted = performance.now()
     try {
       answer = await options.requestCredential(
         classification.kind,
@@ -196,6 +201,9 @@ export async function createSystemSshAskpassBridge(
     } catch {
       writeJsonReply(socket, { ok: false })
       return
+    } finally {
+      promptTime += performance.now() - promptStarted
+      promptStarted = undefined
     }
     if (disposed || abandoned.aborted) {
       writeJsonReply(socket, { ok: false })
@@ -322,6 +330,8 @@ export async function createSystemSshAskpassBridge(
 
   return {
     env,
+    credentialWaitMs: () =>
+      promptTime + (promptStarted === undefined ? 0 : performance.now() - promptStarted),
     sessionKnownHostsFile: join(tempDir, 'known_hosts'),
     approvedFingerprintForHost: (name) => approvals.get(name),
     beginProbe: (hooks = {}) => {

@@ -232,8 +232,10 @@ esac
     launchHostRelay.mockRejectedValue(new Error('No relay runtime'))
     await expect(resolveRoute()).rejects.toThrow('browser_tunnel_execution_host_unavailable')
     const login = connection.getSystemSshBuildArgsOptions()
+    let waiting = 0
     vi.spyOn(connection, 'getSystemSshBuildArgsOptions').mockReturnValue({
       ...login,
+      credentialWaitMs: () => waiting,
       env: { SSH_ASKPASS: join(dir, 'fixture-askpass') }
     })
     const asking = await resolveRoute()
@@ -242,7 +244,21 @@ esac
       const args = readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n')
       expect(args.at(-2)).toContain('BatchMode=yes')
       expect(args.at(-1)).toContain('BatchMode=no')
+      // A pending credential must not close a client-first stream. Once
+      // answered, an unrelated stalled destination still has to close.
+      vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] })
+      const dial = (port: number) =>
+        openExecutionRouteSocketAsDuplex(asking.connect({ host: '127.0.0.1', port }))
+      const opening = dial(4)
+      waiting = 11_000
+      vi.advanceTimersByTime(waiting)
+      const accepted = await opening
+      accepted.destroy()
+      const stalled = expect(dial(3)).rejects.toThrow('browser_local_route_connect_closed')
+      vi.advanceTimersByTime(waiting)
+      await stalled
     } finally {
+      vi.useRealTimers()
       await asking.close()
       await connection.disconnect()
     }

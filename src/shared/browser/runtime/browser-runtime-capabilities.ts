@@ -33,6 +33,9 @@ export const BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY =
 // Larger stream windows bounded by connection-level credit; the host echoes it on ready to opt in.
 export const BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY =
   'network.browserTunnel.window.v2' as const
+// Only an interactive SSH route echoes this. Its host still times out stalled destinations.
+export const BROWSER_NETWORK_TUNNEL_SSH_PROMPT_CAPABILITY =
+  'network.browserTunnel.sshPrompt.v1' as const
 
 // Older hosts drop expectUrl and would act unguarded, so the CLI refuses the flag without this.
 export const BROWSER_EXPECT_URL_RUNTIME_CAPABILITY = 'browser.expect-url.v1' as const

@@ -37,6 +37,7 @@ import { handleBrowserNetworkTunnelClientStreamFrame } from './browser-network-t
 
 type BrowserNetworkTunnelClientOptions = {
   tunnelGeneration: number
+  connectTimeoutMs?: number
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean
   outboundMemory?: Pick<BrowserNetworkTunnelOutboundMemoryLease, 'claimApplicationBytes'>
   maxStreamIds?: number
@@ -46,6 +47,7 @@ type BrowserNetworkTunnelClientOptions = {
 }
 
 export class BrowserNetworkTunnelClient {
+  readonly connectTimeoutMs?: number
   private readonly frameSender: BrowserNetworkTunnelFrameSender
   private readonly outboundMemory: BrowserNetworkTunnelClientOptions['outboundMemory']
   private readonly maxStreamIds: number
@@ -58,6 +60,7 @@ export class BrowserNetworkTunnelClient {
 
   constructor(options: BrowserNetworkTunnelClientOptions) {
     validateBrowserNetworkTunnelGeneration(options.tunnelGeneration)
+    this.connectTimeoutMs = options.connectTimeoutMs
     this.outboundMemory = options.outboundMemory
     this.onClosed = options.onClosed
     this.flowControl = options.flowControl ?? BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL
@@ -124,7 +127,8 @@ export class BrowserNetworkTunnelClient {
         destroyStream: (error, callback) => this.destroyStream(id, error, callback),
         onConnectTimeout: (timedOutStream) =>
           this.failStream(timedOutStream, new Error('Browser tunnel destination connect timed out'))
-      }
+      },
+      this.connectTimeoutMs
     )
     this.streams.set(id, stream)
     if (!this.frameSender.send(BrowserNetworkTunnelOpcode.Open, id, openPayload)) {
