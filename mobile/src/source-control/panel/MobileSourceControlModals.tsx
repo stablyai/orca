@@ -66,12 +66,7 @@ export function MobileSourceControlModals({ state }: Props) {
         options={branchOptions}
         selected={localBranches?.current ?? ''}
         loading={localBranches === null && localBranchesError === null}
-        error={
-          localBranchesError ??
-          (localBranches && branchOptions.length === 0
-            ? t('pullRequest.createSheet.noBranches', 'No matching branches')
-            : null)
-        }
+        error={localBranchesError}
         onRetry={loadLocalBranches}
         onSelect={(branch) => {
           if (branch !== localBranches?.current) {
