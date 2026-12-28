@@ -10504,7 +10504,7 @@
           "endpointChina": "Chine (platform.minimax.cn / minimaxi.com)",
           "openSelectedConsole": "Ouvrez {{url}} dans votre navigateur et connectez-vous.",
           "cookieSelectedEndpoint": "Stocké localement et envoyé au point de terminaison MiniMax sélectionné pour les actualisations d'utilisation.",
-          "copySelectedConsoleCookie": "Ouvrez la console sélectionnée, connectez-vous, puis copiez l’en-tête de requête Cookie depuis DevTools (Réseau → n’importe quelle requête « remains », coding_plan/remains ou token_plan/remains_percent → Cookie).",
+          "copySelectedConsoleCookie": "Ouvrez la console sélectionnée, connectez-vous, puis copiez l’en-tête de requête Cookie depuis DevTools (Réseau → n’importe quelle requête remains → Cookie).",
           "apiKeySelectedEndpoint": "Collez la clé API depuis votre console MiniMax → API keys. Stockée localement et envoyée au point de terminaison MiniMax sélectionné pour les actualisations d’utilisation. La clé API est prioritaire sur le cookie.",
           "apiKeyInstructions": "Copiez la clé depuis MiniMax → API keys. Elle est prioritaire sur le cookie jusqu’à ce que vous sélectionniez Oublier la clé.",
           "opencodeGo": {
