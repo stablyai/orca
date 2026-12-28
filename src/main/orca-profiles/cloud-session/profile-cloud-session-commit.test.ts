@@ -432,17 +432,19 @@ describe('commitExchangedCloudSession', () => {
     const replacement = exchangeFor('user-b', 'b-token')
     signInCloudSession(other.profile.id, userDataPath, replacement)
     linkOrcaProfileToCloud(other.profile.id, replacement.cloud, userDataPath)
+    const relaunch = account.prepareForProfileRelaunch().then(() => storedRefreshToken())
+    await expect(account.signOut()).rejects.toThrow('orca_profile_relaunch_pending')
+    expect(await store.read()).toBeNull()
     leave.resolve()
+    await expect(relaunch).resolves.toBeNull()
     await expect(pending).resolves.toMatchObject({
       status: 'signed-out',
       activeProfileId: other.profile.id,
       auth: { state: 'connected', cloud: { userId: 'user-b' } }
     })
-    expect(storedRefreshToken()).toBeNull()
-    expect((await store.read())?.src).toBeNull()
     setActiveOrcaProfile(profileId, userDataPath)
     expect(linkedUserId()).toBeUndefined()
-    expect(await store.read()).toBeNull()
+    expect(await avatarStore().store.read()).toBeNull()
   })
 
   it('denies avatar changes until the latest sign-out finishes', async () => {
