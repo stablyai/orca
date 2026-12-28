@@ -26,8 +26,14 @@ import { deliverToChat } from './external-conversation-chat-send'
 import { HOST_CLOCK } from './external-conversation-host'
 import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
 
+export type ResolvedBotThreadSwitch = {
+  selection: StructuredAgentSessionTargetSelection | null
+  /** Persists or clears `pendingAgentSwitch` right at admission; returns an undo callback on pre-admission refusal. */
+  commitPending?: () => (() => void) | undefined
+}
+
 export type BotThreadSwitch = {
-  resolve: (record: ConversationSwitchRecord) => StructuredAgentSessionTargetSelection | null
+  resolve: (record: ConversationSwitchRecord) => ResolvedBotThreadSwitch
 }
 
 /** A native chat a conversation links to; chats run only on this host. */
@@ -297,15 +303,36 @@ export class ChatDeliveries {
     if (!current()) {
       return outcome
     }
-    // Only a committed send's turn is the delivery's. A bot's title reads what its asker wrote.
+    // Only a committed send's turn is the delivery's. Guard post-accept checks so receipt completion is never discarded.
     if (outcome.outcome === 'refused') {
       if (sent) {
         this.unadmit(chat.sessionId, sent)
       }
-    } else if (!delivery.bindingValid || delivery.bindingValid()) {
-      // Marked first, so a turn the link joins is the delivery's.
-      this.delivered.add(chat.sessionId)
-      this.link(key, target, delivery.asker?.text ?? delivery.text, delivery.asker)
+    } else {
+      let canLink = true
+      if (delivery.bindingValid) {
+        try {
+          canLink = delivery.bindingValid()
+        } catch (error) {
+          canLink = false
+          console.warn(
+            '[connectors] post-accept binding check failed; preserving accepted receipt',
+            { sessionId: chat.sessionId, error }
+          )
+        }
+      }
+      if (canLink) {
+        // Marked first, so a turn the link joins is the delivery's.
+        this.delivered.add(chat.sessionId)
+        try {
+          this.link(key, target, delivery.asker?.text ?? delivery.text, delivery.asker)
+        } catch (error) {
+          console.warn(
+            '[connectors] post-accept link write-back failed; preserving accepted receipt',
+            { sessionId: chat.sessionId, error }
+          )
+        }
+      }
     }
     return outcome
   }

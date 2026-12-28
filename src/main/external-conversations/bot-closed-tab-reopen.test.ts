@@ -306,6 +306,7 @@ describe('closed bot side-chat tab reopen and host revalidation', () => {
       }
     })
     h.host.bots!.pressItemAsk = async () => {
+      expect(activeTabListeners).toBeGreaterThan(0)
       throw new Error('item_store_failed')
     }
     await expect(

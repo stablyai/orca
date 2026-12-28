@@ -55,10 +55,25 @@ export class GoneChats {
   ) {}
 
   /** A send's outcome: one to a deleted chat frees its thread where the cloud takes that, and reads
-   *  as unreachable to an older cloud, as before. */
-  settle(key: ConversationKey, delivered: Delivery): Delivery {
+   *  as unreachable to an older cloud, as before. Skips unlinking/notifying if the key moved to another chat. */
+  settle(key: ConversationKey, delivered: Delivery, expectedSessionId?: string): Delivery {
     if (delivered.outcome !== 'refused' || delivered.reason !== CHAT_GONE_REFUSAL) {
       return delivered
+    }
+    if (expectedSessionId !== undefined) {
+      try {
+        const current = findLink(this.deps.store, key)?.link
+        if (!current || current.sessionId !== expectedSessionId) {
+          return refused('agent_not_reachable')
+        }
+      } catch (error) {
+        console.warn('[connectors] could not verify gone-chat binding before settle', {
+          key,
+          expectedSessionId,
+          error
+        })
+        return refused('agent_not_reachable')
+      }
     }
     if (!this.deps.freesGoneChats?.()) {
       const linked = findLink(this.deps.store, key)?.link

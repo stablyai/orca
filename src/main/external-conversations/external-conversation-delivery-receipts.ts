@@ -86,7 +86,13 @@ export class DeliveryReceipts {
     if (begun.disposition === 'pending') {
       return this.inFlight.get(flightKey) ?? Promise.resolve(LOST)
     }
-    const delivery = execute().then(
+    let started: Promise<Delivery>
+    try {
+      started = execute()
+    } catch (error: unknown) {
+      started = Promise.reject(error)
+    }
+    const delivery = started.then(
       (result) => {
         if (result.outcome === 'refused') {
           db.mutationReceipts.discardPendingMutationReceipt(

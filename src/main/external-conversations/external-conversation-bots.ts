@@ -129,25 +129,47 @@ export async function botChatFor(
                     : null
                 if (picked && isNativeChatAgent(picked.agent)) {
                   const baseFence = record.providerSwitchedAtFence
-                  writeLinkFact(
-                    store,
-                    key,
-                    {
-                      pendingAgentSwitch: {
-                        agent: picked.agent,
-                        ...(baseFence !== undefined ? { baseFence } : {})
+                  const marker = {
+                    agent: picked.agent,
+                    ...(baseFence !== undefined ? { baseFence } : {})
+                  }
+                  return {
+                    selection: picked,
+                    commitPending: () => {
+                      writeLinkFact(store, key, { pendingAgentSwitch: marker }, linked.workspace)
+                      return () => {
+                        const current = findLink(store, key)
+                        if (
+                          current &&
+                          current.link.sessionId === linked.link.sessionId &&
+                          current.link.pendingAgentSwitch?.agent === marker.agent &&
+                          current.link.pendingAgentSwitch?.baseFence === marker.baseFence
+                        ) {
+                          writeLinkFact(
+                            store,
+                            key,
+                            { pendingAgentSwitch: undefined },
+                            current.workspace
+                          )
+                        }
                       }
-                    },
-                    linked.workspace
-                  )
-                } else if (
+                    }
+                  }
+                }
+                if (
                   link?.pendingAgentSwitch &&
                   (record.providerSwitchedAtFence !== link.pendingAgentSwitch.baseFence ||
                     record.stagedTargetSelection?.agent === link.pendingAgentSwitch.agent)
                 ) {
-                  writeLinkFact(store, key, { pendingAgentSwitch: undefined }, linked.workspace)
+                  return {
+                    selection: null,
+                    commitPending: () => {
+                      writeLinkFact(store, key, { pendingAgentSwitch: undefined }, linked.workspace)
+                      return undefined
+                    }
+                  }
                 }
-                return picked
+                return { selection: picked }
               }
             }
           }

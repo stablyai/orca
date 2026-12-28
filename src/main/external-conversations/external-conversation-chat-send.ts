@@ -47,11 +47,26 @@ export async function deliverToChat(
     return refused(CHAT_GONE_REFUSAL)
   }
   let admitted = false
-  // What takes back an admission the writer then refused.
-  const taken: { back?: (() => void) | void } = {}
-  const admit = () => {
+  // What takes back an admission or pending switch marker when the writer refuses the attempt.
+  const taken: { back?: (() => void) | void; undoSwitch?: (() => void) | undefined } = {}
+  const rollbackPreAdmission = (): void => {
+    try {
+      taken.undoSwitch?.()
+    } catch (error) {
+      console.warn('[connectors] rolling back pending agent switch after refusal failed', {
+        sessionId: link.sessionId,
+        error
+      })
+    }
+    taken.undoSwitch = undefined
+    taken.back?.()
+    taken.back = undefined
+    admitted = false
+  }
+  const admit = (undoSwitch?: () => void) => {
     if (!admitted) {
       admitted = true
+      taken.undoSwitch = undoSwitch
       taken.back = delivery.admitted?.()
     }
   }
@@ -80,12 +95,11 @@ export async function deliverToChat(
         outcome.refusal.details?.reason === 'continuationSuperseded'
       ) {
         // Nothing was admitted: a turn the racing Retry starts isn't this delivery's.
-        taken.back?.()
-        taken.back = undefined
-        admitted = false
+        rollbackPreAdmission()
         continue
       }
       if (outcome.kind === 'refused') {
+        rollbackPreAdmission()
         return refused(
           outcome.refusal.details?.reason === 'journalStorageFull'
             ? 'disk_full'
@@ -134,7 +148,7 @@ async function sendConnectorTurn(
   link: ExternalConversationLink,
   delivery: Parameters<typeof deliverToChat>[2],
   carried: CarriedMessages,
-  admit: () => void
+  admit: (undoSwitch?: () => void) => void
 ) {
   const { asker, note, signal } = delivery
   const { text, quoted } = asker
@@ -156,7 +170,8 @@ async function sendConnectorTurn(
   }
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
   const record = delivery.resolveSwitch ? chat.deps.store.getRecord?.(link.sessionId) : null
-  const targetSelection = record ? (delivery.resolveSwitch?.(record) ?? undefined) : undefined
+  const resolvedSwitch = record && delivery.resolveSwitch ? delivery.resolveSwitch(record) : null
+  const targetSelection = resolvedSwitch?.selection ?? undefined
   return sendAgentTurn({
     kind: 'structured-session',
     host: chat,
@@ -224,7 +239,7 @@ async function sendConnectorTurn(
         ) {
           throw new Error('prompt_not_pending')
         }
-        admit()
+        admit(resolvedSwitch?.commitPending?.())
       }
     }
   })

@@ -38,6 +38,41 @@ export function bindingModeForStart(
   }
 }
 
+/** Allows deliberate same-bot Home Chat replacement on `send` while rejecting concurrent foreign rebinds. */
+export function bindingModeForSend(
+  link: { sessionId: string; bot?: { botId: string; kind: 'bot' | 'bot-chat' } },
+  chat: Pick<LinkableChat, 'sessionId' | 'bot'>
+): DeliveryBindingMode {
+  if (
+    link.bot?.kind === 'bot-chat' &&
+    chat.bot?.kind === 'bot-chat' &&
+    link.bot.botId === chat.bot.botId &&
+    link.sessionId !== chat.sessionId
+  ) {
+    return {
+      kind: 'fresh',
+      prior: { sessionId: link.sessionId, botId: link.bot.botId, botKind: link.bot.kind }
+    }
+  }
+  return { kind: 'existing' }
+}
+
+/** Runs a post-accept side effect defensively so store/reconciliation errors never discard a completed receipt. */
+export function runPostAcceptEffectSafely(
+  sessionId: string,
+  label: string,
+  effect: () => void
+): void {
+  try {
+    effect()
+  } catch (error) {
+    console.warn(`[connectors] post-accept ${label} failed; preserving accepted receipt`, {
+      sessionId,
+      error
+    })
+  }
+}
+
 export type EarlyClosedTabBaseline = {
   botId: string
   sessionId: string
@@ -196,12 +231,16 @@ export async function withEarlyClosedTabBaseline<T>(
 
 async function reopenClosedBotTabSafely(
   handle: ClosedTabReopenHandle | null,
-  sessionId: string
+  sessionId: string,
+  bindingValid: () => boolean
 ): Promise<void> {
   if (!handle) {
     return
   }
   try {
+    if (!bindingValid()) {
+      return
+    }
     await handle.reopen()
   } catch (error) {
     console.warn(
@@ -421,8 +460,8 @@ export async function deliverBotSideChatWithReopen(input: {
       reopen = next.reopen
     }
     const delivered = await dispatch(resolvedChatHost, images, bindingValid)
-    if (delivered.outcome === 'accepted' && bindingValid()) {
-      await reopenClosedBotTabSafely(reopen, chat.sessionId)
+    if (delivered.outcome === 'accepted') {
+      await reopenClosedBotTabSafely(reopen, chat.sessionId, bindingValid)
     }
     return delivered
   } finally {

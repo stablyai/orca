@@ -28,7 +28,7 @@ import {
   type ConversationChatHost
 } from './external-conversation-chat'
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
-import type { ExternalConversationHost } from './external-conversation-host'
+import type { ExternalConversationHost, UnlinkedConversation } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
 import { ExternalConversationSeam } from './external-conversation-seam'
 import type { ConversationKey } from './external-conversation-types'
@@ -180,6 +180,9 @@ export async function createAgentSwitchHarness(
     beforeChatEnsure?: () => Promise<void>
     askerImages?: AskerImages
     openSessionId?: () => string
+    onFolderRead?: () => void
+    freesGoneChats?: () => boolean
+    onUnlinked?: (dropped: UnlinkedConversation) => void
     resolveSwitchAccountHome?: (agent: string) => Promise<typeof CLAUDE_HOME | typeof CODEX_HOME>
     publishTab?: (input: PublishTabInput) => Promise<void>
     getExistingOrchestrationDb?: (db: OrchestrationDb) => OrchestrationDb
@@ -216,8 +219,14 @@ export async function createAgentSwitchHarness(
     setWorktreeMeta: () => {},
     getRepos: () => [],
     getAllWorktreeMeta: () => ({}),
-    getFolderWorkspaces: () => [folderRecord],
-    getFolderWorkspace: (id) => (id === FOLDER_ID ? folderRecord : undefined),
+    getFolderWorkspaces: () => {
+      options.onFolderRead?.()
+      return [folderRecord]
+    },
+    getFolderWorkspace: (id) => {
+      options.onFolderRead?.()
+      return id === FOLDER_ID ? folderRecord : undefined
+    },
     updateFolderWorkspace: (id, patch) => {
       if (id === FOLDER_ID) {
         folderRecord = { ...folderRecord, ...patch }
@@ -235,6 +244,8 @@ export async function createAgentSwitchHarness(
       readHookRow: () => null,
       onAgentPaneChange: () => () => {},
       ...(options.askerImages ? { askerImages: options.askerImages } : {}),
+      ...(options.freesGoneChats ? { freesGoneChats: options.freesGoneChats } : {}),
+      ...(options.onUnlinked ? { onUnlinked: options.onUnlinked } : {}),
       onLinked,
       chatHost: () => chat
     })
