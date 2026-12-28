@@ -22,6 +22,12 @@ import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/age
 import { awakeNow } from '../../power/awake-clock'
 import { awakeClock, type BackgroundRunPower } from '../automations/bot-background-run'
 
+export type BackgroundWaitScope = {
+  waitingSince: AgentJournalCursor | undefined
+  /** Calls that launched work for a message that joined a wake turn; that work never holds the run. */
+  joinedLaunches?: ReadonlySet<string>
+}
+
 /** Awake-time wait cap and blocking -> clear subscription for a bot run's background work. */
 export function createBackgroundWait(
   subscribe: ((fn: LiveBackgroundWorkListener, id?: string) => () => void) | undefined,
@@ -34,12 +40,15 @@ export function createBackgroundWait(
     onExpire: () => void
   }
 ) {
-  let waiting: { since: AgentJournalCursor | undefined } | undefined
+  let waiting: BackgroundWaitScope | undefined
   let cap: { expired: () => boolean; stop: () => void } | undefined
   const off =
     opts.enabled && subscribe
       ? subscribe((_, work) => {
-          if (!waiting || !hasBackgroundWorkSince(work, waiting.since)) {
+          if (
+            !waiting ||
+            !hasBackgroundWorkSince(work, waiting.waitingSince, waiting.joinedLaunches)
+          ) {
             opts.onClear(waiting !== undefined)
           }
         }, sessionId)
@@ -47,8 +56,8 @@ export function createBackgroundWait(
   return {
     expired: () => cap?.expired() ?? false,
     /** Holds for work first seen since the run's turn opened; an unknown opening holds for all. */
-    arm: (since: AgentJournalCursor | undefined) => {
-      waiting = { since }
+    arm: (scope: BackgroundWaitScope) => {
+      waiting = scope
       if (cap) {
         return
       }
@@ -151,13 +160,20 @@ export function resolveRunBackgroundWork(
     }
     return joined ?? { outcome: 'success' as const, message: '' }
   }
+  const callsIn = (entries: readonly (typeof sent)[]) => {
+    const turnIds = new Set(entries.map((e) => e.itemId))
+    return items.flatMap(({ body, turnScope }) =>
+      body.kind === 'tool-call' && turnScope?.kind === 'turn' && turnIds.has(turnScope.turnItemId)
+        ? [body]
+        : []
+    )
+  }
   // A helper that was already working may be working for this run once it is messaged, so all work holds.
-  const messagedHelper = items.some(
-    ({ body, turnScope }) =>
-      body.kind === 'tool-call' &&
-      body.name === 'SendMessage' &&
-      turnScope?.kind === 'turn' &&
-      chain.some((e) => e.itemId === turnScope.turnItemId)
+  const messagedHelper = callsIn(chain.filter((e) => !isJoined(e))).some(
+    (call) => call.name === 'SendMessage'
+  )
+  const joinedLaunches = new Set(
+    callsIn(chain.filter(isJoined)).flatMap(({ callId }) => callId ?? [])
   )
   // The journal's order, unlike the clock, can't put work the turn started before it.
   const opened = messagedHelper ? undefined : items.find((item) => item.itemId === sent.itemId)
@@ -165,10 +181,11 @@ export function resolveRunBackgroundWork(
   const active =
     chain.some((e) => e.turn.state === 'running') ||
     liveWork.some(
-      (work) => hasBackgroundWorkSince(work, waitingSince) || work?.owedTo?.has(sent.itemId)
+      (work) =>
+        hasBackgroundWorkSince(work, waitingSince, joinedLaunches) || work?.owedTo?.has(sent.itemId)
     )
   if (active && !capExpired) {
-    return { waitingSince }
+    return { waitingSince, joinedLaunches }
   }
   const last = chain.at(-1)!
   const failed = chain.length > 1 && last.turn.state !== 'running' ? failureOf(last) : null

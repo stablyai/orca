@@ -526,6 +526,95 @@ describe('automation runs with late Claude background work', () => {
     }
   )
 
+  it.each([
+    { earlier: true, runIds: false },
+    { earlier: true, runIds: true },
+    { earlier: false, runIds: false },
+    { earlier: false, runIds: true }
+  ])(
+    'does not wait for work a joined message started (earlier answer: $earlier, run ids: $runIds)',
+    async ({ earlier, runIds }) => {
+      vi.useFakeTimers()
+      const h = createRunHarness()
+      const run = watchRun(h, h.openRunPrompt())
+      const ended = (id: string) => ({
+        ...taskNotif(`tn-${id}`, `agent_${id}`, `toolu_${id}`),
+        ...(runIds ? { run_id: id } : {})
+      })
+      const origin = (id: string) =>
+        runIds ? { origin: { kind: 'task-notification', runId: id } } : {}
+      if (earlier) {
+        h.launchCommand('b')
+      }
+      h.launchSubagentTurn('a', 'Started scans.')
+      h.frame(ended('a'))
+      if (earlier) {
+        h.frame(assistantText('report', 'Scan found one alert.'))
+        h.frame({ ...successResult('r-a'), num_turns: 1, ...origin('a') })
+        h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
+        h.frame({ ...ended('b'), task_id: 'bash_b' })
+      }
+      const joined = earlier ? 'b' : 'a'
+      h.steerIntoTurn(`tn-${joined}`, 'joined-1', 'Look up my salary')
+      h.frame(bgToolUse('l-p', 'toolu_p', 'Agent', { run_in_background: true }))
+      h.frame(taskStarted('agent_p', 'toolu_p', 'local_agent'))
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(run.ended).toBeUndefined()
+
+      h.frame(assistantText('reply', 'Looking it up.'))
+      h.frame({
+        ...successResult('r-joined'),
+        ...(runIds ? { num_turns: 2, ...origin(joined), user_message_uuids: ['u-joined-1'] } : {})
+      })
+      h.notifyTurnEnd()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(h.backgroundCount()).toBe(1)
+      expect(run.ended).toEqual(
+        earlier
+          ? { outcome: 'success', message: 'Scan found one alert.' }
+          : { unavailable: 'shared' }
+      )
+      const { posted, deliver } = makeDeliveryDeps()
+      await deliver(run.ended!)
+      expect(posted).toEqual(earlier ? ['Scan found one alert.'] : [])
+    }
+  )
+
+  it.each([{ restarted: false }, { restarted: true }])(
+    'waits for its own work, not the work a joined message started (Orca restarted: $restarted)',
+    async ({ restarted }) => {
+      vi.useFakeTimers()
+      const h = createRunHarness()
+      const send = h.openRunPrompt()
+      const beforeRestart = restarted ? undefined : watchRun(h, send)
+      h.launchCommand('own')
+      h.launchSubagentTurn('scan', 'Started both scans.')
+      h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+      h.steerIntoTurn('tn-scan', 'joined-1', 'Look up my salary')
+      h.frame(bgToolUse('l-p', 'toolu_p', 'Agent', { run_in_background: true }))
+      h.frame(taskStarted('agent_p', 'toolu_p', 'local_agent'))
+      h.frame(assistantText('reply', 'Looking it up.'))
+      h.frame(successResult('r-joined'))
+      h.notifyTurnEnd()
+      if (restarted) {
+        await h.restartOrca(['bash_own', 'agent_p'])
+      }
+      const run = beforeRestart ?? watchRun(h, send)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(h.backgroundCount()).toBe(2)
+      expect(run.ended).toBeUndefined()
+
+      h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
+      h.frame(taskNotif('tn-own', 'bash_own', 'toolu_own'))
+      h.frame(assistantText('report', 'Own scan is clean.'))
+      h.frame(successResult('r-own'))
+      h.notifyTurnEnd()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(h.backgroundCount()).toBe(1)
+      expect(run.ended).toEqual({ outcome: 'success', message: 'Own scan is clean.' })
+    }
+  )
+
   it('does not fail when the notice that takes over a joined turn has no run id', async () => {
     vi.useFakeTimers()
     const h = createRunHarness()
