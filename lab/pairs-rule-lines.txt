@@ -1,0 +1,22 @@
+RULE for the flood run of the doubled-lines fix (PR #89021). Written before the fix ran in a real app. Not changed afterwards. Linux x64.
+
+WHAT IT CAN SHOW. Only that the fix does no harm. Doubled lines came in 2 of 17,280 floods, too rare to show here that they are gone. The
+evidence for that is the test, which fails on main in all 5 cases.
+
+BUILDS. old = main 9d8a296ef0f; new = the same commit with the fix, cf10df5e493. The app is main's in both, only the server differs. Every session
+proves the running app's version and the sha256 of the running server's program.
+
+SIZE. 8 jobs for each server (Node, Bun, Bun + Bun daemon), 4 sessions of 120 floods of a million lines, old new new old and new old old new in
+turns: 24 jobs, 5,760 floods a build.
+
+JUDGED, once, by pairs.py. All must hold:
+  1 never finished   at most 3 of 5,760 with the fix (upper end 0.14%)
+  2 lasting wrong    at most 3 of 5,760 with the fix. Every one is looked at; one with doubled or missing lines is a miss whatever the number.
+  3 freezes over 1 s with minus without, per job, all servers: upper end of the one-sided 95% interval at most 0.5 in 100 floods
+  4 output time      each server: upper end at most 5% more
+From resampled sessions of the final run (0 never finished and 1 lasting in 17,280): equal builds miss point 3 or 4 under 1% of the time and point 2
+under 0.1%, apart from its extra condition. Harm at the limit of point 3 passes about 5% of the time; 5% slower never passed in 300 tries. 1 lasting
+wrong screen more in 500 floods is caught 99% of the time.
+
+VOID. As in pairs-rule-mixed.txt: missing readings count against the fix, over 0.5% means no verdict, a job is replaced only if its runner or setup
+failed.

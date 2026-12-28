@@ -1077,16 +1077,12 @@ if (MODE.endsWith('-ab')) {
         const s = hostState('h1')
         const cmd = s.procs.find((x) => x.pid === s.serverPid)
         n.slot = `${cmd.exe} ${cmd.cmd}`.match(/\.orca-remote\/(orcad-[^/ ]+)/)[1]
-        n.artifact = hx('h1', `cat ~/.orca-remote/${n.slot}/.version`)
-        n.marks = Object.fromEntries(
-          ['ackRecoveryImageOutdated', 'cutFrameAtSnapshot'].map((m) => [
-            m,
-            +hx('h1', `grep -rlaF ${m} ~/.orca-remote/${n.slot} | wc -l`)
-          ])
-        )
+        n.sha = hx('h1', `sha256sum < ~/.orca-remote/${n.slot}/${pair.file}`).slice(0, 64)
+        n.fixed = +hx('h1', `grep -rlaF ackRecoveryImageOutdated ~/.orca-remote/${n.slot} | wc -l`)
         n.pair = pair
         must(n.app === pair.appVersion, `the app is ${n.app}`)
-        must(n.artifact === pair.artifact, `the server is ${n.artifact}`)
+        must(n.sha === pair.sha, `the server is ${n.sha}`)
+        must(n.fixed > 0 === pair.fixed, `the freeze fix is in ${n.fixed} files`)
       },
       { fatal: true }
     )

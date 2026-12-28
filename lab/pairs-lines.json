@@ -1,0 +1,46 @@
+{
+ "name": "lines",
+ "modes": [
+  "node-ab",
+  "bun-ab",
+  "bun-daemon-ab"
+ ],
+ "parts": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "atOnce": 4,
+ "floods": 120,
+ "appRun": 52275322508,
+ "serverRun": 52275322470,
+ "arms": {
+  "old": {
+   "app": "main",
+   "server": "main"
+  },
+  "new": {
+   "app": "main",
+   "server": "doubled"
+  }
+ },
+ "orders": [
+  [
+   "old",
+   "new",
+   "new",
+   "old"
+  ],
+  [
+   "new",
+   "old",
+   "old",
+   "new"
+  ]
+ ]
+}

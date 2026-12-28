@@ -1,0 +1,32 @@
+RULE for check (b): is a v1.4.324 app with the new server, or a new app with a v1.4.324 server, worse than v1.4.324 with v1.4.324?
+Written before any mixed pair of the final code ran. Not changed afterwards. Linux x64 only.
+
+WHY. App and server are updated at different times, so both pairs will exist. #85932 and #85934 were measured only with each other.
+
+BUILDS. 324 = the published v1.4.324 files. main = 9d8a296ef0f, built like a release, both PRs in it. main holds everything else that
+changed since v1.4.324 too, so a worse result says "main", not "these PRs".
+  plain    app 324,  server 324
+  newhost  app 324,  server main
+  newapp   app main, server 324
+The app gets the other server's files through its two existing settings for that. For the Bun server one line outside the program, the app version
+in VERSION, is changed to the app's own, because an app refuses a file of another version. Every session proves its pair: the version of
+the running app, the sha256 of the running server's program, and whether the freeze fix is in it. Without that proof the session is void.
+
+SIZE. Node server, and Bun server with Bun daemon: 18 jobs each. A job is one machine with 6 sessions of 120 floods of a million lines, each pair
+twice, in the order x y z z y x; the 6 orders take turns. 36 jobs, 8,640 floods a pair. The Bun server with the Node daemon is left out.
+
+JUDGED, once, by pairs.py, newhost against plain and newapp against plain. Per job: share of floods in the mixed pair minus share in plain. The
+upper end of the one-sided 95% interval of the mean over the 36 jobs must be at most:
+  never finished  (last line not on screen 25 s after the command)       0.5 floods in 100
+  lasting wrong   (wrong 0.6 s after the end and still wrong 5 s later)  0.5 in 100
+  freezes         (screen still for over 1 s, never finished included)   2 in 100
+  NOT WORSE  all three hold.   WORSE  the lower end of one of them is above 0.   Anything else: NOT ANSWERED.
+  Both can be true of one point: a small but clear increase under the limit is reported as such, and the coordinator is told at once.
+From resampled sessions of the final run: if nothing differs, all three hold for one mixed pair 98% of the time; a harm exactly at a limit passes
+at most 6% of the time.
+
+REPORTED, NOT JUDGED. Each server type alone; output time; floods with a blank frame; every lasting wrong screen.
+
+VOID. A flood without a meter reading counts as a freeze in a mixed pair and as none in plain; over 0.5% of them in one pair: no verdict. A job
+without all 6 proven sessions is run again as a whole, once, and only if the runner or the setup failed. A dry run of 1 job a server type with 3
+floods a session comes first; its numbers are not used.

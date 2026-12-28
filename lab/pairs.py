@@ -1,0 +1,78 @@
+"""Judges pairs-rule-mixed.txt or pairs-rule-lines.txt: python3 -I pairs.py <mixed|lines> <dir with the jobs> [--trial]"""
+import collections, glob, json, math, os, statistics as st, sys
+KIND, DIR, TRIAL = sys.argv[1], sys.argv[2], '--trial' in sys.argv
+MIXED = KIND == 'mixed'
+BASE = 'plain' if MIXED else 'old'
+OTHERS = ('newhost', 'newapp') if MIXED else ('new',)
+SERVERS = {'node-ab': 18, 'bun-daemon-ab': 18} if MIXED else {'node-ab': 8, 'bun-ab': 8, 'bun-daemon-ab': 8}
+MEASURES = ('unfinished', 'lasting', 'froze')
+floods = collections.Counter()
+missing = collections.Counter()
+total = collections.Counter()
+jobs = collections.defaultdict(list)
+for mode, want in SERVERS.items():
+    parts = sorted(glob.glob(f'{DIR}/{KIND}-{mode}-*'))
+    assert TRIAL or len(parts) == want, f'{mode}: {len(parts)} jobs'
+    for p in parts:
+        job = {a: collections.defaultdict(list) for a in (BASE, *OTHERS)}
+        for d in sorted(glob.glob(p + '/[0-9]*-*')):
+            arm = d.rsplit('-', 1)[1]
+            r = json.load(open(d + '/results.json'))['results']
+            proof = [x for x in r if x['step'] == 'this app with this server']
+            assert len(proof) == 1 and proof[0]['ok'], f'void: {d} has no proof of its pair'
+            n, = [x['notes'] for x in r if 'paired flood' in x['step']]
+            dead = {b['at'] for b in n['bad'] if b['froze']}
+            size = len(n['starts'])
+            assert (TRIAL or size == 120) and size == len(n['meters']) == len(n['ms']) + len(dead), f'void: {d}'
+            c = collections.Counter(unfinished=len(dead), lasting=sum(bool(b.get('later')) for b in n['bad']))
+            for i, m in enumerate(n['meters']):
+                got = bool(m) and bool(m.get('ready')) and 'seenGap' in m
+                missing[arm] += not got
+                c['froze'] += i in dead or (m['seenGap'] > 1000 if got else arm != BASE)
+                c['blank'] += bool(got and m.get('seenBlank'))
+            for b in n['bad']:
+                if b.get('later'):
+                    print('  LASTING', os.path.basename(p), os.path.basename(d), json.dumps(b)[:600])
+            floods[arm] += size
+            for k, v in c.items():
+                total[mode, arm, k] += v
+                job[arm][k].append(v / size)
+            for k in MEASURES:
+                job[arm][k] += [] if k in c else [0]
+            job[arm]['ms'].append(st.mean(n['ms'] + [25000] * len(dead)))
+        assert all(len(j['ms']) == 2 for j in job.values()), f'void job {p}'
+        jobs[mode].append(job)
+
+
+def ends(d):
+    """Mean over the jobs and both one-sided 95% ends."""
+    m, df = st.mean(d), len(d) - 1
+    t = 1.644854 + (1.644854**3 + 1.644854) / (4 * df)
+    w = t * st.stdev(d) / math.sqrt(len(d))
+    return m, m - w, m + w
+
+
+for (mode, arm, k), v in sorted(total.items()):
+    print(f'{mode:14} {arm:8} {k:11} {v}')
+print('floods', dict(floods), 'without a reading', dict(missing))
+every = [j for v in jobs.values() for j in v]
+if any(missing[a] > 0.005 * floods[a] for a in floods):
+    sys.exit('NO VERDICT: too many floods without a reading')
+for a in OTHERS:
+    good, clear = [], []
+    for k, limit in zip(MEASURES, (0.005, 0.005, 0.02) if MIXED else (None, None, 0.005)):
+        m, lo, hi = ends([st.mean(j[a][k]) - st.mean(j[BASE][k]) for j in every])
+        n = sum(total[s, a, k] for s in SERVERS)
+        ok = hi <= limit if limit else n <= 3
+        good.append(ok)
+        clear.append(lo > 0)
+        print(f"{'pass' if ok else 'MISS'}  {a} {k:11} {n} against {sum(total[s, BASE, k] for s in SERVERS)}; difference {m:+.3%} ({lo:+.3%} to {hi:+.3%}), limit {limit if limit else '3 floods'}{'  CLEARLY MORE' if lo > 0 else ''}")
+    for s, v in jobs.items():
+        m, lo, hi = ends([st.mean(j[a]['ms']) / st.mean(j[BASE]['ms']) - 1 for j in v])
+        if not MIXED:
+            good.append(hi <= 0.05)
+        print(f"{'' if MIXED else 'pass  ' if hi <= 0.05 else 'MISS  '}{a} output time {s}: {m:+.1%} ({lo:+.1%} to {hi:+.1%})")
+    if MIXED:
+        print(a, 'NOT WORSE' if all(good) else 'WORSE' if any(clear) else 'NOT ANSWERED')
+    else:
+        print('ALL HOLD (look at every lasting one above)' if all(good) else 'MISSED')

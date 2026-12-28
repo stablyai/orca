@@ -29,16 +29,16 @@ jobs:
         run: |
           set -euo pipefail
           echo "VERSION=$(jq -r .version lab/sides.json)" >> "$GITHUB_ENV"; R="$GITHUB_REPOSITORY"; mkdir -p ~/{old,rel-old,rel-new,tars,out}
-          gh run download 52211829485 -R "$R" -n app-base -D ~/old
-          gh run download 52211829481 -R "$R" -n bun-server-base -D ~/rel-old
-          other=patched; [ "$DRY" = true ] && other=base
-          gh run download 52211829481 -R "$R" -n "bun-server-$other" -D ~/rel-new
+          gh run download 52275322508 -R "$R" -n app-main -D ~/old
+          gh run download 52275322470 -R "$R" -n bun-server-parent -D ~/rel-old
+          other=withfix; [ "$DRY" = true ] && other=parent
+          gh run download 52275322470 -R "$R" -n "bun-server-$other" -D ~/rel-new
           for b in old new; do (cd ~/rel-$b; head -n 1 *.sha256 | sha256sum --check --strict; zstd -dq *.zst -o ~/tars/$b.tar); done
           sha256sum ~/rel-*/*.zst | tee ~/out/builds.txt
           if [ "$DRY" != true ]; then
-            [ "$(cut -c1-8 ~/out/builds.txt | sort | tr '\n' ' ')" = "6382400e d903d834 " ]
+            [ "$(cut -c1-64 ~/out/builds.txt | sort -u | wc -l)" = 2 ]
             for b in old new; do mkdir ~/x-$b; tar -xf ~/tars/$b.tar -C ~/x-$b; echo "$b $(cat ~/x-$b/*/orcad/.version) $(grep -c ackRecoveryImageOutdated ~/x-$b/*/orcad/orcad || true)"; done | tee -a ~/out/builds.txt
-            grep -qE '^old .* 0$' ~/out/builds.txt; ! grep -qE '^new .* 0$' ~/out/builds.txt; rm -rf ~/x-old ~/x-new
+            grep -qE '^old .* 0$' ~/out/builds.txt; [ "$(grep -cE '^new .* 0$' ~/out/builds.txt)" = 0 ]; rm -rf ~/x-old ~/x-new
           fi
       - name: Prepare the runner
         run: |

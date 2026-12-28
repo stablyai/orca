@@ -1,0 +1,69 @@
+# SCRATCH, never merged: apps and servers of different builds take turns on one machine (lab/pairs-rule-*.txt)
+name: scratch pairs
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-ui]
+    paths: [lab/pairs.json]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { modes: '${{ steps.m.outputs.modes }}', parts: '${{ steps.m.outputs.parts }}', at: '${{ steps.m.outputs.at }}', name: '${{ steps.m.outputs.name }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: jq -r '"modes=\(.modes|tojson)", "parts=\(.parts|tojson)", "at=\(.atOnce)", "name=\(.name)"' lab/pairs.json >> "$GITHUB_OUTPUT"
+  pairs:
+    needs: plan
+    strategy: { fail-fast: false, max-parallel: '${{ fromJSON(needs.plan.outputs.at) }}', matrix: { part: '${{ fromJSON(needs.plan.outputs.parts) }}', mode: '${{ fromJSON(needs.plan.outputs.modes) }}' } }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env: { GH_TOKEN: '${{ github.token }}', MODE: '${{ matrix.mode }}', PART: '${{ matrix.part }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Get the builds
+        run: |
+          set -euo pipefail
+          R="$GITHUB_REPOSITORY"; j() { jq -r "$1" lab/pairs.json; }; mkdir -p ~/out ~/b
+          for b in $(j '[.arms[]|.app,.server]|unique[]'); do
+            mkdir -p ~/b/$b/{deb,bun}
+            if [ $b = 324 ]; then
+              gh release download v1.4.324 -R "$R" -p 'orca-ide_1.4.324_amd64.deb' -D ~/b/$b/deb; gh release download v1.4.324 -R "$R" -p 'orca-server-bun-linux-x64.tar.zst*' -D ~/b/$b/bun
+            else
+              gh run download "$(j .appRun)" -R "$R" -n app-$b -D ~/b/$b/deb; gh run download "$(j .serverRun)" -R "$R" -n bun-server-$b -D ~/b/$b/bun
+            fi
+            (cd ~/b/$b/bun; head -n 1 *.sha256 | sha256sum --check --strict); dpkg-deb -x ~/b/$b/deb/*.deb ~/b/$b/x
+            zstd -dq ~/b/$b/bun/*.zst -o ~/b/$b/server.tar
+          done
+      - name: Prepare the runner
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox "$(ls "$HOME"/b/*/deb/*.deb | head -1)" > "$HOME/out/apt.log" 2>&1
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          mkdir -p "$HOME/lab/run"; chmod 700 "$HOME/lab/run"; ssh-keygen -q -t ed25519 -N '' -f "$HOME/lab/key"
+          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/ui
+          cd lab/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - name: Make the pairs
+        run: python3 -I lab/pair_up.py lab/pairs.json "$HOME" "$MODE"
+      - name: Take turns
+        run: |
+          set -euo pipefail
+          mapfile -t order < <(jq -r --argjson p "$PART" '.orders[($p-1) % (.orders|length)][]' lab/pairs.json)
+          export REPEATS=$(jq -r .floods lab/pairs.json); cd lab/ui; i=0
+          for arm in "${order[@]}"; do
+            i=$((i+1)); L="$HOME/lab-$i"; O="$HOME/out/$i-$arm"; mkdir -p "$L/run" "$O"; chmod 700 "$L/run"; cp "$HOME"/lab/key* "$L/"
+            . "$HOME/pairs/$arm/env"
+            PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 ARM=$arm LABHOME="$L" OUT="$O" timeout 1500 node drive.mjs || echo "session $i $arm ended with $?"
+            pkill -f orca-ide || true; sleep 3; rm -rf "$L"
+          done
+          test "$(cat "$HOME"/out/[0-9]*/results.json | grep -c 'paired flood')" = "${#order[@]}"
+          test "$(cat "$HOME"/out/[0-9]*/results.json | jq -s '[.[].results[]|select(.step=="this app with this server" and .ok)]|length')" = "${#order[@]}"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: '${{ needs.plan.outputs.name }}-${{ matrix.mode }}-${{ matrix.part }}', path: ~/out, retention-days: 14 }
