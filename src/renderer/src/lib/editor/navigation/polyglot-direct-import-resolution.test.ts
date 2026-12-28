@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearComposerPsr4Cache } from './language-import-resolvers'
+import { findLocalSymbolImport } from './import-path-resolver'
+import { pythonPackageImportsName } from './language-import-match'
 import { clearJavaSiblingDirCache } from './package-sibling-resolver'
-import { findCppLocalSymbolCandidates } from './polyglot-import-resolvers'
+import {
+  findCppLocalSymbolCandidates,
+  findPythonAbsoluteSymbolImport
+} from './polyglot-import-resolvers'
 import {
   clearDefinitionResolutionCache,
   type DefinitionSearchHost
@@ -57,5 +62,37 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       'x'
     )
     expect(bad?.candidates.some((c) => c.includes('passwd') || c.includes('secret'))).toBe(false)
+  })
+
+  it('reads Python imports past comments and backslash continuations, but not inside strings', () => {
+    const commented =
+      "import (  # core (v2)\n  legacy,  # TODO(alice): don't use C:\\\n  refund as pay,\n)"
+    expect(findPythonAbsoluteSymbolImport(`from app.billing ${commented}`, 'pay')).toMatchObject({
+      importedName: 'refund',
+      candidates: expect.arrayContaining(['app/billing.py'])
+    })
+    expect(findLocalSymbolImport(`from .billing ${commented}`, 'pay', 'python')).toEqual({
+      specifier: '.billing',
+      importedName: 'refund'
+    })
+
+    const continued = 'import \\\r\n  legacy, \\\r\n  refund  # v2\r\nrefund()'
+    expect(
+      findPythonAbsoluteSymbolImport(`from app.billing ${continued}`, 'refund')?.candidates
+    ).toContain('app/billing.py')
+    expect(findLocalSymbolImport(`from .billing ${continued}`, 'refund', 'python')?.specifier).toBe(
+      '.billing'
+    )
+    expect(
+      findPythonAbsoluteSymbolImport('import app.billing as b, \\\n  app.auth as auth', 'auth')
+        ?.candidates
+    ).toContain('app/auth.py')
+
+    const insideString = 'example = "#\\\nfrom .other import \\\nrefund#"\n'
+    expect(findLocalSymbolImport(insideString, 'refund', 'python')).toBeNull()
+
+    const quotesInComment =
+      '# comment mentioning """\n"""package docstring"""\nfrom ..billing import refund'
+    expect(pythonPackageImportsName(quotesInComment, 'refund', 'app/reexp/__init__.py')).toBe(true)
   })
 })
