@@ -17,6 +17,8 @@ it('filters an older read’s late answer even after a newer read settled the re
   recordServerProjectRemoval('runtime:a', 'repo-1')
   const newerRead = serverReadMark()
 
+  // A newer read answered with rows the desktop held from before the removal settles nothing.
+  expect(settleServerProjectRemovals(answer, newerRead).rows).toEqual([[]])
   expect(settleServerProjectRemovals({ ...answer, rows: [[]] }, newerRead).rows).toEqual([[]])
   expect(settleServerProjectRemovals(answer, olderRead).rows).toEqual([[]])
   expect(settleServerProjectRemovals(answer, newerRead).rows).toEqual([[row]])
