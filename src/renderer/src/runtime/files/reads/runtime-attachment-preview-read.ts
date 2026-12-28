@@ -29,7 +29,8 @@ export async function readRuntimeAttachmentPreview(
     target.environmentId,
     pairingRevision
   )
-  const options = { timeoutMs: 15_000, expectedEnvironmentPairingRevision }
+  const beforeSend = () => assertStillWanted(chatImage?.isWanted)
+  const options = { timeoutMs: 15_000, beforeSend, expectedEnvironmentPairingRevision }
   const mimeType = IMAGE_FILE_MIME_TYPES[filePreviewExtension(path)]
   if (chatImage && mimeType) {
     let expectedSnapshot: string | undefined
@@ -72,13 +73,11 @@ export async function readRuntimeAttachmentPreview(
       throw error
     }
     const content = await readAttachmentBase64InRanges(
-      async (request) => {
-        assertStillWanted(chatImage?.isWanted)
-        return callRuntimeRpc(target, 'agentSessionAttachment.readTextChunk', request, {
+      (request) =>
+        callRuntimeRpc(target, 'agentSessionAttachment.readTextChunk', request, {
           ...options,
           expectedEnvironmentRuntimeId: host.runtimeId
-        })
-      },
+        }),
       path,
       AGENT_SESSION_ATTACHMENT_MAX_BYTES,
       { concurrency: 2 }

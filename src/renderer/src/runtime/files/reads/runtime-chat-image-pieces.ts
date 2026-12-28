@@ -93,6 +93,7 @@ export async function readChatImageInPieces({
       const bytes = Math.max(Math.min(fits, MAX_PIECE_BYTES), MIN_PIECE_BYTES)
       pieceSizes.set(host, { link, bytes })
     }
+    assertStillWanted(isWanted)
     return piece
   }
   try {
@@ -116,7 +117,6 @@ export async function readChatImageInPieces({
       throw error
     }
   }
-  assertStillWanted(isWanted)
   return null
 }
 

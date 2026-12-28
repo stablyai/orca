@@ -313,17 +313,50 @@ describe('remote reads larger than one RPC reply', () => {
     }
     expect(exported.filter((url) => !url?.startsWith('blob:'))).toEqual([])
 
-    // An older host refuses pieces: nobody waits, so its one-reply read must not start either.
+    // An older host refuses pieces, then the size: whenever everyone leaves, nothing more is asked.
+    const askedForNobody: string[] = []
+    for (const lastReply of ['files.readChunk', 'files.readPreview']) {
+      for (const depth of depths) {
+        resetLocalImageCacheState()
+        const answered = Promise.withResolvers<void>()
+        const leave = show()
+        let shown = true
+        runtimeEnvironmentCall.mockImplementation(({ method }: RuntimeRpcRequest) => {
+          if (!shown) {
+            askedForNobody.push(method)
+          }
+          if (method === lastReply) {
+            answered.resolve()
+          }
+          return Promise.resolve(
+            method === 'files.readPreview'
+              ? fail('runtime_error', 'file_too_large')
+              : fail('method_not_found', `Unknown method: ${method}`)
+          )
+        })
+        const picture = read(true)
+        await answered.promise
+        for (let turn = 0; turn < depth; turn += 1) {
+          await Promise.resolve()
+        }
+        leave()
+        shown = false
+        expect(await picture).toBeNull()
+      }
+    }
+    expect(askedForNobody).toEqual([])
+
+    // One that arrives after everyone left is not put together, even when a single piece is all of it.
     resetLocalImageCacheState()
-    const leave = show()
-    const methods: string[] = []
-    runtimeEnvironmentCall.mockImplementation(({ method }: RuntimeRpcRequest) => {
-      methods.push(method)
-      leave()
-      return Promise.resolve(fail('method_not_found', `Unknown method: ${method}`))
+    hide = show()
+    serveRemoteFile('far.png', {
+      bytes: bytes.subarray(0, 1_000),
+      readChunk: (params) => {
+        hide()
+        return { ...sliceChunk(params, bytes.subarray(0, 1_000)), size: 1_000, mtime: 1 }
+      }
     })
     expect(await read(true)).toBeNull()
-    expect(methods).toEqual(['files.readChunk'])
   })
 
   it('rejects a chunk whose payload does not match its byte count', async () => {

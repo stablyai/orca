@@ -75,7 +75,7 @@ export async function readRemoteFileInChunks(
   const remote = pinRemoteFileAddress(address)
   return readFileInChunks(
     {
-      stat: () => statRemoteRuntimeFile(remote),
+      stat: () => statRemoteRuntimeFile(remote, () => assertStillWanted(isWanted)),
       readChunk: async (offset, length) => {
         assertStillWanted(isWanted)
         return readRemoteRuntimeFileChunk(remote, offset, length)
@@ -250,6 +250,7 @@ export async function readRemoteFilePreview(
     const { method, params } = remoteFileRequest(remote.worktree, remote, 'preview')
     return await callRuntimeRpc<RuntimeFilePreviewResult>(remote.target, method, params, {
       timeoutMs: 15_000,
+      beforeSend: () => assertStillWanted(isWanted),
       expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
     })
   } catch (error) {

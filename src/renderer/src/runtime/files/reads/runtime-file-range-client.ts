@@ -64,11 +64,13 @@ export function rangeReadTarget(args: RuntimeFileReadArgs): RuntimeRemoteFileAdd
 export type RuntimeFileSnapshot = PathStat & { ctime?: number }
 
 export function statRemoteRuntimeFile(
-  remote: RuntimeRemoteFileAddress
+  remote: RuntimeRemoteFileAddress,
+  beforeSend?: () => void
 ): Promise<RuntimeFileSnapshot> {
   const { method, params } = remoteFileRequest(remote.worktree, remote, 'stat')
   return callRuntimeRpc<RuntimeFileSnapshot>(remote.target, method, params, {
     timeoutMs: 15_000,
+    beforeSend,
     expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
   })
 }
