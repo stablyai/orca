@@ -1192,7 +1192,6 @@
       "draftNotAdded": "La nouvelle conversation contient déjà une saisie. Message non ajouté."
     },
     "hostOutage": {
-      "offlineAsOf": "{{host}} est hors ligne · état à {{time}}",
       "reconnecting": "{{hostName}} se reconnecte…",
       "stopped": "{{hostName}} est arrêté. Démarrez-le sur votre ordinateur.",
       "server": "Le serveur",
