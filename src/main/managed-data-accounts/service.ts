@@ -274,9 +274,10 @@ export class ManagedDataAccountService {
     const { directory } = this.requireAccount(provider, accountId, state)
     const museConfigHome = provider === 'muse' ? join(directory, 'config') : undefined
     if (museConfigHome) {
-      // Guard config subdirectories so managed hook writes cannot follow symlinks outside storage.
+      // Guard config subdirectories and settings.json so managed hook writes cannot follow symlinks outside storage.
       this.assertOwnedIfPresent(museConfigHome)
       this.assertOwnedIfPresent(join(museConfigHome, 'muse'))
+      this.assertOwnedIfPresent(join(museConfigHome, 'muse', 'settings.json'))
     }
     return {
       XDG_DATA_HOME: join(directory, 'data'),

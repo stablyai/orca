@@ -46,7 +46,10 @@ import {
   readMuseSettingsSource,
   serializeMuseSettings
 } from './hook-config-json'
-import { managedMuseAccountConfigHomes } from './muse-managed-account-env'
+import {
+  managedMuseAccountConfigHomes,
+  readManagedMuseAccountConfigHomes
+} from './muse-managed-account-env'
 
 function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
@@ -250,8 +253,14 @@ export class MuseHookService {
       }
       return this.installConfigPath(getMuseConfigPath(trimmed), managedHooksPath, true)
     }
-    const defaultStatus = this.installConfigPath(getMuseConfigPath(), managedHooksPath, true)
-    let sharedPublished = defaultStatus.state === 'installed'
+    let defaultStatus: AgentHookInstallStatus | undefined
+    let defaultThrown: unknown
+    try {
+      defaultStatus = this.installConfigPath(getMuseConfigPath(), managedHooksPath, true)
+    } catch (error) {
+      defaultThrown = error
+    }
+    let sharedPublished = defaultStatus?.state === 'installed'
     for (const configHome of managedMuseAccountConfigHomes()) {
       try {
         const profileStatus = this.installConfigPath(
@@ -272,7 +281,10 @@ export class MuseHookService {
         console.warn('[muse] Failed to install managed hooks for Muse account:', error)
       }
     }
-    return defaultStatus
+    if (defaultThrown !== undefined) {
+      throw defaultThrown
+    }
+    return defaultStatus!
   }
 
   async installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
@@ -354,9 +366,16 @@ export class MuseHookService {
 
   remove(): AgentHookInstallStatus {
     const managedHooksPath = getMuseManagedHooksPath()
-    const defaultError = this.removeFromConfigPath(getMuseConfigPath(), managedHooksPath)
-    let managedProfileFailed = false
-    for (const configHome of managedMuseAccountConfigHomes()) {
+    let defaultError: AgentHookInstallStatus | null = null
+    let defaultThrown: unknown
+    try {
+      defaultError = this.removeFromConfigPath(getMuseConfigPath(), managedHooksPath)
+    } catch (error) {
+      defaultThrown = error
+    }
+    const { configHomes, incomplete } = readManagedMuseAccountConfigHomes()
+    let managedProfileFailed = incomplete
+    for (const configHome of configHomes) {
       try {
         const profileError = this.removeFromConfigPath(
           getMuseConfigPath(configHome),
@@ -374,6 +393,9 @@ export class MuseHookService {
         managedProfileFailed = true
         console.warn('[muse] Failed to remove managed hooks for Muse account:', error)
       }
+    }
+    if (defaultThrown !== undefined) {
+      throw defaultThrown
     }
     if (defaultError) {
       return defaultError
