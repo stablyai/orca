@@ -15,21 +15,29 @@ const CLI_ROOT = 'src/cli'
 /** The domains whose CLI calls take their reply from the map; add one once its calls do. */
 const CLI_DOMAINS = new Set([
   'accounts',
+  'artifacts',
   'automation',
   'bots',
   'browser',
   'computer',
   'connector',
+  'files',
   'folderWorkspace',
+  'git',
   'google',
   'jira',
   'linear',
   'orchestration',
+  'pairing',
   'plugins',
+  'project',
   'projectGroup',
+  'projectHostSetup',
   'repo',
+  'ssh',
   'status',
   'terminal',
+  'workspaceCleanup',
   'worktree'
 ])
 const CLI_UNMAPPED_METHODS = new Set([
@@ -42,6 +50,7 @@ const RESULT_MAPS = 'src/shared/rpc-contract/*-rpc-results.ts'
 /** Renderer helpers that take the host, then the method; one name per line, sorted. */
 const RENDERER_CALLS = new Set([
   'callAuthority',
+  'callEnvironmentEnvelope',
   'callHostRoute',
   'callRememberedRuntimeWrite',
   'callRuntimeRpc',

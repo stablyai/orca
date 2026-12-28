@@ -1,3 +1,4 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import {
   connectRegisteredSshTarget,
   getRegisteredSshState,
@@ -42,10 +43,19 @@ function toSshTargetSummary(
   return {
     id,
     label,
-    ...(generation === undefined ? {} : { generation }),
+    ...(generation === undefined
+      ? {}
+      : ({ generation } satisfies AddedReplyField<SshTargetSummary, 'generation'>)),
     connected: state?.status === 'connected',
-    ...(state?.status === undefined ? {} : { connectionStatus: state.status }),
-    ...(remotePlatform === undefined ? {} : { remotePlatform }),
+    ...(state?.status === undefined
+      ? {}
+      : ({ connectionStatus: state.status } satisfies AddedReplyField<
+          SshTargetSummary,
+          'connectionStatus'
+        >)),
+    ...(remotePlatform === undefined
+      ? {}
+      : ({ remotePlatform } satisfies AddedReplyField<SshTargetSummary, 'remotePlatform'>)),
     ...(isManagedOrcadSshTarget(target) ? { managedServer: true as const } : {})
   }
 }
