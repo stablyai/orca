@@ -11,11 +11,10 @@ function isEscaped(raw: string, index: number): boolean {
 /** Replaces code spans delimited by equal-length backtick runs; unmatched runs stay literal. */
 export function replaceInlineCodeSpans(
   raw: string,
-  onCodeSpan: (code: string, rawSpan: string) => string,
-  onText = (text: string): string => text
+  onCodeSpan: (code: string, rawSpan: string) => string
 ): string {
   if (!raw.includes('`')) {
-    return onText(raw)
+    return raw
   }
   const runStarts: number[] = []
   const runEnds: number[] = []
@@ -46,12 +45,12 @@ export function replaceInlineCodeSpans(
       code = code.slice(1, -1)
     }
     parts.push(
-      onText(raw.slice(textPos, runStarts[run])),
+      raw.slice(textPos, runStarts[run]),
       onCodeSpan(code, raw.slice(runStarts[run], runEnds[closer]))
     )
     textPos = runEnds[closer]
     run = closer + 1
   }
-  parts.push(onText(raw.slice(textPos)))
+  parts.push(raw.slice(textPos))
   return parts.join('')
 }
