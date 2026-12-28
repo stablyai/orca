@@ -53,7 +53,7 @@ export class StartupDeviceAttributesQueryFilter {
 /** Release the startup handler so the renderer resumes DA1 authority. */
 export function installDeviceAttributesResponder(deps: {
   parser: DeviceAttributesParser
-  response: string
+  response: () => string
   reply: (data: string) => void
 }): () => void {
   const handler = deps.parser.registerCsiHandler({ final: 'c' }, (params) => {
@@ -62,7 +62,7 @@ export function installDeviceAttributesResponder(deps: {
     if (!isPrimaryQuery) {
       return false
     }
-    deps.reply(deps.response)
+    deps.reply(deps.response())
     return true
   })
   return () => handler.dispose()

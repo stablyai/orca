@@ -1,10 +1,10 @@
-import type { Bot } from '../../../../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
-import { botHome } from '../../../../../../shared/bots/chats/bot-home-of'
+import type { Bot } from '#shared/bot-types'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { botHome } from '#shared/bots/chats/bot-home-of'
 import {
   BotItemChatOpenTarget,
   type BotItemChatOpenTargetResult
-} from '../../../../../../shared/rpc-contract/bots-items-params'
+} from '#shared/rpc-contract/bots-items-params'
 import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
 import { botItemChatOpenTarget } from '../../../../../bots/chats/bot-mail-chat'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'

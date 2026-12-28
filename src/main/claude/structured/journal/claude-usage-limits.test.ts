@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { ClaudeUsageLimits } from './claude-usage-limits'
-import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 
 const NOW = Date.parse('2026-10-15T00:00:00.000Z')
 const POOLED_TEXT =
@@ -64,6 +64,10 @@ it.each([
   'Example Gateway: Claude Code: Relay: Claude AI usage limit reached|1768483800 (HTTP 429, rate_limit_error)',
   "API Error: Request rejected (429) · Proxy: You've hit your weekly limit (HTTP 503)",
   `API Error: Request rejected (429) · Proxy: ${FIVE_HOUR_LINE} (HTTP 503)`,
+  `API Error: Request rejected (429) · Example Gateway: Claude Code: ${FIVE_HOUR_LINE}\ngateway: (reset after 14m47s) (HTTP 503, api_error).`,
+  'API Error: Request rejected (429) · Example Gateway: Claude Code: overloaded\ngateway: (reset after 14m47s) (HTTP 429, rate_limit_error)',
+  `API Error: Request rejected (429) · Example Gateway: Claude Code: ${FIVE_HOUR_LINE}\nPlease retry later (HTTP 429, rate_limit_error)`,
+  `API Error: Request rejected (429) · Example Gateway: Claude Code: ${FIVE_HOUR_LINE} (out of its allowance: until later) extra text (HTTP 429, rate_limit_error)`,
   "API Error: Request rejected (429) · Example Gateway: You've hit your rate limit. (HTTP 429, rate_limit_error)",
   "API Error: Request rejected (429) · You've hit your daily request limit.",
   "API Error: Request rejected (429) · You've hit your session limit · /status for details",
@@ -83,6 +87,60 @@ it.each([
     ).toBeNull()
   }
 )
+
+it('reads a wrapped limit line followed by an allowance note, gateway telemetry, and trailing period', () => {
+  const now = Date.parse('2026-12-25T09:29:00.000Z')
+  const prefix = 'API Error: Request rejected (429) · Example Gateway: Claude Code: '
+  const weekly = "You've hit your weekly limit · resets Dec 26, 4pm (America/Los_Angeles)"
+  const fiveHour = "You've hit your 5-hour limit · resets 11:50pm (America/Los_Angeles)"
+  const note = ' (out of its allowance: not asked again before Dec 26 16:00 UTC-8)'
+  const trailer = ' (HTTP 429, rate_limit_error)'
+  const weeklyReset = Date.parse('2026-12-27T00:00:00.000Z')
+  const weeklyLimit = {
+    window: 'weekly',
+    resetsAt: weeklyReset,
+    blockers: [{ provider: 'claude', scope: '7d', resetsAt: weeklyReset }]
+  }
+
+  for (const text of [
+    `${prefix}${weekly}${note}\ngateway: (reset after 30h31m28s)${trailer}.`,
+    `${prefix}${weekly}\ngateway: (reset after 34h33m55s)${trailer}`,
+    `${prefix}${weekly}${note}${trailer}`
+  ]) {
+    const resultRow = new ClaudeUsageLimits().result(
+      { ...pooledResult, result: text },
+      now,
+      true,
+      null
+    )
+    expect(readAgentSessionFailureFact(resultRow?.failure)).toMatchObject({
+      kind: 'usageLimitReached',
+      usageLimit: weeklyLimit
+    })
+    const assistantRow = new ClaudeUsageLimits().assistant(limitAssistant(text), now)
+    expect(readAgentSessionFailureFact(assistantRow?.failure)).toMatchObject({
+      kind: 'usageLimitReached',
+      usageLimit: weeklyLimit
+    })
+  }
+
+  const fiveHourReset = Date.parse('2026-12-26T07:50:00.000Z')
+  const crlfText = `${prefix}${fiveHour}\r\ngateway: (reset after 14m47s)${trailer}`
+  const crlfRow = new ClaudeUsageLimits().result(
+    { ...pooledResult, result: crlfText },
+    now,
+    true,
+    null
+  )
+  expect(readAgentSessionFailureFact(crlfRow?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: {
+      window: 'session',
+      resetsAt: fiveHourReset,
+      blockers: [{ provider: 'claude', scope: '5h', resetsAt: fiveHourReset }]
+    }
+  })
+})
 
 // The assistant frame a subscription limit ends a turn with when the CLI sends no typed api_error.
 const limitAssistant = (text: string) => ({

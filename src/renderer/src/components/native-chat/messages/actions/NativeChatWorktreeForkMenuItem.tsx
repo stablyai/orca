@@ -30,10 +30,12 @@ export function openNativeChatWorktreeFork(
 export function NativeChatWorktreeForkMenuItem({
   tab,
   menuKind,
+  iconClassName = 'size-4',
   onComplete
 }: {
   tab: { id: string; worktreeId: string }
   menuKind: 'context' | 'dropdown'
+  iconClassName?: string
   onComplete?: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -50,7 +52,7 @@ export function NativeChatWorktreeForkMenuItem({
           onComplete?.()
         }}
       >
-        <GitBranchPlus className="size-4" />
+        <GitBranchPlus className={iconClassName} />
         {t('components.native-chat.fork.worktree.menu', 'Fork into New Worktree…')}
       </Item>
       <Item
@@ -59,7 +61,7 @@ export function NativeChatWorktreeForkMenuItem({
           onComplete?.()
         }}
       >
-        <Bot className="size-4" />
+        <Bot className={iconClassName} />
         {t('components.native-chat.fork.subagent.menu', 'Fork as Background Subagent…')}
       </Item>
     </>

@@ -165,7 +165,7 @@ export class PtyHostPart implements PtyHost {
     // Project-group folder workspaces are not in the worktree map; they resolve on their own.
     const workspaces = [
       ...(await catalog.getResolvedWorktreeMap()).values(),
-      ...(host.store?.getFolderWorkspaces?.() ?? []).map((folder) =>
+      ...(host.store?.getFolderWorkspaces() ?? []).map((folder) =>
         catalog.folderWorkspaceToResolvedWorktree(folder)
       )
     ]

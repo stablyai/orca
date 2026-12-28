@@ -4,8 +4,8 @@ import path from 'node:path'
 import { readCommitBlob, type CommitTreeEntry } from './git-checkpoint-commit-attributes-io'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
 import { toHostFsPath } from './git-checkpoint-path-containment'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { hasErrorCode } from '../../../shared/errors/errno-code'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { hasErrorCode } from '#shared/errors/errno-code'
 
 export const MAX_CORE_ATTRIBUTES_BYTES = 16 * 1024 * 1024
 const COPY_CHUNK_BYTES = 64 * 1024

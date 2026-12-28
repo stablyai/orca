@@ -2,7 +2,7 @@ import { ipcMain, webContents } from 'electron'
 import {
   BROWSER_HOST_PIXEL_RATIO_CHANNEL,
   BROWSER_SCREENCAST_FIT_SCALE_CHANNEL
-} from '../../../../shared/browser/runtime/runtime-browser-screencast-contracts'
+} from '#shared/browser/runtime/runtime-browser-screencast-contracts'
 import { reportScreencastHostPixelRatio } from './browser-screencast-host-scale'
 import { setGuestCdpWheelFitScale } from '../debugger/guest-cdp-input-scale'
 let installed = false

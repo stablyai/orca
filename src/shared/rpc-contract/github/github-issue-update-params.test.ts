@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { UpdateIssue } from './github-issue-params'
-import { SlugIssueUpdate } from './github-project-params'
+import { SlugIssueUpdate, SlugPullRequestUpdate } from './github-project-params'
 
-describe('GitHub issue update params', () => {
+describe('GitHub update params', () => {
+  it('preserves an explicit description clear without clearing an omitted body', () => {
+    const target = { owner: 'acme', repo: 'widgets', number: 12 }
+    for (const route of [UpdateIssue, SlugIssueUpdate, SlugPullRequestUpdate]) {
+      expect(route.parse({ ...target, updates: { body: '' } }).updates.body).toBe('')
+      expect(
+        route.parse({ ...target, updates: { title: 'New title' } }).updates.body
+      ).toBeUndefined()
+    }
+  })
+
   it('keeps the close reason and duplicate target on both update routes', () => {
     const updates = { state: 'closed', stateReason: 'duplicate', duplicateOf: 7 }
 
