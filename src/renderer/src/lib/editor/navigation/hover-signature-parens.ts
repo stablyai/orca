@@ -61,7 +61,7 @@ const NOT_PARAMETERS =
 const NOT_GENERIC_HEADER = /[={;]|^\s*(?:return|#\s*define)\b|\b(?:new|export\s+default)\b/
 const TYPE_ALIAS_PREFIX = /^\s*(?:(?:export|declare|pub(?:\([^)]*\))?)\s+)*(?:type|using)\b/
 const SINGLE_COLON = /(?<!:):(?!:)/
-const RETURN_GENERIC_PREFIX = /^\s*(?::|->)\s*[A-Za-z0-9_$.,:|\s[\]&?]+$/
+const RETURN_GENERIC_PREFIX = /^\s*(?::|->)[A-Za-z0-9_$.,:|\s[\]&?]+$/
 
 type SignatureHeaderBounds = {
   genericListEnd: number
