@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { partitionPersistedBots, type Bot } from '#shared/bot-types'
 import { ConnectorAccessRequestList } from '#shared/connector-bot-access-contract'
+import { grantAccessRequest } from '#shared/bots/access/bot-access-request'
 import { botLinkedPlaces } from '#shared/bot-roster'
 import {
   CONNECTOR_CONNECT_SOURCES,
@@ -342,8 +343,32 @@ describe('Teams on this computer', () => {
       createdAt: 1,
       expiresAt: 2
     }
-    const requests = [{ ...request, source: 'teams' }, request]
+    const requests = [{ ...request, source: 'newer' }, request]
     expect(ConnectorAccessRequestList.parse({ requests })).toEqual({ requests: [request] })
+  })
+
+  it('lets a person who asked in Teams in at the company they asked from, and nowhere else', () => {
+    const asked = (workspaceId: string) =>
+      ConnectorAccessRequestList.parse({
+        requests: [
+          {
+            requestId: 'r1',
+            botId: 'scout',
+            source: 'teams',
+            workspaceId,
+            workspaceName: '',
+            requester: { id: guid(9), name: 'Dana Kim', handle: '', detail: 'dana@acme.example' },
+            createdAt: 1,
+            expiresAt: 2
+          }
+        ]
+      }).requests[0]!
+    bot = savedBot({ teamsCompanies: [company(ACME, 'installed', 5)] })
+    expect(grantAccessRequest(bot, asked(ACME))).toEqual({
+      kind: 'add',
+      members: [{ id: guid(9), name: 'Dana Kim', source: 'teams', workspaceId: ACME }]
+    })
+    expect(grantAccessRequest(bot, asked(GLOBEX))).toEqual({ kind: 'not-this-bot' })
   })
 
   it('reads “teams:” as a Teams ref only with a company after it', () => {

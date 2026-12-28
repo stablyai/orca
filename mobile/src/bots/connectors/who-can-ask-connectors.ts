@@ -118,6 +118,7 @@ export function whoCanAskConnectors({
   const lists: Record<BotAccessConnector, WhoCanAskConnector[]> = {
     slack: [],
     linear: [],
+    teams: [],
     ...chatAppConnectors({ client, bot, hostName, t, titled, ...chatApps }),
     github: []
   }

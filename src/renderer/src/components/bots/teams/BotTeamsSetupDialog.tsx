@@ -33,7 +33,7 @@ import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { botTeamsErrorMessage, isTeamsHostError, isTeamsRefusalFinal } from './bot-teams-copy'
 import { teamsSetupStep, teamsStateMoves } from './teams-setup-step'
 import { TeamsCompanyStep } from './TeamsCompanyStep'
-import { TeamsProblem, TeamsProgressLine } from './TeamsSetupParts'
+import { TeamsConsentMessage, TeamsProblem, TeamsProgressLine } from './TeamsSetupParts'
 
 const TEAMS = { id: 'teams', Icon: TeamsIcon } as const
 
@@ -59,6 +59,41 @@ function TeamsHowItLooks({ bot }: { bot: Bot }): React.JSX.Element {
         )}
       </p>
     </>
+  )
+}
+
+/** Microsoft never comes back from its own refusal, so what to do then is said while it waits. */
+function TeamsSignInWaiting({
+  name,
+  allowUrl,
+  workAccount,
+  onCancel
+}: {
+  name: string
+  allowUrl: string | undefined
+  workAccount: string
+  onCancel: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const stopped = allowUrl ? (
+    <>
+      <p>
+        {t(
+          'bots.teams.setup.stoppedHelp',
+          'Use your work account. If Microsoft still stops you, send your admin this message.'
+        )}
+      </p>
+      <TeamsConsentMessage name={name} link={allowUrl} />
+    </>
+  ) : (
+    workAccount
+  )
+  return (
+    <ConnectWaiting
+      label={t('bots.teams.setup.waiting', 'Finish signing in to Microsoft in your browser…')}
+      onCancel={onCancel}
+      help={stopped}
+    />
   )
 }
 
@@ -226,11 +261,11 @@ function TeamsSetupFlow({
         )
       case 'sign-in':
         return (
-          <ConnectWaiting
-            label={t('bots.teams.setup.waiting', 'Finish signing in to Microsoft in your browser…')}
+          <TeamsSignInWaiting
+            name={name}
+            allowUrl={step.allowUrl}
+            workAccount={workAccount}
             onCancel={() => cancelConnectorConnect(hostId, 'teams')}
-            // Microsoft never comes back from its own refusal, so this is said while it waits.
-            help={workAccount}
           />
         )
       case 'sign-in-failed':

@@ -34031,7 +34031,8 @@
       "yourComputer": "自分のコンピュータ",
       "reachDiscord": "{{name}} として Discord に投稿",
       "reachTelegram": "{{name}} として Telegram に投稿",
-      "reachLark": "{{name}} として Feishu / Lark に投稿"
+      "reachLark": "{{name}} として Feishu / Lark に投稿",
+      "reachTeams": "{{name}} として Microsoft Teams に投稿"
     },
     "accessRequest": {
       "toast": "{{person}} が {{name}} へのアクセスをリクエストしました",
@@ -35942,6 +35943,7 @@
         "retry": "再試行",
         "details": "詳細",
         "waiting": "ブラウザで Microsoft へのサインインを完了してください…",
+        "stoppedHelp": "職場のアカウントを使ってください。それでも Microsoft に止められる場合は、管理者にこのメッセージを送ってください。",
         "nothingNew": "Teams からの新しい情報はまだありません。"
       },
       "problem": {
@@ -36017,6 +36019,43 @@
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
         "unknownBot": "Orca Cloud はこのアシスタントを認識していません。1 分後にもう一度お試しください。",
         "otherHost": "このアシスタントは別のコンピューターのものです。そちらで接続してください。"
+      },
+      "status": {
+        "attention": "対応が必要",
+        "waitingAdmin": "管理者を待っています",
+        "making": "セットアップ中"
+      },
+      "connection": {
+        "stopped": "{{name}} は現在 Teams で応答できません。",
+        "connected": "接続済み",
+        "connectedByYou": "あなたが接続",
+        "waitingAdmin": "{{name}} が Teams で応答するには、会社の管理者による対応が必要です。",
+        "openSetup": "セットアップを開く",
+        "addCompany": "別の会社に追加",
+        "addCompanyShort": "会社を追加"
+      },
+      "whoCanAsk": {
+        "place": "{{name}} のチーム",
+        "noMatchDetail": "追加できるのは、あなたと {{name}} の両方がいるチームの人だけです。それ以外の人には、あなたに問い合わせるよう案内する非公開メッセージが届きます。",
+        "outsiders": "{{company}} のそれ以外の人には、あなたに問い合わせるよう案内する非公開メッセージが届きます。",
+        "outsidersUnnamed": "会社のそれ以外の人には、あなたに問い合わせるよう案内する非公開メッセージが届きます。",
+        "notYet": "Teams で {{name}} に依頼できる人を選ぶには、先にセットアップを完了してください。"
+      },
+      "howToAsk": "参加しているチャネルで <code>@{{name}}</code> をメンションするか、ダイレクトメッセージを送ってください。",
+      "disconnect": {
+        "title": "{{name}} を {{company}} から切断しますか？",
+        "unfinished": "Teams での {{name}} のセットアップを終了します。",
+        "note": "{{name}} はすぐに Teams で応答しなくなります。管理者が削除するまで、会社の Teams アプリの一覧には残ります。",
+        "confirm": "切断",
+        "from": "{{company}} から切断…",
+        "menu": "切断…"
+      },
+      "left": {
+        "title": "{{name}} を切断しました",
+        "from": "{{company}} から",
+        "entries": "もう応答しません。{{company}} の管理者だけが削除できる項目が 2 つ残っています。",
+        "entriesUnnamed": "もう応答しません。会社の管理者だけが削除できる項目が 2 つ残っています。",
+        "message": "アシスタント {{name}} は Microsoft Teams で使われなくなりました。\nTeams 管理センターの「アプリを管理」でアプリを削除し、Microsoft Entra の ID も削除してください: {{link}}"
       }
     }
   },
