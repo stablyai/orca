@@ -45,7 +45,7 @@ export function installBidiMouse(core: ITerminal, service: IMouseCoordsService |
     }
     const selection = (core as any)._selectionService;
     // A block selection is a rectangle on screen; its columns are mapped per row when drawn and copied.
-    if (event.type === 'mousemove' ? selection?._activeSelectionMode === SelectionMode.COLUMN : selection?.shouldColumnSelect(event)) {
+    if (event.type === 'mousemove' ? selection?._activeSelectionMode === SelectionMode.COLUMN : event.detail !== 2 && selection?.shouldColumnSelect(event)) {
       return coords;
     }
     // Selecting a word needs the cell under the pointer, not its nearer edge.
@@ -86,7 +86,11 @@ export function installBidiMouse(core: ITerminal, service: IMouseCoordsService |
     const position = getMouseReportCoords.call(service, event, element);
     const bidi = position && bidiRowInViewport(core, position.row, core.cols);
     const col = position && bidi?.toLogical[position.col];
-    return position && col !== undefined ? { ...position, col, x: position.x + Math.round((col - position.col) * (core as any)._renderService.dimensions.css.cell.width) } : position;
+    if (!position || col === undefined) {
+      return position;
+    }
+    const { cell, canvas } = (core as any)._renderService.dimensions.css;
+    return { ...position, col, x: Math.max(0, Math.min(canvas.width - 1, Math.floor(position.x + (col - position.col) * cell.width))) };
   };
   const renderService = (core as any)._renderService;
   if (renderService) {

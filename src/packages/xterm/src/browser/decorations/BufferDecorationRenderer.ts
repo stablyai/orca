@@ -63,10 +63,10 @@ export class BufferDecorationRenderer extends Disposable {
   }
 
   private _renderDecoration(decoration: IInternalDecoration): void {
-    this._refreshStyle(decoration);
     if (this._dimensionsChanged) {
       this._refreshXPosition(decoration);
     }
+    this._refreshStyle(decoration);
   }
 
   private _createElement(decoration: IInternalDecoration): HTMLElement {

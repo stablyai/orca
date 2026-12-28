@@ -235,7 +235,8 @@ export class SelectionService extends Disposable implements ISelectionService {
       for (let i = start[1]; i <= end[1]; i++) {
         const line = buffer.lines.get(i);
         const lineText = this.blockColumns?.(i, startCol, endCol)
-          ?.map(x => line?.getWidth(x) === 0 ? '' : buffer.translateBufferLineToString(i, false, x, x + 1)).join('').trimEnd()
+          ?.filter(x => line && x < line.getTrimmedLength() && line.getWidth(x) !== 0)
+          .map(x => buffer.translateBufferLineToString(i, false, x, x + 1)).join('')
           ?? buffer.translateBufferLineToString(i, true, startCol, endCol);
         result.push(lineText);
       }
@@ -594,9 +595,14 @@ export class SelectionService extends Disposable implements ISelectionService {
 
     // If the mouse is over the second half of a wide character, adjust the
     // selection to cover the whole character
-    if (line.hasWidth(this._model.selectionStart[0]) === 0) {
+    if (line.hasWidth(this._toBufferColumn(this._model.selectionStart)) === 0) {
       this._model.selectionStart[0]++;
     }
+  }
+
+  /** Orca: block selections use screen columns. */
+  private _toBufferColumn([x, y]: [number, number]): number {
+    return this._activeSelectionMode === SelectionMode.COLUMN ? this.blockColumns?.(y, x, x + 1)?.[0] ?? x : x;
   }
 
   /**
@@ -692,7 +698,7 @@ export class SelectionService extends Disposable implements ISelectionService {
     const buffer = this._bufferService.buffer;
     if (this._model.selectionEnd[1] < buffer.lines.length) {
       const line = buffer.lines.get(this._model.selectionEnd[1]);
-      if (line && line.hasWidth(this._model.selectionEnd[0]) === 0) {
+      if (line && line.hasWidth(this._toBufferColumn(this._model.selectionEnd)) === 0) {
         if (this._model.selectionEnd[0] < this._bufferService.cols) {
           this._model.selectionEnd[0]++;
         }
