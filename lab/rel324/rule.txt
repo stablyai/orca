@@ -1,0 +1,53 @@
+PASS RULE for the published v1.4.324, Linux x64. Written before any test ran, not changed afterwards.
+
+Arms, all on the same published 1.4.324 deb, all opted in to the Bun runtime, public shared policy v2 values:
+  node  the public staged-helper policy (terminal daemon on Node)
+  fast  node + node-terminal-fast-path at 100 percent
+  bun   node + linux-daemon-v3 at rolloutPercent 0
+A session counts only if /proc shows the arm's daemon: orca-ide for node and fast, the packaged orca-runtime
+(sha256 b7e1ef69...) for bun, before and after the work. For fast, the live daemon must also be shown to have it on.
+Otherwise the session is void, is reported, and is run again.
+
+A. FILES. sha256 of deb, AppImage and orca-server-bun-linux-x64.tar.zst equal the release's digests; the runtime
+   in the deb and in the AppImage equals the release's orca-runtime-linux-x64.
+
+B. BEHAVIOUR, each step run on every arm it applies to. Every step must pass; one failure fails that switch.
+   A step that fails on node too is "same as today": reported, does not fail the switch.
+   1. typing, colours, wide characters, emoji, cursor movement, inline image, resize, alternate screen, 25 terminals:
+      the terminal's text and cell attributes equal the expected text, and equal the node arm's cell for cell.
+   2. quit and reopen with terminals alive: same shell pids, a counter never stopped, contents equal to before.
+   3. update 1.4.323 (Node daemon with live terminals) to 1.4.324: same shell pids, counter never stopped, contents
+      kept, still usable, new terminals work.
+   4. switch on then off (and off then on) with live terminals: same as 2, and the next fresh daemon follows it.
+   5. kill -9 of the daemon: a working daemon again without restarting the machine; what the shells, the user's
+      screen and the breaker marker do is recorded. bun must lose no more than node loses.
+   6. runtime missing, corrupt, not executable, or hanging at start: a usable terminal on a Node daemon, in 15 s or
+      less, a marker written where the file exists but fails, and no second attempt on the next start.
+   7. AppImage: steps 2 and 6 (daemon runs on the extracted copy, not on the window's mount).
+   8. The server file (switch linux-server, separate verdict): connect, terminal, agent chat with a stub agent,
+      reconnect, removal, and the change from a live 1.4.323 Node server, over SSH to a container.
+
+C. NUMBERS, CI, 6 jobs. Each job: one runner, sessions A B C C B A, arm order rotated between jobs, fresh profile
+   each. Value of an arm in a job = mean of its 2 sessions. Compared with node of the SAME job. Jobs are never pooled.
+     start      app start to usable terminal, and daemon start to ready     10 app starts a session
+     new        new terminal to first prompt                                10 a session
+     idle p50/p95, busy p50/p95   key to drawn character, alone and beside a flooding terminal   100 + 60 a session
+     output     time of `seq 1 1000000`, median                             40 a session
+     memory     PSS of daemon + its children, 60 s idle with 5 terminals, and 60 s after the work
+   Miss in a job: value > node * 1.10 AND more than an absolute floor above it
+   (start 100 ms, new 50 ms, typing 3 ms, output 100 ms, memory 5 MB).
+   Noise of a job = difference of its 2 node sessions / their mean. If noise is above 20 percent, that measure is
+   INCONCLUSIVE in that job. A measure passes with no miss in any conclusive job and at least 4 conclusive jobs.
+   Any miss is a miss, and is listed by job. A miss blocks a switch; an inconclusive measure is said to be unproven.
+
+D. FREEZE AND LOST OUTPUT, from the same 40 outputs a session (480 per arm). The screen is compared with the expected
+   text 0.6 s after the end marker (or after 25 s) and again 5 s later.
+   Freezes are known today on node. Clearly worse = Fisher one-sided p < 0.05 against node over all jobs, or 3 or
+   more above node in one job. Counts are shown per job.
+   A finished screen that misses printed text and is not a freeze: more than node = fail.
+
+VERDICTS
+  linux-daemon-v3 (opted-in people only): GO if A, B1-B7, C and D pass for bun.
+  node-terminal-fast-path (rolloutPercent 0 reaches nobody, so it means a share of EVERYONE on Node terminals):
+    GO only if B1-B5 and D show no difference at all from node, C has no miss, AND nothing is inconclusive.
+  linux-server: its file only, step 8. It stays off until the next release whatever this says.

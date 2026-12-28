@@ -1,0 +1,28 @@
+PASS RULE for the adhoc build of main df685fdae38, written before any test of it ran. Never loosened.
+"node" = the public staged-helper policy, "bun" = the local cached policy with the v4 / linux-server switch at 0, app opted in.
+A session counts only if the process list shows the wanted runtime. A harness fault is reported and rerun once; both runs are named.
+A failure that the node arm (or published 1.4.324) shows too is "same as today": reported, does not fail the switch.
+
+L1 LINUX APP  behave.mjs on node and bun, broken.mjs on bun (deb and AppImage), update.mjs 1.4.324 (Node daemon, live terminals) to this
+   build with the app closed and with the files replaced under the open app: every step passes.
+L2 CRASH      proof.mjs, each case 3 times: kill segv oom closed adopted hung are COUNTED (next daemon Node, marker linux-daemon-v4, still Node
+   after a full restart); term restart reopen idle switch scopes signout reboot sleep are NOT COUNTED (no marker, still Bun). One failure fails.
+L3 NUMBERS    6 jobs, sessions A B B A, order rotated. Value = mean of the arm's two sessions in a job. Miss = bun > node * 1.10 and above the
+   floor (start 100 ms, new terminal 50 ms, typing p50/p95 3 ms, `seq 1 1000000` 100 ms, memory 5 MB). Two node sessions more than 20 % apart make
+   that measure inconclusive in that job. Pass = no miss in a conclusive job and at least 4 conclusive jobs. Freezes: Fisher one-sided p < 0.05
+   against node over all jobs = fail.
+L4 SERVER     lab/ui/drive.mjs against SSH containers, from 1.4.324 with live terminals on its Node server, modes bun, bun-daemon, node (x64) and
+   bun, node (arm64): every step passes (install, Node to Bun, Bun to Node, reboot, 60 s drop, kill -9 of the server, chat, files, git, browser,
+   removal). bun-helpers and bun-drop on x64 too. Memory and connect times are shown for Bun beside Node.
+M1 MAC FILES  zip app of this build against published 1.4.324, arm64 and x64: verify --deep --strict, notarized, Gatekeeper accepts, stapled;
+   same team, identifier, designated requirement, flags, entitlements of the app and of the terminal helper; Info.plist differs only in version keys.
+M2 MAC APP    signed app on macOS 15 and 26: 1.4.324 to this build with live terminals: same shells, loop goes on, daemon is launchd's own copy signed as
+   Orca; heavy output ends exactly; Ctrl-C stops output; kill -9 gives a new daemon within 60 s; with macos-daemon-v4 on but no file published, terminals
+   stay on Node and nothing half-installed is left.
+M3 MAC BUN    the repo's launchd proof (phase behavior) on macOS 15 arm64 and x64: trust, delivery, lifecycle, strikes, crashes, privacy, all pass.
+   It signs its own test app. The Orca-signed Bun helper is made only for a published release, so M3 alone cannot give macos-daemon-v4 a GO.
+M4 REAL MAC   m4air, own folder and HOME: terminals of this build and of 1.4.324 get the same privacy decisions and the same responsible program.
+W1 WINDOWS    fresh install starts with the runtime from its own resources folder, no download, terminals answer; uninstall with the app open and
+   closed leaves no process and no daemon-host-profiles folder.
+VERDICTS  linux-daemon-v4: L1 L2 L3. linux-server: L4 x64. linux-server-arm64: L4 arm64. macos-daemon-v4: M1 M2 M3 M4 AND the signed file.
+Not measured here: the ignored Ctrl+C question, which holds back every terminal-daemon switch whatever this says.

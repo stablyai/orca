@@ -1,0 +1,150 @@
+# SCRATCH, never merged: the packaged checks of lab/adhoc/rule.txt on one adhoc build
+name: scratch adhoc release
+on:
+  push:
+    branches: [nwparker/scratch-adhoc-release]
+    paths: [lab/adhoc/jobs.json]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', OLD: 1.4.324, GH_TOKEN: '${{ github.token }}' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { j: '${{ steps.m.outputs.j }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "j=$(jq -c . lab/adhoc/jobs.json)" >> "$GITHUB_OUTPUT"
+  linux:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.j).linux[0]
+    strategy: { fail-fast: false, max-parallel: 6, matrix: { job: '${{ fromJSON(needs.plan.outputs.j).linux }}' } }
+    name: linux ${{ matrix.job.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 175
+    env: { NEW: '${{ fromJSON(needs.plan.outputs.j).version }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          gh release download v$OLD -R stablyai/orca -p "orca-ide_${OLD}_amd64.deb" -D ~/pkg
+          gh release download v$NEW -R stablyai/orca-adhoc -p "orca-ide_${NEW}_amd64.deb" -p orca-linux.AppImage -p 'orca-runtime-linux-x64*' -D ~/pkg
+          sha256sum ~/pkg/* | tee ~/sums.txt
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox libfuse2t64 ~/pkg/orca-ide_${NEW}_amd64.deb > /tmp/apt.log 2>&1
+          chmod +x ~/pkg/*.AppImage
+          sudo mkdir -p /pkg; for v in $OLD $NEW; do sudo dpkg-deb -x ~/pkg/orca-ide_${v}_amd64.deb /tmp/x; sudo mv /tmp/x/opt/Orca /pkg/$v; sudo rm -rf /tmp/x; sudo chown root:root /pkg/$v/chrome-sandbox; sudo chmod 4755 /pkg/$v/chrome-sandbox; done
+          R=resources/runtime/bun-aot/orca-runtime
+          for v in OLD NEW; do echo "RUNTIME_$v=$(sha256sum /pkg/${!v}/$R | cut -c1-12)" | tee -a "$GITHUB_ENV"; done
+          cmp /pkg/$NEW/$R ~/pkg/orca-runtime-linux-x64
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo loginctl enable-linger runner; sleep 3; systemctl --user is-system-running || true
+          sudo ln -sfn "$PWD/lab/rel324" /lab
+          for d in rel324 crash; do (cd lab/$d; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1); done
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - name: Run
+        env: { STEPS: '${{ toJSON(matrix.job.steps) }}', DISPLAY: ':99', PW_TEST_SCREENSHOT_NO_FONTS_READY: '1' }
+        run: |
+          export XDG_RUNTIME_DIR=/run/user/$(id -u) LAB_XDG=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
+          red=0; i=0; get() { jq -r ".$1 // \"$2\"" <<<"$s"; }
+          while read -r s; do
+            script=$(get script); times=$(get times 1)
+            for t in $(seq $times); do
+              i=$((i+1)); export ARM=$(get arm bun) LABHOME=$HOME/p/$i OUT=$HOME/out/$i-$script-$(get arm bun)$(get case) APPBIN=/opt/Orca/orca-ide; mkdir -p "$LABHOME" "$OUT"; echo "=== $i $s"
+              unset APPIMAGE_RUN LIVE CASE; [ -n "$(get live)" ] && export LIVE=1; [ -n "$(get appimage)" ] && export APPBIN=$(ls ~/pkg/*.AppImage) APPIMAGE_RUN=1
+              from=$NEW; [ -n "$(get old)" ] && from=$OLD; sudo rsync -a --delete /pkg/$from/ /opt/Orca/
+              export INSTALL="sudo rsync -a --delete /pkg/$NEW/ /opt/Orca/"; f=lab/rel324/$script.mjs
+              if [ "$script" = proof ]; then f=lab/crash/proof.mjs; export CASE=$(get case) APP_A=$APPBIN APP_B=$APPBIN; fi
+              if [ "$script" = broken ]; then sudo chown -R runner /opt/Orca/resources/runtime; fi
+              timeout "$(get limit 1500)" node $f < /dev/null || red=1
+              pkill -9 -f daemon-entry; pkill -9 -f orca-terminal-host; pkill -9 -x orca-ide; sleep 2; rm -rf "$LABHOME"
+            done
+          done < <(jq -c '.[]' <<<"$STEPS"); lscpu | grep 'Model name'; exit $red
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'linux-${{ matrix.job.name }}', path: ~/out, retention-days: 14 }
+  ssh:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.j).ssh[0]
+    strategy: { fail-fast: false, max-parallel: 5, matrix: { job: '${{ fromJSON(needs.plan.outputs.j).ssh }}' } }
+    name: ssh ${{ matrix.job.arch }} ${{ matrix.job.mode }} from ${{ matrix.job.from }}
+    runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 100
+    env: { MODE: '${{ matrix.job.mode }}', FROM: '${{ matrix.job.from }}', ARCH: '${{ matrix.job.arch }}', VERSION: '${{ fromJSON(needs.plan.outputs.j).version }}', SERVERS: '${{ fromJSON(needs.plan.outputs.j).servers }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          D=$([ $ARCH = arm64 ] && echo arm64 || echo amd64); mkdir -p ~/out ~/rel
+          gh release download v$OLD -R stablyai/orca -p "orca-ide_${OLD}_$D.deb" -D ~/pkg
+          gh release download v$VERSION -R stablyai/orca-adhoc -p "orca-ide_${VERSION}_$D.deb" -D ~/pkg
+          gh run download $SERVERS -R "$GITHUB_REPOSITORY" -n server-$ARCH -D ~/rel
+          (cd ~/rel; head -n 1 *.sha256 | sha256sum --check --strict; mkdir x; tar --zstd -xf *.zst -C x; f=$(find x -type f -name orcad); test -n "$f"; echo "SERVER_SHA=$(sha256sum "$f" | cut -d' ' -f1)" >> "$GITHUB_ENV"; cat x/*/VERSION)
+          sha256sum ~/pkg/* ~/rel/*.zst | tee ~/out/sums.txt
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox iptables zstd ~/pkg/orca-ide_${VERSION}_$D.deb > ~/out/apt.log 2>&1
+          sudo mkdir -p /pkg; sudo dpkg-deb -x ~/pkg/orca-ide_${OLD}_$D.deb /tmp/x; sudo mv /tmp/x/opt/Orca /pkg/$OLD; sudo chown root:root /pkg/$OLD/chrome-sandbox; sudo chmod 4755 /pkg/$OLD/chrome-sandbox
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          mkdir -p ~/lab/run; chmod 700 ~/lab/run; ssh-keygen -q -t ed25519 -N '' -f ~/lab/key
+          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/ui
+          cd lab/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - name: Drive the app
+        run: |
+          set -euo pipefail
+          if [ "$FROM" = old ]; then export OLDAPP=/pkg/$OLD/orca-ide; test -x "$OLDAPP"; fi
+          cd lab/ui; PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 LABHOME="$HOME/lab" OUT="$HOME/out" REL="$HOME/rel" APPBIN=/opt/Orca/orca-ide node drive.mjs
+          jq -e --argjson least "$(case $MODE in bun-helpers) echo 15;; bun-drop) echo 12;; *) echo 41;; esac)" '.results | length >= $least and all(.ok)' "$HOME/out/results.json"
+      - if: always()
+        run: |
+          for h in h1 h2; do docker logs $h > ~/out/sshd-$h.log 2>&1 || true; docker exec $h bash -c 'cd /home/tester/.orca-remote 2>/dev/null && tar -czf - $(find . -maxdepth 3 \( -name "*.log*" -o -name "*.json" \) -size -5M)' > ~/out/host-$h.tgz || true; done
+          cp -r ~/lab/.config/orca/logs ~/out/applogs 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'ssh-${{ matrix.job.arch }}-${{ matrix.job.mode }}-${{ matrix.job.from }}', path: ~/out, retention-days: 14 }
+  mac:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.j).mac[0]
+    strategy: { fail-fast: false, max-parallel: 2, matrix: { os: '${{ fromJSON(needs.plan.outputs.j).mac }}' } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env: { NEW: '${{ fromJSON(needs.plan.outputs.j).version }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: node }
+      - run: |
+          set -euo pipefail
+          A=$(node -p process.arch); S=$([ $A = arm64 ] && echo -arm64 || true); echo "LAB=$RUNNER_TEMP/lab" >> $GITHUB_ENV
+          gh release download v$OLD -R stablyai/orca --dir "$RUNNER_TEMP/lab/dl/$OLD" -p "Orca-$OLD$S-mac.zip"
+          gh release download v$NEW -R stablyai/orca-adhoc --dir "$RUNNER_TEMP/lab/dl/$NEW" -p "Orca-$NEW$S-mac.zip"
+      - run: red=0; for p in files app; do node lab/macd/adhoc.mjs $p || red=1; done; exit $red
+      - if: always()
+        run: rm -rf "$LAB/dl" "$LAB/apps"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'mac-${{ matrix.os }}', path: '${{ runner.temp }}/lab', retention-days: 14 }
+  win:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.j).win
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env: { NEW: '${{ fromJSON(needs.plan.outputs.j).version }}', SETUP: 'C:\wd3\new\orca-windows-setup.exe' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, package-manager-cache: false }
+      - shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /c/wd3/new /c/wd3/tool
+          gh release download v$NEW -R stablyai/orca-adhoc -p orca-windows-setup.exe -D /c/wd3/new
+          cp lab/win/* /c/wd3/tool/; cd /c/wd3/tool && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.66.1
+          echo '127.0.0.1 raw.githubusercontent.com' >> /c/Windows/System32/drivers/etc/hosts
+      - shell: bash
+        working-directory: C:\wd3\tool
+        run: node adhoc.mjs

@@ -1,0 +1,6 @@
+EXTRA MEASURE E, added on request before any number was read. rule.txt stays as it is; E does not change its verdicts.
+Time from the start of the app to a drawn, usable prompt with an EXISTING profile and no daemon running:
+  warm  the 10 starts a session of measure `start` in rule.txt (same number, second to eleventh start)
+  cold  5 starts a session after `sync; echo 3 > /proc/sys/vm/drop_caches`
+Reported per job and arm as median of its 2 sessions together, with the difference bun - node and fast - node.
+A difference above 10 percent and 100 ms in a job is listed.

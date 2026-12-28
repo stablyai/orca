@@ -1,0 +1,72 @@
+# SCRATCH, never merged: the Linux server files for one adhoc build. Steps are copied from publish-bun-linux-server.yml.
+name: scratch adhoc server
+on:
+  push:
+    branches: [nwparker/scratch-adhoc-release]
+    paths: [lab/adhoc/server.json]
+permissions: { contents: read }
+jobs:
+  build:
+    strategy: { fail-fast: false, matrix: { arch: [x64, arm64] } }
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_TELEMETRY_DISABLED: '1'
+      TARGET: linux-${{ matrix.arch }}-glibc
+      ARCHIVE: orca-server-linux-${{ matrix.arch }}.tar.gz
+      ASSET: orca-server-bun-linux-${{ matrix.arch }}.tar.zst
+    steps:
+      - uses: actions/checkout@v6
+        with: { path: scratch, persist-credentials: false }
+      - id: env
+        run: "{ echo \"COMMIT=$(jq -r .commit scratch/lab/adhoc/server.json)\"; echo \"VERSION=$(jq -r .version scratch/lab/adhoc/server.json)\"; } >> \"$GITHUB_OUTPUT\""
+      - uses: actions/checkout@v6
+        with: { ref: '${{ steps.env.outputs.COMMIT }}', persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+        with: { cache-pnpm-store: 'false' }
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - env: { VERSION: '${{ steps.env.outputs.VERSION }}' }
+        run: npm pkg set version="$VERSION"; git rev-parse HEAD; git diff --stat
+      - name: Build the native helpers
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+      - name: Build and pack the server
+        env: { ORCA_ORCAD_STANDALONE_BUN: '1', ORCAD_OMIT_AGENT_BROWSER: '0' }
+        run: |
+          set -euo pipefail
+          pnpm build:orcad-template --targets "$TARGET"
+          [ "$(cat "out/orcad-template/targets/$TARGET/.aot")" = 1 ]
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs \
+            --template out/orcad-template --target "$TARGET" --expected-runtime standalone-bun
+      - name: Start and pair on minimal images
+        run: |
+          set -euo pipefail
+          for image in ubuntu:24.04 debian:12-slim almalinux:8; do
+            docker run --rm --init -v "$PWD/out/orca-server:/artifacts:ro" \
+              -v "$PWD/config/scripts/orcad-distribution/server-artifact:/smoke:ro" -e ARCHIVE "$image" sh -ec '
+                mkdir -p /tmp/runtime
+                tar -xzf "/artifacts/$ARCHIVE" -C /tmp/runtime --strip-components=1
+                /tmp/runtime/orcad/orcad --orca-internal-child run-script /smoke/smoke-orcad-server-artifact.mjs --archive "/artifacts/$ARCHIVE"'
+          done
+      - working-directory: out/orca-server
+        run: |
+          set -euo pipefail
+          gunzip -c "$ARCHIVE" > "${ASSET%.zst}"
+          zstd -19 --check -T0 -q "${ASSET%.zst}" -o "$ASSET"
+          sha256sum "$ASSET" "${ASSET%.zst}" | tee "$ASSET.sha256"; ls -l
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server-${{ matrix.arch }}
+          path: out/orca-server/orca-server-bun-linux-${{ matrix.arch }}.tar.zst*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14

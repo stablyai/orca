@@ -1,0 +1,16 @@
+Third rule, written 2026-12-27 before any of these runs. Published, signed 1.4.324 only.
+
+B2  COLOURED TEXT ON INTEL, again, because rule2.txt gave "undecided" (two equal Node daemons differed by 10 %). Only new data counts.
+    2 runners of macOS 15 x64 and 2 of macOS 26 x64, 16 rounds each: three new daemons (Node, Bun, second Node), then 30 times one 8 MB
+    coloured flood on each. New: the start order and the order within every one of the 30 turns are drawn at random.
+    Number, bootstrap, noise limit (Node/Node interval inside 0.90..1.10) and verdicts: exactly as in rule2.txt, by the same tail.py.
+    If the noise limit is missed again, the answer is "these runners cannot judge it", and there is no third try.
+C2  UNINSTALL WITH AGENT HOOKS AND THE CLI COMMAND, real app, Node and Bun. A stand-in `claude` program and a settings file with a hook of
+    the user's own are there first; the app then installs its hooks and its `orca` command itself.
+    PASS  Both are in the plan and end as "removed"; no Orca text is left in the agent's settings; the user's own hook and setting stay;
+          the `orca` command and ~/.orca/agent-hooks are gone; no daemon or shell is left. A step that would ask for a password is
+          not answered: the app is stopped and that part is untested.
+N   NO DAEMON AT ALL (what the user sees). The daemon's folder is made unusable, so launchd start and fork both fail. This stands in for the
+    double timeout; it fails faster. Only observed, no pass or fail: time until a terminal opens, where its shell runs, whether Manage
+    Sessions reports the problem, whether shells survive a quit. Once with no terminal from before, once with a restored one.
+RED A start that gives no daemon at all now makes the fork check red (it was only printed).

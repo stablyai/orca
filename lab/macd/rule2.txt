@@ -1,0 +1,30 @@
+Second rule, written 2026-12-27 before any of these checks ran. A run marked "smoke" only tests this harness and is never counted.
+
+A  BUN -> BUN UPDATE, live terminals. macOS 15 and 26, arm64 and x64.
+   App      Published signed 1.4.323 on its own Bun daemon -> published signed 1.4.324 on its own. 10 updates each with 1, 4 and 20
+            terminals per machine type; the first of each 10 goes through the app's own updater, the rest swap the app while it is closed.
+   Launcher The code of 1.4.324 inside the signed 1.4.324 app, its signed helper in two folders, versions 1.4.324 -> .325 -> ... -> .334:
+            10 moves in a row with 1, 4 and 20 shells. (Nobody here can sign a second app built from 1.4.324.)
+   PASS     In every update: every shell keeps its process number, is reached again through the app and takes typing; its background
+            loop goes on; the text it showed before is still there (app); the new daemon is Bun, not a fork; one daemon is left.
+            ONE lost terminal, or one update that ends on Node or a fork = FAIL. Report the longest pause of a loop.
+   Failures of the harness itself (a terminal that never opened before the update) are reported, and the update is not counted as passed.
+B  INTEL OUTPUT. 2 runners of macOS 15 x64 and 2 of macOS 26 x64. 12 rounds each. A round starts three daemons side by side: Node, Bun and
+   a second Node. Then 20 times: one 8 MB flood on each of them, one at a time, in rotating order; plain and coloured text.
+   Number   p95(Bun)/p95(Node) per text kind, all rounds of a runner together, geometric mean over the runners; 95 % interval from 10,000
+            draws of whole rounds (a round is one daemon's life). The same for second Node/Node = what the runners' noise does.
+   Noise    If the Node/Node interval is not inside 0.90..1.10, the runners cannot judge p95 to 10 %: "undecided", whatever Bun shows.
+   Verdict  Bun is slower: the whole interval is above 1.00. Bun is not slower: its upper end is at most 1.10 and it is not "slower".
+            Anything else: undecided. The median is reported in the same way. Nothing is left out as an outlier.
+C  UNINSTALL. The real app's own uninstall calls (plan, confirm, quit), with 2 live terminals, on Node and on Bun, on every machine type.
+   PASS     Within 60 s no daemon, no shell, no launchd job of the profile; the app quits; Bun leaves nothing that Node does not, other
+            than a second helper folder. Leftovers are listed.
+   LOGOUT   A runner cannot log out or reboot without ending the job: UNTESTED. Only as a hint: `launchctl bootout` of the daemon's own
+            job with the app closed (what a logout does to one job), then reopening: both runtimes must behave alike.
+D  THE FORK ON INTEL (condition 3). macOS 15 and 26 x64, code and helpers of 1.4.324, 16 rounds, new profile for each start, order rotating,
+   disk cache emptied before every start. Kinds: Node (no Bun selected), healthy Bun, hung Bun then Node.
+   Accept   (1) at least one Node start without Bun forks, here or in the logs of the earlier runs; (2) healthy Bun starts fork no more
+            often than Node; (3) hung Bun starts do not fork more often than Node starts: Fisher's test, one-sided, p < 0.05 = more often.
+            With few forks the test can miss a real rise, so the counts and an upper bound are reported next to it.
+   WHO      With the same grants set, a terminal of a forced fork (Node only, no Bun): which program macOS holds responsible and what it
+            decides, against the launchd daemon; also after the app has quit.

@@ -1,0 +1,20 @@
+Pass rule, written 2026-12-27 before any result.
+
+Every line below must hold on every machine type (macOS 15 arm64, 15 x64, 26 arm64; 26 x64 and 27 arm64 when a runner exists).
+A step that could not run is "not tested", never "pass". A runner fault is rerun once, and both runs are reported.
+
+IDENTITY  sha256/sha512 match the published values. dmg app = zip app (same CDHash). App, Node helper and Bun helper pass
+          codesign --verify --deep --strict, are accepted by "spctl" or "codesign -R notarized", same team, identifier
+          com.stablyai.orca, same entitlements, same Info.plist but for the runtime key and minimum macOS, same executable UUID.
+PRIVACY   Same decisions in a terminal on the Node and the Bun daemon, before and after grants, across 1.4.323 -> 1.4.324 -> Bun ->
+          fallback -> 1.4.323. No permission prompt logged, no privacy row added or changed, no login item added, responsible
+          process is the daemon copy in both cases. ONE violation = no-go.
+APP       The real app downloads the published file itself; the daemon then runs on it under launchd. Terminals open, type, take
+          heavy output with an exact end, and Ctrl-C. Shells keep their PID over app quit/reopen, over 1.4.323 (Node daemon) -> 1.4.324,
+          over switch off, and over kill -9 of the daemon.
+          Switch off: a running Bun daemon stays; a restart of terminals gives Node.
+          kill -9 of a running daemon: new daemon within 60 s, same shells. By design it does not count for the breaker.
+          Bun daemon that cannot start: Node answers within 45 s, marker written, still Node after an app restart.
+          Missing, corrupt, cut-off download: terminals work on Node, nothing half-installed is left.
+NUMBERS   Bun vs Node on the same runner, alternating. Blocks if median daemon footprint (idle or after work) is higher by > 10 %, or
+          median start, flood time or typing p50 is worse by > 25 % and > 20 ms, or typing p95 worse by > 25 % and > 50 ms.

@@ -1,0 +1,17 @@
+PASS RULE, written before any run. Packaged builds of the fix (1.4.325, and 1.4.326 for the update), opted in,
+switch *-daemon-v4 at 0. Every case has its own new profile and at least 3 live terminals, and first shows from
+the process list that the daemon runs on orca-runtime. Otherwise the case is void.
+
+COUNTED: the next daemon is Node, the marker says jit_daemon_crashed (jit_daemon_hung for a hang), a new terminal
+works, and after the app AND the daemon were stopped and started again the daemon is Node still.
+  Linux  kill -9, SIGSEGV, out-of-memory kill of its scope, kill -9 while the app is closed, kill -9 of an adopted
+         daemon, a daemon that hangs (stopped process) at app start
+  Windows  TerminateProcess with the app open, while it is closed, and of an adopted daemon
+NOT COUNTED: no marker, the next fresh daemon is on Bun, no run file is left except the live daemon's.
+  Linux  SIGTERM, "Restart" from the app, app quit and reopen, idle stop, switch off and on, update 1.4.325 to
+         1.4.326 with live terminals, stop of its systemd scopes, stop of the whole user manager (sign-out),
+         kill -9 followed by another boot id (reboot, simulated), all processes frozen for 60 s (sleep, simulated)
+  Windows  "Restart" from the app, quit and reopen, switch off and on, update, idle stop, kill followed by another
+         sign-in id or boot id (both simulated)
+CONTROL: published 1.4.324 with *-daemon-v3 must come back on Bun after kill -9, or the test can't see the bug.
+Every case runs 3 times. One failure in any of them fails that case.
