@@ -219,7 +219,9 @@ export function createClaudeModelCatalogProbe(
       onSettings: (text) => settings.push(parseJsonObject(text) ?? {}),
       onExecutable: (identity) => (file = identity && JSON.stringify(identity))
     })
+    // Without a stamp, --settings names a file, which may limit the models or the route.
     const ownModels =
+      inputStamp === undefined ||
       settings.some((own) => NAMES_MODELS.some((key) => own[key] !== undefined)) ||
       claudeRoutesElsewhere({
         launch: claudeLaunchExternalAuth(env),

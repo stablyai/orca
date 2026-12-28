@@ -24,7 +24,8 @@ function optionFor({ id, name, efforts }: PublishedModel): AgentSessionModelOpti
 }
 
 function withModels(listed: AgentSessionModelOption[], models: PublishedModel[]) {
-  if (listed.some(({ id, resolvedModel }) => FOREIGN_MODEL_ID.test(resolvedModel || id))) {
+  const foreign = (id?: string | null) => FOREIGN_MODEL_ID.test(id ?? '')
+  if (listed.some(({ id, resolvedModel }) => foreign(id) || foreign(resolvedModel))) {
     return listed
   }
   const rows = listed.map((row) => {
