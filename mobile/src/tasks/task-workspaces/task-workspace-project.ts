@@ -16,7 +16,7 @@ import {
 import {
   buildGitHubRepoUrl,
   type RepoSlug,
-  parseGitHubIssueOrPRLink
+  parseSavedGitHubItemLink
 } from '../../../../src/shared/github/repositories/links'
 import { normalizeGitRemoteUrl } from '../../../../src/shared/git/remotes/git-remote-identity'
 import type {
@@ -50,7 +50,7 @@ export function repositoryUrlScope(
   }
   const scheme = /^\s*http:/i.test(url) ? 'http' : 'https'
   if (provider === 'github') {
-    const link = parseGitHubIssueOrPRLink(url)
+    const link = parseSavedGitHubItemLink(url)
     if (!link || link.type !== type || link.number !== number) {
       return null
     }

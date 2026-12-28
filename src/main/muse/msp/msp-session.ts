@@ -165,9 +165,12 @@ export class MuseMspSession {
     return this.timeline?.activeTurnId ?? null
   }
 
-  get permissionMode(): AgentChatPermissionChoice {
+  get permissionMode(): AgentChatPermissionChoice | undefined {
     return this.approval.current
   }
+
+  requiresPermissionAcquisition = (mode: AgentChatPermissionChoice): boolean =>
+    this.approval.requiresAcquisition(mode)
 
   get hasOpenWork(): boolean {
     return (
@@ -321,7 +324,7 @@ export class MuseMspSession {
       heldSends: this.heldSends,
       pendingTurnItems: this.pendingTurnItems,
       getCurrentOptions: () => this.currentRanOptions(),
-      approvalModeSettled: (signal) => this.approval.settled(signal),
+      approval: this.approval,
       applyOption: (key, value, signal) => this.setOption(key, value, signal)
     })
   }

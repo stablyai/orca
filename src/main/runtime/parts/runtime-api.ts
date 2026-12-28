@@ -7,7 +7,6 @@ import { PTY_HOST_API } from '../terminal/lifecycle/pty-host-contract'
 import { PANE_AGENTS_API } from '../agent-session/status/pane-agents-contract'
 import { RUNTIME_BOTS_API } from '../agent-session/runtime-bots-contract'
 import { AGENT_MAIL_API } from '../orchestration/mailbox/agent-mail-contract'
-import { SESSION_TAB_LISTS_API } from '../session-tabs/publication/session-tab-lists-contract'
 import { STRUCTURED_CHAT_HOST_API } from '../session-tabs/chat/structured-chat-host-contract'
 import { RUNTIME_WORKSPACES_API } from '../workspaces/runtime-workspaces-contract'
 import type { RuntimeParts } from './runtime-part-list'
@@ -23,7 +22,6 @@ export const RUNTIME_API = {
   agents: PANE_AGENTS_API,
   bots: RUNTIME_BOTS_API,
   mail: AGENT_MAIL_API,
-  tabs: SESSION_TAB_LISTS_API,
   chatHost: STRUCTURED_CHAT_HOST_API,
   workspaces: RUNTIME_WORKSPACES_API
 } as const satisfies { [Name in keyof RuntimeParts]?: readonly (keyof RuntimeParts[Name])[] }
