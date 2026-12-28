@@ -1,4 +1,5 @@
 import { createContext } from 'react'
+import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
@@ -8,17 +9,30 @@ export type MobileNativeChatGrowthHold = {
   subscribe: (onChange: () => void) => () => void
 }
 
+type ChatRows = {
+  rows: readonly NativeChatMessage[]
+  rowKeys: MobileNativeChatRowKeys
+}
+
 export function resolveMobileNativeChatHeldRows(
-  heldRows: readonly NativeChatMessage[] | undefined,
+  held: ChatRows | null,
   liveRows: readonly NativeChatMessage[],
-  keyOf: (row: NativeChatMessage) => string,
+  { keyOf, messages }: MobileNativeChatRowKeys,
   runs?: ReadonlyMap<number, readonly NativeChatMessage[]>
 ): { rows: readonly NativeChatMessage[]; heldFrom: number; heldAt: number } {
   const unheld = { rows: liveRows, heldFrom: Infinity, heldAt: 0 }
-  const head = heldRows?.[0]
-  const at = head ? liveRows.findIndex((row) => keyOf(row) === keyOf(head)) : -1
-  if (!heldRows || at === -1) {
+  if (!held?.rows.length) {
     return unheld
+  }
+  const heldRows = held.rows
+  const headKey = keyOf(heldRows[0]!)
+  const at = liveRows.findIndex((row) => keyOf(row) === headKey)
+  // Both trimming and paging can rebuild the first tool run. Only a trim starts inside the old transcript.
+  if (at === -1 && (!messages[0] || !held.rowKeys.messages.includes(messages[0], 1))) {
+    return unheld
+  }
+  if (at <= 0) {
+    return { rows: heldRows, heldFrom: 0, heldAt: 0 }
   }
   // A newly prepended run head owns its held members; draw those members live.
   let last: NativeChatMessage | undefined
@@ -35,10 +49,7 @@ export function resolveMobileNativeChatHeldRows(
   })
   return kept
     ? {
-        rows:
-          from === 0 && at === 0
-            ? heldRows
-            : [...liveRows.slice(0, from), ...heldRows.slice(from - at)],
+        rows: [...liveRows.slice(0, from), ...heldRows.slice(from - at)],
         heldFrom: from,
         heldAt: at
       }
@@ -83,8 +94,7 @@ export function createMobileNativeChatGrowthHold(): MobileNativeChatGrowthHold &
 
 const NEVER_HELD: MobileNativeChatGrowthHold = { held: () => false, subscribe: () => () => {} }
 
-export type MobileNativeChatHeldSnap<RenderItem, ResolveRow, Footer> = {
-  rows: readonly NativeChatMessage[]
+export type MobileNativeChatHeldSnap<RenderItem, ResolveRow, Footer> = ChatRows & {
   footer: Footer
   renderItem: RenderItem
   resolveRow?: ResolveRow
