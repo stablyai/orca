@@ -24,7 +24,7 @@ export const deferredTools = defineFixture({
   width: 360,
   render: () => (
     <div className="flex h-96 items-end justify-end bg-background p-4">
-      <NativeChatContextUsageRing usage={usage} />
+      <NativeChatContextUsageRing usage={usage} onOpenReport={() => {}} />
     </div>
   ),
   interact: (frame) => {

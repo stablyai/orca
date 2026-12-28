@@ -41,7 +41,12 @@ export type AgentSessionOptionsResult = {
   /** Journal goal changed only by the agent's /goal; separate from threadGoal so older clients never offer host controls. */
   reportedThreadGoal?: { current: AgentJournalThreadGoal | null; contextFloor?: AgentJournalCursor }
   /** Present for sessions writing turn context facts; current takes each part from the whole journal, including unloaded pages. */
-  contextUsage?: { current: AgentSessionContextUsage; contextFloor?: AgentJournalCursor }
+  contextUsage?: {
+    current: AgentSessionContextUsage
+    contextFloor?: AgentJournalCursor
+    /** This host answers `agentSession.contextReport` for the chat. */
+    details?: true
+  }
   /** This session takes image attachments. Absent = unknown (an older host). */
   acceptsImages?: boolean
   /** Under `queue`, a mid-turn send cancels the running turn first. Absent = unknown (an older host). */

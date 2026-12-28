@@ -13,6 +13,7 @@ import { structuredAgentSessionThreadGoalReport } from '../operations/structured
 // Saved choices, catalog defaults and actual execution reports remain separate facts.
 
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import { contextUsageReport } from './structured-agent-session-context-usage-report'
 import {
   structuredAgentSessionCapabilityView,
   type StructuredAgentSessionRestingOptions as RestingOptions
@@ -199,6 +200,6 @@ export async function readStructuredAgentSessionOptions(
       ...contextFloor,
       afterFence: record?.providerContextBoundary?.afterFence
     }),
-    ...(contextUsage ? { contextUsage: { current: contextUsage, ...contextFloor } } : {})
+    ...contextUsageReport(contextUsage, floor, agents, agent)
   }
 }
