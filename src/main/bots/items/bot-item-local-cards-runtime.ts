@@ -1,6 +1,6 @@
 // Runtime wiring for item question cards in Telegram and Feishu / Lark chats.
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { runtimeBotItemAnswerDeps } from './bot-item-answer-admission'
+import { recordBotItemCardAnswer, runtimeBotItemAnswerDeps } from './bot-item-answer-admission'
 import { installLocalItemCards, LocalItemCards } from './bot-item-local-cards'
 import { runtimeBotItemSlackDrain } from './bot-item-question-origin-runtime'
 import { botWantsNoCards } from './bot-item-slack-drain-confirm'
@@ -13,7 +13,8 @@ const runtimeLocalItemCards = (runtime: OrcaRuntimeService): LocalItemCards =>
       const host = source === 'lark' ? runtime.larkHost : runtime.telegramHost
       return (await host?.bridge.putItemCard(externalId, card, ref)) ?? null
     },
-    answerDeps: () => runtimeBotItemAnswerDeps(runtime)
+    answerDeps: () => runtimeBotItemAnswerDeps(runtime),
+    record: recordBotItemCardAnswer
   })
 
 /** Question cards in Telegram and Feishu / Lark chats, over this runtime's own connections. Also closes

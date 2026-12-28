@@ -11,7 +11,7 @@ import { TelegramApiError } from '../../telegram/telegram-api-types'
 import type { TelegramBotApiClient } from '../../telegram/telegram-bot-api'
 import { buildPromptKeyboard, putTelegramItemCard } from '../../telegram/telegram-prompt-format'
 import type { TelegramStateStore } from '../../telegram/telegram-state-store'
-import type { BotItemAnswerDeps } from './bot-item-answer-admission'
+import { recordBotItemCardAnswer, type BotItemAnswerDeps } from './bot-item-answer-admission'
 import {
   LocalItemCards,
   parseBotItemCardKey,
@@ -116,6 +116,7 @@ function setUp() {
         chat[at] = { ...card, to: intent.externalId }
         return String(at)
       },
+      record: recordBotItemCardAnswer,
       answerDeps: () => ({
         accountId: () => null,
         hostId: () => 'host-1',

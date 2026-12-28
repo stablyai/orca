@@ -20,7 +20,7 @@ import {
   fitOptionMeanings,
   optionMeanings
 } from '../../external-conversations/external-conversation-option-meanings'
-import { recordBotItemCardAnswer, type BotItemAnswerDeps } from './bot-item-answer-admission'
+import type { BotItemAnswerDeps, recordBotItemCardAnswer } from './bot-item-answer-admission'
 import type { BotItemSlackDrain, BotItemSlackDrainDeps } from './bot-item-slack-drain'
 import type { BotItemCardSource, BotItemSlackIntentRecord } from './bot-item-slack-origin'
 
@@ -74,6 +74,8 @@ export type LocalItemCardsDeps = {
     ref?: string
   ) => Promise<string | null>
   answerDeps: () => BotItemAnswerDeps
+  /** Passed in: importing it here would make a cycle. */
+  record: typeof recordBotItemCardAnswer
 }
 
 const cardKey = (uid: string, ask: number): string => `${uid}~${ask}`
@@ -231,7 +233,7 @@ export class LocalItemCards {
       accountId: `${open.source}:${tap.userId}`,
       name: tap.name?.trim() || 'Teammate'
     }
-    const result = await recordBotItemCardAnswer(deps, {
+    const result = await this.deps.record(deps, {
       ...open,
       hostId,
       askEventId: open.desiredEvent,
