@@ -45,7 +45,6 @@ export function fetchWithElectronClientRequest(
     // Bun's Request drops init.credentials, so callers pass the mode explicitly.
     credentialsMode?: RequestCredentials
     maxBytes?: number
-    streamUpload?: boolean
   }
 ): Promise<Response> {
   const { proxySession, credentialsMode, maxBytes } = transport
@@ -143,20 +142,10 @@ export function fetchWithElectronClientRequest(
     if (!request.body) {
       native.end()
     } else if (native instanceof Writable) {
-      if (transport.streamUpload) {
-        native.chunkedEncoding = true
-      }
-      void request.body
-        .pipeTo(Writable.toWeb(native), transport.streamUpload ? { signal } : undefined)
-        .then(
-          () => native.end(),
-          (error) => {
-            settle(() => reject(error))
-            if (transport.streamUpload) {
-              native.abort()
-            }
-          }
-        )
+      void request.body.pipeTo(Writable.toWeb(native)).then(
+        () => native.end(),
+        (error) => settle(() => reject(error))
+      )
     } else {
       native.abort()
       settle(() => reject(new TypeError('Electron request is not a writable stream')))

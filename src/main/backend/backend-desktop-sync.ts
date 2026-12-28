@@ -1,5 +1,4 @@
-import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
-import type { NetworkProxySettings } from '#shared/network/network-proxy'
+import { createSavedProxyApplication } from '../network/bounded-proxy-application'
 import { API_RESPONSE_MAX_BYTES } from '#shared/network/fetch-response-body'
 import {
   fetchWithElectronClientRequest,
@@ -14,28 +13,18 @@ import {
   type RendererShutdownCapture,
   type ShutdownCheckpointResult
 } from '../core-desktop/renderer-shutdown-checkpoint-service'
-import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
-import { windowSettings } from '../ipc/settings/shared-settings-handlers'
+import type { RegisterBackendDesktopStateIpcOptions } from './backend-desktop-state-ipc-registration'
+import { syncBackendWindowSettings } from './backend-window-settings-ipc-registration'
 import type { WindowWriteAttribution } from '../observability/window-write-attribution'
 import type { Store } from '../persistence/loading-store/store'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 /** Syncs backend GlobalSettings snapshots to main and handles main-only shutdown checkpoint invokes. */
 export function installBackendDesktopSync(
-  deps: {
-    readonly store: Store
-    readonly runtime: OrcaRuntimeService
-    readonly registrar: AgentHookIpcRegistrar
-  },
+  deps: Pick<RegisterBackendDesktopStateIpcOptions, 'store' | 'runtime' | 'registrar'>,
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
 ): () => void {
   const { store, runtime, registrar } = deps
-  const pushSettings = (): void => {
-    const effective = windowSettings(store.getSettings())
-    void notifyHost({ op: 'settingsSnapshot', settings: { ...effective } })
-  }
-  pushSettings()
-  const unsubscribeSettings = store.onSettingsChanged?.(pushSettings)
+  const unsubscribeSettings = syncBackendWindowSettings(store, notifyHost)
   const checkpoints = createRendererShutdownCheckpointService(
     store,
     (session) => runtime.parts.resume.quitResumeRecordsFor(session),
@@ -73,15 +62,14 @@ export function installBackendHttpClient(
   request: ElectronRequestFactory | undefined,
   lifetime: AbortSignal
 ): () => void {
-  const apply = ({ httpProxyUrl, httpProxyBypassRules }: NetworkProxySettings) =>
-    callHost({ op: 'proxySettings', httpProxyUrl, httpProxyBypassRules }).then(
-      (result) => result === true,
-      () => false
-    )
-  let applied = apply(store.getSettings())
+  const proxy = createSavedProxyApplication(
+    async ({ httpProxyUrl, httpProxyBypassRules }) =>
+      (await callHost({ op: 'proxySettings', httpProxyUrl, httpProxyBypassRules })) === true
+  )
+  void proxy.apply(store.getSettings())
   const unsubscribe = store.onSettingsChanged((updates, next) => {
     if ('httpProxyUrl' in updates || 'httpProxyBypassRules' in updates) {
-      applied = apply(next)
+      void proxy.apply(next)
     }
   })
   if (request) {
@@ -93,46 +81,26 @@ export function installBackendHttpClient(
       async fetch(url, init) {
         const { beforeSend, ...options } = init ?? {}
         const signal = options.signal ? AbortSignal.any([options.signal, lifetime]) : lifetime
-        let retried = false
-        let observed: Promise<boolean>
-        let ready: boolean
-        do {
-          observed = applied
-          ready = await waitForPromiseWithSignal(observed, signal)
-          if (!ready && applied === observed && !retried) {
-            retried = true
-            applied = apply(store.getSettings())
-          }
-        } while (observed !== applied)
+        // Leave room for the proxy error before the shortest provider deadline (10 seconds).
+        await proxy.wait(signal, 9_500)
         signal.throwIfAborted()
-        if (!ready) {
-          throw new Error(
-            'Orca could not apply the saved network proxy. Try again after it reconnects.'
-          )
-        }
         if (!/^https?:$/i.test(new URL(url).protocol)) {
           throw new TypeError('Only HTTP and HTTPS requests are supported')
         }
-        const streamUpload = options.body instanceof ReadableStream
         const input = new Request(url, {
           ...options,
           signal,
           credentials: 'omit',
-          cache: 'no-store',
-          ...(streamUpload ? { duplex: 'half' } : {})
+          cache: 'no-store'
         })
         input.headers.delete('cookie')
         beforeSend?.()
         return fetchWithElectronClientRequest(input, {
           request,
-          maxBytes: API_RESPONSE_MAX_BYTES,
-          streamUpload
+          maxBytes: API_RESPONSE_MAX_BYTES
         })
       }
     })
   }
-  return () => {
-    unsubscribe()
-    setRateLimitHttpClient(undefined)
-  }
+  return unsubscribe
 }

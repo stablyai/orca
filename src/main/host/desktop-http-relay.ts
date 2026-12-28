@@ -5,24 +5,18 @@ import {
 } from '../../shared/backend/desktop-http-contract'
 import { readFetchResponseBytesWithinLimit } from '../../shared/network/fetch-response-body'
 import { getMainHttpClient } from '../network/http-client'
-import type { NetworkProxySettings } from '../../shared/network/network-proxy'
+import { createSavedProxyApplication } from '../network/bounded-proxy-application'
 import {
   applyElectronProxySettings,
   ensureElectronProxyFromEnvironment
 } from '../network/proxy-settings'
 
-let savedProxyApplied: Promise<boolean> = Promise.resolve(true)
-let savedProxySettings: NetworkProxySettings | null = null
+const proxy = createSavedProxyApplication(async (settings) => {
+  await applyElectronProxySettings(settings)
+  return true
+})
 
-/** Applies the backend's saved proxy; relayed requests fail closed until it applies instead of going direct. */
-export function applySavedProxySettings(settings: NetworkProxySettings): Promise<boolean> {
-  savedProxySettings = settings
-  savedProxyApplied = applyElectronProxySettings(settings).then(
-    () => true,
-    () => false
-  )
-  return savedProxyApplied
-}
+export const applySavedProxySettings = proxy.apply
 
 /** Runs a backend integration request on main's Chromium session so proxy, PAC, proxy sign-in and OS certificates apply. */
 export async function relayDesktopHttpFetch(
@@ -30,14 +24,7 @@ export async function relayDesktopHttpFetch(
   signal: AbortSignal
 ): Promise<DesktopHttpFetchResult> {
   const params = DesktopHttpFetchParamsSchema.parse(rawParams)
-  const lastApply = savedProxyApplied
-  // One shared retry per failed apply, so a transient failure recovers without a backend restart.
-  if (!(await lastApply) && savedProxyApplied === lastApply && savedProxySettings) {
-    void applySavedProxySettings(savedProxySettings)
-  }
-  if (!(await savedProxyApplied)) {
-    throw new Error('Orca could not apply the saved network proxy. Try again after it reconnects.')
-  }
+  await proxy.wait(signal)
   const httpClient = getMainHttpClient()
   const proxySession = httpClient.proxySession()
   await ensureElectronProxyFromEnvironment({
