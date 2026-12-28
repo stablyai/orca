@@ -32,11 +32,8 @@ export type PaletteChat = {
 export type PaletteChatRoom = Omit<PaletteChat, 'sessionId' | 'updatedAt'> & {
   sessionIds: readonly string[]
 }
-/** By their id, and by each member's own chat as a `paletteChatId`. */
-export type PaletteChatRooms = {
-  byId: ReadonlyMap<string, PaletteChatRoom>
-  byMember: ReadonlyMap<string, PaletteChatRoom>
-}
+/** By their id. */
+export type PaletteChatRooms = ReadonlyMap<string, PaletteChatRoom>
 type Host = {
   hostId: ExecutionHostId
   feed: StructuredAgentSessionStatusFeedOwner
@@ -182,7 +179,7 @@ export function createPaletteChatNames() {
           }
         }
       }
-      for (const room of rooms.byId.values()) {
+      for (const room of rooms.values()) {
         const tier = room.hostId === host.hostId ? nameTier(prepared, foldName(room.name)) : 3
         const chat = tier < 3 && !listed.has(room.id) && readRoom(host, room)
         if (chat && scope.has(paletteChatId(host.hostId, room.workspaceId))) {
@@ -199,7 +196,7 @@ export function createPaletteChatNames() {
   ): (PaletteChat & { unnamed?: true }) | undefined => {
     const { id, hostId, sessionId, excerpt, permit } = listed
     const host = hosts.get(hostId)
-    const room = rooms.byId.get(id)
+    const room = rooms.get(id)
     const chat = host && (room ? readRoom(host, room) : readChat(host, sessionId))
     if (chat || !host || room || excerpt === undefined || isBotGroupMemberSession(sessionId)) {
       return chat && { ...chat, excerpt, permit }
@@ -211,7 +208,7 @@ export function createPaletteChatNames() {
       ? undefined
       : { ...listed, workspaceId: place?.workspace.id ?? listed.workspaceId, unnamed: true }
   }
-  /** Which chats found by their messages to list. One whose name matches too is left to its name. */
+  /** Which of `found`, by their messages, to list. One whose name matches too is left to its name. */
   const ofMessages = (
     query: string,
     found: readonly PaletteChat[],
@@ -222,8 +219,7 @@ export function createPaletteChatNames() {
     const prepared = preparePaletteQuery(query)
     const chats = new Map<string, PaletteChat>()
     for (const hit of found) {
-      const room = rooms.byMember.get(hit.id)
-      const chat = find(room ? { ...hit, id: room.id } : hit, rooms)
+      const chat = find(hit, rooms)
       if (
         chat &&
         !taken.has(chat.id) &&

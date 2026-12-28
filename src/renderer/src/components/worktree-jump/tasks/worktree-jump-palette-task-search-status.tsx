@@ -17,7 +17,6 @@ export function WorktreeJumpPaletteTaskSearchStatus({
   onRetry
 }: {
   loading: boolean
-  /** Only while nothing else is listed. */
   searchingChats: boolean
   failures: readonly string[]
   /** Not-running refusals, which name the stopped distro; their Retry starts it. */

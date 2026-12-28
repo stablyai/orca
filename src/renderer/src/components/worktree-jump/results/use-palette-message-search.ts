@@ -16,7 +16,7 @@ import type {
   AiVaultSearchResponse
 } from '#shared/ai-vault/search/ai-vault-search-types'
 import { createCoalescingKeyedRunner } from '#shared/concurrency/coalescing-keyed-runner'
-import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { preparePaletteQuery } from '#shared/palette-match/palette-query'
 import type { ChatMessageSearchOutcome } from '#shared/telemetry/schemas/telemetry-open-performance-schemas'
 import { foldName, type PaletteChat } from '@/components/cmd-j/palette-chat-names'
@@ -42,16 +42,17 @@ const NOT_ANSWERING_MS = 5_000
 const EXTRA_PAGES = 2
 const SLOW_OUTCOME_MS = 500
 
-/** One text in one opening of the palette. */
 type Asked = { query: string; openingKey: number }
 type Answer = {
   hits: readonly AiVaultSearchHit[]
-  /** Null once a computer has no more. */
   more: AiVaultSearchResponse | null
-  /** What it was asked under; it counts only as long as that holds. */
   permit: string
-  /** Whether nothing of it may be followed by the next page unasked. */
   mayGoOn: boolean
+}
+const MESSAGES_ONLY = {
+  freshness: 'indexed' as const,
+  titles: false,
+  limit: SESSION_SEARCH_LIMIT_MAX
 }
 const NO_ANSWERS: ReadonlyMap<ExecutionHostId, Answer> = new Map()
 const NO_CHATS: readonly PaletteChat[] = []
@@ -75,15 +76,7 @@ export function HostMessageSearch({
   send: AiVaultSearchSend
   onAnswer: (asked: Asked, hostId: ExecutionHostId, answer: Answer) => void
 }): null {
-  const request = useMemo(
-    () => ({
-      query: asked.query,
-      freshness: 'indexed' as const,
-      titles: false,
-      limit: SESSION_SEARCH_LIMIT_MAX
-    }),
-    [asked]
-  )
+  const request = useMemo(() => ({ ...MESSAGES_ONLY, query: asked.query }), [asked])
   const search = useAiVaultSearch(request, hostId, '', DEBOUNCE_MS, send)
   const { answered, error, hits, response } = search
   const goneOnFrom = useRef<unknown[]>([])
@@ -163,9 +156,8 @@ function createSender(
           outcome = 'completed'
         } else if (response.reason === 'disabled') {
           outcome = null
-          const host = parseExecutionHostId(hostId)
-          if (host?.kind === 'runtime' && isAllowed()) {
-            endSessionSearchPermit(host.environmentId)
+          if (isAllowed()) {
+            endSessionSearchPermit(hostId)
           }
         }
         return response
@@ -192,7 +184,6 @@ export function usePaletteMessageSearch({
   openingKey: number
   permits: ReadonlyMap<ExecutionHostId, string>
   expanded: number
-  /** The chats among those found that may have a row. */
   listable: (found: readonly PaletteChat[]) => PaletteChat[]
   countOutcome: (outcome: ChatMessageSearchOutcome, slow: boolean) => void
 }) {
@@ -201,7 +192,6 @@ export function usePaletteMessageSearch({
     permits.size > 0 &&
     preparePaletteQuery(query).state === 'ready' &&
     aiVaultSearchQueryHasWords(query)
-
   const [answers, setAnswers] = useState<{ asked: Asked; byHost: typeof NO_ANSWERS } | null>(null)
   const byHost = useMemo(() => {
     const current = answers?.asked === asked ? answers.byHost : NO_ANSWERS
@@ -211,44 +201,7 @@ export function usePaletteMessageSearch({
     () => (active ? listable(chatsWithMatches(byHost, query)) : NO_CHATS),
     [active, byHost, listable, query]
   )
-  const searches = [...(active ? permits : [])].map(([hostId, permit]) => {
-    const { mayGoOn, more = null } = byHost.get(hostId) ?? {}
-    // Nothing listed though there is more must not look like no match, so the next page is taken.
-    const skipped = mayGoOn && !found.some((chat) => chat.hostId === hostId) ? more : null
-    return { asked, hostId, permit, expanded, skipped }
-  })
-  const [deadline, setDeadline] = useState<{ asked: Asked; over: boolean } | null>(null)
-  const passed = deadline?.asked === asked ? deadline : null
-  const done = active && searches.every(({ hostId, skipped }) => byHost.has(hostId) && !skipped)
-  if (done && !passed?.over) {
-    setDeadline({ asked, over: true })
-  }
-  const settled = done || passed !== null
-  const searching = active && !done && !passed?.over
-  // Kept from one key to the next until the last words are answered, so the notice never blinks.
   const [slow, setSlow] = useState(false)
-  if (slow && !searching) {
-    setSlow(false)
-  }
-  const hasAnswer = byHost.size > 0
-  useEffect(() => {
-    if (!searching) {
-      return
-    }
-    const settle = (): void =>
-      setDeadline((last) => (last?.asked === asked ? last : { asked, over: false }))
-    const timer = setTimeout(settle, hasAnswer ? OTHERS_MS : DEBOUNCE_MS + KEEP_ROWS_MS)
-    return () => clearTimeout(timer)
-  }, [asked, hasAnswer, searching])
-  useEffect(() => {
-    if (!searching) {
-      return
-    }
-    const over = (): void => setDeadline({ asked, over: true })
-    const timer = setTimeout(over, DEBOUNCE_MS + NOT_ANSWERING_MS)
-    return () => clearTimeout(timer)
-  }, [asked, searching])
-
   const [send] = useState(() => createSender(() => setSlow(true), countOutcome))
   const onAnswer = useCallback(
     (answered: Asked, hostId: ExecutionHostId, answer: Answer) =>
@@ -261,18 +214,50 @@ export function usePaletteMessageSearch({
       ),
     []
   )
+  const searches = [...(active ? permits : [])].map(([hostId, permit]) => {
+    const { mayGoOn, more = null } = byHost.get(hostId) ?? {}
+    // Nothing listed though there is more must not look like no match, so the next page is taken.
+    const skipped = mayGoOn && !found.some((chat) => chat.hostId === hostId) ? more : null
+    const key = `${hostId} ${permit} ${openingKey} ${query}`
+    return { key, asked, hostId, permit, expanded, skipped, send, onAnswer }
+  })
+  const [deadline, setDeadline] = useState<{ asked: Asked; over: boolean } | null>(null)
+  const passed = deadline?.asked === asked ? deadline : null
+  const done = active && searches.every(({ hostId, skipped }) => byHost.has(hostId) && !skipped)
+  if (done && !passed?.over) {
+    setDeadline({ asked, over: true })
+  }
+  const settled = done || passed !== null
+  const searching = active && !done && !passed?.over
+  // Kept from one key to the next until the last words are answered, so the notice never blinks.
+  if (slow && !searching) {
+    setSlow(false)
+  }
+  const settleMs = byHost.size > 0 ? OTHERS_MS : DEBOUNCE_MS + KEEP_ROWS_MS
+  useEffect(() => {
+    if (!searching) {
+      return
+    }
+    const settle = (): void =>
+      setDeadline((last) => (last?.asked === asked ? last : { asked, over: false }))
+    const timer = setTimeout(settle, settleMs)
+    return () => clearTimeout(timer)
+  }, [asked, searching, settleMs])
+  useEffect(() => {
+    if (!searching) {
+      return
+    }
+    const over = (): void => setDeadline({ asked, over: true })
+    const timer = setTimeout(over, DEBOUNCE_MS + NOT_ANSWERING_MS)
+    return () => clearTimeout(timer)
+  }, [asked, searching])
+
   return {
     state: active ? (settled ? ('settled' as const) : ('waiting' as const)) : ('off' as const),
     chats: settled ? found : NO_CHATS,
     hasMore: settled && byHost.values().some(({ more }) => more),
     searching,
     slow: slow && searching,
-    /** Rendered beside the palette; each draws nothing. */
-    searches: searches.map((search) => ({
-      ...search,
-      key: `${search.hostId} ${search.permit} ${openingKey} ${query}`,
-      send,
-      onAnswer
-    }))
+    searches
   }
 }

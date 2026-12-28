@@ -70,7 +70,6 @@ export type ExtraPaletteItem = {
   type: 'extra'
   sourceId: string
   result: PaletteExtraResult
-  /** The saved chat a Chat history row lists. */
   chat?: PaletteChat
 }
 

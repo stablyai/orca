@@ -61,8 +61,7 @@ export function WorktreeJumpPaletteSurface({
   const showLoadingSkeleton = !resultsReady || (controller.isLoading && noLocalResults)
   // Task sources may still answer: say so now instead of implying nothing matched.
   const awaitingTaskResults = resultCount === 0 && controller.taskSearchPending
-  const { messageSearch } = controller
-  const awaitingChats = resultCount === 0 && messageSearch.searching
+  const awaitingChats = resultCount === 0 && controller.messageSearch.searching
   const { scoped, botsEnabled } = controller.botScope
   const scopeHintId = 'worktree-jump-palette-bot-scope-hint'
   const placeholder = scoped
@@ -303,7 +302,7 @@ export function WorktreeJumpPaletteSurface({
         data-slot="palette-footer"
         className="flex items-center justify-end border-t border-border/60 py-2.5 pl-[25px] pr-[calc(25px+var(--palette-scrollbar-gutter,0px))] text-[10px] text-muted-foreground/82"
       >
-        {messageSearch.slow && !awaitingChats ? (
+        {controller.messageSearch.slow && !awaitingChats ? (
           // Hidden where it would wrap the keys and make the footer taller.
           <span
             role="status"

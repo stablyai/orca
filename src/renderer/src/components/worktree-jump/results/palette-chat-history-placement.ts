@@ -49,32 +49,27 @@ type ChatHistoryUsage = Omit<Extract<OpenPerformanceCountInput, { kind: 'chat_hi
 /** Remembers one palette's last painted list, and whether an opening showed and used past chats. */
 export function createChatHistoryPaint() {
   let last: PaintedChatHistory | null = null
-  let shown = false
-  let picked: ChatHistoryUsage['picked']
-  let searches: ChatHistoryUsage['searches'] = {}
+  let usage: ChatHistoryUsage = { shown: false, searches: {} }
   return {
     /** Null for any other search than the one painted. */
     read: (search: object): PaintedChatHistory | null => (last?.search === search ? last : null),
     record: (painted: PaintedChatHistory | null): void => {
       last = painted
-      shown ||= !!painted && painted.slot.visible.length + painted.end.visible.length > 0
+      usage.shown ||= !!painted && painted.slot.visible.length + painted.end.visible.length > 0
     },
     pick: (by: 'name' | 'message'): void => {
-      picked = by
+      usage.picked = by
     },
     countSearch: (outcome: ChatMessageSearchOutcome, slow: boolean): void => {
       for (const key of slow ? [outcome, 'slow' as const] : [outcome]) {
-        searches[key] = (searches[key] ?? 0) + 1
+        usage.searches[key] = (usage.searches[key] ?? 0) + 1
       }
     },
     /** What this opening did with past chats, null if nothing; the next starts afresh. */
     takeUsage: (): ChatHistoryUsage | null => {
-      const usage = { shown, picked, searches }
-      const used = shown || Object.keys(searches).length > 0
-      shown = false
-      picked = undefined
-      searches = {}
-      return used ? usage : null
+      const last = usage
+      usage = { shown: false, searches: {} }
+      return last.shown || Object.keys(last.searches).length > 0 ? last : null
     }
   }
 }
@@ -91,7 +86,6 @@ export type ChatHistoryResults = {
   expanded: number
   /** Whether messages are searched too, and if rows are still kept for them. */
   messages: 'off' | 'waiting' | 'settled'
-  /** A computer has more than it sent. */
   hasMore: boolean
 }
 
@@ -124,7 +118,7 @@ export function placeChatHistory(
     (live.sections > 0 ? MESSAGES_BESIDE_LIVE_RESULTS : MESSAGES_ALONE) -
     held.filter(isMessage).length
   const wanted = messages === 'waiting' ? reserve : Math.min(found.length, reserve)
-  const reserved = messages === 'off' ? 0 : Math.max(0, wanted)
+  const reserved = Math.max(0, messages === 'off' ? 0 : wanted)
   const names = items
     .filter((item) => isNew(item) && !isMessage(item))
     .slice(0, Math.max(0, free - reserved))
@@ -132,9 +126,9 @@ export function placeChatHistory(
   const visible = [...held, ...names, ...found.slice(0, Math.max(free - names.length, reserved))]
   const overflow = count - visible.length
   const hintInSlot = slotTakesMore || slotKeepsHint
-  const slotRows = visible.filter((item) =>
-    slotTakesMore ? !atEnd.has(item.id) : inSlot.has(item.id)
-  )
+  const isAtEnd = ({ id }: ExtraPaletteItem): boolean =>
+    atEnd.has(id) || (!slotTakesMore && !inSlot.has(id))
+  const slotRows = visible.filter((item) => !isAtEnd(item))
   const qualityRank =
     painted?.qualityRank ?? bestPaletteQualityRank(visible.map((item) => item.result.qualityClass))
   const leads =
@@ -158,9 +152,7 @@ export function placeChatHistory(
     },
     end: {
       source,
-      visible: visible.filter((item) =>
-        slotTakesMore ? atEnd.has(item.id) : !inSlot.has(item.id)
-      ),
+      visible: visible.filter(isAtEnd),
       overflowCount: hintInSlot ? 0 : overflow,
       hasMore: !hintInSlot && hasMore,
       leads: false,

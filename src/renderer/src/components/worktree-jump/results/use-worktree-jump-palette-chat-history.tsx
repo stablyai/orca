@@ -18,8 +18,7 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import {
   createPaletteChatNames,
   type PaletteChat,
-  type PaletteChatRoom,
-  type PaletteChatRooms
+  type PaletteChatRoom
 } from '@/components/cmd-j/palette-chat-names'
 import {
   BOT_PALETTE_SOURCE_ID,
@@ -146,25 +145,25 @@ function usePaletteChatPlaces(input: Input, active: boolean) {
       })
     )
   }, [homeNames, hostOf, projectGroups, searchScopeWorktrees])
-  const rooms = useMemo((): PaletteChatRooms => {
-    const byId = new Map<string, PaletteChatRoom>()
-    const byMember = new Map<string, PaletteChatRoom>()
-    for (const group of groups) {
-      const { hostId } = group
-      for (const each of [group, ...(group.threads ?? [])]) {
-        const room = {
-          id: paletteChatId(hostId, each.id),
-          hostId,
-          sessionIds: botGroupSessionIds([each]),
-          workspaceId: folderWorkspaceKey(group.folderWorkspaceId),
-          name: botGroupRoomLabel(group, each === group ? undefined : each.id)
-        }
-        byId.set(room.id, room)
-        room.sessionIds.forEach((id) => byMember.set(paletteChatId(hostId, id), room))
-      }
-    }
-    return { byId, byMember }
-  }, [groups])
+  const rooms = useMemo(
+    () =>
+      new Map(
+        groups.flatMap((group) =>
+          [group, ...(group.threads ?? [])].map((room) => {
+            const id = paletteChatId(group.hostId, room.id)
+            const chatRoom: PaletteChatRoom = {
+              id,
+              hostId: group.hostId,
+              sessionIds: botGroupSessionIds([room]),
+              workspaceId: folderWorkspaceKey(group.folderWorkspaceId),
+              name: botGroupRoomLabel(group, room === group ? undefined : room.id)
+            }
+            return [id, chatRoom] as const
+          })
+        )
+      ),
+    [groups]
+  )
   const sameHosts = useShallow((ids: typeof hostIds) => ids)
   const sameScope = useShallow((ids: typeof scope) => ids)
   return { hostIds: sameHosts(hostIds), scope: sameScope(scope), rooms, homeNames }
@@ -252,14 +251,21 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
     const found = names.search(query, hostIds, rooms, scope, taken, free)
     return { chats: [...held, ...found.chats], count: held.length + found.count }
   }, [expanded, hostIds, listed, names, query, readPainted, rooms, scope])
+  const roomOfMember = useMemo(() => {
+    const members = [...rooms.values()].flatMap(({ id, hostId, sessionIds }) =>
+      sessionIds.map((sessionId) => [paletteChatId(hostId, sessionId), id] as const)
+    )
+    return new Map(members)
+  }, [rooms])
   // Matches in messages only add rows, so an answer never searches the names again.
   const listable = useCallback(
-    (found: readonly PaletteChat[]) => {
+    (matches: readonly PaletteChat[]) => {
       const byName = named.chats.filter((chat) => chat.excerpt === undefined)
       const taken = new Set([...listed, ...byName.map((chat) => chat.id)])
+      const found = matches.map((chat) => ({ ...chat, id: roomOfMember.get(chat.id) ?? chat.id }))
       return names.ofMessages(query, found, rooms, scope, taken)
     },
-    [listed, named, names, query, rooms, scope]
+    [listed, named, names, query, roomOfMember, rooms, scope]
   )
   const messageSearch = usePaletteMessageSearch({
     query,
