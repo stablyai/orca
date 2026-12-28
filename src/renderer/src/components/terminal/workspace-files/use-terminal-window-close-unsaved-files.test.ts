@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT,
+  type EditorPrepareHotExitDetail
+} from '#shared/editor/saving/editor-save-events'
 import { dispatchWindowCloseRequest } from '@/app-shell/shutdown/window-close-request-coordinator'
+import { requestLazyChunkRecoveryReload } from '@/app-shell/startup/lazy-chunk-recovery-reload'
+import { registerUpdaterBeforeUnloadBypass } from '@/app-shell/updates/updater-beforeunload'
 import { useRepositoryIssueCommand } from '@/components/settings/repository/hooks/use-repository-issue-command'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { unmarkDroppedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
@@ -136,6 +142,34 @@ it("keeps an edit made after Don't Save, and the window with it", async () => {
     ['a.txt', 'edit a, continued'],
     ['b.txt', 'edit b']
   ])
+})
+
+it('still asks before Orca Web closes over unsaved text while a reload waits for a save', async () => {
+  vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
+  const unregister = registerUpdaterBeforeUnloadBypass()
+  let refuse: EditorPrepareHotExitDetail['reject'] = () => {}
+  const waitForSave = (event: Event): void => {
+    if (!(event instanceof CustomEvent)) {
+      return
+    }
+    const detail: EditorPrepareHotExitDetail = event.detail
+    detail.claim()
+    refuse = detail.reject
+  }
+  window.addEventListener(ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT, waitForSave)
+  renderTerminal()
+  const reload = requestLazyChunkRecoveryReload(window)
+  await settled(() => {})
+
+  const tabClose = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(tabClose)
+  refuse('not saved')
+  const outcome = await reload
+  window.removeEventListener(ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT, waitForSave)
+  unregister()
+
+  expect(tabClose.defaultPrevented).toBe(true)
+  expect(outcome).toBe('checkpoint-refused')
 })
 
 it.each(['the final session write fails', 'another window cancels'])(

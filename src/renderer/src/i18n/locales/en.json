@@ -457,6 +457,7 @@
       "title": "Orca was updated",
       "description": "This page still runs the old version until you reload it.",
       "refused": "The page did not reload. Save or close files with unsaved changes, then try again.",
+      "failed": "The page did not reload. Try again.",
       "reload": "Reload"
     },
     "saving": {
