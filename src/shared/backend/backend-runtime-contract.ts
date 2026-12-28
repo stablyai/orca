@@ -225,7 +225,12 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       action: BackendWindowHostActionSchema
     }),
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
-    z.object({ op: z.literal('shownVisibleWindow') })
+    z.object({ op: z.literal('shownVisibleWindow') }),
+    z.object({
+      op: z.literal('openAccountSignInLink'),
+      provider: z.enum(['claude', 'codex']),
+      signInLink: z.string().min(1).max(16_384)
+    })
   ])
 )
 export type BackendRuntimeCoreIpcHostParams = z.infer<typeof BackendRuntimeCoreIpcHostParamsSchema>

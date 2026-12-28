@@ -1,6 +1,11 @@
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
 import { app, BrowserWindow, powerMonitor, shell, webContents } from 'electron'
+import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '#shared/agent-accounts/codex/codex-auth-errors'
+import {
+  RATE_LIMIT_UPDATE_CHANNEL,
+  RATE_LIMIT_USAGE_UPDATE_CHANNEL
+} from '#shared/backend/backend-limits-ipc-channels'
 import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
@@ -31,8 +36,13 @@ import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycl
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
 import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
-import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
+import {
+  sendToAllFullWindows,
+  sendToMainWindow,
+  sendToSenderWindow
+} from '../../window/app-window-routing'
 import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
+import { openAccountSignInLink } from '../accounts/account-sign-in-link-opener'
 import {
   broadcastGitHubWorkItemMutation,
   parseGitHubWorkItemMutation
@@ -244,6 +254,10 @@ export async function handleDesktopHostAction(
     reportProfileStateSaveDelay(parsed.delayed)
     return null
   }
+  if (parsed.op === 'openAccountSignInLink') {
+    openAccountSignInLink(parsed.provider, parsed.signInLink)
+    return null
+  }
   await applySavedProxySettings(parsed)
   return null
 }
@@ -294,11 +308,18 @@ export function routeBackendHostSend(
   }
   if (
     isCatalogBroadcast(parsed.channel) ||
-    BACKEND_SSH_HOST_SEND_CHANNELS.some((channel) => channel === parsed.channel)
+    BACKEND_SSH_HOST_SEND_CHANNELS.some((channel) => channel === parsed.channel) ||
+    parsed.channel === CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL ||
+    parsed.channel === RATE_LIMIT_UPDATE_CHANNEL
   ) {
     sendToAllFullWindows(parsed.channel, ...parsed.args)
     return
   }
+  if (parsed.channel === RATE_LIMIT_USAGE_UPDATE_CHANNEL) {
+    sendToMainWindow(parsed.channel, ...parsed.args)
+    return
+  }
+
   const relayKind = lookupWindowRelayChannel(parsed.channel)?.kind
   if (relayKind === 'new-broadcast' || relayKind === 'window') {
     const reason = refusedWindowRelaySend(parsed)

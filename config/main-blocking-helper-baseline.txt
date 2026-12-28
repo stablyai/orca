@@ -69,6 +69,7 @@
 1 src/main/avatar-generation/avatar-generation-ipc.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup for GROK_HOME only when it is unset
 1 src/main/backend-desktop/backend-bootstrap.ts # one-shot pre-Store startup resolution of desktop-core-owner.json
 1 src/main/backend-desktop/backend-supervisor.ts # re-exports one-shot startup captureBackendBootstrap
+1 src/main/backend/backend-accounts-ipc-registration.ts # one-shot lazy registration of registerCodexAccountHandlers in the backend utility process
 5 src/main/backend/backend-catalog-ipc-registration.ts # five lazy handlers from ipc/repos.ts plus Git router and Windows shell PATH setup at backend utility startup
 5 src/main/backend/backend-entry.ts
 1 src/main/backend/backend-ipc-rows.ts # one-shot catalog Git router registration moved from backend-runtime-host.ts (3 -> 2)

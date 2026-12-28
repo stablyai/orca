@@ -178,13 +178,24 @@ export async function activateBackendRuntime(
   const featureReadiness = installOrcadFeatureReadiness()
   const { createOrcadAccountServices } =
     await import('../orcad/account-launch/orcad-account-services')
+  const desktopAccounts = host.desktopProfile
+    ? (await import('./desktop-account-startup')).createDesktopAccountStartup(
+        profileStore,
+        registerCleanup
+      )
+    : undefined
   const accountLaunch = createOrcadAccountServices({
+    desktopOptions: desktopAccounts?.options,
     store: profileStore,
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),
     registerCleanup,
-    clientCodexHomes: codexAccountHomes
+    clientCodexHomes: codexAccountHomes,
+    statusBarVisibility: host.statusBarVisibility
   })
+  if (desktopAccounts && accountLaunch) {
+    await desktopAccounts.start(accountLaunch.codexRuntimeHome)
+  }
   const { loadAgentSessionClaimSigner } =
     await import('../runtime/agent-session/ownership/agent-session-claim-identity')
   const { createOrcadPairedEnvironmentOptions } =
@@ -265,7 +276,9 @@ export async function activateBackendRuntime(
     accountLaunch?.prepareClaudeAuth,
     profileStore,
     accountLaunch?.prepareCodexSessionResume,
-    host.desktopTerminal
+    desktopAccounts && accountLaunch
+      ? { ...host.desktopTerminal, ...desktopAccounts.pty }
+      : host.desktopTerminal
   )
 
   // Recover browser/orchestration authority before clients attach to the runtime graph.
@@ -352,7 +365,8 @@ export async function activateBackendRuntime(
     registerCleanup
   })
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
+  const accountServices = accountLaunch?.services ?? null
   const extra = { stats, automations, getAdditionalCodexHomePaths }
-  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome })
+  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome, accountServices })
   return { readiness }
 }

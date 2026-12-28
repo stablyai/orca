@@ -2,8 +2,10 @@ import type {
   BackendCoreIpcHostSendChannel,
   BackendRuntimeCoreIpcHostParams
 } from '#shared/backend/backend-runtime-contract'
+import type { BackendStatusBarVisibilitySnapshot } from '#shared/backend/backend-window-host-contract'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { registerBackendAccountsIpcHandlers } from './backend-accounts-ipc-registration'
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
@@ -12,6 +14,10 @@ import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-
 import { installBackendDesktopSync } from './backend-desktop-sync'
 import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
+import {
+  createBackendLimitsWindowSync,
+  registerBackendLimitsIpcHandlers
+} from './backend-limits-ipc-registration'
 import { registerBackendNativeChatIpcHandlers } from './backend-native-chat-ipc-registration'
 import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-registration'
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
@@ -42,6 +48,7 @@ export type RegisterBackendIpcRowsOptions = {
   callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
   setWindowSurface: (surface: BackendDesktopWindowSurface | null) => void
+  applyStatusBarVisibility?: (next: BackendStatusBarVisibilitySnapshot) => void
   registerCleanup: (cleanup: BackendServiceCleanup) => void
   awaitAfterProfileSave?: (pending: Promise<void>) => void
 }
@@ -61,6 +68,7 @@ export async function registerBackendIpcRows(
     callHost,
     notifyHost,
     setWindowSurface,
+    applyStatusBarVisibility,
     registerCleanup,
     awaitAfterProfileSave
   } = options
@@ -80,6 +88,8 @@ export async function registerBackendIpcRows(
   registerCleanup(installBackendWindowBroadcast(hostSend))
   registerCleanup(installBackendPowerSignals(ipcOptions))
   registerCleanup(installBackendWslReask(ipcOptions))
+  registerCleanup(registerBackendAccountsIpcHandlers({ ...ipcOptions, notifyHost }))
+  registerCleanup(registerBackendLimitsIpcHandlers(ipcOptions))
   registerCleanup(registerBackendLocalToolsIpcHandlers(ipcOptions))
   registerBackendCoreIpcHandlers({
     ...ipcOptions,
@@ -121,7 +131,11 @@ export async function registerBackendIpcRows(
     coreIpcHost,
     callHost,
     notifyHost,
-    setWindowSurface
+    setWindowSurface,
+    applyStatusBarVisibility,
+    syncLimitsWindows: services.accountServices
+      ? createBackendLimitsWindowSync(services.accountServices.rateLimits, hostSend)
+      : undefined
   })
   senderCleanups.push(relays.onSenderCleanup)
   registerCleanup(relays.dispose)
