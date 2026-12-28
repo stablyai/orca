@@ -7,4 +7,6 @@ export type ActivityWindowApi = {
   /** A window that drew workspaces is gone, so its agents are no longer its to list. */
   onWindowClosed: (callback: (windowKey: string) => void) => () => void
   onAgentOpened: (callback: (target: ActivityAgentTarget) => void) => () => void
+  /** In a workspace window: the Activity window closed or crashed, so nothing reads what it sends. */
+  onActivityGone: (callback: () => void) => () => void
 }

@@ -109,9 +109,11 @@ export function installActivityWindowPublisher(): () => void {
       stop()
     }
   }
+  const stopActivityGone = window.api.activityWindow?.onActivityGone(stop)
   post({ type: 'window-opened' })
   return () => {
     stop()
+    stopActivityGone?.()
     channel.close()
   }
 }

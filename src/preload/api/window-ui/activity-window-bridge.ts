@@ -15,5 +15,6 @@ export const activityWindowApi: ActivityWindowApi = {
     const listener = (_event: Electron.IpcRendererEvent, target: ActivityAgentTarget): void =>
       callback(target)
     return subscribeToIpc('activityWindow:agentOpened', listener)
-  }
+  },
+  onActivityGone: (callback) => subscribeToIpc('activityWindow:activityGone', () => callback())
 }

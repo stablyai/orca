@@ -1,4 +1,4 @@
-import { app, type BrowserWindow, type WebContents } from 'electron'
+import { app, webContents, type BrowserWindow, type WebContents } from 'electron'
 import type { KeybindingOverrides } from '#shared/keybindings/types'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { translateMain } from '../i18n/main-i18n'
@@ -61,9 +61,17 @@ function followWorkspaceWindows(window: BrowserWindow): void {
       window.webContents.send('activityWindow:windowClosed', gone.windowKey)
     }
   }
+  // Its own pagehide notice never comes after a crash, so the workspace windows hear it from here.
+  const tellPublishers = (): void => {
+    for (const entry of fullAppWindows()) {
+      webContents.fromId(entry.webContentsId)?.send('activityWindow:activityGone')
+    }
+  }
+  window.webContents.on('render-process-gone', tellPublishers)
   app.on('render-process-gone', onRendererGone)
   window.once('closed', () => {
     unsubscribe()
     app.off('render-process-gone', onRendererGone)
+    tellPublishers()
   })
 }
