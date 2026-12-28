@@ -6,6 +6,7 @@ import type { Bot } from '../../../../../../shared/bot-types'
 import {
   botItemEventId,
   isBotItemSnoozed,
+  type BotItem,
   type BotItemActor
 } from '../../../../../../shared/bots/items/bot-items'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/items/bot-item-note-runs'
@@ -168,6 +169,33 @@ function leadActor(botId: string, changes: BotItemMail['changes']): BotItemActor
   )
 }
 
+function currentCheckBackChanges(
+  owed: BotItemMail,
+  questions: ReadonlyMap<string, BotItem>
+): BotItemMail['changes'] | null {
+  const changes: BotItemMail['changes'] = []
+  for (const change of owed.changes) {
+    const { event, item } = change
+    if (isQuestionCheckBack(event)) {
+      const current = questions.get(item.uid)
+      if (
+        current?.question?.eventId !== botItemEventId(event.data.question) ||
+        current.status !== 'needs_you' ||
+        current.owner.botId !== owed.ownerBotId ||
+        current.assignee?.kind === 'owner'
+      ) {
+        continue
+      }
+      // A snooze raced the outbox read. Let the next drain regroup under the right mail id.
+      if (isBotItemSnoozed(current, Date.now())) {
+        return null
+      }
+    }
+    changes.push(change)
+  }
+  return changes
+}
+
 /** Handles one owed item write: mails and wakes the chat unless every change is this bot's own sibling-chat echo, and appends the passive chat note. */
 export async function sendBotItemMail(
   runtime: OrcaRuntimeService,
@@ -181,28 +209,13 @@ export async function sendBotItemMail(
   const reviews = owed.changes.flatMap(({ event, item }) =>
     isQuestionCheckBack(event) ? [item] : []
   )
-  const views = reviews.length ? await runtime.botItems.views(reviews, true) : []
-  const questions = new Map(views.map((item) => [item.uid, item]))
+  let questions: Map<string, BotItem> | undefined
   if (reviews.length) {
-    const changes: BotItemMail['changes'] = []
-    for (const change of owed.changes) {
-      const { event, item } = change
-      if (isQuestionCheckBack(event)) {
-        const current = questions.get(item.uid)
-        if (
-          current?.question?.eventId !== botItemEventId(event.data.question) ||
-          current.status !== 'needs_you' ||
-          current.owner.botId !== owed.ownerBotId ||
-          current.assignee?.kind === 'owner'
-        ) {
-          continue
-        }
-        // A snooze raced the outbox read. Let the next drain regroup under the right mail id.
-        if (isBotItemSnoozed(current, Date.now())) {
-          return false
-        }
-      }
-      changes.push(change)
+    const views = await runtime.botItems.views(reviews, true)
+    questions = new Map(views.map((item) => [item.uid, item]))
+    const changes = currentCheckBackChanges(owed, questions)
+    if (!changes) {
+      return false
     }
     owed = { ...owed, changes }
   }
