@@ -66,6 +66,10 @@ export async function buildPtyIpcSpawnOptions(
     ctx.deps.runtime?.parts.crew.claudeTeamLeads.shareLeadMcpEnv(launch.env)
   }
   ctx.launchCommand = launch.launchCommand
+  if (launch.resumeArgvDropped) {
+    // Commit then treats the fresh Claude like a dropped Codex resume: nothing restored, nothing held.
+    ctx.codexResumeLaunch = { ...ctx.codexResumeLaunch, droppedResumeArgv: true }
+  }
   ctx.terminalMcp = launch.terminalMcp
   ctx.antigravityAccountNotice = ctx.preAdoptedStablePane
     ? undefined

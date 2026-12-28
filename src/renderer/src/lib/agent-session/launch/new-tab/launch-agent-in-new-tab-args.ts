@@ -20,6 +20,8 @@ export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
   groupId?: string
   /** Optional initial prompt; delivery depends on `promptDelivery` and the agent's prompt mode. */
   prompt?: string
+  /** Images the prompt points at; a terminal launch names their files in its text instead. */
+  promptAttachments?: AgentSessionLaunchRequest['promptAttachments']
   /** A surface the user already sees for this launch presents a preparation refusal, not a toast. */
   presentsRefusal?: true
   /** Optional CLI arguments appended to the selected agent command; a chat has no command line. */
@@ -56,6 +58,8 @@ export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
   claudeAccountId?: string
   /** Keep terminal launches in a floating workspace from taking global selection. */
   activate?: boolean
+  /** Opens a chat's tab behind the one in front, as `activate: false` does a terminal's. */
+  opensChatBehind?: true
   /** The launch seeds a workspace being opened, so its PTY spawn must not reshuffle Recent. */
   pendingActivationSpawn?: boolean
   /** Lets a workspace reveal itself before the selected surface opens. */

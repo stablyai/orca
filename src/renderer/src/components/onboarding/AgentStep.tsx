@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { SquareTerminal } from 'lucide-react'
 import { getAgentCatalog, type AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
+import { Collapse } from '@/components/ui/collapse'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -130,6 +131,14 @@ export function AgentStep({
     chatMode && anyChatDetected && selectedAgent !== null && availableDetected.has(selectedAgent)
       ? agentCatalog.find((a) => a.id === selectedAgent && !opensAsChat(a.id))
       : undefined
+  const [lastSelectedEntry, setLastSelectedEntry] = useState(selectedEntry)
+  if (selectedEntry && lastSelectedEntry !== selectedEntry) {
+    setLastSelectedEntry(selectedEntry)
+  }
+  const [lastTerminalOnly, setLastTerminalOnly] = useState(selectedTerminalOnly)
+  if (selectedTerminalOnly && lastTerminalOnly !== selectedTerminalOnly) {
+    setLastTerminalOnly(selectedTerminalOnly)
+  }
   const featuredLabel = hasDetected
     ? t('auto.components.onboarding.AgentStep.d7b3ef168b', 'Detected on your system')
     : chatMode
@@ -154,33 +163,30 @@ export function AgentStep({
     />
   )
 
+  const renderedEntry = selectedEntry ?? lastSelectedEntry
+  const renderedTerminalOnly = selectedTerminalOnly ?? lastTerminalOnly
+
   return (
-    <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
+    <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto">
       {/* Onboarding chose the surface one page earlier; repeating it read-only only adds noise. */}
       {agentSurface && agentSurfaceSwitchable && (
-        <AgentSurfaceModeRow surface={agentSurface} onChange={onAgentSurfaceChange} />
-      )}
-      {!hasDetected && !isDetecting && !chatMode && (
-        <div className="shrink-0 rounded-lg border border-border px-4 py-3 text-xs text-muted-foreground">
-          {t(
-            'auto.components.onboarding.AgentStep.1eee1c7bd8',
-            'No agents detected on your PATH. Pick one to install later, or continue with a blank terminal.'
-          )}
+        <div className="shrink-0 pb-5">
+          <AgentSurfaceModeRow surface={agentSurface} onChange={onAgentSurfaceChange} />
         </div>
       )}
-      {noChatAgents && (
-        <NoChatAgentsNotice
-          anyDetected={hasDetected}
-          chatAgentLabels={agentCatalog
-            .filter((agent) => chatAgents.includes(agent.id))
-            .map((agent) => agent.label)}
-          onUseTerminal={useTerminal}
-        />
-      )}
-      {selectedTerminalOnly && (
-        <TerminalFitNotice agentLabel={selectedTerminalOnly.label} onUseTerminal={useTerminal} />
-      )}
-      {selectedEntry && <AgentNotOnPathNotice agent={selectedEntry} />}
+      <AgentStepNotices
+        showNoneDetected={!hasDetected && !isDetecting && !chatMode}
+        noChatAgents={noChatAgents}
+        hasDetected={hasDetected}
+        chatAgentLabels={agentCatalog
+          .filter((agent) => chatAgents.includes(agent.id))
+          .map((agent) => agent.label)}
+        showTerminalOnly={Boolean(selectedTerminalOnly)}
+        renderedTerminalOnly={renderedTerminalOnly}
+        showSelectedEntry={Boolean(selectedEntry)}
+        renderedEntry={renderedEntry}
+        onUseTerminal={useTerminal}
+      />
       <section
         ref={gridFades.ref}
         data-agent-grid-scroll
@@ -251,14 +257,22 @@ export function AgentStep({
         )}
       </section>
       {/* The step subtitle covers this in onboarding; the checklist page has no subtitle. */}
-      {agentSurface === 'chat' && agentSurfaceSwitchable && <ChatModeTerminalTip />}
-      {agentSurface === 'terminal' && !agentSurfaceSwitchable && (
-        <TerminalModeChatTip onUseChat={() => onAgentSurfaceChange?.('chat')} />
-      )}
-      <YoloPermissionsControl
-        yoloPermissions={yoloPermissions}
-        onYoloPermissionsChange={onYoloPermissionsChange}
-      />
+      <Collapse open={agentSurface === 'chat' && agentSurfaceSwitchable} className="shrink-0">
+        <div className="pt-5">
+          <ChatModeTerminalTip />
+        </div>
+      </Collapse>
+      <Collapse open={agentSurface === 'terminal' && !agentSurfaceSwitchable} className="shrink-0">
+        <div className="pt-5">
+          <TerminalModeChatTip onUseChat={() => onAgentSurfaceChange?.('chat')} />
+        </div>
+      </Collapse>
+      <div className="mt-5 shrink-0">
+        <YoloPermissionsControl
+          yoloPermissions={yoloPermissions}
+          onYoloPermissionsChange={onYoloPermissionsChange}
+        />
+      </div>
     </div>
   )
 }
@@ -268,6 +282,70 @@ function opensInTerminalDetail(t: ReturnType<typeof useTranslate>): React.ReactN
     <>
       <SquareTerminal />
       {t('components.onboarding.agentStep.opensInTerminal', 'Opens in a terminal')}
+    </>
+  )
+}
+
+function AgentStepNotices({
+  showNoneDetected,
+  noChatAgents,
+  hasDetected,
+  chatAgentLabels,
+  showTerminalOnly,
+  renderedTerminalOnly,
+  showSelectedEntry,
+  renderedEntry,
+  onUseTerminal
+}: {
+  showNoneDetected: boolean
+  noChatAgents: boolean
+  hasDetected: boolean
+  chatAgentLabels: string[]
+  showTerminalOnly: boolean
+  renderedTerminalOnly: AgentCatalogEntry | null | undefined
+  showSelectedEntry: boolean
+  renderedEntry: AgentCatalogEntry | null | undefined
+  onUseTerminal: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      <Collapse open={showNoneDetected} className="shrink-0">
+        <div className="pb-5">
+          <div className="rounded-lg border border-border px-4 py-3 text-xs text-muted-foreground">
+            {t(
+              'auto.components.onboarding.AgentStep.1eee1c7bd8',
+              'No agents detected on your PATH. Pick one to install later, or continue with a blank terminal.'
+            )}
+          </div>
+        </div>
+      </Collapse>
+      <Collapse open={noChatAgents} className="shrink-0">
+        <div className="pb-5">
+          <NoChatAgentsNotice
+            anyDetected={hasDetected}
+            chatAgentLabels={chatAgentLabels}
+            onUseTerminal={onUseTerminal}
+          />
+        </div>
+      </Collapse>
+      <Collapse open={showTerminalOnly} className="shrink-0">
+        {renderedTerminalOnly ? (
+          <div className="pb-5">
+            <TerminalFitNotice
+              agentLabel={renderedTerminalOnly.label}
+              onUseTerminal={onUseTerminal}
+            />
+          </div>
+        ) : null}
+      </Collapse>
+      <Collapse open={showSelectedEntry} className="shrink-0">
+        {renderedEntry ? (
+          <div className="pb-5">
+            <AgentNotOnPathNotice agent={renderedEntry} />
+          </div>
+        ) : null}
+      </Collapse>
     </>
   )
 }

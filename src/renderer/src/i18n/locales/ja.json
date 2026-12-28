@@ -48,6 +48,7 @@
       "intro": {
         "title": "サイドバーを自分好みに",
         "body": "使うセクションだけを表示できます: プロジェクト、Bots、または新しいスレッド表示。",
+        "bodyWithoutThreads": "使うセクションだけを表示できます: プロジェクトまたはBots。",
         "notNow": "後で",
         "preview": "試してみる",
         "previewTitle": "表示するセクションを選択",
@@ -2422,6 +2423,17 @@
           "noRoute": "no route to host",
           "terminal": "ターミナル"
         }
+      },
+      "unifiedSidebar": {
+        "title": "統合サイドバー",
+        "description": "スレッドとワークスペースを 1 つのサイドバーリストにまとめ、「新規」は作成ダイアログではなくスタートページを開きます。スレッドセクションを置き換えます。スレッド履歴はこのコンピュータに保存されます。",
+        "kw": {
+          "sidebar": "サイドバー",
+          "threads": "スレッド",
+          "workspaces": "ワークスペース",
+          "projects": "プロジェクト",
+          "archive": "アーカイブ"
+        }
       }
     },
     "recoverServer": {
@@ -2455,6 +2467,11 @@
     "openIn": {
       "labelRequired": "このアプリを保存するには、メニューのラベルを入力してください。",
       "commandRequired": "このアプリを保存するには、ターミナルコマンドを入力してください。"
+    },
+    "unifiedSidebar": {
+      "newChatsStartIn": "新しいチャットの開始先",
+      "newChatsStartInDescription": "「前回のワークスペース」は直前にいた場所を開きます。「新規ワークスペース」は常に独自のコピーで開始します。",
+      "lastWorkspace": "前回のワークスペース"
     }
   },
   "menu": {
@@ -22715,6 +22732,7 @@
         "queueAfterStop": "停止後に実行するメッセージをキューに追加",
         "sendAfterStop": "停止後に実行するメッセージを送信",
         "thinking": "思考中",
+        "thinkingFor": "{{duration}} 思考中",
         "workingFor": "{{value0}} 処理中",
         "workedFor": "{{value0}} で完了",
         "interruptedAfter": "{{value0}} 後に中断",
@@ -24957,6 +24975,14 @@
     },
     "settings": {
       "TerminalInteraction": {
+        "animateSplits": "ターミナルの分割をアニメーション化",
+        "animateSplitsDescription": "ターミナルを分割または閉じるときにペインのサイズをスムーズに変更します。",
+        "equalizeSplits": "ターミナルの分割を均等化",
+        "equalizeSplitsDescription": "ペインを分割または閉じるときに、行または列のスペースを均等に共有します。",
+        "balance": "均等",
+        "equalizeSplitsFailed": "ターミナルの分割の均等化をオフにできませんでした。",
+        "equalizeSplitsNotice": "ターミナルの分割がスペースを均等に共有するようになりました。",
+        "turnOff": "オフにする",
         "copyTrimsGutterDescription": "選択した全行に共通する行頭の空白だけを除去します。",
         "copyOnSelectDescription": "ターミナルやチャットで選択したテキストを自動コピーします。",
         "scrollOnUserInputDescription": "入力や貼り付け時に最新の出力へ移動します。",
@@ -27349,7 +27375,19 @@
       "startFailed": "削除を開始できませんでした",
       "startFailedDetail": "何も削除されませんでした。もう一度お試しください。"
     },
-    "workspaceChangeNotSaved": "変更を保存できませんでした。もう一度お試しください。"
+    "workspaceChangeNotSaved": "変更を保存できませんでした。もう一度お試しください。",
+    "unified": {
+      "show": "表示",
+      "agentStatus": "Agent の状態",
+      "openWorker": "ワーカーを開く · {{name}}",
+      "showThreads": "スレッド",
+      "showWorkspaces": "ワークスペース",
+      "view": "表示",
+      "filter": "フィルター",
+      "doneThreads": "完了済みのスレッド",
+      "plainTerminals": "通常のターミナル",
+      "closedThreads": "閉じたスレッド"
+    }
   },
   "editor": {
     "recoveredText": {
@@ -28192,7 +28230,8 @@
     "close": "閉じる",
     "save": "保存",
     "undo": "元に戻す",
-    "deleteNamed": "「{{name}}」を削除しますか？"
+    "deleteNamed": "「{{name}}」を削除しますか？",
+    "back": "戻る"
   },
   "fileExplorer": {
     "root": {
@@ -29242,7 +29281,8 @@
   },
   "workspace": {
     "sourceSearch": {
-      "failed": "{{value0}} を検索できませんでした。"
+      "failed": "{{value0}} を検索できませんでした。",
+      "branches": "ブランチ"
     },
     "branchChoice": {
       "title": "このワークツリーのブランチ",
@@ -30549,7 +30589,18 @@
     "fewerModels": "追加のモデルを折りたたむ",
     "openIn": "開く場所",
     "surfaceChat": "チャット",
-    "surfaceTerminal": "ターミナル"
+    "surfaceTerminal": "ターミナル",
+    "inTerminal": "ターミナルで",
+    "opensInTerminal": "ターミナルで開きます",
+    "nothingMatches": "「{{query}}」に一致する項目はありません",
+    "contactGroup": "ボットグループ",
+    "contactBot": "ボット",
+    "reasoning": "推論",
+    "openInTerminal": "ターミナルで開く",
+    "bots": "ボット",
+    "models": "モデル",
+    "searchBotsAndModels": "ボットとモデルを検索",
+    "countMore": "ほか {{count}} 件"
   },
   "wslMove": {
     "entry": {
@@ -36835,6 +36886,7 @@
     "findAll": "全セッションを検索",
     "missing": "セッション履歴からこの会話を開けません。",
     "unavailable": "このワークスペースは利用できません。別のワークスペースを選択してください。",
+    "openElsewhere": "このワークスペースは別のウィンドウで開いています。そのウィンドウでスレッドを開始してください。",
     "loading": "設定の読み込みが完了してから、もう一度お試しください。",
     "host": "このホストでは、プロジェクトなしのスレッドを利用できません。開いているワークスペースで開始してください。",
     "homeError": "プロジェクトなしのスレッドを開始できませんでした。",
@@ -36846,7 +36898,27 @@
     "projectName": "プロジェクト名",
     "agentIcon": "Agent アイコン",
     "timestamp": "最終アクティビティの時刻",
-    "status": "ステータス表示"
+    "status": "ステータス表示",
+    "limited": "制限中",
+    "unconfirmed": "未確認",
+    "newChat": "新規チャット",
+    "options": "スレッドのオプション",
+    "optionsActiveFilters_one": "スレッドのオプション（{{count}} 件のフィルターが有効）",
+    "optionsActiveFilters_other": "スレッドのオプション（{{count}} 件のフィルターが有効）",
+    "markDone": "完了にする",
+    "markedDoneToast": "完了にしました",
+    "terminal": "ターミナル",
+    "earlier": "それ以前 {{count}} 件",
+    "none": "まだスレッドはありません。ワークスペースで Agent を開始するとここに表示されます。",
+    "markNotDone": "未完了にする",
+    "markRead": "既読にする",
+    "markUnread": "未読にする",
+    "reopenInNewTab": "新しいタブで開く",
+    "archiveRunning": "このスレッドは実行中です。先に停止または応答してください。",
+    "running": "実行中",
+    "fewer": "表示数を減らす",
+    "showMore": "さらに表示",
+    "moreInHistory": "セッション履歴にほか {{count}} 件"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL ディストリビューション '{{distro}}' は実行されていません。",
@@ -37014,5 +37086,85 @@
       "recordsUnreadable": "Orca は {{path}} にあるこのリポジトリのワークツリー レコードを読み取れませんでした。フォルダーにアクセスできることを確認してから、再確認してください。",
       "failed": "Orca はこのプロジェクトに WSL 内のワークスペースがあるか確認できませんでした。"
     }
+  },
+  "startPage": {
+    "searchingFor": "「{{query}}」を検索中…",
+    "chatWith": "{{name}} とチャット",
+    "messageContact": "{{name}} にメッセージ",
+    "contactAway": "{{name}} は現在チャットできません。",
+    "notSaid": "{{name}} に接続できませんでした。もう一度お試しください。",
+    "keptAsDraft": "送信できなかったため、Orca が下書きとして保存しました。",
+    "openTerminal": "ターミナルを開く",
+    "openAgent": "{{agent}} を開く",
+    "createWorkspace": "ワークスペースを作成",
+    "title": "何に取り組みますか？",
+    "send": "送信",
+    "newWorkspace": "新規ワークスペース",
+    "where": "場所: {{place}}",
+    "whereWithOptions": "場所: {{place}}（オプション設定済み）",
+    "fromSource": "Issue、PR、ブランチから作成",
+    "nameHintLink": "名前またはリンク（任意）",
+    "nameHintBranch": "名前、#1234、ブランチ、またはリンク（任意）",
+    "nameHint": "名前、#1234、またはリンク（任意）",
+    "searchIssues": "Issue を検索またはリンクを貼り付け",
+    "searchSources": "Issue、PR、ブランチを検索またはリンクを貼り付け",
+    "useItsBranchHint": "新しいコミットは {{branch}} に追加されます",
+    "useItsBranch": "このブランチを使用",
+    "branchName": "ブランチ名",
+    "unsavedPreset": "未保存のチェックアウトプリセットがあります。作成するには新規ワークスペースのオプションで保存するかキャンセルしてください。",
+    "nameLabel": "ワークスペース名またはソース",
+    "noProject": "プロジェクトなし",
+    "command": "実行するコマンド",
+    "commandPlaceholder": "実行するコマンド（任意）",
+    "disconnected": "{{name}} は切断されています。",
+    "branchInUse": "別のワークスペースがすでに {{branch}} を使用しています。",
+    "taskPlaceholder": "タスクを入力（/ でスキル、@ でファイル）",
+    "taskPlaceholderFiles": "タスクを入力（@ でファイル）",
+    "baseBranchLookupFailedHelp": "もう一度試すか、オプションで別の開始ブランチを選択してください。",
+    "missingBaseBranchHelp": "最初のコミットを作成するか（例: main）、オプションで別の開始ブランチを選択してからもう一度お試しください。",
+    "projectOrFolder": "プロジェクトまたはフォルダー",
+    "clearProject": "プロジェクトなしで作業",
+    "startFrom": "開始元",
+    "whereSearch": "ワークスペースを検索",
+    "namedPlace": "{{place}}「{{name}}」",
+    "findSource": "Issue、PR、ブランチを検索",
+    "findGroupSource": "Issue と PR を検索",
+    "taskPlaceholderSources": "タスクを入力（/ でスキル、@ でファイル、# で Issue）",
+    "findIssue": "Issue を検索",
+    "branchChoice": "このワークスペースのブランチ",
+    "mainCheckout": "メインチェックアウト",
+    "projectFolder": "プロジェクトフォルダー",
+    "newWorkspaceOptions": "新規ワークスペースのオプション",
+    "githubIssues": "GitHub Issue",
+    "pullRequests": "PR",
+    "gitlab": "GitLab Issue と MR",
+    "linearIssues": "Linear Issue",
+    "jiraIssues": "Jira Issue",
+    "branches": "ブランチ",
+    "add": "ファイルや Issue などを追加",
+    "addHeading": "追加",
+    "attachFiles": "ファイルを添付",
+    "linkHeading": "リンク",
+    "searchGithubIssues": "GitHub Issue を検索",
+    "searchPullRequests": "PR を検索",
+    "sourceHint": "入力して検索、またはリンクを貼り付けます。",
+    "emptyPasteLink": "別のプロジェクトのものを使うにはリンクを貼り付けてください。",
+    "noOpenIssues": "オープンな Issue はありません",
+    "noIssues": "Issue はまだありません",
+    "noOpenPullRequests": "オープンな PR はありません",
+    "noPullRequests": "PR はまだありません",
+    "noGitlab": "Issue または MR はありません",
+    "noGitlabHelp": "別のフィルターを試すか、リンクを貼り付けてください。",
+    "noLinearIssues": "Linear Issue はありません",
+    "noLinearIssuesHelp": "別のワークスペースを試すか、リンクを貼り付けてください。",
+    "findJiraIssue": "Jira Issue を検索",
+    "noBranches": "ほかのブランチはありません",
+    "noBranchesHelp": "すでにワークスペースがあるブランチは表示されません。",
+    "noSourcesYet": "表示する項目はまだありません",
+    "noMatchesFor": "「{{query}}」に一致する項目はありません",
+    "noMatchesHelp": "キーワードを減らすか、リンクを貼り付けてください。",
+    "showClosedIssues": "クローズ済みの Issue を表示",
+    "showClosedPullRequests": "マージ済みとクローズ済みを表示",
+    "noTypedSources": "Issue や PR はまだありません"
   }
 }
