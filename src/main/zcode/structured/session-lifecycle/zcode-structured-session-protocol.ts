@@ -9,10 +9,7 @@ import type {
   ZcodeAppServerExit
 } from '../../app-server/zcode-app-server-connection-types'
 import { isZcodeSessionNotFound } from '../../app-server/zcode-app-server-errors'
-import {
-  buildZcodeProviderRuntimeHeadersReply,
-  type ZcodePlanCredentials
-} from '../credentials/zcode-account-config-push'
+import { buildZcodeProviderRuntimeHeadersReply } from '../credentials/zcode-account-config-push'
 import type { ZcodeStructuredResolvedLaunch } from '../launch/zcode-structured-launch-resolution'
 import { permissionModeOfZcodeMode } from '../options/zcode-collaboration-modes'
 import type { ZcodeStructuredOptions } from '../options/zcode-structured-options'
@@ -34,9 +31,9 @@ export type ZcodeSessionProtocolContext = {
   readonly logger?: StructuredAgentSessionLogger
   readonly getLane: () => ZcodeStructuredLane | null
   readonly getPrompts: () => ZcodeStructuredPrompts | null
-  readonly getCredentials: () => ZcodePlanCredentials | null
   readonly getProviderSessionId: () => string | null
   readonly isClosedOrExited: () => boolean
+  readonly onCompacted: () => void
   readonly clearActiveCompact: () => void
   readonly getActiveCompact: () => StructuredAgentSessionCommandRun | null
   readonly onLifecycle: (event: StructuredAgentSessionLifecycleEvent) => void
@@ -70,7 +67,7 @@ export function handleZcodeServerRequest(
     return
   }
   if (method === 'interaction/requestProviderRuntimeHeaders') {
-    const reply = buildZcodeProviderRuntimeHeadersReply(params, ctx.getCredentials())
+    const reply = buildZcodeProviderRuntimeHeadersReply(params, ctx.launch.account)
     const lane = ctx.getLane()
     if (reply.routedModel && lane) {
       const notices = lane.translator.noteRoutedModel(
@@ -140,6 +137,9 @@ export function handleZcodeNotification(
       payloadRec && eventTurnId && !readString(payloadRec.turnId)
         ? { ...payloadRec, turnId: eventTurnId }
         : rawPayload
+    if (type === 'message.upserted' && payloadRec?.compactBoundary) {
+      ctx.onCompacted()
+    }
     const reportedMode = payloadRec ? readString(payloadRec.mode) : undefined
     const hasPlanFlag = payloadRec !== null && typeof payloadRec.planEnabled === 'boolean'
     const hasKnownMode =
@@ -176,6 +176,9 @@ export function handleZcodeNotification(
       ctx.getPrompts()?.withdrawByRequestId(translated.shouldWithdrawPromptRequestId)
     }
     if (translated.turnEnded && ctx.getActiveCompact()) {
+      if (type === 'turn.completed') {
+        ctx.onCompacted()
+      }
       ctx.clearActiveCompact()
     }
     if (translated.shouldRefreshSubagents) {

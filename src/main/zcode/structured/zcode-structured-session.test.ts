@@ -409,13 +409,10 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
       }
     })
 
-    // 3. Older ZCode without v4/command falls back to session/send WITH attachments.
+    // 3. Legacy Plan is confirmed by setMode itself.
     const oldRpc = fakeConnection((method) => {
       if (method === 'session/setMode') {
-        return modeSnapshot('sess_old', 'build')
-      }
-      if (method === 'v4/command') {
-        throw new Error('JSON-RPC error -32601: Method not found')
+        return modeSnapshot('sess_old', 'plan')
       }
       return { messageId: 'msg-fallback' }
     })
@@ -446,7 +443,7 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
     })
     expect(opts3.modes.needsPlanSync).toBe(false)
 
-    // 4. Fresh deferred session hitting FOREIGN KEY constraint falls back to session/send with attachments.
+    // 4. A failed v4 command must never replay the image in Build mode.
     const fkRpc = fakeConnection((method) => {
       if (method === 'session/setMode') {
         return modeSnapshot('sess_fk', 'build')
@@ -475,10 +472,8 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
         { type: 'image-ref', alt: 'shot.png', path: imgPath }
       ])
     })
-    expect(out4).toMatchObject({
-      state: 'accepted',
-      providerIdentity: { provider: 'zcode', sessionId: 'sess_fk', uuid: 'msg-fk-fallback' }
-    })
+    expect(out4.state).toBe('rejected')
+    expect(opts4.modes.needsPlanSync).toBe(true)
 
     // 5. Timeout during attachment staging (before v4/command is sent) rejects instead of 'unknown'.
     const timeoutRpc = fakeConnection((method) => {

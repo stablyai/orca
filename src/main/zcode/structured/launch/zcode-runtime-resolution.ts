@@ -9,22 +9,6 @@ import {
 import { readWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import { asJsonRecord } from '../../app-server/zcode-json-record'
 
-// Safe ZCODE_* env vars preserved when spawning a ZCode app-server child.
-// All other inherited desktop ZCODE_* vars are stripped so a parent ZCode desktop cannot hijack Orca.
-export const ZCODE_INHERITED_ENV_KEEP: ReadonlySet<string> = new Set([
-  'ZCODE_STORAGE_DIR',
-  'ZCODE_SESSION_DB_PATH',
-  'ZCODE_SESSION_DB',
-  'ZCODE_PERSONAL_PROVIDER_CONFIG_FILE',
-  'ZCODE_CLI_CREDENTIALS_FILE',
-  'ZCODE_CLI_SETTINGS_FILE',
-  'ZCODE_CREDENTIAL_SECRET',
-  'ZCODE_CREDENTIAL_SECRET_FILE',
-  'ZCODE_DATA_BASE_DIR',
-  'ZCODE_NODE',
-  'ZCODE_BASE_URL'
-])
-
 export type ZcodeRuntimeKind = 'desktop-bundle' | 'standalone-cli'
 
 export type ResolvedZcodeRuntime = {
@@ -321,10 +305,4 @@ export async function resolveZcodeRuntime(
     command: resolved.command,
     prefixArgs: resolved.prefixArgs
   }
-}
-
-export function zcodeInheritedEnvToDelete(env: Readonly<Record<string, string>>): string[] {
-  return Object.keys(env).filter(
-    (key) => key.startsWith('ZCODE_') && !ZCODE_INHERITED_ENV_KEEP.has(key)
-  )
 }

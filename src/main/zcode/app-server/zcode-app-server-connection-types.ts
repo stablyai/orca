@@ -6,6 +6,8 @@ export type ZcodeAppServerLaunch = ProviderProcessLaunch
 export type ZcodeAppServerRequestOptions = {
   timeoutMs?: number | null
   signal?: AbortSignal
+  /** A Stop can withdraw queued input only until the stream owns the frame. */
+  abortBeforeWriteOnly?: true
 }
 
 export type ZcodeAppServerExit = {

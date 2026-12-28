@@ -29,7 +29,7 @@ export class ZcodeTimelineTranslator {
   private readonly tools = new ZcodeToolStreamTranslator()
   private openTurnKey: string | null = null
   private readonly inFlight: { clientMessageId: string; text: string; requestedAt: number }[] = []
-  private readonly turnInputMessageIds = new Map<string, string>()
+  private lastInput?: { clientMessageId: string; providerMessageId: string | null }
   private modelSwitchNotedInTurn = false
   private lastRoutedModel: string | null = null
 
@@ -37,10 +37,6 @@ export class ZcodeTimelineTranslator {
     readonly providerSessionId: string,
     private readonly subagents: ZcodeSubagentTracker
   ) {}
-
-  get currentTurnKey(): string | null {
-    return this.openTurnKey
-  }
 
   beginSend(clientMessageId: string, text: string, requestedAt: number): void {
     this.inFlight.push({ clientMessageId, text, requestedAt })
@@ -53,8 +49,10 @@ export class ZcodeTimelineTranslator {
     }
   }
 
-  inputMessageIdOf(turnKey: string | null): string | null {
-    return turnKey ? (this.turnInputMessageIds.get(turnKey) ?? null) : null
+  inputMessageIdOf(clientMessageId: string): string | null {
+    return this.lastInput?.clientMessageId === clientMessageId
+      ? this.lastInput.providerMessageId
+      : null
   }
 
   noteRoutedModel(modelId: string, at: number): ProviderTimelineEvent[] {
@@ -174,9 +172,6 @@ export class ZcodeTimelineTranslator {
       readString(rec?.messageId) ??
       `turn-${at}`
     const inputMsgId = readString(rec?.messageId) ?? readString(rec?.inputId) ?? null
-    if (inputMsgId) {
-      this.turnInputMessageIds.set(turnKey, inputMsgId)
-    }
 
     this.openTurnKey = turnKey
     this.modelSwitchNotedInTurn = false
@@ -185,6 +180,7 @@ export class ZcodeTimelineTranslator {
     const events: ProviderTimelineEvent[] = [{ type: 'turn.open', turn: turnKey, at }]
     const matched = this.claimInFlightSend(readString(rec?.input))
     if (matched) {
+      this.lastInput = { clientMessageId: matched.clientMessageId, providerMessageId: inputMsgId }
       events.unshift({
         type: 'input.accepted',
         clientMessageId: matched.clientMessageId,
@@ -194,11 +190,7 @@ export class ZcodeTimelineTranslator {
     }
     return {
       events,
-      ...(matched
-        ? {
-            settledSend: { clientMessageId: matched.clientMessageId, providerMessageId: inputMsgId }
-          }
-        : {})
+      ...(matched ? { settledSend: this.lastInput } : {})
     }
   }
 
@@ -209,6 +201,7 @@ export class ZcodeTimelineTranslator {
       return { events: [] }
     }
     const inputMsgId = readString(rec?.messageId) ?? readString(rec?.inputId) ?? null
+    this.lastInput = { clientMessageId: matched.clientMessageId, providerMessageId: inputMsgId }
     return {
       events: [
         {
@@ -221,7 +214,7 @@ export class ZcodeTimelineTranslator {
           }
         }
       ],
-      settledSend: { clientMessageId: matched.clientMessageId, providerMessageId: inputMsgId }
+      settledSend: this.lastInput
     }
   }
 
