@@ -22,6 +22,7 @@ type MarkdownNode = {
 }
 
 const GITHUB_REFERENCE_PATTERN = /(?:\b([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+))?#([1-9][0-9]*)\b/g
+const WHOLE_REFERENCE_PATTERN = /^(?:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#[1-9][0-9]*$/
 const HTML_SPACE_PATTERN = /[\t\n\f\r ]/
 const HTML_ATTR_SKIP_PATTERN = /[\t\n\f\r /]/
 const HTML_TAG_NAME_STOP_PATTERN = /[\t\n\f\r />]/
@@ -243,7 +244,9 @@ function walkGitHubReferences(
       options?.linkInlineCode &&
       child.type === 'inlineCode' &&
       child.value !== undefined &&
-      child.data === undefined
+      child.data === undefined &&
+      // The prose pattern is quadratic on long code with no reference.
+      WHOLE_REFERENCE_PATTERN.test(child.value.trim())
     ) {
       const [part, ...rest] = splitGitHubReferenceText(child.value.trim(), defaultRepo)
       nextChildren.push(
