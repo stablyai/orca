@@ -1,19 +1,18 @@
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { canPreviewLanguage } from '@/lib/browser/documents/file-preview'
 import type { Translate } from '@/i18n/use-translate'
+import { isHtmlFilePath } from './local-html-file-destinations'
 
-/** How an editor surface previews a changed file, by editor language: a page, rendered Markdown, or neither. */
+/** How an editor surface previews a changed file: an HTML page, rendered Markdown, or neither. */
 export type ChangedFileView = 'page' | 'markdown' | 'source'
 
 /** Where an explicit open action puts a changed file; each destination has one name and icon on every surface. */
 export type ChangedFileOpenTarget = 'orca-browser' | 'markdown-preview' | 'editor'
 
 export function editorChangedFileView(path: string): ChangedFileView {
-  const language = detectLanguage(path)
-  if (canPreviewLanguage(language)) {
+  if (isHtmlFilePath(path)) {
     return 'page'
   }
-  return language === 'markdown' ? 'markdown' : 'source'
+  return detectLanguage(path) === 'markdown' ? 'markdown' : 'source'
 }
 
 export function changedFileOpenLabel(
