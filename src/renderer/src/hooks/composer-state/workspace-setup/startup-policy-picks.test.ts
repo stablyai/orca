@@ -9,7 +9,7 @@ import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import type { RepoUpdate } from '@/store/repos/repo-state'
 import { StartupPolicyPicks } from './startup-policy-picks'
 
-type HostAnswer = 'saves' | 'refuses' | 'is-older'
+type HostAnswer = 'saves' | 'refuses' | 'has-no-row' | 'is-older'
 
 const row = (executionHostId: Repo['executionHostId'], setup: string): Repo => ({
   id: 'r',
@@ -44,6 +44,9 @@ beforeEach(() => {
         if (reply === 'refuses') {
           throw new Error('host unreachable')
         }
+        if (reply === 'has-no-row') {
+          return null
+        }
         const { hookSettings = saved[hostId]!, setupAgentStartupPolicy } = updates
         saved[hostId] = {
           ...hookSettings,
@@ -62,32 +65,40 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('ends on the last pick when the choice is flipped faster than it saves', async () => {
+it('ends on the last pick when the choice is flipped while an earlier one saves', async () => {
   const picks = new StartupPolicyPicks()
   void picks.pick(localKey, 'wait-for-setup')
+  await vi.waitFor(() => expect(waiting).toHaveLength(1))
   void picks.pick(localKey, 'start-immediately')
-  const last = picks.pick(localKey, 'wait-for-setup')
+  void picks.pick(localKey, 'wait-for-setup')
+  const last = picks.pick(localKey, 'start-immediately')
+  // Any change to the project list: the row still reads as the last pick, whose save has not run.
+  picks.dropSettled()
+  await answer('saves')
   await answer('saves')
   expect(await last).toBe(true)
-  expect(saved.local?.setupAgentStartupPolicy).toBe('wait-for-setup')
+  expect(saved.local?.setupAgentStartupPolicy).toBe('start-immediately')
   expect(picks.get(localKey)).toBeUndefined()
 })
 
-it('keeps a refused pick on its own host and saves it there on the next try', async () => {
-  const picks = new StartupPolicyPicks()
-  const refused = picks.pick(sshKey, 'wait-for-setup')
-  await answer('refuses')
-  expect(await refused).toBe(false)
-  expect(picks.get(sshKey)).toBe('wait-for-setup')
-  expect(picks.get(localKey)).toBeUndefined()
-  expect(await picks.saveUnsaved(localKey)).toBe(true)
+it.each(['refuses', 'has-no-row'] as const)(
+  'keeps a failed pick (%s) on its own host and saves it there on the next try',
+  async (failure) => {
+    const picks = new StartupPolicyPicks()
+    const refused = picks.pick(sshKey, 'wait-for-setup')
+    await answer(failure)
+    expect(await refused).toBe(false)
+    expect(picks.get(sshKey)).toBe('wait-for-setup')
+    expect(picks.get(localKey)).toBeUndefined()
+    expect(await picks.saveUnsaved(localKey)).toBe(true)
 
-  const retried = picks.saveUnsaved(sshKey)
-  await answer('saves')
-  expect(await retried).toBe(true)
-  expect(saved['ssh:box']?.setupAgentStartupPolicy).toBe('wait-for-setup')
-  expect(saved.local?.setupAgentStartupPolicy).toBeUndefined()
-})
+    const retried = picks.saveUnsaved(sshKey)
+    await answer('saves')
+    expect(await retried).toBe(true)
+    expect(saved['ssh:box']?.setupAgentStartupPolicy).toBe('wait-for-setup')
+    expect(saved.local?.setupAgentStartupPolicy).toBeUndefined()
+  }
+)
 
 it('forgets a refused pick once its row held that value, so a later change elsewhere stands', async () => {
   const picks = new StartupPolicyPicks()
@@ -104,7 +115,7 @@ it('forgets a refused pick once its row held that value, so a later change elsew
   expect(waiting).toEqual([])
 })
 
-it('keeps a setup script saved elsewhere, also on a host that drops the policy-only field', async () => {
+it('keeps a setup script saved elsewhere on an older host that drops the policy-only field', async () => {
   const picks = new StartupPolicyPicks()
   saved.local = { mode: 'auto', scripts: { setup: 'newer setup', archive: '' } }
   const picked = picks.pick(localKey, 'wait-for-setup')
