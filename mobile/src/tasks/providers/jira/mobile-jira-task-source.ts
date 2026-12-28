@@ -53,12 +53,19 @@ export async function fetchJiraTaskIssues(
       return search(jql)
     }
     const state = args.filter === 'done' ? 'statusCategory = Done' : 'statusCategory != Done'
-    return search(`${state} AND ${jql}`).catch((error: unknown) => {
+    const inState = search(`${state} AND ${jql}`).catch((error: unknown) => {
       if (error instanceof Error && error.message.includes('statusCategory')) {
         return search(jql)
       }
       throw error
     })
+    if (args.siteId !== 'all') {
+      return inState
+    }
+    // The host hides one site's error, so a site too old for statusCategory needs the plain search.
+    const [issues, anyState] = await Promise.all([inState, search(jql).catch(() => [])])
+    const found = new Set(issues.map((issue) => issue.url))
+    return [...issues, ...anyState.filter((issue) => !found.has(issue.url))]
   }
   if (!query && args.filter === 'done') {
     const issues = await search(DONE_JQL[0]).catch(async (error: unknown) => {
