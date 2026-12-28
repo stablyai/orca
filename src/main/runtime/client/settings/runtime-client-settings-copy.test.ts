@@ -17,6 +17,9 @@ it('protects saved defaults when a client has not yet seen the copy status', () 
   const settings = getDefaultSettings('/home/test')
   const controller = new RuntimeClientSettingsController({
     getSettings: () => settings,
+    runDurableMutation: () => {
+      throw new Error('Chat picks use the settings store')
+    },
     updateSettings: (patch) => Object.assign(settings, patch)
   })
   for (const agent of ['claude', 'codex'] as const) {
