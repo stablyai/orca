@@ -150,7 +150,10 @@ export function readJournalDomainHistoryFrame(
       ...(acceptedUnopened === undefined ? {} : { acceptedUnopened })
     }
   } catch (error) {
-    db.exec('ROLLBACK')
+    // SQLite may already have rolled back (IOERR, FULL); keep the read's own error.
+    if (db.isTransaction) {
+      db.exec('ROLLBACK')
+    }
     throw error
   }
 }
