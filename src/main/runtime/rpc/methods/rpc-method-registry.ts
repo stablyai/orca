@@ -22,6 +22,8 @@ import { HOSTED_REVIEW_METHODS } from './source-control/reviews/hosted-review'
 import { LINEAR_METHODS } from './integrations/linear/linear'
 import { LINEAR_AGENT_ACCESS_METHODS } from './integrations/linear/linear-agent-access'
 import { JIRA_METHODS } from './integrations/jira/jira'
+import { AZURE_BOARDS_METHODS } from './integrations/azure-boards/azure-boards'
+import { AZURE_DEVOPS_PR_REVIEW_METHODS } from './integrations/azure-boards/azure-devops-pr-review'
 import { COMPUTER_METHODS } from './computer/computer'
 import { AUTOMATION_METHODS } from './automations/automations'
 import { AUTOMATIC_WORK_METHODS } from './automations/automatic-work'
@@ -144,6 +146,8 @@ const SERVICE_RPC_METHODS = [
   ...LINEAR_METHODS,
   ...LINEAR_AGENT_ACCESS_METHODS,
   ...JIRA_METHODS,
+  ...AZURE_BOARDS_METHODS,
+  ...AZURE_DEVOPS_PR_REVIEW_METHODS,
   ...COMPUTER_METHODS,
   ...AUTOMATIC_WORK_METHODS,
   ...SKILL_METHODS,

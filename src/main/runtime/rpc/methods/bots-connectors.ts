@@ -12,6 +12,7 @@ import { resolveGoogleConnect } from '../../../google/google-connect-slot'
 import { readGoogleDefaultAccount } from '../../../google/google-credential-store'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { defineMethod, InvalidArgumentError } from '../core'
+import { getAzureDevOpsAuthStatus } from '../../../azure-devops/client'
 import { CONNECTOR_ACT_METHOD } from './connector-act'
 
 type Workspaces = Pick<BotConnectorsView, 'workspaces' | 'workspacesNote'>
@@ -91,7 +92,8 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
           linear: (await runtime.linearStatus()).connected,
           google: (await googleConnect?.accounts()) ?? [],
           googleApp: Boolean(await googleConnect?.client()),
-          googleDefault: googleConnect ? await readGoogleDefaultAccount() : { email: null }
+          googleDefault: googleConnect ? await readGoogleDefaultAccount() : { email: null },
+          azureBoards: (await getAzureDevOpsAuthStatus()).configured
         },
         sources
       ),

@@ -33,16 +33,25 @@ import { getAzureDevOpsRepoRef, type AzureDevOpsRepoRef } from '../azure-devops/
 import type { Store } from '../persistence/loading-store/store'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/project-runtime-git-options'
+import {
+  getRepoRoutingConnectionId,
+  isRepoOnCatalogHost
+} from '../../shared/execution-host/execution-host'
 
+/** The same path can exist locally and on a remote host; the registration must match both. */
 function findRegisteredRepo(store: Store, args: AzureDevOpsBoardsRepoArgs): Repo | null {
+  const owner = args.connectionId ?? null
+  // A runtime-owned row also routes as connection null; a local request must match a local repo.
+  const ownedBy = (repo: Repo): boolean =>
+    owner === null ? isRepoOnCatalogHost(repo) : getRepoRoutingConnectionId(repo) === owner
   if (args.repoId) {
     const repo = store.getRepo(args.repoId)
-    if (repo && repo.path === args.repoPath) {
+    if (repo && repo.path === args.repoPath && ownedBy(repo)) {
       return repo
     }
   }
   const repoPath = resolve(args.repoPath)
-  return store.getRepos().find((repo) => resolve(repo.path) === repoPath) ?? null
+  return store.getRepos().find((repo) => resolve(repo.path) === repoPath && ownedBy(repo)) ?? null
 }
 
 // Why: a WSL project runs `git remote get-url` inside the distro; the renderer never knows that.
@@ -62,6 +71,10 @@ async function resolveRepo(
   args: AzureDevOpsBoardsRepoArgs
 ): Promise<{ repo: AzureDevOpsRepoRef; localGitOptions: { wslDistro?: string } }> {
   const connectionId = args.connectionId ?? null
+  // The renderer names a path; only a repo the user registered may have its remote probed.
+  if (!findRegisteredRepo(store, args)) {
+    throw new Error('This repository is not registered in Orca.')
+  }
   const localGitOptions = resolveLocalGitOptions(store, args)
   const repo = await getAzureDevOpsRepoRef(args.repoPath, connectionId, localGitOptions)
   if (!repo) {

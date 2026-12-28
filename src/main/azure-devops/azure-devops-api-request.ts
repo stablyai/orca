@@ -78,8 +78,10 @@ export type AzureDevOpsRequestOptions = {
   onResponse?: (response: Response) => void
   // Why: only a single-resource fetch may read 404 as absent; list 404s mean repo/access failure.
   allowNotFound?: boolean
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH'
   body?: unknown
+  /** Work item updates take JSON Patch (`application/json-patch+json`). */
+  contentType?: string
 }
 
 function envValue(name: string): string | null {
@@ -118,6 +120,48 @@ function envAuthHeaders(config: AzureDevOpsAuthConfig): Record<string, string> {
   return {}
 }
 
+export const AZURE_DEVOPS_TRUSTED_HOSTS_ENV = 'ORCA_AZURE_DEVOPS_TRUSTED_HOSTS'
+
+/**
+ * Hosted Azure DevOps, the configured API base URL's host, or a host listed in
+ * ORCA_AZURE_DEVOPS_TRUSTED_HOSTS (comma-separated, for Azure DevOps Server).
+ */
+export function isTrustedAzureDevOpsCredentialHost(
+  baseUrl: string,
+  configuredApiBaseUrl: string | null,
+  trustedHosts: string | undefined = process.env[AZURE_DEVOPS_TRUSTED_HOSTS_ENV]
+): boolean {
+  const target = parsedUrl(baseUrl)
+  if (!target) {
+    return false
+  }
+  const host = target.hostname.toLowerCase()
+  const https = target.protocol === 'https:'
+  if (host === 'dev.azure.com' || host.endsWith('.visualstudio.com')) {
+    return https
+  }
+  // The user's own base URL may be plain http for an on-prem server; protocol and host must both match it.
+  const configured = configuredApiBaseUrl ? parsedUrl(configuredApiBaseUrl) : null
+  if (configured && configured.origin === target.origin) {
+    return true
+  }
+  return (
+    https &&
+    (trustedHosts ?? '')
+      .split(',')
+      .map((entry) => entry.trim().toLowerCase())
+      .some((entry) => entry.length > 0 && entry === host)
+  )
+}
+
+function parsedUrl(url: string): URL | null {
+  try {
+    return new URL(url)
+  } catch {
+    return null
+  }
+}
+
 /**
  * Env tokens win; otherwise hosted Azure DevOps falls back to the az CLI's
  * Entra login. On-prem Azure DevOps Server never tries az — it only accepts
@@ -129,7 +173,8 @@ export async function resolveAzureDevOpsAuthHeaders(
   const config = getAzureDevOpsAuthConfig()
   const fromEnv = envAuthHeaders(config)
   if (Object.keys(fromEnv).length > 0) {
-    return fromEnv
+    // A repo remote can name any host; the user's token only goes where they pointed it.
+    return isTrustedAzureDevOpsCredentialHost(baseUrl, config.apiBaseUrl) ? fromEnv : {}
   }
   if (!isEntraEligibleAzureDevOpsBaseUrl(baseUrl)) {
     return {}
@@ -180,6 +225,18 @@ function apiUrl(
   return url
 }
 
+/** A 400's own message (bad WIQL, unknown field) is what lets a caller fix the request. */
+function azureDevOpsErrorReason(body: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    const message =
+      parsed && typeof parsed === 'object' && 'message' in parsed ? parsed.message : null
+    return typeof message === 'string' && message.trim() ? message.trim().slice(0, 300) : null
+  } catch {
+    return null
+  }
+}
+
 export async function requestAzureDevOpsJsonAtBase<T>(
   baseUrl: string,
   path: string,
@@ -192,7 +249,9 @@ export async function requestAzureDevOpsJsonAtBase<T>(
       method: options.method ?? 'GET',
       headers: {
         Accept: 'application/json',
-        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.body !== undefined
+          ? { 'Content-Type': options.contentType ?? 'application/json' }
+          : {}),
         ...(await resolveAzureDevOpsAuthHeaders(baseUrl))
       },
       ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
@@ -217,7 +276,10 @@ export async function requestAzureDevOpsJsonAtBase<T>(
         !recordAzureDevOpsApiVersionRejection(url, response.status, body)
       ) {
         if (throwOnFailure) {
-          throw new Error(`Azure DevOps request failed: HTTP ${response.status}`)
+          const reason = azureDevOpsErrorReason(body)
+          throw new Error(
+            `Azure DevOps request failed: HTTP ${response.status}${reason ? `: ${reason}` : ''}`
+          )
         }
         return null
       }
