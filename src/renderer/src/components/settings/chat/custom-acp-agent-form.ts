@@ -212,11 +212,8 @@ export function parseCustomAcpAgentForm(
     initial?.iconUrl &&
     (initial.iconUrl.startsWith('data:') || initial.iconUrl === initial.registry?.icon)
   const effectiveIconUrl = iconUrlInput || (preserveEmbeddedIcon ? initial.iconUrl : undefined)
-  const effectiveIconMonochrome = iconUrlInput
-    ? undefined
-    : preserveEmbeddedIcon
-      ? initial.iconMonochrome
-      : undefined
+  const effectiveIconMonochrome =
+    effectiveIconUrl && effectiveIconUrl === initial?.iconUrl ? initial.iconMonochrome : undefined
   const parsed = customAcpAgentConfigSchema.safeParse({
     id,
     name,

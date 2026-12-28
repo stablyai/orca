@@ -89,10 +89,13 @@ export async function searchSessionService(
   // Names past a cap were never looked up, so the answer says it may be missing sessions.
   const namesCut =
     chatNamed.length > AI_VAULT_SEARCH_NAMED_SESSIONS_MAX / 2 || named.length > namedSessions.length
+  const includesUnfilteredCustomAcp = !requestedAgents?.length && allowsCustomAcp
   const compatibleRequest = {
     ...request,
     ...(namedSessions.length > 0 ? { namedSessions } : {}),
-    ...(compatibleAgents.length === 0 || compatibleAgents.length === agents.length
+    ...(includesUnfilteredCustomAcp ||
+    compatibleAgents.length === 0 ||
+    compatibleAgents.length === agents.length
       ? {}
       : { filters: { ...request.filters, agents: compatibleAgents } })
   }
@@ -100,7 +103,7 @@ export async function searchSessionService(
     ? resolveSessionSearchScope(within, sessionSearchScopeCatalog())
     : undefined
   const retrievalScope =
-    compatibleAgents.length === 0 && hostScope?.kind !== 'unknown'
+    !includesUnfilteredCustomAcp && compatibleAgents.length === 0 && hostScope?.kind !== 'unknown'
       ? { kind: 'resolved' as const, paths: [''] }
       : hostScope
   const freshness =
@@ -117,7 +120,9 @@ export async function searchSessionService(
   const { debug, ...fields } = result
   return {
     ...fields,
-    ...(compatibleAgents.length === 0 ? { page: { cursor: null, hasMore: false } } : {}),
+    ...(!includesUnfilteredCustomAcp && compatibleAgents.length === 0
+      ? { page: { cursor: null, hasMore: false } }
+      : {}),
     hits: result.hits
       .filter((hit) => acceptsAgent(hit.agent))
       .map((hit) => (shouldRedact ? redactForTransport(hit, transport) : hit)),

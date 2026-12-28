@@ -56,15 +56,18 @@ function open(key: string, resource: Resource, target: RuntimeClientTarget): voi
     settled()
     unsubscribe?.()
   }
+  let receivedOnce = false
   // Only this open's stream, while its entry is current, may publish or be lost.
   const live = (): boolean => resources.get(key) === resource && resource.close === close
   const settle = (byAgent: ReadonlyMap<string, AgentSessionAgentAvailability>): void => {
+    const isUpdate = receivedOnce
+    receivedOnce = true
     settled()
     resource.model = { state: 'received', byAgent }
     const cached = readHostStructuredAgentsForRuntime(resource.executionHostId, resource.runtimeId)
     if (
       cached &&
-      (cached.length !== byAgent.size || cached.some((row) => !byAgent.has(row.agent)))
+      (isUpdate || cached.length !== byAgent.size || cached.some((row) => !byAgent.has(row.agent)))
     ) {
       void refreshHostStructuredAgents(
         resource.executionHostId,

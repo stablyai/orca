@@ -69,6 +69,7 @@ export function CustomAcpAgentsSetting({
         target={controller.target}
         hostLabel={controller.hostLabel}
         configuredAgents={controller.agents}
+        acpAtLimit={controller.atLimit}
         onSaveAgent={controller.saveAgent}
         onManageAgent={setEditing}
       />

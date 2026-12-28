@@ -213,14 +213,16 @@ export function buildCustomCliStartupPlan(
   let pasteDraftAfterLaunch: string | null = null
   let submitPastedPrompt = false
 
+  const inlinePromptSupported = !(shell === 'cmd' && /[\r\n]/.test(trimmedPrompt))
   if (hasPrompt) {
-    if (mode === 'argv' && delivery !== 'draft') {
+    if (mode === 'argv' && delivery !== 'draft' && inlinePromptSupported) {
       argvTokens.push(trimmedPrompt)
-    } else if (mode === 'flag-prompt' && delivery !== 'draft') {
+    } else if (mode === 'flag-prompt' && delivery !== 'draft' && inlinePromptSupported) {
       argvTokens.push(config.promptFlag?.trim() || '-p', trimmedPrompt)
     } else {
       pasteDraftAfterLaunch = trimmedPrompt
-      submitPastedPrompt = delivery === 'submit-after-ready'
+      submitPastedPrompt =
+        delivery === 'submit-after-ready' || (!inlinePromptSupported && delivery === 'auto-submit')
     }
   }
 

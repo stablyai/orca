@@ -226,7 +226,7 @@ export function useStructuredAgentSessionOptionState(args: {
   const permissionOwnSupported =
     permissionOwnSupport === 'unknown' ? null : permissionOwnSupport === 'supported'
   useHostStructuredAgentsVersion()
-  const registeredPermissionModes = readRegisteredAgentPermissionModes(args.agent)
+  const registeredPermissionModes = readRegisteredAgentPermissionModes(args.agent, orderHostId)
   const optionView = useCallback(
     (
       state: StructuredAgentSessionOptionState,

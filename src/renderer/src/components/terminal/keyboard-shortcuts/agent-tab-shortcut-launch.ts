@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { readBots, readBotHostListed } from '@/lib/bot-catalog-snapshot'
+import { readRegisteredAgentPermissionModes } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isBotAgent } from '../../../../../shared/bot-types'
@@ -42,7 +43,13 @@ export function botChatDefaults(worktreeId: string, agent: string) {
     return undefined
   }
   const options = bot.agent === agent ? botLaunchSeedOptions(bot.launch) : undefined
-  const permission = bot.permissionMode && newChatPermissionMode(agent, bot.permissionMode)
+  const permission =
+    bot.permissionMode &&
+    newChatPermissionMode(
+      agent,
+      bot.permissionMode,
+      readRegisteredAgentPermissionModes(agent, bot.hostId)
+    )
   return permission ? { ...options, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission } : options
 }
 

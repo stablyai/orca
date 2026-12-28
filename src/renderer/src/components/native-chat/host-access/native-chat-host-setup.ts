@@ -16,6 +16,10 @@ import {
   agentSessionSignInDisplayCommand
 } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { formatCustomAcpArgsText } from '#shared/acp/custom-acp-agents'
+import {
+  quoteStartupArg,
+  type AgentStartupShell
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { readHostSettings } from '@/components/settings/host-scope/host-settings-read'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isAgentSessionSetupFailureKind } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
@@ -142,6 +146,25 @@ type NativeChatHostSetupInput = {
   onRechecked: () => void
 }
 
+const SAFE_UNQUOTED_LOGIN_CMD_RE = /^[A-Za-z0-9_@%+=:,./\\-]+$/
+
+function formatExecutableLoginCommand(
+  tokens: readonly string[] | null,
+  shell: AgentStartupShell | null
+): string | null {
+  if (!tokens?.length) {
+    return null
+  }
+  const targetShell = shell ?? 'posix'
+  const [rawHead, ...rest] = tokens
+  const head = SAFE_UNQUOTED_LOGIN_CMD_RE.test(rawHead)
+    ? rawHead
+    : targetShell === 'powershell'
+      ? `& ${quoteStartupArg(rawHead, targetShell)}`
+      : quoteStartupArg(rawHead, targetShell)
+  return [head, ...rest.map((token) => quoteStartupArg(token, targetShell))].join(' ')
+}
+
 function useNativeChatSignIn(
   input: NativeChatHostSetupInput,
   terminal: NativeChatHostCommandTerminal | null,
@@ -185,12 +208,12 @@ function useNativeChatSignIn(
     input.failure,
     signInFailureRows
   )
-  const localCustomLoginCommand = useAppStoreKey('settings', (settings) => {
+  const localCustomLoginTokens = useAppStoreKey('settings', (settings) => {
     if (input.target.kind !== 'local' || isTuiAgent(input.agent)) {
       return null
     }
     const custom = settings?.customAcpAgents?.find((entry) => entry.id === input.agent)
-    return custom?.loginCommand?.length ? formatCustomAcpArgsText(custom.loginCommand) : null
+    return custom?.loginCommand?.length ? custom.loginCommand : null
   })
   const remoteEnvironmentId =
     input.target.kind === 'environment' && !isTuiAgent(input.agent)
@@ -198,7 +221,7 @@ function useNativeChatSignIn(
       : null
   const [remoteCustomLogin, setRemoteCustomLogin] = useState<{
     key: string
-    command: string | null
+    tokens: string[] | null
   } | null>(null)
   const remoteLoginKey = remoteEnvironmentId ? `${remoteEnvironmentId}:${input.agent}` : null
   useEffect(() => {
@@ -213,10 +236,8 @@ function useNativeChatSignIn(
           return
         }
         const custom = settings.customAcpAgents?.find((entry) => entry.id === input.agent)
-        const nextCommand = custom?.loginCommand?.length
-          ? formatCustomAcpArgsText(custom.loginCommand)
-          : null
-        setRemoteCustomLogin({ key: remoteLoginKey, command: nextCommand })
+        const nextTokens = custom?.loginCommand?.length ? custom.loginCommand : null
+        setRemoteCustomLogin({ key: remoteLoginKey, tokens: nextTokens })
       })
       .catch(() => undefined)
     return () => {
@@ -224,12 +245,16 @@ function useNativeChatSignIn(
       read.release()
     }
   }, [input.agent, remoteEnvironmentId, remoteLoginKey])
-  const customLoginCommand =
+  const customLoginTokens =
     input.target.kind === 'local'
-      ? localCustomLoginCommand
+      ? localCustomLoginTokens
       : remoteCustomLogin?.key === remoteLoginKey
-        ? remoteCustomLogin.command
+        ? remoteCustomLogin.tokens
         : null
+  const customLoginCommand = formatExecutableLoginCommand(customLoginTokens, shell)
+  const customLoginDisplayCommand = customLoginTokens
+    ? formatCustomAcpArgsText(customLoginTokens)
+    : null
   // Why local only: a remote host's Command setting lives in that host's settings.
   const commandOverride = useAppStoreKey('settings', (settings) =>
     input.target.kind === 'local' && isTuiAgent(input.agent)
@@ -246,7 +271,7 @@ function useNativeChatSignIn(
   }
   const command = agentSessionSignInCommand(input.agent, signInOptions) ?? customLoginCommand
   const displayCommand =
-    agentSessionSignInDisplayCommand(input.agent, signInOptions) ?? customLoginCommand
+    agentSessionSignInDisplayCommand(input.agent, signInOptions) ?? customLoginDisplayCommand
   const viaTerminal = useNativeChatTerminalSignIn(input, terminal, command, displayCommand)
   // A managed account owns sign-in: a terminal login after it succeeds would sign in another account.
   return accountId

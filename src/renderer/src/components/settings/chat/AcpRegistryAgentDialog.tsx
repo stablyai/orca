@@ -5,12 +5,11 @@ import type {
   AcpRegistryCatalogResult
 } from '#shared/acp/acp-registry-types'
 import type { CustomAcpAgentConfig } from '#shared/acp/custom-acp-agents'
+import { customAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
 import type { CustomCliAgentConfig } from '#shared/agent-launch/custom-cli-agents'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { AppsCatalogFrame } from '@/components/bots/apps/AppsCatalogFrame'
 import { AppsAddedButton } from '@/components/bots/apps/BotAppsAdded'
-import { BotAppsChips } from '@/components/bots/apps/BotAppsChips'
-import { BotAppStepHeader } from '@/components/bots/apps/BotAppStepParts'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,15 +18,9 @@ import {
   readAcpRegistryCatalog
 } from '@/runtime/native-chat/agent-catalogs/acp-registry-client'
 import { AcpRegistryAgentMark } from './AcpRegistryAgentMark'
-import {
-  ACP_REGISTRY_FILTER_CATEGORIES,
-  AcpRegistryCatalogList,
-  acpRegistryCategoryName,
-  type AcpRegistryCatalogView
-} from './AcpRegistryCatalogList'
+import { AcpRegistryCatalogList, type AcpRegistryCatalogView } from './AcpRegistryCatalogList'
+import { AcpRegistryCustomStep } from './AcpRegistryCustomStep'
 import { AcpRegistryInstallStep } from './AcpRegistryInstallStep'
-import { CustomAcpAgentForm } from './CustomAcpAgentDialog'
-import { CustomCliAgentForm } from './CustomCliAgentDialog'
 
 type Step =
   | { kind: 'install'; entry: AcpRegistryCatalogEntry }
@@ -40,161 +33,15 @@ type CatalogLoadState =
   | { status: 'ready'; catalog: AcpRegistryCatalogResult }
   | { status: 'error'; message: string }
 
-function AcpRegistryCustomStep({
-  title,
-  mode,
-  allCustomIds,
-  target,
-  onModeChange,
-  onSaveAgent,
-  onSaveCliAgent,
-  onBack,
-  onClose
-}: {
-  title: string
-  mode: 'acp' | 'cli'
-  allCustomIds: readonly string[]
-  target: RuntimeClientTarget
-  onModeChange: (mode: 'acp' | 'cli') => void
-  onSaveAgent: (agent: CustomAcpAgentConfig) => Promise<void> | void
-  onSaveCliAgent?: (agent: CustomCliAgentConfig) => Promise<void> | void
-  onBack: () => void
-  onClose: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <div className="scrollbar-sleek max-h-[calc(100vh-4rem)] overflow-y-auto">
-      <DialogTitle className="sr-only">{title}</DialogTitle>
-      <BotAppStepHeader onBack={onBack} onClose={onClose} />
-      {onSaveCliAgent ? (
-        <div className="flex items-center gap-1.5 px-6 pb-2">
-          <Button
-            type="button"
-            size="pill"
-            variant={mode === 'acp' ? 'default' : 'secondary'}
-            onClick={() => onModeChange('acp')}
-          >
-            {t('settings.chat.acpRegistry.modeAcp', 'Chat UI (ACP)')}
-          </Button>
-          <Button
-            type="button"
-            size="pill"
-            variant={mode === 'cli' ? 'default' : 'secondary'}
-            onClick={() => onModeChange('cli')}
-          >
-            {t('settings.chat.acpRegistry.modeCli', 'Terminal (CLI)')}
-          </Button>
-        </div>
-      ) : null}
-      {mode === 'cli' && onSaveCliAgent ? (
-        <CustomCliAgentForm
-          existingIds={allCustomIds}
-          onSave={onSaveCliAgent}
-          onClose={onClose}
-          onCancel={onBack}
-          embedded
-        />
-      ) : (
-        <CustomAcpAgentForm
-          existingIds={allCustomIds}
-          target={target}
-          onSave={onSaveAgent}
-          onClose={onClose}
-          onCancel={onBack}
-          embedded
-        />
-      )}
-    </div>
-  )
-}
-
-function AcpRegistryCatalogStatus({
-  loadState,
-  view,
-  query,
-  entries,
-  configuredAgents,
-  noMatch,
-  onSelectEntry,
-  onCustom,
-  onManage
-}: {
-  loadState: { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready' }
-  view: AcpRegistryCatalogView
-  query: string
-  entries: readonly AcpRegistryCatalogEntry[]
-  configuredAgents: readonly CustomAcpAgentConfig[]
-  noMatch: React.ReactNode
-  onSelectEntry: (entry: AcpRegistryCatalogEntry) => void
-  onCustom: () => void
-  onManage: (agent: CustomAcpAgentConfig) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  if (loadState.status === 'loading') {
-    return (
-      <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
-        {t('settings.chat.acpRegistry.loading', 'Loading Official ACP Registry…')}
-      </div>
-    )
-  }
-  if (loadState.status === 'error') {
-    return (
-      <div className="flex flex-col items-center gap-3 px-4 py-14 text-center text-sm text-muted-foreground">
-        <p className="max-w-md">{loadState.message}</p>
-        <Button variant="outline" size="sm" onClick={onCustom}>
-          <Plus />
-          {t('settings.chat.acpRegistry.customTitle', 'Custom agent')}
-        </Button>
-      </div>
-    )
-  }
-  return (
-    <AcpRegistryCatalogList
-      view={view}
-      query={query}
-      entries={entries}
-      configuredAgents={configuredAgents}
-      onSelectEntry={onSelectEntry}
-      onCustom={onCustom}
-      onManage={onManage}
-      noMatch={noMatch}
-    />
-  )
-}
-
-function AcpRegistryDialogBody({
-  target,
-  hostLabel,
-  configuredAgents,
-  configuredCliAgents = EMPTY_CLI_AGENTS,
-  initialCatalog,
-  initialStep = null,
-  onSaveAgent,
-  onSaveCliAgent,
-  onManageAgent,
-  onClose
-}: {
-  target: RuntimeClientTarget
-  hostLabel: string
-  configuredAgents: readonly CustomAcpAgentConfig[]
-  configuredCliAgents?: readonly CustomCliAgentConfig[]
+function useAcpRegistryCatalogState(
+  target: RuntimeClientTarget,
+  hostLabel: string,
   initialCatalog?: AcpRegistryCatalogResult
-  initialStep?: Step | null
-  onSaveAgent: (agent: CustomAcpAgentConfig) => Promise<void>
-  onSaveCliAgent?: (agent: CustomCliAgentConfig) => Promise<void>
-  onManageAgent: (agent: CustomAcpAgentConfig) => void
-  onClose: () => void
-}): React.JSX.Element {
+): CatalogLoadState {
   const t = useTranslate()
-  const [step, setStep] = useState<Step | null>(initialStep)
-  const [view, setView] = useState<AcpRegistryCatalogView>('all')
-  const [query, setQuery] = useState('')
   const [loadState, setLoadState] = useState<CatalogLoadState>(() =>
     initialCatalog ? { status: 'ready', catalog: initialCatalog } : { status: 'loading' }
   )
-  const searchRef = useRef<HTMLInputElement>(null)
-  const listRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (initialCatalog) {
@@ -228,6 +75,152 @@ function AcpRegistryDialogBody({
     }
   }, [target, hostLabel, initialCatalog, t])
 
+  return loadState
+}
+
+function AcpRegistryFilterChips({
+  view,
+  hasBuiltIn,
+  onView
+}: {
+  view: AcpRegistryCatalogView
+  hasBuiltIn: boolean
+  onView: (next: AcpRegistryCatalogView) => void
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  if (!hasBuiltIn) {
+    return null
+  }
+  return (
+    <div
+      role="group"
+      aria-label={t('settings.chat.acpRegistry.filterLabel', 'Filter by category')}
+      className="flex items-center gap-1.5 pb-1"
+    >
+      <Button
+        type="button"
+        size="pill"
+        variant={view === 'all' ? 'default' : 'secondary'}
+        aria-pressed={view === 'all'}
+        onClick={() => onView('all')}
+      >
+        {t('settings.chat.acpRegistry.chipAll', 'All')}
+      </Button>
+      <Button
+        type="button"
+        size="pill"
+        variant={view === 'builtin' ? 'default' : 'secondary'}
+        aria-pressed={view === 'builtin'}
+        onClick={() => onView('builtin')}
+      >
+        {t('settings.chat.acpRegistry.chipBuiltIn', 'Built in')}
+      </Button>
+    </div>
+  )
+}
+
+function AcpRegistryCatalogStatus({
+  loadState,
+  view,
+  query,
+  entries,
+  configuredAgents,
+  acpAtLimit,
+  canAddCustom,
+  noMatch,
+  onSelectEntry,
+  onCustom,
+  onManage
+}: {
+  loadState: { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready' }
+  view: AcpRegistryCatalogView
+  query: string
+  entries: readonly AcpRegistryCatalogEntry[]
+  configuredAgents: readonly CustomAcpAgentConfig[]
+  acpAtLimit: boolean
+  canAddCustom: boolean
+  noMatch: React.ReactNode
+  onSelectEntry: (entry: AcpRegistryCatalogEntry) => void
+  onCustom: () => void
+  onManage: (agent: CustomAcpAgentConfig) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  if (loadState.status === 'loading') {
+    return (
+      <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" />
+        {t('settings.chat.acpRegistry.loading', 'Loading Official ACP Registry…')}
+      </div>
+    )
+  }
+  if (loadState.status === 'error') {
+    return (
+      <div className="flex flex-col items-center gap-3 px-4 py-14 text-center text-sm text-muted-foreground">
+        <p className="max-w-md">{loadState.message}</p>
+        <Button variant="outline" size="sm" disabled={!canAddCustom} onClick={onCustom}>
+          <Plus />
+          {t('settings.chat.acpRegistry.customTitle', 'Custom agent')}
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <AcpRegistryCatalogList
+      view={view}
+      query={query}
+      entries={entries}
+      configuredAgents={configuredAgents}
+      acpAtLimit={acpAtLimit}
+      onSelectEntry={onSelectEntry}
+      onManage={onManage}
+      noMatch={noMatch}
+    />
+  )
+}
+
+function AcpRegistryDialogBody({
+  target,
+  hostLabel,
+  configuredAgents,
+  configuredCliAgents = EMPTY_CLI_AGENTS,
+  acpAtLimit = false,
+  cliAtLimit = false,
+  initialCatalog,
+  initialStep = null,
+  onSaveAgent,
+  onSaveCliAgent,
+  onManageAgent,
+  onClose
+}: {
+  target: RuntimeClientTarget
+  hostLabel: string
+  configuredAgents: readonly CustomAcpAgentConfig[]
+  configuredCliAgents?: readonly CustomCliAgentConfig[]
+  acpAtLimit?: boolean
+  cliAtLimit?: boolean
+  initialCatalog?: AcpRegistryCatalogResult
+  initialStep?: Step | null
+  onSaveAgent: (agent: CustomAcpAgentConfig) => Promise<void>
+  onSaveCliAgent?: (agent: CustomCliAgentConfig) => Promise<void>
+  onManageAgent: (agent: CustomAcpAgentConfig) => void
+  onClose: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [step, setStep] = useState<Step | null>(initialStep)
+  const [view, setView] = useState<AcpRegistryCatalogView>('all')
+  const [query, setQuery] = useState('')
+  const loadState = useAcpRegistryCatalogState(target, hostLabel, initialCatalog)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
   const pickView = (next: AcpRegistryCatalogView): void => {
     listRef.current?.scrollTo({ top: 0 })
     setView(next)
@@ -238,29 +231,23 @@ function AcpRegistryDialogBody({
     ? t('settings.chat.acpRegistry.unifiedTitle', 'Add an agent')
     : t('settings.chat.acpRegistry.title', 'Add an ACP agent')
   const entries = loadState.status === 'ready' ? loadState.catalog.agents : []
-  const availableCategories = ACP_REGISTRY_FILTER_CATEGORIES.filter((category) => {
-    if (category === 'builtin') {
-      return entries.some((entry) => Boolean(entry.builtInAgent))
-    }
-    return entries.some(
-      (entry) =>
-        !entry.builtInAgent &&
-        ((category === 'binary' && Boolean(entry.binary)) ||
-          (category === 'npx' && Boolean(entry.npx)) ||
-          (category === 'uvx' && Boolean(entry.uvx)))
-    )
-  })
+  const hasBuiltIn = entries.some((entry) => Boolean(entry.builtInAgent))
   const allCustomIds = [
     ...configuredAgents.map((item) => item.id),
     ...configuredCliAgents.map((item) => item.id)
   ]
+  const canAddCustom = !acpAtLimit || (Boolean(onSaveCliAgent) && !cliAtLimit)
+  const openCustomStep = (): void => {
+    const mode = acpAtLimit && onSaveCliAgent && !cliAtLimit ? 'cli' : 'acp'
+    setStep({ kind: 'custom', mode })
+  }
 
   const noMatch = (
     <div className="flex flex-col items-center gap-3.5 px-3 pt-12 pb-3 text-center text-sm text-muted-foreground">
       {t('settings.chat.acpRegistry.noMatch', 'No ACP agent matches “{{query}}”.', {
         query: query.trim()
       })}
-      <Button variant="outline" size="sm" onClick={() => setStep({ kind: 'custom', mode: 'acp' })}>
+      <Button variant="outline" size="sm" disabled={!canAddCustom} onClick={openCustomStep}>
         <Plus />
         {t('settings.chat.acpRegistry.customTitle', 'Custom agent')}
       </Button>
@@ -279,10 +266,11 @@ function AcpRegistryDialogBody({
     >
       {step?.kind === 'custom' ? (
         <AcpRegistryCustomStep
-          title={title}
           mode={step.mode}
           allCustomIds={allCustomIds}
           target={target}
+          acpAtLimit={acpAtLimit}
+          cliAtLimit={cliAtLimit}
           onModeChange={(mode) => setStep({ kind: 'custom', mode })}
           onSaveAgent={onSaveAgent}
           onSaveCliAgent={onSaveCliAgent}
@@ -301,7 +289,9 @@ function AcpRegistryDialogBody({
             onClose={onClose}
             onInstalled={async (agent) => {
               await onSaveAgent(agent)
-              onClose()
+              if (mountedRef.current) {
+                onClose()
+              }
             }}
           />
         </div>
@@ -310,12 +300,20 @@ function AcpRegistryDialogBody({
           title={title}
           added={
             <AppsAddedButton
-              faces={configuredAgents.map((agent) => ({
-                key: agent.id,
-                logo: (
-                  <AcpRegistryAgentMark name={agent.name} icon={agent.registry?.icon} size="sm" />
-                )
-              }))}
+              faces={configuredAgents.map((agent) => {
+                const icon = customAcpAgentIcon(agent)
+                return {
+                  key: agent.id,
+                  logo: (
+                    <AcpRegistryAgentMark
+                      name={agent.name}
+                      icon={icon?.url}
+                      monochrome={icon?.monochrome ?? true}
+                      size="sm"
+                    />
+                  )
+                }
+              })}
               pressed={view === 'mine'}
               onToggle={() => pickView(view === 'mine' ? 'all' : 'mine')}
             />
@@ -329,7 +327,8 @@ function AcpRegistryDialogBody({
             <Button
               variant="outline"
               className="h-9.5 max-w-1/2"
-              onClick={() => setStep({ kind: 'custom', mode: 'acp' })}
+              disabled={!canAddCustom}
+              onClick={openCustomStep}
             >
               <Plus />
               <span className="truncate">
@@ -337,15 +336,7 @@ function AcpRegistryDialogBody({
               </span>
             </Button>
           }
-          chips={
-            <BotAppsChips
-              view={view}
-              onView={pickView}
-              categories={availableCategories}
-              categoryName={(category) => acpRegistryCategoryName(category, t)}
-              composio={false}
-            />
-          }
+          chips={<AcpRegistryFilterChips view={view} hasBuiltIn={hasBuiltIn} onView={pickView} />}
           listRef={listRef}
         >
           <AcpRegistryCatalogStatus
@@ -354,9 +345,11 @@ function AcpRegistryDialogBody({
             query={query}
             entries={entries}
             configuredAgents={configuredAgents}
+            acpAtLimit={acpAtLimit}
+            canAddCustom={canAddCustom}
             noMatch={noMatch}
             onSelectEntry={(entry) => setStep({ kind: 'install', entry })}
-            onCustom={() => setStep({ kind: 'custom', mode: 'acp' })}
+            onCustom={openCustomStep}
             onManage={(agent) => {
               onClose()
               onManageAgent(agent)
@@ -375,6 +368,8 @@ export function AcpRegistryAgentDialog({
   hostLabel,
   configuredAgents,
   configuredCliAgents,
+  acpAtLimit,
+  cliAtLimit,
   initialCatalog,
   initialStep,
   onSaveAgent,
@@ -387,6 +382,8 @@ export function AcpRegistryAgentDialog({
   hostLabel: string
   configuredAgents: readonly CustomAcpAgentConfig[]
   configuredCliAgents?: readonly CustomCliAgentConfig[]
+  acpAtLimit?: boolean
+  cliAtLimit?: boolean
   initialCatalog?: AcpRegistryCatalogResult
   initialStep?: Step | null
   onSaveAgent: (agent: CustomAcpAgentConfig) => Promise<void>
@@ -401,6 +398,8 @@ export function AcpRegistryAgentDialog({
           hostLabel={hostLabel}
           configuredAgents={configuredAgents}
           configuredCliAgents={configuredCliAgents}
+          acpAtLimit={acpAtLimit}
+          cliAtLimit={cliAtLimit}
           initialCatalog={initialCatalog}
           initialStep={initialStep}
           onSaveAgent={onSaveAgent}

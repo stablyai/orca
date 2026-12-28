@@ -1,7 +1,7 @@
 // Bounded live ACP connection probe: verifies initialize, reads auth methods, and optionally discovers models.
 
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as z from 'zod'
 import { errorMessage } from '#shared/errors/error-message'
@@ -10,6 +10,7 @@ import type {
   AcpRegistryProbeAuthMethod,
   AcpRegistryProbeResult
 } from '#shared/acp/acp-registry-types'
+import { resolveStructuredAgentCommandAsync } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import type { AuthMethod, SessionNotification } from '../generated/acp-protocol.generated'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
@@ -167,10 +168,19 @@ export async function probeCustomAcpAgent(input: {
     if (input.env) {
       Object.assign(spawnEnv, input.env)
     }
+    const resolvedCommand = await resolveStructuredAgentCommandAsync(
+      input.command,
+      {},
+      {
+        pathEnv: spawnEnv.PATH ?? spawnEnv.Path,
+        homePath: spawnEnv.HOME ?? spawnEnv.USERPROFILE ?? homedir()
+      },
+      { command: input.command }
+    )
     const activeConnection = createAcpAgentConnection(
       {
-        command: input.command,
-        args: spawnArgs,
+        command: resolvedCommand.command,
+        args: [...resolvedCommand.prefixArgs, ...spawnArgs],
         cwd: tempDir,
         env: spawnEnv
       },

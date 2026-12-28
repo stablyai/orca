@@ -166,10 +166,10 @@ function openAgentInNewTab(
   }
 
   if (!isTuiAgent(agent)) {
-    return (
-      tryLaunchCustomCliAgentInNewTab(store, args, notifyFailure) ??
-      refuseAgentTabLaunch(args, agentLaunchCheckSettingsMessage(), notify, notifyFailure)
-    )
+    const customOutcome = tryLaunchCustomCliAgentInNewTab(store, args, notifyFailure)
+    return customOutcome !== undefined
+      ? customOutcome
+      : refuseAgentTabLaunch(args, agentLaunchCheckSettingsMessage(), notify, notifyFailure)
   }
   const executionContext = resolveAgentLaunchExecutionContext(store, {
     worktreeId,

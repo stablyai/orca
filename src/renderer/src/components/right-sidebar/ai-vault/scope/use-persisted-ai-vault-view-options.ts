@@ -155,8 +155,8 @@ export function usePersistedAiVaultViewOptions(
   setHideEmptySessions: (hide: boolean) => void
   setSessionLimit: (limit: AiVaultSessionLimit) => void
   setAgentEnabled: (agent: AiVaultAgent, enabled: boolean) => void
-  setAllAgentsEnabled: (enabled: boolean) => void
-  resetViewOptions: () => void
+  setAllAgentsEnabled: (enabled: boolean, targetAgents?: readonly AiVaultAgent[]) => void
+  resetViewOptions: (targetAgents?: readonly AiVaultAgent[]) => void
 } {
   // Build batched menu writes on the updated module copy rather than stale rendered options.
   const options = useSyncExternalStore(subscribe, getOptions)
@@ -205,47 +205,71 @@ export function usePersistedAiVaultViewOptions(
       ),
     []
   )
-  const [localDisabledAgents, setLocalDisabledAgents] = useState(() =>
-    localAgents ? availableAgents.filter((agent) => !localAgents.includes(agent)) : null
+  const [localEnabledAgents, setLocalEnabledAgents] = useState<AiVaultAgent[] | null>(() =>
+    localAgents ? [...new Set(localAgents)] : null
   )
-  const local = localDisabledAgents !== null
-  const updateAgents = useCallback(
-    (update: (disabledAgents: AiVaultAgent[]) => AiVaultAgent[]) =>
-      local
-        ? setLocalDisabledAgents((current) => current && update(current))
-        : updateDisabledAgents(update),
+  const local = localEnabledAgents !== null
+  const setAgentEnabled = useCallback(
+    (agent: AiVaultAgent, enabled: boolean) => {
+      if (local) {
+        setLocalEnabledAgents((current) => {
+          if (!current) {
+            return current
+          }
+          const has = current.includes(agent)
+          if (enabled) {
+            return has ? current : [...current, agent]
+          }
+          return has ? current.filter((item) => item !== agent) : current
+        })
+        return
+      }
+      updateDisabledAgents((disabled) => withAgentEnabled(disabled, agent, enabled))
+    },
     [local]
   )
-  const setAgentEnabled = useCallback(
-    (agent: AiVaultAgent, enabled: boolean) =>
-      updateAgents((disabled) => withAgentEnabled(disabled, agent, enabled)),
-    [updateAgents]
-  )
   const setAllAgentsEnabled = useCallback(
-    (enabled: boolean) =>
-      updateAgents((disabled) => withAllAgentsEnabled(disabled, enabled, availableAgents)),
-    [updateAgents, availableAgents]
+    (enabled: boolean, targetAgents?: readonly AiVaultAgent[]) => {
+      const catalog = targetAgents ?? availableAgents
+      if (local) {
+        setLocalEnabledAgents(enabled ? [...catalog] : [])
+        return
+      }
+      updateDisabledAgents((disabled) => withAllAgentsEnabled(disabled, enabled, catalog))
+    },
+    [local, availableAgents]
   )
-  const resetViewOptions = useCallback(() => {
-    updateOptions((current) => ({
-      ...createDefaultAiVaultViewOptions(),
-      collapsedGroups: current.collapsedGroups,
-      // The Session History picker resets only what it shows, so the sidebar keeps its agents and empty-session setting.
-      ...(local
-        ? { disabledAgents: current.disabledAgents, hideEmptySessions: current.hideEmptySessions }
-        : {})
-    }))
-    if (local) {
-      setLocalDisabledAgents([])
-    }
-  }, [local])
+  const resetViewOptions = useCallback(
+    (targetAgents?: readonly AiVaultAgent[]) => {
+      updateOptions((current) => ({
+        ...createDefaultAiVaultViewOptions(),
+        collapsedGroups: current.collapsedGroups,
+        // The Session History picker resets only what it shows, so the sidebar keeps its agents and empty-session setting.
+        ...(local
+          ? { disabledAgents: current.disabledAgents, hideEmptySessions: current.hideEmptySessions }
+          : {})
+      }))
+      if (local) {
+        setLocalEnabledAgents([...(targetAgents ?? availableAgents)])
+      }
+    },
+    [local, availableAgents]
+  )
 
-  const disabledAgents = localDisabledAgents ?? options.disabledAgents
+  const disabledAgents = useMemo(() => {
+    if (!localEnabledAgents) {
+      return options.disabledAgents
+    }
+    const enabledSet = new Set(localEnabledAgents)
+    return availableAgents.filter((agent) => !enabledSet.has(agent))
+  }, [localEnabledAgents, options.disabledAgents, availableAgents])
   const agents = useMemo(
-    () => enabledAiVaultAgents(disabledAgents, availableAgents),
-    [disabledAgents, availableAgents]
+    () => localEnabledAgents ?? enabledAiVaultAgents(options.disabledAgents, availableAgents),
+    [localEnabledAgents, options.disabledAgents, availableAgents]
   )
-  const allAgentsSelected = disabledAgents.length === 0
+  const allAgentsSelected = local
+    ? availableAgents.every((agent) => agents.includes(agent))
+    : options.disabledAgents.length === 0
   return {
     agents,
     availableAgents,

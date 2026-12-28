@@ -60,15 +60,13 @@ function useResolvedAiVaultAgents<TAgent extends string>({
   resolverSessions,
   agents,
   disabledAgents,
-  initialAgents,
-  allAgentsSelected
+  initialAgents
 }: {
   availableAgents: readonly TAgent[]
   resolverSessions: readonly { agent: TAgent }[]
   agents: readonly TAgent[]
   disabledAgents: readonly TAgent[]
   initialAgents: readonly TAgent[] | undefined
-  allAgentsSelected: boolean
 }): { allAvailableAgents: TAgent[]; effectiveAgents: TAgent[] } {
   // Include any custom ACP agents present in scanned history or search hits (e.g. from remote hosts or removed configs).
   const allAvailableAgents = useMemo(() => {
@@ -89,18 +87,10 @@ function useResolvedAiVaultAgents<TAgent extends string>({
     const disabled = new Set(disabledAgents)
     const allowed = new Set(agents)
     const extras = allAvailableAgents.filter(
-      (agent) =>
-        !allowed.has(agent) && !disabled.has(agent) && (!initialAgents || allAgentsSelected)
+      (agent) => !allowed.has(agent) && !disabled.has(agent) && !initialAgents
     )
     return extras.length > 0 ? [...agents, ...extras] : [...agents]
-  }, [
-    allAvailableAgents,
-    availableAgents.length,
-    agents,
-    disabledAgents,
-    initialAgents,
-    allAgentsSelected
-  ])
+  }, [allAvailableAgents, availableAgents.length, agents, disabledAgents, initialAgents])
   return { allAvailableAgents, effectiveAgents }
 }
 
@@ -232,7 +222,14 @@ export default function AiVaultPanel({
       }),
     [activeProjectKey, activeWorktree?.id, scope]
   )
-  const search = useAiVaultPanelSearch(query, agents, searchWithin, executionHostScope, {
+  const { effectiveAgents: searchAgents } = useResolvedAiVaultAgents({
+    availableAgents,
+    resolverSessions: history,
+    agents,
+    disabledAgents,
+    initialAgents
+  })
+  const search = useAiVaultPanelSearch(query, searchAgents, searchWithin, executionHostScope, {
     sort: searchSort,
     submitted: querySubmitted,
     allAgentsSelected
@@ -288,8 +285,7 @@ export default function AiVaultPanel({
     resolverSessions,
     agents,
     disabledAgents,
-    initialAgents,
-    allAgentsSelected
+    initialAgents
   })
   // The Session History picker always hides empty sessions, so the sidebar's empty-session setting does not apply.
   const alwaysHideEmptySessions = resumeHere !== undefined
@@ -384,11 +380,11 @@ export default function AiVaultPanel({
         onScopeChange={handleScopeChange}
         onExecutionHostScopeChange={onExecutionHostScopeChange}
         onAgentEnabledChange={setAgentEnabled}
-        onAllAgentsEnabledChange={setAllAgentsEnabled}
+        onAllAgentsEnabledChange={(enabled) => setAllAgentsEnabled(enabled, allAvailableAgents)}
         onGroupChange={setGroup}
         onHideEmptySessionsChange={alwaysHideEmptySessions ? undefined : setHideEmptySessions}
         onSessionLimitChange={setSessionLimit}
-        onReset={resetViewOptions}
+        onReset={() => resetViewOptions(allAvailableAgents)}
         onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}
       />
 
@@ -421,7 +417,11 @@ export default function AiVaultPanel({
           onChange={setSort}
         />
       )}
-      <AiVaultPanelSearch search={search} noAgents={agents.length === 0} listed={counts.all > 0}>
+      <AiVaultPanelSearch
+        search={search}
+        noAgents={effectiveAgents.length === 0}
+        listed={counts.all > 0}
+      >
         {hiddenByKind ? (
           <EmptySessionKind sessionKind={sessionKind} onSessionKindChange={setSessionKind} />
         ) : (

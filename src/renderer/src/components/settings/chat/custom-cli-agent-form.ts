@@ -213,6 +213,8 @@ export function parseCustomCliAgentForm(
   }
   const preserveDataIcon = !iconUrlInput && initial?.iconUrl?.startsWith('data:')
   const effectiveIconUrl = iconUrlInput || (preserveDataIcon ? initial?.iconUrl : undefined)
+  const effectiveIconMonochrome =
+    effectiveIconUrl && effectiveIconUrl === initial?.iconUrl ? initial.iconMonochrome : undefined
   const parsed = customCliAgentConfigSchema.safeParse({
     id,
     name,
@@ -229,7 +231,7 @@ export function parseCustomCliAgentForm(
       : {}),
     ...(form.hookPreset !== 'none' ? { hookPreset: form.hookPreset } : {}),
     ...(effectiveIconUrl ? { iconUrl: effectiveIconUrl } : {}),
-    ...(preserveDataIcon && initial?.iconMonochrome ? { iconMonochrome: true } : {})
+    ...(effectiveIconUrl && effectiveIconMonochrome ? { iconMonochrome: true } : {})
   })
   if (!parsed.success) {
     return {

@@ -157,6 +157,8 @@ export function AgentsPane({
         hostLabel={customAcp.hostLabel}
         configuredAgents={customAcp.agents}
         configuredCliAgents={customCli.agents}
+        acpAtLimit={customAcp.atLimit}
+        cliAtLimit={customCli.atLimit}
         onSaveAgent={customAcp.saveAgent}
         onSaveCliAgent={customCli.saveAgent}
         onManageAgent={setEditingCustomAgent}

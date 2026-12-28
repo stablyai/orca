@@ -104,25 +104,25 @@ function MobileAgentSessionHistoryPanelContent({
   } = useMobileAgentHistoryState({ hostId, worktreeId, worktrees, worktreesLoaded, projectSetups })
 
   const sessions = screenState.kind === 'ready' ? screenState.sessions : EMPTY_SESSIONS
+  // The filter sheet keeps the last loaded sessions' agents while a newly picked scope loads.
+  const [sheetSessions, setSheetSessions] = useState(sessions)
+  if (screenState.kind === 'ready' && sheetSessions !== sessions) {
+    setSheetSessions(sessions)
+  }
   const allAgents = useMemo(() => {
     const seen = new Set<AiVault.AiVaultAgent>(AiVault.AI_VAULT_AGENTS)
     const merged: AiVault.AiVaultAgent[] = [...AiVault.AI_VAULT_AGENTS]
-    for (const session of sessions) {
+    for (const session of [...sheetSessions, ...sessions]) {
       if (!seen.has(session.agent)) {
         seen.add(session.agent)
         merged.push(session.agent)
       }
     }
     return merged
-  }, [sessions])
+  }, [sheetSessions, sessions])
   const agents = selectedAgents ?? allAgents
   const setAgents = (next: readonly AiVault.AiVaultAgent[]): void =>
     setSelectedAgents(agentHistoryShowsEveryAgent(next, allAgents) ? null : next)
-  // The filter sheet keeps the last loaded sessions' agents while a newly picked scope loads.
-  const [sheetSessions, setSheetSessions] = useState(sessions)
-  if (screenState.kind === 'ready' && sheetSessions !== sessions) {
-    setSheetSessions(sessions)
-  }
   const issues = screenState.kind === 'ready' ? screenState.issues : EMPTY_ISSUES
   const sections = useMemo(
     () =>

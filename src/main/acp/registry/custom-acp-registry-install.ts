@@ -102,19 +102,27 @@ export function buildCustomAcpRegistryConfig(args: {
     targetKey: args.targetKey
   })
   const env = mergeEnv(launch.env, args.env ?? existing?.env)
-  const preservedIcon =
+  const userCustomIcon =
     existing?.iconUrl &&
-    (existing.iconUrl.startsWith('data:') || existing.iconUrl !== existing.registry?.icon)
+    !existing.iconUrl.startsWith('data:') &&
+    existing.iconUrl !== existing.registry?.icon
       ? { iconUrl: existing.iconUrl, iconMonochrome: existing.iconMonochrome }
       : null
-  const iconUrl = args.cachedIconUrl ?? preservedIcon?.iconUrl ?? listing.icon
-  const iconMonochrome = args.cachedIconUrl
-    ? true
-    : preservedIcon
-      ? preservedIcon.iconMonochrome
-      : listing.icon
-        ? true
-        : undefined
+  const preservedDataIcon =
+    existing?.iconUrl && existing.iconUrl.startsWith('data:')
+      ? { iconUrl: existing.iconUrl, iconMonochrome: existing.iconMonochrome }
+      : null
+  const iconUrl =
+    userCustomIcon?.iconUrl ?? args.cachedIconUrl ?? preservedDataIcon?.iconUrl ?? listing.icon
+  const iconMonochrome = userCustomIcon
+    ? userCustomIcon.iconMonochrome
+    : args.cachedIconUrl
+      ? true
+      : preservedDataIcon
+        ? preservedDataIcon.iconMonochrome
+        : listing.icon
+          ? true
+          : undefined
   return customAcpAgentConfigSchema.parse({
     id,
     name: displayName,

@@ -1,8 +1,21 @@
 import type { AcpRegistryCatalogResult } from '#shared/acp/acp-registry-types'
+import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type {
+  SessionOptionDescriptor,
+  SessionOptionsSurface
+} from '#shared/native-chat/input/native-chat-session-options'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import {
+  NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
+  nativeChatAppearanceStyle
+} from '@/components/native-chat/appearance/native-chat-appearance-style'
+import { NativeChatComposerField } from '@/components/native-chat/composer/editor/NativeChatComposerField'
+import { NativeChatMessageList } from '@/components/native-chat/NativeChatMessageList'
+import type { NativeChatLiveSession } from '@/components/native-chat/session/terminal/read/native-chat-live-session-contract'
 import { AcpRegistryAgentDialog } from './AcpRegistryAgentDialog'
 import { CustomAcpAgentsSetting } from './CustomAcpAgentsSetting'
 import { CustomAcpAgentDialog } from './CustomAcpAgentDialog'
@@ -212,4 +225,220 @@ export const customCliForm = defineFixture({
       onManageAgent={() => {}}
     />
   )
+})
+
+export const customAcpForm = defineFixture({
+  width: 720,
+  render: () => (
+    <AcpRegistryAgentDialog
+      open
+      onOpenChange={() => {}}
+      target={{ kind: 'local' }}
+      hostLabel="This computer"
+      configuredAgents={[]}
+      configuredCliAgents={[]}
+      initialCatalog={SAMPLE_CATALOG}
+      initialStep={{ kind: 'custom', mode: 'acp' }}
+      onSaveAgent={async () => {}}
+      onSaveCliAgent={async () => {}}
+      onManageAgent={() => {}}
+    />
+  )
+})
+
+const CONV_START = Date.parse('2026-12-28T18:10:00Z')
+const CONVERSATION_MESSAGES: NativeChatMessage[] = [
+  {
+    id: 'm1',
+    role: 'user',
+    timestamp: CONV_START,
+    source: 'transcript',
+    blocks: [
+      {
+        type: 'text',
+        text: 'Audit the retry backoff in `src/net/client.ts` and cap jitter so bursts stay bounded.'
+      }
+    ]
+  },
+  {
+    id: 'm2',
+    role: 'assistant',
+    timestamp: CONV_START + 4_000,
+    source: 'transcript',
+    blocks: [
+      { type: 'tool-call', name: 'Read', input: { file_path: 'src/net/client.ts' } },
+      {
+        type: 'tool-call',
+        name: 'Edit',
+        input: {
+          file_path: 'src/net/client.ts',
+          old_string: 'const delay = baseMs * 2 ** attempt + Math.random() * 1000',
+          new_string:
+            'const delay = Math.min(maxDelayMs, baseMs * 2 ** attempt * (0.8 + Math.random() * 0.4))'
+        }
+      },
+      {
+        type: 'text',
+        text: 'Capped exponential backoff with ±20% bounded jitter in `src/net/client.ts`:\n\n- Clamped total wait to `maxDelayMs` (30s) so repeated failures cannot grow unbounded.\n- Replaced additive `Math.random() * 1000` jitter with proportional jitter around the current backoff window.\n- Ran the retry unit suite — all 14 checks pass.'
+      }
+    ] satisfies NativeChatBlock[]
+  }
+]
+
+const CONVERSATION_OPTIONS: SessionOptionDescriptor[] = [
+  {
+    id: 'model',
+    label: 'Model',
+    category: 'model',
+    transport: 'agent-session',
+    valueSource: 'reported',
+    settable: true,
+    kind: {
+      type: 'select',
+      currentValue: 'devstral-small-2507',
+      choices: [
+        { value: 'devstral-small-2507', label: 'Devstral Small' },
+        { value: 'devstral-medium-2507', label: 'Devstral Medium' }
+      ]
+    }
+  },
+  {
+    id: 'permissionMode',
+    label: 'Permissions',
+    category: 'mode',
+    transport: 'agent-session',
+    valueSource: 'applied',
+    settable: true,
+    kind: {
+      type: 'select',
+      currentValue: 'ask',
+      settingsAgent: 'mistral-vibe-acp',
+      choices: [
+        { value: 'ask', label: 'Ask for approval' },
+        { value: 'full-access', label: 'Full access' }
+      ]
+    }
+  }
+]
+
+const noop = (): void => {}
+const noopIme = {
+  isComposing: () => false,
+  ownsKeyDown: () => false,
+  reset: noop,
+  setComposing: noop
+}
+
+const CONVERSATION_SURFACE: SessionOptionsSurface = {
+  subscribe: () => noop,
+  getSnapshot: () => CONVERSATION_OPTIONS,
+  setOption: async () => ({ status: 'applied', snapshot: CONVERSATION_OPTIONS }),
+  invokeAction: async () => ({ status: 'applied', snapshot: CONVERSATION_OPTIONS })
+}
+
+function CustomAcpConversationPreview(): React.JSX.Element {
+  const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+  const session: NativeChatLiveSession = {
+    agent: 'mistral-vibe-acp',
+    sessionId: 'fixture-custom-acp-conv',
+    status: 'ready',
+    readPhase: 'ready',
+    hasMore: false,
+    loadingEarlier: false,
+    olderHistoryGeneration: 0,
+    loadEarlier: async () => 'applied',
+    messages: CONVERSATION_MESSAGES
+  }
+  return (
+    <div
+      data-native-chat-root=""
+      className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} flex h-[540px] flex-col overflow-hidden rounded-xl border border-border bg-chat-pane`}
+      style={nativeChatAppearanceStyle({ theme })}
+    >
+      <div className="flex h-11 shrink-0 items-center justify-between border-b border-border/70 px-4">
+        <div className="flex min-w-0 items-center gap-2">
+          <AgentIcon
+            agent="mistral-vibe-acp"
+            label="Mistral Vibe"
+            icon={{ url: SAMPLE_VIBE_ICON, monochrome: true }}
+            size={15}
+          />
+          <span className="truncate text-sm font-medium text-foreground">Mistral Vibe</span>
+          <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+            ACP
+          </span>
+        </div>
+        <span className="font-mono text-xs text-muted-foreground">devstral-small-2507</span>
+      </div>
+      <div className="min-h-0 flex-1 overflow-hidden">
+        <NativeChatMessageList session={session} isWorking={false} expandSignal={false} />
+      </div>
+      <div className="shrink-0 px-4 pb-3" data-native-chat-composer-scope="fixture:custom-acp">
+        <NativeChatComposerField
+          draftScopeKey="fixture:custom-acp"
+          textareaRef={{ current: null }}
+          draft=""
+          disabled={false}
+          hasPty
+          canSend
+          autocomplete={{ mode: 'none' }}
+          mentionFiles={{ files: [], loading: false, failed: false }}
+          activeSuggestion={0}
+          notices={[]}
+          imageAttachments={[]}
+          sendButtonDisabled={false}
+          isWorking={false}
+          hasDraft={false}
+          attachDisabled={false}
+          dictationDisabled={false}
+          isDictating={false}
+          isDictationHoldMode={false}
+          imeEnterGesture={noopIme}
+          onDraftChange={noop}
+          onTextareaSelect={noop}
+          onKeyDown={noop}
+          onImeSettled={noop}
+          onPaste={noop}
+          pickerListboxId="fixture-custom-acp-picker"
+          onChoosePickerItem={noop}
+          onRetrySkills={noop}
+          onChooseMentionFile={noop}
+          onRemoveImageAttachment={noop}
+          onAttach={noop}
+          onDictationToggle={noop}
+          onDictationHoldStart={noop}
+          onDictationHoldEnd={noop}
+          onSend={noop}
+          sessionOptionsSurface={CONVERSATION_SURFACE}
+          sessionOptionsSnapshot={CONVERSATION_OPTIONS}
+        />
+      </div>
+    </div>
+  )
+}
+
+export const conversation = defineFixture({
+  width: 760,
+  setup: () => {
+    const state = useAppStore.getState()
+    if (state.settings) {
+      useAppStore.setState({
+        settings: {
+          ...state.settings,
+          customAcpAgents: [
+            {
+              id: 'mistral-vibe-acp',
+              name: 'Mistral Vibe',
+              command: 'vibe-acp',
+              args: [],
+              iconUrl: SAMPLE_VIBE_ICON,
+              iconMonochrome: true,
+              registry: { id: 'mistral-vibe', version: '3.1.4', distribution: 'binary' }
+            }
+          ]
+        }
+      })
+    }
+  },
+  render: () => <CustomAcpConversationPreview />
 })

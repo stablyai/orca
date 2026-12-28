@@ -34,10 +34,12 @@ export type HostStructuredAgentsStatuses = ReadonlyMap<string, RuntimeEnvironmen
 
 const entries = new Map<string, HostAgentsEntry>()
 const inflight = new Map<string, Promise<void>>()
+const latestRequestTokens = new Map<string, number>()
 /** Host runtimes whose last read failed, keyed like `inflight`: unlearned but not loading. */
 const failed = new Set<string>()
 const listeners = createListenerSet()
 let version = 0
+let nextRequestToken = 0
 
 function publish(): void {
   const registered: AgentSessionRegisteredAgent[] = []
@@ -124,6 +126,8 @@ export function loadHostStructuredAgents(
   if (pending && !force) {
     return pending
   }
+  const token = ++nextRequestToken
+  latestRequestTokens.set(key, token)
   const read = callRuntimeRpc<unknown>(
     host.kind === 'local'
       ? { kind: 'local' }
@@ -133,6 +137,9 @@ export function loadHostStructuredAgents(
     runtimeId === null ? {} : { expectedEnvironmentRuntimeId: runtimeId }
   )
     .then((result) => {
+      if (latestRequestTokens.get(key) !== token) {
+        return
+      }
       // An older runtime can answer after a replacement has populated this host's cache.
       if (
         host.kind === 'runtime' &&
@@ -149,12 +156,17 @@ export function loadHostStructuredAgents(
       publish()
     })
     .catch((error: unknown) => {
+      if (latestRequestTokens.get(key) !== token) {
+        return
+      }
       console.warn('[native-chat] could not read the host structured agents', error)
       failed.add(key)
       publish()
     })
     .finally(() => {
-      inflight.delete(key)
+      if (latestRequestTokens.get(key) === token) {
+        inflight.delete(key)
+      }
     })
   inflight.set(key, read)
   return read
@@ -219,10 +231,10 @@ export function readRegisteredAgent(
       statuses !== undefined
         ? readHostStructuredAgents(executionHostId, statuses)
         : entries.get(executionHostId)?.agents
-    const found = scoped?.find((row) => row.agent === agent)
-    if (found) {
-      return found
+    if (scoped !== undefined) {
+      return scoped.find((row) => row.agent === agent)
     }
+    return undefined
   }
   for (const entry of entries.values()) {
     const found = entry.agents.find((row) => row.agent === agent)

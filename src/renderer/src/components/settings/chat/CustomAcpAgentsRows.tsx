@@ -36,8 +36,12 @@ export function CustomAcpAgentsRows({
   const t = useTranslate()
   const { setting, agents, availability, hostLabel, registryById, updatingId } = controller
 
+  const emptyAnchor = id ? <div id={id} className="scroll-mt-8" /> : null
+
   if (setting.state === 'unsupported') {
-    return embedded ? null : (
+    return embedded ? (
+      emptyAnchor
+    ) : (
       <div data-settings-row="" className="py-3 text-settings-detail text-muted-foreground">
         {getHostSettingUnsupportedNote(hostLabel, t)}
       </div>
@@ -59,14 +63,18 @@ export function CustomAcpAgentsRows({
     )
   }
   if (setting.state === 'loading') {
-    return embedded ? null : (
+    return embedded ? (
+      emptyAnchor
+    ) : (
       <div data-settings-row="" className="py-3 text-settings-detail text-muted-foreground">
         {t('settings.chat.customAcp.loading', 'Loading custom ACP agents…')}
       </div>
     )
   }
   if (agents.length === 0) {
-    return embedded ? null : (
+    return embedded ? (
+      emptyAnchor
+    ) : (
       <div
         data-settings-row=""
         className="flex items-center justify-between gap-4 py-3 text-settings-detail text-muted-foreground"

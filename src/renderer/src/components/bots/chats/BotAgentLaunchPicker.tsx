@@ -59,9 +59,10 @@ type Projection = { signature: string; entry: AgentPickerEntry; draft: AgentPick
 /** The bot's permission override where `agent` offers it; otherwise the agent's default. */
 function permissionOn(
   agent: string,
-  mode: AgentChatPermissionMode | undefined
+  mode: AgentChatPermissionMode | undefined,
+  hostId?: ExecutionHostId
 ): AgentChatPermissionMode | undefined {
-  return botAgentPermissionSupport(agent)?.modes.find((offered) => offered === mode)
+  return botAgentPermissionSupport(agent, hostId)?.modes.find((offered) => offered === mode)
 }
 
 /** What a pick in the bot's picker keeps: the choices made, and nothing for what follows the defaults. */
@@ -268,6 +269,7 @@ function BotAgentLaunchPickerWithPermission(props: BotAgentLaunchPickerProps): R
   return (
     <BotAgentLaunchPickerInner
       {...props}
+      hostId={effectiveHostId}
       withPermission
       menuOpen={menuOpen}
       onMenuOpenChange={setMenuOpen}
@@ -285,6 +287,7 @@ function BotAgentLaunchPickerInner({
   variant,
   browseOnTab,
   worktreeId,
+  hostId,
   defaultModelHint,
   withPermission,
   showChatDefaultHint = true,
@@ -359,11 +362,11 @@ function BotAgentLaunchPickerInner({
         onChange(setup, permissionPicked, modelLabel)
       } else if (agent !== value.agent) {
         // Another agent's row: its own defaults, and the bot's permission where it offers it.
-        const permissionMode = permissionOn(agent, carried)
+        const permissionMode = permissionOn(agent, carried, hostId)
         onChange({ agent, ...(permissionMode ? { permissionMode } : {}) })
       }
     },
-    [onChange, value.agent, carried]
+    [onChange, value.agent, carried, hostId]
   )
   const resetLabel = t('bots.new.useChatDefaults', 'Use chat defaults')
   const defaults =
@@ -402,8 +405,12 @@ function BotAgentLaunchPickerInner({
           return label.toLowerCase().includes(q) || agent.toLowerCase().includes(q)
         },
         onSelect: () => {
-          const permissionMode = permissionOn(agent, carried)
-          onChange({ agent, ...(permissionMode ? { permissionMode } : {}) })
+          const permissionMode = permissionOn(agent, carried, hostId)
+          onChange({
+            agent,
+            ...(value.agent === agent && value.launch ? { launch: value.launch } : {}),
+            ...(permissionMode ? { permissionMode } : {})
+          })
         }
       }
     })

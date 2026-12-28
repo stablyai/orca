@@ -49,7 +49,7 @@ export function applyAutomationLaunchSetupPatch<
   if (!isTuiAgent(agent)) {
     return {
       ...rest,
-      surface: patch?.surface ?? setup.surface,
+      surface: patch?.surface ?? patch?.copy?.surface ?? setup.surface,
       extraAgentArgs: undefined,
       launchPreferences: undefined,
       agentArgs: undefined

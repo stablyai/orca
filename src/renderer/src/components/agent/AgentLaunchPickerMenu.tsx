@@ -312,7 +312,7 @@ export function AgentLaunchPickerMenu({
               </DropdownMenuItem>
             </AgentDefaultContextMenu>
           ) : null}
-          {zeroReady && customRows.length === 0 ? (
+          {zeroReady && !customRows.some((row) => row.kind !== 'chat-unavailable') ? (
             <AgentInstallOffers
               model={model}
               entries={entries}
@@ -348,13 +348,6 @@ export function AgentLaunchPickerMenu({
                   />
                 )
               })}
-              <CustomAgentMenuRows
-                rows={customRows}
-                disabled={disabled}
-                showSearchDefault={showSearchDefault}
-                firstCustomRow={firstCustomRow}
-                runLaunch={runLaunch}
-              />
               {setups.map((setup) => {
                 const source = draftForEntry?.(setup.entry)
                 return (
@@ -382,6 +375,13 @@ export function AgentLaunchPickerMenu({
                   />
                 )
               })}
+              <CustomAgentMenuRows
+                rows={customRows}
+                disabled={disabled}
+                showSearchDefault={showSearchDefault}
+                firstCustomRow={firstCustomRow}
+                runLaunch={runLaunch}
+              />
             </>
           )}
           {shownChoices.map((choice) => (

@@ -380,7 +380,7 @@ export async function installOnJournal(
     journalDatabase,
     waitForRecovery: lifecycle.drain,
     drainPendingWrites: createPendingWritesDrainer(
-      registrations.map(({ adapter }) => adapter),
+      () => [...registrations.map(({ adapter }) => adapter), ...dynamicAgents.adapters()],
       store,
       deps.logger
     ),

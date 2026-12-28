@@ -7,6 +7,22 @@ import {
 import { syncCustomCliAgentLabels } from '../presentation/custom-agent-label-registry'
 
 const PROCESS_EXT_RE = /\.(?:exe|cmd|bat|ps1)$/i
+const RESERVED_SHELL_PROCESS_NAMES = new Set([
+  'sh',
+  'bash',
+  'zsh',
+  'fish',
+  'dash',
+  'ksh',
+  'csh',
+  'tcsh',
+  'cmd',
+  'pwsh',
+  'powershell',
+  'wsl',
+  'wslhost',
+  'conhost'
+])
 
 let configs: readonly CustomCliAgentConfig[] = []
 let byId = new Map<string, CustomCliAgentConfig>()
@@ -34,12 +50,15 @@ export function syncCustomCliProcessConfigs(
   const nextByProcess = new Map<string, string>()
   for (const entry of normalized) {
     nextById.set(entry.id, entry)
-    for (const candidate of [
-      customCliExpectedProcess(entry),
-      normalizeProcessToken(customCliDetectCommand(entry)),
-      normalizeProcessToken(entry.command)
-    ]) {
-      if (candidate && !nextByProcess.has(candidate)) {
+    const candidates = entry.expectedProcess?.trim()
+      ? [customCliExpectedProcess(entry)]
+      : [normalizeProcessToken(customCliDetectCommand(entry)), normalizeProcessToken(entry.command)]
+    for (const candidate of candidates) {
+      if (
+        candidate &&
+        !RESERVED_SHELL_PROCESS_NAMES.has(candidate) &&
+        !nextByProcess.has(candidate)
+      ) {
         nextByProcess.set(candidate, entry.id)
       }
     }

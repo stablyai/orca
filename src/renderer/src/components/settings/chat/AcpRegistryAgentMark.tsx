@@ -4,11 +4,13 @@ import { BotAppLogo } from '@/components/bots/apps/BotAppRow'
 function RegistryIconImage({
   src,
   fallback,
-  size
+  size,
+  monochrome = true
 }: {
   src: string
   fallback: string
   size: 'sm' | 'md' | 'catalog' | 'lg'
+  monochrome?: boolean
 }): React.JSX.Element {
   const [failed, setFailed] = useState(false)
   const filterId = useId()
@@ -38,21 +40,25 @@ function RegistryIconImage({
             : 'relative inline-flex size-5 items-center justify-center'
       }
     >
-      <svg aria-hidden className="pointer-events-none absolute size-0" focusable="false">
-        <defs>
-          <filter id={filterId} colorInterpolationFilters="sRGB">
-            <feFlood floodColor="currentColor" />
-            <feComposite in2="SourceAlpha" operator="in" />
-          </filter>
-        </defs>
-      </svg>
+      {monochrome ? (
+        <svg aria-hidden className="pointer-events-none absolute size-0" focusable="false">
+          <defs>
+            <filter id={filterId} colorInterpolationFilters="sRGB">
+              <feFlood floodColor="currentColor" />
+              <feComposite in2="SourceAlpha" operator="in" />
+            </filter>
+          </defs>
+        </svg>
+      ) : null}
       <img
         src={src}
         alt=""
         draggable={false}
         onError={() => setFailed(true)}
-        className="size-full object-contain"
-        style={{ filter: `url(#${filterId})` }}
+        className={
+          monochrome ? 'size-full object-contain' : 'size-full rounded-[3px] object-contain'
+        }
+        style={monochrome ? { filter: `url(#${filterId})` } : undefined}
       />
     </span>
   )
@@ -62,10 +68,12 @@ function RegistryIconImage({
 export function AcpRegistryAgentMark({
   name,
   icon,
+  monochrome = true,
   size = 'catalog'
 }: {
   name: string
   icon?: string
+  monochrome?: boolean
   size?: 'sm' | 'md' | 'catalog' | 'lg'
 }): React.JSX.Element {
   const initial = Array.from(name.trim())[0]?.toLocaleUpperCase() || '?'
@@ -75,7 +83,13 @@ export function AcpRegistryAgentMark({
       size={size}
       icon={
         icon ? (
-          <RegistryIconImage key={icon} src={icon} fallback={initial} size={size} />
+          <RegistryIconImage
+            key={icon}
+            src={icon}
+            fallback={initial}
+            size={size}
+            monochrome={monochrome}
+          />
         ) : (
           <span
             className={

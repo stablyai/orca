@@ -1,8 +1,11 @@
 import { useId, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { customAcpAgentIdFromName } from '#shared/acp/custom-acp-agents'
 import type { CustomCliAgentConfig } from '#shared/agent-launch/custom-cli-agents'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { Button } from '../../ui/button'
+import { Collapse } from '../../ui/collapse'
 import {
   Dialog,
   DialogContent,
@@ -11,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../ui/dialog'
-import { DialogCancel, DialogDisclosure, DialogError } from '../../ui/dialog-parts'
+import { DialogCancel, DialogError } from '../../ui/dialog-parts'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
@@ -35,18 +38,22 @@ export type CustomCliAgentFormProps = {
 }
 
 function CustomCliPresetSelect({
+  id,
   presets,
   onSelect
 }: {
+  id: string
   presets: readonly { key: string; label: string }[]
   onSelect: (key: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="space-y-1.5">
-      <Label>{t('settings.chat.customCli.presetLabel', 'Start from preset (optional)')}</Label>
+    <div className="space-y-1.5 rounded-lg border border-border/70 bg-muted/25 p-3">
+      <Label htmlFor={id}>
+        {t('settings.chat.customCli.presetLabel', 'Start from preset (optional)')}
+      </Label>
       <Select onValueChange={onSelect}>
-        <SelectTrigger>
+        <SelectTrigger id={id} className="w-full">
           <SelectValue
             placeholder={t(
               'settings.chat.customCli.presetPlaceholder',
@@ -77,20 +84,146 @@ function CustomCliFormFooter({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <DialogFooter>
-      {onCancel ? (
-        <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onCancel}>
-          {t('auto.components.ui.dialog-parts.cancel', 'Cancel')}
+    <div className="border-t border-border/70 pt-4">
+      <DialogFooter>
+        {onCancel ? (
+          <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onCancel}>
+            {t('auto.components.ui.dialog-parts.cancel', 'Cancel')}
+          </Button>
+        ) : (
+          <DialogCancel disabled={saving} />
+        )}
+        <Button type="submit" size="sm" disabled={saving}>
+          {isEditing
+            ? t('settings.chat.customAcp.saveChanges', 'Save changes')
+            : t('settings.chat.customAcp.addButton', 'Add agent')}
         </Button>
-      ) : (
-        <DialogCancel disabled={saving} />
-      )}
-      <Button type="submit" size="sm" disabled={saving}>
-        {isEditing
-          ? t('settings.chat.customAcp.saveChanges', 'Save changes')
-          : t('settings.chat.customAcp.addButton', 'Add agent')}
-      </Button>
-    </DialogFooter>
+      </DialogFooter>
+    </div>
+  )
+}
+
+function CustomCliCoreFields({
+  baseId,
+  isEditing,
+  derivedId,
+  form,
+  setForm
+}: {
+  baseId: string
+  isEditing: boolean
+  derivedId: string
+  form: CustomCliAgentFormState
+  setForm: React.Dispatch<React.SetStateAction<CustomCliAgentFormState>>
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      <section className="space-y-3">
+        <h3 className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+          {t('settings.chat.customAcp.sectionIdentity', 'Identity')}
+        </h3>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor={`${baseId}-name`}>
+              {t('settings.chat.customAcp.nameLabel', 'Name')}
+            </Label>
+            <Input
+              id={`${baseId}-name`}
+              value={form.name}
+              onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
+              placeholder={t('settings.chat.customCli.namePlaceholder', 'OpenHands CLI')}
+              autoFocus
+              autoComplete="off"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`${baseId}-id`}>{t('settings.chat.customAcp.idLabel', 'ID')}</Label>
+            <Input
+              id={`${baseId}-id`}
+              variant="code"
+              value={derivedId}
+              disabled={isEditing}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, id: event.target.value, idTouched: true }))
+              }
+              placeholder={t('settings.chat.customCli.idPlaceholder', 'openhands')}
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <h3 className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+          {t('settings.chat.customAcp.sectionLaunch', 'Launch')}
+        </h3>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor={`${baseId}-command`}>
+              {t('settings.chat.customAcp.commandLabel', 'Command')}
+            </Label>
+            <Input
+              id={`${baseId}-command`}
+              variant="code"
+              value={form.command}
+              onChange={(event) => setForm((prev) => ({ ...prev, command: event.target.value }))}
+              placeholder={t('settings.chat.customCli.commandPlaceholder', 'openhands')}
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </div>
+          <div className="space-y-1.5 sm:col-span-3">
+            <Label htmlFor={`${baseId}-args`}>
+              {t('settings.chat.customAcp.argsLabel', 'Arguments')}
+            </Label>
+            <Input
+              id={`${baseId}-args`}
+              variant="code"
+              value={form.argsText}
+              onChange={(event) => setForm((prev) => ({ ...prev, argsText: event.target.value }))}
+              placeholder={t('settings.chat.customCli.argsPlaceholder', '--profile work')}
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor={`${baseId}-env`}>
+            {t('settings.chat.customAcp.envLabel', 'Environment variables (optional)')}
+          </Label>
+          <Textarea
+            id={`${baseId}-env`}
+            variant="code"
+            value={form.envText}
+            onChange={(event) => setForm((prev) => ({ ...prev, envText: event.target.value }))}
+            placeholder={t(
+              'settings.chat.customCli.envPlaceholder',
+              'CLAUDE_CONFIG_DIR=~/.claude-work'
+            )}
+            rows={2}
+            autoCapitalize="none"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'settings.chat.customAcp.envHelp',
+              'One KEY=value pair per line, passed to the agent process.'
+            )}
+          </p>
+        </div>
+      </section>
+    </>
   )
 }
 
@@ -173,126 +306,71 @@ export function CustomCliAgentForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className={embedded ? 'space-y-4 px-6 pt-1 pb-6' : 'space-y-4'}>
-      <DialogHeader>
-        <DialogTitle>
-          {isEditing
-            ? t('settings.chat.customCli.editTitle', 'Edit custom CLI agent')
-            : t('settings.chat.customCli.addTitle', 'Add custom CLI agent')}
-        </DialogTitle>
-        <DialogDescription>
-          {t(
-            'settings.chat.customCli.dialogDescription',
-            'Launch any terminal agent CLI or alternate profile from Orca’s new-tab menu with optional status hooks.'
-          )}
-        </DialogDescription>
-      </DialogHeader>
-
-      <div className="space-y-3">
-        {!isEditing ? <CustomCliPresetSelect presets={presets} onSelect={applyPreset} /> : null}
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor={`${baseId}-name`}>
-              {t('settings.chat.customAcp.nameLabel', 'Name')}
-            </Label>
-            <Input
-              id={`${baseId}-name`}
-              value={form.name}
-              onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
-              placeholder={t('settings.chat.customCli.namePlaceholder', 'OpenHands CLI')}
-              autoFocus
-              autoComplete="off"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`${baseId}-id`}>{t('settings.chat.customAcp.idLabel', 'ID')}</Label>
-            <Input
-              id={`${baseId}-id`}
-              variant="code"
-              value={derivedId}
-              disabled={isEditing}
-              onChange={(event) =>
-                setForm((prev) => ({ ...prev, id: event.target.value, idTouched: true }))
-              }
-              placeholder={t('settings.chat.customCli.idPlaceholder', 'openhands')}
-              autoCapitalize="none"
-              autoCorrect="off"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
+    <form onSubmit={handleSubmit} className={embedded ? 'space-y-5 px-6 pt-4 pb-6' : 'space-y-5'}>
+      {!embedded ? (
+        <div className="border-b border-border/70 pb-4">
+          <DialogHeader>
+            <DialogTitle>
+              {isEditing
+                ? t('settings.chat.customCli.editTitle', 'Edit custom CLI agent')
+                : t('settings.chat.customCli.addTitle', 'Add custom CLI agent')}
+            </DialogTitle>
+            <DialogDescription>
+              {t(
+                'settings.chat.customCli.dialogDescription',
+                'Launch any terminal agent CLI or alternate profile from Orca’s new-tab menu with optional status hooks.'
+              )}
+            </DialogDescription>
+          </DialogHeader>
         </div>
+      ) : null}
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor={`${baseId}-command`}>
-              {t('settings.chat.customAcp.commandLabel', 'Command')}
-            </Label>
-            <Input
-              id={`${baseId}-command`}
-              variant="code"
-              value={form.command}
-              onChange={(event) => setForm((prev) => ({ ...prev, command: event.target.value }))}
-              placeholder={t('settings.chat.customCli.commandPlaceholder', 'openhands')}
-              autoCapitalize="none"
-              autoCorrect="off"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
-          <div className="space-y-1.5 sm:col-span-3">
-            <Label htmlFor={`${baseId}-args`}>
-              {t('settings.chat.customAcp.argsLabel', 'Arguments')}
-            </Label>
-            <Input
-              id={`${baseId}-args`}
-              variant="code"
-              value={form.argsText}
-              onChange={(event) => setForm((prev) => ({ ...prev, argsText: event.target.value }))}
-              placeholder={t('settings.chat.customCli.argsPlaceholder', '--profile work')}
-              autoCapitalize="none"
-              autoCorrect="off"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
+      <div className="space-y-5">
+        {!isEditing ? (
+          <CustomCliPresetSelect id={`${baseId}-preset`} presets={presets} onSelect={applyPreset} />
+        ) : null}
+
+        <CustomCliCoreFields
+          baseId={baseId}
+          isEditing={isEditing}
+          derivedId={derivedId}
+          form={form}
+          setForm={setForm}
+        />
+
+        <div className="rounded-lg border border-border/70 bg-muted/15">
+          <button
+            type="button"
+            aria-expanded={advancedOpen}
+            aria-controls={`${baseId}-advanced`}
+            onClick={() => setAdvancedOpen((open) => !open)}
+            className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+          >
+            <span className="flex items-center gap-1.5">
+              <ChevronRight
+                aria-hidden="true"
+                className={cn(
+                  'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
+                  advancedOpen && 'rotate-90'
+                )}
+              />
+              {t('settings.chat.customAcp.advancedLabel', 'Advanced options')}
+            </span>
+            <span className="text-[11px] font-normal text-muted-foreground/80">
+              {t('settings.chat.customCli.advancedOptional', 'Hooks, prompts, detection, icon')}
+            </span>
+          </button>
+          <Collapse open={advancedOpen} keepMounted id={`${baseId}-advanced`}>
+            <div className="border-t border-border/70 px-3.5 pt-1 pb-3.5">
+              <CustomCliAdvancedFields
+                baseId={baseId}
+                derivedId={derivedId}
+                form={form}
+                setForm={setForm}
+              />
+            </div>
+          </Collapse>
         </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor={`${baseId}-env`}>
-            {t('settings.chat.customAcp.envLabel', 'Environment variables (optional)')}
-          </Label>
-          <Textarea
-            id={`${baseId}-env`}
-            variant="code"
-            value={form.envText}
-            onChange={(event) => setForm((prev) => ({ ...prev, envText: event.target.value }))}
-            placeholder={t(
-              'settings.chat.customCli.envPlaceholder',
-              'CLAUDE_CONFIG_DIR=~/.claude-work'
-            )}
-            rows={2}
-            autoCapitalize="none"
-            autoCorrect="off"
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </div>
-
-        <DialogDisclosure
-          label={t('settings.chat.customAcp.advancedLabel', 'Advanced options')}
-          variant="plain"
-          open={advancedOpen}
-          onOpenChange={setAdvancedOpen}
-        >
-          <CustomCliAdvancedFields
-            baseId={baseId}
-            derivedId={derivedId}
-            form={form}
-            setForm={setForm}
-          />
-        </DialogDisclosure>
       </div>
 
       {error ? <DialogError>{error}</DialogError> : null}

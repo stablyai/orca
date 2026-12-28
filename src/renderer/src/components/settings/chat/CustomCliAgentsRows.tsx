@@ -42,7 +42,7 @@ export function CustomCliAgentsRows({
   const { setting, agents } = controller
 
   if (setting.state !== 'ready' || agents.length === 0) {
-    return null
+    return embedded && id ? <div id={id} className="scroll-mt-8" /> : null
   }
 
   return (

@@ -46,7 +46,9 @@ export function CustomCliAdvancedFields({
     <div className="space-y-3 pt-2">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label>{t('settings.chat.customCli.hookPresetLabel', 'Status hooks')}</Label>
+          <Label htmlFor={`${baseId}-hook-preset`}>
+            {t('settings.chat.customCli.hookPresetLabel', 'Status hooks')}
+          </Label>
           <Select
             value={form.hookPreset}
             onValueChange={(value) => {
@@ -56,7 +58,7 @@ export function CustomCliAdvancedFields({
               }
             }}
           >
-            <SelectTrigger>
+            <SelectTrigger id={`${baseId}-hook-preset`} className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -74,7 +76,9 @@ export function CustomCliAdvancedFields({
           </Select>
         </div>
         <div className="space-y-1.5">
-          <Label>{t('settings.chat.customCli.promptModeLabel', 'Prompt delivery')}</Label>
+          <Label htmlFor={`${baseId}-prompt-mode`}>
+            {t('settings.chat.customCli.promptModeLabel', 'Prompt delivery')}
+          </Label>
           <Select
             value={form.promptInjectionMode}
             onValueChange={(value) => {
@@ -84,7 +88,7 @@ export function CustomCliAdvancedFields({
               }
             }}
           >
-            <SelectTrigger>
+            <SelectTrigger id={`${baseId}-prompt-mode`} className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

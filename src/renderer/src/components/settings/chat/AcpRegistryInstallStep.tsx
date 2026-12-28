@@ -279,8 +279,8 @@ export function AcpRegistryInstallStep({
 
         {error ? <DialogError>{error}</DialogError> : null}
 
-        <div className="flex items-center justify-end gap-2 pt-1">
-          <Button type="button" variant="ghost" size="sm" disabled={installing} onClick={onBack}>
+        <div className="flex items-center justify-end gap-2 border-t border-border/70 pt-4">
+          <Button type="button" variant="outline" size="sm" disabled={installing} onClick={onBack}>
             {t('auto.components.ui.dialog-parts.cancel', 'Cancel')}
           </Button>
           <Button type="submit" size="sm" disabled={installing}>

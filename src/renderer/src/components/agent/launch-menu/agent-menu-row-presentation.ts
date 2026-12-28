@@ -77,7 +77,9 @@ export function rowTitle(row: NewTabAgentMenuRow, label: string, t: Translate = 
 
 export function rowLabel(row: NewTabAgentMenuRow, t: Translate = translate): string {
   const displayName =
-    row.kind === 'chat' || row.kind === 'chat-unavailable' ? row.displayName : undefined
+    row.kind === 'chat' || row.kind === 'chat-unavailable' || row.kind === 'terminal'
+      ? row.displayName
+      : undefined
   const label = displayName ?? getAgentLabel(row.agent)
   return row.kind === 'cli'
     ? `${label} ${t('auto.components.tab.bar.QuickLaunchButton.cliTag', '(CLI)')}`
