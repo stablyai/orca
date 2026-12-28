@@ -264,7 +264,7 @@ function TerminalLimitField({ scope }: { scope: SettingsHostScope }): React.JSX.
                   void commit()
                 }
                 if (event.key === 'Escape') {
-                  if (draft !== null) {
+                  if (draft !== null && draft !== String(status?.maxTerminals)) {
                     // Settings closes on an Escape nothing has handled.
                     event.preventDefault()
                   }

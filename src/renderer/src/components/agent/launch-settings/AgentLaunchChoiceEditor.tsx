@@ -169,7 +169,7 @@ export function AgentLaunchChoiceEditor({
             menu.current.open ||
             (target instanceof Node && Boolean(editorRef.current?.contains(target)))
           }
-          onDiscardArgs={draft === null ? undefined : () => setDraft(null)}
+          onDiscardArgs={text === userArgs ? undefined : () => setDraft(null)}
           choiceChips={chips}
           note={
             permission?.argsSetPermission
