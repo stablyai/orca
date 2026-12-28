@@ -203,7 +203,7 @@ async function launchCopy(opts) {
   launchesInFlight -= 1
   try {
     if (opts.result) {
-      cdp = await startClocks(app, opts.result, spawn, closeStartupDialogs)
+      cdp = await startClocks(app, opts.result, spawn)
     }
     const page = await waitForAppWindow(app, { ...opts, stderrTail })
     return { app, page, close, ownershipText: () => ownershipText }
