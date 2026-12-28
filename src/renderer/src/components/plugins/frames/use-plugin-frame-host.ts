@@ -10,7 +10,8 @@ import {
   createPluginFrameEnvelopeHandler,
   createPluginFrameMessageHandler,
   type PluginFrameDeclarativeChannel,
-  type PluginFrameEditorChannel
+  type PluginFrameEditorChannel,
+  type PluginFrameHostOptions
 } from './plugin-frame-host'
 import {
   pluginFrameWindowOf,
@@ -18,6 +19,7 @@ import {
   type PluginFrameElement
 } from './plugin-frame-element'
 import { createPanelWatchdog } from '../../right-sidebar/plugin-panels/health/plugin-panel-watchdog'
+import { usePluginFrameLocaleSync } from './use-plugin-frame-locale-sync'
 import { usePluginFrameThemeSync } from './use-plugin-panel-theme-revision'
 
 /** Wires one plugin frame (panel or editor, iframe or guest): message host, watchdog and live theme. */
@@ -64,6 +66,7 @@ export function usePluginFrameHost(options: {
   })
   const getFrameWindow = useMemo(() => () => pluginFrameWindowOf(frameRef.current), [frameRef])
   usePluginFrameThemeSync(getFrameWindow)
+  const recordHelloLocale = usePluginFrameLocaleSync(getFrameWindow, frameKey)
 
   const watchdog = useMemo(
     () =>
@@ -82,11 +85,16 @@ export function usePluginFrameHost(options: {
       return
     }
     let active = true
-    const hostOptions = {
+    const hostOptions: PluginFrameHostOptions = {
       surface,
       getFrameWindow,
       getSessionToken: () => sessionTokenRef.current,
       isActive: () => active,
+      onHello: (hello) => {
+        if (hello.locale) {
+          recordHelloLocale(hello.locale)
+        }
+      },
       onPong: (pingId: number) => watchdog.handlePong(pingId),
       allowsActivation: () => visibleRef.current,
       editor,
@@ -142,6 +150,7 @@ export function usePluginFrameHost(options: {
     frameKey,
     frameRef,
     getFrameWindow,
+    recordHelloLocale,
     surface,
     trackHostCall,
     watchdog

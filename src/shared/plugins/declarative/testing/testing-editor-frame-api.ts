@@ -18,6 +18,7 @@ export type MockEditorSessionOptions = {
 }
 
 export type MockEditorFrameApi = {
+  readonly locale: string
   on(event: string, handler: (payload: unknown) => unknown): { dispose(): void }
   document: {
     get(): Promise<unknown>
@@ -45,7 +46,14 @@ export type MockEditorShellRunner = (
 ) => void
 
 export function isMockEditorFrameApi(value: unknown): value is MockEditorFrameApi {
-  if (typeof value !== 'object' || value === null || !('on' in value) || !('document' in value)) {
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('locale' in value) ||
+    typeof value.locale !== 'string' ||
+    !('on' in value) ||
+    !('document' in value)
+  ) {
     return false
   }
   const document = value.document

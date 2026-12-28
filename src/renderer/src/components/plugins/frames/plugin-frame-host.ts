@@ -1,7 +1,8 @@
 import {
   FRAME_EVENTS,
   PANEL_CONTROL_MESSAGE_MAX_BYTES,
-  readPanelPongId
+  readPanelPongId,
+  type PluginFrameHello
 } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
 import {
   pluginError,
@@ -73,6 +74,8 @@ export type PluginFrameHostOptions = {
   callHostMethod?: (call: PanelActionCall) => Promise<PluginHostCallOutcome>
   /** False once the frame document/session has been replaced. */
   isActive?: () => boolean
+  /** Called right after `hello` is posted in response to `ready`. */
+  onHello?: (hello: PluginFrameHello) => void
   onPong?: (pingId: number) => void
   /** False while the frame is hidden: its messages then never carry user activation. */
   allowsActivation?: () => boolean
@@ -225,9 +228,9 @@ export function createPluginFrameEnvelopeHandler(
     switch (message.kind) {
       case 'evt':
         if (message.event === FRAME_EVENTS.ready) {
-          post(
-            pluginEvent(FRAME_EVENTS.hello, pluginFrameHello(options.surface, context.transport))
-          )
+          const hello = pluginFrameHello(options.surface, context.transport)
+          post(pluginEvent(FRAME_EVENTS.hello, hello))
+          options.onHello?.(hello)
           options.editor?.onReady()
         } else if (message.event === PLUGIN_DECLARATIVE_MESSAGES.render) {
           options.declarative?.onRender(message.payload)
