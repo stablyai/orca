@@ -200,6 +200,9 @@ const buttonVariants = cva(
         menu: 'h-8 gap-2 px-2 py-1.5 text-xs leading-5',
         // A launch-menu row's label segment, matching DropdownMenuItem's `launch` rows.
         'menu-launch': 'h-9 gap-2 px-2 text-[13px] leading-4',
+        // 28px and 32px form controls in the Pull request sidebar, on its 13px text.
+        'sidebar-field': 'h-7 gap-1 rounded-md px-2 text-[13px] font-normal',
+        'sidebar-action': 'h-8 gap-1.5 rounded-md px-3 text-[13px]',
         lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
         icon: 'size-9',
         'icon-xs': "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",

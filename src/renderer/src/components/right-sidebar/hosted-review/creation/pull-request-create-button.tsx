@@ -1,5 +1,6 @@
 import { Check, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ButtonGroup } from '@/components/ui/button-group'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -65,13 +66,13 @@ export function PullRequestCreateButton({
   const shortLabel = copy.shortLabel
   return (
     // A disabled button takes no pointer events, so the reason sits on its wrapper.
-    <div className="flex min-w-0" title={disabledReason}>
+    <ButtonGroup className="min-w-0" title={disabledReason}>
       <Button
         type="button"
-        size="sm"
+        size="sidebar-action"
         disabled={disabled}
         onClick={onCreate}
-        className={cn('min-w-0 shrink text-[13px]', supportsDraft && 'rounded-r-none')}
+        className="min-w-0 shrink"
       >
         {/* The label keeps its width under "Creating...", so the button never resizes. */}
         <span className="grid min-w-0">
@@ -89,13 +90,20 @@ export function PullRequestCreateButton({
         </span>
       </Button>
       {supportsDraft ? (
+        <span
+          className={cn('w-px shrink-0 bg-primary', disabled && 'opacity-50')}
+          aria-hidden="true"
+        >
+          <span className="block h-full bg-primary-foreground/20" />
+        </span>
+      ) : null}
+      {supportsDraft ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
               size="icon-sm"
               disabled={modeLocked}
-              className="rounded-l-none border-l border-primary-foreground/20"
               aria-label={t(
                 'auto.components.right.sidebar.HostedReviewActions.2bfaf4379c',
                 'More {{value0}} actions',
@@ -123,6 +131,6 @@ export function PullRequestCreateButton({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
-    </div>
+    </ButtonGroup>
   )
 }

@@ -100,7 +100,7 @@ export function PullRequestBaseBranchPicker({
         <Button
           type="button"
           variant="outline-disclosure"
-          size="toolbar"
+          size="sidebar-field"
           disabled={disabled}
           aria-invalid={invalid || undefined}
           aria-label={t(
@@ -109,7 +109,7 @@ export function PullRequestBaseBranchPicker({
             { value0: baseLabel }
           )}
           title={baseLabel}
-          className="min-w-18 shrink justify-between px-2 text-[13px] font-normal has-[>svg]:px-2"
+          className="min-w-18 shrink justify-between"
         >
           <PullRequestBranchName name={baseLabel} />
           <ChevronDown className="size-3.5 opacity-50" />

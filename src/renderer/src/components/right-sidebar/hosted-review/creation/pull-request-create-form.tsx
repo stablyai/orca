@@ -24,10 +24,7 @@ import {
   normalizeHostedReviewHeadRef
 } from '#shared/source-control/hosted-review/hosted-review-refs'
 import type { HostedReviewStackParent } from '../provider-actions/useHostedReviewStackParent'
-import {
-  COMPOSER_CHECKBOX_CLASS,
-  COMPOSER_TEXTAREA_CLASS
-} from './create-hosted-review-composer-field-class'
+import { COMPOSER_TEXTAREA_CLASS } from './create-hosted-review-composer-field-class'
 import { CreateHostedReviewFieldSkeleton } from './CreateHostedReviewFieldSkeleton'
 import {
   PullRequestBaseBranchPicker,
@@ -38,7 +35,6 @@ import { PullRequestCreateButton } from './pull-request-create-button'
 
 // A base longer than this takes its own line in a narrow sidebar.
 const LONGEST_INLINE_BASE = 14
-const GENERATING_FIELD_CLASS = 'text-transparent disabled:opacity-100'
 
 function CreateError({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
@@ -77,11 +73,10 @@ function GenerateButton({
     <Button
       type="button"
       variant="outline"
-      size="toolbar"
+      size="sidebar-field"
       disabled={disabled}
       onClick={generating ? onCancel : onGenerate}
       aria-label={label}
-      className="gap-1 px-1.5 text-[13px] font-normal has-[>svg]:px-1.5"
     >
       {generating ? (
         <>
@@ -111,6 +106,95 @@ function GenerateButton({
         {(disabled && disabledReason) || label}
       </TooltipContent>
     </Tooltip>
+  )
+}
+
+function BranchRow({
+  head,
+  disabled,
+  sameBase,
+  reviewLabel,
+  ...basePicker
+}: PullRequestBaseBranchPickerProps & {
+  head: string
+  disabled: boolean
+  sameBase: boolean
+  reviewLabel: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const longBase = hostedReviewBaseLabel(basePicker.base).length > LONGEST_INLINE_BASE
+  return (
+    <>
+      <div
+        className={cn(
+          'mt-2 flex min-w-0 items-center gap-x-2 gap-y-1 text-muted-foreground',
+          longBase && '@max-[340px]:flex-wrap'
+        )}
+      >
+        <span className={cn('min-w-0', longBase && '@max-[340px]:w-full')} title={head}>
+          <PullRequestBranchName name={head} />
+        </span>
+        <div
+          className={cn(
+            'flex max-w-[calc(50%+1.375rem)] shrink-0 items-center gap-2',
+            longBase && '@max-[340px]:max-w-full'
+          )}
+        >
+          <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+          <PullRequestBaseBranchPicker {...basePicker} disabled={disabled} invalid={sameBase} />
+        </div>
+      </div>
+      {sameBase ? (
+        <CreateError>
+          {t(
+            'auto.components.right.sidebar.SourceControl.ae743199cd',
+            'Choose a different base branch before creating a {{value0}}.',
+            { value0: reviewLabel }
+          )}
+        </CreateError>
+      ) : null}
+    </>
+  )
+}
+
+function StackOption({
+  parentNumber,
+  stacked,
+  disabled,
+  onChange
+}: {
+  parentNumber: number
+  stacked: boolean
+  disabled: boolean
+  onChange: (stacked: boolean) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const stackId = useId()
+  return (
+    <div className="mt-4 flex items-start gap-1.5">
+      <Checkbox
+        id={stackId}
+        checked={stacked}
+        disabled={disabled}
+        onCheckedChange={(value) => onChange(value === true)}
+        className="mt-0.5"
+      />
+      <Label
+        htmlFor={stackId}
+        variant="sidebar-field"
+        className="min-w-0"
+        title={t(
+          'auto.components.right.sidebar.CreateHostedReviewComposerFields.ff81473a57',
+          "Creates a GitHub Stack or extends the parent's existing stack."
+        )}
+      >
+        {t(
+          'auto.components.right.sidebar.CreateHostedReviewComposerFields.90cabf6cfc',
+          'Stack this PR above #{{value0}}',
+          { value0: parentNumber }
+        )}
+      </Label>
+    </div>
   )
 }
 
@@ -176,7 +260,6 @@ export function PullRequestCreateForm({
   const t = useTranslate()
   const titleId = useId()
   const descriptionId = useId()
-  const stackId = useId()
   const descriptionRef = useRef<HTMLTextAreaElement>(null)
   const copy = localizedHostedReviewCopy(resolveSupportedHostedReviewCopyProvider(provider), t)
   // A provider without drafts must not carry a stale draft choice into the button.
@@ -184,7 +267,6 @@ export function PullRequestCreateForm({
   const head = normalizeHostedReviewHeadRef(branch)
   const baseLabel = hostedReviewBaseLabel(basePicker.base).trim()
   const baseSameAsBranch = hostedReviewBaseMatchesHead(basePicker.base, branch)
-  const longBase = baseLabel.length > LONGEST_INLINE_BASE
 
   const stackParent =
     provider === 'github' && stackedCreationSupported && !baseSameAsBranch
@@ -256,45 +338,21 @@ export function PullRequestCreateForm({
         ) : null}
       </div>
 
-      <div
-        className={cn(
-          'mt-2 flex min-w-0 items-center gap-x-2 gap-y-1 text-muted-foreground',
-          longBase && '@max-[340px]:flex-wrap'
-        )}
-      >
-        <span className={cn('min-w-0', longBase && '@max-[340px]:w-full')} title={head}>
-          <PullRequestBranchName name={head} />
-        </span>
-        <div
-          className={cn(
-            'flex max-w-[calc(50%+1.375rem)] shrink-0 items-center gap-2',
-            longBase && '@max-[340px]:max-w-full'
-          )}
-        >
-          <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
-          <PullRequestBaseBranchPicker
-            {...basePicker}
-            disabled={locked}
-            invalid={baseSameAsBranch}
-          />
-        </div>
-      </div>
-      {baseSameAsBranch ? (
-        <CreateError>
-          {t(
-            'auto.components.right.sidebar.SourceControl.ae743199cd',
-            'Choose a different base branch before creating a {{value0}}.',
-            { value0: copy.reviewLabel }
-          )}
-        </CreateError>
-      ) : null}
+      <BranchRow
+        {...basePicker}
+        head={head}
+        disabled={locked}
+        sameBase={baseSameAsBranch}
+        reviewLabel={copy.reviewLabel}
+      />
 
-      <Label htmlFor={titleId} className="mt-4 mb-2 text-[13px] leading-5">
+      <Label htmlFor={titleId} variant="sidebar-field" className="mt-4 mb-2">
         {t('auto.components.right.sidebar.SourceControl.7d6a8f0082', 'Title')}
       </Label>
       <div className="relative">
         <Textarea
           id={titleId}
+          variant="line"
           rows={1}
           aria-busy={generating || undefined}
           value={title}
@@ -306,15 +364,11 @@ export function PullRequestCreateForm({
               descriptionRef.current?.focus()
             }
           }}
-          className={cn(
-            'block min-h-8 resize-none py-[5px] text-sm leading-5 [field-sizing:content] wrap-anywhere',
-            generating && GENERATING_FIELD_CLASS
-          )}
         />
         {generating ? <CreateHostedReviewFieldSkeleton variant="title" /> : null}
       </div>
 
-      <Label htmlFor={descriptionId} className="mt-4 mb-2 text-[13px] leading-5">
+      <Label htmlFor={descriptionId} variant="sidebar-field" className="mt-4 mb-2">
         {t('auto.components.GitHubItemDialog.52b20b56f7', 'Description')}
       </Label>
       <div className="relative">
@@ -329,7 +383,7 @@ export function PullRequestCreateForm({
           className={cn(
             COMPOSER_TEXTAREA_CLASS,
             'block max-h-80 min-h-39 resize-y px-3 py-2 text-sm leading-5.5 scrollbar-sleek [field-sizing:content] wrap-anywhere',
-            generating && GENERATING_FIELD_CLASS
+            generating && 'text-transparent disabled:opacity-100'
           )}
         />
         {generating ? <CreateHostedReviewFieldSkeleton variant="description" /> : null}
@@ -344,29 +398,12 @@ export function PullRequestCreateForm({
       </div>
 
       {stackParent ? (
-        <div className="mt-4 flex items-start gap-1.5">
-          <Checkbox
-            id={stackId}
-            checked={stacked}
-            disabled={locked}
-            onCheckedChange={(value) => setStackedKey(value === true ? stackKey : null)}
-            className={cn(COMPOSER_CHECKBOX_CLASS, 'mt-0.5')}
-          />
-          <Label
-            htmlFor={stackId}
-            className="min-w-0 text-[13px] leading-5"
-            title={t(
-              'auto.components.right.sidebar.CreateHostedReviewComposerFields.ff81473a57',
-              "Creates a GitHub Stack or extends the parent's existing stack."
-            )}
-          >
-            {t(
-              'auto.components.right.sidebar.CreateHostedReviewComposerFields.90cabf6cfc',
-              'Stack this PR above #{{value0}}',
-              { value0: stackParent.number }
-            )}
-          </Label>
-        </div>
+        <StackOption
+          parentNumber={stackParent.number}
+          stacked={stacked}
+          disabled={locked}
+          onChange={(value) => setStackedKey(value ? stackKey : null)}
+        />
       ) : null}
 
       {generateError ? <CreateError>{generateError}</CreateError> : null}
