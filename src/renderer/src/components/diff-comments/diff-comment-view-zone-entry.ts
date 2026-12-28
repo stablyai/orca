@@ -1,5 +1,6 @@
 import type { editor as monacoEditor } from 'monaco-editor'
 import { createRoot, type Root } from 'react-dom/client'
+import { COMBINED_DIFF_VIEWPORT_SELECTOR } from '../editor/combined-diff/scroll-viewport/combined-diff-viewport'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
 
 export type ZoneEntry = {
@@ -40,6 +41,16 @@ export const ZONE_CHROME_PX = 68
 export const ZONE_LINE_PX = 20
 export const ZONE_MIN_PX = 88
 const DRAFT_ZONE_DEFAULT_HEIGHT = 152
+
+/**
+ * Keeps notes right below their line: above removed code, and shown when the next lines are folded.
+ * Notes on folded lines all land on the line above the fold, so the ordinal keeps them in line order.
+ */
+export function getNoteZonePlacement(
+  lineNumber: number
+): Pick<monacoEditor.IViewZone, 'afterLineNumber' | 'ordinal' | 'showInHiddenAreas'> {
+  return { afterLineNumber: lineNumber, ordinal: lineNumber - 1e9, showInHiddenAreas: true }
+}
 
 export type ResizableZoneEntry = {
   zoneId: string
@@ -107,14 +118,14 @@ export function createDraftZoneDelegate(
     initialized = true
     // Restoring the caret must not reclaim focus from another control or scroll the diff.
     if (!restore || (restore.focused && document.activeElement === document.body)) {
-      textarea.focus(restore ? { preventScroll: true } : undefined)
+      textarea.focus({ preventScroll: true })
     }
     if (restore?.focused && restore.selection) {
       textarea.setSelectionRange(...restore.selection)
     }
   }
   return {
-    afterLineNumber: lineNumber,
+    ...getNoteZonePlacement(lineNumber),
     heightInPx: DRAFT_ZONE_DEFAULT_HEIGHT,
     domNode: dom,
     marginDomNode: marginDom,
@@ -123,6 +134,49 @@ export function createDraftZoneDelegate(
       return focused
     },
     focusDraft
+  }
+}
+
+/** Scrolls the least that shows the whole box, only while the user is in it. */
+export function revealFocusedDiffCommentDraft({ delegate, domNode }: DraftZoneEntry): void {
+  if (delegate.focused) {
+    domNode.firstElementChild?.scrollIntoView({ block: 'nearest' })
+  }
+}
+
+/** Brings a box the user just opened into view and focuses it at once, so no key reaches the code. */
+export function showOpenedDiffCommentDraft(
+  editor: monacoEditor.ICodeEditor,
+  entry: DraftZoneEntry
+): void {
+  const { delegate, domNode } = entry
+  const boxTop = editor.getBottomForLineNumber(entry.draft.lineNumber)
+  let scrollTop = Math.min(
+    boxTop,
+    boxTop + DRAFT_ZONE_DEFAULT_HEIGHT - editor.getLayoutInfo().height
+  )
+  editor.render()
+  // Monaco hides a zone outside the pane, and a hidden box can't take the focus.
+  while (scrollTop < editor.getScrollHeight() && domNode.getClientRects().length === 0) {
+    editor.setScrollTop(scrollTop)
+    editor.render()
+    // Saved notes between the line and its box can push it further down.
+    scrollTop += DRAFT_ZONE_DEFAULT_HEIGHT
+  }
+  delegate.focusDraft()
+  revealFocusedDiffCommentDraft(entry)
+  // In a combined diff the file's section grows a moment later, which moves the box again.
+  const isSectionGrowing = (): boolean =>
+    domNode.closest(COMBINED_DIFF_VIEWPORT_SELECTOR) !== null &&
+    editor.getLayoutInfo().height < editor.getContentHeight()
+  if (isSectionGrowing()) {
+    const growth = editor.onDidLayoutChange(() => {
+      if (!isSectionGrowing()) {
+        growth.dispose()
+      }
+      editor.render()
+      revealFocusedDiffCommentDraft(entry)
+    })
   }
 }
 
