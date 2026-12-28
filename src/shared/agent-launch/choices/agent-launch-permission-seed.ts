@@ -33,8 +33,14 @@ export function seedPermissionUpdates(
   const all = applyAllAgentsPermission(settings, seed.choice)
   const overrides = { ...all.agentPermissionOverrides }
   for (const [agent, choice] of Object.entries(seed.overrides)) {
-    // A desktop can know agents or choices this host doesn't; those stay on the all-agents choice.
-    if (isTuiAgent(agent) && choice && agentPermissionChoices(agent).includes(choice)) {
+    if (!choice) {
+      continue
+    }
+    if (!isTuiAgent(agent)) {
+      // Kept for when this host is upgraded: a later seed can't fill in what this one dropped.
+      Object.assign(overrides, { [agent]: choice })
+    } else if (agentPermissionChoices(agent).includes(choice)) {
+      // A known agent's choice this host lacks stays on the all-agents choice.
       overrides[agent] = choice
     }
   }
