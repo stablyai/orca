@@ -142,6 +142,10 @@ export class ProgramStatusFacetStore {
     )
   }
 
+  userAttentionAt(paneKey: string): number | undefined {
+    return this.userAttentionByPaneKey.get(paneKey)?.at
+  }
+
   /** Null takes the mark back; false when there was none. */
   setUserAttention(paneKey: string, attention: UserAttention | null): boolean {
     if (attention === null) {

@@ -2,7 +2,8 @@ import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener
 import { isNewTurnEvent } from '#shared/agent-hook-listener/provider-event-routing'
 import {
   CLAUDE_LATE_PERSON_PROMPT_EVENT,
-  CLAUDE_LATE_PROMPT_SUBMIT_EVENT
+  CLAUDE_LATE_PROMPT_SUBMIT_EVENT,
+  CLAUDE_TYPED_PROMPT_EVENT
 } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-prompt-turn-order'
 import { retainHookRootContext } from '#shared/agent-hook-listener/pane-provider-session'
 import {
@@ -74,7 +75,7 @@ export class AgentStatusApplier {
       cliWriters: Pick<CliWriterExecutions, 'derive'>
       facets: Pick<
         ProgramStatusFacetStore,
-        'get' | 'claimPrompt' | 'openDialog' | 'setUserAttention'
+        'get' | 'claimPrompt' | 'openDialog' | 'userAttentionAt' | 'setUserAttention'
       >
       heldStops: Pick<HeldClaudeStops, 'follow' | 'forget'>
       agents: Pick<PaneAgents, 'keepsStoppedRow'>
@@ -330,11 +331,16 @@ export class AgentStatusApplier {
     }
     onAccepted?.()
     if (!identity.inheritedFromActivePane) {
+      const { paneKey } = effectivePayload
       const isOtherPrompt = this.parts.promptSent.trackAccepted(effectivePayload, previous)
-      const hearsPrompts = this.parts.promptSent.hearsPrompts(effectivePayload.paneKey)
+      const hearsPrompts = this.parts.promptSent.hearsPrompts(paneKey)
+      const askedAt = this.parts.facets.userAttentionAt(paneKey)
       // The hook as it came: a program's dialog kept open over it hides that it was a prompt.
-      if (submitsNextPrompt(latch.event, previous, origin, { hearsPrompts, isOtherPrompt })) {
-        this.parts.facets.setUserAttention(effectivePayload.paneKey, null)
+      if (
+        askedAt !== undefined &&
+        answersAsk(latch.event, previous, origin, { askedAt, hearsPrompts, isOtherPrompt })
+      ) {
+        this.parts.facets.setUserAttention(paneKey, null)
       }
     }
     // Acceptance settles which shells run, and pairing compares the watch.
@@ -369,11 +375,15 @@ export class AgentStatusApplier {
 }
 
 /** A prompt answers what the person was asked. A wake-up, a subagent's prompt, or a hook repeating the running turn's does not. */
-function submitsNextPrompt(
+function answersAsk(
   event: AgentHookEventPayload,
   previous: Row | undefined,
   origin: AgentStatusObservationOrigin,
-  { hearsPrompts, isOtherPrompt }: { hearsPrompts: boolean; isOtherPrompt: boolean }
+  {
+    askedAt,
+    hearsPrompts,
+    isOtherPrompt
+  }: { askedAt: number; hearsPrompts: boolean; isOtherPrompt: boolean }
 ): boolean {
   if (event.isReplay === true || event.toolAgentId !== undefined) {
     return false
@@ -383,11 +393,15 @@ function submitsNextPrompt(
     return startsFromRest
   }
   if (origin === 'osc') {
-    // An agent whose hooks report prompts may also start work by waking up.
-    return startsFromRest && !hearsPrompts
+    // An agent with hooks reports its prompts there, so starting to work alone may be a wake-up. Only hooks name a session.
+    return startsFromRest && !hearsPrompts && !previous.source && !previous.providerSession
+  }
+  if (event.hookEventName === CLAUDE_TYPED_PROMPT_EVENT) {
+    return true
   }
   if (event.hookEventName === CLAUDE_LATE_PERSON_PROMPT_EVENT) {
-    return true
+    // Its own turn may have asked before this landed.
+    return askedAt <= (previous?.turnStartedAt ?? Infinity)
   }
   const hasNewText = event.payload.prompt !== previous?.payload.prompt
   if (event.hookEventName === CLAUDE_LATE_PROMPT_SUBMIT_EVENT) {

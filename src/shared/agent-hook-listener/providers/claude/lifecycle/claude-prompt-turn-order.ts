@@ -12,8 +12,18 @@ import { isClaudePluginToolCall } from './claude-tool-events'
 
 /** A UserPromptSubmit whose turn already began: it landed late, or was typed into the running turn. */
 export const CLAUDE_LATE_PROMPT_SUBMIT_EVENT = 'UserPromptSubmit:late'
-/** The same, in a person's own words rather than a task wakeup's. */
+/** The turn's own prompt landed late, in a person's words rather than a task wakeup's. */
 export const CLAUDE_LATE_PERSON_PROMPT_EVENT = 'UserPromptSubmit:late:person'
+/** A person typed it into the running turn. */
+export const CLAUDE_TYPED_PROMPT_EVENT = 'UserPromptSubmit:late:typed'
+
+export function isLateClaudePromptEvent(eventName: unknown): boolean {
+  return (
+    eventName === CLAUDE_LATE_PROMPT_SUBMIT_EVENT ||
+    eventName === CLAUDE_LATE_PERSON_PROMPT_EVENT ||
+    eventName === CLAUDE_TYPED_PROMPT_EVENT
+  )
+}
 
 // Why 16: a late prompt trails its own turn by milliseconds; this only has to outlast a burst of short wakeup turns.
 const TURN_IDS_PER_SESSION = 16
@@ -124,6 +134,7 @@ function orderClaudeTurn(
     return passThrough
   }
   if (turns.turnIds.includes(promptId) || turns.replayedTurnIds.includes(promptId)) {
+    const isTyped = promptId === current && turns.promptArrived
     if (isPrompt && promptId === current) {
       turns.promptArrived = true
     }
@@ -131,7 +142,7 @@ function orderClaudeTurn(
       return null
     }
     return {
-      eventName: isPrompt ? latePromptEvent(hookPayload) : eventName,
+      eventName: isPrompt ? latePromptEvent(hookPayload, isTyped) : eventName,
       opensTurn: false,
       turnKey: current
     }
@@ -140,7 +151,10 @@ function orderClaudeTurn(
     // A replay after live events is older than them; it is recognized but never becomes the current turn.
     turns.replayedTurnIds = [...turns.replayedTurnIds, promptId].slice(-TURN_IDS_PER_SESSION)
     // Its prompt event is an older turn's: settle it as late so it never shows the pane working.
-    return { eventName: isPrompt ? latePromptEvent(hookPayload) : eventName, opensTurn: false }
+    return {
+      eventName: isPrompt ? CLAUDE_LATE_PROMPT_SUBMIT_EVENT : eventName,
+      opensTurn: false
+    }
   }
   turns.turnIds = [...turns.turnIds, promptId].slice(-TURN_IDS_PER_SESSION)
   turns.promptArrived = isPrompt
@@ -149,11 +163,12 @@ function orderClaudeTurn(
   return { eventName, opensTurn: known !== undefined && !isReplay, turnKey: promptId }
 }
 
-function latePromptEvent(hookPayload: Record<string, unknown>): string {
+function latePromptEvent(hookPayload: Record<string, unknown>, isTyped: boolean): string {
   const prompt = readString(hookPayload, 'prompt')
-  return prompt && !isKnownHarnessInjectedUserTurnText(prompt)
-    ? CLAUDE_LATE_PERSON_PROMPT_EVENT
-    : CLAUDE_LATE_PROMPT_SUBMIT_EVENT
+  if (!prompt || isKnownHarnessInjectedUserTurnText(prompt)) {
+    return CLAUDE_LATE_PROMPT_SUBMIT_EVENT
+  }
+  return isTyped ? CLAUDE_TYPED_PROMPT_EVENT : CLAUDE_LATE_PERSON_PROMPT_EVENT
 }
 
 type ClaudeHookOrder = ClaudeTurnOrder & {
