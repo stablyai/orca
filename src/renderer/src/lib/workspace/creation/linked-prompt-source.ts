@@ -64,7 +64,7 @@ export function typedSourceQuery(
   }
   const from = at - match[1].length - 1
   // In `https://example.com/文档#12` it is part of the address.
-  return /:\/\/\S*$/.test(text.slice(Math.max(0, from - 2048), from))
+  return /(?::\/\/|\bwww\.)\S*$/i.test(text.slice(Math.max(0, from - 2048), from))
     ? null
     : { from, query: match[1] }
 }
