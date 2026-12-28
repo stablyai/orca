@@ -18,6 +18,9 @@ import type { BotItemGroups } from '../../../../../shared/bots/bot-item-groups'
 import { botItemRestoreOutcomeSchema } from '../../../../../shared/telemetry/schemas/telemetry-native-feature-event-schemas'
 import { fixtureCos } from '@/component-fixtures/fixture-bot-panel'
 import { useColdRestoreReconnect, useGroupOpenItemOwner } from './bot-item-cold-restore'
+import { useBotItemsFilter } from './list/use-bot-items-filter'
+import { useAppStore } from '@/store'
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import type * as WalkModule from './use-bot-item-walk'
 import {
   OPEN_BOT_ITEM_STORAGE_KEY,
@@ -92,6 +95,48 @@ function seed(key: string, uid: string, ownerKey?: string): void {
 function mount(key: string, useWalk = useBotItemWalk, skipColdRestore = false) {
   return renderHook(() => useWalk(pagedList().list, key, { skipColdRestore }))
 }
+
+it('uses a default changed in another window only on the next visit', () => {
+  const settings = useAppStore.getState().settings
+  try {
+    useAppStore.setState({ settings: createGlobalSettingsFixture({ botItemsNeedsYouOnly: false }) })
+    const useVisit = () => useBotItemsFilter('group:default')
+    const first = renderHook(useVisit)
+    expect(first.result.current[0].needsYou).toBe(false)
+    act(() => {
+      useAppStore.setState({
+        settings: createGlobalSettingsFixture({ botItemsNeedsYouOnly: true })
+      })
+    })
+    expect(first.result.current[0].needsYou).toBe(false)
+    first.unmount()
+    expect(renderHook(useVisit).result.current[0].needsYou).toBe(true)
+  } finally {
+    useAppStore.setState({ settings })
+  }
+})
+
+it('keeps the Closed page loader when restoring a walk over the Needs you default', async () => {
+  const key = 'restore-filter'
+  const { list, land } = pagedList()
+  function useVisit() {
+    const [filter, pick] = useBotItemsFilter(key)
+    const walk = useBotItemWalk(filter.needsYou ? { ...list, loadMoreClosed: null } : list, key)
+    return { filter, pick, walk }
+  }
+  const first = renderHook(useVisit)
+  act(() => first.result.current.pick({ chatIds: null, botIds: null, needsYou: false }))
+  act(() => first.result.current.walk.open('uid-2'))
+  first.unmount()
+  const next = renderHook(useVisit)
+  expect(next.result.current.filter.needsYou).toBe(false)
+  act(() => next.result.current.walk.step(1))
+  await land({ items: [closed(3)], more: false })
+  expect(next.result.current.walk.uid).toBe('uid-3')
+  act(() => next.result.current.walk.close())
+  next.unmount()
+  expect(renderHook(useVisit).result.current.filter.needsYou).toBe(true)
+})
 
 it('ignores an obsolete Closed page after unmount in memory and on disk', async () => {
   const { list, land } = pagedList()

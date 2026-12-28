@@ -46,6 +46,10 @@ type Open = {
 // refused localStorage remove cannot resurrect a stale entry on remount.
 const openByBot = new Map<string, Open | null>()
 
+export function hasOpenBotItem(panelKey: string): boolean {
+  return !!openByBot.get(panelKey)
+}
+
 export type BotItemWalkOptions = { skipColdRestore?: boolean }
 
 export type BotItemWalkState = {
