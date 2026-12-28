@@ -16,17 +16,12 @@ import {
   runtimeReleaseMayBePublished,
   type ManagedRuntime
 } from './managed-runtime-release'
-import {
-  classifyInstallFailure,
-  installFailureText,
-  installRuntimeRelease,
-  type ManagedInstallFailureKind
-} from './managed-runtime-release-install'
+import { installFailureText, installRuntimeRelease } from './managed-runtime-release-install'
 import { reclaimRuntimeReleases } from './managed-runtime-release-reclaim'
 import {
   ManagedRuntimeAutoUpdater,
-  type AutomaticRunFlags,
-  type AutomaticUpdateTrigger
+  type AutomaticInstall,
+  type AutomaticRunFlags
 } from './managed-runtime-auto-updater'
 
 const DEADLINE_MS = 45 * 60_000
@@ -48,11 +43,6 @@ export type ManagedRuntimeInstallationDeps = {
   watchUpdatesEnabled?: (onDisabled: () => void) => () => void
   /** Shared with the agent's other installation, so a stream switching between them stays ordered. */
   revisions?: RevisionClock
-  /** Told once per started automatic update attempt with its trigger and closed result bucket. */
-  onAutoUpdateResult?: (
-    trigger: AutomaticUpdateTrigger,
-    result: 'updated' | ManagedInstallFailureKind
-  ) => void
 }
 
 type Run = { id: string; controller: AbortController; committed: boolean } & AutomaticRunFlags
@@ -163,8 +153,8 @@ export class ManagedRuntimeInstallation {
     }
   }
 
-  updateIfBehind(trigger?: AutomaticUpdateTrigger): Promise<void> {
-    return this.autoUpdater.updateIfBehind(() => runtimeReleaseMayBePublished(this.root), trigger)
+  updateIfBehind(onSettled?: AutomaticInstall['onSettled']): Promise<void> {
+    return this.autoUpdater.updateIfBehind(() => runtimeReleaseMayBePublished(this.root), onSettled)
   }
 
   /** Turned off mid-download: stop the automatic install before it publishes, without declining it. */
@@ -173,10 +163,7 @@ export class ManagedRuntimeInstallation {
   }
 
   /** Join installs; canceled work must finish cleanup before another begins. */
-  install(options?: {
-    automatic: true
-    trigger?: AutomaticUpdateTrigger
-  }): ManagedRuntimeOperation {
+  install(options?: AutomaticInstall): ManagedRuntimeOperation {
     const { label } = this.runtime
     const pin = this.runtime.pin()
     // A runtime that follows its latest release looks it up when the install runs.
@@ -204,6 +191,12 @@ export class ManagedRuntimeInstallation {
     this.running = run
     this.state.set(operation)
     this.mutation = this.mutation.then(() => this.runInstall(run))
+    if (options?.onSettled) {
+      // A branch off the queue, so a throw here can't reach the next install.
+      void this.mutation
+        .then(() => options.onSettled?.(run))
+        .catch((error: unknown) => console.warn('[managed-runtime] result not reported:', error))
+    }
     return operation
   }
 
@@ -274,19 +267,13 @@ export class ManagedRuntimeInstallation {
     const previous = this.runtime.refreshPin ? (before?.installedVersion ?? null) : null
     // Recorded before it is published, and even when another install replaced this one's operation.
     const finish = (
-      patch: Partial<ManagedRuntimeOperation> & Pick<ManagedRuntimeOperation, 'phase'>,
-      result: 'updated' | ManagedInstallFailureKind
+      patch: Partial<ManagedRuntimeOperation> & Pick<ManagedRuntimeOperation, 'phase'>
     ) => {
       void this.autoUpdater.ended(run, 'install', patch.phase)
-      if (run.counted) {
-        this.deps.onAutoUpdateResult?.(run.trigger ?? 'ordinary', result)
-      }
       this.publish(run, patch)
     }
-    let lookup = true
     try {
       await this.runtime.refreshPin?.(signal)
-      lookup = false
       const pin = this.runtime.pin()
       if (!pin) {
         throw new Error(unavailableText(this.runtime.label))
@@ -308,20 +295,17 @@ export class ManagedRuntimeInstallation {
       if (this.runtime.refreshPin) {
         await this.reclaimOlderThan(pin.version, previous)
       }
-      finish({ phase: 'succeeded' }, 'updated')
+      finish({ phase: 'succeeded' })
     } catch (error) {
       if (run.committed) {
         console.warn(`[managed-runtime] ${this.agent} installed; staging not removed:`, error)
-        finish({ phase: 'succeeded' }, 'updated')
+        finish({ phase: 'succeeded' })
       } else if (run.controller.signal.aborted) {
-        finish({ phase: 'cancelled' }, 'busy_or_deferred')
+        finish({ phase: 'cancelled' })
       } else {
         this.autoUpdater.failed(run, error)
         const text = installFailureText(this.runtime.label, error, deadline)
-        finish(
-          { phase: 'failed', error: this.autoUpdater.failureText(text, before) },
-          classifyInstallFailure(error, deadline, lookup)
-        )
+        finish({ phase: 'failed', error: this.autoUpdater.failureText(text, before) })
       }
     } finally {
       run.unwatch?.()

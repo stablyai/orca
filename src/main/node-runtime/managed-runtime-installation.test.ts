@@ -15,6 +15,7 @@ import {
   type ManagedRuntime,
   type ManagedRuntimePin
 } from './managed-runtime-release'
+import { installFailureKind } from './managed-runtime-release-install'
 
 const sha256 = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
 
@@ -95,7 +96,6 @@ function installation(
     runtime?: ManagedRuntime
     updatesEnabled?: () => boolean
     watchUpdatesEnabled?: ManagedRuntimeInstallationDeps['watchUpdatesEnabled']
-    onAutoUpdateResult?: ManagedRuntimeInstallationDeps['onAutoUpdateResult']
     external?: boolean
   } = {}
 ) {
@@ -106,8 +106,7 @@ function installation(
     fence: (work) => work(),
     fetcher,
     updatesEnabled: options.updatesEnabled,
-    watchUpdatesEnabled: options.watchUpdatesEnabled,
-    onAutoUpdateResult: options.onAutoUpdateResult
+    watchUpdatesEnabled: options.watchUpdatesEnabled
   })
 }
 
@@ -300,6 +299,30 @@ describe('limits on automatic attempts', () => {
     expect(fetcher).not.toHaveBeenCalled()
   })
 
+  it('still publishes and runs the next install when the result callback throws', async () => {
+    await seedRelease(OLD)
+    const kinds: string[] = []
+    const report: Parameters<ManagedRuntimeInstallation['updateIfBehind']>[0] = (run) => {
+      kinds.push(run.committed ? 'updated' : installFailureKind(run.failure))
+      throw new Error('reporting broke')
+    }
+    // A cut-off body fails its checksum too, but only a whole archive proves a mismatch.
+    const cutOff = installation(serve(PINNED.bytes.subarray(1)))
+    await cutOff.updateIfBehind(report)
+    expect((await settled(cutOff)).operation?.phase).toBe('failed')
+    await rm(recordFile(), { force: true })
+
+    const fetcher = serve(republished())
+    const subject = installation(fetcher)
+    await subject.updateIfBehind(report)
+    expect((await settled(subject)).operation?.phase).toBe('failed')
+    await vi.waitFor(() => expect(kinds).toEqual(['download_failed', 'checksum']))
+    fetcher.mockImplementation(async () => new Response(new Uint8Array(PINNED.bytes)))
+    subject.install()
+    expect((await settled(subject)).operation?.phase).toBe('succeeded')
+    expect(kinds).toHaveLength(2)
+  })
+
   it('sweeps temporaries an interrupted write left, and forgets the record on Remove', async () => {
     await seedRelease(OLD)
     await writeRecord({ attempts: 1, lastAt: Date.now() })
@@ -310,97 +333,5 @@ describe('limits on automatic attempts', () => {
     subject.remove()
     expect((await settled(subject)).operation?.phase).toBe('succeeded')
     expect(existsSync(recordFile())).toBe(false)
-  })
-
-  it('reports trigger and classified result only for started automatic updates', async () => {
-    await seedRelease(OLD)
-    const events: [string, string][] = []
-    const onAutoUpdateResult = (trigger: string, result: string) =>
-      void events.push([trigger, result])
-
-    // Manual install and already-current or external checks emit nothing.
-    const external = installation(serve(), { external: true, onAutoUpdateResult })
-    await external.updateIfBehind('model_needed')
-    expect(events).toEqual([])
-
-    // Download failure (HTTP 403), checksum mismatch, disk error (ENOSPC), busy (EBUSY), and cancel.
-    const httpFail = installation(refuse(), { onAutoUpdateResult })
-    await httpFail.updateIfBehind('ordinary')
-    await settled(httpFail)
-    await rm(recordFile(), { force: true })
-
-    const checksumFail = installation(serve(republished()), { onAutoUpdateResult })
-    await checksumFail.updateIfBehind('model_needed')
-    await settled(checksumFail)
-    await rm(recordFile(), { force: true })
-
-    const diskFail = installation(
-      async () => {
-        throw Object.assign(new Error('no space'), { code: 'ENOSPC' })
-      },
-      { onAutoUpdateResult }
-    )
-    await diskFail.updateIfBehind('ordinary')
-    await settled(diskFail)
-    await rm(recordFile(), { force: true })
-
-    const busyFail = installation(
-      async () => {
-        throw Object.assign(new Error('locked'), { code: 'EBUSY' })
-      },
-      { onAutoUpdateResult }
-    )
-    await busyFail.updateIfBehind('ordinary')
-    await settled(busyFail)
-    await rm(recordFile(), { force: true })
-
-    let onDisabled: (() => void) | undefined
-    const cancelled = installation(
-      (_url, init) =>
-        new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
-          onDisabled?.()
-        }),
-      {
-        watchUpdatesEnabled: (cb) => {
-          onDisabled = cb
-          return () => {}
-        },
-        onAutoUpdateResult
-      }
-    )
-    await cancelled.updateIfBehind('model_needed')
-    await settled(cancelled)
-    await rm(recordFile(), { force: true })
-
-    const otherFail = installation(serve(), {
-      runtime: runtime({
-        validate: async () => {
-          throw new Error('refused to start')
-        }
-      }),
-      onAutoUpdateResult
-    })
-    await otherFail.updateIfBehind('ordinary')
-    await settled(otherFail)
-    await rm(recordFile(), { force: true })
-
-    // Success under model_needed, followed by an up-to-date check and a manual install (both silent).
-    const ok = installation(serve(), { onAutoUpdateResult })
-    await ok.updateIfBehind('model_needed')
-    await settled(ok)
-    await ok.updateIfBehind('ordinary')
-    ok.install()
-    await settled(ok)
-
-    expect(events).toEqual([
-      ['ordinary', 'download_failed'],
-      ['model_needed', 'checksum'],
-      ['ordinary', 'disk'],
-      ['ordinary', 'busy_or_deferred'],
-      ['model_needed', 'busy_or_deferred'],
-      ['ordinary', 'other'],
-      ['model_needed', 'updated']
-    ])
   })
 })

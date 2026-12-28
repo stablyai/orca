@@ -62,10 +62,8 @@ export type ChatClient = 'desktop' | 'mobile'
 const chatMessageSentDay = new Map<ChatClient | 'switch', number>()
 // Caps `agent_hook_ran_long` at one event per install every two UTC days, seeded once from settings.
 let agentHookRanLongDay: number | null | undefined
-// Caps `claude_added_model_refused` at one a day, seeded once from settings.
-let addedModelRefusedDay: number | undefined
-// Caps `managed_agent_update` at one per agent, trigger and result a day, seeded once from settings.
-let managedAgentUpdateDay: { day: number; seen: Set<string> } | undefined
+// The day each once-a-day count was last sent; settings hold it across restarts.
+const dailyCountDays = new Map<string, number>()
 
 function chatClient(props: unknown): ChatClient {
   return props !== null &&
@@ -142,34 +140,18 @@ function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string |
 }
 
 /** A day counts once; one before the last counted, after a clock change, does not count. */
-function addedModelRefusedRate(saved: TelemetrySettings | undefined, now: number): 0 | 1 {
-  addedModelRefusedDay ??= saved?.addedModelRefusedDay ?? -1
-  const counted = addedModelRefusedDay >= utcDayNumber(now)
+function dailyCountRate(key: string, saved: TelemetrySettings | undefined, now: number): 0 | 1 {
+  const last = dailyCountDays.get(key) ?? saved?.dailyCountDays?.[key] ?? -1
+  const counted = last >= utcDayNumber(now)
   return isHealthSampled(saved?.installId) && !counted ? 1 : 0
 }
 
-const managedAgentUpdateKey = (props: Readonly<Record<string, unknown>>): string =>
-  `${String(props.agent ?? '')}:${String(props.trigger ?? '')}:${String(props.result ?? '')}`
-
-function managedAgentUpdateRate(
-  props: Readonly<Record<string, unknown>>,
-  saved: TelemetrySettings | undefined,
-  now: number
-): 0 | 1 {
-  if (!isHealthSampled(saved?.installId)) {
-    return 0
+/** What a once-a-day count is capped by; null for any other event. */
+function dailyCountKey(name: EventName, props: Readonly<Record<string, unknown>>): string | null {
+  if (name === 'managed_agent_update') {
+    return `${String(props.agent)}:${String(props.trigger)}:${String(props.result)}`
   }
-  const entry = saved?.managedAgentUpdateDay
-  managedAgentUpdateDay ??= {
-    day: typeof entry?.day === 'number' && Number.isFinite(entry.day) ? entry.day : -1,
-    seen: new Set(Array.isArray(entry?.seen) ? entry.seen : [])
-  }
-  const day = utcDayNumber(now)
-  return managedAgentUpdateDay.day > day ||
-    (managedAgentUpdateDay.day === day &&
-      managedAgentUpdateDay.seen.has(managedAgentUpdateKey(props)))
-    ? 0
-    : 1
+  return name === 'claude_added_model_refused' ? name : null
 }
 
 /** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */
@@ -232,11 +214,9 @@ export function telemetryEventSampleRate(
     const slot = workflowOutcomeSlotFromProps(name, props)
     return slot === null || workflowOutcomeSlotsSeen.has(slot) ? 0 : 1
   }
-  if (name === 'claude_added_model_refused') {
-    return addedModelRefusedRate(savedTelemetry(), now)
-  }
-  if (name === 'managed_agent_update') {
-    return managedAgentUpdateRate(props, savedTelemetry(), now)
+  const dailyKey = dailyCountKey(name, props)
+  if (dailyKey !== null) {
+    return dailyCountRate(dailyKey, savedTelemetry(), now)
   }
   if (name === 'deleted_chats_discard') {
     if (!isHealthSampled(savedTelemetry()?.installId)) {
@@ -259,34 +239,22 @@ export function noteTelemetryEventQueued(
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
     return
   }
-  if (name === 'claude_added_model_refused') {
-    addedModelRefusedDay = utcDayNumber(now)
-    const { telemetry } = store.getSettings()
-    try {
-      if (telemetry) {
-        store.updateSettings({
-          telemetry: { ...telemetry, addedModelRefusedDay }
-        })
-      }
-    } catch (err) {
-      console.warn('[telemetry] failed to persist added model refusal day', err)
-    }
-    return
-  }
-  if (name === 'managed_agent_update') {
+  const dailyKey = dailyCountKey(name, props)
+  if (dailyKey !== null) {
     const day = utcDayNumber(now)
-    const seen = managedAgentUpdateDay?.day === day ? managedAgentUpdateDay.seen : new Set<string>()
-    seen.add(managedAgentUpdateKey(props))
-    managedAgentUpdateDay = { day, seen }
+    dailyCountDays.set(dailyKey, day)
     const { telemetry } = store.getSettings()
     try {
       if (telemetry) {
         store.updateSettings({
-          telemetry: { ...telemetry, managedAgentUpdateDay: { day, seen: [...seen] } }
+          telemetry: {
+            ...telemetry,
+            dailyCountDays: { ...telemetry.dailyCountDays, [dailyKey]: day }
+          }
         })
       }
     } catch (err) {
-      console.warn('[telemetry] failed to persist managed agent update day', err)
+      console.warn('[telemetry] failed to persist daily count day', err)
     }
     return
   }
@@ -352,8 +320,7 @@ export function noteTelemetryEventQueued(
 export function resetEventSamplingForSession(): void {
   chatMessageSentDay.clear()
   agentHookRanLongDay = undefined
-  addedModelRefusedDay = undefined
-  managedAgentUpdateDay = undefined
+  dailyCountDays.clear()
   unattributedHookReasonsSeen.clear()
   workflowOutcomeSlotsSeen.clear()
   deletedChatsDiscardFailuresSeen.clear()

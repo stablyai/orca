@@ -62,10 +62,8 @@ export type TelemetrySettings = {
   chatMessageSentDays?: Partial<Record<'desktop' | 'mobile' | 'switch', number>>
   /** UTC day of the last reported long-running agent hook; caps reports at once every two days. */
   agentHookRanLongDay?: number
-  /** UTC day `claude_added_model_refused` was last reported; at most one a day. */
-  addedModelRefusedDay?: number
-  /** UTC day and `agent:trigger:result` keys reported for `managed_agent_update`; at most one each a day. */
-  managedAgentUpdateDay?: { day: number; seen: string[] }
+  /** UTC day each once-a-day count was last reported, by its key in `event-sampling.ts`. */
+  dailyCountDays?: Record<string, number>
   /** Picker accepts counted for one UTC day, sent as daily rows once that day ends. */
   pickerAccepts?: {
     day: number
