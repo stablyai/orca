@@ -4,6 +4,7 @@ import {
   subscribePluginPanelDraw,
   type PluginPanelDrawStatus
 } from '../../right-sidebar/plugin-panels/health/plugin-panel-draw-status'
+import type { PluginPanelFocusTicket } from './plugin-view-focus-ticket'
 import type { PluginPanelActDriver } from '../../right-sidebar/plugin-panels/health/plugin-panel-act-driver'
 
 // Why a fallback: a hidden window may not tick animation frames, and a capture must not hang.
@@ -62,6 +63,43 @@ export function measurePluginPanelSurface(
   }
   const { x, y, width, height } = surface.getBoundingClientRect()
   return width > 0 && height > 0 ? { x, y, width, height } : null
+}
+
+function guestAttached(guest: Electron.WebviewTag): boolean {
+  try {
+    // Throws until the guest is attached. A focus from then on holds while its document still loads.
+    guest.getWebContentsId()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * `plugin open --focus`: the shown panel's guest takes the keyboard once it is attached. False when it
+ * has no frame to take it (a components panel's runner is inert), or the ticket ended first.
+ */
+export async function focusPluginPanelGuest(
+  tabKey: string,
+  ticket: PluginPanelFocusTicket
+): Promise<boolean> {
+  let shown = false
+  while (ticket.current()) {
+    const surface = document.querySelector(`[data-plugin-panel-surface="${CSS.escape(tabKey)}"]`)
+    if (!surface && shown) {
+      return false
+    }
+    shown ||= surface !== null
+    const guest = [...(surface?.querySelectorAll<Electron.WebviewTag>('webview') ?? [])].find(
+      (one) => !one.closest('[inert]')
+    )
+    if (guest && guestAttached(guest)) {
+      guest.focus()
+      return document.activeElement === guest
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  return false
 }
 
 /** An html panel's guest `<webview>` rect in CSS pixels, so main can capture the guest itself. */
