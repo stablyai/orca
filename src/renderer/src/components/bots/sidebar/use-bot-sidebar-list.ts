@@ -17,6 +17,7 @@ import { arrangePins, canPin, useBotPins } from './ordering/bot-pins'
 import { botSidebarEntryKey, poppedOutBotEntryKeys } from '../hosts/bot-sidebar-entry-keys'
 import {
   botPreviewSignal,
+  rankBotsForPreview,
   type BotPreviewSignal
 } from '../../../../../shared/bots/sidebar/bot-collapsed-preview'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
@@ -144,7 +145,14 @@ export function useBotSidebarList(
   )
   const entries = pinned?.visible ?? grouped?.visible ?? arranged
   const rows = pinned?.rows ?? grouped?.rows ?? entries
-  const facts = all.flatMap((entry) => factById.get(entry.id) ?? [])
+  const factsOf = (list: readonly { id: string }[]) =>
+    list.flatMap(({ id }) => factById.get(id) ?? [])
+  const pinnedFacts = new Set(factsOf(pinned?.reached ?? []))
+  // The folded faces keep pins first, as the open list does; status ranks only the rest.
+  const facts = [
+    ...pinnedFacts,
+    ...rankBotsForPreview(factsOf(all).filter((fact) => !pinnedFacts.has(fact)))
+  ]
   const savedIds = useMemo(
     () => (layout.folders.length ? new Set(savedEntries.map((e) => e.id)) : emptyIds),
     [savedEntries, layout.folders]

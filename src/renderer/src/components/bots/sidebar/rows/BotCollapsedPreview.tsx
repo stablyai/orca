@@ -15,7 +15,6 @@ import {
 import {
   botPreviewFacts,
   botPreviewSignal,
-  rankBotsForPreview,
   type BotPreviewSignal
 } from '../../../../../../shared/bots/sidebar/bot-collapsed-preview'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -172,19 +171,14 @@ export function BotCollapsedPreview({
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null)
   const [focusedFace, setFocusedFace] = useState<{ key: string; keyboard: boolean } | null>(null)
   const focusedKey = focusedFace?.key ?? null
-  const { ordered, indexByKey, attentionCount } = useMemo(() => {
-    const ordered = rankBotsForPreview(facts).map((fact) => ({
+  const { ordered, indexByKey } = useMemo(() => {
+    const ordered = facts.map((fact) => ({
       fact,
       key: botSidebarEntryKey(fact.bot),
       signal: botPreviewSignal(fact)
     }))
     const indexByKey = new Map(ordered.map(({ key }, index) => [key, index]))
-    const firstWithoutAttention = ordered.findIndex(({ signal }) => signal !== 'attention')
-    return {
-      ordered,
-      indexByKey,
-      attentionCount: firstWithoutAttention === -1 ? ordered.length : firstWithoutAttention
-    }
+    return { ordered, indexByKey }
   }, [facts])
   const currentIndex = useMemo(() => {
     if (!activeChat) {
@@ -276,9 +270,7 @@ export function BotCollapsedPreview({
       >
         <BotPreviewEdge
           direction={-1}
-          count={before}
-          attention={Math.min(before, attentionCount)}
-          signal={ordered[0]?.signal ?? null}
+          signals={ordered.slice(0, before).map(({ signal }) => signal)}
           onPage={page}
         />
         <span
@@ -366,9 +358,7 @@ export function BotCollapsedPreview({
         </span>
         <BotPreviewEdge
           direction={1}
-          count={after}
-          attention={Math.max(0, attentionCount - (ordered.length - after))}
-          signal={ordered[ordered.length - after]?.signal ?? null}
+          signals={ordered.slice(ordered.length - after).map(({ signal }) => signal)}
           onPage={page}
         />
       </span>

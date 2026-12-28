@@ -26,7 +26,7 @@ export function botPreviewSignalPriority(signal: BotPreviewSignal): number {
   return signal === null ? 3 : PRIORITY[signal]
 }
 
-/** The collapsed preview ranks bots by signal alone; ties retain the host's saved order. */
+/** The collapsed preview ranks unpinned bots by signal; ties retain the host's saved order. */
 export function rankBotsForPreview<T extends BotPreviewFacts>(bots: readonly T[]): T[] {
   return bots
     .map((bot, index) => ({

@@ -3,6 +3,7 @@ import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../../component-fixtures/fixture-bots'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { saveBotPins } from '../ordering/bot-pins'
 import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
@@ -333,6 +334,31 @@ export const foldedUnreadManyNarrowHeader = defineFixture({
     )
   },
   setup: () => stubBots(MANY_BOTS)
+})
+
+/** Pins outlive a fixture, so these bots get ids no other fixture lists. */
+function stubPinnedBots(owners: readonly Bot[], pinned: readonly Bot[]) {
+  stubBots(owners.map((owner) => ({ ...owner, id: `pinned-${owner.id}` })))
+  saveBotPins(() => ({ keys: pinned.map(({ id }) => `local/pinned-${id}`), folded: false }))
+}
+
+/** Two quiet pins lead in pin order, ahead of the bots that need you, are unread or are working. */
+export const foldedPinnedHeader = defineFixture({
+  ...foldedHeader,
+  setup: () => stubPinnedBots(BOTS, [BOTS[6]!, BOTS[5]!])
+})
+
+/** The same pins with the list open: the order the folded faces follow. */
+export const expandedPinned = defineFixture({
+  ...foldedPinnedHeader,
+  store: { ...foldedHeader.store, collapsedGroups: new Set() }
+})
+
+/** Ten quiet pins fill a narrow header, so its edge counts the hidden bots that need you. */
+export const foldedManyPinnedNarrowHeader = defineFixture({
+  ...foldedManyNarrowHeader,
+  setup: () =>
+    stubPinnedBots(MANY_BOTS, MANY_BOTS.filter((_, index) => index % 2 === 0).slice(0, 10))
 })
 
 function SeededFolderList() {
