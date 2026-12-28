@@ -182,9 +182,10 @@ export const CPP_DEFINITIONS = `
   (type_definition declarator: (array_declarator declarator: (type_identifier) @name))
   (type_definition declarator: (array_declarator declarator: (array_declarator declarator: (type_identifier) @name)))
   (type_definition declarator: (reference_declarator (type_identifier) @name))
-  (type_definition declarator: (function_declarator declarator: (type_identifier) @name))
+  ; What follows must end the name: in "typedef int __aligned(8) reg_t;" the macro parses as the function.
+  (type_definition declarator: (function_declarator declarator: (type_identifier) @name) . [";" "," (attribute_specifier) (comment)])
   (type_definition declarator: (function_declarator declarator: (parenthesized_declarator (pointer_declarator declarator: (type_identifier) @name))))
-  (type_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (type_identifier) @name)))
+  (type_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (type_identifier) @name)) . [";" "," (attribute_specifier) (comment)])
   (type_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (parenthesized_declarator (pointer_declarator declarator: (type_identifier) @name)))))
   (alias_declaration name: (type_identifier) @name)
   (namespace_definition name: (namespace_identifier) @name)
