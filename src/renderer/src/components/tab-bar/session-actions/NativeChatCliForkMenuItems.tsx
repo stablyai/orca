@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { ContextMenuSeparator } from '@/components/ui/context-menu'
 import { useAppStore } from '@/store/index'

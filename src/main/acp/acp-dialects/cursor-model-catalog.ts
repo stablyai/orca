@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import { SessionConfigOptionSchema } from '../generated/acp-protocol.generated'
 import { acpEffortOption, acpSelectChoices } from '../options/acp-select-choices'
 

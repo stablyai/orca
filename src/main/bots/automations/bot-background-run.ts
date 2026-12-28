@@ -9,7 +9,7 @@
 //   awake-time limit over the start and the turn (`startWithinLimit`), `slept()` and the
 //   idle-sleep hold. `systemBackgroundRunPower()` builds the host's power, one per runner.
 import type { Delivery } from '../../external-conversations/external-conversation-types'
-import type { BotRunSend, BotTurnEnd, BotTurnWatch } from '../bot-run-turn-watch'
+import type { BotRunSend, BotTurnEnd, BotTurnWatch } from '../runs/bot-run-turn-watch'
 
 /** How long a stopped run's turn gets to end before its Stop is asked again. */
 export const BACKGROUND_RUN_STOP_GRACE_MS = 10 * 1000

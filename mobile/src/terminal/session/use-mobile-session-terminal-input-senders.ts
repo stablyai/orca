@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../session/mobile-session-groups'
 import { useCallback, useEffect, useRef } from 'react'
 import type { terminalInputSend } from '../host-operations/mobile-terminal-operations'
 import { MobileTerminalInputSender } from '../input-delivery/mobile-terminal-input-sender'
@@ -7,17 +8,14 @@ import {
 } from '../input-delivery/mobile-terminal-input-owner'
 import { TERMINAL_ORDERED_INPUT_CAPABILITY } from '../../../../src/shared/terminal/input/terminal-ordered-input'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-workspace-client'
-import type { MobileSessionTabSwitchingModel } from '../../session/tabs/use-mobile-session-tab-switching'
 
 export function useMobileSessionTerminalInputSenders(
-  scope: Pick<
-    MobileSessionTabSwitchingModel,
-    'client' | 'hostId' | 'worktreeId' | 'terminalRefs'
-  > & {
-    terminalScrollOnUserInput: boolean
-  }
+  scope: Pick<MobileSessionGroups, 'route' | 'connection' | 'streams' | 'hostSettings'>
 ) {
-  const { client, hostId, worktreeId, terminalRefs, terminalScrollOnUserInput } = scope
+  const { client } = scope.connection
+  const { hostId, worktreeId } = scope.route
+  const { terminalRefs } = scope.streams
+  const { terminalScrollOnUserInput } = scope.hostSettings
   const orderedInputSupported = useRouteCapability(TERMINAL_ORDERED_INPUT_CAPABILITY)
   const inputSender = useRef(new MobileTerminalInputSender()).current
   useEffect(() => {

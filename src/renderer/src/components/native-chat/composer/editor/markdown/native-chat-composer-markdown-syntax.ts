@@ -206,7 +206,8 @@ function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
       }
     } else if (node.type === 'heading') {
       // At the node, so a heading inside a quote or list item finds its hashes too.
-      const atx = /^[ \t]*#{1,6}(?:[ \t]+|$)/.exec(source.slice(from, to))
+      // Styling a bare `#` early would hold an IME's next syllables at heading size.
+      const atx = /^[ \t]*#{1,6}[ \t]+/.exec(source.slice(from, to))
       const style = node.depth === 1 ? 'h1' : node.depth === 2 ? 'h2' : 'h3'
       if (atx) {
         block.lines.push({ line: firstLine, style, marker: { from, to: from + atx[0].length } })

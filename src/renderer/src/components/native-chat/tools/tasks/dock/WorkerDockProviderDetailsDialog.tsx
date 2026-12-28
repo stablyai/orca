@@ -16,7 +16,6 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { NativeChatBackgroundTaskRun } from '../NativeChatBackgroundTaskRun'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionHistoryResult } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { NativeChatBackgroundTaskBlock } from '../../../../../../../shared/native-chat/native-chat-types'
 import { matchesBackgroundTaskProviderId } from '../../../../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { nativeChatFullCommand } from '../../../../../../../shared/native-chat/tools/native-chat-tool-input-text'
@@ -58,16 +57,12 @@ export function WorkerDockProviderDetailsDialog({
       let found: NativeChatBackgroundTaskBlock | undefined
       let cursor: AgentJournalCursor | undefined
       for (let page = 0; page < 20; page++) {
-        const result = await callRuntimeRpc<AgentSessionHistoryResult>(
-          target,
-          'agentSession.history',
-          {
-            sessionId,
-            direction: cursor ? 'before' : 'tail',
-            ...(cursor ? { cursor } : {}),
-            limit: 50
-          }
-        )
+        const result = await callRuntimeRpc(target, 'agentSession.history', {
+          sessionId,
+          direction: cursor ? 'before' : 'tail',
+          ...(cursor ? { cursor } : {}),
+          limit: 50
+        })
         if (cancelled || !result.ok) {
           return
         }

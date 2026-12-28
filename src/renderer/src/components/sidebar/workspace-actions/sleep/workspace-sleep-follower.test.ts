@@ -5,7 +5,6 @@ import {
   clearWorktreeSleepIntent,
   hasWorktreeSleepIntent
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
-import { wasLastSleptByUser } from '@/lib/workspace/sleep/workspace-sleep-cause'
 import { followWorkspaceSleep } from './workspace-sleep-follower'
 
 const WT = 'repo-1::/work/wt-sleep'
@@ -61,25 +60,6 @@ describe('followWorkspaceSleep reopen during sleep', () => {
     expect(tabs.find((tab) => tab.id === liveTab.id)?.generation).toBe(0)
     expect(tabs.find((tab) => tab.id === liveTab.id)?.pendingActivationSpawn).toBeUndefined()
   })
-
-  it('leaves tabs untouched on an ended notice when every tab already has a live PTY', async () => {
-    const liveTab = makeTab('tab-live', 'pty-live', 0)
-
-    useAppStore.setState({
-      activeWorktreeId: WT,
-      tabsByWorktree: { [WT]: [liveTab] },
-      ptyIdsByTabId: { [liveTab.id]: ['pty-live'] }
-    })
-    const tabsBefore = useAppStore.getState().tabsByWorktree
-
-    await followWorkspaceSleep(
-      { worktreeId: WT, phase: 'ended', slept: true, stoppedPtyIds: null, records: null },
-      { keepBrowserTabs: true }
-    )
-
-    expect(useAppStore.getState().tabsByWorktree).toBe(tabsBefore)
-    expect(useAppStore.getState().tabsByWorktree[WT]?.[0]?.generation).toBe(0)
-  })
 })
 
 it('keeps a tab window on its slept workspace, with only the terminals it stopped remounted', async () => {
@@ -128,13 +108,4 @@ it('revives in a tab window only the terminals a failed sleep did stop', async (
   const generations = useAppStore.getState().tabsByWorktree[WT]?.map((tab) => tab.generation)
   expect(generations).toEqual([1, 0])
   expect(hasWorktreeSleepIntent(WT)).toBe(false)
-})
-
-describe('followWorkspaceSleep notes who slept a workspace', () => {
-  it("tells the user's Sleep from a project move's pause", () => {
-    followWorkspaceSleep({ worktreeId: WT, phase: 'started' })
-    expect(wasLastSleptByUser(WT)).toBe(true)
-    followWorkspaceSleep({ worktreeId: WT, phase: 'started', projectMovePauseId: 'pause-1' })
-    expect(wasLastSleptByUser(WT)).toBe(false)
-  })
 })

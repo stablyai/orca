@@ -19,7 +19,7 @@ import {
   type BotToolSignInAttemptView
 } from '../../../../../shared/bot-tool-sign-in'
 import { BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
-import { changed } from './bot-tools-revision'
+import { changed } from '@/lib/bots/settings/bot-tools-revision'
 import {
   begin,
   connecting,
@@ -30,14 +30,14 @@ import {
   restoreHostAttemptPaste,
   started,
   startedKey
-} from './bot-tool-sign-in-state'
+} from '@/lib/bots/settings/bot-tool-sign-in-state'
 
 /** A paste this window refuses before sending it; its words are fixed and safe to show. */
 export class BotToolPasteRefused extends Error {}
 // A dropped connection retries the wait this often; the attempt lives on the host until it expires.
 const HOST_RETRY_MS = 2_000
 
-export { useBotToolHostSignIn, type BotToolHostSignInView } from './bot-tool-sign-in-state'
+export { useBotToolHostSignIn } from '@/lib/bots/settings/bot-tool-sign-in-state'
 
 /** The name of each bot host's computer as it last said it, for "Update Orca on …". */
 const hostNames = new Map<ExecutionHostId, string>()

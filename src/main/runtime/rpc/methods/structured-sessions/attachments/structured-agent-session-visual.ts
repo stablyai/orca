@@ -1,15 +1,16 @@
-import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_SESSION } from '#shared/bots/sharing/bot-share-rpc-methods'
 // Resolve readVisual scratch roots from host records; clients supply only session id/bare name.
 // Older hosts lack the method (mobile may see forbidden); clients show unavailable.
 
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { runAsWslMovedChat } from '../../../../../wsl/host-lifecycle/wsl-moved-chat-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   ReadVisualImageParams,
   ReadVisualParams,
   type AgentSessionReadVisualImageResult,
   type AgentSessionReadVisualResult
-} from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-visual-params'
-import { remoteRpcContentBudget } from '../../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
+} from '#shared/rpc-contract/structured-agent-session/agent-session-visual-params'
+import { remoteRpcContentBudget } from '#shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { nativeChatScratchFolderFor } from '../../../../../native-chat/conversation-files/native-chat-scratch-folder'
 import { getProfileUserDataPath } from '../../../../../orca-profiles/profile-storage-paths'
 import { readNativeChatVisualFile } from '../../../../../native-chat/conversation-files/native-chat-visual-file-read'
@@ -72,6 +73,8 @@ export const STRUCTURED_AGENT_SESSION_VISUAL_METHODS = [
     name: 'agentSession.readVisual',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
+    // One visual from the chat's own scratch folder, for the transcript's `::orca-visual` lines.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ReadVisualParams,
     handler: async (params, ctx): Promise<AgentSessionReadVisualResult> => {
       const folders = await visualFolders(
@@ -96,6 +99,8 @@ export const STRUCTURED_AGENT_SESSION_VISUAL_METHODS = [
     name: 'agentSession.readVisualImage',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
+    // An image a visual names by path, inlined by the phone.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ReadVisualImageParams,
     handler: async (params, ctx): Promise<AgentSessionReadVisualImageResult> => {
       const resolved = params.sessionId
@@ -121,16 +126,17 @@ export const STRUCTURED_AGENT_SESSION_VISUAL_METHODS = [
       const windowBytes =
         budget === undefined ? undefined : Math.floor((budget - IMAGE_REPLY_FIELDS_BYTES) / 4) * 3
       const store = ctx.runtime.requireStore()
+      const location =
+        params.sessionId === undefined
+          ? undefined
+          : (await requireInstalledStructuredHost(ctx)).deps.store.getConversation(params.sessionId)
+              ?.location
       const isAbsoluteSrc = /^(?:file:\/\/|[A-Za-z]:[\\/]|\/)/i.test(params.src)
       let last: AgentSessionReadVisualImageResult = { ok: false, error: 'not_found' }
       for (const folder of folders) {
-        last = await readNativeChatVisualImageFile({
-          ...params,
-          folder,
-          store,
-          scratchOnly,
-          windowBytes
-        })
+        last = await runAsWslMovedChat(location, () =>
+          readNativeChatVisualImageFile({ ...params, folder, store, scratchOnly, windowBytes })
+        )
         if (last.ok || last.error !== 'not_found' || (isAbsoluteSrc && !scratchOnly)) {
           return last
         }

@@ -1,5 +1,5 @@
-import { ANTIGRAVITY_QUOTA_WORDS } from '../../../shared/agent-accounts/antigravity/antigravity-quota-words'
-import { usageLimitResetsAt } from '../../../shared/agent-session/failures/agent-session-usage-limit'
+import { ANTIGRAVITY_QUOTA_WORDS } from '#shared/agent-accounts/antigravity/antigravity-quota-words'
+import { usageLimitResetsAt } from '#shared/agent-session/failures/agent-session-usage-limit'
 import type { AcpTurnEnding } from './acp-dialect'
 import { providerResetWaitMs } from './provider-reset-wait'
 import { providerUsageLimitEnding } from './provider-usage-limit-ending'

@@ -1,6 +1,8 @@
 import { isWindowsProcessStartTimeAvailable } from '../../windows/windows-process-table'
+import type { RuntimeKey } from '../construction/runtime-key'
 import * as host from '../host-runtime-capabilities'
 import {
+  BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY,
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY,
@@ -71,7 +73,7 @@ import {
   isDesktopBrowserBridgeHostEnabled,
   peekDesktopBrowserBridgeRegistry
 } from '../desktop-browser-bridge/desktop-browser-bridge-registry'
-import { peekBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
+import type { BrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry'
 import { hasActivePairedPageHost } from '../browser-host/leases/browser-host-lease-controllers'
 import { peekBrowserHostRequestRegistry } from '../browser-host/leases/browser-host-request-registry'
 import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
@@ -79,7 +81,7 @@ import { sharedHostOneLinkOn } from '../../bots/team-share/shared-host-one-link-
 import { RELAY_LINK_LANES_CAPABILITY } from '../../../shared/remote-runtime/protocol/relay-link-lanes'
 import { darkSwitchRuntimeCapabilities } from '../construction/dark-switch-runtime-capabilities'
 import { supportsDurableTerminalPromptDelivery } from '../terminal/input/durable-terminal-prompt-delivery-support'
-import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/bot-item-version-capability'
+import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/items/bot-item-version-capability'
 
 type Capabilities = NonNullable<RuntimeStatus['capabilities']>
 
@@ -96,6 +98,8 @@ export type AdvertisedCapabilityFacts = {
 /** The capability list this host advertises, rebuilt only when an input it depends on changes. */
 export class AdvertisedRuntimeCapabilities {
   private mask = -1
+  private streamedFind = false
+  private tabProfileSwitch = false
   private capabilities: Capabilities | null = null
 
   read(facts: AdvertisedCapabilityFacts): Capabilities {
@@ -110,6 +114,13 @@ export class AdvertisedRuntimeCapabilities {
     const supportsGoogleCookieClear = engineHas(BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY)
     const supportsProfileCookieClear = engineHas(BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY)
     const supportsEngineScreencast = engineHas(BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY)
+    // orcad's pages live in its sidecar app, which may be too old to search them.
+    const supportsStreamedFind =
+      !canBrowse && supportsEngineScreencast && engineHas(BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY)
+    // orcad's sidecar app may be too old to switch; a desktop between windows also cannot browse, so require headless.
+    const supportsTabProfileSwitch =
+      hasOffscreen ||
+      (hasHeadlessCommands && engineHas(BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY))
     const localStreamSidecar = canBrowse && isBrowserEngineSidecarLaunch()
     const disableSharedControl = process.env.ORCA_E2E_DISABLE_RUNTIME_SHARED_CONTROL === '1'
     const disablePairedParking = process.env.ORCA_E2E_DISABLE_PAIRED_TERMINAL_PARKING === '1'
@@ -172,7 +183,12 @@ export class AdvertisedRuntimeCapabilities {
       (reconnectsWslHosts ? 1 << 31 : 0)
 
     let capabilities = this.capabilities
-    if (capabilities === null || capabilitiesMask !== this.mask) {
+    if (
+      capabilities === null ||
+      capabilitiesMask !== this.mask ||
+      supportsStreamedFind !== this.streamedFind ||
+      supportsTabProfileSwitch !== this.tabProfileSwitch
+    ) {
       capabilities = RUNTIME_CAPABILITIES.filter(
         (capability) =>
           // The browser engine (an orcad's sidecar app may be older) holds the profiles these clear.
@@ -218,8 +234,9 @@ export class AdvertisedRuntimeCapabilities {
         // Advertise only installed blob kinds; senders refuse unsupported kinds instead of silently losing staged data.
         ...advertisedOrcadMigrationDestinationCapabilities(),
         ...(canBrowse ? PAGE_HOSTING_RUNTIME_CAPABILITIES : []),
+        ...(supportsStreamedFind ? [BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY] : []),
         // Only an offscreen page swap keeps its viewers' streams; a window's webview remount does not yet.
-        ...(hasOffscreen ? [BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY] : []),
+        ...(supportsTabProfileSwitch ? [BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY] : []),
         ...(localStreamSidecar ? [BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY] : []),
         ...(hasOrcaAccount ? orcaAccountRuntimeCapabilities() : []),
         ...(hasGoogleConnect ? googleRuntimeCapabilities() : []),
@@ -236,6 +253,8 @@ export class AdvertisedRuntimeCapabilities {
       )
       Object.freeze(capabilities)
       this.mask = capabilitiesMask
+      this.streamedFind = supportsStreamedFind
+      this.tabProfileSwitch = supportsTabProfileSwitch
       this.capabilities = capabilities
     }
     return capabilities
@@ -244,18 +263,17 @@ export class AdvertisedRuntimeCapabilities {
 
 /** Why this host has no browser; null while it has one, or while a paired desktop hosts its pages. */
 export function hostBrowserUnavailableCause(
-  runtime: { getRuntimeId(): string },
+  runtime: RuntimeKey,
+  hostLeases: BrowserHostLeaseRegistry,
   canBrowse: boolean
 ): ReturnType<typeof runtimeBrowserUnavailableCause> | null {
   // Report the actual failure so operators are not told to fix already-correct configuration.
   const rawCause =
     canBrowse || runtimeBrowserCommandsFactoryIsHeadless() ? null : runtimeBrowserUnavailableCause()
-  const leases =
-    rawCause?.reason === 'unconfigured' ? peekBrowserHostLeaseRegistry(runtime) : undefined
   const hasPairedDesktopBrowser =
     rawCause?.reason === 'unconfigured' &&
     (Boolean(peekBrowserHostRequestRegistry(runtime)?.hasVolunteer()) ||
-      (leases !== undefined && hasActivePairedPageHost(leases) === true) ||
+      hasActivePairedPageHost(hostLeases) === true ||
       (isDesktopBrowserBridgeHostEnabled() &&
         Boolean(peekDesktopBrowserBridgeRegistry(runtime)?.hasAttachment())))
   return hasPairedDesktopBrowser ? null : rawCause

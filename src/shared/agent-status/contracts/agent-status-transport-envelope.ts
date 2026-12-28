@@ -9,6 +9,7 @@ import {
 } from '../store/agent-status-store-codec'
 import { isPlainRecord } from '../../validation/plain-record'
 import { hasExactKeys } from './agent-status-record-keys'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 
 export type AgentStatusSnapshotEnvelope = {
   type: 'snapshot'
@@ -25,10 +26,6 @@ export type AgentStatusMutationEnvelope = {
 
 export type AgentStatusTransportEnvelope = AgentStatusSnapshotEnvelope | AgentStatusMutationEnvelope
 
-function isRevision(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}
-
 export function parseAgentStatusTransportEnvelope(
   value: unknown
 ): AgentStatusTransportEnvelope | null {
@@ -43,8 +40,8 @@ export function parseAgentStatusTransportEnvelope(
     value.type !== 'mutation' ||
     !hasExactKeys(value, ['type', 'epoch', 'previousRevision', 'revision', 'mutation']) ||
     !isAgentStatusStoreEpoch(value.epoch) ||
-    !isRevision(value.previousRevision) ||
-    !isRevision(value.revision) ||
+    !isNonNegativeSafeInteger(value.previousRevision) ||
+    !isNonNegativeSafeInteger(value.revision) ||
     value.revision !== value.previousRevision + 1
   ) {
     return null

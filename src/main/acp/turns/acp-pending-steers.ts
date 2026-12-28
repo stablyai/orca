@@ -55,7 +55,7 @@ export function acpSteerCommand(session: AcpStructuredSession, body: AgentJourna
   }
 }
 
-type Steer = { send: AcpTurnSend; mode: AcpSteerMode | 'wait' }
+type Steer = { send: AcpTurnSend; mode: AcpSteerMode }
 // Real OMP answers _session/steering with promptRequired 2-22 ms before session/prompt settles.
 // Give an ending turn a 1.5 s grace (~70x margin) to finish as success before cancelling a stuck turn.
 export const ACP_PROMPT_REQUIRED_GRACE_MS = 1_500

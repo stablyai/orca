@@ -7,8 +7,8 @@ import {
   claudeLaunchExternalAuth,
   claudeRoutesElsewhere
 } from '../../claude/structured/startup/claude-external-auth'
-import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '../../../shared/agent-accounts/claude/claude-profile-routing'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '#shared/agent-accounts/claude/claude-profile-routing'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import type { InternalTextGenerationResult } from '../source-control-text-generation-types'
 
 type Environment = Readonly<Record<string, string | undefined>>

@@ -5,8 +5,8 @@ import {
   LOOK_AROUND_FOCUS_MAX_LENGTH,
   type BotLookAround,
   type BotUpNext
-} from '../../../../src/shared/bots/bot-look-around'
-import { lookAroundEveryLabel } from '../../../../src/shared/bots/bot-look-around-every-label'
+} from '../../../../src/shared/bots/look-around/bot-look-around'
+import { lookAroundEveryLabel } from '../../../../src/shared/bots/look-around/bot-look-around-every-label'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { TextField } from '../../components/composer-input/TextField'

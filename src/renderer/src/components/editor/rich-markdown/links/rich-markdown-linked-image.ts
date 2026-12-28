@@ -1,21 +1,15 @@
 import Image from '@tiptap/extension-image'
 import type { Editor, JSONContent } from '@tiptap/core'
-import { RichMarkdownLink } from './rich-markdown-link-mark'
+import { renderRichMarkdownLink } from './rich-markdown-link-mark'
 
 const isLinkedImage = (node: JSONContent): boolean =>
   node.type === 'image' && !!node.marks?.some((mark) => mark.type === 'link')
 
 export const RichMarkdownImage = Image.extend({
   renderMarkdown(node, helpers, context) {
-    const image = Image.config.renderMarkdown?.(node, helpers, context) ?? ''
+    const image = Image.config.renderMarkdown?.call(this, node, helpers, context) ?? ''
     const link = node.marks?.find((mark) => mark.type === 'link')
-    return link
-      ? (RichMarkdownLink.config.renderMarkdown?.(
-          link,
-          { ...helpers, renderChildren: () => image },
-          context
-        ) ?? image)
-      : image
+    return link ? renderRichMarkdownLink(link, { ...helpers, renderChildren: () => image }) : image
   }
 })
 

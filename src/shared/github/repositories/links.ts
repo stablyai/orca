@@ -1,5 +1,8 @@
 // Share URL parsing between main terminal side-effect PR facts and renderer link pickers.
 const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
+// Stops at wrappers (`<url>`, quotes, `[text](url)`) and leaves trailing sentence punctuation out.
+const HTTP_URL_IN_TEXT_RE =
+  /https?:\/\/(?:\[[\da-f:.]+\]|[^\s/<>()[\]"'`])+\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`,.;:!?}]/gi
 
 export type RepoSlug = {
   owner: string
@@ -23,7 +26,7 @@ export function buildGitHubRepoUrl(slug: RepoSlug | null | undefined): string | 
 }
 
 function matchGitHubItemPath(url: URL): RegExpExecArray | null {
-  return GH_ITEM_PATH_RE.exec(url.pathname.replace(/\/+$/, ''))
+  return GH_ITEM_PATH_RE.exec(url.pathname)
 }
 
 // A scheme-less github.com/... paste names the same page as its https:// URL.
@@ -101,4 +104,19 @@ export function parseGitHubIssueOrPRLink(input: string): GitHubIssueOrPRLink | n
     type: match[3].toLowerCase() === 'pull' ? 'pr' : 'issue',
     number
   }
+}
+
+/** Parse text that is, or contains, a GitHub issue/PR URL; the first one wins. */
+export function findGitHubIssueOrPRLinkInText(input: string): GitHubIssueOrPRLink | null {
+  const direct = parseGitHubIssueOrPRLink(input)
+  if (direct) {
+    return direct
+  }
+  for (const [url] of input.matchAll(HTTP_URL_IN_TEXT_RE)) {
+    const link = parseGitHubIssueOrPRLink(url)
+    if (link) {
+      return link
+    }
+  }
+  return null
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { matchesAppQuery } from './bot-app-search'
-import { BOT_MCP_APPS } from './bot-mcp-apps'
+import { BOT_MCP_APPS } from './connectors/bot-mcp-apps'
 
 const found = (query: string): string[] =>
   BOT_MCP_APPS.filter((app) => matchesAppQuery(query, app.name, app.line)).map((app) => app.id)

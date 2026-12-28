@@ -17,13 +17,13 @@ import {
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../ipc/pty/host-env/codex-home'
-import type { PrepareCodexSessionResume } from '../../../ipc/pty/host-env/types'
+import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../pty/host-env/codex-home'
+import type { PrepareCodexSessionResume } from '../../../pty/host-env/types'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { startCodexThreadLockProbe, WRITER_LOCKS } from '../shared-store/codex-thread-writer-locks'
 import { join } from 'node:path'
 import { mkdir, realpath } from 'node:fs/promises'
-import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '../../../ipc/pty/host-env/codex-resume'
+import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '../../../pty/host-env/codex-resume'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import { threadIdsOf } from '../bridges/codex-legacy-session-copy-writer-locks'
 import {
@@ -136,7 +136,8 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       systemCodexHomePath: systemHomePath,
       sharedRuntimeCodexHomePath: getOrcaManagedCodexHomePath(),
       resolveVerifiedResumeHome: async (sessionSource) => {
-        if (args.accountRestart) {
+        const posixRestart = process.platform !== 'win32' ? args.accountRestart : undefined
+        if (args.accountRestart && !posixRestart) {
           if (automaticSwitching && isHomeBlocked(targetHome)) {
             throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
           }
@@ -192,12 +193,14 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
             return oldHome
           }
         }
-        if (effectiveUseSelectedAccount && automaticSwitching) {
+        if (automaticSwitching && args.accountRestart?.pinDestination && !posixRestart) {
+          requireEligibleAutomaticAccount = true
+        } else if (effectiveUseSelectedAccount && automaticSwitching) {
           const resolved = await resolveEligibleSelectedCodexTarget({
             sourceHome: sessionSource.homePath,
             transcriptPath: sessionSource.transcriptPath,
             systemHomePath,
-            canAdvance: !args.accountRestart,
+            canAdvance: !args.accountRestart || Boolean(posixRestart),
             getSettings: deps.getSettings,
             resolveSelectedHome: () =>
               runtimeHome.resolveSelectedHostAccountCodexHomePathForResume(),
@@ -206,8 +209,15 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
             now
           })
           ;({ selectedAccountCodexHome, targetHome } = resolved)
-          expectedSelectedAccountId = resolved.owner
+          expectedSelectedAccountId = posixRestart ? undefined : resolved.owner
           requireEligibleAutomaticAccount = true
+        }
+        if (posixRestart) {
+          const current = runtimeHome.resolveSelectedHostAccountCodexHomePathForResume()
+          if (current !== selectedAccountCodexHome) {
+            throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+          }
+          await posixRestart.stop()
         }
         let migrated = { useRealCodexHome: false }
         try {

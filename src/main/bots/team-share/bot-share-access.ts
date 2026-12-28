@@ -1,18 +1,27 @@
 // What the host's share list changes for teammates' access: who is removed loses their devices, and a
 // teammate reads the shared bot without the list of whom else it is shared with.
-import type { Bot, BotDiscordLink, BotLinearLink, BotSlackLink } from '../../../shared/bot-types'
-import { botShareUsable, type BotShare } from '../../../shared/bots/bot-team-shares'
+import type {
+  Bot,
+  BotDiscordLink,
+  BotLarkLink,
+  BotLinearLink,
+  BotSlackLink,
+  BotTeamsLink,
+  BotTelegramLink,
+  BotWakeConnectionField
+} from '../../../shared/bot-types'
+import { botShareUsable, type BotShare } from '../../../shared/bots/sharing/bot-team-shares'
 import {
   botAccountDisplayName,
   botHome,
   botHomeStartedAt,
   type BotHomeOf
-} from '../../../shared/bots/bot-home-of'
+} from '../../../shared/bots/chats/bot-home-of'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,
   BotShareProvisionPhoneParams
-} from '../../../shared/bots/bot-share-phone'
+} from '../../../shared/bots/sharing/bot-share-phone'
 import type { BotHostUpdates } from '../../../shared/rpc-contract/bots-params'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { BotShareOfferMint } from '../sharing/bot-team-share-deliveries'
@@ -49,6 +58,8 @@ export type BotShareDevices = {
   discardPendingMobilePairingDevice: (deviceId: string) => void
   /** One of the owner's own paired computers, as known now: not a teammate's, not revoked or unknown. */
   isOwnerDevice: (deviceId: string) => boolean
+  /** No pairing or share here has this device any more; false while the saved ones can't be read whole. */
+  isPairingGone: (deviceId: string) => boolean
   /** The share a teammate's device (their desktop or its phone) calls as, by the scope admission
    *  stamps on it; null for anyone else's. */
   teammateOfDevice: (deviceId: string) => { botId: string; accountId: string } | null
@@ -131,20 +142,10 @@ export function botShareListedBots(
 
 /** Where the agent is connected and who may ask it there, as the owner's Connectors list reads it;
  *  field by field, without the account each link was made under. */
-function botShareConnectorFields(
-  bot: Bot
-): Pick<
-  Bot,
-  | 'members'
-  | 'slack'
-  | 'slackApps'
-  | 'linear'
-  | 'linearWorkspaces'
-  | 'github'
-  | 'discordServers'
-  | 'google'
-  | 'googleAccounts'
-> {
+function botShareConnectorFields(bot: Bot): Pick<Bot, 'members' | 'google' | 'googleAccounts'> & {
+  // Every key is required, so a new connector's link is decided here or the build fails.
+  [Field in BotWakeConnectionField]: Bot[Field]
+} {
   const slackLink = (link: BotSlackLink) => ({ appId: link.appId, teamId: link.teamId })
   const linearLink = (link: BotLinearLink) => ({
     workspaceId: link.workspaceId,
@@ -154,6 +155,24 @@ function botShareConnectorFields(
   const discordLink = (link: BotDiscordLink) => ({
     guildId: link.guildId,
     guildName: link.guildName
+  })
+  const teamsLink = (link: BotTeamsLink) => ({
+    companyId: link.companyId,
+    ...(link.domain !== undefined ? { domain: link.domain } : {}),
+    state: link.state,
+    since: link.since
+  })
+  // The bot's own handle and tenant, never the personal Telegram or Feishu/Lark account that paired it.
+  const telegramLink = (link: BotTelegramLink) => ({
+    telegramBotId: link.telegramBotId,
+    botUsername: link.botUsername,
+    ...(link.botName !== undefined ? { botName: link.botName } : {})
+  })
+  const larkLink = (link: BotLarkLink) => ({
+    appId: link.appId,
+    region: link.region,
+    ...(link.botName !== undefined ? { botName: link.botName } : {}),
+    ...(link.tenantName !== undefined ? { tenantName: link.tenantName } : {})
   })
   return {
     members: bot.members.map((member) => ({
@@ -165,15 +184,18 @@ function botShareConnectorFields(
       ...(member.kind !== undefined ? { kind: member.kind } : {})
     })),
     slack: bot.slack ? slackLink(bot.slack) : null,
-    ...(bot.slackApps ? { slackApps: bot.slackApps.map(slackLink) } : {}),
+    slackApps: bot.slackApps?.map(slackLink),
     linear: bot.linear ? linearLink(bot.linear) : null,
-    ...(bot.linearWorkspaces ? { linearWorkspaces: bot.linearWorkspaces.map(linearLink) } : {}),
+    linearWorkspaces: bot.linearWorkspaces?.map(linearLink),
     github: bot.github
       ? bot.github.removedInstallationIds
         ? { removedInstallationIds: [...bot.github.removedInstallationIds] }
         : {}
       : null,
-    ...(bot.discordServers ? { discordServers: bot.discordServers.map(discordLink) } : {}),
+    discordServers: bot.discordServers?.map(discordLink),
+    teamsCompanies: bot.teamsCompanies?.map(teamsLink),
+    telegramBots: bot.telegramBots?.map(telegramLink),
+    larkApps: bot.larkApps?.map(larkLink),
     ...(bot.google !== undefined ? { google: bot.google } : {}),
     ...(bot.googleAccounts ? { googleAccounts: [...bot.googleAccounts] } : {})
   }
