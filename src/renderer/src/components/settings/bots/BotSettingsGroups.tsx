@@ -26,6 +26,7 @@ import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { useBotHostNeedsBot } from '@/lib/bot-host-page'
 import { botHostNeedsBotMessage } from '@/lib/host-copy/bot-host-copy'
 import { botHostTarget } from '@/lib/bot-hosts'
+import { botSettingsKey } from '@/lib/bots/settings/bot-settings-place'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -205,7 +206,7 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
                 ? t('bots.settingsPage.paused', 'Paused')
                 : t('bots.settingsPage.active', 'Active')
             ].join(' · ')}
-            onOpen={() => openBotSettingsPage(bot.id)}
+            onOpen={() => openBotSettingsPage(botSettingsKey(bot))}
             className="text-sm"
           />
         ))}

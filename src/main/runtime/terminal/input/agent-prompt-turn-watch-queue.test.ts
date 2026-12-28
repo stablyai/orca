@@ -25,7 +25,7 @@ async function twoWatchedPrompts({
   vi.useFakeTimers()
   const runtime = new OrcaRuntimeService()
   const writes: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       return true

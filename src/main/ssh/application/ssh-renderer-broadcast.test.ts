@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
-import { admitSshConnectionStateForAuthorityReconciliation } from '../../../shared/remote-runtime/ssh/ssh-retained-payload-admission'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { admitSshConnectionStateForAuthorityReconciliation } from '#shared/remote-runtime/ssh/ssh-retained-payload-admission'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshConnectionManager } from '../connection/ssh-connection-manager'
 import type { SshConnectionStore } from '../targets/ssh-connection-store'
 import { setSshTargetRegistryStore } from '../targets/ssh-target-registry'

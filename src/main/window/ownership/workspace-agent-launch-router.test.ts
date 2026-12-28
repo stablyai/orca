@@ -3,19 +3,19 @@ import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WindowClaim,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   OWNERSHIP_LAUNCH_AGENT_CHANNEL,
   type OwnershipAgentLaunchAck,
   type OwnershipAgentLaunchRequest
-} from '../../../shared/window-ownership/window-ownership-contracts'
-import type { Worktree } from '../../../shared/worktree/types'
+} from '#shared/window-ownership/window-ownership-contracts'
+import type { Worktree } from '#shared/worktree/types'
 import { WindowOwnershipService } from '../../runtime/window-ownership/window-ownership'
 import {
   createWorkspaceAgentLaunchRouter,
