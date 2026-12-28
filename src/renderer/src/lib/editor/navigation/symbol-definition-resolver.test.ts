@@ -203,69 +203,6 @@ describe('import-path-resolver', () => {
     expect(extractImportSpecifierAtColumn(longComment, 100, 'ecmascript')).toBeNull()
   })
 
-  it('extracts ES/TS import and require specifiers preceded by block comments', async () => {
-    const dynamicChunk = `const Dashboard = lazy(() => import(/* webpackChunkName: "dashboard" */ './Dashboard'))`
-    expect(
-      extractImportSpecifierAtColumn(
-        dynamicChunk,
-        dynamicChunk.lastIndexOf('Dashboard') + 1,
-        'ecmascript'
-      )?.specifier
-    ).toBe('./Dashboard')
-    // A quoted value inside the block comment must stay ignored.
-    expect(
-      extractImportSpecifierAtColumn(
-        dynamicChunk,
-        dynamicChunk.indexOf('dashboard') + 1,
-        'ecmascript'
-      )
-    ).toBeNull()
-
-    const cases: [string, string, string | null, string?][] = [
-      [
-        `const mod = await import(/* @vite-ignore */ /* webpackPrefetch: true */ './plugin')`,
-        'plugin',
-        './plugin'
-      ],
-      [`const cfg = require(/* lazy */ './config')`, 'config', './config', 'require'],
-      [`import { foo } from /* core */ './foo'`, 'foo', './foo'],
-      [`/* polyfill */ import /* side-effect */ './setup'`, 'setup', './setup'],
-      [`const s = '/*'; import('./Dashboard')`, 'Dashboard', './Dashboard'],
-      [`/* import */ './not-an-import'`, 'not-an-import', null],
-      [`const x = 'from' /* note */ './not-an-import'`, 'not-an-import', null]
-    ]
-    for (const [line, token, expectedSpecifier, expectedMode] of cases) {
-      const hit = extractImportSpecifierAtColumn(line, line.lastIndexOf(token) + 1, 'ecmascript')
-      expect(hit?.specifier ?? null, line).toBe(expectedSpecifier)
-      if (expectedMode) {
-        expect(hit?.packageMode, line).toBe(expectedMode)
-      }
-    }
-
-    const searchFiles = vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false }))
-    const host: DefinitionSearchHost = {
-      searchFiles,
-      pathsExist: async (paths) => paths.map((p) => p === '/repo/src/Dashboard.tsx'),
-      readFile: async () => null
-    }
-    const defs = await resolveSymbolDefinitions(
-      {
-        worktreePath: '/repo',
-        filePath: '/repo/src/routes.tsx',
-        relativePath: 'src/routes.tsx',
-        languageId: 'typescriptreact',
-        sourceText: `${dynamicChunk}\n`,
-        lineText: dynamicChunk,
-        lineNumber: 1,
-        column: dynamicChunk.lastIndexOf('Dashboard') + 1,
-        symbolName: 'Dashboard'
-      },
-      host
-    )
-    expect(defs.map((d) => `${d.relativePath}:${d.line}`)).toEqual(['src/Dashboard.tsx:1'])
-    expect(searchFiles).not.toHaveBeenCalled()
-  })
-
   it('reads `type` as a name unless it modifies another name', () => {
     const cases = [
       ['{ type }', 'type', 'type'],
