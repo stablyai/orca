@@ -295,6 +295,20 @@ describe('worktree branch deletion merge proof against the real Git binary', () 
     await assertProtected(literal)
   })
 
+  it('keeps a merged branch when Git cannot resolve a remote default', async () => {
+    const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+    await git(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/default'], repoPath)
+    await git(['symbolic-ref', 'refs/remotes/origin/default', 'refs/remotes/origin/HEAD'], repoPath)
+
+    const result = await removeWorktree(repoPath, worktreePath, false, {
+      deleteBranch: true,
+      verifiedMergedBranch: { branchName: 'feature', headOid: head }
+    })
+
+    expect(result.preservedBranch).toEqual({ branchName: 'feature', reason: 'unverified', head })
+    expect((await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()).toBe(head)
+  })
+
   it('keeps the default branch when the removed worktree has it checked out', async () => {
     const { defaultBranch } = await setupBareOrigin('origin-default-checkout.git')
     await git(['checkout', '-q', '-b', 'develop'], repoPath)
