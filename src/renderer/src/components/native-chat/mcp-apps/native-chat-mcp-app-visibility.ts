@@ -1,13 +1,10 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
-import type { NativeChatMcpAppRef } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
-import {
-  isToolCallBlock,
-  type NativeChatBlock
-} from '../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatGlobalSettings } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { createListenerSet } from '#shared/collections/listener-set'
+import type { NativeChatMcpAppRef } from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { isToolCallBlock, type NativeChatBlock } from '#shared/native-chat/native-chat-types'
+import type { NativeChatGlobalSettings } from '#shared/native-chat/settings/native-chat-appearance-settings'
 
 type McpAppSettings =
   | Pick<NativeChatGlobalSettings, 'nativeChatMcpApps' | 'nativeChatHiddenMcpAppServers'>

@@ -4,7 +4,7 @@ import {
   nativeChatOpensMcpApps
 } from '@/components/native-chat/mcp-apps/native-chat-mcp-app-visibility'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsSearchEntry } from '../search/settings-search'
 
