@@ -119,7 +119,7 @@ export function AppearanceWindowSidebarSection({
       <AppearanceStatusBarSetting forceVisible={forceVisiblePrimary} />
 
       {showAdvanced ? (
-        <SettingsGroupDisclosure>
+        <SettingsGroupDisclosure forceOpen={isSearching}>
           {showSidebarAdvanced ? (
             <AppearanceSidebarAdvancedSettings
               settings={settings}

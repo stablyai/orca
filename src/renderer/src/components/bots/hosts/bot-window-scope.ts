@@ -236,7 +236,9 @@ export function useBotWindowShortcutTargetsSync(
     for (const entry of state.entries) {
       const homeKey = folderWorkspaceKey(entry.home.id)
       if (entry.kind === 'bot') {
-        const workers = state.collapsed ? [] : (state.workersByEntryId.get(entry.id) ?? [])
+        // Folded Bots hides sidebar rows. The page list stays up, so its workers stay targets.
+        const workers =
+          state.collapsed && !state.chatsOnMain ? [] : (state.workersByEntryId.get(entry.id) ?? [])
         targets.push(...buildBotWindowShortcutTargets(homeKey, entry.bot.hostId, workers))
       } else {
         targets.push({ id: homeKey, executionHostId: entry.group.hostId })

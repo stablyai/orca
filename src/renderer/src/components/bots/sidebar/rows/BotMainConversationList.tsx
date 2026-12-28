@@ -101,6 +101,7 @@ function BotMainConversationListBody({
         activeLine={activeLine}
         lineLive={lineLive}
         allowFold={false}
+        revealEntry
         onOpen={noop}
         onFrontRowShown={noop}
         onShortcutWorkersChange={onShortcutWorkersChange}

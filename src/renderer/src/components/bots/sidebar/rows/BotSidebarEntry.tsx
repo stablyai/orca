@@ -211,6 +211,7 @@ export function BotSidebarList({
   onOpen,
   onFrontRowShown,
   allowFold = true,
+  revealEntry = false,
   onShortcutWorkersChange
 }: {
   bot: Bot
@@ -224,6 +225,8 @@ export function BotSidebarList({
   onOpen: () => void
   onFrontRowShown: (shown: boolean) => void
   allowFold?: boolean
+  /** Host-scoped entry marker inside the page list. The registered container is not itself a match. */
+  revealEntry?: boolean
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -277,13 +280,14 @@ export function BotSidebarList({
         onOpen={onOpen}
         onFrontRowShown={onFrontRowShown}
         onShortcutWorkersChange={onShortcutWorkersChange}
+        entryMarker={revealEntry ? entryKey : undefined}
       />
     )
   }
   if (workspaces.length === 0 || !capped || !shown) {
     return null
   }
-  return (
+  const workspaceLines = (
     <>
       {/* Names the lines as workspaces, so they don't read as the bot's chat threads; clicking folds them. */}
       {allowFold && onFoldBot ? (
@@ -338,5 +342,10 @@ export function BotSidebarList({
         </Button>
       ) : null}
     </>
+  )
+  return revealEntry ? (
+    <div data-bot-sidebar-entry={entryKey}>{workspaceLines}</div>
+  ) : (
+    workspaceLines
   )
 }
