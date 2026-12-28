@@ -223,4 +223,28 @@ describe('WorkspaceSleepCoordinator admission', () => {
     expect(lifecycle.hints()).toEqual({})
     expect(log).toEqual([`stop ${B}`])
   })
+
+  it('stops the terminals of every copy, and fails the sleep when one host stays silent', async () => {
+    load.resolve()
+    const { sleeps, log, platform } = await coordinator()
+    const env = (environmentId: string) => ({ kind: 'environment' as const, environmentId })
+    const answer = platform.callEnvironment
+    platform.callEnvironment = async (environmentId, method, ...rest) => {
+      log.push(environmentId)
+      if (environmentId === 'offline') {
+        throw new Error('timed out')
+      }
+      return answer(environmentId, method, ...rest)
+    }
+    const sleepWith = (...twinTerminalHosts: ReturnType<typeof env>[]) =>
+      sleeps.sleep({ targets: [{ ...target(A), twinTerminalHosts }] })
+
+    const [slept] = await sleepWith(env('env-1'))
+    expect(log).toEqual(expect.arrayContaining([`stop ${A}`, 'env-1', `terminal.sleep ${ENV}`]))
+    expect(slept.failure).toBeUndefined()
+
+    const [partial] = await sleepWith(env('env-1'), env('offline'))
+    expect(log).toContain('offline')
+    expect(partial.failure).toBe('timed out')
+  })
 })
