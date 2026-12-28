@@ -1,3 +1,4 @@
+import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -30,7 +31,7 @@ export type BackendCoreHost = {
   initializeHomeWorkspace?: boolean
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
-  openBrowser?(url: string): Promise<void>
+  openBrowser?: OpenAccountBrowser
   options: OrcadOptions
   agentHookEnv?: 'development' | 'production'
   agentHookEndpointNamespace?: string

@@ -1,3 +1,4 @@
+import type { OpenAccountBrowser } from '../../orca-profiles/cloud-console/cloud-console-link'
 import { loadStoredBotGroups } from '../../bots/groups/bot-group-runtime-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
@@ -30,7 +31,7 @@ export async function attachOrcadRuntimeServices(args: {
   store: Store
   userDataPath: string
   registerCleanup: (cleanup: BackendServiceCleanup) => void
-  openBrowser?: (url: string) => Promise<void>
+  openBrowser?: OpenAccountBrowser
   attachAccounts: () => void
 }): ReturnType<typeof installOrcadRelayAndAccount> {
   const { runtime, store, userDataPath, registerCleanup } = args

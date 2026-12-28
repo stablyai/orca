@@ -82,7 +82,12 @@ import {
 } from './profile-cloud-session-owner'
 import { readFreshOrcaCloudSession, settleCloudSessions } from './profile-cloud-session-refresh'
 import { onOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
-import { getOrcaCloudSessionPath, saveOrcaCloudSession } from './profile-cloud-session-store'
+import {
+  clearOrcaCloudSession,
+  getOrcaCloudSessionPath,
+  loadDesktopSession,
+  saveOrcaCloudSession
+} from './profile-cloud-session-store'
 import { getOrcaProfileIndexPath } from '../profile-storage-paths'
 import { ensureActiveOrcaProfile, readProfileIndex } from '../profile-index-store'
 import {
@@ -211,6 +216,26 @@ describe('commitExchangedCloudSession', () => {
     expect((await leaving).auth.state).toBe('local')
     expect(storedRefreshToken()).toBeNull()
     expect((await revokedTokens()).sort()).toEqual(['a-token', 'b-token'])
+  })
+
+  it('retries a failed session load before revoking the saved account on sign-out', async () => {
+    vi.stubEnv('ORCA_CLOUD_API_URL', 'https://example.invalid')
+    vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
+    const path = getOrcaCloudSessionPath(profileId, userDataPath)
+    const saved = readFileSync(path)
+    clearOrcaCloudSession(profileId, userDataPath)
+    writeFileSync(path, saved)
+    const secrets = getSecretStore()
+    setSecretStore({
+      ...secrets,
+      encryptStringAsync: async (value) => secrets.encryptString(value),
+      decryptStringAsync: vi
+        .fn(async (value: Buffer) => secrets.decryptString(value))
+        .mockRejectedValueOnce(new Error('disconnected'))
+    })
+    expect((await loadDesktopSession(profileId, userDataPath))?.status).toBe('unreadable')
+    expect((await signOutCurrentOrcaProfile(userDataPath)).auth.state).toBe('local')
+    expect(await revokedTokens()).toEqual(['a-token'])
   })
 
   it('retains the rotation across a lost sealing reply without writing plaintext', async () => {

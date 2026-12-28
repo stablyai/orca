@@ -198,7 +198,7 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'openExternal') {
     try {
       const { allowedAccountUrl } = await import('./backend-account-url')
-      const url = await allowedAccountUrl(parsed.url)
+      const url = allowedAccountUrl(parsed.url, parsed.consoleOrigin)
       if (url && !signal?.aborted) {
         await shell.openExternal(url)
         return null

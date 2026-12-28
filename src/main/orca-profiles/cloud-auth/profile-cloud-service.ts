@@ -11,6 +11,7 @@ import { ensureActiveOrcaProfile } from '../profile-index-store'
 import { getOrcaCloudAuthConfig, isOrcaCloudDevAuthEnabled } from './profile-cloud-auth-config'
 import {
   invalidateCloudSessionChanges,
+  loadCloudSessionOnMiss,
   readCloudSession,
   signInCloudSession,
   signOutCloudSession
@@ -173,10 +174,11 @@ export async function signOutCurrentOrcaProfile(
   if (pending) {
     await pending
   }
-  const session = readCloudSession(active.profile.id, userDataPath)
+  const load = loadCloudSessionOnMiss(active.profile.id, userDataPath)
+  const session = load ? await load : readCloudSession(active.profile.id, userDataPath)
   // Fence before network I/O so in-flight refreshes cannot save after sign-out.
   invalidateCloudSessionChanges(active.profile.id, userDataPath)
-  if (!isOrcaCloudDevAuthEnabled() && configState.configured && session.status === 'found') {
+  if (!isOrcaCloudDevAuthEnabled() && configState.configured && session?.status === 'found') {
     await leaveAccount(userDataPath, configState.config, active.profile.cloud, session.session)
     await revokeOrcaCloudSession(configState.config, session.session).catch(() => undefined)
   }
