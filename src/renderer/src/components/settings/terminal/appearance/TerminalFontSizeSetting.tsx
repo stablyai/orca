@@ -30,6 +30,10 @@ export function TerminalFontSizeSetting({
   // Why a draft: typing 16 passes through 1, which is out of range and would snap the field back.
   // null means untouched, so the field follows outside changes and keeps imported sizes like 13.5.
   const [draft, setDraft] = useState<string | null>(null)
+  const stepFontSize = (delta: number): void => {
+    setDraft(null)
+    updateSettings({ terminalFontSize: clampFontSize(fontSize + delta) })
+  }
   const commitDraft = (): void => {
     if (draft === null) {
       return
@@ -69,9 +73,7 @@ export function TerminalFontSizeSetting({
             <Button
               variant="outline"
               size="icon-sm"
-              onClick={() => {
-                updateSettings({ terminalFontSize: clampFontSize(fontSize - 1) })
-              }}
+              onClick={() => stepFontSize(-1)}
               disabled={fontSize <= MIN_TERMINAL_FONT_SIZE}
               aria-label={t('settings.terminal.fontSize.decrease', 'Decrease font size')}
             >
@@ -102,9 +104,7 @@ export function TerminalFontSizeSetting({
             <Button
               variant="outline"
               size="icon-sm"
-              onClick={() => {
-                updateSettings({ terminalFontSize: clampFontSize(fontSize + 1) })
-              }}
+              onClick={() => stepFontSize(1)}
               disabled={fontSize >= MAX_TERMINAL_FONT_SIZE}
               aria-label={t('settings.terminal.fontSize.increase', 'Increase font size')}
             >
