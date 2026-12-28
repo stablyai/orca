@@ -28,7 +28,7 @@ export function buildIsAtFault(reason: string): boolean {
   return reason.startsWith('page-fault') || reason.startsWith('route-refused')
 }
 
-/** Drawing does not forgive a failure: a page may draw and fail again for ever. */
+/** Whatever failed counts as one, and drawing forgives nothing: a page may draw and fail again for ever. */
 function failedAgain(last: RefObject<number | null>): boolean {
   const now = Date.now()
   const before = last.current
@@ -49,7 +49,6 @@ export function usePageRecovery(args: {
   })
   const [documents, setDocuments] = useState(0)
   const painted = useRef(false)
-  const lastFaultAt = useRef<number | null>(null)
   const lastFailureAt = useRef<number | null>(null)
   const losses = useRef(0)
   // The system took it while nobody was looking; loading it then would only have it taken again.
@@ -100,7 +99,7 @@ export function usePageRecovery(args: {
   /** The page's own code threw. */
   const onFault = useCallback(
     (message: string): void => {
-      if (failedAgain(lastFaultAt)) {
+      if (failedAgain(lastFailureAt)) {
         latest.current.giveUp(`page-fault: ${message}`)
       } else {
         restart()
