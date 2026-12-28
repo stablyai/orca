@@ -24,6 +24,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 import { imeComposedSegment } from '@/lib/text-input/ime/ime-composed-segment'
+import { useMacHangulSendChord } from '@/lib/text-input/ime/mac-hangul-send-chord'
 import {
   acceptNativeChatPromptSuggestion,
   insertNativeChatPromptSuggestion
@@ -182,8 +183,13 @@ export function NativeChatComposerField({
     placeholderHint == null &&
     suggestion == null
   const stepEffort = useRef<((direction: 1 | -1) => boolean) | null>(null)
+  const hangulChord = useMacHangulSendChord()
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     noteComposerKey(event)
+    if (hangulChord.ownsKeyDown(event.nativeEvent)) {
+      event.preventDefault()
+      return
+    }
     if (
       event.shiftKey &&
       (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
@@ -238,13 +244,21 @@ export function NativeChatComposerField({
     compositionBaseRef.current = textareaRef.current!.value
     imeEnterGesture.setComposing(true)
   })
-  const editorCompositionEnd = useLatestHandler(() => {
+  const editorCompositionEnd = useLatestHandler((event: React.CompositionEvent<HTMLDivElement>) => {
     const compositionWasActive = imeEnterGesture.isComposing()
     imeEnterGesture.setComposing(false)
     if (compositionWasActive) {
       settleImeValue(textareaRef.current!)
     }
     notifyNativeChatComposerState()
+    // A launch card takes the chord before this field, so a press delivered again would launch twice.
+    if (launchPrompt === undefined) {
+      hangulChord.replayAfterCommit(event.nativeEvent, () => {
+        if (textareaRef.current) {
+          flushSync(() => settleImeValue(textareaRef.current!))
+        }
+      })
+    }
   })
   const editorPaste = useLatestHandler(onPaste)
   const attach = useLatestHandler(onAttach)
