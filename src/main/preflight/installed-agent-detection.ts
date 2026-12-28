@@ -17,7 +17,6 @@ import type { TuiAgentDetectionRuntime } from '../../shared/agent-launch/catalog
 import { extractExecutableToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import { readInstalledManagedAgents } from './managed-agent-detection'
-import { findBundledZcodeRuntime } from '../zcode/structured/launch/zcode-runtime-resolution'
 
 export type InstalledAgentDetectionOptions = {
   /** Agents disabled in Settings → Agents. Background callers skip probing them entirely. */
@@ -126,9 +125,6 @@ export async function detectInstalledAgents(
       if (isTuiAgent(id) && enabled.has(id) && !detected.includes(id)) {
         detected.push(id)
       }
-    }
-    if (enabled.has('zcode') && !detected.includes('zcode') && (await findBundledZcodeRuntime())) {
-      detected.push('zcode')
     }
   }
   for (const [id, probe] of overrides) {

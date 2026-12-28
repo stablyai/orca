@@ -8,6 +8,8 @@ const resumedMode = scenario.startsWith('resumed-') ? scenario.slice('resumed-'.
 const received = [];
 let staleRetryCount = 0;
 const heldAllowAllReplyIds = [];
+let inFlightApprovalCalls = 0;
+let maxConcurrentApprovalCalls = 0;
 
 function send(msg) {
   process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
@@ -51,36 +53,23 @@ rl.on('line', (line) => {
         activeModelId: 'muse-opus',
         defaultModelId: 'muse-opus',
         models: [
-          {
-            modelId: 'muse-opus',
-            displayLabel: 'Muse Opus',
-            description: 'Flagship Muse model',
-            isDefault: true,
-            contextLimit: 200000,
-            defaultReasoningEffort: 'medium',
-            reasoningEffortVariants: [
-              { effort: 'low', description: 'Fast' },
-              { effort: 'medium', description: 'Balanced' },
-              { effort: 'high', description: 'Deep' }
-            ]
-          },
-          {
-            modelId: 'muse-contributor-secret',
-            displayLabel: 'Contributor Model',
-            isContributorModel: true,
-            contextLimit: 200000
-          }
+          { modelId: 'muse-opus', displayLabel: 'Muse Opus', description: 'Flagship Muse model', isDefault: true, contextLimit: 200000, defaultReasoningEffort: 'medium', reasoningEffortVariants: [{ effort: 'low', description: 'Fast' }, { effort: 'medium', description: 'Balanced' }, { effort: 'high', description: 'Deep' }] },
+          { modelId: 'muse-contributor-secret', displayLabel: 'Contributor Model', isContributorModel: true, contextLimit: 200000 }
         ]
       });
       return;
     case 'session/start': {
       const startedId = process.env.FAKE_MUSE_START_SESSION_ID || 'muse-s1';
+      const startApproval =
+        process.env.FAKE_MUSE_START_APPROVAL_MODE === 'none'
+          ? null
+          : { effectiveMode: process.env.FAKE_MUSE_START_APPROVAL_MODE || msg.params?.approvalMode || 'onRequest' };
       reply(msg.id, {
         session: {
           sessionId: startedId,
           model: { modelId: 'muse-opus' },
           reasoningEffort: 'medium',
-          approvalMode: { effectiveMode: msg.params?.approvalMode || 'onRequest' }
+          approvalMode: startApproval
         },
         viewCursor: 'cur-1'
       });
@@ -119,18 +108,60 @@ rl.on('line', (line) => {
       return;
     }
     case 'session/setApprovalMode': {
-      const flushHeld = () => { while (heldAllowAllReplyIds.length > 0) { const h = heldAllowAllReplyIds.shift(); reply(h.id, { commandId: h.commandId, status: 'accepted', applyOutcome: 'completed', effectiveMode: { mode: 'allowAll', source: 'approvalReconfigure', lastCommandId: h.commandId } }); } };
+      inFlightApprovalCalls += 1;
+      if (inFlightApprovalCalls > maxConcurrentApprovalCalls) {
+        maxConcurrentApprovalCalls = inFlightApprovalCalls;
+      }
+      const sendApprovalDone = (fn) => {
+        inFlightApprovalCalls -= 1;
+        fn();
+      };
+      const flushHeld = () => { while (heldAllowAllReplyIds.length > 0) { const h = heldAllowAllReplyIds.shift(); sendApprovalDone(() => reply(h.id, { commandId: h.commandId, status: 'accepted', applyOutcome: 'completed', effectiveMode: { mode: 'allowAll', source: 'approvalReconfigure', lastCommandId: h.commandId } })); } };
+      if (scenario === 'refuses-mode-changes' && msg.params.mode === 'promptUnmatched' && process.env.FAKE_MUSE_HOLD_REFUSED_APPROVAL === '1') {
+        send({ method: 'item/completed', params: { sessionId: 'muse-s1', item: { itemId: 'approval-mode-' + msg.id, kind: 'systemNotice', text: 'approval-mode:' + msg.params.mode } } });
+        heldAllowAllReplyIds.push({ id: msg.id, commandId: msg.params?.commandId, refuse: true });
+        return;
+      }
       if (scenario === 'refuses-mode-changes' && msg.params.mode === 'promptUnmatched' && process.env.FAKE_MUSE_LATE_ALLOW_ALL_AFTER_ERROR !== '1') flushHeld();
-      if (scenario === 'refuses-mode-changes' && msg.params.mode !== 'allowAll') { replyError(msg.id, -32030, 'Mode change refused'); if (msg.params.mode === 'promptUnmatched' && process.env.FAKE_MUSE_LATE_ALLOW_ALL_AFTER_ERROR === '1') flushHeld(); return; }
+      if (scenario === 'refuses-mode-changes' && msg.params.mode !== 'allowAll') { sendApprovalDone(() => replyError(msg.id, -32030, 'Mode change refused')); if (msg.params.mode === 'promptUnmatched' && process.env.FAKE_MUSE_LATE_ALLOW_ALL_AFTER_ERROR === '1') flushHeld(); return; }
       send({ method: 'item/completed', params: { sessionId: 'muse-s1', item: { itemId: 'approval-mode-' + msg.id, kind: 'systemNotice', text: 'approval-mode:' + msg.params.mode } } });
+      if (maxConcurrentApprovalCalls > 1) {
+        send({ method: 'item/completed', params: { sessionId: 'muse-s1', item: { itemId: 'approval-overlap-' + msg.id, kind: 'systemNotice', text: 'approval-overlap:' + maxConcurrentApprovalCalls } } });
+      }
       if (scenario === 'refuses-mode-changes') { heldAllowAllReplyIds.push({ id: msg.id, commandId: msg.params?.commandId }); return; }
-      reply(msg.id, process.env.FAKE_MUSE_SET_APPROVAL_REPLY ? JSON.parse(process.env.FAKE_MUSE_SET_APPROVAL_REPLY) : { commandId: msg.params?.commandId, status: 'accepted', applyOutcome: 'completed', effectiveMode: { mode: process.env.FAKE_MUSE_SET_APPROVAL_EFFECTIVE_MODE || msg.params.mode, source: 'approvalReconfigure', lastCommandId: msg.params?.commandId } });
+      if (process.env.FAKE_MUSE_HOLD_APPROVAL_ONCE === '1' && msg.params.mode === 'allowAll') {
+        heldAllowAllReplyIds.push({ id: msg.id, commandId: msg.params?.commandId });
+        return;
+      }
+      const replyPayload = process.env.FAKE_MUSE_SET_APPROVAL_REPLY ? JSON.parse(process.env.FAKE_MUSE_SET_APPROVAL_REPLY) : { commandId: msg.params?.commandId, status: 'accepted', applyOutcome: 'completed', effectiveMode: { mode: process.env.FAKE_MUSE_SET_APPROVAL_EFFECTIVE_MODE || msg.params.mode, source: 'approvalReconfigure', lastCommandId: msg.params?.commandId } };
+      sendApprovalDone(() => reply(msg.id, replyPayload));
       return;
     }
     case 'subagent/list':
+      if (process.env.FAKE_MUSE_FAIL_SUBAGENT_LIST === '1') {
+        replyError(msg.id, -32030, 'Subagent list unavailable');
+        return;
+      }
+      if (process.env.FAKE_MUSE_HOLD_SUBAGENT_LIST === '1') {
+        heldAllowAllReplyIds.push({ id: msg.id, subagentList: true });
+        return;
+      }
       reply(msg.id, { subagents: [] });
       return;
     case 'skill/list':
+      while (heldAllowAllReplyIds.length > 0) {
+        const h = heldAllowAllReplyIds.shift();
+        if (h.subagentList) {
+          reply(h.id, { subagents: [] });
+          continue;
+        }
+        inFlightApprovalCalls -= 1;
+        if (h.refuse) {
+          replyError(h.id, -32030, 'Mode change refused');
+          continue;
+        }
+        reply(h.id, { commandId: h.commandId, status: 'accepted', applyOutcome: 'completed', effectiveMode: { mode: 'allowAll', source: 'approvalReconfigure', lastCommandId: h.commandId } });
+      }
       reply(msg.id, {
         skills: [{ name: 'review', description: 'Review diff', source: 'project' }]
       });
@@ -221,76 +252,10 @@ rl.on('line', (line) => {
       }
 
       if (scenario === 'subagents') {
-        send({
-          method: 'item/started',
-          params: {
-            sessionId: 'muse-s1',
-            turnId,
-            item: {
-              itemId: 'sub-item-1',
-              turnId,
-              kind: 'subagent',
-              subagentId: 'sub-1',
-              childSessionId: 'child-s1',
-              objective: 'Audit parser',
-              role: 'research',
-              status: 'inProgress'
-            }
-          }
-        });
-        send({
-          method: 'item/started',
-          params: {
-            sessionId: 'muse-s1',
-            turnId,
-            item: {
-              itemId: 'wf-item-1',
-              turnId,
-              kind: 'workflow',
-              workflowRunId: 'wf-1',
-              fallbackText: 'CI checks',
-              status: 'inProgress',
-              children: [
-                { childId: 'step-a', attempt: 1, label: 'Lint', phase: 'Checks', status: 'running' },
-                { childId: 'step-b', attempt: 1, label: 'Test', phase: 'Checks', status: 'running' }
-              ]
-            }
-          }
-        });
-        send({
-          method: 'item/started',
-          params: {
-            sessionId: 'muse-s1',
-            turnId,
-            item: {
-              itemId: 'wf-item-2',
-              turnId,
-              kind: 'workflow',
-              workflowRunId: 'wf:colon:2',
-              fallbackText: 'Colon run',
-              status: 'inProgress',
-              children: [{ childId: 'step-c', attempt: 1, label: 'Build', status: 'running' }]
-            }
-          }
-        });
-        send({
-          method: 'item/started',
-          params: {
-            sessionId: 'muse-s1',
-            turnId,
-            item: {
-              itemId: 'bg-item-1',
-              turnId,
-              kind: 'toolCall',
-              callId: 'bg-call-1',
-              workId: 'task-99',
-              tool: 'bash',
-              bashTitle: 'Watch tests',
-              background: true,
-              status: 'inProgress'
-            }
-          }
-        });
+        send({ method: 'item/started', params: { sessionId: 'muse-s1', turnId, item: { itemId: 'sub-item-1', turnId, kind: 'subagent', subagentId: 'sub-1', childSessionId: 'child-s1', objective: 'Audit parser', role: 'research', status: 'inProgress' } } });
+        send({ method: 'item/started', params: { sessionId: 'muse-s1', turnId, item: { itemId: 'wf-item-1', turnId, kind: 'workflow', workflowRunId: 'wf-1', fallbackText: 'CI checks', status: 'inProgress', children: [{ childId: 'step-a', attempt: 1, label: 'Lint', phase: 'Checks', status: 'running' }, { childId: 'step-b', attempt: 1, label: 'Test', phase: 'Checks', status: 'running' }] } } });
+        send({ method: 'item/started', params: { sessionId: 'muse-s1', turnId, item: { itemId: 'wf-item-2', turnId, kind: 'workflow', workflowRunId: 'wf:colon:2', fallbackText: 'Colon run', status: 'inProgress', children: [{ childId: 'step-c', attempt: 1, label: 'Build', status: 'running' }] } } });
+        send({ method: 'item/started', params: { sessionId: 'muse-s1', turnId, item: { itemId: 'bg-item-1', turnId, kind: 'toolCall', callId: 'bg-call-1', workId: 'task-99', tool: 'bash', bashTitle: 'Watch tests', background: true, status: 'inProgress' } } });
         return;
       }
 
@@ -423,6 +388,17 @@ rl.on('line', (line) => {
         replyError(msg.id, -32030, 'Turn already finished');
         return;
       }
+      send({
+        method: 'item/completed',
+        params: {
+          sessionId: 'muse-s1',
+          item: {
+            itemId: 'steer-echo-' + msg.id,
+            kind: 'systemNotice',
+            text: 'steer-expected:' + msg.params.expectedTurnId
+          }
+        }
+      });
       reply(msg.id, { commandId: msg.params?.commandId, status: 'accepted', turnId: msg.params.expectedTurnId });
       return;
     case 'turn/interrupt':

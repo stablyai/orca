@@ -31,8 +31,8 @@ function makeHostRuntime(
     getRuntimeId: () => runtimeEpoch,
     getTerminalPaneKey: () => null,
     getTerminalProcessIncarnation: () => null,
-    inspectTerminalProcessIncarnationLiveness: async () => liveness,
     parts: {
+      ptyHost: { inspectTerminalProcessIncarnationLiveness: async () => liveness },
       queries: {
         showTerminal: async () => {
           throw new Error('terminal_not_found')
@@ -294,9 +294,9 @@ describe('federated worker stop and release reconciliation after paired host res
       getTerminalProcessIncarnation: () => MINTED_INC,
       parts: {
         queries: { showTerminal: async () => ({ handle: 'term_mac_1', connected: true }) },
-        registry: { getTerminalLivenessVerdict: () => ({ status: 'live' }) }
-      },
-      checkTerminalAgentPresence: async () => 'exited'
+        registry: { getTerminalLivenessVerdict: () => ({ status: 'live' }) },
+        agents: { checkTerminalAgentPresence: async () => 'exited' }
+      }
     } as unknown as OrcaRuntimeService
     const liveShellHome = makeHomeRuntime(liveShell.homeDb, (m, p) =>
       callExec(liveShellRuntime, m, p)

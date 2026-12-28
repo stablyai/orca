@@ -20,7 +20,7 @@ export type RawGiteaPullRequest = {
   } | null
   base?: {
     ref?: string | null
-    repo?: { full_name?: string | null } | null
+    repo?: { full_name?: string | null; default_branch?: string | null } | null
   } | null
 }
 
