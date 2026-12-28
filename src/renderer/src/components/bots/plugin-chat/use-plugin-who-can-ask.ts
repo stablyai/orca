@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { botMembersFrom, type Bot, type BotPluginAccount } from '../../../../../shared/bot-types'
-import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
+import { botMembersFrom, type Bot, type BotPluginAccount } from '#shared/bot-types'
+import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 
 /** Who can ask in a plugin's chat app, shared by its connector card and Who can ask. */
