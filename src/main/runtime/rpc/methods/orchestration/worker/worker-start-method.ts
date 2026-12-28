@@ -1,3 +1,6 @@
+import * as workerTiming from '../../../../../../shared/orchestration/orchestration-timing-budgets'
+import * as workerAuthority from './start/admission/worker-start-authority'
+import { requireBotBudgetLaunchAdmission } from '../../../../bot-budget-launch-admission'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -10,18 +13,8 @@ import type { WorkerFollowUp } from './follow-up/worker-follow-up-placement'
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { withWorkerStartNext } from '../receipt-next'
 import { resolveOrchestrationCaller } from '../runs/run-scope'
-import {
-  assertHelperStartScope,
-  assertPeerWorkerPlacement,
-  resolveWorkerStartRun,
-  qualifyLiveWorkerFollowUp
-} from './start/admission/worker-start-authority'
 import { parseTaskDeps } from './start/admission/task-deps-argument'
 import { WorkerStartParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
-import {
-  isWorkerStartTimeoutWithinTimerLimit,
-  resolveWorkerStartReadinessTimeoutMs
-} from '../../../../../../shared/orchestration/orchestration-timing-budgets'
 import { buildOrchestrationTaskDisplayMetadata } from '../../../../../../shared/orchestration/orchestration-task-display'
 import { assertWorkerStartTaskSpecWithinPromptBudget } from './start/admission/worker-start-prompt-budget'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
@@ -123,7 +116,7 @@ export async function startWorker(
   const receipt = await startLocalWorker({
     params: {
       ...linkedParams,
-      timeoutMs: resolveWorkerStartReadinessTimeoutMs(params.timeoutMs)
+      timeoutMs: workerTiming.resolveWorkerStartReadinessTimeoutMs(params.timeoutMs)
     },
     runtime,
     db,
@@ -161,7 +154,7 @@ export async function prepareWorkerStart(
   }: Omit<WorkerStartContext, 'orchestrationMutation'>,
   followUp?: WorkerFollowUp
 ) {
-  if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {
+  if (!workerTiming.isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {
     throw new OrchestrationError(
       'invalid_argument',
       '--timeout-ms is too large for worker-start transport grace; the derived timeout must fit within the timer limit.'
@@ -203,7 +196,7 @@ export async function prepareWorkerStart(
   // A paired Orca's new-child nests under its own workspace, named by the parent it sends.
   // A retry without --worktree may inherit the retried Dispatch's workspace below.
   if (params.worktree !== undefined || !params.retryOf) {
-    assertPeerWorkerPlacement(orchestrationCaller, followUp, params, placement)
+    workerAuthority.assertPeerWorkerPlacement(orchestrationCaller, followUp, params, placement)
   }
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const coordinator = resolveOrchestrationCaller(runtime, {
@@ -211,13 +204,18 @@ export async function prepareWorkerStart(
     callerEvidence: orchestrationCompatibilityEvidence,
     callerSession: orchestrationCaller
   })
+  await requireBotBudgetLaunchAdmission(runtime, {
+    caller: coordinator,
+    dispatchIds: [params.retryOf, followUp?.of, followUp?.custodian],
+    handles: [params.terminal]
+  })
   if (params.spec) {
     // Before the Run resolves, so a refused spec cannot leave a new Run bound.
     await assertWorkerStartTaskSpecWithinPromptBudget(params.spec)
   }
   const taskDeps = parseTaskDeps(params.deps)
   const qualified = followUp
-    ? qualifyLiveWorkerFollowUp(
+    ? workerAuthority.qualifyLiveWorkerFollowUp(
         runtime,
         coordinator,
         params.from,
@@ -228,7 +226,7 @@ export async function prepareWorkerStart(
     : undefined
   const { bindRun, helperCreator } = qualified
     ? { bindRun: () => ({ run: qualified.run, created: false }), helperCreator: qualified.creator }
-    : resolveWorkerStartRun(runtime, {
+    : workerAuthority.resolveWorkerStartRun(runtime, {
         coordinator,
         from: params.from,
         callerSession: orchestrationCaller,
@@ -262,7 +260,7 @@ export async function prepareWorkerStart(
     )
   }
   if (helperCreator && !followUp) {
-    assertHelperStartScope(db, helperCreator, {
+    workerAuthority.assertHelperStartScope(db, helperCreator, {
       task: existingTask,
       params
     })
@@ -303,7 +301,7 @@ export async function prepareWorkerStart(
   } else {
     params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
     if (params.worktree === undefined && params.retryOf) {
-      assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
+      workerAuthority.assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
     }
   }
   return {

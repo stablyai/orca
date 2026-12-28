@@ -7,8 +7,10 @@ import type { CodexSkillReport } from '../catalog/codex-structured-skill-report'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import type { CodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import type { CodexTurnOpenWaits } from './codex-structured-turn-open-wait'
+import type { CodexBudgetTurnModels } from './codex-budget-turn-models'
 
 export type CodexTurnHost = {
+  budgetTurnModels?: CodexBudgetTurnModels
   account?: AgentSessionAccountKind
   skillReport?: Pick<CodexSkillReport, 'hasSkillPath'>
   connection: Pick<CodexAppServerConnection, 'request'>

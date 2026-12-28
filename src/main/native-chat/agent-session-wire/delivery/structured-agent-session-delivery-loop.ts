@@ -1,3 +1,6 @@
+import * as deliveryProgress from './structured-agent-session-delivery-progress'
+import * as budgetWait from './structured-agent-session-budget-wait'
+import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import {
   structuredAgentSessionChildOwesPermissionFollowUp,
   structuredAgentSessionPermissionRequiresAcquisition,
@@ -19,8 +22,6 @@ import {
   rejectUnreadyInput
 } from './structured-agent-session-input-readiness'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
-import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import {
   oldestQueuedSubmission,
   recordStructuredAgentSessionDeliveryFailure,
@@ -30,32 +31,22 @@ import type { StructuredAgentSessionPendingHandover } from './structured-agent-s
 import { closeStructuredAgentSessionHandovers } from './structured-agent-session-handing-over'
 import { structuredAgentSessionNextHandover } from './structured-agent-session-opening-send'
 import { structuredAgentSessionCommandRunning } from '../operations/structured-agent-session-command-turn'
-import type { StructuredAgentSessionStartReadiness } from '../startup/structured-agent-session-start-readiness'
 import { holdRestartedStructuredAgentSessionSends } from '../termination/structured-agent-session-host-lifetime'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { waitsForCodexTurnOptions } from '../options/structured-agent-session-message-options'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
-import { DeliveryProgress } from './structured-agent-session-delivery-progress'
-import { selectableStructuredSubmission } from './structured-agent-session-input-selection'
 
-type Prepared =
-  | 'stop'
-  | 'continue'
-  | { start: StructuredAgentSessionStartClaim }
-  | {
-      ok: true
-      awaited: StructuredAgentSessionProviderChildIdentity
-      clientMessageId: string
-      readiness: StructuredAgentSessionStartReadiness | null
-      before: Promise<void>
-    }
+import { selectableStructuredSubmission } from './structured-agent-session-input-selection'
 
 type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
 
 export class StructuredAgentSessionDeliveryLoop {
-  private readonly running = new Map<string, DeliveryProgress>()
+  private readonly running = new Map<string, deliveryProgress.DeliveryProgress>()
   private readonly runs = new Map<string, Promise<void>>()
   private disposed = false
+  private readonly budgetRetries = new budgetWait.StructuredAgentSessionBudgetRetries(
+    (id) => void this.wake(id)
+  )
 
   constructor(private readonly deps: StructuredAgentSessionDeliveryLoopDeps) {}
 
@@ -69,6 +60,7 @@ export class StructuredAgentSessionDeliveryLoop {
 
   dispose(): void {
     this.disposed = true
+    this.budgetRetries.dispose()
     // The refusals this causes must read as a quit, not as a stop by the person.
     for (const { journal } of this.deps.sessions.values()) {
       closeStructuredAgentSessionHandovers(journal, 'hostRestarted')
@@ -84,12 +76,13 @@ export class StructuredAgentSessionDeliveryLoop {
     if (this.disposed) {
       return Promise.resolve()
     }
+    this.budgetRetries.cancel(sessionId)
     this.deps.onWake?.(sessionId)
     this.running.get(sessionId)?.woke()
     if (this.running.has(sessionId)) {
       return this.runs.get(sessionId) ?? Promise.resolve()
     }
-    const progress = new DeliveryProgress()
+    const progress = new deliveryProgress.DeliveryProgress()
     this.running.set(sessionId, progress)
     this.deps.activityChanged?.(sessionId)
     const run = this.run(sessionId, progress).finally(() => {
@@ -104,7 +97,7 @@ export class StructuredAgentSessionDeliveryLoop {
     return run
   }
 
-  private async run(sessionId: string, progress: DeliveryProgress): Promise<void> {
+  private async run(sessionId: string, progress: deliveryProgress.DeliveryProgress): Promise<void> {
     // Only this run's current owner may act; a stopped or replaced run reads 'stop'.
     const owned = <T>(task: () => Promise<T>) =>
       this.deps.serialize(sessionId, async () =>
@@ -156,6 +149,12 @@ export class StructuredAgentSessionDeliveryLoop {
         }
       }
     } catch (error) {
+      if (error instanceof budgetWait.StructuredAgentSessionBudgetBlocked) {
+        await owned(() =>
+          this.budgetRetries.parkDelivery(sessionId, error, this.deps, () => this.stop(sessionId))
+        )
+        return
+      }
       this.deps.logger.warn('delivering a queued message failed', {
         scope: 'delivery-loop',
         sessionId,
@@ -181,7 +180,10 @@ export class StructuredAgentSessionDeliveryLoop {
     }
   }
 
-  private async prepare(sessionId: string, progress: DeliveryProgress): Promise<Prepared> {
+  private async prepare(
+    sessionId: string,
+    progress: deliveryProgress.DeliveryProgress
+  ): Promise<deliveryProgress.PreparedStructuredAgentSessionDelivery> {
     const session = this.deps.sessions.get(sessionId)
     await this.deps.deliveryOrder.reconcile(sessionId, session?.journal)
     // A step that proved no change since the last one would repeat forever; park until a commit or wake.
@@ -204,6 +206,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!oldest || (session.child && work && structuredAgentSessionCommandRunning(work))) {
       return this.stop(sessionId)
     }
+    await budgetWait.assertStructuredAgentSessionBudget(session.journal, oldest.clientMessageId)
     followRestartSelection(session, oldest)
     if (this.deps.startFlights?.get(sessionId)) {
       return { start: await progress.claim(sessionId, this.deps, oldest) }
@@ -249,7 +252,7 @@ export class StructuredAgentSessionDeliveryLoop {
     awaited: StructuredAgentSessionProviderChildIdentity,
     clientMessageId: string,
     waited: boolean,
-    progress: DeliveryProgress
+    progress: deliveryProgress.DeliveryProgress
   ): Promise<'continue' | 'stop' | StructuredAgentSessionPendingHandover> {
     const session = this.deps.sessions.get(sessionId)
     if (!session || this.disposed) {

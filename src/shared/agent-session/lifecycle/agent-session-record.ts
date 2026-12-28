@@ -1,3 +1,4 @@
+import * as handoffLease from './leases/agent-session-legacy-handoff-lease'
 import { isAgentSessionId } from '../identity/agent-session-id'
 import { isOptionalUsageLimitContinueCancel } from './stopping/agent-session-usage-limit-continue'
 import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
@@ -10,16 +11,10 @@ import {
   hasValidOptionalConversationNamingFields,
   type AgentSessionProviderConversationTitle
 } from '../conversation-naming/agent-session-conversation-name'
-import {
-  isPersistedAgentSessionHandoffStage,
-  isPersistedAgentSessionRuntimeKind,
-  type PersistedAgentSessionObservationLease,
-  type PersistedAgentSessionObservationRecord,
-  type PersistedAgentSessionRecord
-} from './leases/agent-session-legacy-handoff-lease'
 /** Identity pins location, provider and account home independently of terminal tabs; the lease separately grants one process writer authority. */
 
 import type { AgentSessionLastTurn } from './records/agent-session-last-turn'
+import { hasValidForkBotUsageOwner } from './records/agent-session-forked-from'
 import type { AgentSessionForkedFrom } from './records/agent-session-forked-from'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import {
@@ -285,15 +280,16 @@ function isAgentSessionDeathEvidence(value: unknown): value is AgentSessionDeath
 
 function isPersistedAgentSessionObservationLease(
   lease: unknown
-): lease is PersistedAgentSessionObservationLease {
+): lease is handoffLease.PersistedAgentSessionObservationLease {
   return (
     isRecord(lease) &&
     isAgentSessionId(lease.sessionId) &&
-    isPersistedAgentSessionRuntimeKind(lease.runtimeKind) &&
+    handoffLease.isPersistedAgentSessionRuntimeKind(lease.runtimeKind) &&
     typeof lease.runtimeFence === 'number' &&
     Number.isSafeInteger(lease.runtimeFence) &&
     lease.runtimeFence >= 0 &&
-    (lease.handoffStage === null || isPersistedAgentSessionHandoffStage(lease.handoffStage)) &&
+    (lease.handoffStage === null ||
+      handoffLease.isPersistedAgentSessionHandoffStage(lease.handoffStage)) &&
     (lease.provenHandleLinkId === null || isBoundedString(lease.provenHandleLinkId, 128)) &&
     (lease.ownerProcess === null || isAgentSessionProcessIdentity(lease.ownerProcess)) &&
     (lease.reservedSpawnToken === null ||
@@ -315,7 +311,7 @@ function isPersistedAgentSessionObservationLease(
 /** Stored identity is independent of registrations; availability is checked only at start. */
 export function isPersistedAgentSessionObservationRecord(
   value: unknown
-): value is PersistedAgentSessionObservationRecord {
+): value is handoffLease.PersistedAgentSessionObservationRecord {
   if (!isRecord(value)) {
     return false
   }
@@ -339,6 +335,7 @@ export function isPersistedAgentSessionObservationRecord(
     (record.conversationCommand === undefined ||
       isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
     hasValidOptionalConversationNamingFields(record) &&
+    hasValidForkBotUsageOwner(record.forkedFrom) &&
     (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
     hasValidOptionalProviderSwitchFields(record) &&
     !Object.hasOwn(record, 'launchEnv') &&
@@ -370,7 +367,7 @@ export function isPersistedAgentSessionObservationRecord(
 /** Writable records require the complete observation and a safe next-grant floor. */
 export function isPersistedAgentSessionRecord(
   value: unknown
-): value is PersistedAgentSessionRecord {
+): value is handoffLease.PersistedAgentSessionRecord {
   return (
     isPersistedAgentSessionObservationRecord(value) &&
     (value.lease.minimumNextFence === undefined ||

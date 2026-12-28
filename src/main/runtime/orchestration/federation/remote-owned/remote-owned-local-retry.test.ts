@@ -22,6 +22,7 @@ import { getRemotePlacement } from '../../db/remote-owned/remote-placement-hold'
 import type { RemoteOwnedWorkerState } from '../../../../../shared/orchestration/remote-owned-wire'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import { OrchestrationError } from '../../orchestration-error'
+import { PAIRED_SEND_PEERS, passSendGuard } from './paired-send.test-fixture'
 import { startRemoteOwnedWorker } from './remote-owned-start'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { RpcDispatcher } from '../../../rpc/dispatcher'
@@ -32,8 +33,7 @@ afterEach(() => vi.restoreAllMocks())
 const SERVER: OrchestrationWorkerServer = {
   environmentId: 'env_server',
   name: 'server',
-  peerFingerprint: 'fp_server',
-  homePeerFingerprint: 'fp_home',
+  ...PAIRED_SEND_PEERS,
   pairingRevision: 1
 }
 const OTHER_SERVER: OrchestrationWorkerServer = {
@@ -378,6 +378,9 @@ it('says no worker started only while no send of that start may have reached the
     call.mockImplementation(async (...args) => {
       if (args[1] === failures[0]?.method) {
         const { code = 'remote_runtime_unavailable', stage, data } = failures.shift()!
+        if (stage === 'runtime') {
+          await passSendGuard(args[5])
+        }
         throw new RemoteRuntimeClientError(code, 'Could not connect.', {
           pairingStage: stage,
           data

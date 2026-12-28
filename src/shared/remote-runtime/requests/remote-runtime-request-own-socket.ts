@@ -201,7 +201,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
             current: () => !settled && !signal?.aborted && ws?.readyState === WebSocket.OPEN,
             deadline,
             expire: onTimeout,
-            consume: () => {
+            consume: (beforeSend) => {
               const request = takeRemoteRuntimePreparedRequest(pendingRequest)
               if (request === null) {
                 throw new RemoteRuntimeClientError(
@@ -212,6 +212,12 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
               }
               const frame = handshake.channel.sealText(request)
               requestSelection?.onDispatch?.()
+              beforeSend?.()
+              // Its bookkeeping can block past the deadline.
+              if (performance.now() >= deadline) {
+                onTimeout()
+                return
+              }
               requestSent = true
               ws?.send(frame)
             }

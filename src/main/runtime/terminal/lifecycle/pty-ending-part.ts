@@ -16,6 +16,8 @@ export class PtyEndingPart implements PtyEnding {
     ...[ptyId, exitCode, incarnationId, options]: Parameters<PtyEnding['endPty']>
   ): Promise<void> {
     const { records, screens, views, input, output, pruning, ptyHost, restoredPanes } = this.deps
+    const { budgetCoverage } = this.deps
+    const budgetExit = budgetCoverage.captureExit(ptyId, incarnationId)
     const admitted = admitPtyExit(this.deps, { ...options, ptyId, exitCode, incarnationId })
     if (!admitted) {
       return
@@ -23,6 +25,7 @@ export class PtyEndingPart implements PtyEnding {
     this.settleLaunchAuthority(admitted)
     this.clearProgramStatus(admitted)
     this.leaveSuccessorPanes(admitted)
+    budgetCoverage.noteExit(budgetExit, admitted.paneKeys, admitted.processDeathCertified)
     const exit = this.claimIntentionalStops(admitted)
     this.reconcileAgentStatus(exit)
     const retiredIncarnationId = this.nameIncarnation(exit)

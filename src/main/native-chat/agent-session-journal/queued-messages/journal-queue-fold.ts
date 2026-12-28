@@ -24,6 +24,7 @@ import {
   QUEUED_MESSAGE_HELD_DELIVERY_UNCONFIRMED,
   type QueuedMessageRow
 } from './queued-message-table'
+import { botBudgetScheduledQueueFailure } from '../bot-budget-scheduled-refusal'
 // Latch handoff outcomes before rewind can retire their rows; requeue only proven-undelivered sends.
 
 export type JournalQueueState = {
@@ -59,12 +60,14 @@ export function rejectedCardTransition(
   if (card.body.command && commandTurnReported) {
     return { ...card, state: 'withdrawn' }
   }
-  return {
+  const returned: QueuedMessageRow = {
     ...card,
     state: 'returned',
     returnedReason: rejected.reason,
     returnedRejection: rejected.rejection ?? null
   }
+  const withdrawn = { ...returned, state: 'withdrawn' as const }
+  return botBudgetScheduledQueueFailure(withdrawn) ? withdrawn : returned
 }
 
 function commandTurnReported(state: JournalReducerState, clientMessageId: string): boolean {

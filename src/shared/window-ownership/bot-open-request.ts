@@ -10,6 +10,7 @@ export const BOT_OPEN_SETTINGS_PLACES = [
   'computer',
   'look-around',
   'tidy-up',
+  'budget',
   'soul',
   'memory',
   'memory-history',

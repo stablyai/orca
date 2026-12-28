@@ -11,6 +11,10 @@ import { markEffectFreeRefusal } from '../../responses/effect-free-refusal'
 import { readsAgentLaunchTabClosed, type AgentLaunchRefusal } from './agent-launch-replay'
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
 import { agentLaunchFailureCode } from './agent-launch-failure-code'
+import {
+  AgentSessionRefusalError,
+  readAgentSessionRefusalReference
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 
 export class AgentLaunchExecutionError extends Error {
   constructor(
@@ -28,7 +32,10 @@ export class AgentLaunchExecutionError extends Error {
 
 /** A replayed refusal, in the words it was refused with when its record kept them. */
 export function agentLaunchRefusalError(refusal: AgentLaunchRefusal): Error {
-  const error = Object.assign(new Error(refusal.said ?? refusal.code), { code: refusal.code })
+  const reference = readAgentSessionRefusalReference(refusal)
+  const error = reference
+    ? new AgentSessionRefusalError({ ...reference, message: refusal.said ?? refusal.message })
+    : Object.assign(new Error(refusal.said ?? refusal.code), { code: refusal.code })
   // Words are recorded only for a launch that failed without effects.
   if (refusal.said !== undefined) {
     markEffectFreeRefusal(error)

@@ -19,12 +19,15 @@ import type {
   ClaudeAcquireCallbacks
 } from '../claude-structured-session-state'
 
+export { claudeBudgetSourceCapture } from './claude-bot-budget-meter'
+
 export function createClaudeSessionJournalTranslator(
   sink: StructuredAgentSessionEventSink | undefined,
   fallbackIdPrefix: string,
   failure: Parameters<typeof createClaudeJournalFailureHandler>[0],
   currentSession: () => ClaudeSession | null,
-  acceptStartupFailure: (message: Record<string, unknown>) => boolean
+  acceptStartupFailure: (message: Record<string, unknown>) => boolean,
+  budgetSourceStartsAtZero?: (sessionId: string) => boolean
 ): ClaudeJournalTranslator | null {
   const { attempt } = failure
   attempt.delivery.onFailure = createClaudeJournalFailureHandler(failure)
@@ -45,6 +48,8 @@ export function createClaudeSessionJournalTranslator(
           )
         },
         fallbackIdPrefix,
+        meterBudgetUsage: true,
+        ...(budgetSourceStartsAtZero ? { budgetSourceStartsAtZero } : {}),
         goalBackgroundWork: () =>
           currentSession()?.backgroundTasks.goalBackgroundWork ?? 'unverifiable',
         onBackgroundTaskJournalFailure: createClaudeJournalFailureHandler(failure),

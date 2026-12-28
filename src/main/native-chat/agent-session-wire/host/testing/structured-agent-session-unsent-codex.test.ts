@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { DaemonClient } from '../../../../daemon/transport/client/daemon-client'
 import { DaemonRequestTimeoutError } from '../../../../daemon/protocol/daemon-errors'
+import { enumerateDirectoryOnce } from '../../../../daemon/permissions/directory-enumeration-probe'
 import { ProviderRelayHost } from '../../../../daemon/provider-relay/provider-relay-host'
 import type { ProviderRelaySpawnSpec } from '../../../../daemon/protocol/daemon-provider-relay-protocol'
 import {
@@ -92,7 +93,13 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
     getAuthenticatedConnectionGeneration: () => (connected ? 1 : null),
     onEvent: () => () => {},
     onDisconnected: () => () => {},
-    request: async (type: string, payload: { spec: ProviderRelaySpawnSpec; chatKey: string }) => {
+    request: async (
+      type: string,
+      payload: { spec: ProviderRelaySpawnSpec; chatKey: string; cwd: string }
+    ) => {
+      if (type === 'probeProviderCwd') {
+        return { outcome: await enumerateDirectoryOnce(payload.cwd) }
+      }
       if (type === 'relayList') {
         return { relays: [], daemonInstance: 'same-start' }
       }

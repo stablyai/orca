@@ -379,6 +379,12 @@ export function BotSettingsRoot({
       </SettingsInsetGroup>
       <SettingsInsetGroup>
         <BotProjectBindingGroup bot={bot} update={update} />
+        <SettingsInsetRow
+          title={t('bots.budget.title', 'Daily budget')}
+          detail={t('bots.budget.open', 'View usage and set a daily limit.')}
+          page="budget"
+          onOpen={() => open('budget')}
+        />
       </SettingsInsetGroup>
       {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
       <SettingsInsetGroup>

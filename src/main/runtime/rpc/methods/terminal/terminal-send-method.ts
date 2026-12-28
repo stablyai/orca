@@ -1,4 +1,8 @@
 import {
+  recordBotBudgetTerminalInput,
+  requireBotBudgetLaunchAdmission
+} from '../../../bot-budget-launch-admission'
+import {
   isTerminalInputPaused,
   TerminalInputPausedError
 } from '../../../terminal/input/terminal-input-admission'
@@ -55,6 +59,7 @@ export const TERMINAL_SEND_METHODS = [
         {
           runtime,
           caller,
+          orchestrationCaller,
           clientId,
           pairedDeviceId,
           signal,
@@ -82,6 +87,13 @@ export const TERMINAL_SEND_METHODS = [
         )
         if (replayObservation) {
           return replayObservation
+        }
+        let budgetOwners: string[] = []
+        if (params.agentPrompt || params.enter || (params.text && /[\r\n]/.test(params.text))) {
+          budgetOwners = await requireBotBudgetLaunchAdmission(runtime, {
+            caller: orchestrationCaller,
+            handles: [params.terminal]
+          })
         }
         if (isGuardedCombinedTerminalSend(params)) {
           return refusedSend(params.terminal)
@@ -181,12 +193,21 @@ export const TERMINAL_SEND_METHODS = [
             : undefined
         const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
+        // An agent's own prompt can start work in a terminal no bot owns, which only this can trace.
+        let budgetWorkRecorded: Promise<void> | undefined
+        const recordBudgetWork =
+          orchestrationCaller && budgetOwners.length > 0
+            ? (ptyId?: string) =>
+                (budgetWorkRecorded ??= recordBotBudgetTerminalInput(runtime, budgetOwners, ptyId))
+            : undefined
         const beforeWrite =
+          recordBudgetWork ||
           assertSequenceBinding ||
           assertSendPreconditions ||
           assertStartupDialogCurrent ||
           (orchestrationMutation && params.agentPrompt === true)
             ? async (ptyId?: string): Promise<void> => {
+                await recordBudgetWork?.(ptyId)
                 assertSequenceBinding?.(ptyId)
                 await assertSendPreconditions?.(ptyId)
                 assertSequenceBinding?.(ptyId)

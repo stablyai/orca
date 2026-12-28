@@ -438,6 +438,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.avatar.slackIcon.upload': { phone: 'refused', teammate: 'refused' },
   'bots.avatar.slackIcon.wanted': { phone: 'refused', teammate: 'refused' },
   'bots.avatar.upload': { phone: 'execution-host', teammate: 'refused' },
+  'bots.budget': { phone: 'execution-host', teammate: 'refused' },
+  'bots.budget.set': { phone: 'execution-host', teammate: 'refused' },
   'bots.chat.open': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   'bots.chat.reset': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   'bots.chatTree': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },

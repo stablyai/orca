@@ -45,6 +45,7 @@ import {
   structuredAgentSessionCommandTurn
 } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { rethrowStructuredAgentSessionBudgetRefusal } from '../delivery/structured-agent-session-budget-wait'
 import { refuseQueuedCommand } from '../delivery/structured-agent-session-queued-command-refusal'
 import {
   contextStructuredAgentSessionCurrentWork,
@@ -175,7 +176,9 @@ export async function handOverStructuredAgentSessionCommand(
     )
     return
   }
-  const { turn, running } = await openCommandTurn(ctx, submission)
+  const { turn, running } = await openCommandTurn(ctx, submission).catch((error: unknown) =>
+    rethrowStructuredAgentSessionBudgetRefusal(ctx.journal, clientMessageId, error)
+  )
   const instructions = body.command?.instructions
   let admission: AgentSessionCommandAdmission
   try {

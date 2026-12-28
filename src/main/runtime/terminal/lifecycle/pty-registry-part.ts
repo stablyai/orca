@@ -55,8 +55,10 @@ export class PtyRegistryPart implements PtyRegistry {
     this.deps.ptyHost.ptyRegistrationClaims.assertNotExited(ptyId, incarnationId)
   }
 
-  beginPtyRegistration(ptyId: string, incarnationId?: PtyIncarnationId): PtyRegistrationClaim {
-    return this.deps.ptyHost.ptyRegistrationClaims.begin(ptyId, incarnationId)
+  beginPtyRegistration(...args: Parameters<PtyRegistrationClaims['begin']>): PtyRegistrationClaim {
+    const claim = this.deps.ptyHost.ptyRegistrationClaims.begin(...args)
+    this.deps.budgetCoverage.noteRegistrationClaim(claim)
+    return claim
   }
 
   cancelPendingPtyRegistration(...args: Parameters<PtyRegistrationClaims['cancel']>): void {

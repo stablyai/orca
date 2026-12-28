@@ -30,6 +30,7 @@ import type { AgentJournalSubmission } from '../../../../shared/agent-session/jo
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+import { assertStructuredAgentSessionBudget } from './structured-agent-session-budget-wait'
 
 /** A host-origin submission's original queued card ID, when automatic delivery claimed a card. */
 export function hostQueuedCardId(
@@ -255,5 +256,14 @@ export async function assertStructuredAgentSessionInputReady(input: {
         { surface: 'rejection' }
       )
     })
+  }
+  await assertStructuredAgentSessionBudget(
+    session.journal,
+    next.clientMessageId,
+    () => deps.adapter.budgetCoverage?.(sessionId) ?? null,
+    signal
+  )
+  if (signal?.aborted) {
+    await assertChildReady(false)
   }
 }

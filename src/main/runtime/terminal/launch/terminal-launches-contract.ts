@@ -18,6 +18,7 @@ import type { WorkspaceLayouts } from '../../workspace-layout/workspace-layouts-
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import type { SavedSessions } from '../../workspaces/session-hosts/saved-sessions-contract'
 import type { StartupPrompts } from '../../workspaces/startup/startup-prompts-contract'
+import type { PtyBudgetCoverage } from '../lifecycle/pty-budget-coverage-contract'
 import type { PtyHost } from '../lifecycle/pty-host-contract'
 import type { PtyRegistry } from '../lifecycle/pty-registry-contract'
 import type { RegisteredLaunches } from '../lifecycle/registered-launches'
@@ -83,6 +84,7 @@ export type TerminalLaunchesDeps = {
   records: TerminalRecords
   catalog: WorkspaceLookups
   ptyHost: PtyHost
+  budgetCoverage: PtyBudgetCoverage
   sessions: SavedSessions
   agents: PaneAgents
   layout: WorkspaceLayouts

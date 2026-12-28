@@ -9,7 +9,7 @@ import type { CrewActivityDeps } from './crew-activity-contract'
 export function createCrewOrchestrationChanges(
   deps: CrewActivityDeps
 ): OrchestrationChangeAnnouncements {
-  const { window, host, orchestration, events, agents, bots, workers } = deps
+  const { window, host, orchestration, events, agents, bots, workers, budgetCoverage } = deps
   const wakeQueueHeldByWorkerTask = createWorkerTaskQueueWake(() => orchestration.openedDb)
   return new OrchestrationChangeAnnouncements({
     getDb: () => orchestration.openedDb,
@@ -17,6 +17,9 @@ export function createCrewOrchestrationChanges(
     readLineageByPaneKey: () => bots.agentOrchestrationByPaneKey(),
     workerProgressed: (dispatchId) => bots.announceBotWorkerProgress(dispatchId),
     workerStatusChanged: (dispatchId, change, workerSessionId) => {
+      if (dispatchId !== null) {
+        queueMicrotask(() => budgetCoverage.refreshDispatch(dispatchId))
+      }
       getWorkerTerminalAutoReleaseScheduler(host.service).dispatchChanged(dispatchId)
       workers.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
       retireStrandedWorkerMailMonitor(host.key, () => orchestration.openedDb, dispatchId)

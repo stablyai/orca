@@ -27,6 +27,7 @@ function contextOf<T>(runtime: T): HostLaunchContext {
 
 it('answers a launch into a workspace refused for a Windows-only agent with its reason', async () => {
   const runtime = {
+    bots: { list: () => [] },
     parts: {
       tabs: { callerTabLists: { holderOf: async () => null } },
       launches: {

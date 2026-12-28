@@ -98,6 +98,15 @@ const IN_PLACE: {
   mailboxesHoldingMail: () => {
     throw new Error('mailboxesHoldingMail needs an orchestration database file')
   },
+  botBudgetWork: () => {
+    throw new Error('botBudgetWork needs an orchestration database file')
+  },
+  botBudgetRemoteWork: () => {
+    throw new Error('botBudgetRemoteWork needs an orchestration database file')
+  },
+  endedBotBudgetRemoteStart: () => {
+    throw new Error('endedBotBudgetRemoteStart needs an orchestration database file')
+  },
   orchestrationDailyOutcomes: () => {
     throw new Error('orchestrationDailyOutcomes must run on the reader worker thread')
   },

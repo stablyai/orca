@@ -136,10 +136,14 @@ export type RuntimeRequestSelection = {
   separateSocketRefusal?: string
 }
 
+export type RuntimePreparedRequestGuard =
+  | (() => boolean | void)
+  | { validate: () => boolean | void; beforeSend?: () => void }
+
 /** Internal guard; false retries preparation when its inputs changed before the owned effect. */
 export type RuntimeRequestGuard = (
   connection: PairedRuntimeConnection
-) => Promise<() => boolean | void>
+) => Promise<RuntimePreparedRequestGuard>
 
 export type RuntimeRequestPreparation = (request: {
   params: unknown

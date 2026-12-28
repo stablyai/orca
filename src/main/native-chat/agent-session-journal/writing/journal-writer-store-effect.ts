@@ -1,6 +1,8 @@
 import { writeDeletedChat } from '../maintenance/journal-deleted-chats'
 import type Database from '../../../sqlite/sync-database'
 import { writeAgentSessionStoreRows } from '../../../runtime/agent-session/records/agent-session-record-rows'
+import { recordBotBudgetSessionLineage } from '../bot-budget-session-lineage'
+import { settleBotBudgetSourceGeneration } from '../bot-budget-coverage-observation'
 import type {
   JournalWriterEffect,
   JournalWriterStoreResult,
@@ -34,6 +36,16 @@ export function applyJournalWriterStoreEffect(
     commitAgentSessionPublicationFence(input.command.writerFence)
   }
   writeAgentSessionStoreRows(db, resolved.writes)
+  recordBotBudgetSessionLineage(db, resolved.writes.records.upsert)
+  if (
+    input.kind === 'command' &&
+    input.command.kind === 'failed-acquisition' &&
+    !input.command.attached &&
+    input.command.args.exitProof === 'processless'
+  ) {
+    const { sessionId, fence, now } = input.command.args
+    settleBotBudgetSourceGeneration(db, sessionId, fence, now, true)
+  }
   if (
     input.kind === 'command' &&
     input.command.kind === 'rekey-workspace-locations' &&

@@ -18,6 +18,7 @@ import type { SavedSessions } from '../../workspaces/session-hosts/saved-session
 import type { TerminalFocus } from '../focus/terminal-focus'
 import type { TerminalInput } from '../input/terminal-input-contract'
 import type { TerminalLaunches } from '../launch/terminal-launches-contract'
+import type { PtyBudgetCoverage } from '../lifecycle/pty-budget-coverage-contract'
 import type { PtyHost } from '../lifecycle/pty-host-contract'
 import type { PtyRegistry } from '../lifecycle/pty-registry-contract'
 import type { HeadlessScreens } from '../output/headless-screens-contract'
@@ -56,6 +57,7 @@ export type TerminalQueriesDeps = {
   records: TerminalRecords
   catalog: WorkspaceLookups
   ptyHost: PtyHost
+  budgetCoverage: PtyBudgetCoverage
   sessions: SavedSessions
   screens: HeadlessScreens
   input: TerminalInput

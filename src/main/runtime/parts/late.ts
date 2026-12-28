@@ -9,6 +9,7 @@ type NeverLate =
   | 'window'
   | 'host'
   | 'orchestration'
+  | 'budgetCoverage'
   | 'catalog'
   | 'phoneAlerts'
   | 'tabClose'

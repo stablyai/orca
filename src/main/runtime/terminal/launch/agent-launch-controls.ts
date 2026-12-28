@@ -17,6 +17,7 @@ export function createAgentLaunchControls(
   }: Pick<TerminalLaunches, 'createTerminal' | 'resolveAgentLaunchRuntime'>
 ) {
   const { host, records, catalog, ptyHost, sessions, chatHost, startupPrompts, registry } = deps
+  const { budgetCoverage } = deps
 
   const resolveLaunchScope = (
     selector: string,
@@ -37,7 +38,9 @@ export function createAgentLaunchControls(
     getStore: () => host.store,
     getRuntimeId: () => host.runtimeId,
     getAccounts: () => host.accounts,
-    ensureStructuredAgentSessionHost: () => chatHost.ensureStructuredAgentSessionHost()
+    ensureStructuredAgentSessionHost: () => chatHost.ensureStructuredAgentSessionHost(),
+    assertBudgetAllowed: (workspaceId) => budgetCoverage.assertLaunchAllowed(workspaceId),
+    beginBudgetWork: (...work) => budgetCoverage.beginLaunch(...work)
   })
 
   const agentSessionCreation = new RuntimeAgentSessionCreation({

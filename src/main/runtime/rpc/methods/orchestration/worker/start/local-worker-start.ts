@@ -1,3 +1,7 @@
+import {
+  admitBotBudgetWorkerLaunch,
+  recordBotBudgetWorkerLaunch
+} from '../../../../../bot-budget-worker-launch'
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
@@ -113,6 +117,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   if (followUp?.retainedChat) {
     await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
+  const budgetBotIds = await admitBotBudgetWorkerLaunch(args, resolvedWorktree?.id)
   const launch = terminal
     ? {
         ...preflight.launch,
@@ -170,6 +175,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     })
   }
   try {
+    await recordBotBudgetWorkerLaunch(runtime, budgetBotIds, started.dispatch.id)
     placed = await placeWorkerAgent({
       runtime,
       db,

@@ -14,6 +14,7 @@ import type { TerminalRecords } from '../records/terminal-records-contract'
 import type { TerminalStops } from '../stop/terminal-stops-contract'
 import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { TerminalViews } from '../view/terminal-views-contract'
+import type { PtyBudgetCoverage } from './pty-budget-coverage-contract'
 import type { PtyHost } from './pty-host-contract'
 import type { PtyPruning } from './pty-pruning-contract'
 
@@ -40,6 +41,7 @@ export type PtyEndingDeps = {
   orchestration: RuntimeOrchestration
   records: TerminalRecords
   ptyHost: PtyHost
+  budgetCoverage: PtyBudgetCoverage
   output: TerminalOutput
   screens: HeadlessScreens
   views: TerminalViews

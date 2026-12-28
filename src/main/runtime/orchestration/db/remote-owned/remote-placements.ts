@@ -1,3 +1,7 @@
+import {
+  remotePlacementReservationValues,
+  type RemotePlacementReservation
+} from './remote-placement-reservation'
 import type { TaskRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { OrchestrationError } from '../../orchestration-error'
@@ -24,19 +28,19 @@ import {
 } from './remote-dispatch-records'
 import { getOpenRemoteRunLink, type RemoteRunLinkRow } from './remote-run-links'
 import {
+  claimRemotePlacementSend,
   getLiveRemotePlacement,
   getRemotePlacement,
   noteRemoteRunLinkPeerRun,
   resendRemoteReservation,
   resolveRemotePlacementCreator,
+  retireRemotePlacement,
+  type RemotePlacementSend,
   type RemotePlacementRow
 } from './remote-placement-hold'
 import { writtenRow } from './written-row'
 import { ensureRemoteDispatchRecord, type RemoteDispatchIdentity } from './remote-dispatch-identity'
 import { settleRemoteStartAnswer, type RemoteStartAnswer } from './remote-start-answer'
-import type { DispatchCreator } from '../dispatch-depth'
-
-type TaskCreation = Omit<Parameters<OrchestrationDb['tasks']['createTask']>[0], 'id' | 'runId'>
 
 /**
  * Claims the Task for a start on the link's server before the start is sent: the Task is
@@ -47,19 +51,15 @@ type TaskCreation = Omit<Parameters<OrchestrationDb['tasks']['createTask']>[0], 
  */
 export function reserveRemotePlacement(
   db: OrchestrationDb,
-  params: {
-    link: RemoteRunLinkRow
-    taskId: string
-    requestKey: string
-    create?: TaskCreation
-    retryOf?: string
-    retriesAttemptHere?: boolean
-    /** Who is starting it, recorded as a local start records its Dispatch's creator. */
-    creator: DispatchCreator
-  }
-): { placement: RemotePlacementRow; task: TaskRow; nothingSent: boolean; sendAttempt: number } {
-  const transaction = beginLifecycleWriteTransaction(db.db, 'reserve_remote_placement')
-  try {
+  params: RemotePlacementReservation
+): {
+  placement: RemotePlacementRow
+  task: TaskRow
+  nothingSent: boolean
+  sendAttempt: number
+  claimSend: () => void
+} {
+  return runLifecycleWriteTransaction(db.db, 'reserve_remote_placement', () => {
     const link = getOpenRemoteRunLink(db, params.link.conversation_id)
     if (!link) {
       throw new OrchestrationError(
@@ -68,23 +68,28 @@ export function reserveRemotePlacement(
         { effectsApplied: false }
       )
     }
+    const sendOf = (sendAttempt: number) => ({
+      sendAttempt,
+      claimSend: () =>
+        claimRemotePlacementSend(db, {
+          taskId: params.taskId,
+          requestKey: params.requestKey,
+          conversationId: link.conversation_id,
+          sendAttempt
+        })
+    })
     const existing = getRemotePlacement(db, params.taskId)
     // Only this link's own reservation answers a retry; one under a link a re-pair closed holds nothing.
     if (
       existing?.request_key === params.requestKey &&
       existing.conversation_id === link.conversation_id
     ) {
-      resendRemoteReservation(db, existing, params.creator, params)
-      const sendAttempt = existing.send_attempt + 1
-      db.db
-        .prepare('UPDATE remote_placements SET send_attempt = ? WHERE task_id = ?')
-        .run(sendAttempt, params.taskId)
-      commitLifecycleWriteTransaction(db.db, transaction)
+      const sendAttempt = resendRemoteReservation(db, existing, params.creator, params)
       return {
         placement: { ...existing, never_sent_at: null, send_attempt: sendAttempt },
         task: writtenRow(db.tasks.getTask(params.taskId), `Task ${params.taskId}`),
         nothingSent: existing.never_sent_at !== null,
-        sendAttempt
+        ...sendOf(sendAttempt)
       }
     }
     const task =
@@ -107,30 +112,23 @@ export function reserveRemotePlacement(
            task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status,
            dispatch_id, send_attempt, creator_orca_session_id, creator_pane_key, creator_handle,
            creator_turn_source
-         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?)
+         ) VALUES (?1, ?2, ?3, ?4, 'reserved', ?5, ?6, ?7,
+           -- A request sent again after its release continues its own numbering.
+           (SELECT COALESCE(MAX(send_attempt), 0) + 1 FROM remote_placement_send_attempts
+             WHERE task_id = ?1 AND conversation_id = ?4 AND request_key = ?5),
+           ?8, ?9, ?10, ?11)
          ON CONFLICT(task_id) DO UPDATE SET
            run_id = excluded.run_id, environment_id = excluded.environment_id,
            conversation_id = excluded.conversation_id, state = 'reserved',
            request_key = excluded.request_key, prior_task_status = excluded.prior_task_status,
-           dispatch_id = excluded.dispatch_id, never_sent_at = NULL, send_attempt = 1,
+           dispatch_id = excluded.dispatch_id, never_sent_at = NULL,
+           send_attempt = excluded.send_attempt,
            creator_orca_session_id = excluded.creator_orca_session_id,
            creator_pane_key = excluded.creator_pane_key, creator_handle = excluded.creator_handle,
            creator_turn_source = excluded.creator_turn_source, asker_unproven = 0`
       )
-      .run(
-        task.id,
-        link.run_id,
-        link.environment_id,
-        link.conversation_id,
-        params.requestKey,
-        task.status,
-        // An attempt that ran here is not the server's, so a refusal there leaves no placement.
-        retriesAttemptHere ? null : (retryOf ?? null),
-        creator.creatorOrcaSessionId,
-        creator.creatorPaneKey,
-        creator.creatorHandle,
-        creator.creatorTurnSource
-      )
+      .run(...remotePlacementReservationValues(params, task, link, creator))
+    const placement = writtenRow(getRemotePlacement(db, task.id), `Placement of ${task.id}`)
     transitionLifecycleWithDb(db.db, {
       entity: 'task',
       id: task.id,
@@ -138,59 +136,69 @@ export function reserveRemotePlacement(
       to: 'dispatched',
       projection: { result: null, completed_at: null }
     })
-    commitLifecycleWriteTransaction(db.db, transaction)
     return {
-      placement: writtenRow(getRemotePlacement(db, task.id), `Placement of ${task.id}`),
+      placement,
       task: writtenRow(db.tasks.getTask(task.id), `Task ${task.id}`),
       nothingSent: true,
-      sendAttempt: 1
+      ...sendOf(placement.send_attempt)
     }
-  } catch (error) {
-    rollbackLifecycleWriteTransaction(db.db, transaction)
-    throw error
-  }
+  })
 }
 
 /**
- * The server said the start applied nothing, so the Task goes back to where it was and is free to
- * start again. A Task the start itself created ends failed, as a local start that fails after
- * creating its Task leaves it: others may already depend on it.
+ * This send can start nothing: the server refused it, or it never left. The Task is freed once no
+ * other send of the request may have reached the server. A Task the start itself created ends
+ * failed, as a local start that fails after creating its Task leaves it.
  */
 export function releaseRemotePlacement(
   db: OrchestrationDb,
-  taskId: string,
-  requestKey: string,
+  send: RemotePlacementSend,
   { createdByStart = false }: { createdByStart?: boolean } = {}
 ): void {
-  const transaction = beginLifecycleWriteTransaction(db.db, 'release_remote_placement')
-  try {
+  const { taskId, requestKey, conversationId, sendAttempt } = send
+  runLifecycleWriteTransaction(db.db, 'release_remote_placement', () => {
+    db.db
+      .prepare(
+        `UPDATE remote_placement_send_attempts
+         SET state = 'refused', refused_at = COALESCE(refused_at, ?)
+         WHERE task_id = ? AND conversation_id = ? AND request_key = ? AND send_attempt = ?`
+      )
+      .run(Date.now(), taskId, conversationId, requestKey, sendAttempt)
     const placement = getRemotePlacement(db, taskId)
-    if (placement?.state === 'reserved' && placement.request_key === requestKey) {
-      // A refused retry leaves the attempt it retried as the Task's current one.
-      if (placement.dispatch_id) {
-        db.db
-          .prepare(`UPDATE remote_placements SET state = 'accepted' WHERE task_id = ?`)
-          .run(taskId)
-      } else {
-        db.db.prepare('DELETE FROM remote_placements WHERE task_id = ?').run(taskId)
-      }
-      const task = db.tasks.getTask(taskId)
-      if (task?.status === 'dispatched') {
-        const failed = createdByStart
-        transitionLifecycleWithDb(db.db, {
-          entity: 'task',
-          id: taskId,
-          from: 'dispatched',
-          to: failed ? 'failed' : placement.prior_task_status,
-          ...(failed ? { projection: { completed_at: new Date().toISOString() } } : {})
-        })
-      }
+    if (
+      placement?.state !== 'reserved' ||
+      placement.request_key !== requestKey ||
+      placement.conversation_id !== conversationId
+    ) {
+      return
     }
-    commitLifecycleWriteTransaction(db.db, transaction)
-  } catch (error) {
-    rollbackLifecycleWriteTransaction(db.db, transaction)
-    throw error
-  }
+    // The newest send may still be on its way out, and any sent one may have started a worker.
+    const unresolved = db.db
+      .prepare(
+        `SELECT 1 FROM remote_placement_send_attempts
+         WHERE task_id = ?1 AND conversation_id = ?2 AND request_key = ?3
+           AND (state = 'sent' OR (send_attempt = ?4 AND state <> 'refused')) LIMIT 1`
+      )
+      .get(taskId, conversationId, requestKey, placement.send_attempt)
+    if (unresolved) {
+      return
+    }
+    // A refused retry leaves the attempt it retried as the Task's current one.
+    if (placement.dispatch_id) {
+      db.db.prepare(`UPDATE remote_placements SET state = 'accepted' WHERE task_id = ?`).run(taskId)
+    } else {
+      retireRemotePlacement(db, taskId)
+    }
+    if (db.tasks.getTask(taskId)?.status === 'dispatched') {
+      transitionLifecycleWithDb(db.db, {
+        entity: 'task',
+        id: taskId,
+        from: 'dispatched',
+        to: createdByStart ? 'failed' : placement.prior_task_status,
+        ...(createdByStart ? { projection: { completed_at: new Date().toISOString() } } : {})
+      })
+    }
+  })
 }
 
 /**

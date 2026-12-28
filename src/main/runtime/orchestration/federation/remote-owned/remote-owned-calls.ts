@@ -43,6 +43,7 @@ export async function callRemoteOwnedServer(
     requestId?: string
     asPerson?: boolean
     whileLink: readonly RemoteRunLinkRow['state'][]
+    beforeSend?: () => void
   }
 ): Promise<unknown> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
@@ -98,18 +99,21 @@ export async function callRemoteOwnedServer(
       pairedRuntimeConnectionIdentity(connection),
       { share: now.sharedHost === true }
     )
-    return () => {
-      if (generation !== environmentStoreWriteCount()) {
-        return false
-      }
-      requireLink(now)
-      if (
-        now.peerFingerprint !== peers.peerFingerprint ||
-        (now.homePeerFingerprint ?? now.peerFingerprint) !== peers.homePeerFingerprint
-      ) {
-        throw pairingChanged(now)
-      }
-      return true
+    return {
+      validate: () => {
+        if (generation !== environmentStoreWriteCount()) {
+          return false
+        }
+        requireLink(now)
+        if (
+          now.peerFingerprint !== peers.peerFingerprint ||
+          (now.homePeerFingerprint ?? now.peerFingerprint) !== peers.homePeerFingerprint
+        ) {
+          throw pairingChanged(now)
+        }
+        return true
+      },
+      beforeSend: call.beforeSend
     }
   }
   const checked = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(

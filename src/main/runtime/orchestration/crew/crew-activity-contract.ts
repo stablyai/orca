@@ -5,6 +5,7 @@ import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { SessionTabClosing } from '../../session-lifecycle/close/session-tab-closing-contract'
 import type { TerminalInput } from '../../terminal/input/terminal-input-contract'
 import type { TerminalLaunches } from '../../terminal/launch/terminal-launches-contract'
+import type { PtyBudgetCoverage } from '../../terminal/lifecycle/pty-budget-coverage-contract'
 import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
 import type { TerminalQueries } from '../../terminal/query/terminal-queries-contract'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
@@ -27,6 +28,7 @@ export type CrewActivityDeps = {
   records: TerminalRecords
   events: RuntimeEvents
   ptyHost: PtyHost
+  budgetCoverage: PtyBudgetCoverage
   agents: PaneAgents
   input: TerminalInput
   bots: RuntimeBots

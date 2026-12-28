@@ -1,5 +1,6 @@
 import { TerminalViewsPart } from '../terminal/view/terminal-views-part'
 import { PtyHostPart } from '../terminal/lifecycle/pty-host-part'
+import { PtyBudgetCoveragePart } from '../terminal/lifecycle/pty-budget-coverage-part'
 import { SavedSessionsPart } from '../workspaces/session-hosts/saved-sessions-part'
 import { TerminalOutputPart } from '../terminal/output/terminal-output-part'
 import { HeadlessScreensPart } from '../terminal/output/headless-screens-part'
@@ -33,6 +34,7 @@ export function createTerminalParts(
     pruning: later.pruning,
     registry: later.registry
   })
+  const budgetCoverage = new PtyBudgetCoveragePart({ host, records, ptyHost })
   const sessions = new SavedSessionsPart({
     mainSurfaces,
     host,
@@ -113,5 +115,5 @@ export function createTerminalParts(
     resume: later.resume,
     workers: later.workers
   })
-  return { ptyHost, sessions, output, screens, agents, views, input }
+  return { ptyHost, budgetCoverage, sessions, output, screens, agents, views, input }
 }

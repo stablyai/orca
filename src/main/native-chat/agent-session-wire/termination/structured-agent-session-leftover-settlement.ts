@@ -17,7 +17,7 @@ export type StructuredAgentSessionLeftoverStore = Pick<AgentSessionRecordStore, 
 export type StructuredAgentSessionExitSettlement = Omit<
   StructuredAgentSessionDeadGenerationInput,
   'journal' | 'sessionId' | 'fence'
-> & { ownerFence: number }
+> & { ownerFence: number; deathEvidenceKind?: 'kill-delivered'; outcomeLost?: true }
 
 export type StructuredAgentSessionLeftoverSettlementInput = {
   store: StructuredAgentSessionLeftoverStore
@@ -51,6 +51,9 @@ export async function settleStructuredAgentSessionLeftovers(
     })
     // New live generations invalidate exit-specific settlement; use general leftover rules instead.
     const exit = liveFence === null ? input.exit : undefined
+    const observedAt =
+      input.exit?.exit?.observedAt ??
+      (input.exit?.verdict.state === 'interrupted' ? input.exit.verdict.completedAt : undefined)
     const below = exit ? exit.ownerFence : (liveFence ?? fence + 1)
     const failureTextContext = structuredAgentSessionFailureWordsContext(record)
     const handovers = [...structuredAgentSessionHandingOver(journal)]
@@ -58,6 +61,12 @@ export async function settleStructuredAgentSessionLeftovers(
       sessionId,
       fence,
       ...(exit ? { exit } : {}),
+      ...(input.exit &&
+      input.exit.deathEvidenceKind !== 'kill-delivered' &&
+      !input.exit.outcomeLost &&
+      typeof observedAt === 'number'
+        ? { budgetExit: { ownerFence: input.exit.ownerFence, observedAt } }
+        : {}),
       below,
       deathEvidence: record.lease.deathEvidence ?? null,
       replaced,

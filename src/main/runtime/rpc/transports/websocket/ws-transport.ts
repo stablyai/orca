@@ -31,6 +31,8 @@ export type DirectSocketSource = {
   sourceClass?: NetworkSourceClass
   offComputer?: boolean
   hasUpgradeOrigin?: boolean
+  /** A web page opened it: React Native also sends an Origin, but only a browser's names Mozilla. */
+  fromBrowser?: boolean
 }
 // Each remote CLI wait holds a connection, so leave room for other clients beside a waiting fleet.
 const WEBSOCKET_TRANSPORT_MAX_CONNECTIONS = 512
@@ -275,7 +277,10 @@ export class WebSocketTransport implements RpcTransport {
             sourceClass !== null &&
             sourceClass !== 'loopback' &&
             normalizeSourceAddress(remoteAddress) !== normalizeSourceAddress(localAddress),
-          hasUpgradeOrigin: request.headers.origin !== undefined
+          hasUpgradeOrigin: request.headers.origin !== undefined,
+          fromBrowser:
+            request.headers.origin !== undefined &&
+            /^mozilla\//i.test(request.headers['user-agent'] ?? '')
         }
       })
       if (wss.clients.size > WEBSOCKET_TRANSPORT_MAX_CONNECTIONS) {

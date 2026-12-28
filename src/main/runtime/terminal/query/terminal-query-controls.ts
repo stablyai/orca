@@ -26,7 +26,7 @@ export function createTerminalQueryControls(
   summaries: TerminalSummaries
 ) {
   const { mainSurfaces, window, host, orchestration, records, catalog, ptyHost, sessions } = deps
-  const { screens, layout, tabs, restoredPanes, launches, resume, registry } = deps
+  const { budgetCoverage, screens, layout, tabs, restoredPanes, launches, resume, registry } = deps
 
   const terminalList = new LazyRuntimeTerminalList({
     getGraphEpoch: () => (window.graphStatus === 'ready' ? window.rendererGraphEpoch : null),
@@ -42,8 +42,8 @@ export function createTerminalQueryControls(
       registry().refreshRecordsWithInventory(worktrees, targetId),
     getPtys: () => records.ptysById.values(),
     getLeaves: () => records.leaves.values(),
-    buildLeafSummary: (...args) => summaries.ofLeaf(...args),
-    buildPtySummary: (...args) => summaries.ofPty(...args),
+    buildLeafSummary: (...args) => budgetCoverage.captureListed(summaries.ofLeaf(...args)),
+    buildPtySummary: (...args) => budgetCoverage.captureListed(summaries.ofPty(...args)),
     alternateScreenGridPreview: (ptyId, preview) =>
       screens.terminalScreens.alternateScreenGridPreview(ptyId, preview),
     getSnapshots: () => tabs.mobileSessionTabsByWorktree,

@@ -59,6 +59,8 @@ export function structuredAgentSessionChildExitSettlement(
   const bodies = new Map(after.items.map((item) => [item.itemId, item.body]))
   return {
     ownerFence: child.fence,
+    ...(input.exit.deathEvidenceKind ? { deathEvidenceKind: input.exit.deathEvidenceKind } : {}),
+    ...(verdict.outcomeLost ? { outcomeLost: true as const } : {}),
     settlementId: `${expected ? 'expected-close:' : PROVIDER_EXIT_ROW_PREFIX}${sessionId}:${child.fence}:${child.generation ?? 'unknown'}`,
     pendingSubmissionReason: expected
       ? 'provider_closed_before_acknowledgement'

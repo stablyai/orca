@@ -1,3 +1,4 @@
+import { installBotBudgetJournalFixture } from '../../../../bot-budget-journal.test-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -105,6 +106,7 @@ describe('agent mail between paired Orca servers', () => {
       (handle) => panes[handle] ?? null
     )
     runtime.parts.crew.setOrchestrationDb(db)
+    installBotBudgetJournalFixture(runtime)
     return {
       db,
       runtime,

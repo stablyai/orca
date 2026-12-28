@@ -6,6 +6,7 @@ import type { TerminalRecordsPart } from '../terminal/records/terminal-records-p
 import type { WorkspaceLookupsPart } from '../workspaces/catalog/workspace-lookups-part'
 import type { RuntimeEventsPart } from '../events/runtime-events-part'
 import type { PtyHostPart } from '../terminal/lifecycle/pty-host-part'
+import type { PtyBudgetCoveragePart } from '../terminal/lifecycle/pty-budget-coverage-part'
 import type { SavedSessionsPart } from '../workspaces/session-hosts/saved-sessions-part'
 import type { TerminalOutputPart } from '../terminal/output/terminal-output-part'
 import type { HeadlessScreensPart } from '../terminal/output/headless-screens-part'
@@ -70,6 +71,8 @@ export type RuntimeParts = {
   // terminals
   /** The connection to whatever runs the terminals, and whether each PTY is alive. */
   readonly ptyHost: PtyHostPart
+  /** The terminals and workers a bot's daily budget cannot meter. */
+  readonly budgetCoverage: PtyBudgetCoveragePart
   /** The saved session of each workspace and the host partition that holds it. */
   readonly sessions: SavedSessionsPart
   /** Output positions, stream scanners and what is published from output. */

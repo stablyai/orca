@@ -90,6 +90,7 @@ export function botOwnerOf(
   workspace: BotOwnerWorkspaceInput,
   options: {
     ownInstallationId?: string
+    includeDisabledBots?: boolean
     readExtraHomeFolderIds?: () => readonly string[]
     botIndex?: ReturnType<typeof indexWorkspaceBots>
     /** Workspace rows inherit a local bot name, but only their own foreign stamp. */
@@ -97,7 +98,7 @@ export function botOwnerOf(
     rowsByHostIdentity?: ReadonlyMap<string, BotOwnerRow>
   } = {}
 ): ResolvedWorkspaceBotOwner | null {
-  if (!store || store.getSettings?.()?.botsEnabled === false) {
+  if (!store || (!options.includeDisabledBots && store.getSettings?.()?.botsEnabled === false)) {
     return null
   }
   const ownInstallationId =

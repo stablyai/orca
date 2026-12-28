@@ -127,30 +127,31 @@ export function resolveRemotePlacementCreator(
 
 /** A same-key retry sends again. The server may already hold, or have forgotten, an earlier send
  *  under the key, even one this Orca marked never sent: its next answer proves the recorded asker
- *  only if they ask again. */
+ *  only if they ask again. Returns the new send's number. */
 export function resendRemoteReservation(
   db: OrchestrationDb,
   existing: RemotePlacementRow,
   creator: DispatchCreator,
   retry?: { retryOf?: string; retriesAttemptHere?: boolean }
-): void {
+): number {
   const asker = resolveRemotePlacementCreator(db, existing.run_id, {
     creator,
     retryOf: retry?.retryOf,
     retriesAttemptHere: retry?.retriesAttemptHere
   })
-  if (
-    asker.creatorOrcaSessionId !== existing.creator_orca_session_id ||
-    asker.creatorHandle !== existing.creator_handle ||
-    asker.creatorTurnSource !== existing.creator_turn_source
-  ) {
-    db.db
-      .prepare('UPDATE remote_placements SET asker_unproven = 1 WHERE task_id = ?')
-      .run(existing.task_id)
-  }
+  const sameAsker =
+    asker.creatorOrcaSessionId === existing.creator_orca_session_id &&
+    asker.creatorHandle === existing.creator_handle &&
+    asker.creatorTurnSource === existing.creator_turn_source
+  const sendAttempt = existing.send_attempt + 1
   db.db
-    .prepare('UPDATE remote_placements SET never_sent_at = NULL WHERE task_id = ?')
-    .run(existing.task_id)
+    .prepare(
+      `UPDATE remote_placements
+       SET never_sent_at = NULL, send_attempt = ?, asker_unproven = MAX(asker_unproven, ?)
+       WHERE task_id = ?`
+    )
+    .run(sendAttempt, sameAsker ? 0 : 1, existing.task_id)
+  return sendAttempt
 }
 
 /**
@@ -234,6 +235,34 @@ export function refuseTaskOfClosedPairing(
       'task_not_startable',
       `Task ${taskId} was placed through a pairing with ${server.name} that was re-made or removed; create a new task to run it there. No effects were applied.`,
       { taskId, effectsApplied: false }
+    )
+  }
+}
+
+export type RemotePlacementSend = {
+  taskId: string
+  requestKey: string
+  conversationId: string
+  sendAttempt: number
+}
+
+/** Runs at the socket, with no wait before the bytes leave: a start released or resent since must not go out. */
+export function claimRemotePlacementSend(db: OrchestrationDb, send: RemotePlacementSend): void {
+  const { taskId, requestKey, conversationId, sendAttempt } = send
+  const claimed = db.db
+    .prepare(
+      `UPDATE remote_placement_send_attempts SET state = 'sent'
+       WHERE task_id = ?1 AND conversation_id = ?2 AND request_key = ?3 AND send_attempt = ?4
+         AND state <> 'refused'
+         AND EXISTS (SELECT 1 FROM remote_placements WHERE task_id = ?1 AND conversation_id = ?2
+           AND request_key = ?3 AND send_attempt = ?4)`
+    )
+    .run(taskId, conversationId, requestKey, sendAttempt)
+  if (claimed.changes !== 1) {
+    throw new OrchestrationError(
+      'consumer_fenced',
+      'This remote start was superseded or released before it could be sent. No effects were applied.',
+      { effectsApplied: false }
     )
   }
 }

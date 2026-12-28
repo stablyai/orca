@@ -28,6 +28,7 @@ import { FolderWorkspaceCreateRefusedError } from '../../../../project-groups/fo
 import { WorktreeCreateSetupChoiceRefusedError } from '../../../workspaces/creation/worktree-create-setup-choice-refusal'
 import { WorktreeCreateAgentRefusedError } from '../../../workspaces/creation/worktree-create-agent-refusal'
 import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
+import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 
 /** Long enough for every code this path raises, with room for one a later guard adds. */
 const LAUNCH_FAILURE_CODE_MAX_LENGTH = 128
@@ -42,6 +43,9 @@ function recordedErrorText(text: string, maxLength: number): string {
 /** Bound error text on ingestion because the ledger is serialized whole per operation.
  * Do not impose the bound in row validation: rejecting a row this build wrote loses the entire store. */
 export function agentLaunchFailureCode(error: unknown): string {
+  if (error instanceof AgentSessionRefusalError) {
+    return error.refusal.code
+  }
   const code =
     error instanceof OrchestrationError ? error.code : error instanceof Error ? error.message : ''
   return recordedErrorText(code, LAUNCH_FAILURE_CODE_MAX_LENGTH) || 'agent_launch_failed'
@@ -52,6 +56,9 @@ export function agentLaunchFailureMessage(
   error: unknown,
   targetKind?: AgentLaunchTarget['kind']
 ): string | undefined {
+  if (error instanceof AgentSessionRefusalError) {
+    return error.refusal.message.slice(0, REFUSAL_TEXT_MAX_LENGTH)
+  }
   return (
     formatTerminalStartFailure(error) ??
     (error instanceof OrchestrationError ||

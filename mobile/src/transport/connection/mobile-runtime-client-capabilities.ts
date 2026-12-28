@@ -31,6 +31,7 @@ import { MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../.
 import { TERMINAL_HOST_PANE_RESPAWN_CLIENT_CAPABILITY } from '../../../../src/shared/terminal/pty/lifecycle/host-pane-respawn-capability'
 import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../../../src/shared/agent-launch/installation/agent-cli-update'
 import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import { INSTALLED_PHONE_APP_CAPABILITIES } from './installed-phone-app-capabilities'
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilities([
   AGENT_SESSION_COMMANDS_ON_REQUEST_CAPABILITY,
@@ -71,7 +72,8 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   // The logical client reads a reply over one frame in parts, e.g. a large desktop's worktree.ps.
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
   // Re-checks agent CLIs on agentCliUpdateFinished, so mid-update checks need not wait on the host.
-  AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY
+  AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY,
+  ...INSTALLED_PHONE_APP_CAPABILITIES
 ])
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD =

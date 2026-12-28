@@ -1,3 +1,8 @@
+import { randomUUID } from 'node:crypto'
+import { requireBotBudgetLaunchAdmission } from '../../../../bot-budget-launch-admission'
+import { recordBotBudgetUnstartedWork } from '../../../../bot-budget-unstarted-work'
+import { botBudgetMailStartsWork } from '../../../../bot-budget-worker-launch'
+import { errorData } from '../../../../orchestration/federation/remote-owned/remote-owned-answers'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
@@ -69,10 +74,17 @@ export async function sendPeerMail(args: {
       NOTHING_SENT
     )
   }
+  const addressedBot = parseBotAddress(to) !== null
+  const toBot = addressedBot || params.chat !== undefined || params.item !== undefined
+  const budgetScope =
+    !addressedBot && botBudgetMailStartsWork(type)
+      ? { caller: args.orchestrationCaller, handles: args.orchestrationCaller ? [] : [params.from] }
+      : null
+  const initialBudgetOwners = budgetScope
+    ? await requireBotBudgetLaunchAdmission(runtime, budgetScope)
+    : []
   const caller = peerMailLocalCaller({ ...args, from: params.from })
   const groupMailBinding = prepareGroupMailBinding(runtime, args.orchestrationCaller)
-  const toBot =
-    parseBotAddress(to) !== null || params.chat !== undefined || params.item !== undefined
   const server = await requirePeerMailServer(runtime, params.on, toBot, type)
   const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, {
     ...params,
@@ -103,19 +115,43 @@ export async function sendPeerMail(args: {
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const bindGroupMail = await groupMailBinding
   bindGroupMail(id)
-  if (type === 'question') {
-    // Kept until its answer or notice comes back, so an unpair can tell the asker none will;
-    // recorded first, so an answer pulled before delivery returns still settles it.
-    recordPeerQuestionOut(db, {
-      messageId: id,
-      conversationId: conversation.conversation_id,
-      environmentId: server.environmentId,
-      peerFingerprint: conversation.peer_fingerprint,
-      asker: caller.address,
-      threadId: params.threadId
-    })
-  }
+  const deliveryBudgetScope = budgetScope
+    ? {
+        caller: args.orchestrationCaller ?? {
+          orcaSessionId: null,
+          terminalHandle: caller.address,
+          paneKey: caller.paneKey
+        }
+      }
+    : null
+  const observedBudgetOwners = deliveryBudgetScope
+    ? await requireBotBudgetLaunchAdmission(runtime, deliveryBudgetScope)
+    : []
+  const budgetOwners = [...new Set([...initialBudgetOwners, ...observedBudgetOwners])]
+  let deliveryStarted = false
+  let settleUnstarted: (() => Promise<void>) | undefined
   try {
+    // A retry keeps the mail id, and an ended attempt cannot reopen, so each attempt is its own incarnation.
+    settleUnstarted = await recordBotBudgetUnstartedWork(runtime, budgetOwners, `peer-mail:${id}`, {
+      now: Date.now(),
+      incarnation: randomUUID()
+    })
+    if (deliveryBudgetScope) {
+      await requireBotBudgetLaunchAdmission(runtime, deliveryBudgetScope)
+    }
+    if (type === 'question') {
+      // Kept until its answer or notice comes back, so an unpair can tell the asker none will;
+      // recorded first, so an answer pulled before delivery returns still settles it.
+      recordPeerQuestionOut(db, {
+        messageId: id,
+        conversationId: conversation.conversation_id,
+        environmentId: server.environmentId,
+        peerFingerprint: conversation.peer_fingerprint,
+        asker: caller.address,
+        threadId: params.threadId
+      })
+    }
+    deliveryStarted = true
     const held = await deliverPeerMail(runtime, server, conversation, {
       id,
       to,
@@ -133,6 +169,13 @@ export async function sendPeerMail(args: {
     })
     warnings.push(...held)
   } catch (error) {
+    const unknown =
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === 'operation_unknown' || error.code === 'agent_session_operation_unknown')
+    if (!unknown && (!deliveryStarted || errorData(error)?.effectsApplied === false)) {
+      await settleUnstarted?.()
+    }
     if (type === 'question') {
       forgetPeerQuestionOut(db, id)
     }

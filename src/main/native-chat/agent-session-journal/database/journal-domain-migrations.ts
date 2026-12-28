@@ -1,4 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
+import { ensureJournalBotBudgetSchema } from './journal-bot-budget-schema'
 import { runJournalTransaction } from './journal-database'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
 import { ensureJournalConnectorRepliesSchema } from '../connector-replies/journal-connector-replies-schema'
@@ -30,6 +31,15 @@ export function migrateJournalDomainSchema(db: Database.Database): void {
     })
   }
   ensureJournalAdditiveColumns(db)
+  if (
+    db.prepare("SELECT 1 FROM sqlite_master WHERE name='bot_budget_session_owners'").get() ===
+    undefined
+  ) {
+    // Whole or not at all: a half-made schema would skip its owner backfill on the next start.
+    runJournalTransaction(db, () => ensureJournalBotBudgetSchema(db))
+  } else {
+    ensureJournalBotBudgetSchema(db)
+  }
   ensureJournalQueueHoldColumns(db)
   ensureJournalTextTailTable(db)
   ensureJournalLookupIndexes(db, stored < 1)

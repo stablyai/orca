@@ -7,6 +7,7 @@ import type { SuggestInput } from '../../../bots/look-around/bot-look-around-sta
 import { suggestFromLook } from '../../../bots/look-around/bot-look-around-suggest'
 import { noteBotPermissionPicked } from '../../../bots/workspaces/bot-home-permission-sync'
 import type { AdmittedMessage } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import { botBudgetUsageOwnerReader } from '../../bot-budget-usage-owner'
 import type { SessionEnvLaunch } from '../../agent-session/launch/structured-session-env-resolver'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -43,6 +44,7 @@ export function botChatHostDeps(
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),
+    captureBotUsageOwner: botBudgetUsageOwnerReader({ bots, orchestration }),
     restartContinued: () => chats().structuredAgentSessionLaunchContinuation.done,
     onMessageAdmitted: (message: AdmittedMessage) => bots.onChatMessageAdmitted(message),
     onPermissionPicked: (sessionId: string, callerKey: string) =>

@@ -2,6 +2,11 @@ import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 
 export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
   {
+    name: 'bot-budget',
+    keys: ['bot budget'],
+    load: async () => (await import('./bot-budget.js')).BOT_BUDGET_HANDLERS
+  },
+  {
     name: 'bot',
     keys: [
       'bot list',

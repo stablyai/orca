@@ -46,6 +46,10 @@ export function failPtySpawnExecute(
   }
 ): Error {
   const runtime = ctx.deps.runtime
+  runtime?.parts.budgetCoverage.settleRegistrationReplyExit(
+    ctx.pendingRegistrationClaim,
+    ctx.rejectedRegistrationCandidate
+  )
   if (
     (lane.ownsNewSession || ctx.preparedProvisionalExecutionContext) &&
     ctx.effectiveSessionAppId

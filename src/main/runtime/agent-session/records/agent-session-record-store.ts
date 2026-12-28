@@ -129,6 +129,10 @@ export class AgentSessionRecordStore {
     )
   }
 
+  get botBudgets() {
+    return this.journalDatabase.botBudgets
+  }
+
   private get state(): AgentSessionStoreState {
     return this.transactions.state
   }

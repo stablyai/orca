@@ -1,3 +1,4 @@
+import type { BotDailyBudgetStatus } from '../bots/bot-daily-budget'
 import type { BotRosterClient, BotRosterEntry } from '../bot-roster'
 import type { BotToolSignInAttemptView } from '../bot-tool-sign-in'
 import type { BotOwnTool, BotToolProblem, BotTools } from '../bot-tools'
@@ -84,6 +85,8 @@ export type BotRpcResults = {
   'bots.asks': { bot: string; asks: BotAskRow[] }
   'bots.chat.open': { sessionId: string }
   'bots.chat.reset': { sessionId: string }
+  'bots.budget': BotDailyBudgetStatus
+  'bots.budget.set': BotDailyBudgetStatus
   'bots.chats': { bot: string; chats: BotChatRow[] }
   'bots.chats.close': { bot: string; chats: BotChatCloseOutcome[] }
   'bots.chats.open': {

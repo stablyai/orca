@@ -11,6 +11,8 @@ import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { journalStartFailureRow } from '../writing/journal-start-failure-settlement'
 import { readJournalDomainSubmissionAttempt } from '../submissions/journal-domain-submission-records'
+import { settleBotBudgetGoneAdmissions } from '../bot-budget-turn-ownership'
+import { settleBotBudgetSourceGeneration } from '../bot-budget-coverage-observation'
 import {
   applyJournalDomainLifecycle,
   hasJournalDomainSettlement,
@@ -35,6 +37,11 @@ export function applyJournalDomainGenerationSettlement(
   savedAt: number,
   stopSettle?: JournalStopSettleFact
 ): JournalDomainLifecycleCommit & { value: number | undefined } {
+  if (operation.kind === 'dead-generation-settle' && operation.input.budgetExit) {
+    const { ownerFence, observedAt } = operation.input.budgetExit
+    settleBotBudgetGoneAdmissions(db, target, ownerFence, observedAt)
+    settleBotBudgetSourceGeneration(db, target.sessionId, ownerFence, observedAt)
+  }
   const empty = journalDomainLifecycleCommit(db, target)
   let batch: JournalLifecycleBatchInput
   let value: number | undefined
@@ -176,5 +183,6 @@ export function applyJournalDomainGenerationSettlement(
       }
     }
   }
-  return { ...applyJournalDomainLifecycle(db, target, batch, savedAt, stopSettle), value }
+  const result = applyJournalDomainLifecycle(db, target, batch, savedAt, stopSettle)
+  return { ...result, value }
 }

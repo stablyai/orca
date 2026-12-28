@@ -4,6 +4,7 @@ import { STARTING_WORKER_TERMINAL_INDEX_SQL } from '../worker-dispatch/worker-te
 import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from '../worker-dispatch/worker-created-worktrees'
 import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from '../worker-terminal/worker-terminal-still-owned-listing'
 import { CURRENT_WORKER_TERMINAL_RESOURCE_INDEXES_SQL } from '../worker-terminal/worker-terminal-resource-selection'
+import { REMOTE_PLACEMENT_ATTEMPTS_SQL } from '../remote-owned/remote-placement-attempts-sql'
 import { RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL } from '../messages/approval-reason-mail'
 
 /** Ensures late-added text columns exist on tables whose migrations ran earlier. */
@@ -142,6 +143,7 @@ export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
       ON bot_requests(to_bot_id, message_id);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_unread_id
       ON messages(id) WHERE read = 0;
-    ${RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL}
+    ${RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL};
+    ${REMOTE_PLACEMENT_ATTEMPTS_SQL}
   `)
 }

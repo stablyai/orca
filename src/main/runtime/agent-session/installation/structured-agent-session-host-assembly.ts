@@ -1,3 +1,4 @@
+import { subscribeHostAttentionDelivery } from './structured-agent-session-attention-delivery'
 import { watchEmptyChatRows } from './structured-agent-session-empty-chat-rows'
 import { structuredQuestionStatusObserver } from './structured-agent-session-question-status-observer'
 import { pruneSharedCodexProofs } from '../../../codex/app-server/shared-servers/codex-shared-server-pool'
@@ -151,13 +152,16 @@ export async function installOnJournal(
     sessionMembershipCurrent: deps.sessionMembershipCurrent,
     ...(deps.statusSink ? { statusSink: deps.statusSink } : {}),
     ...(deps.conversationNaming
-      ? { conversationNaming: withProviderNaming(deps.conversationNaming, nameProvider) }
+      ? {
+          conversationNaming: withProviderNaming(deps.conversationNaming, nameProvider)
+        }
       : {}),
     ...(deps.turnContext ? { turnContext: deps.turnContext } : {}),
     ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
     ...(deps.autoVersionFallback ? { autoVersionFallback: deps.autoVersionFallback } : {}),
     ...(deps.quietTurnEnd ? { quietTurnEnd: deps.quietTurnEnd } : {}),
     ...(deps.isBotHome ? { isBotHome: deps.isBotHome } : {}),
+    ...(deps.captureBotUsageOwner ? { captureBotUsageOwner: deps.captureBotUsageOwner } : {}),
     ...(deps.teammateListsChat ? { teammateListsChat: deps.teammateListsChat } : {}),
     ...(deps.queuedAgentMessageOwed ? { queuedAgentMessageOwed: deps.queuedAgentMessageOwed } : {}),
     ...(deps.startupLimits ? { startupLimits: deps.startupLimits } : {}),
@@ -185,25 +189,7 @@ export async function installOnJournal(
   })
   const stopTabs = watchEmptyChatRows(host, deps)
   const stopCodexProofPruning = store.onRecordsChanged(pruneSharedCodexProofs)
-  if (deps.attentionDelivery) {
-    const installed = host
-    const delivery = deps.attentionDelivery
-    installed.subscribeTurnCompletions({
-      id: 'host-attention-delivery',
-      userNotifications: true,
-      includePrompts: true,
-      emit: (event) => {
-        if (event.type === 'end') {
-          return
-        }
-        const sessionId =
-          event.type === 'prompt' ? event.prompt.sessionId : event.completion.sessionId
-        delivery.deliver(event, installed.readStatusSummary(sessionId))
-      },
-      onState: delivery.reconcile,
-      onClosed: delivery.forget
-    })
-  }
+  subscribeHostAttentionDelivery(host, deps.attentionDelivery)
   const turnContextHost = host
   subscribeTurnContextFeeds(
     turnContextHost,

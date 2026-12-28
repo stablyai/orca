@@ -1,3 +1,4 @@
+import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -25,6 +26,12 @@ export type RuntimeAgentLaunchPreparationHost = {
   getRuntimeId(): string
   getAccounts(): RuntimeAccountController
   ensureStructuredAgentSessionHost(): Promise<void>
+  assertBudgetAllowed(workspaceId: string): Promise<void>
+  beginBudgetWork(
+    workspaceId: string,
+    sourceId: string,
+    inherited?: readonly string[]
+  ): Promise<() => Promise<void>>
 }
 
 /** Plans a terminal's agent launch, and refuses a fresh start whose session another owner holds. */
@@ -46,6 +53,14 @@ export class RuntimeAgentLaunchPreparation {
       },
       sessionOptions
     )
+    if (
+      resolvedLaunch.command ||
+      resolvedLaunch.startupAgent ||
+      resolvedLaunch.launchAgent ||
+      resolvedLaunch.launchConfig
+    ) {
+      await this.host.assertBudgetAllowed(workspace.id)
+    }
     const store = this.host.getStore()
     if (store && resolvedLaunch.launchAgent && !workspace.connectionId) {
       await reconcileManagedAgentHooksForLaunch(
@@ -55,6 +70,48 @@ export class RuntimeAgentLaunchPreparation {
       )
     }
     return prepareHostAgentTerminalLaunch(workspace, opts, resolvedLaunch, this.host.getAccounts())
+  }
+
+  async withBotTerminalBudget(
+    workspaceId: string,
+    opts: TerminalCreateOptions,
+    sourceId: string,
+    spawn: (
+      guarded: TerminalCreateOptions
+    ) => ReturnType<NonNullable<RuntimePtyController['spawn']>>
+  ): ReturnType<NonNullable<RuntimePtyController['spawn']>> {
+    const needsCoverage =
+      opts.command ||
+      opts.startupAgent ||
+      opts.launchAgent ||
+      opts.launchConfig ||
+      opts.botBudgetOwnerIds?.length
+    const cleanup = needsCoverage
+      ? await this.host.beginBudgetWork(workspaceId, sourceId, opts.botBudgetOwnerIds)
+      : async () => {}
+    let started = false
+    try {
+      opts.onPtySpawnDispatched?.({
+        launchConfig: opts.launchConfig,
+        launchAgent: opts.launchAgent
+      })
+      const result = await spawn({
+        ...opts,
+        onBeforeProviderSpawn: () => {
+          opts.onBeforeProviderSpawn?.()
+          started = true
+        }
+      })
+      if (!started && result.isReattach) {
+        await cleanup()
+      }
+      return result
+    } catch (error) {
+      if (!started) {
+        await cleanup()
+      }
+      throw error
+    }
   }
 
   /** Stable pane adoption never executes the command. Only a fresh native spawn checks ownership. */

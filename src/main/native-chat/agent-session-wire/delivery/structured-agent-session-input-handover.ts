@@ -38,6 +38,7 @@ import {
 } from '../startup/structured-agent-session-start-failure-row'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
+import { StructuredAgentSessionBudgetBlocked } from './structured-agent-session-budget-wait'
 import { previousExitUnverifiableRefusal } from '../termination/structured-agent-session-child-close'
 
 const unreached = { failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true }) }
@@ -389,6 +390,9 @@ export async function beginStructuredAgentSessionInputHandover(
           )
           return rebound ?? { kind: 'ready', isCurrent }
         } catch (error) {
+          if (error instanceof StructuredAgentSessionBudgetBlocked) {
+            throw error
+          }
           if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {
             return { kind: 'failed', fence: binding.fence, outcome: error.outcome }
           }
