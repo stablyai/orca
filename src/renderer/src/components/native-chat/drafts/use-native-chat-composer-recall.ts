@@ -72,7 +72,17 @@ export function useNativeChatComposerRecall(args: {
       show: (prompt) => {
         const input = inputRef.current
         if (input) {
-          input.value = prompt
+          // Emptied by the person's own ↓, so it stays undoable, unlike a send's clear.
+          const to = input.value.length
+          const emptied =
+            !prompt &&
+            input.applyTextEdit?.({
+              changes: [{ from: 0, to, text: '' }],
+              selection: { start: 0, end: 0 }
+            })
+          if (!emptied) {
+            input.value = prompt
+          }
           input.setSelectionRange(prompt.length, prompt.length)
         }
       }
