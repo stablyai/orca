@@ -313,8 +313,8 @@ it('projects accepted background removal without rescanning Git and holds mid-re
     },
     runtime: {
       clearOptimisticReconcileToken: () => {},
-      releaseRemovedWorktreeHostSessions: () => {},
       parts: {
+        browser: { releaseRemovedWorktreeHostSessions: () => {} },
         commands: {
           acquireFileWatcherRemoval: async () => ({
             finish: async () => {

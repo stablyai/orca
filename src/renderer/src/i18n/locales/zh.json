@@ -7884,6 +7884,7 @@
         },
         "managedRemoval": {
           "hostOwns": "此技能现由 {{distro}} 主机管理。请在该主机上移除。",
+          "recordUnreadable": "Orca 无法读取此安装记录：{{path}}。请关闭正在使用它的程序，或修复该记录文件的权限。如果问题仍然存在，请删除此文件。之后 Orca 将不再列出该记录所属的技能，但会保留该技能的文件。",
           "removed": "已移除 {{removed}} 个",
           "removedPreserved_other": "已移除 {{removed}} 个 · 已保留 {{count}} 个已修改的技能",
           "removedPreserved_one": "已移除 {{removed}} 个 · 保留了 {{count}} 个已修改的技能。"
@@ -8790,6 +8791,7 @@
               "0899ebdb28": "Git 已经忘记了这个工作区，但它的目录仍然在磁盘上，使用强制删除来删除孤立目录",
               "locked": "此工作区被 Git 锁定，请在其仓库中运行 git worktree unlock <worktree-path>，然后重试删除",
               "lockedReason": "此工作区被 Git 锁定，Git 报告：{{value0}}，请在其仓库中运行 git worktree unlock <worktree-path>，然后重试删除",
+              "partialRemoval": "Orca 已将此工作目录移到其他位置，部分文件可能已被删除。",
               "unstoppedPty": "Orca 无法确认此工作区中的每个终端都已退出，因此在删除任何文件前已停止，可使用强制删除仍然移除",
               "unstoppedPtyLive": "此工作区仍有正在运行的终端，因此 Orca 在删除任何文件前已停止，强制删除会终止这些终端并丢弃其中未提交的工作，",
               "runningAgentSession": "Orca 无法确认此工作区中的智能体会话是否已全部关闭。如仍要删除此工作区，请选择“强制删除”。",
@@ -15291,7 +15293,11 @@
           "updateArrow": "→ {{version}}",
           "sharedLinks_other": "已共享 · {{count}} 个链接",
           "updatesCount_one": "{{count}} 个更新",
-          "sharedLinks_one": "已共享 · {{count}} 个链接"
+          "sharedLinks_one": "已共享 · {{count}} 个链接",
+          "wslProjectsMoved": "部分 WSL 项目只能在那台电脑的 Orca 应用中打开",
+          "wslProjectsMovedHelp": "那台电脑上的 Orca 应用已将部分项目移到 WSL 主机，orca serve 无法打开它们。要使用这些项目，请在那台电脑上停止 orca serve，然后打开 Orca 应用。",
+          "wslProjectsNeedApp": "此服务器的 WSL 项目需要使用 Orca 应用",
+          "wslProjectsNeedAppHelp": "此服务器上有些项目位于 WSL 发行版内。WSL 主机只能在 Orca 应用中运行。要使用这些项目，请将那台电脑上的 Orca 应用作为服务器，而不是 orca serve。"
         },
         "networkAddress": {
           "tailscale": "Tailscale · {{address}}",
@@ -22457,6 +22463,9 @@
         "uploadingLabel": "正在上传",
         "waitingForUpload": "正在等待上传完成…",
         "pasteSaving": "正在保存粘贴的文本…",
+        "preparingDrop": "正在准备拖放的文件…",
+        "imageReorderHint": "拖动可重新排序，也可以按住 Shift，再按左方向键或右方向键",
+        "imageMoved": "图片已移到第 {{position}} 位，共 {{total}} 张。",
         "mentionUnavailable": "无法向此聊天发送消息",
         "mentionChecking": "正在检查 bot 的聊天…",
         "clearingHold": "正在清空此聊天…",

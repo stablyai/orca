@@ -1513,7 +1513,8 @@
       "tapPlusToStart": "Tap + to start one",
       "reopen": "Reopen to update",
       "reopenDetail": "This host lists workspaces in a way this page does not know yet.",
-      "loading": "Loading workspaces…"
+      "loading": "Loading workspaces…",
+      "computerOffline": "This computer is offline"
     },
     "serverHostHealth": {
       "startOnComputer": "Start on computer",
@@ -3525,6 +3526,7 @@
     "useCloseActions": {
       "closeFailed": "Couldn't close the tab. Try again.",
       "closeFailedDesktopNotReady": "Couldn't close the tab. Orca on your computer is still loading. Try again in a moment.",
+      "closeFailedPinned": "Unpin this tab on your computer before closing it here.",
       "chatNameEmpty": "A chat name can't be empty",
       "chatRenameChangedElsewhere": "The chat was renamed elsewhere.",
       "chatRenameNotConfirmed": "Try again."
@@ -10495,6 +10497,22 @@
     "claudeLoginAlreadyUsed": "You signed in as {{login}}, which another Claude account already uses. Sign in again as {{account}}.",
     "claudeLoginMismatch": "You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.",
     "claudeAccountAlreadyAdded": "This Claude account is already added.",
+    "codexCliNotFound": "Codex CLI not found.",
+    "codexCliCannotRun": "Codex CLI found but could not run — Node.js may not be in your PATH.",
+    "codexLoginExited": "Codex login exited with code {{code}}.",
+    "codexLoginExitedWithoutCode": "Codex login exited with code unknown.",
+    "codexLoginWithoutEmail": "Codex login completed, but Orca could not resolve the account email.",
+    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the system-default account for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
+    "codexSignInTimedOut": "Codex sign-in took too long to finish. Please try again.",
+    "codexSignInClosedEarly": "Codex sign-in didn't finish",
+    "claudeCliNotFound": "Claude Code CLI not found. Install Claude Code and make sure `claude` is on your PATH (restart Orca if you just installed it), then try again.",
+    "claudeCommandExited": "Claude command exited with code {{code}}.",
+    "claudeCommandExitedWithoutCode": "Claude command exited with code unknown.",
+    "claudeSignInDenied": "Claude sign-in was denied. Please try again.",
+    "claudeSignInTimedOut": "Claude sign-in took too long to finish.",
+    "claudePastedCodeRejected": "Claude did not accept that code. Start the sign-in again.",
+    "claudeLoginWithoutEmail": "Claude login completed, but Orca could not resolve the account email.",
+    "claudeSignInFailed": "Claude sign-in failed. Please try again.",
     "gitAmInProgress": "Finish or abort the git am in progress before committing.",
     "noMergeInProgress": "There is no merge in progress.",
     "googleSignInNetwork": "Orca couldn’t reach Google from this computer. Check your VPN, proxy or HTTPS inspection, then try again.",
@@ -10708,6 +10726,20 @@
       "placeholder": "Email",
       "title": "Enter your work email",
       "unknownCompany": "This email isn’t set up for company sign-in."
+    },
+    "signedOut": {
+      "title": "You are signed out",
+      "message": "Sign in again to see your computers.",
+      "line": "You were signed out of Orca.",
+      "signIn": "Sign in"
+    },
+    "computers": {
+      "unreachable": "Can’t reach Orca",
+      "unreachableDetail": "Check your internet connection.",
+      "tryAgain": "Try again",
+      "companyRule": "Can’t open {{name}}",
+      "companyRuleDetail": "Your company doesn’t allow opening it from a phone.",
+      "online": "Online"
     }
   },
   "github": {

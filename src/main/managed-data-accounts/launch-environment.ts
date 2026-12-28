@@ -13,7 +13,7 @@ import {
 export function applyManagedDataAccountEnvironment(
   environment: Record<string, string>,
   options: { launchAgent?: TuiAgent; launchCommand?: string; isWsl?: boolean }
-): void {
+): { museConfigHome?: string } {
   const requestedAccountId = environment[MANAGED_DATA_ACCOUNT_RESUME_ENV]
   delete environment[MANAGED_DATA_ACCOUNT_RESUME_ENV]
   const service = getManagedDataAccountService()
@@ -27,7 +27,7 @@ export function applyManagedDataAccountEnvironment(
     }
   }
   if (options.isWsl) {
-    return
+    return {}
   }
   const agent = options.launchAgent ?? getAgentLaunchExecutableName(options.launchCommand)
   const provider =
@@ -44,7 +44,7 @@ export function applyManagedDataAccountEnvironment(
             ? 'muse'
             : null
   if (!provider) {
-    return
+    return {}
   }
   const selected = managedAccountLaunchEnvironment(service, provider, requestedAccountId)
   if (!selected.XDG_DATA_HOME && !selected.VIBE_HOME) {
@@ -55,9 +55,9 @@ export function applyManagedDataAccountEnvironment(
       // Later launch checks can't see the consumed request; a bare marker means the System store.
       environment.ORCA_DATA_ACCOUNT_PROVIDER = provider
     }
-    return
+    return {}
   }
-  overlayManagedDataAccountEnvironment(service, environment, provider, selected)
+  return overlayManagedDataAccountEnvironment(service, environment, provider, selected)
 }
 
 export function overlayManagedDataAccountEnvironment(
@@ -65,7 +65,7 @@ export function overlayManagedDataAccountEnvironment(
   environment: Record<string, string>,
   provider: ManagedDataAccountProvider,
   selected: Record<string, string>
-): void {
+): { museConfigHome?: string } {
   service.captureOriginalEnvironment(environment, selected)
   Object.assign(environment, selected)
   environment.ORCA_DATA_ACCOUNT_DATA_HOME = selected.VIBE_HOME ?? selected.XDG_DATA_HOME
@@ -83,7 +83,9 @@ export function overlayManagedDataAccountEnvironment(
   } else if (provider === 'muse') {
     environment.TBH_CREDENTIAL_BACKEND = 'file'
     environment.META_API_KEY = ''
+    return selected.XDG_CONFIG_HOME ? { museConfigHome: selected.XDG_CONFIG_HOME } : {}
   }
+  return {}
 }
 
 /** Legacy resumes can fall back to the active account after their saved account was removed. */

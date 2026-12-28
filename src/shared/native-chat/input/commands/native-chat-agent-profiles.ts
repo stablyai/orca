@@ -172,7 +172,15 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   },
   // Orca knows no Qoder CN skill folders yet; live sessions report their own commands.
   'qoder-cn': null,
-  'mistral-vibe': null
+  'mistral-vibe': null,
+  // ZCode expands slash commands and skills from `.zcode`, `.agents/skills`, and `.claude/skills`.
+  zcode: {
+    skillPrefix: '/',
+    skillSourceOwner: 'zcode',
+    readsSkillFoldersOf: ['claude'],
+    keepsScannedSkills: true,
+    expandsSlashCommandsFromText: true
+  }
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets

@@ -8051,6 +8051,7 @@
         },
         "managedRemoval": {
           "hostOwns": "El host {{distro}} gestiona ahora esta skill. Elimínala allí.",
+          "recordUnreadable": "Orca no puede leer este registro de instalación: {{path}}. Cierra el programa que lo esté usando o repara sus permisos. Si eso no ayuda, elimina este archivo. Entonces Orca ya no mostrará la skill a la que pertenece, pero conservará los archivos de esa skill.",
           "removed": "Eliminadas: {{removed}}.",
           "removedPreserved_one": "Eliminadas: {{removed}} · {{count}} skill modificada conservada.",
           "removedPreserved_other": "Eliminadas: {{removed}} · {{count}} skills modificadas conservadas.",
@@ -9012,6 +9013,7 @@
               "0899ebdb28": "Git ya olvidó este espacio de trabajo, pero su directorio todavía está en disco. Usa Forzar eliminación para eliminar el directorio huérfano.",
               "locked": "Este espacio de trabajo está bloqueado por Git. Ejecute git worktree unlock <worktree-path> desde su repositorio, luego intente la eliminación de nuevo.",
               "lockedReason": "Este espacio de trabajo está bloqueado por Git. Git reportó: {{value0}}. Ejecute git worktree unlock <worktree-path> desde su repositorio, luego intente la eliminación de nuevo.",
+              "partialRemoval": "Orca movió este directorio de trabajo y es posible que ya haya eliminado algunos archivos.",
               "unstoppedPty": "Orca no pudo confirmar que todos los terminales de este espacio de trabajo hayan salido, por lo que se detuvo antes de eliminar cualquier archivo. Utilice Forzar eliminación para eliminarlo de todos modos.",
               "unstoppedPtyLive": "Este espacio de trabajo todavía tiene terminales en ejecución, por lo que Orca se detuvo antes de eliminar cualquier archivo. Forzar eliminación los matará y descartará cualquier trabajo no comprometido que tengan.",
               "runningAgentSession": "Orca no pudo confirmar que todas las sesiones de agente de este espacio de trabajo se hayan cerrado. Usa Forzar eliminación para eliminarlo de todos modos.",
@@ -15544,6 +15546,10 @@
           "noServers": "Sin servidores",
           "makeLocalDefault": "Abrir proyectos nuevos en este equipo",
           "updateArrow": "→ {{version}}",
+          "wslProjectsMoved": "Algunos proyectos WSL solo se abren en la aplicación Orca de ese equipo",
+          "wslProjectsMovedHelp": "La aplicación Orca de ese equipo movió algunos proyectos a un host WSL y orca serve no puede abrirlos. Detén orca serve en ese equipo y abre la aplicación Orca para usarlos.",
+          "wslProjectsNeedApp": "Sus proyectos WSL necesitan la aplicación Orca",
+          "wslProjectsNeedAppHelp": "Este servidor tiene proyectos dentro de una distribución WSL. Los hosts WSL solo funcionan en la aplicación Orca, así que para estos proyectos usa la aplicación Orca de ese equipo como servidor en lugar de orca serve.",
           "sharedLinks_one": "Compartido · {{count}} enlace",
           "sharedLinks_many": "Compartido · {{count}} enlaces",
           "sharedLinks_other": "Compartido · {{count}} enlaces"
@@ -22819,7 +22825,10 @@
         "uploadNotSent": "No se envió: no se puede conectar con {{host}}.",
         "uploadHostUnreachable": "No se puede conectar con {{host}}.",
         "uploadIncomplete": "{{name}} no terminó de subirse. {{reason}}",
-        "searchBotChats": "Buscar chats"
+        "searchBotChats": "Buscar chats",
+        "preparingDrop": "Preparando los archivos soltados…",
+        "imageReorderHint": "Arrastra para reordenar o pulsa Shift con la flecha izquierda o derecha.",
+        "imageMoved": "Imagen movida a la posición {{position}} de {{total}}."
       },
       "tool": {
         "result": "Resultado",

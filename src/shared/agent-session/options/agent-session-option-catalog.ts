@@ -1,6 +1,9 @@
 import { MISTRAL_VIBE_LAUNCH_OPTIONS } from './catalog-providers/agent-session-option-catalog-mistral-vibe'
 import { DSH_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-dsh'
-import { OPENCODE_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-opencode'
+import {
+  OPENCODE_LAUNCH_OPTION_CATALOG,
+  OPENCODE2_LAUNCH_OPTION_CATALOG
+} from './catalog-providers/agent-session-option-catalog-opencode'
 import { CODEBUDDY_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-codebuddy'
 import { COPILOT_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-copilot'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
@@ -99,16 +102,18 @@ export function getAgentSessionOptionLaunchCatalog(
   if (agent === 'mistral-vibe') {
     return MISTRAL_VIBE_LAUNCH_OPTIONS
   }
-  if (agent === 'minimax-code') {
+  if (agent === 'minimax-code' || agent === 'zcode') {
     return { supportsWorkerLaunchPreferences: true, models: [], modelApply: {} }
   }
   return agent === 'copilot'
     ? COPILOT_LAUNCH_OPTION_CATALOG
     : agent === 'opencode'
       ? OPENCODE_LAUNCH_OPTION_CATALOG
-      : agent === 'pi'
-        ? PI_LAUNCH_OPTION_CATALOG
-        : agent === 'dsh'
-          ? DSH_LAUNCH_OPTION_CATALOG
-          : getAgentSessionOptionCatalog(agent)
+      : agent === 'opencode2'
+        ? OPENCODE2_LAUNCH_OPTION_CATALOG
+        : agent === 'pi'
+          ? PI_LAUNCH_OPTION_CATALOG
+          : agent === 'dsh'
+            ? DSH_LAUNCH_OPTION_CATALOG
+            : getAgentSessionOptionCatalog(agent)
 }
