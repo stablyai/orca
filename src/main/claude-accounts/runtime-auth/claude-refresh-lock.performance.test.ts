@@ -124,3 +124,20 @@ it('observes an increased expiry even when the earlier login was cached as valid
   await closing
   await vi.waitFor(() => expect(loginSaveResults[0]?.outcome).toBe('saved'))
 })
+
+it('holds the renewing account behind nine idle folders closed together', async () => {
+  const lock = join(cwd, '.oauth_refresh.lock')
+  await writeFile(lock, '')
+  await writeFile(`${lock}.owner`, JSON.stringify({ pid: 100 }))
+  const idle = Array.from({ length: 9 }, (_, i) => chat(join(cwd, String(i))).close(() => {}))
+  const interrupted = Promise.withResolvers<void>()
+  const closing = chat().close(interrupted.resolve)
+  try {
+    await Promise.all(idle)
+    expect(await Promise.race([interrupted.promise.then(() => 'held'), closing])).toBe('held')
+  } finally {
+    await rm(lock)
+    await closing
+  }
+  await vi.waitFor(() => expect(loginSaveResults).toHaveLength(1))
+})

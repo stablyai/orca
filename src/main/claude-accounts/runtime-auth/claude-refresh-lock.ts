@@ -1,3 +1,4 @@
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { loginSaveResults, type LoginSaveResult } from '../../telemetry/claude-login-save'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import fs from 'node:fs/promises'
@@ -33,7 +34,7 @@ export function bindClaudeRefreshWait(child: ProviderChild, spec: ProviderSpawnS
 type Owner = { pid: number; parentPid?: number }
 type Stop = (owner: Owner | 'unknown' | 'free') => void
 const waiting = new Map<string, Map<symbol, Stop>>()
-let reading = 0
+const reads = new PrioritySemaphore(2)
 
 function waitForRelease(
   child: ProviderChild,
@@ -107,7 +108,7 @@ function waitForRelease(
         return
       }
       startingUntil = due ? startingUntil : 0
-      initial = due ? undefined : setTimeout(finish, 250)
+      initial = due ? undefined : setTimeout(finish, CLAUDE_REFRESH_WAIT_MS)
       stops = waiting.get(lock) ?? new Map()
       if (!waiting.has(lock)) {
         waiting.set(lock, stops)
@@ -142,16 +143,13 @@ async function lockOwner(lock: string): Promise<Owner | 'unknown' | 'free'> {
 }
 
 async function poll(lock: string, stops: Map<symbol, Stop>): Promise<void> {
-  await Promise.resolve()
   // Leave workers available to the rest of the daemon even if two mounts stop responding.
-  if (reading < 2 && stops.size) {
-    reading++
-    const snapshot = [...stops.keys()]
-    const owner = await lockOwner(lock).catch(() => 'unknown' as const)
-    reading--
-    for (const id of snapshot) {
-      stops.get(id)?.(owner)
-    }
+  const release = await reads.acquire(0)
+  const snapshot = [...stops.keys()]
+  const owner = snapshot.length ? await lockOwner(lock).catch(() => 'unknown' as const) : 'free'
+  release()
+  for (const id of snapshot) {
+    stops.get(id)?.(owner)
   }
   if (stops.size) {
     setTimeout(() => void poll(lock, stops), 100)
