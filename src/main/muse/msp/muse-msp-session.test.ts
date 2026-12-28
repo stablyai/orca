@@ -30,8 +30,7 @@ import {
 } from './muse-msp-test-harness'
 import { StdioMspConnection } from './msp-connection'
 import { MuseMspSessionAdapter } from './msp-session-adapter'
-import { buildMuseSessionOptionsSnapshot } from './msp-session-dispatch'
-import { buildMspTurnInputParts } from './msp-session-lifecycle'
+import { buildMspTurnInputParts, buildMuseSessionOptionsSnapshot } from './msp-session-dispatch'
 
 function findRequestRowItemId(
   transitions: readonly StructuredAgentSessionTransition[],
