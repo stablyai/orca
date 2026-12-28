@@ -1,7 +1,7 @@
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import { isMarkdownPreviewTab } from '../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
-import { parseOwnedEditorFileId } from '../../../shared/workspace-session/workspace-session-pane-ownership'
-import { filterWorkspaceSessionTabs } from '../../../shared/workspace-session/workspace-session-tab-filter'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { isMarkdownPreviewTab } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import { parseOwnedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
+import { filterWorkspaceSessionTabs } from '#shared/workspace-session/workspace-session-tab-filter'
 import { repairRestoredSessions } from './tab-terminal-pane-binding-repair'
 
 /** Drops editor tabs whose file no workspace saved: nothing can draw them, yet every save kept them

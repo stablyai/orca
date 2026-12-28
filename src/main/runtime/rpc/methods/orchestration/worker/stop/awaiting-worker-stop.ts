@@ -13,7 +13,7 @@ export async function stopAwaitingWorker(
   const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
   const owned = resource?.ownership_state === 'owned' && resource.terminal_handle === handle
   const closed = owned
-    ? await runtime.closeTerminal(handle).catch((error: unknown) => ({
+    ? await runtime.parts.tabClose.closeTerminal(handle).catch((error: unknown) => ({
         error: errorMessage(error)
       }))
     : null

@@ -2626,13 +2626,13 @@ M 1180 src/shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env.ts
 F 1180 0 b0 - 1:1
 M 1181 src/shared/workspace-setup/orca-yaml.ts
 F 1181 0 b0 - 1:1
-M 1182 src/shared/agent-launch/startup/setup-agent-startup-policy.ts
+M 1182 src/shared/workspace-setup/setup-agent-startup-policy.ts
 F 1182 0 b0 - 1:1
 M 1183 src/shared/workspace-setup/hooks/orca-hook-trust-entries.ts
 F 1183 0 b0 - 1:1
 M 1184 src/shared/agent-launch/startup/agent-command-line-intent.ts
 F 1184 0 b0 - 1:1
-M 1185 src/shared/shell/launch/terminal-git-credential-guard.ts
+M 1185 src/shared/git/commands/terminal-git-credential-guard.ts
 F 1185 0 b0 - 1:1
 M 1186 src/main/workspace-hooks/setup-hook-env-vars.ts
 F 1186 0 b0 - 1:1

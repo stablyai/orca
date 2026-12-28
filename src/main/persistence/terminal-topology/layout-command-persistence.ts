@@ -129,7 +129,8 @@ export class LayoutCommandPersistence {
           this.runtime.admission.isClosed,
           (hostId) => this.sessions.getWorkspaceSession(hostId),
           (paneKey, edit, hostId) =>
-            this.sessionSnapshots.editSleepingAgentSession(paneKey, edit, hostId)
+            this.sessionSnapshots.editSleepingAgentSession(paneKey, edit, hostId),
+          run.live?.isBindingLive
         )
         if (liveStatus) {
           return liveStatus

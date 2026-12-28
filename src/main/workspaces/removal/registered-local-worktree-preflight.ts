@@ -1,3 +1,7 @@
+import { join } from 'node:path'
+import { readAdminRefFile } from '#shared/git/worktrees/git-worktree-ref-reader'
+import { resolveGitDir } from '../../git/source-control/resolve-git-dir'
+import { readCheckedOutBranchRef } from '../../git/worktrees/catalog/worktree-list-reader'
 import {
   assertAcceptedMarkerPresent,
   checkRegistrationBeforeTeardown,
@@ -7,6 +11,7 @@ import {
 import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ArchiveHookOverride } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import type { ArchiveProjectStore } from '../../workspace-hooks/archive-project-env'
+import { readFinderCleanupRootId } from '../../filesystem/host-tree-removal'
 import { runHook } from '../../workspace-hooks/hooks'
 import { gateWorktreeRemovalOnArchiveHook } from './worktree-archive-hook-gate'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -157,6 +162,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
 }): Promise<{
   refreshed: GitWorktreeInfo
   guard: AcceptedCheckoutGuard
+  checkoutRootId?: string
   verifyBeforeDelete: () => Promise<void>
   markerMissing: boolean
   verifyUnlocked: () => Promise<void>
@@ -166,6 +172,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   const discardSubmoduleWork = force && args.discardSubmoduleWork === true
   await args.verifyCompanions?.()
   const canonicalWorktreePath = registeredWorktree.path
+  const rootId =
+    process.platform === 'darwin' ? await readFinderCleanupRootId(canonicalWorktreePath) : undefined
   const { worktrees: refreshedWorktrees, ...reads } = await readRegisteredWorktreeForRemoval({
     repoPath: repo.path,
     worktreePath: canonicalWorktreePath,
@@ -238,6 +246,10 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   return {
     refreshed,
     guard,
+    checkoutRootId:
+      rootId && guard.gitdir && (await readFinderCleanupRootId(canonicalWorktreePath)) === rootId
+        ? rootId
+        : undefined,
     markerMissing,
     verifyUnlocked: async () => {
       const current = await checkRegistrationBeforeTeardown(repo, refreshed, guard, localOptions)
@@ -262,6 +274,19 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
         await preflight(current.markerOptions)
       }
       await assertNoNestedRegisteredWorktree(repo.path, canonicalWorktreePath, localOptions)
+      // Detaching during teardown leaves the marker intact but skips detached-commit preservation.
+      if (current.gitdir && refreshed.branch) {
+        const gitDir = await resolveGitDir(canonicalWorktreePath, localOptions)
+        const head = await readAdminRefFile(join(gitDir, 'HEAD')).catch(() => null)
+        if (head?.kind === 'value' && head.value === `ref: ${refreshed.branch}`) {
+          return
+        }
+        // Reftable checkouts can have a placeholder HEAD file. Let Git resolve it.
+        const liveBranch = await readCheckedOutBranchRef(canonicalWorktreePath, localOptions)
+        if (liveBranch !== refreshed.branch) {
+          throw differentCheckoutAtPathError(canonicalWorktreePath)
+        }
+      }
     },
     removeLinkedPaths: () =>
       removeVerifiedWorktreeLinkedPaths(

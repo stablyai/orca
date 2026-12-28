@@ -1,6 +1,6 @@
 // Which bot a bots.tools.* call is about, and whether its caller may change that bot's tools.
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotToolsTargetParams } from '../../../../../../shared/rpc-contract/bots-tools-params'
+import type { Bot } from '#shared/bot-types'
+import type { BotToolsTargetParams } from '#shared/rpc-contract/bots-tools-params'
 import { botHomeFolder } from '../../../../../bots/workspaces/bot-home'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { botToolsEpoch } from '../../../../../bots/tools/bot-tools-revision'

@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SKILL_PACKAGE_CONTENT_TYPE } from '../../../shared/skills/packages/skill-package-manifest'
+import { SKILL_PACKAGE_CONTENT_TYPE } from '#shared/skills/packages/skill-package-manifest'
 import { setMainHttpClient } from '../../network/http-client'
 import { downloadSkillPackageGrant } from './skill-package-download'
 

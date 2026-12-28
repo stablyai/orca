@@ -36,6 +36,13 @@ it.each([
 })
 
 it.each([
+  ['a single invoice row', 'Unit price, EUR;Line total, EUR\n12.50;"25,00"\n', ';'],
+  ['a single ragged numeric comma row', 'id,range (min;max),notes\n1,2;3', ','],
+  [
+    'a comma row longer than the sample',
+    `id,range (min;max),notes\n1;2\n3,4;5,${'x'.repeat(70_000)}\n`,
+    ','
+  ],
   [
     'decimal commas under a punctuated header',
     'Product;Price, EUR, incl. VAT\nTea;1,25\nMilk;2,50\n',
@@ -44,6 +51,11 @@ it.each([
   [
     'several decimal-comma columns',
     'Item;Price, EUR, incl. VAT;Qty, kg\nTea;1,25;0,5\nMilk;2;1\n',
+    ';'
+  ],
+  [
+    'decimal commas quoted only in the last column',
+    'Price, EUR;Net\n1,50;"1,20"\n2,00;"1,60"\n',
     ';'
   ],
   ['a ragged comma table', 'name,coords (lat;lon),notes\nA,1.2;3.4\nB,5;6\nC,7;8\n', ','],
