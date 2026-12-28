@@ -60,7 +60,13 @@ export function useShownHosts(): HostProfile[] | null {
   const signInKey = useSignInKey()
   const [hosts, setHosts] = useState(peekHosts)
   // Again once it is known who is signed in: until then their computers are left out.
-  useEffect(() => void loadHosts().then(setHosts), [signInKey])
+  useEffect(() => {
+    let live = true
+    void loadHosts().then((read) => live && setHosts(read))
+    return () => {
+      live = false
+    }
+  }, [signInKey])
   return useShown(hosts)
 }
 
