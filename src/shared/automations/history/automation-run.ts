@@ -144,6 +144,22 @@ export type AutomationRunStarter = {
   sessionId: string
 }
 
+/** Keeps a per-minute schedule cheap after weeks offline; a row at this count may stand for more. */
+export const MISSED_OCCURRENCE_COUNT_LIMIT = 1_000
+
+/** A row for older slots nothing ran in; it never stands for the automation's latest outcome. */
+export function isMissedGapRun(run: Pick<AutomationRun, 'errorCode'>): boolean {
+  return run.errorCode === 'newerOccurrenceDue'
+}
+
+export function isLaterAutomationOutcome(
+  run: Pick<AutomationRun, 'createdAt' | 'errorCode'>,
+  current: Pick<AutomationRun, 'createdAt' | 'errorCode'>
+): boolean {
+  const missedGap = isMissedGapRun(run)
+  return missedGap === isMissedGapRun(current) ? run.createdAt > current.createdAt : !missedGap
+}
+
 export type AutomationRun = {
   id: string
   automationId: string

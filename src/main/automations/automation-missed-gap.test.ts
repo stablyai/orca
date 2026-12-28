@@ -9,7 +9,10 @@ import {
   testState
 } from '../persistence/persistence-test-harness'
 import type { Automation } from '#shared/automations/automation-definition'
+import { indexLatestAutomationRuns } from '#shared/automation-last-run'
+import { summarizeAutomationRunUsage } from '#shared/automations/history/automation-usage-summary'
 import { AutomationService } from './automation-service'
+import { pickRestartCatchUpRuns } from './dispatch/automation-restart-catch-up'
 
 let service: AutomationService | undefined
 
@@ -110,8 +113,17 @@ it('still records older slots when a crash left a newer run saved', async () => 
     '*/2 * * * *',
     '2026-11-23T15:38:00Z',
     '2026-11-23T15:48:00Z',
-    (store, automation) =>
-      store.parts.automations.createAutomationRun(automation, Date.parse('2026-11-23T15:44:00Z'))
+    (store, automation) => {
+      const { automations } = store.parts
+      const error = 'Host unavailable'
+      const run = automations.createAutomationRun(automation, Date.parse('2026-11-23T15:38:00Z'))
+      automations.updateAutomationRun({ runId: run.id, status: 'skipped_unavailable', error })
+      automations.recordRepeatedAutomationSkip(
+        automation.id,
+        error,
+        Date.parse('2026-11-23T15:44:00Z')
+      )
+    }
   )
   expect(history.filter((run) => run.missed)).toEqual([
     {
@@ -123,7 +135,7 @@ it('still records older slots when a crash left a newer run saved', async () => 
   ])
 })
 
-it('records nothing for an automation edited or removed since it was listed', async () => {
+it('records nothing for an automation paused, rescheduled or removed since it was listed', async () => {
   const due = Date.parse('2026-11-23T15:46:00Z')
   const history = await historyAfterClosing(
     '*/2 * * * *',
@@ -131,7 +143,9 @@ it('records nothing for an automation edited or removed since it was listed', as
     '2026-11-23T15:39:00Z',
     (store, listed) => {
       const { automations } = store.parts
-      store.updateAutomation(listed.id, { rrule: '0 9 * * *' })
+      store.updateAutomation(listed.id, { enabled: false })
+      expect(automations.recordMissedAutomationGap(listed, due)).toBeNull()
+      store.updateAutomation(listed.id, { rrule: '0 9 * * *', enabled: true })
       expect(automations.recordMissedAutomationGap(listed, due)).toBeNull()
       store.deleteAutomation(listed.id)
       expect(automations.recordMissedAutomationGap(listed, due)).toBeNull()
@@ -139,4 +153,32 @@ it('records nothing for an automation edited or removed since it was listed', as
     }
   )
   expect(history).toEqual([])
+})
+
+it('keeps a queued run and a refusal streak across a missed row', async () => {
+  const at = (time: string) => Date.parse(`2026-11-23T${time}:00Z`)
+  await historyAfterClosing(
+    '*/2 * * * *',
+    '2026-11-23T15:38:00Z',
+    '2026-11-23T15:39:00Z',
+    (store, automation) => {
+      const { automations } = store.parts
+      const queued = automations.createAutomationRun(automation, at('15:38'))
+      vi.setSystemTime(at('15:44'))
+      const missed = automations.recordMissedAutomationGap(automation, at('15:44'))
+      expect(missed?.occurrenceCount).toBe(2)
+      const picked = pickRestartCatchUpRuns([automation], automations.listAutomationRuns())
+      expect(picked.get(automation.id)?.id).toBe(queued.id)
+
+      const error = 'Host unavailable'
+      automations.updateAutomationRun({ runId: queued.id, status: 'skipped_unavailable', error })
+      const folded = automations.recordRepeatedAutomationSkip(automation.id, error, at('15:44'))
+      expect(folded?.id).toBe(queued.id)
+      const runs = [...store.listAutomationRuns(automation.id)]
+      expect(indexLatestAutomationRuns(runs).get(automation.id)?.id).toBe(queued.id)
+      expect(summarizeAutomationRunUsage(runs).lastRunStatus).toBe('skipped_unavailable')
+      store.deleteAutomation(automation.id)
+      store.createAutomation({ ...automation, name: 'kept' })
+    }
+  )
 })

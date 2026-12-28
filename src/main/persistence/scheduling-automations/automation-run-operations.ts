@@ -8,6 +8,7 @@ import {
 import {
   AUTOMATION_RUN_CANCELLED_ERROR,
   isFinalAutomationRunStatus,
+  isMissedGapRun,
   runStartFailureFlags,
   type AutomationDispatchResult,
   type AutomationRun,
@@ -206,7 +207,12 @@ export function recordRepeatedAutomationSkip(
 ): AutomationRun | null {
   let latest: AutomationRun | null = null
   for (const run of operations.state.automationRuns ?? []) {
-    if (run.automationId === automationId && (!latest || run.createdAt > latest.createdAt)) {
+    // A missed-gap row sits between two refusals without ending their streak.
+    if (
+      run.automationId === automationId &&
+      !isMissedGapRun(run) &&
+      (!latest || run.createdAt > latest.createdAt)
+    ) {
       latest = run
     }
   }

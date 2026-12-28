@@ -86,7 +86,7 @@ When you create an automation in the desktop UI, **Create on** chooses its host 
 
 ## Missed-run grace
 
-After Orca restarts, only the latest scheduled occurrence can run, within the grace window. The older ones are recorded together as one `skipped_missed` run with their count and time range. The count stops at 1,000.
+After Orca restarts, only the latest scheduled occurrence can run, within the grace window. The older ones are recorded together as one `skipped_missed` run; the Automations page and `--json` show their count and time range. The count stops at 1,000, so a longer gap has at least that many.
 
 ```bash
 orca automations edit <automationId> --missed-run-grace-minutes 30 --json

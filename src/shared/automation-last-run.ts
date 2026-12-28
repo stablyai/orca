@@ -1,5 +1,9 @@
 // Run facts both the desktop and the phone page list automations by; each side words them.
-import type { AutomationRun, AutomationRunStatus } from './automations/history/automation-run'
+import {
+  isLaterAutomationOutcome,
+  type AutomationRun,
+  type AutomationRunStatus
+} from './automations/history/automation-run'
 
 export type AutomationLastRunTone =
   | 'failed'
@@ -10,12 +14,12 @@ export type AutomationLastRunTone =
   | 'unknown'
 
 export function indexLatestAutomationRuns<
-  Run extends Pick<AutomationRun, 'automationId' | 'createdAt'>
+  Run extends Pick<AutomationRun, 'automationId' | 'createdAt' | 'errorCode'>
 >(runs: readonly Run[]): ReadonlyMap<string, Run> {
   const latest = new Map<string, Run>()
   for (const run of runs) {
     const existing = latest.get(run.automationId)
-    if (!existing || run.createdAt > existing.createdAt) {
+    if (!existing || isLaterAutomationOutcome(run, existing)) {
       latest.set(run.automationId, run)
     }
   }

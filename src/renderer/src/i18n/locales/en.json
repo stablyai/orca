@@ -21820,6 +21820,7 @@
         "runHistory": {
           "runCountSummary_one": "{{count}} run · {{completed}} completed",
           "runCountSummary_other": "{{count}} runs · {{completed}} completed",
+          "occurrencesAtLeastWithLatest": "At least {{minimum}} times, most recently {{date}}",
           "occurrencesWithLatestCount_other": "{{count}} times, most recently {{date}}",
           "occurrencesCount_other": "{{count}} times",
           "occurrencesCount_one": "{{count}} time",

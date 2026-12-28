@@ -1,5 +1,8 @@
 import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import {
+  isMissedGapRun,
+  type AutomationRun
+} from '../../../shared/automations/history/automation-run'
 import type { Store } from '../../persistence/loading-store/store'
 import type { AutomationTriggerRunContext } from '../automation-trigger-runs'
 import { describeStrandedAutomationRun } from '../observation/run-completion-watcher'
@@ -16,8 +19,12 @@ export function pickRestartCatchUpRuns(
 ): Map<string, AutomationRun> {
   const newest = new Map<string, AutomationRun>()
   for (const run of runs) {
-    // Slots skipped because this row was already queued do not supersede it.
-    if (run.trigger !== 'scheduled' || run.errorCode === 'earlierRunQueued') {
+    // Slots skipped or missed while this row was already queued do not supersede it.
+    if (
+      run.trigger !== 'scheduled' ||
+      run.errorCode === 'earlierRunQueued' ||
+      isMissedGapRun(run)
+    ) {
       continue
     }
     const current = newest.get(run.automationId)
