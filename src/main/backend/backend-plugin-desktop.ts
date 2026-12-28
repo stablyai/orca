@@ -1,64 +1,26 @@
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import { isUsablePluginLanguagePack } from '#shared/plugins/languages/plugin-language-pack-usability'
-import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import type { PluginService } from '../plugins/plugin-service'
-import type { PluginStartupState } from '../startup/plugin-startup/plugin-startup-state'
-import type { Store } from '../persistence/loading-store/store'
 import type {
   PluginDesktopAction,
   PluginDesktopSnapshot,
   PluginDesktopRequest
 } from '../plugins/plugin-desktop-snapshot'
-import { pluginFrameContentRevision } from '../plugins/development/plugin-dev-revision'
-import { isPluginErrored } from '../plugins/activation/plugin-activation-policy'
-import { currentPluginFrameThemeSnapshot } from '../plugins/panels/guest-isolation/plugin-frame-theme-snapshot'
-
-function snapshot(service?: PluginService): PluginDesktopSnapshot {
-  const approved: PluginDesktopSnapshot['approved'] = []
-  const blocked: string[] = []
-  const runnable: string[] = []
-  if (service) {
-    for (const entry of service.getDiscovered()) {
-      const key = entry.pluginKey
-      if (!key) {
-        continue
-      }
-      if (service.options.getPluginKillListEntry?.(key)) {
-        blocked.push(key)
-      }
-      const plugin = service.findApprovedPlugin(key, true)
-      if (!plugin || plugin !== entry) {
-        continue
-      }
-      approved.push({ plugin, revision: pluginFrameContentRevision(plugin) })
-      if (!isPluginErrored(service, key)) {
-        runnable.push(key)
-      }
-    }
-  }
-  return {
-    approved,
-    blocked,
-    runnable,
-    commands: service?.contentPacks.commands.list() ?? [],
-    languages:
-      service?.contentPacks.languagePacks
-        .list()
-        .filter(
-          (pack) =>
-            isUsablePluginLanguagePack(pack) && service.findApprovedPlugin(pack.pluginKey, true)
-        ) ?? []
-  }
-}
 
 export type PluginDesktopCall = (action: PluginDesktopAction) => Promise<unknown>
 
 export function createPluginDesktop(call: PluginDesktopCall) {
   let previous: PluginDesktopSnapshot | undefined
   let imageHandler: ((request: Request) => Promise<Response>) | undefined
-  const publish = (service?: PluginService): void => {
-    const next = snapshot(service)
+  const publish = (
+    next: PluginDesktopSnapshot = {
+      approved: [],
+      blocked: [],
+      runnable: [],
+      commands: [],
+      languages: []
+    }
+  ): void => {
     if (isDeepStrictEqual(next, previous)) {
       return
     }
@@ -71,52 +33,7 @@ export function createPluginDesktop(call: PluginDesktopCall) {
     })
   }
   return {
-    empty: () => publish(),
-    bind(
-      core: PluginStartupState,
-      store: Store,
-      service: PluginService,
-      register: (cleanup: () => void) => void
-    ) {
-      let scanned = false
-      const send = () => {
-        if (scanned && core.pluginService === service) {
-          publish(service)
-        }
-      }
-      register(
-        service.onDiscoveryCompleted(() => {
-          scanned = true
-          send()
-        })
-      )
-      register(service.onChanged(send))
-      register(
-        store.onSettingsChanged((updates) => {
-          if (
-            'pluginSystemEnabled' in updates ||
-            'disabledPlugins' in updates ||
-            'pluginConsents' in updates ||
-            'devPluginPaths' in updates
-          ) {
-            send()
-          }
-        })
-      )
-      register(onTeamCapabilitiesInvalidated(send))
-      if (core.pluginKillListService) {
-        register(core.pluginKillListService.onChanged(send))
-      }
-      service.setRemovalListener(send)
-      register(() => service.setRemovalListener(undefined))
-      queueMicrotask(() => {
-        if (core.pluginService === service) {
-          void service.initialize().catch(() => {
-            if (!scanned && core.pluginService === service) publish()
-          })
-        }
-      })
-    },
+    publish,
     registerImageHandler(handler: (request: Request) => Promise<Response>) {
       imageHandler = handler
       return () => {
@@ -129,6 +46,8 @@ export function createPluginDesktop(call: PluginDesktopCall) {
       }
     },
     async preparePluginFrameGuest(pluginKey: string, surface: 'panel' | 'editor', id: string) {
+      const { currentPluginFrameThemeSnapshot } =
+        await import('../plugins/panels/guest-isolation/plugin-frame-theme-snapshot')
       const guest = await call({
         kind: 'prepare',
         pluginKey,

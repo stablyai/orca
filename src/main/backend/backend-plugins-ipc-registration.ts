@@ -18,12 +18,17 @@ async function loadHost(
   store: Store,
   core: BackendPlugins
 ): Promise<{ pluginStartupHost: PluginStartupHost }> {
-  const [{ pluginHostVersion }, { resolveBundledPluginRoot }, { cloudSessionFetch }] =
-    await Promise.all([
-      import('#shared/plugins/installation/plugin-host-version'),
-      import('../plugins/bootstrap/plugin-bundled-bootstrap'),
-      import('../network/main-session-fetch')
-    ])
+  const [
+    { pluginHostVersion },
+    { resolveBundledPluginRoot },
+    { cloudSessionFetch },
+    { bindPluginSnapshot }
+  ] = await Promise.all([
+    import('#shared/plugins/installation/plugin-host-version'),
+    import('../plugins/bootstrap/plugin-bundled-bootstrap'),
+    import('../network/main-session-fetch'),
+    import('../plugins/plugin-snapshot-sender')
+  ])
   const app = getAppEnvironment()
   const appPath = app.getAppPath()
   const isPackaged = app.isPackaged()
@@ -45,7 +50,7 @@ async function loadHost(
       getDesktopFrameServices: () => null,
       registerImageHandler: core.desktop.registerImageHandler,
       bindHostViews: (service, _runtime, register) =>
-        core.desktop.bind(core, store, service, register),
+        bindPluginSnapshot(core, store, service, register, core.desktop.publish),
       bindHostNotices: (service) => {
         service.onChanged((event) => broadcastToAllWindows('plugins:changed', event))
       },
@@ -107,7 +112,7 @@ export async function startBackendPlugins(
     console.warn('[plugins] failed to initialize plugins:', error)
   }
   if (!core.pluginService) {
-    core.desktop.empty()
+    core.desktop.publish()
   }
   const toggle = getPluginSystemToggleForRpc()
   if (toggle) {
