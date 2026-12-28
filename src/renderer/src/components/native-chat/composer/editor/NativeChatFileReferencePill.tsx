@@ -96,7 +96,7 @@ function PastedImageIcon({ path, staged }: { path: string; staged: boolean }): R
       src={thumbnail.src}
       alt=""
       draggable={false}
-      className="size-full rounded-sm object-cover"
+      className={`size-full rounded-sm ${thumbnail.contain ? 'object-contain' : 'object-cover'}`}
     />
   ) : (
     <ImageIcon className="size-full" />

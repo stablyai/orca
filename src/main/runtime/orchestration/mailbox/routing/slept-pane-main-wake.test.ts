@@ -188,7 +188,7 @@ describe('main wakes a slept pane it owns', () => {
       )
       await registerSecondPane(slept.runtime)
       resumeUnderOldTerminalId(slept.runtime, 'codex')
-      vi.spyOn(slept.runtime, 'readLaunchedAgentForeground').mockResolvedValue('shell')
+      vi.spyOn(slept.runtime.parts.agents, 'readLaunchedAgentForeground').mockResolvedValue('shell')
       const workerStart = eraseRpcMethods(ORCHESTRATION_METHODS).find(
         ({ name }) => name === 'orchestration.workerStart'
       )
