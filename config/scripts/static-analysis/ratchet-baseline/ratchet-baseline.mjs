@@ -21,9 +21,25 @@ export function readTrackedSources(root, pathspecs, include) {
   return new Map(trackedSourceEntries(root, pathspecs, include))
 }
 
-export function* trackedSourceEntries(root, pathspecs, include = () => true) {
+function trackedPaths(root, pathspecs, include) {
   // An unmerged path appears once per index stage, but has one working-tree version.
-  const files = new Set(listTrackedFiles(root, pathspecs).filter(include))
+  return new Set(listTrackedFiles(root, pathspecs).filter(include))
+}
+
+/** Stream repeat passes only when every file is in the snapshot. Otherwise hold one working-tree read. */
+export function repeatableTrackedSources(root, pathspecs, include = () => true) {
+  const snapshot = openTreeSnapshot(root)
+  if (!snapshot) {
+    return readTrackedSources(root, pathspecs, include)
+  }
+  const files = trackedPaths(root, pathspecs, include)
+  return [...files].every(snapshot.has)
+    ? { [Symbol.iterator]: () => snapshot.entries(files) }
+    : snapshot.read(files)
+}
+
+export function* trackedSourceEntries(root, pathspecs, include = () => true) {
+  const files = trackedPaths(root, pathspecs, include)
   const snapshot = openTreeSnapshot(root)
   if (snapshot) {
     yield* snapshot.entries(files)
