@@ -130,7 +130,11 @@ export async function mergeGiteaPullRequest(
       {},
       false
     )
-    return { ok: true, merged: merged?.merged === true, url: merged?.html_url ?? null }
+    return {
+      ok: true,
+      merged: merged ? merged.merged === true : null,
+      url: merged?.html_url ?? null
+    }
   } catch (error) {
     if (error instanceof GiteaRequestError) {
       return giteaMergeRefusal(error.status, null)

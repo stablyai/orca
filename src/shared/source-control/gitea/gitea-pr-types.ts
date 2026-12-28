@@ -75,6 +75,8 @@ export type GiteaPrReviewSummary = {
   /** Reviewers the PR waits on, as the server lists them. */
   requestedReviewers: string[]
   decision: 'approved' | 'changes_requested' | 'review_required' | null
+  /** True when review pages failed or hit the cap, so `decision` is withheld as unknown. */
+  incomplete?: boolean
 }
 
 export type GiteaPrMergeSettings = {
@@ -192,7 +194,7 @@ export type GiteaPrDiff = {
 }
 
 export type GiteaMergePrResult =
-  | { ok: true; merged: boolean; url: string | null }
+  | { ok: true; merged: boolean | null; url: string | null }
   | {
       ok: false
       code: 'not_found' | 'not_mergeable' | 'head_moved' | 'forbidden' | 'rejected' | 'unknown'

@@ -130,4 +130,24 @@ describe('mergeGiteaPullRequest', () => {
     expect(giteaMergeRefusal(500, null)).toMatchObject({ code: 'unknown' })
     expect(giteaMergeRefusal(null, null)).toMatchObject({ code: 'unknown' })
   })
+
+  it('reports merged as unknown when the post-merge confirmation GET fails', async () => {
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async (input, init) => {
+        const url = new URL(String(input))
+        if (init?.method === 'POST' && url.pathname.endsWith('/merge')) {
+          return new Response(null, { status: 200 })
+        }
+        return new Response('unavailable', { status: 503 })
+      }
+    })
+    const result = await mergeGiteaPullRequest({
+      repoPath: '/repo',
+      number: 7,
+      method: 'merge'
+    })
+    expect(result).toEqual({ ok: true, merged: null, url: null })
+    expect(invalidateScan).toHaveBeenCalledTimes(1)
+  })
 })

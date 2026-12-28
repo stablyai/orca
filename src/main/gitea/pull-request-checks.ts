@@ -356,6 +356,7 @@ async function readLegacyTasks(
 ): Promise<{ items: GiteaPrCheck[]; incomplete: boolean; unavailable: boolean }> {
   const tasksPath = `/repos/${resolved.repoPath}/actions/tasks`
   const items: GiteaPrCheck[] = []
+  let anyPageSucceeded = false
   try {
     let quietPages = 0
     for (let page = 1; page <= LEGACY_TASK_MAX_PAGES; page++) {
@@ -371,17 +372,24 @@ async function readLegacyTasks(
       if (!result) {
         return { items, incomplete: true, unavailable: false }
       }
+      anyPageSucceeded = true
       const matching = result.list.filter((task) => task.head_sha === headSha)
       items.push(...matching.map((task) => legacyTaskCheck(task, resolved)))
       quietPages = matching.length === 0 ? quietPages + 1 : 0
       const more = result.hasMore ?? result.list.length >= RUN_PAGE_SIZE
-      if (!more || quietPages >= LEGACY_TASK_QUIET_PAGES) {
+      if (!more) {
         return { items, incomplete: false, unavailable: false }
+      }
+      if (quietPages >= LEGACY_TASK_QUIET_PAGES) {
+        return { items, incomplete: true, unavailable: false }
       }
     }
     return { items, incomplete: true, unavailable: false }
   } catch (error) {
-    if (isGiteaRequestStatus(error, 404) || isGiteaRequestStatus(error, 403)) {
+    if (
+      !anyPageSucceeded &&
+      (isGiteaRequestStatus(error, 404) || isGiteaRequestStatus(error, 403))
+    ) {
       return { items, incomplete: false, unavailable: true }
     }
     return { items, incomplete: true, unavailable: false }

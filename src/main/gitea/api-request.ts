@@ -174,11 +174,29 @@ export async function requestTextAtBase(
       await cancelUnreadResponseBody(response)
       throw new GiteaRequestError('Gitea returned a diff that is too large to read on a phone')
     }
-    const text = await response.text()
-    if (Buffer.byteLength(text, 'utf8') > maxBytes) {
-      throw new GiteaRequestError('Gitea returned a diff that is too large to read on a phone')
+    if (!response.body) {
+      return ''
     }
-    return text
+    const reader = response.body.getReader()
+    const chunks: Uint8Array[] = []
+    let totalBytes = 0
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) {
+          break
+        }
+        totalBytes += value.byteLength
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => {})
+          throw new GiteaRequestError('Gitea returned a diff that is too large to read on a phone')
+        }
+        chunks.push(value)
+      }
+    } finally {
+      reader.releaseLock()
+    }
+    return Buffer.concat(chunks, totalBytes).toString('utf8')
   } catch (error) {
     if (throwOnFailure) {
       throw error

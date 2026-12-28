@@ -44,7 +44,11 @@ export type RawGiteaPullRequest = RawGiteaPullRequestBase & {
   requested_reviewers?: RawGiteaUser[] | null
   comments?: number | null
   review_comments?: number | null
-  base?: { ref?: string | null; sha?: string | null } | null
+  base?: {
+    ref?: string | null
+    sha?: string | null
+    repo?: { full_name?: string | null } | null
+  } | null
 }
 
 export type RawGiteaReview = {
@@ -75,6 +79,11 @@ export function trimmedGiteaText(value: string | null | undefined): string | nul
   return next.length > 0 ? next : null
 }
 
+/** Preserves leading/trailing spaces in git filenames while rejecting empty or non-string values. */
+export function nonEmptyGiteaPath(value: string | null | undefined): string | null {
+  return typeof value === 'string' && value.length > 0 ? value : null
+}
+
 export function mapGiteaLabels(raw: RawGiteaLabel[] | null | undefined): GiteaPrLabel[] {
   return (raw ?? []).flatMap((label) => {
     const name = trimmedGiteaText(label.name)
@@ -94,14 +103,31 @@ export function mapGiteaLabels(raw: RawGiteaLabel[] | null | undefined): GiteaPr
   })
 }
 
-function headLabel(raw: RawGiteaPullRequest): string | null {
+function headLabel(raw: RawGiteaPullRequest, repo: GiteaRepoRef): string | null {
+  const baseFullName =
+    trimmedGiteaText(raw.base?.repo?.full_name)?.toLowerCase() ??
+    `${repo.owner}/${repo.repo}`.toLowerCase()
+  const headFullName = trimmedGiteaText(raw.head?.repo?.full_name)?.toLowerCase()
+  if (headFullName && headFullName === baseFullName) {
+    return null
+  }
+  const headRef = raw.head?.ref ?? ''
   const label = trimmedGiteaText(raw.head?.label)
   if (label) {
+    const colonIndex = label.indexOf(':')
+    const baseOwner = baseFullName.split('/')[0] ?? ''
+    if (
+      !headFullName &&
+      colonIndex > 0 &&
+      label.slice(0, colonIndex).toLowerCase() === baseOwner &&
+      label.slice(colonIndex + 1) === headRef
+    ) {
+      return null
+    }
     return label
   }
-  const headRepo = trimmedGiteaText(raw.head?.repo?.full_name)
-  const headRef = raw.head?.ref ?? ''
-  return headRepo && headRef ? `${headRepo.split('/')[0] ?? ''}:${headRef}` : null
+  const rawHeadRepo = trimmedGiteaText(raw.head?.repo?.full_name)
+  return rawHeadRepo && headRef ? `${rawHeadRepo.split('/')[0] ?? ''}:${headRef}` : null
 }
 
 /** List rows carry no status: the combined status costs one request per PR, so only details read it. */
@@ -121,7 +147,7 @@ export function mapGiteaPrSummary(
     author: trimmedGiteaText(raw.user?.login) ?? trimmedGiteaText(raw.user?.full_name),
     authorAvatarUrl: trimmedGiteaText(raw.user?.avatar_url),
     headRef: raw.head?.ref ?? '',
-    headLabel: headLabel(raw),
+    headLabel: headLabel(raw, repo),
     baseRef: raw.base?.ref ?? '',
     headSha: trimmedGiteaText(raw.head?.sha),
     createdAt: raw.created_at ?? '',
@@ -141,7 +167,8 @@ export function mapGiteaPrSummary(
 /** The latest official review per reviewer decides; dismissed and stale ones do not count. */
 export function mapGiteaReviewSummary(
   reviews: readonly RawGiteaReview[],
-  requestedReviewers: readonly string[]
+  requestedReviewers: readonly string[],
+  incomplete = false
 ): GiteaPrReviewSummary {
   const latestByReviewer = new Map<string, RawGiteaReview>()
   let commentCount = 0
@@ -162,25 +189,36 @@ export function mapGiteaReviewSummary(
   }
   const approvedBy: string[] = []
   const changesRequestedBy: string[] = []
+  const activeReviewers = new Set<string>()
   for (const review of latestByReviewer.values()) {
     const login = trimmedGiteaText(review.user?.login) ?? ''
     if (review.state?.toUpperCase() === 'REQUEST_CHANGES') {
       changesRequestedBy.push(login)
+      activeReviewers.add(login.toLowerCase())
     } else if (review.stale !== true) {
       // An approval of an older head no longer vouches for the current one.
       approvedBy.push(login)
+      activeReviewers.add(login.toLowerCase())
     }
   }
-  const requested = requestedReviewers.filter((login) => !latestByReviewer.has(login.toLowerCase()))
-  const decision: GiteaPrReviewSummary['decision'] =
-    changesRequestedBy.length > 0
+  const requested = requestedReviewers.filter((login) => !activeReviewers.has(login.toLowerCase()))
+  const decision: GiteaPrReviewSummary['decision'] = incomplete
+    ? null
+    : changesRequestedBy.length > 0
       ? 'changes_requested'
       : approvedBy.length > 0
         ? 'approved'
         : requested.length > 0
           ? 'review_required'
           : null
-  return { approvedBy, changesRequestedBy, commentCount, requestedReviewers: requested, decision }
+  return {
+    approvedBy,
+    changesRequestedBy,
+    commentCount,
+    requestedReviewers: requested,
+    decision,
+    ...(incomplete ? { incomplete: true } : {})
+  }
 }
 
 const MERGE_FLAGS: Readonly<Record<GiteaMergeMethod, keyof RawGiteaRepository>> = {

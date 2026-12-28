@@ -1,4 +1,6 @@
+import { GiteaRequestError, requestJsonAtBase } from './api-request'
 import { giteaApiBaseUrlForRepo } from './auth-config'
+import { trimmedGiteaText, type RawGiteaPullRequest } from './pull-request-summary'
 import { getGiteaRepoRef, type GiteaRepoRef } from './repository-ref'
 
 export type GiteaLocalGitOptions = { wslDistro?: string }
@@ -24,6 +26,38 @@ export async function resolveGiteaPrRepo(
     repo,
     apiBase: await giteaApiBaseUrlForRepo(repo),
     repoPath: `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
+  }
+}
+
+export async function readGiteaPrHeadSha(
+  resolved: ResolvedGiteaPrRepo,
+  pullsPath: string,
+  timeoutMs: number
+): Promise<{ found: true; headSha: string | null } | { found: false }> {
+  const raw = await requestJsonAtBase<RawGiteaPullRequest>(
+    resolved.apiBase,
+    pullsPath,
+    { timeoutMs, allowNotFound: true },
+    true
+  )
+  if (!raw) {
+    return { found: false }
+  }
+  return { found: true, headSha: trimmedGiteaText(raw.head?.sha) }
+}
+
+/** Throws HTTP 409 when the PR head no longer matches the expected revision. */
+export function assertGiteaPrHeadMatches(
+  expectedHeadSha: string | null,
+  actualHeadSha: string | null
+): void {
+  const expected = expectedHeadSha?.toLowerCase() ?? null
+  const actual = actualHeadSha?.toLowerCase() ?? null
+  if (expected !== actual) {
+    throw new GiteaRequestError(
+      'The pull request received new commits. Refresh to view the latest changes.',
+      409
+    )
   }
 }
 

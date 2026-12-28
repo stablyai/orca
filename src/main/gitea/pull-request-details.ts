@@ -79,7 +79,7 @@ export async function getGiteaPullRequestDetails(
     mergeBaseSha: trimmedGiteaText(raw.merge_base),
     commentCount: raw.comments ?? 0,
     reviewCommentsCount: raw.review_comments ?? 0,
-    review: mapGiteaReviewSummary(reviews.items, requestedReviewers),
+    review: mapGiteaReviewSummary(reviews.items, requestedReviewers, reviews.incomplete),
     merge: mapGiteaMergeSettings(repository)
   }
 }

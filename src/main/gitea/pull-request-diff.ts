@@ -5,9 +5,14 @@ import type {
   GiteaPrDiffFile,
   GiteaPrFileStatus
 } from '#shared/source-control/gitea/gitea-pr-types'
-import { requestJsonAtBase, requestTextAtBase } from './api-request'
-import { trimmedGiteaText, type RawGiteaPullRequest } from './pull-request-summary'
-import { resolveGiteaPrRepo, type GiteaLocalGitOptions } from './pull-request-read'
+import { requestTextAtBase } from './api-request'
+import { nonEmptyGiteaPath, trimmedGiteaText } from './pull-request-summary'
+import {
+  assertGiteaPrHeadMatches,
+  readGiteaPrHeadSha,
+  resolveGiteaPrRepo,
+  type GiteaLocalGitOptions
+} from './pull-request-read'
 
 const DIFF_TIMEOUT_MS = 30_000
 const MAX_DIFF_BYTES = 12 * 1024 * 1024
@@ -66,8 +71,8 @@ function unquoteGitPath(value: string): string {
 }
 
 function stripAbPrefix(raw: string): string | null {
-  // A `--- a/file\ttime` line names a timestamp after a tab; Gitea sends none, other producers might.
-  const value = raw.split('\t')[0]!.trim()
+  // A `--- a/file\ttime` line names a timestamp after a tab; keep spaces inside the path itself.
+  const value = raw.split('\t')[0]!
   if (value === '/dev/null') {
     return null
   }
@@ -89,6 +94,17 @@ function parseDiffGitHeader(line: string): { oldPath: string | null; newPath: st
   const quoted = QUOTED_HEADER_RE.exec(line)
   if (quoted) {
     return { oldPath: unquoteAbPath(quoted[1]!), newPath: unquoteAbPath(quoted[2]!) }
+  }
+  if (line.startsWith('diff --git a/')) {
+    const rest = line.slice('diff --git a/'.length)
+    // Prefer a symmetric split so paths containing " b/" (e.g. binary diffs without ---/+++) stay intact.
+    for (let idx = rest.indexOf(' b/'); idx !== -1; idx = rest.indexOf(' b/', idx + 1)) {
+      const left = rest.slice(0, idx)
+      const right = rest.slice(idx + 3)
+      if (left === right) {
+        return { oldPath: left, newPath: right }
+      }
+    }
   }
   const plain = PLAIN_HEADER_RE.exec(line)
   if (plain) {
@@ -340,35 +356,41 @@ export async function getGiteaPullRequestDiff(
     return null
   }
   const pullsPath = `/repos/${resolved.repoPath}/pulls/${encodeURIComponent(String(args.number))}`
-  const [text, headSha] = await Promise.all([
-    requestTextAtBase(
-      resolved.apiBase,
-      `${pullsPath}.diff`,
-      { timeoutMs: DIFF_TIMEOUT_MS },
-      MAX_DIFF_BYTES,
-      true
-    ),
-    trimmedGiteaText(args.headSha)
-      ? Promise.resolve(trimmedGiteaText(args.headSha))
-      : requestJsonAtBase<RawGiteaPullRequest>(resolved.apiBase, pullsPath).then(
-          (raw) => trimmedGiteaText(raw?.head?.sha) ?? null
-        )
-  ])
+  const requestedHeadSha = trimmedGiteaText(args.headSha)
+  const before = await readGiteaPrHeadSha(resolved, pullsPath, DIFF_TIMEOUT_MS)
+  if (!before.found) {
+    return null
+  }
+  if (requestedHeadSha) {
+    assertGiteaPrHeadMatches(requestedHeadSha, before.headSha)
+  }
+  const text = await requestTextAtBase(
+    resolved.apiBase,
+    `${pullsPath}.diff`,
+    { timeoutMs: DIFF_TIMEOUT_MS },
+    MAX_DIFF_BYTES,
+    true
+  )
   if (text === null) {
     return null
   }
+  const after = await readGiteaPrHeadSha(resolved, pullsPath, DIFF_TIMEOUT_MS)
+  if (!after.found) {
+    return null
+  }
+  assertGiteaPrHeadMatches(before.headSha, after.headSha)
   const parsed = parseGiteaUnifiedDiff(text)
   const paths = parsed.map((file) => file.path)
-  const filePath = trimmedGiteaText(args.filePath)
+  const filePath = nonEmptyGiteaPath(args.filePath)
   if (!filePath) {
-    return { headSha: headSha ?? null, file: null, paths }
+    return { headSha: before.headSha, file: null, paths }
   }
   // A renamed file is asked for by either name it has on the phone.
   const file = parsed.find(
     (candidate) => candidate.path === filePath || candidate.oldPath === filePath
   )
   return {
-    headSha: headSha ?? null,
+    headSha: before.headSha,
     file: file ? presentGiteaDiffFile(file, args.expand === true) : null,
     paths
   }

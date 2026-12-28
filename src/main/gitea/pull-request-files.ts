@@ -1,11 +1,13 @@
 import type { GiteaPrFile, GiteaPrFiles } from '#shared/source-control/gitea/gitea-pr-types'
-import { requestJsonAtBase, requestJsonPageAtBase } from './api-request'
+import { requestJsonPageAtBase } from './api-request'
+import { mapGiteaFileStatus, nonEmptyGiteaPath, trimmedGiteaText } from './pull-request-summary'
 import {
-  mapGiteaFileStatus,
-  trimmedGiteaText,
-  type RawGiteaPullRequest
-} from './pull-request-summary'
-import { readGiteaPages, resolveGiteaPrRepo, type GiteaLocalGitOptions } from './pull-request-read'
+  assertGiteaPrHeadMatches,
+  readGiteaPages,
+  readGiteaPrHeadSha,
+  resolveGiteaPrRepo,
+  type GiteaLocalGitOptions
+} from './pull-request-read'
 
 const FILES_PAGE_SIZE = 50
 const FILES_MAX_PAGES = 40
@@ -30,13 +32,13 @@ export type GiteaPullRequestFilesArgs = {
 }
 
 export function mapGiteaPrFile(raw: RawGiteaChangedFile): GiteaPrFile | null {
-  const path = trimmedGiteaText(raw.filename)
+  const path = nonEmptyGiteaPath(raw.filename)
   if (!path) {
     return null
   }
   return {
     path,
-    oldPath: trimmedGiteaText(raw.previous_filename),
+    oldPath: nonEmptyGiteaPath(raw.previous_filename),
     status: mapGiteaFileStatus(raw.status),
     additions: raw.additions ?? 0,
     deletions: raw.deletions ?? 0,
@@ -54,29 +56,35 @@ export async function getGiteaPullRequestFiles(
     return null
   }
   const pullsPath = `/repos/${resolved.repoPath}/pulls/${encodeURIComponent(String(args.number))}`
-  const [files, headSha] = await Promise.all([
-    readGiteaPages(
-      (page) =>
-        requestJsonPageAtBase<RawGiteaChangedFile>(
-          resolved.apiBase,
-          `${pullsPath}/files`,
-          {
-            searchParams: { page, limit: FILES_PAGE_SIZE },
-            timeoutMs: REQUEST_TIMEOUT_MS
-          },
-          true
-        ),
-      FILES_PAGE_SIZE,
-      FILES_MAX_PAGES
-    ),
-    trimmedGiteaText(args.headSha)
-      ? Promise.resolve(trimmedGiteaText(args.headSha))
-      : requestJsonAtBase<RawGiteaPullRequest>(resolved.apiBase, pullsPath, {
+  const requestedHeadSha = trimmedGiteaText(args.headSha)
+  const before = await readGiteaPrHeadSha(resolved, pullsPath, REQUEST_TIMEOUT_MS)
+  if (!before.found) {
+    return null
+  }
+  if (requestedHeadSha) {
+    assertGiteaPrHeadMatches(requestedHeadSha, before.headSha)
+  }
+  const files = await readGiteaPages(
+    (page) =>
+      requestJsonPageAtBase<RawGiteaChangedFile>(
+        resolved.apiBase,
+        `${pullsPath}/files`,
+        {
+          searchParams: { page, limit: FILES_PAGE_SIZE },
           timeoutMs: REQUEST_TIMEOUT_MS
-        }).then((raw) => trimmedGiteaText(raw?.head?.sha))
-  ])
+        },
+        true
+      ),
+    FILES_PAGE_SIZE,
+    FILES_MAX_PAGES
+  )
+  const after = await readGiteaPrHeadSha(resolved, pullsPath, REQUEST_TIMEOUT_MS)
+  if (!after.found) {
+    return null
+  }
+  assertGiteaPrHeadMatches(before.headSha, after.headSha)
   return {
-    headSha: headSha ?? null,
+    headSha: before.headSha,
     files: files.items.flatMap((raw) => {
       const file = mapGiteaPrFile(raw)
       return file ? [file] : []

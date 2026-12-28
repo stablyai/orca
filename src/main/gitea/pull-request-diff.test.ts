@@ -1,11 +1,32 @@
 // Guards unified diff parser integrity: line numbering, renames, binary/no-newline markers, C-quoted paths, and fold thresholds.
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
+
+vi.mock('./repository-ref', () => ({
+  getGiteaRepoRef: async () => ({
+    host: 'gitea.example',
+    owner: 'team',
+    repo: 'repo',
+    apiBaseUrl: 'https://gitea.example/api/v1',
+    webBaseUrl: 'https://gitea.example',
+    explicitHttpRemote: true
+  })
+}))
+vi.mock('./auth-config', () => ({
+  giteaApiBaseUrlForRepo: async () => 'https://gitea.example/api/v1',
+  getGiteaAuthConfig: async () => ({ apiBaseUrl: null, token: null }),
+  giteaAuthHeadersForBaseUrl: () => ({})
+}))
+
+import { GiteaRequestError, requestTextAtBase } from './api-request'
 import {
   countGiteaDiffLines,
+  getGiteaPullRequestDiff,
   parseGiteaUnifiedDiff,
   presentGiteaDiffFile,
   COLLAPSED_DIFF_LINES
 } from './pull-request-diff'
+import { getGiteaPullRequestFiles, mapGiteaPrFile } from './pull-request-files'
 
 const DIFF = [
   'diff --git a/src/app.ts b/src/app.ts',
@@ -122,6 +143,175 @@ describe('parseGiteaUnifiedDiff', () => {
       ['diff --git "a/\\303\\251.md" "b/\\303\\251.md"', '@@ -1 +1 @@', '-x', '+y', ''].join('\n')
     )
     expect(file!.path).toBe('é.md')
+  })
+
+  it('keeps unquoted binary paths containing " b/" intact', () => {
+    const [file] = parseGiteaUnifiedDiff(
+      [
+        'diff --git a/x b/y b/x b/y',
+        'index 111..222 100644',
+        'Binary files a/x b/y and b/x b/y differ',
+        ''
+      ].join('\n')
+    )
+    expect(file).toMatchObject({ path: 'x b/y', oldPath: null, isBinary: true })
+  })
+
+  it('preserves leading and trailing whitespace in diff paths', () => {
+    const [file] = parseGiteaUnifiedDiff(
+      [
+        'diff --git a/ name.txt  b/ name.txt ',
+        '--- a/ name.txt ',
+        '+++ b/ name.txt ',
+        '@@ -1 +1 @@',
+        '-a',
+        '+b',
+        ''
+      ].join('\n')
+    )
+    expect(file).toMatchObject({ path: ' name.txt ', oldPath: null })
+  })
+})
+
+describe('getGiteaPullRequestDiff and getGiteaPullRequestFiles head binding', () => {
+  const HEAD_A = 'a'.repeat(40)
+  const HEAD_B = 'b'.repeat(40)
+
+  afterEach(() => {
+    setMainHttpClient(null)
+    vi.clearAllMocks()
+  })
+
+  it('rejects diff reads with 409 when PR head moves during the read', async () => {
+    let prCalls = 0
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async (input) => {
+        const url = new URL(String(input))
+        if (url.pathname.endsWith('/pulls/7.diff')) {
+          return new Response('diff --git a/f.ts b/f.ts\n@@ -1 +1 @@\n-a\n+b\n', { status: 200 })
+        }
+        prCalls += 1
+        return new Response(
+          JSON.stringify({ number: 7, head: { sha: prCalls === 1 ? HEAD_A : HEAD_B } }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+    })
+    await expect(getGiteaPullRequestDiff({ repoPath: '/repo', number: 7 })).rejects.toMatchObject({
+      name: 'GiteaRequestError',
+      status: 409
+    })
+  })
+
+  it('rejects diff reads with 409 before fetching when caller headSha is stale', async () => {
+    let diffFetched = false
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async (input) => {
+        if (new URL(String(input)).pathname.endsWith('.diff')) {
+          diffFetched = true
+        }
+        return new Response(JSON.stringify({ number: 7, head: { sha: HEAD_B } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      }
+    })
+    await expect(
+      getGiteaPullRequestDiff({ repoPath: '/repo', number: 7, headSha: HEAD_A })
+    ).rejects.toMatchObject({ name: 'GiteaRequestError', status: 409 })
+    expect(diffFetched).toBe(false)
+  })
+
+  it('preserves leading whitespace when looking up filePath in diff and files', async () => {
+    expect(mapGiteaPrFile({ filename: ' name', previous_filename: ' old' })).toMatchObject({
+      path: ' name',
+      oldPath: ' old'
+    })
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async (input) => {
+        const url = new URL(String(input))
+        if (url.pathname.endsWith('/pulls/7.diff')) {
+          return new Response(
+            [
+              'diff --git a/ name b/ name',
+              '--- a/ name',
+              '+++ b/ name',
+              '@@ -1 +1 @@',
+              '-old',
+              '+new',
+              ''
+            ].join('\n'),
+            { status: 200 }
+          )
+        }
+        return new Response(JSON.stringify({ number: 7, head: { sha: HEAD_A } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      }
+    })
+    const result = await getGiteaPullRequestDiff({
+      repoPath: '/repo',
+      number: 7,
+      headSha: HEAD_A,
+      filePath: ' name'
+    })
+    expect(result).toMatchObject({ headSha: HEAD_A, file: { path: ' name' } })
+  })
+
+  it('rejects files reads with 409 when PR head moves during pagination', async () => {
+    let prCalls = 0
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async (input) => {
+        const url = new URL(String(input))
+        if (url.pathname.endsWith('/files')) {
+          return new Response(JSON.stringify([{ filename: 'a.ts', status: 'modified' }]), {
+            status: 200,
+            headers: { 'content-type': 'application/json' }
+          })
+        }
+        prCalls += 1
+        return new Response(
+          JSON.stringify({ number: 7, head: { sha: prCalls === 1 ? HEAD_A : HEAD_B } }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+    })
+    await expect(getGiteaPullRequestFiles({ repoPath: '/repo', number: 7 })).rejects.toMatchObject({
+      name: 'GiteaRequestError',
+      status: 409
+    })
+  })
+
+  it('cancels a streamed text response as soon as accumulated bytes exceed maxBytes', async () => {
+    let cancelled = false
+    let pulls = 0
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1
+        if (pulls > 10) {
+          controller.close()
+          return
+        }
+        controller.enqueue(new Uint8Array(64).fill(97))
+      },
+      cancel() {
+        cancelled = true
+      }
+    })
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async () => new Response(stream, { status: 200 })
+    })
+    await expect(
+      requestTextAtBase('https://gitea.example/api/v1', '/repos/t/r/pulls/1.diff', {}, 100)
+    ).rejects.toBeInstanceOf(GiteaRequestError)
+    expect(cancelled).toBe(true)
+    expect(pulls).toBeLessThan(10)
   })
 })
 

@@ -248,4 +248,65 @@ describe('getGiteaPullRequestChecks', () => {
     }))!
     expect(empty).toMatchObject({ incomplete: false, actionsUnavailable: false, checks: [] })
   })
+
+  it('marks legacy task cutoff incomplete when more pages exist', async () => {
+    const otherTasks = (offset: number) =>
+      Array.from({ length: 50 }, (_, i) => ({
+        id: offset + i + 1,
+        name: 'CI',
+        run_number: offset + i + 1,
+        status: 'failure',
+        head_sha: 'f'.repeat(40)
+      }))
+    serve({
+      [STATUSES]: () => json([]),
+      [RUNS]: notFound,
+      [TASKS]: (url) => {
+        const page = Number(url.searchParams.get('page'))
+        if (page <= 2) {
+          return json(otherTasks((page - 1) * 50), {
+            link: `<https://gitea.example/tasks?page=${page + 1}>; rel="next"`
+          })
+        }
+        return json([{ id: 999, name: 'CI', run_number: 999, status: 'failure', head_sha: HEAD }])
+      }
+    })
+    const result = (await getGiteaPullRequestChecks({
+      repoPath: '/repo',
+      number: 7,
+      headSha: HEAD
+    }))!
+    expect(result.incomplete).toBe(true)
+    expect(result.actionsUnavailable).toBe(false)
+  })
+
+  it('treats a 403 on a later legacy task page as incomplete rather than unavailable', async () => {
+    serve({
+      [STATUSES]: () => json([]),
+      [RUNS]: notFound,
+      [TASKS]: (url) =>
+        Number(url.searchParams.get('page')) === 1
+          ? json(
+              [
+                {
+                  id: 2,
+                  name: 'CI',
+                  run_number: 4,
+                  status: 'success',
+                  head_sha: HEAD
+                }
+              ],
+              { link: '<https://gitea.example/tasks?page=2>; rel="next"' }
+            )
+          : new Response('forbidden', { status: 403 })
+    })
+    const result = (await getGiteaPullRequestChecks({
+      repoPath: '/repo',
+      number: 7,
+      headSha: HEAD
+    }))!
+    expect(result.incomplete).toBe(true)
+    expect(result.actionsUnavailable).toBe(false)
+    expect(result.checks).toHaveLength(1)
+  })
 })

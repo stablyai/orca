@@ -19,6 +19,7 @@ vi.mock('./auth-config', () => ({
 }))
 
 import { listGiteaPullRequests } from './pull-request-list'
+import { mapGiteaPrSummary, mapGiteaReviewSummary } from './pull-request-summary'
 
 const json = (body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -123,5 +124,65 @@ describe('listGiteaPullRequests', () => {
     })
     expect(page).toMatchObject({ hasMore: true, totalCount: 3, page: 1 })
     expect(page!.items.map((item) => item.state)).toEqual(['open', 'open'])
+  })
+
+  it('omits headLabel for same-repository PRs and preserves owner:branch for forks', () => {
+    const repo = {
+      host: 'gitea.example',
+      owner: 'team',
+      repo: 'repo',
+      apiBaseUrl: 'https://gitea.example/api/v1',
+      webBaseUrl: 'https://gitea.example',
+      explicitHttpRemote: true
+    }
+    const base = {
+      number: 1,
+      title: 'Test',
+      state: 'open',
+      html_url: 'https://gitea.example/team/repo/pulls/1',
+      base: { ref: 'main', repo: { full_name: 'team/repo' } }
+    }
+    expect(
+      mapGiteaPrSummary(
+        {
+          ...base,
+          head: { ref: 'feature', label: 'team:feature', repo: { full_name: 'team/repo' } }
+        },
+        repo
+      )?.headLabel
+    ).toBeNull()
+    expect(
+      mapGiteaPrSummary(
+        {
+          ...base,
+          head: { ref: 'feature', label: 'alice:feature', repo: { full_name: 'alice/repo' } }
+        },
+        repo
+      )?.headLabel
+    ).toBe('alice:feature')
+  })
+
+  it('keeps re-requested reviewers with stale approvals and withholds decision when incomplete', () => {
+    const staleApproval = [
+      { id: 1, state: 'APPROVED', official: true, stale: true, user: { login: 'alice' } }
+    ]
+    expect(mapGiteaReviewSummary(staleApproval, ['alice'])).toEqual({
+      approvedBy: [],
+      changesRequestedBy: [],
+      commentCount: 0,
+      requestedReviewers: ['alice'],
+      decision: 'review_required'
+    })
+    const activeApproval = [
+      { id: 2, state: 'APPROVED', official: true, stale: false, user: { login: 'bob' } }
+    ]
+    expect(mapGiteaReviewSummary(activeApproval, [], true)).toEqual({
+      approvedBy: ['bob'],
+      changesRequestedBy: [],
+      commentCount: 0,
+      requestedReviewers: [],
+      decision: null,
+      incomplete: true
+    })
   })
 })
