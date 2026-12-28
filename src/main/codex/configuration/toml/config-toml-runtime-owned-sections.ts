@@ -1,3 +1,4 @@
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import { stripCodexDaemonOverride } from '../shared-server/codex-daemon-socket-path-guard'
 import { stripCodexSharedSqliteHome } from './config-toml-shared-sqlite-home'
 import {
@@ -136,7 +137,7 @@ export function definesCodexTuiBookkeepingOnlyAsTable(config: string): boolean {
     target.every((segment, index) => index >= path.length || path[index] === segment)
   let table: string[] = []
   let state = createTomlLineScanState()
-  for (const line of config.split('\n')) {
+  for (const line of splitByteOrderMark(config).text.split('\n')) {
     const structural = isTomlStructuralLine(state)
     state = updateTomlLineScanState(state, line)
     if (!structural) {

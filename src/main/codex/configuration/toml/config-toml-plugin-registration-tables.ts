@@ -1,3 +1,4 @@
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   createTomlLineScanState,
   getTomlTableHeader,
@@ -92,7 +93,7 @@ export function readCodexRegistrationRootsDefinedOutsideTables(config: string): 
   const roots = new Set<string>()
   let table: string[] = []
   let state = createTomlLineScanState()
-  for (const line of config.split('\n')) {
+  for (const line of splitByteOrderMark(config).text.split('\n')) {
     const structural = isTomlStructuralLine(state)
     state = updateTomlLineScanState(state, line)
     if (!structural) {
