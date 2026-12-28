@@ -33,6 +33,7 @@ import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provid
 import { deferredDaemonPreviewToken, resolveDaemonPreviewNonce } from './daemon-deferred-preview'
 import { DaemonServer } from '../../server/daemon-server'
 import { createRecordingMockSubprocess } from '../testing/daemon-pty-adapter-harness.test-fixture'
+import { createDaemonRestartHandler } from '../../../ipc/pty/ipc/daemon-restart-confirmation'
 import { registerDaemonManagementHandlers } from '../../../ipc/pty/ipc/pty-management'
 import { withManualRetry } from '../../../startup/pty-startup/desktop-daemon-retry'
 import { createLocalPtyStartupPromises } from '../../../ipc/pty/provider/local-startup-promises'
@@ -380,6 +381,45 @@ it.each(['failed', 'timed out'])(
     }
   }
 )
+
+it('answers a restart asked for during the startup launch once that launch ended', async () => {
+  const fallback = getLocalPtyProvider()
+  const servers: DaemonServer[] = []
+  const reached = Promise.withResolvers<void>()
+  const gate = Promise.withResolvers<void>()
+  const launch = vi
+    .spyOn(launcher, 'createOutOfProcessLauncher')
+    .mockImplementation(() => async ({ launchNonce }) => {
+      reached.resolve()
+      await gate.promise
+      await serveDaemon(servers, PROTOCOL_VERSION, launchNonce!)
+      return { launchNonce, inheritedSessions: true, shutdown: () => servers.at(-1)!.shutdown() }
+    })
+  const failed = { success: false, reason: 'failed' }
+  using _errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    await expect(createDaemonRestartHandler(async () => {})(null)).resolves.toEqual(failed)
+
+    const startup = initDaemonPtyProvider()
+    await reached.promise
+    const settled = Promise.withResolvers<void>()
+    const restart = createDaemonRestartHandler(() => settled.promise)
+    const first = restart(null)
+    gate.resolve()
+    await startup
+    const second = restart(null)
+    settled.resolve()
+    const answer = await first
+    expect(answer).toMatchObject({ reason: 'confirmation-required' })
+    expect(await second).toBe(answer)
+  } finally {
+    gate.resolve()
+    launch.mockRestore()
+    await shutdownDaemon()
+    setLocalPtyProvider(fallback)
+    await Promise.all(servers.map((server) => server.shutdown()))
+  }
+})
 
 async function serveDaemon(
   servers: DaemonServer[],

@@ -4,7 +4,7 @@ import { useAppStore } from '@/store/index'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import {
   CODEX_WINDOWS_RESTART_UNAVAILABLE,
-  notifyWindowsCodexRestartKeptOldAccount
+  notifyConfirmedCodexRestartRecovery
 } from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import { watchLayoutFrames } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { layoutFrameTerminalTab } from '@/runtime/workspace-layout/frames/layout-frame-terminal-panes'
@@ -115,7 +115,7 @@ function adoptMainReplacement(
       notifyCodexPaneBoundForStaleSweep(pane.ptyId)
     }
     if (outcome?.keptOldAccount && pane.ptyId === outcome.ptyId) {
-      void notifyWindowsCodexRestartKeptOldAccount(pane.ptyId)
+      notifyConfirmedCodexRestartRecovery(pane.ptyId)
     }
     return true
   }

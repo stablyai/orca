@@ -5,8 +5,10 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { getBrowserProfileHostId } from '@/store/slices/browser/hosts/browser-host-state'
 import {
   Select,
@@ -72,7 +74,13 @@ export function RepositoryBrowserProfileSection({
   const scope = profileHostId === LOCAL_EXECUTION_HOST_ID ? scopeSetting : 'shared'
 
   useEffect(() => {
-    void fetchProfiles(profileHostId)
+    const load = (): void => void fetchProfiles(profileHostId)
+    load()
+    const host = parseExecutionHostId(profileHostId)
+    // A listing that failed while the paired host was away is read again once it is back.
+    return host?.kind === 'runtime'
+      ? subscribeRuntimeHostContactRegained(host.environmentId, load)
+      : undefined
   }, [fetchProfiles, profileHostId])
 
   // A real listing always has Default; a cache holding only an adopted managed profile is not one.

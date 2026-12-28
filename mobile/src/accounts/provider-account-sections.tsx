@@ -84,7 +84,7 @@ export function ProviderAccountSections({
       lastMissingReloadId.current = null
       return
     }
-    if (lastMissingReloadId.current !== missingActiveAccountId) {
+    if (reloadAntigravity && lastMissingReloadId.current !== missingActiveAccountId) {
       lastMissingReloadId.current = missingActiveAccountId
       reloadAntigravity()
     }
@@ -135,7 +135,7 @@ export function ProviderAccountSections({
   return (
     <>
       {accountSwitch.supported
-        ? (['opencode', 'devin'] as const).map((provider) => (
+        ? (['opencode', 'devin', 'muse'] as const).map((provider) => (
             <ManagedDataAccountSection
               key={provider}
               provider={provider}

@@ -90,8 +90,8 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       showToast,
       options
     })
-    // A connected host without the fork method is too old: the shared update line names it.
-    if (client && sourceFork && !hostSupportsMobileChatFork(hostCapabilities)) {
+    // A connected host without fork support for this agent is too old: the shared update line names it.
+    if (client && sourceFork && !hostSupportsMobileChatFork(hostCapabilities, sourceFork.agent)) {
       reportFork(hostUpdate)
       return sourceOutcome('unavailable')
     }

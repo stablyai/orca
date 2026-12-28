@@ -252,6 +252,8 @@ export function createBackendRuntimeForwarder(
       }
       if (reconnect) {
         sendToAllFullWindows('repos:changed')
+        sendToAllFullWindows('bots:changed', {})
+        sendToAllFullWindows('automations:changed', {})
       }
       return reconnect
     },

@@ -59,9 +59,9 @@ export function catchUpHostAfterGap(
   useAppStore.getState().recheckAgentCliUpdates({ kind: 'environment', environmentId })
 }
 
-/** A followed stream's first `ready`, and its close, which ends it. An error does not: a stream
- *  outlives its errors (preload's runtime-environment-subscriptions.ts). */
-export type FollowedStream = { onReady: () => void; onClose: () => void }
+/** A followed stream's first `ready`, its replay notice, and its close, which ends it. An error does
+ *  not: a stream outlives its errors (preload's runtime-environment-subscriptions.ts). */
+export type FollowedStream = { onReady: () => void; onClose: () => void; onReplay: () => void }
 type StreamHandle = { unsubscribe: () => void }
 
 /**
@@ -84,6 +84,9 @@ export function createRelayedStreamFollower(
 ) {
   /** Hosts with a stream admitted before, so the next admitted stream catches up. */
   const everAdmitted = new Set<string>()
+  /** Non-relayed hosts whose stream reached `ready` before, so a fresh post-close stream catches up. */
+  const everReadyNonRelayed = new Set<string>()
+  const currentNonRelayed = new Map<string, { ready: boolean; replayHandled: boolean }>()
   /** Each relayed host's current stream, and whether that stream is admitted. */
   const current = new Map<string, { admitted: boolean }>()
   const held = new Map<string, () => void>()
@@ -94,7 +97,52 @@ export function createRelayedStreamFollower(
   ): Promise<StreamHandle> => {
     if (parseRelayedWslHostEnvironmentId(environmentId) === null) {
       readStatuses(environmentId)
-      return open({ onReady: () => {}, onClose }, onError)
+      const stream = { ready: false, replayHandled: false }
+      currentNonRelayed.set(environmentId, stream)
+      const end = (): void => {
+        if (currentNonRelayed.get(environmentId) === stream) {
+          currentNonRelayed.delete(environmentId)
+        }
+      }
+      const followed: FollowedStream = {
+        onReplay: () => {
+          if (currentNonRelayed.get(environmentId) === stream) {
+            stream.replayHandled = true
+          }
+        },
+        onReady: () => {
+          if (currentNonRelayed.get(environmentId) !== stream) {
+            return
+          }
+          const replayHandled = stream.replayHandled
+          stream.replayHandled = false
+          if (stream.ready) {
+            return
+          }
+          stream.ready = true
+          const hadReadyBefore = everReadyNonRelayed.has(environmentId)
+          everReadyNonRelayed.add(environmentId)
+          if (hadReadyBefore && !replayHandled) {
+            catchUp(environmentId)
+          }
+        },
+        onClose: () => {
+          end()
+          onClose()
+        }
+      }
+      return open(followed, onError).then(
+        (handle) => ({
+          unsubscribe: () => {
+            end()
+            handle.unsubscribe()
+          }
+        }),
+        (error: unknown) => {
+          end()
+          throw error
+        }
+      )
     }
     const stream = { admitted: false }
     current.set(environmentId, stream)
@@ -121,6 +169,7 @@ export function createRelayedStreamFollower(
       read?.()
     }
     const followed: FollowedStream = {
+      onReplay: () => {},
       onReady,
       onClose: () => {
         end()
@@ -154,7 +203,11 @@ export function createRelayedStreamFollower(
       held.set(environmentId, read)
     }
   }
-  return Object.assign(follow, { afterAdmission })
+  const dispose = (environmentId: string): void => {
+    everReadyNonRelayed.delete(environmentId)
+    currentNonRelayed.delete(environmentId)
+  }
+  return Object.assign(follow, { afterAdmission, dispose })
 }
 
 /** A relayed stream's ok:false response or transport error also means the host may have stopped

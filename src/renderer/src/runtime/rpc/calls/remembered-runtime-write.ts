@@ -5,7 +5,7 @@ import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.gene
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { callRuntimeRpc, type RuntimeRpcCallOptions } from './runtime-rpc-call'
-import { RuntimeRpcCallError } from './runtime-rpc-result'
+import { isRuntimeRequestUnsent, runtimeRpcErrorData } from './runtime-rpc-result'
 
 // A dropped connection usually comes back within these; the form shows it as busy meanwhile.
 const ASK_DELAYS_MS = [0, 1_000, 3_000]
@@ -21,21 +21,10 @@ function errorCode(error: unknown): unknown {
   return error instanceof Error && 'code' in error ? error.code : undefined
 }
 
-function errorData(error: unknown): object {
-  // Orca Web's transport errors carry it themselves.
-  const data =
-    error instanceof RuntimeRpcCallError
-      ? error.response.error.data
-      : error instanceof Error && 'data' in error
-        ? error.data
-        : undefined
-  return typeof data === 'object' && data !== null ? data : {}
-}
-
 function isReplyLost(error: unknown): boolean {
   const code = errorCode(error)
   return (
-    !('requestSent' in errorData(error)) &&
+    !isRuntimeRequestUnsent(error) &&
     (CONNECTION_LOST_CODES.has(code) || code === 'runtime_timeout')
   )
 }
@@ -88,7 +77,7 @@ export async function callRememberedRuntimeWrite<TResult>(
           budget
         )
       } catch (error) {
-        if (CLIENT_WRITE_REFUSED in errorData(error)) {
+        if (CLIENT_WRITE_REFUSED in runtimeRpcErrorData(error)) {
           throw error
         }
         // A timeout means the write still runs or the budget is spent; any other answer means this host can't say.

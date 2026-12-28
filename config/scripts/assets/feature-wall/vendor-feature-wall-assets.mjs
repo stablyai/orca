@@ -79,10 +79,14 @@ const TILES = [
 ]
 
 function gitRecordedAtSeconds(relativePath) {
-  const result = spawnSync('git', ['log', '--format=%at', '-1', '--', relativePath], {
-    cwd: MARKETING_REPO,
-    encoding: 'utf8'
-  })
+  const result = spawnSync(
+    'git',
+    ['log', '--no-show-signature', '--format=%at', '-1', '--', relativePath],
+    {
+      cwd: MARKETING_REPO,
+      encoding: 'utf8'
+    }
+  )
   if (result.status !== 0) {
     throw new Error(`git log failed for ${relativePath}: ${result.stderr || result.stdout}`)
   }
