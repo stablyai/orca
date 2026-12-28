@@ -1,4 +1,4 @@
-import { attachingRendererViewPtys } from '../../../providers/pty/attaching-views'
+import { attachingRendererViewPtys } from '../../../providers/pty/restore-priority'
 
 export const SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS = 30_000
 export const PRODUCER_FLOW_CONTROL_ENABLED = true

@@ -30,3 +30,27 @@ it('restores the full stored history of every terminal when an app start reattac
     restarted.dispose()
   }
 })
+
+it('does not reuse the history rebuilt for the previous attach once the terminal printed again', async () => {
+  const sessionId = 'reused'
+  await harness.adapter.spawn({ ...size, sessionId })
+  const print = async (from: number, to: number): Promise<void> => {
+    const rows = Array.from({ length: to - from }, (_, i) => `row ${from + i};\r\n`)
+    harness.subprocess.emitData(rows.join(''))
+    await vi.waitFor(async () => {
+      const seen = await harness.adapter.getBufferSnapshot(sessionId, { scrollbackRows: 24 })
+      expect(seen?.data).toContain(`row ${to - 1};`)
+    })
+  }
+  await print(0, 3000)
+  const first = await harness.adapter.spawn({ ...size, sessionId })
+  const again = await harness.adapter.spawn({ ...size, sessionId })
+  expect(first.snapshot).toContain('row 0;')
+  expect(again.snapshot).toBe(first.snapshot)
+
+  await harness.adapter.spawn({ ...size, sessionId })
+  await print(3000, 3100)
+  const later = await harness.adapter.spawn({ ...size, sessionId })
+  expect(later.snapshot).toContain('row 0;')
+  expect(later.snapshot).toContain('row 3099;')
+})

@@ -1,3 +1,5 @@
+import { onRestoreShown } from '../../../providers/pty/restore-priority'
+
 export const MAX_CONCURRENT_CHECKPOINTS = 4
 
 type AdmissionWaiter = { sessionId: string; shown: boolean; grant: () => void }
@@ -39,19 +41,21 @@ export class CheckpointAdmission {
       return true
     }
     return await new Promise<boolean>((resolve) => {
-      const waiter: AdmissionWaiter = {
-        sessionId,
-        shown,
-        grant: () => {
-          clearTimeout(timer)
-          resolve(true)
-        }
+      const settle = (granted: boolean): void => {
+        clearTimeout(timer)
+        stopWatching()
+        resolve(granted)
       }
+      const waiter: AdmissionWaiter = { sessionId, shown, grant: () => settle(true) }
       const timer = setTimeout(() => {
         this.waiting.splice(this.waiting.indexOf(waiter), 1)
-        resolve(false)
+        settle(false)
       }, waitMs)
       timer.unref?.()
+      const stopWatching = onRestoreShown(sessionId, () => {
+        waiter.shown = true
+        this.admitWaiting()
+      })
       this.waiting.push(waiter)
     })
   }
