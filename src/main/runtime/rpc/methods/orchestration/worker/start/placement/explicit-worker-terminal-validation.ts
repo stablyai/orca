@@ -166,7 +166,7 @@ export async function assertExplicitWorkerTerminalUsable(args: {
       expectedWorktreeId: resolvedWorktreeId
     })
   }
-  if (!(await runtime.isTerminalRunningAgent(terminal))) {
+  if (!(await runtime.parts.agents.isTerminalRunningAgent(terminal))) {
     // A cached shell foreground can outlive agent startup; confirm before refusing reuse.
     const inspected = await runtime.parts.queries
       .inspectTerminalProcess(terminal, {
@@ -178,7 +178,7 @@ export async function assertExplicitWorkerTerminalUsable(args: {
       .catch(() => null)
     if (
       !inspected?.foregroundProcess ||
-      !(await runtime.isTerminalRunningAgent(terminal, {
+      !(await runtime.parts.agents.isTerminalRunningAgent(terminal, {
         foregroundProcess: inspected.foregroundProcess,
         retryForegroundWrappers: false
       }))

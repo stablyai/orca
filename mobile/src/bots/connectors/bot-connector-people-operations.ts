@@ -49,8 +49,17 @@ function connectorRead<
   )
 }
 
-export const linearStateRead = connectorRead('bots.linear.state', ConnectorLinearState)
-export const gitHubStateRead = connectorRead('bots.github.state', ConnectorGitHubState)
+// A teammate's view of a shared agent has no install address.
+const TEAMMATE_INSTALL_URL = { installUrl: z.string() }
+
+export const linearStateRead = connectorRead(
+  'bots.linear.state',
+  ConnectorLinearState.extend(TEAMMATE_INSTALL_URL)
+)
+export const gitHubStateRead = connectorRead(
+  'bots.github.state',
+  ConnectorGitHubState.extend(TEAMMATE_INSTALL_URL)
+)
 export const slackMembersRead = connectorRead(
   'bots.slack.members',
   ConnectorBotSlackMembersResponse

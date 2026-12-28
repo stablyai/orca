@@ -1,6 +1,12 @@
 import { dirname, join } from 'node:path'
 import { detectInstalledAgentsWithShellPathHydration } from '../../../preflight/installed-agent-detection'
 import { listManagedSkillInstalls } from '../../../skills/transaction-state/skill-install-provenance'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
+import { recheckHeldWslDistros } from '../../../wsl/filesystem/wsl-stopped-distro-hold'
+import {
+  assertWindowsOwnsWslSkill,
+  settleSkillReceiptsWithHosts
+} from '../../../skills/host-takeover/wsl-host-skill-takeover'
 import { WslSkillInstallFilesystem } from '../../../skills/filesystem/skill-wsl-install-filesystem'
 import { nativeSkillInstallFilesystem } from '../../../skills/filesystem/skill-install-filesystem'
 import {
@@ -52,6 +58,15 @@ export class RuntimeSkillInstallQueries extends RuntimeSkillInstallCommands {
   async removeSharedSkillInstallRequest(request: SkillRemoveRequest) {
     await this.refuseSshDestination(request.destination)
     await this.host.skillTransactionRecovery
+    const { destination } = request
+    if (destination.scope === 'global' && destination.executionTarget?.kind === 'wsl') {
+      await assertWindowsOwnsWslSkill(
+        join(this.userDataPath(), 'skill-installs'),
+        this.host.getSettings(),
+        destination.executionTarget.distro,
+        request.name
+      )
+    }
     return removeSharedSkillInstall(request, {
       authority: this.authority(),
       stateDirectory: this.userDataPath(),
@@ -64,10 +79,25 @@ export class RuntimeSkillInstallQueries extends RuntimeSkillInstallCommands {
       throw new Error(SKILL_SSH_UNAVAILABLE)
     }
     await this.host.skillTransactionRecovery
+    // A person opened Manage installs or Share: see a distro started outside Orca. One running list,
+    // and only while a "stopped" answer is held; it starts nothing.
+    await recheckHeldWslDistros()
+    await settleSkillReceiptsWithHosts(
+      join(this.userDataPath(), 'skill-installs'),
+      this.host.getSettings()
+    )
     const runtimeId = this.host.getRuntimeId()
     // Overlap independent receipt walk and workspace resolution; fleet resolution may require an SSH scan round trip.
     const [installs, worktrees] = await Promise.all([
       listManagedSkillInstalls(join(this.userDataPath(), 'skill-installs'), {
+        // Listing is no user start: reading a stopped distro's files would boot it. By path alone,
+        // since a skill on a Windows drive is read without its project's distro.
+        uncheckedReceipt: async (receipt) => {
+          const blocked = await blockedWslDistroForPath(receipt.canonicalPath)
+          return blocked
+            ? { distro: blocked.distro, stopped: blocked.state === 'stopped' }
+            : undefined
+        },
         observeReceipt: async (receipt) =>
           receipt.wslDistro
             ? new WslSkillInstallFilesystem(receipt.wslDistro, [

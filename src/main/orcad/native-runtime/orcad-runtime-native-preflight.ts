@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { ORCAD_WATCHER_READINESS_TIMEOUT } from '#shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 import {
   PtySpawnHealthTimeoutError,
   PTY_SPAWN_HEALTH_TIMEOUT_MS,
@@ -63,7 +64,7 @@ export async function preflightOrcadNativeRuntime(
     // Observe early rejection while subscribe is still pending.
     void delivered.catch(() => {})
     timer = setTimeout(() => {
-      const error = new Error('Bundled file watcher readiness timed out')
+      const error = new Error(ORCAD_WATCHER_READINESS_TIMEOUT)
       cancellation.abort(error)
       rejectDelivery(error)
     }, WATCHER_READINESS_TIMEOUT_MS)
