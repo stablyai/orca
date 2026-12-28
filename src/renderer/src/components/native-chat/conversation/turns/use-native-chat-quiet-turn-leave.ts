@@ -57,7 +57,8 @@ export function useNativeChatQuietTurnLeave({
       setLeaving((turns) => {
         const next = new Map(turns)
         // Reduced motion may have just turned on: a new Map alone redraws without the turn.
-        return reduceMotion ? next : next.set(last.key, last.line)
+        const line = last.line && { ...last.line, endedAt: Date.now() }
+        return reduceMotion ? next : next.set(last.key, line)
       })
     }
     // Why: never watch a turn that is already quiet. The chat can still read working over a turn
