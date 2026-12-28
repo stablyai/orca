@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { resolveFilesystemRouteForHost } from '../providers/execution-host-provider-dispatch'
 import { detectRepoFileIcon } from './repo-icon-file-detection'
 
-const LOCAL_ROUTE = { kind: 'local', hostId: LOCAL_EXECUTION_HOST_ID } as const
+const LOCAL_ROUTE = resolveFilesystemRouteForHost(LOCAL_EXECUTION_HOST_ID)
 
 const PNG_1X1 = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2m0AAAAASUVORK5CYII=',
