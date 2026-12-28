@@ -24,13 +24,15 @@ import {
 } from './claude-sign-in-again'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
 import { AddCliLoginButton, cliLoginIsSaved } from '../add-cli-login'
-import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { getClaudeAccountRuntimeLabel, joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
-import { getClaudeSystemDefaultAuthWarning } from '../../../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
+import {
+  claudeCliLoginIsSignedOut,
+  getClaudeSystemDefaultAuthWarning
+} from '../../../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
 
 export function renderClaudeAccountsSection(
   model: AccountsPaneSectionModel,
@@ -98,13 +100,14 @@ function ClaudeAccounts({
   // System default belongs to the host home, never a WSL distro.
   const systemDefaultEmail =
     accountRuntime.runtime === 'host' ? claudeAccounts.systemDefaultEmail : undefined
-  // Known whether or not this row says so: a warning shows only where this login is in use.
-  const systemSignedOut = getClaudeSystemDefaultAuthWarning({
+  const systemLogin = {
     runtime: accountRuntime.runtime,
     systemDefaultNeedsSignIn: claudeAccounts.systemDefaultNeedsSignIn,
     reading: summary.systemUsage
-  })
-  const systemDefaultAuthWarning = summary.systemActive ? systemSignedOut : null
+  }
+  const systemDefaultAuthWarning = summary.systemActive
+    ? getClaudeSystemDefaultAuthWarning(systemLogin)
+    : null
   const systemProblem = claudeSystemDefaultProblem(
     skipsWslLanes || shownLaneBlocked ? null : systemDefaultAuthWarning,
     accountRuntimeSentenceLabel,
@@ -127,8 +130,7 @@ function ClaudeAccounts({
   ])
   const canAdd =
     Boolean(systemDefaultEmail) &&
-    !systemSignedOut &&
-    !(summary.systemUsage && readingNeedsSignIn(summary.systemUsage)) &&
+    !claudeCliLoginIsSignedOut(systemLogin) &&
     !cliLoginIsSaved('claude', model)
   const systemSignIn = systemProblem && (
     <SignInStepsButton identity={systemIdentity} problem={systemProblem} />
