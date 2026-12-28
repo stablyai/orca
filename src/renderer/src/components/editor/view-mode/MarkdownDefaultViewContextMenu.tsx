@@ -54,15 +54,17 @@ export function MarkdownDefaultViewContextMenu({
             onSelectView(mode)
           }}
         >
-          {(['source', 'rich'] as const satisfies readonly MarkdownDefaultViewMode[]).map(
-            (mode) => (
-              <ContextMenuRadioItem key={mode} value={mode}>
-                {mode === 'source'
-                  ? t('auto.components.editor.EditorViewToggle.4d6ccb7ba6', 'Source')
-                  : t('auto.components.editor.EditorViewToggle.aff15f94f5', 'Rich Editor')}
-              </ContextMenuRadioItem>
-            )
-          )}
+          {(
+            ['source', 'rich', 'preview'] as const satisfies readonly MarkdownDefaultViewMode[]
+          ).map((mode) => (
+            <ContextMenuRadioItem key={mode} value={mode}>
+              {mode === 'source'
+                ? t('auto.components.editor.EditorViewToggle.4d6ccb7ba6', 'Source')
+                : mode === 'rich'
+                  ? t('auto.components.editor.EditorViewToggle.aff15f94f5', 'Rich Editor')
+                  : t('auto.components.editor.EditorViewToggle.0d193dc03c', 'Preview')}
+            </ContextMenuRadioItem>
+          ))}
         </ContextMenuRadioGroup>
       </ContextMenuContent>
     </ContextMenu>

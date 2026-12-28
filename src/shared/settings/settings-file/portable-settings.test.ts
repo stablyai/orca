@@ -57,6 +57,8 @@ describe('portable settings', () => {
     expect(isValidPortableSetting('uiLanguage', 'xx')).toBe(false)
     expect(isValidPortableSetting('defaultTuiAgent', 'rm')).toBe(false)
     expect(isValidPortableSetting('defaultTuiAgent', null)).toBe(true)
+    expect(isValidPortableSetting('markdownDefaultViewMode', 'preview')).toBe(true)
+    expect(isValidPortableSetting('markdownDefaultViewMode', 'invalid')).toBe(false)
   })
 
   it('reads back what it writes', () => {

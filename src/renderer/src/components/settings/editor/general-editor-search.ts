@@ -155,6 +155,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ['auto.components.settings.general.search.2b463f0bf9', 'view'],
       ['auto.components.settings.general.search.markdownSourceKw', 'source'],
       ['auto.components.settings.general.search.markdownRichKw', 'rich'],
+      ['auto.components.editor.EditorViewToggle.0d193dc03c', 'Preview'],
       ['auto.components.settings.general.search.e1ee631696', 'editor'],
       ['auto.components.editor.IpynbViewer.3e4cbf15ea', 'Raw']
     ])

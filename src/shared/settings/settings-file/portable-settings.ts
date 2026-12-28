@@ -167,7 +167,7 @@ const PORTABLE_SETTINGS = {
   richMarkdownSpellcheckEnabled: setting('markdown.spellcheck', bool),
   markdownDefaultViewMode: setting(
     'markdown.defaultView',
-    oneOf('markdownDefaultViewMode')('source', 'rich')
+    oneOf('markdownDefaultViewMode')('source', 'rich', 'preview')
   ),
   markdownReviewToolsEnabled: setting('markdown.reviewNotes', bool),
   diffDefaultView: setting('diff.defaultView', oneOf('diffDefaultView')('inline', 'side-by-side')),
