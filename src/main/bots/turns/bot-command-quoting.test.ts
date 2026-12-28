@@ -130,7 +130,7 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
       idleItem: botIdleItemsNote(new Map(), 'chat', [idle], (id) => id, null, questions.askOwner)!
         .text,
       itemAnswered: botItemChangeMail([{ event, item }], { questions })!.body,
-      itemReceipt: questions.needsYouTip('Short.'),
+      itemReceipt: questions.needsYouTip,
       workerRunning: codeWork.knownWorker('send', true),
       workerFinished: codeWork.knownWorker('send', false),
       firstWorker: codeWork.firstWorkerTip,
@@ -148,7 +148,8 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
     const named = Object.entries(told).map(([k, v]) => [k, v?.match(ITEM_OR_WORKER_COMMAND)])
     expect(named.filter(([, commands]) => commands)).toEqual([
       ['rules', ['worker-start']], // when the owner asks, or for a project on another computer
-      ['idleItem', ['worker-start']] // links an agent that already runs
+      ['idleItem', ['worker-start']], // links an agent that already runs
+      ['orca-cli/takeover', ['worker-start', 'worker-start']] // says itself for whom it is
     ])
   }
 )

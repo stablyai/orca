@@ -71,11 +71,14 @@ export function typedInOrcaByPerson(item: AgentJournalRenderItem, sends: PersonS
   )
 }
 
-/** `typedInOrcaByPerson`, with the host's own stamp of where they typed it. Orca's own prompts (a Look
- *  around, an agent's first message) are sent as a person's but carry no stamp; nor does a room's post. */
-export function typedInOrcaAsStamped(item: AgentJournalRenderItem, sends: PersonSends): boolean {
-  const by = item.body.kind === 'message' ? item.body.typedBy?.by : undefined
-  return (by === 'host' || by === 'device') && typedInOrcaByPerson(item, sends)
+/** A person's own words by the host's stamp of where they typed them, which a queued message keeps.
+ *  Orca's own prompts (a Look around, an agent's first message) and a room's posts carry no stamp. */
+export function typedInOrcaAsStamped(item: AgentJournalRenderItem): boolean {
+  return (
+    item.body.kind === 'message' &&
+    (item.body.typedBy?.by === 'host' || item.body.typedBy?.by === 'device') &&
+    typedInOrcaByPerson(item, () => true)
+  )
 }
 
 /** The owner typed it in Orca, as the host itself saw: at its own window. A paired device's account is

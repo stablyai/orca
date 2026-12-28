@@ -2,13 +2,12 @@
 import type { Bot } from '#shared/bot-types'
 import { botShareJoined } from '#shared/bots/sharing/bot-team-shares'
 import type { BotActingTurn } from '../../../../../bots/access/bot-request-asker'
-import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import { getActiveRpcAgentSessionId } from '../../../callers/active-call'
 import { botUpdateChangeOriginOf } from '../../../callers/rpc-change-origin'
 import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
-import { itemsWriter } from '../items/items-caller'
+import { ownBotChat } from '../items/items-caller'
 import { readBotWriteTurn } from './write-turn'
 
 type SharedBot = Pick<Bot, 'shares'> | null
@@ -20,7 +19,6 @@ export function turnAskedByOwner(
 ): boolean {
   return (
     turn.typedByPerson === true &&
-    turn.askedBy.length > 0 &&
     turn.askedBy.every(
       (asker) =>
         asker.kind === 'owner' ||
@@ -62,49 +60,33 @@ async function askedInChat(
   shared: SharedBot
 ): Promise<boolean> {
   const { by } = botUpdateChangeOriginOf(context, { botToken })
-  if (by?.kind !== 'bot' || !by.sessionId || !isOwnChat(context, by.sessionId)) {
+  if (by?.kind !== 'bot' || !by.sessionId || !ownBotChat(context.runtime, by.sessionId)) {
     return false
   }
   const asking = await readBotWriteTurn(context.runtime, by.sessionId, undefined)
   return asking !== null && turnAskedByOwner(asking.turn, shared)
 }
 
-/** False for a worker and a background run, whose first message is Orca's. */
-function isOwnChat(context: RpcContext, sessionId: string): boolean {
-  try {
-    itemsWriter(sessionId, context)
-    return true
-  } catch (error) {
-    if (error instanceof BotItemError) {
-      return false
-    }
-    throw error
-  }
-}
-
 /** A terminal in Orca names itself, so a worker's or any agent's is told from the owner's shell. */
 async function fromOwnersTerminal(context: RpcContext): Promise<boolean> {
   const { runtime, caller, pairedDeviceId, plugin } = context
+  const evidence = context.orchestrationCompatibilityEvidence ?? {}
   if (
     caller?.kind !== 'local-cli' ||
     pairedDeviceId !== undefined ||
     plugin !== undefined ||
-    botShareScopeOf(context)
+    botShareScopeOf(context) ||
+    // An agent Orca started holds one before Orca sees it run.
+    evidence.launchToken
   ) {
     return false
   }
-  const { terminalHandle = '', paneKey } = context.orchestrationCompatibilityEvidence ?? {}
+  const { terminalHandle = '', paneKey } = evidence
   if (!terminalHandle && !paneKey) {
     return true
   }
   const { records, agents } = runtime.parts
   // A restart gives the pane a new handle; its shell keeps the old one.
   const handle = (paneKey && records.getTerminalHandleForPaneKey(paneKey)) || terminalHandle
-  return (
-    !records.teammateOfTerminalHandle(handle) &&
-    !runtime
-      .getOrchestrationDb()
-      .dispatchLookup.getActiveDispatchForTerminal(terminalHandle, paneKey) &&
-    !(await agents.isTerminalRunningAgent(handle))
-  )
+  return !records.teammateOfTerminalHandle(handle) && !(await agents.isTerminalRunningAgent(handle))
 }

@@ -1,9 +1,7 @@
 import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent } from '../../shared/bot-types'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
-  BOT_WORK_CHOICE_DEFAULTS,
   BOT_WORK_CHOICE_NAMES,
-  type BotWorkChoiceDefaults,
   type BotWorkChoicesEdit,
   BotWorkChoicesEditSchema
 } from '#shared/bots/settings/bot-work-choices'
@@ -107,19 +105,14 @@ async function setWorkChoices(
   }
   const name = getPresentNonBlankStringFlag(flags, 'bot')
   if (flags.has('all-bots')) {
-    if (name) {
-      invalid('Pass --bot or --all-bots, not both.')
+    if (name || Object.values(choices).includes(null)) {
+      invalid('--all-bots takes no --bot, and self|workers or chat|needs-you, not default.')
     }
-    const { codeWork, questions } = choices
-    const saved = {
-      codeWork: codeWork === null ? BOT_WORK_CHOICE_DEFAULTS.codeWork : codeWork,
-      questions: questions === null ? BOT_WORK_CHOICE_DEFAULTS.questions : questions
-    }
-    const result = await client.call<{ settings: BotWorkChoiceDefaults }>('settings.update', {
-      botCodeWork: saved.codeWork,
-      botQuestions: saved.questions
+    const result = await client.call('settings.update', {
+      botCodeWork: choices.codeWork,
+      botQuestions: choices.questions
     })
-    printResult(result, json, () => savedChoices('every bot without its own answer', saved))
+    printResult(result, json, () => savedChoices('every bot without its own answer', choices))
     return
   }
   const bot = name ? await findBot(client, name) : await readCallerBot(client)
