@@ -70,14 +70,9 @@ export function projectViewSourceScope(target: RuntimeClientTarget): string {
 /** The host a board row was loaded from, read back from the scope written into its cache key. */
 export function projectViewCacheKeyTarget(cacheKey: string): RuntimeClientTarget {
   const runtimeMatch = /^github-project:runtime:([^:]+):/.exec(cacheKey)
-  if (!runtimeMatch) {
-    return { kind: 'local' }
-  }
-  try {
-    return { kind: 'environment', environmentId: decodeURIComponent(runtimeMatch[1]) }
-  } catch {
-    return { kind: 'environment', environmentId: runtimeMatch[1] }
-  }
+  return runtimeMatch
+    ? { kind: 'environment', environmentId: decodeURIComponent(runtimeMatch[1]) }
+    : { kind: 'local' }
 }
 
 export function workItemsCacheKey(
