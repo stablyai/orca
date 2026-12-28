@@ -14,7 +14,12 @@ export const signedOut = defineFixture({
     window.api.runtime.call = async () => ({
       id: 'fixture',
       ok: true,
-      result: { state: 'signedOut', signInEnv: { KIRO_HOME: '/Users/example/.kiro' } },
+      result: {
+        state: 'signedOut',
+        signInEnv: { KIRO_HOME: '/Users/example/.kiro' },
+        program: '/Users/example/.local/bin/kiro-cli',
+        prefixArgs: []
+      },
       _meta: { runtimeId: 'local' }
     })
   },

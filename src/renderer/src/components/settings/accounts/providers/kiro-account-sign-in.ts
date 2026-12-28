@@ -1,5 +1,7 @@
 import { toast } from 'sonner'
-import { agentSessionSignInCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { renderSignInArgv } from '#shared/agent-session/lifecycle/launch/agent-session-sign-in-override'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import type { KiroAccountStatus } from '#shared/agent-accounts/kiro-account-status'
 import { SESSION_TABS_CREATE_TERMINAL_SHELL_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
@@ -7,10 +9,14 @@ import {
   getHostShellForProjectRuntime,
   isWslShellName
 } from '#shared/shell/launch/local-windows-terminal-runtime'
-import { resolveAvailableWindowsTerminalShell } from '#shared/shell/launch/windows-terminal-shell'
+import {
+  resolveAvailableWindowsTerminalShell,
+  resolveHostAgentStartupShell
+} from '#shared/shell/launch/windows-terminal-shell'
 import { translate } from '@/i18n/i18n'
 import { workspaceForExternalPort } from '@/lib/workspace-ports/workspace-port-hosts'
 import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
@@ -19,6 +25,7 @@ import {
 } from '@/runtime/rpc/targets/runtime-client-target'
 import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { resolveTerminalCreatedShell } from '@/store/terminals/tabs/creation/terminal-created-shell'
 import { worktreeUsesWslPath } from '@/store/terminals/tabs/creation/terminal-workspace-routing'
 import { useAppStore } from '@/store/index'
 import {
@@ -79,22 +86,79 @@ async function windowsShellForObservedStore(
   return { shell }
 }
 
-/** Runs the login Kiro chats use in a terminal on `target`, against the KIRO_HOME they launch with now. */
+/** The shell the sign-in terminal will run, so the resolved program is quoted for that shell. */
+function signInStartupShell(
+  target: RuntimeClientTarget,
+  worktreeId: string,
+  terminal: HostCommandTerminalOptions
+): AgentStartupShell | null {
+  const state = useAppStore.getState()
+  if (target.kind === 'local') {
+    const platform = getRendererAppPlatform()
+    if (platform !== 'win32') {
+      return 'posix'
+    }
+    const { createdShellOverride } = resolveTerminalCreatedShell(
+      state,
+      worktreeId,
+      terminal.shellOverride,
+      terminal.forceHostRuntime ? { forceHostRuntime: true } : undefined,
+      undefined
+    )
+    return (
+      resolveHostAgentStartupShell({
+        platform,
+        isRemote: false,
+        tabShellOverride: createdShellOverride,
+        hostTerminalWindowsShell: state.settings?.terminalWindowsShell,
+        gitBashAvailable: readLocalGitBashAvailability()
+      }) ?? 'powershell'
+    )
+  }
+  const status = lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(target.environmentId))
+  const platform = status?.hostPlatform
+  if (!platform) {
+    return null
+  }
+  if (platform !== 'win32') {
+    return 'posix'
+  }
+  return (
+    resolveHostAgentStartupShell({
+      platform,
+      isRemote: true,
+      tabShellOverride: terminal.shell,
+      hostTerminalWindowsShell: status.terminalWindowsShell,
+      gitBashAvailable: status.gitBashAvailable
+    }) ?? null
+  )
+}
+
+/** The login line for the CLI the card just read. Null when that shell cannot take the program. */
+export function kiroSignInLine(
+  status: Extract<KiroAccountStatus, { state: 'signedOut' }>,
+  remote: boolean,
+  shell: AgentStartupShell | null
+): string | null {
+  const login = remote ? ['login', '--use-device-flow'] : ['login']
+  return renderSignInArgv([status.program, ...status.prefixArgs, ...login], shell, 'line')
+}
+
+/** Runs the login Kiro chats use in a terminal on `target`, against the CLI and KIRO_HOME they launch with now. */
 export async function openKiroSignIn(
   target: RuntimeClientTarget,
   onStatusChanged: () => void
 ): Promise<void> {
-  const command = agentSessionSignInCommand('kiro', { remote: target.kind !== 'local' })
+  const remote = target.kind !== 'local'
   const executionHostId = getRuntimeTargetHostId(target)
   const worktreeId = workspaceForExternalPort(useAppStore.getState(), executionHostId)
-  const outcome =
-    command && worktreeId
-      ? activateAndRevealWorkspaceWithOutcome(worktreeId, {
-          executionHostId,
-          providesInitialSurface: true
-        })
-      : null
-  if (!command || !worktreeId || !outcome || 'refused' in outcome) {
+  const outcome = worktreeId
+    ? activateAndRevealWorkspaceWithOutcome(worktreeId, {
+        executionHostId,
+        providesInitialSurface: true
+      })
+    : null
+  if (!worktreeId || !outcome || 'refused' in outcome) {
     if (!outcome || ('refused' in outcome && !outcome.refused.failureNotified)) {
       toast.error(
         translate(
@@ -105,13 +169,14 @@ export async function openKiroSignIn(
     }
     return
   }
-  // Filled while the terminal opens, after a stopped host is started. The opener reads it afterward.
+  // Filled while the terminal opens, after a stopped host is started. The opener reads both afterward.
   const terminal: HostCommandTerminalOptions = {}
+  let command: string | null = null
   await openHostCommandTerminal(
     runtimeTargetEnvironmentId(target),
     worktreeId,
     undefined,
-    command,
+    () => command,
     async () => {
       Object.assign(terminal, await windowsShellForObservedStore(target, worktreeId))
       const status = await callRuntimeRpc(target, 'accounts.kiroStatus', undefined, {
@@ -124,6 +189,16 @@ export async function openKiroSignIn(
           translate(
             'accounts.kiro.signInChanged',
             'The Kiro CLI sign-in on this host changed. The card was refreshed.'
+          )
+        )
+        throw new HostCommandCancelled()
+      }
+      command = kiroSignInLine(status, remote, signInStartupShell(target, worktreeId, terminal))
+      if (!command) {
+        toast.error(
+          translate(
+            'accounts.kiro.signInShell',
+            'Could not quote the Kiro CLI sign-in for this terminal. Open a terminal on this host and run kiro-cli login.'
           )
         )
         throw new HostCommandCancelled()

@@ -28989,6 +28989,7 @@
       "wslWorkspace": "This workspace opens terminals in WSL. Open a Windows workspace on this host to sign in to the Kiro CLI account shown here.",
       "remoteShell": "Update Orca on this host so sign-in can open a Windows terminal for the account shown here.",
       "signInChanged": "The Kiro CLI sign-in on this host changed. The card was refreshed.",
+      "signInShell": "Could not quote the Kiro CLI sign-in for this terminal. Open a terminal on this host and run kiro-cli login.",
       "signedIn": "Signed in",
       "signedInOn": "Signed in to Kiro CLI on {{server}}.",
       "signedInDetail": "Signed in to Kiro CLI.",

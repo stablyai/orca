@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { ExternalLink, LogIn, RefreshCw, ShieldCheck } from 'lucide-react'
-import { agentSessionSignInDisplayCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
@@ -82,7 +81,11 @@ function KiroAccountDetails({
           )}
         </p>
         <code className="block font-mono text-xs break-words text-foreground">
-          {agentSessionSignInDisplayCommand('kiro', { remote })}
+          {[
+            status.program,
+            ...status.prefixArgs,
+            remote ? 'login --use-device-flow' : 'login'
+          ].join(' ')}
         </code>
       </>
     )

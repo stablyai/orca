@@ -86,12 +86,13 @@ export type HostCommandTerminalOptions = {
   shell?: string
 }
 
-/** Opens a visible terminal in `worktreeId` on that host running `command`; null `environmentId` is this app. */
+/** Opens a visible terminal in `worktreeId` on that host running `command`; null `environmentId` is this app.
+ *  A command function runs after `readEnv`, so the line can use what that read just resolved. */
 export function openHostCommandTerminal(
   environmentId: string | null,
   worktreeId: string,
   groupId: string | undefined,
-  command: string,
+  command: string | (() => string | null),
   readEnv?: () => Promise<Record<string, string> | undefined>,
   options?: HostCommandTerminalOptions
 ): Promise<boolean> {
@@ -101,7 +102,11 @@ export function openHostCommandTerminal(
       return false
     }
     const env = await readEnv?.()
-    const key = hostCommandKey(environmentId, worktreeId, command, env)
+    const line = typeof command === 'function' ? command() : command
+    if (!line) {
+      throw new HostCommandCancelled()
+    }
+    const key = hostCommandKey(environmentId, worktreeId, line, env)
     if (inFlightCommandKeys.has(key)) {
       return false
     }
@@ -109,7 +114,7 @@ export function openHostCommandTerminal(
     inFlightCommandKeys.add(key)
     const existing = openCommandTabs.get(key)
     if (existing) {
-      if (await isCommandTabStillRunning(worktreeId, command, existing)) {
+      if (await isCommandTabStillRunning(worktreeId, line, existing)) {
         const store = useAppStore.getState()
         if (store.tabsByWorktree[worktreeId]?.some((t) => t.id === existing.tabId)) {
           store.setActiveTab(existing.tabId)
@@ -125,7 +130,7 @@ export function openHostCommandTerminal(
           worktreeId,
           environmentId,
           targetGroupId: groupId,
-          command,
+          command: line,
           ...(env && { env }),
           ...(options?.shell && { shell: options.shell }),
           viewMode: 'terminal',
@@ -143,7 +148,7 @@ export function openHostCommandTerminal(
     } else {
       const store = useAppStore.getState()
       const tab = store.createTab(worktreeId, groupId, options?.shellOverride, {
-        pendingStartup: { command, ...(env && { env }) },
+        pendingStartup: { command: line, ...(env && { env }) },
         viewMode: 'terminal',
         ...(options?.forceHostRuntime ? { forceHostRuntime: true } : {})
       })

@@ -69,7 +69,9 @@ export async function readKiroAccountStatus(
     if (!whoami.signedIn) {
       return {
         state: 'signedOut',
-        signInEnv: KIRO_LAUNCH_SPEC.account.environment(sources.accountHome, {})
+        signInEnv: KIRO_LAUNCH_SPEC.account.environment(sources.accountHome, {}),
+        program: invocation.command,
+        prefixArgs: [...invocation.prefixArgs]
       }
     }
     return { state: 'signedIn', email: whoami.email, loginMethod: whoami.loginMethod }
