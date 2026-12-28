@@ -379,7 +379,7 @@ export async function activateBackendRuntime(
     : undefined
   // Stop RPC before cleanup can tear down writers and runtime state.
   registerCleanup(() => rpc.stop())
-  clearRuntimeMetadataAtStop(runtimeUserDataPath, runtime.getRuntimeId())
+  clearRuntimeMetadataAtStop(runtimeUserDataPath, runtime.parts.host.getRuntimeId())
   if (host.startDesktopSsh) {
     await host.startDesktopSsh(runtime, profileStore)
   }
@@ -394,7 +394,7 @@ export async function activateBackendRuntime(
       ),
     () => ({
       pid: process.pid,
-      runtimeId: runtime.getRuntimeId(),
+      runtimeId: runtime.parts.host.getRuntimeId(),
       boundEndpoint: rpc.getWebSocketEndpoint()
     })
   )
@@ -419,7 +419,7 @@ export async function activateBackendRuntime(
 
   const readiness = await buildOrcadServeReadiness({
     options: host.options,
-    runtime,
+    host: runtime.parts.host,
     rpc,
     collectHealth
   })

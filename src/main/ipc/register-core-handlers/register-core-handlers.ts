@@ -270,18 +270,9 @@ export async function registerCoreHandlers(
       registerNonWindowsWslIpcStubs()
     }
     installProjectRuntimeGitRouter(store)
-    registerLazyEphemeralVmHandlers(store, async () => {
-      const existing = resolvePluginService()
-      if (existing) {
-        return existing
-      }
-      if (
-        store.getSettings().pluginSystemEnabled === true &&
-        lifecycleOptions.ensurePluginsInitialized
-      ) {
-        return (await lifecycleOptions.ensurePluginsInitialized()) ?? undefined
-      }
-      return undefined
+    registerLazyEphemeralVmHandlers(store, ipcMain, {
+      getPluginService: resolvePluginService,
+      ensurePluginsInitialized: lifecycleOptions.ensurePluginsInitialized
     })
     // Session history and terminal resume are not chats; skip booting an empty chat journal host.
     const ensureStructuredSessionOwnership = async () => {

@@ -256,7 +256,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
         rendererGeneration: 'gen-live-1',
         mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 10 }]
       })
-      expect(runtime.getStatus().graphStatus).toBe('ready')
+      expect(runtime.parts.host.getStatus().graphStatus).toBe('ready')
 
       // Start a same-origin reload: marks reloading without calling markGraphUnavailable.
       mainWin.webContents.emit(
@@ -266,7 +266,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
         false,
         true
       )
-      expect(runtime.getStatus().graphStatus).toBe('reloading')
+      expect(runtime.parts.host.getStatus().graphStatus).toBe('reloading')
       expect(unavailableSpy).not.toHaveBeenCalled()
       await expect(
         h.invoke('runtime:syncWindowGraph', mainWin.event, {
@@ -285,7 +285,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
         true
       )
       await Promise.resolve()
-      expect(runtime.getStatus().graphStatus).toBe('ready')
+      expect(runtime.parts.host.getStatus().graphStatus).toBe('ready')
       expect(unavailableSpy).not.toHaveBeenCalled()
       await expect(
         h.invoke('runtime:syncWindowGraph', mainWin.event, {
@@ -331,20 +331,20 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     const timers = vi.spyOn(globalThis, 'setTimeout')
     try {
       const headless = { authoritativeWindowId: 0, graphStatus: 'ready' }
-      expect(runtime.getStatus().graphStatus).toBe('reloading')
+      expect(runtime.parts.host.getStatus().graphStatus).toBe('reloading')
       vi.advanceTimersByTime(15_000)
-      expect(runtime.getStatus()).toMatchObject(headless)
+      expect(runtime.parts.host.getStatus()).toMatchObject(headless)
       timers.mockClear()
 
       await expect(sync([tab, tab])).rejects.toThrow('duplicate_runtime_tab_id')
-      expect(runtime.getStatus()).toMatchObject(headless)
+      expect(runtime.parts.host.getStatus()).toMatchObject(headless)
       expect(timers.mock.calls.filter(([, delay]) => delay === 15_000)).toHaveLength(0)
 
       const secondary = makeFakeWindow(95, 'workspace', 'ws-secondary')
       await expect(sync([], secondary)).resolves.toMatchObject({ authoritativeWindowId: 95 })
       await expect(sync([tab, tab])).rejects.toThrow('duplicate_runtime_tab_id')
       secondary.win.closeNow()
-      expect(runtime.getStatus()).toMatchObject(headless)
+      expect(runtime.parts.host.getStatus()).toMatchObject(headless)
 
       await expect(sync([tab])).resolves.toMatchObject({
         authoritativeWindowId: 94,
@@ -735,7 +735,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
         false,
         true
       )
-      await vi.waitFor(() => expect(runtime.getStatus().graphStatus).toBe('reloading'))
+      await vi.waitFor(() => expect(runtime.parts.host.getStatus().graphStatus).toBe('reloading'))
       await vi.waitFor(() => expect(mainRpc.pendingCount).toBe(0))
 
       // Fill the real runtime-control queue (256 in flight + 4,096 waiting).
