@@ -23,7 +23,7 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
     runtime.parts.ingestion.onPtyData(ptyId, chunk, ++now)
   }
   const bareEnters = (): number => writes.filter((chunk) => chunk === '\r').length
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       const screen = data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)
@@ -60,7 +60,7 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
     /** Paints a screen and waits until the runtime has read it. */
     paint,
     send: (prompt: string, sendOptions: RuntimeAgentPromptWriteOptions) =>
-      runtime.sendTerminalAgentPrompt(handle, prompt, {
+      runtime.parts.input.sendTerminalAgentPrompt(handle, prompt, {
         acceptQueued: true,
         observationTimeoutMs: 0,
         requestId: `req-${options.agent}-retry`,

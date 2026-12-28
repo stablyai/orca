@@ -30,12 +30,14 @@ async function phoneRowsAfterRotate(
   let finishSerializing!: () => void
   const serializing = new Promise<void>((resolve) => (finishSerializing = resolve))
   const runtime = {
-    subscribeToTerminalResize: (_ptyId: string, listener: typeof onResize) => {
-      onResize = listener
-      return () => {}
-    },
-    getPtyOutputSequence: () => outputSeq,
     parts: {
+      views: {
+        subscribeToTerminalResize: (_ptyId: string, listener: typeof onResize) => {
+          onResize = listener
+          return () => {}
+        }
+      },
+      output: { getPtyOutputSequence: () => outputSeq },
       screens: {
         isTerminalAlternateScreen: () => false,
         // A provider or renderer capture answers after an IPC round trip.

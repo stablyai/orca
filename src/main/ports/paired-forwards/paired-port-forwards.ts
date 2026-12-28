@@ -1,5 +1,5 @@
-import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { requireLoopbackPortForwardDialHost } from '../../../shared/workspace/ports/port-forward-loopback-host'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
+import { requireLoopbackPortForwardDialHost } from '#shared/workspace/ports/port-forward-loopback-host'
 import {
   PortForwardTornDownError,
   SshPortForwardManager

@@ -1,19 +1,13 @@
 // `bots.takeOver`: the owner handed a bot a workspace (Hand to bot…), which Orca already moved under
 // the bot's home. Orca tells the bot in its Home when the bot was just made for it, else in a new chat.
 // A turn the chat refuses is an error, so the owner's client puts the workspace back and can retry.
-import { OWNER_ACTS_FOR } from '../../../../../../shared/bots/access/bot-acts-for'
-import {
-  botTakeOverKickoff,
-  type BotTakeOver
-} from '../../../../../../shared/bots/work/bot-take-over'
-import {
-  tookOverLabel,
-  type TookOverNotice
-} from '../../../../../../shared/native-chat/took-over-notice'
-import { BOT_HANDED_PAIRED_WORKSPACES_MAX, type Bot } from '../../../../../../shared/bot-types'
-import type { WorkspaceBotOwner } from '../../../../../../shared/worktree/types'
-import { BotTakeOverParams } from '../../../../../../shared/rpc-contract/bots-params'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
+import { botTakeOverKickoff, type BotTakeOver } from '#shared/bots/work/bot-take-over'
+import { tookOverLabel, type TookOverNotice } from '#shared/native-chat/took-over-notice'
+import { BOT_HANDED_PAIRED_WORKSPACES_MAX, type Bot } from '#shared/bot-types'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
+import { BotTakeOverParams } from '#shared/rpc-contract/bots-params'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   closeBotSession,
   requireStructuredHost,
@@ -23,6 +17,7 @@ import {
 import { chatThatTookIt } from '../../../../../bots/runs/bot-automation-sessions'
 import { forgetPairedReads } from '../../../../../bots/work/bot-paired-handed-agents'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeWorkspacesPart } from '../../../../workspaces/runtime-workspaces-part'
 import { ownerOnly } from '../access/caller-gates'
 import { defineMethod, InvalidArgumentError } from '../../../core'
 
@@ -101,11 +96,8 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
 async function stampHandedOverWorkspace(
   runtime: Pick<
     OrcaRuntimeService,
-    | 'readStoreInstallationId'
-    | 'updateManagedWorktreeMeta'
-    | 'resolveOrchestrationWorkerServer'
-    | 'callOrchestrationWorkerServer'
-  >,
+    'readStoreInstallationId' | 'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+  > & { parts: { workspaces: Pick<RuntimeWorkspacesPart, 'updateManagedWorktreeMeta'> } },
   bot: Bot,
   workspace: BotTakeOver['workspace'],
   originChatSessionId: string | undefined
@@ -135,7 +127,11 @@ async function stampHandedOverWorkspace(
           { worktree: selector, botOwner },
           5_000
         )
-      : runtime.updateManagedWorktreeMeta(selector, { handedOverBotOwner: botOwner }, undefined)
+      : runtime.parts.workspaces.updateManagedWorktreeMeta(
+          selector,
+          { handedOverBotOwner: botOwner },
+          undefined
+        )
   ).catch((error: unknown) => console.warn('[bots] could not stamp handed-over workspace', error))
 }
 

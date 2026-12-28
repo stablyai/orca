@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { copyFile, rm, stat, utimes } from 'node:fs/promises'
-import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   buildCheckpointEnv,
   CHECKPOINT_IDENTITY_ENV,

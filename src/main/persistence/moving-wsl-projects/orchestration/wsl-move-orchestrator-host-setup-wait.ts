@@ -6,6 +6,7 @@ import type {
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type { WslMoveHostReadiness } from './wsl-move-orchestrator-ports'
+import { withoutWslMoveFailedTries } from './wsl-move-orchestrator-failing'
 import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
 
 type WslMoveHostSetupError = { failed: WslHostFailureReason; setupError: string }
@@ -18,6 +19,7 @@ export function isHostSetupError(
 
 /** `hostSetup` tells this wait from a move the connected host refused, which keeps its delay. */
 export function hostSetupWait(
+  { failing: before }: WslMoveOrchestratorRecord,
   failed: WslMoveHostSetupError,
   apply: (refused: WslMoveRefusal) => WslMoveOrchestratorRecord
 ): { refused: WslMoveRefusal; waits: WslMoveOrchestratorRecord } {
@@ -27,12 +29,25 @@ export function hostSetupWait(
     message: failed.setupError,
     hostFailure: failed.failed
   }
-  const next = apply(refused)
+  const applied = apply(refused)
+  const { failing } = applied
+  const next: WslMoveOrchestratorRecord =
+    failing && (!before?.tries || before.hostSetup)
+      ? { ...applied, failing: { ...failing, hostSetup: true } }
+      : applied
   const { state } = next
   return {
     refused,
     waits: state.kind === 'backoff' ? { ...next, state: { ...state, hostSetup: true } } : next
   }
+}
+
+/** A ready host disproves only its failed set-ups; what else failed on it keeps counting. */
+export function withHostSetupDisproved(
+  record: WslMoveOrchestratorRecord,
+  now: number
+): WslMoveOrchestratorRecord {
+  return record.failing?.hostSetup ? withoutWslMoveFailedTries(record, now) : record
 }
 
 /** Only its own timer, or a window showing the project again by itself, leaves the wait running. */

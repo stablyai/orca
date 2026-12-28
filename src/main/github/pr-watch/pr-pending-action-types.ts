@@ -2,7 +2,8 @@ import type { StructuredAgentSessionLogger } from '../../native-chat/agent-sessi
 import type { GitHubPRRefreshCandidate } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { PRWatchStorage } from './pr-watch-storage'
 import type { PushRemote } from './pr-chat-action-recorder'
-import type { PRPendingActionRow, PRPendingObligation } from './pr-pending-actions'
+import type { PRPendingActionRow } from './pr-pending-actions'
+import type { resolvePushRemote } from './pr-push-remote-resolution'
 import type { PRChatAction } from './pr-watch-tables'
 import type { ParsedPRKey, PRWatchWorkspace } from './pr-watch-types'
 
@@ -22,10 +23,7 @@ export type PRPendingActionResumeDeps = {
     workspace: PRWatchWorkspace
   ) => Promise<readonly { owner: string; repo: string; host?: string }[]>
   /** The push's `To` target through the checkout's config; null while that can't be decided. */
-  resolvePushRemote: (
-    workspace: PRWatchWorkspace,
-    evidence: Extract<PRPendingObligation, { kind: 'pushed' }>['evidence']
-  ) => Promise<PushRemote | 'unknown' | null>
+  resolvePushRemote: typeof resolvePushRemote
   readAfterPush: (candidate: GitHubPRRefreshCandidate) => void
   resolveCommitSha: (
     candidate: GitHubPRRefreshCandidate,

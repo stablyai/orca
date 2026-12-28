@@ -1,14 +1,14 @@
 import {
   isUnresolvedOwnerHostId,
   parseExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   AI_VAULT_SESSION_HANDOFF_TIMEOUT_MS,
   readAiVaultSessionHandoffResult,
   type AiVaultSessionHandoffArgs,
   type AiVaultSessionHandoffResult
-} from '../../../shared/ai-vault/contracts/ai-vault-session-handoff'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+} from '#shared/ai-vault/contracts/ai-vault-session-handoff'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { writeAiVaultSessionHandoffSnapshot } from '../../ai-vault/session-handoff-snapshot'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 
