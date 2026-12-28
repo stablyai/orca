@@ -4,6 +4,7 @@ import {
   LINEAR_ISSUE_ATTRIBUTE_FILTER_ID_MAX_LENGTH,
   LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_LABEL_IDS,
   LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_PRIORITIES,
+  LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_PROJECT_IDS,
   LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_STATE_IDS
 } from '../../linear/issue-attribute-filter'
 
@@ -28,7 +29,11 @@ export const LinearIssueAttributeFilterSchema = lazyZodSchema(() =>
           .strict(),
         z.null()
       ]),
-      labelIds: z.array(LinearAttributeFilterId).max(LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_LABEL_IDS)
+      labelIds: z.array(LinearAttributeFilterId).max(LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_LABEL_IDS),
+      projectIds: z
+        .array(LinearAttributeFilterId)
+        .max(LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_PROJECT_IDS)
+        .optional()
     })
     .strict()
 )

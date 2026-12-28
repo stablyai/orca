@@ -15,6 +15,7 @@ import {
   type LinearIssueAttributeFilter
 } from '../../../../../../shared/linear/issue-attribute-filter'
 import { getLinearPriorityLabel } from '../../task-page-localized-options'
+import type { LinearProjectFilterOptions } from './use-linear-project-filter-options'
 import { LinearFacetCoverageNotice } from './linear-issue-attribute-filter-coverage-notice'
 import {
   expandLinearMetadataGroupKeys,
@@ -22,7 +23,7 @@ import {
   selectedLinearMetadataGroupKeys
 } from '@/lib/work-items/linear/linear-issue-attribute-filter-team-ids'
 
-export type LinearIssueFilterSectionKey = 'status' | 'priority' | 'assignee' | 'labels'
+export type LinearIssueFilterSectionKey = 'status' | 'priority' | 'assignee' | 'labels' | 'project'
 
 /** Picker row backed by every same-named id across the selected teams (#16785). */
 export type LinearIssueFilterGroupedOption = PickerOption & { ids: string[] }
@@ -115,6 +116,19 @@ export function LinearIssueFilterSectionMenu({
       key: 'labels',
       label: t('auto.components.linear-issue-attribute-filter-sections.labels', 'Labels'),
       summary: facetSummary(labelOptions, value.labelIds, labelsTruncated, t)
+    },
+    {
+      key: 'project',
+      label: t('auto.components.LinearIssueWorkspace.b51276c8d6', 'Project'),
+      summary: plainSummary(
+        value.projectIds?.length
+          ? t(
+              'auto.components.linear-issue-attribute-filter-sections.countSelected',
+              '{{count}} selected',
+              { count: value.projectIds.length }
+            )
+          : ''
+      )
     }
   ]
 
@@ -164,6 +178,7 @@ export function LinearIssueFilterSectionDetail({
   labelError,
   statusTruncated,
   labelsTruncated,
+  projects,
   teamRequiredMessage,
   onBack
 }: {
@@ -181,6 +196,7 @@ export function LinearIssueFilterSectionDetail({
   labelError: string | null
   statusTruncated: boolean
   labelsTruncated: boolean
+  projects: LinearProjectFilterOptions
   teamRequiredMessage: string | null
   onBack: () => void
 }): React.JSX.Element {
@@ -206,6 +222,26 @@ export function LinearIssueFilterSectionDetail({
                 .filter((n) => Number.isInteger(n) && n >= 0 && n <= 4)
             })
           }
+        />
+      </div>
+    )
+  }
+
+  if (section === 'project') {
+    return (
+      <div>
+        <SectionBack onBack={onBack} />
+        <MultiSelectList
+          options={projects.options}
+          selected={value.projectIds ?? []}
+          loading={projects.loading}
+          error={projects.error}
+          searchPlaceholder={t(
+            'auto.components.LinearIssueWorkspace.db3f269d98',
+            'Search projects'
+          )}
+          onQueryChange={projects.onQueryChange}
+          onChange={(projectIds) => onChange({ ...value, projectIds })}
         />
       </div>
     )

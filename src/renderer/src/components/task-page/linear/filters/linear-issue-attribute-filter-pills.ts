@@ -24,7 +24,8 @@ export function countLinearIssueAttributeFilters(value: LinearIssueAttributeFilt
     (canonical.stateIds.length > 0 ? 1 : 0) +
     (canonical.priorities.length > 0 ? 1 : 0) +
     (canonical.assignee ? 1 : 0) +
-    (canonical.labelIds.length > 0 ? 1 : 0)
+    (canonical.labelIds.length > 0 ? 1 : 0) +
+    (canonical.projectIds ? 1 : 0)
   )
 }
 
@@ -41,6 +42,8 @@ export function clearLinearIssueAttributeFacet(
       return { ...value, assignee: null }
     case 'labels':
       return { ...value, labelIds: [] }
+    case 'project':
+      return { ...value, projectIds: [] }
   }
 }
 
@@ -58,6 +61,7 @@ export function linearIssueAttributeFilterPillLabels(
     stateNamesById: Map<string, string>
     memberNamesById: Map<string, string>
     labelNamesById: Map<string, string>
+    projectNamesById: Map<string, string>
     statusOptions: readonly LinearIssueFilterGroupedOption[]
     labelOptions: readonly LinearIssueFilterGroupedOption[]
     /** Recorded where the cap ran, not inferred from the ids it left behind (STA-5996). */
@@ -113,6 +117,14 @@ export function linearIssueAttributeFilterPillLabels(
         canonical.labelIds,
         options.labelsTruncated
       )
+    })
+  }
+  if (canonical.projectIds) {
+    pills.push({
+      key: 'project',
+      label: t('auto.components.LinearIssueWorkspace.b51276c8d6', 'Project'),
+      value: distinctFacetNames(canonical.projectIds, options.projectNamesById).join(', '),
+      partial: false
     })
   }
   return pills

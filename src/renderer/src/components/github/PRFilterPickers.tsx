@@ -243,6 +243,7 @@ export function MultiSelectList({
   renderOption,
   allowCustomValue,
   stripLeadingAt,
+  onQueryChange,
   onChange
 }: {
   options: PickerOption[]
@@ -254,6 +255,7 @@ export function MultiSelectList({
   renderOption?: (opt: PickerOption) => React.ReactNode
   allowCustomValue?: boolean
   stripLeadingAt?: boolean
+  onQueryChange?: (query: string) => void
   onChange: (next: string[], selection?: { value: string; selected: boolean }) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -284,7 +286,10 @@ export function MultiSelectList({
       <CommandInput
         placeholder={searchPlaceholder}
         value={query}
-        onValueChange={setQuery}
+        onValueChange={(next) => {
+          setQuery(next)
+          onQueryChange?.(next)
+        }}
         className="text-xs"
       />
       <CommandList>

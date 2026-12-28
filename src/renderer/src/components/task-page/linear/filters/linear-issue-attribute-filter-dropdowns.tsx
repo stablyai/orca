@@ -29,6 +29,7 @@ import {
   LinearIssueFilterSectionMenu,
   type LinearIssueFilterSectionKey
 } from './linear-issue-attribute-filter-sections'
+import { useLinearProjectFilterOptions } from './use-linear-project-filter-options'
 import {
   capLinearMetadataIdsAcrossGroups,
   groupLinearMetadataByName,
@@ -157,6 +158,13 @@ export default function LinearIssueAttributeFilterDropdowns({
   const labels = useTeamsLabels(activeTeamIds, settings, concreteWorkspaceId)
   const members = useTeamsMembers(activeTeamIds, settings, concreteWorkspaceId)
 
+  const projects = useLinearProjectFilterOptions({
+    open: popoverOpen && openSection === 'project',
+    selectedIds: value.projectIds,
+    sourceContext: settings?.kind === 'task-source' ? settings : null,
+    workspaceId: enabled ? scopedWorkspaceId : null
+  })
+
   // Prune only after successful nonempty metadata for the same team set; loading/errors must preserve selections.
   const pruneTeamKeyRef = useRef<string | null>(null)
   useEffect(() => {
@@ -268,6 +276,7 @@ export default function LinearIssueAttributeFilterDropdowns({
       stateNamesById,
       memberNamesById,
       labelNamesById,
+      projectNamesById: projects.namesById,
       statusOptions,
       labelOptions,
       statusTruncated,
@@ -365,6 +374,7 @@ export default function LinearIssueAttributeFilterDropdowns({
                 labelError={labels.error}
                 statusTruncated={statusTruncated}
                 labelsTruncated={labelsTruncated}
+                projects={projects}
                 teamRequiredMessage={teamRequiredMessage}
                 onBack={() => setOpenSection(null)}
               />
