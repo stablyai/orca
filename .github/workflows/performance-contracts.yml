@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check Vitest CLI filters and isolated file selection
+run-name: Verify Vitest startup and main graph selection with setup outside timing
 on:
   workflow_dispatch:
 
@@ -7,11 +7,11 @@ permissions:
   contents: read
 
 jobs:
-  compare:
+  startup:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare isolated Vitest discovery and fallback paths
+    name: Vitest cold and warm with developer install excluded
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 26
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       GOMAXPROCS: '2'
@@ -32,80 +32,16 @@ jobs:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-
-      - name: Compare CLI file lists and time the same isolated test
+      - name: Run comparison on the same source tree
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = 09a526d36f64acbfa38ea2176b24fa0a5f45b3a3
           test "$(git rev-parse HEAD^)" = dc64f294d6066e54f2b7504c7fc1c6a64264a115
-          export RUNDIR="$RUNNER_TEMP/test-filter"
+          export RUNDIR="$RUNNER_TEMP/comparison"
           export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
           mkdir -p "$RUNDIR"
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          cat > "$CANDIDATES/probe.mjs" <<'PROBE'
-          import { parseCLI } from 'vitest/node'
-          import { resolve } from 'node:path'
-          import { pathToFileURL } from 'node:url'
-          import { deepStrictEqual, strictEqual } from 'node:assert'
-          const old=process.env.VARIANT==='old'
-          const {parseRunFilters,selectedUnitFiles}=await import(pathToFileURL(resolve('config/scripts/test-runtime/execution-policy/vitest-run-filters.mjs')).href)
-          let scoped=0,full=0
-          const names=['--dangerouslyIgnoreUnhandledErrors','--dangerously-ignore-unhandled-errors','--no-dangerouslyIgnoreUnhandledErrors','--no-dangerously-ignore-unhandled-errors']
-          const file='config/scripts/test-runtime/execution-policy/scope-filter.test.ts'
-          const other='other-file.test.ts'
-          const rows=[]
-          for(const flag of names)for(const parts of [[flag,file],[file,flag],[flag+'=true',file],[flag+'=false',file],[flag,'true',file],[flag,'false',file],[flag,file,other],[file,flag,'invalid'],[flag+'=0',file]]){
-           const argv=['run','--config','config/vitest.config.ts',...parts,'--maxWorkers=2']
-
-           const parsed=parseCLI(['vitest',...argv])
-           const expected=!old && typeof parsed.options.dangerouslyIgnoreUnhandledErrors==='boolean' && parsed.filter.length>0 && parsed.filter.every(v=>typeof v==='string'&&v!=='')
-           const result=parseRunFilters(argv)
-           deepStrictEqual(result,expected?parsed.filter:undefined,JSON.stringify([argv,result,parsed.filter]))
-           if(expected)scoped++;else full++
-          }
-          const prefix=['run','--config','config/vitest.config.ts','--maxWorkers=2']
-          const extra=['--watch','--project=unit','--dir=src','--root=src','--shard=1/2','--changed','--related','--typecheck','--unknown','--exclude=*.ts','--coverage']
-          for(const opt of extra)strictEqual(parseRunFilters([...prefix,file,names[0],opt]),undefined,opt)
-          for(const args of [[...prefix,names[0]],['related',file,names[0]],['watch',file,names[0]],[...prefix,'',names[0]]])strictEqual(parseRunFilters(args),undefined,JSON.stringify(args))
-          const digit=[...prefix,'0',file]
-          deepStrictEqual(parseRunFilters(digit),parseCLI(['vitest',...digit]).filter)
-          const input=['node',resolve('node_modules/vitest/vitest.mjs'),...prefix]
-          const ordinary=selectedUnitFiles(input.concat(file))
-          deepStrictEqual(ordinary,[file])
-          for (const args of [[file],[file+':2'],[resolve(file)],[file.replaceAll('/','\\')],['scope-filter.test']]){
-           const base=selectedUnitFiles(input.concat(args))
-           deepStrictEqual(base,[file])
-           deepStrictEqual(selectedUnitFiles([...input,...args,names[0]]),old?undefined:base)
-          }
-          strictEqual(selectedUnitFiles([...input,names[1],file,other]),undefined)
-          strictEqual(selectedUnitFiles(['node','other',...prefix,file,names[0]]),undefined)
-          console.log('PASS',old?'prior':'candidate',scoped,'scoped',full,'conservative',extra.length+4,'fallbacks and 5 comparable path shapes')
-          PROBE
-          cat > "$CANDIDATES/ran.ts" <<'PROBE'
-          import { expect, test, vi } from 'vitest'
-          test('runs the isolated selection', () => {
-            vi.resetModules()
-            expect(globalThis.__vitest_worker__.config.isolate).toBe(true)
-          })
-          PROBE
-          cat > "$CANDIDATES/report.py" <<'PROBE'
-          import json,os
-          from pathlib import Path
-          from statistics import mean
-          d=Path(os.environ['RUNDIR'])
-          rows=[json.loads(s)for s in (d/'metrics').read_text().splitlines()]
-          summary=['### Vitest file filtering on one hosted runner',
-          'Two CPUs. Same isolated test via pnpm test. First and paired repeats supply a boolean reporting flag. Explicit uses false. Control leaves the flag out. Memory is anonymous, swapped and shared process tree PSS.','',
-          '| Check | Version | n | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
-          for label in ['first','repeat','explicit','control']:
-           for v in ('old','new'):
-            rr=[r for r in rows if r['kind']==v and r['label']==label]
-            assert len(rr)==(2 if label=='repeat' else 1)
-            summary.append(f'| {label} | {v} | {len(rr)} | '+' | '.join(f'{mean(r[k]for r in rr):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
-          print(*summary,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
-          PROBE
           cat > "$CANDIDATES/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
           from pathlib import Path
@@ -155,7 +91,70 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$CANDIDATES/bench.sh" <<'PROBE'
+          cat > "$CANDIDATES/ran.ts" <<'PROBE'
+          import { expect, test, vi } from 'vitest'
+          test('runs the isolated selection', () => {
+            vi.resetModules()
+            expect(globalThis.__vitest_worker__.config.isolate).toBe(true)
+          })
+          PROBE
+          cat > "$CANDIDATES/probe.mjs" <<'PROBE'
+          import { parseCLI } from 'vitest/node'
+          import { resolve } from 'node:path'
+          import { pathToFileURL } from 'node:url'
+          import { deepStrictEqual, strictEqual } from 'node:assert'
+          const old=process.env.VARIANT==='old'
+          const {parseRunFilters,selectedUnitFiles}=await import(pathToFileURL(resolve('config/scripts/test-runtime/execution-policy/vitest-run-filters.mjs')).href)
+          let scoped=0,full=0
+          const names=['--dangerouslyIgnoreUnhandledErrors','--dangerously-ignore-unhandled-errors','--no-dangerouslyIgnoreUnhandledErrors','--no-dangerously-ignore-unhandled-errors']
+          const file='config/scripts/test-runtime/execution-policy/scope-filter.test.ts'
+          const other='other-file.test.ts'
+          const rows=[]
+          for(const flag of names)for(const parts of [[flag,file],[file,flag],[flag+'=true',file],[flag+'=false',file],[flag,'true',file],[flag,'false',file],[flag,file,other],[file,flag,'invalid'],[flag+'=0',file]]){
+           const argv=['run','--config','config/vitest.config.ts',...parts,'--maxWorkers=2']
+
+           const parsed=parseCLI(['vitest',...argv])
+           const expected=!old && typeof parsed.options.dangerouslyIgnoreUnhandledErrors==='boolean' && parsed.filter.length>0 && parsed.filter.every(v=>typeof v==='string'&&v!=='')
+           const result=parseRunFilters(argv)
+           deepStrictEqual(result,expected?parsed.filter:undefined,JSON.stringify([argv,result,parsed.filter]))
+           if(expected)scoped++;else full++
+          }
+          const prefix=['run','--config','config/vitest.config.ts','--maxWorkers=2']
+          const extra=['--watch','--project=unit','--dir=src','--root=src','--shard=1/2','--changed','--related','--typecheck','--unknown','--exclude=*.ts','--coverage']
+          for(const opt of extra)strictEqual(parseRunFilters([...prefix,file,names[0],opt]),undefined,opt)
+          for(const args of [[...prefix,names[0]],['related',file,names[0]],['watch',file,names[0]],[...prefix,'',names[0]]])strictEqual(parseRunFilters(args),undefined,JSON.stringify(args))
+          const digit=[...prefix,'0',file]
+          deepStrictEqual(parseRunFilters(digit),parseCLI(['vitest',...digit]).filter)
+          const input=['node',resolve('node_modules/vitest/vitest.mjs'),...prefix]
+          const ordinary=selectedUnitFiles(input.concat(file))
+          deepStrictEqual(ordinary,[file])
+          for (const args of [[file],[file+':2'],[resolve(file)],[file.replaceAll('/','\\')],['scope-filter.test']]){
+           const base=selectedUnitFiles(input.concat(args))
+           deepStrictEqual(base,[file])
+           deepStrictEqual(selectedUnitFiles([...input,...args,names[0]]),old?undefined:base)
+          }
+          strictEqual(selectedUnitFiles([...input,names[1],file,other]),undefined)
+          strictEqual(selectedUnitFiles(['node','other',...prefix,file,names[0]]),undefined)
+          console.log('PASS',old?'prior':'candidate',scoped,'scoped',full,'conservative',extra.length+4,'fallbacks and 5 comparable path shapes')
+          PROBE
+          cat > "$CANDIDATES/repeat.py" <<'PROBE'
+          import json,os
+          from pathlib import Path
+          from statistics import mean
+          d=Path(os.environ['RUNDIR'])
+          rows=[json.loads(s)for s in (d/'metrics').read_text().splitlines()]
+          summary=['### Vitest file filtering on one hosted runner',
+          'Two CPUs. Same isolated test via pnpm test. First and repeat trials supply a boolean reporting flag. Explicit uses false. Control leaves the flag out. Memory is anonymous, swapped and shared process tree PSS.','',
+          '| Check | Version | n | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          for label in ['first','repeat','explicit','control']:
+           for v in ('old','new'):
+            rr=[r for r in rows if r['kind']==v and r['label']==label]
+            assert len(rr)==1
+            summary.append(f'| {label} | {v} | {len(rr)} | '+' | '.join(f'{mean(r[k]for r in rr):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+          print(*summary,sep='\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
+          PROBE
+          cat > "$CANDIDATES/filter.sh" <<'PROBE'
           set -euo pipefail
           f=config/scripts/test-runtime/execution-policy/vitest-run-filters.mjs
           t=${f%/*}/scope-filter.test.ts
@@ -165,8 +164,17 @@ jobs:
           base=$(git rev-parse HEAD^)
           trap 'git restore --source="$head" --worktree -- "$f";mv "$t" "$RUNDIR/finished.ts"' EXIT
           cp "$RUNDIR/ran.ts" "$t"
-          timeout 100s pnpm run build:packages
-          unset CI GITHUB_ACTIONS
+          unset CI GITHUB_ACTIONS ORCA_UNIT_MODULE_CACHE_PATH ORCA_UNIT_MODULE_CACHE_SHARED
+          timeout 230s pnpm run build:packages >"$RUNDIR/setup.log" 2>&1 || { tail -18 "$RUNDIR/setup.log";exit 1; }
+          echo 'Developer setup outside timing'
+          tail -4 "$RUNDIR/setup.log"
+          timeout 135s node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node
+          retire(){
+           local cache
+           for cache in .git/orca-cache node_modules/.cache node_modules/.vite .cache;do
+            if [ -e "$cache" ];then mkdir -p "$RUNDIR/retired/$1/$(dirname "$cache")";mv "$cache" "$RUNDIR/retired/$1/$cache";fi
+           done
+          }
           export NO_COLOR=1
           select_variant(){
            if [ "$1" = old ];then git restore --source="$base" --worktree -- "$f";else git restore --source="$head" --worktree -- "$f";fi
@@ -188,21 +196,301 @@ jobs:
            echo "Measure $v $label"
            timeout 95s python3 "$RUNDIR/meter.py" "$v" "$label" pnpm test "$t" --maxWorkers=2 "${flags[@]}" >"$log" 2>&1 || { tail -22 "$log";exit 1; }
            tail -8 "$log"
+           if grep -F 'using pnpm v' "$log";then exit 1;fi
            grep -Eq 'Test Files +1 passed' "$log"
            grep -Eq 'Tests +1 passed' "$log"
            if grep -Eq '[0-9]+ unhandled error|[0-9]+ failed' "$log";then exit 1;fi
           }
-          run_probe old first
-          run_probe new first
-          run_probe new repeat
-          run_probe old repeat
-          run_probe old repeat
-          run_probe new repeat
-          run_probe new explicit
-          run_probe old explicit
-          run_probe old control
-          run_probe new control
-          python3 "$RUNDIR/report.py"
+          for v in new old;do
+           retire "$v"
+           run_probe "$v" first
+           run_probe "$v" repeat
+           run_probe "$v" control
+           run_probe "$v" explicit
+          done
+          python3 "$RUNDIR/repeat.py"
           PROBE
+          timeout 1300s taskset -c "$cpus" bash "$RUNDIR/filter.sh"
+  graph:
+    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Audit both import graphs and time two renderer edits
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 26
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      GOMAXPROCS: '2'
+      RAYON_NUM_THREADS: '2'
+      UV_THREADPOOL_SIZE: '2'
+      ROLLDOWN_WORKER_THREADS: '2'
+      CARGO_BUILD_JOBS: '2'
+      ORCA_MOBILE_TYPECHECK_COMPILER: bun
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
-          timeout 860s taskset -c "$cpus" bash "$RUNDIR/bench.sh"
+          ref: 7a68903beba0800a4997bb1a8584e4af2cd6babb
+          fetch-depth: 2
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          native-runtime: node
+          node-version: '24'
+      - name: Run comparison on the same source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 7a68903beba0800a4997bb1a8584e4af2cd6babb
+          test "$(git rev-parse HEAD^)" = c1c810124cc8285e5564d28d93e61dae47920292
+          export RUNDIR="$RUNNER_TEMP/comparison"
+          export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
+          mkdir -p "$RUNDIR"
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          cat > "$CANDIDATES/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
+          from pathlib import Path
+          def tree_pss(pid):
+              result=0
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              sample=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              lastTime=stamp; lastPss=sample
+              peak=max(peak,sample)
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.024)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
+          PROBE
+          cat > "$CANDIDATES/selection.mjs" <<'PROBE'
+          import { resolve } from 'node:path'
+          import { pathToFileURL } from 'node:url'
+          const {planChangedChecks}=await import(pathToFileURL(resolve("config/scripts/preflight/changed-checks/check-changed-selection.mjs")).href)
+          const plan=(...files)=>planChangedChecks(files,{scriptsDir:resolve("config/scripts")})
+          const relevant=(...files)=>plan(...files).checks.filter(c=>/^main-(?:blocking-|sync-fs)/.test(c.name)).map(c=>c.name)
+          import { readFileSync, writeFileSync } from 'node:fs'
+          import { deepStrictEqual,strictEqual,ok } from 'node:assert'
+          const scenarios={
+           renderer:['src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx'],
+           mobile:['mobile/src/app/screens/home.tsx'],
+           tests:['tests/e2e/golden-journeys/a.test.ts'],
+           tool:['config/scripts/test-runtime/execution-policy/vitest-run-filters.mjs'],
+           root:['tsconfig.json'],
+           cloud:['cloud/packages/relay-contract/src/index.ts'],
+           locales:['src/renderer/src/i18n/locales/en.json'],
+           imports:['config/scripts/workspace/source-imports/source-import-path.mjs'],
+           entry:['config/build-plugins/main-build-entry-points.ts'],
+           workers:['config/main-blocking-worker-entries.json'],
+           combined:['src/renderer/src/components/Button.tsx','src/main/index.ts'],
+           main:['src/main/index.ts'],
+           shared:['src/shared/onboarding/onboarding-defaults.ts'],
+           preload:['src/preload/index.ts'],
+           cli:['src/cli/main.ts'],
+           packages:['src/packages/process-host/src/index.ts'],
+           baseline:['config/main-blocking-sqlite-baseline.txt'],
+           dependencies:['pnpm-lock.yaml'],
+           launcher:['config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs'],
+           cache:['config/scripts/static-analysis/clone-result-cache/analysis-signature.mjs'],
+           selection:['config/scripts/preflight/changed-checks/check-changed-selection.mjs']
+          }
+          const result={}
+          const old=process.env.VARIANT==='old'
+          const wanted=['main-blocking-api-ratchet','main-blocking-helper-ratchet','main-sync-fs-ratchet']
+          const before=resolve(process.env.RUNDIR,'before.json')
+          const prev=old?undefined:JSON.parse(readFileSync(before,'utf8'))
+          for (const [name,args]of Object.entries(scenarios)) {
+           const {checks,...rest}=plan(...args)
+           const scripts=checks.map(c=>c.name)
+           const selected=relevant(...args)
+           result[name]={...rest,scripts:scripts.filter(n=>!wanted.includes(n)),selected}
+           if(!old){
+             const {selected:was,...prior}=prev[name]
+             const {selected:is,...current}=result[name]
+             deepStrictEqual(current,prior,name)
+             deepStrictEqual(is,['renderer','tests','mobile','tool'].includes(name)?[]:wanted,name)
+             if(is.length<was.length)deepStrictEqual(was,[wanted[0]],name)
+             if(JSON.stringify(was)!==JSON.stringify(is))console.log('DELTA',name,was.length,is.length,prior.scripts.length)
+           }
+           if(name==='renderer'&&old)deepStrictEqual(selected,[wanted[0]])
+          }
+          if(old)writeFileSync(before,JSON.stringify(result))
+          console.log('PASS',Object.keys(scenarios).length,'changed-file plans',old?'before':'after')
+          PROBE
+          cat > "$CANDIDATES/proof.mjs" <<'PROBE'
+          import { resolve } from 'node:path'
+          import { pathToFileURL } from 'node:url'
+          const {planChangedChecks}=await import(pathToFileURL(resolve("config/scripts/preflight/changed-checks/check-changed-selection.mjs")).href)
+          const plan=(...files)=>planChangedChecks(files,{scriptsDir:resolve("config/scripts")})
+          const relevant=(...files)=>plan(...files).checks.filter(c=>/^main-(?:blocking-|sync-fs)/.test(c.name)).map(c=>c.name)
+          import { readFileSync, writeFileSync } from 'node:fs'
+          import { posix } from 'node:path'
+          import { strictEqual,deepStrictEqual,ok } from 'node:assert'
+          import { createHash } from 'node:crypto'
+          const base='config/scripts/static-analysis/'
+          const moduleOf=name=>import(pathToFileURL(resolve(base+name+'.mjs')).href)
+          const {listTrackedFiles,readTrackedSourcesConcurrently}=await moduleOf('ratchet-baseline/ratchet-baseline')
+          const {collectImportGraph}=await moduleOf('process-boundaries/main-blocking-import-graph')
+          const {MAIN_BLOCKING_WORKER_ENTRIES,isMainBlockingSource}=await moduleOf('process-boundaries/main-blocking-source-paths')
+          const root=process.cwd()
+          const sources=await readTrackedSourcesConcurrently(root,['src/main','src/shared','src/preload'],isMainBlockingSource)
+          const workers=listTrackedFiles(root,Object.keys(MAIN_BLOCKING_WORKER_ENTRIES))
+          const graph=await collectImportGraph(root,[...sources.keys(),...workers],{sources})
+          const paths=[...new Set([...graph.keys(),...[...graph.values()].flat()])].sort()
+          const checks=plan('src/main/index.ts').checks.filter(c=>/^main-(?:blocking-|sync-fs)/.test(c.name))
+          strictEqual(checks.length,3)
+          const expected=checks.map(c=>c.name)
+          const other=new Set()
+          const dirs={}
+          for(const file of paths) {
+           for(const check of checks)ok(check.inputs.some(prefix=>file.startsWith(prefix)),file+' missing for '+check.name)
+           const dir=file.split('/').slice(0,2).join('/')
+           dirs[dir]=(dirs[dir]??0)+1
+           if(!/^src\/(?:main|shared|preload|packages|cli)\//.test(file))other.add(file)
+          }
+          for(const f of [...other,...workers,'src/main/index.ts','src/cli/main.ts','src/packages/process-host/src/index.ts','src/preload/index.ts','src/shared/whatever.ts','config/main-blocking-worker-entries.json','config/main-blocking-ipc-baseline.txt','config/build-plugins/main-build-entry-points.ts','config/build-plugins/cli-main-entry-names.ts','package.json','pnpm-lock.yaml','tsconfig.json'])deepStrictEqual(relevant(f),expected,f)
+          const imports=new Set()
+          function walk(f){
+           if(imports.has(f))return
+           imports.add(f)
+           const names=relevant(f)
+           ok(names.length>0,f)
+           for(const [,req]of readFileSync(f,'utf8').matchAll(/(?:from |import\(|import\s+)['"](\.[^'"]+?)['"]/g))walk(posix.join(posix.dirname(f),req))
+          }
+          walk(base+'ratchet-runner/run-main-blocking-ratchets.mjs')
+          const digest=createHash('sha256').update(JSON.stringify(paths)).digest('hex')
+          console.log('GRAPH',sources.size,workers.length,paths.length,'outside',other.size,'tooling',imports.size,'digest',digest,JSON.stringify(dirs))
+          ok(paths.length>20000)
+          writeFileSync(resolve(process.env.RUNDIR,'graph-'+process.env.GRAPH_RT+'.txt'),paths.join('\n'))
+          PROBE
+          cat > "$CANDIDATES/cycle.py" <<'PROBE'
+          from pathlib import Path
+          import hashlib,json,os,subprocess as sp
+          d=Path(os.environ['RUNDIR'])
+          def git(*args):
+           return sp.check_output(['git',*map(str,args)],text=True,timeout=35).strip()
+          root=Path.cwd()
+          real=git('rev-parse','HEAD')
+          before=git('rev-parse','HEAD^')
+          assert git('diff','--name-only',before,real)=='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
+          assert not git('status','--porcelain')
+          for v,rev in [('old',before),('new',real)]:
+           git('switch','--detach',rev)
+           env={**os.environ,'VARIANT':v}
+           with (d/'selection.mjs').open() as inp:
+            sp.run(['node','--input-type=module','-'],stdin=inp,env=env,check=True,timeout=40)
+          for rt in ['node_modules/.bin/bun','node']:
+           env={**os.environ,'GRAPH_RT':Path(rt).name,'CI':'true'}
+           with (d/'proof.mjs').open() as inp:
+            sp.run([rt,'--input-type=module','-'],stdin=inp,env=env,check=True,timeout=150)
+          assert (d/'graph-bun.txt').read_bytes()==(d/'graph-node.txt').read_bytes()
+
+          edit=Path('src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx')
+          test=edit.with_suffix('.test.ts')
+          source=edit.read_text()
+          assert source.count('addedCount')==6 and test.exists()
+          cachepaths=[Path(s)for s in ['.git/orca-cache','.cache','node_modules/.cache','node_modules/.vite']]
+          def retire(label):
+           for p in cachepaths:
+            if p.exists():
+             dest=d/'discard'/label/p
+             dest.parent.mkdir(parents=True,exist_ok=True)
+             p.rename(dest)
+          retire('install')
+          env=os.environ.copy()
+          for key in ('CI','GITHUB_ACTIONS','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED'):
+           env.pop(key,None)
+          for revision,commit in [('before',before),('after',real)]:
+           git('switch','--detach',commit)
+           assert not git('status','--porcelain'), git('status','--porcelain')[:280]
+           temp=d/'work'/revision/'scratch'
+           temp.mkdir(parents=True)
+           env['TMPDIR']=str(temp)
+           setup=sp.run(['pnpm','run','build:packages'],env=env,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=240)
+           print('Developer dependencies outside timing',revision,setup.stdout[-270:],flush=True)
+           setup.check_returncode()
+           assert not git('status','--porcelain'),git('status','--porcelain')[:280]
+           retire(revision+'-setup')
+           def measure(name,args):
+            stamp=revision+'-'+name
+            print('::group::'+stamp+' '+' '.join(map(str,args)),flush=True)
+            log=d/(stamp+'.log')
+            with log.open('w') as out:
+             proc=sp.run(['python3',d/'meter.py',revision,name,'timeout','600s',*args],env=env,stdout=out,stderr=sp.STDOUT,timeout=640)
+            result=log.read_text(errors='replace')
+            print(result[-5500:],flush=True)
+            print('::endgroup::',flush=True)
+            proc.check_returncode()
+            assert 'using pnpm v' not in result, 'unexpected install during timed command'
+            assert '1 changed file(s) since HEAD' in result and 'check(s) passed' in result
+           for phase,identifier in [('first','addedLines'),('second','linesAdded')]:
+            edit.write_text(source.replace('addedCount',identifier))
+            print('Edit',phase,hashlib.sha256(edit.read_bytes()).hexdigest())
+            assert git('diff','--name-only','HEAD')==str(edit)
+            assert git('ls-files','--others','--exclude-standard')==''
+            measure(phase+'-gate',['pnpm','check:changed','--base=HEAD'])
+            assert git('diff','--name-only','HEAD')==str(edit)
+           edit.write_text(source)
+           assert not git('status','--porcelain'), git('status','--porcelain')[:280]
+           retire(revision)
+          assert git('rev-parse','HEAD')==real
+          PROBE
+          cat > "$CANDIDATES/report.py" <<'PROBE'
+          import json,os,re
+          from pathlib import Path
+          d=Path(os.environ['RUNDIR'])
+          results={(row['kind'],row['label']):row for row in map(json.loads,(d/'metrics').read_text().splitlines())}
+          assert len(results)==4
+          def tasks(label,phase):
+           raw=(d/(label+'-'+phase+'-gate.log')).read_text()
+           t=re.findall(r'^✓ (.+?) \(([0-9.]+)s\)$',raw,re.M)
+           return {name:float(seconds) for name,seconds in t}
+          rows=['### Changed-file checks for renderer edits',
+                'Two local variable renames on the same commit apart from the preflight selector. Package setup and graph validation are outside timing. Memory is sampled anonymous, swapped and shared process tree PSS.','',
+                '| Edit | Revision | Checks | Wall s | CPU s | Peak GiB | GiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          for phase in ['first','second']:
+           before,after=(tasks(label,phase)for label in ('before','after'))
+           target='main-blocking-api-ratchet'
+           assert before.keys()-after.keys()=={target} and not after.keys()-before.keys() and len(after)>35,(before.keys()^after.keys(),len(after))
+           print('Matched',len(after),'checks for',phase,'edit. Standalone API scan took',before[target])
+           for label,stages in [('before',before),('after',after)]:
+            m=results[label,phase+'-gate']
+            rows.append(f"| {phase} | {label} | {len(stages)} | {m['wall']:.2f} | {m['cpu']:.2f} | {m['pss']/1024:.3f} | {m['memorySeconds']/1024:.2f} | {m['writes']:.1f} |")
+           for name in sorted(after,key=lambda k:-max(before[k],after[k]))[:14]:
+            print('STAGE',phase,name,before[name],after[name])
+          print(*rows,sep='\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:print(*rows,sep='\n',file=out)
+          PROBE
+          timeout 1300s taskset -c "$cpus" python3 "$RUNDIR/cycle.py" && python3 "$RUNDIR/report.py"
