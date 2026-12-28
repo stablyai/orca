@@ -4,7 +4,7 @@ import {
   ArchiveRestore,
   ChevronRight,
   FolderOpen,
-  ListFilter,
+  SlidersHorizontal,
   PanelsTopLeft,
   Server
 } from 'lucide-react'
@@ -31,7 +31,6 @@ import {
   type AiVaultScope
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostScope } from '../../../../../../shared/execution-host/execution-host'
-import '../session-list/ai-vault-session-filters'
 import {
   agentLabel,
   type AiVaultSessionGroup
@@ -40,7 +39,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { aiVaultHostScopeLabel, type AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
 import { AiVaultSessionLimitMenu } from '../session-list/AiVaultSessionLimitMenu'
-import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
+import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-session-limit'
 
 const VAULT_HEADER_CONTROL_CLASS = 'size-6 shrink-0'
 
@@ -65,20 +64,20 @@ export function VaultGroupHeader({
   return (
     <button
       type="button"
-      className="flex h-8 w-full items-center gap-2 border-b border-sidebar-border bg-sidebar-accent/60 px-3 text-left text-xs font-semibold text-foreground transition-colors hover:bg-sidebar-accent"
+      className="flex h-8 w-full items-center gap-1.5 border-b border-sidebar-border bg-sidebar-accent/60 px-3 text-left text-xs font-medium text-foreground transition-colors hover:bg-sidebar-accent"
       onClick={onToggle}
       aria-expanded={!collapsed}
     >
-      <span className="min-w-0 flex-1 truncate">{group.label}</span>
-      <span className="rounded-md border border-sidebar-border bg-background px-2 py-0.5 text-[11px] font-semibold tabular-nums leading-none text-foreground shadow-xs">
-        {group.sessions.length}
-      </span>
       <ChevronRight
         className={cn(
-          'size-3.5 shrink-0 text-foreground/80 transition-transform',
+          'size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
           !collapsed && 'rotate-90'
         )}
       />
+      <span className="min-w-0 flex-1 truncate">{group.label}</span>
+      <span className="font-normal tabular-nums text-muted-foreground">
+        {group.sessions.length}
+      </span>
     </button>
   )
 }
@@ -275,7 +274,7 @@ export function VaultViewMenu({
                     )
               }
             >
-              <ListFilter className="size-3" />
+              <SlidersHorizontal className="size-3" />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>

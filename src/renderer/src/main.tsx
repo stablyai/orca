@@ -29,6 +29,7 @@ import { handleGuestWindowCloseMessage } from './components/browser-pane/host-gu
 import { installOsFileDropCancellationGuard } from './lib/files/drop/os-file-drop-cancellation-guard'
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
 import { applyWindowMaterialToDocument } from './app-shell/appearance/window-material-runtime'
+import { markDocumentAnimationOffload } from './app-shell/appearance/animation-offload-document'
 import {
   trackPageFocusLossForTerminalIme,
   trackWindowMoveTerminalFocusRelease
@@ -51,6 +52,7 @@ trackPageFocusLossForTerminalIme()
 trackWindowMoveTerminalFocusRelease()
 
 applyWindowMaterialToDocument()
+markDocumentAnimationOffload()
 const cachedPluginTheme = readCachedPluginAppTheme()
 applyDocumentTheme(cachedPluginTheme?.base ?? 'system', { disableTransitions: false })
 if (cachedPluginTheme) {
@@ -60,11 +62,26 @@ registerBrowserClientPageGuestMessageHandler(handleGuestWindowCloseMessage)
 const browserClientPageRenderer = installBrowserClientPageRenderer()
 import.meta.hot?.dispose(() => browserClientPageRenderer?.dispose())
 
-const rootElement = document.getElementById('root')
-if (!rootElement) {
+function recoverMissingRendererRoot(): HTMLElement {
   recordRendererCrashBreadcrumb('renderer_root_missing')
-  throw new Error('Renderer root element not found.')
+  const body = document.body
+  if (
+    window.location.protocol !== 'file:' ||
+    !document.documentElement.classList.contains('native-shell') ||
+    !body ||
+    body.childElementCount > 0 ||
+    body.textContent?.trim()
+  ) {
+    throw new Error('Renderer root element not found.')
+  }
+
+  // A partial desktop page can load the entry module but omit its empty mount point.
+  const container = document.createElement('div')
+  container.id = 'root'
+  return body.appendChild(container)
 }
+
+const rootElement = document.getElementById('root') ?? recoverMissingRendererRoot()
 
 function RendererRoot(): React.JSX.Element {
   const t = useTranslate()

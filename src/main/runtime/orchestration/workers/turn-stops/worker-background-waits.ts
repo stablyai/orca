@@ -4,25 +4,36 @@ import {
   agentBackgroundWait,
   agentLeadTurnFailedUnderChildWork
 } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
+import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { structuredAgentSessionIdOfTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
 import { rowsShowWait } from './worker-background-wait-rows'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { settleWorkerRestUnreported } from '../../db/worker-presence/worker-presence-store'
-import { chatWorkerDispatches } from './chat-worker-error-escalation'
-import { heldTurnFinished, wakeChatWorkerAfterBackgroundExit } from './chat-worker-background-wake'
+import { chatWorkerDispatches, type ChatWorkerRunLiveness } from './chat-worker-error-escalation'
+import {
+  chatStillRestsSince,
+  heldTurnFinished,
+  wakeChatWorkerAfterBackgroundExit
+} from './chat-worker-background-wake'
 import {
   ChatWorkerBackgroundFallbacks,
-  recordedBackgroundWait
+  recordedBackgroundWait,
+  type RecordedBackgroundWait
 } from './chat-worker-background-fallback'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
-import { observeWorker } from './worker-presence-report'
-import { terminalRequestError } from './terminal-request-error'
+import { isDispatchOpen, observeWorker } from './worker-presence-report'
 import {
-  failedLeadTurnFence,
-  type WorkerTurnStopDispatch,
-  type WorkerTurnStopReportDeps
-} from './worker-turn-stop-report'
+  armPendingGoneReportRetry,
+  isWorkerStartOrStopUndecided
+} from '../lifecycle/worker-exit-observation'
+import {
+  backgroundEndedObservation,
+  backgroundWaitObservation,
+  failedLeadTurnObservation,
+  type WorkerObservationFrom
+} from './background-wait-observations'
+import type { WorkerTurnStopDispatch, WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
 export type WorkerBackgroundWaitsDeps = WorkerTurnStopReportDeps & {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
@@ -83,35 +94,91 @@ export class WorkerBackgroundWaits {
     }
   }
 
-  /** Restores a recorded wait's tracking across a restart, or clears it once its pane moved on. */
-  arm(db: OrchestrationDb, dispatchId: string): void {
+  /** Restores a recorded wait's tracking across a restart, or clears it once its pane moved on.
+   *  An open Dispatch's chat still at rest on that turn stays recorded; the returned check asks whether its agent died. */
+  arm(
+    db: OrchestrationDb,
+    dispatchId: string,
+    liveness?: ChatWorkerRunLiveness
+  ): (() => Promise<void>) | undefined {
     const recorded = recordedBackgroundWait(db, dispatchId)
     if (!recorded) {
-      return
+      return undefined
     }
     const row = recorded.paneKey ? this.deps.readHookRow(recorded.paneKey) : null
     if (!rowsShowWait(row ? [row] : [], recorded)) {
-      if (
-        recorded.chat &&
-        recorded.fallbackPending &&
-        recorded.paneKey &&
-        (!row || (row.structuredHost && heldTurnFinished(row, recorded.since)))
-      ) {
-        this.fallbacks.rearmAfterRestart(
-          recorded.paneKey,
-          { since: recorded.since, commands: recorded.commands },
-          dispatchId
-        )
-        return
+      if (recorded.chat && recorded.paneKey && chatStillRestsSince(row, recorded.since)) {
+        if (recorded.fallbackPending) {
+          this.fallbacks.rearmAfterRestart(
+            recorded.paneKey,
+            { since: recorded.since, commands: recorded.commands },
+            dispatchId
+          )
+          return undefined
+        }
+        const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+        if (dispatch && isDispatchOpen(db, { kind: 'local', dispatch })) {
+          return () => this.reportLostWait(db, dispatchId, recorded, liveness)
+        }
       }
       settleWorkerRestUnreported(db, dispatchId)
-      return
+      return undefined
     }
     if (recorded.paneKey) {
       this.waitingSince.set(recorded.paneKey, recorded.since)
       if (recorded.commands?.length) {
         this.waitCommands.set(recorded.paneKey, recorded.commands)
       }
+    }
+    return undefined
+  }
+
+  /** A wait with no live row says nothing about the agent the terminal host may still hold. */
+  private async reportLostWait(
+    db: OrchestrationDb,
+    dispatchId: string,
+    wait: RecordedBackgroundWait,
+    liveness?: ChatWorkerRunLiveness
+  ): Promise<void> {
+    const sessionId = wait.paneKey && chatPaneKeySessionId(wait.paneKey)
+    if (!wait.paneKey || !sessionId || (await liveness?.(sessionId)) !== 'exited') {
+      return
+    }
+    // A replay, another turn or a stop can supersede the wait while the host answers.
+    if (
+      recordedBackgroundWait(db, dispatchId)?.generation !== wait.generation ||
+      !chatStillRestsSince(this.deps.readHookRow(wait.paneKey), wait.since)
+    ) {
+      return
+    }
+    const worker = chatWorkerDispatches(sessionId, db).find((w) => w.dispatch.id === dispatchId)
+    if (
+      !worker ||
+      isWorkerStartOrStopUndecided(db.workerDispatches.getWorkerDispatch(dispatchId)?.state)
+    ) {
+      return
+    }
+    const fence = `background-exit:${wait.since}`
+    try {
+      this.observeWorkers(
+        [{ db, target: { kind: 'local', dispatch: worker.dispatch }, from: worker.from }],
+        (from) => ({
+          presence: 'gone',
+          fence,
+          legacyStopKey: fence,
+          // Commit the pending report before mail can roll it back; the Dispatch stays open.
+          settle: () => undefined,
+          gone: { from, reason: 'exited', restartsOnMail: true, lastOutput: undefined }
+        })
+      )
+    } finally {
+      armPendingGoneReportRetry(db, dispatchId, this.deps)
+    }
+  }
+
+  private observeWorkers(workers: readonly PaneWorker[], observation: WorkerObservationFrom): void {
+    for (const { db, target, from } of workers) {
+      observeWorker(db, target, observation(from), this.deps)
     }
   }
 
@@ -129,27 +196,7 @@ export class WorkerBackgroundWaits {
       return true
     }
     const workers = this.workersOf(paneKey, row)
-    const fence = failedLeadTurnFence(failed.since)
-    const requestError = terminalRequestError(row)
-    for (const worker of workers) {
-      observeWorker(
-        worker.db,
-        worker.target,
-        {
-          presence: 'at-rest',
-          fence,
-          legacyStopKey: `${paneKey}:${fence}`,
-          rest: {
-            from: worker.from,
-            reason: 'errored',
-            turnStartedAt: row.turnStartedAt,
-            lastOutput: requestError ? undefined : row.lastAssistantMessage,
-            ...(requestError ? { requestError } : {})
-          }
-        },
-        this.deps
-      )
-    }
+    this.observeWorkers(workers, failedLeadTurnObservation(paneKey, row, failed.since))
     // Recorded only once its rest is: the lead's next turn then reads as the end of this rest, as a wait's does.
     if (workers.length > 0) {
       this.failedSince.set(paneKey, failed.since)
@@ -175,26 +222,7 @@ export class WorkerBackgroundWaits {
         this.waitingSince.set(paneKey, wait.since)
         this.waitCommands.set(paneKey, wait.commands)
       }
-      for (const worker of workers) {
-        observeWorker(
-          worker.db,
-          worker.target,
-          {
-            presence: 'at-rest',
-            // The turn end names the wait: a restart that remints the process id is the same wait.
-            fence: `background:${wait.since}`,
-            legacyStopKey: `${paneKey}:background:${wait.since}`,
-            rest: {
-              from: worker.from,
-              reason: 'background-wait',
-              backgroundWait: { ...wait, paneKey, ...(row?.structuredHost ? { chat: true } : {}) },
-              lastOutput: row?.lastAssistantMessage,
-              turnStartedAt: row?.turnStartedAt
-            }
-          },
-          this.deps
-        )
-      }
+      this.observeWorkers(workers, backgroundWaitObservation(paneKey, row, wait))
       return
     }
     const since = this.waitingSince.get(paneKey)
@@ -213,9 +241,7 @@ export class WorkerBackgroundWaits {
     // Its lead took a turn again (a finished task woke it, or mail did): the wait is over. A rest,
     // a prompt or an exit is the other edges' own news.
     if (row?.state === 'working' && row.mainAgent?.state !== 'done') {
-      for (const worker of this.workersOf(paneKey, row)) {
-        observeWorker(worker.db, worker.target, { presence: 'working' }, this.deps)
-      }
+      this.observeWorkers(this.workersOf(paneKey, row), () => ({ presence: 'working' }))
     }
   }
 
@@ -263,24 +289,10 @@ export class WorkerBackgroundWaits {
       if (!row || !heldTurnFinished(row, since)) {
         return
       }
-      for (const worker of this.finishedWorkersOf(paneKey, row)) {
-        observeWorker(
-          worker.db,
-          worker.target,
-          {
-            presence: 'at-rest',
-            fence: `background-ended:${since}`,
-            legacyStopKey: `${paneKey}:background-ended:${since}`,
-            rest: {
-              from: worker.from,
-              reason: 'finished',
-              lastOutput: row.lastAssistantMessage,
-              turnStartedAt: row.turnStartedAt
-            }
-          },
-          this.deps
-        )
-      }
+      this.observeWorkers(
+        this.finishedWorkersOf(paneKey, row),
+        backgroundEndedObservation(paneKey, row, since)
+      )
     } catch (error) {
       console.warn('[orchestration] reporting a chat background finish failed', error)
     }
@@ -291,8 +303,9 @@ export class WorkerBackgroundWaits {
     return this.workersOf(paneKey, row).filter(
       (worker) =>
         worker.target.kind !== 'local' ||
-        (worker.db.getWorkerDispatch(worker.target.dispatch.id)?.state !== 'starting' &&
-          !worker.db.isWorkerStopRequested(worker.target.dispatch.id))
+        (worker.db.workerDispatches.getWorkerDispatch(worker.target.dispatch.id)?.state !==
+          'starting' &&
+          !worker.db.workerStops.isWorkerStopRequested(worker.target.dispatch.id))
     )
   }
 

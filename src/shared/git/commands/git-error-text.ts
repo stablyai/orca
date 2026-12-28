@@ -1,7 +1,9 @@
+import { errorMessage } from '../../errors/error-message'
+
 /** The message and any captured stderr and stdout of a failed git command. */
 export function getGitErrorText(error: unknown): string {
   if (typeof error !== 'object' || error === null) {
-    return error instanceof Error ? error.message : String(error)
+    return errorMessage(error)
   }
   const values = ['message', 'stderr', 'stdout']
     .map((key) => (error as Record<string, unknown>)[key])

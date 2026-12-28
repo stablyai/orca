@@ -1,3 +1,5 @@
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
+import type { Repo } from '#shared/repository/repo-types'
 import React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
@@ -6,7 +8,6 @@ import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition
 } from '../../../../../../shared/worktree/types'
-import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { isWorkspaceItemRow } from '../listing/renderable-rows'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -16,6 +17,7 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import {
   getStickyHeaderRowProps,
   getWorktreeVirtualRowTransform,
+  HOST_STICKY_PINNED_HEIGHT,
   shouldUseHeaderTopSpacing,
   type ActiveStickyIndexes
 } from '../viewport/virtual-rows'
@@ -63,12 +65,12 @@ export type WorktreeVirtualRowContext = {
   folderWorkspace: FolderWorkspaceRowContext
   importedWorktreeCardActionState: ReadonlyMap<string, ImportedWorktreeCardActionState>
   newExternalWorktreeInboxActionState: ReadonlyMap<string, NewExternalWorktreesInboxActionState>
-  onShowImportedWorktrees: (projectId: string) => void
-  onKeepImportedWorktreesHidden: (projectId: string) => void
+  onShowImportedWorktrees: (repo: Repo) => void
+  onKeepImportedWorktreesHidden: (repo: Repo) => void
   onOpenWorktreeVisibility: (
     repo: Parameters<SectionHeaderRowContext['projectActions']['onOpenWorktreeVisibility']>[0]
   ) => void
-  onOpenSuppressExternalWorktreeInbox: (projectId: string) => void
+  onOpenSuppressExternalWorktreeInbox: (repo: Repo) => void
   onWorkspaceStatusDragOver: (event: React.DragEvent, status: WorkspaceStatus) => void
   onWorkspaceStatusDragLeave: (event: React.DragEvent) => void
   onWorkspaceStatusDrop: (event: React.DragEvent, status: WorkspaceStatus) => void
@@ -101,7 +103,12 @@ function renderHostHeaderVirtualRow(
         hasHeaderTopSpacing && !isActiveStickyHost && 'pt-1',
         isActiveStickyHost ? 'sticky -top-px' : 'absolute top-0'
       )}
-      {...getStickyHeaderRowProps(vItem, isActiveStickyHost, ctx.activeStickyRef.current.hostPush)}
+      {...getStickyHeaderRowProps(
+        vItem,
+        isActiveStickyHost,
+        ctx.activeStickyRef.current.hostPush,
+        ctx.activeStickyRef.current.groupIndex === null ? HOST_STICKY_PINNED_HEIGHT : null
+      )}
     >
       <HostSectionHeader
         row={row}
@@ -172,7 +179,7 @@ export function renderWorktreeVirtualRow(
       row,
       vItem,
       measureVirtualRowElement: ctx.measureVirtualRowElement,
-      actionState: ctx.newExternalWorktreeInboxActionState.get(row.repo.id),
+      actionState: ctx.newExternalWorktreeInboxActionState.get(getRepoHostIdentity(row.repo)),
       onReview: ctx.onOpenWorktreeVisibility,
       onSuppress: ctx.onOpenSuppressExternalWorktreeInbox
     })

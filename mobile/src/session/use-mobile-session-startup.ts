@@ -1,99 +1,64 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { useEffect } from 'react'
 import { translate } from '../i18n/mobile-i18n'
 import { worktreeActivate } from '../host-screen/host-screen-operations'
 import { headlessActivationNeedsHostRenderer } from '../worktree/navigation/worktree-activation-result'
 import { createInitialSessionAutoCreateState } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
-import type { MobileSessionKeyboardStateModel } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
 import { withoutSessionTabHostOwnership } from './tabs/mobile-session-tab-status-clock'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 
-type MobileSessionStartupScope = Pick<
-  MobileSessionKeyboardStateModel,
-  | 'worktreeId'
-  | 'created'
-  | 'isFloatingWorkspaceRoute'
-  | 'connState'
-  | 'client'
-  | 'setTerminals'
-  | 'terminalsRef'
-  | 'setSessionTabs'
-  | 'readLastSessionTabs'
-  | 'watchLastSessionTabs'
-  | 'sessionTabsRef'
-  | 'appliedSnapshotMarkerRef'
-  | 'closedTabTombstonesRef'
-  | 'setTerminalsLoaded'
-  | 'setActiveHandle'
-  | 'setActiveSessionTabId'
-  | 'setMarkdownDocs'
-  | 'setFileDocs'
-  | 'terminalGestureInputQueuesRef'
-  | 'terminalGestureInputInFlightRef'
-  | 'sessionTabActionSheetKeyboardHideSubRef'
-  | 'sessionTabActionSheetRequestSeqRef'
-  | 'initializedHandlesRef'
-  | 'terminalResume'
-  | 'terminalDiagnosticsRef'
-  | 'activeHandleRef'
-  | 'activeSessionTabTypeRef'
-  | 'pendingSelectionRef'
-  | 'selectedSessionTabIdRef'
-  | 'pendingBrowserFocusPageIdRef'
-  | 'pendingTerminalActivationAttemptRef'
-  | 'initialSessionAutoCreateRef'
-  | 'clearPendingLiveInputCommit'
-  | 'clearDelayedActionTimers'
-  | 'showToast'
-  | 'clearTerminalCache'
-  | 'setSplitTerminalHandles'
-  | 'terminalPaneViewportsRef'
-  | 'fetchTerminals'
-  | 'ensureSessionTabs'
->
-
-export function useMobileSessionStartup(scope: MobileSessionStartupScope) {
+export function useMobileSessionStartup(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'tabState'
+    | 'terminalState'
+    | 'documents'
+    | 'panes'
+    | 'streams'
+    | 'gestureQueues'
+    | 'selection'
+    | 'liveInput'
+    | 'deferredActions'
+    | 'feedback'
+    | 'subscriptions'
+    | 'terminalList'
+    | 'tabReconciliation'
+  >
+) {
+  const { worktreeId, created, isFloatingWorkspaceRoute } = scope.route
+  const { connState, client } = scope.connection
+  const { setTerminals, terminalsRef, setTerminalsLoaded } = scope.terminalState
   const {
-    worktreeId,
-    created,
-    isFloatingWorkspaceRoute,
-    connState,
-    client,
-    setTerminals,
-    terminalsRef,
     setSessionTabs,
-    readLastSessionTabs,
-    watchLastSessionTabs,
     sessionTabsRef,
     appliedSnapshotMarkerRef,
     closedTabTombstonesRef,
-    setTerminalsLoaded,
     setActiveHandle,
     setActiveSessionTabId,
-    setMarkdownDocs,
-    setFileDocs,
-    terminalGestureInputQueuesRef,
-    terminalGestureInputInFlightRef,
-    sessionTabActionSheetKeyboardHideSubRef,
-    sessionTabActionSheetRequestSeqRef,
-    initializedHandlesRef,
-    terminalResume,
-    terminalDiagnosticsRef,
+    tabSwitchSeqRef,
+    selectedSessionTabIdRef
+  } = scope.tabState
+  const { readLastSessionTabs, watchLastSessionTabs, ensureSessionTabs } = scope.tabReconciliation
+  const { setMarkdownDocs, setFileDocs } = scope.documents
+  const { terminalGestureInputQueuesRef, terminalGestureInputInFlightRef } = scope.gestureQueues
+  const { sessionTabActionSheetKeyboardHideSubRef, sessionTabActionSheetRequestSeqRef } =
+    scope.deferredActions
+  const { initializedHandlesRef, terminalDiagnosticsRef } = scope.streams
+  const { terminalResume, clearTerminalCache } = scope.subscriptions
+  const {
     activeHandleRef,
     activeSessionTabTypeRef,
     pendingSelectionRef,
-    selectedSessionTabIdRef,
     pendingBrowserFocusPageIdRef,
     pendingTerminalActivationAttemptRef,
-    initialSessionAutoCreateRef,
-    clearPendingLiveInputCommit,
-    clearDelayedActionTimers,
-    showToast,
-    clearTerminalCache,
-    setSplitTerminalHandles,
-    terminalPaneViewportsRef,
-    fetchTerminals,
-    ensureSessionTabs
-  } = scope
+    initialSessionAutoCreateRef
+  } = scope.selection
+  const { clearPendingLiveInputCommit } = scope.liveInput
+  const { clearDelayedActionTimers, showToast } = scope.feedback
+  const { setSplitTerminalHandles, terminalPaneViewportsRef } = scope.panes
+  const { fetchTerminals } = scope.terminalList
   useEffect(() => {
     // Reset reused-route state so the next workspace cannot inherit stale UI or snapshot gates.
     sessionTabActionSheetRequestSeqRef.current += 1
@@ -146,6 +111,7 @@ export function useMobileSessionStartup(scope: MobileSessionStartupScope) {
     clearDelayedActionTimers()
     return () => {
       stopLateTabs?.()
+      tabSwitchSeqRef.current += 1
       sessionTabActionSheetRequestSeqRef.current += 1
       sessionTabActionSheetKeyboardHideSubRef.current?.remove()
       clearPendingLiveInputCommit()
@@ -157,6 +123,7 @@ export function useMobileSessionStartup(scope: MobileSessionStartupScope) {
     clearTerminalCache,
     setSplitTerminalHandles,
     terminalPaneViewportsRef,
+    tabSwitchSeqRef,
     readLastSessionTabs,
     watchLastSessionTabs
   ])

@@ -1,3 +1,4 @@
+import type { UnifiedSidebarView } from './unified-sidebar-view'
 import type { SettingsFileState } from './settings-file/settings-file-types'
 import type { SidebarSectionsIntro } from './sidebar-sections-intro'
 import type { ComputerAwakeMode } from '../app-lifecycle/computer-awake-mode'
@@ -7,6 +8,7 @@ import type { WorkspaceChatHistorySettings } from './workspace-chat-history-sett
 import type { ProjectGroupingClientSettings } from '../project/grouping/project-grouping-settings'
 import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { EmulatorOpeningSettings } from '../emulator/emulator-opening-preferences'
+import type { EmulatorBootSettings } from '../emulator/emulator-boot-settings'
 import type { EmulatorClipboardSettings } from '../emulator/emulator-clipboard-settings'
 import type { BrowserExtensionGlobalSettings } from '../browser/extensions/browser-extension-settings'
 import type { ClaudeAgentViewSettings } from '../agent-hook-listener/providers/claude/view/claude-agent-view'
@@ -62,6 +64,7 @@ import type {
   WslDriveLegacyGitSetting,
   WslRuntimeRetiredNoticeSetting
 } from '../remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type { WslMoveKeptEditsSetting } from '../wsl-move/wsl-move-kept-edit'
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
@@ -88,6 +91,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   ProjectGroupingClientSettings &
   EmulatorOpeningSettings &
   EmulatorClipboardSettings &
+  EmulatorBootSettings &
   SshRemoteControlSettings &
   ClaudeAgentViewSettings &
   NativeChatGlobalSettings &
@@ -149,11 +153,21 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     /** Experimental, macOS: the terminal host answers for its terminals, so they keep Local Network
      *  access. Unset means no choice, so a later default can still apply. */
     experimentalMacTerminalHostIdentity?: boolean
+    /** Experimental: spinners and pulses run without waking the renderer for each frame. Restart required. */
+    experimentalAnimationOffload?: boolean
     /** Experimental: bots post Slack question cards for qualifying Needs you items. Host-owned; default off. */
     experimentalSlackQuestionCards?: boolean
+    /** Experimental: combine pack files in shallow clones too. Host-owned; default off. */
+    experimentalShallowCloneRepack?: boolean
+    /** Experimental: threads and workspaces share one sidebar list. Unset means no choice, so a
+     *  later default can still apply. */
+    experimentalUnifiedSidebar?: boolean
+    /** Absent until a choice is made in the Unified sidebar. */
+    unifiedSidebarView?: Partial<UnifiedSidebarView>
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
-  WslRuntimeRetiredNoticeSetting & {
+  WslRuntimeRetiredNoticeSetting &
+  WslMoveKeptEditsSetting & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     /** Off by default: prepare context summaries while an agent works where supported. */
@@ -170,8 +184,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     sidebarSectionsIntro?: SidebarSectionsIntro
     providerAccountOrder?: ProviderAccountOrder
     pausedAccounts?: PausedAccounts
-    /** Why: a Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits. */
-    skipClaudeRateLimitResetConfirm: boolean
     /** When true, Orca requests local awake assertions while hook-reported agents are working. */
     keepComputerAwakeWhileAgentsRun: boolean
     /** Optional for mixed-version compatibility; the legacy boolean maps true to Auto. */

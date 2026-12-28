@@ -1,7 +1,7 @@
 import { Bell, CheckCheck, Ellipsis, Trash2 } from 'lucide-react-native'
 import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Animated, RefreshControl, StyleSheet, View, type HostInstance } from 'react-native'
-import { botItemPaneKey } from '../../../../src/shared/bots/bot-notification-pane-keys'
+import { botItemPaneKey } from '../../../../src/shared/bots/chats/bot-notification-pane-keys'
 import {
   activityEntryNeedsYou,
   activityEntryUnread,
@@ -24,7 +24,7 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { AgentListRow } from '../../agents/agent-list-rows'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
-import { botPlaceClient, useOpenBotHome } from '../../bots/use-open-bot-home'
+import { botPlaceClient, useOpenBotHome } from '../../bots/chats/use-open-bot-home'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'

@@ -162,7 +162,7 @@ export const createCheckActions = (
       )
       reply =
         requestContext.target.kind === 'environment'
-          ? callRuntimeRpc<PRCheckDetail[]>(
+          ? callRuntimeRpc(
               { kind: 'environment', environmentId: requestContext.target.environmentId },
               'github.prChecks',
               {
@@ -256,7 +256,7 @@ export const createCheckActions = (
       const rawDetails =
         requestTarget.kind === 'environment'
           ? await withGitHubCheckDetailsTimeout((signal) =>
-              callRuntimeRpc<PRCheckRunDetails | null>(
+              callRuntimeRpc(
                 { kind: 'environment', environmentId: requestTarget.environmentId },
                 'github.prCheckDetails',
                 {

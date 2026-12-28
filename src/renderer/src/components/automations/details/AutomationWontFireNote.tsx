@@ -7,7 +7,7 @@ import type { Automation } from '../../../../../shared/automations/automation-de
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { automationWontFire } from './automation-wont-fire'
-import { AttentionDot } from '@/components/bots/AttentionDot'
+import { AttentionDot } from '@/components/bots/needs-you/AttentionDot'
 import { useOrcaCloudSignedOut } from '../../bots/connectors/orca-cloud-signed-out'
 
 type WontFireProps = { automation: Pick<Automation, 'bot' | 'on' | 'dtstart'> }

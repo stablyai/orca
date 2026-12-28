@@ -45,6 +45,7 @@ import {
   stripManagedCursorHookEntries
 } from './hook-script'
 import { isPlainRecord } from '../../shared/validation/plain-record'
+import { errorMessage } from '../../shared/errors/error-message'
 
 function getConfigPath(): string {
   return join(homedir(), '.cursor', 'hooks.json')
@@ -269,11 +270,7 @@ export class CursorHookService {
         detail: null
       }
     } catch (err) {
-      return hooksJsonErrorStatus(
-        'cursor',
-        remoteConfigPath,
-        err instanceof Error ? err.message : String(err)
-      )
+      return hooksJsonErrorStatus('cursor', remoteConfigPath, errorMessage(err))
     }
   }
 

@@ -12,7 +12,9 @@ import {
   streamFramesFor
 } from '../framing/daemon-stream-data-split'
 import {
+  STREAM_DATA_BATCH_INTERVAL_MS,
   createPendingStreamDataBatch,
+  createStreamQueueEntry,
   type PendingStreamDataBatch
 } from './daemon-stream-data-batch'
 import type { DaemonEvent } from '../../protocol/daemon-stream-events'
@@ -30,9 +32,6 @@ import type { ConnectedDaemonClient } from '../../server/daemon-client-connectio
 
 // Resolve framing at flush time so replacement streams use their own negotiated format.
 type StreamDataClient = Pick<ConnectedDaemonClient, 'streamSocket' | 'streamFraming'>
-
-// Both daemon and main batch output; a short interval limits their combined echo delay.
-const STREAM_DATA_BATCH_INTERVAL_MS = 2
 
 // Keep the socket FIFO shallow so bulk output cannot bury interactive replies.
 // Stay above the socket high-water mark so held writes have a drain wake-up.
@@ -90,7 +89,7 @@ export class DaemonStreamDataBatcher {
     const batch = this.getOrCreateBatch(clientId)
     const queuedAfter = appendDaemonStreamData(batch, sessionId, data, options)
     const queuedBefore = queuedAfter - data.length
-    evaluateDroppableEnqueue(
+    const mayHaveDropped = evaluateDroppableEnqueue(
       batch,
       sessionId,
       queuedBefore,
@@ -98,7 +97,7 @@ export class DaemonStreamDataBatcher {
       this.isSessionDroppable,
       this.salvageDroppedData
     )
-    this.updateBackpressure(clientId, batch)
+    this.updateBackpressure(clientId, batch, mayHaveDropped ? undefined : sessionId)
 
     if (
       options.flushImmediately === true &&
@@ -122,7 +121,12 @@ export class DaemonStreamDataBatcher {
       return
     }
     const batch = this.getOrCreateBatch(clientId)
-    batch.queue.push(accountDaemonStreamEntry(batch, { sessionId, data: '', control }))
+    batch.queue.push(
+      accountDaemonStreamEntry(
+        batch,
+        createStreamQueueEntry(sessionId, '', undefined, undefined, undefined, control)
+      )
+    )
     this.updateBackpressure(clientId, batch)
     if (!batch.timer) {
       batch.timer = setTimeout(() => this.flush(clientId), STREAM_DATA_BATCH_INTERVAL_MS)
@@ -169,8 +173,12 @@ export class DaemonStreamDataBatcher {
     const socket = client.streamSocket
     const frames = streamFramesFor(client.streamFraming)
     // Holding one entry must hold that session's later entries to preserve byte order.
-    const heldSessions = new Set<string>()
-    const retained: PendingStreamDataBatch['queue'] = []
+    let heldSessions: Set<string> | null = null
+    let retained: PendingStreamDataBatch['queue'] | null = null
+    let writeSessionId = ''
+    const dataSink = {
+      write: (line: string | Buffer): void => this.write(clientId, writeSessionId, socket, line)
+    }
     let queueHead = 0
     while (queueHead < batch.queue.length) {
       const entry = batch.queue[queueHead]
@@ -179,11 +187,11 @@ export class DaemonStreamDataBatcher {
         queueHead += 1
         // Holding gaps lets repeated background drops coalesce without filling the socket with markers.
         if (
-          heldSessions.has(entry.sessionId) ||
+          heldSessions?.has(entry.sessionId) === true ||
           (socketDeep && entry.control.event === 'dataGap')
         ) {
-          heldSessions.add(entry.sessionId)
-          retained.push(entry)
+          ;(heldSessions ??= new Set<string>()).add(entry.sessionId)
+          ;(retained ??= []).push(entry)
           continue
         }
         releaseDaemonStreamEntry(batch, entry)
@@ -195,13 +203,13 @@ export class DaemonStreamDataBatcher {
       if (socketDeep && batch.queuedChars <= HELD_WRITE_THROUGH_TOTAL_CHARS) {
         const sessionHeld = batch.queuedCharsBySession.get(entry.sessionId) ?? 0
         if (
-          heldSessions.has(entry.sessionId) ||
+          heldSessions?.has(entry.sessionId) === true ||
           batch.droppableQueuedSessionIds.has(entry.sessionId) ||
           sessionHeld > SMALL_SESSION_HOLD_BYPASS_CHARS
         ) {
           // Hold bulk while small sessions bypass it; drain and refill callbacks resume flushing.
-          heldSessions.add(entry.sessionId)
-          retained.push(entry)
+          ;(heldSessions ??= new Set<string>()).add(entry.sessionId)
+          ;(retained ??= []).push(entry)
           queueHead += 1
           continue
         }
@@ -216,7 +224,7 @@ export class DaemonStreamDataBatcher {
         entry.transformed || entry.data.length <= BULK_WRITE_SLICE_CHARS
           ? entry.data.length
           : clampToSafeBulkWriteSplitIndex(entry.data, BULK_WRITE_SLICE_CHARS)
-      const slice = entry.data.slice(0, end)
+      const slice = end === entry.data.length ? entry.data : entry.data.slice(0, end)
       const entrySequenceChars = entry.sequenceChars ?? entry.data.length
       const sliceSequenceChars = entry.transformed
         ? entrySequenceChars
@@ -241,8 +249,9 @@ export class DaemonStreamDataBatcher {
       } else {
         batch.queuedCharsBySession.set(entry.sessionId, sessionHeldAfter)
       }
+      writeSessionId = entry.sessionId
       frames.data(
-        { write: (line) => this.write(clientId, entry.sessionId, socket, line) },
+        dataSink,
         entry.sessionId,
         slice,
         this.maxLineBytes,
@@ -252,7 +261,7 @@ export class DaemonStreamDataBatcher {
       )
     }
     this.updateBackpressure(clientId, batch)
-    if (retained.length > 0) {
+    if (retained !== null && retained.length > 0) {
       batch.queue = retained
       // Refill on a real frame's completion instead of waiting for the entire socket buffer to drain.
       if (!socket.destroyed) {
@@ -281,11 +290,16 @@ export class DaemonStreamDataBatcher {
     }
   }
 
-  private updateBackpressure(clientId: string, batch: PendingStreamDataBatch): void {
+  private updateBackpressure(
+    clientId: string,
+    batch: PendingStreamDataBatch,
+    appended?: string
+  ): void {
     this.backpressure?.setQueued(
       clientId,
       batch.queuedCharsBySession,
-      batch.queuedMetadataBytesBySession
+      batch.queuedMetadataBytesBySession,
+      appended
     )
   }
 

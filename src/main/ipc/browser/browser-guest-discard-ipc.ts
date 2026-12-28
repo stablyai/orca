@@ -25,6 +25,10 @@ import {
   getWorkspaceDocPageGuest,
   isWorkspaceDocPageId
 } from '../../browser/document-preview/doc-preview-guest-policy'
+import {
+  canReleaseDocPreview,
+  trackDocPreviewVisibility
+} from '../../browser/document-preview/doc-preview-retention'
 import { hasOpenBrowserPages } from '../../browser/guest-lifecycle/browser-page-partition-presence'
 import { browserRouteSessionRegistry } from '../../browser/routing/sessions/browser-route-session-runtime'
 import { isLocalSshBrowserPartition } from '../../browser/routing/local-host-partitions/local-ssh-browser-partitions'
@@ -60,17 +64,15 @@ export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistra
     ) {
       return
     }
-    if (isWorkspaceDocPageId(report.browserPageId)) {
-      const docGuest = getWorkspaceDocPageGuest(report.browserPageId, event.sender.id)
-      if (docGuest?.id === report.webContentsId) {
-        setGuestHtmlFullscreenVisibility(docGuest, report.visible)
-      }
-      return
-    }
-    const guest = browserManager.getAuthorizedGuest(report.browserPageId, event.sender.id)
+    const isDoc = isWorkspaceDocPageId(report.browserPageId)
+    // Host-side drafts never reach the guest's form observer. Keep fullscreen visibility literal.
+    const policy = isDoc && report.documentToolsActive ? { ...report, visible: null } : report
+    const guest = isDoc
+      ? getWorkspaceDocPageGuest(report.browserPageId, event.sender.id)
+      : browserManager.getAuthorizedGuest(report.browserPageId, event.sender.id)
     if (
       guest?.id === report.webContentsId &&
-      scheduler.report(report, event.sender.id, (request) => {
+      scheduler.report(policy, event.sender.id, (request) => {
         // A cached frame veto can refuse the request in the renderer before reservation.
         const current = browserManager.getAuthorizedGuest(request.browserPageId, event.sender.id)
         if (current?.id === request.webContentsId) {
@@ -79,6 +81,9 @@ export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistra
         event.sender.send('browser:guest-idle-discard-due', request)
       })
     ) {
+      if (isDoc) {
+        trackDocPreviewVisibility(guest, policy.visible)
+      }
       setBrowserGuestSemanticVisibility(guest, report.visible)
       setGuestHtmlFullscreenVisibility(guest, report.visible)
     }
@@ -191,6 +196,15 @@ export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistra
           return false
         }
         const { browserPageId, policyToken, webContentsId } = args
+        if (isWorkspaceDocPageId(browserPageId)) {
+          // The document's pane owns its guest. It unmounts only after the fresh frame challenge.
+          committed =
+            policyToken?.rendererId === event.sender.id &&
+            (await canReleaseDocPreview(guest)) &&
+            getWorkspaceDocPageGuest(browserPageId, event.sender.id) === guest &&
+            scheduler.admit(browserPageId, webContentsId, policyToken)
+          return committed
+        }
         const admitIdle = (): boolean => {
           const protection = readBrowserGuestDiscardAdmission(guest, true)
           noteBrowserGuestIdleDiscard(guest, protection)

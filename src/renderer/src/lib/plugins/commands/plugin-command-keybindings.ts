@@ -14,8 +14,8 @@ import {
 import {
   isFloatingWorkspacePanelFocused,
   isFloatingWorkspaceTerminalInputTarget
-} from '../../../components/floating-terminal/workspace/floating-workspace-terminal-actions'
-import { matchFloatingWorkspacePanelChord } from '@/components/floating-terminal/shortcuts/floating-workspace-shortcut-policy'
+} from '@/store/workspaces/floating/floating-workspace-terminal-actions'
+import { matchFloatingWorkspacePanelChord } from '@/lib/keyboard/floating-workspace-shortcut-policy'
 import { translate } from '@/i18n/i18n'
 import {
   createPluginCommandKeybindingDefinition,

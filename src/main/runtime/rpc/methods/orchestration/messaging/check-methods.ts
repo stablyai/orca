@@ -27,7 +27,7 @@ import {
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import {
-  callerHoldsDispatchPane,
+  callerHoldsDispatch,
   dispatchFenced,
   findCheckedDispatch,
   findCompletedDispatchMailbox,
@@ -47,6 +47,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
     },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: CheckParams,
     handler: async (
       params,
@@ -60,7 +61,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
         recordMutationReceipt
       }
     ) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const handle = params.terminal ?? 'unknown'
       const typeFilter = parseMessageTypes(params.types)
 
@@ -79,14 +80,16 @@ export const ORCHESTRATION_CHECK_METHODS = [
         paneKey: reporter.paneKey ?? params.terminalPaneKey
       })
       const paneKey = caller.paneKey ?? undefined
-      const boundRun = hasRunBindingKey(caller) ? db.getCurrentRunForCoordinator(caller) : undefined
+      const boundRun = hasRunBindingKey(caller)
+        ? db.runs.getCurrentRunForCoordinator(caller)
+        : undefined
       const consumingCheck = params.peek !== true && params.all !== true && params.unread !== false
       const reader = sessionCallerOf(orchestrationCaller)
       // Mail this check takes may still wait as a card in a chat's queue; that card must not run too.
       // The item line is read for this answer only; the check's recorded receipt never holds it.
       const releasing = <T>(result: T): Promise<T> => {
         if (consumingCheck && params.ack && !params.wait) {
-          runtime.withdrawStaleChatMail(checkedMailboxes(result))
+          runtime.parts.mail.withdrawStaleChatMail(checkedMailboxes(result))
         }
         return withReportItems(
           runtime,
@@ -109,19 +112,19 @@ export const ORCHESTRATION_CHECK_METHODS = [
       // A recovered caller stays the exact Dispatch and process it was recovered as, at entry and after waits.
       const recoveredLocalProcessCurrent = recovered
         ? () =>
-            db.isDispatchProcessCurrent({
+            db.workerStops.isDispatchProcessCurrent({
               dispatchId: recovered.dispatchId,
               paneKey: recovered.paneKey,
               processIncarnation: reporter.processIncarnation()
             })
         : undefined
-      const livePane = runtime.getTerminalPaneKey(handle)
-      const process = runtime.getTerminalProcessIncarnation(handle)
+      const livePane = runtime.parts.records.getTerminalPaneKey(handle)
+      const process = runtime.parts.records.getTerminalProcessIncarnation(handle)
       // A recovered caller's stale handle names no terminal, so its recovered process is re-proved instead.
       const revalidateCaller = () => {
         if (
-          runtime.getTerminalPaneKey(handle) !== livePane ||
-          runtime.getTerminalProcessIncarnation(handle) !== process ||
+          runtime.parts.records.getTerminalPaneKey(handle) !== livePane ||
+          runtime.parts.records.getTerminalProcessIncarnation(handle) !== process ||
           (recovered && reporter.processIncarnation() === null)
         ) {
           throw new OrchestrationError(
@@ -185,7 +188,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
 
         const activeDispatch = findCheckedDispatch(db, { handle, paneKey, named: params.dispatch })
         // Why: reading another pane's Dispatch mail is wrong in every mode, so peek is fenced too.
-        if (activeDispatch && !callerHoldsDispatchPane(activeDispatch, paneKey)) {
+        if (activeDispatch && !callerHoldsDispatch(activeDispatch, paneKey)) {
           throw dispatchFenced()
         }
         if (
@@ -196,7 +199,9 @@ export const ORCHESTRATION_CHECK_METHODS = [
           throw dispatchFenced()
         }
         const remoteAttachment =
-          !activeDispatch && paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
+          !activeDispatch && paneKey
+            ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
+            : undefined
         // A named Dispatch is read only by the worker that holds it, never replaced by another inbox.
         if (
           params.dispatch &&
@@ -220,7 +225,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
         if (
           remoteAttachment &&
           ((recovered && remoteAttachment.dispatch_id !== recovered.dispatchId) ||
-            !db.isRemoteAttachmentProcessCurrent({
+            !db.remoteAuthority.isRemoteAttachmentProcessCurrent({
               dispatchId: remoteAttachment.dispatch_id,
               paneKey: paneKey ?? null,
               processIncarnation: reporter.processIncarnation()
@@ -233,7 +238,8 @@ export const ORCHESTRATION_CHECK_METHODS = [
         }
         if ((activeDispatch || remoteAttachment) && !unboundOnly) {
           return await releasing(
-            await checkWorkerMailbox({
+            // Only a check with neither a Dispatch nor an attachment has no answer.
+            (await checkWorkerMailbox({
               params,
               runtime,
               db,
@@ -251,11 +257,13 @@ export const ORCHESTRATION_CHECK_METHODS = [
               reader,
               revalidateCaller,
               acknowledgeOnly: !params.wait
-            })
+            }))!
           )
         }
         // A superseded Attempt must receive a stop signal, not an empty checkpoint; this outranks pane rebind advice.
-        const settledDispatch = consumingCheck ? db.getLatestDispatchForTerminal(handle) : undefined
+        const settledDispatch = consumingCheck
+          ? db.dispatchLookup.getLatestDispatchForTerminal(handle)
+          : undefined
         if (settledDispatch && isSupersededDispatch(settledDispatch)) {
           throw dispatchFenced()
         }
@@ -282,9 +290,9 @@ export const ORCHESTRATION_CHECK_METHODS = [
             revalidateConsumer: () => {
               revalidateCaller()
               if (
-                (!unboundOnly && db.getCurrentRunForCoordinator(caller)) ||
-                db.getActiveDispatchForIdentity(handle, paneKey) ||
-                (paneKey && db.findActiveRemoteAttachmentForPane(paneKey))
+                (!unboundOnly && db.runs.getCurrentRunForCoordinator(caller)) ||
+                db.dispatchLookup.getActiveDispatchForIdentity(handle, paneKey) ||
+                (paneKey && db.remoteStops.findActiveRemoteAttachmentForPane(paneKey))
               ) {
                 throw new OrchestrationError(
                   'consumer_fenced',

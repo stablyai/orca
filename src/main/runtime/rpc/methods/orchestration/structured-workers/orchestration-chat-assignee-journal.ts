@@ -1,4 +1,4 @@
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -17,8 +17,8 @@ export function chatAssigneeJournal(
   dispatchId: string
 ): { source: StructuredJournalSource; agent: AgentType } | null {
   const handle =
-    db.getWorkerDispatch(dispatchId)?.agent_terminal_handle ??
-    db.getDispatchContextById(dispatchId)?.assignee_handle
+    db.workerDispatches.getWorkerDispatch(dispatchId)?.agent_terminal_handle ??
+    db.dispatches.getDispatchContextById(dispatchId)?.assignee_handle
   const chat = chatAssigneeSessionId(handle)
   if (!handle || !chat) {
     return null

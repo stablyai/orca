@@ -3,14 +3,14 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { BOT_AVATAR_FILE, isBotAvatarImage } from '../../../shared/bot-avatar'
+import { BOT_AVATAR_FILE, isBotAvatarImage } from '#shared/bot-avatar'
 import {
   BOT_PACKAGE_MANIFEST_PATH,
   botPackagePartOf,
   botPackageRole,
   parseBotPackage,
   type BotPackageV1
-} from '../../../shared/bots/bot-package'
+} from '#shared/bots/sharing/bot-package'
 import {
   extractFile,
   readJsonEntry,

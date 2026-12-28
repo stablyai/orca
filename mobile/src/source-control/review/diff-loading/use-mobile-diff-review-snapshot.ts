@@ -102,6 +102,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     loadGenerationRef.current = generation
     const isCurrent = () => generation === loadGenerationRef.current
     builtCompareRef.current = null
+    const shownNotes = screenState.kind === 'ready' ? screenState.comments : null
     try {
       if (!worktreeId) {
         setScreenState({
@@ -167,7 +168,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
         return
       }
       // Without a cached read, join the one the status query is making; the compare base starts alongside it.
-      // A regular read, not an action's: an effect runs this build, so only a noted open or Retry may wake (E9).
+      // A regular read, not an action's: an effect runs this build, so only a noted open or Retry may wake.
       builtFromRef.current = status ?? AWAITING
       const statusInput = status
         ? Promise.resolve(status)
@@ -198,7 +199,15 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
           const held =
             prev.kind === 'ready' ? { result: prev.branchCompare, error: prev.branchError } : null
           const compare = loaded ?? held
-          const base = onShown && prev.kind === 'ready' ? prev : state
+          // A save since this build began changed the notes, so its list is newer than the one read here.
+          const built =
+            state.kind === 'ready' &&
+            prev.kind === 'ready' &&
+            shownNotes !== null &&
+            prev.comments !== shownNotes
+              ? { ...state, comments: prev.comments }
+              : state
+          const base = onShown && prev.kind === 'ready' ? prev : built
           return compare ? withMobileDiffReviewBranch(base, compare, worktreeId) : base
         })
         if (loaded) {
@@ -297,7 +306,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
   }, [statusRead, statusReadAt, worktreeReview])
 
   // The compare base is read when a snapshot is built; a later setting or PR base change rebuilds without re-reading
-  // status, and without bumping the user's reload, so the host's settings arriving never wake a distro (E9).
+  // status, and without bumping the user's reload, so the host's settings arriving never wake a distro.
   const shownCompareKeyRef = useRef(compare.key)
   useEffect(() => {
     if (shownCompareKeyRef.current !== compare.key) {

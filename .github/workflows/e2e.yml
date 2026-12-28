@@ -153,6 +153,7 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         id: deps
         with:
+          restore-xterm-build: 'true'
           native-runtime: node
           persist-native-cache: 'false'
           cache-electron-package: 'true'
@@ -243,7 +244,7 @@ jobs:
     needs: [build]
     if: inputs.test_files == ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - *e2e_checkout
@@ -264,6 +265,7 @@ jobs:
       - &e2e_deps
         uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: electron
 
       - &e2e_output

@@ -1,4 +1,4 @@
-import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { normalizeTerminalChunk } from '../terminal-ansi-normalization'
 import {
   EMPTY_TAIL_LINE_RING,

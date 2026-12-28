@@ -4,6 +4,7 @@ import {
   pendingCmdJRowIndex,
   subscribeCmdJRowIndexJump
 } from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
+import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type { WorktreeJumpPaletteFilter } from '../results/use-worktree-jump-palette-filter'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteQuickActions } from './use-worktree-jump-palette-quick-actions'
@@ -22,6 +23,7 @@ type WorktreeJumpPaletteCreateActionInput = WorktreeJumpPaletteStoreState &
   ReturnType<typeof useWorktreeJumpPaletteSelectionActions> &
   WorktreeJumpPaletteSelectionLifecycle &
   WorktreeJumpPaletteTaskUrl & {
+    pendingShortcodes: PendingWorkspaceEmojiShortcodes
     recentTabsReady: boolean
     revealResultsNow: () => void
   }

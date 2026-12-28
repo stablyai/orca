@@ -6,6 +6,7 @@ import {
   platformModifiers,
   resolveModifierToken
 } from './matching-key'
+import { isDoubleTapBinding } from './normalization'
 import {
   MODIFIER_TOKEN_NAMES,
   normalizeKeyToken,
@@ -15,17 +16,23 @@ import {
 
 type HeldModifier = ReturnType<typeof resolveModifierToken>
 
-// Labels name the Meta key Win or Super off macOS; the parser knows it as meta.
-function spellMetaKeyForParser(query: string, platform: NodeJS.Platform): string {
+// Labels name the Meta key Win or Super off macOS and say "Double-tap"; the parser knows meta and doubletap.
+function spellQueryForParser(query: string, platform: NodeJS.Platform): string {
   const metaName = formatMetaKey(platform).toLowerCase()
   return query
     .split('+')
-    .map((word) => (word.trim().toLowerCase() === metaName ? 'meta' : word))
+    .map((word) => {
+      const name = word.trim().toLowerCase()
+      if (name === metaName) {
+        return 'meta'
+      }
+      return name === 'double-tap' ? 'doubletap' : word
+    })
     .join('+')
 }
 
 export function isModifierSearchName(query: string, platform: NodeJS.Platform): boolean {
-  return parseModifierToken(spellMetaKeyForParser(query, platform)) !== null
+  return parseModifierToken(spellQueryForParser(query, platform)) !== null
 }
 
 // Modifiers a half-typed word could still become (`sh` → Shift), Win/Super included.
@@ -54,18 +61,26 @@ export function buildKeybindingSearchMatcher(
   rawQuery: string,
   platform: NodeJS.Platform
 ): (actionId: KeybindingActionId, bindings: readonly string[]) => boolean {
-  const query = spellMetaKeyForParser(rawQuery, platform)
+  const query = spellQueryForParser(rawQuery, platform)
   const chord = parseKeybinding(query)
   if (chord) {
+    // A key name alone (ArrowLeft) should find the same modified shortcuts as its glyph (←).
+    if (!query.includes('+')) {
+      return (_actionId, bindings) =>
+        bindings.some((binding) => parseKeybinding(binding)?.key === chord.key)
+    }
     const identity = keybindingConflictIdentityForParsed(chord, platform)
     return (actionId, bindings) =>
       bindings.some((binding) =>
         keybindingConflictIdentities(actionId, binding, platform).includes(identity)
       )
   }
+  if (query.trim().toLowerCase() === 'doubletap') {
+    return (_actionId, bindings) => bindings.some(isDoubleTapBinding)
+  }
   const words = query.split('+').map((word) => word.trim())
   // Only the last segment of a chord can be half typed; a lone word must name a modifier.
-  const typing = words.length > 1 ? (words.pop() ?? '') : ''
+  const typing = words.length > 1 ? (words.pop() ?? '').toLowerCase() : ''
   const required = new Set<HeldModifier>()
   let key: string | null = null
   for (const word of words.filter(Boolean)) {
@@ -83,6 +98,10 @@ export function buildKeybindingSearchMatcher(
   if (required.size === 0 && !key && !typing) {
     return () => false
   }
+  const typingDoubleTap =
+    words.length === 1 &&
+    required.size === 1 &&
+    ('doubletap'.startsWith(typing) || 'double-tap'.startsWith(typing))
   const typedModifier = parseModifierToken(typing)
   const typedModifiers = typedModifier
     ? [resolveModifierToken(typedModifier, platform)]
@@ -103,7 +122,8 @@ export function buildKeybindingSearchMatcher(
       return (
         !typing ||
         typedModifiers.some((modifier) => held[modifier]) ||
-        (!key && parsed.key.toLowerCase().startsWith(typing.toLowerCase()))
+        (typingDoubleTap && Boolean(parsed.doubleTapModifier)) ||
+        (!key && parsed.key.toLowerCase().startsWith(typing))
       )
     })
 }

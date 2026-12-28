@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearance/terminal-appearance'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
+import { ABORT_TRUNCATED_CONTROL_STRING } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import { replayPreviewConnectionSnapshot } from './transport/preview-terminal-snapshot-replay'
 import { useEffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-option-as-alt'
@@ -190,21 +191,36 @@ export function AgentTerminalPreview({
     }
     boxResizeObserver?.observe(container)
 
-    const writeReplayed = (chunk: string, onDone?: () => void, live = false): void => {
+    const writeReplayed = (
+      chunk: string,
+      onDone?: (discarded?: true) => void,
+      live = false
+    ): void => {
+      if (!standalone && !chunk) {
+        onDone?.()
+        return
+      }
       standalone?.write(chunk, {
         live,
-        onDone: () => {
+        onDone: (discarded) => {
+          onDone?.(discarded)
           boxFit.schedule()
-          onDone?.()
         }
       })
     }
 
     const replayConnection = (
       connection: Awaited<ReturnType<typeof previewApi.connect>>,
-      replaceExisting: boolean
+      replaceExisting: boolean,
+      onDiscard: () => void
     ): void => {
       const snap = connection.snapshot!
+      const parsed = (discarded?: true): void => {
+        if (discarded) {
+          onDiscard()
+        }
+      }
+      parsed.onWriteFailure = onDiscard
       if (!terminal) {
         standalone = openStandaloneTerminal({
           container,
@@ -233,6 +249,7 @@ export function AgentTerminalPreview({
           requestClose: () => onRequestCloseRef.current?.()
         })
         if (!standalone) {
+          onDiscard()
           return
         }
         terminal = standalone.terminal
@@ -246,18 +263,18 @@ export function AgentTerminalPreview({
         )
         linkInteraction?.dispose()
         linkInteraction = null
-        terminal.reset()
+        // Cancel open strings before RIS. Snapshots only encode hidden cursors.
+        terminal.write(`${ABORT_TRUNCATED_CONTROL_STRING}\x1bc\x1b[?25h`, parsed)
         installLinks()
       }
       replayPreviewConnectionSnapshot({
         snapshot: snap,
         replay: connection.replay,
         kittyKeyboardModes,
-        write: (chunk, live) => writeReplayed(chunk, undefined, live)
+        write: (chunk, live) => writeReplayed(chunk, parsed, live)
       })
       boxFit.schedule()
       gridClaim.schedule()
-      terminal.focus()
     }
 
     const releaseTerminal = (): void => {
@@ -320,7 +337,7 @@ export function AgentTerminalPreview({
     <div
       data-agent-terminal-preview
       className={cn(
-        'relative h-[calc(100vh-140px)] w-full overflow-hidden bg-background p-1.5',
+        'relative h-[calc(100vh-140px)] w-full overflow-hidden bg-background p-1.5 focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset',
         className
       )}
       style={terminalTheme?.background ? { backgroundColor: terminalTheme.background } : undefined}

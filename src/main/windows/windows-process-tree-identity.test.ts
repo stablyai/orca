@@ -28,7 +28,6 @@ vi.mock('./windows-process-table', () => ({
 import {
   snapshotWindowsProcessTree,
   snapshotWindowsProcessTreeByIdentity,
-  terminateWindowsProcessTreeMembers,
   verdictForWindowsProcessTreeRows,
   windowsProcessDescendants
 } from './windows-process-tree-identity'
@@ -157,16 +156,5 @@ describe('verdictForWindowsProcessTreeRows', () => {
         { pid: 23, born: 2_005 }
       ])
     )
-  })
-})
-
-describe('terminateWindowsProcessTreeMembers', () => {
-  it('delegates each member to identity-bound native termination without calling process.kill', () => {
-    const kill = vi.spyOn(process, 'kill')
-    table.rows = [row(11, 77, 1_001), row(12, 11, 9_999), row(14, 11)]
-    const members = [11, 12, 13, 14].map((pid) => ({ pid, born: 1_000 + pid - 10 }))
-    expect(terminateWindowsProcessTreeMembers({ root: ROOT, members })).toBe(true)
-    expect(table.terminateCalls).toEqual(members.map((m) => [m.pid, m.born]))
-    expect(kill).not.toHaveBeenCalled()
   })
 })

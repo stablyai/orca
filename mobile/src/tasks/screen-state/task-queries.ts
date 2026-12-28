@@ -26,6 +26,7 @@ import type { ProviderLoadActionsModel } from '../task-list/use-mobile-tasks-pro
 import {
   NO_TASK_INPUT as NO_INPUT,
   TASKS_TARGET,
+  taskCacheParams,
   taskHydrationStorage,
   taskJiraStatusStorage,
   taskListStorage,
@@ -223,7 +224,7 @@ export function readTaskList(
   read: (signal: AbortSignal) => Promise<TaskListSnapshot>,
   query = taskListQuery
 ): Promise<TaskListSnapshot> {
-  return readHostQueryLive(queryClient, query, host, TASKS_TARGET, params, {
+  return readHostQueryLive(queryClient, query, host, TASKS_TARGET, taskCacheParams(params), {
     replace: true,
     read
   })

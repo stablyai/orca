@@ -14,8 +14,7 @@ import {
   type MobileComposerStructuredCatalog
 } from '../menus/mobile-native-chat-composer-menu'
 import type { MobileNativeChatStructuredComposer } from './mobile-native-chat-structured-composer'
-
-const NO_SUBSCRIPTION = () => () => {}
+import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
 function forkNotice(outcome: 'pending' | 'working' | 'none', agent: string | null): string {
   switch (outcome) {
@@ -49,7 +48,7 @@ export function useMobileNativeChatOrcaCommands(input: {
   const { structured, agent, sendSurfaceId, editing, clearDraft } = input
   const fork = useContext(MobileNativeChatForkContext)
   const forkOffered = useSyncExternalStore(
-    fork?.subscribe ?? NO_SUBSCRIPTION,
+    fork?.subscribe ?? subscribeToNothing,
     () => fork?.commandOffered() ?? false
   )
   const accountUsage = structured?.accountUsage ?? null

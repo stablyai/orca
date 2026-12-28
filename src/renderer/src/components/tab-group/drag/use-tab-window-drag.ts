@@ -1,5 +1,5 @@
 import { useCallback, useRef, type RefObject } from 'react'
-import type { SidebarDragPreview } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
+import type { SidebarDragPreview } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import { reachesWindowEdge } from '@/lib/workspace/ownership/floating-drag-row'
 import { useWindowDropHighlightTracker } from '@/lib/workspace/ownership/window-drop'
 import type { PointerCoordinates } from './tab-drag-pointer-constraints'

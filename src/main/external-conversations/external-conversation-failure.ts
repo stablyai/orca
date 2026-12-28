@@ -79,7 +79,9 @@ export function connectorFailure(
         )
       : undefined
   return {
-    category: (fact && CATEGORY_OF[fact.kind]) ?? 'agent_error',
+    category: fact?.modelConfirmedGone
+      ? 'model_unavailable'
+      : ((fact && CATEGORY_OF[fact.kind]) ?? 'agent_error'),
     ...(agentName ? { agentName } : {}),
     ...(limit ? { usageLimit: model ? { ...limit, model } : limit } : {}),
     ...(timeZone ? { timeZone } : {})

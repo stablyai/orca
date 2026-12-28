@@ -7,7 +7,7 @@ import type { NativeChatMessage } from '../../../../../shared/native-chat/native
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { makeAutomation, makeBot, makeRun } from '../../automations/automations-page-fixtures'
 import { NativeChatAutomationSavedRow } from './NativeChatAutomationSavedRow'
-import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   NativeChatDisclosureContext,
   useNativeChatDisclosures

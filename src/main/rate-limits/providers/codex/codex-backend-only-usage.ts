@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { readCodexJwtExpiryMs } from '../../../codex-accounts/credentials/codex-auth-identity'
 import {

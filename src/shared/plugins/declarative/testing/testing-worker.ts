@@ -11,6 +11,7 @@ import {
 } from '../../workers/plugin-worker-orca-api'
 import type { MockHost } from './testing-host'
 import { hostError } from './testing-host-error'
+import { errorMessage } from '../../../errors/error-message'
 
 /** A worker `main` module: `activate` is its default export; `deactivate` may sit beside it. */
 export type WorkerModule = {
@@ -38,10 +39,6 @@ const TEST_PANEL = { id: 'test-panel', surface: 'panel', contributionId: 'panel'
 
 function isEventName(name: string): name is keyof typeof PLUGIN_EVENT_PAYLOAD_SCHEMAS {
   return Object.hasOwn(PLUGIN_EVENT_PAYLOAD_SCHEMAS, name)
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 /**
@@ -205,7 +202,7 @@ export async function mountWorker(module: WorkerModule, options: MountWorkerOpti
       try {
         await (typeof deactivateExport === 'function' ? deactivateExport() : undefined)
       } catch (error) {
-        throw new Error(`deactivate threw: ${messageOf(error)}`, { cause: error })
+        throw new Error(`deactivate threw: ${errorMessage(error)}`, { cause: error })
       }
       await host.idle()
     }

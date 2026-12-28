@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { parseCmdJTaskSourceUrl } from '@/lib/workspace/search/worktrees/worktree-palette-task-url-match'
-import { advanceBotPaletteGeneration } from '@/components/bots/reveal-bot-sidebar-row'
+import { advanceBotPaletteGeneration } from '@/components/bots/sidebar/reveal-bot-sidebar-row'
 import { openBotTemplates } from '@/components/bots/templates/bot-templates-open'
 import { skipPaletteExitAnimation } from './selection/worktree-jump-palette-exit-animation'
 import type { BotScopeActionItem } from './worktree-jump-palette-model'

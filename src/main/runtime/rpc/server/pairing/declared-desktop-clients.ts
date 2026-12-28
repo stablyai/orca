@@ -14,7 +14,7 @@ type AccountDeclaration = {
 }
 
 /**
- * R39: which desktop installation each authenticated control socket belongs to. A desktop declares
+ * Which desktop installation each authenticated control socket belongs to. A desktop declares
  * on its control socket after auth (and after every reconnect); the tag goes with that socket.
  * Desktops sharing one token row stay distinct, and a desktop's own other sockets never count.
  */

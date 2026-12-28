@@ -202,7 +202,7 @@ function guardKept(
   if (
     !kept.matches(server, run) ||
     server.keep.endedChats.has(sessionId) ||
-    [...server.leases].some((lease) => lease !== joining && lease.sessionId === sessionId) ||
+    server.leases.hasSession(sessionId, joining) ||
     (start && !start.passive && !keptAccountMatches(sessionId, run, server, target))
   ) {
     throw new KeptProviderRelayUnreachableError(sessionId, 'held-by-other')

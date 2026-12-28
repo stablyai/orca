@@ -18,7 +18,7 @@ import {
 import {
   forceUpdateMessage,
   managedServerOutcomeLabel
-} from '@/components/settings/runtime-environments/managed-servers/managed-server-copy'
+} from '@/runtime/hosts/updates/managed-server-copy'
 
 /**
  * With `pairings`, the host refuses updater calls for a server re-paired since they were read.

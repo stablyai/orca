@@ -1,6 +1,6 @@
 /**
  * Projects kept as a distro's UNC path into a Windows drive (`\\wsl.localhost\<d>\mnt\c\x`), which
- * the mover refuses: D1c converts each in place to the same folder's drive path (`C:\x`) on this
+ * the mover refuses: each is converted in place to the same folder's drive path (`C:\x`) on this
  * computer. This is the scope and the path map; nothing here writes.
  */
 import {
@@ -14,7 +14,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
 
-import { wslMoveRepoPaths } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
+import { wslMoveRepoPaths } from '../../../shared/wsl-move/wsl-move-repo-folders'
 import type { WindowsDriveMount } from './wsl-guest-drive-mountinfo'
 import { wslUncPathIsWindowsDriveFolder } from './wsl-drive-unc-mounts'
 

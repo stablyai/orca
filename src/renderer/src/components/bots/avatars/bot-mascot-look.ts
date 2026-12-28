@@ -6,11 +6,11 @@ import { BOT_MASCOT_IDS, type BotMascotId } from '../../../../../shared/bot-avat
 import {
   DEFAULT_BOT_AVATAR_COLOR,
   isDarkBotAvatarColor
-} from '../../../../../shared/bots/bot-avatar-color'
+} from '../../../../../shared/bots/avatars/bot-avatar-color'
 import {
   BOT_AVATAR_OUTFITS,
   type BotAvatarOutfit
-} from '../../../../../shared/bots/bot-avatar-outfit'
+} from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import { BOT_MASCOT_URLS } from './bot-mascots'
 import {
   getBotOutfitSheetUrl,
@@ -21,6 +21,7 @@ import {
   type BotOutfitLayers,
   type BotOutfitSprite
 } from './bot-outfit-art'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type MascotSvgEntry = {
   value: string | undefined
@@ -81,13 +82,12 @@ function loadRawMascotSvg(id: BotMascotId): Promise<string | null> {
   return entry.pending
 }
 
-const NOOP_SUBSCRIBE = () => () => {}
 const NO_SVG = () => undefined
 
 function useRawMascotSvg(id: BotMascotId | null, needed: boolean): string | undefined {
   const entry = id && needed ? mascotSvgEntry(id) : null
   return useSyncExternalStore(
-    entry ? entry.subscribe : NOOP_SUBSCRIBE,
+    entry ? entry.subscribe : subscribeToNothing,
     entry ? entry.getSnapshot : NO_SVG,
     NO_SVG
   )

@@ -56,11 +56,15 @@ export async function decodeTranscriptStream(
 
 type TranscriptLine = { line: string; byteLength: number; terminated: boolean }
 
-/** `oversizedLine` may return a stand-in for an over-limit record, which is then counted, not buffered. */
+/**
+ * `oversizedLine` may return a stand-in for an over-limit record, which is then counted, not buffered.
+ * Otherwise `dropBulk` may cut payloads out of its text; it must accept text cut anywhere and its own output.
+ */
 export async function* splitTranscriptStreamLines(
   stream: AsyncIterable<Buffer | string>,
   maxRecordBytes = Infinity,
-  oversizedLine?: (head: string) => string | undefined
+  oversizedLine?: (head: string) => string | undefined,
+  dropBulk?: (text: string) => string
 ): AsyncGenerator<TranscriptLine> {
   let records: TranscriptLine[] = []
   const framer = createTranscriptLineFramer(
@@ -68,7 +72,8 @@ export async function* splitTranscriptStreamLines(
       records.push({ line, byteLength, terminated })
     },
     maxRecordBytes,
-    oversizedLine
+    oversizedLine,
+    dropBulk
   )
   for await (const chunk of stream) {
     framer.write(chunk)
@@ -83,15 +88,36 @@ export async function* splitTranscriptStreamLines(
   }
 }
 
+/** Splits only on LF: readline also breaks on U+2028/U+2029, which JSON strings hold unescaped. */
+export async function* readTranscriptLines(
+  stream: AsyncIterable<Buffer | string>
+): AsyncGenerator<string> {
+  let lines: string[] = []
+  const framer = createTranscriptLineFramer((line, _byteLength, terminated) => {
+    if (terminated || line) {
+      lines.push(line.endsWith('\r') ? line.slice(0, -1) : line)
+    }
+  })
+  for await (const chunk of stream) {
+    framer.write(chunk)
+    yield* lines
+    lines = []
+  }
+  framer.end()
+  yield* lines
+}
+
 /** Frame chunks synchronously so native decoding avoids a promise per record. */
 function createTranscriptLineFramer(
   emit: (line: string, byteLength: number, terminated: boolean) => void,
   maxRecordBytes = Infinity,
-  oversizedLine?: (head: string) => string | undefined
+  oversizedLine?: (head: string) => string | undefined,
+  dropBulk?: (text: string) => string
 ): { write(chunk: Buffer | string): void; end(): void } {
   const decoder = new StringDecoder('utf8')
   let pending: string[] = []
   let pendingBytes = 0
+  let droppedBytes = 0
   let standIn: string | undefined
   return { write, end }
 
@@ -112,9 +138,10 @@ function createTranscriptLineFramer(
           segment = pending.join('')
           pending = []
         }
-        emit(segment.slice(0, -1), Buffer.byteLength(segment, 'utf8'), true)
+        emitLine(segment.slice(0, -1), Buffer.byteLength(segment, 'utf8'), pendingBytes + 1, true)
       }
       pendingBytes = 0
+      droppedBytes = 0
       lineStart = newlineIndex + 1
       newlineIndex = text.indexOf('\n', lineStart)
     }
@@ -139,12 +166,39 @@ function createTranscriptLineFramer(
     if (previous && /[\uD800-\uDBFF]$/.test(previous) && /^[\uDC00-\uDFFF]/.test(segment)) {
       pendingBytes -= 2
     }
-    if (pendingBytes > maxRecordBytes && standIn === undefined) {
-      standIn = oversizedLine?.(recordHead([...pending, segment]))
-      pending = []
-      if (standIn === undefined) {
+    if (pendingBytes - droppedBytes > maxRecordBytes && standIn === undefined) {
+      standIn = droppedBytes ? undefined : oversizedLine?.(recordHead([...pending, segment]))
+      if (standIn !== undefined) {
+        pending = []
+      } else if (!dropPendingBulk()) {
         throw new Error(`Session transcript record exceeds ${maxRecordBytes} byte limit`)
       }
+    }
+  }
+
+  function dropPendingBulk(): boolean {
+    if (!dropBulk || pending.length === 0) {
+      return false
+    }
+    const text = pending.join('')
+    const kept = dropBulk(text)
+    const dropped = Buffer.byteLength(text, 'utf8') - Buffer.byteLength(kept, 'utf8')
+    pending = [kept]
+    droppedBytes += dropped
+    // Requiring half back each time keeps the rescans linear in the record's size.
+    return dropped >= maxRecordBytes / 2
+  }
+
+  function emitLine(
+    line: string,
+    byteLength: number,
+    sourceBytes: number,
+    terminated: boolean
+  ): void {
+    if (droppedBytes && dropBulk) {
+      emit(dropBulk(line), sourceBytes, terminated)
+    } else {
+      emit(line, byteLength, terminated)
     }
   }
 
@@ -161,7 +215,7 @@ function createTranscriptLineFramer(
       return
     }
     const line = pending.join('')
-    emit(line, Buffer.byteLength(line, 'utf8'), false)
+    emitLine(line, Buffer.byteLength(line, 'utf8'), pendingBytes, false)
     pending = []
   }
 }

@@ -178,7 +178,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
               repo: repo?.id ?? options?.repoId ?? repoPath,
               repoPath,
               ...args,
-              // The user's Refresh may start the host's stopped WSL distro; a poll never does (E9).
+              // The user's Refresh may start the host's stopped WSL distro; a poll never does.
               ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
             },
             { repoPath, ...hostedReviewOwnerIpcArgs(options), ...args },
@@ -235,7 +235,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
           return review
         } catch (error) {
           // Transient timeout/rate-limit/git failures are not definitive misses: preserve last review and retry next visible poll instead of hiding for TTL.
-          // A stopped WSL distro's refusal (E9) also lands here; it is logged too, and the review kept.
+          // A stopped WSL distro's refusal also lands here; it is logged too, and the review kept.
           console.error('Failed to fetch hosted review:', error)
           throw error
         } finally {

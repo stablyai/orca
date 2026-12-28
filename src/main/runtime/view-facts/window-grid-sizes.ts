@@ -1,7 +1,7 @@
 // Per-window terminal grid measurements, merged incrementally by group id with per-window
 // single-group fallback so a secondary window never overwrites another window's measurements.
 
-import type { PtyGridSize } from '../../ipc/pty/delivery/pty-first-size'
+import type { PtyGridSize } from '../../pty/pane/pty-first-size'
 
 type WindowGridContribution = {
   groupSizes: Map<string, PtyGridSize>

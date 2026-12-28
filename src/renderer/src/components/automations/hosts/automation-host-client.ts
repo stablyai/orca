@@ -1,7 +1,8 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
-import type { BotReadAuthority } from '@/components/bots/bot-read-authority'
+import type { BotReadAuthority } from '@/components/bots/hosts/bot-read-authority'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { prepareAutomationLaunchSetup, rethrowRerunError } from './automation-capability-probe'
 import type {
@@ -10,6 +11,7 @@ import type {
   AutomationUpdateInput
 } from '../../../../../shared/automations/automation-definition'
 import { canonicalAutomationSchedule } from '../../../../../shared/automations/scheduling/automation-schedule-canonical-form'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import type { StableAutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -130,12 +132,7 @@ export function toRuntimeAutomationUpdateInput(
 export async function listAutomationsForTarget(
   target: AutomationHostTarget
 ): Promise<Automation[]> {
-  const result = await callRuntimeRpc<{ automations: Automation[] }>(
-    target,
-    'automation.list',
-    undefined,
-    { timeoutMs: 15_000 }
-  )
+  const result = await callRuntimeRpc(target, 'automation.list', undefined, { timeoutMs: 15_000 })
   return result.automations
 }
 
@@ -144,8 +141,10 @@ export async function listAutomationRunsForTarget(
   target: AutomationHostTarget,
   automationId: string,
   expectedEnvironmentPairingRevision?: number
-): Promise<AutomationRun[]> {
-  const result = await callRuntimeRpc<{ runs: AutomationRun[] }>(
+): Promise<readonly AutomationRun[]> {
+  const result = await callRuntimeRpc<
+    Extract<RpcResultByMethod['automation.runs'], { runs: unknown }>
+  >(
     target,
     'automation.runs',
     { automationId },
@@ -158,7 +157,7 @@ export async function showAutomationForTarget(
   target: AutomationHostTarget,
   automationId: string
 ): Promise<Automation> {
-  const result = await callRuntimeRpc<{ automation: Automation }>(
+  const result = await callRuntimeRpc(
     target,
     'automation.show',
     { id: automationId },
@@ -178,12 +177,9 @@ export async function listRecentAutomationRunsForTarget(
   automationId: string,
   limit: number
 ): Promise<AutomationRun[]> {
-  const result = await callRuntimeRpc<{ runs: AutomationRun[] }>(
-    target,
-    'automation.runs',
-    { automationId, limit },
-    { timeoutMs: 15_000 }
-  )
+  const result = await callRuntimeRpc<
+    Extract<RpcResultByMethod['automation.runs'], { runs: unknown }>
+  >(target, 'automation.runs', { automationId, limit }, { timeoutMs: 15_000 })
   return result.runs.slice(0, limit)
 }
 
@@ -203,7 +199,7 @@ export async function updateAutomationForTarget(
       : { kind: 'desktop' },
     updates
   )
-  const result = await callRuntimeRpc<{ automation: Automation }>(
+  const result = await callRuntimeRpc(
     target,
     'automation.update',
     { id: automation.id, updates: toRuntimeAutomationUpdateInput(prepared) },
@@ -266,7 +262,7 @@ export async function runAutomationNowForTarget(
   sourceTarget?: AutomationHostTarget | null
 ): Promise<AutomationRun> {
   const target = getAutomationOwnerTarget(automation, sourceTarget)
-  const result = await callRuntimeRpc<{ run: AutomationRun }>(
+  const result = await callRememberedRuntimeWrite(
     target,
     'automation.runNow',
     { id: automation.id },
@@ -280,7 +276,7 @@ export async function rerunAutomationForTarget(
   runId: string,
   sourceTarget?: AutomationHostTarget | null
 ): Promise<AutomationRun> {
-  const result = await callRuntimeRpc<{ run: AutomationRun }>(
+  const result = await callRememberedRuntimeWrite(
     getAutomationOwnerTarget(automation, sourceTarget),
     'automation.rerun',
     { automationId: automation.id, runId },

@@ -1,7 +1,7 @@
 // Per-connection paired-desktop view storage with (connectionId, viewId) scoping, crashed-window pruning,
 // closed-view tombstones against late in-flight reports, and a per-connection cap.
 
-import type { ReportedWorkspaceView } from '../../../shared/workspace-layout/workspace-layout-reported-view'
+import type { ReportedWorkspaceView } from '#shared/workspace-layout/workspace-layout-reported-view'
 
 export type ClientReport = {
   view: ReportedWorkspaceView

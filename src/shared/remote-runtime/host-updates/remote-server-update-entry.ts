@@ -12,6 +12,7 @@ import type {
   OrcadManagedRuntimeStatus
 } from '../orcad-lifecycle/orcad-managed-runtime'
 import type { UpdateCheckOptions } from '../../updater/update-status-types'
+import { errorMessage } from '../../errors/error-message'
 
 export type RemoteServerUpdatePhase =
   | 'checking'
@@ -99,8 +100,7 @@ export type RemoteServerUpdateTransport = {
 export const describeRemoteServerUpdateError = (
   transport: Pick<RemoteServerUpdateTransport, 'describeError'>,
   error: unknown
-): string =>
-  transport.describeError?.(error) ?? (error instanceof Error ? error.message : String(error))
+): string => transport.describeError?.(error) ?? errorMessage(error)
 
 export type RemoteServerUpdateTiming = {
   operationTimeoutMs: number

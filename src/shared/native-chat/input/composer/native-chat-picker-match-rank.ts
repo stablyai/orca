@@ -1,5 +1,6 @@
 import type { NativeChatPickerItem } from './native-chat-picker-items'
 import {
+  includesComposedSearchText,
   matchComposedSearchText,
   type ComposedSearchQuery
 } from '../../../quick-open/quick-open-path-search'
@@ -30,7 +31,11 @@ export function getMatchRank(
   if (rank !== null) {
     return rank
   }
-  if (matchDescriptions && item.description?.toLowerCase().includes(query.lower)) {
+  if (
+    matchDescriptions &&
+    item.description &&
+    includesComposedSearchText(item.description.toLowerCase(), query)
+  ) {
     return 4
   }
   return null

@@ -11,10 +11,13 @@ import {
   structuredAgentSessionAwaitsAnswer
 } from '../../shared/agent-session/view/structured-agent-session-async-questions'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
-import { createIMessageBridge } from '../imessage/imessage-bridge'
+import { deliverLarkTopicTurn } from '../lark/lark-topic-turn'
+import type { TelegramRoutedMessage } from '../telegram/telegram-addressing'
+import { buildTelegramStartInput } from '../telegram/telegram-media'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { dispatchDelivery } from '../connector-cloud/connector-deliveries'
+import { toConnectorEvent } from '../connector-cloud/connector-event-wire'
 import { ConnectorPromptCards } from './connector-prompt-cards'
-import { promptPublicationFor } from './external-conversation-prompt-publication'
 import { asLocalBridge } from './external-conversation-watch-audiences'
 import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
@@ -23,6 +26,7 @@ import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
 import { ExternalConversationSeam } from './external-conversation-seam'
 import type { ConversationKey } from './external-conversation-types'
+import { deliverLocalMessage } from './local-connector-admission'
 
 const SESSION_ID = 'async-question-chat-1'
 const PANE_KEY = chatPaneKey(SESSION_ID)
@@ -416,6 +420,7 @@ function createRig(options?: {
       ]
       notifyPane()
     },
+    refresh: notifyPane,
     clearChat: () => {
       clearFloor = items.at(-1)?.sequence ?? 0
       notifyPane()
@@ -524,145 +529,98 @@ describe('non-blocking async question state rule', () => {
     })
   })
 
-  it('closes the open question as closed (not answered in Orca) on typed message, /clear, and Skip', async () => {
-    for (const close of [
-      (r: ReturnType<typeof createRig>) => r.deliverHumanMessage('Blue please'),
-      (r: ReturnType<typeof createRig>) => r.clearChat(),
-      (r: ReturnType<typeof createRig>) => r.skip('ask-close-1')
-    ]) {
-      const r = (active = createRig())
+  it('says a question was answered only when somebody wrote words of their own', async () => {
+    const telegram = { source: 'telegram' as const, externalId: 'telegram:7001:5001:dm' }
+    const lark = { source: 'lark' as const, externalId: 'lark:cli_demo:oc_garden' }
+    const bot = { id: 'bot-demo-1', name: 'Scout', agent: 'codex' }
+    const viaTelegram = (text: string, more: object = {}) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: buildTelegramStartInput reads only these fields.
+      const routed = {
+        bot,
+        botRef: { telegramBotId: '7001', botUsername: 'scout_bot' },
+        target: { telegramBotId: '7001' },
+        message: { chat: {}, text, ...more },
+        senderId: '5001',
+        role: 'owner',
+        isDm: true,
+        context: []
+      } as unknown as TelegramRoutedMessage
+      return (r: ReturnType<typeof createRig>) =>
+        deliverLocalMessage(
+          r.seam,
+          r.host,
+          telegram,
+          'm-2',
+          buildTelegramStartInput(routed, text, [])
+        )
+    }
+    const viaLark = (text: string, msgType = 'text', images: string[] = []) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a named sender outside a topic needs no Lark read or saved state.
+      const params = {
+        client: {},
+        stateStore: {},
+        containerId: 'oc_garden',
+        externalId: lark.externalId,
+        existingThread: null,
+        images,
+        text,
+        routed: {
+          app: { appId: 'cli_demo' },
+          bot,
+          event: {
+            messageId: 'm-2',
+            msgType,
+            chatId: 'oc_garden',
+            senderOpenId: 'ou_maya',
+            senderType: 'user',
+            mentions: []
+          },
+          text,
+          role: 'owner',
+          senderName: 'Maya',
+          isGroup: true,
+          mentionedBot: true,
+          teammateContext: []
+        },
+        getRouter: () => ({ roleNow: () => 'owner' }),
+        now: () => 1
+      } as unknown as Parameters<typeof deliverLarkTopicTurn>[0]
+      return async (r: ReturnType<typeof createRig>) =>
+        (await deliverLarkTopicTurn({ ...params, seam: r.seam, host: r.host })).delivery
+    }
+    const closedAs = async (
+      conversation: ConversationKey,
+      deliver: (r: ReturnType<typeof createRig>) => Promise<unknown>
+    ) => {
+      active?.cleanup()
+      const r = (active = createRig({ conversation }))
       await r.startTurn()
-      r.ask('ask-close-1', [{ title: 'Deploy now?', options: ['Yes', 'No'] }])
+      r.ask('ask-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+      await r.flush()
+      expect(await deliver(r)).toEqual({ outcome: 'accepted' })
       await r.endTurn()
       await r.flush()
-      expect(r.cards.find('card-1')).toEqual({ id: 'card-1' })
-
-      close(r)
-      await r.flush()
-
-      expect(r.events.at(-1)).toMatchObject({
-        kind: 'prompt',
-        closed: true,
-        prompt: { promptId: 'ask-close-1' }
-      })
-      expect(r.events.at(-1)).not.toHaveProperty('answered')
-      expect(r.cards.find('card-1')).toBeUndefined()
-      expect(r.retired).toEqual([{ id: 'card-1', kind: 'closed' }])
-      expect(await r.seam.answer(r.host, THREAD, 'ask-close-1', '1')).toEqual({
-        outcome: 'refused',
-        reason: 'prompt_not_pending'
-      })
-      r.cleanup()
-      active = null
+      return r.retired.map(({ kind }) => kind)
     }
-  })
 
-  it('keeps turn-end question text when a local bridge posts no card (B1)', async () => {
-    const r = (active = createRig({
-      conversation: { source: 'telegram', externalId: 'telegram:bot-1:42:dm' },
-      localBridge: true,
-      postCard: false
-    }))
-    await r.startTurn()
-    r.ask('ask-unposted-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
-    await r.flush()
-    await r.endTurn()
-    await r.flush()
-
-    expect(r.events.find((e) => e.kind === 'turn-ended')).toMatchObject({
-      lastAssistantMessage: 'Pick a color?\n- Red\n- Blue'
-    })
-  })
-
-  it('keeps turn-end question text for iMessage when a question has 3+ options (B1)', async () => {
-    const key = { source: 'imessage' as const, externalId: 'imessage:gen-demo-1' }
-    const r = (active = createRig({
-      conversation: key,
-      localBridge: true,
-      postCard: false
-    }))
-    const bridge = createIMessageBridge(
-      {
-        generation: 'gen-demo-1',
-        botId: 'bot-demo-1',
-        owner: '+15550100',
-        dedicated: false,
-        address: '+15550100',
-        accountId: 'imessage-acct-1',
-        deliveryUnknown: false,
-        pause: null
-      },
-      {
-        bot: () => ({
-          id: 'bot-demo-1',
-          name: 'Scout',
-          agent: 'codex',
-          paused: false,
-          members: []
-        }),
-        host: () => r.host,
-        seam: r.seam,
-        journal: () => null,
-        call: async () => ({ outcome: 'submitted' as const }),
-        now: () => 2_000
-      }
-    )
-    try {
-      await r.startTurn()
-      r.ask('ask-imsg-3opt', [{ title: 'Pick a color?', options: ['Red', 'Blue', 'Green'] }])
-      await r.flush()
-      await r.endTurn()
-      await r.flush()
-
-      expect(r.events.find((e) => e.kind === 'turn-ended')).toMatchObject({
-        lastAssistantMessage: 'Pick a color?\n- Red\n- Blue\n- Green'
-      })
-    } finally {
-      bridge.stop()
-    }
-  })
-
-  it('strips only the still-open question card when two questions are asked in one turn (S2)', async () => {
-    const r = (active = createRig())
-    await r.startTurn()
-    r.ask('ask-first-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
-    await r.flush()
-    r.ask('ask-second-2', [{ title: 'Pick a size?', options: ['Small', 'Large'] }])
-    await r.flush()
-    await r.endTurn()
-    await r.flush()
-
-    const turnEnd = r.events.find((e) => e.kind === 'turn-ended')
-    expect(turnEnd).toMatchObject({
-      lastAssistantMessage: 'Pick a color?\n- Red\n- Blue'
-    })
-    expect(r.retired).toEqual([{ id: 'card-1', kind: 'closed' }])
-    expect(r.cards.find('card-2')).toEqual({ id: 'card-2' })
-  })
-
-  it('returns agent_not_reachable without closing the question when send fails (B2)', async () => {
-    const r = (active = createRig())
-    await r.startTurn()
-    r.ask('ask-err-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
-    await r.flush()
-    r.setFailSend(true)
-
-    expect(await r.seam.answer(r.host, THREAD, 'ask-err-1', '1')).toEqual({
-      outcome: 'refused',
-      reason: 'agent_not_reachable'
-    })
-    r.setFailSend(false)
-    expect(await r.seam.answer(r.host, THREAD, 'ask-err-1', '1')).toEqual({ outcome: 'accepted' })
-  })
-
-  it('does not show an Orca-typed turn question on a non-bot link (S1)', async () => {
-    const r = (active = createRig({ bot: undefined }))
-    r.deliverHumanMessage('Typed directly in Orca')
-    r.ask('ask-unheard-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
-    await r.flush()
-
-    expect(r.events.filter((e) => e.kind === 'prompt')).toEqual([])
-    expect(r.takeSnapshot().conversations[0]?.prompt).toBeNull()
+    expect(await closedAs(telegram, viaTelegram('Blue'))).toEqual(['answered_here'])
+    expect(await closedAs(telegram, viaTelegram('Red', { forward_origin: {} }))).toEqual(['closed'])
+    expect(await closedAs(telegram, viaTelegram('@scout_bot'))).toEqual(['closed'])
+    const byName = { type: 'text_mention', offset: 0, length: 5, user: { id: 7001 } }
+    expect(await closedAs(telegram, viaTelegram('Scout', { entities: [byName] }))).toEqual([
+      'closed'
+    ])
+    expect(await closedAs(telegram, viaTelegram('Scout Red', { entities: [byName] }))).toEqual([
+      'answered_here'
+    ])
+    expect(await closedAs(lark, viaLark('Blue'))).toEqual(['answered_here'])
+    // Orca couldn't read what the bundle holds.
+    expect(await closedAs(lark, viaLark('Merged and Forwarded Message', 'merge_forward'))).toEqual([
+      'closed'
+    ])
+    expect(await closedAs(lark, viaLark(''))).toEqual(['closed'])
+    // Only a tag, in reply to an older picture.
+    expect(await closedAs(lark, viaLark('', 'text', ['/invented/beds.png']))).toEqual(['closed'])
   })
 
   it('refuses a queued button answer when an earlier typed message closes the question first', async () => {
@@ -681,167 +639,79 @@ describe('non-blocking async question state rule', () => {
     expect(r.sentTexts).toEqual(['Ask me a color', 'Actually go with Blue'])
   })
 
-  it('keeps turn-end fallback text when a card post is still pending and later fails, or a cloud delivery has no 2xx receipt', async () => {
-    // Pending local card post that rejects after turn end still delivers turn-end fallback text.
-    const postDeferred = Promise.withResolvers<{ id: string } | null>()
-    const localRig = (active = createRig({
-      conversation: { source: 'telegram', externalId: 'telegram:bot-1:42:dm' },
-      localBridge: true,
-      postCard: () => postDeferred.promise
-    }))
-    await localRig.startTurn()
-    localRig.ask('ask-late-fail-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
-    await localRig.endTurn()
-    postDeferred.reject(new Error('telegram_timeout'))
-    await localRig.flush()
-
-    expect(localRig.events.find((e) => e.kind === 'turn-ended')).toMatchObject({
-      lastAssistantMessage: 'Pick a color?\n- Red\n- Blue'
-    })
-    localRig.cleanup()
-    active = null
-
-    // Cloud prompt without a 2xx delivery receipt keeps fallback text; a 2xx receipt suppresses it.
-    const unconfirmed = (active = createRig({ postCard: false }))
-    await unconfirmed.startTurn()
-    unconfirmed.ask('ask-cloud-fail-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
-    const failedEvent = unconfirmed.events.find((e) => e.kind === 'prompt')
-    expect(failedEvent && failedEvent.kind === 'prompt').toBe(true)
-    if (failedEvent?.kind === 'prompt') {
-      promptPublicationFor(failedEvent)!.start(failedEvent.prompt)(500)
-    }
-    await unconfirmed.endTurn()
-    await unconfirmed.flush()
-    expect(unconfirmed.events.find((e) => e.kind === 'turn-ended')).toMatchObject({
-      lastAssistantMessage: 'Pick a color?\n- Red\n- Blue'
-    })
-    unconfirmed.cleanup()
-    active = null
-
-    const confirmed = (active = createRig({ postCard: false }))
-    await confirmed.startTurn()
-    confirmed.ask('ask-cloud-ok-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
-    const okEvent = confirmed.events.find((e) => e.kind === 'prompt')
-    expect(okEvent && okEvent.kind === 'prompt').toBe(true)
-    if (okEvent?.kind === 'prompt') {
-      promptPublicationFor(okEvent)!.start(okEvent.prompt)(200)
-    }
-    await confirmed.endTurn()
-    await confirmed.flush()
-    const okTurnEnd = confirmed.events.find((e) => e.kind === 'turn-ended')
-    expect(
-      okTurnEnd && 'lastAssistantMessage' in okTurnEnd ? okTurnEnd.lastAssistantMessage : undefined
-    ).toBeUndefined()
+  // As the cloud sends each message; a tag without words looks like this in each place.
+  const TAG = '(mentioned you with no message)'
+  const sent = (
+    source: 'slack' | 'discord' | 'teams',
+    kind: 'public_channel' | 'channel' | 'direct_message',
+    text: string,
+    flags: object
+  ) => ({
+    kind: 'send',
+    deliveryId: 'send-1',
+    seq: 2,
+    conversation: { source, externalId: THREAD.externalId },
+    text,
+    asker: { userId: 'U0DEMO', role: 'owner', place: { kind, id: 'C0DEMO' }, text, context: [] },
+    ...flags,
+    askedAt: 1_000,
+    expiresAt: 60_000
   })
+  type Rig = ReturnType<typeof createRig>
+  const deliver = (raw: ReturnType<typeof sent>) => (r: Rig) =>
+    dispatchDelivery(r.seam, r.host, { runTrigger: async () => false }, raw, () => 60_000)?.done
 
-  it('confirms iMessage 2-option async question only after transport submits the choice', async () => {
-    const key = { source: 'imessage' as const, externalId: 'imessage:gen-demo-2' }
-    const binding = {
-      generation: 'gen-demo-2',
-      botId: 'bot-demo-1',
-      owner: '+15550100',
-      dedicated: false,
-      address: '+15550100',
-      accountId: 'imessage-acct-2',
-      deliveryUnknown: false,
-      pause: null
-    }
-    const bot = () => ({
-      id: 'bot-demo-1',
-      name: 'Scout',
-      agent: 'codex' as const,
-      paused: false,
-      members: []
-    })
-
-    // Turn ends before iMessage posts the choice: fallback text must stay.
-    const unsubmitted = (active = createRig({
-      conversation: key,
-      localBridge: true,
-      postCard: false
-    }))
-    const bridgeA = createIMessageBridge(binding, {
-      bot,
-      host: () => unsubmitted.host,
-      seam: unsubmitted.seam,
-      journal: () => null,
-      call: async () => ({ outcome: 'deferred' as const }),
-      now: () => 2_000
-    })
-    try {
-      await unsubmitted.startTurn()
-      unsubmitted.ask('ask-imsg-2opt-unposted', [
-        { title: 'Pick a color?', options: ['Red', 'Blue'] }
-      ])
-      await unsubmitted.flush()
-      await unsubmitted.endTurn()
-      await unsubmitted.flush()
-      expect(unsubmitted.events.find((e) => e.kind === 'turn-ended')).toMatchObject({
-        lastAssistantMessage: 'Pick a color?\n- Red\n- Blue'
-      })
-    } finally {
-      bridgeA.stop()
-      unsubmitted.cleanup()
-      active = null
-    }
-
-    // Once iMessage poll submits the choice before turn end, fallback text is omitted.
-    const submitted = (active = createRig({
-      conversation: key,
-      localBridge: true,
-      postCard: false
-    }))
-    const bridgeB = createIMessageBridge(binding, {
-      bot,
-      host: () => submitted.host,
-      seam: submitted.seam,
-      journal: () => ({
-        read: async () => [
-          {
-            account: key.externalId,
-            deliveryId: 'imsg-del-1',
-            conversation: key,
-            sessionId: SESSION_ID,
-            epoch: 'e1',
-            messageId: 'm1',
-            queued: false
-          }
-        ],
-        readOwed: async () => [],
-        fillOutcomes: async () => true,
-        sent: async () => {}
-      }),
-      call: async (cmd) => (cmd.kind === 'scan' ? { rows: [] } : { outcome: 'submitted' as const }),
-      now: () => 2_000
-    })
-    try {
-      await submitted.startTurn()
-      submitted.ask('ask-imsg-2opt-posted', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
-      await bridgeB.poll()
-      await submitted.endTurn()
-      await submitted.flush()
-      const ended = submitted.events.find((e) => e.kind === 'turn-ended')
-      expect(
-        ended && 'lastAssistantMessage' in ended ? ended.lastAssistantMessage : undefined
-      ).toBeUndefined()
-    } finally {
-      bridgeB.stop()
-    }
-  })
-
-  it('keeps multi-part and free-text-only questions as plain turn-end text without cards', async () => {
-    const r = (active = createRig())
+  it.each<[string, 'slack' | 'discord' | 'teams', (r: Rig) => unknown]>([
+    [
+      'a tag alone in a Slack thread',
+      'slack',
+      deliver(sent('slack', 'public_channel', TAG, { mentioned: true }))
+    ],
+    [
+      'a tag alone in Slack direct',
+      'slack',
+      deliver(sent('slack', 'direct_message', TAG, { bareMention: true }))
+    ],
+    [
+      'a tag alone in Discord',
+      'discord',
+      deliver(sent('discord', 'channel', '(empty)', { mentioned: true }))
+    ],
+    [
+      'a tag alone in a Teams thread',
+      'teams',
+      deliver(sent('teams', 'channel', TAG, { mentioned: true }))
+    ],
+    [
+      'a tag alone in Teams direct',
+      'teams',
+      deliver(sent('teams', 'direct_message', TAG, { bareMention: true }))
+    ],
+    [
+      'words the cloud took for no answer',
+      'discord',
+      deliver(sent('discord', 'channel', 'Blue', { mentioned: true }))
+    ],
+    ['Skip', 'slack', (r) => r.skip('ask-1')],
+    ['/clear', 'slack', (r) => r.clearChat()],
+    ['any message in Orca', 'slack', (r) => r.deliverHumanMessage('Blue')]
+  ])('tells the cloud that %s closed the question', async (_, source, close) => {
+    const conversation = { ...THREAD, source }
+    const r = (active = createRig({ conversation }))
     await r.startTurn()
-    r.ask('ask-multi-1', [
-      { title: 'First?', options: ['A', 'B'] },
-      { title: 'Second?', options: ['C', 'D'] }
-    ])
-    await r.endTurn()
+    r.ask('ask-1', [{ title: 'Which color?', options: ['Red', 'Blue'] }])
     await r.flush()
 
-    expect(r.events.filter((e) => e.kind === 'prompt')).toEqual([])
-    expect(r.events.find((e) => e.kind === 'turn-ended')).toMatchObject({
-      lastAssistantMessage: 'First?\n- A\n- B\n\nSecond?\n- C\n- D'
-    })
+    await close(r)
+    r.refresh()
+    await r.flush()
+
+    const told = r.events.findLast((e) => e.kind === 'prompt')
+    const sentTo = (...features: string[]) => told && toConnectorEvent(told, new Set(features))
+    // What the released app sends, and all a cloud that doesn't list the word is sent.
+    const older = sentTo('prompts.audience')
+    expect(older).toMatchObject({ answered: true })
+    expect(older).not.toHaveProperty('closed')
+    expect(sentTo('prompts.closed')).toStrictEqual({ ...older, closed: true })
   })
 })

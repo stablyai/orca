@@ -19,7 +19,7 @@ import {
   nativeChatLiveTailJoinsBase,
   nextNativeChatLimit,
   type NativeChatOlderPageResult
-} from './native-chat-pagination'
+} from '@/runtime/native-chat/session-read/native-chat-pagination'
 
 const USER_PAGING = { wakeWslDistro: true } as const
 

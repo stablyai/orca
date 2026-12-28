@@ -1,8 +1,11 @@
 import { readFile } from 'node:fs/promises'
-import * as procInspect from '../endpoint/identity/daemon-process-inspection'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import { authenticateDaemonEndpoint } from '../transport/client/daemon-endpoint-authentication'
 import { DaemonClient } from '../transport/client/daemon-client'
+import {
+  DaemonConnectionError,
+  DaemonConnectTimeoutError
+} from '../protocol/daemon-connection-error'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
@@ -10,6 +13,7 @@ import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { readDaemonProcessIncarnation } from '../endpoint/identity/daemon-ready-identity'
 import { readSystemBootId } from '../../system/system-boot'
 import * as spawner from './daemon-spawner'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 export class DaemonEndpointOwnershipError extends Error {
   readonly canceled?: true
@@ -47,8 +51,10 @@ export async function assertDaemonEndpointOwner(
   ) {
     return
   }
+  let controlAnswered = false
   // A stream timeout must not hide a replacement already authenticated on control.
   const assertControlIdentity = (actual: DaemonEndpointIdentity | null): void => {
+    controlAnswered = true
     if (
       !actual ||
       (typeof expected === 'number'
@@ -70,6 +76,11 @@ export async function assertDaemonEndpointOwner(
   })
   try {
     await client.ensureConnected()
+  } catch (error) {
+    // The daemon answered on control, so callers must not take it for a hung one.
+    throw controlAnswered && error instanceof DaemonConnectTimeoutError
+      ? new DaemonConnectionError('connect_timeout')
+      : error
   } finally {
     client.disconnect()
   }
@@ -200,7 +211,7 @@ export async function reconcileDaemonPidOwnership(
   try {
     observed = await readFile(pidPath, 'utf8')
   } catch (error) {
-    if (!procInspect.hasErrorCode(error, 'ENOENT')) {
+    if (!isFileMissing(error)) {
       return
     }
     observed = null

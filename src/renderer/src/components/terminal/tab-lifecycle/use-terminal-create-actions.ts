@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { createWebRuntimeSessionBrowserTab } from '@/runtime/browser/creation/web-runtime-browser-creation'
 import { createWebRuntimeSessionTerminal } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-creation'
@@ -74,18 +74,22 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
     [activeWorktreeId, createTab, openNewTerminalTabInActiveWorkspace, setActiveTabType]
   )
 
-  const handleNewSimulatorTab = useCallback(() => {
-    if (!activeWorktreeId) {
-      return
-    }
-    const targetGroupId =
-      useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??
-      useAppStore.getState().groupsByWorktree[activeWorktreeId]?.[0]?.id
-    void openMobileEmulatorTab(activeWorktreeId, {
-      placement: 'rightSplit',
-      targetGroupId: targetGroupId ?? undefined
-    }).catch(showClientCreationActionError)
-  }, [activeWorktreeId])
+  const handleNewSimulatorTab = useCallback(
+    (options?: { chooseDevice?: boolean }) => {
+      if (!activeWorktreeId) {
+        return
+      }
+      const targetGroupId =
+        useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??
+        useAppStore.getState().groupsByWorktree[activeWorktreeId]?.[0]?.id
+      void openMobileEmulatorTab(activeWorktreeId, {
+        ...options,
+        placement: 'rightSplit',
+        targetGroupId: targetGroupId ?? undefined
+      }).catch(showClientCreationActionError)
+    },
+    [activeWorktreeId]
+  )
 
   const openNewBrowserTab = useCallback(
     (splitDirection?: TabSplitDirection) => {

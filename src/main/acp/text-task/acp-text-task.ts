@@ -182,6 +182,7 @@ export class AcpTextTasks {
         signal
       )
       let output = ''
+      let failureNoticed = false
       unsubscribe = server.subscribe((event) => {
         const params = event.kind === 'known' ? event.notification : event.raw
         notification('session/update', params)
@@ -191,17 +192,12 @@ export class AcpTextTasks {
         if (isAcpToolWork(params.update)) {
           failed.abort(new Error('The naming agent attempted tool work'))
         }
-        if (
-          event.kind === 'known' &&
-          event.notification.update.sessionUpdate === 'agent_message_chunk' &&
-          event.notification.update.content.type === 'text'
-        ) {
-          const text = event.notification.update.content.text
-          if (output.length + text.length > 128_000) {
-            failed.abort(new Error('Chat name output exceeded its limit'))
-          } else {
-            output += text
-          }
+        const reply = policy.acpTextTaskReply(spec.dialect, event)
+        failureNoticed ||= reply.failureNotice
+        if (output.length + reply.text.length > 128_000) {
+          failed.abort(new Error('Chat name output exceeded its limit'))
+        } else {
+          output += reply.text
         }
       })
       const initialized = await waitForPromiseWithSignal(server.initialize(), taskSignal)
@@ -279,7 +275,10 @@ export class AcpTextTasks {
         taskSignal
       )
       taskSignal.throwIfAborted()
-      if (['cancelled', 'error', 'rate_limit'].includes(response.stopReason)) {
+      if (
+        ['cancelled', 'error', 'rate_limit'].includes(response.stopReason) ||
+        (failureNoticed && !output.trim())
+      ) {
         throw new Error('The naming agent did not complete its reply')
       }
       completed = true

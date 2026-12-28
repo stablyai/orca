@@ -10,7 +10,18 @@ export type InitialAgentStatus = {
   savedStartupStatus?: { source: SavedResumeStartupSource; entry: AgentStatusEntry | undefined }
 }
 
-export function bindInitialAgentStatus(session: ConnectPanePtySession): void {
+type InitialAgentStatusSession = InitialAgentStatus &
+  Pick<
+    ConnectPanePtySession,
+    | 'paneStartup'
+    | 'mainLaunchFacts'
+    | 'resolveCurrentAgentStatusRouting'
+    | 'getAuthoritativePaneAgent'
+    | 'cacheKey'
+    | 'launchToken'
+  >
+
+export function bindInitialAgentStatus(session: InitialAgentStatusSession): void {
   session.applyInitialAgentStatus = (terminalTitle?: string): void => {
     // A pane main started may hold no startup of its own (a remount, a reload): main's facts stand in.
     const startup = session.paneStartup?.initialAgentStatus

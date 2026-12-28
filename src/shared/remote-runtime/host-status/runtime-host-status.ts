@@ -1,6 +1,7 @@
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../control/remote-runtime-shared-control-types'
 import type { RuntimeRpcFailure, RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
+import { errorMessage } from '../../errors/error-message'
 
 export const RUNTIME_HOST_STATUS_CHANNEL = 'runtimeEnvironments:statusChanged'
 
@@ -23,6 +24,8 @@ export type RuntimeHostStatusSnapshot = {
   transport: 'unknown' | 'connecting' | 'ready' | 'disconnected'
   remoteControl?: RemoteRuntimeSharedConnectionDiagnostics | null
   retired?: true
+  /** Retired only because its host opted out of reconnecting on launch; the user disconnected nothing. */
+  heldAtLaunch?: true
   /** WSL hosts only: checks have gone unanswered long enough to say so. */
   unanswered?: true
   /** A host shared with this account, reached over its share: it is in no paired-server catalog. */
@@ -144,7 +147,7 @@ export function runtimeHostStatusError(error: unknown): RuntimeRpcFailure {
     error instanceof Error && 'code' in error && typeof error.code === 'string'
       ? error.code
       : 'runtime_unavailable'
-  return runtimeHostStatusFailure(code, error instanceof Error ? error.message : String(error))
+  return runtimeHostStatusFailure(code, errorMessage(error))
 }
 
 // A Relay credential the cell refused, with none left to dial, ends as a refusal does: no retry.

@@ -1,7 +1,10 @@
 import { getBrowserPageIdleDiscard } from './browser-page-idle-discard'
-import { browserGuestShowsFormPost, canFreeBrowserGuest } from './browser-guest-freeing'
+import {
+  browserGuestShowsFormPost,
+  canFreeBrowserGuest,
+  captureFreeableBrowserGuest
+} from './browser-guest-freeing'
 import { captureBrowserGuestHistory } from './browser-guest-history-snapshot'
-import { refreshBrowserGuestDiscardProtection } from './manager/registration/browser-guest-discard-protection'
 import { pages, retiredGuests, type History, type Page } from './browser-page-memory-state'
 import {
   attemptBrowserGuestUnload,
@@ -48,12 +51,14 @@ export async function reserveBrowserPageDiscard(
         if (browserGuestShowsFormPost(guest)) {
           return false
         }
-        const captured = captureBrowserGuestHistory(guest)
-        if (!captured) {
-          return false
-        }
-        history = captured
-        return refreshBrowserGuestDiscardProtection(guest, signal)
+        return captureFreeableBrowserGuest(guest, signal, () => {
+          const captured = captureBrowserGuestHistory(guest)
+          if (!captured) {
+            return false
+          }
+          history = captured
+          return true
+        })
       },
       canClose: () =>
         pages.get(pageId) === page &&

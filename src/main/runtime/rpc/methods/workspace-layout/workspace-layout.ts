@@ -2,7 +2,10 @@ import {
   withoutGitGraph,
   type LayoutClientVisibility
 } from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
-import type { BrowserTabClientHost } from '../../../../../shared/browser/client-hosting/browser-tab-client-host'
+import {
+  DESKTOP_TAB_KEPT_AT,
+  type BrowserTabClientHost
+} from '../../../../../shared/browser/client-hosting/browser-tab-client-host'
 import {
   readsGitGraph,
   createGitGraphFrameProjection
@@ -25,6 +28,7 @@ import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import { listEnvironments } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { openTeammateLayoutStream } from '../../../../bots/team-share/teammate-layout-stream'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 let layoutSubscriptionSeq = 0
 
@@ -37,13 +41,15 @@ export const WORKSPACE_LAYOUT_METHODS = [
     name: 'layout.subscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: LayoutSubscribeParams,
     handler: async (params, context, emitFrame) => {
       const { runtime, connectionId, windowKey, signal, clientCapabilities, pairedDeviceId } =
         context
-      // Main's and secondary windows' first snapshot waits for the restore reserve (§6.5 step 4).
+      const { layout } = runtime.parts
+      // Main's and secondary windows' first snapshot waits for the restore reserve.
       if (windowKey !== undefined) {
-        await runtime.windowOwnership.ready
+        await runtime.parts.window.windowOwnership.ready
         if (signal?.aborted) {
           emitFrame({ type: 'end' })
           return
@@ -67,12 +73,8 @@ export const WORKSPACE_LAYOUT_METHODS = [
         if (windowKey === undefined) {
           throw new Error('forbidden')
         }
-        const remote = runtime.remoteServerLayouts
-        if (!remote) {
-          emit({ type: 'end' })
-          return
-        }
-        await remote.partitions?.ready()
+        const remote = layout.remoteServerLayouts
+        await remote.partitions.ready()
         if (signal?.aborted) {
           emit({ type: 'end' })
           return
@@ -150,22 +152,22 @@ export const WORKSPACE_LAYOUT_METHODS = [
         }
         const subscribed =
           windowKey !== undefined
-            ? runtime.subscribeWorkspaceLayoutsForWindow(windowKey, (event) => emit(event), wanted)
-            : runtime.subscribeWorkspaceLayouts(
+            ? layout.subscribeWorkspaceLayoutsForWindow(windowKey, (event) => emit(event), wanted)
+            : layout.subscribeWorkspaceLayouts(
                 (event) => (teammate ? teammate.event(event, forward) : forward(event)),
                 connectionId !== undefined ? { remote: true } : undefined
               )
         const { seq, epoch, unsubscribe } = subscribed
         const snapshot = teammate ? teammate.snapshot(subscribed.snapshot) : subscribed.snapshot
         if (windowKey !== undefined) {
-          runtime.noteWindowLayoutSubscriptionOpened(windowKey)
+          layout.noteWindowLayoutSubscriptionOpened(windowKey)
         }
         runtime.registerSubscriptionCleanup(
           cleanupKey,
           () => {
             unsubscribe()
             if (windowKey !== undefined) {
-              runtime.noteWindowLayoutSubscriptionClosed(windowKey)
+              layout.noteWindowLayoutSubscriptionClosed(windowKey)
             }
             teammate?.dispose()
             signal?.removeEventListener('abort', release)
@@ -193,6 +195,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
     name: 'layout.unsubscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: LayoutUnsubscribeParams,
     handler: async (params, { runtime, connectionId }) => {
       runtime.cleanupSubscription(layoutCleanupKey(connectionId, params.subscriptionId))
@@ -203,6 +206,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
     name: 'layout.getRemoteSnapshots',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => {
       // Removed servers' saved snapshots must not seed views again.
@@ -210,7 +214,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
         (await listEnvironments(getAppEnvironment().getPath('userData'))).map(({ id }) => id)
       )
       return {
-        snapshots: runtime.getRemoteLayoutSnapshots(known)
+        snapshots: runtime.parts.layout.getRemoteLayoutSnapshots(known)
       }
     }
   })
@@ -231,20 +235,34 @@ function withCallerClientHost<T extends { type: string; clientHost?: BrowserTabC
           browserHostClientId: command.clientHost.browserHostClientId,
           pairedDeviceId,
           desktopOnly: true,
-          savedAt: Date.now()
+          savedAt: DESKTOP_TAB_KEPT_AT
         }
       : undefined
   }
 }
 
-/** Layout-owner builds only: main mints ids except those already drawn by the window (tabs and startup-split panes). */
+/** Main mints ids except those already drawn by the window (tabs and startup-split panes). */
 export const LAYOUT_APPLY_METHODS = [
   defineLayoutWriteMethod({
     name: 'layout.apply',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LayoutApplyParams,
-    handler: async (params, { runtime, clientCapabilities, pairedDeviceId, windowKey }) => {
+    handler: async (
+      params,
+      { runtime, clientCapabilities, pairedDeviceId, windowKey }
+    ): Promise<RpcResultByMethod['layout.apply']> => {
+      const { command } = params
+      // Two title syncs that pick different sessions for a tab would overwrite each other forever.
+      if (
+        pairedDeviceId != null &&
+        command.type === 'renameTab' &&
+        command.kind === 'aiVault' &&
+        runtime.parts.tabs.sessionTitles.windowNamesTabsOf(command.workspace)
+      ) {
+        return { ok: true, result: {} }
+      }
       const hidesGraph = !readsGitGraph(clientCapabilities)
       const hidesPr = pairedDeviceId != null
       const visibility: LayoutClientVisibility | undefined =
@@ -255,8 +273,8 @@ export const LAYOUT_APPLY_METHODS = [
             : hidesPr
               ? { tab: (tab) => tab.kind !== 'pull-request' }
               : undefined
-      return runtime.splitWorkspaces.applyClient(
-        withCallerClientHost(params.command, pairedDeviceId),
+      return runtime.parts.layout.splitWorkspaces.applyClient(
+        withCallerClientHost(command, pairedDeviceId),
         windowKey,
         visibility,
         params.durable === true
@@ -268,16 +286,20 @@ export const LAYOUT_APPLY_METHODS = [
     name: 'layout.reopenHeldPanes',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LayoutReopenHeldPanesParams,
-    handler: async (params, { runtime }) => runtime.reopenHeldTerminalPanes(params.panes)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['layout.reopenHeldPanes']> =>
+      runtime.parts.restoredPanes.reopenHeldTerminalPanes(params.panes)
   }),
   // The user's Start on panes held for a stopped WSL distro; main's frames show their start.
   defineMethod({
     name: 'layout.startWslHeldPanes',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LayoutReopenHeldPanesParams,
-    handler: async (params, { runtime }) => runtime.startWslHeldTerminalPanes(params.panes)
+    handler: async (params, { runtime }) =>
+      runtime.parts.restarts.startWslHeldTerminalPanes(params.panes)
   })
 ]
 
@@ -287,13 +309,14 @@ export const LAYOUT_VIEW_REPORT_METHODS = [
     name: 'layout.reportView',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LayoutReportViewParams,
     handler: async (params, { runtime, connectionId, signal }) => {
       // Reports outlive calls and require connection-close cleanup, as sidebarInputs.reportView does.
       if (connectionId === undefined || signal?.aborted) {
         throw new Error('client_disconnected')
       }
-      runtime.reportClientView(
+      runtime.parts.tabEdits.reportClientView(
         connectionId,
         params.activeGroupByWorkspace,
         params.viewByWorkspace,

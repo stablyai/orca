@@ -1,7 +1,6 @@
 import { clampLinearIssueListLimit } from '../../../../../shared/linear/issue-read-limits'
 import type { LinearIssueReadArgs, LinearSlice, LinearFetchOptions } from './linear-slice-contract'
 import { getSelectedWorkspaceId, linearListCacheKey, linearSearchCacheKey } from './linear-cache'
-import './linear-issue-read'
 import { consumeLinearIssueRead } from './linear-issue-read-lifecycle'
 import {
   getLinearReadScope,
@@ -29,7 +28,13 @@ export function createLinearIssueCacheActions(
       const attributeFilter = normalizeListAttributeFilter(args.attributeFilter)
       const cacheKey = scopedLinearCacheKey(
         scope,
-        linearListCacheKey(workspaceId, args.filter ?? 'assigned', limit, attributeFilter)
+        linearListCacheKey(
+          workspaceId,
+          args.filter ?? 'assigned',
+          limit,
+          attributeFilter,
+          args.teamIds
+        )
       )
       return get().linearListCache[cacheKey]?.data ?? null
     },

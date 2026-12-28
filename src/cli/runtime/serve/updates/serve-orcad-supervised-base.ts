@@ -17,6 +17,7 @@ import { resolveLocalServeRuntime } from '../startup/serve-orcad-launch'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { PACKAGED_APP_ROOT_NAME } from '../supervision/serve-supervisor-relocation'
 import type { SupervisedOrcadBootBlocked } from './serve-orcad-slot-resolution'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 /** The build a supervised server falls back to: a server tarball, or the Linux desktop package that started it. */
 export type SupervisedOrcadBase = {
@@ -31,18 +32,22 @@ export async function readSupervisedOrcadBase(
   appRoot: string,
   userDataPath: string
 ): Promise<SupervisedOrcadBase | null> {
-  // A compiled server's CLI names its own `orcad` folder as the app root.
-  const root = basename(appRoot) === 'orcad' ? dirname(appRoot) : appRoot
-  try {
-    await stat(join(root, 'bin', 'orca-ide'))
-    const manifest = parseOrcadServerTarballManifest(await readFile(join(root, 'VERSION'), 'utf8'))
-    if (manifest) {
-      const build = { orcadVersion: manifest.orcadVersion, dir: join(root, 'orcad') }
-      const { appVersion, runtime } = manifest
-      return { kind: 'tarball', appVersion, runtime, build: async () => build }
+  // A compiled server's CLI names its own `orcad` folder as the app root; an install may have that name too.
+  const roots = basename(appRoot) === 'orcad' ? [appRoot, dirname(appRoot)] : [appRoot]
+  for (const root of roots) {
+    try {
+      await stat(join(root, 'bin', 'orca-ide'))
+      const manifest = parseOrcadServerTarballManifest(
+        await readFile(join(root, 'VERSION'), 'utf8')
+      )
+      if (manifest) {
+        const build = { orcadVersion: manifest.orcadVersion, dir: join(root, 'orcad') }
+        const { appVersion, runtime } = manifest
+        return { kind: 'tarball', appVersion, runtime, build: async () => build }
+      }
+    } catch {
+      // Not a server tarball; it may be the desktop package.
     }
-  } catch {
-    // Not a server tarball; it may be the desktop package.
   }
   return basename(appRoot) === PACKAGED_APP_ROOT_NAME
     ? readPackageBase(appRoot, userDataPath)
@@ -78,7 +83,7 @@ async function readPackageBase(
     'utf8'
   ).catch(async (error: unknown) => {
     // Local builds may ship no server, so Electron serves them, unless this profile already took an update.
-    if (isMissing(error) && !(await hasActivationState(userDataPath))) {
+    if (isFileMissing(error) && !(await hasActivationState(userDataPath))) {
       return null
     }
     throw error
@@ -109,9 +114,6 @@ async function readPackageBase(
   }
 }
 
-const isMissing = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-
 /** Unsure is never absent: only a confirmed-missing marker lets the package fall back to Electron. */
 async function hasActivationState(userDataPath: string): Promise<boolean> {
   const remote = join(userDataPath, ORCAD_REMOTE_DIRNAME)
@@ -121,7 +123,7 @@ async function hasActivationState(userDataPath: string): Promise<boolean> {
       stat(join(remote, name)).then(
         () => true,
         (error: unknown) => {
-          if (isMissing(error)) {
+          if (isFileMissing(error)) {
             return false
           }
           throw error

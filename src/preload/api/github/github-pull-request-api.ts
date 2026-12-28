@@ -77,7 +77,7 @@ export type GithubPullRequestApi = {
       status: GitHubPRFile['status']
       headSha: string
       baseSha: string
-      /** A Reload or expand click may start a stopped WSL distro (E9). */
+      /** A Reload or expand click may start a stopped WSL distro. */
       wakeWslDistro?: boolean
     }
   ) => Promise<GitHubPRFileContents>
@@ -156,6 +156,7 @@ export type GithubPullRequestApi = {
   updatePRTitle: (args: {
     repoPath: string
     repoId?: string
+    repoOwnerExecutionHostId?: string
     prNumber: number
     title: string
     prRepo?: GitHubOwnerRepo | null
@@ -168,7 +169,7 @@ export type GithubPullRequestApi = {
       /** The PR head the user reviewed; the merge is refused if GitHub's head moved past it. */
       expectedHeadSha?: string | null
     }
-  ) => Promise<{ ok: true } | { ok: false; error: string }>
+  ) => Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }>
   setPRAutoMerge: (
     args: GitHubRepoSelectorArgs & {
       prNumber: number

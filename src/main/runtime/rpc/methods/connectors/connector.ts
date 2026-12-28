@@ -16,25 +16,26 @@ import type { ExternalConversationSeam } from '../../../../external-conversation
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { defineMethod, InvalidArgumentError } from '../../core'
 import { readBotTurnOrigin } from '../orchestration/messaging/bot-turn-origin'
-import { wakeReplyPlace } from '../../../../bots/bot-wake-reply-place'
-import { botTurnFor } from '../../../../bots/bot-turn-for'
+import { wakeReplyPlace } from '../../../../bots/connectors/bot-wake-reply-place'
+import { noteSentFiles, sendingFile } from '../../../../bots/connectors/bot-note-sent-files'
+import { botTurnFor } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
-import { CONNECTOR_ACT_METHOD } from '../connector-act'
+import { CONNECTOR_ACT_METHOD } from './connector-act'
 import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
 import {
   connectorAcknowledgement,
   observeSlackAction
 } from '../../../../external-conversations/connector-acknowledgement'
-import { CONNECTOR_REACT_METHOD } from '../connector-react'
+import { CONNECTOR_REACT_METHOD } from './connector-react'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { CONNECTOR_LEAVE_THREAD_METHOD } from '../connector-leave-thread'
+import { CONNECTOR_LEAVE_THREAD_METHOD } from './connector-leave-thread'
 import { splitSlackHtmlReply } from '../../../../../shared/connectors/slack-html-reply'
 import type { ConnectorCloudFeature } from '../../../../../shared/connector-cloud-features'
-import { botOfSession } from '../../../../bots/bot-session-tabs'
-import { botSessionAgent } from '../../../../bots/bot-preamble'
-import { botBackgroundCompletionStartsTurn } from '../../../../bots/bot-background-completion-wakeup'
+import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
+import { botSessionAgent } from '../../../../bots/turns/bot-preamble'
+import { botBackgroundCompletionStartsTurn } from '../../../../bots/runs/bot-background-completion-wakeup'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { requireStructuredHost } from '../../../../bots/bot-chat-session'
+import { requireStructuredHost } from '../../../../bots/chats/bot-chat-session'
 import {
   localReplyAccount,
   queueLocalReply
@@ -42,8 +43,11 @@ import {
 import { wakeReplyDrainers } from '../../../../external-conversations/connector-replies-filled'
 import { postToOwner } from '../../../../local-connectors/post-to-owner'
 import { sendLocalFiles } from '../../../../local-connectors/outbound-files'
-import { namedOrCallerBot } from '../bots-caller-bot'
-import { localTextOnlyRefusal } from '../connector-act-error'
+import { namedOrCallerBot } from '../bots/access/caller-bot'
+import { localTextOnlyRefusal } from './connector-act-error'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { ConnectorReplyAnswer } from '#shared/rpc-contract/connectors/connector-rpc-results'
 
 export function requireSeam(
   runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'>
@@ -61,8 +65,9 @@ export const CONNECTOR_METHODS = [
     name: 'connector.reply',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ConnectorReply,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['connector.reply']> => {
       const { replyId, text, review, files } = params
       const paneKey = 'paneKey' in params ? params.paneKey : chatPaneKey(params.sessionId)
       const target = requireSeam(context.runtime).replyTarget(paneKey)
@@ -96,6 +101,8 @@ export const CONNECTOR_METHODS = [
         }
         const journal = getStructuredAgentSessionHost()?.deps.store.connectorReplies()
         if (files?.length) {
+          const sending = await Promise.all(files.map(({ path }) => sendingFile(path)))
+          const own = sessionCallerOf(context.orchestrationCaller)?.sessionId
           return sendLocalFiles({
             runtime: context.runtime,
             journal,
@@ -103,7 +110,12 @@ export const CONNECTOR_METHODS = [
             replyId,
             target: { ...target, turnId: target.turnId },
             text,
-            files
+            files,
+            onSent: async (count) => {
+              if (own && 'sessionId' in params && own === params.sessionId) {
+                await noteSentFiles(own, { id: replyId, text, files: sending.slice(0, count) })
+              }
+            }
           })
         }
         await queueLocalReply(journal, {
@@ -189,7 +201,10 @@ export const CONNECTOR_METHODS = [
           sent.error === 'not_this_hosts_thread' ? 'not_this_hosts_thread' : 'connector_unavailable'
         )
       }
-      return { ...sent.value, place: target.place }
+      return { ...sent.value, place: target.place } satisfies AddedReplyField<
+        ConnectorReplyAnswer,
+        'place'
+      >
     }
   }),
   // `orca orchestration worker-start`: the thread a later turn of its own may tell, if it wants to.
@@ -197,8 +212,12 @@ export const CONNECTOR_METHODS = [
     name: 'connector.wakeReplyPlace',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ConnectorWakeReplyPlace,
-    handler: async ({ sessionId }, context) => {
+    handler: async (
+      { sessionId },
+      context
+    ): Promise<RpcResultByMethod['connector.wakeReplyPlace']> => {
       const { runtime } = context
       const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
       // Only the chat itself names where its own turn started.
@@ -216,7 +235,11 @@ export const CONNECTOR_METHODS = [
       const answered = (conversation: { source: string; externalId: string }) =>
         runningTurnAnswersConversation(runtime, sessionId, conversation).catch(() => false)
       const placed = await wakeReplyPlace(bot.id, target, answered, () =>
-        readBotTurnOrigin(runtime, runtime.getOrchestrationDb(), sessionId).catch(() => null)
+        readBotTurnOrigin(
+          runtime,
+          runtime.parts.orchestration.getOrchestrationDb(),
+          sessionId
+        ).catch(() => null)
       )
       return placed ?? { place: null }
     }
@@ -226,8 +249,9 @@ export const CONNECTOR_METHODS = [
     name: 'connector.postOwner',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ConnectorPostOwner,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['connector.postOwner']> => {
       const { bot, caller } = namedOrCallerBot(params, context)
       const posted = await postToOwner(context.runtime, {
         botId: bot.id,

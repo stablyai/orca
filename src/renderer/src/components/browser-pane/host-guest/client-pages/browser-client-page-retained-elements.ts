@@ -3,6 +3,7 @@ import {
   BROWSER_CLIENT_HISTORY_RESTORE_SRC,
   isBlankBrowserUrl
 } from '../../../../../../shared/browser/browser-blank-page'
+import { recordBrowserGuestFavicons } from '../metadata/browser-guest-reported-favicons'
 
 export function createBrowserClientPageRetainedRoot(document: Document): HTMLDivElement {
   const root = document.createElement('div')
@@ -93,6 +94,7 @@ function createBrowserClientPageWebview(options: RetainedElementOptions): Electr
     options.restoresHistory ? BROWSER_CLIENT_HISTORY_RESTORE_SRC : 'about:blank'
   )
   Object.assign(webview.style, { display: 'flex', width: '100%', height: '100%' })
+  recordBrowserGuestFavicons(webview)
   webview.addEventListener('ipc-message', (event) =>
     guestMessageHandler?.(options.identity.browserPageId, webview, event)
   )

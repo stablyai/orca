@@ -3,9 +3,9 @@ import { BotAvatarTileFrame } from './BotAvatarTileFrame'
 import type { Bot } from '../../../../../shared/bot-types'
 import { useBotAvatarLook } from './bot-avatar-image'
 import type { BotOnHost } from '@/lib/bot-hosts'
-import { botFallback } from '../../../../../shared/bots/bot-avatar-fallback'
+import { botFallback } from '../../../../../shared/bots/avatars/bot-avatar-fallback'
 import { parseBotAvatar, type BotMascotId } from '../../../../../shared/bot-avatar'
-import { wornBotOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
+import { wornBotOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import type { BotOutfitArt, BotPictureSize } from './bot-mascot-look'
 import {
   BotMascotBitmapTile,

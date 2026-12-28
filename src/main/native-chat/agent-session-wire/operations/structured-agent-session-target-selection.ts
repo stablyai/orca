@@ -1,3 +1,4 @@
+import type { AgentJournalTypedBy } from '#shared/agent-session/journal/agent-journal-typed-by'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -13,7 +14,7 @@ import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-co
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type * as hostTypes from '../host/structured-agent-session-host-types'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import {
@@ -31,7 +32,13 @@ import {
 } from './structured-agent-session-provider-handoff'
 import { hostSupportsTargetAgent } from './structured-agent-session-provider-switch-commit'
 
-type StageOpts = { now?: () => number; publish?: () => void; botSync?: true }
+type StageOpts = {
+  now?: () => number
+  publish?: () => void
+  botSync?: true
+  typedBy?: AgentJournalTypedBy
+  confirmedHomeSwitch?: true
+}
 
 type StagedTarget = ps.StructuredAgentSessionStagedTargetSelection
 
@@ -44,7 +51,8 @@ export function resolveAdmittedTargetSelection(
     usageLimitContinuationOfTurnItemId?: string
     failedTurnContinuationOfTurnItemId?: string
   },
-  record: { stagedTargetSelection?: StagedTarget } | null | undefined
+  record: { provider?: string; stagedTargetSelection?: StagedTarget } | null | undefined,
+  openTaskCanNeedMessage?: () => boolean
 ): { targetSelection: StagedTarget | undefined; inheritedFromStaged: boolean } {
   const incoming = params.targetSelection
     ? origin.stripTargetMeta(params.targetSelection)
@@ -59,7 +67,9 @@ export function resolveAdmittedTargetSelection(
     params.failedTurnContinuationOfTurnItemId === undefined &&
     params.body?.command === undefined &&
     params.body?.connectorClaim === undefined &&
-    staged !== undefined
+    staged !== undefined &&
+    // Waiting for the open task to end before switching would keep its own message from it.
+    !(staged.agent !== record?.provider && openTaskCanNeedMessage?.())
   const base =
     incoming ?? (inheritedFromStaged && staged ? origin.stripTargetMeta(staged) : undefined)
   const targetSelection = base ? (extStaged ? { ...extStaged } : base) : undefined
@@ -122,6 +132,23 @@ export async function clearMatchingStagedTargetOnSwitchFailure(
   ctx.publishWorkChanged(sessionId)
 }
 
+function confirmedHomePick(
+  deps: StructuredAgentSessionMutationContext['deps'],
+  record: AgentSessionRecord,
+  { agent, changedBy }: StagedTarget,
+  opts?: StageOpts
+): string | undefined {
+  if (changedBy?.via !== 'composer' || !opts?.typedBy) {
+    return
+  }
+  const key = deps.onProviderSwitched?.ownerHomeSwitchKey?.(record, agent, opts.typedBy)
+  // An effort or model edit can keep a confirmation, never renew it.
+  return opts.confirmedHomeSwitch ||
+    (record.stagedTargetSelection?.agent === agent && record.confirmedHomeKey === key)
+    ? key
+    : undefined
+}
+
 export async function stageTargetOnRecord(
   ctx: StructuredAgentSessionMutationContext,
   sessionId: string,
@@ -147,10 +174,14 @@ export async function stageTargetOnRecord(
     )
   }
   const now = (opts?.now ?? ctx.now)()
-  const commit = async (ts: Staged, dismissedAt?: number | null) => {
-    const dim = dismissedAt !== undefined ? { dismissedAt } : {}
-    const cmd = { kind: 'staged-target-selection' as const, targetSelection: ts, ...dim, now }
-    await deps.store.updateRecord(sessionId, cmd)
+  const commit = async (ts: Staged, dismissedAt?: number | null, confirmedHomeKey?: string) => {
+    await deps.store.updateRecord(sessionId, {
+      kind: 'staged-target-selection',
+      targetSelection: ts,
+      confirmedHomeKey,
+      dismissedAt,
+      now
+    })
     const s = opts?.publish ? null : ctx.sessions.get(sessionId)
     if (opts?.publish) {
       opts.publish()
@@ -162,18 +193,19 @@ export async function stageTargetOnRecord(
     return ok(ts)
   }
   const ex = rec.stagedTargetSelection
-  const clearDim = opts?.botSync && rec.defaultSwitchDismissedAt !== undefined
+  const clearOverride =
+    opts?.botSync && (rec.defaultSwitchDismissedAt !== undefined || !!rec.confirmedHomeKey)
   if (opts?.botSync && ex && !ps.isExternalStagedTarget(ex)) {
-    return clearDim ? commit(ex, null) : ok(ex)
+    return clearOverride ? commit(ex, null) : ok(ex)
   }
   if (target === null || target.agent === rec.provider) {
-    const botDim = clearDim ? null : undefined
+    const botDim = clearOverride ? null : undefined
     const dim = opts?.botSync ? botDim : ps.isExternalStagedTarget(ex) ? now : undefined
     return !ex && dim === undefined ? ok(null) : commit(null, dim)
   }
   const refusal = refuseUnsupportedTargetPick(deps, rec, target.agent)
   if (refusal) {
-    if (opts?.botSync && (ex || clearDim)) {
+    if (opts?.botSync && (ex || clearOverride)) {
       await commit(null, null)
     }
     return fail(refusal)
@@ -193,12 +225,16 @@ export async function stageTargetOnRecord(
     ...(modelLabel && { modelLabel }),
     ...(changedBy && { changedBy })
   }
+  const confirmedHomeKey = confirmedHomePick(deps, rec, staged, opts)
   const same =
     ex !== undefined &&
+    rec.confirmedHomeKey === confirmedHomeKey &&
     ps.structuredTargetSelectionsEqual(ex, staged) &&
     ex.modelLabel === staged.modelLabel &&
     ps.agentSessionChangeOriginsEqual(ex.changedBy, staged.changedBy, false)
-  return same && !clearDim ? ok(ex) : commit(staged, opts?.botSync ? null : undefined)
+  return same && !clearOverride
+    ? ok(ex)
+    : commit(staged, opts?.botSync ? null : undefined, confirmedHomeKey)
 }
 
 export async function stageBotLaunchTargets(
@@ -212,6 +248,9 @@ export async function stageBotLaunchTargets(
     const o = { publish: () => ctx.publishRecordNotes(e.sessionId), botSync: true as const }
     await ctx
       .serialize(e.sessionId, async () => {
+        if (ctx.deps.store.getRecord(e.sessionId)?.confirmedHomeKey !== e.expectedHomeKey) {
+          return
+        }
         const res = await stageTargetOnRecord(ctx, e.sessionId, e.targetSelection, changedBy, o)
         if (!res.ok) {
           warn('staging bot target refused', e.sessionId, res.refusal)
@@ -282,7 +321,8 @@ export async function setStructuredAgentSessionTargetSelection(
   caller: hostTypes.StructuredAgentSessionCaller,
   params: {
     envelope: wire.AgentSessionMutationEnvelope
-    targetSelection: StructuredAgentSessionTargetSelection | null
+    targetSelection: (StructuredAgentSessionTargetSelection & { confirmedHomeSwitch?: true }) | null
+    typedBy?: AgentJournalTypedBy
   }
 ): Promise<wire.AgentSessionMutationResult<wire.AgentSessionTargetSelectionResult>> {
   const plan = setTargetSelectionPlan(
@@ -296,11 +336,19 @@ export async function setStructuredAgentSessionTargetSelection(
     {
       ...plan,
       run: async (ctx) => {
-        const active = getActiveRpcCaller()
-        const by = origin.changeOriginOf({ caller: active }, 'composer', { now: ctx.now() })
+        const by = origin.changeOriginOf({ caller: getActiveRpcCaller() }, 'composer', {
+          now: ctx.now()
+        })
         const clean = params.targetSelection ? origin.stripTargetMeta(params.targetSelection) : null
-        const o = { now: ctx.now, publish: ctx.publish }
-        return stageTargetOnRecord(context, ctx.sessionId, clean, by, o)
+        return stageTargetOnRecord(context, ctx.sessionId, clean, by, {
+          now: ctx.now,
+          publish: ctx.publish,
+          typedBy: params.typedBy,
+          confirmedHomeSwitch:
+            caller.userClient === 'desktop'
+              ? params.targetSelection?.confirmedHomeSwitch
+              : undefined
+        })
       }
     },
     openForWrite(context, params.envelope)

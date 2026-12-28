@@ -4,7 +4,7 @@ import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { useId } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { BOT_PURPOSE_MAX_LENGTH } from '../../../../../shared/bots/bot-proposal'
+import { BOT_PURPOSE_MAX_LENGTH } from '../../../../../shared/bots/create/bot-proposal'
 import { FIELD_ERROR } from './new-bot-bare-fields'
 // The count shows once the text nears the limit.
 const COUNTER_FROM = Math.floor(BOT_PURPOSE_MAX_LENGTH * 0.8)

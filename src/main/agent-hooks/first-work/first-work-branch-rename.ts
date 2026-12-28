@@ -1,3 +1,4 @@
+import { namingMessageText } from '#shared/source-control/ai/naming/naming-message-text'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
 import type { FirstWorkBranchRenameEvent } from './first-work-branch-rename-event'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
@@ -13,7 +14,8 @@ import { getCommitMessageModelDiscoveryHostKey } from '../../../shared/source-co
 import {
   computeBranchName,
   getConfiguredBranchPrefix
-} from '../../ipc/worktrees/creation/worktree-branch-name'
+} from '../../workspaces/creation/worktree-branch-name'
+import { withStoredBranchPrefixCase } from '../../workspaces/creation/stored-branch-prefix'
 import { resolveLocalGitUsername } from '../../git/repositories/git-username'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -39,6 +41,8 @@ import {
 } from './first-work-rename-attempts'
 import {
   failedGenerationVerdict,
+  noDistinctBranchNameVerdict,
+  unlistedBranchNamesVerdict,
   unpreparedTargetVerdict,
   resolveFirstWorkContext,
   verdictBuilders,
@@ -82,19 +86,23 @@ export async function maybeAutoRenameBranchOnFirstWork(
   ) {
     return
   }
-  const prompt = event.prompt?.trim()
+  const prompt = namingMessageText(event.prompt ?? '')
   if (!prompt) {
     return
   }
   const source: FirstWorkContextSource = async () => ({
     kind: 'context',
-    context: { firstPrompt: prompt, assistantMessage: event.assistantMessage }
+    context: {
+      firstPrompt: prompt,
+      assistantMessage: event.assistantMessage && namingMessageText(event.assistantMessage)
+    }
   })
   await startFirstWorkAttempt(
     worktreeId,
     incarnation,
     (attempt) => runFirstWorkRename(worktreeId, source, deps, attempt),
-    deps
+    deps,
+    event.agentType
   ).promise
 }
 
@@ -181,7 +189,13 @@ async function runAutoRename(
     generateBranchNameFromContext,
     resolveCommitMessageSettings: resolveTextGenerationParams
   } = await import('../../text-generation/commit-message-text-generation')
-  const resolvedParams = resolveTextGenerationParams(settings, hostKey, 'branchName', repo)
+  const resolvedParams = resolveTextGenerationParams(
+    settings,
+    hostKey,
+    'branchName',
+    repo,
+    attempt.workspaceAgent
+  )
   if (!resolvedParams.ok) {
     deps.setRenameError(worktreeId, resolvedParams.error)
     return failed(`no generation agent: ${resolvedParams.error}`, true)
@@ -217,7 +231,7 @@ async function runAutoRename(
     return defer('project-moving', 'a WSL move started during generation')
   }
   if (!generated.success) {
-    return failedGenerationVerdict(worktreeId, generated, deps, verdicts)
+    return failedGenerationVerdict(worktreeId, generated, deps)
   }
 
   // An in-app branch switch can land during generation; recheck and rename under its lock.
@@ -226,24 +240,34 @@ async function runAutoRename(
   const renamed = await withCheckoutLock(
     worktreePath,
     async (): Promise<FirstWorkRenameVerdict | string> => {
-      const username = (await resolveLocalGitUsername(repo.path)) || null
+      const username = (await resolveLocalGitUsername(repo)) || null
+      // Companions take this name too, and each repo may store the prefix in its own case.
+      const branchSettings =
+        companions.length > 0
+          ? settings
+          : await withStoredBranchPrefixCase(worktreePath, {}, settings, username)
       // Models may echo the configured prefix; strip it before capping words and adding the prefix ourselves.
       const slug = sanitizeBranchSlug(
         generated.rawOutput,
-        getConfiguredBranchPrefix(settings, username)
+        getConfiguredBranchPrefix(branchSettings, username)
       )
       if (!slug) {
         return stop('no-distinct-name', 'model produced only the configured prefix', true)
       }
       const newBranch = await resolveUniqueBranchName(
-        [exec, ...companions.map((member) => checkoutGitExec(member.checkoutPath))],
+        exec,
+        companions.map((member) => checkoutGitExec(member.checkoutPath)),
         slug,
         // Use the nonthrowing builder so invalid prefixes follow this background task's stop/retry policy.
-        (slugLeaf) => computeBranchName(slugLeaf, settings, username),
-        currentBranch
-      )
+        (slugLeaf) => computeBranchName(slugLeaf, branchSettings, username),
+        currentBranch,
+        'publishable'
+      ).catch(() => unlistedBranchNamesVerdict())
+      if (newBranch && typeof newBranch !== 'string') {
+        return newBranch
+      }
       if (!newBranch || newBranch === currentBranch) {
-        return stop('no-distinct-name', `no distinct unique branch name for slug "${slug}"`, true)
+        return noDistinctBranchNameVerdict(worktreeId, deps)
       }
       return (
         (await renameCheckedOutBranch(
@@ -294,8 +318,8 @@ async function runAutoRename(
   if (deps.renameWorktreeFolder && !folderBlocked) {
     try {
       folderRenamed = await deps.renameWorktreeFolder(worktreeId, newBranchLeaf)
-    } catch (error) {
-      console.warn('[auto-branch-rename] folder rename failed:', error)
+    } catch {
+      console.warn('[auto-branch-rename] folder rename failed')
     }
   }
 

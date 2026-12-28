@@ -156,7 +156,7 @@ export type ProviderRelayRequest =
    * with `cut`.
    */
   | { id: string; type: 'relayAck'; payload: ProviderRelayAckPayload }
-  /** Several relays' acks in one request; `results` answers each in order, `{ error }` for a refused one. */
+  /** Several acks in one request; `results` answers each, `{ error, relayErrorCode? }` if refused. */
   | { id: string; type: 'relayAcks'; payload: { acks: ProviderRelayAckPayload[] } }
   | {
       id: string
@@ -335,6 +335,8 @@ export type ProviderRelayExit = {
   stderrTail?: string
   /** No code or signal: the agent's owner process ended without reporting them (see `ProviderProcessExit`). */
   ownerLost?: true
+  /** State of the CLI's input pipe when a real exit status arrived, or if watcher loss ended it. */
+  inputAtExit?: 'watcher-lost' | 'open' | 'closed'
   /** Stopped by a close request on this relay (chat close, idle/cap stop, lost output, shutdown). */
   closed?: true
 }

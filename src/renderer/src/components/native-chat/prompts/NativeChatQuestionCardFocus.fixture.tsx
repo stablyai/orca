@@ -1,4 +1,6 @@
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { expectElementWraps } from '@/component-fixtures/expect-element-wraps'
 import { NativeChatQuestionCard } from './NativeChatQuestionCard'
 import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-style'
 
@@ -64,9 +66,13 @@ const focusOn =
     await new Promise(requestAnimationFrame)
   }
 
-// The header's → arrow, with a frame for the step to render.
+// Step forward via keyboard ArrowRight, with a frame for the step to render.
 const nextQuestion = async (frame: HTMLElement): Promise<void> => {
-  frame.querySelector<HTMLButtonElement>('button[aria-label="Next question"]')?.click()
+  const card = frame.querySelector<HTMLElement>('[data-native-chat-question-card]')
+  card?.focus()
+  card?.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })
+  )
   await new Promise(requestAnimationFrame)
 }
 
@@ -79,11 +85,11 @@ export const keyboardFocus = defineFixture({
   )
 })
 
-// Keyboard focus on a header button (Next question): the same outline, not the shared ring.
+// Keyboard focus on a header button (Collapse).
 export const headerFocus = defineFixture({
   width: 720,
   render: () => <FocusedQuestion steps={2} />,
-  interact: focusOn((frame) => frame.querySelector('button[aria-label="Next question"]'))
+  interact: focusOn((frame) => frame.querySelector('button[aria-label="Collapse"]'))
 })
 
 // The card takes focus as it opens; no option may look picked or ringed.
@@ -104,6 +110,21 @@ export const skippedLastStep = defineFixture({
   interact: async (frame) => {
     frame.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')[0]?.click()
     await nextQuestion(frame)
+  }
+})
+
+// A long translated Skip and submit in a narrow split wraps inside its button.
+export const skippedLastStepNarrow = defineFixture({
+  width: 224,
+  store: { settings: createGlobalSettingsFixture({ uiLanguage: 'ru' }) },
+  render: () => <FocusedQuestion steps={2} />,
+  interact: async (frame) => {
+    await skippedLastStep.interact?.(frame)
+    const confirm = (): Element | undefined =>
+      Array.from(frame.querySelectorAll('button')).find(
+        (b) => b.textContent === 'Пропустить и отправить'
+      )
+    await expectElementWraps(confirm, 'Skip and submit')
   }
 })
 

@@ -30,7 +30,7 @@ export type ChatTurnEnd = {
   turnFor: (turn: EndedChatTurn) => Pick<ChatTurnEnd['ended'], 'turnFor'>
   /** The turn's workers are read, so its end never reads done while they run. */
   workersChecked: () => Promise<unknown>
-  /** Still the same signed-in account: false after a reset, so the end reaches no one. */
+  /** False once the seam is gone, so the end reaches no one. */
   current: () => boolean
   /** A leave of its thread made in this turn, confirmed once as the turn ends. */
   leave: TurnLeave
@@ -128,7 +128,7 @@ function turnTimesOf(ended: ChatTurnEnd['ended']): { tookMs?: number; turnStarte
 }
 
 export type ChatTurnReplies = {
-  /** Fills the reply outbox rows an ended turn answered (design item 125). */
+  /** Fills the reply outbox rows an ended turn answered. */
   replyFill?: () => ConversationReplyFill | null
 }
 
@@ -146,7 +146,7 @@ export type RepliedTurnEnd = 'told' | 'not-covered' | 'unsafe'
 
 /**
  * A turn that answered requests admitted through the reply outbox: their rows are filled, and a
- * conversation they cover hears the turn's state only (design item 125 §3). A usage-limit-cut
+ * conversation they cover hears the turn's state only. A usage-limit-cut
  * report turn reuses the same pause check and state-only emit with no outbox rows.
  */
 export async function endRepliedTurn(
@@ -230,7 +230,7 @@ export async function endRepliedTurn(
         liveLink.externalId === link.externalId))
   ) {
     // The cloud keeps the thread's failure from whichever of this and the reply lands last.
-    // Paused with a time the app shows: the thread says when it picks the work up (Phase 1 §4).
+    // Paused with a time the app shows: the thread says when it picks the work up.
     end.emit({
       ...end.ended,
       ...end.turnFor(turn),

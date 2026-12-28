@@ -25,6 +25,7 @@ import { DaemonSessionBackgroundRouting } from './daemon-session-background-rout
 import type { DaemonSessionAttachments } from './daemon-session-attachments'
 import type { DaemonServerLifecycle } from './daemon-server-lifecycle'
 import type { DaemonTerminalAdmission } from './daemon-terminal-admission'
+import { errorMessage } from '#shared/errors/error-message'
 
 export function createDaemonServerRequestRouter(deps: {
   host: TerminalHost
@@ -66,10 +67,20 @@ export function buildDaemonHandoverContext(
   automaticWork: DaemonAutomaticWorkGuard
 ) {
   return {
-    hostHandover: () => ({
-      ...deps.host.getHandoverAccess(),
-      ledgerDir: deps.launchEndpoint.hostTerminalLedgerDir
-    }),
+    hostHandover: () => {
+      const access = deps.host.getHandoverAccess()
+      return {
+        sessions: access.sessions,
+        pendingCreations: access.pendingCreations,
+        getKilledTombstoneIds: access.getKilledTombstoneIds,
+        addKilledTombstone: access.addKilledTombstone,
+        isAutomaticSession: access.isAutomaticSession,
+        onAdoptedSessionsAdded: access.onAdoptedSessionsAdded,
+        onAdoptedSessionExit: access.onAdoptedSessionExit,
+        reportReadinessEvent: access.reportReadinessEvent,
+        ledgerDir: deps.launchEndpoint.hostTerminalLedgerDir
+      }
+    },
     stopHostTerminals: automaticWork.gate.stopHostTerminals,
     connections: () => deps.connections,
     admission: () => deps.admission,
@@ -128,7 +139,7 @@ export async function disposeDaemonServerResources(deps: {
   if (failure) {
     const error: unknown = failure.reason
     deps.log.log('shutdown-dispose-failed', {
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     })
   }
   deps.streamDataBatcher.clear()

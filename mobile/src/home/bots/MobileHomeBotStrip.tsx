@@ -4,16 +4,17 @@ import {
   AgentRowVisibilityContext,
   useAgentListViewability
 } from '../../agents/presentation/agent-spinner-visibility'
-import { BotFace, type BotFaceState } from '../../bots/BotFace'
+import { BotFace, type BotFaceState } from '../../bots/avatars/BotFace'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
-import type { PhoneBot } from '../../bots/host-bots-operations'
-import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
-import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
+import type { PhoneBot } from '../../bots/core/host-bots-operations'
+import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
+import { MobileBotFaceStack } from '../../bots/avatars/MobileBotFaceStack'
 import { MiddleEllipsisText } from '../../components/text/MiddleEllipsisText'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { type ListOrderHold, useHeldListOrder, useOrderHold } from '../tabs/use-list-order-hold'
 import { duplicateHomeBotTitles, normalizeHomeBotTitle } from './home-bot-duplicate-names'
 import { sameAvatarSource, sameGroupFaces, type HomeBotGroupFace } from './home-bot-row-stability'
 import type { HomeBotRow } from './home-bot-row-views'
@@ -190,6 +191,8 @@ function reconcileStripItems(
 
 /** Feed's top strip: every bot and room, asks first as Home sorts them, each with its state on its avatar. */
 export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
+  active: boolean
+  holdOrder: ListOrderHold
   rows: readonly HomeBotRow[]
   onOpen: (row: HomeBotRow) => void
   /** Bots not read yet: grey circles keep the strip's room. */
@@ -216,6 +219,11 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
       ),
     [props.rows, props.askingBotIds, props.placeholders, props.placeholdersHidden]
   )
+
+  const orderHold = useOrderHold(props.active && strip.items.length > 0)
+  const items = useHeldListOrder(strip.items, keyOfStripItem, props.holdOrder, {
+    secondary: orderHold.holding
+  })
 
   useLayoutEffect(() => {
     prevStateRef.current = strip
@@ -277,7 +285,8 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
         ) : null}
         <FlatList
           horizontal
-          data={strip.items}
+          data={items}
+          {...orderHold.scrollProps}
           keyExtractor={keyOfStripItem}
           renderItem={renderItem}
           ItemSeparatorComponent={TileSeparator}

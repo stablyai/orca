@@ -9,7 +9,7 @@ import {
   foldedMailSenderLabel,
   type FoldedMailItem
 } from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
-import { useAgentMessageSenderName } from '../agent-senders/native-chat-agent-message-sender-label'
+import { useAgentMessageSenderName } from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { useAgentMessageSenderOpens } from '../agent-senders/native-chat-agent-message-sender-view'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'

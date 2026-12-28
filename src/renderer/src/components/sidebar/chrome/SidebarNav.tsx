@@ -1,3 +1,4 @@
+import { UnifiedNewButton } from './UnifiedNewButton'
 import React from 'react'
 import { BookOpen, CalendarClock, EyeOff, Files, Search, Smartphone } from 'lucide-react'
 import { useAppStore } from '@/store/index'
@@ -10,7 +11,11 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SetupGuideSidebarEntry } from '../../setup-guide/SetupGuideSidebarEntry'
-import { HideSidebarMenu, SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME } from './sidebar-nav-controls'
+import {
+  HideSidebarMenu,
+  SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME,
+  useHighlightedNavPage
+} from './sidebar-nav-controls'
 import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -75,6 +80,10 @@ const SidebarNav = React.memo(function SidebarNav({
 }) {
   const t = useTranslate()
   const botsEnabled = useBotsEnabled()
+  const unified = useAppStoreKey(
+    'settings',
+    (settings) => !projectScoped && settings?.experimentalUnifiedSidebar === true
+  )
   const projectClaim = useCurrentWindowProjectClaim()
   const repos = useAppStoreKey('repos')
   const projectName = React.useMemo(() => {
@@ -90,7 +99,7 @@ const SidebarNav = React.memo(function SidebarNav({
   const openSkillsPage = appStoreActions.openSkillsPage
   const openModal = appStoreActions.openModal
   const updateSettings = appStoreActions.updateSettings
-  const activeView = useAppStoreKey('activeView')
+  const highlightedPage = useHighlightedNavPage()
   const showAgentDashboardButton = useAppStoreKey('settings', (settings) =>
     shouldShowAgentDashboardButton(settings)
   )
@@ -106,12 +115,12 @@ const SidebarNav = React.memo(function SidebarNav({
   const showSkillsButton = useAppStoreKey('settings', (settings) =>
     shouldShowSkillsButton(settings)
   )
-  const automationsActive = activeView === 'automations'
+  const automationsActive = highlightedPage === 'automations'
   // With the experimental rail on, Tasks, Automations, Artifacts, Skills and Orca Mobile live on the rail instead.
   const appRailVisible = useAppStore(selectAppRailVisible)
-  const mobileActive = activeView === 'mobile'
-  const artifactsActive = activeView === 'artifacts'
-  const skillsActive = activeView === 'skills'
+  const mobileActive = highlightedPage === 'mobile'
+  const artifactsActive = highlightedPage === 'artifacts'
+  const skillsActive = highlightedPage === 'skills'
   // The badge's paired-device lookup runs only while the list shows the Mobile row.
   const mobileOnboardingBadge = useMobileSidebarOnboardingBadge(
     !projectScoped && showMobileButton && !appRailVisible
@@ -129,6 +138,14 @@ const SidebarNav = React.memo(function SidebarNav({
     void updateSettings({ showSkillsButton: false })
   }, [updateSettings])
 
+  const searchLabel = projectName
+    ? t('sidebar.projectWindow.searchProject', 'Search {{project}}', {
+        project: projectName
+      })
+    : botsEnabled
+      ? t('bots.palette.sidebarSearchLabel', 'Search bots, workspaces, and browser tabs')
+      : t('auto.components.sidebar.SidebarNav.0c3395fd32', 'Search worktrees and browser tabs')
+
   return (
     <div
       className="flex flex-col gap-0.5 px-2 pt-2 pb-1"
@@ -140,19 +157,8 @@ const SidebarNav = React.memo(function SidebarNav({
           onClick={() => openModal('worktree-palette')}
           onPointerEnter={WorktreeJumpPalette.preload}
           onFocus={WorktreeJumpPalette.preload}
-          aria-label={
-            projectName
-              ? t('sidebar.projectWindow.searchProject', 'Search {{project}}', {
-                  project: projectName
-                })
-              : botsEnabled
-                ? t('bots.palette.sidebarSearchLabel', 'Search bots, workspaces, and browser tabs')
-                : t(
-                    'auto.components.sidebar.SidebarNav.0c3395fd32',
-                    'Search worktrees and browser tabs'
-                  )
-          }
-          className="group flex min-w-0 flex-1 items-center gap-2 rounded-md bg-worktree-sidebar-foreground/5 px-2 py-1.5 text-left text-[13px] font-medium tracking-tight text-worktree-sidebar-foreground/60 transition-colors hover:bg-worktree-sidebar-foreground/8"
+          aria-label={searchLabel}
+          className="group flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md bg-worktree-sidebar-foreground/5 px-2 text-left text-[13px] font-medium tracking-tight text-worktree-sidebar-foreground/60 transition-colors hover:bg-worktree-sidebar-foreground/8"
         >
           <Search
             className={`size-4 shrink-0 ${SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME}`}
@@ -179,6 +185,7 @@ const SidebarNav = React.memo(function SidebarNav({
           </span>
         </button>
         {searchAccessory}
+        {unified ? <UnifiedNewButton /> : null}
       </div>
       {projectScoped ? null : (
         <>

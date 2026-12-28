@@ -1,13 +1,16 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { basename, dirname, joinPath } from '@/lib/path'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { copyRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
-import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
+import { captureFileExplorerOperationGuard } from '@/lib/files/explorer/file-explorer-operation-owner'
 import { translate } from '@/i18n/i18n'
 import { copyNameCandidate } from '../../../../../../shared/file-import/import-copy-name'
-import { dropFileExplorerHistoryThrough, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
+import {
+  dropFileExplorerHistoryThrough,
+  getFileExplorerHistoryMark
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
 import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 type UseFileDuplicateParams = {

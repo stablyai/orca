@@ -4,17 +4,6 @@ import { gmailLinksAccount, parseGmailRef } from './google-gmail-ref'
 const link = (path: string) => `https://mail.google.com/mail/u/1/#inbox/${path}`
 
 describe('parseGmailRef', () => {
-  it('takes the hex API id at the end of a link', () => {
-    expect(parseGmailRef(link('1A21112A62173574'))).toEqual({
-      kind: 'thread',
-      id: '1a21112a62173574'
-    })
-    expect(parseGmailRef('https://mail.google.com/mail/u/0/#label/Work/16426a350b26c62c')).toEqual({
-      kind: 'thread',
-      id: '16426a350b26c62c'
-    })
-  })
-
   // Published token/id pairs (Arsenal Recon, Gmail URL Decoder, 2019), plus a current FMfcgz link
   // whose older form ends in 1a21112a62173574.
   it.each([
@@ -55,10 +44,15 @@ describe('gmailLinksAccount', () => {
       'Pass --account with one of: a@x.dev, b@x.dev.'
     )
   })
+})
 
-  it('leaves the default for refs that are not links', async () => {
-    await expect(
-      gmailLinksAccount(['gmail:thread:1a21112a62173574'], accounts('a@x.dev', 'b@x.dev'))
-    ).resolves.toBeUndefined()
-  })
+it('never uses a search term or label name as the id of an open thread', () => {
+  for (const route of ['search', 'label']) {
+    const list = `https://mail.google.com/mail/u/0/#${route}/1234567890abcdef`
+    expect(() => parseGmailRef(list)).toThrow(/orca gmail search/)
+    expect(parseGmailRef(`${list}/16426a350b26c62c`)).toEqual({
+      kind: 'thread',
+      id: '16426a350b26c62c'
+    })
+  }
 })

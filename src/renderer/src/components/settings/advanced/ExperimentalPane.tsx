@@ -3,6 +3,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import {
+  animationOffloadSettingAvailable,
   bunAotRuntimeSettingAvailable,
   getExperimentalSearchEntry,
   macTerminalHostIdentitySettingAvailable,
@@ -14,21 +15,18 @@ import { useTranslate } from '@/i18n/use-translate'
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
 import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSetting'
+import { AnimationOffloadExperimentalSetting } from './AnimationOffloadExperimentalSetting'
 import { AgentHibernationExperimentalSetting } from './AgentHibernationExperimentalSetting'
 import { PetExperimentalSetting } from './PetExperimentalSetting'
+import { UnifiedSidebarExperimentalSetting } from './UnifiedSidebarExperimentalSetting'
 import { SharedCodexServersExperimentalSetting } from './SharedCodexServersExperimentalSetting'
-import { SlackQuestionCardsExperimentalSetting } from './SlackQuestionCardsExperimentalSetting'
+import { HostExperimentalSetting } from './HostExperimentalSetting'
 import { MacTerminalHostIdentitySetting } from './MacTerminalHostIdentitySetting'
 import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
   type SettingsHostScope
-} from '../host-scope/settings-host-scope'
-import {
-  getHostSettingUpdateFailedMessage,
-  useHostSetting,
-  useSettingsHostLabel
-} from '../host-scope/use-host-setting'
+} from '@/runtime/hosts/selection/settings-host-scope'
 
 type ExperimentalPaneProps = {
   settings: GlobalSettings
@@ -51,6 +49,9 @@ export function ExperimentalPane({
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const showPet = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().pet])
+  const showUnifiedSidebar = matchesSettingsSearch(searchQuery, [
+    getExperimentalSearchEntry().unifiedSidebar
+  ])
   const showAgentDashboard =
     optInOnlyExperimentRows.agentDashboard &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().agentDashboard])
@@ -66,24 +67,16 @@ export function ExperimentalPane({
   const showMacTerminalHostIdentity =
     macTerminalHostIdentitySettingAvailable() &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().macTerminalHostIdentity])
-  const showSlackQuestionCards = matchesSettingsSearch(searchQuery, [
-    getExperimentalSearchEntry().slackQuestionCards
-  ])
-  const hostLabel = useSettingsHostLabel(hostScope.target)
-  const slackQuestionCards = useHostSetting({
-    owner: hostScope.target,
-    available: hostScope.available,
-    settingKey: 'experimentalSlackQuestionCards',
-    localSettings: settings,
-    updateLocalSettings: updateSettings,
-    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
-  })
 
   return (
     <div className="space-y-10">
       <SettingsGroup>
         {showAgentDashboard ? (
           <AgentDashboardExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {showUnifiedSidebar ? (
+          <UnifiedSidebarExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
         {showPet ? (
@@ -114,17 +107,34 @@ export function ExperimentalPane({
           <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
+        {animationOffloadSettingAvailable() ? (
+          <AnimationOffloadExperimentalSetting
+            settings={settings}
+            updateSettings={updateSettings}
+          />
+        ) : null}
+
         {showMacTerminalHostIdentity ? (
           <MacTerminalHostIdentitySetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
-        {showSlackQuestionCards ? (
-          <SlackQuestionCardsExperimentalSetting
-            hostSetting={slackQuestionCards}
-            hostLabel={hostLabel}
-            hostAvailable={hostScope.available}
-          />
-        ) : null}
+        <HostExperimentalSetting
+          id="experimental-slack-question-cards"
+          settingKey="experimentalSlackQuestionCards"
+          entry={getExperimentalSearchEntry(t).slackQuestionCards}
+          hostScope={hostScope}
+          settings={settings}
+          updateSettings={updateSettings}
+        />
+
+        <HostExperimentalSetting
+          id="experimental-shallow-clone-repack"
+          settingKey="experimentalShallowCloneRepack"
+          entry={getExperimentalSearchEntry(t).shallowCloneRepack}
+          hostScope={hostScope}
+          settings={settings}
+          updateSettings={updateSettings}
+        />
       </SettingsGroup>
 
       {hiddenExperimentalUnlocked ? <HiddenExperimentalGroup /> : null}

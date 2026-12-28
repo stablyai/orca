@@ -61,7 +61,7 @@ function compareIndexed(a: IndexedRecord, b: IndexedRecord): number {
 
 /**
  * Order secondary windows parents-before-children: kind hierarchy plus explicit parentWindowKey edges.
- * A child whose parent was closed or pruned still restores on its own claim (N3/N4/N5).
+ * A child whose parent was closed or pruned still restores on its own claim.
  */
 function orderSecondariesParentsFirst(
   records: readonly SecondaryPersistedRecord[]
@@ -137,7 +137,8 @@ function defaultValidateBounds(
 
 /**
  * Filter saved full windows to the restorable set, validate bounds against current displays with
- * P1's helper, enforce one native fullscreen per display on macOS, and order parents before children.
+ * `restorableWindowBounds`, enforce one native fullscreen per display on macOS, and order parents
+ * before children.
  */
 export function planWindowRestore(
   records: readonly PersistedWindowRecord[],

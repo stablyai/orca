@@ -7,10 +7,10 @@ import {
   type TerminalRowHandles
 } from '../pane-layout/mobile-terminal-pane-layout'
 import type * as scopes from './mobile-terminal-stream-scopes'
-import type { TerminalWebViewHandle } from '../../webview/terminal-webview-contract'
+import { createMobileTerminalStreamLifetime } from './mobile-terminal-stream-lifetime'
 import { terminalViewportUpdate } from '../../host-operations/mobile-terminal-operations'
 import { terminalDisplayModeAdopter } from './terminal-stream-layout'
-type OpenScope = Partial<scopes.ExplicitTerminalOpenScope>
+type OpenScope = scopes.ExplicitTerminalOpenScope
 type ArmScope = scopes.TerminalSubscriptionArmScope
 type SelectionScope = scopes.PendingTerminalSelectionScope
 type Opts = MobileTerminalSubscribeOptions
@@ -22,62 +22,73 @@ export type MobileTerminalSubscribeOptions = { intent?: 'user' }
 export type MobileTerminalUnsubscribeOptions = { preserveExplicitOpen?: boolean }
 export type ExplicitOpenIntentTracker = ReturnType<typeof createExplicitOpenIntentTracker>
 const claims = new WeakMap<Set<string>, Map<string, number>>()
-const setClaim = (exp: Set<string> | undefined, h: string, on: boolean) => {
-  const m = exp ? (claims.get(exp) ?? new Map<string, number>()) : null
-  const tok = m ? Math.abs(m.get(h) ?? 0) + 1 : 0
-  return exp && m ? (claims.set(exp, m.set(h, on ? tok : -tok)), tok) : 0
+const setClaim = (exp: Set<string>, h: string, on: boolean) => {
+  const m = claims.get(exp) ?? new Map<string, number>()
+  const tok = Math.abs(m.get(h) ?? 0) + 1
+  claims.set(exp, m.set(h, on ? tok : -tok))
+  return tok
 }
 export const hasPendingViewportClaim = (exp: Set<string>, h: string) =>
   (claims.get(exp)?.get(h) ?? 0) > 0
-const coveredByChat = (s: Partial<scopes.ChatCoverScope>, h: string) =>
-  !!s.showNativeChatRef &&
-  !!s.activeHandleRef &&
-  isTerminalCoveredByNativeChat(s.showNativeChatRef.current, s.activeHandleRef.current, h)
-export const setPendingOpenTarget = (s: Partial<scopes.OpenTargetScope>, v: boolean | string) => {
-  if (s.awaitingInitialRouteOpenRef) {
-    s.awaitingInitialRouteOpenRef.current = v
-  }
-}
-export const preservesExplicitOpenOnRelease = (s: Partial<scopes.HeldOpenScope>, h: string) =>
-  Boolean(
-    s.visibleTerminalHandlesRef?.current.includes(h) ||
-    ps.pendingSelectionWantsHandle(s.pendingSelectionRef?.current ?? null, h)
+const coveredByChat = ({ nativeChat, selection }: scopes.ChatCoverScope, h: string) =>
+  isTerminalCoveredByNativeChat(
+    nativeChat.showNativeChatRef.current,
+    selection.activeHandleRef.current,
+    h
   )
-export function applyPendingRouteOpen(s: Partial<scopes.RouteOpenScope>, subscribe: SubFn): void {
-  if (s.awaitingInitialRouteOpenRef?.current === true) {
-    const [h, t] = [s.activeHandleRef?.current, s.activeSessionTabTypeRef?.current]
+export const setPendingOpenTarget = (
+  { awaitingInitialRouteOpenRef }: scopes.OpenTarget,
+  v: boolean | string
+) => {
+  awaitingInitialRouteOpenRef.current = v
+}
+export const preservesExplicitOpenOnRelease = (
+  { panes, selection }: scopes.HeldOpenScope,
+  h: string
+) =>
+  panes.visibleTerminalHandlesRef.current.includes(h) ||
+  ps.pendingSelectionWantsHandle(selection.pendingSelectionRef.current, h)
+export function applyPendingRouteOpen(
+  { tabState, selection, subscriptions }: scopes.RouteOpenScope,
+  subscribe: SubFn
+): void {
+  const { awaitingInitialRouteOpenRef } = subscriptions
+  if (awaitingInitialRouteOpenRef.current === true) {
+    const [h, t] = [selection.activeHandleRef.current, selection.activeSessionTabTypeRef.current]
     if (h) {
       subscribe(h, { intent: 'user' })
     } else if (t !== null) {
-      s.awaitingInitialRouteOpenRef.current =
-        t === 'terminal' ? (s.activeSessionTabIdRef?.current ?? true) : false
+      awaitingInitialRouteOpenRef.current =
+        t === 'terminal' ? (tabState.activeSessionTabIdRef.current ?? true) : false
     }
   }
 }
 async function claimViewport(s: OpenScope, h: string, vp: Vp, resub?: SubFn) {
-  const [rpc, id, exp] = [s.client, s.clientId, s.explicitOpenHandlesRef?.current]
+  const { subscribeSeqRef, terminalUnsubsRef, explicitOpenHandlesRef } = s.streams
+  const { client: rpc, clientId: id } = s.connection
+  const exp = explicitOpenHandlesRef.current
   if (rpc && id != null) {
-    const [seq, tok] = [s.subscribeSeqRef?.current.get(h), setClaim(exp, h, true)]
-    exp?.add(h)
+    const [seq, tok] = [subscribeSeqRef.current.get(h), setClaim(exp, h, true)]
+    exp.add(h)
     const req = { terminal: h, client: { id, type: 'mobile' as const }, viewport: vp, claim: true }
     const ok = await terminalViewportUpdate.request(rpc, req).then(
       (r) => terminalViewportUpdate.interpret(r)?.updated === true,
       () => false
     )
-    const m = exp ? claims.get(exp) : undefined
+    const m = claims.get(exp)
     if (m && m.get(h) !== tok) {
       return
     }
     m?.set(h, -tok)
-    if ((s.clientRef ? s.clientRef.current : s.client) === rpc) {
-      const same = s.subscribeSeqRef?.current.get(h) === seq
-      const stale = s.visibleTerminalHandlesRef && !preservesExplicitOpenOnRelease(s, h)
+    if (s.connectionRefs.clientRef.current === rpc) {
+      const same = subscribeSeqRef.current.get(h) === seq
+      const stale = !preservesExplicitOpenOnRelease(s, h)
       if (stale || coveredByChat(s, h) || (ok && same)) {
-        exp?.delete(h)
-      } else if (!ok && same && s.terminalUnsubsRef?.current.has(h)) {
-        s.unsubscribeTerminalRef?.current(h, { preserveExplicitOpen: true })
-        s.terminalResume?.forget(h)
-        exp?.add(h)
+        exp.delete(h)
+      } else if (!ok && same && terminalUnsubsRef.current.has(h)) {
+        s.subscriptions.unsubscribeTerminalRef.current(h, { preserveExplicitOpen: true })
+        s.subscriptions.terminalResume.forget(h)
+        exp.add(h)
         resub?.(h)
       }
     }
@@ -85,54 +96,67 @@ async function claimViewport(s: OpenScope, h: string, vp: Vp, resub?: SubFn) {
 }
 export function noteExplicitTerminalOpen(s: OpenScope, h: string, opts?: Opts, resub?: SubFn) {
   if (opts?.intent === 'user') {
-    setPendingOpenTarget(s, false)
-    const unsub = s.terminalUnsubsRef?.current.has(h) ?? false
-    const busy = s.subscribingHandlesRef?.current.has(h) ?? false
-    const lease = s.leaseOnlyHandlesRef?.current.has(h) ?? false
-    const [mode, exp] = [s.terminalModesRef?.current.get(h), s.explicitOpenHandlesRef?.current]
-    const vp = s.getTerminalPaneViewport?.(h).viewportRef.current ?? s.viewportRef?.current
-    const up = !mode || mode === 'desktop' || !vp || s.client?.getState() !== 'connected'
-    if (s.client && s.clientId != null && unsub && !busy && !lease && !coveredByChat(s, h)) {
-      if (up && s.unsubscribeTerminalRef) {
+    const { client, clientId } = s.connection
+    const { terminalUnsubsRef, explicitOpenHandlesRef } = s.streams
+    const { terminalModesRef, terminalResume, unsubscribeTerminalRef } = s.subscriptions
+    setPendingOpenTarget(s.subscriptions, false)
+    const unsub = terminalUnsubsRef.current.has(h)
+    const busy = s.streams.subscribingHandlesRef.current.has(h)
+    const lease = s.streams.leaseOnlyHandlesRef.current.has(h)
+    const [mode, exp] = [terminalModesRef.current.get(h), explicitOpenHandlesRef.current]
+    const vp = s.panes.getTerminalPaneViewport(h).viewportRef.current ?? s.panes.viewportRef.current
+    const up = !mode || mode === 'desktop' || !vp || client?.getState() !== 'connected'
+    if (client && clientId != null && unsub && !busy && !lease && !coveredByChat(s, h)) {
+      if (up) {
         setClaim(exp, h, false)
-        s.unsubscribeTerminalRef.current(h)
-        s.terminalResume?.forget(h)
-      } else if (!up && vp) {
+        unsubscribeTerminalRef.current(h)
+        terminalResume.forget(h)
+      } else {
         void claimViewport(s, h, vp, resub)
       }
     }
-    if (lease || !s.terminalUnsubsRef?.current.has(h) || busy) {
-      exp?.add(h)
+    if (lease || !terminalUnsubsRef.current.has(h) || busy) {
+      exp.add(h)
     }
   }
 }
-export function consumeDeferredExplicitOpen(s: OpenScope, h: string, exp: boolean, c: boolean) {
-  if (exp || c || !s.explicitOpenHandlesRef?.current.has(h)) {
+export function consumeDeferredExplicitOpen(
+  { streams, subscriptions }: Pick<OpenScope, 'streams' | 'subscriptions'>,
+  h: string,
+  exp: boolean,
+  c: boolean
+) {
+  const { explicitOpenHandlesRef } = streams
+  if (exp || c || !explicitOpenHandlesRef.current.has(h)) {
     return false
   }
-  const mode = s.terminalModesRef?.current.get(h)
+  const mode = subscriptions.terminalModesRef.current.get(h)
   if (mode !== undefined && mode !== 'desktop') {
-    s.explicitOpenHandlesRef.current.delete(h)
+    explicitOpenHandlesRef.current.delete(h)
     return false
   }
-  s.unsubscribeTerminalRef?.current(h)
-  s.terminalResume?.forget(h)
+  subscriptions.unsubscribeTerminalRef.current(h)
+  subscriptions.terminalResume.forget(h)
   return true
 }
-export function clearPendingTerminalSelection(s: SelectionScope, next: boolean | string = false) {
-  const cur = s.pendingSelectionRef.current
+export function clearPendingTerminalSelection(
+  { panes, streams, selection, subscriptions }: SelectionScope,
+  next: boolean | string = false
+) {
+  const { pendingSelectionRef } = selection
+  const cur = pendingSelectionRef.current
   const launched = next === true && cur?.kind === 'launched'
   const dropped = launched ? cur.surface.handle : ps.pendingSelectionHandle(cur)
-  s.pendingSelectionRef.current = ps.withoutPendingHandle(launched ? null : cur)
+  pendingSelectionRef.current = ps.withoutPendingHandle(launched ? null : cur)
   if (next !== false) {
-    setPendingOpenTarget(s, next === true ? false : next)
+    setPendingOpenTarget(subscriptions, next === true ? false : next)
   }
-  if (dropped && !s.visibleTerminalHandlesRef?.current.includes(dropped)) {
-    s.explicitOpenHandlesRef?.current.delete(dropped)
+  if (dropped && !panes.visibleTerminalHandlesRef.current.includes(dropped)) {
+    streams.explicitOpenHandlesRef.current.delete(dropped)
   }
 }
 export function applyActiveTabTerminalSelection(
-  s: Partial<scopes.ActiveTabSelectionScope>,
+  s: scopes.ActiveTabSelectionScope,
   active: Tab,
   follows: boolean,
   pendingId: string | null,
@@ -140,50 +164,49 @@ export function applyActiveTabTerminalSelection(
 ): void {
   const next =
     active.type === 'terminal' && typeof active.terminal === 'string' ? active.terminal : null
-  const aw = s.awaitingInitialRouteOpenRef?.current ?? false
+  const aw = s.subscriptions.awaitingInitialRouteOpenRef.current
   const explicit = !follows && (aw === true || aw === active.id)
   const keep = !follows && pendingId !== null && aw === pendingId && aw !== active.id
   const pendingNext = explicit && active.type === 'terminal' && !next ? active.id : false
-  setPendingOpenTarget(s, keep ? aw : pendingNext)
+  setPendingOpenTarget(s.subscriptions, keep ? aw : pendingNext)
   setActiveTerminalHandle(s, next, unsub)
   if (next) {
-    s.subscribeToTerminal?.(next, explicit ? { intent: 'user' } : undefined)
+    s.terminalSubscriber.subscribeToTerminal(next, explicit ? { intent: 'user' } : undefined)
   }
 }
 function setActiveTerminalHandle(
-  s: Partial<scopes.ActiveTerminalScope>,
+  { tabState, panes, selection }: scopes.ActiveTerminalScope,
   next: string | null,
   unsub: (h: string) => void
 ) {
-  const prev = s.activeHandleRef?.current ?? null
+  const prev = selection.activeHandleRef.current
   if (
     prev &&
     prev !== next &&
-    !keepsTerminalPaneVisible(prev, s.visibleTerminalHandlesRef?.current)
+    !keepsTerminalPaneVisible(prev, panes.visibleTerminalHandlesRef.current)
   ) {
     unsub(prev)
   }
-  if (s.activeHandleRef) {
-    s.activeHandleRef.current = next
-  }
-  s.setActiveHandle?.(next)
+  selection.activeHandleRef.current = next
+  tabState.setActiveHandle(next)
 }
 // Call only for an authoritative empty strip: a pick the host's previous strip listed has exited and must not hold the dead pane.
 // Host rows, not the phone's strip: creates place their tab locally before the host lists it.
 export function dropExitedTerminalPick(s: SelectionScope, hostRows: TerminalRowHandles) {
-  const h = ps.pendingSelectionHandle(s.pendingSelectionRef.current)
+  const h = ps.pendingSelectionHandle(s.selection.pendingSelectionRef.current)
   if (h && [...hostRows.values()].includes(h)) {
     clearPendingTerminalSelection(s)
   }
 }
 // Call only for an authoritative strip that selects nothing: drop the exited terminal unless a create or launch still awaits its tab.
 export function releaseUnlistedActiveTerminal(
-  s: scopes.ActiveTerminalScope & Pick<SelectionScope, 'pendingSelectionRef'>,
+  s: scopes.ActiveTerminalScope,
   arrived: ps.PendingSessionSelection | null,
   unsub: (h: string) => void
 ): void {
-  const prev = s.activeHandleRef.current
-  if (!prev || s.pendingSelectionRef.current || ps.pendingSelectionWantsHandle(arrived, prev)) {
+  const { activeHandleRef, pendingSelectionRef } = s.selection
+  const prev = activeHandleRef.current
+  if (!prev || pendingSelectionRef.current || ps.pendingSelectionWantsHandle(arrived, prev)) {
     return
   }
   setActiveTerminalHandle(s, null, unsub)
@@ -216,67 +239,34 @@ export function armMobileTerminalSubscription(
   cov: boolean,
   rec: () => void
 ) {
-  s.subscribingHandlesRef.current.add(h)
-  s.leaseOnlyHandlesRef.current[cov ? 'add' : 'delete'](h)
-  s.terminalModesRef.current.delete(h)
-  const seq = (s.subscribeSeqRef.current.get(h) ?? 0) + 1
-  s.subscribeSeqRef.current.set(h, seq)
+  const { subscribeSeqRef, subscribingHandlesRef, leaseOnlyHandlesRef } = s.streams
+  const { terminalModesRef, getTerminalRef, unsubscribeTerminalRef } = s.subscriptions
+  subscribingHandlesRef.current.add(h)
+  leaseOnlyHandlesRef.current[cov ? 'add' : 'delete'](h)
+  terminalModesRef.current.delete(h)
+  const seq = (subscribeSeqRef.current.get(h) ?? 0) + 1
+  subscribeSeqRef.current.set(h, seq)
   let lifetime!: ReturnType<typeof createMobileTerminalStreamLifetime>
-  const exp = s.explicitOpenHandlesRef.current
+  const exp = s.streams.explicitOpenHandlesRef.current
   setClaim(exp, h, false)
   const still = () => lifetime.isCurrent() && coveredByChat(s, h)
   const explicitOpenIntent = createExplicitOpenIntentTracker(exp, h, cov, still)
   lifetime = createMobileTerminalStreamLifetime({
-    isSubscriptionCurrent: () => s.subscribeSeqRef.current.get(h) === seq,
-    currentTerminal: () => s.getTerminalRef(h),
-    scheduleDelayedAction: s.scheduleDelayedAction,
+    isSubscriptionCurrent: () => subscribeSeqRef.current.get(h) === seq,
+    currentTerminal: () => getTerminalRef(h),
+    scheduleDelayedAction: s.feedback.scheduleDelayedAction,
     onEnd: () => {
-      s.unsubscribeTerminalRef.current(h)
+      unsubscribeTerminalRef.current(h)
       rec()
       explicitOpenIntent.restoreIfUnacknowledged()
     }
   })
-  const adoptDisplayMode = terminalDisplayModeAdopter(s.setTerminalModes, h, s.terminalModesRef)
+  const adoptDisplayMode = terminalDisplayModeAdopter(
+    s.terminalState.setTerminalModes,
+    h,
+    terminalModesRef
+  )
   return { seq, explicitOpenIntent, lifetime, adoptDisplayMode }
-}
-
-/** A retired stream stays retired even when a cache clear reuses its numeric sequence. */
-export function createMobileTerminalStreamLifetime(args: {
-  isSubscriptionCurrent: () => boolean
-  currentTerminal: () => TerminalWebViewHandle | undefined
-  scheduleDelayedAction: (fn: () => void, ms: number) => void
-  onEnd: () => void
-}) {
-  let ended = false
-  let pendingFit = 0
-  const isCurrent = () => !ended && args.isSubscriptionCurrent()
-  return {
-    isCurrent,
-    end() {
-      if (!ended) {
-        ended = true
-        args.onEnd()
-      }
-    },
-    wrapUnsubscribe(unsubscribe: () => void) {
-      return () => {
-        ended = true
-        unsubscribe()
-      }
-    },
-    scheduleSettledFit(ref: TerminalWebViewHandle | undefined) {
-      const requestedFit = ++pendingFit
-      if (!ref) {
-        return
-      }
-      // Only the latest accepted layout may refit the same document after settling.
-      args.scheduleDelayedAction(() => {
-        if (isCurrent() && pendingFit === requestedFit && args.currentTerminal() === ref) {
-          ref.resetZoom()
-        }
-      }, 200)
-    }
-  }
 }
 
 export function subscribeMobileTerminalSafely(

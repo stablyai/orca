@@ -32,5 +32,3 @@ export function useTerminalPaneStoreActions() {
     }
   }, [])
 }
-
-export type TerminalPaneStoreActions = ReturnType<typeof useTerminalPaneStoreActions>

@@ -1,4 +1,5 @@
 import { basename, dirname, join } from 'node:path'
+import { codexHomeForArchivedDir } from '../../ai-vault/scanners/codex/session-scanner-codex-paths'
 import type { SessionSearchDegradedRoot } from './session-search-degraded-roots'
 import type { SessionSearchDirectoryReader } from './session-search-directory-listings'
 import { isUnderScanRoot } from './session-search-scan-roots'
@@ -47,7 +48,7 @@ type SessionSearchSourceVerdict =
   | { verdict: 'present' }
   | { verdict: 'unverifiable'; reason: string }
 
-/** Retire only proven absence within configured roots; missing or unreadable roots retain their rows. */
+/** Retire only proven absence: unreadable roots keep their rows, as do missing ones unless a Codex home proves its archive gone. */
 export async function retireDeletedSessionSearchSources(
   args: SessionSearchRetirementArgs
 ): Promise<SessionSearchRetirement> {
@@ -123,7 +124,7 @@ export async function retireDeletedSessionSearchSources(
   return retirement
 }
 
-/** Ascend through missing directories, stopping at the configured root or the first listing verdict. */
+/** Ascend through missing directories to the first listing verdict, up to the root (a Codex archive: up to its home). */
 async function proveSource(
   path: string,
   root: string,
@@ -138,7 +139,9 @@ async function proveSource(
   const fileDirectory = dirname(path)
   let directory = fileDirectory
   let child = basename(path)
-  while (directory === root || isUnderScanRoot(directory, root)) {
+  // Codex creates its archive folder on demand, so only the home can prove that folder is gone.
+  const boundary = codexHomeForArchivedDir(root) ?? root
+  while (directory === boundary || isUnderScanRoot(directory, boundary)) {
     const listing = await context.listings.namesIn(directory, context.signal)
     if (!listing.listed) {
       // Walk missing directories upward to seek a listing that proves which component disappeared.
@@ -155,6 +158,10 @@ async function proveSource(
     }
     if (listing.names.has(child)) {
       return { verdict: 'present' }
+    }
+    // A home without `sessions` may be an unmounted drive's empty mount point.
+    if (directory !== root && directory === boundary && !listing.names.has('sessions')) {
+      break
     }
     // A listing spells names as stored. On a case-insensitive volume the indexed spelling of a
     // renamed-by-case file still opens; a case-sensitive folder (WSL, per-directory NTFS) refuses it.
@@ -176,7 +183,7 @@ async function proveSource(
         return { verdict: 'present' }
       }
     }
-    if (directory === root && context.emptiedRoots.has(root)) {
+    if (!isUnderScanRoot(directory, root) && context.emptiedRoots.has(root)) {
       // Give newly empty roots one pass of grace against transient swaps or mount changes.
       return {
         verdict: 'unverifiable',

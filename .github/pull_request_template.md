@@ -1,3 +1,11 @@
+## Linked Issue
+
+**Required for outside contributors: a PR with no linked issue will not be reviewed.** Use `Fixes #123`; `Refs #123` does not count. No issue yet? [Open one first](https://github.com/stablyai/orca/issues/new/choose).
+
+<!-- SPECIAL CASE: If you are a maintainer (member of stablyai org) AVOID opening needless issues. Only attach pre-existing ones -->
+
+Fixes #
+
 ## ELI5
 
 <!-- Simple high-level explanation, in plain language. No jargon. -->
@@ -14,14 +22,6 @@
 
 <!-- What problem does this solve, and why is this approach better than the alternatives you considered? -->
 
-## Linked Issue
-
-_If you do not have one and are an outside contributor, your PR **will** be ignored. Refs is not sufficient. Link an actual issue_
-<!-- Link the issue this PR addresses, there should ALWAYS be one (for outside contributors) -->
-<!-- SPECIAL CASE: If you are a maintainer (member of stablyai org) AVOID opening needless issues. Only attach pre-existing ones -->
-
-Fixes #
-
 ## Visual Proof
 
 <!-- REQUIRED for UI / behavior changes. Please attach a BEFORE and AFTER that can easily be tabbed/switched. Use videos for when appropriate over screenshots -->
@@ -33,7 +33,7 @@ Fixes #
 <!-- How did you verify this? Steps a reviewer can follow. Which platforms did you actually test (macOS / Linux / Windows / SSH)? -->
 
 - [ ] I manually tested these changes locally
-- [ ] Automated tests added/updated, or explained why not below
+- [ ] No new test files, or each one names the costly regression it catches
 - [ ] Every added test fails without this change and avoids the [test anti-patterns](https://github.com/stablyai/orca/blob/main/docs/agents-md-refs/test-antipatterns.md)
 
 ## Performance

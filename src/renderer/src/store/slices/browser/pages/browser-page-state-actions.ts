@@ -7,7 +7,6 @@ import {
   preserveBrowserPageLoadingOwner,
   revokeBrowserPageLoadingOwner
 } from '@/lib/browser/browser-page-loading-ownership'
-import '../../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 import {
   browserWorkspaceMirrorFieldsEqual,
@@ -120,13 +119,14 @@ export function createBrowserPageStateActions(
         }
         const nextPages = currentPages.map((entry) => (entry.id === pageId ? nextPage : entry))
         const nextWorkspace = mirrorWorkspaceFromActivePage(workspace, nextPages)
-        const nextState: Partial<AppState> = {
-          browserPagesByWorkspace: {
-            ...s.browserPagesByWorkspace,
-            [workspace.id]: nextPages
-          }
+        const browserPagesByWorkspace = {
+          ...s.browserPagesByWorkspace,
+          [workspace.id]: nextPages
         }
-        if (updates.faviconUrl !== undefined && updates.faviconUrl !== page.faviconUrl) {
+        const nextState: Partial<AppState> = { browserPagesByWorkspace }
+        linkRecordWrite(browserPagesByWorkspace, s.browserPagesByWorkspace, [workspace.id])
+        // Leaving for another site clears the tab's icon while page.url is still the page being left.
+        if (updates.faviconUrl && updates.faviconUrl !== page.faviconUrl) {
           const normalizedPageUrl = normalizeBrowserHistoryUrl(page.url)
           const historyIndex = s.browserUrlHistory.findIndex(
             (entry) => entry.normalizedUrl === normalizedPageUrl

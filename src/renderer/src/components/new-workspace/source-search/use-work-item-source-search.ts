@@ -9,7 +9,7 @@ import {
   EMPTY_REPO_SEARCH_REPOS,
   type NormalizedWorkItemSourceSearchProps,
   type WorkItemSourceSearchProps
-} from '../name-field/smart-workspace-name-field-model'
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
 import { useSmartWorkspaceGithubSearch } from './use-smart-workspace-github-search'
 import { useSmartWorkspaceJiraSearch } from './use-smart-workspace-jira-search'

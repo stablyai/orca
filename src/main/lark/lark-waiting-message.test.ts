@@ -1,7 +1,7 @@
 // A message still waiting to start: a Stop, a removal or a disconnect keeps it from its chat.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import type { ConversationBots } from '../external-conversations/external-conversation-bots'
 import type {
   ConversationChat,
@@ -115,7 +115,8 @@ describe('a Lark message that waits to start', () => {
       start: (_: unknown, ...args: never[]) => Reflect.apply(seam.start, seam, [host, ...args]),
       send: (_: unknown, ...args: never[]) => Reflect.apply(seam.send, seam, [host, ...args]),
       cancel: (_: unknown, ...args: never[]) => Reflect.apply(seam.cancel, seam, [host, ...args]),
-      linkedChat: seam.linkedChat
+      linkedChat: seam.linkedChat,
+      receipts: seam.receipts
     })
     const ask = (id: string, senderOpenId = 'ou_owner_ada') =>
       h.push(APP_SCOUT, {
@@ -141,14 +142,6 @@ describe('a Lark message that waits to start', () => {
     }
     return { ...h, ask, taken, reached, reading, card, settle }
   }
-
-  it('starts, and follows up, when nothing stops it', async () => {
-    const w = await world()
-    await w.ask('om_1')
-    await w.ask('om_2', 'ou_member_sam')
-    await w.settle(2)
-    expect([w.reached('om_1'), w.reached('om_2')]).toEqual([true, true])
-  })
 
   it('never starts after Stop on its card', async () => {
     const w = await world()

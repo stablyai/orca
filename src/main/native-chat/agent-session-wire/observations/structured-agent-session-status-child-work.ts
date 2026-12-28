@@ -24,7 +24,10 @@ export function structuredStatusChildWork(
   if (running.length === 0) {
     return {}
   }
-  const children = running.map(({ totalTokens: _totalTokens, ...view }) => view)
+  // A workflow's tree is read only from the chat channel.
+  const children = running.map(
+    ({ totalTokens: _totalTokens, workflow: _workflow, ...view }) => view
+  )
   // Old clients treat failed blocked tasks as live, so legacy lists must contain running records only.
   const { tasks } = structuredChildWorkLegacyTasks(children, provider)
   return { children, ...(tasks ? { backgroundTasks: tasks } : {}) }

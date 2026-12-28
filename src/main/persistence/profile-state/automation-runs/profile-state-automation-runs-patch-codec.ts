@@ -5,7 +5,7 @@ import type {
   ProfileStateAutomationRunPatchEntry,
   ProfileStateAutomationRunsPatch
 } from './profile-state-automation-runs-model'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const PROFILE_STATE_AUTOMATION_RUNS_PATCH_FALLBACK_CODE =
   'profile-state-automation-runs-patch-fallback'

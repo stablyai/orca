@@ -214,7 +214,7 @@ export function initializeDesktopCoreOwnerForStartup(
   return latchStartupState({
     ...base,
     appliedOwner: persisted ? 'backend' : 'main',
-    configuredEnabled: persisted,
+    configuredEnabled: true,
     pendingBootActive: persisted
   })
 }

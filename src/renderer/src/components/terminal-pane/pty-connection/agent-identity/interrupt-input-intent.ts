@@ -17,6 +17,7 @@ import { dismissRetainedProgramResult } from '@/lib/program-status/result-retent
 import { isRetainedProgramResult } from '../../../../../../shared/program-status/program-status-row'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneAgentIdentitySession } from './pane-agent-identity-session'
 
 import { installPaneAgentIdentity } from './pane-agent-identity'
 
@@ -45,7 +46,20 @@ export type InterruptInputIntent = {
   flushPendingInterruptInference: () => boolean | Promise<boolean>
 }
 
-export function installInterruptInputIntent(session: ConnectPanePtySession): void {
+type InterruptInputIntentSession = PaneAgentIdentitySession &
+  InterruptInputIntent &
+  Pick<
+    ConnectPanePtySession,
+    | 'getCurrentTerminalTitle'
+    | 'clearReattachIdleAgentCursorResetTimer'
+    | 'queueAgentIdleTerminalModeReset'
+    | 'clearInferredInterruptWorkingTitle'
+    | 'observeTitleOnlyInterrupt'
+    | 'sequencedInterruptStatusBaseline'
+    | 'interruptStatusBaselineSequence'
+  >
+
+export function installInterruptInputIntent(session: InterruptInputIntentSession): void {
   const detectAgentStatusFromTitle =
     session.deps.detectAgentStatusFromTitle ?? detectAgentStatusFromTitleDefault
   session.scheduleReattachIdleAgentCursorReset = (): void => {

@@ -33,6 +33,7 @@ export type WatchdogRuntimeDeps = WatchdogEnrichDeps & {
   monotonicNow?: () => number
   renameFile?: (from: string, to: string) => Promise<void>
   captures?: ReturnType<typeof createWatchdogHangCapture>
+  syncFallback?: boolean
 }
 
 export function runWatchdog(
@@ -43,11 +44,13 @@ export function runWatchdog(
   if (!port) {
     return
   }
+  const syncFallback = deps?.syncFallback ?? process.platform === 'darwin'
   const store = hangMarker.createHangObservationStore(
     config.markerPath,
     hangMarker.readAvailableHangDetectionMarker,
-    hangMarker.writeHangDetectionMarker,
-    deps?.renameFile
+    (path, marker) => loop.runBlocked(() => hangMarker.writeHangDetectionMarker(path, marker)),
+    deps?.renameFile,
+    syncFallback
   )
   let sequence = 0
   let activeStallId: string | null = null
@@ -189,9 +192,16 @@ export function runWatchdog(
       }
       const id = activeStallId
       clearActive()
+      const stall = store.find(id)
       const resolution = captureHangSnapshot()
+      if (syncFallback && stall) {
+        resolution.wallMs = stall.detectedAt + Math.max(0, unresponsiveMs - stall.durationMs)
+      }
       const tier = recoveredTier(store.find(id), resolution, unresponsiveMs, config.timeoutMs)
       update(id, { selfRecovered: true, resolution, tier })
+      if (syncFallback) {
+        void store.waitSettled(hangMarker.HANG_MARKER_PERSIST_WAIT_MS)
+      }
       power.openReceiptWindow(id)
       reportRecovered(id, unresponsiveMs, endedAt)
     },
@@ -199,10 +209,15 @@ export function runWatchdog(
       const stall = activeStallId ? store.find(activeStallId) : undefined
       clearActive()
       // Marks the stall as ended by the machine, so next launch does not treat it as an unrecovered hang.
-      if (stall && !stall.watchdogGap) {
-        update(stall.id, {
-          watchdogGap: { observedAt: Date.now(), durationMs, snapshot: captureHangSnapshot() }
-        })
+      if (stall) {
+        if (!stall.watchdogGap) {
+          update(stall.id, {
+            watchdogGap: { observedAt: Date.now(), durationMs, snapshot: captureHangSnapshot() }
+          })
+        }
+        if (syncFallback) {
+          void store.waitSettled(hangMarker.HANG_MARKER_PERSIST_WAIT_MS)
+        }
       }
     },
     onStallMissed: (durationMs, startedAt) => {

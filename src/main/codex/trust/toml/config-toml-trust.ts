@@ -21,7 +21,6 @@ import {
 } from './config-toml-hook-trust-read'
 import { upsertProjectTrustContent as upsertProjectTrustLevelInContent } from './config-toml-project-trust'
 import { observe } from '../../configuration/codex-path-observation'
-import '../../configuration/toml/config-toml-syntax'
 
 export type CodexEventLabel =
   | 'pre_tool_use'

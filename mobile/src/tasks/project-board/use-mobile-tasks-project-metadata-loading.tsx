@@ -1,7 +1,11 @@
 import { translate } from '../../i18n/mobile-i18n'
-import type { ProjectDetailLoadingModel } from './use-mobile-tasks-project-detail-loading'
+import type { ProjectRowEditorsModel } from './use-project-row-editors'
 import { useEffect } from 'react'
 import type { GitHubIssueType } from '../mobile-tasks-view-state-types'
+import {
+  SHOW_MOBILE_PROJECT_METADATA_EDITORS,
+  SHOW_MOBILE_PROJECT_REVIEW_PANELS
+} from '../task-list/mobile-tasks-options'
 import { splitRepositorySlug } from '../item-detail/mobile-tasks-item-mapping'
 import {
   githubProjectAssignableUserListRead,
@@ -9,7 +13,7 @@ import {
   githubProjectLabelListRead
 } from './mobile-task-project-board-operations'
 
-export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoadingModel) {
+export function useMobileTasksProjectMetadataLoading(model: ProjectRowEditorsModel) {
   const {
     activeGitHubProjectHost,
     client,
@@ -28,6 +32,9 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
     tasksSupported
   } = model
   useEffect(() => {
+    if (!SHOW_MOBILE_PROJECT_METADATA_EDITORS) {
+      return
+    }
     const slug = splitRepositorySlug(projectMetadataRepository)
     if (!tasksSupported || !client || !slug) {
       setProjectAvailableLabels([])
@@ -80,6 +87,9 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
   }, [activeGitHubProjectHost, client, projectMetadataRepository, tasksSupported])
 
   useEffect(() => {
+    if (!SHOW_MOBILE_PROJECT_METADATA_EDITORS && !SHOW_MOBILE_PROJECT_REVIEW_PANELS) {
+      return
+    }
     const slug = splitRepositorySlug(projectMetadataRepository)
     if (!tasksSupported || !client || !slug) {
       setProjectAssignableUsers([])
@@ -143,6 +153,9 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
   ])
 
   useEffect(() => {
+    if (!SHOW_MOBILE_PROJECT_METADATA_EDITORS) {
+      return
+    }
     const slug = splitRepositorySlug(projectIssueTypeRepository)
     if (!tasksSupported || !client || !slug) {
       setProjectIssueTypes([])
@@ -194,7 +207,4 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
       stale = true
     }
   }, [activeGitHubProjectHost, client, projectIssueTypeRepository, tasksSupported])
-  return model
 }
-
-export type ProjectMetadataLoadingModel = ReturnType<typeof useMobileTasksProjectMetadataLoading>

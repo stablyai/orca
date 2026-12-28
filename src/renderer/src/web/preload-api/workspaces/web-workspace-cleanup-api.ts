@@ -191,7 +191,7 @@ function scanPairedHost(
                 fallingBackToUnary = true
                 // Keep the scan registered while the unary request runs so cancelScan still stops waiting.
                 closeStream()
-                void callEnvironmentEnvelope<WorkspaceCleanupScanResult>(
+                void callEnvironmentEnvelope(
                   environment.id,
                   'workspaceCleanup.scan',
                   rpcParams,
@@ -289,7 +289,8 @@ export function createWorkspaceCleanupApi(): NonNullable<Partial<PreloadApi>['wo
     beginRemovalSnapshotPruneBatch: undefined,
     recordRemovalSnapshotPrune: undefined,
     finishRemovalSnapshotPruneBatch: undefined,
-    // Paired server run-finished notices arrive on the runtime client-event stream.
-    onRunFinished: () => noopUnsubscribe
+    // A paired server's notices arrive on the runtime client-event stream.
+    onRunFinished: () => noopUnsubscribe,
+    onCodexHistorySizeChanged: () => noopUnsubscribe
   }
 }

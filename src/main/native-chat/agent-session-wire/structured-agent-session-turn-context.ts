@@ -1,5 +1,6 @@
 // What the host adds ahead of a person's words in a turn, beside the conversation's own ride-along.
 
+import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnOpenerRows } from '../../../shared/agent-session/journal/agent-session-journal-turn-opener'
 import type {
   AgentJournalMessageItem,
@@ -9,13 +10,15 @@ import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/l
 import type { AgentSessionLaunchedInstructions } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { AgentSessionTurnCompletion } from '../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { JournalSqlReads } from '../agent-session-journal/journal-sql-reads'
-import { readJournalTurnOpenerRows } from '../agent-session-journal/journal-turn-opener-rows'
+import { readJournalTurnOpenerRows } from '../agent-session-journal/items/journal-turn-opener-rows'
 
 export type StructuredAgentSessionTurnContextPlan = {
   /** Goes ahead of the person's words, before any automation results. */
   text: string
   /** A row for the turn, if any; written, like `given`, only once the agent took the turn. */
   note?: AgentJournalPlainStatusItem
+  /** The row's own id, for a note the chat gets once; absent, the row is this turn's. */
+  noteId?: string
   /** The host-owned instructions key this turn vouches for (it carries their update, or the launch
    *  gave them); recorded on the session once the agent took the turn. */
   instructionsKey?: string
@@ -110,7 +113,7 @@ export type StructuredAgentSessionTurnContext = {
 export type TurnEndedVerdict = Pick<AgentSessionTurnCompletion, 'outcome' | 'awaitingUser'>
 
 /** A turn end's rows, and the journal's head when they were read (absent: their newest row's). */
-export type TurnEndedRows = AgentJournalTurnOpenerRows & { head?: number }
+export type TurnEndedRows = AgentJournalTurnOpenerRows & { cursor?: AgentJournalCursor }
 
 /** `turnEnded`'s `readItems`: a bounded window even on a chat's first end, whatever the chat holds. */
 export async function readTurnEndedItems(
@@ -127,6 +130,6 @@ export async function readTurnEndedItems(
   })
   return {
     ...(await readJournalTurnOpenerRows(reads, snapshot.items)),
-    head: snapshot.cursor.sequence
+    cursor: snapshot.cursor
   }
 }

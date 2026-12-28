@@ -3,7 +3,6 @@ import type {
   GitCommitAction,
   GitCommitActionResult
 } from '../../../../../shared/git/commands/git-commit-action'
-import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../shared/git/commands/git-write-rpc-timeout'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -23,7 +22,7 @@ export async function createRuntimeGitBranch(
       startPoint
     })
   }
-  return callRuntimeRpc<GitCommitActionResult>(
+  return callRuntimeRpc(
     context.target,
     'git.createBranch',
     {
@@ -48,11 +47,11 @@ export async function cherryPickRuntimeGit(
       commitId
     })
   }
-  return callRuntimeRpc<GitCommitActionResult>(
+  return callRuntimeRpc(
     context.target,
     'git.cherryPick',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), commitId },
-    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS, beforeSend }
+    { timeoutMs: 30_000, beforeSend }
   )
 }
 
@@ -69,11 +68,11 @@ export async function revertRuntimeGit(
       commitId
     })
   }
-  return callRuntimeRpc<GitCommitActionResult>(
+  return callRuntimeRpc(
     context.target,
     'git.revert',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), commitId },
-    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS, beforeSend }
+    { timeoutMs: 30_000, beforeSend }
   )
 }
 
@@ -113,11 +112,11 @@ export async function sequencerContinueRuntimeGit(
       operation
     })
   }
-  const result = await callRuntimeRpc<GitCommitActionResult | { ok: boolean }>(
+  const result = await callRuntimeRpc(
     context.target,
     'git.sequencerContinue',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), operation },
-    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+    { timeoutMs: 30_000 }
   )
   return typeof result === 'object' && result !== null && 'outcome' in result ? result : undefined
 }

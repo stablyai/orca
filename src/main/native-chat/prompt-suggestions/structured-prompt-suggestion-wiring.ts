@@ -3,8 +3,8 @@ import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/ag
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { PromptSuggestionPredictorConfig } from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
-import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
-import type { JournalWriterCommit } from '../agent-session-journal/journal-writer-changes'
+import type { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
+import type { JournalWriterCommit } from '../agent-session-journal/writing/journal-writer-changes'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import type { SidecarPromptSuggestionRunInput } from './prompt-suggestion-sidecar-runner'
 

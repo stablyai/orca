@@ -1,4 +1,8 @@
 import { basename, extname, join } from 'node:path'
+import {
+  claudeArchiveFilter,
+  type ClaudeArchiveFilter
+} from '../scanners/claude/session-scanner-claude-archive'
 import { claudeProjectBuckets } from '../scanners/claude/claude-project-dir-encoding'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -26,6 +30,7 @@ export type CwdBucketInventory = {
   // Unverified buckets need a per-session cwd check after parsing.
   directories: { paths: string[]; unverified: boolean }[]
   issues: { before: number; issue: AiVaultScanIssue }[]
+  archives?: ClaudeArchiveFilter
 }
 
 export async function yieldScanInventory(index: number, signal?: AbortSignal): Promise<void> {
@@ -42,6 +47,7 @@ type InScopeDiscoveryArgs = {
   excludedFilePaths: ReadonlySet<string>
   issues: AiVaultScanIssue[]
   scopeOnly?: boolean
+  excludeArchivedClaude?: boolean
   signal?: AbortSignal
 }
 
@@ -55,7 +61,9 @@ export async function inventoryCwdBucketFiles(
     layout,
     scopeOnly: args.scopeOnly === true,
     directories: [],
-    issues: []
+    issues: [],
+    archives:
+      layout.agent === 'claude' && args.excludeArchivedClaude ? claudeArchiveFilter() : undefined
   }
   if (args.scopePaths.length === 0 || args.limit <= 0) {
     return inventory
@@ -98,6 +106,7 @@ export async function inventoryCwdBucketFiles(
         const paths: string[] = []
         try {
           const entries = await wslGatedReaddir(directory, 'scan', args.signal)
+          inventory.archives?.onDirectoryEntries(directory, entries)
           for (const entry of entries) {
             await yieldScanInventory(index++, args.signal)
             if (entry.isFile() && TRANSCRIPT_EXTENSIONS.has(extname(entry.name).toLowerCase())) {
@@ -150,6 +159,7 @@ export async function selectCwdBucketFiles(
       ...(inventory.scopeOnly ? { unknown: unverified } : {}),
       limit: args.limit,
       excludedFilePaths: args.excludedFilePaths,
+      excludeFile: inventory.archives?.excludeFile,
       signal: args.signal
     })
   }
