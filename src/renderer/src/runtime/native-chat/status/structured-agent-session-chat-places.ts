@@ -45,12 +45,15 @@ const emptyPlaces = (): StructuredAgentSessionChatPlaces => ({
   byId: new Map()
 })
 
-/** Writes `event` into `table` and returns the chats that arrived, left or moved; null when a paired
- *  host's unchecked frame is malformed, by then perhaps half written. */
+const LIST_PARTS: unknown[] = ['only', 'first', 'middle', 'last']
+
+/** Writes `event` into `table`, adding the chats that arrived, left or moved to `changed`; false when a
+ *  paired host's unchecked frame is malformed, by then perhaps half written. */
 function change(
   table: StructuredAgentSessionChatPlaces,
-  event: AgentSessionStatusEvent
-): string[] | null {
+  event: AgentSessionStatusEvent,
+  changed?: string[]
+): boolean {
   if (event.type === 'snapshot' && event.chatPlaces) {
     const { workspaces, positions } = event.chatPlaces
     const notes: unknown = event.conversationNames ?? []
@@ -59,36 +62,36 @@ function change(
       positions.length !== notes.length * 2 ||
       !workspaces.every((id) => typeof id === 'string' && id)
     ) {
-      return null
+      return false
     }
-    const changed: string[] = []
     for (let i = 0; i < notes.length; i += 1) {
       const id: unknown = notes[i]?.sessionId
       const index = positions[i * 2]!
       const updatedAt = positions[i * 2 + 1]!
       const known = Number.isInteger(index) && index >= -1 && index < workspaces.length
       if (typeof id !== 'string' || !id || !known || !Number.isFinite(updatedAt)) {
-        return null
+        return false
       }
       if (index === -1 ? drop(table, id) : put(table, id, workspaces[index]!, updatedAt)) {
-        changed.push(id)
+        changed?.push(id)
       }
     }
-    return changed
-  }
-  if (event.type === 'status') {
+  } else if (event.type === 'status') {
     const { sessionId, workspaceId, updatedAt } = event.session
     const valid = typeof workspaceId === 'string' && workspaceId && Number.isFinite(updatedAt)
     // Only naming frames admit a chat, so a late status never brings back a deleted one.
-    return valid && table.byId.has(sessionId) && put(table, sessionId, workspaceId, updatedAt)
-      ? [sessionId]
-      : []
-  }
-  if (event.type === 'removed' && Array.isArray(event.deletedSessionIds)) {
+    if (valid && table.byId.has(sessionId) && put(table, sessionId, workspaceId, updatedAt)) {
+      changed?.push(sessionId)
+    }
+  } else if (event.type === 'removed' && Array.isArray(event.deletedSessionIds)) {
     const deleted = new Set(event.deletedSessionIds)
-    return event.sessionIds.filter((id) => deleted.has(id) && drop(table, id))
+    for (const id of event.sessionIds) {
+      if (deleted.has(id) && drop(table, id)) {
+        changed?.push(id)
+      }
+    }
   }
-  return []
+  return true
 }
 
 /** One host's places. A part of an opening list writes only to `incoming`, which its last part shows;
@@ -121,14 +124,16 @@ export function createStructuredAgentSessionChatPlaces() {
       }
       if (part !== undefined) {
         incoming = part === 'first' || part === 'only' ? emptyPlaces() : incoming
-        if (incoming && !change(incoming, event)) {
+        if (incoming && !(LIST_PARTS.includes(part) && change(incoming, event))) {
           show(null)
         } else if (incoming && (part === 'last' || part === 'only')) {
           show(incoming)
           return
         }
       } else if (!naming || change(emptyPlaces(), event)) {
-        renamed.push(...((visible && change(visible, event)) ?? []))
+        if (visible) {
+          change(visible, event, renamed)
+        }
         if (incoming) {
           change(incoming, event)
         }

@@ -209,6 +209,11 @@ describe('beginStructuredAgentSessionTabClose', () => {
     expect(read()).toEqual({ b: ['ws-1', 8], draft: ['ws-3', 6] })
     emit(bad)
     expect(read()).toBeNull()
+    emit(namingFrame({ a: ['ws-1', 1] }, 'first'))
+    const unknown = namingFrame({ b: ['ws-1', 1] })
+    emit({ ...unknown, chatPlaces: { ...unknown.chatPlaces, part: 'x' } })
+    emit(namingFrame({ c: ['ws-1', 1] }, 'last'))
+    expect(read()).toBeNull()
     emit(namingFrame({ b: ['ws-1', 9] }, 'only'))
     expect(read()).toEqual({ b: ['ws-1', 9] })
 
