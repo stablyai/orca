@@ -84,6 +84,12 @@ export type PluginChatConnection = ChatConnected & {
     file: { id: string; at: ChatMessageAt; path: string; maxBytes: number },
     signal: AbortSignal
   ): Promise<ChatSendResult>
+  /** What was said before a message, in its thread if it has one; `messages` in the result. */
+  history(
+    from: { chat: string; thread?: string; before: string },
+    limit: number,
+    signal: AbortSignal
+  ): Promise<ChatSendResult>
   /** Fires once the plugin has closed it or its process has ended. */
   gone: AbortSignal
   /** Resolves once nothing of the connection is left: the plugin closed it or its process has
@@ -261,6 +267,7 @@ export function createPluginWorkerChatConnections(
           remove: (at) => call(live, 'remove', [at]),
           busy: (at, on) => call(live, 'busy', [at, on]),
           download: (file, signal) => call(live, 'download', [file], signal),
+          history: (from, limit, signal) => call(live, 'history', [from, limit], signal),
           gone: live.gone.signal,
           close: () => close(live)
         }
@@ -395,8 +402,8 @@ function createPostCalls(deps: {
     /** Ends it before its own time limit. */
     given?: AbortSignal
   ): Promise<ChatSendResult> {
-    // A download changes nothing in the chat, so no update waits for it.
-    const isPost = name !== 'download'
+    // The others change nothing in the chat, so no update waits for them.
+    const isPost = name !== 'download' && name !== 'history'
     if (live.over || (isPost && posts.held())) {
       return { kind: 'later' }
     }

@@ -184,10 +184,33 @@ declare module 'orca/chat' {
 
   export interface TextLimits {
     rich?: ('tables' | 'headings')[] // what the app can show besides the simple text
-    // [@Maya](person:u123) in the text tags Maya, the id written as in a web address: read it with
-    // decodeURIComponent. Orca writes one only for people it has seen in that chat. Write others the
-    // same way in the messages that come in. Leave it alone in code.
+    // Without it the names in a text ring nobody, and no `tags` come.
     mentions?: true
+  }
+  // Where a text names a person. Counted like a JavaScript string (UTF-16), as Telegram does it:
+  // text.slice(offset, offset + length) is '@Maya Lind'. In a post, put in the tag of your app
+  // before you change anything else, the last one first. All other text is plain words.
+  export interface Tag {
+    offset: number
+    length: number
+    person: string // the id
+  }
+  export interface Outgoing {
+    tags?: Tag[] // in order; only people whom Orca knows from this chat
+  }
+  export interface Incoming {
+    tags?: Tag[] // only what the app itself calls a tag, never one read out of the text
+  }
+
+  // Earlier messages. Orca asks when the bot is named in a group, and goes on without after 2 seconds.
+
+  export interface Connection {
+    history?(
+      // before: a message id. Without a thread, only what is in none.
+      from: { chat: string; thread?: string; before?: string },
+      limit: number,
+      signal: AbortSignal
+    ): Promise<Result<{ messages: Incoming[] }>> // the last ones, oldest first, also those of the bot
   }
 
   // Orca does not call the parts below yet.
@@ -260,16 +283,6 @@ declare module 'orca/chat' {
 
   export interface Incoming {
     forwarded?: Quote[]
-  }
-
-  // Earlier messages.
-
-  export interface Connection {
-    history?(
-      from: { chat: string; thread?: string; before?: string }, // before: a message id
-      limit: number,
-      signal: AbortSignal
-    ): Promise<Result<{ messages: Incoming[] }>> // oldest first
   }
 
   // A person edits or deletes a message.

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,7 +11,6 @@ import type {
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
-import { sendLocalFiles } from '../../local-connectors/outbound-files'
 import { ChatAppOutbox, type ChatAppOwnerNotice } from './chat-app-outbox'
 import { ChatAppQuestions } from './chat-app-questions'
 import { ChatAppStateStore } from './chat-app-state-store'
@@ -47,6 +47,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   quit()
+  vi.unstubAllEnvs()
   vi.useRealTimers()
   rmSync(folder, { recursive: true, force: true })
 })
@@ -77,6 +78,7 @@ function startOrca(max = 4_000, shows: Partial<ChatConnected['limits']['text']> 
     remove: async () => ({ kind: 'unknown' }),
     busy: async () => ({ kind: 'unknown' }),
     download: async () => ({ kind: 'unknown' }),
+    history: async () => ({ kind: 'unknown' }),
     gone: new AbortController().signal,
     close: async () => undefined,
     send: async (message) => {
@@ -246,7 +248,7 @@ it('posts every part in the chat itself when the question was deleted meanwhile'
 })
 
 it('rings nobody with a name in an answer, and leaves code and addresses as they are', async () => {
-  const kept = 'see `@here`, a@example.com and [@maya](https://example.com/@maya)'
+  const kept = 'see `@here`, a@example.com and [maya](https://example.com/@maya)'
   owe(`Thanks @ben and @all, ${kept}, https://example.com/@ben\n\n<div>\n@all\n</div>`)
   startOrca()
   await expect.poll(waiting).toBe(0)
@@ -256,16 +258,16 @@ it('rings nobody with a name in an answer, and leaves code and addresses as they
   expect(block).toBe(`${quiet}all`)
 })
 
-it('rings only a person who was seen in this chat, and only where the app can tag', async () => {
+it('rings only a person who was seen in this chat, and only in the words of the assistant', async () => {
   const { state } = startOrca()
   state.met(ID, { id: 'u:1', name: 'Maya Lind' }, 'dm')
   state.met(ID, { id: 'u2', name: 'Ben' }, 'elsewhere')
   const maya = '<@person:u%3A1|Maya>'
   const prose = [
-    `${maya}, see <@person:u2|Ben>, <@person:all|all> and [@all](person:all) \\${maya}`,
+    `${maya}, see <@person:u2|Ben>, <@person:all|all>, ![@all](person:u:1) and [@all](https://example.com/@a)`,
     `\`${maya}\` [${maya}](https://example.com/a)`,
     `> ${maya}`,
-    `| Who |\n| --- |\n| ${maya} ${maya.replace('|', '\\|')} |`
+    `| ${maya} | Who |\n| --- | --- |\n| 1 | ${maya.replace('|', '\\|')} |`
   ].join('\n\n')
   owe(prose)
   await expect.poll(waiting).toBe(0)
@@ -273,18 +275,21 @@ it('rings only a person who was seen in this chat, and only where the app can ta
   await again.state.ready()
   owe(prose, { message: 'second' })
   await expect.poll(waiting).toBe(0)
-  const [without, tagged] = texts()
+  await again.outbox.say(ID, `${ID}:dm:direct`, `Skipped ${maya}.pdf`)
   const quiet = '@\u200b'
-  const ring = '[@Maya\u00a0Lind](person:u%3A1)'
-  expect(without).not.toContain('](person:')
-  expect(tagged!.split('\n\n')).toEqual([
-    `${ring}, see ${quiet}Ben, ${quiet}all and ${quiet}all ${quiet}Maya Lind`,
-    `\`<@person:u%3A1>\` [${quiet}Maya Lind](https://example.com/a)`,
-    `> ${quiet}Maya Lind`,
-    `| Who |\n| --- |\n| ${ring} ${ring} |`
+  expect(asked[1]!.text.split('\n\n')).toEqual([
+    `@Maya Lind, see ${quiet}Ben, ${quiet}all, ${quiet}all and [${quiet}all](https://example.com/@a)`,
+    `\`${maya}\` [${quiet}Maya](https://example.com/a)`,
+    `> ${quiet}Maya`,
+    '| @Maya Lind | Who |\n| --- | --- |\n| 1 | @Maya Lind |'
   ])
-  await again.outbox.say(ID, `${ID}:dm:direct`, 'Ask [@all](person:all)?')
-  expect(texts().at(-1)).toBe(`Ask ${quiet}all?`)
+  const at = (from: number) => asked[1]!.text.indexOf('@Maya Lind', from)
+  const second = at(1)
+  expect(asked[1]!.tags).toEqual(
+    [0, second, at(second + 1)].map((offset) => ({ offset, length: 10, person: 'u:1' }))
+  )
+  expect([asked[0]!.tags, asked[2]!.tags]).toEqual([undefined, undefined])
+  expect(asked[2]!.text).toBe(`Skipped ${quiet}Maya.pdf`)
 })
 
 it('keeps tables and headings for an app that shows them, and cuts a table between two rows', async () => {
@@ -298,6 +303,27 @@ it('keeps tables and headings for an app that shows them, and cuts a table betwe
     `${head}\n| Maya | ${long} |`,
     `${head}\n| Noor | a \\| b c |\n\n# Plan`
   ])
+})
+
+it('repeats the head of a table without its tags, and writes out a row that is too long for it', async () => {
+  const { outbox, state } = startOrca(80, { rich: ['tables'], mentions: true })
+  state.met(ID, { id: 'u1', name: 'Maya' }, 'dm')
+  const long = 'reads all of the old notes and writes down more'
+  owe(`<@person:u1>|Does\n-|-\nZoe|x\nBo|${long}\nBen|rests\nNoor|sings and plays the piano`)
+  await expect.poll(waiting).toBe(0)
+  const head = '| @\u200bMaya | Does |\n| --- | --- |'
+  expect(texts()).toEqual([
+    '| @Maya | Does |\n| --- | --- |\n| Zoe | x |',
+    `- @\u200bMaya: Bo\n  Does: ${long}`,
+    `${head}\n| Ben | rests |`,
+    `${head}\n| Noor | sings and plays the piano |`
+  ])
+  expect(asked.map(({ tags }) => tags?.length)).toEqual([1, undefined, undefined, undefined])
+
+  owe(`<@person:u1>|Does\n-|-\nBo|${long}\nBen|rests`, { message: 'b' })
+  outbox.repliesFilled()
+  await expect.poll(waiting).toBe(0)
+  expect(asked.slice(4).map(({ tags }) => tags?.length)).toEqual([1, undefined])
 })
 
 it('knows that a post did not go which still waited for another one of the chat', async () => {
@@ -455,16 +481,24 @@ it('sends nothing before it is written down that it goes', async () => {
   expect(texts()).toEqual(['hello'])
 })
 
-/** As `orca bot reply --file` does it. */
-function reply(outbox: ChatAppOutbox, names: string[], text?: string) {
+/** As `orca bot reply --file` does it, with the switch on. */
+async function reply(
+  outbox: ChatAppOutbox,
+  names: string[],
+  text?: string,
+  id: string = randomUUID()
+) {
   const files = names.map((name) => ({ name, path: join(folder, name) }))
   files.forEach(({ name, path }) => writeFileSync(path, name === 'big' ? 'x'.repeat(101) : 'x'))
   const key = { source: 'plugin' as const, externalId: `${ID}:room:thread/t1` }
+  vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
+  vi.resetModules()
+  const { sendLocalFiles } = await import('../../local-connectors/outbound-files')
   return sendLocalFiles({
     runtime: { parts: { bots: { chatAppHostLifecycle: outbox } } },
     journal: saved.journal,
     paneKey: 'pane-1',
-    replyId: `reply-${asked.length}`,
+    replyId: id,
     target: { key, turnId: 1 },
     text,
     files
@@ -487,6 +521,45 @@ it('posts files after the words that wait, and none before words that have to wa
   expect(asked.filter(({ files }) => files)).toHaveLength(2)
 })
 
+it('sends no file after words that did not arrive, and none again for the same reply', async () => {
+  const { outbox } = startOrca()
+  clock = Date.now()
+  app = ({ text }) => (text ? { kind: 'never', why: 'refused', text: 'No.' } : { kind: 'done' })
+  const refused = 'My App refused the text: No. Not sent: a, b.'
+  await expect(reply(outbox, ['a', 'b'], 'only for you')).rejects.toThrow(refused)
+  app = ({ text }) => (text ? { kind: 'unknown' } : { kind: 'done' })
+  await expect(reply(outbox, ['a'], 'only for me')).rejects.toThrow('text may have been sent')
+  expect(asked.filter(({ files }) => files)).toEqual([])
+  await Promise.all([
+    reply(outbox, ['a'], undefined, 'same'),
+    reply(outbox, ['a'], undefined, 'same')
+  ])
+  await reply(outbox, ['a'], undefined, 'same')
+  expect(asked.filter(({ files }) => files)).toHaveLength(1)
+})
+
+it('answers other chats during an upload, and starts no file that would outlast the command', async () => {
+  const { outbox } = startOrca()
+  const upload = Promise.withResolvers<ChatSendResult>()
+  app = ({ files }) => (files ? upload.promise : { kind: 'done' })
+  const sent = reply(outbox, ['a', 'b', 'c'])
+  await expect.poll(() => asked).toHaveLength(1)
+  const read = vi.spyOn(saved.journal, 'readOwed')
+  owe('here', { place: 'room:thread/t1', message: 'q1' })
+  outbox.repliesFilled()
+  await expect.poll(() => read.mock.calls).not.toEqual([])
+  owe('there', { place: 'other:thread/t2', message: 'q2' })
+  outbox.repliesFilled()
+  await expect.poll(texts).toEqual(['', 'there'])
+  owe('here too', { place: 'room:thread/t1', message: 'q3' })
+  outbox.repliesFilled()
+  clock += 8 * 60_000
+  upload.resolve({ kind: 'done' })
+  const slow = 'took too long, so b was not sent. Already posted: a; send only the rest: b, c.'
+  await expect(sent).rejects.toThrow(slow)
+  await expect.poll(texts).toEqual(['', 'there', 'here', 'here too'])
+})
+
 // Else the assistant sends what is there already again, or never the rest.
 it('says which files are there when one of them fails, and sends none that is too big', async () => {
   const { outbox } = startOrca()
@@ -494,7 +567,7 @@ it('says which files are there when one of them fails, and sends none that is to
     files?.[0]?.name === 'b'
       ? { kind: 'never', why: 'refused', text: 'No such type' }
       : { kind: 'done' }
-  const refused = 'My App refused b: No such type. Already posted: a; send only the rest.'
+  const refused = 'My App refused b: No such type. Already posted: a; send only the rest: b, c.'
   await expect(reply(outbox, ['a', 'b', 'c'])).rejects.toThrow(refused)
   expect(asked).toHaveLength(2)
   app = () => ({ kind: 'unknown' })

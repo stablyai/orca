@@ -214,6 +214,28 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(events).toEqual([])
   })
 
+  it('leaves out an earlier message it cannot read, and lets no update wait for the others', async () => {
+    const said = Promise.withResolvers<unknown>()
+    const { connect, handle } = await start(() => ({
+      ...ME,
+      send: () => undefined,
+      close: () => undefined,
+      history: () => said.promise
+    }))
+    const connection = await connect()
+    const from = { chat: 'room', before: 'm9' }
+    const told = connection.history(from, 20, new AbortController().signal)
+    const release = await handle.chat!.holdPosts()
+    release()
+    const chat = { id: 'room', kind: 'group' }
+    const message = { id: 'm1', chat, sender: { id: 'maya' }, addressed: 'nobody' }
+    said.resolve({
+      kind: 'done',
+      messages: [{ ...message, text: 7 }, { ...message, text: 'a'.repeat(3_000) }, null]
+    })
+    expect(await told).toMatchObject({ kind: 'done', messages: [{ text: 'a'.repeat(2_000) }] })
+  })
+
   // Getting past a message that was not saved would lose it: the app is told only the last one.
   it('keeps the order of a chat and takes nothing after a message it could not save', async () => {
     let chat!: PluginChat

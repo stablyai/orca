@@ -1,5 +1,6 @@
 import type { ConnectorSource } from './connectors/external-conversation-link'
-import { slackMarkupPlainText, slackMentionsPlainText } from './connectors/slack-message-markup'
+import { pluginTagsPlainText } from './connectors/plugin-chat-tags'
+import { slackMarkupPlainText } from './connectors/slack-message-markup'
 import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
 
 const MAX_TITLE_LENGTH = 120
@@ -35,7 +36,7 @@ export function externalConversationTitle(source: ConnectorSource, text: string)
     source === 'slack'
       ? slackMarkupPlainText(first).trim()
       : source === 'plugin'
-        ? slackMentionsPlainText(first)
+        ? pluginTagsPlainText(first)
         : first
   return line.length > MAX_TITLE_LENGTH
     ? `${sliceAtCodeUnitLimit(line, MAX_TITLE_LENGTH - 1)}…`

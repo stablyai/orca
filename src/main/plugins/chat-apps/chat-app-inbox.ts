@@ -28,10 +28,11 @@ import {
   type SenderRole
 } from '../../local-connectors/sender-role'
 import { saveChatAppFiles, type ChatAppFiles } from './chat-app-files'
+import { readChatAppHistory } from './chat-app-history'
 import type { ChatAppOutbox } from './chat-app-outbox'
 import type { ChatAppQuestions } from './chat-app-questions'
 import type { ChatAppStateStore } from './chat-app-state-store'
-import { readTags, tagNote } from './chat-app-tags'
+import { readTags, tagNote, withoutAgentTags } from './chat-app-tags'
 import type { ChatAppWorkingPosts } from './chat-app-working-posts'
 
 /** Chats that start at the same time; each may have to start an agent. */
@@ -79,6 +80,10 @@ type Asked = {
   text: string
   isGroup: boolean
   earlier: Heard[]
+  /** Which part of what was said before the assistant does not know; null for nothing of it. */
+  unknown: 'all' | 'since' | null
+  /** The app could not tell what was said before. */
+  isCut?: true
   role: SenderRole
 }
 
@@ -88,9 +93,11 @@ function aboutWhat({ replyTo, threadStart }: ChatIncoming, isLinked: boolean) {
   const isSame = replyTo?.id === start?.id
   const quoted =
     isSame && start ? { ...start, files: start.files ?? replyTo?.files } : (replyTo ?? start)
+  const plain = <Q extends { text?: string }>(quote: Q | undefined) =>
+    quote?.text ? { ...quote, text: withoutAgentTags(quote.text) } : quote
   return {
-    quoted,
-    opening: isSame || !replyTo ? undefined : start,
+    quoted: plain(quoted),
+    opening: isSame || !replyTo ? undefined : plain(start),
     hasWords: [quoted, start].some((words) => words?.text?.trim() || words?.files?.length)
   }
 }
@@ -100,6 +107,8 @@ function aboutWhat({ replyTo, threadStart }: ChatIncoming, isLinked: boolean) {
 export class ChatAppInbox {
   private readonly admission: LocalConnectorAdmission
   private readonly recent = new Map<string, RecentMessages<Heard>>()
+  /** Conversations that got a message since Orca started: what came later there is in `recent`. */
+  private readonly current = new Set<string>()
   private readonly starts = new PrioritySemaphore(MOST_AT_ONCE)
 
   constructor(private readonly deps: ChatAppInboxDeps) {
@@ -115,29 +124,12 @@ export class ChatAppInbox {
     const { state } = this.deps
     await state.ready()
     const isNew = !state.wasTaken(account.id, message.chat.id, message.id)
-    await this.decide(account, this.withTags(account, message), claim)
+    await this.decide(account, message, claim)
     if (isNew) {
       state.passed(account.id, message)
     }
     // Also again: the write that made it safe may have failed the first time.
     await state.saved()
-  }
-
-  private canTag(account: ChatAppInboxAccount): boolean {
-    return this.deps.outbox.connectionOf(account.id)?.limits.text.mentions ?? false
-  }
-
-  private withTags(account: ChatAppInboxAccount, message: ChatIncoming): ChatIncoming {
-    const { state } = this.deps
-    const { id: chat } = message.chat
-    return this.canTag(account)
-      ? readTags(
-          message,
-          account.me,
-          (person) => state.nameIn(account.id, chat, person),
-          (person) => state.metIn(account.id, chat, person)
-        )
-      : message
   }
 
   private async decide(
@@ -223,20 +215,27 @@ export class ChatAppInbox {
     }
     // A chain that goes on has said it all before; whatever else is in the group is not about it.
     const earlier = isGroup && !(ongoing && inChain) ? this.heard(account.id, place) : []
-    const asked = {
+    const isKnown = !isGroup || (ongoing && (inChain || this.current.has(externalId)))
+    const asked: Asked = {
       account,
       bot,
       message,
       quoted,
       opening,
-      text,
+      text: readTags(
+        message,
+        (person) => state.nameIn(account.id, chat.id, person),
+        (person) => state.metIn(account.id, chat.id, person)
+      ).trim(),
       isGroup,
       earlier,
+      unknown: isKnown ? null : ongoing ? 'since' : 'all',
       role: decision.role
     }
     const delivery = [chat.id, message.id].map(pluginIdPart).join('/')
     const mayAnswer = canActOnLocalConversation(bot, 'plugin', account.id, account.owner, sender.id)
     await this.handOver(seam, asked, key, delivery, mayAnswer)
+    this.current.add(externalId)
     if (isGroup && inChain) {
       this.hear(account.id, place, message)
     } else {
@@ -264,11 +263,11 @@ export class ChatAppInbox {
     const question = { chat: chat.id, ...(thread ? { thread } : {}), message: id }
     const taken = isNew ? working.begin(account.id, key.externalId, delivery, question) : undefined
     try {
-      const files = await this.filesOf(asked)
+      const [files, earlier] = await Promise.all([this.filesOf(asked), this.earlierOf(asked)])
       if (files?.notice && isNew) {
         void this.deps.outbox.say(account.id, key.externalId, files.notice, { replyTo: message.id })
       }
-      const whole = files ? this.startInput(asked, key, files) : input
+      const whole = this.startInput({ ...asked, ...earlier }, key, files ?? undefined)
       await this.deliver(seam, key, bot.id, delivery, whole)
     } finally {
       taken?.()
@@ -287,6 +286,21 @@ export class ChatAppInbox {
           id: author?.id,
           fromBot: author?.bot ?? false
         })
+  }
+
+  /** From the app, which also knows what was said while Orca was off or before the bot came. */
+  private async earlierOf(asked: Asked): Promise<Partial<Asked>> {
+    const { account, message, unknown } = asked
+    const { state, outbox } = this.deps
+    const live = outbox.connectionOf(account.id)
+    const said =
+      unknown && (await readChatAppHistory(live, message, account.me, unknown === 'since'))
+    if (!said) {
+      return said === null && unknown && message.thread ? { isCut: true } : {}
+    }
+    said.forEach(({ sender }) => state.metIn(account.id, message.chat.id, sender))
+    const words = said.filter(({ text }) => text.trim())
+    return { earlier: words.map((item) => ({ ...item, text: withoutAgentTags(item.text) })) }
   }
 
   /** Those of somebody who may not ask are only named. */
@@ -456,16 +470,17 @@ export class ChatAppInbox {
     const context: ConnectorContextItem[] = [
       ...(first ? [{ sender: opening?.sender, text: first }] : []),
       ...before
-    ].map((heard) =>
-      localConnectorContextItem(
-        {
-          userId: heard.sender?.id ?? '',
-          name: heard.sender?.name,
-          text: heard.text
-        },
-        access(heard.sender).noAccess ? null : 'member'
-      )
+    ].map(({ sender: author, text: words }) =>
+      author?.id === account.me
+        ? { kind: 'bot', ...(author.name ? { name: author.name } : {}), text: words }
+        : localConnectorContextItem(
+            { userId: author?.id ?? '', name: author?.name, text: words },
+            access(author).noAccess ? null : 'member'
+          )
     )
+    if (asked.isCut) {
+      context.push({ kind: 'unreadable' })
+    }
     if (quote) {
       const { name } = quoted?.sender ?? {}
       context.push({
@@ -492,7 +507,7 @@ export class ChatAppInbox {
     const people = [sender, quoted?.sender, opening?.sender, ...before.map((item) => item.sender)]
     // In a chat of two every answer is seen.
     const tags =
-      isGroup && this.canTag(account)
+      isGroup && this.deps.outbox.connectionOf(account.id)?.limits.text.mentions
         ? tagNote(people, (person) => this.deps.state.nameIn(account.id, chat.id, person))
         : null
     const about =
@@ -518,7 +533,11 @@ export class ChatAppInbox {
     if (text.trim()) {
       const recent = this.recent.get(account) ?? new RecentMessages<Heard>()
       this.recent.set(account, recent)
-      recent.push(place, recent.places.get(place) ?? [], { id, sender, text: text.trim() })
+      recent.push(place, recent.places.get(place) ?? [], {
+        id,
+        sender,
+        text: withoutAgentTags(text.trim())
+      })
     }
   }
 }
