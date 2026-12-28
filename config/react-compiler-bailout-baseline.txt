@@ -165,7 +165,7 @@
 1 src/renderer/src/components/macos-permissions/useMacTccAttributionSeveredNotice.ts
 1 src/renderer/src/components/maintenance/terminal-daemon/SeveredTerminalDaemonBanner.tsx
 1 src/renderer/src/components/maintenance/terminal-daemon/StalledTerminalDaemonBanner.tsx
-10 src/renderer/src/components/maintenance/update-card/UpdateCard.tsx
+8 src/renderer/src/components/maintenance/update-card/UpdateCard.tsx
 1 src/renderer/src/components/mobile/MobilePage.tsx
 1 src/renderer/src/components/mobile/WindowsFirewallNotice.tsx
 2 src/renderer/src/components/mobile/use-mobile-page-paired-devices.ts
