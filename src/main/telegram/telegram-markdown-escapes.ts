@@ -17,11 +17,16 @@ const placeholder = (char: string): string => `\uE000ESC${char.charCodeAt(0)}\uE
 
 export function holdMarkdownEscapes(text: string): string {
   const held = text.includes('\\') ? holdBackslashEscapes(text) : text
-  // `&lt;` and `&nbsp;` read as their characters; like an escaped one, punctuation never formats text.
+  // `&lt;` and `&nbsp;` read as their characters; like an escaped one, ASCII never formats text (`&lt;br>`).
   return held.replace(ENTITY, (entity) => {
     const char = decodeMarkdownEntity(entity)
-    return /^[!-/:-@[-`{-~]$/.test(char) ? placeholder(char) : char
+    return /^[!-~]$/.test(char) ? placeholder(char) : char
   })
+}
+
+/** Reads the character references in a link address; ones that would name a placeholder stay as written. */
+export function decodeMarkdownAddress(address: string): string {
+  return address.replace(ENTITY, decodeMarkdownEntity)
 }
 
 function holdBackslashEscapes(text: string): string {

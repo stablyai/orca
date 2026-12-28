@@ -206,6 +206,14 @@ describe('telegram-format', () => {
     )
   })
 
+  it('never lets a character reference build a tag or name a placeholder', () => {
+    expect(
+      markdownToTelegramHtml('`k` a <b&#114;> [r](https://a.example/&#xE000;CODE0&#xE001;)')
+    ).toBe(
+      '<code>k</code> a &lt;br&gt; <a href="https://a.example/&amp;#xE000;CODE0&amp;#xE001;">r</a>'
+    )
+  })
+
   it('never cuts a surrogate pair or an opening tag when chunking', () => {
     const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
     const emoji = chunkTelegramHtml(`x${'😀'.repeat(2050)}`)
