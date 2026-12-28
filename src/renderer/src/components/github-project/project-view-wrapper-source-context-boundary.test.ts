@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { GitHubProjectRow } from '../../../../shared/github/project-types'
+import type { GitHubProjectRow } from '../../../../shared/github/projects/project-types'
 
 function componentSource(relativePath: string): string {
   return readFileSync(new URL(relativePath, import.meta.url), 'utf8')
@@ -8,12 +8,12 @@ function componentSource(relativePath: string): string {
 
 function sourceBetween(source: string, startMarker: string, endMarker: string): string {
   const start = source.indexOf(startMarker)
-  if (start < 0) {
+  if (start === -1) {
     throw new Error(`Missing source start marker: ${startMarker}`)
   }
 
   const end = source.indexOf(endMarker, start + startMarker.length)
-  if (end < 0) {
+  if (end === -1) {
     throw new Error(`Missing source end marker: ${endMarker}`)
   }
 
@@ -22,7 +22,7 @@ function sourceBetween(source: string, startMarker: string, endMarker: string): 
 
 describe('ProjectViewWrapper GitHub source context boundary', () => {
   it('builds project work items with a host-pinned repository identity', async () => {
-    const { buildProjectWorkItem } = await import('./row-actions/project-work-item')
+    const { buildProjectWorkItem } = await import('@/lib/work-items/github/project-work-item')
     const row: GitHubProjectRow = {
       id: 'PVTI_1',
       itemType: 'PULL_REQUEST',
