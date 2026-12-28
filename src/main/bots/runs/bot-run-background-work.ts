@@ -70,18 +70,14 @@ export function createBackgroundWait(
   }
 }
 
-/** Resolve a settled Turn 1 against live background work and wake turns rooted at Turn 1. */
-export function resolveRunBackgroundWork(
-  journal: Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'>,
-  sent: { itemId: string; turn: AgentJournalTurnLifecycle },
-  liveWork: readonly (LiveBackgroundWorkSummary | undefined)[],
-  capExpired: boolean,
-  closedItsChat = false
+type RunTurn = { itemId: string; turn: AgentJournalTurnLifecycle }
+
+/** The run's own turns, and the calls that belong to messages which joined them. */
+function traceRunTurns(
+  journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
+  sent: RunTurn,
+  closedItsChat: boolean
 ) {
-  if (!closedItsChat && liveWork.some((work) => work?.interruptedFor?.has(sent.itemId))) {
-    return { outcome: 'failure' as const, message: '', interrupted: true as const }
-  }
-  const { items } = journal
   /** When the agent took the first message into each turn; Infinity when unknown, so its calls stay the run's own. -Infinity when the turn itself reports a joined message's work. */
   const joinedAt = new Map<string, number>()
   for (const s of journal.submissions) {
@@ -93,12 +89,12 @@ export function resolveRunBackgroundWork(
     }
   }
   // Its words answer other requests too, so they are never this run's result.
-  const isMixed = ({ itemId, turn }: typeof sent) =>
+  const isMixed = ({ itemId, turn }: RunTurn) =>
     !closedItsChat &&
     itemId !== sent.itemId &&
     turn.answeredTurnItemIds?.includes(sent.itemId) === true
   // Another message, or its work, is answered in this wake turn: the run waits for it but never posts its words.
-  const isJoined = ({ itemId }: Pick<typeof sent, 'itemId'>) =>
+  const isJoined = ({ itemId }: Pick<RunTurn, 'itemId'>) =>
     !closedItsChat && itemId !== sent.itemId && joinedAt.has(itemId)
   const chain = [sent]
   const runTurnIds = new Set([sent.itemId])
@@ -106,7 +102,7 @@ export function resolveRunBackgroundWork(
   // A helper that was already working may be working for this run once it is messaged, so all work holds.
   let messagedHelper = false
   // In the journal's order: a turn that reports a joined message's work is as private as that message.
-  for (const item of items) {
+  for (const item of journal.items) {
     const { itemId, body, observedAt, turnScope } = item
     const turn = isRootAgentJournalItem(item) ? readAgentJournalTurn(body) : null
     if (turn) {
@@ -143,12 +139,32 @@ export function resolveRunBackgroundWork(
       messagedHelper = true
     }
   }
+  return { chain, joinedLaunches, messagedHelper, isMixed, isJoined }
+}
+
+/** Resolve a settled Turn 1 against live background work and wake turns rooted at Turn 1. */
+export function resolveRunBackgroundWork(
+  journal: Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'>,
+  sent: RunTurn,
+  liveWork: readonly (LiveBackgroundWorkSummary | undefined)[],
+  capExpired: boolean,
+  closedItsChat = false
+) {
+  if (!closedItsChat && liveWork.some((work) => work?.interruptedFor?.has(sent.itemId))) {
+    return { outcome: 'failure' as const, message: '', interrupted: true as const }
+  }
+  const { items } = journal
+  const { chain, joinedLaunches, messagedHelper, isMixed, isJoined } = traceRunTurns(
+    journal,
+    sent,
+    closedItsChat
+  )
   const replyOf = (id: string, o: AgentJournalTurnOutcome) => {
     const r = structuredAgentSessionTurnReply(items, id)
     return (o === 'success' ? r.botProse : undefined) || r.prose || ''
   }
   /** How a turn that did not succeed ends the run; null when it did, or has no such verdict. */
-  const failureOf = (entry: typeof sent) => {
+  const failureOf = (entry: RunTurn) => {
     const outcome = readAgentJournalTurnOutcome(entry.turn)
     // Another message taking over a joined turn is no failure of the run's work.
     const takenOver = outcome === 'superseded' && isJoined(entry)

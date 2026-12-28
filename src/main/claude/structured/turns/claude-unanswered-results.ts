@@ -104,11 +104,7 @@ export class ClaudeUnansweredResults {
     ) {
       return
     }
-    const invocation = task ?? (id ? this.invocations.get(id) : undefined)
-    const call =
-      taskAliasId(frame.tool_use_id) ??
-      invocation?.toolUseId ??
-      (id ? this.invocations.savedLaunch(id) : undefined)
+    const call = taskAliasId(frame.tool_use_id) ?? task?.toolUseId ?? this.callOf(id)
     const source = claudeStreamTurnSource(frame)
     // Claude's notice of an expired Monitor omits the run id. One it stopped itself gets no notice.
     if (!run || (task?.monitor && stopped)) {
@@ -134,6 +130,9 @@ export class ClaudeUnansweredResults {
     this.turn.ensureOpen(frame, source, at, this.soleOrigin({ launch, call }))
   }
 
+  private callOf = (id: string | undefined): string | undefined =>
+    id ? (this.invocations.get(id)?.toolUseId ?? this.invocations.savedLaunch(id)) : undefined
+
   private rootsOf = (launch: string | undefined): readonly (string | undefined)[] =>
     launch ? this.origins.rootsOf(launch) : [undefined]
 
@@ -155,7 +154,7 @@ export class ClaudeUnansweredResults {
     for (const part of content.length ? content : [undefined]) {
       const text = claudeText(claudeRecord(part)?.text)
       const task = text && readClaudeTaskNotification(text)?.taskId
-      const call = task ? this.invocations.get(task)?.toolUseId : undefined
+      const call = this.callOf(task || undefined)
       this.lines.push({ launch: task ? this.origins.launchOf(task, call) : undefined, call })
       this.turn.addOriginCalls(call ? [call] : [])
     }
