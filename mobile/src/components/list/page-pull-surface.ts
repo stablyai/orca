@@ -74,7 +74,9 @@ export function createPullSurface(
   function hold(): void {
     held = true
     indicator.style.opacity = '1'
-    if (spin === null && !readReduceMotion()) {
+    if (readReduceMotion()) {
+      glyph.style.transform = ''
+    } else if (spin === null) {
       spin = spinGlyph(glyph)
     }
   }
