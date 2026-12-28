@@ -54,8 +54,8 @@ type ComposerBodyProps = {
   /** The start page's task box, given by the page so the dialog never loads it. */
   taskBox?: StartPageTaskSource
   onDraftChange?: (draft: StartPageDraft) => void
-  /** Told whether a create still runs, which has to finish before the form can go. */
-  onBusyChange?: (busy: boolean) => void
+  /** Told whether a create still runs, or has yet to ask Run or Skip, before which the form cannot go. */
+  onBusyChange?: (busy: boolean, asks: boolean) => void
 }
 
 function useComposerLaunch(
@@ -76,6 +76,7 @@ function useComposerLaunch(
     composerRef,
     submitQuick,
     createDisabled: formDisabled,
+    asksSetupChoice,
     parentBranchPrefill,
     prompt,
     nameInputRef,
@@ -207,7 +208,7 @@ function useComposerLaunch(
     modalData.prefilledNameShortcodes
   )
   const busy = cardProps.creating || page.handingOver || submission.waiting
-  useEffect(() => onBusyChange?.(busy), [busy, onBusyChange])
+  useEffect(() => onBusyChange?.(busy, asksSetupChoice), [busy, asksSetupChoice, onBusyChange])
   return { agent, typed, page, submission, addProject, addingProject, folder, setFolder }
 }
 

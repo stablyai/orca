@@ -33,8 +33,8 @@ export function settleStartPage(
     appStoreActions.parkStartPage(id)
     return
   }
-  if (outcome === 'unsent') {
-    offerDraft(page)
+  if (outcome === 'unsent' || outcome === 'needs-choice') {
+    offerDraft(page, outcome === 'needs-choice')
     return
   }
   const task = readNativeChatComposerDraft(startPageDraftScope(page))
@@ -63,16 +63,17 @@ function finishPutAwayDraft(scope: string, submitted: NativeChatComposerDraft | 
 }
 
 /** The launch says why it failed; this is the way back to what was written for it. */
-function offerDraft(page: StartPageState): void {
+function offerDraft(page: StartPageState, asks: boolean): void {
   const scope = startPageDraftScope(page)
   const { text } = currentStartPage(page).draft
-  if (text === '') {
+  // A blank page has nothing to keep, unless its create waits for an answer.
+  if (text === '' && !asks) {
     return
   }
   toast.message(
     translate('startPage.keptAsDraft', "This didn't go through, so Orca kept it as a draft."),
     {
-      description: text,
+      description: text || undefined,
       action: {
         label: translate('auto.lib.composerCreateHandoff.reopen', 'Reopen'),
         onClick: () => {

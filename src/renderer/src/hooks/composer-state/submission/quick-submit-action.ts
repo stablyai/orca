@@ -57,7 +57,7 @@ export function useQuickSubmitAction(
     parentWorktreeId,
     sourceIntentBlocksCreate
   } = groups.workspaceIdentityState
-  const { revealSetupChoice, setCreateError, setCreating } = groups.asyncComposerState
+  const { stopForSetupChoice, setCreateError, setCreating } = groups.asyncComposerState
   const { effectiveLinkedPR, fallbackCreatureName, parsedLinkedIssueNumber } =
     groups.derivedComposerState
   const { decision: setupDecision, needsChoice } = groups.setupScript
@@ -134,7 +134,7 @@ export function useQuickSubmitAction(
 
       if (needsChoice) {
         // The Run/Skip choice lives in Advanced; reveal it rather than refuse silently.
-        revealSetupChoice()
+        stopForSetupChoice()
         return
       }
 
@@ -287,7 +287,7 @@ export function useQuickSubmitAction(
       selectedRepoRequiresConnection,
       selectedTargetNeedsVisibleHost,
       selectedWorkspaceTarget,
-      revealSetupChoice,
+      stopForSetupChoice,
       setCreateError,
       setCreating,
       setupDecision,

@@ -29,7 +29,13 @@ export type BaseBranchStartPoint = 'parent-branch' | 'chosen'
 
 /** Why the form is done: its workspace is on its way or there, or one that exists answers it. On the start
  *  page `sending` comes first where what was sent can still fail, then `created` or `unsent`. */
-export type ComposerSubmitOutcome = 'creating' | 'created' | 'elsewhere' | 'sending' | 'unsent'
+export type ComposerSubmitOutcome =
+  | 'creating'
+  | 'created'
+  | 'elsewhere'
+  | 'sending'
+  | 'unsent'
+  | 'needs-choice'
 
 export type ComposerStateInput = {
   initialRepoId?: string

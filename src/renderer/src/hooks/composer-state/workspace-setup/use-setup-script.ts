@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoSshConnectionId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type { HookCheckResult } from '#shared/rpc-contract/repo-rpc-results'
 import {
@@ -43,7 +43,6 @@ export function useSetupScript({
   repoId,
   selectedRepo,
   executionHostId,
-  connectionId,
   runtimeEnvironmentId,
   support,
   enabled,
@@ -53,7 +52,6 @@ export function useSetupScript({
   repoId: string
   selectedRepo: Repo | undefined
   executionHostId: ExecutionHostId | null
-  connectionId: string | null
   runtimeEnvironmentId: string | null
   support: FolderSetupSupport
   /** False while the start page would open a chat instead: then nothing asks the host. */
@@ -70,16 +68,19 @@ export function useSetupScript({
   const pendingCheckRef = useRef<PendingCheck | null>(null)
   const askCountRef = useRef(0)
 
+  // From the repo itself: the SSH status arrives later and must not make it another project.
+  const connectionId = selectedRepo ? getRepoSshConnectionId(selectedRepo) : null
   const repoKey =
     enabled && executionHostId ? JSON.stringify([executionHostId, connectionId, repoId]) : null
   const [visit, setVisit] = useState({ repoKey })
   if (visit.repoKey !== repoKey) {
     setVisit({ repoKey })
   }
-  // An answer from an earlier visit is out of date once another repo's answer followed it.
+  // A failed check, or an answer from an earlier visit, no longer counts once another repo's answer followed it.
   const answer = answers.find(
     (candidate, index) =>
-      candidate.repoKey === repoKey && (index === 0 || candidate.visit === visit)
+      candidate.repoKey === repoKey &&
+      (index === 0 || (candidate.visit === visit && !candidate.failed))
   )
   const isChecked = answer !== undefined
   const hooks = answer?.hooks ?? null

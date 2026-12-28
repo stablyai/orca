@@ -133,7 +133,6 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     repoId: runtimeTargetSelection.repoId,
     selectedRepo: runtimeTargetSelection.selectedRepo,
     executionHostId: runtimeTargetSelection.selectedRepoExecutionHostId,
-    connectionId: runtimeTargetSelection.selectedRepoConnectionId,
     runtimeEnvironmentId: runtimeTargetSelection.selectedRepoRuntimeEnvironmentId,
     support: setupSupport,
     enabled: preparingWorkspace,

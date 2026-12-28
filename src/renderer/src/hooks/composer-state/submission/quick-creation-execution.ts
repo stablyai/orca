@@ -37,7 +37,7 @@ export function useQuickCreationExecution(
     | 'quickSubmitPreparation'
   >
 ) {
-  const { draftScopeKey, isInFront, isSubmissionCancelled, onCreated, settings, telemetrySource } =
+  const { draftScopeKey, isSubmissionCancelled, onCreated, settings, telemetrySource } =
     groups.composerTargetStore
   const { resolvedInitialWorkspaceStatus } = groups.initialTargetState
   const {
@@ -59,16 +59,6 @@ export function useQuickCreationExecution(
   const { request: sparseCheckout } = groups.sparseCheckout
   const { resetForNextCreate } = groups.multipleCreateReset
   const { prepareQuickSubmit } = groups.quickSubmitPreparation
-
-  /** The form that would ask what it still needs is hidden; a handed-off row says so itself. */
-  const reportStoppedOutOfSight = useCallback(
-    (handoff?: ComposerCreateHandoff): void => {
-      if (isInFront?.() === false && !isSubmissionCancelled() && !handoff?.isHandedOff()) {
-        onCreated?.('unsent')
-      }
-    },
-    [isInFront, isSubmissionCancelled, onCreated]
-  )
 
   // oxlint-disable-next-line complexity -- the create steps run in one order and share its cancellation.
   const executeQuickCreation = useCallback(
@@ -93,11 +83,11 @@ export function useQuickCreationExecution(
       const prepared = await prepareQuickSubmit(
         smartGitHubResolution,
         requestedAgent,
-        workspaceNameSeed
+        workspaceNameSeed,
+        handoff
       )
 
       if (!prepared) {
-        reportStoppedOutOfSight(handoff)
         return
       }
 
@@ -303,7 +293,6 @@ export function useQuickCreationExecution(
       linkedGitLabIssue,
       linkedGitLabMR,
       onCreated,
-      reportStoppedOutOfSight,
       parentWorktreeId,
       prepareQuickSubmit,
       resetForNextCreate,

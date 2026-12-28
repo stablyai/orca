@@ -3,7 +3,10 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
 import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from '@/lib/contextual-tours/contextual-tour-composer-events'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
-import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  getRepoSshConnectionId
+} from '#shared/execution-host/execution-host'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import type {
   SmartGitHubPrStartPointSelection,
@@ -20,11 +23,18 @@ export function useComposerAsyncState(
     'composerTargetStore' | 'initialTargetState' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
-  const { initialChoices, initialGitHubWorkItem, initialName, initialNote, initialRepoId } =
-    groups.composerTargetStore
+  const {
+    initialChoices,
+    initialGitHubWorkItem,
+    initialName,
+    initialNote,
+    initialRepoId,
+    isInFront,
+    isSubmissionCancelled,
+    onCreated
+  } = groups.composerTargetStore
   const { selectedProjectGroup } = groups.initialTargetState
-  const { repoId, selectedRepo, selectedRepoConnectionId, selectedRepoExecutionHostId } =
-    groups.runtimeTargetSelection
+  const { repoId, selectedRepo, selectedRepoExecutionHostId } = groups.runtimeTargetSelection
   const { initialLinkedWorkItemSeed, name, note, setName } = groups.sourceContextState
 
   const [creating, setCreating] = useState(false)
@@ -41,7 +51,12 @@ export function useComposerAsyncState(
   const target = JSON.stringify(
     selectedProjectGroup
       ? ['group', getRepoExecutionHostId(selectedProjectGroup), selectedProjectGroup.id]
-      : ['repo', selectedRepoExecutionHostId, selectedRepoConnectionId, repoId]
+      : [
+          'repo',
+          selectedRepoExecutionHostId,
+          selectedRepo && getRepoSshConnectionId(selectedRepo),
+          repoId
+        ]
   )
   // Create can ask late: a hidden page waits until it shows, and another target drops the question.
   const isShown = useAppStateViewActive()
@@ -53,7 +68,16 @@ export function useComposerAsyncState(
       setSetupChoiceRevealRequest(setupChoiceRevealRequest + 1)
     }
   }
-  const revealSetupChoice = useCallback(() => setRevealTarget(target), [target])
+  /** Create stops here for want of a Run/Skip choice; a hidden form says so, unless its handed-off row does. */
+  const stopForSetupChoice = useCallback(
+    (isHandedOff = false): void => {
+      setRevealTarget(target)
+      if (!isHandedOff && isInFront?.() === false && !isSubmissionCancelled()) {
+        onCreated?.('needs-choice')
+      }
+    },
+    [isInFront, isSubmissionCancelled, onCreated, target]
+  )
   const clearSetupChoiceReveal = useCallback(() => setSetupChoiceRevealRequest(0), [])
 
   const [initialAutoName] = useState(() =>
@@ -129,7 +153,8 @@ export function useComposerAsyncState(
     advancedOpen,
     setAdvancedOpen,
     setupChoiceRevealRequest,
-    revealSetupChoice,
+    asksSetupChoice: revealTarget !== null,
+    stopForSetupChoice,
     clearSetupChoiceReveal,
     lastAutoNameRef,
     branchAutoNameRef,

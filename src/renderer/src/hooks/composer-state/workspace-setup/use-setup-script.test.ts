@@ -5,13 +5,18 @@ import type { HookCheckResult } from '#shared/rpc-contract/repo-rpc-results'
 import type { Repo } from '#shared/repository/repo-types'
 import { useSetupScript } from './use-setup-script'
 
-const asked: { repoId: string; answer: (setup: string) => Promise<void> }[] = []
+const asked: {
+  repoId: string
+  answer: (setup: string) => Promise<void>
+  fail: () => Promise<void>
+}[] = []
 
 vi.mock('@/runtime/repo-hooks/runtime-hooks-client', () => ({
   checkRuntimeHooks: (_hostId: string, repoId: string) =>
-    new Promise<HookCheckResult>((resolve) => {
+    new Promise<HookCheckResult>((resolve, reject) => {
       asked.push({
         repoId,
+        fail: () => act(async () => reject(new Error('offline'))),
         answer: (setup) =>
           act(async () =>
             resolve({
@@ -41,7 +46,6 @@ function openSetup() {
         repoId,
         selectedRepo: repos.find(({ id }) => id === repoId),
         executionHostId: 'local',
-        connectionId: null,
         runtimeEnvironmentId: null,
         support: 'supported',
         enabled: true,
@@ -95,4 +99,16 @@ it('does not let an older check replace the answer of a later one', async () => 
 
   expect(result.current.setupConfig?.command).toBe('new setup')
   expect(result.current.decision).toBe('run')
+})
+
+it('asks again after a failed check once another project answered', async () => {
+  const { result, rerender } = openSetup()
+  void result.current.recheck(() => false)
+  rerender({ repoId: 'b' })
+  await asked[2]!.fail()
+  expect(result.current.needsRecheck).toBe(false)
+
+  await asked[1]!.answer('setup a')
+
+  expect(result.current.needsRecheck).toBe(true)
 })

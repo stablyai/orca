@@ -76,7 +76,7 @@ export function useFolderSubmitOrchestration(
     groups.runtimeTargetSelection
   const { agentPrompt, linkedWorkItem, name, note, taskSourceContext } = groups.sourceContextState
   const { disabledTuiAgents, groupSetup } = groups
-  const { revealSetupChoice, lastAutoNameRef, setCreateError, setCreating } =
+  const { stopForSetupChoice, lastAutoNameRef, setCreateError, setCreating } =
     groups.asyncComposerState
   const { resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
   const { folderCreateDisabled } = groups.composerNavigationActions
@@ -90,6 +90,7 @@ export function useFolderSubmitOrchestration(
       setCreateError(null)
       setCreating(true)
       let folderWorkspaceCreated = false
+      let asksSetupChoice = false
       try {
         const shouldResolveSmartGitHubSubmit = canResolveFolderSmartGitHubSubmit({
           hasFolderSourceRepos: folderSourceRepos.length > 0
@@ -143,7 +144,8 @@ export function useFolderSubmitOrchestration(
             groupSetup.decision
           )
           if (setup.requiresExplicitSetupChoice && !groupSetup.decision) {
-            revealSetupChoice()
+            stopForSetupChoice()
+            asksSetupChoice = true
             return
           }
           const { confirmWorkspaceSetupDecision } = await loadWorkspaceSetupTrust()
@@ -227,8 +229,8 @@ export function useFolderSubmitOrchestration(
         toast.error(getWorkspaceCreateErrorToastMessage(formattedError))
       } finally {
         setCreating(false)
-        // The form that would say why, or ask what it still needs, is out of sight.
-        if (!folderWorkspaceCreated && isInFront?.() === false) {
+        // The form that would say why is out of sight.
+        if (!folderWorkspaceCreated && !asksSetupChoice && isInFront?.() === false) {
           onCreated?.('unsent')
         }
       }
@@ -236,7 +238,7 @@ export function useFolderSubmitOrchestration(
     [
       agentPrompt,
       groupSetup,
-      revealSetupChoice,
+      stopForSetupChoice,
       createFolderWorkspace,
       disabledTuiAgents,
       folderCreateDisabled,
