@@ -194,7 +194,8 @@ export function useTaskPageComposerActions(
   const handleLinearScopeOpen = useCallback((): void => {
     void checkLinearConnection(true)
     void listLinearTeams(selectedLinearWorkspaceId, {
-      force: true
+      force: true,
+      sourceContext: linearTaskSourceContext
     })
       .then((teams) => {
         setAvailableTeams(teams)
@@ -202,7 +203,13 @@ export function useTaskPageComposerActions(
       .catch(() => {
         console.warn('[TaskPage] Failed to refresh Linear teams')
       })
-  }, [checkLinearConnection, listLinearTeams, selectedLinearWorkspaceId, setAvailableTeams])
+  }, [
+    checkLinearConnection,
+    linearTaskSourceContext,
+    listLinearTeams,
+    selectedLinearWorkspaceId,
+    setAvailableTeams
+  ])
   const handleLinearAccessConnected = useCallback((): void => {
     setLinearTeamRefreshNonce((n) => n + 1)
     setLinearRefreshNonce((n) => n + 1)
