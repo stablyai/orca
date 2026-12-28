@@ -76,6 +76,7 @@ export function useAutomationsPageRefresh({
     count: 0
   })
   const refreshGenerationRef = useRef(0)
+  const listedGenerationRef = useRef(0)
 
   const refresh = useCallback(
     async (options?: {
@@ -105,9 +106,11 @@ export function useAutomationsPageRefresh({
       }
       try {
         const nextAutomations = await listAutomationsForTarget(target)
-        if (refreshGeneration !== refreshGenerationRef.current) {
+        // Compared with the newest answer, not the newest request, which may still fail.
+        if (refreshGeneration < listedGenerationRef.current) {
           return
         }
+        listedGenerationRef.current = refreshGeneration
         // A bot's waits are listed in its sidebar, never with automations.
         setAutomations(nextAutomations.filter((automation) => !automation.once))
         setAutomationHostTargetKey(getAutomationHostTargetKey(target))
@@ -120,7 +123,7 @@ export function useAutomationsPageRefresh({
           return next
         })
       } catch {
-        if (refreshGeneration !== refreshGenerationRef.current) {
+        if (refreshGeneration < listedGenerationRef.current) {
           return
         }
         setFailedAuthorityKeys((current) => new Set(current).add(authorityKey))
