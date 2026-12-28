@@ -109,7 +109,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           taskId: params.taskId,
           homePeerFingerprint: orchestrationMutation.callerFingerprint,
           protocolVersion: params.protocolVersion,
-          runtimeEpoch: runtime.getRuntimeId(),
+          runtimeEpoch: runtime.parts.host.getRuntimeId(),
           depth: params.depth,
           mutationReceipt: orchestrationMutation
         })
@@ -264,7 +264,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           dispatchId: params.dispatchId,
           state: attachment.state,
           stage: attachment.stage,
-          runtimeEpoch: runtime.getRuntimeId(),
+          runtimeEpoch: runtime.parts.host.getRuntimeId(),
           worktreeId: worktree.id,
           terminalHandle,
           setup,
@@ -278,7 +278,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         return failFederatedAttachmentWithReceipt({
           db,
           dispatchId: params.dispatchId,
-          runtimeEpoch: runtime.getRuntimeId(),
+          runtimeEpoch: runtime.parts.host.getRuntimeId(),
           failedStage,
           error,
           setup,

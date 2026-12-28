@@ -72,11 +72,7 @@ function testGitEnv(): NodeJS.ProcessEnv {
 }
 
 function git(cwd: string, args: string[]): string {
-  return execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    env: testGitEnv()
-  }).trim()
+  return execFileSync('git', args, { cwd, encoding: 'utf8', env: testGitEnv() }).trim()
 }
 
 function createFeatureWorktree(branch: string): {
@@ -198,6 +194,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         parts: {
+          host: { readStoreInstallationId: async () => undefined },
           orchestration: {
             getExistingOrchestrationDb: () => {
               throw new Error('SQLITE_CORRUPT: database disk image is malformed')
@@ -399,6 +396,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         parts: {
+          host: { readStoreInstallationId: async () => undefined },
           orchestration: { getExistingOrchestrationDb: () => null },
           commands: { hostPRCache: null },
           overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
@@ -547,9 +545,9 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       {
         parts: {
+          host: { getLocalProvider: () => ({ listProcesses: async () => [] }) },
           queries: { listTerminals: async () => ({ truncated: false, terminals: [] }) }
-        },
-        getLocalProvider: () => ({ listProcesses: async () => [] })
+        }
       } as unknown as OrcaRuntimeService,
       [
         {

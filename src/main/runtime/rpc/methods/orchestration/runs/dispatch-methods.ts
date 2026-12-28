@@ -223,7 +223,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
                     ctx.id,
                     cliTarget,
                     params.devMode,
-                    runtime
+                    runtime.parts.host
                   ),
                   operationId: orchestrationMutation?.requestId ?? ctx.id
                 }

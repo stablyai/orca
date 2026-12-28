@@ -162,7 +162,7 @@ export function usePairedServerRig() {
           state.statusFailures -= 1
           throw new Error('Build Box is not answering yet')
         }
-        const status = server.runtime.getStatus()
+        const status = server.runtime.parts.host.getStatus()
         return {
           id: 'status',
           ok: true,
@@ -176,7 +176,7 @@ export function usePairedServerRig() {
             ],
             hostDescriptor: { installationId: 'install_s' }
           },
-          _meta: { runtimeId: server.runtime.getRuntimeId() }
+          _meta: { runtimeId: server.runtime.parts.host.getRuntimeId() }
         }
       }
       const answered = pull && send?.readyOnly ? state.readyPullAnswered : undefined
