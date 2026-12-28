@@ -7,6 +7,9 @@ private let minimumPhysicalMemory: UInt64 = 3 << 30
 /// A claim is adopted on the claiming screen's first commit; this only bounds a screen that never mounts.
 private let claimExpirySeconds: TimeInterval = 10
 
+/// A page waiting for its screen says a few dozen things; one that never stops is given up.
+private let maximumKeptFrames = 1_000
+
 /// iOS has no "memory is low" to ask before booting (Android's `lowMemory`), and pressure outlasts its warning.
 private let memoryWarningBackoffSeconds: TimeInterval = 180
 
@@ -43,6 +46,10 @@ final class MobileWebShellSpare: MobileWebShellDocumentSink {
   func documentBridgeMessage(_ json: String) {
     if !frames.contains(json) {
       frames.append(json)
+    }
+    guard frames.count <= maximumKeptFrames else {
+      MobileWebShellSparePool.shared.discard(self)
+      return
     }
     if json == frames.first {
       document.postHostFrame(initFrame ?? MobileWebShellBridge.parkedFrame(pathname: pathname))
@@ -93,7 +100,7 @@ final class MobileWebShellSparePool {
       shown.allObjects.allSatisfy(\.isAppPage),
       let window = keyWindow()
     else { return false }
-    if let parked, parked.directory == directory, parked.document.isUsable {
+    if let parked, parked.directory == directory, parked.document.isUsable, parked.canShow(pathname) {
       return true
     }
     // A claim no view adopted was abandoned; it must not outlive the spare that replaces it.
