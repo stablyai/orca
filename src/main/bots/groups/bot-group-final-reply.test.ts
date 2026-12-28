@@ -48,8 +48,6 @@ function room() {
     rmSync(directory, { recursive: true, force: true })
   })
   const runtime = {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDbForReceipts: () => db,
     bots: {
       assertEnabled: () => {},
       enabled: () => true,
@@ -60,7 +58,13 @@ function room() {
       ]
     },
     notifyBotGroupsChanged: () => {},
-    parts: { window: { windowOwnership: { isFrozenForQuit: () => false } } }
+    parts: {
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDbForReceipts: () => db
+      },
+      window: { windowOwnership: { isFrozenForQuit: () => false } }
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settlement and history only use these runtime ports.
   const groups = runtimeBotGroups(runtime as unknown as OrcaRuntimeService)
