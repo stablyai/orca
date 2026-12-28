@@ -41,6 +41,10 @@ describe('createNativeMediaVerbServer', () => {
         ]
       }),
       launchFiles: async () => ({ canceled: true, assets: [] }),
+      launchCamera: async () => ({
+        canceled: false,
+        assets: [{ uri: 'file:///capture.jpg', mimeType: 'image/jpeg' }]
+      }),
       readClipboardImage: async () => null,
       stageBase64: () => 'file:///clip.png',
       openFile: (uri) => {
@@ -67,6 +71,8 @@ describe('createNativeMediaVerbServer', () => {
 
     expect(result.items.map((item) => item.byteLength)).toEqual([512, 1024])
     expect(discarded).toEqual(['file:///too-large.jpg'])
+    // A capture landing before the page reads the slot must not report the batch as complete.
+    await server('native.media.pick', { source: 'camera', multiple: true })
     expect(mediaSkippedResultSchema.parse(await server('native.media.skipped', {}))).toEqual({
       count: 2,
       reason: 'native_media_too_large'

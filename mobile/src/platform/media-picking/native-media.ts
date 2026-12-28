@@ -266,7 +266,8 @@ export function createNativeMediaVerbServer(
       const { source, multiple } = mediaPickParamsSchema.parse(params)
       const generation = deps.registry.generation
       const isCurrent = (): boolean => deps.registry.generation === generation
-      const tracksSkipped = multiple && source !== 'clipboard'
+      // A capture never skips; leave the slot for the pick that can.
+      const tracksSkipped = multiple && source !== 'clipboard' && source !== 'camera'
       let outcome: StageOutcome
       try {
         outcome = await pickFrom(source, multiple, isCurrent)
