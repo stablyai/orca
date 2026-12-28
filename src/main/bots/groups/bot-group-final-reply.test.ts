@@ -59,7 +59,8 @@ function room() {
         { id: 'bot-2', name: 'Eve', avatar: null, agent: 'claude' }
       ]
     },
-    notifyBotGroupsChanged: () => {}
+    notifyBotGroupsChanged: () => {},
+    parts: { window: { windowOwnership: { isFrozenForQuit: () => false } } }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settlement and history only use these runtime ports.
   const groups = runtimeBotGroups(runtime as unknown as OrcaRuntimeService)
