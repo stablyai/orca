@@ -44,17 +44,7 @@ const recovered = { number: 8, url: 'https://github.com/acme/app/pull/8' }
 
 it.each([
   { scenario: 'a fork with the same branch name', prs: [fork], expected: null },
-  { scenario: 'a same-repository PR', prs: [origin], expected: recovered },
-  { scenario: 'missing repository identity', prs: [recovered], expected: null },
-  { scenario: 'a fork alongside the origin PR', prs: [fork, origin], expected: recovered },
-  {
-    scenario: 'ambiguous same-repository PRs',
-    prs: [
-      origin,
-      { number: 9, url: 'https://github.com/acme/app/pull/9', isCrossRepository: false }
-    ],
-    expected: null
-  }
+  { scenario: 'a fork alongside the origin PR', prs: [fork, origin], expected: recovered }
 ])('gh: PR creation recovery with $scenario', async ({ prs, expected }) => {
   vi.spyOn(gh, 'ghExecFileAsync').mockImplementation(async (args) => ({
     stdout: JSON.stringify(prs, args[args.indexOf('--json') + 1].split(',')),

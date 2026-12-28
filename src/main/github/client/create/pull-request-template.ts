@@ -39,11 +39,7 @@ export async function findOpenPRByHeadBase(args: {
       ...githubHostExecOptions(args.repo)
     }
   )
-  const list = JSON.parse(stdout) as {
-    number?: number
-    url?: string
-    isCrossRepository?: boolean
-  }[]
+  const list: { number?: number; url?: string; isCrossRepository?: boolean }[] = JSON.parse(stdout)
   const matches = list.filter((pr) => pr.isCrossRepository === false)
   if (matches.length !== 1 || !matches[0]?.number || !matches[0]?.url) {
     return null
