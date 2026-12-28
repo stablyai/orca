@@ -49,13 +49,7 @@ const workspace: Worktree = {
   lastActivityAt: 1
 }
 const noop = () => {}
-const ime = {
-  isComposing: () => false,
-  ownsKeyDown: () => false,
-  onCompositionEnd: () => undefined,
-  reset: noop,
-  setComposing: noop
-}
+const ime = { isComposing: () => false, ownsKeyDown: () => false, reset: noop, setComposing: noop }
 
 function ComposerDetailsPreview(): React.JSX.Element {
   const shown = useAppStoreKey(

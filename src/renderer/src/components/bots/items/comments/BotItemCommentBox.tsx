@@ -9,6 +9,7 @@ import { ArrowUp } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useMacHangulSendChord } from '@/lib/text-input/ime/mac-hangul-send-chord'
 import { NativeChatComposerPrimaryButton } from '../../../native-chat/composer/controls/NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from '../../../native-chat/composer/controls/NativeChatAttachButton'
 import { NativeChatDictationButton } from '../../../native-chat/composer/controls/NativeChatDictationButton'
@@ -121,6 +122,7 @@ function BotItemCommentField({
   const t = useTranslate()
   const scopeKey = botItemCommentDraftScope(bot, item.uid)
   const ime = useImeEnterGestureOwnership()
+  const hangulChord = useMacHangulSendChord()
   const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(scopeKey, ime.isComposing)
   const [caret, setCaret] = useState(draft.length)
   const access = useBotItemCommentAttachments(bot, item, attachTo)
@@ -323,6 +325,10 @@ function BotItemCommentField({
     setCaret
   })
   const editorKeyDown = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (hangulChord.ownsKeyDown(event.nativeEvent)) {
+      event.preventDefault()
+      return
+    }
     // An empty box leaves Escape to the item pane, which goes back; with text, a list open or the mark
     // selected it stays.
     if (event.key === 'Escape' && !holdEscape) {
@@ -335,15 +341,14 @@ function BotItemCommentField({
   })
   const editorCompositionStart = useLatestHandler(() => ime.setComposing(true))
   const editorCompositionEnd = useLatestHandler((event: React.CompositionEvent<HTMLDivElement>) => {
-    const replayChord = ime.onCompositionEnd(event)
-    if (input.current) {
-      events.onImeSettled(input.current)
-    }
-    replayChord?.(() => {
+    ime.setComposing(false)
+    const settle = (): void => {
       if (input.current) {
-        flushSync(() => events.onImeSettled(input.current!))
+        events.onImeSettled(input.current)
       }
-    })
+    }
+    settle()
+    hangulChord.replayAfterCommit(event.nativeEvent, () => flushSync(settle))
   })
   const editorBlur = useLatestHandler(() => {
     const composing = ime.isComposing()

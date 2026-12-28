@@ -98,13 +98,7 @@ function dock(expanded: boolean, list: readonly WorkerDockRowView[], footer?: Re
 }
 
 const noop = () => {}
-const ime = {
-  isComposing: () => false,
-  ownsKeyDown: () => false,
-  onCompositionEnd: () => undefined,
-  reset: noop,
-  setComposing: noop
-}
+const ime = { isComposing: () => false, ownsKeyDown: () => false, reset: noop, setComposing: noop }
 
 // The real message box and floating panel button in a full-height chat pane; the shot's window
 // width decides where the button lands, so capture it with the viewport set to the fixture width.

@@ -16,13 +16,7 @@ import {
 } from './workspace-cleanup-run-store'
 
 const noop = (): void => {}
-const ime = {
-  isComposing: () => false,
-  ownsKeyDown: () => false,
-  onCompositionEnd: () => undefined,
-  reset: noop,
-  setComposing: noop
-}
+const ime = { isComposing: () => false, ownsKeyDown: () => false, reset: noop, setComposing: noop }
 
 function makeCandidate(index: number): WorkspaceCleanupCandidate {
   const name = `ws-${index}`
