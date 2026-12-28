@@ -3,11 +3,13 @@ import { CSV_RECORD_BYTES } from '@/lib/editor/csv/csv-byte-index'
 import { mutateCsvTextDocument, parseCsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { copyCsvSelection, pasteCsvSelection } from './csv-cell-clipboard'
 
-const rows = [['name'], ['Smith, John'], ['']]
+const rows = [['name'], ['Smith, John'], [''], ['5" pipe'], ['"A" grade']]
 
 it.each([
   { anchor: { row: 1, column: 0 }, focus: { row: 1, column: 0 }, text: 'Smith, John' },
-  { anchor: { row: 0, column: 0 }, focus: { row: 2, column: 0 }, text: 'name\nSmith, John\n""' }
+  { anchor: { row: 0, column: 0 }, focus: { row: 2, column: 0 }, text: 'name\nSmith, John\n""' },
+  // Only a quote at the start of a cell opens a quoted field.
+  { anchor: { row: 3, column: 0 }, focus: { row: 4, column: 0 }, text: '5" pipe\n"""A"" grade"' }
 ])('copies $anchor to $focus as TSV that pastes back unchanged', ({ anchor, focus, text }) => {
   const selection = { anchor, focus }
   const copied = copyCsvSelection(selection, rows, null)
