@@ -92,6 +92,7 @@ import { configureBackendWslHostsGate, createBackendWslStartup } from './backend
 import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import { adoptOrcaRootTraceAtEntry } from '../agent-hooks/installation/orca-root-trace'
+import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 import { installBackendTelemetry, type BackendTelemetryHost } from './backend-telemetry-host'
 
@@ -320,7 +321,13 @@ export async function startDesktopBackendRuntimeHost(args: {
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
         }
-        await prepareBackendFirstRunEducation(store, config)
+        await Promise.all([
+          prepareBackendFirstRunEducation(store, config),
+          initializeSharedCodexServerRollout(
+            config.build,
+            store.getSettings().telemetry?.installId ?? null
+          )
+        ])
         backendTelemetry = installBackendTelemetry({
           config,
           store,
