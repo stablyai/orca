@@ -214,8 +214,23 @@ export function addressesOther(msg: TelegramMessage, botId: string, username: st
   if (msg.forward_origin) {
     return false
   }
-  const m = /^@([a-zA-Z0-9_]+)/.exec((msg.text ?? msg.caption ?? '').trimStart())
-  return Boolean(m && m[1]!.toLowerCase() !== username.toLowerCase())
+  const text = msg.text ?? msg.caption ?? ''
+  const trimmed = text.trimStart()
+  let target = /^@(\w+)/.exec(trimmed)?.[1]
+  if (trimmed.startsWith('/')) {
+    const entities = msg.entities ?? msg.caption_entities
+    if (entities) {
+      const offset = text.length - trimmed.length
+      const command = entities.find((e) => e.type === 'bot_command' && e.offset === offset)
+      if (!command) {
+        return false
+      }
+      target = /@(\w+)$/.exec(trimmed.slice(0, command.length))?.[1]
+    } else {
+      target = /^\/[a-z0-9_]{1,32}@([a-z0-9_]+bot)(?=\s|$)/i.exec(trimmed)?.[1]
+    }
+  }
+  return Boolean(target && target.toLowerCase() !== username.toLowerCase())
 }
 
 export function stripMention(text: string, username: string) {
