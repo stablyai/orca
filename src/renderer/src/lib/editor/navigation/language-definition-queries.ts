@@ -71,12 +71,24 @@ export const JS_DEFINITIONS = `
   (import_statement) @import
 `
 
+const PYTHON_ASSIGNED_NAMES = `(expression_statement (assignment left: [
+  (identifier) @name
+  (pattern_list (identifier) @name)
+  (tuple_pattern (identifier) @name)
+]))`
+
+// Names in an `if __name__ == "__main__":` block cannot be imported.
 export const PYTHON_DEFINITIONS = `
   (function_definition name: (identifier) @name)
   (class_definition name: (identifier) @name)
   (type_alias_statement left: (type (identifier) @name))
   (type_alias_statement left: (type (generic_type (identifier) @name)))
-  (module (expression_statement (assignment left: (identifier) @name)))
+  (module ${PYTHON_ASSIGNED_NAMES})
+  (module (if_statement condition: (_) @_condition consequence: (block ${PYTHON_ASSIGNED_NAMES}))
+    (#not-match? @_condition "__name__"))
+  (module (if_statement alternative: (_ (block ${PYTHON_ASSIGNED_NAMES}))))
+  (module (try_statement body: (block ${PYTHON_ASSIGNED_NAMES})))
+  (module (try_statement (_ (block ${PYTHON_ASSIGNED_NAMES}))))
   (class_definition body: (block (expression_statement (assignment left: (identifier) @outline_name))))
   (import_statement) @import (import_from_statement) @import
 `

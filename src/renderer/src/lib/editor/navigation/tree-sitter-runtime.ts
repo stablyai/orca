@@ -261,12 +261,30 @@ export function collectSymbolCaptures(
       }
     }
   }
+  // `try: from fast import load` / `except ImportError: load = None`: the import leads to the definition, the fallback hides it.
+  const unconditional = definitionNodes.filter((node) => !isPythonConditionalAssignment(node))
+  if (unconditional.length < definitionNodes.length && mayImportName(importNodes, symbolName)) {
+    return { definitionNodes: unconditional, importNodes }
+  }
   // An export of a module-level name (`exports.save = wrap(save)`) is not a second definition of it.
   const declarations = definitionNodes.filter((node) => !isCommonJsExportName(node))
   return {
     definitionNodes: declarations.some(isModuleLevelDefinition) ? declarations : definitionNodes,
     importNodes
   }
+}
+
+function mayImportName(importNodes: Node[], symbolName: string): boolean {
+  return importNodes.some((statement) =>
+    statement
+      .descendantsOfType(['identifier', 'wildcard_import'])
+      .some((node) => node?.type === 'wildcard_import' || node?.text === symbolName)
+  )
+}
+
+function isPythonConditionalAssignment(name: Node): boolean {
+  const assignment = name.parent?.type === 'assignment' ? name.parent : name.parent?.parent
+  return assignment?.type === 'assignment' && assignment.parent?.parent?.type === 'block'
 }
 
 /** Definition captures under these parents are only CommonJS exports: `exports.find = ...` and `module.exports = { find: ... }`. */
