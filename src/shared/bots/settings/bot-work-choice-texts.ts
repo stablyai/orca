@@ -20,8 +20,6 @@ type CodeWorkTexts = {
   filesOutsideHome: string
   /** How the skills of linked projects are used. */
   linkedSkills: string
-  /** Said once, at a bot's first worker; null when it already works that way. */
-  firstWorkerTip: string | null
   guideNotes: GuideNotes
 }
 
@@ -98,8 +96,6 @@ const CODE_WORK: Readonly<Record<BotWorkChoices['codeWork'], CodeWorkTexts>> = {
     filesOutsideHome: "a worker's files",
     linkedSkills:
       "use them to plan and drive that project's work; code work still goes to a worker in that project, which has them too; name the skill in the spec.",
-    firstWorkerTip:
-      'Tell your owner once: another agent does this in the background, and they can ask you to make code changes yourself.',
     guideNotes: {}
   },
   self: {
@@ -116,7 +112,6 @@ const CODE_WORK: Readonly<Record<BotWorkChoices['codeWork'], CodeWorkTexts>> = {
       `You can't reach its files from here, so start a new worker in its workspace for code follow-ups: ${start}.`,
     filesOutsideHome: 'files outside your home',
     linkedSkills: 'use them when they fit your work in that project.',
-    firstWorkerTip: null,
     guideNotes: {
       'orca-cli/automations': `Your owner wants you to do code work yourself. For a pull request you opened, give \`watch-pr\` this prompt, not the one with a worker: ${OWN_PULL_REQUEST_PROMPT}`,
       orchestration:
@@ -199,10 +194,6 @@ export const botCodeWorkTexts = (codeWork: BotWorkChoices['codeWork']): CodeWork
 export function botWorkChoiceTexts(choices: BotWorkChoices): BotWorkChoiceTexts {
   return { codeWork: CODE_WORK[choices.codeWork], questions: QUESTIONS[choices.questions] }
 }
-
-/** The guides whose lines a print of this one starts with; a reference takes its guide's too. */
-export const botNotedGuidesOf = (guide: string, reference?: string): string[] =>
-  reference === undefined ? [guide] : [guide, `${guide}/${reference}`]
 
 /** Every guide some answer adds a line to. */
 export const BOT_NOTED_GUIDES: ReadonlySet<string> = new Set(
