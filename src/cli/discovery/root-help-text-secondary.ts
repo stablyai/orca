@@ -115,5 +115,6 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  $ orca terminal list --worktree path:/Users/me/orca/workspaces/orca/cli-test-1 --json',
   '  $ orca terminal send --terminal term_123 --text "npm test" --enter',
   '  $ orca terminal wait --terminal term_123 --for exit --timeout-ms 60000 --json',
-  '  $ orca browser tab create --url https://example.com'
+  '  $ orca browser tab create --url https://example.com',
+  '  $ orca browser tab create --url https://example.com --floating'
 ].join('\n')
