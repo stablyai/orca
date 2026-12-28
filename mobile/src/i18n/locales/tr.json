@@ -1685,7 +1685,7 @@
       "failed": {
         "noResume": "Orca'nın bu terminalde sürdürebileceği bir {{agent}} oturumu yok. Bunun yerine yeni bir oturum başlatın.",
         "heldElsewhere": "Bu {{agent}} oturumu zaten başka bir terminalde çalışıyor.",
-        "paneUnavailable": "Bu terminal bilgisayarınızda bir Orca penceresinde açık değil, bu yüzden {{agent}} burada yeniden başlatılamaz.",
+        "paneUnavailable": "{{agent}} şu anda bu terminalde yeniden başlatılamıyor.",
         "noLaunchCommand": "Orca, {{agent}} başlatmak için bir komut oluşturamadı.",
         "didNotStart": "{{agent}} başlamadı. Terminali kontrol edip yeniden deneyin.",
         "noHistory": "Orca bu sohbetin kayıtlı geçmişini okuyamadı, bu yüzden hiçbir şey yeniden başlatılmadı. Tekrar deneyin veya sıfırdan başlayın.",
@@ -1701,7 +1701,8 @@
       "gone": "{{agent}} artık çalışmıyor.",
       "restarting": "{{cause}} Aynı oturumda sürdürülüyor ({{max}} denemeden {{attempt}}.)…",
       "cannotResume": "{{cause}} Oturumu sürdürülemiyor: geçmiş dosyası yok ya da başka bir hesaba ait.",
-      "gaveUp": "{{cause}} {{minutes}} dakikada {{count}} kez durdu, bu yüzden Orca yeniden başlatmayı bıraktı.",
+      "resumeFailed": "{{cause}} Orca oturumu sürdüremedi. Geçmişle yeniden başlatın veya sıfırdan başlayın.",
+      "gaveUp": "{{cause}} Orca onu {{minutes}} dakikada {{count}} kez yeniden başlatmayı denedi ve denemeyi bıraktı.",
       "exited": "{{cause}} Kabuğa bir şey yazılmasın diye gönderim duraklatıldı.",
       "stopRetrying": "Denemeyi bırak",
       "restartWithHistory": "Geçmişle yeniden başlat",

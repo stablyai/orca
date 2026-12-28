@@ -29,7 +29,7 @@ export function nativeChatAgentRestartFailureText(
     case 'pane_unavailable':
       return t(
         'components.native-chat.agentPresence.failed.paneUnavailable',
-        'This terminal is not open in an Orca window, so {{agent}} cannot be restarted in it.',
+        "{{agent}} can't be restarted in this terminal right now.",
         { agent }
       )
     case 'no_launch_command':

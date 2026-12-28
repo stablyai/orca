@@ -24686,7 +24686,7 @@
         "failed": {
           "noResume": "Orca no tiene ninguna sesión de {{agent}} para reanudar en este terminal. Inicia una sesión nueva.",
           "heldElsewhere": "Otro terminal ya está ejecutando esta sesión de {{agent}}.",
-          "paneUnavailable": "Este terminal no está abierto en una ventana de Orca, así que {{agent}} no se puede reiniciar en él.",
+          "paneUnavailable": "{{agent}} no se puede reiniciar en este terminal ahora mismo.",
           "noLaunchCommand": "Orca no pudo crear un comando para iniciar {{agent}} aquí.",
           "didNotStart": "{{agent}} no se inició. Revisa el terminal y vuelve a intentarlo.",
           "noHistory": "Orca no pudo leer el historial guardado de este chat, así que no se reinició nada. Inténtalo de nuevo o empieza desde cero.",
@@ -24702,7 +24702,8 @@
         "gone": "{{agent}} ya no se está ejecutando.",
         "restarting": "{{cause}} Reanudándolo en la misma sesión (intento {{attempt}} de {{max}})…",
         "cannotResume": "{{cause}} Su sesión no se puede reanudar: el archivo de historial ya no existe o pertenece a otra cuenta.",
-        "gaveUp": "{{cause}} Se detuvo {{count}} veces en {{minutes}} minutos, así que Orca dejó de reiniciarlo.",
+        "resumeFailed": "{{cause}} Orca no pudo reanudar su sesión. Reinicia con el historial o empieza de cero.",
+        "gaveUp": "{{cause}} Orca intentó reiniciarlo {{count}} veces en {{minutes}} minutos y dejó de intentarlo.",
         "exited": "{{cause}} El envío está en pausa para que no se escriba nada en la shell.",
         "held": "Tus mensajes en espera se envían cuando {{agent}} vuelva a ejecutarse.",
         "stopRetrying": "Dejar de reintentar",

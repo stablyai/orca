@@ -25564,7 +25564,7 @@
         "failed": {
           "noResume": "Orca 沒有可在此終端機中繼續的 {{agent}} 工作階段。請改為開始新的工作階段。",
           "heldElsewhere": "另一個終端機已在執行此 {{agent}} 工作階段。",
-          "paneUnavailable": "此終端機未在 Orca 視窗中開啟，因此無法在其中重新啟動 {{agent}}。",
+          "paneUnavailable": "目前無法在此終端機中重新啟動 {{agent}}。",
           "noLaunchCommand": "Orca 無法在此處產生啟動 {{agent}} 的指令。",
           "didNotStart": "{{agent}} 未啟動。請檢查終端機，然後再試一次。",
           "noHistory": "Orca 無法讀取此聊天已儲存的歷程記錄，因此未重新啟動任何內容。請再試一次，或重新開始。",
@@ -25580,7 +25580,8 @@
         "gone": "{{agent}} 已不在執行。",
         "restarting": "{{cause}} 正在同一工作階段中恢復（第 {{attempt}} 次，共 {{max}} 次）…",
         "cannotResume": "{{cause}} 無法恢復此工作階段：記錄檔已不存在或屬於其他帳號。",
-        "gaveUp": "{{cause}} 它在 {{minutes}} 分鐘內停止了 {{count}} 次，因此 Orca 不再重新啟動它。",
+        "resumeFailed": "{{cause}} Orca 無法繼續其工作階段。請帶著歷史記錄重新啟動，或重新開始。",
+        "gaveUp": "{{cause}} Orca 在 {{minutes}} 分鐘內嘗試重新啟動 {{count}} 次後已停止嘗試。",
         "exited": "{{cause}} 已暫停傳送，避免任何內容輸入到 shell。",
         "held": "等待中的訊息會在 {{agent}} 再次執行後送出。",
         "stopRetrying": "停止重試",

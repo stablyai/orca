@@ -83,13 +83,13 @@ export function mobileNativeChatAgentWatchdogText(
   ) {
     return state.lastFailure === 'no_resume'
       ? t(
-          'chat.agentWatchdog.cannotResume',
-          "{{cause}} Its session can't be resumed: the history file is gone or belongs to another account.",
+          'chat.agentWatchdog.resumeFailed',
+          "{{cause}} Orca couldn't resume its session. Restart with history, or start fresh.",
           { cause }
         )
       : t(
           'chat.agentWatchdog.gaveUp',
-          '{{cause}} It stopped {{count}} times in {{minutes}} minutes, so Orca stopped restarting it.',
+          '{{cause}} Orca tried to restart it {{count}} times in {{minutes}} minutes, then stopped trying.',
           { cause, count: state.attempts.length, minutes: CHAT_AGENT_RESTART_WINDOW_MS / 60_000 }
         )
   }

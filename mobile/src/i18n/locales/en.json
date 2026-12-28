@@ -5301,7 +5301,7 @@
       "failed": {
         "noResume": "Orca has no {{agent}} session to resume in this terminal. Start a new session instead.",
         "heldElsewhere": "Another terminal is already running this {{agent}} session.",
-        "paneUnavailable": "This terminal is not open in an Orca window on your computer, so {{agent}} cannot be restarted in it.",
+        "paneUnavailable": "{{agent}} can't be restarted in this terminal right now.",
         "noLaunchCommand": "Orca could not build a command to start {{agent}} here.",
         "didNotStart": "{{agent}} did not start. Check the terminal, then try again.",
         "noHistory": "Orca couldn't read this chat's saved history, so nothing was restarted. Try again, or start fresh.",
@@ -5328,7 +5328,8 @@
       "gone": "{{agent}} is no longer running.",
       "restarting": "{{cause}} Resuming it in the same session (try {{attempt}} of {{max}})…",
       "cannotResume": "{{cause}} Its session can't be resumed: the history file is gone or belongs to another account.",
-      "gaveUp": "{{cause}} It stopped {{count}} times in {{minutes}} minutes, so Orca stopped restarting it.",
+      "resumeFailed": "{{cause}} Orca couldn't resume its session. Restart with history, or start fresh.",
+      "gaveUp": "{{cause}} Orca tried to restart it {{count}} times in {{minutes}} minutes, then stopped trying.",
       "exited": "{{cause}} Sending is paused so nothing is typed into the shell.",
       "stopRetrying": "Stop retrying",
       "restartWithHistory": "Restart with history",

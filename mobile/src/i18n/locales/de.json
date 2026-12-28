@@ -1754,7 +1754,7 @@
       "failed": {
         "noResume": "Orca hat in diesem Terminal keine {{agent}}-Sitzung zum Fortsetzen. Starte stattdessen eine neue Sitzung.",
         "heldElsewhere": "Ein anderes Terminal führt diese {{agent}}-Sitzung bereits aus.",
-        "paneUnavailable": "Dieses Terminal ist auf deinem Computer in keinem Orca-Fenster geöffnet, daher kann {{agent}} darin nicht neu gestartet werden.",
+        "paneUnavailable": "{{agent}} kann in diesem Terminal gerade nicht neu gestartet werden.",
         "noLaunchCommand": "Orca konnte keinen Befehl zum Starten von {{agent}} erstellen.",
         "didNotStart": "{{agent}} wurde nicht gestartet. Prüfe das Terminal und versuche es erneut.",
         "noHistory": "Orca konnte den gespeicherten Verlauf dieses Chats nicht lesen, daher wurde nichts neu gestartet. Versuche es erneut oder starte neu.",
@@ -1770,7 +1770,8 @@
       "gone": "{{agent}} läuft nicht mehr.",
       "restarting": "{{cause}} Er wird in derselben Sitzung fortgesetzt (Versuch {{attempt}} von {{max}})…",
       "cannotResume": "{{cause}} Seine Sitzung kann nicht fortgesetzt werden: Die Verlaufsdatei fehlt oder gehört zu einem anderen Konto.",
-      "gaveUp": "{{cause}} Er wurde {{count}}-mal in {{minutes}} Minuten beendet, daher startet Orca ihn nicht mehr neu.",
+      "resumeFailed": "{{cause}} Orca konnte die Sitzung nicht fortsetzen. Starte mit Verlauf neu oder beginne neu.",
+      "gaveUp": "{{cause}} Orca hat {{count}}-mal in {{minutes}} Minuten versucht, ihn neu zu starten, und es dann aufgegeben.",
       "exited": "{{cause}} Senden ist pausiert, damit nichts in die Shell getippt wird.",
       "stopRetrying": "Nicht mehr versuchen",
       "restartWithHistory": "Mit Verlauf neu starten",

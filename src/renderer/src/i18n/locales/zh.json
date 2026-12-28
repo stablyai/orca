@@ -24408,7 +24408,7 @@
         "failed": {
           "noResume": "Orca 没有可在此终端中恢复的 {{agent}} 会话。请改为开始新会话。",
           "heldElsewhere": "另一个终端已在运行此 {{agent}} 会话。",
-          "paneUnavailable": "此终端未在 Orca 窗口中打开，因此无法在其中重启 {{agent}}。",
+          "paneUnavailable": "目前无法在此终端中重启 {{agent}}。",
           "noLaunchCommand": "Orca 无法在此处生成启动 {{agent}} 的命令。",
           "didNotStart": "{{agent}} 未启动。请检查终端，然后重试。",
           "noHistory": "Orca 无法读取此聊天已保存的历史记录，因此未重新启动任何内容。请重试，或重新开始。",
@@ -24424,7 +24424,8 @@
         "gone": "{{agent}} 已不在运行。",
         "restarting": "{{cause}} 正在同一会话中恢复（第 {{attempt}} 次，共 {{max}} 次）…",
         "cannotResume": "{{cause}} 无法恢复此会话：历史文件已不存在或属于其他账号。",
-        "gaveUp": "{{cause}} 它在 {{minutes}} 分钟内停止了 {{count}} 次，因此 Orca 不再重新启动它。",
+        "resumeFailed": "{{cause}} Orca 无法恢复其会话。请带历史记录重启，或重新开始。",
+        "gaveUp": "{{cause}} Orca 在 {{minutes}} 分钟内尝试重启 {{count}} 次后已停止尝试。",
         "exited": "{{cause}} 已暂停发送，避免任何内容输入到 shell。",
         "held": "等待中的消息会在 {{agent}} 再次运行后发送。",
         "stopRetrying": "停止重试",
