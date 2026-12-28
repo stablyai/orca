@@ -1,5 +1,6 @@
 import { defineMethod } from '../../core'
 import {
+  AgentDesktopSnapshotParams,
   AgentListParams,
   AgentReadParams,
   AgentSendParams,
@@ -21,6 +22,7 @@ import { resolveAgentConversation } from '../../../agent-conversations/agent-con
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
+import { readDesktopChatSnapshot } from '../../../agent-conversations/desktop-chat-snapshot'
 
 // Listing reads every workspace's open agents, so no workspace page may hide one.
 const AGENT_LIST_WORKTREE_LIMIT = 10_000
@@ -28,6 +30,14 @@ const AGENT_LIST_WORKTREE_LIMIT = 10_000
 /** `orca agent list/show/read/send/wait`: agents by their Orca session ID. Only `send` writes: one
  *  message into a chat, kept under its request ID; the rest never send to, start or wake an agent. */
 export const AGENT_CONVERSATION_METHODS = [
+  defineMethod({
+    name: 'agent.desktopSnapshot',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: AgentDesktopSnapshotParams,
+    handler: async (params, ctx) => readDesktopChatSnapshot(ctx, params)
+  }),
   defineMethod({
     name: 'agent.list',
     permission: 'workspace',

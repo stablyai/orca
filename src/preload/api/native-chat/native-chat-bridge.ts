@@ -1,3 +1,7 @@
+import type {
+  DesktopChatReply,
+  DesktopChatRequest
+} from '#shared/agent-conversations/desktop-chat-snapshot'
 import { ipcRenderer } from 'electron'
 import type {
   NativeChatAppendedPayload,
@@ -23,6 +27,17 @@ function dispatchNativeChatAppended(
 }
 
 export const nativeChatApi = {
+  onSnapshotRequest(read: (request: DesktopChatRequest) => Promise<DesktopChatReply['agents']>) {
+    const receive = async (
+      _event: Electron.IpcRendererEvent,
+      request: DesktopChatRequest & { requestId: string }
+    ) => {
+      const agents = await read(request).catch(() => [])
+      ipcRenderer.send('nativeChat:snapshotReply', { requestId: request.requestId, agents })
+    }
+    ipcRenderer.on('nativeChat:requestSnapshot', receive)
+    return () => ipcRenderer.removeListener('nativeChat:requestSnapshot', receive)
+  },
   // Acknowledge the in-memory snapshot before guest creation can start its preload.
   publishVisualGuestTheme: (theme: NativeChatVisualTheme): void => {
     ipcRenderer.sendSync(NATIVE_CHAT_VISUAL_GUEST_THEME_PUBLISH, theme)

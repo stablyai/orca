@@ -234,6 +234,14 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerTerminalPaneRevealIpcBridge(unsubs)
   registerAgentPaneActivityIpcBridge(unsubs)
   registerSessionTabIpcBridge(unsubs)
+  const stopSnapshots = window.api.nativeChat?.onSnapshotRequest?.(async (request) => {
+    const { desktopChatSnapshot } =
+      await import('@/runtime/native-chat/session-read/desktop-chat-snapshot')
+    return desktopChatSnapshot(request)
+  })
+  if (stopSnapshots) {
+    unsubs.push(stopSnapshots)
+  }
   registerMobileAndTerminalCloseIpcBridge(unsubs, backgroundWakeDispatcher.request)
   registerUpdaterStatusIpcBridge(unsubs)
   registerBrowserStateIpcBridge(unsubs, isRuntimeEnvironmentActive)

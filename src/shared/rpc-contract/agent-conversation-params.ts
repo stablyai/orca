@@ -16,6 +16,14 @@ export const AgentListParams = lazyZodSchema(() =>
   })
 )
 
+export const AgentDesktopSnapshotParams = lazyZodSchema(() =>
+  z.strictObject({
+    environment: requiredString('Missing paired environment'),
+    id: requiredString('Missing agent ID').optional(),
+    limit: z.number().int().positive().max(AGENT_READ_MAX_LIMIT).optional()
+  })
+)
+
 export const AgentShowParams = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing agent ID')

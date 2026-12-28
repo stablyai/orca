@@ -205,6 +205,7 @@ describe('the desktop channel table', () => {
       fields: ['worktreeId', 'fallbackWorktreeId', 'browserPageId']
     },
     'browser:requestTabClose': { kind: 'act', fields: ['worktreeId'] },
+    'nativeChat:requestSnapshot': { kind: 'act', fields: [] },
     'browser:requestTabActivate': { kind: 'act', fields: ['browserPageId'] },
     'browser:requestTabSetProfile': { kind: 'act', fields: ['browserPageId'] },
     'browser:activateView': { kind: 'act', fields: ['worktreeId', 'browserPageId'] },

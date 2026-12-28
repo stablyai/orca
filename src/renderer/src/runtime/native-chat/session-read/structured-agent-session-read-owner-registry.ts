@@ -90,6 +90,13 @@ export function structuredReadOwnerKey(
   }
   return `${target.kind === 'local' ? 'local' : `environment:${target.environmentId}`}:${sessionId}`
 }
+
+/** A CLI read must never create, activate or promote a reader. */
+export function peekStructuredReadSnapshot(sessionId: string, target: RuntimeClientTarget) {
+  const key = structuredReadOwnerKey(sessionId, target)
+  return owners.get(key)?.getSnapshot() ?? warmSnapshots.peek(key)?.snapshot
+}
+
 export function findStructuredAgentSessionReadOwner(
   sessionId: string,
   target: RuntimeClientTarget | null,

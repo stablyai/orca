@@ -63,6 +63,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'accounts.zcodePlanClearApiKey': { phone: 'refused', teammate: 'refused' },
   'accounts.zcodePlanCredentialsStatus': { phone: 'refused', teammate: 'refused' },
   'accounts.zcodePlanSaveApiKey': { phone: 'refused', teammate: 'refused' },
+  'agent.desktopSnapshot': { phone: 'refused', teammate: 'refused' },
   'agent.launch': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }

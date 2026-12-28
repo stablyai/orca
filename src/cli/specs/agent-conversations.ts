@@ -9,9 +9,11 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
       section: 'Agents',
       summary: 'List open agents, chats and terminals, with their Orca session IDs'
     },
-    usage: 'orca agent list [--worktree <selector>] [--state <state>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'state'],
+    usage:
+      'orca agent list [--worktree <selector>] [--state <state>] [--cached-from <server>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'state', 'cached-from'],
     notes: [
+      'Use --environment local --cached-from <server> to list open chat tabs of a saved pairing by ID or name. The desktop may only have a tab label. Live workspace and state filters do not apply.',
       "Lists agents in this Orca host's workspaces: chats and terminal agents alike, each with its `orca_session_id:` ID. A terminal agent shows no ID until it first reports to Orca.",
       'A chat keeps its ID across /clear; a terminal agent gets a new one when /clear starts a new conversation.',
       '--state keeps agents in one state: working, blocked, waiting or done. blocked and waiting both mean the agent needs a person; which one appears depends on the agent, so check both.',
@@ -38,10 +40,11 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['agent', 'read'],
     summary: 'Read what an agent said, by its Orca session ID',
     rootHelp: { section: 'Agents' },
-    usage: 'orca agent read <id> [--limit <n>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'limit'],
+    usage: 'orca agent read <id> [--limit <n>] [--cached-from <server>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'limit', 'cached-from'],
     positionalArgs: ['id'],
     notes: [
+      'Use --environment local --cached-from <server> for a partial, possibly stale excerpt of user and assistant messages already held by this desktop. Returns no live status and never contacts the paired host. Restarted or evicted chats may be unavailable.',
       "Reads the conversation, not a terminal screen: a chat's history, or a terminal agent's own transcript. The agent need not be running, and reading never starts it.",
       '--limit is the number of newest entries (default 20, at most 100).',
       'The output can start with a state for the latest turn this history records: `working` means it shows an unfinished turn, so its reply may not be there yet. A terminal agent that exited mid-turn may keep reading `working`; check `orca agent show`. No state means unknown, never done. `orca agent list` and `show` report the last state known to Orca, which may differ.',
