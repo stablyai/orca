@@ -60,7 +60,7 @@ function resolveWindowMenuOwnership(): WindowMenuOwnership | undefined {
   if (registeredWindowMenuOwnership) {
     return registeredWindowMenuOwnership
   }
-  const ownership = state.core.runtime?.windowOwnership
+  const ownership = state.core.runtime?.parts.window.windowOwnership
   if (!ownership) {
     return undefined
   }

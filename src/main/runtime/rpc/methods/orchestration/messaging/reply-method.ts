@@ -129,6 +129,21 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       }
       return answerWithHold(receipt, question, answered.duplicate)
     }
+    if (access.kind === 'addressee') {
+      const { question, addressee } = access
+      const answered = db.questions.answerQuestion({
+        messageId: question.message_id,
+        runId: question.run_id,
+        addressee,
+        body: params.body
+      })
+      const receipt = {
+        message: exposeMessage(answered.message),
+        question: answered.question,
+        duplicate: answered.duplicate
+      }
+      return answerWithHold(receipt, question, answered.duplicate)
+    }
     if (access.kind === 'run') {
       const { question, run } = access
       const answered = db.questions.answerQuestion({
@@ -256,9 +271,9 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       message: exposeMessage(reply),
       ...(warnings.length > 0 ? { warnings } : {})
     }
-    const takenByWaiter = runtime.hasMessageWaiterFor(reply.to_handle, reply.type)
+    const takenByWaiter = runtime.parts.mail.hasMessageWaiterFor(reply.to_handle, reply.type)
     const recorded = recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
-      runtime.notifyMessageArrived(reply.to_handle, reply.type)
+      runtime.parts.mail.notifyMessageArrived(reply.to_handle, reply.type)
     )
     return withDeliveryHoldWarning(recorded, runtime, db, reply.to_handle, takenByWaiter)
   }

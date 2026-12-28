@@ -218,6 +218,7 @@ export type NativeChatStructuredAttachmentSession = {
   attachmentStagingScope?: string
   /** Null: the chat runs on this machine. */
   runtimeEnvironmentId: string | null
+  runtime?: 'local' | 'remote'
   /** The host has not confirmed this chat, so nothing can be uploaded into it. */
   sessionPending?: boolean
   sessionPendingNotice?: string

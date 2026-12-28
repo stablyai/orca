@@ -1,6 +1,7 @@
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
+import type { CreateSupportRuntime } from '../../../../../../../agent-launch/agent-launch-support-place'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { WorkspaceLookupsPart } from '../../../../../../workspaces/catalog/workspace-lookups-part'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
@@ -67,11 +68,9 @@ export async function preflightWorkerLaunchMode(
 
 /** A paired server's not-installed refusal, naming the server as this Orca calls it. */
 export function nameRefusingComputer(error: unknown, computer: string): unknown {
+  // Matched by data alone: the server's answer carries this code as `runtime_error`.
   const data =
-    error instanceof OrchestrationError &&
-    error.code === WORKER_AGENT_UNAVAILABLE &&
-    typeof error.data === 'object' &&
-    error.data !== null
+    error instanceof OrchestrationError && typeof error.data === 'object' && error.data !== null
       ? error.data
       : null
   const agent = data && 'agent' in data ? data.agent : undefined
@@ -88,8 +87,7 @@ type InstalledAgentRuntime = Partial<Pick<OrcaRuntimeService, 'requireStore'>> &
   parts: { catalog: Pick<WorkspaceLookupsPart, 'detectProjectLaunchContext'> }
 }
 
-type PreflightRuntime = InstalledAgentRuntime &
-  Pick<OrcaRuntimeService, 'getStructuredAgentSessionCreateSupport'>
+type PreflightRuntime = InstalledAgentRuntime & CreateSupportRuntime
 
 /**
  * Settle the worker's mode, and that its agent can run, on the computer that runs it, before any
