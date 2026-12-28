@@ -248,9 +248,9 @@ jobs:
           fi
           test -w /dev/kvm
           if ! command -v emulator; then
-            timeout 158s sdkmanager 'emulator' < /dev/null
+            timeout 158s sdkmanager 'emulator' < /dev/null > "$STUDY/emulator.log" 2>&1 || { tail -c 500 "$STUDY/emulator.log"; exit 1; }
           fi
-          emulator -version | sed -n '1,12p'
+          emulator -no-window -no-audio -version | sed -n '1,12p'
           emulator -accel-check
           image=
           for n in 36 35 34 33; do
