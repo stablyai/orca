@@ -12,7 +12,6 @@ import {
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import {
   indexOfRepoSearchText,
-  searchRepos,
   toRepoSearchQuery,
   type RepoSearchQuery
 } from '@/lib/workspace/catalog/repo-search'
@@ -71,7 +70,6 @@ export function SidebarProjectFilterPanel({
 }: SidebarProjectFilterPanelProps): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
-  const [highlightedRepoId, setHighlightedRepoId] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const searchLabel =
     selectedRepos.length > 0
@@ -114,14 +112,8 @@ export function SidebarProjectFilterPanel({
         return
       }
 
+      // Command picks the highlighted project.
       if (event.key === 'Enter') {
-        const highlightedRepo = availableRepos.find((repo) => repo.id === highlightedRepoId)
-        const repo = highlightedRepo ?? searchRepos(availableRepos, query)[0]
-        if (repo) {
-          event.preventDefault()
-          event.stopPropagation()
-          handleSelectRepo(repo.id)
-        }
         return
       }
 
@@ -139,15 +131,11 @@ export function SidebarProjectFilterPanel({
         event.stopPropagation()
       }
     },
-    [availableRepos, handleRemoveProject, handleSelectRepo, highlightedRepoId, query, selectedRepos]
+    [handleRemoveProject, query, selectedRepos]
   )
 
   return (
-    <Command
-      filter={projectCommandFilter}
-      onValueChange={setHighlightedRepoId}
-      className="bg-transparent"
-    >
+    <Command filter={projectCommandFilter} className="bg-transparent">
       <SelectedProjectPills
         selectedRepos={selectedRepos}
         repoLabels={repoLabels}
