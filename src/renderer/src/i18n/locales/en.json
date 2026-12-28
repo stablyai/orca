@@ -23577,6 +23577,7 @@
         "contextCleared": "Context cleared",
         "compaction": "Context compacted",
         "idleCompaction": "Context compacted while idle",
+        "autoCompactPaused": "Auto-compact is paused for this chat: compacting didn't shrink the context enough, or ran too many times in a row. It resumes after you run /compact, clear the chat, or change the auto-compact setting.",
         "details": "Details",
         "plan": "Plan",
         "historyRepaired": "Part of this chat's history couldn't be loaded.",
@@ -26215,6 +26216,13 @@
         "claudeArtifactToolSearchArtifacts": "artifacts",
         "claudeArtifactToolSearchPublish": "publish",
         "claudeArtifactToolSearchTokens": "tokens",
+        "autoCompactTitle": "Auto-compact by context size",
+        "autoCompactCopy": "Runs /compact after a turn finishes once a chat reaches the share of its context window or the token cap, whichever comes first. On by default only for Claude, Codex and Pi. Set both to No % and No cap to turn it off.",
+        "autoCompactOff": "Off",
+        "autoCompactSearchAutoCompact": "auto compact",
+        "autoCompactSearchThreshold": "threshold",
+        "autoCompactSearchTokens": "tokens",
+        "autoCompactSearchContext": "context",
         "idleStopNever": "Never",
         "openedPullRequestsTitle": "Opened pull requests",
         "openedPullRequestsCopy": "List pull requests opened each turn with titles and line counts.",
@@ -26264,7 +26272,13 @@
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
-        "bareGitHubReferencesSearchPreview": "preview"
+        "bareGitHubReferencesSearchPreview": "preview",
+        "autoCompactCapAriaLabel": "Auto-compact token cap for {{agent}}",
+        "autoCompactPercentAriaLabel": "Auto-compact share of the context window for {{agent}}",
+        "autoCompactNoPercent": "No %",
+        "autoCompactNoCap": "No cap",
+        "autoCompactPercentColumn": "Window %",
+        "autoCompactCapColumn": "Token cap"
       },
       "voice": {
         "dictationLanguage": {

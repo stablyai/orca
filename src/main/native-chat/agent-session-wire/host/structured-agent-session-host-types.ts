@@ -58,6 +58,7 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../shared/a
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
 import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 import type { StructuredSidecarPromptSuggestionsHostHook } from '../../prompt-suggestions/structured-prompt-suggestion-wiring'
+import type { NativeChatAutoCompactPolicy } from '#shared/native-chat/settings/native-chat-auto-compact'
 
 type AccountHome = accounts.AgentSessionAccountHome
 
@@ -230,7 +231,13 @@ export type StructuredAgentSessionHostDeps = {
   readDetachedJobs?: (agentPid: number) => Promise<ProviderDetachedJobs>
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs' | 'onTick'>
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
-  idleCompaction?: { enabled: () => boolean }
+  idleCompaction?: {
+    enabled: () => boolean
+    /** The provider's auto-compact policy after a turn; null when off. */
+    policy?: (provider: AgentSessionRecord['provider']) => NativeChatAutoCompactPolicy | null
+    /** Delay after turn completion before threshold compaction fires; defaults to 1.5s. */
+    thresholdDelayMs?: number
+  }
   usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {
     isEnabled: () => boolean
     isAccountSwitchingEnabled?: () => boolean
@@ -308,6 +315,8 @@ export type StructuredAgentSessionHostDeps = {
    *  Settings default. Absent: Ask. */
   configuredPermissionMode?: ConfiguredPermissionModeReader
   onChildEnded?: (sessionId: string) => Promise<void>
+  /** A compaction row was committed for this chat; set by the host itself. Must not throw. */
+  onContextCompacted?: (sessionId: string) => void
   /** Every committed journal batch, after request-failure observation; must not throw. */
   observeCommittedRows?: (
     sessionId: string,

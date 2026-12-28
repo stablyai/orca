@@ -3,13 +3,14 @@ import type { StructuredAgentSessionHostDeps } from './structured-agent-session-
 
 /** A compaction may have summarized away what turns told the agent, so later ones tell it again. */
 export async function noteStructuredAgentSessionCompacted(
-  deps: Pick<StructuredAgentSessionHostDeps, 'logger' | 'turnContext'> & {
+  deps: Pick<StructuredAgentSessionHostDeps, 'logger' | 'turnContext' | 'onContextCompacted'> & {
     store?: Partial<Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>>
   },
   sessionId: string,
   fence: number
 ): Promise<void> {
   deps.turnContext?.compacted?.(sessionId, deps.store?.getRecord?.(sessionId)?.botContextKeys)
+  deps.onContextCompacted?.(sessionId)
   try {
     await deps.store?.updateRecord?.(sessionId, { kind: 'context-compacted', fence })
   } catch (error) {

@@ -88,6 +88,7 @@ export class StructuredAgentSessionHost {
     // Collaborators share a logger wrapper that cannot fail the operation it reports.
     this.deps = deps = sessionLogger.withNeverThrowingLogger(deps)
     deps.rewindCheckpoints = this.checkpoints
+    deps.onContextCompacted = (sessionId) => this.idleCompaction.compacted(sessionId)
     this.clientDelivery.watchAtRestCommands(deps.adapter)
     this.background = new Background(
       deps,
@@ -257,7 +258,11 @@ export class StructuredAgentSessionHost {
   )
 
   checkRewindCheckpoint = this.checkpoints.checkRewindCheckpoint
-  deleteSessionCheckpoints = this.checkpoints.deleteSessionCheckpoints
+  /** Runs when a chat is deleted for good. */
+  deleteSessionCheckpoints = (sessionId: string) => {
+    this.idleCompaction.forget(sessionId)
+    return this.checkpoints.deleteSessionCheckpoints(sessionId)
+  }
 
   conversationCommand = this.conversationCommands.run
 

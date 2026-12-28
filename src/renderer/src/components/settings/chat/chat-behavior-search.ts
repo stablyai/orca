@@ -89,6 +89,23 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.sendShortcutSearchShortcut', 'keyboard shortcut']
     ])
   },
+  autoCompactThresholds: {
+    targetSectionId: 'chat-auto-compact-thresholds',
+    title: translate(
+      'components.settings.nativeChat.autoCompactTitle',
+      'Auto-compact by context size'
+    ),
+    description: translate(
+      'components.settings.nativeChat.autoCompactCopy',
+      'Runs /compact after a turn finishes once a chat reaches the share of its context window or the token cap, whichever comes first. On by default only for Claude, Codex and Pi. Set both to No % and No cap to turn it off.'
+    ),
+    keywords: searchKeywords([
+      ['components.settings.nativeChat.autoCompactSearchAutoCompact', 'auto compact'],
+      ['components.settings.nativeChat.autoCompactSearchThreshold', 'threshold'],
+      ['components.settings.nativeChat.autoCompactSearchTokens', 'tokens'],
+      ['components.settings.nativeChat.autoCompactSearchContext', 'context']
+    ])
+  },
   queueFollowUps: {
     targetSectionId: 'chat-queue-follow-ups',
     title: translate('components.settings.nativeChat.followUpBehaviorTitle', 'Queue follow-ups'),

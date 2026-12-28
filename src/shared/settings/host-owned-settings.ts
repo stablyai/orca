@@ -14,6 +14,7 @@ import {
 } from './provider-account-order-schema'
 import { PausedAccountsSchema } from './paused-accounts'
 import { HOST_SETTINGS_WRITABLE_WHEN_REPORTED } from './host-setting-write-compatibility'
+import { nativeChatAutoCompactThresholdsSchema } from '../native-chat/settings/native-chat-auto-compact'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import { PromptSuggestionPredictorSchema } from '../native-chat/prompt-suggestions/prompt-suggestion-predictor-schema'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
@@ -174,6 +175,7 @@ const HOST_OWNED_SETTINGS = {
     DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES
   ),
   nativeChatIdleCompaction: hostSwitch(true),
+  nativeChatAutoCompactThresholds: hostSetting(nativeChatAutoCompactThresholdsSchema, {}),
   nativeChatBackgroundCompaction: hostSwitch(false),
   nativeChatClaudeArtifactTool: hostSwitch(false),
   nativeChatPromptSuggestionsFallback: hostSwitch(false),
