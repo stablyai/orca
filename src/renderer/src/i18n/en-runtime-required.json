@@ -2766,6 +2766,7 @@
         "providerRateLimited": "{{agent}} is rate-limited and retrying.",
         "providerRejected": "{{agent}} didn't accept this message.",
         "providerRejectedQuoted": "{{agent}} didn't accept this message: {{detail}}.",
+        "codexClientUnsupported": "This provider doesn't support the current client. Orca Chat identifies itself as orca_desktop. The provider may accept the Codex CLI. Copy your message to try it in the terminal.",
         "providerResponseFailed": "{{agent}} couldn't finish this response. Open Details for more information.",
         "providerResponseFailedQuoted": "{{agent}} couldn't finish this response: {{detail}}.",
         "providerRetryLastError": "Last error: {{detail}}.",

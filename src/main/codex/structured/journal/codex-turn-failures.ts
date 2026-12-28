@@ -10,7 +10,7 @@ import {
   readCodexTurnStatus
 } from '../../app-server/codex-structured-thread-facts'
 import { readRecord } from '../../app-server/codex-item-field-readers'
-import { codexAuthenticationFailure } from '../session-lifecycle/codex-authentication-failure'
+import { codexAccessFailure } from '../session-lifecycle/codex-authentication-failure'
 import { CodexUsageLimits } from '../catalog/codex-usage-limits'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
@@ -209,7 +209,7 @@ export class CodexTurnFailures {
     }
     const existing =
       this.usageLimits.failure(effective, failureAt) ??
-      codexAuthenticationFailure(effective, this.deps.account?.())
+      codexAccessFailure(effective, this.deps.account?.())
     if (existing) {
       // Sign-in advice must not quote provider text; the bounded frame retains diagnostics.
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing

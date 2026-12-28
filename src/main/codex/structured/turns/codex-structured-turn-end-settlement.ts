@@ -1,6 +1,5 @@
 import {
   providerDiagnostic,
-  type ProviderDiagnostic,
   type SubmissionRejectionFact
 } from '#shared/agent-session/failures/agent-session-failure'
 import {
@@ -13,12 +12,12 @@ import type { CodexSession } from '../session-lifecycle/codex-structured-session
 import { readCodexJournalRecord } from '../journal/codex-structured-journal-translation-values'
 import {
   readCodexThreadId,
-  readCodexTurnErrorMessage,
+  readCodexErrorMessage,
   readCodexTurnId,
   readCodexTurnStatus
 } from '../../app-server/codex-structured-thread-facts'
 import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
-import { codexAuthenticationFailure } from '../session-lifecycle/codex-authentication-failure'
+import { codexAccessFailure } from '../session-lifecycle/codex-authentication-failure'
 import { noteCodexSessionTurnSucceeded } from '../launch/codex-auth-retirement'
 // Turn ends release execution holds; only a user-message receipt confirms delivery.
 
@@ -36,9 +35,13 @@ export function codexDispatchRejection(
   )
 }
 
-function errorDetail(params: unknown): ProviderDiagnostic | undefined {
-  const message = readCodexTurnErrorMessage(params)
-  return message ? providerDiagnostic(message, 'person') : undefined
+function failedTurn(error: unknown): CodexTurnEnd {
+  const access = codexAccessFailure({ error })
+  if (access?.kind === 'notSignedIn') {
+    return { status: 'failed', notSignedIn: true, detail: access.detail }
+  }
+  const message = readCodexErrorMessage({ error })
+  return { status: 'failed', ...(message ? { detail: providerDiagnostic(message, 'person') } : {}) }
 }
 
 /** Pre-0.148 unopened turns can end with only a final error; opened turns still send turn/completed. */
@@ -55,14 +58,7 @@ function unopenedTurnFailure(
   ) {
     return null
   }
-  const message = readCodexJournalRecord(readCodexJournalRecord(params).error).message
-  const detail =
-    typeof message === 'string' && message ? providerDiagnostic(message, 'person') : undefined
-  const auth = codexAuthenticationFailure(params)
-  return {
-    status: 'failed',
-    ...(auth ? { notSignedIn: true, detail: auth.detail } : detail ? { detail } : {})
-  }
+  return failedTurn(readCodexJournalRecord(params).error)
 }
 
 export function readCodexTurnEnd(method: string, params: unknown): CodexTurnEnd | null {
@@ -74,14 +70,7 @@ export function readCodexTurnEnd(method: string, params: unknown): CodexTurnEnd 
     return { status: 'interrupted' }
   }
   if (status === 'failed') {
-    const auth = codexAuthenticationFailure({
-      error: readCodexJournalRecord(readCodexJournalRecord(params).turn).error
-    })
-    const detail = errorDetail(params)
-    return {
-      status: 'failed',
-      ...(auth ? { notSignedIn: true, detail: auth.detail } : detail ? { detail } : {})
-    }
+    return failedTurn(readCodexJournalRecord(readCodexJournalRecord(params).turn).error)
   }
   return { status: 'completed' }
 }

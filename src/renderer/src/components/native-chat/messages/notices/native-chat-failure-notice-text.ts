@@ -20,6 +20,7 @@ const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = n
   'modelUnavailable',
   'providerUnavailable',
   'providerSafetyStopped',
+  'codexClientUnsupported',
   'providerResponseFailed',
   'permissionCheckUnavailable',
   'contextFull',

@@ -90,6 +90,7 @@ type NativeChatInstall = {
 
 export type NativeChatHostSetup = {
   signIn: NativeChatSignIn | null
+  codexTerminal?: NativeChatHostCommandTerminal | null
   install: NativeChatInstall | null
   /** The user's own CLI update on the chat's host; null for agents Orca can't update. */
   update?: AgentCliUpdateView | null
@@ -311,6 +312,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
       install,
       update,
       host: input.target,
+      codexTerminal: input.agent === 'codex' ? terminal : null,
       unresolvedFailureRows,
       ...(signInAccountLabel ? { signInAccountLabel } : {}),
       ...(savedAccountChat ? { savedAccountChat } : {}),
@@ -321,6 +323,8 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
       signIn,
       install,
       update,
+      input.agent,
+      terminal,
       input.target,
       unresolvedFailureRows,
       signInAccountLabel,

@@ -74,6 +74,7 @@ const AGENT_SESSION_FAILURE_KINDS = [
   'providerRejected',
   'providerUnavailable',
   'providerSafetyStopped',
+  'codexClientUnsupported',
   'providerResponseFailed',
   'permissionCheckUnavailable',
   'contextFull',

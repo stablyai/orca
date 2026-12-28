@@ -138,6 +138,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "{{agent}} couldn't respond because the service is busy. Pick another model, or wait a little and send again.",
   providerSafetyStopped:
     '{{agent}} stopped this response after a safety check. Review your request and send again.',
+  codexClientUnsupported:
+    "This provider doesn't support the current client. Orca Chat identifies itself as orca_desktop. The provider may accept the Codex CLI. Copy your message to try it in the terminal.",
   providerResponseFailed:
     "{{agent}} couldn't finish this response. Open Details for more information.",
   providerResponseFailedQuoted: "{{agent}} couldn't finish this response: {{detail}}.",

@@ -98,6 +98,18 @@ export function nativeChatSetupAction(
   setup: NativeChatHostSetup | null | undefined,
   t: Translate = translate
 ): { label: string; primary: true; disabled: boolean; onClick: () => void } | undefined {
+  const terminal = setup?.codexTerminal
+  if (kind === 'codexClientUnsupported' && terminal) {
+    return {
+      label: terminal.opening
+        ? t('components.native-chat.install.openingCodexTerminal', 'Opening Codex terminal…')
+        : t('components.native-chat.install.openCodexTerminal', 'Open Codex in terminal'),
+      primary: true,
+      disabled: terminal.opening,
+      // Never send the failed prompt or provider text to the terminal.
+      onClick: () => void terminal.open('codex')
+    }
+  }
   const signIn = setup?.signIn
   if (signIn && !signIn.signedIn && isNativeChatSignInFailureKind(kind, signIn)) {
     return {

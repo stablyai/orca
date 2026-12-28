@@ -22007,6 +22007,8 @@
       "install": {
         "checking": "正在检查 {{agent}} 是否已在此主机上就绪…",
         "cliInstall": "安装",
+        "openingCodexTerminal": "正在打开 Codex 终端…",
+        "openCodexTerminal": "在终端中打开 Codex",
         "cliRecheck": "再次检查",
         "openAgentSettings": "打开设置",
         "cliRecheckFailed": "无法检查此主机上已安装的智能体，请重试"
@@ -22148,6 +22150,7 @@
         "pluginInputRequired": "{{agent}} 已停止，因为“{{plugin}}”插件正在终端窗格中等待输入。请为聊天会话禁用该插件，或在 {{agent}} 终端中运行任务",
         "providerUnavailable": "{{agent}} 因服务繁忙而无法回复。请选择其他模型，或稍等片刻后重新发送",
         "providerSafetyStopped": "{{agent}} 在安全检查后停止了此次回复。请检查你的请求后重新发送",
+        "codexClientUnsupported": "服务商不支持当前客户端。Orca 聊天使用 orca_desktop 标识，服务商可能允许使用 Codex CLI。你可以复制原消息，在终端中重试。",
         "providerResponseFailed": "{{agent}} 未能完成此回复。打开详情了解更多信息",
         "providerResponseFailedQuoted": "{{agent}} 未能完成此回复：{{detail}}",
         "selectedModel": "所选模型",

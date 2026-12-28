@@ -26,6 +26,12 @@ export const PROVIDER_FAILURE_PIECES = {
       COPY.providerSafetyStopped,
       values
     ),
+  codexClientUnsupported: (values) =>
+    translate(
+      'components.native-chat.failureWords.codexClientUnsupported',
+      COPY.codexClientUnsupported,
+      values
+    ),
   providerResponseFailed: (values) =>
     translate(
       'components.native-chat.failureWords.providerResponseFailed',

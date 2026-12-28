@@ -75,6 +75,12 @@ export function sendFailureCopy(t: Translate) {
         AGENT_SESSION_FAILURE_COPY.permissionCheckUnavailable,
         values
       ),
+    codexClientUnsupported: (values) =>
+      t(
+        'session.failure.codexClientUnsupported',
+        AGENT_SESSION_FAILURE_COPY.codexClientUnsupported,
+        values
+      ),
     providerResponseFailed: (values) =>
       t(
         'session.failure.providerResponseFailed',

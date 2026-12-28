@@ -1232,6 +1232,7 @@
       "mcpServerFailed": "The {{server}} MCP server failed to connect. Reconnect it or remove it.",
       "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
       "pluginInputRequired": "{{agent}} stopped because the \"{{plugin}}\" plugin is waiting for input in a terminal pane. Disable the plugin for chat sessions, or run the task in a {{agent}} terminal.",
+      "codexClientUnsupported": "This provider doesn't support the current client. Orca Chat identifies itself as orca_desktop. The provider may accept the Codex CLI. Copy your message to try it in the terminal.",
       "providerResponseFailed": "{{agent}} couldn't finish this response. Open Details for more information.",
       "providerResponseFailedQuoted": "{{agent}} couldn't finish this response: {{detail}}.",
       "providerSafetyStopped": "{{agent}} stopped this response after a safety check. Review your request and send again.",
