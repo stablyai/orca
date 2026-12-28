@@ -185,7 +185,7 @@ export const ConnectorEventSchema = z.discriminatedUnion('kind', [
     prompt: ConnectorPendingPromptSchema,
     // The agent worked past this prompt in Orca; its card closes as answered there.
     answered: z.literal(true).optional(),
-    // With answered: nobody answered, the question only closed. Only to a cloud listing prompts.closed.
+    // With answered: no answer in the conversation is known. Only to a cloud listing prompts.closed.
     closed: z.literal(true).optional().catch(undefined),
     // With answered: the option labels chosen in Orca; absent for free text or when unreadable.
     answeredWith: z

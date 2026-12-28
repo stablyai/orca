@@ -38,7 +38,7 @@ const answered = { ...asked, answered: true }
 const now = (event: unknown) =>
   ConnectorEventsRequestSchema.parse({ v: 2, helloRev: 1, seq: 0, events: [event] }).events[0]
 
-it('has a released cloud take a question that only closed as it takes one answered in Orca', () => {
+it('has a released cloud take a closed question as it takes one answered in Orca', () => {
   expect(ReleasedPromptEventSchema.parse({ ...answered, closed: true })).toEqual(answered)
 })
 

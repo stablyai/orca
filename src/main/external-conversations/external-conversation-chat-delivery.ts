@@ -74,6 +74,14 @@ export function linkedChat(worktreeId: string, link: ExternalConversationLink): 
   }
 }
 
+// A tag without words as the cloud sends it: Slack and Teams, then Discord.
+const NO_WORDS = new Set(['', '(mentioned you with no message)', '(empty)'])
+
+const saysSomething = (message: ConnectorMessage): boolean =>
+  [message, ...(message.later ?? [])].some(
+    ({ asker, text }) => !NO_WORDS.has((asker?.text ?? text).trim())
+  )
+
 export class ChatDeliveries {
   // Chats sent a delivery since their last turn ended; that turn is the delivery's, not Orca-typed.
   private readonly delivered = new Set<string>()
@@ -248,7 +256,7 @@ export class ChatDeliveries {
         sent = this.admit(chat.sessionId, delivery.deliveryId)
       }
       const undoReply =
-        !delivery.answerAsyncQuestionId && !delivery.bareMention
+        !delivery.answerAsyncQuestionId && saysSomething(delivery)
           ? this.onReplyAdmitted?.(chat.sessionId)
           : undefined
       return () => {

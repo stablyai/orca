@@ -66,11 +66,11 @@ export function toConnectorEvent(
         ...(event.answered || event.closed
           ? {
               answered: true,
-              ...(event.answered ||
-              event.answeredHere ||
-              !cloudFeatures.has(CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE)
-                ? {}
-                : { closed: true }),
+              ...(event.closed &&
+              !event.answeredHere &&
+              cloudFeatures.has(CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE)
+                ? { closed: true }
+                : {}),
               ...(event.answered && event.answeredWith ? { answeredWith: event.answeredWith } : {})
             }
           : {})

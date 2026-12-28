@@ -278,9 +278,7 @@ function createRig(options?: {
       item: async (id: string) => items.find((i) => i.itemId === id) ?? null,
       canonicalItemIds: async (ids: readonly string[]) =>
         ids.map((itemId) => ({ itemId, canonicalItemId: itemId })),
-      latestTaskList: async () => null,
-      promptItem: async () =>
-        items.findLast((i) => i.body.kind === 'message' && i.body.role === 'user') ?? null
+      latestTaskList: async () => null
     })
   } as unknown as ConversationChat
 
@@ -543,51 +541,73 @@ describe('non-blocking async question state rule', () => {
     expect(r.sentTexts).toEqual(['Ask me a color', 'Actually go with Blue'])
   })
 
-  const machine = { runTrigger: async () => false }
-  const bareTag = {
+  // As the cloud sends each message; a tag without words looks like this in each place.
+  const TAG = '(mentioned you with no message)'
+  const sent = (
+    source: 'slack' | 'discord' | 'teams',
+    kind: 'public_channel' | 'channel' | 'direct_message',
+    text: string,
+    flags: object
+  ) => ({
     kind: 'send',
-    deliveryId: 'tag-1',
-    conversation: THREAD,
-    text: '(mentioned you with no message)',
-    bareMention: true,
+    deliveryId: 'send-1',
+    seq: 2,
+    conversation: { source, externalId: THREAD.externalId },
+    text,
+    asker: { userId: 'U0DEMO', role: 'owner', place: { kind, id: 'C0DEMO' }, text, context: [] },
+    ...flags,
+    askedAt: 1_000,
     expiresAt: 60_000
-  }
-  const answer = (question: string) => `> ${question}\n\nBlue`
+  })
+  type Rig = ReturnType<typeof createRig>
+  const deliver = (raw: ReturnType<typeof sent>) => (r: Rig) =>
+    dispatchDelivery(r.seam, r.host, { runTrigger: async () => false }, raw, () => 60_000)?.done
 
-  it.each<[string, (r: ReturnType<typeof createRig>) => unknown, boolean]>([
+  it.each<[string, 'slack' | 'discord' | 'teams', (r: Rig) => unknown, boolean]>([
     [
-      'a bare tag',
-      (r) => dispatchDelivery(r.seam, r.host, machine, bareTag, () => 60_000)?.done,
+      'a tag alone in a Slack thread',
+      'slack',
+      deliver(sent('slack', 'public_channel', TAG, { mentioned: true })),
       true
     ],
-    ['Skip', (r) => r.skip('ask-2'), true],
-    ['/clear', (r) => r.clearChat(), true],
     [
-      'Skip of the same question asked again',
-      async (r) => {
-        r.deliverHumanMessage(answer('Which color? '))
-        await r.flush()
-        r.ask('ask-3', [{ title: 'Which color? ', options: ['Red', 'Blue'] }])
-        await r.flush()
-        r.skip('ask-3')
-      },
+      'a tag alone in Slack direct',
+      'slack',
+      deliver(sent('slack', 'direct_message', TAG, { bareMention: true })),
       true
     ],
-    ['another message typed in Orca', (r) => r.deliverHumanMessage('Run the tests'), true],
-    ["Orca's question card", (r) => r.deliverHumanMessage(answer('Which color? ')), false],
-    ['a card quoting it trimmed', (r) => r.deliverHumanMessage(answer('Which color?')), false],
     [
-      'an answer to it and an earlier question',
-      (r) => r.deliverHumanMessage(`${answer('Which size?')}\n\n${answer('Which color? ')}`),
+      'a tag alone in Discord',
+      'discord',
+      deliver(sent('discord', 'channel', '(empty)', { mentioned: true })),
+      true
+    ],
+    [
+      'a tag alone in a Teams thread',
+      'teams',
+      deliver(sent('teams', 'channel', TAG, { mentioned: true })),
+      true
+    ],
+    [
+      'a tag alone in Teams direct',
+      'teams',
+      deliver(sent('teams', 'direct_message', TAG, { bareMention: true })),
+      true
+    ],
+    [
+      'words in the thread',
+      'discord',
+      deliver(sent('discord', 'channel', 'Blue', { mentioned: true })),
       false
     ],
-    ['words in the thread', (r) => r.seam.send(r.host, THREAD, 'w-1', { text: 'Blue' }), false]
-  ])('tells the cloud whether %s only closed the question', async (_, close, closed) => {
-    const r = (active = createRig())
+    ['Skip', 'slack', (r) => r.skip('ask-1'), true],
+    ['/clear', 'slack', (r) => r.clearChat(), true],
+    ['any message in Orca', 'slack', (r) => r.deliverHumanMessage('Blue'), true]
+  ])('tells the cloud whether %s only closed the question', async (_, source, close, closed) => {
+    const conversation = { ...THREAD, source }
+    const r = (active = createRig({ conversation }))
     await r.startTurn()
-    r.ask('ask-1', [{ title: 'Which size?', options: ['Small', 'Large'] }])
-    r.deliverHumanMessage(answer('Which size?'))
-    r.ask('ask-2', [{ title: 'Which color? ', options: ['Red', 'Blue'] }])
+    r.ask('ask-1', [{ title: 'Which color?', options: ['Red', 'Blue'] }])
     await r.flush()
 
     await close(r)

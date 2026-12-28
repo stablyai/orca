@@ -139,8 +139,6 @@ export type ConnectorMessage = {
   choice?: ConnectorChoiceRef
   /** Inline images already saved in this host's attachment store for the turn to see. */
   images?: readonly string[]
-  /** Tags the assistant without words, so it answers no question. */
-  bareMention?: true
   /** Async question id this delivery answers; refused if closed before admission. */
   answerAsyncQuestionId?: string
 }
