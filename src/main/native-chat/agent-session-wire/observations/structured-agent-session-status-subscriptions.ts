@@ -20,6 +20,11 @@ export class StructuredAgentSessionStatusSubscriptions {
     return () => this.unsubscribe(subscriber.id)
   }
 
+  placeReaders = (agent?: string): StructuredAgentSessionStatusSubscriber[] =>
+    [...this.subscribers.values()].filter(
+      (reader) => reader.readsPlaces && (!agent || reader.readsAgent?.(agent) !== false)
+    )
+
   remove(sessions: readonly RemovedStatusSession[]): void {
     for (const session of sessions) {
       this.recentlyRemoved.set(session.sessionId, session)

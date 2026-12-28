@@ -147,14 +147,16 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     const placesChanged: string[] = []
     places = applyStructuredAgentSessionChatPlaces(places, event, placesChanged)
     // Mutate in place with a revision counter so a single rename never clones tens of thousands of entries.
-    if (applyAgentSessionConversationNames(names, event, (id) => placesChanged.push(id))) {
+    const onRenamed =
+      places && places === heldPlaces ? (id: string) => placesChanged.push(id) : undefined
+    if (applyAgentSessionConversationNames(names, event, onRenamed)) {
       namingRevision += 1
     }
     for (const sessionId of applyAgentSessionStatusEvent(snapshot, event)) {
       touched.add(sessionId)
     }
     emit(wholeHost ? null : touched)
-    if (places !== heldPlaces || (places && placesChanged.length > 0)) {
+    if (places !== heldPlaces || placesChanged.length > 0) {
       placesDispatch.emit(places === heldPlaces ? placesChanged : null)
     }
   }

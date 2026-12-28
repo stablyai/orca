@@ -91,6 +91,8 @@ export type StructuredAgentSessionStatusSubscriber = {
   rowsOnly?: true
   /** Which agents' sessions the reader is shown; a `removed` frame names only those. Absent: every agent. */
   readsAgent?: (agent: string) => boolean
+  /** Sent where each saved chat lives, so also told when one starts. */
+  readsPlaces?: boolean
 }
 
 /** A deleted chat's session and the agent it ran, for readers shown only some agents. */
@@ -101,18 +103,19 @@ export type StatusPublication = {
   firstInputSubmissionKey: string | null
   /** The current work the published summary was read with; absent until a live read. */
   work?: JournalObserverResult['work']
-  /** Whether readers were last told this chat had started, which its saved place depends on. */
-  started?: boolean
 }
 
 /** Naming activity does not depend on any readable journal or retained summary. */
 export function structuredAgentSessionNamingSnapshot(
   deps: StructuredAgentSessionStatusFeedDeps,
-  sessionId?: string
+  sessionId?: string,
+  /** Updated to the started chats this frame tells of. */
+  placed?: Set<string>
 ): AgentSessionStatusEvent {
   const record = sessionId === undefined ? null : deps.getConversation(sessionId)
   const records =
     sessionId === undefined ? (deps.listConversations?.() ?? []) : record ? [record] : []
+  records.forEach((entry) => placed?.[entry.neverStarted ? 'delete' : 'add'](entry.sessionId))
   const conversationNames = records.map((entry) => ({
     sessionId: entry.sessionId,
     conversationName: entry.conversationName ?? null,

@@ -216,6 +216,8 @@ describe('StructuredAgentSessionHost workspace rekey', () => {
     const { workspaceId } = rig.store.getConversation(STARTED)!.location
     expect(sentPlaces(await openStatusStream('after-start', 'runtime'))[STARTED]).toBe(workspaceId)
     expect(sentPlaces(desktop)[STARTED]).toBe(workspaceId)
+    // Phones place no chats, so only their opening frame is a naming one.
+    expect(phone.filter((e) => 'namingActiveSessionIds' in e)).toHaveLength(1)
 
     await rig.host.tabs.setSessionTabVisibility(SESSION, false)
     await rig.host.close(SESSION, 'user-close')

@@ -46,6 +46,8 @@ export class StructuredAgentSessionStatusFeed {
   private readonly broadcast = this.subscriptions.broadcast
   // Live chats and shown tabs (all closed chats on stores that can't list tabs); names come from records.
   private readonly published = new Map<string, StatusPublication>()
+  // Started chats every place reader knows; a close drops the row but not this.
+  private readonly placed = new Set<string>()
   private readonly acceptedSends = new StructuredAgentSessionAcceptedSends()
   private readonly publishQueue: StructuredAgentSessionStatusPublishQueue
   readonly journalProjection
@@ -68,7 +70,12 @@ export class StructuredAgentSessionStatusFeed {
   subscribe(subscriber: StructuredAgentSessionStatusSubscriber): () => void {
     // Naming completion must be observable even if a held journal cannot be read.
     if (!subscriber.rowsOnly && (this.deps.namingActiveSessionIds || this.deps.listConversations)) {
-      this.subscriptions.emit(subscriber, structuredAgentSessionNamingSnapshot(this.deps))
+      const first = subscriber.readsPlaces && this.subscriptions.placeReaders().length === 0
+      const placed = first ? this.placed : undefined
+      this.subscriptions.emit(
+        subscriber,
+        structuredAgentSessionNamingSnapshot(this.deps, undefined, placed)
+      )
     }
     // Reproject before registering: existing readers get changes; the new reader gets one snapshot.
     for (const [sessionId] of this.deps.sessions) {
@@ -92,7 +99,12 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Deleted chats' sessions, none live: their rows leave here and every reader, also later ones. */
   remove: StructuredAgentSessionStatusSubscriptions['remove'] = (sessions) => {
-    sessions.forEach(({ sessionId }) => this.forget(sessionId))
+    sessions.forEach(({ sessionId }) => {
+      this.forget(sessionId)
+      if (!this.deps.getConversation(sessionId)) {
+        this.placed.delete(sessionId)
+      }
+    })
     this.subscriptions.remove(sessions)
   }
 
@@ -143,7 +155,7 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Naming activity is published even when the chat has no retained status row. */
   publishConversationName(sessionId: string): void {
-    this.broadcast(structuredAgentSessionNamingSnapshot(this.deps, sessionId))
+    this.broadcast(structuredAgentSessionNamingSnapshot(this.deps, sessionId, this.placed))
     this.publishRecordNotes(sessionId)
   }
 
@@ -224,9 +236,12 @@ export class StructuredAgentSessionStatusFeed {
     const { held, summary } = heldStatusSummaries(rawSummary, switchHeld, switchHold, cut)
     notifyStructuredStatusPublication(this.deps, held)
     const publication = this.published.get(sessionId)
-    const started = record?.neverStarted === false
-    if (record && started !== (publication?.started ?? false)) {
-      this.broadcast(structuredAgentSessionNamingSnapshot(this.deps, sessionId))
+    if (record && record.neverStarted === this.placed.has(sessionId)) {
+      const readers = this.subscriptions.placeReaders(record.provider)
+      if (readers.length > 0) {
+        const note = structuredAgentSessionNamingSnapshot(this.deps, sessionId, this.placed)
+        readers.forEach((reader) => this.subscriptions.emit(reader, note))
+      }
     }
     const previous = publication?.summary
     const summaryChanged = !previous || !structuredStatusSummariesEqual(previous, summary)
@@ -237,7 +252,6 @@ export class StructuredAgentSessionStatusFeed {
         // Keep the journal clock current for explicit reads without broadcasting duplicate statuses.
         publication.summary = summary
         publication.work = projection.work ?? publication.work
-        publication.started = started
       }
       if (!this.ownership.matchesLocation(sessionId, session.params.location)) {
         this.sink(held, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
@@ -246,7 +260,6 @@ export class StructuredAgentSessionStatusFeed {
     }
     this.published.set(sessionId, {
       summary,
-      started,
       firstInputSubmissionKey: projection.firstInputSubmissionKey,
       ...(projection.work ? { work: projection.work } : {})
     })

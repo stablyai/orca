@@ -167,7 +167,7 @@ describe('beginStructuredAgentSessionTabClose', () => {
       return (
         places &&
         Object.fromEntries(
-          [...places.byId].map(([id, [index, at]]) => [id, [places.workspaces[index], at]])
+          [...places.byId].map(([id, { workspace, updatedAt }]) => [id, [workspace.id, updatedAt]])
         )
       )
     }
@@ -190,6 +190,15 @@ describe('beginStructuredAgentSessionTabClose', () => {
     emit(statusFrame('b', 'ws-1', 8))
     expect(read()).toEqual({ b: ['ws-1', 8], draft: ['ws-3', 6] })
     expect(wakes).toEqual([null, ['draft'], ['a'], ['b']])
+
+    expect([...feed.getChatPlaces()!.workspaces.keys()]).toEqual(['ws-3', 'ws-1'])
+
+    // Only an id the same notice removes is deleted, and only a literal marker replaces.
+    emit({ type: 'removed', sessionIds: ['draft'], deletedSessionIds: ['b'] })
+    emit({ ...namingFrame({}), chatPlaces: { workspaces: [], positions: [], replace: 'false' } })
+    const quoted = namingFrame({ b: ['ws-9', 9] })
+    emit({ ...quoted, chatPlaces: { ...quoted.chatPlaces, positions: ['0', 9] } })
+    emit(statusFrame('b', '', 9))
 
     // A bad patch changes nothing; a bad replacement on the same subscription leaves nothing stale.
     const bad = namingFrame({ b: ['ws-9', 9] }, true)
