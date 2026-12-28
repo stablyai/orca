@@ -3,6 +3,7 @@ import { botMembersFrom, botTelegramBots, type Bot } from '../../shared/bot-type
 import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import { normalizeTelegramUsername } from '../../shared/connector-bot-telegram-contract'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
 import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
 import { abortedLocalAction, type LocalChatActions } from '../local-connectors/chat-actions'
@@ -211,15 +212,15 @@ function matchDestinations(entries: readonly Dest[], rawQuery?: string, seenOnly
   const q = (rawQuery ?? '').trim()
   const personOnly = q.startsWith('@')
   // Cleaned like the listed names, but never cut: the rest of a long name may tell two apart.
-  const needle = (
+  const needle = foldSearchText(
     personOnly ? normalizeTelegramUsername(q) : inlineUntrusted(q, q.length)
-  ).toLowerCase()
+  )
   const isExact = (e: Dest) =>
     Boolean(needle) &&
-    (e.username?.toLowerCase() === needle ||
+    ((e.username ? foldSearchText(e.username) === needle : false) ||
       (!personOnly &&
-        (e.name.toLowerCase() === needle ||
-          e.listedName?.toLowerCase() === needle ||
+        (foldSearchText(e.name) === needle ||
+          (e.listedName ? foldSearchText(e.listedName) === needle : false) ||
           String(e.chatId) === needle)))
   return entries
     .filter(
@@ -227,9 +228,9 @@ function matchDestinations(entries: readonly Dest[], rawQuery?: string, seenOnly
         (!seenOnly || e.seen) &&
         (!personOnly || e.kind !== 'group') &&
         (!needle ||
-          `${e.label} ${e.name} ${e.listedName ?? ''} ${e.username ?? ''} ${e.chatId} telegram:${e.botId}:${e.chatId}`
-            .toLowerCase()
-            .includes(needle))
+          foldSearchText(
+            `${e.label} ${e.name} ${e.listedName ?? ''} ${e.username ?? ''} ${e.chatId} telegram:${e.botId}:${e.chatId}`
+          ).includes(needle))
     )
     .map((entry) => ({
       entry,
