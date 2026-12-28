@@ -314,8 +314,11 @@ async function callPairedRuntimeEnvironmentInner(
       options?.chatImage
     )
   } catch (error) {
-    const expired = hasRuntimeRpcErrorCode(error, 'runtime_timeout') && !isRequestUnsent(error)
-    if (options?.chatImage && expired) {
+    if (
+      options?.chatImage &&
+      hasRuntimeRpcErrorCode(error, 'runtime_timeout') &&
+      !isRequestUnsent(error)
+    ) {
       recordRemoteOutcome('chat_image_reply_expired')
     }
     if (error instanceof Error && error.name !== 'AbortError') {
