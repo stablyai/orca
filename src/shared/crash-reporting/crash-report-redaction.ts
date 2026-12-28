@@ -29,7 +29,9 @@ const PRIVATE_KEY_PATTERNS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
   /-----BEGIN PGP PRIVATE KEY BLOCK-----[\s\S]*?(?:-----END PGP PRIVATE KEY BLOCK-----|$)/g
 ]
-const CREDENTIAL_URL_PATTERN = /\b[A-Za-z0-9._%+-]+:[A-Za-z0-9._%+-]+@(?=[^/\s]+)/g
+// The lookbehind starts one match per run of name characters; every word in it would rescan the run.
+const CREDENTIAL_URL_PATTERN =
+  /\b(?<=(?<![A-Za-z0-9._%+-])[.%+-]*)[A-Za-z0-9._%+-]+:[A-Za-z0-9._%+-]+@(?=[^/\s]+)/g
 // An env-style prefix such as NOTION_ in NOTION_TOKEN, where \b alone never matches the key word.
 const SECRET_KEY = String.raw`(?:[A-Za-z0-9_]+_)?(?:token|access[_-]?token|refresh[_-]?token|api[_-]?key|client[_-]?secret|secret|password|account[_-]?key|access[_-]?key|private[_-]?key)`
 const SECRET_KEY_END = String.raw`(?:\\?["'])?\s*[:=]`
@@ -44,15 +46,6 @@ const SECRET_ASSIGNMENT_PATTERN = new RegExp(
   'gi'
 )
 
-// `C:/` and `~` paths must not swallow part of a secret and leave the rest in plain text. They stop at its
-// marker, skip a path that is itself a secret's value, and keep quotes with the backslashes that escape them.
-const SECRET_MARKER = String.raw`(?:${NEXT_SECRET}|[\s,;&{]{0,8}\bBearer\s)`
-const NOT_SECRET_VALUE = String.raw`(?<!\b${SECRET_KEY}${SECRET_KEY_END}\s*(?:\\?["'\x60])?)`
-const ESCAPED_QUOTE = String.raw`\\{1,8}["'\x60]`
-const PATH_CHAR = String.raw`(?!${SECRET_MARKER}|${ESCAPED_QUOTE})[^\s"'\x60<>)]`
-const ESCAPED_SPACE = String.raw`(?!${SECRET_MARKER})(?<=\\) `
-const POSIX_PATH = String.raw`(?<![A-Za-z0-9./])\/[A-Za-z0-9._-]+\/[^\s"'\x60<>)]*`
-
 // Quoted paths retain spaces; unquoted paths stop at whitespace to preserve prose.
 const PATH_PATTERNS = [
   // Redact file:// URLs before generic path rules; quoted first so spaces stay intact.
@@ -63,22 +56,20 @@ const PATH_PATTERNS = [
   /(["'`])\/[A-Za-z0-9._-]+\/(?:(?!\1)[^<>\n\r])+\1/g,
   /(["'`])[A-Za-z]:\\(?:(?!\1)[^<>\n\r])+\1/gi,
   /(["'`])\\\\[^\\\s"'`<>\n\r)]+\\(?:(?!\1)[^<>\n\r])+\1/gi,
-  new RegExp(
-    String.raw`(?<=(["'\x60]))(?=~[\\/]|[A-Z]:\/)${NOT_SECRET_VALUE}(?:~|[A-Z]:)(?!.\1)(?=((?:${POSIX_PATH}|(?!\1|${SECRET_MARKER}|${ESCAPED_QUOTE})[^<>\n\r])*))\2(?=\\*\1|${SECRET_MARKER})`,
-    'gi'
-  ),
-  new RegExp(
-    String.raw`(?<![A-Za-z0-9._/+~-])(?=~[\\/][^\s"'\x60<>)])${NOT_SECRET_VALUE}~(?:(?=\\)(?:${PATH_CHAR})+|(?:${POSIX_PATH}|${PATH_CHAR}|${ESCAPED_SPACE})+)`,
-    'gi'
-  ),
-  new RegExp(
-    String.raw`(?<![A-Za-z0-9])(?=[A-Z]:\/)${NOT_SECRET_VALUE}[A-Z]:(?:${POSIX_PATH}|${PATH_CHAR}|${ESCAPED_SPACE})+`,
-    'gi'
-  ),
-  /(?<![A-Za-z0-9./])\/[A-Za-z0-9._-]+\/(?:\\ |[^\s"'`<>)]*)/g,
+  // A path cut at an escaped space keeps that backslash, which marks its rest for the later rules.
+  /(?<![A-Za-z0-9./])\/[A-Za-z0-9._-]+\/(?:\\ |[^\s"'`<>)]*(?<!\\(?= )))/g,
   /(?<![A-Za-z0-9])[A-Za-z]:\\(?:\\ |[^\s"'`<>\n\r)]*)/gi,
   /\\\\[^\\\s"'`<>\n\r)]+\\(?:\\ |[^\s"'`<>\n\r)]*)/gi,
   /%(?:USERPROFILE|APPDATA|LOCALAPPDATA|HOMEDRIVE|HOMEPATH)%[^\s"'`<>)]*/gi
+]
+
+// `C:/` and `~` paths, also when a rule above already took the part after `C:` or `~`.
+const HOME_OR_DRIVE = String.raw`(?:(?<![A-Za-z0-9._/+~-])~(?:[\\/]|\[redacted-path)|(?<![A-Za-z0-9])[A-Z]:(?:\/|\[redacted-path))`
+// Run last: a path that took a secret's key first would leave its value in plain text.
+const LATE_PATH_PATTERNS = [
+  new RegExp(String.raw`(["'\x60])${HOME_OR_DRIVE}(?:(?!\1)[^<>\n\r])+\1`, 'gi'),
+  new RegExp(String.raw`${HOME_OR_DRIVE}(?:\\ |[^\s"'\x60<>)])+`, 'gi'),
+  /\[redacted-path\](?:\\ [^\s"'`<>)]*)+/g
 ]
 
 /** Whether text holds a token, key or credentialed URL these patterns would redact. */
@@ -119,6 +110,9 @@ export function sanitizeCrashReportString(
     sanitized = sanitized.replace(pattern, '[redacted-path]')
   }
   sanitized = redactSecretLike(sanitized)
+  for (const pattern of LATE_PATH_PATTERNS) {
+    sanitized = sanitized.replace(pattern, '[redacted-path]')
+  }
   return sanitized.length > maxLength
     ? `${sliceAtCodeUnitLimit(sanitized, maxLength)}...`
     : sanitized
