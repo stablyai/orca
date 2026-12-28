@@ -1,11 +1,18 @@
 import { dirname } from 'node:path'
+import { z } from 'zod'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { errorMessage } from '#shared/errors/error-message'
 import { SKILL_INSTALL_KNOWN_DIGESTS_CAPABILITY } from '#shared/skills/capabilities/skill-install-capability'
 import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { WslSkillInstallFilesystem } from '../filesystem/skill-wsl-install-filesystem'
 import { getSkillRuntimeCapabilities } from '../runtime-transfer/skill-runtime-capability'
-import { heldReceiptsForHost, type HostSkillSelection } from './wsl-host-skill-takeover'
+import {
+  callWslHost,
+  heldReceiptsForHost,
+  type HostSkillSelection
+} from './wsl-host-skill-takeover'
 import type { HeldSkillReceipt } from './held-skill-receipts'
 
 type KnownSkills = { knownDigests?: string[]; providers?: string[] }
@@ -36,8 +43,38 @@ export async function withKnownSkillDigests<T extends object>(
   return { ...request, ...knownDigests(held, capabilities) }
 }
 
-/** Agents whose link from Windows' install is still there, by skill name. One look inside the distro. */
+const agentFoldersSchema = lazyZodSchema(() =>
+  z.object({
+    sources: z.array(
+      z.object({
+        path: z.string(),
+        sourceKind: z.string(),
+        owner: z.string().nullish(),
+        readers: z.string().optional()
+      })
+    )
+  })
+)
+
+/** The folders the host would link into now; an agent's home can have moved since Windows' install. */
+async function currentAgentFolders(
+  environmentId: string,
+  distro: string
+): Promise<{ provider: string; folder: string }[]> {
+  const { sources } = agentFoldersSchema.parse(
+    await callWslHost(environmentId, true)('skills.discover', { sourceKinds: ['home'] })
+  )
+  // `borrowers`: the default folder of an agent whose own home is elsewhere.
+  return sources.flatMap(({ path, sourceKind, owner, readers }) =>
+    sourceKind === 'home' && owner && readers !== 'borrowers'
+      ? [{ provider: owner, folder: toWindowsWslPath(path, distro) }]
+      : []
+  )
+}
+
+/** Agents whose link from Windows' install is still in their current folder, by skill name. */
 async function linkedProviders(
+  environmentId: string,
   held: readonly HeldSkillReceipt[]
 ): Promise<Map<string, Set<string>>> {
   const links = held.flatMap(({ name, receipt }) =>
@@ -52,14 +89,26 @@ async function linkedProviders(
   if (links.length === 0) {
     return linked
   }
-  const paths = [...new Set(links.flatMap(({ path, target }) => [path, target]))]
+  const { distro } = held[0]
+  const current = await currentAgentFolders(environmentId, distro)
+  const paths = [
+    ...new Set([
+      ...links.flatMap(({ path, target }) => [path, dirname(path), target]),
+      ...current.map(({ folder }) => folder)
+    ])
+  ]
   const found = await new WslSkillInstallFilesystem(
-    held[0].distro,
+    distro,
     paths.map((path) => dirname(path))
   ).inspectPaths(paths)
   for (const { name, provider, path, target } of links) {
     const link = found.get(path)
+    const folder = found.get(dirname(path))?.realpath
     if (
+      folder &&
+      current.some(
+        (own) => own.provider === provider && found.get(own.folder)?.realpath === folder
+      ) &&
       link?.kind === 'symlink' &&
       link.realpath &&
       link.realpath === found.get(target)?.realpath
@@ -81,9 +130,9 @@ export async function takingOverSkills<T extends { providers?: string[] }>(
   if (!request.providers || held.length === 0) {
     return taken
   }
-  // In doubt add none: a link the user deleted must not come back.
-  const linked = await linkedProviders(held).catch((error: unknown) => {
-    console.warn('[skills] could not look for links in the distro:', errorMessage(error))
+  // In doubt add none: an unchecked agent must not get a new link.
+  const linked = await linkedProviders(selection.environmentId, held).catch((error: unknown) => {
+    console.warn('[skills] could not look for old agent links:', errorMessage(error))
     return new Map<string, Set<string>>()
   })
   const [first, ...others] = selection.names.map((name) => linked.get(name) ?? new Set<string>())

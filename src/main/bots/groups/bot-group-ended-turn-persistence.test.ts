@@ -93,7 +93,7 @@ function openRuntime() {
   db = new OrchestrationDb(join(directory, 'orchestration.db'))
   const changed = vi.fn()
   const runtime = {
-    getOrchestrationDb: () => db,
+    parts: { orchestration: { getOrchestrationDb: () => db } },
     bots: {
       assertEnabled: () => {},
       list: () => [{ id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' }]

@@ -20,7 +20,9 @@ const PANES: Record<string, string> = {
 it('reports only what stored facts prove, and only to the sender or recipient', async () => {
   const { setup, call, cleanup } = createOrchestrationRpcHarness()
   const { db, runtime, ctx, activeRunId: runId } = setup()
-  vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) => PANES[handle] ?? null)
+  vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation(
+    (handle) => PANES[handle] ?? null
+  )
   const look = async (id: string, from = 'term_worker') =>
     await call('orchestration.inbox', { id, from }, ctx)
   const states = (seen: string, working: string, done: string) => ({
@@ -35,7 +37,7 @@ it('reports only what stored facts prove, and only to the sender or recipient', 
   expect(await look(pulled)).toMatchObject(states('no', 'no', 'no'))
   const third = { ...ctx, orchestrationCompatibilityEvidence: { paneKey: PANES.term_third } }
   const named = (id: string) => call('orchestration.inbox', { id, from: 'term_worker' }, third)
-  const attest = vi.spyOn(runtime, 'verifyOrchestrationCompatibilityCaller')
+  const attest = vi.spyOn(runtime.parts.orchestration, 'verifyOrchestrationCompatibilityCaller')
   for (const id of [pulled, 'msg_none']) {
     await expect(look(id, 'term_third')).rejects.toThrow(`Message not found: ${id}`)
     attest.mockReturnValueOnce(null)
@@ -48,7 +50,7 @@ it('reports only what stored facts prove, and only to the sender or recipient', 
   db.db.exec(`UPDATE runs SET updated_at = '2026-01-01 00:00:00'`)
   db.db.exec(`UPDATE deliveries SET acknowledged_at = '2026-01-01 00:01:00'`)
   vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 0, 1, 0, 2) })
-  const status = vi.spyOn(runtime, 'readAgentStatusOfPanes')
+  const status = vi.spyOn(runtime.parts.agents, 'readAgentStatusOfPanes')
   const row = { paneKey: COORDINATOR_PANE_KEY, connectionId: null, prompt: '', stateStartedAt: 1 }
   status.mockReturnValue([{ ...row, state: 'working', receivedAt: Date.UTC(2026, 0, 1, 0, 0) }])
   expect(await look(pulled)).toMatchObject(states('yes', 'unknown', 'no'))

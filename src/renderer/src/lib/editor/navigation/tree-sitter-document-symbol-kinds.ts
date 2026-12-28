@@ -11,6 +11,7 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   while (
     current.parent &&
     (current.type === 'object_pattern' ||
+      current.type === 'object_assignment_pattern' ||
       current.type === 'array_pattern' ||
       current.type === 'pair_pattern' ||
       current.type === 'assignment_pattern' ||
@@ -20,6 +21,14 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   }
   // C++ pointer/reference/array fields (`char** argv`, `int& ref`, `int m[2][3]`) nest their name inside declarators.
   while (/^(?:pointer|reference|array)_declarator$/.test(current.type) && current.parent) {
+    current = current.parent
+  }
+  // C typedefs (`typedef int (*callback_t)(int);`) nest their name inside function declarators.
+  while (
+    captureNode.type === 'type_identifier' &&
+    /^(?:function|parenthesized|pointer)_declarator$/.test(current.type) &&
+    current.parent
+  ) {
     current = current.parent
   }
   // C++ file-scope variables (`int counter = 0;`) resolve from their `init_declarator` to the `declaration`.

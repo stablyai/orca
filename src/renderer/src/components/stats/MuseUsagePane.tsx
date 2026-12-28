@@ -79,6 +79,16 @@ export function MuseUsagePane(): React.JSX.Element {
     'Enable Muse usage analytics'
   )
 
+  if (scanState === null && !failureMessage) {
+    return (
+      <ClaudeUsageLoadingState
+        title={title}
+        summaryCardCount={6}
+        summaryGridClassName="md:grid-cols-3"
+      />
+    )
+  }
+
   if (!scanState?.enabled) {
     return (
       <UsageTrackingPaneShell

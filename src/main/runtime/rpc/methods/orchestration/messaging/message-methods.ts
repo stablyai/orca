@@ -41,7 +41,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         return await readMessageProgress(params.id, params.from, ctx)
       }
       const { runtime, signal } = ctx
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       // Why: an empty list for a mistyped Run (or a `run:` mailbox address) reads as "no mail".
       if (params.run && !db.runs.getRun(params.run)) {
         const hint = params.run.startsWith('run:')
@@ -108,7 +108,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       rule: taskCreateAccess
     },
     handler: (params, { orchestrationCaller, runtime }, { run, deps }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       // A handle-less session creates root Tasks: Task lineage is recorded by terminal only.
       const creatorHandle = params.callerTerminalHandle
         ? orchestrationCallerIdentity(runtime, {
@@ -118,7 +118,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
           }).terminalHandle
         : null
       const creatorAuthority = creatorHandle
-        ? runtime.getOrchestrationDispatchAuthority(creatorHandle)
+        ? runtime.parts.orchestration.getOrchestrationDispatchAuthority(creatorHandle)
         : null
       const task = db.tasks.createTask({
         spec: params.spec,
@@ -154,7 +154,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       rule: inspectedRunAccess
     },
     handler: (params, { runtime }, { run }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       // Add nullable assignee_handle/dispatch_id without changing legacy non-dispatched rows.
       const joined = db.tasks.listTasksWithDispatch({
         status: params.status as TaskStatus,
@@ -191,7 +191,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       rule: taskUpdateAccess
     },
     handler: (params, { runtime, recordMutationReceipt }, grant) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       if (grant.kind === 'note') {
         const updated = db.workerProgress.recordWorkerProgress({
           dispatchId: grant.dispatch.id,

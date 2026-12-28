@@ -96,10 +96,15 @@ function appendPreviewReactText(node: React.ReactNode, collector: PreviewQuoteCo
   appendPreviewReactText(props.children, collector)
 }
 
-export function getMarkdownPreviewAnnotationQuote(node: React.ReactNode): string | undefined {
+export type MarkdownPreviewAnnotationQuote = { cardText: string; isCut: boolean }
+
+export function getMarkdownPreviewAnnotationQuote(
+  node: React.ReactNode
+): MarkdownPreviewAnnotationQuote | undefined {
   const collector: PreviewQuoteCollector = { normalized: '', pendingWhitespace: false }
   appendPreviewReactText(node, collector)
-  return formatMarkdownReviewCardQuote(collector.normalized)
+  const cardText = formatMarkdownReviewCardQuote(collector.normalized)
+  return cardText === undefined ? undefined : { cardText, isCut: cardText !== collector.normalized }
 }
 
 export function hasMarkdownPreviewNestedBlock(

@@ -6,10 +6,7 @@ import {
   getRequiredStringFlag
 } from '../../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
-import {
-  formatMessageReadOnlyTag,
-  type OrchestrationMessageSummary as MessageSummary
-} from '../../../shared/orchestration/mailbox/orchestration-check-output'
+import { formatMessageReadOnlyTag } from '../../../shared/orchestration/mailbox/orchestration-check-output'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -23,23 +20,25 @@ import {
 } from '../agent-view'
 import { formatMessageViewText, toMessageView, type MessageView } from './message-agent-views'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration reply': async (ctx) => {
     const { flags, client, cwd, json } = ctx
     await requirePeerMailCarrier(ctx)
     const from = await resolveOrchestrationTerminalHandle(flags, client, 'from')
-    const result = await callOrchestrationMutation<{
-      message: { id: string }
-      warnings?: { message: string }[]
-      next?: string
-    }>(client, flags, 'orchestration.reply', {
-      id: getRequiredStringFlag(flags, 'id'),
-      body: await readTextOrFileFlag(flags, cwd, 'body', true),
-      run: getOptionalStringFlag(flags, 'run'),
-      on: getOptionalStringFlag(flags, 'on'),
-      from
-    })
+    const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.reply']>(
+      client,
+      flags,
+      'orchestration.reply',
+      {
+        id: getRequiredStringFlag(flags, 'id'),
+        body: await readTextOrFileFlag(flags, cwd, 'body', true),
+        run: getOptionalStringFlag(flags, 'run'),
+        on: getOptionalStringFlag(flags, 'on'),
+        from
+      }
+    )
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
         fields: (value) => ({
@@ -87,11 +86,9 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     const terminal = terminalFlag
       ? await resolveRecipientReference(client, terminalFlag, { flag: '--terminal' })
       : undefined
-    const result = await client.call<{
-      messages: MessageSummary[]
-      count: number
-      otherMailboxes?: string[]
-    }>('orchestration.inbox', {
+    const result = await client.call<
+      Extract<RpcResultByMethod['orchestration.inbox'], { messages: unknown }>
+    >('orchestration.inbox', {
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
       terminal,
       run,

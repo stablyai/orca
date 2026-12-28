@@ -30,7 +30,7 @@ const yes = (at: unknown): Fact =>
 
 /** What stored records prove about one message, told only to its sender or recipient. */
 export async function readMessageProgress(id: string, from: string | undefined, ctx: RpcContext) {
-  const db = ctx.runtime.getOrchestrationDb()
+  const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
   const message = db.inbox.getMessageById(id)
   if (!callerIsParty(db, message, from, ctx) || !message) {
     // The caller is checked first and the answer is the same, so an id cannot be probed.
@@ -166,13 +166,13 @@ function readWorking({ runtime }: RpcContext, message: MessageRow, seen: Fact): 
   if (seen.state === 'no') {
     return NO
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const custody = structuredMailboxCustody(message.to_handle, db)
   const pane =
     typeof custody === 'object'
       ? chatPaneKey(custody.sessionId)
       : (mailboxOwnerPane(db, message.to_handle) ?? runtime.getTerminalPaneKey(message.to_handle))
-  const row = pane && seen.at ? runtime.readAgentStatusOfPanes([pane])[0] : undefined
+  const row = pane && seen.at ? runtime.parts.agents.readAgentStatusOfPanes([pane])[0] : undefined
   if (
     !seen.at ||
     !row ||

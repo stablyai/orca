@@ -24,13 +24,6 @@ import {
   ACCOUNT_IMPORT_RUNTIME_CAPABILITY,
   CLAUDE_SIGN_IN_RUNTIME_CAPABILITY
 } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  ClaudeAccountSignIn,
-  ClaudeRateLimitAccountsState,
-  CodexRateLimitAccountsState,
-  ManagedDataAccountsState
-} from '../../shared/agent-accounts/managed-account-types'
 import {
   type InteractiveLoginSession,
   withInteractiveLoginCleanup
@@ -51,13 +44,10 @@ import { listAgentAccounts, removeAgentAccount, selectAgentAccount } from './acc
 import { readAntigravityAccountsForList } from './antigravity-account-commands'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { errorMessage } from '../../shared/errors/error-message'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
-type AccountsListSnapshot = {
-  opencode?: ManagedDataAccountsState
-  devin?: ManagedDataAccountsState
-  muse?: ManagedDataAccountsState
-  claude: ClaudeRateLimitAccountsState
-  codex: CodexRateLimitAccountsState
+type AccountsListSnapshot = RpcResultByMethod['accounts.list'] & {
+  /** Read from its own method; no host sends it in `accounts.list`. */
   antigravity?: AntigravityAccountState
 }
 
@@ -84,7 +74,8 @@ async function runAgentLoginInTerminal(
   args: string[],
   extraEnv: Record<string, string>,
   json: boolean,
-  session: InteractiveLoginSession
+  session: InteractiveLoginSession,
+  pathPrefix: string | null = null
 ): Promise<void> {
   if (command === 'opencode') {
     command = await resolveOpenCodeLoginCommand(
@@ -99,6 +90,10 @@ async function runAgentLoginInTerminal(
       resolvedCommand,
       addAgentNodePaths({ ...stripElectronRunAsNode(process.env), ...extraEnv })
     )
+    if (pathPrefix) {
+      // After the pairing above, which can move /usr/bin to the front.
+      env.PATH = [pathPrefix, env.PATH].filter(Boolean).join(delimiter)
+    }
     const consoleStdio = stdioForWindowsInteractiveChild(json)
     let child: ReturnType<typeof spawnProcess>
     try {
@@ -138,7 +133,7 @@ async function runAgentLoginInTerminal(
 }
 
 async function addClaudeAccount({ client, cwd, json }: HandlerContext): Promise<void> {
-  const { result: signIn } = await client.call<ClaudeAccountSignIn>(
+  const { result: signIn } = await client.call(
     'accounts.beginClaudeSignIn',
     getWslAccountTarget(cwd) ?? {},
     { timeoutMs: 300_000 }
@@ -177,7 +172,7 @@ async function addClaudeAccount({ client, cwd, json }: HandlerContext): Promise<
         )
       }
       session.registering = true
-      return client.call<ClaudeRateLimitAccountsState>(
+      return client.call(
         'accounts.finishClaudeSignIn',
         { accountId: signIn.accountId, runtime: signIn.runtime, wslDistro: signIn.wslDistro },
         { timeoutMs: 300_000 }
@@ -209,7 +204,7 @@ async function addCodexAccount({ client, cwd, json }: HandlerContext): Promise<v
         session
       )
       session.registering = true
-      return client.call<CodexRateLimitAccountsState>('accounts.addCodexFromHome', {
+      return client.call('accounts.addCodexFromHome', {
         sourceHome: codexHome,
         ...getWslAccountTarget(cwd)
       })
@@ -229,7 +224,7 @@ async function assertAccountImportSupported(
   { client }: HandlerContext,
   agent: 'claude' | 'codex'
 ): Promise<void> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   const capability =
     agent === 'claude' ? CLAUDE_SIGN_IN_RUNTIME_CAPABILITY : ACCOUNT_IMPORT_RUNTIME_CAPABILITY
   if (!status.result.capabilities?.includes(capability)) {
@@ -283,14 +278,16 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
     }
     const { client, json } = ctx
     // JSON carries usage: refresh stale windows within throttles; a forced refresh bypasses Retry-After.
-    const response = await client.call<AccountsListSnapshot>('accounts.list', {
+    const response = await client.call('accounts.list', {
       refreshUsage: false,
       ...(json ? { refreshStaleUsage: true } : {})
     })
     // Why separate: Antigravity accounts live in their own native vault, not in the
     // accounts.list snapshot, and an older host simply has none to show.
     const antigravity = await readAntigravityAccountsForList(ctx)
-    const result = antigravity ? { ...response.result, antigravity } : response.result
+    const result: AccountsListSnapshot = antigravity
+      ? { ...response.result, antigravity }
+      : response.result
     printResult({ ...response, result }, json, (snapshot) =>
       [
         formatAccountsBlock('Claude', snapshot.claude),
