@@ -35510,6 +35510,8 @@
         "groupsHeading": "{{service}} 群組",
         "addPeopleOrGroups": "新增人員或群組",
         "noMatchWithGroups": "找不到符合「{{query}}」的群組或人員",
+        "noMatchColleaguesDetail": "這裡會顯示 {{name}} 所在的群組，以及它可以在 {{org}} 中搜尋到的人員。",
+        "findColleagues": "要依姓名尋找任何同事，請<permissions>允許此應用程式搜尋人員</permissions>",
         "noMatchWithGroupsDetail": "這裡會顯示 {{name}} 所在的群組，以及它曾在 {{org}} 中見過的人員。",
         "outsidersWithGroups": "{{org}} 中不屬於 {{groups}} 的其他人會收到提示，說明只有擁有者或受邀人員可以提問。",
         "groupNoteOne": "{{groups}} 中的所有人都可以在該群組中 @ 提及 {{name}} 來提問，但無法私訊它或核准操作。",

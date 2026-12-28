@@ -30,26 +30,17 @@ export function IntegrationCardShell(props: {
   const open = useContext(IntegrationRowOpen)
   const panelId = useId()
   const shellClass = useIntegrationCardShellClass(props.className)
-  const status = (
+  const status = props.checking ? (
+    <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />
+  ) : (
     <span
       className={cn(
-        'inline-flex min-w-24 shrink-0 items-center justify-end',
-        open !== null ? 'min-h-6 max-w-[50%]' : 'h-6'
+        'shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium',
+        STATUS_TONE_CLASSES[props.statusTone],
+        open !== null && 'max-w-[50%] text-center [overflow-wrap:anywhere]'
       )}
     >
-      {props.checking ? (
-        <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />
-      ) : (
-        <span
-          className={cn(
-            'shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium',
-            STATUS_TONE_CLASSES[props.statusTone],
-            open !== null && 'max-w-full text-center [overflow-wrap:anywhere]'
-          )}
-        >
-          {props.statusLabel}
-        </span>
-      )}
+      {props.statusLabel}
     </span>
   )
 
