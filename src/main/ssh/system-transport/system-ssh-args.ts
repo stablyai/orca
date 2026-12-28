@@ -243,18 +243,53 @@ function quoteSshConfigPath(path: string): string {
   return `"${portable.replace(/["\\]/g, '\\$&')}"`
 }
 
+type SshDestinationOptions = Pick<
+  SystemSshBuildArgsOptions,
+  'aliasClaimedByConfig' | 'gssapiOnly' | 'loopbackRoute' | 'hostKeyPolicy' | 'resolvedConfig'
+>
+
+// Keep the alias for identity and proxy settings. Only a reconnect may
+// adopt another endpoint or account after a config change.
+function appendAdmittedLogin(
+  args: string[],
+  target: SshTarget,
+  options?: SshDestinationOptions
+): boolean {
+  if (!options?.hostKeyPolicy || (!options.resolvedConfig && !shouldUseOpenSshConfigHost(target))) {
+    return false
+  }
+  const admitted = options.resolvedConfig
+  const user =
+    admitted?.user ||
+    explicitSshUsername(target) ||
+    (options.aliasClaimedByConfig === false && target.username)
+  if (
+    !user ||
+    !admitted?.hostname ||
+    !Number.isInteger(admitted.port) ||
+    admitted.port < 1 ||
+    admitted.port > 65535
+  ) {
+    throw new Error('Cannot confirm the SSH login account and endpoint. Reconnect to the host.')
+  }
+  args.push(
+    '-o',
+    'CanonicalizeHostname=no',
+    '-o',
+    `Hostname=${admitted.hostname.replaceAll('%', '%%')}`
+  )
+  args.push('-p', String(admitted.port), '-l', user)
+  return true
+}
+
 /** Saved-target routing and login args, separate from Orca transport options. */
 export function appendSshTargetDestinationArgs(
   args: string[],
   target: SshTarget,
-  options?: Pick<
-    SystemSshBuildArgsOptions,
-    'aliasClaimedByConfig' | 'gssapiOnly' | 'loopbackRoute' | 'hostKeyPolicy' | 'resolvedConfig'
-  >
+  options?: SshDestinationOptions
 ): void {
   const useConfigHost = shouldUseOpenSshConfigHost(target)
   const loopbackRoute = options?.loopbackRoute
-  const admitted = options?.hostKeyPolicy && options.resolvedConfig
   if (loopbackRoute) {
     // OpenSSH takes the first option value: override routing while retaining alias identity and known_hosts settings.
     args.push('-o', 'HostName=127.0.0.1')
@@ -264,30 +299,8 @@ export function appendSshTargetDestinationArgs(
     args.push('-o', `HostKeyAlias=${loopbackRoute.hostKeyAlias}`)
   }
 
-  // OpenSSH reads the alias again on each login. Keep it for identity and
-  // proxy settings, but only a reconnect may adopt another endpoint or user.
-  if (admitted || (useConfigHost && options?.hostKeyPolicy)) {
-    const user =
-      admitted?.user ||
-      explicitSshUsername(target) ||
-      (options?.aliasClaimedByConfig === false && target.username)
-    if (
-      !user ||
-      !admitted?.hostname ||
-      !Number.isInteger(admitted.port) ||
-      admitted.port < 1 ||
-      admitted.port > 65535
-    ) {
-      throw new Error('Cannot confirm the SSH login account and endpoint. Reconnect to the host.')
-    }
-    args.push(
-      '-o',
-      'CanonicalizeHostname=no',
-      '-o',
-      `Hostname=${admitted.hostname.replaceAll('%', '%%')}`
-    )
-    args.push('-p', String(admitted.port), '-l', user)
-  } else if (useConfigHost && options?.aliasClaimedByConfig === false) {
+  const admitted = appendAdmittedLogin(args, target, options)
+  if (!admitted && useConfigHost && options?.aliasClaimedByConfig === false) {
     // An unclaimed alias can inherit wildcard routing. Restore only a proven unclaimed endpoint.
     appendUnclaimedAliasEndpoint(args, target)
   }
