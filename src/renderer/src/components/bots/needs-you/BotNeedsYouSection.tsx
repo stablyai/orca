@@ -233,7 +233,8 @@ export function BotNeedsYouSection({
   offline = false,
   expansion,
   focusFallback,
-  backRow = null
+  backRow = null,
+  onShownItems
 }: {
   /** The asks' bot, or in a group's merged list each ask's own, whose face its row then shows. */
   bot: Bot | ((need: BotNeedView) => Bot)
@@ -251,6 +252,8 @@ export function BotNeedsYouSection({
   focusFallback?: React.RefObject<HTMLElement | null>
   /** Back's item row, focused as it mounts. */
   backRow?: { uid: string; ref: (node: HTMLElement | null) => void } | null
+  /** Told the items whose rows show; none once this unmounts. */
+  onShownItems?: (items: readonly BotItem[]) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { needs, stoppedForSignIn, itemOf, placeOf, stoppedPlace = null } = asks
@@ -291,10 +294,14 @@ export function BotNeedsYouSection({
       setExpanded(false)
     }
   }, [resetExpanded, setExpanded])
+  const shown = new Set(fold.visible)
+  useLayoutEffect(() => {
+    onShownItems?.(items.filter((item) => shown.has(itemKey(item))))
+    return () => onShownItems?.([])
+  })
   if (rows.length === 0) {
     return null
   }
-  const shown = new Set(fold.visible)
   return (
     <div ref={cardRef} className="contents" onFocus={onFocus} onBlur={onBlur}>
       <NeedsYouRowCommit value={rowCommitted}>
