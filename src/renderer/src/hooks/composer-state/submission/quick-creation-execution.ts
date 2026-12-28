@@ -37,14 +37,7 @@ export function useQuickCreationExecution(
     | 'quickSubmitPreparation'
   >
 ) {
-  const {
-    clearNewWorkspaceDraft,
-    isSubmissionCancelled,
-    onCreated,
-    persistDraft,
-    settings,
-    telemetrySource
-  } = groups.composerTargetStore
+  const { isSubmissionCancelled, onCreated, settings, telemetrySource } = groups.composerTargetStore
   const { resolvedInitialWorkspaceStatus } = groups.initialTargetState
   const {
     ephemeralVmRecipes,
@@ -269,9 +262,6 @@ export function useQuickCreationExecution(
         return
       }
 
-      if (persistDraft) {
-        clearNewWorkspaceDraft()
-      }
       clearComposerMemberBaseBranches(activeProjectId)
 
       if (handoff) {
@@ -292,7 +282,6 @@ export function useQuickCreationExecution(
       }
     },
     [
-      clearNewWorkspaceDraft,
       createMultiple,
       effectivePresetId,
       ephemeralVmRecipes,
@@ -303,7 +292,6 @@ export function useQuickCreationExecution(
       normalizedSparseDirectories,
       onCreated,
       parentWorktreeId,
-      persistDraft,
       prepareQuickSubmit,
       resetForNextCreate,
       resolvedInitialWorkspaceStatus,
