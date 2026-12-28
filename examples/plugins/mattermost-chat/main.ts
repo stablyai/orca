@@ -125,7 +125,7 @@ class Reader {
     posts.forEach((post) => this.posted(post))
   }
 
-  async missed(seen: Seen | undefined): Promise<Post[]> {
+  async missed(seen?: Seen): Promise<Post[]> {
     if (!seen) {
       return []
     }
