@@ -2674,6 +2674,12 @@
       "askAgentSwitchDescription": "Switching agents in Home Chat also changes the bot’s default agent.",
       "queueFollowUps": "Queue follow-ups while a bot works",
       "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.",
+      "useWorkers": "Use worker agents",
+      "useWorkersDescription": "Bots hand code work to other agents, so several tasks can run at once. When off, they do it themselves.",
+      "trackTasks": "Track tasks and questions",
+      "defaultSaveFailed": "Couldn’t save this setting for your bots.",
+      "trackTasksDescription": "Bots list them under Needs you and In progress. When off, they are only in the chat.",
+      "onlyForBot": "Only for {{name}}",
       "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}."
     },
     "windowMaterial": {
@@ -23795,7 +23801,7 @@
         "fileCount_other": "{{count}} files",
         "filesLoadFailed": "Couldn't load files",
         "attach": "Attach file",
-        "startDictation": "Start dictation",
+        "startDictation": "Start voice input",
         "stopDictation": "Stop dictation",
         "noSkills": "No matching skills",
         "noCommandsOrSkills": "No matching commands or skills",
@@ -25301,7 +25307,8 @@
         "questionNotSent": "{{agent}} didn't get your question",
         "questionNotSentDetail": "Your question is still in this chat. Send /btw again to retry.",
         "questionUnconfirmed": "{{agent}} couldn't confirm the side chat got your question",
-        "questionUnconfirmedDetail": "Check the side chat before asking again. Your question is still in this chat."
+        "questionUnconfirmedDetail": "Check the side chat before asking again. Your question is still in this chat.",
+        "pendingSwitch": "Side chats use {{target}}. Switch back or send a regular message to change agents first."
       },
       "urlRequest": {
         "title": "Sign-in requested",
@@ -26232,7 +26239,10 @@
         "equalizeSplitsDescription": "Share space evenly in a row or column when you split or close a pane.",
         "balance": "balance",
         "equalizeSplitsFailed": "Could not turn off equal terminal splits.",
-        "equalizeSplitsNotice": "Terminal splits now share space equally.",
+        "equalizeSplitsNotice": "Terminal panes now split evenly",
+        "equalizeSplitsNoticeBody": "Orca rebalances the whole row or column when you split or close a pane.",
+        "equalizeSplitsDiagram": "One pane used to take half the space and two took a quarter each. Now each pane gets a third.",
+        "settingsLink": "Settings › Terminal",
         "turnOff": "Turn off",
         "copyTrimsGutterDescription": "Remove only the leading spaces shared by all selected lines.",
         "copyOnSelectDescription": "Copy selected text in terminals and chats automatically.",
@@ -31787,6 +31797,16 @@
     }
   },
   "bots": {
+    "workIntro": {
+      "title": "Worker agents and task tracking are now optional",
+      "body": "Your bots can also do the work themselves, and keep tasks and questions only in the chat.",
+      "openSettings": "Open settings",
+      "keep": "Keep as is",
+      "exampleRequest": "Fix the login bug",
+      "exampleTask": "Find and fix the cause",
+      "exampleWorker": "Login fix",
+      "exampleQuestion": "Drop Node 18?"
+    },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}’s computer is offline",
       "unshared": "This agent is no longer shared."
@@ -35713,6 +35733,8 @@
         "groupsHeading": "{{service}} groups",
         "addPeopleOrGroups": "Add people or groups",
         "noMatchWithGroups": "No group or person matching “{{query}}”",
+        "noMatchColleaguesDetail": "Groups {{name}} is in and people it may look up in {{org}} appear here.",
+        "findColleagues": "To find any colleague by name, <permissions>let this app look people up</permissions>",
         "noMatchWithGroupsDetail": "Groups {{name}} is in and people it has seen in {{org}} appear here.",
         "outsidersWithGroups": "Everyone else in {{org}} outside {{groups}} is told that only the owner or invited people can ask.",
         "groupNoteOne": "Everyone in {{groups}} can ask by @mentioning {{name}} in that group. They can’t message it directly or approve actions.",

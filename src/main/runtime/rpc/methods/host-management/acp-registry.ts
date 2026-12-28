@@ -24,7 +24,8 @@ export const ACP_REGISTRY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_params, { runtime }) => listAcpRegistryCatalog(runtime.requireStore())
+    handler: async (_params, { runtime }) =>
+      listAcpRegistryCatalog(runtime.parts.host.requireStore())
   }),
   defineMethod({
     name: 'acpRegistry.operation',
@@ -40,7 +41,8 @@ export const ACP_REGISTRY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: AcpRegistryAgentParams,
-    handler: async ({ id }, { runtime }) => installAcpRegistryAgent(id, runtime.requireStore())
+    handler: async ({ id }, { runtime }) =>
+      installAcpRegistryAgent(id, runtime.parts.host.requireStore())
   }),
   defineMethod({
     name: 'acpRegistry.remove',
@@ -50,7 +52,7 @@ export const ACP_REGISTRY_METHODS = [
     params: AcpRegistryAgentParams,
     handler: async ({ id }, { runtime }) => ({
       ok: true,
-      operation: await removeAcpRegistryAgent(id, runtime.requireStore())
+      operation: await removeAcpRegistryAgent(id, runtime.parts.host.requireStore())
     })
   }),
   defineMethod({
@@ -68,7 +70,7 @@ export const ACP_REGISTRY_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: CustomAcpAgentCheckParams,
     handler: async ({ agent }, { runtime }) =>
-      checkCustomAcpAgent(agent, runtime.requireStore().getSettings())
+      checkCustomAcpAgent(agent, runtime.parts.host.requireStore().getSettings())
   }),
   defineMethod({
     name: 'customAcpAgent.signIn',
@@ -77,6 +79,9 @@ export const ACP_REGISTRY_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: CustomAcpAgentSignInParams,
     handler: async ({ agent, methodId, checkedAt }, { runtime }) =>
-      checkCustomAcpAgent(agent, runtime.requireStore().getSettings(), { methodId, checkedAt })
+      checkCustomAcpAgent(agent, runtime.parts.host.requireStore().getSettings(), {
+        methodId,
+        checkedAt
+      })
   })
 ] as const

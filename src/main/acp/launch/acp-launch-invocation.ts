@@ -68,6 +68,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     launchModel?: string
     /** The chat's saved model and effort picks, carried for replacement restoration. */
     intendedOptions?: { model?: string; effort?: string }
+    /** The agent whose conversation is being handed to this one, not a model picker change. */
+    handoffFrom?: string
     /** See `AcpLaunchInvocation.kept`; `only` also when the login couldn't be prepared for it. */
     kept?: contract.AcpKeptLaunch
     /** Set by the account's preparation (`prepareAcpLaunch`). */
