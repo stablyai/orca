@@ -608,6 +608,9 @@ jobs:
         run: node config/scripts/ci/unit-selection/check-test-file-runners.mjs
 
       - name: Verify the generated RPC params catalog
+        # This runner loads the registry once. Skip the on-disk transpiler cache.
+        env:
+          BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0'
         run: node config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs --check
 
       - name: Verify the generated ACP protocol schema
