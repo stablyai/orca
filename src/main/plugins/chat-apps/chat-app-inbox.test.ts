@@ -394,7 +394,7 @@ it('follows a chain of replies, also after a restart', async () => {
   await startOrca()
   await write({ id: 'q1' })
   await write({ id: 'q2', replyTo: { id: 'q1' }, addressed: 'nobody' })
-  await world.quitOrca()
+  await world.killOrca()
   await startOrca()
   await write({ id: 'q3', replyTo: { id: 'q2' }, addressed: 'nobody' })
   // Another room may use the same ids; and a reply to something unknown starts anew.
