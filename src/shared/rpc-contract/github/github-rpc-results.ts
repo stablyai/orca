@@ -57,6 +57,7 @@ export type GitHubRpcResults = {
   'github.repoIssueSource': GitHubRepositoryIdentity | null
   'github.repoSlug': GitHubRepositoryIdentity | null
   'github.requestPRReviewers': GitHubActionResult
+  'github.rerunPRCheck': GitHubRerunPRChecksResult
   'github.rerunPRChecks': GitHubRerunPRChecksResult
   'github.resolveReviewThread': boolean
   'github.setPRAutoMerge': GitHubActionResult

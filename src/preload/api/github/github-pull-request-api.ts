@@ -2,7 +2,12 @@ import type { GhAccountBinding } from '../../../shared/github/accounts/account-b
 import type { AppStarSource } from '../../../shared/github/repositories/gh-star-source'
 import type { GhAuthDiagnostic } from '../../../shared/github/accounts/auth-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
-import type { PRCheckDetail, PRCheckRunDetails } from '../../../shared/github/checks/check-types'
+import type {
+  GitHubRerunPRCheckInput,
+  GitHubRerunPRChecksResult,
+  PRCheckDetail,
+  PRCheckRunDetails
+} from '../../../shared/github/checks/check-types'
 import type {
   GitHubCommentResult,
   GitHubPRReviewCommentInput,
@@ -105,6 +110,9 @@ export type GithubPullRequestApi = {
     /** A check action: a user act that may start a stopped WSL distro. */
     wakeWslDistro?: boolean
   }) => Promise<PRCheckRunDetails | null>
+  rerunPRCheck: (
+    args: GitHubRepoSelectorArgs & GitHubRerunPRCheckInput
+  ) => Promise<GitHubRerunPRChecksResult>
   rerunPRChecks: (
     args: GitHubRepoSelectorArgs & {
       prNumber: number

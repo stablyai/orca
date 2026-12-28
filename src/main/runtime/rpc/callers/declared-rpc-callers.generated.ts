@@ -1846,6 +1846,10 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
+  'github.rerunPRCheck': {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
   'github.rerunPRChecks': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }

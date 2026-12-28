@@ -6,9 +6,12 @@ import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
   GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE,
+  GITHUB_RERUN_PR_CHECK_RUNTIME_CAPABILITY,
+  GITHUB_RERUN_PR_CHECK_UPDATE_REQUIRED_MESSAGE,
   GITHUB_SUBMIT_PR_REVIEW_RUNTIME_CAPABILITY,
   GITHUB_SUBMIT_PR_REVIEW_UPDATE_REQUIRED_MESSAGE
 } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { translate } from '@/i18n/i18n'
 import { GITHUB_WEB_RPC_METHODS, type WebGitHubRuntimeMethod } from './web-github-routes'
 
@@ -102,6 +105,24 @@ export function createGitHubApi(): WebGitHubApi {
     prChecks: (args) => route<WebGitHubResult<'prChecks'>>(GITHUB_WEB_RPC_METHODS.prChecks, args),
     prCheckDetails: (args) =>
       route<WebGitHubResult<'prCheckDetails'>>(GITHUB_WEB_RPC_METHODS.prCheckDetails, args),
+    rerunPRCheck: async (args) => {
+      const status = await getRemoteRuntimeStatus()
+      if (!status.capabilities?.includes(GITHUB_RERUN_PR_CHECK_RUNTIME_CAPABILITY)) {
+        return { ok: false, error: GITHUB_RERUN_PR_CHECK_UPDATE_REQUIRED_MESSAGE }
+      }
+      try {
+        return await callRuntimeResult<WebGitHubResult<'rerunPRCheck'>>(
+          GITHUB_WEB_RPC_METHODS.rerunPRCheck,
+          mapRepoPathArg(args),
+          30_000
+        )
+      } catch (err) {
+        if (hasRuntimeRpcErrorCode(err, 'method_not_found')) {
+          return { ok: false, error: GITHUB_RERUN_PR_CHECK_UPDATE_REQUIRED_MESSAGE }
+        }
+        throw err
+      }
+    },
     rerunPRChecks: (args) =>
       route<WebGitHubResult<'rerunPRChecks'>>(GITHUB_WEB_RPC_METHODS.rerunPRChecks, args),
     prComments: (args) =>

@@ -590,6 +590,7 @@ import {
   PullRequestComments,
   PullRequestFileContents,
   PullRequestFileViewed,
+  RerunPullRequestCheck,
   RerunPullRequestChecks,
   ReviewThread
 } from './github/github-pull-request-params'
@@ -2095,6 +2096,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.repoSlug': RepoIdentityRead,
   'github.repoUpstream': RepoIdentityRead,
   'github.requestPRReviewers': RequestPrReviewers,
+  'github.rerunPRCheck': RerunPullRequestCheck,
   'github.rerunPRChecks': RerunPullRequestChecks,
   'github.resolveReviewThread': ReviewThread,
   'github.setPRAutoMerge': SetPrAutoMerge,
