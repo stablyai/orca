@@ -39,6 +39,9 @@ const buttonVariants = cva(
           'bg-status-warning text-black hover:bg-status-warning/90 focus-visible:border-status-warning focus-visible:ring-status-warning/40',
         outline: outlineButtonClasses,
         'orchestration-tab': `${outlineButtonClasses} border-(--crew-border) bg-(--crew-surface) text-card-foreground shadow-floating dark:border-(--crew-border) dark:bg-(--crew-surface) dark:hover:bg-accent dark:hover:text-accent-foreground`,
+        // `outline` with no fill of its own, on a comment card.
+        'outline-clear':
+          'border border-border text-foreground hover:bg-foreground/6 dark:border-input',
         // An outline that must read as a control on a card: its border reaches 3:1 in both themes.
         'outline-strong': `${outlineButtonClasses} border-muted-foreground/75 hover:border-muted-foreground dark:border-muted-foreground/60 dark:hover:border-muted-foreground`,
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
@@ -62,6 +65,9 @@ const buttonVariants = cva(
           'bg-muted-foreground/25 text-foreground hover:bg-muted-foreground/35 dark:bg-muted-foreground/18 dark:hover:bg-muted-foreground/28 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,
+        // `ghost-muted` that turns full foreground on hover, for a lone icon.
+        'ghost-muted-strong':
+          'text-muted-foreground hover:bg-accent hover:text-foreground dark:hover:bg-accent/50',
         // `ghost-muted` at the edge of a clipped pane, where an outset focus ring would lose a side.
         'ghost-muted-inset': `${mutedGhostButtonClasses} ${insetFocusRingClasses}`,
         // `ghost-muted` for a quiet Remove that turns red only while hovered.

@@ -1,12 +1,16 @@
-import { useCallback, useRef, type ComponentProps, type Ref } from 'react'
+import { useCallback, useRef, type ComponentProps, type ComponentType, type Ref } from 'react'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
+import { Textarea } from '@/components/ui/textarea'
 import { useGitHubTextareaImages } from './use-github-textarea-images'
 import type { GitHubImageIntake } from './use-github-image-uploads'
 
+type TextareaProps = ComponentProps<typeof Textarea>
 type Props = Omit<ComponentProps<typeof ImeTextarea>, 'value' | 'onChange' | 'ref'> & {
   value: string
   onValueChange: (value: string) => void
   imageUpload?: GitHubImageIntake
+  /** Draws the app's shared text box; bare when left out. */
+  variant?: TextareaProps['variant']
   ref?: Ref<HTMLTextAreaElement>
 }
 
@@ -33,8 +37,9 @@ export function GitHubImageTextarea({ value, onValueChange, imageUpload, ref, ..
     },
     [attachDrop, hasImageUpload, ref]
   )
+  const Field: ComponentType<TextareaProps> = props.variant ? Textarea : ImeTextarea
   return (
-    <ImeTextarea
+    <Field
       {...props}
       ref={attach}
       value={images.value}

@@ -34,6 +34,37 @@
   margin-top: 0;
 }
 
+/* A comment is short text in a card, so its headings stay at the text's size. */
+.pull-request-markdown.pull-request-comment :is(h1, h2, h3) {
+  font-size: inherit;
+}
+
+.pull-request-comment details {
+  margin-block: 8px;
+}
+
+.pull-request-comment summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+/* The app's chevron in place of the browser's triangle. */
+.pull-request-comment summary::before {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-inline-end: 2px;
+  vertical-align: -2px;
+  background: var(--muted-foreground);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E")
+    center / contain;
+}
+
+.pull-request-comment details[open] > summary::before {
+  rotate: 90deg;
+}
+
 .pull-request-markdown > :first-child {
   margin-top: 0;
 }

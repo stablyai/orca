@@ -1,4 +1,5 @@
 import React from 'react'
+import { createPortal } from 'react-dom'
 import { SmilePlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -55,10 +56,13 @@ function reactionCountLabel(count: number, reaction: string, t: Translate = tran
 export function CommentReactions({
   reactions,
   className,
+  pickerSlot,
   onReactionChange
 }: {
   reactions?: GitHubReaction[]
   className?: string
+  /** Draws the Add reaction button there instead of after the counts; null until it mounts. */
+  pickerSlot?: Element | null
   onReactionChange?: (
     content: GitHubReactionContent,
     reacted: boolean
@@ -102,8 +106,36 @@ export function CommentReactions({
 
   const pickerLabel = t('auto.components.github.CommentReactions.addReaction', 'Add reaction')
 
+  const pickerButton = (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <PopoverTrigger asChild>
+          <Button
+            ref={addReactionButtonRef}
+            type="button"
+            variant={pickerSlot ? 'muted-field-icon' : 'ghost-muted-strong'}
+            size="icon-xs"
+            aria-disabled={pendingContent !== null}
+            aria-label={pickerLabel}
+          >
+            <SmilePlus className={pickerSlot ? 'size-4' : 'size-3.5'} />
+          </Button>
+        </PopoverTrigger>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {pickerLabel}
+      </TooltipContent>
+    </Tooltip>
+  )
+
   return (
-    <div className={cn('mt-2 flex flex-wrap items-center gap-1.5', className)}>
+    <div
+      className={cn(
+        'mt-2 flex flex-wrap items-center gap-1.5',
+        className,
+        pickerSlot !== undefined && visibleReactions.length === 0 && 'hidden'
+      )}
+    >
       {visibleReactions.map((reaction) => (
         <React.Fragment key={reaction.content}>
           {onReactionChange ? (
@@ -143,26 +175,8 @@ export function CommentReactions({
       ))}
       {onReactionChange ? (
         <Popover open={open} onOpenChange={(nextOpen) => !pendingContent && setOpen(nextOpen)}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <PopoverTrigger asChild>
-                <Button
-                  ref={addReactionButtonRef}
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-disabled={pendingContent !== null}
-                  className="text-muted-foreground hover:text-foreground"
-                  aria-label={pickerLabel}
-                >
-                  <SmilePlus className="size-3.5" />
-                </Button>
-              </PopoverTrigger>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {pickerLabel}
-            </TooltipContent>
-          </Tooltip>
+          {pickerSlot === undefined ? pickerButton : null}
+          {pickerSlot ? createPortal(pickerButton, pickerSlot) : null}
           <PopoverContent
             align="start"
             side="top"

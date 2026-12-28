@@ -215,13 +215,18 @@ export function CommentMoreMenu({
   botAuthorOverrides,
   onStartEdit,
   onDelete,
-  onQueueForAgent
+  onQueueForAgent,
+  leadingItems,
+  onCloseAutoFocus
 }: {
   comment: PRComment
   botAuthorOverrides: ReadonlySet<string>
   onStartEdit?: () => void
   onDelete?: () => void | Promise<void>
   onQueueForAgent?: () => void
+  /** Items above the menu's own, on a card; its button matches the 16px icons there. */
+  leadingItems?: React.ReactNode
+  onCloseAutoFocus?: (event: Event) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const authorLogin = normalizePRCommentAuthorLogin(comment.author)
@@ -232,7 +237,7 @@ export function CommentMoreMenu({
   const hasEdit = Boolean(onStartEdit)
   const hasDelete = Boolean(onDelete)
   const hasQueue = Boolean(onQueueForAgent)
-  if (!hasGoToComment && !hasEdit && !hasDelete && !hasQueue && !hasMarkAsBot) {
+  if (!leadingItems && !hasGoToComment && !hasEdit && !hasDelete && !hasQueue && !hasMarkAsBot) {
     return null
   }
 
@@ -241,7 +246,12 @@ export function CommentMoreMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="shrink-0 rounded p-1 text-muted-foreground/40 transition-colors hover:bg-accent hover:text-foreground"
+          className={cn(
+            'shrink-0 rounded p-1 transition-colors hover:text-foreground',
+            leadingItems
+              ? 'text-muted-foreground hover:bg-foreground/8 aria-expanded:bg-foreground/8 aria-expanded:text-foreground'
+              : 'text-muted-foreground/40 hover:bg-accent'
+          )}
           aria-label={t(
             'auto.components.right.sidebar.checks.panel.content.74c6885b8a',
             'More comment actions'
@@ -249,10 +259,11 @@ export function CommentMoreMenu({
           title={t('auto.components.right.sidebar.checks.panel.content.1abb17aac9', 'More')}
           onClick={(event) => event.stopPropagation()}
         >
-          <MoreHorizontal className="size-3" />
+          <MoreHorizontal className={leadingItems ? 'size-4' : 'size-3'} />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={4}>
+      <DropdownMenuContent align="end" sideOffset={4} onCloseAutoFocus={onCloseAutoFocus}>
+        {leadingItems}
         {hasQueue ? (
           <DropdownMenuItem onSelect={() => onQueueForAgent?.()}>
             <Sparkles />

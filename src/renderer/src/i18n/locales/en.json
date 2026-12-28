@@ -37032,6 +37032,12 @@
     "reviewerCommented": "{{login}} commented",
     "reviewerDismissed": "Review from {{login}} dismissed",
     "reviewRequested": "Review requested from {{login}}",
-    "someReviewersNotListed": "Some reviewers not listed"
+    "someReviewersNotListed": "Some reviewers not listed",
+    "removeFromQueue": "Remove from queue",
+    "replyPlaceholder": "Reply…",
+    "resolveConversation": "Resolve conversation",
+    "unresolveConversation": "Unresolve conversation",
+    "couldNotUpdateConversation": "Couldn't update conversation",
+    "couldNotSaveComment": "Couldn't save comment"
   }
 }
