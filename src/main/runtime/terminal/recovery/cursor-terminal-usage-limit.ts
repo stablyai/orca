@@ -46,7 +46,7 @@ function unwrapScreenLines(
   return logical
 }
 
-function recentScreenText(screen: CursorTerminalScreen): string | undefined {
+function recentScreenText(screen: CursorTerminalScreen, toolOutput?: string): string | undefined {
   const logical = unwrapScreenLines(screen.lines, screen.tailRows)
   if (logical.length === 0) {
     return undefined
@@ -54,7 +54,27 @@ function recentScreenText(screen: CursorTerminalScreen): string | undefined {
   const recent = logical.slice(-CURSOR_SCREEN_NOTICE_LINES)
   // Only the final Cursor error region is a stop notice; earlier lines may be tool output.
   const lastError = recent.findLastIndex((line) => /^\s*Error:/i.test(line))
-  return (lastError === -1 ? recent : recent.slice(lastError)).join('\n')
+  if (lastError === -1) {
+    // A bare notice in a tool-output tail has no Cursor error provenance.
+    return toolOutput === undefined ? recent.join('\n') : undefined
+  }
+  const error = recent[lastError]
+  const region = /^\s*Error:\s*$/i.test(error)
+    ? recent.slice(lastError, lastError + 2).join('\n')
+    : error
+  if (toolOutput !== undefined) {
+    const screenNotice = lastNoticeMatch(region)
+    if (screenNotice) {
+      const detail = noticeLineDetail(region, screenNotice)
+        .replace(/^Error:\s*/i, '')
+        .toLowerCase()
+      const quoted = toolOutput.replace(/\s+/g, ' ').toLowerCase()
+      if (quoted.includes(detail)) {
+        return undefined
+      }
+    }
+  }
+  return region
 }
 
 function lastNoticeMatch(text: string): RegExpExecArray | null {
@@ -92,7 +112,12 @@ export function detectCursorTerminalUsageLimit(
   const texts = [
     row.mainAgent?.failure?.message,
     row.lastAssistantMessageIsToolOutput ? undefined : row.lastAssistantMessage,
-    screen ? recentScreenText(screen) : undefined
+    screen
+      ? recentScreenText(
+          screen,
+          row.lastAssistantMessageIsToolOutput ? (row.lastAssistantMessage ?? '') : undefined
+        )
+      : undefined
   ]
   let fallback: CursorTerminalUsageLimitMatch | null = null
   for (const text of texts) {

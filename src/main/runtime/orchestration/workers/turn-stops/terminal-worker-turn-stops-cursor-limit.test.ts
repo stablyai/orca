@@ -56,73 +56,89 @@ const erroredChange: AgentPaneChange = {
 }
 
 describe('Cursor terminal worker quota stops', () => {
-  it('escalates a Cursor quota stop from the stop screen as usageLimitReached', async () => {
-    const database = (db = new OrchestrationDb(':memory:'))
-    const run = createRunWithDispatch(database)
-    const row: AgentStatusIpcPayload = {
-      agentType: 'cursor',
-      state: 'done',
-      prompt: '',
-      paneKey: PANE_KEY,
-      connectionId: null,
-      receivedAt: NOW,
-      stateStartedAt: NOW - 1000,
-      mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: NOW - 1000 }
-    }
-    const projected = projectTerminalRows(
-      [
-        '  Cursor Agent',
-        '  Working on task',
-        '',
-        '  → Plan, search, build anything',
-        '  Error: Weekly usage limit reached. It resets in 1 day.'
-      ].map((text): HeadlessTerminalRow => ({
-        text,
-        metadata: { wrapped: false, trailingSpaces: 0 }
-      })),
-      15
-    )
-    const readScreen = vi.fn(async () => ({
-      handle: PTY_ID,
-      status: 'running' as const,
-      tail: projected.lines,
-      tailRows: projected.tailRows,
-      truncated: false,
-      nextCursor: null
-    }))
-    const stops = new TerminalWorkerTurnStops({
-      getDb: () => database,
-      getHandle: () => PTY_ID,
-      getProcessIncarnation: (handle) => `incarnation:${handle}`,
-      readHookRow: () => row,
-      readScreen,
-      setTimer: (run, delay) => {
-        const timer = setTimeout(run, delay)
-        timer.unref?.()
-        return { cancel: () => clearTimeout(timer) }
-      },
-      takeOpenApproval: async () => null,
-      markApprovalReported: () => {},
-      isWaitingForMail: () => false,
-      notify: () => {}
-    })
-    stops.observe(erroredChange)
-    const reports = () => database.runDeliveries.getUnreadRunMailbox(run.id, 20, ['escalation'])
-    for (let turn = 0; turn < 20 && reports().length === 0; turn += 1) {
-      await new Promise((resolve) => setImmediate(resolve))
-    }
+  it.each([false, true])(
+    'classifies a projected Cursor stop (quoted tool output: %s)',
+    async (quoted) => {
+      const database = (db = new OrchestrationDb(':memory:'))
+      const run = createRunWithDispatch(database)
+      const row: AgentStatusIpcPayload = {
+        agentType: 'cursor',
+        state: 'done',
+        prompt: '',
+        paneKey: PANE_KEY,
+        connectionId: null,
+        receivedAt: NOW,
+        stateStartedAt: NOW - 1000,
+        ...(quoted && {
+          lastAssistantMessageIsToolOutput: true,
+          lastAssistantMessage: 'Weekly usage limit reached. It resets in 1 day.'
+        }),
+        mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: NOW - 1000 }
+      }
+      const projected = projectTerminalRows(
+        [
+          '  Cursor Agent',
+          '  Working on task',
+          '',
+          '  → Plan, search, build anything',
+          quoted
+            ? '  Weekly usage limit reached. It resets in 1 day.'
+            : '  Error: Weekly usage limit reached. It resets in 1 day.'
+        ].map((text): HeadlessTerminalRow => ({
+          text,
+          metadata: { wrapped: false, trailingSpaces: 0 }
+        })),
+        15
+      )
+      const readScreen = vi.fn(async () => ({
+        handle: PTY_ID,
+        status: 'running' as const,
+        tail: projected.lines,
+        tailRows: projected.tailRows,
+        truncated: false,
+        nextCursor: null
+      }))
+      const stops = new TerminalWorkerTurnStops({
+        getDb: () => database,
+        getHandle: () => PTY_ID,
+        getProcessIncarnation: (handle) => `incarnation:${handle}`,
+        readHookRow: () => row,
+        readScreen,
+        setTimer: (run, delay) => {
+          const timer = setTimeout(run, delay)
+          timer.unref?.()
+          return { cancel: () => clearTimeout(timer) }
+        },
+        takeOpenApproval: async () => null,
+        markApprovalReported: () => {},
+        isWaitingForMail: () => false,
+        notify: () => {}
+      })
+      stops.observe(erroredChange)
+      const reports = () => database.runDeliveries.getUnreadRunMailbox(run.id, 20, ['escalation'])
+      for (let turn = 0; turn < 20 && reports().length === 0; turn += 1) {
+        await new Promise((resolve) => setImmediate(resolve))
+      }
 
-    expect(readScreen).toHaveBeenCalledTimes(1)
-    expect(readScreen).toHaveBeenCalledWith(PTY_ID)
-    expect(projected.lines).not.toContain('')
-    const report: unknown = JSON.parse(reports()[0]?.payload ?? '{}')
-    expect(report).toMatchObject({
-      failureKind: 'usageLimitReached',
-      agent: 'cursor',
-      resetsAt: new Date(NOW - 1000 + DAY_MS).toISOString(),
-      error: 'Cursor hit its weekly limit.'
-    })
-  })
+      expect(readScreen).toHaveBeenCalledTimes(1)
+      expect(readScreen).toHaveBeenCalledWith(PTY_ID)
+      expect(projected.lines).not.toContain('')
+      const report: unknown = JSON.parse(reports()[0]?.payload ?? '{}')
+      if (quoted) {
+        expect(report).toMatchObject({ stopReason: 'errored' })
+        expect(report).not.toHaveProperty('failureKind')
+        expect(report).not.toHaveProperty('resetsAt')
+        expect(reports()[0]?.body).toContain('Weekly usage limit reached')
+        return
+      }
+      expect(report).toMatchObject({
+        failureKind: 'usageLimitReached',
+        agent: 'cursor',
+        resetsAt: new Date(NOW - 1000 + DAY_MS).toISOString(),
+        error: 'Cursor hit its weekly limit.'
+      })
+    }
+  )
 
   it('uses the latest same-turn hook row when the screen omits the quota notice', async () => {
     const database = (db = new OrchestrationDb(':memory:'))

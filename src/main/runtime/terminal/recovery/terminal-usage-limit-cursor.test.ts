@@ -225,6 +225,43 @@ describe('Cursor terminal usage limits', () => {
     })
   })
 
+  it.each([
+    'Weekly usage limit reached. It resets in 1 day.',
+    'Error: Weekly usage limit reached. It resets in 1 day.'
+  ])('does not promote the quoted tool output %s into a quota stop', (notice) => {
+    const row = cursorRow({
+      lastAssistantMessage: notice,
+      lastAssistantMessageIsToolOutput: true
+    })
+    const screen = projectRows(['  Cursor Agent', '  $ cat saved-error.txt', notice])
+    expect(detectCursorTerminalUsageLimit(row, NOW, screen)).toBeNull()
+    expect(terminalRequestError(row, { screen })).toBeNull()
+  })
+
+  it('does not attach a later bare quota quotation to an unrelated error region', () => {
+    const screen = projectRows([
+      '  Cursor Agent',
+      '  Error: connection reset by peer',
+      '  Weekly usage limit reached. It resets in 1 day.'
+    ])
+    expect(terminalRequestError(cursorRow(), { screen })).toBeNull()
+  })
+
+  it('accepts a standalone Error prefix with a separate quota line', () => {
+    const screen = projectRows([
+      '  Cursor Agent',
+      '  Error:',
+      '  Weekly usage limit reached. It resets in 1 day.'
+    ])
+    const row = cursorRow({
+      lastAssistantMessageIsToolOutput: true,
+      lastAssistantMessage: 'unrelated output'
+    })
+    expect(detectCursorTerminalUsageLimit(row, NOW, screen)).toMatchObject({
+      limit: { window: 'weekly', resetsAt: NOW + DAY_MS }
+    })
+  })
+
   it('ignores non-quota rows and stale or tool-quoted screen notices above the bottom lines', () => {
     const unrelated = cursorRow({ lastAssistantMessage: 'Finished the task.' })
     expect(detectCursorTerminalUsageLimit(unrelated, NOW)).toBeNull()
