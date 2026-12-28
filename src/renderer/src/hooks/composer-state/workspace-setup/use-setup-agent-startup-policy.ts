@@ -25,28 +25,26 @@ export function useSetupAgentStartupPolicy({
   const savedPolicy = getRepoSetupAgentStartupPolicy(selectedRepo)
   const rowKey = selectedRepo ? getRepoRowIdentity(selectedRepo) : repoId
   const [policy, setPolicy] = useState(savedPolicy)
-  const policyRef = useRef(policy)
+  const shownPoliciesRef = useRef(new Map([[rowKey, policy]]))
   const pendingSaveRef = useRef<(RepoPolicy & { promise: Promise<boolean> }) | null>(null)
   const unsavedPickRef = useRef<RepoPolicy | null>(null)
   const latestPicksRef = useRef(new Map<string, SetupAgentStartupPolicy>())
 
-  useEffect(() => {
-    policyRef.current = policy
-  }, [policy])
-
   // Depend on the saved value; refetched repo identities must not replay stale toggles.
   useEffect(() => {
     const unsavedPick = unsavedPickRef.current
-    if (unsavedPick?.repoId === repoId && unsavedPick.policy !== savedPolicy) {
-      return
-    }
-    policyRef.current = savedPolicy
-    setPolicy(savedPolicy)
-  }, [repoId, savedPolicy])
+    const shown = unsavedPick?.repoId === repoId ? unsavedPick.policy : savedPolicy
+    shownPoliciesRef.current.set(rowKey, shown)
+    setPolicy(shown)
+  }, [repoId, rowKey, savedPolicy])
 
   const savePolicy = useCallback(
     async (pick?: SetupAgentStartupPolicy): Promise<boolean> => {
-      const next = pick ?? policyRef.current
+      // A slow Create saves after the user may have switched project: read its own project's value.
+      const next = pick ?? shownPoliciesRef.current.get(rowKey)
+      if (!next) {
+        return true
+      }
       const forgetUnsavedPick = (): void => {
         const unsavedPick = unsavedPickRef.current
         if (unsavedPick?.repoId === repoId && unsavedPick.policy === next) {
@@ -74,7 +72,7 @@ export function useSetupAgentStartupPolicy({
           return true
         }
         // A newer pick for this project, made while this one waited, has its own save.
-        if (pick && latestPicksRef.current.get(rowKey) !== pick) {
+        if (latestPicksRef.current.get(rowKey) !== next) {
           return true
         }
         const promise = appStoreActions
@@ -99,7 +97,7 @@ export function useSetupAgentStartupPolicy({
 
   const changePolicy = useCallback(
     (next: SetupAgentStartupPolicy) => {
-      policyRef.current = next
+      shownPoliciesRef.current.set(rowKey, next)
       if (repoId) {
         unsavedPickRef.current = { repoId, policy: next }
       }

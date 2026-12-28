@@ -4,11 +4,7 @@ import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-c
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
 import { canUseIssueCommandForLinkedItemProvider } from '@/lib/workspace/creation/new-workspace'
 import { getSetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
-import {
-  deriveWorkspaceSetupState,
-  readWorkspaceSetupInspection,
-  getComposerSetupInspectionCommit
-} from '@/lib/workspace/creation/setup/workspace-setup-preparation'
+import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { resolveComposerBranchNameOverrideForCreate } from '../../../../../shared/new-workspace/composer-branch-selection'
@@ -44,9 +40,8 @@ export function useQuickSubmitPreparation(
   const { name, note } = groups.sourceContextState
   const { branchIntent, branchNameOverridePreservesNameEdits, parentBranchPrefill, smartNameMode } =
     groups.workspaceIdentityState
-  const { branchAutoNameRef, revealSetupChoice, setupDecision } = groups.asyncComposerState
-  const { checkedHooksContextKey, commitHookCheckIfCurrent, loadHookCheckForRepo } =
-    groups.setupHookCheck
+  const { branchAutoNameRef, setupDecision } = groups.asyncComposerState
+  const { checkSelectedRepoHooks, hooksChecked, requestSetupChoice } = groups.setupHookCheck
   const { resolvedSetupDecision, setupConfig, setupSupport, setupPolicy } =
     groups.derivedComposerState
   const { prepareQuickSubmitSource } = groups.quickSubmitSourcePreparation
@@ -80,7 +75,6 @@ export function useQuickSubmitPreparation(
       let submitSetupConfig = setupConfig
 
       let submitResolvedSetupDecision = resolvedSetupDecision
-      let projectStillSelected = true
 
       // Create re-asks the host so a pending or stale answer can't drop an ask-policy prompt.
       const supportSettlement = await settleComposerSubmit(
@@ -106,17 +100,12 @@ export function useQuickSubmitPreparation(
         submitSetupSupported &&
         (setupSupport !== 'supported' || setupPolicy === 'ask') &&
         selectedRepoHookContextKey &&
-        (setupSupport !== 'supported' || checkedHooksContextKey !== selectedRepoHookContextKey)
+        (setupSupport !== 'supported' || !hooksChecked)
       ) {
-        const outcome = await readWorkspaceSetupInspection(
-          () => loadHookCheckForRepo(repoId),
-          isSubmissionCancelled
-        )
-        const commit = getComposerSetupInspectionCommit(outcome, 'submit')
+        const commit = await checkSelectedRepoHooks(repoId, 'submit', isSubmissionCancelled)
         if (!commit) {
           return null
         }
-        projectStillSelected = commitHookCheckIfCurrent(selectedRepoHookContextKey, commit.hooks)
         const submitSetup = deriveWorkspaceSetupState(
           selectedRepo,
           getSetupConfig(selectedRepo, commit.hooks),
@@ -127,9 +116,7 @@ export function useQuickSubmitPreparation(
       }
 
       if (submitSetupConfig && setupPolicy === 'ask' && !setupDecision) {
-        if (projectStillSelected) {
-          revealSetupChoice()
-        }
+        requestSetupChoice()
         return null
       }
 
@@ -253,11 +240,10 @@ export function useQuickSubmitPreparation(
     [
       branchNameOverridePreservesNameEdits,
       branchIntent,
-      checkedHooksContextKey,
-      commitHookCheckIfCurrent,
+      checkSelectedRepoHooks,
       enableIssueAutomation,
       isSubmissionCancelled,
-      loadHookCheckForRepo,
+      hooksChecked,
       name,
       note,
       parentBranchPrefill,
@@ -268,7 +254,7 @@ export function useQuickSubmitPreparation(
       selectedRepoExecutionHostId,
       selectedRepoHookContextKey,
       selectedRepoIsGit,
-      revealSetupChoice,
+      requestSetupChoice,
       settings,
       setupConfig,
       setupSupport,

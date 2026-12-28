@@ -1,10 +1,6 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useEffect, useCallback } from 'react'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
-import {
-  readWorkspaceSetupInspection,
-  getComposerSetupInspectionCommit
-} from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { isConnectingSshStatus } from '@/ssh/ssh-connection-recoverability'
@@ -40,7 +36,7 @@ export function useHostRuntimeEffects(
     runtimeEnvironmentId
   } = groups.workspaceIdentityState
   const { selectedRepoConnectionIdRef } = groups.asyncComposerState
-  const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.setupHookCheck
+  const { checkSelectedRepoHooks } = groups.setupHookCheck
 
   useEffect(() => {
     if (isRemote && selectedRepoSshStatus !== 'connected') {
@@ -73,26 +69,12 @@ export function useHostRuntimeEffects(
     let cancelled = false
 
     // Opening the composer is not a user act on the repo's WSL distro; Create checks again.
-    void readWorkspaceSetupInspection(
-      () => loadHookCheckForRepo(repoId, { background: true }),
-      () => cancelled
-    ).then((outcome) => {
-      const commit = getComposerSetupInspectionCommit(outcome, 'background')
-      if (commit && !cancelled) {
-        commitHookCheckIfCurrent(selectedRepoHookContextKey, commit.hooks)
-      }
-    })
+    void checkSelectedRepoHooks(repoId, 'background', () => cancelled)
 
     return () => {
       cancelled = true
     }
-  }, [
-    commitHookCheckIfCurrent,
-    loadHookCheckForRepo,
-    repoId,
-    selectedRepoHookContextKey,
-    runtimeEnvironmentId
-  ])
+  }, [checkSelectedRepoHooks, repoId, selectedRepoHookContextKey, runtimeEnvironmentId])
 
   const onConnectSelectedRepo = useCallback(async (): Promise<void> => {
     const targetId = selectedRepoConnectionIdRef.current

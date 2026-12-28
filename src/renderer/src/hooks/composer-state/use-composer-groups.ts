@@ -76,14 +76,14 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
   })
   const selectedRepoSlug = useSelectedRepoSlug({
     repoId: runtimeTargetSelection.repoId,
-    contextKey: runtimeTargetSelection.selectedRepoHookContextKey,
     selectedRepo: runtimeTargetSelection.selectedRepo,
     isGit: runtimeTargetSelection.selectedRepoIsGit,
     target: runtimeTargetSelection.selectedRepoTarget
   })
   const setupHookCheck = useSetupHookCheck({
     selectedRepoExecutionHostId: runtimeTargetSelection.selectedRepoExecutionHostId,
-    selectedRepoHookContextKey: runtimeTargetSelection.selectedRepoHookContextKey
+    selectedRepoHookContextKey: runtimeTargetSelection.selectedRepoHookContextKey,
+    revealSetupChoice: asyncComposerState.revealSetupChoice
   })
   const derivedComposerState = useDerivedComposerState({
     composerTargetStore,
