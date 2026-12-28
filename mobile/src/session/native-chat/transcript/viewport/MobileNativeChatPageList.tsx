@@ -274,13 +274,10 @@ export function MobileNativeChatPageList({
   const drawnBounds = useRef<{ h?: string }>({})
   const committedListRef = useRef<MobileNativeChatCommitStamp<
     ReactElement | null,
-    ((row: Row) => ReactElement) | null
+    Props['renderItem'] | null
   > | null>(null)
   const activeFooter = held ? held.footer : liveFooter
-  const stamp: MobileNativeChatCommitStamp<
-    ReactElement | null,
-    ((row: Row) => ReactElement) | null
-  > = {
+  const stamp: MobileNativeChatCommitStamp<ReactElement | null, Props['renderItem'] | null> = {
     scope: rowKeys.scope,
     layoutKey,
     rows,
