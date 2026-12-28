@@ -4,7 +4,8 @@ import { ORCHESTRATION_HANDLERS } from '../orchestration-handlers'
 
 afterEach(() => vi.restoreAllMocks())
 
-const NEXT = 'Orca cannot confirm that Docs received this request. Run the same send again.'
+const NEXT =
+  "Orca cannot confirm that Docs received the first request. Check that send's own result and your mail for a reply before deciding whether to ask again."
 const OLD_NEXT = 'Docs already has this request, so no second message was sent.'
 const UNCONFIRMED =
   'An identical request was already made, so nothing new was sent. Orca has no message to show for it and cannot confirm the bot received it.'

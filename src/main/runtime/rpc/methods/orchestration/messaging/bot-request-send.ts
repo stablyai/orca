@@ -214,7 +214,7 @@ async function admitBotRequestMail(
         duplicate: true,
         next: earlier
           ? `${target.name} already has this request, so no second message was sent.`
-          : `Orca cannot confirm that ${target.name} received this request. In a moment, run the same send again: it shows the first request's message if that is stored by then, or sends the request if the first try failed. If there is still no message, send it with different wording.`
+          : `Orca cannot confirm that ${target.name} received the first request. Check that send's own result and your mail for a reply before deciding whether to ask again.`
       }
     }
   }
