@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure RPC regeneration and check cancellation and formatter isolation
+run-name: Compare RPC catalog checks in CI and on repeated developer runs
 on:
   workflow_dispatch:
 
@@ -9,13 +9,8 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: RPC catalog on ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        os: [ubuntu-24.04-arm, windows-2022, macos-15]
-    runs-on: ${{ matrix.os }}
+    name: CI and developer RPC catalog verification
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -30,8 +25,8 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: b8465f88869c34fb9a074bf2ce3ec2ebf2d33fff
-          fetch-depth: 4
+          ref: f50fe8751ee1e3ef92ee4d592ac4d3baa6c6e21b
+          fetch-depth: 5
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
@@ -91,12 +86,12 @@ jobs:
           from pathlib import Path
           results=[json.loads(line) for line in Path('.tmp/compare/metrics').read_text().splitlines()]
           lines=['### PR #88335 · RPC catalog validation','','| Mode | Runs | Wall s | CPU s | Tree peak MiB | Max process RSS MiB | Written MiB |','|---|---:|---:|---:|---:|---:|---:|']
-          for label in ['before','cold','after','fallback']:
+          for label in ['before','ci','cold','after','fallback']:
               rows=[r for r in results if r['label']==label]
               assert len(rows)==(1 if label in ('cold','fallback') else 2)
               t,c,m,rss,w=[mean(r[k] for r in rows) for k in ['wall','cpu','pss','rss','writes']]
               lines.append(f'| rpc {label} | {len(rows)} | {t:.3f} | {c:.3f} | {m:.1f} | {rss:.1f} | {w:.1f} |')
-          lines+=['','The same two CPUs using Node 24. Cold starts with a private empty Bun transpiler cache. After runs use it again. Fallback forces the wrong Bun version.','The tree peak samples proportional anonymous memory, swap and shared memory for the command and descendants every 15 ms. CPU includes esbuild after parent exit. Writes use Linux resource accounting. Both catalogs matched and all edit checks passed.','']
+          lines+=['','The same two CPUs using Node 24. CI reads the cache setting from the PR workflow for its single use. Developer cold starts with a private empty Bun transpiler cache. After runs use it again. Fallback forces the wrong Bun version.','The tree peak samples proportional anonymous memory, swap and shared memory for the command and descendants every 15 ms. CPU includes esbuild after parent exit. Writes use Linux resource accounting. Both catalogs matched and all edit checks passed.','']
           text='\n'.join(lines)
           print(text)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(text+'\n')
@@ -108,10 +103,10 @@ jobs:
           import {existsSync,readFileSync,renameSync,rmSync,writeFileSync,appendFileSync} from 'node:fs'
           import {resolve,join} from 'node:path'
           import process from 'node:process'
-          const sha='b8465f88869c34fb9a074bf2ce3ec2ebf2d33fff'
+          const sha='f50fe8751ee1e3ef92ee4d592ac4d3baa6c6e21b'
           const base='f47d36ee7e1fcee8a1478a818842b91c04deb1f9'
           const git=(...args)=>execFileSync('git',args)
-          for(const [rev,expect] of [['HEAD',sha],['HEAD~3',base]]) assert.equal(git('rev-parse',rev).toString().trim(),expect)
+          for(const [rev,expect] of [['HEAD',sha],['HEAD~4',base]]) assert.equal(git('rev-parse',rev).toString().trim(),expect)
           assert.equal(process.env.GITHUB_ACTIONS,'true')
           const tool='config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs'
           const files=[tool,'config/scripts/tool-invocation/pinned-bun-executable.mjs','config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs']
@@ -125,11 +120,18 @@ jobs:
           const env={...process.env,BUN_RUNTIME_TRANSPILER_CACHE_PATH:cache}
           assert(!existsSync(cache))
           const times=[]
+          const workflow=readFileSync('.github/workflows/pr.yml','utf8')
+          const step=workflow.split('      - name: Verify the generated RPC params catalog')[1].split('      - name:')[0]
+          assert(step.includes('run: node '+tool+' --check'))
+          const setting=step.match(/BUN_RUNTIME_TRANSPILER_CACHE_PATH: '(.+)'/)[1]
+          assert.equal(setting,'0')
+          const ciEnv={...process.env,BUN_RUNTIME_TRANSPILER_CACHE_PATH:setting,XDG_CACHE_HOME:join(temp,'ci-cache')}
+
           function run(label,args=['--check'],drift=false,meter=false){
             const cmd=[process.execPath,resolve(tool),...args]
             if(meter&&isLinux) cmd.unshift('python3',join(temp,'meter.py'),'rpc',label)
             const start=performance.now()
-            const child=spawnSync(cmd[0],cmd.slice(1),{timeout:105000,encoding:'utf8',env,windowsHide:true})
+            const child=spawnSync(cmd[0],cmd.slice(1),{timeout:105000,encoding:'utf8',env:label==='ci'?ciEnv:env,windowsHide:true})
             const duration=(performance.now()-start)/1000
             if(child.error)throw child.error
             const out=child.stdout+child.stderr
@@ -147,10 +149,15 @@ jobs:
             for(const f of files)writeFileSync(f,rev===sha?saved.get(f):git('show',rev+':'+f))
           }
           try{
-            for (const label of isLinux?['before','cold','after','after','before']:['before','cold','after']){
+            for (const label of ['before','ci','cold','after','after','ci','before']){
               use(label==='before'?base:sha)
               run(label,['--check'],false,true)
               identical()
+              if(label==='ci'){
+                assert(!existsSync(join(ciEnv.XDG_CACHE_HOME,'bun','@t@')))
+                assert(!existsSync(join(process.cwd(),'0')))
+                console.log('PASS rpc CI skips the transpiler cache')
+              }
               if(label==='cold'){
                 const {resolvePinnedBunExecutable}=await import('../../config/scripts/tool-invocation/pinned-bun-executable.mjs')
                 assert(resolvePinnedBunExecutable(process.cwd()),'pinned executable unavailable')
@@ -290,4 +297,4 @@ jobs:
           else
             node .tmp/compare/envprobe.mjs
           fi
-          git diff --exit-code -- config/.bun-version config/scripts/plugin-authoring/rpc-catalog config/scripts/tool-invocation config/scripts/static-analysis/ratchet-runner src/shared/rpc-contract src/main/runtime/rpc
+          git diff --exit-code -- .github/workflows/pr.yml config/.bun-version config/scripts/plugin-authoring/rpc-catalog config/scripts/tool-invocation config/scripts/static-analysis/ratchet-runner src/shared/rpc-contract src/main/runtime/rpc
