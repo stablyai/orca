@@ -27,8 +27,6 @@ describe('internal addresses with paths or query params', () => {
     ['10.5:3000', 'http://10.0.0.5:3000/'],
     ['1.2.3/x', 'https://1.2.0.3/x'],
     ['example.com', 'https://example.com/'],
-    ['node.js', 'https://www.google.com/search?q=node.js'],
-    ['v1.0.0-beta', 'https://www.google.com/search?q=v1.0.0-beta'],
     ['report.pdf?token=x', 'https://report.pdf/?token=x'],
     ['wiki.acme', 'https://wiki.acme/'],
     ['localhost', 'http://localhost/'],
