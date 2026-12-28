@@ -1,5 +1,6 @@
 import type { Language, Node, Parser, Query, Tree } from '@vscode/tree-sitter-wasm'
 import { getGrammarSpec, type TreeSitterGrammarId } from './language-grammar-registry'
+import { findNameBindings } from './lexical-name-scope'
 
 export type SymbolDefinitionSite = {
   /** 1-based line number. */
@@ -221,10 +222,11 @@ const QUERY_TIMEOUT_MS = 500
 
 /** One pass over the definition query: unique `@name` nodes named `symbolName` and every `@import` statement node.
  * Returns null if the query times out or truncates, so callers fall back instead of treating partial captures as complete. */
-function querySymbolCaptures(
+export function collectSymbolCaptures(
   tree: Tree,
   grammar: LoadedGrammar,
-  symbolName: string
+  symbolName: string,
+  cursorLine?: number
 ): { definitionNodes: Node[]; importNodes: Node[] } | null {
   const seenDefinitions = new Set<number>()
   const seenImports = new Set<number>()
@@ -261,20 +263,6 @@ function querySymbolCaptures(
       }
     }
   }
-  return { definitionNodes, importNodes }
-}
-
-export function collectSymbolCaptures(
-  tree: Tree,
-  grammar: LoadedGrammar,
-  symbolName: string,
-  cursorLine?: number
-): { definitionNodes: Node[]; importNodes: Node[] } | null {
-  const captures = querySymbolCaptures(tree, grammar, symbolName)
-  if (!captures) {
-    return null
-  }
-  const { definitionNodes, importNodes } = captures
   // `try: from fast import load` / `except ImportError: load = None`: the import leads to the definition, the fallback hides it.
   const unconditional = definitionNodes.filter((node) => !isPythonConditionalAssignment(node))
   if (
@@ -300,8 +288,7 @@ export async function findPythonReexportAlias(sourceText: string, symbolName: st
     'python',
     sourceText,
     (tree, grammar) => {
-      const captures = !tree.rootNode.hasError && querySymbolCaptures(tree, grammar, symbolName)
-      // Even a conditional assignment can override an otherwise unconditional alias.
+      const captures = !tree.rootNode.hasError && collectSymbolCaptures(tree, grammar, symbolName)
       if (!captures || captures.definitionNodes.length > 0) {
         return null
       }
@@ -319,13 +306,20 @@ export async function findPythonReexportAlias(sourceText: string, symbolName: st
       const specifier = statement.childForFieldName('module_name')?.text
       const names = statement.childrenForFieldName('name')
       const importedName = names[0]?.childForFieldName('name')?.text
-      return names.length === 1 &&
-        specifier?.startsWith('.') &&
-        !/^\.+$/.test(specifier) &&
-        importedName &&
-        importedName !== symbolName
-        ? { specifier, importedName }
-        : null
+      if (
+        names.length !== 1 ||
+        !specifier?.startsWith('.') ||
+        /^\.+$/.test(specifier) ||
+        !importedName ||
+        importedName === symbolName
+      ) {
+        return null
+      }
+      // Definition captures miss deeply nested assignments. Check bindings visible at
+      // the import so a function-local assignment cannot hide the package export.
+      return findNameBindings(sourceText, symbolName, statement).length
+        ? null
+        : { specifier, importedName }
     },
     null
   )
