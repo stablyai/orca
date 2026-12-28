@@ -1,4 +1,8 @@
-import { useMemo, type ReactNode } from 'react'
+import { useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { readBotHostListed, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { hasCurrentFolderWorkspaceCatalog } from '@/store/workspaces/catalog/workspace-catalog-absence'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -92,14 +96,47 @@ export function useBotGroupFileContexts(
   }, [bots, room, folders, tabId, cache])
 }
 
+/** Whether a bot's folder missing from the store is gone, not still loading. */
+export function useBotFoldersListed(hostId: ExecutionHostId | undefined): boolean {
+  return useAppStoreFields(
+    ['folderWorkspaceCatalogByHost', 'removedRuntimeEnvironmentIds', 'environmentSshStateEpoch'],
+    (state) => hostId !== undefined && hasCurrentFolderWorkspaceCatalog(state, hostId)
+  )
+}
+
+/** Whether an owner without a file context has none still to come: the room's home, its own folder or
+ *  the bot itself is gone. */
+export function useBotGroupFilesUnreachable(
+  contexts: ReadonlyMap<string, GroupFileContext>,
+  bots: readonly FileOwner[],
+  room: (FileOwner & BotOnHost) | undefined
+): (ownerId: string) => boolean {
+  const foldersListed = useBotFoldersListed(room?.hostId)
+  const botsListed = useSyncExternalStore(
+    subscribeToBotChanges,
+    () => room !== undefined && readBotHostListed(room.hostId)
+  )
+  return useCallback(
+    (ownerId) =>
+      room !== undefined &&
+      foldersListed &&
+      !contexts.has(ownerId) &&
+      // Every context needs the home; a bot missing from the list is only gone once it was read.
+      (!contexts.has(room.id) || botsListed || bots.some(({ id }) => id === ownerId)),
+    [bots, botsListed, contexts, foldersListed, room]
+  )
+}
+
 export function BotGroupTranscriptOwner({
   context,
+  filesUnreachable,
   sessionId,
   tabId,
   isVisible,
   children
 }: {
   context: GroupFileContext | null
+  filesUnreachable: boolean
   sessionId: string | null
   tabId: string
   isVisible: boolean
@@ -121,10 +158,11 @@ export function BotGroupTranscriptOwner({
     () => ({
       fileLinkContext: context?.fileLinkContext ?? null,
       runtimeContext: context?.runtimeContext ?? null,
+      filesUnreachable,
       sessionId,
       isVisible
     }),
-    [context, sessionId, isVisible]
+    [context, filesUnreachable, sessionId, isVisible]
   )
   return (
     <NativeChatTranscriptScope

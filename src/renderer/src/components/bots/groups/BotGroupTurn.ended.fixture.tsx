@@ -43,6 +43,7 @@ function Room({ ask, turns }: { ask: string; turns: Turn[] }): React.JSX.Element
               groupId="group"
               turn={turn}
               files={null}
+              filesUnreachable={false}
               roomLinks={{ onLinkClick: undefined, request: () => {}, rootRef: createRef() }}
               roomRows={new BotGroupTranscriptRows()}
               tabId="room-tab"

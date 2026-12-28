@@ -19,7 +19,7 @@ import { useMemo } from 'react'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { isHostCatalogIdentityCurrent } from '@/store/host-catalog/host-catalog-fence'
-import { worktreeCatalogVersionKey } from '@/store/slices/worktrees/listing/worktree-catalog-version-state'
+import { hasCurrentWorktreeCatalog } from '@/store/slices/worktrees/listing/worktree-catalog-absence'
 import { folderWorkspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'
 import { shallow } from '@/store/shallow'
 import { firstRegisteredStructuredChatTab } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
@@ -43,6 +43,8 @@ const ROUTE_FIELDS = [
   'repoCatalogByHost',
   'folderWorkspaceCatalogByHost',
   'worktreeCatalogAuthorityByRepoHost',
+  // Moves when a host's connection drops, which makes the lists it sent old.
+  'environmentSshStateEpoch',
   'floatingWorkspacePath',
   'structuredSessionLaunchDirectoryByTabId',
   'sshConnectionStates',
@@ -59,6 +61,7 @@ function selectNativeChatImageRouteState(state: OwnerState) {
     repoCatalogByHost: state.repoCatalogByHost,
     folderWorkspaceCatalogByHost: state.folderWorkspaceCatalogByHost,
     worktreeCatalogAuthorityByRepoHost: state.worktreeCatalogAuthorityByRepoHost,
+    environmentSshStateEpoch: state.environmentSshStateEpoch,
     settings: state.settings,
     repos: state.repos,
     worktreesByRepo: selectWorktreesByRepo(state),
@@ -166,6 +169,7 @@ function isNativeChatImageRouteUnreachable(
       | 'repoCatalogByHost'
       | 'folderWorkspaceCatalogByHost'
       | 'worktreeCatalogAuthorityByRepoHost'
+      | 'sshConnectionStates'
     >,
   owner: string | null
 ): boolean {
@@ -198,7 +202,7 @@ function isNativeChatImageRouteUnreachable(
   }
   // Another computer's listing of the same project says nothing about this one's.
   const repoId = getRepoIdFromWorktreeId(owner)
-  if (state.worktreeCatalogAuthorityByRepoHost[worktreeCatalogVersionKey(repoId, hostId)]) {
+  if (hasCurrentWorktreeCatalog(state, repoId, hostId)) {
     return true
   }
   const projects = state.repoCatalogByHost[computerId]
@@ -275,7 +279,12 @@ function createNativeChatImageRouteSelector(tabId: string) {
       const { owner } = ownerState
       baseRoute =
         resolveNativeChatImageRouteContext(routeState, tabId, owner) ??
-        (isNativeChatImageRouteUnreachable(routeState, owner) ? 'unreachable' : null)
+        (isNativeChatImageRouteUnreachable(
+          { ...routeState, sshConnectionStates: state.sshConnectionStates },
+          owner
+        )
+          ? 'unreachable'
+          : null)
     }
     const resolved = withSshExpectation(state, baseRoute)
     context = shallow(context, resolved) ? context : resolved

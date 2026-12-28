@@ -1,7 +1,11 @@
 import { BotGroupStart } from './BotGroupChatStart'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { botGroupReplyDraft } from '../../../../../shared/bots/groups/bot-group-mentions'
-import { BotGroupTranscriptOwner, useBotGroupFileContexts } from './BotGroupTranscriptOwner'
+import {
+  BotGroupTranscriptOwner,
+  useBotGroupFileContexts,
+  useBotGroupFilesUnreachable
+} from './BotGroupTranscriptOwner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -102,6 +106,7 @@ export function BotGroupChat({
   const group = data?.group ?? found
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
+  const filesUnreachable = useBotGroupFilesUnreachable(fileContexts, bots, group)
   useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
   const loaded = data?.messages ?? EMPTY_MESSAGES
   const messages = useMemo(
@@ -309,6 +314,7 @@ export function BotGroupChat({
             >
               <BotGroupTranscriptOwner
                 context={roomContext}
+                filesUnreachable={group !== undefined && filesUnreachable(group.id)}
                 sessionId={null}
                 tabId={tabId}
                 isVisible={isVisible}
@@ -354,6 +360,7 @@ export function BotGroupChat({
                       ownerRows={ownerRows}
                       roomContext={roomContext}
                       fileContexts={fileContexts}
+                      filesUnreachable={filesUnreachable}
                       roomLinks={roomLinks}
                       roomRows={rows}
                       sessions={sessions}
