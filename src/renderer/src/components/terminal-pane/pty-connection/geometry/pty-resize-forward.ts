@@ -92,7 +92,7 @@ export function installPtyResizeForward(session: PtyResizeForwardSession): void 
   const gridResize = session.pane.terminal.onResize(({ cols, rows }) => {
     session.gridDriftProbe.noteGeometryChange()
     session.predictiveEcho?.onResize()
-    if (session.suppressStructuralReplayPtyResize || session.suppressViewportClaimTerminalResize) {
+    if (session.suppressStructuralReplayPtyResize || session.viewportClaim.isResizingTerminal) {
       return
     }
     session.forwardPtyResize(cols, rows)

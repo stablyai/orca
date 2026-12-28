@@ -191,4 +191,46 @@ describe('restart-recovered worker fences after entry', () => {
 
     expect(reporter.processIncarnation()).toBeNull()
   })
+
+  it('lets a worker ask --to the terminal now in its coordinator pane after an in-place restart, and no other', async () => {
+    setupRuntime()
+    setupLocalWorker(REMINTED_HANDLE)
+    // The coordinator's pane restarted in place: its process got a new handle, the Run keeps the old one.
+    const restartedCoordinator = 'term_coord-reissued-after-restart'
+    let storedHandlePane: string | null = null
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
+      handle === 'term_coord'
+        ? storedHandlePane
+        : handle === restartedCoordinator
+          ? harness.coordinatorPaneKey
+          : handle === REMINTED_HANDLE
+            ? WORKER_PANE
+            : null
+    )
+    vi.mocked(runtime.parts.records.getTerminalHandleForPaneKey).mockImplementation((paneKey) =>
+      paneKey === harness.coordinatorPaneKey
+        ? restartedCoordinator
+        : paneKey === WORKER_PANE
+          ? REMINTED_HANDLE
+          : null
+    )
+    const ask = (to: string) =>
+      harness.call(
+        'orchestration.ask',
+        { from: REMINTED_HANDLE, to, question: 'Proceed?', wait: false },
+        ctx
+      )
+
+    await expect(ask(restartedCoordinator)).resolves.toMatchObject({
+      messageId: expect.any(String)
+    })
+    await expect(ask('term_some-other-terminal')).rejects.toMatchObject({
+      code: 'dispatch_run_mismatch'
+    })
+    // A stored handle that is live in another pane stays the coordinator: its old pane's terminal is refused.
+    storedHandlePane = OTHER_PANE
+    await expect(ask(restartedCoordinator)).rejects.toMatchObject({
+      code: 'dispatch_run_mismatch'
+    })
+  })
 })

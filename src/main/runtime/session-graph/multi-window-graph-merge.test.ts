@@ -64,10 +64,10 @@ function readFirstPaneSize(
 describe('multi-window graph merge', () => {
   it('fences a reloading secondary window and drops only its mounts, views, and grids on close', async () => {
     const { runtime } = setupTwoWorkspaces()
-    runtime.attachWindow(1)
-    runtime.attachWindow(2)
+    runtime.parts.graph.attachWindow(1)
+    runtime.parts.graph.attachWindow(2)
 
-    await runtime.syncWindowGraph(1, {
+    await runtime.parts.graph.syncWindowGraph(1, {
       tabs: [],
       leaves: [],
       rendererGeneration: 'gen-1',
@@ -75,7 +75,7 @@ describe('multi-window graph merge', () => {
       terminalGroupGridSizes: { 'group-a1': { cols: 120, rows: 40 } },
       viewByWorkspace: { [WORKTREE_A]: { activeGroupId: 'group-a2' } }
     })
-    await runtime.syncWindowGraph(2, {
+    await runtime.parts.graph.syncWindowGraph(2, {
       tabs: [],
       leaves: [],
       rendererGeneration: 'gen-2',
@@ -85,15 +85,15 @@ describe('multi-window graph merge', () => {
     })
 
     // Window 2 reloads: global graph stays ready for window 1, while window 2's old generation is fenced.
-    const fence = runtime.graphLifecycle.markRendererReloading(2)
+    const fence = runtime.parts.graph.graphLifecycle.markRendererReloading(2)
     expect(fence).not.toBeNull()
     expect(runtime.getStatus().graphStatus).toBe('ready')
     await expect(
-      runtime.syncWindowGraph(2, { tabs: [], leaves: [], rendererGeneration: 'gen-2' })
+      runtime.parts.graph.syncWindowGraph(2, { tabs: [], leaves: [], rendererGeneration: 'gen-2' })
     ).rejects.toThrow('Runtime graph publisher belongs to a superseded renderer generation')
 
     // New generation from window 2 is admitted.
-    await runtime.syncWindowGraph(2, {
+    await runtime.parts.graph.syncWindowGraph(2, {
       tabs: [],
       leaves: [],
       rendererGeneration: 'gen-2b',
@@ -107,7 +107,7 @@ describe('multi-window graph merge', () => {
     })
 
     // Window 2 closes: leaf B parks and group-b1 drops, while window 1 stays ready and mounted.
-    runtime.graphLifecycle.markGraphUnavailable(2)
+    runtime.parts.graph.graphLifecycle.markGraphUnavailable(2)
     expect(runtime.getStatus().graphStatus).toBe('ready')
     expect(runtime.getStatus().authoritativeWindowId).toBe(1)
     expect(readLeaf(runtime, TAB_A, LEAF_A)?.parked).toBeUndefined()
@@ -125,17 +125,17 @@ describe('multi-window graph merge', () => {
 
   it('handles attach-before-detach overlap on the same leaf with active beating parked and no drop on source detach', async () => {
     const { runtime } = setupTwoWorkspaces()
-    runtime.attachWindow(1)
-    runtime.attachWindow(2)
+    runtime.parts.graph.attachWindow(1)
+    runtime.parts.graph.attachWindow(2)
 
-    await runtime.syncWindowGraph(1, {
+    await runtime.parts.graph.syncWindowGraph(1, {
       tabs: [],
       leaves: [],
       rendererGeneration: 'gen-1',
       mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 10, paneTitle: 'Source' }]
     })
     // Parked copy in destination does not displace active source.
-    await runtime.syncWindowGraph(2, {
+    await runtime.parts.graph.syncWindowGraph(2, {
       tabs: [],
       leaves: [],
       rendererGeneration: 'gen-2',
@@ -150,7 +150,7 @@ describe('multi-window graph merge', () => {
     expect(readLeaf(runtime, TAB_A, LEAF_A)?.parked).toBeUndefined()
 
     // Destination mounts active before source detaches: newest active wins with no duplicate leaf.
-    await runtime.syncWindowGraph(2, {
+    await runtime.parts.graph.syncWindowGraph(2, {
       tabs: [],
       leaves: [],
       rendererGeneration: 'gen-2',
@@ -162,7 +162,7 @@ describe('multi-window graph merge', () => {
     })
 
     // Source detaches: leaf stays live and unparked on destination with no flicker.
-    await runtime.syncWindowGraph(1, {
+    await runtime.parts.graph.syncWindowGraph(1, {
       tabs: [],
       leaves: [],
       rendererGeneration: 'gen-1',

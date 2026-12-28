@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { ConversationBots } from './external-conversation-bots'
 import {

@@ -20,7 +20,6 @@ import {
 import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-viewport-update'
 import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop'
 import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
-import { flushHeldOutput } from './terminal-multiplex-snapshot-lead'
 import {
   answerUndeliveredYieldedQueries,
   discardPendingMultiplexOutput,
@@ -93,7 +92,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       }
       if (payload.paused) {
         // Why: main yielded these batched bytes' query replies to this view at ingestion, so deliver them rather than drop them.
-        flushHeldOutput(stream)
+        stream.outputBatcher.flush()
       }
       stream.outputPaused = payload.paused
       if (stream.outputPaused) {
@@ -154,7 +153,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         if (!isLive(stream)) {
           return false
         }
-        return runtime.updateRemoteDesktopViewer(
+        return runtime.parts.views.updateRemoteDesktopViewer(
           stream.ptyId,
           stream.remoteDesktopSubscriptionKey,
           stream.client!.id,
@@ -190,7 +189,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
     try {
       const scrollbackRows = normalizeMultiplexSnapshotScrollbackRows(request.scrollbackRows)
       let serialized = await serializeBudgetedRequestedSnapshot(
-        runtime,
+        runtime.parts.screens,
         stream.ptyId,
         scrollbackRows
       )
@@ -198,17 +197,21 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         return
       }
       let size = runtime.getTerminalSize(stream.ptyId)
-      let displayMode = runtime.getMobileDisplayMode(stream.ptyId)
+      let displayMode = runtime.parts.views.getMobileDisplayMode(stream.ptyId)
       if (stream.pendingOutputOverflowed) {
         // Overflow tail is newer than the initial snapshot; request a current image rather than return null.
         stream.canDrainSnapshotOutput = false
         discardPendingMultiplexOutput(stream)
-        serialized = await serializeBudgetedRequestedSnapshot(runtime, stream.ptyId, scrollbackRows)
+        serialized = await serializeBudgetedRequestedSnapshot(
+          runtime.parts.screens,
+          stream.ptyId,
+          scrollbackRows
+        )
         if (!isLive(stream)) {
           return
         }
         size = runtime.getTerminalSize(stream.ptyId)
-        displayMode = runtime.getMobileDisplayMode(stream.ptyId)
+        displayMode = runtime.parts.views.getMobileDisplayMode(stream.ptyId)
         if (stream.pendingOutputOverflowed) {
           sendSnapshotFrames(
             (opcode, payload) => state.sendFrame(stream.streamId, opcode, payload),

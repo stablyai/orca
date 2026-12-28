@@ -1,4 +1,4 @@
-import type { LinearSearchIssueSummary } from '../../../../shared/linear/agent-result-types'
+import type { LinearSearchIssueSummary } from '#shared/linear/agent-result-types'
 
 export type WorkspaceSearchResult = { issues: LinearSearchIssueSummary[]; totalCount?: number }
 

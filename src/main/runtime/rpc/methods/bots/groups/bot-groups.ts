@@ -15,6 +15,7 @@ import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import { loadOrchestrationDbClass } from '../../../../orchestration/db/orchestration-db-class'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { defineMethod, type RpcContext } from '../../../core'
+import { rememberClientWrite } from '../../client-writes/client-write-answers'
 
 async function botGroups(runtime: OrcaRuntimeService) {
   // Room storage may create the orchestration DB synchronously.
@@ -70,16 +71,17 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotGroupCreate,
-    handler: async (params, context) => {
-      assertBotGroupOwner(context)
-      assertRemoteRosterCaller(context, params.remoteBots)
-      const groups = await botGroups(context.runtime)
-      return {
-        group: await groups.create(params, {
-          openTab: opensRoomTabOnHost(context, params.openTab)
-        })
-      }
-    }
+    handler: ({ clientWriteId, ...params }, context) =>
+      rememberClientWrite('bots.groups.create', clientWriteId, context, async () => {
+        assertBotGroupOwner(context)
+        assertRemoteRosterCaller(context, params.remoteBots)
+        const groups = await botGroups(context.runtime)
+        return {
+          group: await groups.create(params, {
+            openTab: opensRoomTabOnHost(context, params.openTab)
+          })
+        }
+      })
   }),
   defineMethod({
     name: 'bots.groups.update',

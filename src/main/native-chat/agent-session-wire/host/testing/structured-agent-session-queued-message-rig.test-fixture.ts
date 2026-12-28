@@ -1,9 +1,11 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { expect } from 'vitest'
 import { activeProviderContext } from '../../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { computeAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -179,13 +181,30 @@ export async function createQueuedMessageTestRig(
   /** The open session's journal, which a case seeds rows into as the provider would. */
   const journal = (id = SESSION) => host.collaboratorsForTests().sessions.get(id)!.journal
 
+  /** Reads again, as a client does, when live work kept moving during the read. */
+  async function readTail(sessionId: string) {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await host.history({ sessionId, direction: 'tail' })
+      } catch (error) {
+        const moving =
+          error instanceof AgentSessionRefusalError &&
+          error.refusal.code === 'agent_session_journal_unreadable'
+        if (!moving || attempt === 100) {
+          throw error
+        }
+        await delay(10)
+      }
+    }
+  }
+
   async function submission(id: string, sessionId = SESSION) {
-    await host.history({ sessionId, direction: 'tail' })
+    await readTail(sessionId)
     return journal(sessionId).reads.submission(id)
   }
 
   async function handoff(draftId: string): Promise<AgentJournalSubmission | undefined> {
-    await host.history({ sessionId: SESSION, direction: 'tail' })
+    await readTail(SESSION)
     return (await journal().reads.input({ kind: 'linked-to', messageId: draftId })).submissions.at(
       -1
     )
@@ -203,7 +222,7 @@ export async function createQueuedMessageTestRig(
   async function drafts(
     sessionId = SESSION
   ): Promise<{ messageId: string; state: string; paused?: true }[]> {
-    const page = await host.history({ sessionId, direction: 'tail' })
+    const page = await readTail(sessionId)
     if (!page.ok) {
       throw new Error('history refused')
     }
@@ -271,7 +290,7 @@ export async function createQueuedMessageTestRig(
     host.flushAllStreamedEvents().then(crashRestartHostProcess)
 
   async function queuePause(sessionId = SESSION): Promise<AgentSessionQueuePause | null> {
-    const page = await host.history({ sessionId, direction: 'tail' })
+    const page = await readTail(sessionId)
     if (!page.ok) {
       throw new Error('history refused')
     }

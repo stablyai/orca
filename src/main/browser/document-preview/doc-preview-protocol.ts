@@ -76,6 +76,10 @@ export async function handleDocPreviewRequest(request: Request): Promise<Respons
     const { createMediaRangeResponse } = await import('../../media/media-range-response')
     return createMediaRangeResponse(request, outcome.contentType, outcome.media)
   }
+  if (!request.signal.aborted && !grant.owner.fileAccess && request.mode !== 'navigate') {
+    const { trackDocPreviewSubresource } = await import('./doc-preview-retention')
+    trackDocPreviewSubresource(grant.id, relativePath)
+  }
   const headers = {
     'Content-Type': outcome.contentType,
     'Content-Security-Policy': DOC_PREVIEW_CONTENT_SECURITY_POLICY,

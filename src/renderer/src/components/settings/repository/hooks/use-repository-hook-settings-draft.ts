@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RepoHookSettings } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import {
   areHookSettingsDraftsEqual,
   getHookSettingsDraft,
@@ -15,7 +16,7 @@ export function useRepositoryHookSettingsDraft({
 }: {
   repo: Pick<Repo, 'hookSettings'>
   repoHostIdentity: string
-  onUpdateHookSettings: (settings: RepoHookSettings) => void
+  onUpdateHookSettings: (settings: RepoHookSettings) => void | Promise<unknown>
 }): {
   hookSettingsDraft: RepoHookSettings
   updateScriptDraft: (hookName: LocalHookName, nextScript: string) => void
@@ -31,6 +32,7 @@ export function useRepositoryHookSettingsDraft({
   const localCommandsDraftDirtyRef = useRef(false)
   const localCommandsAutosaveTimerRef = useRef<number | null>(null)
   const persistRef = useRef(onUpdateHookSettings)
+  const lastPersistRef = useRef<void | Promise<unknown>>(undefined)
   const localCommandsPersistForRepoRef = useRef(onUpdateHookSettings)
 
   useEffect(() => {
@@ -52,13 +54,15 @@ export function useRepositoryHookSettingsDraft({
   }, [])
 
   const flushScriptDraft = useCallback(
-    (persistHookSettings?: (settings: RepoHookSettings) => void) => {
+    (persistHookSettings?: (settings: RepoHookSettings) => void | Promise<unknown>) => {
       clearLocalCommandsAutosaveTimer()
       if (!localCommandsDraftDirtyRef.current) {
         return
       }
       localCommandsDraftDirtyRef.current = false
-      ;(persistHookSettings ?? persistRef.current)(hookSettingsDraftRef.current)
+      lastPersistRef.current = (persistHookSettings ?? persistRef.current)(
+        hookSettingsDraftRef.current
+      )
     },
     [clearLocalCommandsAutosaveTimer]
   )
@@ -88,6 +92,10 @@ export function useRepositoryHookSettingsDraft({
   )
 
   const commitScriptDraft = useCallback(() => flushScriptDraft(), [flushScriptDraft])
+  useSaveBeforeWindowClose(hookSettingsDraft, async () => {
+    flushScriptDraft()
+    await lastPersistRef.current
+  })
   const flushScriptDraftOnUnmount = useCallback(
     (node: HTMLElement | null): void => {
       if (node === null) {
@@ -101,7 +109,7 @@ export function useRepositoryHookSettingsDraft({
     hookSettingsDraftRef.current = next
     setHookSettingsDraft(next)
     localCommandsDraftDirtyRef.current = false
-    persistRef.current(next)
+    lastPersistRef.current = persistRef.current(next)
   }, [])
 
   useEffect(() => {

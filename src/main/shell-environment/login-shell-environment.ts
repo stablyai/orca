@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto'
 import { createWindowsAppPathSnapshot } from '../pty/environment/windows-app-path'
+import { stat } from 'node:fs/promises'
 import { win32 as pathWin32 } from 'node:path'
 import {
   windowsDiscovery,
   pendingShellConfiguration,
   shellSelectionGeneration
 } from '../worker-thread-child-process/windows-discovery'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { resolveWindowsShellStartupFamily } from '#shared/shell/launch/windows-terminal-shell'
 import {
   PROBE_MARKER_ENV_VAR,
@@ -17,13 +19,24 @@ import { shellProbeDetached } from './shell-path-probe'
 import {
   keepOrcaPathEntries,
   bindShellProbeLifetime,
-  spawnShellProbe
+  spawnShellProbe,
+  type ShellProbeHandOver
 } from './shell-probe-lifetime'
 
 const START_MARKER = '__ORCA_LOGIN_SHELL_ENV_START__'
 const END_MARKER = '__ORCA_LOGIN_SHELL_ENV_END__'
 
 const SPAWN_TIMEOUT_MS = 5000
+
+type HandOverShellLeftovers = (
+  ...args: [...Parameters<ShellProbeHandOver>, remainingMs: number]
+) => boolean
+
+type ShellReadOptions = {
+  timeoutMs?: number
+  handOverLeftovers?: HandOverShellLeftovers
+  nonInteractiveArgs?: string[]
+}
 
 export type LoginShellEnvironmentCapture = {
   status: 'captured' | 'fallback'
@@ -143,24 +156,42 @@ function spawnShellAndReadEnvironment(
   shell: string,
   env: NodeJS.ProcessEnv,
   onTimeout: () => void,
-  timeoutMs = SPAWN_TIMEOUT_MS
+  { timeoutMs = SPAWN_TIMEOUT_MS, handOverLeftovers, nonInteractiveArgs }: ShellReadOptions
 ): Promise<NodeJS.ProcessEnv | null> {
-  const args = shellProbe(shell)
+  const args = nonInteractiveArgs ?? shellProbe(shell)
   if (!args) {
     return Promise.resolve(null)
   }
   return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = []
+    let output = Buffer.alloc(0)
+    let settled = false
+    const limitAt = performance.now() + timeoutMs
     const hadProbeMarker = env[PROBE_MARKER_ENV_VAR] !== undefined
-    const childEnv = hadProbeMarker ? env : { ...env, [PROBE_MARKER_ENV_VAR]: '1' }
+    // The marker asks interactive files to skip work; a profile that also obeys it could skip a value.
+    const childEnv =
+      hadProbeMarker || nonInteractiveArgs ? env : { ...env, [PROBE_MARKER_ENV_VAR]: '1' }
     const child = spawnShellProbe(shell, args, childEnv, shellProbeDetached())
     const lifetime = bindShellProbeLifetime(child)
+    const settle = (value: NodeJS.ProcessEnv | null): void => {
+      settled = true
+      if (value && !hadProbeMarker) {
+        delete value[PROBE_MARKER_ENV_VAR]
+      }
+      resolve(value)
+    }
     const finish = (value: NodeJS.ProcessEnv | null): void => {
       clearTimeout(timer)
       lifetime.release()
-      resolve(value)
+      if (!settled) {
+        settle(value)
+      }
     }
     const timer = setTimeout(() => {
+      if (settled) {
+        lifetime.kill()
+        lifetime.release()
+        return
+      }
       if (windowsDiscovery && !child.pid) {
         reject(new Error('Shell launch expired'))
       } else {
@@ -170,7 +201,23 @@ function spawnShellAndReadEnvironment(
       finish(null)
     }, timeoutMs)
     child.stdout?.on('error', () => finish(null))
-    child.stdout?.on('data', (chunk: Buffer) => chunks.push(chunk))
+    child.stdout?.on('data', (chunk: Buffer) => {
+      // Read on once settled: closing the pipe would end programs that write to it.
+      if (settled) {
+        return
+      }
+      output = Buffer.concat([output, chunk])
+      const parsed = process.platform === 'win32' ? null : parsePosixEnvironment(output)
+      if (parsed) {
+        // Programs the rc started can hold the pipe; the time limit still ends those left by then.
+        settle(parsed)
+        timer.unref()
+        lifetime.unref(
+          handOverLeftovers &&
+            ((shell, group) => handOverLeftovers(shell, group, limitAt - performance.now()))
+        )
+      }
+    })
     child.on('error', (error) => {
       if (windowsDiscovery?.abandoned(error)) {
         reject(error)
@@ -178,17 +225,52 @@ function spawnShellAndReadEnvironment(
       finish(null)
     })
     child.on('close', () => {
-      const output = Buffer.concat(chunks)
-      const parsed =
+      finish(
         process.platform === 'win32'
           ? parsePowerShellEnvironment(output)
           : parsePosixEnvironment(output)
-      if (parsed && !hadProbeMarker) {
-        delete parsed[PROBE_MARKER_ENV_VAR]
-      }
-      finish(parsed)
+      )
     })
   })
+}
+
+/**
+ * Reads variables without the interactive files or waiting for programs the profile left running.
+ * POSIX only; null when the shell never answered.
+ */
+export async function readNonInteractiveShellVariables(
+  shell: string,
+  names: readonly string[],
+  options: { mode: '-c' | '-lc'; timeoutMs: number }
+): Promise<NodeJS.ProcessEnv | null> {
+  const values = names.map((name) => `printf "${name}="; printenv ${name}; printf "\\0"`).join('; ')
+  // One command for /bin/sh: shells such as nu stop their own line when printenv finds nothing.
+  const command = `/bin/sh -c 'printf "\\0${START_MARKER}\\0"; ${values}; printf "\\0${END_MARKER}\\0"'`
+  try {
+    return await spawnShellAndReadEnvironment(shell, process.env, () => {}, {
+      timeoutMs: options.timeoutMs,
+      nonInteractiveArgs: [options.mode, command]
+    })
+  } catch {
+    return null
+  }
+}
+
+/** Conda's Git Bash activation can export a CA file that does not exist, which fails an agent's TLS (#84949). */
+async function dropMissingWindowsCertFile(env: NodeJS.ProcessEnv): Promise<void> {
+  const key = Object.keys(env).find((name) => name.toUpperCase() === 'SSL_CERT_FILE')
+  const certFile = key && env[key]
+  // Drive-letter paths only: a UNC stat can hang on a dead share.
+  if (!certFile || !/^[a-z]:[\\/]/i.test(certFile)) {
+    return
+  }
+  try {
+    await stat(certFile)
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      delete env[key]
+    }
+  }
 }
 
 export type ResolveLoginShellEnvironmentOptions = {
@@ -204,6 +286,8 @@ export type ResolveLoginShellEnvironmentOptions = {
   env?: NodeJS.ProcessEnv
   /** Per-shell probe budget; defaults to 5 s. */
   timeoutMs?: number
+  /** For a process that exits right after the answer: takes programs the profile left on the pipes. */
+  handOverLeftovers?: HandOverShellLeftovers
   spawner?: (shell: string, env: NodeJS.ProcessEnv) => Promise<NodeJS.ProcessEnv | null>
 }
 
@@ -249,7 +333,7 @@ export function captureLoginShellEnvironment(
     const spawner =
       options.spawner ??
       ((probeShell: string, probeEnv: NodeJS.ProcessEnv) =>
-        spawnShellAndReadEnvironment(probeShell, probeEnv, onTimeout, options.timeoutMs))
+        spawnShellAndReadEnvironment(probeShell, probeEnv, onTimeout, options))
     let fromFallbackShell = false
     let unavailable = false
     const probe = spawner(shell, probeEnv)
@@ -257,6 +341,9 @@ export function captureLoginShellEnvironment(
         const captured = environment ?? (fallback ? await spawner(fallback, probeEnv) : null)
         if (!captured) {
           return fellBack
+        }
+        if (process.platform === 'win32') {
+          await dropMissingWindowsCertFile(captured)
         }
         fromFallbackShell = !environment
         return {

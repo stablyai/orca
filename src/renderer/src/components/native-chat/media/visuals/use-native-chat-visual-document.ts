@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ORCA_EDITOR_FILE_SAVED_EVENT } from '@/lib/editor/autosave/editor-autosave'
-import { editorSavedEventView } from '@/components/editor/save/commands/editor-saved-event-view'
+import { editorSavedEventView } from '@/lib/editor/autosave/editor-saved-event-view'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { useAppStore } from '@/store'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'

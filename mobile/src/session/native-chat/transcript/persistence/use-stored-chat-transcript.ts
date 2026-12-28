@@ -1,4 +1,5 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { sharedPromiseSettlementWaiters } from '../../../../../../src/shared/concurrency/promise-settlement-waiters'
 import {
   peekStoredChatTranscript,
   readStoredChatTranscript
@@ -9,9 +10,8 @@ import { flushChatTranscript } from './mobile-native-chat-transcript-writer'
 const STORE_READ_WAIT_MS = 150
 
 /**
- * A chat's link to the phone's stored copy. Returns true while the copy is still being read (a few ms, then
- * one re-render), so the chat subscribes only once it can paint and resume from it. The copy the chat noted
- * is written when its turn settles and when the chat closes; the store writes on hidden itself.
+ * Wait for the phone's stored copy until the read finishes or times out. Flush the chat's
+ * last snapshot when its turn settles and when the chat closes. The store flushes on hidden.
  */
 export function useStoredChatTranscript(args: {
   identity: string | null
@@ -20,26 +20,43 @@ export function useStoredChatTranscript(args: {
   turnSettled: boolean
 }): boolean {
   const { identity, turnSettled } = args
-  // A store that doesn't answer in time never holds the live read back; its late answer still fills the copy.
-  const [gaveUpOn, setGaveUpOn] = useState<string | null>(null)
-  const reading =
-    args.read &&
-    identity !== null &&
-    gaveUpOn !== identity &&
-    peekStoredChatTranscript(identity) === undefined
-  const [, answered] = useReducer((answers: number) => answers + 1, 0)
+  // A refusal releases this wait, but a later visit can still read the copy.
+  const request = useMemo(
+    () => (args.read && identity !== null ? { identity } : null),
+    [args.read, identity]
+  )
+  const timedOut = useRef<WeakSet<Promise<unknown>> | null>(null)
+  const [released, setReleased] = useState<{ request: typeof request } | null>(null)
+  const unread = request !== null && peekStoredChatTranscript(request.identity) === undefined
   useEffect(() => {
-    if (!reading || identity === null) {
+    if (!unread || !request) {
       return
     }
-    let current = true
-    const wait = setTimeout(() => current && setGaveUpOn(identity), STORE_READ_WAIT_MS)
-    void readStoredChatTranscript(identity).then(() => current && answered())
-    return () => {
-      current = false
-      clearTimeout(wait)
+    const read = readStoredChatTranscript(request.identity)
+    const observer = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const release = () => {
+      clearTimeout(timer)
+      setReleased({ request })
     }
-  }, [identity, reading])
+    if (timedOut.current?.has(read)) {
+      release()
+    } else {
+      timer = setTimeout(() => {
+        timedOut.current ??= new WeakSet()
+        timedOut.current.add(read)
+        release()
+      }, STORE_READ_WAIT_MS)
+    }
+    // Stop blocking the live stream at the cap, but still paint a late copy while offline.
+    void sharedPromiseSettlementWaiters(read)
+      .wait({ signal: observer.signal, onFulfilled: release })
+      .catch(() => {})
+    return () => {
+      observer.abort()
+      clearTimeout(timer)
+    }
+  }, [request, unread])
   useEffect(() => {
     if (turnSettled && identity !== null) {
       flushChatTranscript(identity)
@@ -53,5 +70,5 @@ export function useStoredChatTranscript(args: {
     },
     [identity]
   )
-  return reading
+  return unread && released?.request !== request
 }

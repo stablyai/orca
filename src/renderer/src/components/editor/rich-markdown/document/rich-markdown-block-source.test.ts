@@ -40,6 +40,58 @@ function appendToText(editor: Editor, text: string, suffix: string): void {
   editor.view.dispatch(editor.state.tr.insertText(suffix, position))
 }
 
+it.each([
+  ['LF', '\n'],
+  ['CRLF', '\r\n']
+])(
+  'keeps neighboring bullet lists separate across a save after typing a space with %s',
+  (_, eol) => {
+    const source = ['- Eggs', '- Milk', '', '* Call Sam', ''].join(eol)
+    const editor = createEditor(source)
+    try {
+      const refs = {
+        originalSourceRef: { current: source },
+        baseCanonicalRef: { current: editor.getMarkdown() },
+        lastCommittedMarkdownRef: { current: source }
+      }
+
+      appendToText(editor, 'Call Sam', ' ')
+      const afterSpace = commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
+      appendToText(editor, 'Call Sam ', 'today')
+      const afterWord = commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
+
+      expect(afterSpace).toBe(['- Eggs', '- Milk', '', '* Call Sam ', ''].join(eol))
+      expect(afterWord).toBe(['- Eggs', '- Milk', '', '* Call Sam today', ''].join(eol))
+    } finally {
+      editor.destroy()
+    }
+  }
+)
+
+it('preserves list boundaries after a nested fence containing literal Markdown', () => {
+  const firstList = ['- ```md', '  > ```', '  - literal code ', '  ```', '- Milk', '']
+  const source = [...firstList, '* Call Sam', ''].join('\n')
+  const editor = createEditor(source)
+  try {
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+
+    appendToText(editor, 'Call Sam', ' ')
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      [...firstList, '* Call Sam ', ''].join('\n')
+    )
+    appendToText(editor, 'Call Sam ', 'today')
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      [...firstList, '* Call Sam today', ''].join('\n')
+    )
+  } finally {
+    editor.destroy()
+  }
+})
+
 const sections = Array.from(
   { length: 600 },
   (_, index) =>
@@ -115,6 +167,27 @@ it.each([
     }
   }
 )
+
+it('keeps untouched source when typing takes a file with a tag in a toggle title past the cap', () => {
+  const head =
+    'Intro.\n\n* one\n* two\n\n<details>\n<summary>Fix `Array<string>`</summary>\n\nBody\n\n</details>\n\n'
+  const source = `${head}${sections.join('\n').slice(0, 49_995 - head.length)}`
+  const editor = createEditor(source)
+  try {
+    expect(editor.getJSON().content?.some(({ type }) => type === 'details')).toBe(true)
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+    appendToText(editor, 'Intro.', ' Past the cap')
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      source.replace('Intro.', 'Intro. Past the cap')
+    )
+  } finally {
+    editor.destroy()
+  }
+})
 
 it('keeps other blocks and cell indentation when a table with entity spaces is edited beyond the cap', () => {
   const source = createBigSource([

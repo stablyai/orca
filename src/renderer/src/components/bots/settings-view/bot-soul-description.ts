@@ -4,7 +4,7 @@ import { botTemplateText } from '../../../../../shared/bots/create/bot-template-
 import { useTranslate } from '@/i18n/use-translate'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import { ORCA_EDITOR_FILE_SAVED_EVENT } from '@/lib/editor/autosave/editor-autosave'
-import { editorSavedEventView } from '@/components/editor/save/commands/editor-saved-event-view'
+import { editorSavedEventView } from '@/lib/editor/autosave/editor-saved-event-view'
 import { botTarget } from '@/lib/bot-hosts'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { isOpenFileOnMoveOwner } from '@/lib/editor/file-operations/open-editor-move-owner'

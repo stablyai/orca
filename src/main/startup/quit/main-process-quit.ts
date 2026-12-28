@@ -17,14 +17,15 @@ import {
   quitWorkerStoreDeadlineMs,
   type NamedQuitTeardown
 } from './quit-teardown-deadline'
-import { quitTeardownStartGate } from './quit-teardown-start-gate'
+import { quitTeardownStartGate } from '../../host/quit-teardown-start-gate'
 import { disposeUnreadDockBadge, setUnreadDockBadgeCount } from '../../dock/unread-badge'
 import { destroySystemTray } from '../../tray/system-tray'
 import { waitForMacMenuBarRetirement } from '../../tray/mac-menu-bar-tray'
 import {
   applyTeamPolicyBeforeQuit,
   isNativeUpdateInstallUnderWay,
-  isQuittingForUpdate
+  isQuittingForUpdate,
+  recordInstallOnNormalQuit
 } from '../../updater/updater-service-slot'
 import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
@@ -116,8 +117,8 @@ function retireBrowsers(hub: Promise<BrowserHub> | null): NamedQuitTeardown[] {
       name: 'browser',
       promise: hub.then(async () => {
         // Headless owners retire before the per-session children they share with the agent bridge.
-        await state.core.runtime?.getOffscreenBrowserBackend()?.destroyAll?.()
-        await state.core.runtime?.getAgentBrowserBridge()?.destroyAllSessions()
+        await state.core.runtime?.parts.browser.getOffscreenBrowserBackend()?.destroyAll?.()
+        await state.core.runtime?.parts.browser.getAgentBrowserBridge()?.destroyAllSessions()
       })
     },
     {
@@ -164,6 +165,7 @@ function installWillQuitHandler(): void {
     stopQuitService('keep-awake', () => state.agentAwakeService?.dispose())
     state.agentAwakeService = null
     const updateQuitInProgress = isQuittingForUpdate()
+    const installOnQuitRecorded = recordInstallOnNormalQuit()
     const isBackendOwned = isDesktopCoreOwnerBackend() && !state.isServeMode
     const hasDesktopCore = !isBackendOwned && Boolean(state.core.runtime || state.store)
     // Not awaited: signals catalog git to stop without delaying quit; the startup sweep catches leftovers.
@@ -188,7 +190,9 @@ function installWillQuitHandler(): void {
         let coreTeardowns: NamedQuitTeardown[]
         if (hasDesktopCore) {
           const [browserBridgeMod, { beginDesktopCoreShutdown }] = await Promise.all([
-            import('../../ipc/browser/desktop-browser-bridge-reconcile').catch(() => null),
+            import('../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile').catch(
+              () => null
+            ),
             import('../../core-desktop/desktop-core-shutdown')
           ])
           coreTeardowns = beginDesktopCoreShutdown(
@@ -225,7 +229,8 @@ function installWillQuitHandler(): void {
                   }
                 ]
               },
-              isDevParentShutdown: isDevParentShutdownRequested
+              isDevParentShutdown: isDevParentShutdownRequested,
+              installOnQuitRecorded
             }
           )
         } else {
@@ -254,6 +259,7 @@ function installWillQuitHandler(): void {
             // Set by afterPushStopped above; quit observes the helper's exit.
             { name: 'menu-bar-helper', promise: waitForMacMenuBarRetirement() },
             { name: 'speech', promise: stopSpeechBeforeExit() },
+            { name: 'install-on-quit-record', promise: installOnQuitRecorded },
             {
               name: 'install-park',
               promise: import('../../updater/lifecycle/serve-supervisor-install-park').then(

@@ -4,7 +4,7 @@ import {
   isLocalPathOpenBlocked,
   showLocalPathOpenBlockedToast
 } from '@/lib/files/os-open/local-path-open-guard'
-import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
+import { getLinkSourceLocalOpenOwner } from '@/lib/browser/navigation/link-source-local-open-owner'
 import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
 import { openMarkdownBotItem } from '@/components/editor/markdown/link-routing/markdown-bot-item-link'
 import { botItemReferenceNumber } from '#shared/bots/items/bot-item-references'

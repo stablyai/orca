@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type {
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
-} from '../../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionExecutionLocation } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentStatusStructuredSessionSubject } from '../../../../../shared/agent-status/contracts/agent-status-subject'
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentStatusStructuredSessionSubject } from '#shared/agent-status/contracts/agent-status-subject'
 import type { StructuredAgentSessionStatusSink } from '../../observations/structured-agent-session-status-ownership'
 import { syncStructuredSessionLocationFromStore } from '../structured-agent-session-host-tabs'
 import {

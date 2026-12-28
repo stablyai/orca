@@ -3,7 +3,7 @@ import { openBotItemReference } from '@/components/bots/items/opening/bot-item-o
 import { readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
-import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
+import { getLinkSourceLocalOpenOwner } from '@/lib/browser/navigation/link-source-local-open-owner'
 import { useAppStore } from '@/store'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 

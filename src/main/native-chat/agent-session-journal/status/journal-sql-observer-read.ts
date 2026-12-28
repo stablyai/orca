@@ -10,7 +10,7 @@ import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
 import { latestRequestBoundary, usageLimitCutForBoundary } from '../journal-sql-status-cuts'
 import { readJournalSqlSignedOutContinue } from '../continuation/journal-sql-signed-out-continue'
 import { readJournalSqlGoalRows } from '../history/journal-sql-item-reads'
-import { agentSessionThreadGoalStartsTurns } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal'
+import { agentSessionThreadGoalStartsTurns } from '#shared/agent-session/thread-goals/agent-session-thread-goal'
 
 /** Status, cuts and current work share one ready snapshot and one captured live authority. */
 export function readJournalSqlObserver(

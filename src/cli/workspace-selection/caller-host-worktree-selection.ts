@@ -10,7 +10,6 @@ import {
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
 import { readOrchestrationCompatibilityEvidence } from '../../shared/orchestration/orchestration-compatibility-evidence'
-import type { RuntimeWorktreeListResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { refuseUnresolvedOwner, type CatalogRow } from './workspace-catalog-row'
@@ -296,7 +295,7 @@ export async function resolveCallerPaneWorktreeSelector(
   if (callerHostId === LOCAL_EXECUTION_HOST_ID) {
     return worktreeId
   }
-  const worktrees = await client.call<RuntimeWorktreeListResult>('worktree.list', {
+  const worktrees = await client.call('worktree.list', {
     limit: 10_000
   })
   return selectWorktreeIdOnHost(worktrees.result.worktrees, worktreeId, callerHostId)

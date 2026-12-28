@@ -21,14 +21,13 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import type { FolderWorkspaceDeleteResult } from '#shared/rpc-contract/projects/project-rpc-results'
 import { projectGroupHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   worktreeRemovalReplyTimeoutMs,
-  isArchiveHookRemovalError,
-  type ArchiveHookOverride,
-  type ArchiveHookSkipped
+  isArchiveHookRemovalError
 } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
@@ -215,12 +214,6 @@ function checkUnsupportedHostSharedArchiveScript(
   return probe
 }
 
-type FolderDeleteReply = {
-  deleted: boolean
-  archiveHookOverride?: ArchiveHookOverride
-  archiveHookSkipped?: ArchiveHookSkipped
-}
-
 type FolderWorkspaceOwnerRemovalOutcome = {
   deleted: boolean
   archiveWarning?: ArchiveHookWarningInput
@@ -265,10 +258,11 @@ async function deleteFolderWorkspaceOnOwner(
   const rawReply =
     target.kind === 'local'
       ? await window.api.folderWorkspaces.delete(request)
-      : await callRuntimeRpc<FolderDeleteReply>(target, 'folderWorkspace.delete', request, {
+      : await callRuntimeRpc(target, 'folderWorkspace.delete', request, {
           timeoutMs: supported ? worktreeRemovalReplyTimeoutMs(runHooks) : 15_000
         })
-  const reply: FolderDeleteReply = typeof rawReply === 'boolean' ? { deleted: rawReply } : rawReply
+  const reply: FolderWorkspaceDeleteResult =
+    typeof rawReply === 'boolean' ? { deleted: rawReply } : rawReply
   const needsDeferredUnsupportedSharedCheck =
     reply.deleted &&
     !supported &&

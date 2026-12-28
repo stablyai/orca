@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 
 const mocks = vi.hoisted(() => {
   const browserWindows: {
@@ -38,11 +38,11 @@ import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BackendRuntimeControlInvokeParamsSchema,
   BackendRuntimeControlNotifyParamsSchema
-} from '../../shared/backend/backend-control-lane'
+} from '#shared/backend/backend-control-lane'
 import {
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
   BackendRuntimeCoreIpcInvokeParamsSchema
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { installBackendWindowGraphLifecycle } from '../ipc/runtime-client/backend-window-graph-lifecycle'
@@ -199,7 +199,7 @@ function createHarness(initialRuntime = createRealRuntime()) {
         registrar: coreHost.registrar,
         runtime
       })
-      publishHeadlessRuntimeGraph(runtime, { permanentHeadless: false })
+      publishHeadlessRuntimeGraph(runtime.parts.graph, { permanentHeadless: false })
       lifecycle.connectionChanged(true)
       return runtime
     },
@@ -229,10 +229,10 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
 
   it('keeps reload separate from close: cancelled reload preserves live panes, close calls markGraphUnavailable', async () => {
     const runtime = createRealRuntime()
-    publishHeadlessRuntimeGraph(runtime, { permanentHeadless: false })
+    publishHeadlessRuntimeGraph(runtime.parts.graph, { permanentHeadless: false })
     const h = createHarness(runtime)
-    const unavailableSpy = vi.spyOn(runtime.graphLifecycle, 'markGraphUnavailable')
-    const reloadFailedSpy = vi.spyOn(runtime.graphLifecycle, 'markGraphReloadFailed')
+    const unavailableSpy = vi.spyOn(runtime.parts.graph.graphLifecycle, 'markGraphUnavailable')
+    const reloadFailedSpy = vi.spyOn(runtime.parts.graph.graphLifecycle, 'markGraphReloadFailed')
     const mainWin = makeFakeWindow(41, 'main', MAIN_WINDOW_KEY)
     try {
       await h.invoke('runtime:syncWindowGraph', mainWin.event, {
@@ -300,7 +300,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
   it('keeps headless authority when a graph is rejected after promotion times out', async () => {
     vi.useFakeTimers()
     const runtime = createRealRuntime()
-    publishHeadlessRuntimeGraph(runtime, { permanentHeadless: false })
+    publishHeadlessRuntimeGraph(runtime.parts.graph, { permanentHeadless: false })
     const h = createHarness(runtime)
     const main = makeFakeWindow(94, 'main', MAIN_WINDOW_KEY)
     const tab = {

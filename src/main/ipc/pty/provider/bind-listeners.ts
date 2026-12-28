@@ -51,7 +51,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
   setLocalBackgroundStreamUnsub(
     localProvider.onBackgroundStreamEvent?.((payload) => {
       if (payload.kind === 'backgroundMarker') {
-        session.runtime?.setPtyTransientFactDelegation(
+        session.runtime?.parts.ingestion.setPtyTransientFactDelegation(
           payload.id,
           payload.background,
           payload.scanSeedAnsi,
@@ -65,15 +65,18 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         markPtyEscapeBoundaryUnknown(payload.id)
         discardPendingPtyDataAcrossGap(session, payload.id)
         releaseWithheldHiddenDropMarker(payload.id)
-        session.runtime?.notePtyDataGap(payload.id, payload.sequenceChars ?? payload.droppedChars)
+        session.runtime?.parts.ingestion.notePtyDataGap(
+          payload.id,
+          payload.sequenceChars ?? payload.droppedChars
+        )
         session.sendModelRestoreNeededMarker(
           payload.id,
           'hidden-drop',
-          session.runtime?.getPtyOutputSequence(payload.id)
+          session.runtime?.parts.output.getPtyOutputSequence(payload.id)
         )
         return
       }
-      session.runtime?.emitDaemonPtyTransientFact(payload.id, payload.fact)
+      session.runtime?.parts.ingestion.emitDaemonPtyTransientFact(payload.id, payload.fact)
     }) ?? null
   )
 
@@ -82,8 +85,8 @@ export function bindProviderListeners(session: PtyIpcSession): void {
     localProvider.onData((payload) => {
       const rawLength = payload.sequenceChars ?? payload.data.length
       const outputSeq = payload.runtimeFed
-        ? session.runtime?.getPtyOutputSequence(payload.id)
-        : session.runtime?.onPtyData(
+        ? session.runtime?.parts.output.getPtyOutputSequence(payload.id)
+        : session.runtime?.parts.ingestion.onPtyData(
             payload.id,
             payload.data,
             Date.now(),
@@ -102,7 +105,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       if (
         payload.hostLost &&
         !payload.incarnationId &&
-        session.runtime?.isPtyRegistrationPending(payload.id)
+        session.runtime?.parts.registry.isPtyRegistrationPending(payload.id)
       ) {
         return
       }
@@ -129,7 +132,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           if (syntheticExit) {
             session.runtime?.markPtyStopRequested(payload.id)
           }
-          session.runtime?.onPtyExit(payload.id, payload.code, payload.incarnationId, {
+          session.runtime?.parts.exits.onPtyExit(payload.id, payload.code, payload.incarnationId, {
             providerExitObserved: true,
             ...(viewShown ? { viewShown } : {}),
             ...(payload.cause ? { cause: payload.cause } : {}),

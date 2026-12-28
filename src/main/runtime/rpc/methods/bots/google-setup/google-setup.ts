@@ -34,6 +34,7 @@ import {
   tellSetupHome
 } from '../chats/setup-home'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { botHome } from '#shared/bots/chats/bot-home-of'
 import { googleSetupKeyRefusedLine } from '../../../../../google/google-setup-key-download'
 import { noWindowAnswersGoogleCards } from '../../../../../google/google-card-reach'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
@@ -194,11 +195,14 @@ async function routeBotStart(
     botName: bot.name
   })
   if (ask.kind === 'card') {
-    // The chat it ran from only when that is this bot's; the session id names, it never authorizes.
-    const sessionId =
+    // A teammate's own Home; else the chat it ran from only when that is this bot's: the session id
+    // names, it never authorizes.
+    const home = callerSetupHome(context, botId)
+    const ranFrom =
       callerSessionId && botOfSession(context.runtime.bots, callerSessionId)?.id === botId
         ? callerSessionId
         : undefined
+    const sessionId = home ? botHome(bot, home) : ranFrom
     if (!sessionId) {
       throw new InvalidArgumentError("Run this from a bot's chat.")
     }

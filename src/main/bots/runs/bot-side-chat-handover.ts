@@ -52,10 +52,15 @@ export async function withoutBotHandover<T>(botId: string, fn: () => Promise<T>)
   }
 }
 
+/** What tells whether a closing chat is a bot's side chat; absent members mean no handover. */
+export type ClosingBotSideChatRuntime = Partial<
+  Pick<OrcaRuntimeService, 'bots' | 'getOrchestrationDb' | 'lookAround'>
+>
+
 export function prepareClosingBotSideChatHandover(
   host: StructuredAgentSessionHost,
   sessionId: string,
-  rt?: Partial<OrcaRuntimeService>,
+  rt?: ClosingBotSideChatRuntime,
   skip?: boolean
 ): (() => Promise<unknown>) | null {
   const bot =

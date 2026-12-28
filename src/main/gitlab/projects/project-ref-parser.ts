@@ -1,7 +1,7 @@
-import type { GitLabProjectRef } from '../../../shared/gitlab/gitlab-types'
-import { normalizeGitLabRemoteHost } from '../../../shared/git/remotes/git-remote-host-alias'
-import { isLocalFilesystemRemote } from '../../../shared/git/remotes/git-remote-identity'
-import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import { normalizeGitLabRemoteHost } from '#shared/git/remotes/git-remote-host-alias'
+import { isLocalFilesystemRemote } from '#shared/git/remotes/git-remote-identity'
+import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 
 export type ProjectRef = GitLabProjectRef
 
