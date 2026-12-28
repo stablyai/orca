@@ -164,6 +164,14 @@ function extractEsImportSpecifierAtColumn(
   return null
 }
 
+/** Strips `#` comments before unfolding `\` continuations so comments with `)` or trailing `\` cannot truncate Python imports. */
+export function normalizePythonImportText(importText: string): string {
+  if (!importText.includes('#') && !importText.includes('\\')) {
+    return importText
+  }
+  return importText.replace(/#[^\r\n]*/g, '').replace(/\\\r?\n/g, ' ')
+}
+
 /** Finds an import in `sourceText` that binds `symbolName` locally (relative or tsconfig alias). */
 export function findLocalSymbolImport(
   sourceText: string,
@@ -193,14 +201,14 @@ export function findLocalSymbolImport(
     return null
   }
   if (family === 'python') {
-    for (const match of sourceText.matchAll(PYTHON_FROM_IMPORT_STATEMENT)) {
+    const code = normalizePythonImportText(sourceText)
+    for (const match of code.matchAll(PYTHON_FROM_IMPORT_STATEMENT)) {
       const specifier = match[1]
       const rawNames = match[2] ?? match[3]
       if (!specifier || !rawNames) {
         continue
       }
-      const cleaned = rawNames.replace(/#[^\n]*/g, '')
-      for (const part of cleaned.split(',')) {
+      for (const part of rawNames.split(',')) {
         const trimmed = part.trim()
         if (!trimmed) {
           continue
