@@ -37,7 +37,7 @@ import {
   pluginEditorViewStateCache,
   setWithLRU,
   type EditorTabViewStateOwner
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+} from '@/lib/editor/view-state/editor-view-state-cache'
 
 type PluginCustomEditorFrameProps = {
   editor: ActivePluginCustomEditor

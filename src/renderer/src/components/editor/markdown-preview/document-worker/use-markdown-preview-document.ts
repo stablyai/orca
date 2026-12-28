@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { supportsMarkdownCodeCssHighlights } from '@/lib/markdown/markdown-code-highlight'
 import { MarkdownPreviewDocumentClient } from './markdown-preview-document-client'
 import type { MarkdownPreviewDocument } from './markdown-preview-document-types'
 
@@ -86,7 +87,11 @@ export function useMarkdownPreviewDocument(
       }
       const loadingClient = client
       void loadingClient
-        .request({ type: 'load', content })
+        .request({
+          type: 'load',
+          content,
+          useCssHighlights: supportsMarkdownCodeCssHighlights()
+        })
         .then((result) => {
           if (active && result.type === 'loaded') {
             const previous = displayed.current

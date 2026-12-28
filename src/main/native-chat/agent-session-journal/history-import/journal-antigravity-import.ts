@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { antigravityConversationIdFromTranscriptPath } from '../../../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
-import { createAntigravityImportCollector } from '../../../antigravity/antigravity-imported-turn-record'
+import { createAntigravityImportCollector } from '../../../antigravity/transcripts/antigravity-imported-turn-record'
 import {
   decodeAntigravityTranscriptRecord,
   isAntigravitySystemMessageRecord

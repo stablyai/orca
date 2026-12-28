@@ -7,9 +7,9 @@ import {
   emptiedWorktreeLandingPatch,
   landOnEmptiedWorktree
 } from './tabs-empty-workspace'
-import { retireNativeChatTab } from '@/components/native-chat/session/native-chat-removed-tab-retirement'
-import { releaseRemovedChatTabsLater } from '@/components/native-chat/session/native-chat-removed-tab-releaser'
-import { retireStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
+import { retireNativeChatTab } from '@/runtime/native-chat/tab-retirement/native-chat-removed-tab-retirement'
+import { releaseRemovedChatTabsLater } from '@/runtime/native-chat/tab-retirement/native-chat-removed-tab-releaser'
+import { retireStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { anotherChatTabInWorktree, closedChatPaneTabIds } from './closed-chat-pane-ownership'
 import { closedChatRecording } from './recently-closed-chat-tabs'
 import type { TabsSlice } from './tabs-slice-contract'

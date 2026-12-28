@@ -71,6 +71,7 @@ export type PrepareCodexSessionResume = (args: {
   accountRestart?: {
     ptyId: string
     homeRoute?: CodexPaneHomeRoute
+    pinDestination?: boolean
     allowIdlePreStopCheck?: boolean
     stop: () => Promise<void>
   }

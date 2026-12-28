@@ -1,6 +1,6 @@
 // Values a dock row reads from its Dispatch: launch options and stored timestamps.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { exposeUtcTimestamp } from '../db/utc-timestamp'
 
 export function epoch(value: unknown): number | null {

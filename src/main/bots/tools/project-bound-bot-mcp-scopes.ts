@@ -1,5 +1,5 @@
-import type { BotChangeScope } from '#shared/bots/bot-change-scope'
-import type { BotController } from '../bot-controller'
+import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
+import type { BotController } from '../core/bot-controller'
 import {
   diffProjectBoundBotMcpScopes,
   snapshotProjectBoundBotMcpScopes,

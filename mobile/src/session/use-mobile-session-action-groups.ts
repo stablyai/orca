@@ -49,6 +49,7 @@ export function useMobileSessionActionGroups(
   const terminalCreate = useMobileSessionTerminalCreateActions({
     route,
     connection,
+    workspace,
     tabState,
     terminalState,
     creation,

@@ -2,14 +2,8 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
 import type { RelayFenceBrokerConfig } from './config.js'
-import {
-  GoogleStorageMutationLease,
-  MutationLeaseConflict
-} from './mutation-lease.js'
-import {
-  runSourceFence,
-  runTargetSupersession
-} from './fence-operation-runner.js'
+import { GoogleStorageMutationLease, MutationLeaseConflict } from './mutation-lease.js'
+import { runSourceFence, runTargetSupersession } from './fence-operation-runner.js'
 
 const expectedLeaseSchema = z
   .object({
@@ -19,25 +13,26 @@ const expectedLeaseSchema = z
   })
   .strict()
 
-const supersessionRequestSchema = z.object({
-  v: z.literal(1),
-  operationId: z.string().regex(/^[A-Za-z0-9_-]{8,128}$/),
-  fenceCommit: z.string().regex(/^[a-f0-9]{40}$/),
-  completedFenceRecovery: z
-    .object({
-      attemptId: z.string().uuid(),
-      fenceCommit: z.string().regex(/^[a-f0-9]{40}$/),
-      gceOperation: z.string().min(1).max(256),
-      terraformStateSerial: z.number().int().nonnegative().safe(),
-      planObjectGeneration: z.string().regex(/^[1-9][0-9]{0,30}$/),
-      terraformStateObjectGeneration: z.string().regex(/^[1-9][0-9]{0,30}$/),
-      terraformStateObjectSha256: z.string().regex(/^[a-f0-9]{64}$/)
-    })
-    .strict()
-    .optional(),
-  expectedLease: expectedLeaseSchema.optional(),
-  confirmation: z.literal('SUPERSEDE_TARGET')
-})
+const supersessionRequestSchema = z
+  .object({
+    v: z.literal(1),
+    operationId: z.string().regex(/^[A-Za-z0-9_-]{8,128}$/),
+    fenceCommit: z.string().regex(/^[a-f0-9]{40}$/),
+    completedFenceRecovery: z
+      .object({
+        attemptId: z.string().uuid(),
+        fenceCommit: z.string().regex(/^[a-f0-9]{40}$/),
+        gceOperation: z.string().min(1).max(256),
+        terraformStateSerial: z.number().int().nonnegative().safe(),
+        planObjectGeneration: z.string().regex(/^[1-9][0-9]{0,30}$/),
+        terraformStateObjectGeneration: z.string().regex(/^[1-9][0-9]{0,30}$/),
+        terraformStateObjectSha256: z.string().regex(/^[a-f0-9]{64}$/)
+      })
+      .strict()
+      .optional(),
+    expectedLease: expectedLeaseSchema.optional(),
+    confirmation: z.literal('SUPERSEDE_TARGET')
+  })
   .strict()
   .refine(
     (value) =>
@@ -68,10 +63,7 @@ type AppDependencies = {
     config: RelayFenceBrokerConfig,
     recovery?: z.infer<typeof supersessionRequestSchema>['completedFenceRecovery']
   ) => Promise<void>
-  fenceSource?: (
-    config: RelayFenceBrokerConfig,
-    targetCellIds: string[]
-  ) => Promise<void>
+  fenceSource?: (config: RelayFenceBrokerConfig, targetCellIds: string[]) => Promise<void>
 }
 
 const MAX_REQUEST_BODY_BYTES = 16 * 1024
@@ -88,20 +80,16 @@ export function createApp(
   app.use('/v1/*', limitBody)
   const lease =
     dependencies.lease ??
-    new GoogleStorageMutationLease(
-      config.stateBucket,
-      config.leaseObject,
-      config.imageCommit
-    )
+    new GoogleStorageMutationLease(config.stateBucket, config.leaseObject, config.imageCommit)
   const supersede = dependencies.supersede ?? runTargetSupersession
   const fenceSource = dependencies.fenceSource ?? runSourceFence
 
   app.get('/healthz', (context) => context.json({ ok: true }))
   app.post('/v1/supersede-target', async (context) => {
-    const parsed = supersessionRequestSchema.safeParse(
-      await context.req.json().catch(() => null)
-    )
-    if (!parsed.success) return context.json({ error: 'invalid_request' }, 400)
+    const parsed = supersessionRequestSchema.safeParse(await context.req.json().catch(() => null))
+    if (!parsed.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     if (parsed.data.fenceCommit !== config.imageCommit) {
       return context.json({ error: 'fence_commit_mismatch' }, 409)
     }
@@ -127,13 +115,8 @@ export function createApp(
     })
   })
   app.post('/v1/fence-source', async (context) => {
-    const parsed = sourceFenceRequestSchema.safeParse(
-      await context.req.json().catch(() => null)
-    )
-    if (
-      !parsed.success ||
-      parsed.data.targetCellIds.includes(config.sourceCellId)
-    ) {
+    const parsed = sourceFenceRequestSchema.safeParse(await context.req.json().catch(() => null))
+    if (!parsed.success || parsed.data.targetCellIds.includes(config.sourceCellId)) {
       return context.json({ error: 'invalid_request' }, 400)
     }
     if (parsed.data.fenceCommit !== config.imageCommit) {

@@ -28,7 +28,7 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration reply': async (ctx) => {
     const { flags, client, cwd, json } = ctx
     await requirePeerMailCarrier(ctx)
-    const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+    const from = await resolveOrchestrationTerminalHandle(flags, client, 'from')
     const result = await callOrchestrationMutation<{
       message: { id: string }
       warnings?: { message: string }[]
@@ -63,14 +63,14 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     )
   },
 
-  'orchestration inbox': async ({ flags, client, cwd, json }) => {
+  'orchestration inbox': async ({ flags, client, json }) => {
     const full = flags.has('full')
     const id = getPresentStringFlag(flags, 'id')
     if (id) {
       if (['terminal', 'run', 'limit', 'pending-questions'].some((flag) => flags.has(flag))) {
         throw new RuntimeClientError('invalid_argument', '--id looks up one message; use it alone.')
       }
-      const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+      const from = await resolveOrchestrationTerminalHandle(flags, client, 'from')
       const progress = await client.call<{ seen?: unknown }>('orchestration.inbox', { id, from })
       if (!progress.result.seen) {
         throw new RuntimeClientError(
@@ -90,6 +90,7 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<{
       messages: MessageSummary[]
       count: number
+      otherMailboxes?: string[]
     }>('orchestration.inbox', {
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
       terminal,
@@ -114,10 +115,11 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     }
     if (!full) {
       printOrchestrationResult(result, json, {
-        fields: (value): { messages: MessageView[] } => ({
+        fields: (value): { messages: MessageView[]; otherMailboxes?: string[] } => ({
           messages: value.messages.map((message) =>
             inboxRowView(toMessageView(message, { recipient: true }))
-          )
+          ),
+          ...(value.otherMailboxes ? { otherMailboxes: value.otherMailboxes } : {})
         }),
         text: (fields) =>
           fields.messages.length === 0

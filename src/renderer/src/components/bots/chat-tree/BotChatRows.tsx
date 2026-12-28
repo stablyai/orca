@@ -2,12 +2,12 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { BotChatTreeChat } from '../../../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   botChatOlderRunsLabel,
   botChatRunKeys,
   type BotChatSearchHit
-} from '../../../../../shared/bots/bot-chat-tree-view'
+} from '../../../../../shared/bots/chat-tree/bot-chat-tree-view'
 import { BotFoldChevron } from '../sidebar/BotFoldChevron'
 
 export function BotChatRows({

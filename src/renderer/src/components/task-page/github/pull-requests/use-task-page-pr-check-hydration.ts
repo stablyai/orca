@@ -206,6 +206,7 @@ export function useTaskPagePRCheckHydration(
                 ...owner,
                 number: item.number,
                 type: 'pr',
+                omitMergeSettings: true,
                 accepts: contract.current,
                 checkContract: runtimeContract
               })

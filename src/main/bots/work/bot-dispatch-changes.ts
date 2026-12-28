@@ -2,7 +2,7 @@
 // order they changed, to every bot whose chats or workers they belong to.
 import type { DispatchCreatorLink } from '../../runtime/orchestration/db/dispatch-context/dispatch-links-by-id'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import type { DispatchRowChange } from '../../runtime/orchestration/db/worker-status-notice'
+import type { DispatchRowNotice } from '../../runtime/orchestration/db/worker-status-notice'
 import type { BotDispatchPlacement } from './bot-chat-dispatches'
 
 export type BotDispatchChangesDeps = {
@@ -15,23 +15,34 @@ export type BotDispatchChangesDeps = {
   /** These bots' placements took a change (their bots hear of it); `unplaced`, the Dispatches that fit
    *  no kept bot (an unread bot may own them). */
   applied: (botIds: ReadonlySet<string>, unplaced: readonly string[]) => void
-  /** A Dispatch's rows were removed (a reset): every base rebuilds. */
-  removed: () => void
-  /** The rows could not be read: every bot rebuilds and hears of it. */
-  unreadable: () => void
+  /** These Dispatches' rows were deleted, and these workers': marks the bots they were part of to
+   *  rebuild, and names them. */
+  removed: (
+    dispatchIds: ReadonlySet<string>,
+    workerSessionIds: ReadonlySet<string>
+  ) => ReadonlySet<string>
+  /** A reset, or rows that could not be read: every bot rebuilds and hears of it. */
+  unknown: () => void
 }
 
 export class BotDispatchChanges {
   private pending = new Set<string>()
-  private removed = false
+  private removed = new Set<string>()
+  private removedWorkers = new Set<string>()
+  private reset = false
   private queued = false
 
   constructor(private readonly deps: BotDispatchChangesDeps) {}
 
-  changed(dispatchId: string | null, change: DispatchRowChange): void {
-    if (change === 'deleted' || dispatchId === null) {
-      // A placement can't take a row away in place; a reset deletes thousands, told once per batch.
-      this.removed = true
+  changed(...[dispatchId, change, workerSessionId]: Parameters<DispatchRowNotice>): void {
+    if (dispatchId === null) {
+      this.reset = true
+    } else if (change === 'deleted') {
+      // A placement can't take a row away in place, so its bot rebuilds, told once per batch.
+      this.removed.add(dispatchId)
+      if (workerSessionId) {
+        this.removedWorkers.add(workerSessionId)
+      }
     } else {
       this.pending.add(dispatchId)
     }
@@ -45,9 +56,18 @@ export class BotDispatchChanges {
     this.queued = false
     const ids = [...this.pending]
     this.pending = new Set()
-    if (this.removed) {
-      this.removed = false
-      this.deps.removed()
+    const { removed, removedWorkers, reset } = this
+    this.removed = new Set()
+    this.removedWorkers = new Set()
+    this.reset = false
+    if (reset) {
+      this.deps.unknown()
+      return
+    }
+    if (removed.size > 0) {
+      this.deps.applied(this.deps.removed(removed, removedWorkers), [])
+    }
+    if (ids.length === 0) {
       return
     }
     const db = this.deps.db()
@@ -59,7 +79,7 @@ export class BotDispatchChanges {
       links = ids.flatMap((id) => byId.get(id) ?? [])
     } catch (error) {
       console.warn('[bots] could not read changed Dispatches', error)
-      this.deps.unreadable()
+      this.deps.unknown()
       return
     }
     const botIds = new Set(this.deps.prepare())

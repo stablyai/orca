@@ -29,7 +29,7 @@ import {
   grantAccessRequest
 } from '../../../../../shared/bots/access/bot-access-request'
 import { useConfirmBotAccess } from './bot-access-confirm'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'
 import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
@@ -94,8 +94,11 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   const confirmAccess = useConfirmBotAccess()
   const takes = service.accessRequests
   const forThisList = (request: HostAccessRequest): boolean => forList(bot, takes, request)
-  const requests = useWhoCanAskRequests(bot, service)
-  const requestsWaitOnSignIn = useOrcaCloudSignedOut(bot.hostId) && takes !== undefined
+  // Who may ask is the owner's to change, as the host holds a teammate to.
+  const canChange = !bot.shareViewer
+  const waiting = useWhoCanAskRequests(bot, service)
+  const requests = canChange ? waiting : []
+  const requestsWaitOnSignIn = useOrcaCloudSignedOut(bot.hostId) && takes !== undefined && canChange
 
   // An add past a limit saves nobody; say who and which limit.
   const fullMessage = (error: unknown): string | null => {
@@ -292,6 +295,7 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   return {
     owner,
     onOwnAccount,
+    canChange,
     listed,
     scopeNote,
     requests,
@@ -301,7 +305,7 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     save,
     saving: save.kind === 'saving',
     cap,
-    capped: listed.length >= cap,
+    capped: canChange && listed.length >= cap,
     keptOnlyMe,
     add,
     review,

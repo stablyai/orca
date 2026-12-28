@@ -2,7 +2,7 @@ import type { z } from 'zod'
 import {
   LEGACY_JOURNAL_RETIREMENT_REASONS,
   legacyJournalDeleteFailureSchema
-} from '../../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
+} from '#shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
 import { isSqliteCorruption, isSqliteStorageFailure } from '../../../sqlite/sqlite-read-failure'
 import type {
   LegacyJournalRetirementEvent,

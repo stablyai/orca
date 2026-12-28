@@ -26,31 +26,24 @@ export const REPO = {
 export const WORKTREE_ID = 'repo-1::/workspace'
 
 export class ProvisioningRuntime extends OrcaRuntimeService {
-  provisioningHost() {
-    return this.getWorktreeTerminalProvisioningHost()
-  }
   startStatusOf(paneKey: string) {
-    return this.paneStarts.startStatuses.peek(paneKey)
+    return this.parts.records.paneStarts.startStatuses.peek(paneKey)
   }
   /** The host window closed and the runtime fell back to serving without one. */
   closeHostWindow() {
-    this.graphLifecycle.headlessFallback.restore()
+    this.parts.graph.graphLifecycle.headlessFallback.restore()
   }
   writesMainRowsOf(worktreeId: string) {
-    return this.mainWritesSessionRows(worktreeId)
+    return this.parts.tabs.mainWritesSessionRows(worktreeId)
   }
   resumeOutcomeOf(paneKey: string) {
-    return this.paneStarts.resumeOutcomes.peek(paneKey)
+    return this.parts.records.paneStarts.resumeOutcomes.peek(paneKey)
   }
   projectionHost() {
-    return this.getMobileSessionProjectionHost()
+    return this.parts.tabs.getMobileSessionProjectionHost()
   }
   leafRecord(tabId: string, leafId: string) {
-    return this.leaves.get(this.getLeafKey(tabId, leafId))
-  }
-  adoptedTitleForPty(ptyId: string) {
-    const pty = this.ptysById.get(ptyId)
-    return pty ? this.getAdoptedPtyTitle(pty) : null
+    return this.parts.records.leaves.get(this.parts.records.getLeafKey(tabId, leafId))
   }
 }
 
@@ -109,13 +102,12 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
         }
         return change.value
       },
-      getSettings: () => ({}),
-      flushOrThrow: () => undefined
+      getSettings: () => ({})
     })
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a default-tab create reaches.
   const runtime = new Runtime(store as never, undefined, deps)
-  Object.assign(runtime, {
+  Object.assign(runtime.parts.catalog, {
     resolveTerminalWorkspaceLaunchScope: vi.fn(async () => ({
       id: WORKTREE_ID,
       path: '/workspace',
@@ -178,7 +170,7 @@ export async function setupTerminals(
     getAllWorktreeMeta: () => ({}),
     getWorktreeMeta: () => undefined
   })
-  Object.assign(runtime, {
+  Object.assign(runtime.parts.catalog, {
     resolveWorkspaceSelector: async (selector: string) => rowFor(selector),
     getResolvedWorktreeMap: async () => rows,
     resolveTerminalWorkspaceLaunchScope: vi.fn(async (selector: string) => {
@@ -186,11 +178,11 @@ export async function setupTerminals(
       return { id, path, connectionId: null, repo: REPO, folderWorkspace: null }
     })
   })
-  const terminals: Awaited<ReturnType<typeof runtime.createTerminal>>[] = []
+  const terminals: Awaited<ReturnType<typeof runtime.parts.launches.createTerminal>>[] = []
   const worktreeOfTab = new Map<string, string>()
   for (const id of worktreeIds) {
     for (let index = 0; index < count; index += 1) {
-      const terminal = await runtime.createTerminal(`id:${id}`, {})
+      const terminal = await runtime.parts.launches.createTerminal(`id:${id}`, {})
       terminals.push(terminal)
       worktreeOfTab.set(terminal.tabId!, id)
     }
@@ -204,7 +196,7 @@ export async function setupTerminals(
   }
   // The desktop window shows each of `tabIds` in its worktree (the user clicked it).
   const showInWindow = async (...tabIds: string[]) => {
-    runtime.attachWindow(1)
+    runtime.parts.graph.attachWindow(1)
     const views = tabIds.map((tabId) => {
       const id = worktreeOfTab.get(tabId)!
       const group = groupOf(id)
@@ -218,7 +210,7 @@ export async function setupTerminals(
         }
       ]
     })
-    await runtime.syncWindowGraph(1, {
+    await runtime.parts.graph.syncWindowGraph(1, {
       tabs: [],
       leaves: [],
       viewByWorkspace: Object.fromEntries(views)
@@ -227,7 +219,7 @@ export async function setupTerminals(
   // The active tab of `worktreeId` becomes a file, not a terminal.
   const openEditor = async (worktreeId: string): Promise<string> => {
     const tabId = `editor-${worktreeId}`
-    const reply = await runtime.applyLayoutCommand({
+    const reply = await runtime.parts.layout.applyLayoutCommand({
       type: 'openEditorTab',
       workspace: worktreeId,
       tabId,

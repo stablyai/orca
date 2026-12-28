@@ -3,16 +3,14 @@ import {
   setBrowserGrabMode,
   cancelBrowserGrabMode,
   captureCleanBrowserPage,
-  isCurrentBrowserGrabRequest,
-  disposeGrabModeStateForPage,
-  resetGrabModeState
+  isCurrentBrowserGrabRequest
 } from '../../browser/element-grab/browser-grab-mode-sequencer'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { waitForNextTabRegistration } from '../../browser/guest-lifecycle/browser-tab-registration-wait'
-import { isBrowserDomNavDirection } from '../../../shared/browser/element-grab/browser-dom-navigation'
+import { isBrowserDomNavDirection } from '#shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserSetGrabModeArgs,
   BrowserSetGrabModeResult,
@@ -27,20 +25,17 @@ import type {
   BrowserExtractHoverResult,
   BrowserNavigateGrabArgs,
   BrowserNavigateGrabResult
-} from '../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import {
   GRAB_BUDGET,
   parseGrabLabelAvoidArea
-} from '../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import type {
   BrowserCaptureCleanPageArgs,
   BrowserCleanPageCapture
-} from '../../../shared/browser/element-grab/browser-grab-clean-capture'
+} from '#shared/browser/element-grab/browser-grab-clean-capture'
 
 const GRAB_REGISTRATION_WAIT_MS = 1_000
-// The doc-preview grant-revocation subscription lives in lazy-browser-grab-and-dictation-ipc:
-// runtime grab commands populate the shared grab state before this module ever loads.
-export { disposeGrabModeStateForPage, resetGrabModeState }
 
 export function registerBrowserGrabHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   if (ipc === ipcMain) {

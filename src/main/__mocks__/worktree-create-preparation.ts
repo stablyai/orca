@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, vi, type Mock } from 'vitest'
 import type * as WorktreeLogic from '../workspaces/paths/worktree-logic'
 import type { Store } from '../persistence/loading-store/store'
-import type { Repo } from '../../shared/repository/repo-types'
-import { resolveWorktreeAddBaseRef } from '../../shared/worktree/base-refs/base-ref'
+import type { Repo } from '#shared/repository/repo-types'
+import { resolveWorktreeAddBaseRef } from '#shared/worktree/base-refs/base-ref'
 
 const mocks: {
   mkdir: Mock
@@ -95,7 +95,7 @@ beforeEach(() => {
   mocks.prepareCheckout
     .mockReset()
     .mockImplementation(async (repo, path, _base, reason, _options, _barrier, operation) => {
-      operation?.setDiscard((options) => mocks.discard(repo, path, options, reason, null))
+      operation?.setDiscard((options: unknown) => mocks.discard(repo, path, options, reason, null))
     })
   mocks.refreshTip.mockReset().mockResolvedValue(undefined)
   mocks.finalize.mockReset().mockResolvedValue({})

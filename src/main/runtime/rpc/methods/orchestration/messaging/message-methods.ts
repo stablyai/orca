@@ -17,6 +17,7 @@ import {
   TaskCreateParams,
   TaskListParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { roleMailboxesOf } from '../../../../orchestration/addressing/role-mailbox-reader'
 import { TaskUpdateParams } from './task-update-params'
 import { readMessageProgress } from './message-progress'
 
@@ -26,6 +27,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     name: 'orchestration.inbox',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: InboxParams,
     // `id` is no target: a target would forward the read to a paired server.
     access: {
@@ -48,7 +50,8 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         throw new OrchestrationError('run_not_found', `Run ${params.run} was not found.${hint}`)
       }
       // Return empty for stale/unknown handles because historical mail outlives handle deletion.
-      const mailbox = params.terminal && resolveOrchestrationParty(params.terminal, db).address
+      const party = params.terminal ? resolveOrchestrationParty(params.terminal, db) : undefined
+      const mailbox = party?.address
       const messages: InboxReplyMessage[] = []
       let limit = params.limit ?? (mailbox === undefined && !params.pendingQuestions ? 20 : 100)
       let page: InboxReplyPage
@@ -68,7 +71,27 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         messages.push(...page.messages)
         limit -= page.messages.length
       } while (page.more)
-      return { messages, count: messages.length }
+      // Why: mail to a Run or Dispatch mailbox reads as an empty personal inbox; name where it is.
+      let otherMailboxes: string[] = []
+      if (party && messages.length === 0 && !params.pendingQuestions) {
+        const paneKey =
+          (party.terminalHandle ? runtime.getTerminalPaneKey(party.terminalHandle) : null) ??
+          party.paneKey
+        const mailboxes = roleMailboxesOf(db, { ...party, paneKey })
+        if (mailboxes.length > 0) {
+          otherMailboxes = await orchestrationReader().read(
+            db,
+            'mailboxesHoldingMail',
+            { mailboxes, runId: params.run },
+            signal
+          )
+        }
+      }
+      return {
+        messages,
+        count: messages.length,
+        ...(otherMailboxes.length ? { otherMailboxes } : {})
+      }
     }
   }),
 
@@ -76,6 +99,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     name: 'orchestration.taskCreate',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TaskCreateParams,
     access: {
       kind: 'writes',
@@ -120,6 +144,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     name: 'orchestration.taskList',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TaskListParams,
     access: {
       kind: 'reads',
@@ -156,6 +181,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     name: 'orchestration.taskUpdate',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TaskUpdateParams,
     access: {
       kind: 'writes',
