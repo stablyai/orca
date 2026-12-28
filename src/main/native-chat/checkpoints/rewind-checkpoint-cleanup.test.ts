@@ -327,7 +327,7 @@ describe('RewindCheckpoint cleanup admission tier, absence classification, and n
       const service = new RewindCheckpointService(storage, silentLogger, () => 10_000)
       lastKnownWslMappedDrives.set('Z', {
         share: '\\\\wsl.localhost\\Ubuntu',
-        at: Date.now(),
+        at: 1,
         lookup: 'read'
       })
       try {
