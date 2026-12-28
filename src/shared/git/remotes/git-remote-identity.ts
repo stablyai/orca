@@ -96,6 +96,10 @@ function parseBracketedScpHostAndPort(inner: string): { host: string; port?: num
   } catch {
     // Non-IPv6 bracketed authorities carry `host:port`, such as `[ssh.github.com:443]`.
   }
+  // URL rejects IPv6 zone ids, such as `[fe80::1%en0]`, which git passes to ssh.
+  if (/^[\da-f:.]+%/i.test(inner)) {
+    return { host: inner }
+  }
   const portMatch = /^([^:\s/\\]+):(\d+)$/.exec(inner)
   if (!portMatch) {
     return null
