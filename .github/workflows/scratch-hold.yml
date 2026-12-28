@@ -51,6 +51,7 @@ jobs:
           sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox ~/pkg/orca-ide_${NEW}_$D.deb > /tmp/apt.log 2>&1
           sudo mkdir -p /pkg; sudo cp -a /opt/Orca /pkg/m27
           sudo dpkg-deb -x ~/pkg/orca-ide_${OLD}_$D.deb /tmp/x; sudo mv /tmp/x/opt/Orca /pkg/r324; sudo chown root:root /pkg/r324/chrome-sandbox; sudo chmod 4755 /pkg/r324/chrome-sandbox
+          gh release download v1.4.325 -R stablyai/orca -p "orca-ide_1.4.325_$D.deb" -D ~/pkg; sudo dpkg-deb -x ~/pkg/orca-ide_1.4.325_$D.deb /tmp/y; sudo mv /tmp/y/opt/Orca /pkg/r325; sudo chown root:root /pkg/r325/chrome-sandbox; sudo chmod 4755 /pkg/r325/chrome-sandbox; sudo cp -a /pkg/r325 /pkg/r325b
           for o in /tmp/outs/out-*; do v=${o##*/out-}; sudo cp -a /opt/Orca /pkg/$v; sudo $(which node) lab/depth/overlay.mjs /pkg/$v/resources $o; done
           [ -d /pkg/now ] && sudo cp -a /pkg/now /pkg/now2
           echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -61,8 +62,8 @@ jobs:
           export TRIAL=$(jq -r '.trial // ""' <<<"$PLAN"); mapfile -t all < <(jq -r '.arms[]' <<<"$PLAN"); N=${#all[@]}; red=0; free -m
           for i in $(seq 0 $((N-1))); do
             a=${all[$(( (i + ROUND) % N ))]}; b=${a%+}; export LONG=0; [ "$a" != "$b" ] && LONG=1
-            sudo rsync -a --delete /pkg/$b/ /opt/Orca/; sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
-            export LABHOME=$HOME/p-$b OUT=$HOME/out/$((i+1))-$b; mkdir -p $LABHOME $OUT; echo "=== $b long=$LONG"; sha256sum /opt/Orca/resources/app.asar | cut -c1-16 > $OUT/build.txt
+            v=${b%@gpu}; export GPU=0; [ "$v" != "$b" ] && GPU=1; sudo rsync -a --delete /pkg/$v/ /opt/Orca/; sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
+            export LABHOME=$HOME/p-${b/@/-} OUT=$HOME/out/$((i+1))-${b/@/-}; mkdir -p $LABHOME $OUT; echo "=== $b long=$LONG"; sha256sum /opt/Orca/resources/app.asar | cut -c1-16 > $OUT/build.txt
             timeout 2700 node lab/rel324/hold.mjs < /dev/null || red=1
             pkill -9 -f daemon-entry || true; pkill -9 -f orca-terminal-host || true; pkill -9 -x orca-ide || true; sleep 3
           done; exit $red

@@ -101,7 +101,7 @@ export function profile({ optIn = true } = {}) {
       settings: {
         uiLanguage: 'en',
         defaultTuiAgent: 'blank',
-        terminalGpuAcceleration: 'off',
+        terminalGpuAcceleration: process.env.GPU === '1' ? 'on' : 'off',
         sidebarSectionsIntro: 'dismissed',
         experimentalBunAotRuntime: optIn,
         telemetry: {
@@ -257,10 +257,10 @@ const env = () => ({
 })
 const FLAGS = [
   '--ozone-platform=x11',
-  '--disable-gpu',
-  '--disable-gpu-compositing',
+  ...(process.env.GPU === '1'
+    ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+    : ['--disable-gpu', '--disable-gpu-compositing', '--in-process-gpu']),
   '--disable-dev-shm-usage',
-  '--in-process-gpu',
   '--remote-debugging-port=0',
   '--password-store=basic',
   ...(process.env.NO_SANDBOX ? ['--no-sandbox'] : [])

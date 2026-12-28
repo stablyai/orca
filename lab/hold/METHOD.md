@@ -14,3 +14,14 @@ RULES    1 REAL    the higher level is confirmed for a build if it released at 3
          5 CONTROL now and now2 must be on the same side in rule 1 and within 5 MB (median of the pairs) on LIVE, else nothing is concluded for `now`.
          Lost sessions are reported and not replaced unless the script was at fault.
          After the x64 trial (short waits, not counted): no change to rules or script. Known limit: the lab draws terminals without the GPU (terminalGpuAcceleration off), so every row is page elements; most users have the GPU on.
+
+GPU PART. Written after run 52313789042 (terminals drawn without the GPU) and before any run of this part.
+WHY      Users mostly have GPU drawing. Is the higher level there too, on the PUBLISHED v1.4.325?
+BUILDS   r324 and r325 = the published apps, r325b = the same r325 files again (control), pre51 / post51 as before. "@gpu" = terminalGpuAcceleration on, drawn by software GL on the runner; without it: off. r325 also runs with it off.
+         Same session, same readings, 4 x64 + 4 arm64 runners, order rotated. A @gpu session counts only if the terminals have canvases and no page rows.
+RELEASED The levels may differ with the GPU on, so: released = the renderer holds at most 50 MB more than its own LIVE in the same session. (On run 52313789042 this gives the same answer as 195 MB in 48 of 48 sessions; checked before this run.)
+RULES    G1 REAL     r325@gpu released at 390 s in at most 3 of 8 and r324@gpu in at least 7 of 8. If r325@gpu released in at least 7 of 8: users with GPU drawing don't have it. In between: open.
+         G2 LASTING  the same at 1200 s.
+         G3 SIZE     median of the per-runner differences r325@gpu - r324@gpu of the renderer at 390 s and 1200 s, and the same without the GPU for r325 against r324's 8 values of run 52313789042 (other runners, so only a rough figure).
+         G4 CAUSE    #86051 as in rule 4, with this measure.
+         G5 CONTROL  r325@gpu and r325b@gpu on the same side of G1 and within 5 MB (median of the pairs) on LIVE.

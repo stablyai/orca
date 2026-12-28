@@ -13,7 +13,8 @@ const read = async (label, n) => {
   n[label] = { renderer: own(/--type=renderer/), main: own(/--remote-debugging-port/), ...(await heap()) }; d.log(label, n[label])
 }
 d.profile(); d.policy('node')
-await step('five terminals', async (n) => { await d.start(); await d.openProject(); await d.term().waitFor({ timeout: 30000 }); await sleep(2500); await d.clear(); while ((await d.tabs().count()) < 5) await d.newTerminal(); await run('true') }, F)
+await step('five terminals', async (n) => { await d.start(); await d.openProject(); await d.term().waitFor({ timeout: 30000 }); await sleep(2500); await d.clear(); while ((await d.tabs().count()) < 5) await d.newTerminal(); await run('true')
+  n.drawn = await d.app.page.evaluate(() => ({ canvases: document.querySelectorAll('.xterm canvas').length, rows: document.querySelectorAll('.xterm-rows > div').length })); if ((process.env.GPU === '1') !== (n.drawn.canvases > 0 && n.drawn.rows === 0)) throw new Error(`wrong renderer ${JSON.stringify(n.drawn)}`) }, F)
 await step('memory', async (n) => {
   await q(60000); await read('idle', n)
   n.out = []; for (let i = 0; i < 3; i++) { const t = Date.now(); await run('seq 1 1000000', 60000); n.out.push(Date.now() - t) }
