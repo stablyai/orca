@@ -9,6 +9,7 @@ import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usa
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
   isAntigravityStatusBarItemAvailable,
+  isQoderStatusBarItemAvailable,
   isStatusBarItemAvailable,
   isZcodeStatusBarItemAvailable
 } from './status-bar-agent-gating'
@@ -118,7 +119,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     limits: ProviderRateLimits | null | undefined
   ): ProviderRateLimits | null => getVisibleUsageProvider(id, limits, usageSettings)
   const cliUsage = (
-    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse' | 'qoder',
+    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
     limits: ProviderRateLimits | null | undefined
   ): ProviderRateLimits | null =>
     isStatusBarItemAvailable(id, detectedAgentIds) ? visibleUsage(id, limits) : null
@@ -133,6 +134,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     detectedAgentIds,
     rateLimits.zcodePlanApiKeyConfigured
   )
+  const visibleQoder = visibleUsage('qoder', rateLimits.qoder)
+  const qoderAvailable = isQoderStatusBarItemAvailable(detectedAgentIds, visibleQoder)
   // Every meter the bar can show, including the ones the user unchecked.
   const availableUsageProviders = [
     cliUsage('claude', rateLimits.claude),
@@ -150,7 +153,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     cliUsage('muse', rateLimits.muse),
     visibleUsage('deepseek', rateLimits.deepseek),
     visibleUsage('mistral-vibe', rateLimits.mistralVibe),
-    cliUsage('qoder', rateLimits.qoder)
+    qoderAvailable ? visibleQoder : null
   ].filter((p): p is ProviderRateLimits => p !== null)
   const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')

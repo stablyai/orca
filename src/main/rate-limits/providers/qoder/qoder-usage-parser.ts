@@ -22,6 +22,15 @@ export type ParsedQoderUsage = {
   orgResourcePackage: QoderCreditPool | null
 }
 
+type QoderUsageFields = {
+  plan: string | null
+  expiresRaw: string | null
+  planCreditsRaw: string | null
+  addOnCreditsRaw: string | null
+  orgCreditsRaw: string | null
+  hasFooter: boolean
+}
+
 /** Converts cursor-forward escapes to spaces before stripping remaining ANSI sequences. */
 export function stripQoderTerminalOutput(raw: string): string {
   const spaced = raw.replace(CSI_CURSOR_FORWARD, (_match, count: string) =>
@@ -54,12 +63,13 @@ export function parseQoderExpiryTimestamp(raw: string): number | null {
     .replace(/([A-Za-z]{3})(\d{1,2}),(\d{4})/g, '$1 $2, $3')
     .replace(/\s*at\s*/i, ' ')
     .replace(/(\d{2}:\d{2}:\d{2})(GMT|UTC)/i, '$1 $2')
-    .replace(/GMT([+-]\d{1,2})(?!:\d{2})/i, (_m, offset: string) => {
-      const sign = offset[0]
-      const hours = offset.slice(1).padStart(2, '0')
-      return `${sign}${hours}:00`
-    })
-    .replace(/GMT([+-]\d{2}:\d{2})/i, '$1')
+    // Normalize the whole offset before parsing: Date.parse rejects bare GMT+8 and GMT+08:00 here.
+    .replace(
+      /\b(GMT|UTC)([+-])(\d{1,2})(?::?(\d{2}))?\b/i,
+      (_m, _zone, sign: string, hours: string, minutes?: string) => {
+        return ` ${sign}${hours.padStart(2, '0')}:${minutes ?? '00'}`
+      }
+    )
   const parsed = Date.parse(normalized)
   return Number.isFinite(parsed) ? parsed : null
 }
@@ -75,23 +85,50 @@ function extractFieldValue(lines: string[], labelPattern: RegExp): string | null
   return null
 }
 
-/** Parses the rendered `qodercli` interactive `/usage` screen. */
-export function parseQoderUsageText(raw: string): ParsedQoderUsage | null {
+function extractQoderUsageFields(raw: string): QoderUsageFields {
   const clean = stripQoderTerminalOutput(raw)
   const lines = clean
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean)
+  return {
+    plan: extractFieldValue(lines, /^Qoder\s*Plan\s*:\s*(.+)$/i),
+    expiresRaw: extractFieldValue(lines, /^Plan\s*Expires\s*At\s*:\s*(.+)$/i),
+    planCreditsRaw: extractFieldValue(lines, /^Plan\s*Credits\s*Used\s*:\s*(.+)$/i),
+    addOnCreditsRaw: extractFieldValue(lines, /^Add-?on\s*Credits\s*Used\s*:\s*(.+)$/i),
+    orgCreditsRaw: extractFieldValue(lines, /^Org\s*Resource\s*Package\s*:\s*(.+)$/i),
+    hasFooter: /TotalDuration|Esc\s*back/i.test(clean)
+  }
+}
 
-  const plan = extractFieldValue(lines, /^Qoder\s*Plan\s*:\s*(.+)$/i)
-  const expiresRaw = extractFieldValue(lines, /^Plan\s*Expires\s*At\s*:\s*(.+)$/i)
-  const planCreditsRaw = extractFieldValue(lines, /^Plan\s*Credits\s*Used\s*:\s*(.+)$/i)
-  const addOnCreditsRaw = extractFieldValue(lines, /^Add-?on\s*Credits\s*Used\s*:\s*(.+)$/i)
-  const orgCreditsRaw = extractFieldValue(lines, /^Org\s*Resource\s*Package\s*:\s*(.+)$/i)
+function isCompleteQoderUsageFields(fields: QoderUsageFields): boolean {
+  const hasAnyUsage =
+    Boolean(fields.planCreditsRaw) ||
+    Boolean(fields.addOnCreditsRaw) ||
+    Boolean(fields.orgCreditsRaw)
+  if (!hasAnyUsage) {
+    return false
+  }
+  const hasAllUsageRows =
+    Boolean(fields.planCreditsRaw) &&
+    Boolean(fields.addOnCreditsRaw) &&
+    Boolean(fields.orgCreditsRaw)
+  // The first rendered row can arrive hundreds of ms before sibling pools on Teams accounts.
+  return hasAllUsageRows || fields.hasFooter
+}
 
-  if (!planCreditsRaw && !orgCreditsRaw && !addOnCreditsRaw) {
+/** Whether the rendered `/usage` screen has finished drawing its credit rows. */
+export function isQoderUsageFrameComplete(raw: string): boolean {
+  return isCompleteQoderUsageFields(extractQoderUsageFields(raw))
+}
+
+/** Parses the rendered `qodercli` interactive `/usage` screen. */
+export function parseQoderUsageText(raw: string): ParsedQoderUsage | null {
+  const fields = extractQoderUsageFields(raw)
+  if (!isCompleteQoderUsageFields(fields)) {
     return null
   }
+  const { plan, expiresRaw, planCreditsRaw, addOnCreditsRaw, orgCreditsRaw } = fields
   const planCredits = planCreditsRaw ? parseCreditFraction(planCreditsRaw) : null
   const addOnCredits = addOnCreditsRaw ? parseCreditFraction(addOnCreditsRaw) : null
   const orgResourcePackage = orgCreditsRaw ? parseCreditFraction(orgCreditsRaw) : null
@@ -120,12 +157,14 @@ function hasUsableCredits(pool: QoderCreditPool | null): pool is QoderCreditPool
 }
 
 function makeCreditBucket(
+  id: string,
   label: string,
   pool: QoderCreditPool,
   resetsAt: number | null,
   resetDescription: string | null
 ): RateLimitBucket {
   return {
+    id,
     name: `${label} (${formatCreditNumber(pool.used)} / ${formatCreditNumber(pool.total)})`,
     usedPercent: computeUsedPercent(pool),
     windowMinutes: MONTHLY_WINDOW_MINUTES,
@@ -143,6 +182,7 @@ export function buildQoderRateLimits(
   if (hasUsableCredits(parsed.planCredits)) {
     buckets.push(
       makeCreditBucket(
+        'qoder-plan-credits',
         'Plan Credits',
         parsed.planCredits,
         parsed.planExpiresAtMs,
@@ -153,6 +193,7 @@ export function buildQoderRateLimits(
   if (hasUsableCredits(parsed.orgResourcePackage)) {
     buckets.push(
       makeCreditBucket(
+        'qoder-shared-credits',
         'Shared Credits',
         parsed.orgResourcePackage,
         parsed.planExpiresAtMs,
@@ -161,7 +202,9 @@ export function buildQoderRateLimits(
     )
   }
   if (hasUsableCredits(parsed.addOnCredits)) {
-    buckets.push(makeCreditBucket('Add-on Credits', parsed.addOnCredits, null, null))
+    buckets.push(
+      makeCreditBucket('qoder-addon-credits', 'Add-on Credits', parsed.addOnCredits, null, null)
+    )
   }
   if (buckets.length === 0) {
     return {

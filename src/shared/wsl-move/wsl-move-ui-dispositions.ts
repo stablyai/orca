@@ -239,6 +239,8 @@ export const UI_STATE_GLOBAL_FIELDS = [
   '_museStatusBarDefaultAdded',
   '_portsStatusBarDefaultAdded',
   '_qoderStatusBarDefaultAdded',
+  '_qoderStatusBarItemPreference',
+  '_qoderStatusBarUsageFormatBackup',
   '_sortBySmartMigrated',
   '_workspaceStatusesDefaultOrderMigrated',
   '_workspaceStatusesDefaultVisualsMigrated',

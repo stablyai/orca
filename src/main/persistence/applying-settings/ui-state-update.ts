@@ -12,6 +12,10 @@ import {
 } from '../../../shared/workspace/status/workspace-statuses'
 import { normalizeUsagePercentageDisplay } from '../../../shared/agent-usage/display/usage-percentage-display'
 import { DEFAULT_ON_STATUS_BAR_FLAGS } from '../../../shared/status-bar/status-bar-defaults'
+import {
+  reconcileQoderStatusBarItemChoice,
+  reconcileQoderUsageFormatChoice
+} from '#shared/status-bar/qoder-status-bar-preferences'
 import { normalizeStatusBarUsageMode } from '../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeUsageMachine } from '../../../shared/agent-usage/display/usage-machine'
 import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
@@ -122,6 +126,27 @@ export function updatePersistedUI(
     sanitizedUpdates.visibleWorkspaceHostIds !== undefined
       ? normalizeVisibleExecutionHostIds(sanitizedUpdates.visibleWorkspaceHostIds)
       : (previousUI.visibleWorkspaceHostIds ?? null)
+  const nextQoderStatusBarItemPreference =
+    durableUpdates.statusBarItems !== undefined
+      ? durableUpdates.statusBarItems.includes('qoder')
+      : currentUI._qoderStatusBarItemPreference
+  const nextStatusBarItemsChoice =
+    durableUpdates.statusBarItems !== undefined
+      ? { items: durableUpdates.statusBarItems }
+      : reconcileQoderStatusBarItemChoice(
+          currentUI.statusBarItems,
+          nextQoderStatusBarItemPreference
+        )
+  const qoderUsageFormatChoice =
+    sanitizedUpdates.statusBarUsageFormat !== undefined
+      ? (() => {
+          const format = normalizeStatusBarUsageFormat(sanitizedUpdates.statusBarUsageFormat)
+          return { format, backup: format.byProvider?.qoder }
+        })()
+      : reconcileQoderUsageFormatChoice(
+          operations.state.ui?.statusBarUsageFormat,
+          operations.state.ui?._qoderStatusBarUsageFormatBackup
+        )
   const nextUI = {
     ...currentUI,
     ...durableUpdates,
@@ -130,6 +155,7 @@ export function updatePersistedUI(
       currentUI.workspaceCleanup,
       durableUpdates.workspaceCleanup
     ),
+    statusBarItems: nextStatusBarItemsChoice.items,
     groupBy: durableUpdates.groupBy
       ? normalizeGroupBy(durableUpdates.groupBy)
       : normalizeGroupBy(operations.state.ui?.groupBy),
@@ -197,9 +223,7 @@ export function updatePersistedUI(
         ? sanitizedUpdates.usageMachine
         : operations.state.ui?.usageMachine
     ),
-    statusBarUsageFormat: normalizeStatusBarUsageFormat(
-      sanitizedUpdates.statusBarUsageFormat ?? operations.state.ui?.statusBarUsageFormat
-    ),
+    statusBarUsageFormat: qoderUsageFormatChoice.format,
     markdownTocPanelWidth: clampMarkdownTocPanelWidth(
       sanitizedUpdates.markdownTocPanelWidth ?? operations.state.ui?.markdownTocPanelWidth
     ),
@@ -276,6 +300,14 @@ export function updatePersistedUI(
             sanitizedUpdates.featureInteractions
           )
         : previousUI.featureInteractions
+  }
+  delete nextUI._qoderStatusBarItemPreference
+  if (nextQoderStatusBarItemPreference !== undefined) {
+    nextUI._qoderStatusBarItemPreference = nextQoderStatusBarItemPreference
+  }
+  delete nextUI._qoderStatusBarUsageFormatBackup
+  if (qoderUsageFormatChoice.backup !== undefined) {
+    nextUI._qoderStatusBarUsageFormatBackup = qoderUsageFormatChoice.backup
   }
   // A sealed secret looks empty in memory; an explicit clear must still reach disk.
   if (!clearsProtectedSecret && persistedUIValuesEqual(previousUI, nextUI)) {

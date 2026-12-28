@@ -1,5 +1,6 @@
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import type { StatusBarItem } from '../ui-chrome/ui-chrome-types'
+import { reconcileQoderStatusBarItemChoice } from './qoder-status-bar-preferences'
 
 export const DEFAULT_STATUS_BAR_ITEMS: StatusBarItem[] = [
   'claude',
@@ -62,10 +63,18 @@ export function migrateStatusBarItems(items: readonly string[] | undefined): Sta
 
 /** Adds each default-on item once; a recorded flag keeps a later removal by the user. */
 export function applyDefaultOnStatusBarItems(
-  ui: Partial<Pick<PersistedUIState, 'statusBarItems' | DefaultOnStatusBarFlag>> | undefined
+  ui:
+    | Partial<
+        Pick<
+          PersistedUIState,
+          'statusBarItems' | '_qoderStatusBarItemPreference' | DefaultOnStatusBarFlag
+        >
+      >
+    | undefined
 ): {
   items: StatusBarItem[]
   flags: Readonly<Record<DefaultOnStatusBarFlag, true>>
+  qoderItemPreference: boolean
   needsSave: boolean
 } {
   let items = migrateStatusBarItems(ui?.statusBarItems)
@@ -75,9 +84,21 @@ export function applyDefaultOnStatusBarItems(
       continue
     }
     needsSave = true
+    if (item === 'qoder' && ui?._qoderStatusBarItemPreference === false) {
+      continue
+    }
     if (!items.includes(item)) {
       items = [...items, item]
     }
   }
-  return { items, flags: DEFAULT_ON_STATUS_BAR_FLAGS, needsSave }
+  const qoderChoice = reconcileQoderStatusBarItemChoice(items, ui?._qoderStatusBarItemPreference)
+  if (qoderChoice.needsSave) {
+    needsSave = true
+  }
+  return {
+    items: qoderChoice.items,
+    flags: DEFAULT_ON_STATUS_BAR_FLAGS,
+    qoderItemPreference: qoderChoice.preference,
+    needsSave
+  }
 }

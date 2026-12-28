@@ -11,14 +11,16 @@ export function getBaseVersionManagerDirectories(
     join(homePath, '.asdf', 'shims'),
     ...fnmDirectories,
     join(homePath, '.local', 'share', 'mise', 'shims'),
-    join(homePath, '.local', 'bin')
+    join(homePath, '.local', 'bin'),
+    join(homePath, '.qoder', 'bin', 'qodercli')
   ]
   if (platform === 'win32') {
-    // Official standalone Windows installers (Claude, Codex, Antigravity, Qwen) absent from GUI PATH until restart.
+    // Official standalone Windows installers (Claude, Codex, Antigravity, Qwen, Qoder) absent from GUI PATH until restart.
     dirs.push(
       join(homePath, 'AppData', 'Local', 'Programs', 'OpenAI', 'Codex', 'bin'),
       join(homePath, 'AppData', 'Local', 'agy', 'bin'),
       join(homePath, 'AppData', 'Local', 'qwen-code', 'bin'),
+      join(homePath, 'AppData', 'Local', 'qoder', 'bin'),
       ...getWindowsPackageManagerBinDirectories(homePath)
     )
   } else {

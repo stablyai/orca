@@ -252,15 +252,13 @@ export class FullUsageCycle {
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.
-    const [grokSettled, museSettled, deepseekFetch, copilotSettled, vibe, qoderSettled] =
-      await Promise.all([
-        prepared.grokResultPromise,
-        museResultPromise,
-        deepseekTask.promise,
-        copilotTask.promise,
-        prepared.mistralVibeResultPromise,
-        prepared.qoderResultPromise
-      ])
+    const [grokSettled, museSettled, deepseekFetch, copilotSettled, vibe] = await Promise.all([
+      prepared.grokResultPromise,
+      museResultPromise,
+      deepseekTask.promise,
+      copilotTask.promise,
+      prepared.mistralVibeResultPromise
+    ])
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
       return
@@ -302,6 +300,22 @@ export class FullUsageCycle {
       current: readings.current.mistralVibe,
       onSettled: (reading) => backoff.track('mistral-vibe', reading)
     })
+    const copilot = copilotTask.resolve(copilotSettled)
+    readings.update({
+      ...readings.current,
+      grok: shouldApplyGrok ? applyStalePolicy(grok, previousState.grok) : readings.current.grok,
+      muse,
+      deepseek,
+      copilot,
+      mistralVibe
+    })
+
+    // Qoder's PTY probe can be much slower; publish the completed providers before waiting on it.
+    const qoderSettled = await prepared.qoderResultPromise
+    if (signal.aborted) {
+      deepseekTask.restoreIfAborted()
+      return
+    }
     const qoder = resolveQoderCycleState({
       enabledNow: gate.isEnabled('qoder'),
       aborted: providerSignals.qoder.aborted,
@@ -310,14 +324,8 @@ export class FullUsageCycle {
       current: readings.current.qoder,
       onSettled: (reading) => backoff.track('qoder', reading)
     })
-    const copilot = copilotTask.resolve(copilotSettled)
     readings.update({
       ...readings.current,
-      grok: shouldApplyGrok ? applyStalePolicy(grok, previousState.grok) : readings.current.grok,
-      muse,
-      deepseek,
-      copilot,
-      mistralVibe,
       qoder
     })
   }

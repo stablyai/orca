@@ -4,6 +4,7 @@ import {
   applyDefaultOnStatusBarItems,
   migrateStatusBarItems
 } from '../../../../../shared/status-bar/status-bar-defaults'
+import { reconcileQoderStatusBarItemChoice } from '#shared/status-bar/qoder-status-bar-preferences'
 
 export function hydrateStatusBarItems(
   ui: PersistedUIState,
@@ -11,7 +12,10 @@ export function hydrateStatusBarItems(
 ): StatusBarItem[] {
   // Paired web hosts migrate their own defaults on load; backfilling here would inject items/flags older hosts reject.
   if (options?.applyDefaults === false) {
-    return migrateStatusBarItems(ui.statusBarItems)
+    return reconcileQoderStatusBarItemChoice(
+      migrateStatusBarItems(ui.statusBarItems),
+      ui._qoderStatusBarItemPreference
+    ).items
   }
   const applied = applyDefaultOnStatusBarItems(ui)
   // Main applies this on profile load too, since a headless serve never runs a renderer.

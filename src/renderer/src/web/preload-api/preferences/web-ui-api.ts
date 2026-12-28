@@ -78,7 +78,9 @@ export function createWebUiApi(): WebUiApi {
   }
   let zoomLevel = readLocalWebUIState().uiZoomLevel
   const persistLocalUpdates = (updates: UIUpdates): void => {
-    const next = mergeWebUIState(readLocalWebUIState(), updates)
+    const next = mergeWebUIState(readLocalWebUIState(), updates, {
+      explicitQoderStatusBarChoice: true
+    })
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
   }
@@ -144,7 +146,9 @@ export function createWebUiApi(): WebUiApi {
       const persisted = readLocalWebUIState((project) =>
         writeWebChatReadMarkEdits(marks, baseline, {
           mergeUI: (stored) => {
-            const next = mergeWebUIState(project(stored), updates)
+            const next = mergeWebUIState(project(stored), updates, {
+              explicitQoderStatusBarChoice: true
+            })
             nextZoomLevel = next.uiZoomLevel
             return next
           }

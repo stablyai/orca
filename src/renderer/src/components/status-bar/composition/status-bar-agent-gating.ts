@@ -54,3 +54,11 @@ export function isZcodeStatusBarItemAvailable(
 ): boolean {
   return zcodePlanApiKeyConfigured === true || isStatusBarItemAvailable('zcode', detectedAgentIds)
 }
+
+/** A verified Qoder reading keeps its meter available even when PATH detection misses install dirs. */
+export function isQoderStatusBarItemAvailable(
+  detectedAgentIds: TuiAgent[] | null,
+  qoder: ProviderRateLimits | null | undefined
+): boolean {
+  return isProviderConfigured(qoder) || isStatusBarItemAvailable('qoder', detectedAgentIds)
+}

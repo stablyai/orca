@@ -8,6 +8,7 @@ import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-ty
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import {
   isAntigravityStatusBarItemAvailable,
+  isQoderStatusBarItemAvailable,
   isStatusBarItemAvailable,
   isZcodeStatusBarItemAvailable
 } from './status-bar-agent-gating'
@@ -152,6 +153,9 @@ export function statusBarVisibilityItems(
     }
     if (id === 'zcode') {
       return isZcodeStatusBarItemAvailable(detectedAgentIds, rateLimits.zcodePlanApiKeyConfigured)
+    }
+    if (id === 'qoder') {
+      return isQoderStatusBarItemAvailable(detectedAgentIds, rateLimits.qoder)
     }
     return isStatusBarItemAvailable(id, detectedAgentIds)
   })

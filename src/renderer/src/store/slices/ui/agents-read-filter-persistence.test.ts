@@ -8,6 +8,7 @@ import { createUISlice } from './create-ui-slice'
 import { getStartupErrorFallbackUI } from '../../../app-shell/startup/startup-ui-hydration'
 import {
   mergeHostWebUIState,
+  mergeWebUIState,
   readLocalWebUIState
 } from '../../../web/preload-api/preferences/web-ui-state'
 import { createWebUiApi } from '../../../web/preload-api/preferences/web-ui-api'
@@ -280,6 +281,56 @@ describe('web UI agentsReadFilter one-time default and storage boundaries', () =
     expect(merged.agentsReadFilter).toBe('all')
     expect(merged._agentsReadFilterDefaultedToUnread).toBe(true)
     expect(merged.sidebarWidth).toBe(340)
+  })
+
+  it('restores Qoder status-bar choices stripped by an older host and honors explicit local hide and clear', () => {
+    const defaults = getDefaultUIState()
+    const localWithQoder: PersistedUIState = {
+      ...defaults,
+      statusBarItems: [...defaults.statusBarItems],
+      statusBarUsageFormat: { template: '', byProvider: { qoder: '{used} q' } },
+      _qoderStatusBarItemPreference: true,
+      _qoderStatusBarUsageFormatBackup: '{used} q'
+    }
+    const merged = mergeHostWebUIState(localWithQoder, {
+      ...defaults,
+      statusBarItems: defaults.statusBarItems.filter((item) => item !== 'qoder'),
+      statusBarUsageFormat: { template: '' },
+      _qoderStatusBarItemPreference: true,
+      _qoderStatusBarUsageFormatBackup: '{used} q'
+    })
+    expect(merged.statusBarItems).toContain('qoder')
+    expect(merged.statusBarUsageFormat).toEqual({
+      template: '',
+      byProvider: { qoder: '{used} q' }
+    })
+    expect(merged._qoderStatusBarItemPreference).toBe(true)
+    expect(merged._qoderStatusBarUsageFormatBackup).toBe('{used} q')
+
+    const hidden = mergeWebUIState(
+      localWithQoder,
+      {
+        statusBarItems: defaults.statusBarItems.filter((item) => item !== 'qoder'),
+        statusBarUsageFormat: { template: '' }
+      },
+      { explicitQoderStatusBarChoice: true }
+    )
+    expect(hidden.statusBarItems).not.toContain('qoder')
+    expect(hidden.statusBarUsageFormat?.byProvider?.qoder).toBeUndefined()
+    expect(hidden._qoderStatusBarItemPreference).toBe(false)
+    expect(hidden._qoderStatusBarUsageFormatBackup).toBeUndefined()
+
+    const restored = mergeWebUIState(
+      hidden,
+      {
+        statusBarItems: [...hidden.statusBarItems, 'qoder'],
+        statusBarUsageFormat: { template: '', byProvider: { qoder: '{remaining} r' } }
+      },
+      { explicitQoderStatusBarChoice: true }
+    )
+    expect(restored.statusBarItems).toContain('qoder')
+    expect(restored._qoderStatusBarItemPreference).toBe(true)
+    expect(restored._qoderStatusBarUsageFormatBackup).toBe('{remaining} r')
   })
 
   it('degrades safely on missing or malformed JSON and recovers on the next successful write after quota failure', async () => {

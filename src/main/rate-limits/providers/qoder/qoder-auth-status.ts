@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { runProcess } from '@orca/process-host'
 import { resolveHiddenProbeCwdAsync } from '../../../lib/hidden-probe-cwd'
 import { resolveQoderCli, type ResolvedQoderCli } from './qoder-cli-command'
@@ -10,9 +11,50 @@ export type QoderAuthStatusResult = {
   loggedIn: boolean
   error: string | null
   failureKind?: 'parse' | 'usage-unavailable'
+  /** Opaque login hash for stale-usage guards; never contains raw account fields. */
+  authProvenance?: string
 }
 
-export function parseQoderStatusJson(stdout: string): { loggedIn: boolean } | null {
+const QODER_IDENTITY_KEYS = [
+  'email',
+  'username',
+  'user_id',
+  'uid',
+  'id',
+  'account_id',
+  'org_id',
+  'organization_id',
+  'tenant_id',
+  'team_id'
+] as const
+
+function isJsonRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function identityPart(value: unknown): string | null {
+  if (typeof value === 'string') {
+    const trimmed = value.trim().toLowerCase()
+    return trimmed || null
+  }
+  return typeof value === 'number' && Number.isFinite(value) ? String(value) : null
+}
+
+function qoderAuthProvenance(record: Record<string, unknown>): string | undefined {
+  const identity = QODER_IDENTITY_KEYS.flatMap((key) => {
+    const value = identityPart(record[key])
+    return value ? [[key, value] as const] : []
+  })
+  if (identity.length === 0) {
+    return record.logged_in === true ? 'qoder:default' : undefined
+  }
+  const digest = createHash('sha256').update(JSON.stringify(identity)).digest('hex').slice(0, 16)
+  return `qoder:${digest}`
+}
+
+export function parseQoderStatusJson(
+  stdout: string
+): { loggedIn: boolean; authProvenance?: string } | null {
   const trimmed = stdout.trim()
   if (!trimmed) {
     return null
@@ -28,11 +70,13 @@ export function parseQoderStatusJson(stdout: string): { loggedIn: boolean } | nu
   } catch {
     return null
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+  if (!isJsonRecord(parsed)) {
     return null
   }
+  const authProvenance = qoderAuthProvenance(parsed)
   return {
-    loggedIn: Object.entries(parsed).some(([key, value]) => key === 'logged_in' && value === true)
+    loggedIn: parsed.logged_in === true,
+    ...(authProvenance ? { authProvenance } : {})
   }
 }
 
@@ -76,7 +120,12 @@ export async function readQoderAuthStatus(
         failureKind: 'parse'
       }
     }
-    return { cliFound: true, loggedIn: parsed.loggedIn, error: null }
+    return {
+      cliFound: true,
+      loggedIn: parsed.loggedIn,
+      error: null,
+      ...(parsed.authProvenance ? { authProvenance: parsed.authProvenance } : {})
+    }
   } catch (error) {
     return {
       cliFound: true,
