@@ -75,8 +75,8 @@ describe("the plugin's copy of Orca's Claude hook", () => {
     return posts - before
   }
 
-  const settings = (command: string): string =>
-    JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } })
+  const settings = (command: string, event = 'Stop'): string =>
+    JSON.stringify({ hooks: { [event]: [{ hooks: [{ type: 'command', command }] }] } })
 
   // Runs the real hook script about 15 times, which is slow on Windows runners.
   it('reports only while the settings file Claude reads has no Orca hook', async () => {
@@ -107,4 +107,19 @@ describe("the plugin's copy of Orca's Claude hook", () => {
       expect(await postsFor(plugin), command).toBe(1)
     }
   }, 60_000)
+
+  // A second copy would hold a second approval that nobody answers.
+  it.skipIf(windows)(
+    'asks for approval once when settings regain the hook under a running Claude',
+    async () => {
+      const file = join(home, '.claude', 'settings.json')
+      const plugin = { CLAUDE_PLUGIN_ROOT: '/data/claude-hook-plugin/orca-permission-hooks' }
+      const orca = getRemoteManagedEventCommand('Stop', '/home/u/.orca/agent-hooks/claude-hook.sh')
+      writeFileSync(file, settings(orca))
+      expect(await postsFor(plugin)).toBe(1)
+      writeFileSync(file, settings(orca, 'PermissionRequest'))
+      expect(await postsFor(plugin)).toBe(0)
+      expect(await postsFor({})).toBe(1)
+    }
+  )
 })

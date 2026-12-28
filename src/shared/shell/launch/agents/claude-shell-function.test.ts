@@ -12,7 +12,11 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../agent-hook-listener/providers/claude/claude-hook-plugin'
+import {
+  CLAUDE_HOOK_PLUGIN_DIR_ENV,
+  CLAUDE_KEEP_PERMISSION_HOOK_ENV,
+  CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV
+} from '../../../agent-hook-listener/providers/claude/claude-hook-plugin'
 import { getFishClaudeShellFunction, getPosixClaudeShellFunction } from './claude-shell-function'
 
 function resolvePosixTool(name: string): string | null {
@@ -217,11 +221,13 @@ describe('getPosixClaudeShellFunction', () => {
 describe('Orca hooks in the default Claude home', () => {
   const orcaHook = { type: 'command', command: '/h/.orca/agent-hooks/claude-hook.sh' }
 
-  it.skipIf(process.platform === 'win32').each([
+  const inShells = it.skipIf(process.platform === 'win32').each([
     { shell: 'bash', path: bashPath, fn: getPosixClaudeShellFunction() },
     { shell: 'zsh', path: zshPath, fn: getPosixClaudeShellFunction() },
     { shell: 'fish', path: fishPath, fn: getFishClaudeShellFunction() }
-  ])('load exactly once in $shell when another tool drops them (#16771)', ({ path, fn }) => {
+  ])
+
+  inShells('load exactly once in $shell when another tool drops them (#16771)', ({ path, fn }) => {
     if (!path) {
       return
     }
@@ -261,4 +267,73 @@ describe('Orca hooks in the default Claude home', () => {
       rmSync(root, { recursive: true, force: true })
     }
   })
+
+  // Two copies hold two approvals; none leaves a worker's approvals unanswered; any copy disables the variable.
+  inShells(
+    'load the approval hook in $shell unless the skip variable is on or settings have it',
+    ({ path, fn }) => {
+      if (!path) {
+        return
+      }
+      const root = mkdtempSync(join(tmpdir(), 'orca-claude-approval-hook-'))
+      try {
+        const name = 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS'
+        const plugin = join(root, 'orca-permission-hooks')
+        const settings = join(root, '.claude', 'settings.json')
+        for (const dir of ['bin', '.claude', 'orca-permission-hooks/hooks']) {
+          mkdirSync(join(root, dir), { recursive: true })
+        }
+        const published = join(plugin, 'hooks', 'hooks.json')
+        writeFileSync(published, '{}')
+        writeFileSync(
+          join(root, 'bin', 'claude'),
+          `#!/bin/sh\necho "\${CLAUDE_CODE_PLUGIN_DIRS-none}|\${${name}-unset}"\n`
+        )
+        chmodSync(join(root, 'bin', 'claude'), 0o755)
+        const run = (env: Record<string, string> = {}, args = ''): string =>
+          spawnSync(path, ['-c', `${fn}\nclaude ${args}`], {
+            env: {
+              HOME: root,
+              PATH: `${join(root, 'bin')}:/usr/bin:/bin`,
+              [CLAUDE_HOOK_PLUGIN_DIR_ENV]: join(root, 'unpublished'),
+              [CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV]: plugin,
+              ...env
+            },
+            encoding: 'utf8'
+          }).stdout.trim()
+        const mine = { type: 'command', command: '[ -x "$H/n.sh" ] && "$H/n.sh" || true' }
+        const write = (...hooks: object[]): void =>
+          writeFileSync(
+            settings,
+            JSON.stringify(
+              { hooks: { PermissionRequest: [{ hooks }], Stop: [{ hooks: [orcaHook] }] } },
+              null,
+              2
+            )
+          )
+
+        write(mine)
+        expect(run()).toBe(`${plugin}|unset`)
+        expect(run({ [name]: 'false' })).toBe(`${plugin}|false`)
+        expect(run({ CLAUDE_CODE_PLUGIN_DIRS: `/a:${plugin}` })).toBe(`/a:${plugin}|unset`)
+        for (const value of ['1', 'true', 'YES', 'On']) {
+          expect(run({ [name]: value })).toBe(`none|${value}`)
+        }
+        expect(run({ [name]: '1', CLAUDE_CODE_PLUGIN_DIRS: `/a:${plugin}:/b` })).toBe('/a:/b|1')
+
+        // Orca marks a pane whose launch asks first; rc files may turn the variable back on.
+        const marked = { [name]: '1', [CLAUDE_KEEP_PERMISSION_HOOK_ENV]: '1' }
+        expect(run(marked)).toBe(`${plugin}|`)
+        expect(run(marked, '--dangerously-skip-permissions')).toBe('none|1')
+
+        write(mine, orcaHook)
+        expect(run()).toBe('none|unset')
+        write(mine)
+        rmSync(published)
+        expect(run()).toBe('none|unset')
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    }
+  )
 })

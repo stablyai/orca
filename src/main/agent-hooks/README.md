@@ -20,11 +20,18 @@ status store.
   the report keeps it. A finished turn's row still waits out the 2 minutes,
 - Copilot's `error`, which ends a working row at once, and its `blocked`, which takes one at once.
   While it reports `blocked`, a finished tool's hook doesn't clear the row's wait, and while it reports
-  its turn open, a subagent's `Stop` doesn't end the row.
+  its turn open, a subagent's `Stop` doesn't end the row,
+- Claude's open approval or question, which takes a working row after 1.5 seconds without its
+  `PermissionRequest` hook. While Claude reports it open, another tool's hook doesn't clear the wait.
 
 The next hook event takes the pane back. The rule lives in
 `server/program-status/hook-precedence.ts`; the parser and the mapping live in
 `src/shared/program-status/`.
+
+Claude ignores `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS` while any `PermissionRequest` hook is
+configured. On a host that turns the variable on (Orca's Claude environment or the login shell), Orca
+moves its own entry from Claude's settings to a plugin, `orca-permission-hooks`, which every launch
+loads except those with the variable on. The user's own entries stay, and still disable the variable.
 
 **Hybrid:** beside whichever producer owns the row's state, the program's OSC 7501 report rides
 along as a facet (`programStatus`: progress, its own one-line message, and blocks such as sign-in).

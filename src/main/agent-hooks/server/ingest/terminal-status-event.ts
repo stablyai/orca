@@ -85,6 +85,28 @@ export function payloadForRow(
       ? { ...payload, prompt }
       : { ...payload, prompt, toolName, toolInput }
   }
+  // Claude's reports name no prompt, model or reply either; its hooks list its helpers in more detail.
+  if (
+    payload.agentType === 'claude' &&
+    previous?.payload.agentType === 'claude' &&
+    previous.payload.state !== 'done'
+  ) {
+    const { prompt, model, lastAssistantMessage, lastAssistantMessageIsToolOutput, subagents } =
+      previous.payload
+    return {
+      ...payload,
+      prompt,
+      ...(model ? { model } : {}),
+      ...(payload.state === 'waiting'
+        ? {
+            ...(lastAssistantMessage
+              ? { lastAssistantMessage, lastAssistantMessageIsToolOutput }
+              : {}),
+            ...(previous.observation?.origin === 'hook' && subagents ? { subagents } : {})
+          }
+        : {})
+    }
+  }
   return payload
 }
 

@@ -51,9 +51,27 @@ function asksBypassOtherwise(tokens: readonly string[]): boolean {
       token === '--permission-mode=bypassPermissions' ||
       (token === '--permission-mode' && tokens[index + 1] === 'bypassPermissions') ||
       // Inline settings JSON can set defaultMode; a settings file is not read here.
-      (token.startsWith('--settings=') && token.includes('bypassPermissions')) ||
-      (token === '--settings' && tokens[index + 1]?.includes('bypassPermissions') === true)
+      (token.startsWith('--settings=') && setsBypassInline(token.slice('--settings='.length))) ||
+      (token === '--settings' && setsBypassInline(tokens[index + 1]))
   )
+}
+
+function setsBypassInline(settings: string | undefined): boolean {
+  return settings?.trimStart().startsWith('{') === true && settings.includes('bypassPermissions')
+}
+
+/** Whether Claude refuses bypass here: it does as root, outside a sandbox the launch declares. */
+export function claudeRefusesRootBypass(args: {
+  command: string | undefined
+  shell: AgentStartupShell
+  isRoot: boolean
+  env: readonly (Readonly<Record<string, string | undefined>> | undefined)[]
+}): boolean {
+  if (!args.isRoot || args.env.some((env) => CLAUDE_ROOT_SANDBOX_ENV.some((name) => env?.[name]))) {
+    return false
+  }
+  const parsed = tokenizeStartupCommand(args.command ?? '', args.shell)
+  return !parsed.ok || !parsed.tokens.some(declaresSandboxPrefix)
 }
 
 /** True when the token before the switch would take the word after it as a value once the switch is gone. */
@@ -87,16 +105,16 @@ export function withoutClaudeRootBypass(
     return null
   }
   const start = claudeArgsStart(agent, parsed.tokens, shell)
-  if (
-    start < 1 ||
-    parsed.tokens.slice(0, start).some(declaresSandboxPrefix) ||
-    asksBypassOtherwise(parsed.tokens)
-  ) {
+  if (start < 1 || parsed.tokens.slice(0, start).some(declaresSandboxPrefix)) {
     return null
   }
   // Claude's option grammar: a prompt, an option value or text after `--` never counts as the switch.
   const words = parsed.tokens.slice(start)
   const { roles } = analyzeAgentChoiceWords('claude', words)
+  const terminator = words.indexOf('--')
+  if (asksBypassOtherwise(terminator < 0 ? words : words.slice(0, terminator))) {
+    return null
+  }
   const { switches } = permissionOptionInventory('claude')
   let next = command
   const removed = new Set<number>()

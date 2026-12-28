@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,6 +17,7 @@ import {
   type AgentHookConsentGlobalSettings
 } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookTarget } from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { runCodexHookPassRequest } from '../../codex/hooks/installation/codex-hook-pass-worker'
 import { prepareCodexPinnedLaunchHome } from '../../codex/history/resume/codex-pinned-launch-home-preparation'
 import * as codexConfigMirror from '../../codex/configuration/settings/codex-config-mirror'
@@ -205,6 +207,81 @@ describe('managed hook selection', () => {
     )
     expect(readFileSync(path, 'utf8').trim()).toBe('model = "keep"')
   })
+
+  // Any PermissionRequest hook in Claude's settings turns the user's skip variable off.
+  it.skipIf(process.platform === 'win32')(
+    "moves only Orca's approval hook out of Claude's settings while the skip variable is on",
+    async () => {
+      const name = 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS'
+      const userData = join(testHome, 'orca-user-data')
+      vi.spyOn(getAppEnvironment(), 'getPath').mockReturnValue(userData)
+      vi.stubEnv(name, undefined)
+      vi.stubEnv('HOME', testHome)
+      vi.stubEnv('SHELL', join(testHome, 'bin', 'bash'))
+      vi.stubEnv('CLAUDE_CODE_MANAGED_SETTINGS_PATH', join(testHome, 'no-policy'))
+      symlinkSync('/bin/bash', join(testHome, 'bin', 'bash'))
+      const cli = (version: string) =>
+        writeFileSync(overrides.claude, `#!/bin/sh\necho '${version} (Claude Code)'\n`)
+      const mine = [
+        { matcher: 'Bash', hooks: [{ type: 'command', command: '[ -x "$H/n.sh" ] && "$H/n.sh"' }] },
+        { matcher: '*', hooks: [{ type: 'command', command: '/opt/mine/claude-hook.sh' }] }
+      ]
+      const path = join(testHome, '.claude', 'settings.json')
+      mkdirSync(join(testHome, '.claude'))
+      writeFileSync(path, JSON.stringify({ hooks: { PermissionRequest: mine } }))
+
+      const plugins = join(userData, 'claude-hook-plugin')
+      const read = (file: string) =>
+        existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).hooks : null
+      const install = async (value?: string) => {
+        const agentDefaultEnv = value === undefined ? {} : { claude: { [name]: value } }
+        const settings = { ...allSelected, agentCmdOverrides: overrides, agentDefaultEnv }
+        const [status] = await installManagedAgentHooks(settings, { agents: ['claude'] })
+        expect(status.state).toBe('installed')
+        return read(path).PermissionRequest
+      }
+      const published = (inSettings: boolean) =>
+        vi.waitFor(() => {
+          const status = read(join(plugins, 'orca-status-hooks', 'hooks', 'hooks.json'))
+          const approval = read(join(plugins, 'orca-permission-hooks', 'hooks', 'hooks.json'))
+          expect(Boolean(status.Stop)).toBe(true)
+          expect(Boolean(status.PermissionRequest)).toBe(inSettings)
+          expect(JSON.stringify(approval?.PermissionRequest ?? '').includes('claude-hook')).toBe(
+            !inSettings
+          )
+        })
+
+      cli('2.1.358')
+      const withOrca = await install()
+      expect(withOrca).toEqual([...mine, expect.anything()])
+      await published(true)
+
+      expect(await install('1')).toEqual(mine)
+      expect(JSON.stringify(read(path).Stop)).toContain('claude-hook')
+      await published(false)
+
+      expect(await install('0')).toEqual(withOrca)
+      await published(true)
+
+      // Older versions ignore the variable, so the hook would be lost for nothing.
+      cli('2.1.310')
+      expect(await install('1')).toEqual(withOrca)
+      await published(true)
+
+      cli('2.1.358')
+      mkdirSync(join(testHome, 'login'))
+      symlinkSync('/bin/bash', join(testHome, 'login', 'bash'))
+      vi.stubEnv('SHELL', join(testHome, 'login', 'bash'))
+      writeFileSync(join(testHome, '.bash_profile'), `export ${name}=true\n`)
+      expect(await install()).toEqual(mine)
+      await published(false)
+
+      const off = { ...allSelected, agentStatusHooksEnabled: false }
+      await applyAgentStatusHooksEnabled(false, off, { agents: ['claude'] })
+      expect(read(path)).toEqual({ PermissionRequest: mine })
+      await vi.waitFor(() => expect(existsSync(join(plugins, 'orca-permission-hooks'))).toBe(false))
+    }
+  )
 
   function codexStopHook(command: string): string {
     return JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } })

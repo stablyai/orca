@@ -5,7 +5,7 @@ import { openCodeHookService, openCode2HookService } from '../../opencode/status
 import type { AgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve, sep } from 'node:path'
+import { delimiter, dirname, join, resolve, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -16,6 +16,7 @@ import { __resetShellStartupEnvCache } from '../shell-startup/shell-startup-env'
 import { ptyHookSettings } from '../../agent-hooks/installation/agent-hook-host-settings'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
 import { buildPtyHostEnv } from './assembly'
+import { readClaudePermissionHookLaunch } from './claude-permission-hook'
 import type { BuildPtyHostEnvOptions } from './types'
 
 const ISOLATED_ENV_KEYS =
@@ -198,6 +199,50 @@ describe('local plugin selection', () => {
     expect(existsSync(fallback)).toBe(false)
     await startup(selected('omp'))
     expect(existsSync(fallback)).toBe(true)
+  })
+
+  // Left on for a Claude that asks first, the variable would drop the hook that delivers its approvals.
+  it("keeps Orca's approval hook in every Claude launch the skip variable can't apply to", async () => {
+    const name = 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS'
+    vi.stubEnv(name, undefined)
+    vi.stubEnv('CLAUDE_CODE_PLUGIN_DIRS', undefined)
+    vi.stubEnv('IS_SANDBOX', undefined)
+    vi.stubEnv('CLAUDE_CODE_BUBBLEWRAP', undefined)
+    const uid = process.getuid && vi.spyOn(process, 'getuid').mockReturnValue(501)
+    const hook = join(userData, 'claude-hook-plugin', 'orca-permission-hooks')
+    writeFixture(join(hook, 'hooks', 'hooks.json'), '{}')
+    const claude = async (launchCommand: string, value?: string) => {
+      const env = {
+        CLAUDE_CODE_PLUGIN_DIRS: '/user/plugin',
+        ...(value === undefined ? {} : { [name]: value })
+      }
+      const start = { launchAgent: 'claude', launchCommand } as const
+      const claudePermissionHook = await readClaudePermissionHookLaunch(start, env)
+      const built = launch(selected('claude'), { ...start, claudePermissionHook }, env)
+      return { value: built[name], plugins: built.CLAUDE_CODE_PLUGIN_DIRS?.split(delimiter) }
+    }
+    const kept = ['/user/plugin', hook]
+    const bypass = 'claude --dangerously-skip-permissions'
+
+    expect(await claude(bypass)).toEqual({ value: undefined, plugins: kept })
+    expect(await claude(bypass, 'false')).toEqual({ value: 'false', plugins: kept })
+    for (const value of ['1', 'true', 'YES', ' on ']) {
+      expect(await claude(bypass, value)).toEqual({ value, plugins: ['/user/plugin'] })
+      expect(await claude('claude', value)).toEqual({ value: '', plugins: kept })
+    }
+
+    const settings = writeFixture(
+      join(root, 'claude-config', 'settings.json'),
+      '{"permissions":{"defaultMode":"bypassPermissions"}}'
+    )
+    expect(await claude('claude', '1')).toEqual({ value: '1', plugins: ['/user/plugin'] })
+    expect(await claude('claude --permission-mode plan', '1')).toEqual({ value: '', plugins: kept })
+    rmSync(settings)
+
+    if (uid) {
+      uid.mockReturnValue(0)
+      expect(await claude(bypass, '1')).toEqual({ value: '', plugins: kept })
+    }
   })
 
   it.each(['user', 'older'] as const)(

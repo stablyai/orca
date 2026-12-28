@@ -11,6 +11,10 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { errorMessage } from '../../shared/errors/error-message'
+import type {
+  HookCommandConfig,
+  HookDefinition
+} from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
   hooksJsonErrorStatus,
   readHooksJsonWithRaw
@@ -41,7 +45,16 @@ import { getManagedStatusLineScript } from './hooks/statusline-script'
 // oxfmt-ignore
 import { installClaudeManagedStatusLine, retireClaudeManagedStatusLine } from './hooks/statusline-install'
 import { refuseProfileAtDefaultHome } from './hooks/claude-profile-hook-target'
-import { publishClaudeHookPlugin, removeClaudeHookPlugin } from './hooks/claude-hook-plugin'
+import {
+  publishClaudeHookPlugin,
+  publishClaudePermissionHookPlugin,
+  readClaudePermissionHookPlugin,
+  removeClaudeHookPlugin
+} from './hooks/claude-hook-plugin'
+import {
+  claudePermissionHookRow,
+  withPluginPermissionHook
+} from './hooks/claude-permission-hook-rows'
 import {
   applyManagedHooks,
   CLAUDE_HOOK_SETTINGS,
@@ -81,6 +94,8 @@ type ClaudeHookServiceOptions = {
 
 type ClaudeHookInstallOptions = {
   claudeVersion?: string
+  /** Moves Orca's PermissionRequest hook out of settings, where it disables a variable this host uses. */
+  skipsPermissionGuard?: boolean
   spoolClaudeToolEvents?: boolean
   shouldContinue?: () => boolean
 }
@@ -123,7 +138,7 @@ export class ClaudeHookService {
     posixScript = process.platform !== 'win32'
   ): ClaudeManagedHookPlan {
     return this.options.agent === 'claude'
-      ? getClaudeManagedHookPlan(options.claudeVersion, posixScript)
+      ? getClaudeManagedHookPlan(options.claudeVersion, posixScript, options.skipsPermissionGuard)
       : (this.options.hookPlan ?? OPENCLAUDE_MANAGED_HOOK_PLAN)
   }
 
@@ -211,6 +226,7 @@ export class ClaudeHookService {
     const configPath = getConfigPath(this.options.settings, options.configDir)
     const scriptPath = getManagedScriptPath(this.options.settings)
     const posixOnly = await isPosixOnlyHook(this.options.agent, configPath, scriptPath)
+    const { placed, pluginRows } = await this.placePermissionHook(options, posixOnly)
     // A disable that removed the hooks during the await must not be undone by this write.
     if (options.shouldContinue?.() === false) {
       return this.getStatus(options)
@@ -221,13 +237,11 @@ export class ClaudeHookService {
         return this.unparsableSettings(configPath, unparsable)
       }
 
-      const plan = this.managedHookPlan(options)
+      const plan = this.managedHookPlan(placed)
       const exePath = this.usesWindowsEntry ? installWindowsClaudeHookExecutable(scriptPath) : null
-      const hookForm = { execForm: claudeAcceptsExecFormHooks(options.claudeVersion), posixOnly }
       let nextConfig = applyManagedHooks(
-        config,
-        (eventName) =>
-          getManagedEventHook(eventName, scriptPath, this.options.settings, exePath, hookForm),
+        withPluginPermissionHook(config, pluginRows, plan),
+        this.hookFor(options, scriptPath, exePath, posixOnly),
         getManagedScriptFileName(this.options.settings),
         plan,
         process.platform !== 'win32'
@@ -252,10 +266,53 @@ export class ClaudeHookService {
       }
       if (writeHooksJson(configPath, nextConfig, { computedFrom: raw })) {
         recordStatusLineInstall()
-        return this.getStatus(options)
+        return this.getStatus(placed)
       }
     }
     return this.settingsKeptChanging(configPath)
+  }
+
+  private hookFor(
+    options: ClaudeHookInstallOptions,
+    scriptPath: string,
+    exePath: string | null,
+    posixOnly: boolean
+  ): (eventName: string) => HookCommandConfig {
+    const form = { execForm: claudeAcceptsExecFormHooks(options.claudeVersion), posixOnly }
+    return (eventName) =>
+      getManagedEventHook(eventName, scriptPath, this.options.settings, exePath, form)
+  }
+
+  /** Publishes the approval hook's plugin before settings may drop theirs; if that fails, they keep it. */
+  private async placePermissionHook(
+    options: ClaudeHookTargetOptions,
+    posixOnly: boolean
+  ): Promise<{ placed: ClaudeHookTargetOptions; pluginRows: HookDefinition[] }> {
+    const plan = this.managedHookPlan(options)
+    if (
+      this.options.agent !== 'claude' ||
+      options.configDir !== undefined ||
+      !plan.permissionRequest
+    ) {
+      return { placed: options, pluginRows: [] }
+    }
+    const pluginRows = await readClaudePermissionHookPlugin(getAppEnvironment().getPath('userData'))
+    const { config } = readHooksJsonWithRaw(getConfigPath(this.options.settings))
+    if (!config || options.shouldContinue?.() === false) {
+      return { placed: options, pluginRows }
+    }
+    const scriptPath = getManagedScriptPath(this.options.settings)
+    const exePath = this.usesWindowsEntry ? installWindowsClaudeHookExecutable(scriptPath) : null
+    const published = await publishClaudePermissionHookPlugin(
+      claudePermissionHookRow(
+        withPluginPermissionHook(config, pluginRows, plan),
+        this.hookFor(options, scriptPath, exePath, posixOnly)
+      )
+    )
+    return {
+      placed: published ? options : { ...options, skipsPermissionGuard: false },
+      pluginRows
+    }
   }
 
   async installRemote(

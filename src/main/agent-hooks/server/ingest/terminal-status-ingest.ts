@@ -11,6 +11,8 @@ import type { PaneStatusMove } from '../panes/pane-status-move'
 import type { RetainedLaunches } from '../panes/retained-launches'
 import {
   antigravityRefusedDoneRetryMs,
+  isClaudeWaitOverWorkingHook,
+  isTurnScopedBlock,
   programStatusHookYieldEndsAt,
   programStatusLeaseRenewsHookRow
 } from '../program-status/hook-precedence'
@@ -270,12 +272,14 @@ export class TerminalStatusIngest {
     workingSince: number | undefined,
     now: number
   ): boolean {
+    const { facets } = this.parts.programStatus
     const yieldEndsAt = programStatusHookYieldEndsAt(
       previous,
       payload,
       workingSince,
       this.parts.rows.state.antigravityChildWorkByPaneKey.get(paneKey)?.helpersIdleAt,
-      event.lapsesProgramStatusChildHold
+      event.lapsesProgramStatusChildHold,
+      facets.get(paneKey)?.observedAt
     )
     const yields = yieldEndsAt !== undefined && now < yieldEndsAt
     this.parts.programStatus.deferRecheck({
@@ -285,6 +289,10 @@ export class TerminalStatusIngest {
         yields && Number.isFinite(yieldEndsAt)
           ? yieldEndsAt - now
           : antigravityRefusedDoneRetryMs(previous, payload, yieldEndsAt, event),
+      // A sibling tool's hook moves the row's clock, not Claude's dialog.
+      ...(isClaudeWaitOverWorkingHook(previous, payload)
+        ? { stillStands: (current: string) => isTurnScopedBlock(facets.get(current)) }
+        : {}),
       event,
       reoffer: this.ingest
     })

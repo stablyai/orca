@@ -1,0 +1,100 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { AgentHookServer } from '../../../agent-hook-server'
+import { buildBody, ingestProgramStatusOsc, PANE, postHookEvent } from '../../server.test-fixtures'
+
+vi.mock('../../../../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
+
+let server: AgentHookServer
+const row = () => server.getStatusSnapshotForPane(PANE)[0]!
+const osc = (state: string): void =>
+  void ingestProgramStatusOsc(server, `\x1b]7501;state=${state}:app=claude-code\x07`)
+const hook = async (
+  hookEventName: string,
+  payload: Record<string, unknown> = {}
+): Promise<void> => {
+  const response = await postHookEvent(server, buildBody(payload, { hookEventName }))
+  expect(response.status).toBe(204)
+}
+const tool = (id: string, command: string) => ({
+  tool_name: 'Bash',
+  tool_input: { command },
+  tool_use_id: id
+})
+const APPROVE_RM = `kind=permission:msg=${btoa('approve Bash: rm -rf build')}`
+
+// Order and delays as Claude 2.1.358 sends them: its report trails the PreToolUse hook by 30-80 ms.
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
+  server = new AgentHookServer()
+  await server.start({ env: 'production' })
+  await hook('UserPromptSubmit', { prompt: 'clean up' })
+  osc('working')
+  await hook('PreToolUse', tool('toolu_read', 'cat a.txt'))
+  await hook('PreToolUse', tool('toolu_rm', 'rm -rf build'))
+  vi.advanceTimersByTime(60)
+})
+
+afterEach(() => {
+  server.stop()
+  vi.useRealTimers()
+})
+
+it('lets a PermissionRequest hook claim the wait, and keeps it past the grace', async () => {
+  osc(`blocked:${APPROVE_RM}`)
+  await hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'rm -rf build' } })
+  vi.advanceTimersByTime(5_000)
+  expect(row()).toMatchObject({ state: 'waiting', toolName: 'Bash', toolInput: 'rm -rf build' })
+  expect(row().interactivePrompt).toContain('approval')
+})
+
+it('shows the dialog after a short grace when no hook reports it, and follows the answer', async () => {
+  osc(`blocked:${APPROVE_RM}`)
+  vi.advanceTimersByTime(1_400)
+  expect(row().state).toBe('working')
+  vi.advanceTimersByTime(200)
+  const asking = { prompt: 'clean up', toolInput: 'approve Bash: rm -rf build' }
+  expect(row()).toMatchObject({ state: 'waiting', ...asking })
+  osc('working')
+  expect(row()).toMatchObject({ state: 'working', prompt: 'clean up' })
+})
+
+it.each(['inside', 'after'])(
+  'keeps asking when a parallel tool finishes %s the grace',
+  async (when) => {
+    osc(`blocked:${APPROVE_RM}`)
+    vi.advanceTimersByTime(when === 'inside' ? 500 : 2_000)
+    await hook('PostToolUse', tool('toolu_read', 'cat a.txt'))
+    vi.advanceTimersByTime(1_100)
+    expect(row()).toMatchObject({ state: 'waiting', toolInput: 'approve Bash: rm -rf build' })
+    // Claude reports the answer before the approved tool's own hook.
+    osc('working')
+    await hook('PostToolUse', tool('toolu_rm', 'rm -rf build'))
+    vi.advanceTimersByTime(5_000)
+    expect(row().state).toBe('working')
+  }
+)
+
+it.each(['Stop', 'UserPromptSubmit'])(
+  'does not hold a finished or new turn on the old dialog: %s',
+  async (event) => {
+    osc(`blocked:${APPROVE_RM}`)
+    vi.advanceTimersByTime(2_000)
+    expect(row().state).toBe('waiting')
+    await hook(event, { prompt: 'next', last_assistant_message: 'Done.', background_tasks: [] })
+    expect(row().state).toBe(event === 'Stop' ? 'done' : 'working')
+  }
+)
+
+it('leaves a question to its PreToolUse hook until it is answered', async () => {
+  osc('blocked:kind=question')
+  const question = { tool_name: 'AskUserQuestion', tool_use_id: 'toolu_ask' }
+  await hook('PreToolUse', { ...question, tool_input: { questions: [{ question: 'Which?' }] } })
+  await hook('PostToolUse', tool('toolu_read', 'cat a.txt'))
+  vi.advanceTimersByTime(5_000)
+  expect(row()).toMatchObject({ state: 'waiting', toolName: 'AskUserQuestion' })
+  osc('working')
+  await hook('PostToolUse', { ...question, tool_response: { answers: { 'Which?': 'A' } } })
+  vi.advanceTimersByTime(5_000)
+  expect(row().state).toBe('working')
+})

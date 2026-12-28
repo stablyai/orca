@@ -4,8 +4,16 @@ import {
 } from '../../../terminal/images/terminal-image-protocol'
 import {
   CLAUDE_HOOK_PLUGIN_DIR_ENV,
-  CLAUDE_MANAGED_HOOK_COMMAND_PATTERN
+  CLAUDE_KEEP_PERMISSION_HOOK_ENV,
+  CLAUDE_MANAGED_HOOK_COMMAND_PATTERN,
+  CLAUDE_PERMISSION_GUARD_SKIP_ENV,
+  CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV
 } from '../../../agent-hook-listener/providers/claude/claude-hook-plugin'
+
+/** Claude settings that start in bypass mode, matched as text: a shell has no JSON parser. */
+function bypassDefaultPattern(space: string): string {
+  return `"defaultMode"${space}*:${space}*"bypassPermissions"`
+}
 
 /**
  * Re-read account selection on every launch in Orca-routed panes with a real claude binary.
@@ -17,6 +25,7 @@ import {
  * Shell invariants kept out of the emitted script to preserve worker bundle budget:
  * - `typeset -f`: a user's own claude function wins; `command -v` prints bare names (`-x` checks cwd).
  * - Hook plugin: only attach when the config folder (by default `.claude` in the home Claude reads) has no Orca hooks yet; Windows paths split on `;`.
+ * - Permission plugin: Claude ignores its guard-skip variable outside bypass mode and while any PermissionRequest hook is set, so only a bypass launch with it on goes without. The status plugin may already hold the hook, and the hook itself leaves an approval to settings that hold it.
  * - WSL pointers start with `~/`, resolved against guest `$HOME`.
  * - `exec` + `unset -f`: keeps Claude leading the foreground group in bash (where `exec` only runs external binaries, not `command`) and avoids zsh function recursion or hijacking (`claude` or a user `env` such as grc).
  * - MSYS/Cygwin: exec Claude directly since exec of MSYS `env` orphans it from the pane tree; `command` (zsh: `posix_builtins`) turns a readonly error into the `env` fallback.
@@ -27,46 +36,82 @@ export function getPosixClaudeShellFunction(): string {
 if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && -x "\${__orca_claude_binary}" ]] &&
    [[ -n "\${ORCA_CLAUDE_PROFILE_POINTER:-}" || -n "\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" || "\${${ORCA_IMAGE_PROTOCOL_ENV}:-}" == '${ORCA_IMAGE_PROTOCOL_VALUE}' ]]; then
   function __orca_claude_hook_plugin {
-    local __orca_plugin="\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" __orca_sep=':' __orca_config="\${HOME:-}"
-    __orca_claude_plugins=
+    local __orca_plugin="\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" __orca_permission="\${${CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV}:-}"
+    local __orca_skip="\${${CLAUDE_PERMISSION_GUARD_SKIP_ENV}:-}" __orca_sep=':' __orca_config="\${HOME:-}" __orca_list __orca_mode=
+    __orca_claude_plugins="\${CLAUDE_CODE_PLUGIN_DIRS:-}"
     case "$__orca_plugin" in [A-Za-z]:*) __orca_sep=';' __orca_config="\${USERPROFILE:-$__orca_config}" ;; esac
     __orca_config="\${1:-$__orca_config/.claude}"
-    [ "$__orca_config" != "\${ORCA_CLAUDE_INJECTED_CONFIG_DIR:-}" ] && [ -n "$__orca_plugin" ] || return 0
-    case "$__orca_sep\${CLAUDE_CODE_PLUGIN_DIRS:-}$__orca_sep" in *"$__orca_sep$__orca_plugin$__orca_sep"*) return 0 ;; esac
-    [ -f "$__orca_plugin/hooks/hooks.json" ] || return 0
-    ! grep -qsE '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' "$__orca_config/settings.json" || return 0
-    __orca_claude_plugins="\${CLAUDE_CODE_PLUGIN_DIRS:+$CLAUDE_CODE_PLUGIN_DIRS$__orca_sep}$__orca_plugin"
+    __orca_list="$__orca_sep$__orca_claude_plugins$__orca_sep"
+    if [ -z "\${2:-}" ] && [ "$__orca_config" != "\${ORCA_CLAUDE_INJECTED_CONFIG_DIR:-}" ] && [ -n "$__orca_plugin" ] &&
+      [ "\${__orca_list#*"$__orca_sep$__orca_plugin$__orca_sep"}" = "$__orca_list" ] && [ -f "$__orca_plugin/hooks/hooks.json" ] &&
+      ! grep -qsE '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' "$__orca_config/settings.json"; then
+      __orca_claude_plugins="\${__orca_claude_plugins:+$__orca_claude_plugins$__orca_sep}$__orca_plugin"
+      __orca_list="$__orca_sep$__orca_claude_plugins$__orca_sep"
+    fi
+    [ -n "$__orca_permission" ] || return 0
+    shift 2
+    case "\${__orca_skip//[[:space:]]/}" in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]) __orca_skip=1 ;; *) __orca_skip= ;; esac
+    while [ -n "$__orca_skip" ] && [ $# -gt 0 ] && [ "$1" != -- ]; do
+      case "$1" in
+        --dangerously-skip-permissions) __orca_mode=bypassPermissions; break ;;
+        --permission-mode) __orca_mode="\${2:-}"; [ $# -lt 2 ] || shift ;;
+        --permission-mode=*) __orca_mode="\${1#*=}" ;;
+      esac
+      shift
+    done
+    case "$__orca_mode" in
+      bypassPermissions) ;;
+      '') grep -qsE '${bypassDefaultPattern('[[:space:]]')}' "$__orca_config/settings.json" || __orca_skip= ;;
+      *) __orca_skip= ;;
+    esac
+    case "$__orca_list" in *"$__orca_sep$__orca_plugin$__orca_sep"*)
+      ! grep -qs '"PermissionRequest"' "$__orca_plugin/hooks/hooks.json" || __orca_skip=1 ;;
+    esac
+    case "$__orca_list" in *"$__orca_sep$__orca_permission$__orca_sep"*)
+      [ -n "$__orca_skip" ] || return 0
+      __orca_list="\${__orca_list%%"$__orca_sep$__orca_permission$__orca_sep"*}$__orca_sep\${__orca_list#*"$__orca_sep$__orca_permission$__orca_sep"}"
+      __orca_list="\${__orca_list#"$__orca_sep"}"
+      __orca_claude_plugins="\${__orca_list%"$__orca_sep"}"
+      return 0 ;;
+    esac
+    [ -z "$__orca_skip" ] && [ -f "$__orca_permission/hooks/hooks.json" ] || return 0
+    __orca_claude_plugins="\${__orca_claude_plugins:+$__orca_claude_plugins$__orca_sep}$__orca_permission"
   }
   function claude {
     local __orca_claude_home __orca_claude_pointer="\${ORCA_CLAUDE_PROFILE_POINTER:-}" __orca_claude_plugins
     if [[ "\${${ORCA_IMAGE_PROTOCOL_ENV}:-}" == '${ORCA_IMAGE_PROTOCOL_VALUE}' && -z "\${CLAUDE_CODE_FORCE_TERMINAL_IMAGES+x}" ]]; then
       local -x CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1
     fi
+    if [ -n "\${${CLAUDE_KEEP_PERMISSION_HOOK_ENV}:-}" ] && [ -n "\${${CLAUDE_PERMISSION_GUARD_SKIP_ENV}:-}" ]; then
+      local -x ${CLAUDE_PERMISSION_GUARD_SKIP_ENV}=
+    fi
     if [ -z "$__orca_claude_pointer" ]; then
-      __orca_claude_hook_plugin "\${CLAUDE_CONFIG_DIR:-}"
-      if [ -n "$__orca_claude_plugins" ]; then local -x CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; fi
+      __orca_claude_hook_plugin "\${CLAUDE_CONFIG_DIR:-}" '' "$@"
+      [ "$__orca_claude_plugins" = "\${CLAUDE_CODE_PLUGIN_DIRS:-}" ] || local -x CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"
       command claude "$@"; return
     fi
     case "$__orca_claude_pointer" in '~/'*) __orca_claude_pointer="\${HOME:-}/\${__orca_claude_pointer#??}" ;; esac
     __orca_claude_home="$(cat "$__orca_claude_pointer" 2>/dev/null || :)"
     if [ -n "\${CLAUDE_CONFIG_DIR:-}" ] && [ "$CLAUDE_CONFIG_DIR" != "\${ORCA_CLAUDE_INJECTED_CONFIG_DIR:-}" ] &&
       { [ -z "\${ORCA_CLAUDE_USER_CONFIG_DIR:-}" ] || [ "\${CLAUDE_CONFIG_DIR%/}" != "\${ORCA_CLAUDE_USER_CONFIG_DIR%/}" ]; }; then
-      __orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR"
-      if [ -n "$__orca_claude_plugins" ]; then local -x CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; fi
+      __orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR" '' "$@"
+      [ "$__orca_claude_plugins" = "\${CLAUDE_CODE_PLUGIN_DIRS:-}" ] || local -x CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"
       command claude "$@"; return
     fi
     if [ -z "$__orca_claude_home" ] && [ -n "\${CLAUDE_CONFIG_DIR:-}" ] && [ -n "\${ORCA_CLAUDE_USER_CONFIG_DIR:-}" ]; then
-      __orca_claude_hook_plugin "$ORCA_CLAUDE_USER_CONFIG_DIR"
+      __orca_claude_hook_plugin "$ORCA_CLAUDE_USER_CONFIG_DIR" '' "$@"
       ( unset ORCA_CLAUDE_INJECTED_CONFIG_DIR; export CLAUDE_CONFIG_DIR="$ORCA_CLAUDE_USER_CONFIG_DIR"
-        [ -z "$__orca_claude_plugins" ] || export CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; unset -f claude; exec claude "$@" ); return
+        [ "$__orca_claude_plugins" = "\${CLAUDE_CODE_PLUGIN_DIRS:-}" ] || export CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; unset -f claude; exec claude "$@" ); return
     fi
     if [ -z "$__orca_claude_home" ]; then
-      __orca_claude_hook_plugin ''
+      __orca_claude_hook_plugin '' '' "$@"
       ( unset CLAUDE_CONFIG_DIR ORCA_CLAUDE_INJECTED_CONFIG_DIR
-        [ -z "$__orca_claude_plugins" ] || export CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; unset -f claude; exec claude "$@" ); return
+        [ "$__orca_claude_plugins" = "\${CLAUDE_CODE_PLUGIN_DIRS:-}" ] || export CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; unset -f claude; exec claude "$@" ); return
     fi
     case "$__orca_claude_home" in /*|[A-Za-z]:*) ;; *) return 1 ;; esac
     [ -d "$__orca_claude_home" ] || mkdir -p -m 700 -- "$__orca_claude_home" 2>/dev/null
+    __orca_claude_hook_plugin "$__orca_claude_home" managed "$@"
+    [ "$__orca_claude_plugins" = "\${CLAUDE_CODE_PLUGIN_DIRS:-}" ] || local -x CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"
     ( case "\${OSTYPE:-}" in msys*|cygwin*) [ -z "\${ZSH_VERSION:-}" ] || setopt posix_builtins
         command unset CLAUDE_CODE_OAUTH_TOKEN 2>/dev/null &&
           command export CLAUDE_CONFIG_DIR="$__orca_claude_home" ORCA_CLAUDE_INJECTED_CONFIG_DIR="$__orca_claude_home" 2>/dev/null &&
@@ -95,17 +140,53 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
       test -n "$USERPROFILE"; and set config "$USERPROFILE/.claude"
     end
     test -n "$argv[1]"; and set config "$argv[1]"
-    test "$config" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and test -n "$plugin"; or return 0
-    contains -- "$plugin" (string split -- $sep "$CLAUDE_CODE_PLUGIN_DIRS"); and return 0
-    test -f "$plugin/hooks/hooks.json"; or return 0
-    test -f "$config/settings.json"; and string match -qr -- '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' < "$config/settings.json"; and return 0
-    if test -n "$CLAUDE_CODE_PLUGIN_DIRS"; echo "$CLAUDE_CODE_PLUGIN_DIRS$sep$plugin"; else; echo "$plugin"; end
+    set -l managed "$argv[2]"
+    set -e argv[1..2]
+    set -l permission "$${CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV}"
+    set -l settings "$config/settings.json"
+    set -l dirs (string match -r '.+' -- (string split -- $sep "$CLAUDE_CODE_PLUGIN_DIRS"))
+    if test -z "$managed"; and test "$config" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and test -n "$plugin"; and not contains -- "$plugin" $dirs; and test -f "$plugin/hooks/hooks.json"
+      test -f "$settings"; and string match -qr -- '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' < "$settings"; or set dirs $dirs "$plugin"
+    end
+    set -l skip
+    if string match -qir -- '^\\s*(1|true|yes|on)\\s*$' "$${CLAUDE_PERMISSION_GUARD_SKIP_ENV}"
+      set -l mode
+      set -l next
+      for arg in $argv
+        if test -n "$next"
+          set mode "$arg"
+          set next
+        else if test "$arg" = --
+          break
+        else if test "$arg" = --dangerously-skip-permissions
+          set mode bypassPermissions
+          break
+        else if test "$arg" = --permission-mode
+          set next 1
+        else if string match -q -- '--permission-mode=*' "$arg"
+          set mode (string replace -- '--permission-mode=' '' "$arg")
+        end
+      end
+      if test "$mode" = bypassPermissions
+        set skip 1
+      else if test -z "$mode"; and test -f "$settings"
+        string match -qr -- '${bypassDefaultPattern('\\s')}' < "$settings"; and set skip 1
+      end
+    end
+    contains -- "$plugin" $dirs; and string match -q -- '*"PermissionRequest"*' < "$plugin/hooks/hooks.json"; and set skip 1
+    if set -l at (contains -i -- "$permission" $dirs)
+      test -n "$skip"; and set -e dirs[$at]
+    else if test -z "$skip"; and test -n "$permission"; and test -f "$permission/hooks/hooks.json"
+      set dirs $dirs "$permission"
+    end
+    string join -- $sep $dirs
   end
   function claude
     test "$${ORCA_IMAGE_PROTOCOL_ENV}" = '${ORCA_IMAGE_PROTOCOL_VALUE}'; and not set -q CLAUDE_CODE_FORCE_TERMINAL_IMAGES; and set -lx CLAUDE_CODE_FORCE_TERMINAL_IMAGES 1
+    test -n "$${CLAUDE_KEEP_PERMISSION_HOOK_ENV}"; and set -lx ${CLAUDE_PERMISSION_GUARD_SKIP_ENV} ''
     if test -z "$ORCA_CLAUDE_PROFILE_POINTER"
-      set -l plugins (__orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR")
-      test -n "$plugins"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
+      set -l plugins (__orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR" '' $argv)
+      test "$plugins" != "$CLAUDE_CODE_PLUGIN_DIRS"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
       command claude $argv
       return $status
     end
@@ -114,20 +195,20 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
     set -l own (string trim -r -c / -- "$ORCA_CLAUDE_USER_CONFIG_DIR")
     set -l current (string trim -r -c / -- "$CLAUDE_CONFIG_DIR")
     if test -n "$CLAUDE_CONFIG_DIR"; and test "$CLAUDE_CONFIG_DIR" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and begin; test -z "$own"; or test "$current" != "$own"; end
-      set -l plugins (__orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR")
-      test -n "$plugins"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
+      set -l plugins (__orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR" '' $argv)
+      test "$plugins" != "$CLAUDE_CODE_PLUGIN_DIRS"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
       command claude $argv
       return $status
     end
     if test -z "$profile"; and test -n "$CLAUDE_CONFIG_DIR"; and test -n "$ORCA_CLAUDE_USER_CONFIG_DIR"
-      set -l plugins (__orca_claude_hook_plugin "$ORCA_CLAUDE_USER_CONFIG_DIR")
-      test -n "$plugins"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
+      set -l plugins (__orca_claude_hook_plugin "$ORCA_CLAUDE_USER_CONFIG_DIR" '' $argv)
+      test "$plugins" != "$CLAUDE_CODE_PLUGIN_DIRS"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
       command env -u ORCA_CLAUDE_INJECTED_CONFIG_DIR CLAUDE_CONFIG_DIR="$ORCA_CLAUDE_USER_CONFIG_DIR" claude $argv
       return $status
     end
     if test -z "$profile"
-      set -l plugins (__orca_claude_hook_plugin '')
-      test -n "$plugins"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
+      set -l plugins (__orca_claude_hook_plugin '' '' $argv)
+      test "$plugins" != "$CLAUDE_CODE_PLUGIN_DIRS"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
       command env -u CLAUDE_CONFIG_DIR -u ORCA_CLAUDE_INJECTED_CONFIG_DIR claude $argv
       return $status
     end
@@ -135,6 +216,8 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
       return 1
     end
     test -d "$profile"; or mkdir -p -m 700 -- "$profile" 2>/dev/null
+    set -l plugins (__orca_claude_hook_plugin "$profile" managed $argv)
+    test "$plugins" != "$CLAUDE_CODE_PLUGIN_DIRS"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
     command env -u CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CONFIG_DIR="$profile" ORCA_CLAUDE_INJECTED_CONFIG_DIR="$profile" claude $argv
   end
 end
@@ -153,12 +236,15 @@ export function getPowerShellClaudeShellFunction(): string {
   return `if (($env:ORCA_CLAUDE_PROFILE_POINTER -or $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV} -or $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}') -and
     (Get-Command claude -ea 0 | Select-Object -First 1 | Where-Object CommandType -in Application, ExternalScript)) {
 function Global:claude {
-    $names = @('CLAUDE_CONFIG_DIR', 'ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES', 'CLAUDE_CODE_PLUGIN_DIRS', 'CLAUDE_CODE_OAUTH_TOKEN')
+    $names = @('CLAUDE_CONFIG_DIR', 'ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES', 'CLAUDE_CODE_PLUGIN_DIRS', 'CLAUDE_CODE_OAUTH_TOKEN', '${CLAUDE_PERMISSION_GUARD_SKIP_ENV}')
     $saved = @{}
     foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
     try {
         if ($env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}' -and !(Test-Path Env:CLAUDE_CODE_FORCE_TERMINAL_IMAGES)) {
             $env:CLAUDE_CODE_FORCE_TERMINAL_IMAGES = '1'
+        }
+        if ($env:${CLAUDE_KEEP_PERMISSION_HOOK_ENV}) {
+            Remove-Item Env:${CLAUDE_PERMISSION_GUARD_SKIP_ENV} -ea 0
         }
         $pointer = $env:ORCA_CLAUDE_PROFILE_POINTER
         $account = ''
@@ -189,7 +275,26 @@ function Global:claude {
         if ($plugin -and $config -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and $plugins -notcontains $plugin -and
             [IO.File]::Exists("$plugin/hooks/hooks.json") -and
             !(Select-String -Quiet '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' -LiteralPath "$config/settings.json" -ea 0)) {
-            $env:CLAUDE_CODE_PLUGIN_DIRS = ($plugins + $plugin) -join $sep
+            $env:CLAUDE_CODE_PLUGIN_DIRS = ($plugins += $plugin) -join $sep
+        }
+        $permission = $env:${CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV}
+        if ($permission) {
+            $skip = $env:${CLAUDE_PERMISSION_GUARD_SKIP_ENV} -match '^\\s*(1|true|yes|on)\\s*$'
+            if ($skip) {
+                $mode = ''
+                for ($i = 0; $i -lt $args.Count -and "$($args[$i])" -cne '--'; $i++) {
+                    $word = "$($args[$i])"
+                    if ($word -ceq '--dangerously-skip-permissions') { $mode = 'bypassPermissions'; break }
+                    if ($word -ceq '--permission-mode') { $mode = "$($args[++$i])" }
+                    elseif ($word -clike '--permission-mode=*') { $mode = $word.Substring('--permission-mode='.Length) }
+                }
+                $skip = if ($mode) { $mode -ceq 'bypassPermissions' }
+                    else { Select-String -CaseSensitive -Quiet '${bypassDefaultPattern('\\s')}' -LiteralPath "$config/settings.json" -ea 0 }
+            }
+            if ($plugin -and $plugins -contains $plugin -and (Select-String -Quiet '"PermissionRequest"' -LiteralPath "$plugin/hooks/hooks.json" -ea 0)) { $skip = $true }
+            $plugins = @($plugins -ne $permission)
+            if (!$skip -and [IO.File]::Exists("$permission/hooks/hooks.json")) { $plugins += $permission }
+            $env:CLAUDE_CODE_PLUGIN_DIRS = $plugins -join $sep
         }
         $exe = (Get-Command claude -CommandType Application,ExternalScript -ea Stop | Select-Object -First 1).Source
         if ($exe -match '\\.(bat|cmd)$' -and $args -match '[\\r\\n]') {

@@ -15,6 +15,8 @@ import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/ch
 import { ampHookService } from '../../amp/hook-service'
 import { antigravityHookService } from '../../antigravity/hooks/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
+import { claudeHasPermissionGuardSkip } from '../../claude/cli-capabilities/claude-hook-event-versions'
+import { hostSkipsClaudePermissionGuard } from '../../claude/hooks/claude-permission-hook-placement'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import { commandCodeHookService } from '../../command-code/hook-service'
 import { copilotHookService } from '../../copilot/hook-service'
@@ -72,10 +74,13 @@ export type ManagedAgentHookStatusReader = readonly [
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
   [
     'claude',
-    (options) =>
+    async (options) =>
       claudeHookService.install({
         claudeVersion: options?.cliVersion,
-        shouldContinue: options?.shouldContinue
+        shouldContinue: options?.shouldContinue,
+        skipsPermissionGuard:
+          claudeHasPermissionGuardSkip(options?.cliVersion) &&
+          (await hostSkipsClaudePermissionGuard(options?.launchSettings))
       })
   ],
   ['openclaude', () => openClaudeHookService.install()],
