@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Development cycle, two edits in both orders
+run-name: Read shared source snapshots with short reads and compare costs
 on:
   workflow_dispatch:
 
@@ -9,16 +9,10 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Same sources with eighteen tooling changes
+    name: Measure full, filtered and sparse reads plus a real focus scan
     runs-on: ubuntu-24.04-arm
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        order: [before-first, after-first]
-    timeout-minutes: 35
+    timeout-minutes: 20
     env:
-      ORDER: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
       GOMAXPROCS: '2'
       RAYON_NUM_THREADS: '2'
@@ -31,449 +25,98 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 511062e12874c6806602a323e087d86392ef64c0
-          fetch-depth: 1
-      - uses: actions/checkout@v6
-        with:
-          ref: d4b5fd5d89f17ab791dbfa51f101181ba8869e22
-          fetch-depth: 1
-          persist-credentials: false
-          path: prior-tooling
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /config/scripts/ci/unit-cache/ci-unit-module-cache.mjs
-            /config/scripts/localization/catalog-validation/locale-glossary-checks.mjs
-            /config/scripts/localization/catalog-validation/protected-copy-keys.mjs
-            /config/scripts/localization/catalog-validation/verify-localization-catalog.mjs
-            /config/scripts/localization/catalog-validation/verify-localization-catalogs.mjs
-            /config/scripts/localization/catalog-validation/verify-mobile-localization.mjs
-            /config/scripts/preflight/changed-checks/check-changed-code-quality.mjs
-            /config/scripts/preflight/changed-checks/check-changed-pass-cache.mjs
-            /config/scripts/preflight/changed-checks/check-changed-selection.mjs
-            /config/scripts/preflight/changed-checks/check-changed.mjs
-            /config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs
-            /config/scripts/static-analysis/module-exports/module-export-facts-worker.mjs
-            /config/scripts/static-analysis/module-exports/source-module-resolver.mjs
-            /config/scripts/static-analysis/module-exports/unused-exports.mjs
-            /config/scripts/static-analysis/process-boundaries/check-folder-cycle-ratchet.mjs
-            /config/scripts/static-analysis/process-boundaries/check-older-host-reply-ratchet.mjs
-            /config/scripts/static-analysis/process-boundaries/check-runtime-electron-ratchet.mjs
-            /config/scripts/static-analysis/process-boundaries/gated-call-use-collector.mjs
-            /config/scripts/static-analysis/process-boundaries/main-blocking-import-graph.mjs
-            /config/scripts/static-analysis/ratchet-baseline/ratchet-baseline.mjs
-            /config/scripts/static-analysis/ratchets/renderer-state/check-focus-read-ratchet.mjs
-            /config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs
-            /config/scripts/static-analysis/type-aware-lint/narrow-type-aware-projects.mjs
-            /config/scripts/test-runtime/execution-policy/run-vitest.mjs
-            /config/scripts/test-runtime/execution-policy/vitest-run-filters.mjs
-            /config/scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs
-            /config/scripts/test-runtime/module-cache/vitest-local-module-cache.mjs
-            /config/scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts
-            /config/scripts/test-runtime/module-cache/vitest-shared-module-cache.ts
-            /config/scripts/test-runtime/sqlite-admission/vitest-sqlite-runtime-scan.mjs
-            /config/vitest.config.ts
-            /src/renderer/src/components/native-chat/tools/tasks/dock/WorkerDockHarness.fixture.tsx
-
-      - name: Keep earlier tools outside source discovery
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/cycle"
-          mv prior-tooling "$RUNNER_TEMP/cycle/before"
-          nproc
-          free -h
+          ref: 9186c4e607bb0047edaf6ac23fe39b17bf7592b1
+          fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
-          native-runtime: node
-          persist-native-cache: 'false'
+          native-runtime: none
           node-version: '24'
-      - name: Compare a scoped test and both preflight passes on identical edits
+      - name: Verify two runtimes and measure two orders against the same snapshot
         shell: bash
         run: |
+          mkdir -p "$RUNNER_TEMP/reader"
+          export CANDIDATES="$RUNNER_TEMP/reader" RUNDIR="$RUNNER_TEMP/reader"
           set -euo pipefail
-          export RUNDIR="$RUNNER_TEMP/cycle"
-          cat > "$RUNDIR/objects.json" <<'PROBE'
-          {
-            "head": "511062e12874c6806602a323e087d86392ef64c0",
-            "base": "d4b5fd5d89f17ab791dbfa51f101181ba8869e22",
-            "tree": "5b9eba65e5dfa32675c4834331362c2c8f75caa0",
-            "files": {
-              "config/oxlint-changed-plugins.json": [
-                null,
-                "369788288eab953f6915defc46634dd78cd6110c"
-              ],
-              "config/scripts/ci/unit-cache/ci-unit-module-cache.mjs": [
-                "099dd043570cba8a19fa1c04c0d4c4a466f6e7f1",
-                "28e5fd7cd51d9375a81da7926dde2e88e0a19dd2"
-              ],
-              "config/scripts/localization/catalog-validation/locale-glossary-checks.mjs": [
-                "985650ccd35ae5fac4d61ba2cbd41d8373795c12",
-                "6fdd03ddb008b8a1a20cf5f8c6097ead5324a8ac"
-              ],
-              "config/scripts/localization/catalog-validation/protected-copy-keys.mjs": [
-                "16aba35223a1c4932def5ced620b5a6c189e3068",
-                "5115d757c326b9ffd9b9ff3c876dab9d9c644da8"
-              ],
-              "config/scripts/localization/catalog-validation/verify-localization-catalog.mjs": [
-                "7b21fbd112d25578c6985333d7526b44a55c524a",
-                "feee73575c188718d29e8da95132659e5107dc85"
-              ],
-              "config/scripts/localization/catalog-validation/verify-localization-catalogs.mjs": [
-                "1e23fd922342056b226cda779da0d5c0fd509ab4",
-                "c40c60d7a58fbc663f04f536a32716d968aa2eb1"
-              ],
-              "config/scripts/localization/catalog-validation/verify-mobile-localization.mjs": [
-                "5d7fc1dcb1c0bc27cd33987daf26a9f61dee151b",
-                "23fae934e26df39c98e1027d3758ae4a3d544207"
-              ],
-              "config/scripts/preflight/changed-checks/check-changed-code-quality.mjs": [
-                "dab91d331f978a87cdc0db8f8e7442d0121b70d5",
-                "e4b61dad66484d28813d93d04dbef50e6a5c11c3"
-              ],
-              "config/scripts/preflight/changed-checks/check-changed-pass-cache.mjs": [
-                "2a8dc43579afba2d25074ef5cdfb07fb942e2f35",
-                "946b476327531dc2c6b2484f2278e596600696b5"
-              ],
-              "config/scripts/preflight/changed-checks/check-changed-selection.mjs": [
-                "7fc0f300f1653da8f3686f18d1cec1d0bd499535",
-                "98dc3f82874a53971aea6255fac35e3729292e21"
-              ],
-              "config/scripts/preflight/changed-checks/check-changed.mjs": [
-                "4dda0af91c7a2029818fb582b5bd2ae89a8e978b",
-                "2511519916888880e887d8cc4a79cc94224db6d2"
-              ],
-              "config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs": [
-                "50aafbe8bea2a8fc7f4bd3311cefb9271575df37",
-                "92bd7a655ef82f5e75b85e781d7840cda7f095af"
-              ],
-              "config/scripts/static-analysis/module-exports/module-export-facts-worker.mjs": [
-                "05863037706c53bddf5382c6a60974c603e452ab",
-                "63fe6fcb4589cd0c36a9e9084eac54aa3cf23e42"
-              ],
-              "config/scripts/static-analysis/module-exports/source-module-resolver.mjs": [
-                "753ae8552b2fb2d4f93d8ebb5f7c0c7410491a26",
-                "2f48128c09eccfaecd0458f1aefdb1ca997a4054"
-              ],
-              "config/scripts/static-analysis/module-exports/unused-exports.mjs": [
-                "fa7d728dd515859a9894184de38e40f7c525e4df",
-                "f4c19a7492430921d453a0b97ab5e6cacc39f41b"
-              ],
-              "config/scripts/static-analysis/process-boundaries/check-folder-cycle-ratchet.mjs": [
-                "421c642103f80cef043c6bf401641c87a0eda08b",
-                "6fca5f9153de8289fa7ca52931b08466a4beddfa"
-              ],
-              "config/scripts/static-analysis/process-boundaries/check-older-host-reply-ratchet-cache.mjs": [
-                null,
-                "85b8c3820cd18d5259a97ec3b562dd2c5eea0ab3"
-              ],
-              "config/scripts/static-analysis/process-boundaries/check-older-host-reply-ratchet.mjs": [
-                "515a1860d5f7a52d80c2602584cb94fcf7455c5b",
-                "e7a38f7c95c317371be6e6b0ff4ab8600b13a4d4"
-              ],
-              "config/scripts/static-analysis/process-boundaries/check-runtime-electron-ratchet.mjs": [
-                "7b6fe335b603db6c68fcabd8313ed33ea9086740",
-                "7970bb89702c945f965b6316791d4adb37de651f"
-              ],
-              "config/scripts/static-analysis/process-boundaries/gated-call-use-collector.mjs": [
-                "6ebb5d8fd31ff89714b85ce8860a9254c082bc84",
-                "e4a1d9e0e5a5cb24c241959e994296b40c0ffba8"
-              ],
-              "config/scripts/static-analysis/process-boundaries/main-blocking-import-graph.mjs": [
-                "23c0314c87a0f33f6fdd5188a601940aa4f73b61",
-                "eb45dbadde0e1dd7c5e1eda5adabebe9fcd409ff"
-              ],
-              "config/scripts/static-analysis/ratchet-baseline/ratchet-baseline.mjs": [
-                "8ceb2efaffcf6850e7cf2c78d35de934ed39c9c7",
-                "750ca3d78e5055ebc1ae0095d4b569f154ef3704"
-              ],
-              "config/scripts/static-analysis/ratchets/renderer-state/check-focus-read-ratchet.mjs": [
-                "67d8d4b60ce3e22a45af423d0b535e76d43e0a72",
-                "1d59941aa9293b5b5d9af72574a468bf4cbc0a23"
-              ],
-              "config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs": [
-                "4ac57af8f13a01055c8934b627d08f068b4b7f13",
-                "8bdeb87f8176602cbb7a887b2178be53ee8d47d5"
-              ],
-              "config/scripts/static-analysis/type-aware-lint/narrow-type-aware-projects.mjs": [
-                "82c82d93281e27fa4c7cb62a6a1dbd438fa6e387",
-                "5f21bb0cd87d74a5237c7b33a4055606f7365f6b"
-              ],
-              "config/scripts/test-runtime/execution-policy/run-vitest.mjs": [
-                "147d2dd2131e7334e74117c4db0665585fd5d1ed",
-                "df4624b4a9eba1766e79f92683aeb09627c13aa4"
-              ],
-              "config/scripts/test-runtime/execution-policy/vitest-run-filters.mjs": [
-                "ee99a886838abf57a254256c890edc19d3f7d298",
-                "d6d7ac5ba7526dc616209e520112c6272ad683a2"
-              ],
-              "config/scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs": [
-                "285246d2c5e1604df6a611b108a6f7c668fb0c99",
-                "4547f6bb8f752c4380e9b0383013715b6b9ab9cd"
-              ],
-              "config/scripts/test-runtime/module-cache/vitest-local-module-cache.mjs": [
-                "71de01e63b3f3f2a368f009757c3796d31cc2e3e",
-                "8dd7eeb4a93c5869cf59836975e857ea95fa58df"
-              ],
-              "config/scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts": [
-                "06021bedc7ea6b272dd38857c3f2c0293816b9e5",
-                "70aa4d394751ebc03ceec98280766d09061f2e0e"
-              ],
-              "config/scripts/test-runtime/module-cache/vitest-shared-module-cache.ts": [
-                "3bac7e5d2e39f55b2b127276ba388a35d350684a",
-                "26dc4f40f18fe0e984aa99f59c2f0052d3458ee3"
-              ],
-              "config/scripts/test-runtime/sqlite-admission/vitest-sqlite-runtime-scan.mjs": [
-                "ddc98f66d7e63b8b999bc2e28e6498f1d70c78b0",
-                "796a61f6c70905eb2d2cb5ef66a3e2324620433e"
-              ],
-              "config/vitest.config.ts": [
-                "ae8289516d3365f4403b344d062a6e8025b3a3f9",
-                "8c047816bd7f7c9b6844fa2d670cd42ef5e42c6b"
-              ],
-              "src/renderer/src/components/native-chat/tools/tasks/dock/WorkerDockHarness.fixture.tsx": [
-                "7605ffae962d1b56ef5f42bac22bdbc920c698d2",
-                "4f371d9efe131fa6699cb93b2dd7d0b1dcbd890b"
-              ],
-              "src/renderer/src/components/native-chat/tools/tasks/dock/worker-dock-harness-api.ts": [
-                null,
-                "fcecaa8627d9a20385098f6f94868e6f12f4b624"
-              ]
-            },
-            "pulls": {
-              "88129": "8a2e67c1201c8f6ce82fba6fb07d9b2625a5d128",
-              "88172": "718432332ebf1a8386c8398e03c2357ee38eb1be",
-              "88225": "4ae2c749ac5365216191b73e626034845d4af102",
-              "88529": "a1121b3c733e6a91f940ca70170d95d02246d3db",
-              "88617": "cd07f11e25b9331c7b03f485c0ad8cf047affd79",
-              "88703": "6062311888c437775e319e7581f4a3ad558997e9",
-              "88778": "55fa3be104845c3d6c769ad5b019681666c35c9f",
-              "88808": "68c58281612f4adcf336016e5b1b0f2cb97578eb",
-              "88823": "d747b974557a4abb69890710832aef3bfdc30ddc",
-              "88973": "b58e5d0ec2d3e9f5ab5fdecacc3cecb40b5a89b1",
-              "89017": "0ca5f6df199f5709d813bc875a9c542c6af5dca3",
-              "89134": "816e8c8f5a42ee69e730bd6df9741904f9be4efd",
-              "89217": "caee85905a34a595c15a88e9e68f7b11566be936",
-              "89250": "3a5cf77093bfa7b9cc2f64f26920662479bcb806",
-              "89292": "dfc262e66bae85a53000c903d9b7a5d009ebabe8",
-              "89436": "9cd7abf394c816499b12b123d68efb382b519bb3",
-              "89496": "f2af5acb3bf0fea83e44fa8e5b4c73f55fd814cf",
-              "89602": "a970791dcd6c620ad429be6305e8d14e372bbbd2"
+          source=config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs
+          test "$(git rev-parse HEAD)" = 9186c4e607bb0047edaf6ac23fe39b17bf7592b1
+          git show "HEAD^:$source" > "$CANDIDATES/before.mjs"
+          git show "HEAD:$source" > "$CANDIDATES/after.mjs"
+          cp config/scripts/static-analysis/tree-snapshot/tree-snapshot-reader.mjs "$CANDIDATES/"
+          node -v
+          cat > "$CANDIDATES/edge.mjs" <<'PROBE'
+          import {strict as assert} from 'node:assert'
+          import fs from 'node:fs'
+          import {join} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          const d=fs.realpathSync(process.env.CANDIDATES)
+          const {createTreeSnapshot,openTreeSnapshot}=await import(pathToFileURL(join(d,'after.mjs')))
+          const {openTreeSnapshot:before}=await import(pathToFileURL(join(d,'before.mjs')))
+          const root=fs.mkdtempSync(join(d,'boundary data '))
+          try{
+           const size=4*1024*1024
+           const cases=new Map([['empty.ts',''],['a.ts','head'],['oversize.js','x'.repeat(size+1)],['join.json','➡ж🛠️'],['exact.cjs','c'.repeat(size)],['missing.ts',null],['three.jsx','hello'.repeat(761111)],['note.txt','fallback'],['file name.ts','CODE'],['data.ts','Z'.repeat(size-11)],['last.ts','ñ!']])
+           for(const [p,t]of cases)if(t!==null)fs.writeFileSync(join(root,p),t)
+           const names=[...cases.keys()]
+           const env=await createTreeSnapshot(root,names)
+           Object.assign(process.env,env)
+           const snap=openTreeSnapshot(root)
+           const dir=env.ORCA_RATCHET_TREE_SNAPSHOT
+           const indexFile=join(dir,'index.json')
+           const index=JSON.parse(fs.readFileSync(indexFile,'utf8'))
+           assert.deepEqual(index.entries.map(([f])=>f),names.filter(n=>!['missing.ts','oversize.js','note.txt'].includes(n)))
+           assert.equal(openTreeSnapshot(process.cwd()),null)
+           for(const n of names)assert.equal(snap.has(n),index.entries.some(([k])=>k===n))
+           for(const files of [names,names.toReversed(),[...names.slice(-3),...names.slice(0,-3)],['join.json','join.json','empty.ts','last.ts','a.ts','join.json']]){
+             for(const needles of [undefined,['➡ж','CODE','x'],['c'],['no-such']]){
+              const expected=files.filter(f=>cases.get(f)!==null&&(!needles||needles.some(x=>cases.get(f).includes(x)))).map(f=>[f,cases.get(f)])
+              let i=0
+              for(const [n,v]of snap.entries(files,needles)){
+                assert(n===expected[i][0]&&v===expected[i][1]);i++
+              }
+              assert.equal(i,expected.length)
+              const distinct=new Map(expected)
+              const read=snap.read(files,needles)
+              assert.deepEqual([...read.keys()],[...distinct.keys()])
+              for(const [n,v] of read)assert(v===distinct.get(n),n)
+             }
+           }
+           const first=snap.entries(['a.ts','join.json','three.jsx'])
+           const second=snap.entries(['exact.cjs','data.ts'])
+           assert.equal(first.next().value[1],'head')
+           assert(second.next().value[1]===cases.get('exact.cjs'))
+           assert.equal(first.next().value[1],cases.get('join.json'))
+           second.return()
+           assert(first.next().value[1]===cases.get('three.jsx'))
+           first.return()
+           console.log('PASS zero length, exact 4 MiB, oversized, missing and untracked fallback, UTF-8, repeats, filters and independent iterators')
+           const original=fs.readSync
+           const old=before(root)
+           let calls=0
+           try{
+            fs.readSync=function(fd,buf,off,len,pos){
+              calls++
+              return original.call(this,fd,buf,off,Math.min(len,17003),pos)
             }
-          }
+            assert(old.read(['exact.cjs']).get('exact.cjs').length<size)
+            const read=snap.read(['exact.cjs','three.jsx','a.ts','last.ts'])
+            for(const [n,v] of read)assert(v===cases.get(n),n)
+            assert(calls>200)
+           }finally{fs.readSync=original}
+           console.log('PASS forced short reads, earlier truncation reproduced and fixed',calls)
+           for(const [start,n]of [[-1,1],[0,-1],[0,size+1],[0,1.25],['1',1]]){
+             fs.writeFileSync(indexFile,JSON.stringify({...index,entries:[['i',start,n]]}))
+             assert.throws(()=>openTreeSnapshot(root),/Invalid source snapshot entry/)
+           }
+           fs.writeFileSync(indexFile,JSON.stringify(index))
+           const target=join(dir,'contents')
+           fs.truncateSync(target,size)
+           assert(old.read(['data.ts']).get('data.ts').length===0)
+           assert.throws(()=>snap.read(['a.ts','data.ts']),/Incomplete source snapshot/)
+           console.log('PASS invalid offsets and EOF fail without yielding incomplete text')
+          }finally{fs.rmSync(root,{recursive:true,force:true,maxRetries:4})}
           PROBE
-          cat > "$RUNDIR/delta.patch" <<'PROBE'
-          diff --git a/config/scripts/preflight/changed-checks/check-changed-code-quality.mjs b/config/scripts/preflight/changed-checks/check-changed-code-quality.mjs
-          index c3f23283cd0..dab91d331f9 100644
-          --- a/config/scripts/preflight/changed-checks/check-changed-code-quality.mjs
-          +++ b/config/scripts/preflight/changed-checks/check-changed-code-quality.mjs
-          @@ -29,0 +30 @@ import {
-          +const MODEL_LIST = 'src/main/agent-cli-update/agent-cli-model-requirements.json'
-          @@ -501,0 +503,16 @@ export function runAstGrepScan(root, files) {
-          +/** Apps compare the list's dates as text and never with a clock, so a wrong one must not land. */
-          +function modelListDateFailures(change) {
-          +  const [now, before] = [change?.source, change?.baseSource].map(
-          +    (text) => JSON.parse(text ?? '{}').updatedAt ?? ''
-          +  )
-          +  const time = Date.parse(now)
-          +  const fits = time <= Date.now() + 3_600_000 && new Date(time).toISOString() === now
-          +  if (!change?.source || (fits && now > before)) {
-          +    return 0
-          +  }
-          +  console.error(
-          +    `::error file=${MODEL_LIST}::Set "updatedAt" to the current time (${new Date().toISOString()}) in every change to this list.`
-          +  )
-          +  return 1
-          +}
-          +
-          @@ -507,0 +525,7 @@ export function main(
-          +  const listOrSource = readChangedSources(
-          +    root,
-          +    comparisonBase,
-          +    (file) => file === MODEL_LIST || SOURCE_FILE_PATTERN.test(file)
-          +  )
-          +  const changes = listOrSource.filter(({ file, basePath }) => (file ?? basePath) !== MODEL_LIST)
-          +  let failures = modelListDateFailures(listOrSource.find(({ file }) => file === MODEL_LIST))
-          @@ -512 +536 @@ export function main(
-          -    return 0
-          +    return failures
-          @@ -515 +538,0 @@ export function main(
-          -  const changes = readChangedSources(root, comparisonBase, (file) => SOURCE_FILE_PATTERN.test(file))
-          @@ -526 +548,0 @@ export function main(
-          -  let failures = 0
-          diff --git a/config/scripts/preflight/changed-checks/check-changed-selection.mjs b/config/scripts/preflight/changed-checks/check-changed-selection.mjs
-          index e359a68dd69..7fc0f300f16 100644
-          --- a/config/scripts/preflight/changed-checks/check-changed-selection.mjs
-          +++ b/config/scripts/preflight/changed-checks/check-changed-selection.mjs
-          @@ -477,0 +478 @@ const FILE_COUNT_RATCHETS = [
-          +  'check-daemon-blocking-call-ratchet.mjs',
-          diff --git a/config/scripts/preflight/changed-checks/check-changed.mjs b/config/scripts/preflight/changed-checks/check-changed.mjs
-          index 1fd21912a05..4dda0af91c7 100644
-          --- a/config/scripts/preflight/changed-checks/check-changed.mjs
-          +++ b/config/scripts/preflight/changed-checks/check-changed.mjs
-          @@ -14,5 +14 @@ import {
-          -import {
-          -  importerPattern,
-          -  isUnitTestFile,
-          -  selectImportingTests
-          -} from './check-changed-direct-tests.mjs'
-          +import { isUnitTestFile, selectUnitTests } from './check-changed-direct-tests.mjs'
-          @@ -91 +87 @@ function gitShow(root, spec) {
-          -function resolveMergeBase(root, requested) {
-          +export function resolveMergeBase(root, requested) {
-          @@ -161,50 +156,0 @@ export function chunkMobileTestFiles(files, platform = process.platform) {
-          -// Changed tests plus tests that import a changed module; transitive fan-out stays with CI.
-          -function selectDirectTests(root, related, mobileOnly) {
-          -  const direct = new Set(related.filter(isUnitTestFile))
-          -  const sources = related.filter((file) => !isUnitTestFile(file))
-          -  if (sources.length === 0) {
-          -    return { files: [...direct], error: null }
-          -  }
-          -  const grep = spawnSync(
-          -    'git',
-          -    [
-          -      'grep',
-          -      '--no-color',
-          -      '-l',
-          -      '-z',
-          -      '-E',
-          -      '-e',
-          -      importerPattern(sources),
-          -      '--',
-          -      ...(mobileOnly
-          -        ? [':(glob)mobile/**/*.test.*']
-          -        : [
-          -            '*.test.ts',
-          -            '*.test.tsx',
-          -            '*.test.mts',
-          -            '*.test.cts',
-          -            '*.test.js',
-          -            '*.test.mjs',
-          -            '*.test.cjs',
-          -            '*.test.jsx'
-          -          ])
-          -    ],
-          -    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
-          -  )
-          -  // Why: status 1 means no match; anything else is a grep failure, so fall back to the import graph.
-          -  if (grep.status !== 0 && grep.status !== 1) {
-          -    return {
-          -      files: null,
-          -      error: (grep.stderr || grep.error?.message || `git grep exited ${grep.status}`).trim()
-          -    }
-          -  }
-          -  const candidates = (grep.stdout ?? '')
-          -    .split('\0')
-          -    .filter((file) => isUnitTestFile(file))
-          -    .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
-          -  for (const file of selectImportingTests(sources, candidates)) {
-          -    direct.add(file)
-          -  }
-          -  return { files: [...direct], error: null }
-          -}
-          -
-          @@ -260,4 +206,3 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
-          -  const related = plan.unitTests.related.filter((file) => existsSync(path.join(root, file)))
-          -  const colocated = plan.unitTests.colocated.filter((file) => existsSync(path.join(root, file)))
-          -  // The root import graph excludes mobile, so --related still needs mobile's direct importers.
-          -  const selection = selectDirectTests(root, related, transitive)
-          +  const { related, colocated, explicit, error } = selectUnitTests(root, plan.unitTests, {
-          +    transitive
-          +  })
-          @@ -266,4 +211 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
-          -  const useRelated = (transitive || selection.files === null) && rootRelated.length > 0
-          -  const explicit = [
-          -    ...new Set([...(selection.files ?? related.filter(isUnitTestFile)), ...colocated])
-          -  ].sort()
-          +  const useRelated = (transitive || error !== null) && rootRelated.length > 0
-          @@ -315 +257 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
-          -    if (selection.error) {
-          +    if (error) {
-          @@ -320,3 +262 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
-          -            throw new Error(
-          -              `Could not discover mobile tests importing changed files: ${selection.error}`
-          -            )
-          +            throw new Error(`Could not discover mobile tests importing changed files: ${error}`)
-          @@ -471,11 +411,20 @@ async function acquireGateTurn() {
-          -  const notice = setInterval(() => {
-          -    console.log(`Waiting for another check:changed to finish (${slots} run at once on this host)…`)
-          -  }, 15_000)
-          -  try {
-          -    return await acquireHostTypecheckLease({
-          -      heapGib: 1,
-          -      budgetGib: slots,
-          -      leaseDir: hostLeaseDirectory('check-changed')
-          -    })
-          -  } finally {
-          -    clearInterval(notice)
-          +  const startedAt = performance.now()
-          +  let lastPosition
-          +  let nextNotice = startedAt + 15_000
-          +  const turn = await acquireHostTypecheckLease({
-          +    heapGib: 1,
-          +    budgetGib: slots,
-          +    leaseDir: hostLeaseDirectory('check-changed'),
-          +    onWait(position, total) {
-          +      if ((position && position !== lastPosition) || performance.now() >= nextNotice) {
-          +        const place = position ? ` position ${position} of ${total}` : ''
-          +        console.log(
-          +          `check:changed queue${place}, waiting ${seconds(startedAt)} (host limit ${slots})`
-          +        )
-          +        lastPosition = position
-          +        nextNotice = performance.now() + 15_000
-          +      }
-          +    }
-          +  })
-          +  if (lastPosition !== undefined) {
-          +    console.log(`check:changed waited ${seconds(startedAt)} in the queue.`)
-          @@ -482,0 +432 @@ async function acquireGateTurn() {
-          +  return turn
-          @@ -507,5 +457,2 @@ export async function main(root, argv) {
-          -  if (
-          -    !options.force &&
-          -    !options.related &&
-          -    readPassHash(root) === computePassHash(root, mergeBase, changed)
-          -  ) {
-          +  const previous = !options.force && !options.related && readPassHash(root)
-          +  if (previous && previous === computePassHash(root, mergeBase, changed)) {
-          @@ -524,5 +471,2 @@ export async function main(root, argv) {
-          -async function runChecks(root, { options, ref, mergeBase, startedAt }) {
-          -  // Read after the wait: the tree may have changed in the queue.
-          -  const files = collectChangedFiles(root, mergeBase)
-          -  const hash = computePassHash(root, mergeBase, files)
-          -  const plan = planChangedChecks(files, {
-          +export function planForFiles(root, files, readVersions) {
-          +  return planChangedChecks(files, {
-          @@ -537,7 +481 @@ async function runChecks(root, { options, ref, mergeBase, startedAt }) {
-          -    // Working-tree and merge-base text; null where the file is absent on that side.
-          -    readVersions: (file) => [
-          -      existsSync(path.join(root, file)) && statSync(path.join(root, file)).isFile()
-          -        ? readFileSync(path.join(root, file), 'utf8')
-          -        : null,
-          -      gitShow(root, `${mergeBase}:${file}`)
-          -    ]
-          +    readVersions
-          @@ -544,0 +483,18 @@ async function runChecks(root, { options, ref, mergeBase, startedAt }) {
-          +}
-          +
-          +async function runChecks(root, { options, ref, mergeBase, startedAt }) {
-          +  // Read after the wait: the tree may have changed in the queue.
-          +  const files = collectChangedFiles(root, mergeBase)
-          +  const hash = computePassHash(root, mergeBase, files)
-          +  // Another run in this worktree may have passed while we waited.
-          +  if (!options.force && !options.related && readPassHash(root) === hash) {
-          +    console.log('Nothing changed since last passing run.')
-          +    return 0
-          +  }
-          +  // Working-tree and merge-base text; null where the file is absent on that side.
-          +  const plan = planForFiles(root, files, (file) => [
-          +    existsSync(path.join(root, file)) && statSync(path.join(root, file)).isFile()
-          +      ? readFileSync(path.join(root, file), 'utf8')
-          +      : null,
-          +    gitShow(root, `${mergeBase}:${file}`)
-          +  ])
-          PROBE
-          cat > "$RUNDIR/meter.py" <<'PROBE'
+          cat > "$CANDIDATES/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
           from pathlib import Path
           def tree_pss(pid):
@@ -510,7 +153,7 @@ jobs:
               try:
                   syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
               except (OSError,IndexError,ValueError):pass
-              time.sleep(.095)
+              time.sleep(.024)
           while True:
               try:os.wait()
               except ChildProcessError:break
@@ -522,137 +165,208 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/cycle.py" <<'PROBE'
-          from pathlib import Path
-          import hashlib,json,os,subprocess as sp
-          d=Path(os.environ['RUNDIR'])
-          versions=json.loads((d/'objects.json').read_text())
-          def git(*args):
-           return sp.check_output(['git',*map(str,args)],text=True,timeout=35).strip()
-          root=Path.cwd()
-          real=git('rev-parse','HEAD')
-          assert real==versions['head']
-          old=d/'before'
-          assert git('-C',old,'rev-parse','HEAD')==versions['base']
-          changes=versions['files']
-          assert len(changes)==35 and len(versions['pulls'])==18
-          # Restore unrelated fixes affecting the same three files, verified against a separately built tree.
-          git('-C',old,'apply','--unidiff-zero',d/'delta.patch')
-          assert not git('status','--porcelain'),git('status','--porcelain')[:240]
-          for file,(orig,new) in changes.items():
-           assert file.startswith(('config/','src/renderer/'))
-           target=root/file
-           assert git('hash-object',target)==new,file
-           if orig:
-            assert git('hash-object',old/file)==orig,file
-            target.write_bytes((old/file).read_bytes())
-           else:
-            assert not (old/file).exists()
-            target.unlink()
-          git('add','--',*changes.keys())
-          assert sorted(git('diff','--cached','--name-only').splitlines())==sorted(changes)
-          git('-c','user.name=Orca benchmark','-c','user.email=benchmark@localhost','commit','-m','Isolate the earlier tooling on the current source tree')
-          before=git('rev-parse','HEAD')
-          assert git('rev-parse','HEAD^{tree}')==versions['tree']
-          print('Reconstructed tree',versions['tree'],'on',real,'using',list(versions['pulls']))
-          for file,(orig,new) in changes.items():
-           if orig:assert git('rev-parse','HEAD:'+file)==orig,file
-           else:assert not Path(file).exists()
-          print('Verified',len(changes),'tooling files, including',sum(not a for a,b in changes.values()),'added files')
-          edit=Path('src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx')
-          test=edit.with_suffix('.test.ts')
-          source=edit.read_text()
-          assert source.count('addedCount')==6 and test.exists()
-          cachepaths=[Path(s)for s in ['.git/orca-cache','.cache','node_modules/.cache','node_modules/.vite']]
-          def retire(label):
-           for p in cachepaths:
-            if p.exists():
-             dest=d/'discard'/label/p
-             dest.parent.mkdir(parents=True,exist_ok=True)
-             p.rename(dest)
-          retire('install')
-          env=os.environ.copy()
-          for key in ('CI','GITHUB_ACTIONS','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED'):
-           env.pop(key,None)
-          order=[('before',before),('after',real)]
-          if os.environ['ORDER']=='after-first':order.reverse()
-          print('Running in this order',order)
-          for revision,commit in order:
-           git('switch','--detach',commit)
-           assert not git('status','--porcelain'), git('status','--porcelain')[:280]
-           temp=d/'work'/revision/'scratch'
-           temp.mkdir(parents=True)
-           env['TMPDIR']=str(temp)
-           setup=sp.run(['pnpm','run','build:packages'],env=env,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=240)
-           print('Developer dependencies outside timing',revision,setup.stdout[-270:],flush=True)
-           setup.check_returncode()
-           assert not git('status','--porcelain'),git('status','--porcelain')[:280]
-           retire(revision+'-setup')
-           def measure(name,args):
-            stamp=revision+'-'+name
-            print('::group::'+stamp+' '+' '.join(map(str,args)),flush=True)
-            log=d/(stamp+'.log')
-            with log.open('w') as out:
-             proc=sp.run(['python3',d/'meter.py',revision,name,'timeout','600s',*args],env=env,stdout=out,stderr=sp.STDOUT,timeout=640)
-            result=log.read_text(errors='replace')
-            print(result[-5500:],flush=True)
-            print('::endgroup::',flush=True)
-            proc.check_returncode()
-            assert 'using pnpm v' not in result, 'unexpected install during timed command'
-            if name.endswith('tests'):
-             assert '10 passed' in result and 'diff-line-counts' in result
-            else:
-             assert '1 changed file(s) since HEAD' in result and 'check(s) passed' in result
-           for phase,identifier in [('first','addedLines'),('second','linesAdded')]:
-            edit.write_text(source.replace('addedCount',identifier))
-            print('Edit',phase,hashlib.sha256(edit.read_bytes()).hexdigest())
-            assert git('diff','--name-only','HEAD')==str(edit)
-            assert git('ls-files','--others','--exclude-standard')==''
-            measure(phase+'-tests',['pnpm','test',test,'--maxWorkers=2'])
-            measure(phase+'-gate',['pnpm','check:changed','--base=HEAD'])
-            assert git('diff','--name-only','HEAD')==str(edit)
-           edit.write_text(source)
-           assert not git('status','--porcelain'), git('status','--porcelain')[:280]
-           retire(revision)
-          git('switch','--detach',real)
-          assert git('rev-parse','HEAD')==real
+          cat > "$CANDIDATES/scan.mjs" <<'PROBE'
+          import {resolve,join} from 'node:path'
+          import {readFileSync,writeFileSync} from 'node:fs'
+          import {createHash} from 'node:crypto'
+          import {pathToFileURL} from 'node:url'
+          import assert from 'node:assert/strict'
+          const [variant,mode]=process.argv.slice(2)
+          const dir=process.env.CANDIDATES
+          const path=process.env.ORCA_RATCHET_TREE_SNAPSHOT
+          const root=process.cwd()
+          const {openTreeSnapshot}=await import(pathToFileURL(join(dir,variant+'.mjs')))
+          const names=readFileSync(join(dir,'paths'),'utf8').trimEnd().split('\n')
+          const snap=openTreeSnapshot(root)
+          const files=mode==='sparse'?names.filter((_,i)=>i%127===0):names
+          const hash=createHash('sha256')
+          let count=0,bytes=0
+          for(const [file,text] of snap.entries(files,mode==='filter'?['.focus(','.show(','showInactive','onDidChangeFocus']:undefined)){
+            count++
+            hash.update(file).update('\0').update(text).update('\0')
+            bytes+=Buffer.byteLength(text)
+          }
+          console.log('SCAN',mode,files.length,count,bytes,hash.digest('hex'))
           PROBE
-          cat > "$RUNDIR/report.py" <<'PROBE'
-          import json,os,re
+          cat > "$CANDIDATES/host.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          import {spawnSync} from 'node:child_process'
+          import {resolve,join} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {availableParallelism} from 'node:os'
+          const d=process.env.CANDIDATES
+          const root=process.cwd()
+          const source='config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs'
+          const focus='config/scripts/static-analysis/ratchets/renderer-state/check-focus-read-ratchet.mjs'
+          const {createTreeSnapshot}=await import(pathToFileURL(resolve(source)))
+          assert(availableParallelism()<=2)
+          const run=(args,env={})=>{
+           const r=spawnSync(args[0],args.slice(1),{encoding:'utf8',cwd:root,env:{...process.env,...env},maxBuffer:64000000,timeout:80000})
+           if(r.status!==0)console.error(r.stdout?.slice(-500),r.stderr?.slice(-1000),r.error)
+           assert.equal(r.status,0)
+           return r.stdout
+          }
+          const files=run(['git','ls-files','-z']).split('\0').filter(Boolean)
+          const snapshot=await createTreeSnapshot(root,files)
+          const names=JSON.parse(fs.readFileSync(join(snapshot.ORCA_RATCHET_TREE_SNAPSHOT,'index.json'),'utf8')).entries.map(r=>r[0])
+          assert(names.length>45000&&names.every(n=>!n.includes('\n')))
+          fs.writeFileSync(join(d,'paths'),names.join('\n')+'\n')
+          const stamps=new Map()
+          const restore=v=>run(['git','restore',v==='before'?'--source=HEAD^':'--source=HEAD','--worktree','--',source])
+          try{
+           for(const v of ['before','after','after','before']){
+            restore(v)
+            for(const kind of ['all','filter','sparse','focus']){
+             const args=kind==='focus'?[process.execPath,focus]:[process.execPath,join(d,'scan.mjs'),v,kind]
+             const log=run(['python3',join(d,'meter.py'),kind,v,...args],snapshot)
+             const stamp=log.split('\n').find(line=>/^(SCAN |Focus-read ratchet OK)/.test(line))
+             assert(stamp,log.slice(-350))
+             if(stamps.has(kind))assert.equal(stamp,stamps.get(kind));else stamps.set(kind,stamp)
+             console.log('PASS',v,kind,stamp)
+            }
+           }
+          }finally{restore('after')}
+          run(['git','diff','--exit-code','--',source])
+          console.log('PASS all ordered files and text, filtered matches, sparse reads and focus checks')
+          PROBE
+          cat > "$CANDIDATES/report.py" <<'PROBE'
           from pathlib import Path
-          d=Path(os.environ['RUNDIR'])
-          results={}
-          for row in map(json.loads,(d/'metrics').read_text().splitlines()):
-           results[row['kind'],row['label']]=row
-          assert len(results)==8
-          def tasks(label,phase):
-           raw=(d/(label+'-'+phase+'-gate.log')).read_text()
-           t=re.findall(r'^✓ (.+?) \(([0-9.]+)s\)$',raw,re.M)
-           return {name:float(seconds) for name,seconds in t}
-          rows=['### Developer cycle on one hosted Linux runner '+os.environ['ORDER'],
-                'One local variable rename, ten scoped test cases and the normal check:changed gate. Same app, lockfile, dependencies and CPU set. Package installation and initial workspace setup outside timing. Developer caches isolated by revision. A second rename reuses the first run of that revision. Each phase is a single sample.',
-                'Memory is the sampled process tree sum of anonymous, shared, and swapped PSS. GiB s is that sum integrated over time. Writes are Linux block I/O accounting.','',
-                '| Edit | Version | Segment | Wall s | CPU s | Peak GiB | GiB s | Writes MiB |',
-                '|---|---|---|---:|---:|---:|---:|---:|']
-          for phase in ('first','second'):
-           before,after=(tasks(label,phase) for label in ('before','after'))
-           removed=sorted(before.keys()-after.keys())
-           print('Selected checks',phase,len(before),len(after),'removed',removed,'added',sorted(after.keys()-before.keys()))
-           assert removed==['main-blocking-api-ratchet'] and len(after)>=40 and not after.keys()-before.keys()
-           assert {'unit tests','unused-export-ratchet','focus-read-ratchet','folder-cycle-ratchet','compiled :has() restyle scope','localization catalogs'}<=after.keys()
-           print('Matched',len(after),'checks for',phase,'edit')
-           for label in ('before','after'):
-            segments=[results[label,phase+'-'+kind]for kind in ('tests','gate')]
-            total={k:(max if k=='pss' else sum)(i[k] for i in segments) for k in ('pss','cpu','wall','memorySeconds','writes')}
-            for name,m in zip(('test','gate','total'),[*segments,total]):
-             rows.append(f"| {phase} | {label} | {name} | {m['wall']:.2f} | {m['cpu']:.2f} | {m['pss']/1024:.3f} | {m['memorySeconds']/1024:.2f} | {m['writes']:.1f} |")
-           for name in sorted(before,key=lambda k:-max(before[k],after.get(k,0)))[:16]:
-            print('STAGE',phase,name,before[name],after.get(name,'outside input set'))
+          import json,os,statistics
+          d=Path(os.environ['CANDIDATES'])
+          data=[json.loads(s) for s in (d/'metrics').read_text().splitlines()]
+          rows=['### Shared source scan on one Linux runner','Mean of two runs in opposite orders per variant. The input snapshot was built once before timing. All scans include loading and indexing it. Memory is sampled process tree anonymous, shared and swapped PSS.','','| Scan | Version | Wall s | CPU s | Peak PSS MiB | MiB s | Reads |','|---|---|---:|---:|---:|---:|---:|']
+          for k in ['all','filter','sparse','focus']:
+           for v in ['before','after']:
+            rr=[r for r in data if r['kind']==k and r['label']==v]
+            assert len(rr)==2
+            avg=lambda key:statistics.mean(r[key] for r in rr)
+            rows.append(f"| {k} | {v} | {avg('wall'):.3f} | {avg('cpu'):.3f} | {avg('pss'):.1f} | {avg('memorySeconds'):.1f} | {avg('reads'):.0f} |")
+            print('PAIR',k,v,[[round(r[j],3)for j in ('wall','cpu','pss')] for r in rr])
           print(*rows,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:print(*rows,sep='\n',file=out)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*rows,sep='\n',file=out)
           PROBE
 
           cpus=$(python3 -c 'import os;print(",".join(map(str,sorted(os.sched_getaffinity(0))[:2])))')
-          echo "CPU set $cpus"
-          taskset -c "$cpus" python3 -u "$RUNDIR/cycle.py"
-          python3 "$RUNDIR/report.py"
+          taskset -c "$cpus" node "$CANDIDATES/edge.mjs"
+          taskset -c "$cpus" node_modules/.bin/bun "$CANDIDATES/edge.mjs"
+          taskset -c "$cpus" node "$CANDIDATES/host.mjs"
+          python3 "$CANDIDATES/report.py"
+  platform:
+    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Check Node 24 file semantics on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      VERIFY: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: 9186c4e607bb0047edaf6ac23fe39b17bf7592b1
+          fetch-depth: 2
+          sparse-checkout: |
+            config/scripts/static-analysis/tree-snapshot
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check snapshot boundaries, order and truncation
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/reader"
+          export CANDIDATES="$RUNNER_TEMP/reader" RUNDIR="$RUNNER_TEMP/reader"
+          set -euo pipefail
+          source=config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs
+          test "$(git rev-parse HEAD)" = 9186c4e607bb0047edaf6ac23fe39b17bf7592b1
+          git show "HEAD^:$source" > "$CANDIDATES/before.mjs"
+          git show "HEAD:$source" > "$CANDIDATES/after.mjs"
+          cp config/scripts/static-analysis/tree-snapshot/tree-snapshot-reader.mjs "$CANDIDATES/"
+          node -v
+          cat > "$CANDIDATES/edge.mjs" <<'PROBE'
+          import {strict as assert} from 'node:assert'
+          import fs from 'node:fs'
+          import {join} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          const d=fs.realpathSync(process.env.CANDIDATES)
+          const {createTreeSnapshot,openTreeSnapshot}=await import(pathToFileURL(join(d,'after.mjs')))
+          const {openTreeSnapshot:before}=await import(pathToFileURL(join(d,'before.mjs')))
+          const root=fs.mkdtempSync(join(d,'boundary data '))
+          try{
+           const size=4*1024*1024
+           const cases=new Map([['empty.ts',''],['a.ts','head'],['oversize.js','x'.repeat(size+1)],['join.json','➡ж🛠️'],['exact.cjs','c'.repeat(size)],['missing.ts',null],['three.jsx','hello'.repeat(761111)],['note.txt','fallback'],['file name.ts','CODE'],['data.ts','Z'.repeat(size-11)],['last.ts','ñ!']])
+           for(const [p,t]of cases)if(t!==null)fs.writeFileSync(join(root,p),t)
+           const names=[...cases.keys()]
+           const env=await createTreeSnapshot(root,names)
+           Object.assign(process.env,env)
+           const snap=openTreeSnapshot(root)
+           const dir=env.ORCA_RATCHET_TREE_SNAPSHOT
+           const indexFile=join(dir,'index.json')
+           const index=JSON.parse(fs.readFileSync(indexFile,'utf8'))
+           assert.deepEqual(index.entries.map(([f])=>f),names.filter(n=>!['missing.ts','oversize.js','note.txt'].includes(n)))
+           assert.equal(openTreeSnapshot(process.cwd()),null)
+           for(const n of names)assert.equal(snap.has(n),index.entries.some(([k])=>k===n))
+           for(const files of [names,names.toReversed(),[...names.slice(-3),...names.slice(0,-3)],['join.json','join.json','empty.ts','last.ts','a.ts','join.json']]){
+             for(const needles of [undefined,['➡ж','CODE','x'],['c'],['no-such']]){
+              const expected=files.filter(f=>cases.get(f)!==null&&(!needles||needles.some(x=>cases.get(f).includes(x)))).map(f=>[f,cases.get(f)])
+              let i=0
+              for(const [n,v]of snap.entries(files,needles)){
+                assert(n===expected[i][0]&&v===expected[i][1]);i++
+              }
+              assert.equal(i,expected.length)
+              const distinct=new Map(expected)
+              const read=snap.read(files,needles)
+              assert.deepEqual([...read.keys()],[...distinct.keys()])
+              for(const [n,v] of read)assert(v===distinct.get(n),n)
+             }
+           }
+           const first=snap.entries(['a.ts','join.json','three.jsx'])
+           const second=snap.entries(['exact.cjs','data.ts'])
+           assert.equal(first.next().value[1],'head')
+           assert(second.next().value[1]===cases.get('exact.cjs'))
+           assert.equal(first.next().value[1],cases.get('join.json'))
+           second.return()
+           assert(first.next().value[1]===cases.get('three.jsx'))
+           first.return()
+           console.log('PASS zero length, exact 4 MiB, oversized, missing and untracked fallback, UTF-8, repeats, filters and independent iterators')
+           const original=fs.readSync
+           const old=before(root)
+           let calls=0
+           try{
+            fs.readSync=function(fd,buf,off,len,pos){
+              calls++
+              return original.call(this,fd,buf,off,Math.min(len,17003),pos)
+            }
+            assert(old.read(['exact.cjs']).get('exact.cjs').length<size)
+            const read=snap.read(['exact.cjs','three.jsx','a.ts','last.ts'])
+            for(const [n,v] of read)assert(v===cases.get(n),n)
+            assert(calls>200)
+           }finally{fs.readSync=original}
+           console.log('PASS forced short reads, earlier truncation reproduced and fixed',calls)
+           for(const [start,n]of [[-1,1],[0,-1],[0,size+1],[0,1.25],['1',1]]){
+             fs.writeFileSync(indexFile,JSON.stringify({...index,entries:[['i',start,n]]}))
+             assert.throws(()=>openTreeSnapshot(root),/Invalid source snapshot entry/)
+           }
+           fs.writeFileSync(indexFile,JSON.stringify(index))
+           const target=join(dir,'contents')
+           fs.truncateSync(target,size)
+           assert(old.read(['data.ts']).get('data.ts').length===0)
+           assert.throws(()=>snap.read(['a.ts','data.ts']),/Incomplete source snapshot/)
+           console.log('PASS invalid offsets and EOF fail without yielding incomplete text')
+          }finally{fs.rmSync(root,{recursive:true,force:true,maxRetries:4})}
+          PROBE
+          cat > "$CANDIDATES/cores.mjs" <<'PROBE'
+          import os from 'node:os'
+          import {syncBuiltinESMExports} from 'node:module'
+          const available=os.availableParallelism()
+          os.availableParallelism=()=>Math.min(2,available)
+          syncBuiltinESMExports()
+          PROBE
+          cd "$CANDIDATES"
+          node --import "./cores.mjs" edge.mjs
