@@ -3,8 +3,14 @@ import {
   isAgentSessionRefusalError
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { prepareCodexAdoption } from '../../../native-chat/conversation-adoption/codex-adoption-preparation'
-import { isAiVaultTitleAgent } from '../../../../shared/ai-vault/contracts/ai-vault-session-title'
+import {
+  generatedSessionTitle,
+  isAiVaultTitleAgent
+} from '../../../../shared/ai-vault/contracts/ai-vault-session-title'
+import { consumeCompleteJsonlLines } from '../../../ai-vault/parsing/session-scanner-jsonl-reader'
+import { createMessageGraphSessionResumeState } from '../../../ai-vault/scanners/session-scanner-graph-parsers'
 import { resolveLocalAiVaultSessionTitles } from '../../../ai-vault/session-titles/session-title-resolver'
+import { wslGatedStat } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import type { StructuredAgentSessionResumeSource } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { StructuredAgentCliSourceEvidence } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type {
@@ -164,6 +170,9 @@ async function resolveAdoptedConversationName(input: {
   providerSessionId: string
   transcriptPath: string
 }): Promise<string | undefined> {
+  if (input.agent === 'pi') {
+    return resolveAdoptedPiConversationName(input)
+  }
   if (!isAiVaultTitleAgent(input.agent)) {
     return undefined
   }
@@ -179,6 +188,49 @@ async function resolveAdoptedConversationName(input: {
     AbortSignal.timeout(ADOPTED_CONVERSATION_NAME_TIMEOUT_MS)
   ).catch(() => ({ titles: [] }))
   return titles[0]?.title || undefined
+}
+
+async function resolveAdoptedPiConversationName(input: {
+  providerSessionId: string
+  transcriptPath: string
+}): Promise<string | undefined> {
+  const signal = AbortSignal.timeout(ADOPTED_CONVERSATION_NAME_TIMEOUT_MS)
+  try {
+    const fileStat = await wslGatedStat(input.transcriptPath, 'scan', signal)
+    if (signal.aborted || !fileStat.isFile()) {
+      return undefined
+    }
+    const state = createMessageGraphSessionResumeState('pi', {
+      path: input.transcriptPath,
+      mtimeMs: fileStat.mtimeMs,
+      modifiedAt: fileStat.mtime.toISOString(),
+      sizeBytes: fileStat.size
+    })
+    const read = await consumeCompleteJsonlLines({
+      path: input.transcriptPath,
+      start: 0,
+      onLine: (line) => state.consumeLine(line),
+      signal
+    })
+    if (read.trailingPartialLine) {
+      state.consumeLine(read.trailingPartialLine)
+    }
+    const session = await state.finalize(process.platform, { signal })
+    const title = session?.title.trim()
+    if (
+      signal.aborted ||
+      !session ||
+      session.agent !== 'pi' ||
+      session.sessionId !== input.providerSessionId ||
+      !title ||
+      title === generatedSessionTitle(session.agent, session.sessionId)
+    ) {
+      return undefined
+    }
+    return title
+  } catch {
+    return undefined
+  }
 }
 
 /** Only adopt seeds the handle chain; ensure already passes providerHandle without adopting. */
