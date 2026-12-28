@@ -79,16 +79,17 @@ export function parseGitHubIssueOrPRNumber(input: string): number | null {
 
 /** Parse owner/repo/number from GitHub-shaped issue/PR URLs; return null for other inputs. */
 export function parseGitHubIssueOrPRLink(input: string): GitHubIssueOrPRLink | null {
-  const trimmed = input.trim()
-  if (!trimmed) {
-    return null
-  }
+  const url = parseHttpUrl(input.trim())
+  return url && !isKnownNonGitHubPublicForge(url) ? readGitHubItemLink(url) : null
+}
 
-  const url = parseHttpUrl(trimmed)
-  if (!url || isKnownNonGitHubPublicForge(url)) {
-    return null
-  }
+/** Links saved as GitHub before forge hosts were rejected must keep naming their own repository, not the checkout's. */
+export function parseSavedGitHubItemLink(savedUrl: string): GitHubIssueOrPRLink | null {
+  const url = parseHttpUrl(savedUrl.trim())
+  return url ? readGitHubItemLink(url) : null
+}
 
+function readGitHubItemLink(url: URL): GitHubIssueOrPRLink | null {
   const match = matchGitHubItemPath(url)
   if (!match) {
     return null

@@ -8,6 +8,7 @@ import type { HostedReviewInfo } from '../../../../../../shared/source-control/h
 import {
   isSchemelessGitHubUrl,
   parseGitHubIssueOrPRLink,
+  parseSavedGitHubItemLink,
   type GitHubIssueOrPRLink,
   type RepoSlug
 } from '../../../../../../shared/github/repositories/links'
@@ -224,7 +225,7 @@ function worktreeMatchesGitHubUrl(
 ): boolean {
   const attachments = getWorkspaceAttachments(worktree).filter((item) => item.provider === 'github')
   const attachmentMatch = attachments.some((item) => {
-    const itemUrl = item.url ? parseGitHubIssueOrPRLink(item.url) : null
+    const itemUrl = item.url ? parseSavedGitHubItemLink(item.url) : null
     if (itemUrl) {
       return githubLinksEqual(itemUrl, link)
     }
