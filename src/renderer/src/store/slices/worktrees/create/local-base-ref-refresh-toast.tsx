@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { getKeepLocalMainUpToDateTitle } from '@/store/slices/worktrees/create/keep-local-main-up-to-date-setting'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   LocalBaseRefCardDetailText,
   LocalBaseRefNotUpdatedCard,
@@ -127,10 +128,11 @@ function ShallowHistoryDetails({
   result: LocalBaseRefRefreshResult
   onStopChecking: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <>
       <p className="mt-1 text-popover-foreground/80 [overflow-wrap:anywhere]">
-        {translate(
+        {t(
           'auto.store.slices.worktrees.localBaseRefShallowDetail',
           "Your new workspace isn't affected. The download runs in a terminal and can take a while for large repos. Orca will try updating {{value0}} again the next time you create a workspace.",
           { value0: result.localBranch }
@@ -142,7 +144,7 @@ function ShallowHistoryDetails({
         className="mt-1 rounded-sm text-left text-popover-foreground/80 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
         onClick={onStopChecking}
       >
-        {stopCheckingLabel(result.localBranch)}
+        {stopCheckingLabel(result.localBranch, t)}
       </button>
     </>
   )
