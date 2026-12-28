@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -84,6 +85,7 @@ it('matches across line breaks and places each match on its own line', async () 
     ])
   }
   expect(await matchesByFile('(?s)a = 1;.+b', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
+  expect(await matchesByFile('a = 1;[\\s\\S]*?b', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
   // The `]` of [:alpha:] does not end the class, and \\Q...\\E is literal text.
   writeFileSync(join(root, 'text.txt'), 'x?;\n\\n$\n')
   expect(await matchesByFile('[[:alpha:]\\n];', 'text.txt')).toEqual([])
@@ -160,6 +162,19 @@ it('applies a typed (NFC) include or exclude to a folder name stored decomposed 
     ).files.map((file) => file.relativePath.normalize('NFC'))
   expect(await files('café')).toEqual(['café/menu.txt'])
   expect(await files(undefined, 'café')).toEqual(['unix.txt', 'win.txt'])
+
+  mkdirSync(join(root, '.git'))
+  writeFileSync(join(root, '.gitignore'), 'generated.txt\n')
+  writeFileSync(join(root, folder, 'generated.txt'), 'a = 1;\n')
+  expect(await files('./café')).toEqual(['café/menu.txt'])
+
+  const composed = join(root, 'café')
+  if (!existsSync(composed)) {
+    mkdirSync(composed)
+    writeFileSync(join(composed, 'own.txt'), 'a = 1;\n')
+    expect(await files('./café')).toEqual(['café/own.txt'])
+    expect(await files(`./${folder}`)).toEqual(['café/menu.txt'])
+  }
 })
 
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
