@@ -23,7 +23,7 @@ export async function startBotShareSession(
   }
   const viewer = scope.viewedBy
   return await openBotShareNewChat(
-    runtime.getOrchestrationDb(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     viewer
       ? {
           botId: bot.id,
