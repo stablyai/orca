@@ -82,7 +82,7 @@ async function load(release: boolean) {
   const scanned = { id: 'scanned', publicKeyB64: 'key' }
   const { useHomeReconnect } = await import('../../home/use-home-computer-actions')
   await draw(() => {
-    expect(hooks.useIsAccountComputer(scanned)).toBe(false)
+    expect(hooks.useCanRemove(scanned)).toBe(true)
     void useHomeReconnect([scanned])?.('scanned')
     return null
   })
