@@ -501,7 +501,8 @@ it('goes on with a reply to its answer, and in the thread the app opened for it'
   expect(world.plugin.posts[1]).toMatchObject({ thread: 't1', replyTo: 'q3' })
 })
 
-it('answers in the thread that somebody opens under its answer', async () => {
+it.each([true, false])('answers in a thread under its answer; same id: %s', async (isSame) => {
+  const [thread, threadStart] = isSame ? ['a1', undefined] : ['t9', { id: 'a1' }]
   const { host } = await startOrca()
   // Some apps give each post the thread that a reply would open.
   world.plugin.onPost = () => ({ kind: 'done', id: 'a1', thread: 'a1' })
@@ -509,12 +510,20 @@ it('answers in the thread that somebody opens under its answer', async () => {
   owed = [answerTo('q1', 'A lost index.')]
   host.repliesFilled()
   await expect.poll(() => owed).toEqual([])
-  await write({ id: 'q2', thread: 'a1', addressed: 'nobody' })
+  if (!isSame) {
+    await write({ sender: BEN, thread, threadStart, text: 'hm', addressed: 'nobody' })
+    owed = [answerTo('q1', 'More.')]
+    host.repliesFilled()
+    await expect.poll(() => owed).toEqual([])
+    // Who may not ask does not move the answer.
+    expect(world.plugin.posts.pop()).not.toHaveProperty('thread')
+  }
+  await write({ id: 'q2', thread, threadStart, addressed: 'nobody' })
   expect(new Set(taken.map(({ session }) => session)).size).toBe(1)
   owed = [answerTo('q1', 'Fixed now.')]
   host.repliesFilled()
   await expect.poll(() => owed).toEqual([])
-  expect(world.plugin.posts[1]).toMatchObject({ thread: 'a1' })
+  expect(world.plugin.posts[1]).toMatchObject({ thread })
 })
 
 it('sends nothing on the first connection once the app has shut the assistant out', async () => {
@@ -555,12 +564,7 @@ const IN_DIRECT = { chat: { id: 'dm', kind: 'direct' as const } }
 const WHICH = { kind: 'unsupported', promptId: 'p1', text: 'Which one?', byReply: true }
 
 /** Shows `prompt` in the chat, and gives `message` to it as what somebody writes then. */
-async function answerIn(
-  place: string,
-  prompt: object,
-  message: Partial<ChatIncoming>,
-  shownBefore?: object
-) {
+async function answerIn(place: string, prompt: object, message: Partial<ChatIncoming>) {
   const { ChatAppQuestions } = await import('./chat-app-questions')
   const key = { source: 'plugin' as const, externalId: `${ACCOUNT}:${place}` }
   const answer = vi.fn(async () => ({ outcome: 'accepted' }))
@@ -582,12 +586,12 @@ async function answerIn(
   const say = vi
     .fn(async () => ({ kind: 'done', id: 'post-1', sentAt: ASKED_AT }))
     .mockResolvedValueOnce({ kind: 'later', id: '', sentAt: 0 })
-  const nothing = () => undefined
   const state = {
     ready: async () => undefined,
-    question: () => shownBefore,
-    asked: nothing,
-    settled: nothing
+    datesAll: () => true,
+    asked: () => undefined,
+    saved: async () => undefined,
+    wasQuestion: (_account: string, _chat: string, post: string) => post === 'post-1'
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
   const deps = { seam: () => seam, host: () => ({}), outbox: { say }, state } as never
@@ -614,7 +618,8 @@ it.each([
   ['a reply to something else', { replyTo: { id: 'post-0' }, addressed: 'me' as const }, false],
   ['later words in a direct chat', { ...IN_DIRECT, sentAt: ASKED_AT + 1 }, true],
   ['words written with the question', { ...IN_DIRECT, sentAt: ASKED_AT }, false],
-  ['words that nobody knows the time of', IN_DIRECT, true]
+  ['words that nobody knows the time of', IN_DIRECT, false],
+  ['timeless words to the assistant', { addressed: 'me' as const }, false]
 ])('takes %s as the answer: %s', async (_what, message, answers) => {
   const place = 'chat' in message ? 'dm:direct' : 'room%3A1:reply/q1'
   const { isDone, answers: given } = await answerIn(place, WHICH, message)
@@ -675,15 +680,6 @@ it('tells the plugin after a restart which message of each chat it took last', a
   expect(world.plugin.last.input.seen!.chats.dm!.message).toBe('hello')
 })
 
-// Else nobody could talk to the assistant any more.
-it('takes other words as a message when it only remembers the question', async () => {
-  const shownBefore = { promptId: 'p0', post: 'post-0', choices: options, isAside: false }
-  const message = { ...IN_DIRECT, text: 'thanks' }
-  const { isDone, said } = await answerIn('dm:direct', APPROVAL, message, shownBefore)
-  expect(isDone).toBe(false)
-  expect(said).toHaveLength(2)
-})
-
 const DRINKS = {
   itemId: 'drinks',
   text: 'Tea or coffee?',
@@ -691,9 +687,11 @@ const DRINKS = {
   options: [{ label: 'Tea' }, { label: 'Coffee' }]
 }
 
+const pick = () => ({ id: 'pick', thread: 't1', text: '2', sentAt: Date.now() })
+
 /** The assistant asks in the room and works on. */
 async function askDrinks() {
-  await startOrca()
+  const { state } = await startOrca()
   world.plugin.onPost = () => ({ kind: 'done', id: 'card', sentAt: Date.now() - 1 })
   await write({ thread: 't1' })
   const { session } = taken[0]!
@@ -707,32 +705,32 @@ async function askDrinks() {
       return world.plugin.posts
     })
     .toMatchObject([{ text: expect.stringContaining('2. Coffee') }])
+  await expect.poll(() => readFileSync(state, 'utf8')).toContain('card')
   return session
 }
 
 it('brings a choice to the assistant that works on meanwhile', async () => {
   const session = await askDrinks()
-  await write({ id: 'pick', thread: 't1', text: '2', sentAt: Date.now() })
+  await write(pick())
   expect(taken).toMatchObject([{ session }, { session, text: expect.stringContaining('Coffee') }])
-  await write({ id: 'pick', thread: 't1', text: '2', sentAt: Date.now() })
+  await write(pick())
+  // The question is closed by now, so a reply to it is no order.
+  await write({ thread: 't1', text: '1', replyTo: { id: 'card' } })
   expect(taken).toHaveLength(2)
-  expect(world.plugin.posts).toHaveLength(1)
+  expect(world.plugin.posts[1]).toMatchObject({ text: expect.stringContaining('no longer') })
 })
 
-it.each([true, false])('knows its question after a restart; still open: %s', async (isOpen) => {
+it('asks again after a restart, and takes no reply to the old post as an order', async () => {
   const session = await askDrinks()
   await world.quitOrca()
-  asking = isOpen ? asking : {}
-  await startOrca()
-  await write({ id: 'pick', thread: 't1', text: '2', sentAt: Date.now() })
-  if (isOpen) {
-    expect(taken[1]).toMatchObject({ session, text: expect.stringContaining('Coffee') })
-    expect(world.plugin.posts).toHaveLength(1)
-  } else {
-    // A lone "2" would be an order.
-    expect(taken).toHaveLength(1)
-    expect(world.plugin.posts[1]).toMatchObject({ text: expect.stringContaining('is closed') })
-  }
+  world.plugin.onPost = () => ({ kind: 'done', id: 'card2', sentAt: Date.now() - 1 })
+  const { state } = await startOrca()
+  await expect.poll(() => readFileSync(state, 'utf8')).toContain('card2')
+  await write({ thread: 't1', text: '2', replyTo: { id: 'card' } })
+  expect(taken).toHaveLength(1)
+  expect(world.plugin.posts[2]).toMatchObject({ text: expect.stringContaining('no longer') })
+  await write(pick())
+  expect(taken[1]).toMatchObject({ session, text: expect.stringContaining('Coffee') })
 })
 
 it('keeps nothing of an account whose login is lost once it is removed', async () => {
@@ -760,14 +758,6 @@ it('gives the start of a thread also with a reply to a later post of it', async 
   // One that Orca did not hear itself.
   await write({ thread: 't2', threadStart: { ...threadStart, id: 't2' }, replyTo })
   expect(taken[2]!.text).toContain('The printer is broken')
-})
-
-it('gives the assistant the start of a thread only once', async () => {
-  await startOrca()
-  const threadStart = { id: 't1', sender: BEN, text: 'The printer is broken' }
-  await write({ thread: 't1', threadStart, text: 'who fixes it?' })
-  await write({ thread: 't1', threadStart, text: 'and when?' })
-  expect(taken.map(({ text }) => text.includes('The printer is broken'))).toEqual([true, false])
 })
 
 it('goes on treating a group as one when it is called a direct chat later', async () => {

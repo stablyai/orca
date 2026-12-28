@@ -374,6 +374,9 @@ export class ChatAppOutbox {
         ...(thread ? { thread } : {}),
         ...(question ? { replyTo: question } : {})
       })
+      if (result.kind === 'done') {
+        state.posted(account.id, result.sentAt)
+      }
       if (result.kind === 'done' && joins && root !== undefined) {
         if (result.id) {
           state.take(account.id, chat, result.id, externalId, now())
