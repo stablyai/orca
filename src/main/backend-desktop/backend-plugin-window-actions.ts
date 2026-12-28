@@ -5,11 +5,6 @@ import {
 } from '../plugins/panels/desktop-actions/plugin-frame-desktop-services'
 import { canConfirmInWindow } from '../plugins/consent/plugin-action-confirmation'
 import {
-  HOST_ACTION_TIMEOUT_MS,
-  pluginWindowContents
-} from '../plugins/view/plugin-view-desktop-binding'
-import { requestPluginViewFromRenderer } from '../plugins/view/plugin-view-renderer-relay'
-import {
   PluginHostCallError,
   pluginHostCallRevoked,
   type PluginHostCallScope
@@ -32,11 +27,10 @@ export async function runPluginWindowAction(
   try {
     assertActive()
     if (action.kind === 'view') {
-      const contents = pluginWindowContents(
-        action.key,
-        action.body.kind === 'open-folder-workspace'
-      )
-      return await requestPluginViewFromRenderer(contents, action.body, HOST_ACTION_TIMEOUT_MS)
+      const { requestPluginHostAction } =
+        await import('../plugins/view/plugin-view-desktop-binding')
+      assertActive()
+      return await requestPluginHostAction(action.key, action.body)
     }
     const window = confirmationWindow(
       { callerWebContentsId: action.caller, assertActive },

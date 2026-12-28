@@ -1,4 +1,5 @@
 import { app, nativeImage, type BrowserWindow } from 'electron'
+import type { PluginViewRequestBody } from '#shared/plugins/view/plugin-view-protocol'
 import { pluginHostWindowKey } from './plugin-host-window-key'
 import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -14,7 +15,7 @@ import {
 import { setPluginHostRendererRequest } from './plugin-host-renderer-actions'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 
-export function pluginWindowContents(key: string = MAIN_WINDOW_KEY, reveal = false) {
+function pluginWindowContents(key: string = MAIN_WINDOW_KEY, reveal = false) {
   const entry = appWindowByKey(key)
   if (!entry || entry.trust !== 'full' || isAppWindowRendererCrashed(entry)) {
     throw new Error('Orca cannot reach the owning window.')
@@ -25,7 +26,15 @@ export function pluginWindowContents(key: string = MAIN_WINDOW_KEY, reveal = fal
   return entry.window.webContents
 }
 
-export const HOST_ACTION_TIMEOUT_MS = 10_000
+const HOST_ACTION_TIMEOUT_MS = 10_000
+
+export function requestPluginHostAction(key: string, body: PluginViewRequestBody) {
+  return requestPluginViewFromRenderer(
+    pluginWindowContents(key, body.kind === 'open-folder-workspace'),
+    body,
+    HOST_ACTION_TIMEOUT_MS
+  )
+}
 
 /** Guest console lines into plugin logs, and `plugins.open` / `plugins.shot` for the desktop
  *  app; a headless serve leaves open and shot refusing. */
@@ -44,11 +53,7 @@ export function bindPluginDesktopViews(
   const ownership = runtime.parts.window.windowOwnership
   setPluginHostRendererRequest(async (body) => {
     const key = pluginHostWindowKey(runtime, body)
-    return requestPluginViewFromRenderer(
-      pluginWindowContents(key, body.kind === 'open-folder-workspace'),
-      body,
-      HOST_ACTION_TIMEOUT_MS
-    )
+    return requestPluginHostAction(key, body)
   })
   setPluginViewForRpc(async () => {
     const [{ createPluginViewDesktop }, { isPluginShotWindowShown }, { listPluginsForClients }] =
