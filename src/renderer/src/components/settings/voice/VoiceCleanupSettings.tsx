@@ -150,7 +150,7 @@ export function VoiceCleanupSettings({
   useSaveBeforeWindowClose(correctionDraft, saveCorrectionWord)
 
   const savedTimeoutSeconds = dictationCleanupTimeoutSeconds(voiceSettings)
-  const saveTimeout = (): void => {
+  const saveTimeout = async (): Promise<void> => {
     if (timeoutDraft === null) {
       return
     }
@@ -158,11 +158,12 @@ export function VoiceCleanupSettings({
     const next = Number.isNaN(parsed)
       ? savedTimeoutSeconds
       : dictationCleanupTimeoutSeconds({ aiCleanupTimeoutSeconds: parsed })
-    if (next !== savedTimeoutSeconds) {
-      onUpdateVoiceSettings({ aiCleanupTimeoutSeconds: next })
-    }
     setTimeoutDraft(null)
+    if (next !== savedTimeoutSeconds) {
+      await onUpdateVoiceSettings({ aiCleanupTimeoutSeconds: next })
+    }
   }
+  useSaveBeforeWindowClose(timeoutDraft, saveTimeout)
 
   const missingCommand = showCustomCommand && !config.customAgentCommand.trim()
   const showError = attemptedEnable && !agentId
