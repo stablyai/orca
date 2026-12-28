@@ -1,14 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
+import * as repoDefaultBranch from '../source-control/repo-default-branch'
 import { getGiteaPullRequestForBranchOrThrow } from './client'
 import { forgetGiteaHeadFilterSupport } from './pull-request-head-filter'
 import { _resetGiteaPullRequestScanCache } from './pull-request-scan-cache'
 import type * as RepositoryRef from './repository-ref'
 
-const { getRepoDefaultBranchName, getReviewBranchSource } = vi.hoisted(() => ({
-  getRepoDefaultBranchName: vi.fn(),
-  getReviewBranchSource: vi.fn()
-}))
+const { getReviewBranchSource } = vi.hoisted(() => ({ getReviewBranchSource: vi.fn() }))
 
 vi.mock('../github/client/lookup/tracked-upstream-branch', () => ({ getReviewBranchSource }))
 vi.mock('./repository-ref', async (importOriginal) => ({
@@ -19,9 +17,8 @@ vi.mock('./repository-ref', async (importOriginal) => ({
     apiBaseUrl: 'https://gitea.example/api/v1'
   })
 }))
-vi.mock('../source-control/repo-default-branch', () => ({
-  getRepoDefaultBranchName,
-  shouldHideNonOpenReviewOnDefaultBranch: async () => false
+vi.mock('../../shared/git/refs/git-default-base-ref', () => ({
+  resolveDefaultBaseRefViaExec: async () => 'origin/main'
 }))
 
 const BRANCH = 'dev/中文-分支'
@@ -79,7 +76,6 @@ const lookup = (options: { active?: boolean; creationBaseBranch?: string }, bran
 beforeEach(() => {
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://gitea.example/api/v1')
   serverDefaultBranch = undefined
-  getRepoDefaultBranchName.mockResolvedValue('main')
   getReviewBranchSource.mockRejectedValue(new Error('no push source'))
 })
 
@@ -87,6 +83,7 @@ afterEach(() => {
   _resetGiteaPullRequestScanCache()
   forgetGiteaHeadFilterSupport()
   setMainHttpClient(null)
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
 })
 
@@ -97,6 +94,31 @@ it.each([{ active: true }, {}, { creationBaseBranch: 'main' }])(
     await expect(lookup(options)).resolves.toMatchObject({ number: 42 })
   }
 )
+
+it.each([BRANCH, 'main'])(
+  'prefers an open PR past the scan cap over recent closed history on %s',
+  async (branch) => {
+    serve([pull(5, branch, 'closed'), ...unrelated(249, 'closed'), pull(42, branch, 'open')])
+    await expect(lookup({ active: true }, branch)).resolves.toMatchObject({
+      number: 42,
+      state: 'open'
+    })
+  }
+)
+
+it('leaves a closed match undecided when the open scan is also capped', async () => {
+  serve([pull(5, BRANCH, 'closed'), ...unrelated(250, 'open'), pull(42, BRANCH, 'open')])
+  await expect(lookup({ active: true })).rejects.toThrow('scan is incomplete')
+})
+
+it('finds the exact open PR before creation when both scans are capped', async () => {
+  const open = pull(42, BRANCH, 'open')
+  serve([pull(5, BRANCH, 'closed'), ...unrelated(250, 'open'), open], open)
+  await expect(lookup({ creationBaseBranch: 'main' })).resolves.toMatchObject({
+    number: 42,
+    state: 'open'
+  })
+})
 
 it('reports no PR for the selected branch only after the exact lookup misses too', async () => {
   const exactRequests = serve(unrelated(320, 'closed'))
@@ -109,12 +131,15 @@ it('reports no PR for the selected branch only after the exact lookup misses too
   await expect(lookup({ active: true })).resolves.toMatchObject({ number: 77 })
 })
 
-it('reports neither no PR nor an old closed one while the open scan is capped as well', async () => {
+it('stays undecided without a verified open PR when both scans are capped', async () => {
   const pulls = [...unrelated(320, 'open'), pull(42, BRANCH, 'open')]
   serve(pulls, pull(7, BRANCH, 'closed'))
   await expect(lookup({ active: true })).rejects.toThrow('scan is incomplete')
+  await expect(lookup({ creationBaseBranch: 'main' })).rejects.toThrow('scan is incomplete')
+  serve(pulls, pull(42, BRANCH, 'open', 'stranger/repo'))
+  await expect(lookup({ creationBaseBranch: 'main' })).rejects.toThrow('scan is incomplete')
   serve(pulls)
-  await expect(lookup({ creationBaseBranch: 'main' })).resolves.toBeNull()
+  await expect(lookup({ creationBaseBranch: 'main' })).rejects.toThrow('scan is incomplete')
 })
 
 it('leaves background branches undecided without a request for each of them', async () => {
@@ -126,7 +151,7 @@ it('leaves background branches undecided without a request for each of them', as
 })
 
 it('takes the default branch from the server, and never reports no PR without one', async () => {
-  getRepoDefaultBranchName.mockResolvedValue(null)
+  vi.spyOn(repoDefaultBranch, 'getRepoDefaultBranchName').mockResolvedValue(null)
   serve(unrelated(320, 'closed'), pull(77, BRANCH, 'closed'))
   await expect(lookup({ active: true })).rejects.toThrow('scan is incomplete')
 

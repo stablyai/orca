@@ -1,6 +1,7 @@
 import {
   deriveGiteaCommitStatus,
   mapGiteaPullRequest,
+  mapGiteaPullRequestState,
   type GiteaPullRequestInfo,
   type RawGiteaCombinedStatus,
   type RawGiteaPullRequest
@@ -295,7 +296,14 @@ export async function getGiteaPullRequestForBranch(
     }
     return review
   }
-  if (raw) {
+  const isOpenOrDraft = (pull: RawGiteaPullRequest) =>
+    ['open', 'draft'].includes(mapGiteaPullRequestState(pull))
+  const deferHistory =
+    scan?.status === 'capped' &&
+    linkedPRNumber == null &&
+    raw !== undefined &&
+    (raw === null || !isOpenOrDraft(raw))
+  if (raw && !deferHistory) {
     return normalizeFound(raw)
   }
 
@@ -316,9 +324,9 @@ export async function getGiteaPullRequestForBranch(
     }
     return null
   }
-  if (scan?.status === 'capped' && (creationBase || raw === undefined)) {
-    const beyondScan = creationBase ? undefined : await findByHeadFilter()
-    if (hasUnverifiedFork) {
+  if (scan?.status === 'capped' && (creationBase || raw === undefined || deferHistory)) {
+    const beyondScan = creationBase || deferHistory ? undefined : await findByHeadFilter()
+    if (hasUnverifiedFork && !deferHistory) {
       return reportUndecided()
     }
     if (beyondScan !== undefined) {
@@ -327,11 +335,20 @@ export async function getGiteaPullRequestForBranch(
     // Recently updated closed PRs can push an older open PR out of the capped scan.
     const openScan = await scanPulls('open')
     const open = await findVisible(openScan.pullRequests, noteUnverifiedFork)
-    if (open) {
+    if (open && isOpenOrDraft(open)) {
       return normalizeFound(open)
     }
-    // The exact route can name an old closed PR, so every open PR must have been ruled out first.
-    const canProveAbsence = isInspected && openScan.status === 'complete' && open === undefined
+    const noOpenMatch = openScan.status === 'complete' && open === undefined && !hasUnverifiedFork
+    if (deferHistory) {
+      if (noOpenMatch) {
+        return raw ? normalizeFound(raw) : null
+      }
+      if (!creationBase || openScan.status !== 'capped') {
+        return reportUndecided()
+      }
+    }
+    // The exact route can name an old closed PR, so it cannot prove absence on its own.
+    const canProveAbsence = isInspected && noOpenMatch
     const exactBase =
       creationBase ||
       (canProveAbsence
@@ -352,6 +369,13 @@ export async function getGiteaPullRequestForBranch(
           true
         )
       : null
+    if (openScan.status === 'capped') {
+      // Only a verified live match can settle creation while older open PRs remain unscanned.
+      if (!exact || !isOpenOrDraft(exact) || !(await findVisible([exact], noteUnverifiedFork))) {
+        return reportUndecided()
+      }
+      return normalizeFound(exact)
+    }
     if (exact) {
       const review = await normalizePullRequest(repo, exact)
       if (!review || !matchesBranch(exact, branchName)) {
