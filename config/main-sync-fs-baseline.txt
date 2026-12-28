@@ -235,7 +235,7 @@
 2 src/main/observability/bundle.ts
 6 src/main/observability/local-file-sink.ts
 1 src/main/opencode/opencode-private-server.ts
-12 src/main/opencode/status-hooks/hook-service.ts
+10 src/main/opencode/status-hooks/hook-service.ts
 1 src/main/opencode/status-hooks/legacy-plugin-acl-retry.ts
 1 src/main/opencode/status-hooks/opencode-overlay-manifest.ts
 1 src/main/opencode/status-hooks/opencode-plugin-config-writer.ts
