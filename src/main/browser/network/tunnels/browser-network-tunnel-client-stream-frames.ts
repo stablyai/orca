@@ -58,7 +58,10 @@ function openedStream(
       encodeBrowserNetworkTunnelWindowUpdate(stream.receiveWindowBytes)
     )
   ) {
-    actions.closeTunnel(new Error('Browser tunnel transport rejected initial credit'))
+    // stream.opened is already true, so retirement skips rejectOpen.
+    const error = new Error('Browser tunnel transport rejected initial credit')
+    stream.rejectOpen(error)
+    actions.closeTunnel(error)
     return
   }
   stream.resolveOpen(stream.socket)
