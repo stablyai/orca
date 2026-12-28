@@ -175,6 +175,19 @@ if (PHASE === 'disk') {
   await guarded('disk D', () => one('disk D: repo entirely in /data, edit, delete, new file, renamed ignored folder', X + '-repo', X + '-repo', { user: "mkdir data; printf 'user row\\n' > data/user.db", agent: `${edit}; rm sub/b.txt; mv data moved; ${add}`, back: (x) => x.replace('./data/user.db', './moved/user.db') }))
 }
 
+// The part to repeat for a new head, and where a capture on /mnt/c spends its time: Git in the distro logs each call.
+if (PHASE === 'again') {
+  await guarded('warm-up', async () => { make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); await chat(unc('/home/u/qarw/warm')).capture() })
+  const root = PLACES.home; for (const [n, what, link] of [['r5', 'case 5 home'], ['r6', 'case 6 home symlink to a subfolder', 'in'], ['r7', 'home symlink to the repo root', 'root'], ['r8', 'home subfolder', 'sub'], ['r9', 'home through wsl$', 'dollar']]) await guarded(what, async () => { const p = `${root}/${n}`, work = link === 'in' || link === 'sub' ? p + '/sub' : p; make(p); if (link === 'in' || link === 'root') sh(`rm -f ${q(p + '-link')}; ln -s ${q(work)} ${q(p + '-link')}`); await rewind(`again: ${what}`, p, work, unc(link === 'in' || link === 'root' ? p + '-link' : work, link === 'dollar' ? 'wsl$' : undefined)) })
+  await guarded('capture', async () => { const p = root + '/r3'; make(p); sh(`cd ${q(p)}; printf 'edited\\n' > a.txt; printf 'staged\\n' > b.txt; git add b.txt; printf 'untracked\\n' > new.txt; sleep 2`); const was = status(p), want = plainTree(p), c = chat(unc(p)), cap = await c.capture(), row = await c.row(), f = { tree: savedTree(p, c.ref) === want, commonDir: row?.gitCommonDir === p + '/.git', clock: typeof row?.workspaceClockMs === 'number', statusSame: status(p) === was, clean: !leftovers(p).length }; verdict('again: capture in /home', Object.values(f).every(Boolean), { ...f, index: cap.index, captureMs: cap.ms, warnings: c.warnings }) })
+  const rootSh = (s) => spawnSync('wsl.exe', ['-d', D, '-u', 'root', '--exec', 'bash', '-s'], { input: s, encoding: 'utf8', env })
+  rootSh(`mv /usr/bin/git /usr/bin/git.real; cat > /usr/bin/git <<'G'\n#!/bin/bash\ns=$EPOCHREALTIME; /usr/bin/git.real "$@"; c=$?; e=$EPOCHREALTIME; echo "$s $e $c $*" >> /tmp/qa-git.log; exit $c\nG\nchmod 755 /usr/bin/git`)
+  try { for (const [what, base] of [['home', PLACES.home], ['mnt-c', PLACES['mnt-c']]]) for (const wt of [false, true]) await guarded(`time ${what}`, async () => {
+    const p = `${base}/t${wt ? 'w' : 'p'}`, w = wt ? p + '-wt' : p; make(p); if (wt) sh(`cd ${q(p)}; rm -rf ${q(w)}; git worktree add -q ${q(w)} -b wt`); sh(`printf 'edited\\n' > ${q(w)}/b.txt; rm -f /tmp/qa-git.log`); await sleep(2500)
+    const t0 = Date.now(), cap = await chat(unc(w)).capture(); await sleep(6000); const lines = sh('cat /tmp/qa-git.log').trim().split('\n').map((l) => { const [s, e, c, ...a] = l.split(' '); return `${Math.round(s * 1000 - t0)}+${Math.round((e - s) * 1000)}ms exit ${c} ${a.join(' ').replace(/-c \S+ /g, '').slice(0, 90)}` })
+    log(`TIMES ${what} ${wt ? 'linked worktree' : 'ordinary repo'}: capture ${cap.ms} ms, index ${cap.index}, ${lines.length} Git calls (start+length)\n    ${lines.join('\n    ')}`) }) } finally { rootSh('mv -f /usr/bin/git.real /usr/bin/git') }
+}
+
 if (PHASE === 'more') {
   await guarded('warm-up', async () => { make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); const cap = await chat(unc('/home/u/qarw/warm')).capture(); log(`warm-up capture ${cap.ms} ms`) })
   /** A Windows program that has the file open and lets others read it, but not write, rename or delete it. */

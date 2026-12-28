@@ -217,7 +217,7 @@ jobs:
     name: cleanup
     if: contains(github.event.head_commit.message, '[cleanup]')
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       QA_OUT: ${{ github.workspace }}\qa-out\r1
     defaults:
@@ -262,7 +262,7 @@ jobs:
         timeout-minutes: 12
         run: ./qa/distros.ps1
       - name: Clean-up with a stopped distro
-        timeout-minutes: 45
+        timeout-minutes: 65
         run: |
           $t="$env:RUNNER_TEMP\wsl"; wsl --export qastop "$t\b.tar"; if($LASTEXITCODE){ throw 'export' }
           foreach($b in 'main','pr'){ wsl --import "qab$b" "$t\qab$b" "$t\b.tar" --version 2; if($LASTEXITCODE){ throw 'import' }; node qa/cleanup/run.mjs $b "$pwd\out-$b\lib.cjs" "qab$b" }

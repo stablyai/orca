@@ -73,6 +73,20 @@ await guarded('case 7', async () => {
   await sleep(75000); await turnInA(); await sleep(15000); const row2 = await rows(c), end = refs(); verdict('case 7: B works again, a turn in A after the retry delay', row2.length === 0 && end === 0, { row: row2, refs: end, warnings }); up.kill()
 })
 
+await guarded('case 8', async () => {
+  const p = '/home/u/qarw/mapped', c = 'chat-mapped', L = 'Z:', net = (...a) => { const r = spawnSync('net.exe', ['use', ...a], { encoding: 'utf8', env }); return `exit ${r.status} ${(r.stdout + r.stderr).trim().replace(/\s+/g, ' ')}` }
+  const up = hold(B); await sleep(2000); make(B, p); const mapped = net(L, `\\\\wsl.localhost\\${B}`, '/persistent:no'); await sleep(16000)
+  try {
+    if (!existsSync(`${L}\\home\\u\\qarw\\mapped\\a.txt`)) throw new Error('SETUP: Z: does not show B: ' + mapped)
+    await capture(c, 'i', `${L}\\home\\u\\qarw\\mapped`, null); const had = refsInB(p); await debt(c); up.kill(); await stopB()
+    const control = await watch(30000); verdict('case 8 control: B stopped, Z: mapped to it, no Orca code runs', control.startedB ? 'info' : true, control)
+    if (control.startedB) await stopB()
+    await turnInA(); const s = await watch(), row = await rows(c); verdict('case 8: a turn in A with a leftover row on Z:, mapped to B', control.startedB ? null : !s.startedB && row.join() === 'deleting', { ...s, row, refsBefore: had, mapped, warnings })
+    await stopB(); const again = hold(B); await sleep(20000); await turnInA(); await sleep(15000); const left = await rows(c), refs = refsInB(p); verdict('case 8: B runs again, a turn in A', !left.length && refs === 0, { row: left, refs, warnings })
+    if (left.length) { await sleep(65000); await turnInA(); await sleep(15000); verdict('case 8: the same after the retry delay', !(await rows(c)).length && refsInB(p) === 0, { row: await rows(c), refs: refsInB(p), warnings }) } again.kill()
+  } finally { log(`remove Z: ${net(L, '/delete', '/y')}`); up.kill() }
+})
+
 await guarded('just stopped', async () => {
   const p = '/home/u/qarw/just', c = 'chat-just', up = hold(B); await sleep(2000); make(B, p); await sleep(18000); await capture(c, 'i', unc(B, p), B); up.kill(); await wsl('--terminate', B); await sleep(1000)
   warnings = []; const del = cleaner.deleteSessionCheckpoints(c), s = await watch(); await del; verdict('extra: the chat is deleted 1 s after B stopped outside Orca (a stated limit)', 'info', { ...s, rowsLeft: await rows(c), warnings })
