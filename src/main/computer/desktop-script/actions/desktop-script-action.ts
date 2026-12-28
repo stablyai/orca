@@ -149,8 +149,9 @@ export function verifyDesktopAction(
   if (expected === undefined || elementIndex === undefined) {
     return action
   }
-  const actual = refreshedElementValue(snapshot, targetElement, elementIndex)
-  if (actual === undefined || readbackCannotDecide(actual, expected)) {
+  const refreshed = refreshedElement(snapshot, targetElement, elementIndex)
+  const actual = refreshed?.value
+  if (!refreshed || actual === undefined || readbackCannotDecide(actual, expected)) {
     return {
       ...action,
       verification: {
@@ -159,7 +160,7 @@ export function verifyDesktopAction(
       }
     }
   }
-  if (actual === expected) {
+  if (actual === expected || rangeValueMatches(refreshed, actual, expected)) {
     return { ...action, verification: { state: 'verified', property: 'value' } }
   }
   return {
@@ -185,17 +186,60 @@ function readbackCannotDecide(actual: string, expected: string): boolean {
   )
 }
 
-function refreshedElementValue(
+// AT-SPI range roles and their UIA ControlType equivalents; text fields keep exact string equality.
+const RANGE_CONTROL_TYPES = new Set([
+  'dial',
+  'level bar',
+  'levelbar',
+  'progress bar',
+  'progressbar',
+  'scroll bar',
+  'scrollbar',
+  'slider',
+  'spin button',
+  'spinbutton',
+  'spinner'
+])
+const DECIMAL_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
+
+function parseDecimalNumber(value: string): number | null {
+  const trimmed = value.trim()
+  if (!DECIMAL_NUMBER.test(trimmed)) {
+    return null
+  }
+  const parsed = Number(trimmed)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+// Why: Linux AT-SPI Value reads back gdouble via str(float) ("50" -> "50.0", float32 0.1 -> "0.10000000149011612");
+// match Windows' Test-OrcaRangeValueMatches tolerance so snapped neighbours still fail.
+function rangeValueMatches(element: BridgeElement, actual: string, expected: string): boolean {
+  const controlType = (element.controlType ?? '').trim().toLowerCase()
+  if (!RANGE_CONTROL_TYPES.has(controlType.replace(/^controltype\./, ''))) {
+    return false
+  }
+  const actualNumber = parseDecimalNumber(actual)
+  const expectedNumber = parseDecimalNumber(expected)
+  if (actualNumber === null || expectedNumber === null) {
+    return false
+  }
+  return (
+    Math.abs(actualNumber - expectedNumber) <=
+    Math.min(1e-6 * Math.max(1, Math.abs(expectedNumber)), 1e-3)
+  )
+}
+
+function refreshedElement(
   snapshot: BridgeSnapshot | undefined,
   targetElement: BridgeElement | undefined,
   fallbackIndex: number
-): string | undefined {
+): BridgeElement | undefined {
   const elements = snapshot?.elements ?? []
   // Re-renders can reassign element indexes; prefer stable provider identity.
   const identityMatch = targetElement
     ? elements.find((element) => sameElementIdentity(element, targetElement))
     : undefined
-  return (identityMatch ?? elements.find((element) => element.index === fallbackIndex))?.value
+  return identityMatch ?? elements.find((element) => element.index === fallbackIndex)
 }
 
 function sameElementIdentity(left: BridgeElement, right: BridgeElement): boolean {
