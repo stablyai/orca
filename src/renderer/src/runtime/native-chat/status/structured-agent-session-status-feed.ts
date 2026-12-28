@@ -27,9 +27,8 @@ import {
   onRuntimeEnvironmentsRetired
 } from '../../rpc/environment-revisions/runtime-environment-revision'
 import {
-  applyStructuredAgentSessionChatPlaces,
-  type StructuredAgentSessionChatPlaces,
-  type StructuredAgentSessionChatPlacesFold
+  createStructuredAgentSessionChatPlaces,
+  type StructuredAgentSessionChatPlaces
 } from './structured-agent-session-chat-places'
 import {
   createStructuredAgentSessionStatusDispatch,
@@ -77,9 +76,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   const snapshot = new Map<string, AgentSessionStatusSummary>()
   const names = new Map<string, AgentSessionConversationName>()
   let namingRevision = 0
-  const placesFold: StructuredAgentSessionChatPlacesFold = { places: null, opening: null }
-  let placesRuntimeId: string | undefined
-  const placesDispatch = createStructuredAgentSessionStatusDispatch()
+  const places = createStructuredAgentSessionChatPlaces()
   const associations = new AgentSessionAssociationObservation()
   let namingActiveSessionIds: Set<string> | null = null
   const confirmedSessions = new Set<string>()
@@ -95,18 +92,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   let reconnectAttempt = 0
   let held: (() => void) | null = null
 
-  const dropChatPlaces = (): void => {
-    placesFold.opening = null
-    if (placesFold.places) {
-      placesFold.places = null
-      placesDispatch.emit(null)
-    }
-  }
   const applyEvent = (event: AgentSessionStatusEvent, runtimeId?: string): void => {
-    if (runtimeId && runtimeId !== placesRuntimeId) {
-      dropChatPlaces()
-      placesRuntimeId = runtimeId
-    }
     const touched = new Set<string>()
     let wholeHost = false
     if (event.type === 'snapshot') {
@@ -145,13 +131,9 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       return
     }
     associations.observe(event)
-    const heldPlaces = placesFold.places
-    const placesChanged: string[] = []
-    applyStructuredAgentSessionChatPlaces(placesFold, event, placesChanged)
-    const { places } = placesFold
     // Mutate in place with a revision counter so a single rename never clones tens of thousands of entries.
-    const onRenamed =
-      places && places === heldPlaces ? (id: string) => placesChanged.push(id) : undefined
+    const renamed: string[] = []
+    const onRenamed = (id: string) => places.get()?.byId.has(id) && renamed.push(id)
     if (applyAgentSessionConversationNames(names, event, onRenamed)) {
       namingRevision += 1
     }
@@ -159,9 +141,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       touched.add(sessionId)
     }
     emit(wholeHost ? null : touched)
-    if (places !== heldPlaces || placesChanged.length > 0) {
-      placesDispatch.emit(places === heldPlaces ? placesChanged : null)
-    }
+    places.apply(event, renamed, runtimeId)
   }
   const active = (candidate: number): boolean => activations.size > 0 && candidate === generation
   const clearReconnect = (): void => {
@@ -196,7 +176,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       return
     }
     generation += 1
-    placesFold.opening = null
+    places.cutList()
     namingActiveSessionIds = null
     confirmedSessions.clear()
     revokeAgentSessionStatusLiveInPlace(snapshot)
@@ -281,7 +261,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
           subscribeToHost(candidate)
           return
         }
-        dropChatPlaces()
+        places.clear()
         console.warn('[structured-session-status] host too old for the status feed', environmentId)
       })
       .catch(() => loseConnection(candidate))
@@ -294,7 +274,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     // Teardown has no active readers; next subscription owns re-confirmation.
     const observed = confirmedSessions.size > 0 || namingActiveSessionIds !== null
     namingActiveSessionIds = null
-    placesFold.opening = null
+    places.cutList()
     confirmedSessions.clear()
     // Readers that outlive activation (hooks that activate conditionally) must see lost observation too.
     if (revokeAgentSessionStatusLiveInPlace(snapshot).length > 0 || observed) {
@@ -319,8 +299,8 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     getSnapshot: () => snapshot,
     getNamingSnapshot: () => names,
     getNamingRevision: () => namingRevision,
-    getChatPlaces: () => placesFold.places,
-    subscribeChatPlaces: placesDispatch.subscribe,
+    getChatPlaces: places.get,
+    subscribeChatPlaces: places.subscribe,
     getAssociationRevision: () => associations.revision,
     getSessionSleepState: (sessionId) => {
       const known = knownSleep.get(sessionId)
@@ -332,7 +312,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     subscribe: dispatch.subscribe,
     subscribeSession: dispatch.subscribeSession,
     stop,
-    dropChatPlaces
+    dropChatPlaces: places.clear
   }
 }
 

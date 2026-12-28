@@ -2,6 +2,7 @@ import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usa
 import type { AccountSwitchHold } from '../recovery/structured-agent-session-switch-verdicts'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type {
+  AgentSessionChatPlaces,
   AgentSessionConversationName,
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
@@ -86,11 +87,10 @@ export type StructuredAgentSessionStatusFeedDeps = {
   onAgentStarted?: (sessionId: string) => void
 }
 
-/** The chats a naming frame names, in its order, and which end of a reader's opening list it is. */
+/** The chats a naming frame names, in its order, and its part of a reader's opening list. */
 export type StructuredAgentSessionNamedChats = {
   records: readonly AgentSessionConversationView[]
-  first?: boolean
-  last?: boolean
+  part?: AgentSessionChatPlaces['part']
 }
 
 export type StructuredAgentSessionStatusSubscriber = {
@@ -132,8 +132,10 @@ export function structuredAgentSessionNamingPart(
   deps: StructuredAgentSessionStatusFeedDeps,
   count: number,
   read: (index: number) => AgentSessionConversationView | null,
-  from = 0
-): { event: AgentSessionStatusEvent; records: AgentSessionConversationView[]; next: number } {
+  from = 0,
+  /** For a reader that is also sent places: collects the records and counts their workspaces. */
+  withPlaces: boolean | undefined = true
+): { event: AgentSessionStatusEvent; naming: StructuredAgentSessionNamedChats; next: number } {
   const namingActiveSessionIds = deps.namingActiveSessionIds?.() ?? []
   const conversationNames: AgentSessionConversationName[] = []
   const records: AgentSessionConversationView[] = []
@@ -156,15 +158,17 @@ export function structuredAgentSessionNamingPart(
         ...structuredSummaryConversationNaming(record, deps.namingFailure?.(record.sessionId))
       }
       conversationNames.push(note)
-      records.push(record)
       bytes += namingNoteMaxBytes(note)
-      const { workspaceId } = record.location
-      if (!workspaces.has(workspaceId)) {
+      if (withPlaces) {
+        const { workspaceId } = record.location
+        bytes += workspaces.has(workspaceId) ? 0 : workspaceId.length * 3
         workspaces.add(workspaceId)
-        bytes += workspaceId.length * 3
+        records.push(record)
       }
     }
   }
+  const last = next === count
+  const part = from === 0 ? (last ? 'only' : 'first') : last ? 'last' : 'middle'
   return {
     event: {
       type: 'snapshot',
@@ -172,7 +176,7 @@ export function structuredAgentSessionNamingPart(
       namingActiveSessionIds,
       ...(conversationNames.length ? { conversationNames } : {})
     },
-    records,
+    naming: { records, part },
     next
   }
 }

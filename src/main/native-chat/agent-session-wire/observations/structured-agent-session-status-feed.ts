@@ -75,14 +75,18 @@ export class StructuredAgentSessionStatusFeed {
     // Naming completion must be observable even if a held journal cannot be read.
     if (!subscriber.rowsOnly && (this.deps.namingActiveSessionIds || this.deps.listConversations)) {
       chats = this.deps.listConversations?.() ?? []
-      const first = structuredAgentSessionNamingPart(this.deps, chats.length, (i) => chats[i]!)
-      named = first.next
+      const { event, naming, next } = structuredAgentSessionNamingPart(
+        this.deps,
+        chats.length,
+        (i) => chats[i]!,
+        0,
+        subscriber.readsPlaces
+      )
+      named = next
       if (subscriber.readsPlaces && this.subscriptions.placeReaders().length === 0) {
         chats.forEach(this.notePlaced)
       }
-      const { event, records } = first
-      const last = named === chats.length
-      this.subscriptions.emit(subscriber, event, { records, first: true, last })
+      this.subscriptions.emit(subscriber, event, naming)
     }
     // Reproject before registering: existing readers get changes; the new reader gets one snapshot.
     for (const [sessionId] of this.deps.sessions) {
@@ -113,10 +117,15 @@ export class StructuredAgentSessionStatusFeed {
         if (!wanted()) {
           return
         }
-        const part = structuredAgentSessionNamingPart(this.deps, chats.length, read, named)
-        const { event, records } = part
-        named = part.next
-        this.subscriptions.emit(subscriber, event, { records, last: named === chats.length })
+        const { event, naming, next } = structuredAgentSessionNamingPart(
+          this.deps,
+          chats.length,
+          read,
+          named,
+          subscriber.readsPlaces
+        )
+        named = next
+        this.subscriptions.emit(subscriber, event, naming)
       }
     } catch (error) {
       this.deps.logger.warn('sending chat names failed', { scope: 'status-names', error })
@@ -197,7 +206,8 @@ export class StructuredAgentSessionStatusFeed {
   /** Naming activity is published even when the chat has no retained status row. */
   publishConversationName(sessionId: string): void {
     const read = () => this.deps.getConversation(sessionId)
-    const { event, records } = structuredAgentSessionNamingPart(this.deps, 1, read)
+    const { event, naming } = structuredAgentSessionNamingPart(this.deps, 1, read)
+    const { records } = naming
     records.forEach(this.notePlaced)
     this.broadcast(event, { records })
     this.publishRecordNotes(sessionId)
@@ -284,8 +294,8 @@ export class StructuredAgentSessionStatusFeed {
       this.notePlaced(record)
       const readers = this.subscriptions.placeReaders(record.provider)
       if (readers.length > 0) {
-        const { event, records } = structuredAgentSessionNamingPart(this.deps, 1, () => record)
-        readers.forEach((reader) => this.subscriptions.emit(reader, event, { records }))
+        const { event } = structuredAgentSessionNamingPart(this.deps, 1, () => record)
+        readers.forEach((reader) => this.subscriptions.emit(reader, event, { records: [record] }))
       }
     }
     const previous = publication?.summary

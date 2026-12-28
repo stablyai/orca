@@ -87,12 +87,11 @@ function scopedRemovals(
 }
 
 /** Adds each chat's place in note order: -1 when it is not on this computer or never started. */
-function chatPlacesPacker({ first, last }: StructuredAgentSessionNamedChats) {
+function chatPlacesPacker({ part }: StructuredAgentSessionNamedChats) {
   const chatPlaces: AgentSessionChatPlaces = {
     workspaces: [],
     positions: [],
-    ...(first ? { replace: true } : {}),
-    ...(last ? { last: true } : {})
+    ...(part ? { part } : {})
   }
   const indexes = new Map<string, number>()
   return {
