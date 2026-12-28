@@ -27,9 +27,9 @@ const LINT_PATTERN = /\b(?:eslint|oxlint|lint-staged|lint)\b/i
 // Why: Git writes the commit only after every hook passed, so signing or disk failed, not a hook.
 const WRITE_COMMIT_FAILURE_LINE = 'fatal: failed to write commit object'
 const COMMITLINT_ERROR_PATTERN = /^✖\s+(\S.* \[[\w/-]+\])$/
-const HUSKY_FAILURE_PATTERN = /^husky [->] ([\w-]+) (?:script|hook) (?:failed|exited)\b/
+const HUSKY_FAILURE_PATTERN = /^husky [->] [\w-]+ (?:script|hook) (?:failed|exited)\b/
 // The pre-commit tool's result row, `mypy.......Failed`, always followed by `- hook id: mypy`.
-const FAILED_CHECK_ROW_END = /[^.]\.{3,}Failed$/
+const FAILED_CHECK_ROW_PATTERN = /[^.]\.{3,}Failed$/
 
 function normalizeCommitFailure(raw: string): string {
   return stripAnsiEscapeSequences(raw.slice(0, COMMIT_FAILURE_SUMMARY_SCAN_CODE_UNITS))
@@ -46,9 +46,8 @@ function getMeaningfulLines(raw: string): string[] {
 
 function findNamedFailure(lines: string[]): string | null {
   for (const [index, line] of lines.entries()) {
-    const checkNameEnd = line.search(FAILED_CHECK_ROW_END)
-    if (checkNameEnd !== -1 && lines[index + 1]?.startsWith('- hook id:')) {
-      return `${line.slice(0, checkNameEnd + 1)}: failed`
+    if (FAILED_CHECK_ROW_PATTERN.test(line) && lines[index + 1]?.startsWith('- hook id:')) {
+      return line
     }
     const commitlintError = COMMITLINT_ERROR_PATTERN.exec(line)
     if (commitlintError) {
@@ -57,10 +56,7 @@ function findNamedFailure(lines: string[]): string | null {
   }
   // The last one is the verdict; earlier ones can be quoted by a test run.
   const huskyFailure = lines.findLast((line) => HUSKY_FAILURE_PATTERN.test(line))
-  const hook = huskyFailure && HUSKY_FAILURE_PATTERN.exec(huskyFailure)?.[1]
-  return hook?.endsWith('commit-msg')
-    ? `${hook[0].toUpperCase()}${hook.slice(1)} hook failed.`
-    : null
+  return huskyFailure?.includes('commit-msg ') ? huskyFailure : null
 }
 
 export function summarizeCommitFailure(raw: string): string {
@@ -72,7 +68,12 @@ export function summarizeCommitFailure(raw: string): string {
 
   const lastLines = getMeaningfulLines(raw.slice(-COMMIT_FAILURE_SUMMARY_SCAN_CODE_UNITS))
   if (lastLines.at(-1) === WRITE_COMMIT_FAILURE_LINE) {
-    return lastLines.find((line) => line.startsWith('error:')) ?? WRITE_COMMIT_FAILURE_LINE
+    // The last run of errors is Git's; a hook that passed can print earlier ones.
+    return (
+      lastLines.findLast(
+        (line, index) => line.startsWith('error:') && !lastLines[index - 1]?.startsWith('error:')
+      ) ?? WRITE_COMMIT_FAILURE_LINE
+    )
   }
 
   // Why: a failed linter stops the hook, so its verdict is near the end of the output.
@@ -150,7 +151,7 @@ export function buildFixCommitFailurePrompt({
     'Rules:',
     '- Start with git status so you understand staged, unstaged, and untracked changes.',
     '- Preserve unrelated staged and unstaged work. Do not run broad cleanup commands like git reset --hard, git checkout ., git restore ., git clean, or git stash.',
-    '- Investigate the commit failure from the output. Prefer targeted code fixes over disabling rules.',
+    '- Investigate the pre-commit or lint failure from the output. Prefer targeted code fixes over disabling rules.',
     '- Do not bypass hooks with --no-verify.',
     '- Do not commit, push, create a pull request, or assume any hosted git provider.',
     '- If you edit files, stage only the files that should remain part of the user retrying this same commit.',
