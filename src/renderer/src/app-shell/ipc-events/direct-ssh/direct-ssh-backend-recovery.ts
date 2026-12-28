@@ -1,0 +1,58 @@
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import { useAppStore } from '@/store/index'
+import { hydrateDirectSshInitialState } from './direct-ssh-initial-state-hydration'
+
+function disconnectedState(targetId: string): SshConnectionState {
+  return { targetId, status: 'disconnected', error: null, reconnectAttempt: 0 }
+}
+
+export function disconnectBackendSsh(reconnect: Set<string>): void {
+  const store = useAppStore.getState()
+  for (const { requestId } of store.sshCredentialQueue) {
+    store.removeSshCredentialRequest(requestId)
+  }
+  for (const [targetId, state] of store.sshConnectionStates) {
+    if (state.status === 'connected') {
+      reconnect.add(targetId)
+    }
+    store.setSshConnectionState(targetId, disconnectedState(targetId))
+  }
+}
+
+export function recoverBackendSsh(
+  reconnect: Set<string>,
+  obsolete: () => boolean,
+  watermarks: ReadonlyMap<string, number>,
+  apply: (targetId: string, state: SshConnectionState) => void
+): Promise<void> {
+  const retry = async (targetId: string): Promise<void> => {
+    try {
+      const needsPrompt = await window.api.ssh.needsPassphrasePrompt({ targetId })
+      // A newer state push or removal also cancels this window's automatic attempt.
+      if (!obsolete() && reconnect.has(targetId) && !needsPrompt) {
+        await window.api.ssh.connect({ targetId, automatic: true })
+      }
+    } catch {
+      // A hold or failed dial leaves the host offline. Only state pushes can bring it back.
+    } finally {
+      if (!obsolete()) {
+        reconnect.delete(targetId)
+      }
+    }
+  }
+  return hydrateDirectSshInitialState(
+    obsolete,
+    watermarks,
+    (targetId, state) => {
+      reconnect.delete(targetId)
+      apply(targetId, state)
+    },
+    undefined,
+    (targetId) => {
+      apply(targetId, disconnectedState(targetId))
+      if (reconnect.has(targetId)) {
+        void retry(targetId)
+      }
+    }
+  )
+}

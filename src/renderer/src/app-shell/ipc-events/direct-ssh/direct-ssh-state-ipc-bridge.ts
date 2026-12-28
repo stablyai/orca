@@ -1,3 +1,4 @@
+import { disconnectBackendSsh, recoverBackendSsh } from './direct-ssh-backend-recovery'
 import { canConnectSshStatus } from '@/ssh/ssh-connection-recoverability'
 import { useAppStore } from '@/store/index'
 import { directSshAuthoritiesEqual } from '@/store/slices/worktrees/listing/direct-ssh-authority'
@@ -59,24 +60,40 @@ export function registerDirectSshStateIpcBridge(unsubs: (() => void)[]): () => v
     state: SshConnectionState,
     origin: DirectSshConnectedStateOrigin
   ) => void
+  let generation = 0
+  const initialStopped = (): boolean => isStopped() || generation !== 0
   void hydrateDirectSshInitialState(
-    isStopped,
+    initialStopped,
     sshStateWatermarkByTargetId,
     (targetId, state) => applySshConnectionStateChange(targetId, state, 'initial-hydration'),
     // A host that never connects publishes no state, but its saved forwards stay removable.
     (targetIds) => targetIds.forEach((targetId) => unrestoredForwards.refresh(targetId))
   ).then(() => {
     // Why: after the saved list paints, so a slow config parse never delays the first host list.
-    if (!isStopped()) {
+    if (!initialStopped()) {
       void syncSshConfigTargetsPassively()
     }
   })
-  if (window.api.ssh.onBackendDisconnected) {
+  const reconnect = new Set<string>()
+  const latestSshTargetStateEventByTargetId = new Map<string, number>()
+  if (window.api.ssh.onBackendConnectionChanged) {
+    let lost = false
     unsubs.push(
-      window.api.ssh.onBackendDisconnected(() => {
-        const store = useAppStore.getState()
-        for (const { requestId } of store.sshCredentialQueue) {
-          store.removeSshCredentialRequest(requestId)
+      window.api.ssh.onBackendConnectionChanged((connected) => {
+        if (!connected) {
+          lost = true
+          generation++
+          latestSshTargetStateEventByTargetId.clear()
+          disconnectBackendSsh(reconnect)
+        } else if (lost) {
+          lost = false
+          const owner = generation
+          void recoverBackendSsh(
+            reconnect,
+            () => isStopped() || generation !== owner,
+            sshStateWatermarkByTargetId,
+            (targetId, state) => applySshConnectionStateChange(targetId, state, 'initial-hydration')
+          )
         }
       })
     )
@@ -94,6 +111,7 @@ export function registerDirectSshStateIpcBridge(unsubs: (() => void)[]): () => v
 
   unsubs.push(
     window.api.ssh.onTargetRemoved(({ targetId }) => {
+      reconnect.delete(targetId)
       // Stop deferred reconnects and drop live state whichever client removed the target.
       useAppStore.getState().clearRemovedSshTargetState(targetId)
     })
@@ -211,11 +229,11 @@ export function registerDirectSshStateIpcBridge(unsubs: (() => void)[]): () => v
   }
 
   let sshTargetStateEventId = 0
-  const latestSshTargetStateEventByTargetId = new Map<string, number>()
 
   const handleSshStateChangedEvent = (data: { targetId: string; state: unknown }): void => {
     const store = useAppStore.getState()
     const state = data.state as SshConnectionState
+    reconnect.delete(data.targetId)
     const stateEventId = ++sshTargetStateEventId
     sshStateWatermarkByTargetId.set(
       data.targetId,

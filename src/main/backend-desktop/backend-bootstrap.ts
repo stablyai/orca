@@ -1,3 +1,4 @@
+import { backendSshHolds } from './backend-ssh-holds'
 import { randomUUID } from 'node:crypto'
 import { app, type MessagePortMain, type UtilityProcess } from 'electron'
 import {
@@ -79,7 +80,7 @@ export function sendBackendBootstrap(
           ...capturedBootstrap,
           ...req,
           desktopOwner: owner,
-          ...(role === 'runtime' ? { desktopLaunchId } : {}),
+          ...(role === 'runtime' ? { desktopLaunchId, sshHolds: backendSshHolds } : {}),
           ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
           // Resolved by now: main awaits the gate before it starts any backend.
           ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})

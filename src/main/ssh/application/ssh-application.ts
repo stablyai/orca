@@ -49,7 +49,8 @@ export async function startSshApplication({
   runtime,
   hostInitialization,
   register,
-  beforeReady
+  beforeReady,
+  onLaunchHoldsReady
 }: {
   store: Store
   runtime?: OrcaRuntimeService
@@ -57,6 +58,7 @@ export async function startSshApplication({
   register: RegisterSshRequest
   /** Synchronous wiring that must exist before startup reconciliation settles. */
   beforeReady?: () => void
+  onLaunchHoldsReady?: () => void
 }): Promise<{ connectionManager: SshConnectionManager; sshStore: SshConnectionStore }> {
   initializeSshConnectionGenerationSession()
   setCurrentRuntime(runtime)
@@ -65,6 +67,7 @@ export async function startSshApplication({
   const ready = (async () => {
     await hostInitialization
     await holdLaunchReconnectOptOuts(getSshTargetRegistryStore()!.listTargets())
+    onLaunchHoldsReady?.()
     await reconcileManagedOrcadSshTargets(getAppEnvironment().getPath('userData'), store)
   })()
   setSshStartupReady(ready)

@@ -1,3 +1,4 @@
+import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
 import { startBackendSsh } from './backend-ssh'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
@@ -82,6 +83,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   let closeObservability: () => Promise<void> = () => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()
   // Before any gate read: backend-entry ignores inherited env, so take main's resolved gate.
+  restoreBackendSshHolds(config.sshHolds)
   await configureBackendWslHostsGate(config)
   // Main skips its foundation when the backend owns the core: its WSL steps run at the store load.
   setDesktopCoreWslStartup(createBackendWslStartup(config.paths.userData, progress))
@@ -139,6 +141,11 @@ export async function startDesktopBackendRuntimeHost(args: {
         installBackendAgentStatusPublisher({ runtime, agentHookServer, hostSend, registerCleanup }),
       startDesktopSsh: (runtime, store) =>
         startBackendSsh({
+          onLaunchHoldsReady: () =>
+            publishBackendSshHolds(
+              (value) => void notifyHost({ op: 'sshHolds', value }),
+              abortSignal
+            ),
           abortSignal,
           runtime,
           store,
