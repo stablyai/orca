@@ -28,20 +28,18 @@ export function applyPdfScalePreference(
   viewer.currentScaleValue = 'page-width'
 }
 
+/** The scale one step further, or null when the limits leave nothing to change. */
 export function stepPdfScalePreference(
   currentScale: number,
   direction: 'in' | 'out',
   bounds: { min: number; max: number; step: number }
-): { scale: number; preference: PdfScalePreference } {
+): number | null {
   const next = clampPdfZoom(
     currentScale,
     direction === 'in' ? currentScale * bounds.step : currentScale / bounds.step,
     bounds
   )
-  // Why: a numeric save of an out-of-bounds fit-width scale is clamped on reopen.
-  const heldOutOfBounds =
-    next === currentScale && (currentScale < bounds.min || currentScale > bounds.max)
-  return { scale: next, preference: heldOutOfBounds ? 'page-width' : next }
+  return next === currentScale ? null : next
 }
 
 // Half a percent; a scale this close to fit-width already is fit-width.
