@@ -61,6 +61,7 @@ export const RichMarkdownTaskItem = TaskItem.extend({
         renderChild: (child, index) =>
           separateFromText(
             helpers.renderChild?.(child, index) ?? helpers.renderChildren([child]),
+            child,
             node.content?.[index - 1]
           ),
         renderChildren(children) {

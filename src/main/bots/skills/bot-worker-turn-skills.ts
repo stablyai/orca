@@ -64,7 +64,8 @@ export function withBotWorkerSkills(
         ...launchedLinkedSkills(section, delivered),
         skillProjects: linkedProjectsKey(
           linkedSkills.launchScanned(sessionId),
-          linkedSkills.launchDisabledSkills?.(sessionId)
+          linkedSkills.launchDisabledSkills?.(sessionId),
+          undefined
         ),
         generation: (workers.get(sessionId)?.generation ?? 0) + 1
       })

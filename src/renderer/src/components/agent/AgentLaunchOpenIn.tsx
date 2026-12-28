@@ -16,6 +16,19 @@ export function offeredSurface(
   return surface && entry.surfaces.includes(surface) ? surface : entry.defaultSurface
 }
 
+/** Whether the agent cannot be picked yet, or here at all. */
+export function agentPickBlocked(entry: AgentPickerEntry, surface: AgentPickerSurface): boolean {
+  return (
+    !entry.surfaces.length ||
+    entry.defaultsPending === true ||
+    // A Codex chat launches with the level and speed saved on its host, which has yet to name them.
+    (entry.agent === 'codex' &&
+      surface === 'chat' &&
+      entry.structuredDefaultsPending === true &&
+      !entry.structuredDefaultsUnread)
+  )
+}
+
 /** Where the agent opens: a Chat / Terminal switch that takes the pane's setup and closes the picker. */
 export function AgentLaunchOpenIn({
   entry,
