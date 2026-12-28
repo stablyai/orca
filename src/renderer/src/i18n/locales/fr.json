@@ -26798,7 +26798,7 @@
           "mobileExpiredShort": "Connexion expirée",
           "mobileUpdateFirstShort": "Mettez d’abord Orca à jour",
           "mobileSingleSignedOut": "n’est pas connecté à Orca — nécessaire pour l’accès direct depuis le téléphone.",
-          "mobileSingleExpired": "doit se reconnecter à Orca pour l’accès direct depuis le téléphone : sa session a expiré.",
+          "mobileSingleExpired": "connexion expirée — nécessaire pour l’accès direct depuis le téléphone.",
           "mobileSingleUpdateFirst": "nécessite une mise à jour d’Orca pour l’accès direct depuis le téléphone.",
           "mobileSingleCantSave": "ne peut pas enregistrer la connexion : {{reason}}"
         }
